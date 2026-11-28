@@ -318,6 +318,14 @@ export const BrowserHostHello = Schema.Struct({
    * meanwhile. Left out, its new tabs paint.
    */
   paints: Schema.optionalKey(Schema.Boolean),
+  /**
+   * The refs among `tabs` the host opened again as it started, from the
+   * shared tabs it held when it last ran as this device: a desktop app that
+   * restarted. The server takes back a ref it knows, parked or waiting, and
+   * closes one it no longer knows, which was closed while the host was away,
+   * rather than take it as the person's new tab. Left out, none was.
+   */
+  restored: Schema.optionalKey(Schema.Array(BrowserTabRef)),
 });
 export type BrowserHostHello = typeof BrowserHostHello.Type;
 
@@ -414,7 +422,8 @@ const FileChunk = Schema.Uint8ArrayFromBase64.check(
  * What a host tells the server without being asked, in order.
  *
  * - `tab.opened`: a tab the host opened by itself: a pop-up a page opened
- *   (`opener`), or a new tab the person opened in the app.
+ *   (`opener`), a new tab the person opened in the app, or one it opened
+ *   again as it started (`restored`).
  * - `tab.changed`: a tab's page, title, loading, dialog or icon changed.
  *   `icon`, on it and on `tab.opened`, from a host with `icons`: the site's
  *   icon whenever it changes, null once the page has none. Left out, it is
@@ -451,6 +460,8 @@ export const BrowserHostEvent = Schema.Union([
     opener: Schema.NullOr(BrowserTabRef),
     private: Schema.Boolean,
     icon: Schema.optionalKey(Schema.NullOr(BrowserTabIcon)),
+    /** Opened again as the host started, under its old ref, as in the hello's `restored`. */
+    restored: Schema.optionalKey(Schema.Literal(true)),
   }),
   Schema.Struct({
     type: Schema.Literal("tab.changed"),

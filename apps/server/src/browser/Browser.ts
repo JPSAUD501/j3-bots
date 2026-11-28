@@ -793,6 +793,8 @@ export const layer = Layer.effect(
         switch (event.type) {
           case "tab.opened": {
             const known = tabs.get(event.page.tab);
+            if (known === undefined && event.restored === true)
+              return yield* entry.host.close(event.page.tab).pipe(Effect.ignore);
             if (known === undefined)
               return yield* adoptUnknown(
                 hello,
@@ -952,10 +954,13 @@ export const layer = Layer.effect(
         ...hello.tabs.map((page) => ({ page, isPrivate: false })),
         ...(hello.privateTabs ?? []).map((page) => ({ page, isPrivate: true })),
       ];
+      const restored = new Set(hello.restored ?? []);
       for (const { page, isPrivate } of held) {
         const known = tabs.get(page.tab);
         if (known === undefined) {
-          yield* adoptUnknown(hello, page, null, isPrivate, helloIcon(hello, page.tab));
+          // A tab the desktop opened again that closed while it was away stays closed.
+          if (restored.has(page.tab)) yield* host.close(page.tab).pipe(Effect.ignore);
+          else yield* adoptUnknown(hello, page, null, isPrivate, helloIcon(hello, page.tab));
           continue;
         }
         const elsewhere = keyOfWhere(known.where);

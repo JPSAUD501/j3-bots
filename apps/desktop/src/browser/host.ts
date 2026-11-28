@@ -99,6 +99,17 @@ export interface DesktopBrowser {
     readonly private: boolean;
     readonly opener?: BrowserTabRef | undefined;
   }) => Effect.Effect<DesktopTab, BrowserHostError>;
+  /**
+   * A shared tab the app had as it last ran, opened again under its ref,
+   * at `url` or blank, without waiting for its page. `device`: the one whose
+   * server had it, which alone hears that it is opened again, or null.
+   */
+  readonly restore: (options: {
+    readonly ref: BrowserTabRef;
+    readonly url: string;
+    readonly automated: boolean;
+    readonly device: DeviceId | null;
+  }) => Effect.Effect<DesktopTab, BrowserHostError>;
   readonly close: (ref: BrowserTabRef) => Effect.Effect<void>;
   /** The tab the person has in front of them, or none. */
   readonly focus: (ref: BrowserTabRef | null) => Effect.Effect<void>;
@@ -264,6 +275,8 @@ interface Entry {
   icon: BrowserTabIcon | null;
   /** The area of the viewer who holds it from another device: never while the person here uses it. */
   readonly viewer: ViewerArea;
+  /** The device whose server had it as the app last ran: it was opened again under its ref. */
+  readonly restoredFor: DeviceId | null;
   ended: boolean;
 }
 
@@ -768,6 +781,7 @@ export const makeDesktopBrowser = (options: {
       readonly announce: boolean;
       /** A bot is on it from the start. */
       readonly automated: boolean;
+      readonly restoredFor: DeviceId | null;
     }) => Effect.Effect<DesktopTab, BrowserHostError> = Effect.fn("DesktopBrowser.adopt")(
       function* (input) {
         const scope = yield* Scope.fork(hostScope);
@@ -812,6 +826,7 @@ export const makeDesktopBrowser = (options: {
             emulate: tab.driver.emulate,
             fork: (quiet) => run(Effect.forkIn(quiet, scope)),
           }),
+          restoredFor: input.restoredFor,
           ended: false,
         };
         current = entry;
@@ -895,6 +910,7 @@ export const makeDesktopBrowser = (options: {
                       announce: true,
                       // The bots on its opener are on it too, as the server lists them.
                       automated: tab.automated(),
+                      restoredFor: null,
                     }),
                   );
                   return popup.webContents;
@@ -924,6 +940,7 @@ export const makeDesktopBrowser = (options: {
       readonly background: boolean;
       readonly announce: boolean;
       readonly automated: boolean;
+      readonly restoredFor: DeviceId | null;
     }) =>
       adopt({
         ...input,
@@ -983,6 +1000,9 @@ export const makeDesktopBrowser = (options: {
           reported().filter((entry) => entry.tab.private),
           (entry) => entry.tab.driver.state,
         );
+        const restored = reported()
+          .filter((entry) => !entry.tab.private && entry.restoredFor === device)
+          .map((entry) => entry.tab.ref);
         return {
           protocol: BROWSER_HOST_PROTOCOL_VERSION,
           host: { kind: "desktop", device },
@@ -1011,9 +1031,17 @@ export const makeDesktopBrowser = (options: {
             entry.icon === null ? [] : [{ tab: entry.tab.ref, icon: entry.icon }],
           ),
           paints: paintsNow,
+          ...(restored.length === 0 ? {} : { restored }),
         };
       }),
-      events: Stream.fromPubSub(toServer),
+      // A tab opened again after the hello is told as one, to its own device's server alone.
+      events: Stream.fromPubSub(toServer).pipe(
+        Stream.map((event) =>
+          event.type === "tab.opened" && entries.get(event.page.tab)?.restoredFor === device
+            ? { ...event, restored: true as const }
+            : event,
+        ),
+      ),
       open: Effect.fn("DesktopBrowser.open")(function* (input) {
         // An open of a tab still opening waits until it is open and at its page, so one
         // tab never has two views and every open answers with the page asked for.
@@ -1035,6 +1063,7 @@ export const makeDesktopBrowser = (options: {
             background: input.background,
             announce: false,
             automated: input.automated === true,
+            restoredFor: null,
           });
           if (input.url === undefined) return yield* tab.driver.state;
           return yield* tab.painting(
@@ -1243,12 +1272,30 @@ export const makeDesktopBrowser = (options: {
           announce: true,
           // The server takes the bots on its opener for its own, as it does a pop-up's.
           automated: from?.automated() === true,
+          restoredFor: null,
         });
         // A page that fails to load shows its error in the tab.
         if (url !== undefined) {
           tab.navigationAsked();
           yield* Effect.promise(() => tab.contents.loadURL(url).catch(() => undefined));
         }
+        return tab;
+      }),
+      restore: Effect.fn("DesktopBrowser.restore")(function* ({ ref, url, automated, device }) {
+        if (entries.has(ref) || opening.has(ref))
+          return yield* failed("refused", "That tab is open already.");
+        const tab = yield* openTab({
+          ref,
+          private: false,
+          reported: true,
+          opener: null,
+          background: true,
+          announce: true,
+          automated,
+          restoredFor: device,
+        });
+        // The tabs open together: each page loads in its own time, and one that fails shows its error.
+        if (url !== "" && pageMayGo(url)) void tab.contents.loadURL(url).catch(() => undefined);
         return tab;
       }),
       close: (ref) =>

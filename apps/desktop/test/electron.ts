@@ -133,12 +133,17 @@ export const openToken = (page: Page, sealed: string) =>
     ),
   );
 
-/** A fake site on the loopback that answers `page` to every request; answers its origin. Closed with the scope. */
-export const fakeSite = (page: string) =>
+/**
+ * A fake site on the loopback that answers `page` to every request, or the
+ * page `page` gives for its path; answers its origin. Closed with the scope.
+ */
+export const fakeSite = (page: string | ((path: string) => string)) =>
   Effect.acquireRelease(
     Effect.callback<NodeHttp.Server>((resume) => {
-      const server = NodeHttp.createServer((_request, response) =>
-        response.writeHead(200, { "content-type": "text/html" }).end(page),
+      const server = NodeHttp.createServer((request, response) =>
+        response
+          .writeHead(200, { "content-type": "text/html" })
+          .end(typeof page === "string" ? page : page(request.url ?? "/")),
       );
       server.once("error", (cause) => resume(Effect.die(cause)));
       server.listen(0, "127.0.0.1", () => resume(Effect.succeed(server)));
