@@ -88,24 +88,30 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* Effect.promise(async () => {
           await main.getByText(bot.profile.name).first().click({ timeout: STEP });
           await main.getByRole("button", { name: "Open browser" }).click({ timeout: STEP });
-          for (const [index, path] of ["/one", "/two", "/three", "/private"].entries()) {
-            const address = main.getByRole("combobox", { name: "Search or type an address" });
-            await address.first().click({ timeout: STEP });
-            if (index > 0)
-              await main.keyboard.press(path === "/private" ? "Control+Shift+N" : "Control+t");
-            await address.first().click({ timeout: STEP });
-            await main.keyboard.insertText(`${site}${path}`);
-            await main.keyboard.press("Enter");
-            await main
-              .getByRole("tab", { name: `Fake ${path.slice(1)}` })
-              .waitFor({ timeout: STEP });
-          }
+          const address = main.getByRole("combobox", { name: "Search or type an address" });
+          await address.first().click({ timeout: STEP });
+          await main.keyboard.insertText(`${site}/one`);
+          await main.keyboard.press("Enter");
         });
-        const opened = yield* until(
-          stateOf(main),
-          (state) =>
-            state !== null && state.tabs.filter((tab) => tab.url.startsWith(site)).length === 4,
-        );
+        /** The browser's state once `count` tabs show the fake site, each opened in its turn. */
+        const showing = (count: number) =>
+          until(
+            stateOf(main),
+            (state) =>
+              state !== null &&
+              state.tabs.filter((tab) => tab.url.startsWith(site)).length === count,
+          );
+        yield* showing(1);
+        for (const [index, path] of ["/two", "/three", "/private"].entries()) {
+          yield* ask(main, {
+            _tag: "open",
+            input: `${site}${path}`,
+            private: path === "/private",
+            place: "panel",
+          });
+          yield* showing(index + 2);
+        }
+        const opened = yield* showing(4);
         // Pinning the second puts it first.
         const two = (opened?.tabs ?? []).find((tab) => tab.url === `${site}/two`);
         assert.isDefined(two);
@@ -126,7 +132,14 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         // Started again, it opens them as they were, and the server holds them there.
         const second = yield* launch(profile);
         const again = yield* mainWindow(second);
-        const after = yield* until(stateOf(again), (state) => (state?.tabs.length ?? 0) === 3);
+        // Each page loads in its own time: they are all back once each is at its address.
+        const after = yield* until(
+          stateOf(again),
+          (state) =>
+            state !== null &&
+            state.tabs.length === 3 &&
+            state.tabs.every((tab) => tab.url.startsWith(site)),
+        );
         assert.deepStrictEqual(
           (after?.tabs ?? []).map((tab) => [tab.ref, tab.url, tab.private, tab.pinned]),
           shared.map((tab) => [tab.ref, tab.url, false, tab.pinned]),
