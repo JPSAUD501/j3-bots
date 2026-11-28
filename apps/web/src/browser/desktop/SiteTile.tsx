@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { BrowserTabIcon } from "@j3-bots/contracts";
 import { useState } from "react";
 import { cn } from "../../lib/cn";
 import { siteLetter } from "./state";
 
-/** A site's icon, or its letter where the browser has none of it. */
+/**
+ * A site's icon, or its letter where the browser has none of it, or the
+ * place has none to give, as a bookmark and a visit of the history do.
+ */
 export function SiteTile({
   url,
   title,
-  icon,
+  icon = null,
   className,
 }: {
   readonly url: string;
   readonly title: string;
-  readonly icon: string | null;
+  readonly icon?: BrowserTabIcon | null;
   readonly className?: string;
 }) {
   // The icon a tile could not draw, so a new one is tried and the same one is not.

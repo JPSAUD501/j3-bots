@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { BrowserTabIcon } from "@j3-bots/contracts";
 import { type ReactNode, useState } from "react";
 import { Image } from "react-native";
 
@@ -8,7 +9,7 @@ export function SiteIcon({
   size,
   fallback = null,
 }: {
-  readonly icon: string | null;
+  readonly icon: BrowserTabIcon | null;
   readonly size: number;
   readonly fallback?: ReactNode;
 }) {
