@@ -180,6 +180,9 @@ export const makeCommand = (options: {
       case "fullscreen":
         options.fullscreen(asked.place);
         return;
+      case "dismissLoginOffer":
+        browser.dismissLoginOffer(asked.tab, asked.offer);
+        return;
       case "openDownload":
       case "showDownload":
       case "cancelDownload": {

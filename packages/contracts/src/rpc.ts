@@ -30,6 +30,7 @@ import {
 } from "./base.ts";
 import { AvatarChoice, Bot, ModelChoice, PermissionMode, Profile } from "./bot.ts";
 import {
+  BrowserLoginOffer,
   BrowserSignIns,
   BrowserSite,
   BrowserTabRef,
@@ -121,11 +122,15 @@ import {
   LoginCandidate,
   LoginMatch,
   MAX_LOGIN_MATCHES,
+  LoginOfferMatch,
+  LoginSaveOutcome,
+  PersonFillOutcome,
   Secret,
   SecretAccess,
   SecretChanges,
   SecretDraft,
   SecretField,
+  SecretForYou,
   SecretId,
   SecretName,
   SecretsStatus,
@@ -281,6 +286,14 @@ export const RosterRpcs = RpcGroup.make(
          * takes none and refuses one.
          */
         t3Code: Schema.optionalKey(Schema.Literal(true)),
+        /**
+         * Always `true` from a server that saves and fills the person's
+         * logins from a desktop's browser (decision 0114): it serves
+         * `secrets.matchOffer`, `secrets.saveFromTab` and `secrets.fillTab`,
+         * and keeps whether a login is for the person. A client offers to
+         * save and fill logins, and the "for you" switch, only then.
+         */
+        personLogins: Schema.optionalKey(Schema.Literal(true)),
       }),
       Schema.TaggedStruct("changed", {
         upsert: Schema.Array(RosterItem),
@@ -1407,6 +1420,8 @@ export const SecretsRpcs = RpcGroup.make(
       name: SecretName,
       draft: SecretDraft,
       access: SecretAccess,
+      /** A login for the person too (decision 0114); refused with `Invalid("secret-kind")` on a single value. */
+      forYou: SecretForYou,
       request: Schema.NullOr(EntryId),
     },
     success: Secret,
@@ -1450,6 +1465,60 @@ export const SecretsRpcs = RpcGroup.make(
   Rpc.make("secrets.setAccess", {
     payload: { id: SecretId, access: SecretAccess },
     success: Secret,
+    error: CommandError,
+  }),
+  /**
+   * Whether the person's own browser fills the login for them (decision
+   * 0114), apart from which bots may use it. Fails with
+   * `Invalid("secret-kind")` for a single value.
+   */
+  Rpc.make("secrets.setForYou", {
+    payload: { id: SecretId, forYou: Schema.Boolean },
+    success: Secret,
+    error: CommandError,
+  }),
+  /**
+   * Saves the login the person sent in a tab of this desktop's browser and
+   * chose to save, which the app offered as `offer` (decision 0114). The
+   * server takes its values from the tab's host, never from the caller, and
+   * saves it for the person under the exact origin of the page it was sent
+   * from, as `id`, usable by no bot. A login for that origin with the same
+   * user name gets the new password instead (`updated`), or nothing when it
+   * has that password (`unchanged`); either is for the person from then on.
+   * When `id` is saved already, nothing changes, so a retry saves nothing.
+   * Fails with `NotFound("browser-tab")` when the tab is not on the caller's
+   * desktop, or the offer is gone: taken, dismissed or expired.
+   */
+  /**
+   * How a login the person sent in a tab of this desktop's browser, which
+   * the app offers to save as `offer`, stands against the saved logins
+   * (decision 0114). The server takes the values from the app and compares
+   * them as `secrets.matchLogins` does; it keeps none, records no reveal and
+   * answers no value. The offer stays. Fails as `secrets.saveFromTab` does.
+   */
+  Rpc.make("secrets.matchOffer", {
+    payload: { tab: BrowserTabRef, offer: BrowserLoginOffer },
+    success: LoginOfferMatch,
+    error: CommandError,
+  }),
+  Rpc.make("secrets.saveFromTab", {
+    payload: { id: SecretId, tab: BrowserTabRef, offer: BrowserLoginOffer },
+    success: Schema.Struct({ outcome: LoginSaveOutcome, secret: Secret }),
+    error: CommandError,
+  }),
+  /**
+   * Fills a login for the person into a tab of this desktop's browser
+   * (decision 0114). The server checks that the login is for the person and
+   * that the tab's page is at one of its origins, takes the tab for the
+   * person on this device, as their own use of it does, and has the host put
+   * the values into the page's sign-in fields. Nothing is sent: the person
+   * does that. Fails with `NotFound("secret")` for a login that is not for
+   * the person, and `NotFound("browser-tab")` for a tab not on the caller's
+   * desktop.
+   */
+  Rpc.make("secrets.fillTab", {
+    payload: { id: SecretId, tab: BrowserTabRef },
+    success: PersonFillOutcome,
     error: CommandError,
   }),
   /**

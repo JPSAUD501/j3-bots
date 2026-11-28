@@ -585,7 +585,8 @@ it.effect("leaves secrets a newer release changed as they were, and refuses to u
       });
     }).pipe(Effect.provide(Domain.layer));
     yield* onSecretsFile(
-      (sql) => sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (3, 'from_later')`,
+      (sql) =>
+        sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (999, 'from_later')`,
     );
     yield* Effect.gen(function* () {
       assert.strictEqual(yield* stateNow, "newer");
@@ -700,6 +701,65 @@ it.effect("gives a diagnostics zip each secret it holds, and none of the words b
         "--key=arg-key-value",
         "env-value",
       ].toSorted(),
+    );
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("keeps a login for the person apart from the bots that may use it", () =>
+  Effect.gen(function* () {
+    const secrets = yield* Secrets;
+    const bot = (yield* createBot("Scout")).id;
+    const added = yield* secrets.add({
+      id: idOf(1),
+      name: name("example"),
+      draft: login("hunter2"),
+      access: onlyBots(),
+      forYou: true,
+    });
+    assert.isTrue(added.secret.forYou);
+    // A new password, as a browser's file brings for a login it has, keeps it the person's.
+    const changed = yield* secrets.update({
+      id: idOf(1),
+      changes: { password: Redacted.make("hunter3") },
+    });
+    assert.isTrue(changed.forYou);
+    // For the person, and no bot's until the person allows one.
+    assert.deepStrictEqual(yield* secrets.usableBy(bot), []);
+    yield* secrets.setAccess(idOf(1), onlyBots(bot));
+    assert.deepStrictEqual(
+      (yield* secrets.usableBy(bot)).map((secret) => [secret.name, secret.forYou]),
+      [["example", true]],
+    );
+    // A bot's login is the person's only once they turn it on, and a single value never is.
+    yield* secrets.add({ id: idOf(2), name: name("other"), draft: login("x"), access: everyBot });
+    assert.isFalse((yield* secrets.setForYou(idOf(1), false)).forYou);
+    assert.isTrue((yield* secrets.setForYou(idOf(2), true)).forYou);
+    yield* secrets.add({ id: idOf(3), name: name("token"), draft: value("t"), access: everyBot });
+    assert.strictEqual(
+      refusal(yield* Effect.exit(secrets.setForYou(idOf(3), true))),
+      "secret-kind",
+    );
+    assert.strictEqual(
+      refusal(
+        yield* Effect.exit(
+          secrets.add({
+            id: idOf(4),
+            name: name("token-2"),
+            draft: value("t"),
+            access: everyBot,
+            forYou: true,
+          }),
+        ),
+      ),
+      "secret-kind",
+    );
+    assert.deepStrictEqual(
+      (yield* secrets.list).map((secret) => [secret.name, secret.forYou]),
+      [
+        ["example", false],
+        ["other", true],
+        ["token", false],
+      ],
     );
   }).pipe(Effect.provide(TestDomain.layer)),
 );

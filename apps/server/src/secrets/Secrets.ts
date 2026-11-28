@@ -10,6 +10,7 @@ import {
   type LoginCandidate,
   type LoginMatch,
   LoginOrigins,
+  type LoginSaveOutcome,
   NotFound,
   type Secret,
   type SecretAccess,
@@ -94,6 +95,7 @@ const SecretRow = Schema.Struct({
   kind: Schema.Literals(["login", "value"]),
   name: Schema.NullOr(Schema.String),
   every_bot: Schema.BooleanFromBit,
+  for_you: Schema.BooleanFromBit,
   used_at: Schema.NullOr(Time),
   used_by: Schema.NullOr(BotId),
   used_for: Schema.NullOr(Schema.String),
@@ -244,6 +246,8 @@ export class Secrets extends Context.Service<
       readonly name: SecretName;
       readonly draft: SecretDraft;
       readonly access: SecretAccess;
+      /** A login for the person too (decision 0114); `Invalid("secret-kind")` on a single value. */
+      readonly forYou?: boolean | undefined;
       readonly askedIn?: EntryId | undefined;
     }) => Effect.Effect<
       { readonly secret: Secret; readonly created: boolean },
@@ -262,7 +266,46 @@ export class Secrets extends Context.Service<
       id: SecretId,
       access: SecretAccess,
     ) => Effect.Effect<Secret, Conflict | NotFound>;
+    /**
+     * Whether the person's own browser fills the login for them (decision
+     * 0114). `Invalid("secret-kind")` for a single value.
+     */
+    readonly setForYou: (
+      id: SecretId,
+      forYou: boolean,
+    ) => Effect.Effect<Secret, Conflict | Invalid | NotFound>;
     readonly totpPreview: (id: SecretId) => Effect.Effect<TotpPreview, Conflict | NotFound>;
+    /**
+     * Keeps a login the person sent in their own browser, for them (decision
+     * 0114): as `id`, under `origin` alone, usable by no bot, named after the
+     * origin's host. A login for `origin` with the same user name gets
+     * `password` instead (`updated`), or nothing when it has it already
+     * (`unchanged`); either is for the person from then on. When `id` is
+     * saved already, nothing changes.
+     */
+    readonly keepForPerson: (input: {
+      readonly id: SecretId;
+      readonly origin: SiteOrigin;
+      readonly username: Redacted.Redacted<string>;
+      readonly password: Redacted.Redacted<string>;
+    }) => Effect.Effect<
+      { readonly outcome: LoginSaveOutcome; readonly secret: Secret },
+      Conflict | Invalid | NotFound
+    >;
+    /**
+     * A login for the person (decision 0114), to fill into their own
+     * browser: the login, its user name (null when it has none) and its
+     * password, read together. Fails with `NotFound("secret")` for one that
+     * is not for the person. Records nothing.
+     */
+    readonly forPerson: (id: SecretId) => Effect.Effect<
+      {
+        readonly secret: Secret;
+        readonly username: Redacted.Redacted<string> | null;
+        readonly password: Redacted.Redacted<string>;
+      },
+      Conflict | NotFound
+    >;
     /**
      * A login's value for the server to type into `botId`'s browser tab on
      * a page of `origin` (`Fill.ts`): its user name, its password, or its
@@ -586,11 +629,11 @@ export const layer = Layer.effect(
         execute: () =>
           Option.match(only, {
             onNone: () => sql`
-              SELECT id, kind, name, every_bot, used_at, used_by, used_for, created_at, updated_at
+              SELECT id, kind, name, every_bot, for_you, used_at, used_by, used_for, created_at, updated_at
               FROM records WHERE kind IN ('login', 'value') ORDER BY name
             `,
             onSome: (id) => sql`
-              SELECT id, kind, name, every_bot, used_at, used_by, used_for, created_at, updated_at
+              SELECT id, kind, name, every_bot, for_you, used_at, used_by, used_for, created_at, updated_at
               FROM records WHERE kind IN ('login', 'value') AND id = ${id}
             `,
           }),
@@ -682,6 +725,7 @@ export const layer = Layer.effect(
         name: name.value,
         kind,
         access: record.every_bot ? { _tag: "every-bot" } : { _tag: "bots", botIds: parts.botIds },
+        forYou: record.kind === "login" && record.for_you,
         createdAt: record.created_at,
         updatedAt: record.updated_at,
         lastUse:
@@ -819,12 +863,17 @@ export const layer = Layer.effect(
       readonly name: SecretName;
       readonly draft: SecretDraft;
       readonly access: SecretAccess;
+      readonly forYou?: boolean | undefined;
       readonly askedIn?: EntryId | undefined;
     }) =>
       serialKnowing((known) =>
         Effect.gen(function* () {
           const { sql, key } = yield* ready;
           const askedIn = input.askedIn ?? null;
+          const forYou = input.forYou === true;
+          if (forYou && input.draft._tag !== "login") {
+            return yield* new Invalid({ reason: "secret-kind" });
+          }
           const [saved] = yield* readSecrets(sql, key, Option.some(input.id), known);
           if (saved !== undefined) return { secret: saved, created: false };
           const taken = yield* idNamed(sql, input.name);
@@ -856,8 +905,10 @@ export const layer = Layer.effect(
           yield* transactional(sql)(
             Effect.gen(function* () {
               yield* sql`
-                INSERT INTO records (id, kind, name, asked_in, created_at, updated_at)
-                VALUES (${input.id}, ${draft._tag}, ${input.name}, ${askedIn}, ${now}, ${now})
+                INSERT INTO records (id, kind, name, for_you, asked_in, created_at, updated_at)
+                VALUES (
+                  ${input.id}, ${draft._tag}, ${input.name}, ${forYou ? 1 : 0}, ${askedIn}, ${now}, ${now}
+                )
               `.pipe(Effect.orDie);
               yield* writeRows(sql, input.id, rows);
               yield* writeAccess(sql, input.id, access);
@@ -973,6 +1024,141 @@ export const layer = Layer.effect(
         }),
       );
 
+    const setForYou = (id: SecretId, forYou: boolean) =>
+      serialKnowing((known) =>
+        Effect.gen(function* () {
+          const { sql, key } = yield* ready;
+          const current = yield* secretById(sql, key, id, known);
+          if (current.kind._tag !== "login") return yield* new Invalid({ reason: "secret-kind" });
+          if (current.forYou === forYou) return current;
+          yield* sql`
+            UPDATE records SET for_you = ${forYou ? 1 : 0}, updated_at = ${timeText(yield* DateTime.now)}
+            WHERE id = ${id}
+          `.pipe(Effect.orDie);
+          yield* Effect.logInfo("Whether a login is for the person changed").pipe(
+            Effect.annotateLogs({ secretId: id, forYou }),
+          );
+          yield* changed;
+          return yield* secretById(sql, key, id, known);
+        }),
+      );
+
+    /** A login's user name or password, as text: empty for one it does not have. */
+    const loginText = (
+      sql: SqlClient.SqlClient,
+      key: Uint8Array,
+      id: SecretId,
+      field: "username" | "password",
+    ) =>
+      openedField(sql, key, id, field).pipe(
+        Effect.map(text),
+        Effect.catchTag("NotFound", () => Effect.succeed("")),
+      );
+
+    /** A name for a login of `origin` that no secret has: its host's, then numbered. */
+    const freeLoginName = Effect.fn("Secrets.freeLoginName")(function* (
+      sql: SqlClient.SqlClient,
+      origin: SiteOrigin,
+    ) {
+      const url = new URL(origin);
+      const host = url.hostname.replace(/^www\./, "");
+      const base =
+        `${host}${url.port === "" ? "" : `-${url.port}`}`
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "")
+          .slice(0, 56)
+          .replace(/-+$/, "") || "login";
+      for (let n = 1; ; n += 1) {
+        const name = decodeName(n === 1 ? base : `${base}-${n}`);
+        if (Option.isNone(name)) return yield* unencodable("a login's name");
+        if (Option.isNone(yield* idNamed(sql, name.value))) return name.value;
+      }
+    });
+
+    const keepForPerson = (input: {
+      readonly id: SecretId;
+      readonly origin: SiteOrigin;
+      readonly username: Redacted.Redacted<string>;
+      readonly password: Redacted.Redacted<string>;
+    }) =>
+      serialKnowing((known) =>
+        Effect.gen(function* () {
+          const { sql, key } = yield* ready;
+          const [saved] = yield* readSecrets(sql, key, Option.some(input.id), known);
+          if (saved !== undefined) return { outcome: "unchanged" as const, secret: saved };
+          const now = timeText(yield* DateTime.now);
+          // As a browser's file is compared: a login with this user name is this one.
+          const [match] = yield* compareLogins(sql, key, known, [
+            { origin: input.origin, username: input.username, password: input.password },
+          ]);
+          if (match !== undefined && match._tag !== "new") {
+            const secret = yield* secretById(sql, key, match.id, known);
+            const same = match._tag === "same";
+            if (same && secret.forYou) return { outcome: "unchanged" as const, secret };
+            const rows = same
+              ? []
+              : yield* sealedValues(key, secret.id, { password: input.password });
+            yield* transactional(sql)(
+              Effect.gen(function* () {
+                yield* writeRows(sql, secret.id, rows);
+                yield* sql`
+                  UPDATE records SET for_you = 1, updated_at = ${now} WHERE id = ${secret.id}
+                `.pipe(Effect.orDie);
+              }),
+            );
+            yield* Effect.logInfo("A login the person sent was kept for them").pipe(
+              Effect.annotateLogs({ secretId: secret.id, password: same ? "same" : "changed" }),
+            );
+            yield* changed;
+            return {
+              outcome: same ? ("unchanged" as const) : ("updated" as const),
+              secret: yield* secretById(sql, key, secret.id, known),
+            };
+          }
+          const name = yield* freeLoginName(sql, input.origin);
+          const rows = yield* sealedValues(key, input.id, {
+            origins: [input.origin],
+            username: input.username,
+            password: input.password,
+          });
+          yield* transactional(sql)(
+            Effect.gen(function* () {
+              yield* sql`
+                INSERT INTO records (id, kind, name, for_you, asked_in, created_at, updated_at)
+                VALUES (${input.id}, 'login', ${name}, 1, NULL, ${now}, ${now})
+              `.pipe(Effect.orDie);
+              yield* writeRows(sql, input.id, rows);
+            }),
+          );
+          yield* Effect.logInfo("A login the person sent was saved for them").pipe(
+            Effect.annotateLogs({ secretId: input.id }),
+          );
+          yield* changed;
+          return {
+            outcome: "added" as const,
+            secret: yield* secretById(sql, key, input.id, known),
+          };
+        }),
+      );
+
+    const forPerson = (id: SecretId) =>
+      serialKnowing((known) =>
+        Effect.gen(function* () {
+          const { sql, key } = yield* ready;
+          const secret = yield* secretById(sql, key, id, known);
+          if (!secret.forYou) return yield* new NotFound({ resource: "secret" });
+          const username = yield* loginText(sql, key, id, "username");
+          const password = yield* loginText(sql, key, id, "password");
+          if (password === "") return yield* new NotFound({ resource: "secret" });
+          return {
+            secret,
+            username: username === "" ? null : Redacted.make(username),
+            password: Redacted.make(password),
+          };
+        }),
+      );
+
     /** One sealed field of a secret, opened; `NotFound` for a secret without it. */
     const openedField = Effect.fn("Secrets.openedField")(function* (
       sql: SqlClient.SqlClient,
@@ -1021,49 +1207,59 @@ export const layer = Layer.effect(
         }),
       );
 
+    /** How each of `logins` stands against the saved logins, opened here and kept nowhere. */
+    const compareLogins = Effect.fn("Secrets.compareLogins")(function* (
+      sql: SqlClient.SqlClient,
+      key: Uint8Array,
+      known: ReadonlySet<string>,
+      logins: ReadonlyArray<LoginCandidate>,
+    ) {
+      const sites = new Set(logins.map((login) => login.origin));
+      const saved = (yield* readSecrets(sql, key, Option.none(), known)).flatMap((secret) =>
+        secret.kind._tag === "login" && secret.kind.origins.some((origin) => sites.has(origin))
+          ? [{ id: secret.id, origins: secret.kind.origins }]
+          : [],
+      );
+      const rows = yield* fieldsOf(
+        sql,
+        saved.map(({ id }) => id),
+        ["username", "password"],
+      );
+      const opened = (id: SecretId, field: "username" | "password") => {
+        const row = rows.find((each) => each.record_id === id && each.field === field);
+        return row === undefined ? damaged(id, field) : Effect.map(openRow(key, row), text);
+      };
+      const values: Array<{
+        readonly id: SecretId;
+        readonly origins: ReadonlyArray<SiteOrigin>;
+        readonly username: string;
+        readonly password: string;
+      }> = [];
+      for (const login of saved) {
+        values.push({
+          ...login,
+          username: yield* opened(login.id, "username"),
+          password: yield* opened(login.id, "password"),
+        });
+      }
+      return logins.map((login): LoginMatch => {
+        const username = Redacted.value(login.username);
+        const ofUser = values.filter(
+          (each) => each.origins.includes(login.origin) && each.username === username,
+        );
+        const password = Redacted.value(login.password);
+        const same = ofUser.find((each) => each.password === password);
+        if (same !== undefined) return { _tag: "same", id: same.id };
+        const [other] = ofUser;
+        return other === undefined ? { _tag: "new" } : { _tag: "changed", id: other.id };
+      });
+    });
+
     const matchLogins = (logins: ReadonlyArray<LoginCandidate>) =>
       serialKnowing((known) =>
         Effect.gen(function* () {
           const { sql, key } = yield* ready;
-          const sites = new Set(logins.map((login) => login.origin));
-          const saved = (yield* readSecrets(sql, key, Option.none(), known)).flatMap((secret) =>
-            secret.kind._tag === "login" && secret.kind.origins.some((origin) => sites.has(origin))
-              ? [{ id: secret.id, origins: secret.kind.origins }]
-              : [],
-          );
-          const rows = yield* fieldsOf(
-            sql,
-            saved.map(({ id }) => id),
-            ["username", "password"],
-          );
-          const opened = (id: SecretId, field: "username" | "password") => {
-            const row = rows.find((each) => each.record_id === id && each.field === field);
-            return row === undefined ? damaged(id, field) : Effect.map(openRow(key, row), text);
-          };
-          const values: Array<{
-            readonly id: SecretId;
-            readonly origins: ReadonlyArray<SiteOrigin>;
-            readonly username: string;
-            readonly password: string;
-          }> = [];
-          for (const login of saved) {
-            values.push({
-              ...login,
-              username: yield* opened(login.id, "username"),
-              password: yield* opened(login.id, "password"),
-            });
-          }
-          return logins.map((login): LoginMatch => {
-            const username = Redacted.value(login.username);
-            const ofUser = values.filter(
-              (each) => each.origins.includes(login.origin) && each.username === username,
-            );
-            const password = Redacted.value(login.password);
-            const same = ofUser.find((each) => each.password === password);
-            if (same !== undefined) return { _tag: "same", id: same.id };
-            const [other] = ofUser;
-            return other === undefined ? { _tag: "new" } : { _tag: "changed", id: other.id };
-          });
+          return yield* compareLogins(sql, key, known, logins);
         }),
       );
 
@@ -1365,7 +1561,10 @@ export const layer = Layer.effect(
       update,
       remove,
       setAccess,
+      setForYou,
       totpPreview,
+      keepForPerson,
+      forPerson,
       fillValue,
       filled,
       referenceValues,

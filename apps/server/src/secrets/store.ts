@@ -9,6 +9,7 @@ import { migrate } from "../persistence/Migrations.ts";
 import { KEY_BYTES, openField, type Sealed, sealField } from "./crypto.ts";
 import Migration0001 from "./migrations/0001_initial.ts";
 import Migration0002 from "./migrations/0002_secrets.ts";
+import Migration0003 from "./migrations/0003_for_you.ts";
 
 // The secrets' files as they are on the disk (docs/architecture/server.md,
 // "Secrets"): their database and its migrations, the key file and the key
@@ -25,6 +26,7 @@ export const KEY_FILE = "key";
 export const migrations = SqliteMigrator.fromRecord({
   "1_initial": Migration0001,
   "2_secrets": Migration0002,
+  "3_for_you": Migration0003,
 });
 
 /** The first line of the key file, which says what the second holds. */

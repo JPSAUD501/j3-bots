@@ -181,6 +181,7 @@ export type SettingsData = Pick<
   | "browserSignIns"
   | "signInUnencrypted"
   | "secrets"
+  | "personLogins"
   | "connectors"
 >;
 
@@ -546,7 +547,12 @@ function PageBody({
         />
       );
     case "secrets":
-      return <SecretsSection secrets={{ view: data.secrets, intents: intents.secrets }} />;
+      return (
+        <SecretsSection
+          secrets={{ view: data.secrets, intents: intents.secrets }}
+          personLogins={data.personLogins}
+        />
+      );
     case "browser":
       return (
         <BrowserSection

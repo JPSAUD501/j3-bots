@@ -54,6 +54,7 @@ import * as Scheduler from "./routines/Scheduler.ts";
 import * as SettingsService from "./settings/SettingsService.ts";
 import * as SettingsStore from "./settings/SettingsStore.ts";
 import * as CredentialFills from "./secrets/Fill.ts";
+import * as PersonLogins from "./secrets/PersonLogins.ts";
 import * as SecretAsks from "./secrets/SecretAsks.ts";
 import * as Secrets from "./secrets/Secrets.ts";
 import * as BrowserBringIn from "./browser/signins/bringIn.ts";
@@ -109,8 +110,8 @@ export const layer = Layer.mergeAll(
   Harnesses.layer,
 ).pipe(
   Layer.provideMerge(Management.layer),
-  // A fill is claimed for its call's turn, through `Speech`'s turn tools.
-  Layer.provideMerge(CredentialFills.layer),
+  // A fill is claimed for its call's turn, through `Speech`'s turn tools; the person's are theirs.
+  Layer.provideMerge(Layer.mergeAll(CredentialFills.layer, PersonLogins.layer)),
   Layer.provideMerge(
     Layer.mergeAll(
       Bots.layer,

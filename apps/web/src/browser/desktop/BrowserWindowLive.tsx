@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { SecretsHandle } from "@j3-bots/client-runtime";
 import { J3ClientProvider, useJ3Client, useReadable } from "@j3-bots/client-runtime/react";
 import { use, useEffect, useMemo } from "react";
 import { RosterProvider } from "../../app/context";
@@ -8,6 +9,7 @@ import { themesIntents, useThemesView } from "../../live/themes";
 import { ThemeRuntime } from "../../themes/ThemeRuntime";
 import { BrowserProvider, useBrowser } from "../context";
 import { DesktopBrowser } from "./DesktopBrowser";
+import { useBrowserLogins } from "./logins";
 import { useBarPresence } from "./presence/bar";
 import { usePageNamer } from "./internal/InternalPage";
 import { frontOf, tabName, useDesktopBrowser } from "./state";
@@ -40,7 +42,7 @@ function Themed({ app }: { readonly app: Desktop }) {
       <RosterProvider roster={roster._tag === "ready" ? roster.value : []} engine={null}>
         <BrowserProvider source={j3}>
           <div className="h-dvh w-dvw">
-            <WindowBrowser app={app} />
+            <WindowBrowser app={app} secrets={j3.secrets} />
           </div>
         </BrowserProvider>
       </RosterProvider>
@@ -48,15 +50,24 @@ function Themed({ app }: { readonly app: Desktop }) {
   );
 }
 
-function WindowBrowser({ app }: { readonly app: Desktop }) {
+function WindowBrowser({
+  app,
+  secrets,
+}: {
+  readonly app: Desktop;
+  readonly secrets: SecretsHandle;
+}) {
   const presence = useBarPresence();
   const { source } = useBrowser();
+  const view = useReadable(secrets.view);
+  const logins = useBrowserLogins({ view, intents: secrets });
   return (
     <DesktopBrowser
       bridge={app.browser}
       bookmarks={source.bookmarks}
       place="window"
       presence={presence}
+      logins={logins}
     />
   );
 }

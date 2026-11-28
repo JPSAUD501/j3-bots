@@ -5475,16 +5475,16 @@ function SecretsGallerySection() {
           width={420}
           height={520}
         >
-          <SecretsSection secrets={saved} />
+          <SecretsSection secrets={saved} personLogins />
         </Frame>
         <Frame padded label="None saved yet; Add a secret opens the form" width={420} height={640}>
-          <SecretsSection secrets={empty} />
+          <SecretsSection secrets={empty} personLogins />
         </Frame>
         <Frame padded label="The key file is missing" width={420} height={200}>
-          <SecretsSection secrets={unreadable} />
+          <SecretsSection secrets={unreadable} personLogins />
         </Frame>
         <Frame padded label="Changed by a newer release" width={420} height={180}>
-          <SecretsSection secrets={newer} />
+          <SecretsSection secrets={newer} personLogins />
         </Frame>
       </div>
     </Section>

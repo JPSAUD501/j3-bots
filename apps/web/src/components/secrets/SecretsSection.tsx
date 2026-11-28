@@ -72,7 +72,14 @@ type Screen =
  * Values show only on request, for a while, and the server records each
  * time one is shown.
  */
-export function SecretsSection({ secrets }: { readonly secrets: SecretsAccess }) {
+export function SecretsSection({
+  secrets,
+  personLogins,
+}: {
+  readonly secrets: SecretsAccess;
+  /** The server fills the person's own logins: a login can be for them. */
+  readonly personLogins: boolean;
+}) {
   const i18n = useI18n();
   const failureText = useSecretsFailureText();
   const [screen, setScreen] = useState<Screen>({ _tag: "list" });
@@ -97,7 +104,15 @@ export function SecretsSection({ secrets }: { readonly secrets: SecretsAccess })
       const shown = view.secrets.find((secret) => secret.id === screen.id);
       // Deleted elsewhere: the list shows it is gone.
       if (shown !== undefined) {
-        return <SecretPage key={shown.id} secret={shown} secrets={secrets} onBack={list} />;
+        return (
+          <SecretPage
+            key={shown.id}
+            secret={shown}
+            secrets={secrets}
+            personLogins={personLogins}
+            onBack={list}
+          />
+        );
       }
     }
     return (
@@ -190,10 +205,12 @@ function SecretList({
 function SecretPage({
   secret,
   secrets,
+  personLogins,
   onBack,
 }: {
   readonly secret: Secret;
   readonly secrets: SecretsAccess;
+  readonly personLogins: boolean;
   readonly onBack: () => void;
 }) {
   const ctx = usePresentation();
@@ -239,6 +256,9 @@ function SecretPage({
               <CodeNow id={secret.id} secrets={secrets} />
             )}
           </div>
+          {personLogins && secret.kind._tag === "login" && (
+            <ForYou secret={secret} secrets={secrets} />
+          )}
           <AllowedBots secret={secret} secrets={secrets} />
           <div className="flex flex-col text-xs text-muted-foreground">
             <span>{lastUsedText(secret)}</span>
@@ -399,6 +419,30 @@ function CodeNow({ id, secrets }: { readonly id: SecretId; readonly secrets: Sec
           </Button>
         </span>
       )}
+    </div>
+  );
+}
+
+/**
+ * Whether the desktop's browser fills the login for the person, apart from
+ * the bots that may use it (decision 0114), changed as soon as they change it.
+ */
+function ForYou({ secret, secrets }: { readonly secret: Secret; readonly secrets: SecretsAccess }) {
+  const { t } = useI18n();
+  const failureText = useSecretsFailureText();
+  const change = useRequest();
+  return (
+    <div className="flex flex-col">
+      <SwitchLine
+        label={t("desktopBrowser.logins.forYou")}
+        checked={secret.forYou}
+        disabled={change.busy}
+        onChange={(forYou) => change.run(() => secrets.intents.setForYou(secret.id, forYou))}
+      />
+      <span className="text-xs text-muted-foreground">
+        {t("desktopBrowser.logins.forYou.hint")}
+      </span>
+      <Problem>{change.failure === null ? null : failureText(change.failure)}</Problem>
     </div>
   );
 }

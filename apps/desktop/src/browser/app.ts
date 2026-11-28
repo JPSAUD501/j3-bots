@@ -82,6 +82,7 @@ import { linkToServer } from "./link.ts";
 import { makePagePermissions } from "./pagePermissions.ts";
 import { makePlaces } from "./places.ts";
 import { BROWSER_PARTITION } from "./policy.ts";
+import { type BrowserSession, makeSessionStore, SESSION_TABS_KEPT } from "./sessionStore.ts";
 import { tabMenuOf } from "./tabMenu.ts";
 import { makeSiteBook } from "./siteStore.ts";
 import { makeZoomStore } from "./zoomStore.ts";
@@ -491,6 +492,41 @@ export const serveBrowser = (options: {
     };
     yield* serveImport({ fromApp: options.fromApp, history, browser });
 
+    /**
+     * The shared tabs open now, as the next launch opens them again; null while the last run's
+     * still open again, when what is open is not all of them yet.
+     */
+    const sessionNow = (): BrowserSession | null =>
+      restoring
+        ? null
+        : {
+            tabs: order
+              .flatMap((ref) => {
+                const tab = browser.tab(ref);
+                if (tab === undefined || tab.private || tab.contents.isDestroyed()) return [];
+                return [
+                  {
+                    ref,
+                    url: shownUrl(tab.contents).slice(0, 8192),
+                    automated: tab.automated(),
+                    pinned: places.at(ref)?.pinned === true,
+                    device: browser.heardBy(ref),
+                  },
+                ];
+              })
+              .slice(0, SESSION_TABS_KEPT),
+            front:
+              [front.panel, front.window].find(
+                (ref) => ref !== null && !browser.tab(ref)?.private,
+              ) ?? null,
+          };
+    const tabsKept = yield* makeSessionStore(
+      path.join(userData, "browser-session.json"),
+      sessionNow,
+    );
+    /** Whether the last run's tabs are still being opened again: what is open meanwhile is not all. */
+    let restoring = tabsKept.saved !== null && tabsKept.saved.tabs.length > 0;
+
     // -----------------------------------------------------------------------
     // What the windows show
 
@@ -564,6 +600,7 @@ export const serveBrowser = (options: {
         using: [...permissions.using(ref)],
         site: permissions.siteOf(tab),
         botOn: tab.automated(),
+        loginOffer: browser.loginOffer(ref),
       };
     };
 
@@ -686,6 +723,7 @@ export const serveBrowser = (options: {
           pane.window.webContents.send(IPC_CHANNELS.browserChanged, state);
       }
       draw();
+      if (!restoring) tabsKept.changed();
     };
     /** Tells the windows the browser changed, once for everything that changes together. */
     const changed = () => {
@@ -837,6 +875,7 @@ export const serveBrowser = (options: {
             return;
           }
           case "changed":
+          case "offered":
             changed();
             return;
           case "held": {
@@ -1220,6 +1259,45 @@ export const serveBrowser = (options: {
       });
     };
 
+    // The shared tabs the last run left open again, in their order, beside the conversation,
+    // with the one in front of the person in front again.
+    if (tabsKept.saved !== null) {
+      const saved = tabsKept.saved;
+      yield* Effect.gen(function* () {
+        for (const kept of saved.tabs) {
+          const tab = yield* browser
+            .restore({
+              ref: kept.ref,
+              url: kept.url,
+              automated: kept.automated,
+              device: kept.device,
+            })
+            .pipe(
+              Effect.catch((error) =>
+                Effect.as(
+                  Effect.logWarning("A tab of the last run did not open again", error),
+                  null,
+                ),
+              ),
+            );
+          if (tab === null) continue;
+          places.opened(tab.ref, false, null);
+          // Each goes last, so a pinned one is last of the pinned: the pinned come first, as kept.
+          if (kept.pinned) places.pin(tab.ref, true);
+        }
+        if (saved.front !== null && places.at(saved.front) !== undefined)
+          places.put(saved.front, "panel", true);
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            restoring = false;
+            changed();
+          }),
+        ),
+        Effect.forkScoped,
+      );
+    }
+
     // -----------------------------------------------------------------------
     // The person's commands
 
@@ -1380,6 +1458,16 @@ export const serveBrowser = (options: {
       linkedAs = null;
       return FiberHandle.clear(link);
     });
+    // The tabs end as the app quits, but the person closed none of them: the server keeps them,
+    // waiting for the next launch to open them again, and hears of no tab closing.
+    yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        const quitting = () => runFork(unlink);
+        app.on("before-quit", quitting);
+        return quitting;
+      }),
+      (quitting) => Effect.sync(() => app.off("before-quit", quitting)),
+    );
     // A server the app no longer keeps loses the browser at once, whatever its token.
     yield* options.servers.pipe(
       Stream.runForEach((server) =>
@@ -1389,9 +1477,19 @@ export const serveBrowser = (options: {
     );
     // A device the server no longer takes keeps none of its sign-ins: one not emptied now is
     // emptied as the browser next starts.
-    const forgetSignIns = browser.forgetSignIns.pipe(
-      Effect.catch((error) =>
-        Effect.logError("The sign-ins of a device the server no longer takes stay for now", error),
+    const forgetSignIns = Effect.andThen(
+      Effect.sync(() => {
+        // Its tabs are no server's now: the next launch opens them as the person's new ones.
+        browser.forgetHeard();
+        changed();
+      }),
+      browser.forgetSignIns.pipe(
+        Effect.catch((error) =>
+          Effect.logError(
+            "The sign-ins of a device the server no longer takes stay for now",
+            error,
+          ),
+        ),
       ),
     );
     const linkTo = Effect.fn("DesktopBrowser.linkTo")(function* (asked: BrowserLink) {

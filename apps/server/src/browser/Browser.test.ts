@@ -121,6 +121,50 @@ it.effect("keeps a desktop's tabs where they ran when it comes back within the g
   }).pipe(Effect.provide(TestDomain.layer)),
 );
 
+it.effect(
+  "takes back the tabs a desktop opened again after a restart, under their refs, and closes one closed meanwhile",
+  () =>
+    Effect.gen(function* () {
+      const browser = yield* Browser;
+      const bot = yield* createBot("Ana");
+      const { attached } = yield* desktop(laptop);
+      const kept = yield* open(bot.id, "https://news.example.test/");
+      const closed = yield* open(bot.id, "https://shop.example.test/");
+      // The app quits; its tabs wait, then are parked, and one is closed from a phone.
+      yield* Scope.close(attached, Exit.void);
+      yield* TestClock.adjust(DESKTOP_GRACE);
+      yield* tabsWhen((tabs) => tabs.every((tab) => tab.where.kind === "parked"));
+      yield* browser.close(closed);
+
+      // It starts again, with both tabs open under the refs it saved.
+      const restarted = yield* makeFakePageHost({ host: { kind: "desktop", device: laptop } });
+      for (const [tab, url] of [
+        [kept, "https://news.example.test/"],
+        [closed, "https://shop.example.test/"],
+      ] as const) {
+        yield* restarted.open({ tab, url, background: false, private: false });
+      }
+      const hello = yield* restarted.hello.pipe(Effect.orDie);
+      yield* browser
+        .attachHost(restarted, { ...hello, restored: [kept, closed] })
+        .pipe(Scope.provide(yield* Scope.make()));
+
+      const tabs = yield* tabsWhen((all) => all.some((tab) => tab.where.kind === "desktop"));
+      assert.deepStrictEqual(
+        tabs.map((tab) => [tab.ref, tab.where.kind, tab.url]),
+        [[kept, "desktop", "https://news.example.test/"]],
+      );
+      assert.deepStrictEqual(
+        (yield* restarted.tabs).map((tab) => tab.tab),
+        [kept],
+      );
+      // The bot goes on with the same tab, where the desktop has it.
+      const read = yield* browser.tools.snapshot(bot.id, { tab: kept }).pipe(Effect.orDie);
+      assert.strictEqual(read.url, "https://news.example.test/");
+      assert.isUndefined(read.notice);
+    }).pipe(Effect.provide(TestDomain.layer)),
+);
+
 it.effect("says a desktop's tabs' pictures show the bots' pointers when its app draws them", () =>
   Effect.gen(function* () {
     const bot = yield* createBot("Ana");

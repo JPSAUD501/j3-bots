@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { BotId, BrowserPageState, BrowserTabRef, SharedBrowserTab } from "@j3-bots/contracts";
+import type {
+  BotId,
+  BrowserPageState,
+  BrowserTabRef,
+  DeviceId,
+  SharedBrowserTab,
+} from "@j3-bots/contracts";
 import type { PageHost } from "@j3-bots/browser";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
@@ -37,6 +43,16 @@ export interface FillHold {
   readonly preempted: Effect.Effect<boolean>;
 }
 
+/** A tab of a desktop's app, for the person there to save or fill one of their logins in. */
+export interface PersonTab {
+  /** The desktop's host, which has `logins`. */
+  readonly host: PageHost;
+  /** The tab's page as its host last reported it. */
+  readonly page: BrowserPageState;
+  /** The bots on the tab now, which can read what its page shows. */
+  readonly onIt: ReadonlyArray<BotId>;
+}
+
 /** A tab a person holds now: their input, or their "wait for me". */
 export interface PersonHold {
   readonly tab: BrowserTabRef;
@@ -65,6 +81,19 @@ export class TabAccess extends Context.Service<
     readonly holdForFill: (
       tab: BrowserTabRef,
     ) => Effect.Effect<FillHold, FillHoldRefused, Scope.Scope>;
+    /**
+     * `tab`, when it runs now in the app of the desktop `device`, whose host
+     * saves and fills the person's logins (decision 0114). None otherwise.
+     */
+    readonly personTab: (
+      tab: BrowserTabRef,
+      device: DeviceId,
+    ) => Effect.Effect<Option.Option<PersonTab>>;
+    /**
+     * The person on `device` uses `tab`: they hold it, as their own input
+     * does. False when the tab is gone, or a person on another device holds it.
+     */
+    readonly personUses: (tab: BrowserTabRef, device: DeviceId) => Effect.Effect<boolean>;
     /** Every tab open or parked, now and on every change. */
     readonly present: Stream.Stream<ReadonlySet<BrowserTabRef>>;
     /** Every tab a person holds, now and on every change. */

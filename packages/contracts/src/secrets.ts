@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -177,12 +178,27 @@ export const SecretUse = Schema.Union([
 ]);
 export type SecretUse = typeof SecretUse.Type;
 
+/**
+ * Whether a login is for the person (decision 0114): their own browser fills
+ * it when they ask, whichever bots `access` names. Left out, it is not, as a
+ * server or a client before 0.17 sends it.
+ */
+export const SecretForYou = Schema.Boolean.pipe(
+  Schema.withDecodingDefaultKey(Effect.succeed(false)),
+);
+
 /** What a secret says of itself, without a value. */
 export const Secret = Schema.Struct({
   id: SecretId,
   name: SecretName,
   kind: SecretKind,
   access: SecretAccess,
+  /**
+   * A login the person's own browser fills for them, on a desktop, apart
+   * from which bots may use it (decision 0114). Never true of a single
+   * value. False from a server before 0.17.
+   */
+  forYou: SecretForYou,
   createdAt: Schema.DateTimeUtc,
   updatedAt: Schema.DateTimeUtc,
   /** The last time a bot used it, and where. */
@@ -336,6 +352,63 @@ export const FillOutcome = Schema.Union([
   Schema.TaggedStruct("refused", { reason: FillRefusal }),
 ]);
 export type FillOutcome = typeof FillOutcome.Type;
+
+// ---------------------------------------------------------------------------
+// The person's logins (decision 0114): saved from and filled into a
+// desktop's tab for the person. Nothing below carries a value either.
+// ---------------------------------------------------------------------------
+
+/** The sign-in fields a login for the person went into. */
+export const LoginFillFields = Schema.Literals(["username", "password", "both"]);
+export type LoginFillFields = typeof LoginFillFields.Type;
+
+/**
+ * Why a login was not filled for the person.
+ *
+ * - `origin`: the tab's page is not at one of the login's origins, or not
+ *   at an `http:` or `https:` page at all.
+ * - `insecure`: the page is plain `http:` on another computer.
+ * - `loading`: the page has not finished loading.
+ * - `navigated`: the page moved on between the server's check and the fill.
+ * - `field`: the page shows no sign-in field to take the login.
+ * - `held`: a person on another device is using the tab.
+ * - `bots`: a bot the login does not allow is on the tab, and could read
+ *   what its page shows.
+ */
+export const PersonFillRefusal = Schema.Literals([
+  "origin",
+  "insecure",
+  "loading",
+  "navigated",
+  "field",
+  "held",
+  "bots",
+]);
+export type PersonFillRefusal = typeof PersonFillRefusal.Type;
+
+/** How filling a login for the person went (`secrets.fillTab`). */
+export const PersonFillOutcome = Schema.Union([
+  Schema.TaggedStruct("filled", { fields: LoginFillFields }),
+  Schema.TaggedStruct("refused", { reason: PersonFillRefusal }),
+]);
+export type PersonFillOutcome = typeof PersonFillOutcome.Type;
+
+/**
+ * How a login the person sent stands against the saved ones, for the offer
+ * to save it (`secrets.matchOffer`): a login of the site with its user name
+ * and password (`same`, so nothing is offered), with another password
+ * (`changed`, an update is offered), or none with its user name (`new`).
+ */
+export const LoginOfferMatch = Schema.Literals(["new", "changed", "same"]);
+export type LoginOfferMatch = typeof LoginOfferMatch.Type;
+
+/**
+ * What saving a login the person sent did (`secrets.saveFromTab`): a new
+ * login, a password given to the one with that user name, or nothing, as
+ * one had both already.
+ */
+export const LoginSaveOutcome = Schema.Literals(["added", "updated", "unchanged"]);
+export type LoginSaveOutcome = typeof LoginSaveOutcome.Type;
 
 /** A refusal's reason as a client receives it: one added after this build decodes as `unknown`. */
 const ReceivedFillOutcome = Schema.Union([

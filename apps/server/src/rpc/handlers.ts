@@ -66,6 +66,7 @@ import { Connectors } from "../connectors/Connectors.ts";
 import { T3Code } from "../connectors/T3Code.ts";
 import { SecretAsks } from "../secrets/SecretAsks.ts";
 import { Secrets } from "../secrets/Secrets.ts";
+import { PersonLogins } from "../secrets/PersonLogins.ts";
 import { Voice } from "../voice/Voice.ts";
 import { Skills } from "../skills/Skills.ts";
 import { Themes } from "../themes/Themes.ts";
@@ -136,6 +137,7 @@ export const handlers = J3Rpcs.toLayer(
       ),
     );
     const secrets = yield* Secrets;
+    const personLogins = yield* PersonLogins;
     const voice = yield* Voice;
     const secretAsks = yield* SecretAsks;
     const connectors = yield* Connectors;
@@ -394,6 +396,12 @@ export const handlers = J3Rpcs.toLayer(
       "secrets.update": (input) => secrets.update(input),
       "secrets.delete": ({ id }) => secrets.remove(id),
       "secrets.setAccess": ({ id, access }) => secrets.setAccess(id, access),
+      "secrets.setForYou": ({ id, forYou }) => secrets.setForYou(id, forYou),
+      "secrets.matchOffer": ({ tab, offer }) =>
+        personLogins.matchOffer({ tab, offer, device: device.id }),
+      "secrets.saveFromTab": ({ id, tab, offer }) =>
+        personLogins.saveFromTab({ id, tab, offer, device: device.id }),
+      "secrets.fillTab": ({ id, tab }) => personLogins.fillTab({ id, tab, device: device.id }),
       "secrets.totpPreview": ({ id }) => secrets.totpPreview(id),
       "voice.subscribe": () => voice.status,
       "voice.models": () => voice.models,

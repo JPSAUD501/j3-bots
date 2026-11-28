@@ -1074,6 +1074,7 @@ function toData(state: State, secrets: SecretsView): ShellData {
     connected: true,
     signInUnencrypted: false,
     secrets,
+    personLogins: true,
   };
 }
 

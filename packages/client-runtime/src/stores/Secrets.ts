@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  type BrowserLoginOffer,
+  type BrowserTabRef,
   type CommandError,
   type EntryId,
   type LoginCandidate,
   type LoginMatch,
+  type LoginOfferMatch,
+  type LoginSaveOutcome,
+  type PersonFillOutcome,
   type Secret,
   type SecretAccess,
   type SecretChanges,
@@ -60,11 +65,15 @@ export type SecretsResult<A = void> =
   | { readonly _tag: "done"; readonly value: A }
   | { readonly _tag: "failed"; readonly failure: SecretsFailure };
 
-/** A secret to add: its name, its values, and the bots that may use it. */
+/**
+ * A secret to add: its name, its values, the bots that may use it, and,
+ * for a login, whether it is for the person too (decision 0114).
+ */
 export interface NewSecret {
   readonly name: SecretName;
   readonly draft: SecretDraft;
   readonly access: SecretAccess;
+  readonly forYou?: boolean | undefined;
 }
 
 /**
@@ -110,6 +119,8 @@ export class Secrets extends Context.Service<
       id: SecretId,
       access: SecretAccess,
     ) => Effect.Effect<SecretsResult<Secret>>;
+    /** Whether the person's own browser fills the login for them (decision 0114). */
+    readonly setForYou: (id: SecretId, forYou: boolean) => Effect.Effect<SecretsResult<Secret>>;
     /** One value of a secret, which the server records as shown on this device. */
     readonly reveal: (
       id: SecretId,
@@ -124,6 +135,30 @@ export class Secrets extends Context.Service<
     readonly matchLogins: (
       logins: ReadonlyArray<LoginCandidate>,
     ) => Effect.Effect<SecretsResult<ReadonlyArray<LoginMatch> | null>>;
+    /**
+     * How the login the app offers to save as `offer` stands against the
+     * saved ones, compared on the server (decision 0114): the offer stays.
+     */
+    readonly matchOffer: (
+      tab: BrowserTabRef,
+      offer: BrowserLoginOffer,
+    ) => Effect.Effect<SecretsResult<LoginOfferMatch>>;
+    /**
+     * Saves the login the person sent in a tab of this desktop's browser,
+     * which the app offered as `offer` (decision 0114): the server takes its
+     * values from the app, never from here.
+     */
+    readonly saveFromTab: (
+      tab: BrowserTabRef,
+      offer: BrowserLoginOffer,
+    ) => Effect.Effect<
+      SecretsResult<{ readonly outcome: LoginSaveOutcome; readonly secret: Secret }>
+    >;
+    /** Fills a login for the person into a tab of this desktop's browser (decision 0114). */
+    readonly fillTab: (
+      tab: BrowserTabRef,
+      id: SecretId,
+    ) => Effect.Effect<SecretsResult<PersonFillOutcome>>;
   }
 >()("@j3-bots/client-runtime/stores/Secrets") {}
 
@@ -239,7 +274,16 @@ export const layer = Layer.effect(
       view,
       add: Effect.fn("Secrets.add")(function* (secret: NewSecret, entry: EntryId | null) {
         const id = yield* newId;
-        return yield* request((client) => client["secrets.add"]({ id, ...secret, request: entry }));
+        return yield* request((client) =>
+          client["secrets.add"]({
+            id,
+            name: secret.name,
+            draft: secret.draft,
+            access: secret.access,
+            forYou: secret.forYou === true,
+            request: entry,
+          }),
+        );
       }),
       addFromAsk: Effect.fn("Secrets.addFromAsk")(function* (asked: AskedValues) {
         const values = yield* Effect.forEach(asked.values, ({ field, value }) =>
@@ -258,6 +302,9 @@ export const layer = Layer.effect(
       setAccess: Effect.fn("Secrets.setAccess")(function* (id: SecretId, access: SecretAccess) {
         return yield* request((client) => client["secrets.setAccess"]({ id, access }));
       }),
+      setForYou: Effect.fn("Secrets.setForYou")(function* (id: SecretId, forYou: boolean) {
+        return yield* request((client) => client["secrets.setForYou"]({ id, forYou }));
+      }),
       reveal: Effect.fn("Secrets.reveal")(function* (id: SecretId, field: SecretField) {
         return yield* request((client) => client["secrets.reveal"]({ id, field }));
       }),
@@ -272,6 +319,22 @@ export const layer = Layer.effect(
             served ? client["secrets.matchLogins"]({ logins }) : Effect.succeed(null),
           ),
         );
+      }),
+      matchOffer: Effect.fn("Secrets.matchOffer")(function* (
+        tab: BrowserTabRef,
+        offer: BrowserLoginOffer,
+      ) {
+        return yield* request((client) => client["secrets.matchOffer"]({ tab, offer }));
+      }),
+      saveFromTab: Effect.fn("Secrets.saveFromTab")(function* (
+        tab: BrowserTabRef,
+        offer: BrowserLoginOffer,
+      ) {
+        const id = yield* newId;
+        return yield* request((client) => client["secrets.saveFromTab"]({ id, tab, offer }));
+      }),
+      fillTab: Effect.fn("Secrets.fillTab")(function* (tab: BrowserTabRef, id: SecretId) {
+        return yield* request((client) => client["secrets.fillTab"]({ id, tab }));
       }),
     });
   }),

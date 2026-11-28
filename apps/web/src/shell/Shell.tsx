@@ -831,6 +831,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
           headingRef={detailsHeadingRef}
           headingId={detailsHeadingId}
           held={resizingBrowser}
+          secrets={{ view: data.secrets, intents: intents.secrets }}
           ref={viewerRef}
         />
       );

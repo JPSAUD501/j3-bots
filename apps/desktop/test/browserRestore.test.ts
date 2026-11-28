@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { CommandId, ServerOrigin } from "@j3-bots/contracts";
+import { BRIDGE_KEY, DesktopBrowserCommand, DesktopBrowserState } from "@j3-bots/desktop-bridge";
+import * as Server from "@j3-bots/server/testing";
+import { assert, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import type { Page } from "playwright-core";
+import { fakeSite, launch, linkTo, mainWindow, pairFromLink, STEP } from "./electron.ts";
+
+// The desktop's browser across a restart of the app: the shared tabs open
+// again, under the refs the server knows them by, in their order, a pinned
+// one pinned, and the server takes them back where they were, none parked;
+// a private tab does not come back. Needs the web client built and a display (`xvfb-run`), as
+// the smoke does. No real site is touched.
+
+const page = (path: string) =>
+  `<!doctype html><html><head><title>Fake ${path.slice(1) || "home"}</title></head><body><h1>${path}</h1></body></html>`;
+
+const decodeState = Schema.decodeUnknownOption(DesktopBrowserState);
+const encodeCommand = Schema.encodeSync(DesktopBrowserCommand);
+
+/** Sends `command` as the main window's page does: the tab's own menu is native, out of the page's reach. */
+const ask = (main: Page, command: DesktopBrowserCommand) =>
+  Effect.promise(() =>
+    main.evaluate(
+      ({ key, command }) => {
+        const bridge: unknown = Reflect.get(window, key);
+        const send: unknown =
+          typeof bridge === "object" && bridge !== null
+            ? Reflect.get(bridge, "browserCommand")
+            : null;
+        if (typeof send === "function") send(command);
+      },
+      { key: BRIDGE_KEY, command: encodeCommand(command) },
+    ),
+  );
+
+/** The desktop's browser as the main window's page reads it over its bridge. */
+const stateOf = (main: Page) =>
+  Effect.promise(() =>
+    main.evaluate((key) => {
+      const bridge: unknown = Reflect.get(window, key);
+      const read: unknown =
+        typeof bridge === "object" && bridge !== null ? Reflect.get(bridge, "browserState") : null;
+      return typeof read === "function" ? Promise.resolve(read()) : null;
+    }, BRIDGE_KEY),
+  ).pipe(Effect.map((raw) => Option.getOrNull(decodeState(raw))));
+
+const until = <A>(read: Effect.Effect<A>, done: (value: A) => boolean) =>
+  read.pipe(
+    Effect.repeat({ until: done, schedule: Schedule.spaced("100 millis") }),
+    Effect.timeout(STEP),
+  );
+
+it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
+  excludeTestServices: true,
+})("desktop app's browser across a restart", (it) => {
+  it.effect(
+    "opens the shared tabs again under their refs, in order, the pinned one pinned, where the server takes them back, and not the private one",
+    () =>
+      Effect.gen(function* () {
+        const origin = yield* Server.origin;
+        const browser = yield* Server.Browser;
+        const bot = yield* (yield* Server.Bots).create({
+          commandId: CommandId.make("restore-bot"),
+          draft: { name: "Restore Bot", job: "" },
+        });
+        const { code } = yield* (yield* Server.Devices).startPairing;
+        const fs = yield* FileSystem.FileSystem;
+        const profile = yield* fs.makeTempDirectoryScoped({ prefix: "j3-desktop-restore-" });
+        const server = yield* Schema.decodeEffect(ServerOrigin)(origin.origin);
+        const site = yield* fakeSite(page);
+        const serverTabs = Stream.runHead(browser.all).pipe(
+          Effect.map((all) => Option.match(all, { onNone: () => [], onSome: ({ tabs }) => tabs })),
+        );
+
+        // The person opens three shared tabs and a private one.
+        const first = yield* launch(profile, [linkTo({ _tag: "pair", server, code })]);
+        const main = yield* mainWindow(first);
+        yield* pairFromLink(main);
+        yield* Effect.promise(async () => {
+          await main.getByText(bot.profile.name).first().click({ timeout: STEP });
+          await main.getByRole("button", { name: "Open browser" }).click({ timeout: STEP });
+          const address = main.getByRole("combobox", { name: "Search or type an address" });
+          await address.first().click({ timeout: STEP });
+          await main.keyboard.insertText(`${site}/one`);
+          await main.keyboard.press("Enter");
+        });
+        /** The browser's state once `count` tabs show the fake site, each opened in its turn. */
+        const showing = (count: number) =>
+          until(
+            stateOf(main),
+            (state) =>
+              state !== null &&
+              state.tabs.filter((tab) => tab.url.startsWith(site)).length === count,
+          );
+        yield* showing(1);
+        for (const [index, path] of ["/two", "/three", "/private"].entries()) {
+          yield* ask(main, {
+            _tag: "open",
+            input: `${site}${path}`,
+            private: path === "/private",
+            place: "panel",
+          });
+          yield* showing(index + 2);
+        }
+        const opened = yield* showing(4);
+        // Pinning the second puts it first.
+        const two = (opened?.tabs ?? []).find((tab) => tab.url === `${site}/two`);
+        assert.isDefined(two);
+        yield* ask(main, { _tag: "pin", tab: two.ref, pinned: true });
+        const before = yield* until(stateOf(main), (state) => state?.tabs[0]?.pinned === true);
+        const shared = (before?.tabs ?? []).filter((tab) => !tab.private);
+        assert.deepStrictEqual(
+          shared.map((tab) => [tab.url, tab.pinned]),
+          [
+            [`${site}/two`, true],
+            [`${site}/one`, false],
+            [`${site}/three`, false],
+          ],
+        );
+        yield* until(serverTabs, (tabs) => tabs.length === 3);
+        yield* Effect.promise(() => first.close());
+
+        // Started again, it opens them as they were, and the server holds them there.
+        const second = yield* launch(profile);
+        const again = yield* mainWindow(second);
+        // Each page loads in its own time: they are all back once each is at its address.
+        const after = yield* until(
+          stateOf(again),
+          (state) =>
+            state !== null &&
+            state.tabs.length === 3 &&
+            state.tabs.every((tab) => tab.url.startsWith(site)),
+        );
+        assert.deepStrictEqual(
+          (after?.tabs ?? []).map((tab) => [tab.ref, tab.url, tab.private, tab.pinned]),
+          shared.map((tab) => [tab.ref, tab.url, false, tab.pinned]),
+        );
+        const held = yield* until(
+          serverTabs,
+          (tabs) =>
+            tabs.length === 3 &&
+            tabs.every((tab) => tab.where.kind === "desktop" && tab.url.startsWith(site)),
+        );
+        assert.deepStrictEqual(
+          held.map((tab) => tab.ref).toSorted(),
+          shared.map((tab) => tab.ref).toSorted(),
+        );
+      }),
+    240_000,
+  );
+});

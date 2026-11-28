@@ -40,6 +40,7 @@ import type {
   BotId,
   BrowserInput,
   BrowserTab,
+  BrowserLoginOffer,
   BrowserTabRef,
   BrowserViewArea,
   SharedBrowserTab,
@@ -71,6 +72,9 @@ import type {
   RoutineId,
   LoginCandidate,
   LoginMatch,
+  LoginOfferMatch,
+  LoginSaveOutcome,
+  PersonFillOutcome,
   Secret,
   SecretAccess,
   SecretChanges,
@@ -217,6 +221,7 @@ export interface SecretsHandle {
     id: SecretId,
     access: SecretAccess,
   ) => Promise<Secrets.SecretsResult<Secret>>;
+  readonly setForYou: (id: SecretId, forYou: boolean) => Promise<Secrets.SecretsResult<Secret>>;
   readonly reveal: (
     id: SecretId,
     field: SecretField,
@@ -225,6 +230,23 @@ export interface SecretsHandle {
   readonly matchLogins: (
     logins: ReadonlyArray<LoginCandidate>,
   ) => Promise<Secrets.SecretsResult<ReadonlyArray<LoginMatch> | null>>;
+  /** See `Secrets.matchOffer`. */
+  readonly matchOffer: (
+    tab: BrowserTabRef,
+    offer: BrowserLoginOffer,
+  ) => Promise<Secrets.SecretsResult<LoginOfferMatch>>;
+  /** See `Secrets.saveFromTab`. */
+  readonly saveFromTab: (
+    tab: BrowserTabRef,
+    offer: BrowserLoginOffer,
+  ) => Promise<
+    Secrets.SecretsResult<{ readonly outcome: LoginSaveOutcome; readonly secret: Secret }>
+  >;
+  /** See `Secrets.fillTab`. */
+  readonly fillTab: (
+    tab: BrowserTabRef,
+    id: SecretId,
+  ) => Promise<Secrets.SecretsResult<PersonFillOutcome>>;
 }
 
 /** What reading back to an entry ends with once its conversation is let go. */
@@ -833,6 +855,8 @@ export interface J3Client {
   readonly openBrowserTabs: (botId: BotId) => LoadedHandle<ReadonlyArray<BrowserTab>>;
   /** See `Roster.sharedBrowser`: whether the server shares its tabs, so every tab is listed. */
   readonly sharedBrowser: Readable<boolean>;
+  /** See `Roster.personLogins`: whether the desktop's browser saves and fills the person's logins. */
+  readonly personLogins: Readable<boolean>;
   /** Every tab, live while held; see `Browser.allTabs`. */
   readonly openAllBrowserTabs: () => LoadedHandle<ReadonlyArray<SharedBrowserTab>>;
   /** Opens a tab for the person, at `url` or blank; see `Browser.open`. */
@@ -1324,9 +1348,13 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
       update: (id, changes) => run.promise(services.secrets.update(id, changes)),
       remove: (id) => run.promise(services.secrets.remove(id)),
       setAccess: (id, access) => run.promise(services.secrets.setAccess(id, access)),
+      setForYou: (id, forYou) => run.promise(services.secrets.setForYou(id, forYou)),
       reveal: (id, field) => run.promise(services.secrets.reveal(id, field)),
       totpPreview: (id) => run.promise(services.secrets.totpPreview(id)),
       matchLogins: (logins) => run.promise(services.secrets.matchLogins(logins)),
+      matchOffer: (tab, offer) => run.promise(services.secrets.matchOffer(tab, offer)),
+      saveFromTab: (tab, offer) => run.promise(services.secrets.saveFromTab(tab, offer)),
+      fillTab: (tab, id) => run.promise(services.secrets.fillTab(tab, id)),
     },
     signIns: services.providerSetup.signIns,
     signIn: (account, openPage) => fire(services.providerSetup.signIn(account, openPage)),
@@ -1424,6 +1452,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
       return { state: value, release };
     },
     sharedBrowser: services.roster.sharedBrowser,
+    personLogins: services.roster.personLogins,
     openAllBrowserTabs: () => {
       const { value, release } = hold(services.browser.allTabs);
       return { state: value, release };

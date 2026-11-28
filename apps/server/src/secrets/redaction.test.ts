@@ -97,6 +97,7 @@ it.layer(
             totp: Redacted.make(totp),
           },
           access: { _tag: "every-bot" },
+          forYou: false,
           request: null,
         });
       showsNone(shown(yield* Effect.exit(added("not-a-totp-value"))));
@@ -109,6 +110,7 @@ it.layer(
               name: SecretName.make("weather-api"),
               draft: { _tag: "value", value: Redacted.make(TOKEN) },
               access: { _tag: "every-bot" },
+              forYou: false,
               request: null,
             }),
           ),

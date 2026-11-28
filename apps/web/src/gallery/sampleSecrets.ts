@@ -120,7 +120,7 @@ export function sampleSecrets({ state, secrets = [], onSaved, now }: Options): S
     return done(secret);
   };
 
-  const store = ({ name, draft, access }: NewSecret): Secret => {
+  const store = ({ name, draft, access, forYou }: NewSecret): Secret => {
     added += 1;
     const at = now();
     const secret: Secret = {
@@ -131,6 +131,7 @@ export function sampleSecrets({ state, secrets = [], onSaved, now }: Options): S
           ? { _tag: "login", origins: draft.origins, hasTotp: draft.totp !== null }
           : { _tag: "value" },
       access,
+      forYou: draft._tag === "login" && forYou === true,
       createdAt: at,
       updatedAt: at,
       lastUse: null,
@@ -221,6 +222,9 @@ export function sampleSecrets({ state, secrets = [], onSaved, now }: Options): S
       return done(undefined);
     },
     setAccess: (id, access) => unavailable() ?? replace(id, (secret) => ({ ...secret, access })),
+    setForYou: (id, forYou) =>
+      unavailable() ??
+      replace(id, (secret) => ({ ...secret, forYou: secret.kind._tag === "login" && forYou })),
     reveal: (id, field: SecretField) => {
       const closed = unavailable();
       if (closed !== null) return closed;
@@ -278,6 +282,10 @@ export function sampleSecrets({ state, secrets = [], onSaved, now }: Options): S
         }),
       );
     },
+    // The sample has no desktop browser, so no tab to save a login from or fill one into.
+    matchOffer: () => unavailable() ?? refused(new NotFound({ resource: "browser-tab" })),
+    saveFromTab: () => unavailable() ?? refused(new NotFound({ resource: "browser-tab" })),
+    fillTab: () => unavailable() ?? refused(new NotFound({ resource: "browser-tab" })),
   };
 }
 

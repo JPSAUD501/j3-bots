@@ -21,6 +21,17 @@ export const BrowserTabRef = Schema.String.check(
 export type BrowserTabRef = typeof BrowserTabRef.Type;
 
 /**
+ * A login the person sent in a desktop's tab, which the app offers to save
+ * (decision 0114). The app names it and keeps its values meanwhile; the
+ * name carries none of them.
+ */
+export const BrowserLoginOffer = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(MAX_ID_LENGTH),
+).pipe(Schema.brand("BrowserLoginOffer"));
+export type BrowserLoginOffer = typeof BrowserLoginOffer.Type;
+
+/**
  * Who acts on a tab, as the reader of the value sees it.
  *
  * - `bot`: a bot may act on it; no person holds it.

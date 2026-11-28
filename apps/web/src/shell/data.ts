@@ -209,6 +209,8 @@ export interface ShellData {
   readonly settingsPage: SettingsPage | null;
   /** The operator's secrets: their state, and the saved ones while they can be used. */
   readonly secrets: SecretsView;
+  /** The server saves and fills the person's own logins in the desktop's browser (decision 0114). */
+  readonly personLogins: boolean;
   /** Every paired device; null until they load. */
   readonly devices: ReadonlyArray<Device> | null;
   /** The turns bots spent recently, read while Settings is open. */
