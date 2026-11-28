@@ -120,6 +120,14 @@ export class Roster extends Context.Service<
     readonly sharedBrowser: Readable<boolean>;
     /** `themesOn` for `sharedBrowser`: whether the server behind `client` shares its tabs. */
     readonly sharedBrowserOn: (client: J3RpcClient) => Effect.Effect<boolean>;
+    /**
+     * Whether the server keeps the person's bookmarks (`bookmarks`, decision
+     * 0112), as its latest roster snapshot says. Only then does a client show
+     * and change them.
+     */
+    readonly bookmarks: Readable<boolean>;
+    /** `themesOn` for `bookmarks`: whether the server behind `client` keeps bookmarks. */
+    readonly bookmarksOn: (client: J3RpcClient) => Effect.Effect<boolean>;
     /** Pins, hides, makes primary or moves the bot between sections. */
     readonly placeBot: (botId: BotId, placement: BotPlacement) => Effect.Effect<IntentResult<Bot>>;
     /**
@@ -178,11 +186,13 @@ export const layer = Layer.effect(
     const recordingTranscripts = new Cell(false);
     const themes = new Cell(false);
     const sharedBrowser = new Cell(false);
+    const bookmarks = new Cell(false);
     // The session whose snapshot came last, with what it said of what the server serves.
     const snapshotOf = new Cell<{
       readonly client: J3RpcClient;
       readonly themes: boolean;
       readonly sharedBrowser: boolean;
+      readonly bookmarks: boolean;
     } | null>(null);
 
     yield* connection
@@ -211,10 +221,12 @@ export const layer = Layer.effect(
                     recordingTranscripts.set(frame.recordingTranscripts === true);
                     themes.set(frame.themes === true);
                     sharedBrowser.set(frame.sharedBrowser === true);
+                    bookmarks.set(frame.bookmarks === true);
                     snapshotOf.set({
                       client,
                       themes: frame.themes === true,
                       sharedBrowser: frame.sharedBrowser === true,
+                      bookmarks: frame.bookmarks === true,
                     });
                     return state.set(ready(frame.items));
                   }
@@ -337,6 +349,11 @@ export const layer = Layer.effect(
       sharedBrowserOn: Effect.fn("Roster.sharedBrowserOn")(function* (client: J3RpcClient) {
         const last = yield* waitFor(snapshotOf, (now) => now?.client === client);
         return last?.sharedBrowser === true;
+      }),
+      bookmarks,
+      bookmarksOn: Effect.fn("Roster.bookmarksOn")(function* (client: J3RpcClient) {
+        const last = yield* waitFor(snapshotOf, (now) => now?.client === client);
+        return last?.bookmarks === true;
       }),
       stop,
       stopRoom,

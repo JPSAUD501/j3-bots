@@ -15,6 +15,8 @@ import {
   BrowserPresence,
   BrowserShortcut,
   BrowserStill,
+  BrowserHistoryPage,
+  type BrowserHistoryRequest,
   BrowserSuggestion,
   DesktopBrowserCommand,
   DesktopBrowserState,
@@ -97,8 +99,10 @@ export interface DesktopBrowserBridge {
   readonly onStill: (listener: (still: BrowserStill) => void) => () => void;
   readonly onFound: (listener: (found: BrowserFound) => void) => () => void;
   readonly onShortcut: (listener: (shortcut: BrowserShortcut) => void) => () => void;
-  /** What the address bar suggests for `text`, best first; with `recent`, the latest visits. */
-  readonly suggest: (text: string, recent?: boolean) => Promise<ReadonlyArray<BrowserSuggestion>>;
+  /** What the address bar suggests for `text`, best first. */
+  readonly suggest: (text: string) => Promise<ReadonlyArray<BrowserSuggestion>>;
+  /** The history page's visits; `null` when the app gave no answer the page understands. */
+  readonly history: (request: BrowserHistoryRequest) => Promise<BrowserHistoryPage | null>;
   /** Tells the app who is on its tabs, for their pages to show the bots' pointers. */
   readonly presence: (presence: BrowserPresence) => void;
 }
@@ -424,6 +428,7 @@ const decodeStill = Schema.decodeUnknownOption(BrowserStill);
 const decodeFound = Schema.decodeUnknownOption(BrowserFound);
 const decodeBrowserShortcut = Schema.decodeUnknownOption(BrowserShortcut);
 const decodeSuggestions = Schema.decodeUnknownOption(Schema.Array(BrowserSuggestion));
+const decodeHistoryPage = Schema.decodeUnknownOption(BrowserHistoryPage);
 const encodeCommand = Schema.encodeSync(DesktopBrowserCommand);
 const encodePresence = Schema.encodeSync(BrowserPresence);
 const hosted: unknown = Reflect.get(window, BRIDGE_KEY);
@@ -475,10 +480,11 @@ export const desktop: Desktop | null = Option.match(decodeBridge(hosted), {
         (listener) => bridge.onBrowserShortcut(listener),
         decodeBrowserShortcut,
       ),
-      suggest: (text, recent = false) =>
-        ask(() => bridge.browserSuggest({ text, recent }), decodeSuggestions).then(
+      suggest: (text) =>
+        ask(() => bridge.browserSuggest({ text }), decodeSuggestions).then(
           (answer) => answer ?? [],
         ),
+      history: (request) => ask(() => bridge.browserHistory(request), decodeHistoryPage),
       presence: (presence) => {
         bridge.browserPresence(encodePresence(presence));
       },

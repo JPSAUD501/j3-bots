@@ -9,7 +9,7 @@ import { EllipsisVerticalIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { useI18n } from "../../app/context";
 import { Kbd } from "../../components/ui/kbd";
-import { MenuItem, MenuSeparator } from "../../components/ui/menu";
+import { MenuItem, MenuSeparator, MenuSubmenu } from "../../components/ui/menu";
 import { cn } from "../../lib/cn";
 import { control, keys, popup } from "./controls";
 
@@ -28,6 +28,26 @@ type MenuEntry =
   /** A row of its own controls, not a command. */
   | { readonly _tag: "row"; readonly key: string; readonly row: ReactNode };
 
+/** What the menu's bookmark rows do, and whether the bar is shown. */
+export interface BookmarkRows {
+  readonly onStar: () => void;
+  /** The page in front can be bookmarked. */
+  readonly canStar: boolean;
+  readonly barShown: boolean;
+  readonly onBar: () => void;
+  readonly onManager: () => void;
+}
+
+/** A row's words, and the keys that do the same at its end. */
+function Labelled({ label, keys: shown }: { readonly label: string; readonly keys: string }) {
+  return (
+    <span className="flex items-center gap-4">
+      {label}
+      <Kbd className="ms-auto">{shown}</Kbd>
+    </span>
+  );
+}
+
 export function BrowserMenu({
   tab,
   place,
@@ -35,7 +55,9 @@ export function BrowserMenu({
   canReopen,
   mac,
   onOpen,
-  onList,
+  onDownloads,
+  onHistory,
+  library,
   onFind,
   onSignIns,
 }: {
@@ -46,8 +68,10 @@ export function BrowserMenu({
   readonly mac: boolean;
   /** The menu opens or closes, over the page. */
   readonly onOpen: (open: boolean) => void;
-  /** Opens one of the bar's lists. */
-  readonly onList: (list: "downloads" | "history") => void;
+  readonly onDownloads: () => void;
+  readonly onHistory: () => void;
+  /** The bookmark rows; `null` for a server that keeps no bookmarks. */
+  readonly library: BookmarkRows | null;
   readonly onFind: () => void;
   readonly onSignIns?: (() => void) | undefined;
 }) {
@@ -131,15 +155,47 @@ export function BrowserMenu({
         key: "history",
         label: t("desktopBrowser.menu.history"),
         shortcut: ["Ctrl", mac ? "Y" : "H"],
-        onClick: () => onList("history"),
+        onClick: onHistory,
       },
       {
         _tag: "item",
         key: "downloads",
         label: t("desktopBrowser.downloads"),
         shortcut: ["Ctrl", "J"],
-        onClick: () => onList("downloads"),
+        onClick: onDownloads,
       },
+      ...(library === null
+        ? []
+        : [
+            {
+              _tag: "row",
+              key: "bookmarks",
+              row: (
+                <MenuSubmenu label={t("desktopBrowser.library.bookmarks")}>
+                  {library.canStar && (
+                    <MenuItem onClick={library.onStar}>
+                      <Labelled
+                        label={t("desktopBrowser.library.star")}
+                        keys={keys(mac, "Ctrl", "D")}
+                      />
+                    </MenuItem>
+                  )}
+                  <MenuItem onClick={library.onBar} checked={library.barShown}>
+                    <Labelled
+                      label={t("desktopBrowser.library.showBar")}
+                      keys={keys(mac, "Ctrl", "Shift", "B")}
+                    />
+                  </MenuItem>
+                  <MenuItem onClick={library.onManager}>
+                    <Labelled
+                      label={t("desktopBrowser.library.manager")}
+                      keys={keys(mac, "Ctrl", "Shift", "O")}
+                    />
+                  </MenuItem>
+                </MenuSubmenu>
+              ),
+            } satisfies MenuEntry,
+          ]),
       ...(onSignIns === undefined
         ? []
         : [
@@ -183,10 +239,7 @@ export function BrowserMenu({
                       {entry.shortcut === undefined ? (
                         entry.label
                       ) : (
-                        <span className="flex items-center gap-4">
-                          {entry.label}
-                          <Kbd className="ms-auto">{keys(mac, ...entry.shortcut)}</Kbd>
-                        </span>
+                        <Labelled label={entry.label} keys={keys(mac, ...entry.shortcut)} />
                       )}
                     </MenuItem>
                   ),

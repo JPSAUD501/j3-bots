@@ -11,14 +11,17 @@ import { useI18n } from "../../app/context";
 import { Button } from "../../components/ui/button";
 import { useCovered } from "../../lib/covered";
 import type { DesktopBrowserBridge } from "../../live/desktop";
+import { BOOKMARKS_BAR } from "@j3-bots/contracts";
+import { childrenOf, type DesktopBookmarks } from "./bookmarks/library";
 import { InternalPage } from "./internal/InternalPage";
 import { SiteTile } from "./SiteTile";
 import { useStillOf } from "./state";
 
 // Where the tab in front is drawn. The page itself is the app's view, laid
 // over this area by the main process; the area tells it where it is. What
-// the app draws instead: a new tab's start, the app's own pages (the
-// bookmarks, the history), a page that failed to open, and
+// the app draws instead: a new tab's start, with the bookmarks bar's pages
+// and the sites used most, the app's own pages (the bookmarks, the
+// history), a page that failed to open, and
 // a still picture of the page while something of the window lies over it:
 // the browser's own menus and lists, which `covered` tells, or any of the
 // app's dialogs, which leave the area hidden from assistive technology.
@@ -34,6 +37,8 @@ export function PageArea({
   strip,
   addressRef,
   command,
+  bookmarks,
+  onSignIns,
 }: {
   readonly bridge: DesktopBrowserBridge;
   readonly tab: DesktopBrowserTab | null;
@@ -43,6 +48,8 @@ export function PageArea({
   readonly strip?: ReactNode;
   readonly addressRef: RefObject<HTMLInputElement | null>;
   readonly command: (command: DesktopBrowserCommand) => void;
+  readonly bookmarks: DesktopBookmarks | null;
+  readonly onSignIns?: (() => void) | undefined;
 }) {
   const { t } = useI18n();
   const [area, setArea] = useState<HTMLDivElement | null>(null);
@@ -95,6 +102,8 @@ export function PageArea({
             tab={tab}
             place={place}
             command={command}
+            bookmarks={bookmarks}
+            onSignIns={onSignIns}
           />
         ) : tab === null || tab.url === "" ? (
           <NewTab
@@ -103,6 +112,7 @@ export function PageArea({
             place={place}
             command={command}
             addressRef={addressRef}
+            bookmarks={bookmarks}
           />
         ) : tab.failed !== null ? (
           <Failed url={tab.failed.url} onRetry={() => command({ _tag: "reload", tab: tab.ref })} />
@@ -129,25 +139,45 @@ export function PageArea({
   );
 }
 
-/** A new tab: the address waits in the bar, and the sites used most sit below. */
+/** How many sites a new tab offers. */
+const TILES = 8;
+
+/**
+ * A new tab: the address waits in the bar, and below sit the bookmarks bar's
+ * pages, then the sites used most.
+ */
 function NewTab({
   bridge,
   tab,
   place,
   command,
   addressRef,
+  bookmarks,
 }: {
   readonly bridge: DesktopBrowserBridge;
   readonly tab: DesktopBrowserTab | null;
   readonly place: BrowserPlace;
   readonly command: (command: DesktopBrowserCommand) => void;
   readonly addressRef: RefObject<HTMLInputElement | null>;
+  readonly bookmarks: DesktopBookmarks | null;
 }) {
   const { t } = useI18n();
-  const [sites, setSites] = useState<ReadonlyArray<BrowserSuggestion>>([]);
+  const [visited, setVisited] = useState<ReadonlyArray<BrowserSuggestion>>([]);
   useEffect(() => {
-    void bridge.suggest("").then(setSites);
+    void bridge.suggest("").then(setVisited);
   }, [bridge]);
+  const bookmarked = (
+    bookmarks === null ? [] : childrenOf(bookmarks.library, BOOKMARKS_BAR)
+  ).flatMap((bookmark) =>
+    bookmark._tag === "link" ? [{ url: bookmark.url, title: bookmark.title }] : [],
+  );
+  const kept = new Set(bookmarked.map((site) => site.url));
+  const sites = [
+    ...bookmarked,
+    ...visited.flatMap((site) =>
+      site._tag === "visited" && !kept.has(site.url) ? [{ url: site.url, title: site.title }] : [],
+    ),
+  ].slice(0, TILES);
   const go = (url: string) =>
     tab === null
       ? command({ _tag: "open", input: url, private: false, place })
@@ -167,26 +197,24 @@ function NewTab({
         </p>
       ) : (
         <ul className="grid max-w-md grid-cols-4 gap-3">
-          {sites.map((site) =>
-            site._tag === "visited" ? (
-              <li key={site.url}>
-                <button
-                  type="button"
-                  onClick={() => go(site.url)}
-                  className="pressable flex w-20 flex-col items-center gap-1.5 rounded-lg p-2 text-xs hover:bg-muted"
-                >
-                  <SiteTile
-                    url={site.url}
-                    title={site.title}
-                    className="size-10 rounded-xl text-base"
-                  />
-                  <span className="w-full truncate text-center">
-                    {site.title || siteOf(site.url)}
-                  </span>
-                </button>
-              </li>
-            ) : null,
-          )}
+          {sites.map((site) => (
+            <li key={site.url}>
+              <button
+                type="button"
+                onClick={() => go(site.url)}
+                className="pressable flex w-20 flex-col items-center gap-1.5 rounded-lg p-2 text-xs hover:bg-muted"
+              >
+                <SiteTile
+                  url={site.url}
+                  title={site.title}
+                  className="size-10 rounded-xl text-base"
+                />
+                <span className="w-full truncate text-center">
+                  {site.title || siteOf(site.url)}
+                </span>
+              </button>
+            </li>
+          ))}
         </ul>
       )}
     </div>

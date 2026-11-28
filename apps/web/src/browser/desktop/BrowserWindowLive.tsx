@@ -6,7 +6,7 @@ import { client, server } from "../../live/client";
 import type { Desktop } from "../../live/desktop";
 import { themesIntents, useThemesView } from "../../live/themes";
 import { ThemeRuntime } from "../../themes/ThemeRuntime";
-import { BrowserProvider } from "../context";
+import { BrowserProvider, useBrowser } from "../context";
 import { DesktopBrowser } from "./DesktopBrowser";
 import { useBarPresence } from "./presence/bar";
 import { usePageNamer } from "./internal/InternalPage";
@@ -50,5 +50,13 @@ function Themed({ app }: { readonly app: Desktop }) {
 
 function WindowBrowser({ app }: { readonly app: Desktop }) {
   const presence = useBarPresence();
-  return <DesktopBrowser bridge={app.browser} place="window" presence={presence} />;
+  const { source } = useBrowser();
+  return (
+    <DesktopBrowser
+      bridge={app.browser}
+      bookmarks={source.bookmarks}
+      place="window"
+      presence={presence}
+    />
+  );
 }

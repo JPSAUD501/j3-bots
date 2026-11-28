@@ -18,14 +18,13 @@ import type { ReactNode, RefObject } from "react";
 import { useI18n } from "../../app/context";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import { AddressBar } from "./AddressBar";
-import { BrowserMenu } from "./BrowserMenu";
+import { type BookmarkRows, BrowserMenu } from "./BrowserMenu";
 import { control, keys } from "./controls";
 import { DownloadsButton } from "./DownloadsButton";
-import { HistoryPopover } from "./HistoryPopover";
 
 // The browser's top bar, left to right as the design has it: back, forward,
-// reload, the address, the zoom when it is not 100%, who is on the tab, the
-// downloads, the other place, and the menu.
+// reload, the address with its star, the zoom when it is not 100%, who is on
+// the tab, the downloads, the other place, and the menu.
 
 interface ToolbarProps {
   readonly bridge: DesktopBrowserBridge;
@@ -39,8 +38,14 @@ interface ToolbarProps {
   readonly presence?: ReactNode;
   /** Something of the bar lies over the page, or no longer does. */
   readonly onCover: (what: string, covers: boolean) => void;
-  readonly open: { readonly downloads: boolean; readonly history: boolean };
-  readonly setOpen: (what: "downloads" | "history", open: boolean) => void;
+  readonly downloadsOpen: boolean;
+  /** The downloads open or close, over the page. */
+  readonly onDownloads: (open: boolean) => void;
+  /** The star, at the end of the address: only for a server that keeps bookmarks. */
+  readonly star?: ReactNode;
+  /** The menu's bookmark rows; `null` for a server that keeps no bookmarks. */
+  readonly library: BookmarkRows | null;
+  readonly onHistory: () => void;
   readonly onFind: () => void;
   readonly onSignIns?: (() => void) | undefined;
   /** Closes the panel beside the conversation. */
@@ -55,11 +60,6 @@ export function Toolbar(props: ToolbarProps) {
     if (tab !== null) command(asked(tab.ref));
   };
   const other: BrowserPlace = place === "panel" ? "window" : "panel";
-  /** One of the bar's lists opens or closes, over the page. */
-  const list = (what: "downloads" | "history") => (open: boolean) => {
-    props.setOpen(what, open);
-    props.onCover(what, open);
-  };
   return (
     <div className="flex h-11 shrink-0 items-center gap-0.5 border-b border-border px-1.5">
       <button
@@ -107,6 +107,7 @@ export function Toolbar(props: ToolbarProps) {
         command={command}
         addressRef={props.addressRef}
         onCover={props.onCover}
+        trailing={props.star}
       />
       {tab !== null && tab.zoom !== 100 && (
         <button
@@ -122,16 +123,8 @@ export function Toolbar(props: ToolbarProps) {
       <DownloadsButton
         downloads={props.downloads}
         command={command}
-        open={props.open.downloads}
-        onOpen={list("downloads")}
-      />
-      <HistoryPopover
-        bridge={props.bridge}
-        tab={tab}
-        place={place}
-        command={command}
-        open={props.open.history}
-        onOpen={list("history")}
+        open={props.downloadsOpen}
+        onOpen={props.onDownloads}
       />
       <button
         type="button"
@@ -150,7 +143,9 @@ export function Toolbar(props: ToolbarProps) {
         canReopen={props.canReopen}
         mac={mac}
         onOpen={(open) => props.onCover("menu", open)}
-        onList={(what) => list(what)(true)}
+        onDownloads={() => props.onDownloads(true)}
+        onHistory={props.onHistory}
+        library={props.library}
         onFind={props.onFind}
         onSignIns={props.onSignIns}
       />

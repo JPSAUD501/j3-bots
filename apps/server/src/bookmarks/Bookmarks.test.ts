@@ -112,7 +112,7 @@ it.effect("refuses what a tree cannot take, and changes nothing", () =>
     const maps = yield* addTo(BOOKMARKS_BAR, link("Maps"));
     const before = yield* shape;
 
-    const refusal = <A, E extends { readonly _tag: string }>(effect: Effect.Effect<A, E>) =>
+    const refusal = <A, E extends { readonly _tag: string }, R>(effect: Effect.Effect<A, E, R>) =>
       Effect.map(Effect.flip(effect), (error) =>
         "reason" in error ? `${error._tag}:${String(error.reason)}` : error._tag,
       );

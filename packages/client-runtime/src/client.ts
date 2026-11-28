@@ -32,6 +32,10 @@ import type {
   ThemeDefinition,
   ThemeId,
   ThemeLibrary,
+  Bookmark,
+  BookmarkId,
+  BookmarkLibrary,
+  NewBookmark,
   BotFile,
   BotId,
   BrowserInput,
@@ -118,6 +122,7 @@ import * as Browser from "./stores/Browser.ts";
 import * as Connectors from "./stores/Connectors.ts";
 import * as Skills from "./stores/Skills.ts";
 import * as Themes from "./stores/Themes.ts";
+import * as Bookmarks from "./stores/Bookmarks.ts";
 import * as Conversations from "./stores/Conversations.ts";
 import * as Details from "./stores/Details.ts";
 import * as Devices from "./stores/Devices.ts";
@@ -155,7 +160,7 @@ export type Platform =
 /** Every service of the client runtime, for applications that use Effect directly. */
 export const layer = SignOut.layer.pipe(
   // Above the roster, whose snapshot says whether the server keeps themes, and shares its tabs.
-  Layer.provideMerge(Layer.mergeAll(Themes.layer, Browser.layer)),
+  Layer.provideMerge(Layer.mergeAll(Themes.layer, Browser.layer, Bookmarks.layer)),
   Layer.provideMerge(
     Layer.mergeAll(
       Roster.layer,
@@ -333,6 +338,28 @@ export interface ThemesClient {
   readonly setDefault: (themeId: ThemeId) => Promise<Actions.IntentResult>;
   /** A saved theme's background image, at the revision the library names. */
   readonly background: (themeId: ThemeId, background: ThemeBackground) => Promise<DownloadResult>;
+}
+
+/** The person's bookmarks, which the server keeps; see `Bookmarks`. */
+export interface BookmarksClient {
+  readonly supported: Readable<boolean>;
+  readonly state: Readable<Synced<BookmarkLibrary>>;
+  readonly add: (
+    parent: BookmarkId,
+    bookmark: NewBookmark,
+    index?: number,
+  ) => Promise<Actions.IntentResult<Bookmark>>;
+  readonly edit: (
+    bookmarkId: BookmarkId,
+    title: string,
+    url?: string,
+  ) => Promise<Actions.IntentResult<Bookmark>>;
+  readonly move: (
+    bookmarkId: BookmarkId,
+    parent: BookmarkId,
+    index: number,
+  ) => Promise<Actions.IntentResult>;
+  readonly remove: (bookmarkId: BookmarkId) => Promise<Actions.IntentResult>;
 }
 
 /** Server state held open until `release`. */
@@ -759,6 +786,7 @@ export interface J3Client {
   readonly connectors: ConnectorsClient;
   readonly skills: SkillsClient;
   readonly themes: ThemesClient;
+  readonly bookmarks: BookmarksClient;
   /** Connects the providers to an endpoint, restarting the engine. */
   readonly connectEndpoint: (
     request: ProviderConnectionRequest,
@@ -880,6 +908,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
         connectors: yield* Connectors.Connectors,
         skills: yield* Skills.Skills,
         themes: yield* Themes.Themes,
+        bookmarks: yield* Bookmarks.Bookmarks,
         voice: yield* Voice.Voice,
         drafts: yield* Drafts.Drafts,
         files: yield* Files.Files,
@@ -1279,6 +1308,17 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
       setDefault: (themeId) => run.promise(services.themes.setDefault(themeId)),
       background: (themeId, background) =>
         run.promise(downloaded(services.files.themeBackground(themeId, background))),
+    },
+    bookmarks: {
+      supported: services.bookmarks.supported,
+      state: services.bookmarks.state,
+      add: (parent, bookmark, index) =>
+        run.promise(services.bookmarks.add(parent, bookmark, index)),
+      edit: (bookmarkId, title, url) =>
+        run.promise(services.bookmarks.edit(bookmarkId, title, url)),
+      move: (bookmarkId, parent, index) =>
+        run.promise(services.bookmarks.move(bookmarkId, parent, index)),
+      remove: (bookmarkId) => run.promise(services.bookmarks.remove(bookmarkId)),
     },
     skills: {
       state: services.skills.state,

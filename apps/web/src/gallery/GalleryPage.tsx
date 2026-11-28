@@ -279,6 +279,7 @@ import { rosterIntents } from "../shell/rosterIntents";
 import { Shell } from "../shell/Shell";
 import { shellShortcuts } from "../shell/shortcuts";
 import { SAMPLE_NOW, ids, sampleEfforts, sampleTeam } from "./sample";
+import { sampleBookmarks } from "./sampleBookmarks";
 import { sampleDesktopBrowser, sampleDesktopTab, sampleTabRef } from "./sampleDesktopBrowser";
 import {
   longPlan,
@@ -7333,9 +7334,11 @@ function DesktopBrowserFrame({
   readonly onTabs?: ReadonlyMap<BrowserTabRef, BotsLine>;
 }) {
   const [bridge] = useState(() => sampleDesktopBrowser(state));
+  const [bookmarks] = useState(() => sampleBookmarks(ids.scout));
   return (
     <DesktopBrowser
       bridge={bridge}
+      bookmarks={bookmarks}
       place={place}
       presence={onTabs === undefined ? undefined : samplePresence(onTabs)}
       held
@@ -7358,6 +7361,7 @@ const desktopBrowserAt = (
   windowOpen: tabs.some((tab) => tab.place === "window"),
   canReopen: false,
   downloads: [],
+  history: 0,
   ...change,
 });
 
@@ -7499,6 +7503,34 @@ function DesktopBrowserSection() {
             />
           </Frame>
         </div>
+        <Frame
+          label="The bookmark manager in a tab of its own, Ctrl+Shift+O: the folders, then what the bar holds, dragged to sort; a bot's own folder sits under the other bookmarks. The bookmarks bar under the toolbar, a folder as a menu"
+          width={1100}
+          height={600}
+        >
+          <DesktopBrowserFrame
+            place="window"
+            state={desktopBrowserAt(
+              window([
+                sampleDesktopTab("orders"),
+                sampleDesktopTab("bookmarks", { url: "", title: "", internal: "bookmarks" }),
+              ]),
+              { front: { panel: null, window: sampleTabRef("bookmarks") } },
+            )}
+          />
+        </Frame>
+        <Frame
+          label="The history page, Ctrl+H: by day, searched by a word of a title or an address; each visit's menu removes it, or every visit to its site; Clear browsing data clears a span of the history and the cache, and the sign-ins stay"
+          width={1100}
+          height={600}
+        >
+          <DesktopBrowserFrame
+            place="window"
+            state={desktopBrowserAt(
+              window([sampleDesktopTab("history", { url: "", title: "", internal: "history" })]),
+            )}
+          />
+        </Frame>
       </div>
     </Section>
   );

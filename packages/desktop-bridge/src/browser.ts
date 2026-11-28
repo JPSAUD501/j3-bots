@@ -96,6 +96,8 @@ export const DesktopBrowserState = Schema.Struct({
   windowOpen: Schema.Boolean,
   canReopen: Schema.Boolean,
   downloads: Schema.Array(DesktopDownload),
+  /** Moves whenever the history changes, so a page that lists it reads it again. */
+  history: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 });
 export type DesktopBrowserState = typeof DesktopBrowserState.Type;
 
@@ -132,6 +134,23 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("openDownload", { id: Text(64) }),
   Schema.TaggedStruct("showDownload", { id: Text(64) }),
   Schema.TaggedStruct("cancelDownload", { id: Text(64) }),
+  /** Takes every download that is no longer coming in off the list; the files stay. */
+  Schema.TaggedStruct("clearDownloads", {}),
+  /** Forgets the visit to `url`. */
+  Schema.TaggedStruct("forgetVisit", { url: Address }),
+  /** Forgets every visit to the site `url` is on. */
+  Schema.TaggedStruct("forgetSite", { url: Address }),
+  /**
+   * Forgets what the browser kept of the person's browsing: the visits since
+   * `since` (milliseconds since the epoch; `null` for all of them) and the
+   * pages' cached files, all of them. The sign-ins are the bots' too, and
+   * stay: Settings → Browser lists them.
+   */
+  Schema.TaggedStruct("clearData", {
+    since: Schema.NullOr(Schema.Int),
+    history: Schema.Boolean,
+    cache: Schema.Boolean,
+  }),
   /** Closes the browser's own window; its tabs go beside the conversation. */
   Schema.TaggedStruct("closeWindow", {}),
 ]);
@@ -220,12 +239,37 @@ export const BrowserSuggestion = Schema.Union([
 ]);
 export type BrowserSuggestion = typeof BrowserSuggestion.Type;
 
-/** What is typed in the address bar; or, with `recent`, the latest visits, for the history. */
-export const BrowserSuggestRequest = Schema.Struct({
-  text: Text(1024),
-  recent: Schema.optionalKey(Schema.Boolean),
-});
+/** What is typed in the address bar. */
+export const BrowserSuggestRequest = Schema.Struct({ text: Text(1024) });
 export type BrowserSuggestRequest = typeof BrowserSuggestRequest.Type;
+
+/** A page a shared tab went to, the latest visit to its address. */
+export const BrowserVisit = Schema.Struct({
+  url: Address,
+  title: Text(1024),
+  /** In milliseconds since the epoch. */
+  at: Schema.Int,
+  /** Whether a bot's page went there, as against the person's. */
+  byBot: Schema.Boolean,
+});
+export type BrowserVisit = typeof BrowserVisit.Type;
+
+/**
+ * What the history page asks for: the visits whose title or address holds
+ * the words of `text`, from before `before` when it reads on.
+ */
+export const BrowserHistoryRequest = Schema.Struct({
+  text: Text(1024),
+  before: Schema.optionalKey(Schema.Int),
+});
+export type BrowserHistoryRequest = typeof BrowserHistoryRequest.Type;
+
+/** The visits found, the latest first, and whether there are more before them. */
+export const BrowserHistoryPage = Schema.Struct({
+  visits: Schema.Array(BrowserVisit),
+  more: Schema.Boolean,
+});
+export type BrowserHistoryPage = typeof BrowserHistoryPage.Type;
 
 /** A key pressed, as both a page's keyboard event and Electron's input give it. */
 export interface PressedKey {

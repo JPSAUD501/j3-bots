@@ -4,6 +4,8 @@ import type { BrowserPlace, DesktopBrowserCommand, DesktopDownload } from "@j3-b
 import * as Effect from "effect/Effect";
 import { type DownloadItem, shell, type WebContents } from "electron";
 import { typedAddress } from "./address.ts";
+import { siteOfVisit } from "./history.ts";
+import type { HistoryStore } from "./historyStore.ts";
 import type { DesktopBrowser } from "./host.ts";
 import type { Places } from "./places.ts";
 
@@ -35,10 +37,11 @@ export const blankPage = (contents: WebContents) => {
 
 /** A download the list shows, with the file behind it. */
 export interface Download {
-  readonly item: DownloadItem;
+  /** The download, while this launch of the app runs it; `null` for one listed from before. */
+  readonly item: DownloadItem | null;
   entry: DesktopDownload;
-  /** Where a bot's file went once it became the person's. */
-  handedOver: string | null;
+  /** Where the file is in the person's downloads folder, once it is there. */
+  file: string | null;
 }
 
 /** Carries out the person's commands on `browser`. */
@@ -46,6 +49,11 @@ export const makeCommand = (options: {
   readonly browser: DesktopBrowser;
   readonly places: Places;
   readonly downloads: ReadonlyMap<string, Download>;
+  /** Takes every download that is no longer coming in off the list. */
+  readonly clearDownloads: () => void;
+  readonly history: HistoryStore;
+  /** Empties the shared tabs' cache: the pages' files kept to load them faster. */
+  readonly clearCache: () => Promise<void>;
   /** Shows the tab in front in `place`, opening the browser's window for it. */
   readonly show: (ref: BrowserTabRef, place: BrowserPlace) => void;
   readonly closeWindow: () => void;
@@ -123,13 +131,43 @@ export const makeCommand = (options: {
       case "cancelDownload": {
         const download = downloads.get(asked.id);
         if (download === undefined) return;
-        if (asked._tag === "cancelDownload") download.item.cancel();
-        else if (download.entry.inDownloads && download.entry.state === "completed") {
+        if (asked._tag === "cancelDownload") download.item?.cancel();
+        else if (
+          download.entry.inDownloads &&
+          download.entry.state === "completed" &&
+          download.file !== null
+        ) {
           // Only files in the person's downloads folder: a bot's is the server's.
-          const file = download.handedOver ?? download.item.getSavePath();
-          if (asked._tag === "showDownload") shell.showItemInFolder(file);
-          else void shell.openPath(file);
+          if (asked._tag === "showDownload") shell.showItemInFolder(download.file);
+          else void shell.openPath(download.file);
         }
+        return;
+      }
+      case "clearDownloads":
+        options.clearDownloads();
+        return;
+      case "forgetVisit":
+        options.history.forget((visit) => visit.url === asked.url);
+        options.changed();
+        return;
+      case "forgetSite": {
+        const site = siteOfVisit(asked.url);
+        if (site === null) return;
+        options.history.forget((visit) => siteOfVisit(visit.url) === site);
+        options.changed();
+        return;
+      }
+      case "clearData": {
+        const { since } = asked;
+        if (asked.history) options.history.forget((visit) => since === null || visit.at >= since);
+        if (asked.cache) {
+          options
+            .clearCache()
+            .catch((error: unknown) =>
+              runFork(Effect.logWarning("Emptying the browser's cache failed", error)),
+            );
+        }
+        options.changed();
         return;
       }
       default:

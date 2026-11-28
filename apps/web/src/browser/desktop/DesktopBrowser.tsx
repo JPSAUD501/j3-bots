@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { BrowserTabRef } from "@j3-bots/contracts";
+import type { BookmarksClient } from "@j3-bots/client-runtime";
+import { BOOKMARKS_BAR, type BrowserTabRef, OTHER_BOOKMARKS } from "@j3-bots/contracts";
 import {
   type BrowserPlace,
   type BrowserShortcut,
@@ -10,6 +11,17 @@ import { ChevronLeftIcon } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useI18n } from "../../app/context";
 import type { DesktopBrowserBridge } from "../../live/desktop";
+import { toggleBarShown, useBarShown } from "./bookmarks/barShown";
+import { BookmarksBar } from "./bookmarks/BookmarksBar";
+import { BookmarkStar } from "./bookmarks/BookmarkStar";
+import {
+  type BookmarkLink,
+  bookmarkFor,
+  bookmarkTitle,
+  canBookmark,
+  childrenOf,
+  useBookmarks,
+} from "./bookmarks/library";
 import { FindBar } from "./FindBar";
 import { PageArea } from "./PageArea";
 import { frontOf, tabsIn, useDesktopBrowser } from "./state";
@@ -44,8 +56,11 @@ export function DesktopBrowser({
   onToConversation,
   onSignIns,
   onBotConversation,
+  bookmarks: bookmarksClient,
 }: {
   readonly bridge: DesktopBrowserBridge;
+  /** The person's bookmarks, which the server keeps. */
+  readonly bookmarks: BookmarksClient;
   readonly place: BrowserPlace;
   /** Something of the window moves over the page's place, as a divider being dragged: a still stands in for it. */
   readonly held?: boolean | undefined;
@@ -71,7 +86,16 @@ export function DesktopBrowser({
   const [covering, setCovering] = useState<ReadonlySet<string>>(new Set());
   // The tab being searched; another in front, and finding ends.
   const [findingIn, setFindingIn] = useState<BrowserTabRef | null>(null);
-  const [open, setOpenState] = useState({ downloads: false, history: false });
+  const [downloadsOpen, setDownloadsOpen] = useState(false);
+  // The bookmark the star's editor is open on, and the tab it is on: another
+  // tab in front, and it closes. `fresh` once the star has just kept it.
+  const [starred, setStarred] = useState<{
+    readonly on: BrowserTabRef;
+    readonly bookmark: BookmarkLink;
+    readonly fresh: boolean;
+  } | null>(null);
+  const bookmarks = useBookmarks(bookmarksClient);
+  const barShown = useBarShown();
   const onCover = useCallback((what: string, covers: boolean) => {
     setCovering((current) => {
       if (current.has(what) === covers) return current;
@@ -81,15 +105,47 @@ export function DesktopBrowser({
       return next;
     });
   }, []);
-  const setOpen = useCallback((what: "downloads" | "history", next: boolean) => {
-    setOpenState((current) => ({ ...current, [what]: next }));
-  }, []);
+  const openDownloads = useCallback(
+    (next: boolean) => {
+      setDownloadsOpen(next);
+      onCover("downloads", next);
+    },
+    [onCover],
+  );
   const command = useCallback((asked: DesktopBrowserCommand) => bridge.command(asked), [bridge]);
 
   const tabs = state === null ? [] : tabsIn(state, place);
   const tab = state === null ? null : frontOf(state, place);
   const ref = tab?.ref ?? null;
   const finding = ref !== null && findingIn === ref;
+  const newTab = tab === null || (tab.url === "" && tab.internal === null);
+
+  /** Keeps the page in front on the bar if it is not kept yet, and opens the star's editor on it. */
+  const star = () => {
+    if (bookmarks === null || tab === null || !canBookmark(tab.url)) return;
+    const kept = bookmarkFor(bookmarks.library, tab.url);
+    const on = tab.ref;
+    if (kept !== null) return setStarred({ on, bookmark: kept, fresh: false });
+    const page = { _tag: "link", title: bookmarkTitle(tab.title), url: tab.url } as const;
+    void bookmarks.client.add(BOOKMARKS_BAR, page).then((added) => {
+      if (added._tag === "done" && added.value._tag === "link") {
+        setStarred({ on, bookmark: added.value, fresh: true });
+      }
+    });
+  };
+  const editingStar = starred !== null && starred.on === ref ? starred : null;
+  const openPage = (page: "bookmarks" | "history") => command({ _tag: "openPage", page, place });
+  /** Opens a bookmark here, or in a new tab. */
+  const openUrl = (url: string, inNewTab: boolean) => {
+    if (inNewTab || ref === null) command({ _tag: "open", input: url, private: false, place });
+    else command({ _tag: "go", tab: ref, input: url });
+  };
+  const bar =
+    bookmarks !== null &&
+    (newTab ||
+      (barShown &&
+        (childrenOf(bookmarks.library, BOOKMARKS_BAR).length > 0 ||
+          childrenOf(bookmarks.library, OTHER_BOOKMARKS).length > 0)));
 
   const shortcut = useEffectEvent((pressed: BrowserShortcut) => {
     const index = TAB_SHORTCUTS[pressed];
@@ -119,15 +175,15 @@ export function DesktopBrowser({
         addressRef.current?.select();
         return;
       case "downloads":
-        setOpen("downloads", true);
-        onCover("downloads", true);
-        return;
+        return openDownloads(true);
       case "history":
-        setOpen("history", true);
-        onCover("history", true);
-        return;
+        return openPage("history");
       case "bookmarks":
-        return command({ _tag: "openPage", page: "bookmarks", place });
+        return bookmarks === null ? undefined : openPage("bookmarks");
+      case "bookmarksBar":
+        return toggleBarShown();
+      case "bookmark":
+        return star();
       default:
         break;
     }
@@ -227,18 +283,46 @@ export function DesktopBrowser({
           addressRef={addressRef}
           presence={ref === null ? undefined : presence?.line(ref)}
           onCover={onCover}
-          open={open}
-          setOpen={setOpen}
+          downloadsOpen={downloadsOpen}
+          onDownloads={openDownloads}
+          star={
+            bookmarks !== null && tab !== null ? (
+              <BookmarkStar
+                bookmarks={bookmarks}
+                tab={tab}
+                editing={editingStar?.bookmark ?? null}
+                fresh={editingStar?.fresh ?? false}
+                onStar={star}
+                onDone={() => setStarred(null)}
+                mac={mac}
+              />
+            ) : undefined
+          }
+          library={
+            bookmarks === null
+              ? null
+              : {
+                  onStar: star,
+                  canStar: tab !== null && canBookmark(tab.url),
+                  barShown,
+                  onBar: toggleBarShown,
+                  onManager: () => openPage("bookmarks"),
+                }
+          }
+          onHistory={() => openPage("history")}
           onFind={() => setFindingIn(ref)}
           onSignIns={onSignIns}
           onClose={onClose}
           command={command}
         />
+        {bar && bookmarks !== null && (
+          <BookmarksBar bookmarks={bookmarks} onOpen={openUrl} onCover={onCover} />
+        )}
         <PageArea
           bridge={bridge}
           tab={tab}
           place={place}
-          covered={held || covering.size > 0}
+          covered={held || covering.size > 0 || editingStar !== null}
           strip={
             finding &&
             tab !== null && (
@@ -252,6 +336,8 @@ export function DesktopBrowser({
           }
           addressRef={addressRef}
           command={command}
+          bookmarks={bookmarks}
+          onSignIns={onSignIns}
         />
       </div>
     </div>

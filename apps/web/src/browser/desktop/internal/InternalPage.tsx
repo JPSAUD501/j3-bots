@@ -8,6 +8,9 @@ import type {
 import type { KeyWith } from "@j3-bots/i18n";
 import { useI18n } from "../../../app/context";
 import type { DesktopBrowserBridge } from "../../../live/desktop";
+import type { DesktopBookmarks } from "../bookmarks/library";
+import { BookmarksPage } from "./BookmarksPage";
+import { HistoryPage } from "./HistoryPage";
 
 // The app's own pages, drawn in a tab in place of a site's: each part of the
 // browser that has one adds it here, with the name its tab and its bar show.
@@ -24,18 +27,36 @@ export interface InternalPageProps {
   readonly tab: DesktopBrowserTab;
   readonly place: BrowserPlace;
   readonly command: (command: DesktopBrowserCommand) => void;
+  /** The person's bookmarks; `null` while they load, and from a server that keeps none. */
+  readonly bookmarks: DesktopBookmarks | null;
+  /** Opens where the sites the person signed in to are listed. */
+  readonly onSignIns?: (() => void) | undefined;
 }
 
 /** The app's page `page`, in the tab in front. */
-export function InternalPage({ page }: InternalPageProps & { readonly page: BrowserInternalPage }) {
-  const { t } = useI18n();
+export function InternalPage({
+  page,
+  ...props
+}: InternalPageProps & { readonly page: BrowserInternalPage }) {
+  const { tab, place, command } = props;
+  // A page's links open here, as a site's would, or in a new tab beside it.
+  const open = (url: string, newTab: boolean) =>
+    command(
+      newTab
+        ? { _tag: "open", input: url, private: false, place }
+        : { _tag: "go", tab: tab.ref, input: url },
+    );
   switch (page) {
     case "bookmarks":
+      return <BookmarksPage bookmarks={props.bookmarks} onOpen={open} />;
     case "history":
       return (
-        <div className="flex h-full flex-col overflow-y-auto p-6">
-          <h1 className="text-xl font-semibold">{t(PAGE_NAMES[page])}</h1>
-        </div>
+        <HistoryPage
+          bridge={props.bridge}
+          command={command}
+          onOpen={open}
+          onSignIns={props.onSignIns}
+        />
       );
   }
 }

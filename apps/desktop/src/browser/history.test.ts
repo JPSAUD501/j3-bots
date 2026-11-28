@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, describe, it } from "@effect/vitest";
 import { BrowserTabRef } from "@j3-bots/contracts";
-import { suggestionsFor, type Visit, withVisit } from "./history.ts";
+import { HISTORY_PAGE, historyPage, suggestionsFor, type Visit, withVisit } from "./history.ts";
 
 const visit = (url: string, at: number, title = ""): Visit => ({ url, title, at, byBot: false });
 
@@ -52,5 +52,37 @@ describe("the address bar's suggestions", () => {
       kept.map((entry) => entry.at),
       [2],
     );
+  });
+});
+
+describe("the history page", () => {
+  it("finds a visit by every word of its title or address, the latest first", () => {
+    const visits = [
+      visit("https://trains.example/night", 3, "Night trains to Lisbon"),
+      visit("https://ferries.example/", 2, "Ferries"),
+      visit("https://trains.example/day", 1, "Day trains"),
+    ];
+    assert.deepStrictEqual(
+      historyPage(visits, "TRAINS lisbon", undefined).visits.map((found) => found.at),
+      [3],
+    );
+    assert.deepStrictEqual(
+      historyPage(visits, " trains.example ", undefined).visits.map((found) => found.at),
+      [3, 1],
+    );
+  });
+
+  it("reads on from before the last visit it showed", () => {
+    const visits = Array.from({ length: HISTORY_PAGE + 5 }, (_, n) =>
+      visit(`https://site.example/${n}`, HISTORY_PAGE + 5 - n),
+    );
+    const first = historyPage(visits, "", undefined);
+    assert.isTrue(first.more);
+    const next = historyPage(visits, "", first.visits.at(-1)?.at);
+    assert.deepStrictEqual(
+      next.visits.map((found) => found.at),
+      [5, 4, 3, 2, 1],
+    );
+    assert.isFalse(next.more);
   });
 });
