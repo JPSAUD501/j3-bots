@@ -34,6 +34,9 @@ export const sampleDesktopTab = (
   place: "panel",
   failed: null,
   internal: null,
+  pinned: false,
+  audible: false,
+  muted: false,
   ...change,
 });
 
@@ -174,6 +177,23 @@ export function sampleDesktopBrowser(first: DesktopBrowserState): DesktopBrowser
       case "find":
         for (const listener of found) listener({ tab: asked.tab, active: 1, matches: 3 });
         return;
+      case "pin":
+        onTab(asked.tab, (tab) => ({ ...tab, pinned: asked.pinned }));
+        return;
+      case "mute":
+        onTab(asked.tab, (tab) => ({ ...tab, muted: asked.muted }));
+        return;
+      case "move": {
+        const moved = state.tabs.find((tab) => tab.ref === asked.tab);
+        if (moved === undefined) return;
+        const others = state.tabs.filter((tab) => tab.ref !== asked.tab);
+        const here = others.filter((tab) => tab.place === asked.place);
+        const before = here[asked.index];
+        const at = before === undefined ? others.length : others.indexOf(before);
+        others.splice(at, 0, { ...moved, place: asked.place });
+        set({ ...state, tabs: others });
+        return;
+      }
       case "go":
         onTab(asked.tab, (tab) => ({
           ...tab,
@@ -253,5 +273,7 @@ export function sampleDesktopBrowser(first: DesktopBrowserState): DesktopBrowser
     },
     // The gallery draws no page: who is on a tab shows only around it.
     presence: () => {},
+    preview: () => Promise.resolve(PAGE_DRAWING),
+    onDragOver: () => () => {},
   };
 }

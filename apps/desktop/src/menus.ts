@@ -3,7 +3,6 @@ import {
   type Accelerator,
   DEFAULT_SHORTCUT,
   IPC_CHANNELS,
-  LanguageReport,
   type LocalServerState,
   type PhoneAccess,
   type ShortcutChange,
@@ -13,7 +12,6 @@ import {
   TrayReport,
 } from "@j3-bots/desktop-bridge";
 import { renderTrayIcon } from "@j3-bots/design-tokens/raster";
-import { createI18n, type I18n, resolveLocale } from "@j3-bots/i18n";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -34,6 +32,7 @@ import {
 import type { Appearance } from "./appearance.ts";
 import { commandSender } from "./commands.ts";
 import { onWayland } from "./displayServer.ts";
+import { type Language, menuLabel } from "./language.ts";
 import type { Opener } from "./quickAccess.ts";
 import { DesktopSettings } from "./settings.ts";
 import { makeTrayState, type TrayView } from "./trayState.ts";
@@ -45,14 +44,10 @@ import { makeTrayState, type TrayView } from "./trayState.ts";
 // decides what each command does, as it does for its own keys: the app only
 // hands it the command.
 
-const decodeLanguage = Schema.decodeUnknownOption(LanguageReport);
 const decodeTray = Schema.decodeUnknownOption(TrayReport);
 const decodeShortcut = Schema.decodeUnknownOption(ShortcutRequest);
 
 const MAC = process.platform === "darwin";
-
-/** A label as a menu shows it: on Linux and Windows a lone `&` marks the key that follows. */
-const literal = (label: string) => (MAC ? label : label.replaceAll("&", "&&"));
 
 /**
  * The tray's icon: the app icon's mark, its light in its waiting form while
@@ -73,6 +68,7 @@ const trayIcon = (attention: boolean, theme: Theme) => {
 interface Options {
   readonly window: BrowserWindow;
   readonly appearance: Appearance;
+  readonly language: Language;
   /** Whether an IPC message comes from the top frame of one of the app's own pages. */
   readonly fromApp: (event: IpcMainEvent | IpcMainInvokeEvent) => boolean;
   /** Restores, shows and focuses the window. */
@@ -94,6 +90,7 @@ interface Options {
 export const serve = Effect.fn("desktop.menus")(function* ({
   window,
   appearance,
+  language,
   fromApp,
   bringForward,
   toggleQuickAccess,
@@ -109,7 +106,6 @@ export const serve = Effect.fn("desktop.menus")(function* ({
 
   const { followLocalServer, followPhoneAccess } = yield* Effect.acquireRelease(
     Effect.sync(() => {
-      let i18n: I18n = createI18n(resolveLocale(app.getPreferredSystemLanguages()));
       const icon = new Tray(trayIcon(false, appearance.systemTheme()));
 
       const send = commandSender(window);
@@ -143,7 +139,7 @@ export const serve = Effect.fn("desktop.menus")(function* ({
       })();
 
       const applicationMenu = () => {
-        const { t } = i18n;
+        const { t } = language.i18n();
         /** A shortcut the page handles: shown in the menu, its keys left to the page. */
         const pageKey = (accelerator: string): Partial<MenuItemConstructorOptions> =>
           // On macOS a menu always takes its keys, which would take `/` and
@@ -260,7 +256,7 @@ export const serve = Effect.fn("desktop.menus")(function* ({
           pairing === null
             ? []
             : model.entries.map(({ label, target }) => ({
-                label: literal(label),
+                label: menuLabel(label),
                 click: () => {
                   bringForward();
                   send({ _tag: "open", target, pairing });
@@ -275,8 +271,8 @@ export const serve = Effect.fn("desktop.menus")(function* ({
               ? []
               : [{ type: "separator" } as const, { label: model.phone, enabled: false }]),
             { type: "separator" },
-            { label: i18n.t("desktop.menu.show"), click: show },
-            { role: "quit", label: i18n.t("desktop.menu.quit") },
+            { label: language.i18n().t("desktop.menu.show"), click: show },
+            { role: "quit", label: language.i18n().t("desktop.menu.quit") },
           ]),
         );
         icon.setToolTip(model.summary);
@@ -285,7 +281,7 @@ export const serve = Effect.fn("desktop.menus")(function* ({
       };
 
       applicationMenu();
-      const tray = makeTrayState({ i18n, draw: drawTray });
+      const tray = makeTrayState({ i18n: language.i18n(), draw: drawTray });
       // On Windows a click on the tray's icon shows the window; elsewhere it opens its menu.
       icon.on("click", show);
 
@@ -295,13 +291,9 @@ export const serve = Effect.fn("desktop.menus")(function* ({
       window.webContents.on("did-navigate", pageReplaced);
       const stopFollowingTheme = appearance.onSystemTheme(() => tray.redraw());
 
-      ipcMain.on(IPC_CHANNELS.language, (event, report: unknown) => {
-        const decoded = decodeLanguage(report);
-        if (!fromApp(event) || Option.isNone(decoded)) return;
-        if (decoded.value.language === i18n.locale) return;
-        i18n = createI18n(decoded.value.language);
+      language.onChange(() => {
         applicationMenu();
-        tray.language(i18n);
+        tray.language(language.i18n());
       });
       ipcMain.on(IPC_CHANNELS.tray, (event, report: unknown) => {
         const decoded = decodeTray(report);
@@ -357,7 +349,6 @@ export const serve = Effect.fn("desktop.menus")(function* ({
     }),
     ({ icon, pageReplaced, stopFollowingTheme }) =>
       Effect.sync(() => {
-        ipcMain.removeAllListeners(IPC_CHANNELS.language);
         ipcMain.removeAllListeners(IPC_CHANNELS.tray);
         ipcMain.removeHandler(IPC_CHANNELS.shortcut);
         ipcMain.removeHandler(IPC_CHANNELS.setShortcut);

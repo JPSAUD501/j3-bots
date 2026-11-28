@@ -7308,6 +7308,7 @@ const samplePresence = (onTabs: ReadonlyMap<BrowserTabRef, BotsLine>) => ({
     const line = onTabs.get(ref);
     return line === undefined ? null : <QuietLine line={line} className="min-w-0 shrink" />;
   },
+  names: () => [],
 });
 
 /** The desktop app's own browser, as `state` is, its page in front drawn. */
@@ -7452,6 +7453,50 @@ function DesktopBrowserSection() {
               ]),
               { canReopen: true },
             )}
+          />
+        </Frame>
+        <Frame
+          label="Many tabs beside the conversation: the pinned first, as their icons; one plays sound and one is muted; the others share the width down to their icons, and then the strip scrolls"
+          width={700}
+          height={240}
+        >
+          <DesktopBrowserFrame
+            place="panel"
+            state={desktopBrowserAt([
+              sampleDesktopTab("mail", {
+                url: "https://mail.example/inbox",
+                title: "Inbox · Mail",
+                pinned: true,
+              }),
+              sampleDesktopTab("radio", {
+                url: "https://radio.example/live",
+                title: "Live · Corner Radio",
+                pinned: true,
+                audible: true,
+              }),
+              sampleDesktopTab("orders"),
+              sampleDesktopTab("video", {
+                url: "https://videos.example/watch",
+                title: "Bread at home · Videos",
+                audible: true,
+                muted: true,
+              }),
+              ...[
+                "news",
+                "tickets",
+                "weather",
+                "maps",
+                "recipes",
+                "market",
+                "library",
+                "parks",
+              ].map((site) =>
+                sampleDesktopTab(site, {
+                  url: `https://${site}.example/`,
+                  title: `${site.charAt(0).toUpperCase()}${site.slice(1)} · Example`,
+                }),
+              ),
+            ])}
           />
         </Frame>
         <div className="flex flex-wrap gap-6">

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { HTTP_PATHS, type BrowserTabRef, type ServerOrigin } from "@j3-bots/contracts";
+import { BrowserTabRef, HTTP_PATHS, type ServerOrigin } from "@j3-bots/contracts";
 import {
+  BrowserDragOver,
   BrowserLink,
   type BrowserPlace,
   BrowserPlacement,
@@ -23,6 +24,7 @@ import * as Clock from "effect/Clock";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FiberHandle from "effect/FiberHandle";
+import * as FiberMap from "effect/FiberMap";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -37,10 +39,14 @@ import {
   type IpcMainInvokeEvent,
   ipcMain,
   session,
+  Menu,
+  type NativeImage,
+  type Rectangle,
   type WebContents,
 } from "electron";
 import { electronFetch } from "../electronFetch.ts";
 import { onWayland } from "../displayServer.ts";
+import { type Language, menuLabel } from "../language.ts";
 import { type Download, makeCommand, zoomPage } from "./commands.ts";
 import { historyPage, suggestionsFor } from "./history.ts";
 import { makeHistoryStore } from "./historyStore.ts";
@@ -49,6 +55,7 @@ import { BROWSER_PARTITION } from "./policy.ts";
 import { type DesktopBrowser, type LocalBrowserEvent, makeDesktopBrowser } from "./host.ts";
 import { linkToServer } from "./link.ts";
 import { makePlaces } from "./places.ts";
+import { tabMenuOf } from "./tabMenu.ts";
 
 // The desktop's browser in the app: it serves the server the main window's
 // page is signed in to, and the app's windows show its tabs, beside the
@@ -58,6 +65,7 @@ import { makePlaces } from "./places.ts";
 // page lies over it.
 
 const decodeLink = Schema.decodeUnknownOption(BrowserLink);
+const decodeRef = Schema.decodeUnknownOption(BrowserTabRef);
 const decodeCommand = Schema.decodeUnknownOption(DesktopBrowserCommand);
 const decodePlacement = Schema.decodeUnknownOption(BrowserPlacement);
 const decodeSuggest = Schema.decodeUnknownOption(BrowserSuggestRequest);
@@ -68,10 +76,22 @@ const encodeState = Schema.encodeSync(DesktopBrowserState);
 const encodeStill = Schema.encodeSync(BrowserStill);
 const encodeFound = Schema.encodeSync(BrowserFound);
 const encodeShortcut = Schema.encodeSync(BrowserShortcut);
+const encodeDragOver = Schema.encodeSync(BrowserDragOver);
 const encodeSuggestions = Schema.encodeSync(Schema.Array(BrowserSuggestion));
 
 /** How many downloads the list keeps. */
 const DOWNLOADS_KEPT = 20;
+/** How wide a tab's kept picture is, for its preview in the strip: twice the preview's own width. */
+const PREVIEW_WIDTH = 480;
+/** How long a page shown in front settles after it loads before its picture is kept. */
+const PREVIEW_SETTLE_MS = 500;
+
+/** Whether `point`, in screen coordinates, lies in `box`. */
+const inside = (box: Rectangle, point: { readonly x: number; readonly y: number }) =>
+  point.x >= box.x &&
+  point.y >= box.y &&
+  point.x < box.x + box.width &&
+  point.y < box.y + box.height;
 
 /** The downloads list as it is kept between launches, with where each file is. */
 const KeptDownloads = Schema.Struct({
@@ -110,6 +130,8 @@ export const serveBrowser = (options: {
   /** The server the app keeps, now and as it changes. */
   readonly servers: Stream.Stream<ServerOrigin | null>;
   readonly backgroundColor: () => string;
+  /** The language of the app's own words, for a tab's menu. */
+  readonly language: Language;
 }): Effect.Effect<DesktopBrowser, never, Scope.Scope | FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -151,6 +173,10 @@ export const serveBrowser = (options: {
     const refocus = new Set<BrowserTabRef>();
     const places = makePlaces(() => changed());
     const { order, front } = places;
+    /** The last picture of each tab, made small, for its preview in the strip. */
+    const previews = new Map<BrowserTabRef, string>();
+    /** The tabs whose picture is taken once their page settles. */
+    const settling = yield* FiberMap.make<BrowserTabRef>();
 
     /** Whether `window` is on the person's screen: shown, and not minimized. */
     const onScreen = (window: BrowserWindow) =>
@@ -226,6 +252,38 @@ export const serveBrowser = (options: {
 
     const paneOf = (ref: BrowserTabRef) => panes.get(places.placeOf(ref));
 
+    /** Keeps `image` as the picture of `ref`'s page, for its preview; an empty one keeps the last. */
+    const keepPreview = (ref: BrowserTabRef, image: NativeImage) => {
+      if (image.isEmpty() || places.at(ref) === undefined) return;
+      const { width } = image.getSize();
+      const small = width > PREVIEW_WIDTH ? image.resize({ width: PREVIEW_WIDTH }) : image;
+      previews.set(ref, `data:image/jpeg;base64,${small.toJPEG(80).toString("base64")}`);
+    };
+
+    /** Whether `ref`'s page is drawn as a view now, in front of a window on screen. */
+    const drawn = (ref: BrowserTabRef) => {
+      const pane = paneOf(ref);
+      return (
+        pane !== undefined &&
+        front[places.placeOf(ref)] === ref &&
+        pane.still !== ref &&
+        !pane.placement.covered &&
+        pane.placement.bounds !== null &&
+        onScreen(pane.window) &&
+        browser.tab(ref)?.contents.isDestroyed() === false
+      );
+    };
+
+    /** Takes the picture of `ref`'s page as it is drawn now, for its preview. */
+    const capturePreview = (ref: BrowserTabRef) => {
+      const contents = browser.tab(ref)?.contents;
+      if (contents === undefined || !drawn(ref)) return;
+      void contents.capturePage().then(
+        (image) => keepPreview(ref, image),
+        () => undefined,
+      );
+    };
+
     const tabNow = (ref: BrowserTabRef): DesktopBrowserTab | null => {
       const tab = browser.tab(ref);
       const at = places.at(ref);
@@ -246,6 +304,9 @@ export const serveBrowser = (options: {
         place: at.place,
         failed: at.failed === null ? null : { url: at.failed.slice(0, 8192) },
         internal: url === "" ? at.internal : null,
+        pinned: at.pinned,
+        audible: contents.isCurrentlyAudible(),
+        muted: contents.isAudioMuted(),
       };
     };
 
@@ -309,6 +370,7 @@ export const serveBrowser = (options: {
             const stillCovered = () => !pane.window.isDestroyed() && pane.still === ref;
             void tab.contents.capturePage().then(
               (image) => {
+                keepPreview(ref, image);
                 if (!stillCovered()) return;
                 pane.window.webContents.send(
                   IPC_CHANNELS.browserStill,
@@ -405,13 +467,19 @@ export const serveBrowser = (options: {
       return pane;
     };
 
-    const show = (ref: BrowserTabRef, place: BrowserPlace) => {
+    /** Puts `ref` in front of `place`, as the person asked from the window of `asker`. */
+    const show = (ref: BrowserTabRef, place: BrowserPlace, asker: BrowserPlace) => {
       const from = places.at(ref)?.place;
+      // The tab that leaves the front is kept as it looked, for its preview.
+      const leaving = front[place];
+      if (leaving !== null && leaving !== ref) capturePreview(leaving);
       if (place === "window") openWindow();
       places.put(ref, place, true);
       const pane = panes.get(place);
-      // Sent to the other place, the tab is followed there.
-      if (pane !== undefined && from !== undefined && from !== place) pane.window.focus();
+      // Sent to the other place, or picked there from this one, the tab is followed there.
+      if (pane !== undefined && from !== undefined && (from !== place || asker !== place)) {
+        pane.window.focus();
+      }
       runFork(browser.focus(ref));
     };
 
@@ -442,6 +510,8 @@ export const serveBrowser = (options: {
           }
           case "closed": {
             const leftFront = places.closed(event.tab);
+            previews.delete(event.tab);
+            runFork(FiberMap.remove(settling, event.tab));
             held.delete(event.tab);
             refocus.delete(event.tab);
             // The person now looks at the tab that took its place, if that place is on screen.
@@ -456,7 +526,21 @@ export const serveBrowser = (options: {
     const watch = (ref: BrowserTabRef, contents: WebContents) => {
       const isPrivate = browser.tab(ref)?.private ?? true;
       contents.on("did-start-loading", changed);
-      contents.on("did-stop-loading", changed);
+      contents.on("did-stop-loading", () => {
+        // A page that settles in front is kept as it looks, for its preview once it is not.
+        runFork(
+          FiberMap.run(
+            settling,
+            ref,
+            Effect.andThen(
+              Effect.sleep(PREVIEW_SETTLE_MS),
+              Effect.sync(() => capturePreview(ref)),
+            ),
+          ).pipe(Effect.asVoid),
+        );
+        changed();
+      });
+      contents.on("audio-state-changed", changed);
       contents.on("page-title-updated", (_event, title) => {
         const url = shownUrl(contents);
         // The title a page settles on names its visit.
@@ -466,13 +550,11 @@ export const serveBrowser = (options: {
       });
       contents.on("did-navigate-in-page", changed);
       contents.on("did-start-navigation", (details) => {
-        const at = places.at(ref);
-        if (at !== undefined && details.isMainFrame && !details.isSameDocument) at.failed = null;
+        if (details.isMainFrame && !details.isSameDocument) places.failed(ref, null);
         changed();
       });
       contents.on("did-navigate", (_event, url) => {
-        const at = places.at(ref);
-        if (at !== undefined && url !== "about:blank") at.url = url;
+        if (url !== "about:blank") places.navigated(ref, url);
         if (!isPrivate && /^https?:/.test(url)) {
           const byBot = browser.tab(ref)?.botLed() ?? false;
           runFork(
@@ -485,10 +567,8 @@ export const serveBrowser = (options: {
       });
       contents.on("did-fail-load", (_event, code, _description, url, isMainFrame) => {
         // -3: cut short by another navigation, or stopped; not a failure to show.
-        const at = places.at(ref);
-        if (!isMainFrame || code === -3 || at === undefined) return;
-        at.failed = url;
-        changed();
+        if (!isMainFrame || code === -3) return;
+        places.failed(ref, url);
       });
       contents.on("zoom-changed", (_event, direction) => {
         zoomPage(contents, direction === "in" ? "in" : "out");
@@ -532,6 +612,92 @@ export const serveBrowser = (options: {
     // -----------------------------------------------------------------------
     // The person's commands
 
+    /** Opens `ref`'s own menu where the pointer is, in `from`'s window. */
+    const tabMenu = (ref: BrowserTabRef, from: BrowserPlace) => {
+      const pane = panes.get(from);
+      const tab = tabNow(ref);
+      if (pane === undefined || pane.window.isDestroyed() || tab === null) return;
+      const here = places.inPlace(tab.place).flatMap((each) => tabNow(each) ?? []);
+      const entries = tabMenuOf(tab, here, places.canReopen(), options.language.i18n());
+      Menu.buildFromTemplate(
+        entries.map((entry) =>
+          entry.kind === "separator"
+            ? { type: "separator" }
+            : {
+                label: menuLabel(entry.label),
+                enabled: entry.enabled,
+                click: () => command(entry.command, from),
+              },
+        ),
+      ).popup({ window: pane.window });
+    };
+
+    /**
+     * The tab dragged out of a window's strip, from where the pointer is: the
+     * other window's strip shows where it would go, and hears where that is.
+     * Let go over the other window, the tab goes there, in front; let go out
+     * of both windows, a tab beside the conversation goes to the browser's
+     * own window, as a tab torn out of a browser does. Anywhere else it stays.
+     */
+    let dragging: {
+      readonly tab: BrowserTabRef;
+      readonly from: BrowserPlace;
+      index: number | null;
+    } | null = null;
+    const dragged: Parameters<typeof makeCommand>[0]["dragged"] = (asked, from) => {
+      const source = panes.get(from);
+      if (source === undefined || source.window.isDestroyed()) return;
+      const to: BrowserPlace = from === "panel" ? "window" : "panel";
+      const target = panes.get(to);
+      // In the screen's coordinates, from the page's CSS pixels.
+      const scale = source.window.webContents.getZoomFactor();
+      const origin = source.window.getContentBounds();
+      const point =
+        asked.at === null
+          ? null
+          : { x: origin.x + asked.at.x * scale, y: origin.y + asked.at.y * scale };
+      const overSource = point !== null && inside(source.window.getBounds(), point);
+      const over =
+        point !== null &&
+        !overSource &&
+        target !== undefined &&
+        onScreen(target.window) &&
+        inside(target.window.getContentBounds(), point)
+          ? target
+          : undefined;
+      if (dragging?.tab !== asked.tab) dragging = { tab: asked.tab, from, index: null };
+      if (over === undefined) dragging.index = null;
+      if (target !== undefined && !target.window.isDestroyed()) {
+        const bounds = target.window.getContentBounds();
+        const zoom = target.window.webContents.getZoomFactor();
+        target.window.webContents.send(
+          IPC_CHANNELS.browserDragOver,
+          encodeDragOver({
+            tab: asked.tab,
+            at:
+              over === undefined || point === null || asked.dropped
+                ? null
+                : { x: (point.x - bounds.x) / zoom, y: (point.y - bounds.y) / zoom },
+          }),
+        );
+      }
+      if (!asked.dropped && asked.at !== null) return;
+      const index = dragging.index;
+      dragging = null;
+      if (!asked.dropped || point === null) return;
+      if (over !== undefined) {
+        command(
+          { _tag: "move", tab: asked.tab, place: to, index: index ?? places.inPlace(to).length },
+          from,
+        );
+      } else if (from === "panel" && !overSource) {
+        command(
+          { _tag: "move", tab: asked.tab, place: "window", index: places.inPlace("window").length },
+          from,
+        );
+      }
+    };
+
     const command = makeCommand({
       browser,
       places,
@@ -546,6 +712,12 @@ export const serveBrowser = (options: {
       history,
       clearCache: () => session.fromPartition(BROWSER_PARTITION).clearCache(),
       show,
+      tabMenu,
+      dragged,
+      dragTarget: (ref, from, index) => {
+        // Only the window the tab is dragged over, which is not the one it left.
+        if (dragging?.tab === ref && dragging.from !== from) dragging.index = index;
+      },
       closeWindow: () => panes.get("window")?.window.close(),
       changed,
       runFork,
@@ -649,7 +821,14 @@ export const serveBrowser = (options: {
         );
         ipcMain.on(IPC_CHANNELS.browserCommand, (event, raw: unknown) => {
           const decoded = decodeCommand(raw);
-          if (senderPlace(event) !== null && Option.isSome(decoded)) command(decoded.value);
+          const place = senderPlace(event);
+          if (place !== null && Option.isSome(decoded)) command(decoded.value, place);
+        });
+        ipcMain.handle(IPC_CHANNELS.browserPreview, (event, raw: unknown) => {
+          const decoded = decodeRef(raw);
+          if (senderPlace(event) === null || Option.isNone(decoded)) return null;
+          const image = previews.get(decoded.value);
+          return image === undefined ? null : encodeStill({ tab: decoded.value, image });
         });
         ipcMain.on(IPC_CHANNELS.browserPlace, (event, raw: unknown) => {
           const place = senderPlace(event);
@@ -692,6 +871,7 @@ export const serveBrowser = (options: {
           ipcMain.removeAllListeners(IPC_CHANNELS.browserPlace);
           ipcMain.removeHandler(IPC_CHANNELS.browserSuggest);
           ipcMain.removeHandler(IPC_CHANNELS.browserHistory);
+          ipcMain.removeHandler(IPC_CHANNELS.browserPreview);
         }),
     );
     // A page that loads again starts with nothing placed, and knows of no bot on a tab.

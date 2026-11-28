@@ -75,6 +75,7 @@ import { readerHere } from "./lookingAt/index.ts";
 import * as PhoneAccessControl from "./localServer/phoneAccess.ts";
 import { quitGate } from "./localServer/quitGate.ts";
 import { thisComputer } from "./localServer/thisComputer.ts";
+import * as Language from "./language.ts";
 import * as Menus from "./menus.ts";
 import { externalUrl, isAppUrl, isFrameUrl } from "./navigation.ts";
 import * as Notifier from "./notifier.ts";
@@ -647,6 +648,7 @@ const program = Effect.gen(function* () {
   });
   yield* Autostart.serve(fromApp);
   const preload = path.join(app.getAppPath(), "dist", "preload.cjs");
+  const language = yield* Language.serve(fromApp);
   yield* serveBrowser({
     main: window,
     appOrigin: APP_ORIGIN,
@@ -656,6 +658,7 @@ const program = Effect.gen(function* () {
     server: Effect.map(settings.get, ({ server }) => server),
     servers: Stream.map(settings.changes, ({ server }) => server),
     backgroundColor: () => appearance.windowBackground(),
+    language,
   });
 
   // Quit, from the tray, the menu or the system, waits for the server this
@@ -770,6 +773,7 @@ const program = Effect.gen(function* () {
   yield* Menus.serve({
     window,
     appearance,
+    language,
     fromApp,
     bringForward: forward,
     toggleQuickAccess: quickAccess.toggle,
