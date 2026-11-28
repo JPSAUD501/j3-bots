@@ -4,6 +4,7 @@ import { type Ref, type RefObject, useEffect, useImperativeHandle } from "react"
 import { useI18n } from "../../app/context";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import type { BrowserViewerHandle } from "../BrowserViewer";
+import { useBrowser } from "../context";
 import { DesktopBrowser } from "./DesktopBrowser";
 import { useBarPresence } from "./presence/bar";
 
@@ -37,6 +38,7 @@ export function DesktopBrowserPanel({
 }) {
   const { t } = useI18n();
   const presence = useBarPresence();
+  const { source } = useBrowser();
   useEffect(() => {
     // A tab named from the conversation comes in front beside it, wherever it was.
     if (target !== "front") bridge.command({ _tag: "show", tab: target, place: "panel" });
@@ -50,6 +52,7 @@ export function DesktopBrowserPanel({
       </h2>
       <DesktopBrowser
         bridge={bridge}
+        bookmarks={source.bookmarks}
         place="panel"
         held={held}
         presence={presence}

@@ -139,6 +139,7 @@ export {
   roomReadFits,
 } from "./roomRead.ts";
 export {
+  BOOKMARK_NOTES,
   BROWSER_NOTES,
   type BrowserToolInput,
   browserToolList,

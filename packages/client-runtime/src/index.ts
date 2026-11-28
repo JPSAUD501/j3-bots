@@ -4,6 +4,7 @@ export {
   type ConnectorsClient,
   type SkillsClient,
   type ThemesClient,
+  type BookmarksClient,
   type ConversationHandle,
   createJ3Client,
   type DictationHandle,

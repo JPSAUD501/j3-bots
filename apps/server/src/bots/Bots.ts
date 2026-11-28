@@ -37,6 +37,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { Attachments } from "../attachments/Attachments.ts";
+import { Bookmarks } from "../bookmarks/Bookmarks.ts";
 import { Browser } from "../browser/Browser.ts";
 import { CommandReceipts } from "../commands/CommandReceipts.ts";
 import { defaultModelIn, EngineState, providerReady } from "../engine/EngineState.ts";
@@ -278,6 +279,7 @@ export const layer = Layer.effect(
     const wakes = yield* Wakes;
     const ledger = yield* Ledger;
     const browser = yield* Browser;
+    const bookmarks = yield* Bookmarks;
     const { requestBotRotation, providerRestored, forgetConversation } = rotationRequests(
       sql,
       signals,
@@ -879,6 +881,7 @@ export const layer = Layer.effect(
               yield* changes.touch({ _tag: "bot", botId: input.botId });
               yield* sql.afterCommit(workspaces.remove(input.botId, input.deleteFiles));
               yield* sql.afterCommit(browser.withdraw(input.botId));
+              yield* sql.afterCommit(bookmarks.botRemoved);
             }),
           });
         }),

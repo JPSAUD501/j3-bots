@@ -67,6 +67,7 @@ import { Secrets } from "../secrets/Secrets.ts";
 import { Voice } from "../voice/Voice.ts";
 import { Skills } from "../skills/Skills.ts";
 import { Themes } from "../themes/Themes.ts";
+import { Bookmarks } from "../bookmarks/Bookmarks.ts";
 import { ConnectorInputs } from "../connectors/ConnectorInputs.ts";
 import { Management } from "../tools/Management.ts";
 import { TelemetryClients } from "../telemetry/Clients.ts";
@@ -96,6 +97,7 @@ export const handlers = J3Rpcs.toLayer(
     const devices = yield* Devices;
     const skills = yield* Skills;
     const themes = yield* Themes;
+    const bookmarks = yield* Bookmarks;
     const pipeline = yield* Pipeline;
     const reactions = yield* Reactions;
     const cards = yield* Cards;
@@ -436,6 +438,11 @@ export const handlers = J3Rpcs.toLayer(
       "theme.save": (input) => themes.save(input),
       "theme.delete": (input) => themes.remove(input),
       "theme.setDefault": (input) => themes.setDefault(input),
+      "bookmarks.subscribe": () => bookmarks.changes,
+      "bookmark.add": (input) => bookmarks.add(input),
+      "bookmark.edit": (input) => bookmarks.edit(input),
+      "bookmark.move": (input) => bookmarks.move(input),
+      "bookmark.delete": (input) => bookmarks.remove(input),
       // The page names where an own app's sign-ins return, as `begin` would send them.
       "connectors.get": Effect.fn("connectors.get")(function* ({ ref, language }) {
         const details = yield* connectorSources.get(ref, language);

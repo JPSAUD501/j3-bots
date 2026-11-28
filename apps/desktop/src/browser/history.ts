@@ -94,9 +94,34 @@ const mostVisited = (visits: ReadonlyArray<Visit>): ReadonlyArray<BrowserSuggest
     .map(({ latest }) => ({ _tag: "visited", ...latest }));
 };
 
-/** How many visits the history shows. */
-const RECENT_SHOWN = 50;
+/** How many visits the history page reads at a time. */
+export const HISTORY_PAGE = 200;
 
-/** The latest visits, for the history. */
-export const recentVisits = (visits: ReadonlyArray<Visit>): ReadonlyArray<BrowserSuggestion> =>
-  visits.slice(0, RECENT_SHOWN).map((visit) => ({ _tag: "visited", ...visit }));
+/**
+ * The visits the history page shows: those whose title or address holds
+ * every word of `text`, the latest first, from before `before` when it is
+ * given, `HISTORY_PAGE` at most, and whether there are more.
+ */
+export const historyPage = (
+  visits: ReadonlyArray<Visit>,
+  text: string,
+  before: number | undefined,
+): { readonly visits: ReadonlyArray<Visit>; readonly more: boolean } => {
+  const words = text
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((word) => word !== "");
+  const found = visits.filter(
+    (visit) =>
+      (before === undefined || visit.at < before) &&
+      words.every((word) => `${visit.title} ${visit.url}`.toLowerCase().includes(word)),
+  );
+  return { visits: found.slice(0, HISTORY_PAGE), more: found.length > HISTORY_PAGE };
+};
+
+/** The site of `url` as the history forgets one: its origin, or none for a page with none. */
+export const siteOfVisit = (url: string): string | null => {
+  const origin = URL.parse(url)?.origin;
+  return origin === undefined || origin === "null" ? null : origin;
+};

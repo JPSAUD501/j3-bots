@@ -4,6 +4,8 @@ import type { BrowserPlace, DesktopBrowserCommand, DesktopDownload } from "@j3-b
 import * as Effect from "effect/Effect";
 import { type DownloadItem, shell, type WebContents } from "electron";
 import { typedAddress } from "./address.ts";
+import { siteOfVisit } from "./history.ts";
+import type { HistoryStore } from "./historyStore.ts";
 import type { DesktopBrowser } from "./host.ts";
 import type { Places } from "./places.ts";
 
@@ -27,12 +29,21 @@ export const zoomPage = (contents: WebContents, to: "in" | "out" | "reset") => {
   contents.setZoomFactor(zoomTo(current, to) / 100);
 };
 
+/** Whether `contents` is on its blank page: a new tab, or one of the app's own pages. */
+const blankPage = (contents: WebContents) => {
+  const url = contents.getURL();
+  return url === "" || url === "about:blank";
+};
+
 /** A download the list shows, with the file behind it. */
 export interface Download {
-  readonly item: DownloadItem;
+  /** The download, while this launch of the app runs it; `null` for one listed from before. */
+  readonly item: DownloadItem | null;
   entry: DesktopDownload;
-  /** Where a bot's file went once it became the person's. */
-  handedOver: string | null;
+  /** Where the file is in the person's downloads folder, once it is there. */
+  file: string | null;
+  /** A private tab's: listed while the app runs, never kept for the next launch. */
+  readonly private: boolean;
 }
 
 /** Carries out the person's commands on `browser`. */
@@ -40,6 +51,11 @@ export const makeCommand = (options: {
   readonly browser: DesktopBrowser;
   readonly places: Places;
   readonly downloads: ReadonlyMap<string, Download>;
+  /** Takes every download that is no longer coming in off the list. */
+  readonly clearDownloads: () => void;
+  readonly history: HistoryStore;
+  /** Empties the shared tabs' cache: the pages' files kept to load them faster. */
+  readonly clearCache: () => Promise<void>;
   /** Shows the tab in front in `place`, opening the browser's window for it. */
   readonly show: (ref: BrowserTabRef, place: BrowserPlace) => void;
   readonly closeWindow: () => void;
@@ -47,6 +63,11 @@ export const makeCommand = (options: {
   readonly runFork: (effect: Effect.Effect<void>) => void;
 }): ((asked: DesktopBrowserCommand) => void) => {
   const { browser, places, downloads, show, runFork } = options;
+  /** The app's page `ref` shows now, if any. */
+  const internalOf = (ref: BrowserTabRef) => {
+    const tab = browser.tab(ref);
+    return tab !== undefined && blankPage(tab.contents) ? (places.at(ref)?.internal ?? null) : null;
+  };
   const command = (asked: DesktopBrowserCommand) => {
     const used = (ref: BrowserTabRef) => runFork(browser.personUsed(ref));
     switch (asked._tag) {
@@ -70,6 +91,40 @@ export const makeCommand = (options: {
         command({ _tag: "open", input: last.url, private: false, place: asked.place });
         return;
       }
+      case "openPage": {
+        const { page, place } = asked;
+        const here = places.order.filter((ref) => places.at(ref)?.place === place);
+        const showing = here.find((ref) => internalOf(ref) === page);
+        if (showing !== undefined) {
+          show(showing, place);
+          return;
+        }
+        // A new tab in front takes the page; any other tab keeps its own.
+        const inFront = places.front[place];
+        const blank = inFront === null ? undefined : browser.tab(inFront);
+        if (
+          inFront !== null &&
+          blank !== undefined &&
+          !blank.private &&
+          internalOf(inFront) === null &&
+          blankPage(blank.contents)
+        ) {
+          const at = places.at(inFront);
+          if (at !== undefined) at.internal = page;
+          options.changed();
+          return;
+        }
+        runFork(
+          Effect.gen(function* () {
+            const tab = yield* browser.openForPerson({ private: false });
+            places.openedInPlace(tab.ref, false, place);
+            const at = places.at(tab.ref);
+            if (at !== undefined) at.internal = page;
+            show(tab.ref, place);
+          }).pipe(Effect.catch((error) => Effect.logWarning("Opening a page failed", error))),
+        );
+        return;
+      }
       case "closeWindow":
         options.closeWindow();
         return;
@@ -78,13 +133,43 @@ export const makeCommand = (options: {
       case "cancelDownload": {
         const download = downloads.get(asked.id);
         if (download === undefined) return;
-        if (asked._tag === "cancelDownload") download.item.cancel();
-        else if (download.entry.inDownloads && download.entry.state === "completed") {
+        if (asked._tag === "cancelDownload") download.item?.cancel();
+        else if (
+          download.entry.inDownloads &&
+          download.entry.state === "completed" &&
+          download.file !== null
+        ) {
           // Only files in the person's downloads folder: a bot's is the server's.
-          const file = download.handedOver ?? download.item.getSavePath();
-          if (asked._tag === "showDownload") shell.showItemInFolder(file);
-          else void shell.openPath(file);
+          if (asked._tag === "showDownload") shell.showItemInFolder(download.file);
+          else void shell.openPath(download.file);
         }
+        return;
+      }
+      case "clearDownloads":
+        options.clearDownloads();
+        return;
+      case "forgetVisit":
+        options.history.forget((visit) => visit.url === asked.url);
+        options.changed();
+        return;
+      case "forgetSite": {
+        const site = siteOfVisit(asked.url);
+        if (site === null) return;
+        options.history.forget((visit) => siteOfVisit(visit.url) === site);
+        options.changed();
+        return;
+      }
+      case "clearData": {
+        const { since } = asked;
+        if (asked.history) options.history.forget((visit) => since === null || visit.at >= since);
+        if (asked.cache) {
+          options
+            .clearCache()
+            .catch((error: unknown) =>
+              runFork(Effect.logWarning("Emptying the browser's cache failed", error)),
+            );
+        }
+        options.changed();
         return;
       }
       default:

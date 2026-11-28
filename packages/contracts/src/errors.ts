@@ -52,6 +52,8 @@ export const Resource = Schema.Literals([
   "theme",
   /** A browser tab, which only `browser.*` requests, new in 0.16.0, name. */
   "browser-tab",
+  /** A bookmark or a folder of them, which only bookmark requests, new in 0.17.0, name. */
+  "bookmark",
 ]);
 export type Resource = typeof Resource.Type;
 
@@ -108,6 +110,11 @@ export class Conflict extends Schema.TaggedError<Conflict>()("Conflict", {
      * added; the operator confirms it, and the client sends it again saying so.
      */
     "private-network",
+    /**
+     * The server keeps as many bookmarks as it takes (`MAX_BOOKMARKS`).
+     * Only bookmark requests, new in 0.17.0, answer it.
+     */
+    "bookmarks-full",
     /** The connector's server did not answer as asked, or cannot be reached now. */
     "connector-unavailable",
     /**
@@ -275,6 +282,11 @@ export class Invalid extends Schema.TaggedError<Invalid>()("Invalid", {
      * definition. Only `theme.save`, new in 0.15.0, answers it.
      */
     "theme",
+    /**
+     * A change the bookmarks' tree cannot take (see `BookmarkRpcs`). Only
+     * bookmark requests, new in 0.17.0, answer it.
+     */
+    "bookmark",
   ]),
 }) {
   override get message(): string {

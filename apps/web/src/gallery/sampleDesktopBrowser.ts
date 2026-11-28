@@ -2,6 +2,7 @@
 import { BrowserTabRef } from "@j3-bots/contracts";
 import type {
   BrowserFound,
+  BrowserVisit,
   BrowserStill,
   BrowserSuggestion,
   DesktopBrowserCommand,
@@ -32,6 +33,7 @@ export const sampleDesktopTab = (
   held: false,
   place: "panel",
   failed: null,
+  internal: null,
   ...change,
 });
 
@@ -76,9 +78,39 @@ const SITES: ReadonlyArray<BrowserSuggestion> = [
   { _tag: "visited", url: "https://tickets.example/", title: "City Tickets", byBot: true, at: 0 },
 ];
 
+/** The history the gallery's browser lists: a few visits over the last days. */
+const VISITS = (now: number): ReadonlyArray<BrowserVisit> => [
+  {
+    url: "https://bakery.example/orders",
+    title: "Orders · Corner Bakery",
+    at: now - 4 * 60_000,
+    byBot: false,
+  },
+  { url: "https://tickets.example/", title: "City Tickets", at: now - 50 * 60_000, byBot: true },
+  {
+    url: "https://news.example/today",
+    title: "Neighborhood News",
+    at: now - 3 * 3_600_000,
+    byBot: false,
+  },
+  { url: "https://mail.example/", title: "Mail", at: now - 26 * 3_600_000, byBot: false },
+  {
+    url: "https://library.example/renew",
+    title: "City Library · Renewals",
+    at: now - 50 * 3_600_000,
+    byBot: false,
+  },
+];
+
 /** The browser `first` is, answering what the page asks of it. */
 export function sampleDesktopBrowser(first: DesktopBrowserState): DesktopBrowserBridge {
   let state = first;
+  let visits = VISITS(Date.now());
+  const forget = (gone: (visit: BrowserVisit) => boolean) => {
+    visits = visits.filter((visit) => !gone(visit));
+    set({ ...state, history: state.history + 1 });
+  };
+  const siteOfUrl = (url: string) => URL.parse(url)?.host ?? url;
   const changed = new Set<(state: DesktopBrowserState) => void>();
   const found = new Set<(found: BrowserFound) => void>();
   const stills = new Set<(still: BrowserStill) => void>();
@@ -147,7 +179,28 @@ export function sampleDesktopBrowser(first: DesktopBrowserState): DesktopBrowser
           ...tab,
           url: "https://bakery.example/",
           title: "Corner Bakery",
+          internal: null,
         }));
+        return;
+      case "openPage": {
+        const front = state.front[asked.place];
+        if (front !== null) {
+          onTab(front, (tab) => ({ ...tab, url: "", title: "", internal: asked.page }));
+        }
+        return;
+      }
+      case "forgetVisit":
+        return forget((visit) => visit.url === asked.url);
+      case "forgetSite":
+        return forget((visit) => siteOfUrl(visit.url) === siteOfUrl(asked.url));
+      case "clearData":
+        if (asked.history) forget((visit) => asked.since === null || visit.at >= asked.since);
+        return;
+      case "clearDownloads":
+        set({
+          ...state,
+          downloads: state.downloads.filter((download) => download.state === "progressing"),
+        });
         return;
       default:
         return;
@@ -184,6 +237,20 @@ export function sampleDesktopBrowser(first: DesktopBrowserState): DesktopBrowser
               { _tag: "search", text },
             ],
       ),
+    history: ({ text, before }) => {
+      const words = text
+        .toLowerCase()
+        .split(/\s+/)
+        .filter((word) => word !== "");
+      return Promise.resolve({
+        visits: visits.filter(
+          (visit) =>
+            (before === undefined || visit.at < before) &&
+            words.every((word) => `${visit.title} ${visit.url}`.toLowerCase().includes(word)),
+        ),
+        more: false,
+      });
+    },
     // The gallery draws no page: who is on a tab shows only around it.
     presence: () => {},
   };

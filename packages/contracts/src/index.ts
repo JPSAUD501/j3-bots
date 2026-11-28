@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 export * from "./attachment.ts";
 export * from "./base.ts";
+export * from "./bookmark.ts";
 export * from "./bot.ts";
 export * from "./browser.ts";
 export * from "./browserHost.ts";

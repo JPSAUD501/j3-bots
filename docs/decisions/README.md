@@ -107,5 +107,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0110](0110-j3-bots-runs-its-own-browsers-and-the-engines-is-off.md) | J3 Bots runs its own browsers, and the engine's is off | Accepted for 0.16; its hosts' identity is [0112](0112-j3s-browsers-say-what-they-are.md)'s |
 | [0111](0111-the-bots-pointer-moves-on-a-model-taken-from-cursor-motion.md) | The bot's pointer moves on a model taken from cursor-motion | Accepted for 0.17 |
 | [0112](0112-j3s-browsers-say-what-they-are.md) | J3's browsers say what they are | Accepted for 0.17 |
+| [0113](0113-the-persons-bookmarks-are-the-servers-and-a-bot-adds-only-to-its-own-folder.md) | The person's bookmarks are the server's, and a bot adds only to its own folder | Accepted for 0.17 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

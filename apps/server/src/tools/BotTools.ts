@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  BOOKMARKS_BAR,
   BotId,
   BrowserAction,
   BrowserActResult,
@@ -11,6 +12,8 @@ import {
   type BrowserToolName,
   CommandId,
   type FillOutcome,
+  MAX_BOOKMARKS,
+  OTHER_BOOKMARKS,
   MAX_THEME_BACKGROUND_SIZE,
   Profile,
   type Room,
@@ -25,6 +28,7 @@ import { BUILT_IN_THEME_IDS, BUILT_IN_THEMES } from "@j3-bots/design-tokens";
 import type { SessionId } from "@j3-bots/engine-t3";
 import {
   APP_SHOWN_LINE,
+  BOOKMARK_NOTES,
   BROWSER_NOTES,
   browserTools,
   DECODE_OPTIONS,
@@ -46,6 +50,8 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { Bookmarks } from "../bookmarks/Bookmarks.ts";
+import { BOOKMARKS_FOUND, BOOKMARKS_LISTED, readingFor } from "../bookmarks/reading.ts";
 import { BotStore } from "../bots/BotStore.ts";
 import { Browser, type BrowserToolRefused } from "../browser/Browser.ts";
 import { Bots } from "../bots/Bots.ts";
@@ -232,6 +238,7 @@ export const layer = Layer.effect(
     const inputs = yield* ConnectorInputs;
     const steps = yield* ConnectorSteps;
     const themes = yield* Themes;
+    const bookmarks = yield* Bookmarks;
     const browser = yield* Browser;
     const readWorkspaceFile = yield* workspaceReader;
 
@@ -960,6 +967,80 @@ export const layer = Layer.effect(
         browserTools.browser_close.input,
         BrowserDoneResult,
         (botId, input) => browser.tools.close(botId, input),
+      ),
+      // The person's bookmarks: read whole, and added to only in the bot's own folder.
+      browser_bookmarks: handler(browserTools.browser_bookmarks.input, (input, call) =>
+        Effect.gen(function* () {
+          const botId = yield* browsing(call.caller);
+          const reading = readingFor(yield* bookmarks.library, botId);
+          switch (input.action) {
+            case "search": {
+              const found = reading.search(input.query ?? "", BOOKMARKS_FOUND);
+              return {
+                status: "found",
+                bookmarks: found.bookmarks.map((bookmark) => ({ ...bookmark })),
+                more: found.more,
+              } satisfies Schema.Json;
+            }
+            case "list": {
+              if (input.folder === undefined) {
+                return {
+                  status: "listed",
+                  folders: [BOOKMARKS_BAR, OTHER_BOOKMARKS].map((id) => ({
+                    id,
+                    title: reading.pathOf(id),
+                    holds: reading.folder(id).length,
+                  })),
+                } satisfies Schema.Json;
+              }
+              if (!reading.isFolder(input.folder)) {
+                return yield* new Refused({ reason: BOOKMARK_NOTES.noFolder(input.folder) });
+              }
+              const items = reading.folder(input.folder);
+              return {
+                status: "listed",
+                folder: reading.pathOf(input.folder),
+                items: items.slice(0, BOOKMARKS_LISTED).map((item) => ({ ...item })),
+                more: items.length > BOOKMARKS_LISTED,
+              } satisfies Schema.Json;
+            }
+            case "add": {
+              if (input.url === undefined || input.title === undefined) {
+                return yield* new Refused({ reason: "Adding needs `url` and `title`." });
+              }
+              const self = yield* store.find(botId);
+              if (Option.isNone(self)) {
+                return yield* new Refused({ reason: "You are not a bot here." });
+              }
+              const added = yield* bookmarks
+                .addFromBot({
+                  commandId: commandIdOf(call.requestId),
+                  botId,
+                  folderTitle: self.value.bot.profile.name,
+                  title: input.title,
+                  url: input.url,
+                })
+                .pipe(
+                  Effect.catchTag("Conflict", (conflict) =>
+                    Effect.fail(
+                      new Refused({
+                        reason:
+                          conflict.reason === "bookmarks-full"
+                            ? BOOKMARK_NOTES.full(MAX_BOOKMARKS)
+                            : conflict.message,
+                      }),
+                    ),
+                  ),
+                );
+              return {
+                status: "added",
+                id: added.id,
+                folder: readingFor(yield* bookmarks.library, botId).pathOf(added.parent),
+                note: BOOKMARK_NOTES.added,
+              } satisfies Schema.Json;
+            }
+          }
+        }),
       ),
     };
 

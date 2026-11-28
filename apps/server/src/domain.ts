@@ -44,6 +44,7 @@ import * as Rooms from "./rooms/Rooms.ts";
 import * as Roster from "./roster/Roster.ts";
 import * as Sections from "./sections/Sections.ts";
 import * as Themes from "./themes/Themes.ts";
+import * as Bookmarks from "./bookmarks/Bookmarks.ts";
 import * as RoutineEvents from "./routines/RoutineEvents.ts";
 import * as RoutineRunner from "./routines/RoutineRunner.ts";
 import * as RoutineRuns from "./routines/RoutineRuns.ts";
@@ -135,6 +136,7 @@ export const layer = Layer.mergeAll(
       Rooms.layer,
       Sections.layer,
       Themes.layer,
+      Bookmarks.layer,
       EngineSessions.layer,
       SettingsService.layer,
       Routines.layer,

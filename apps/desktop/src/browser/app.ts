@@ -10,11 +10,13 @@ import {
   BrowserSuggestion,
   BrowserFound,
   BrowserSuggestRequest,
+  BrowserHistoryPage,
+  BrowserHistoryRequest,
   browserShortcutOf,
   DesktopBrowserCommand,
   type DesktopBrowserTab,
   DesktopBrowserState,
-  type DesktopDownload,
+  DesktopDownload,
   IPC_CHANNELS,
 } from "@j3-bots/desktop-bridge";
 import * as Clock from "effect/Clock";
@@ -34,13 +36,16 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
   ipcMain,
+  session,
   type WebContents,
 } from "electron";
 import { electronFetch } from "../electronFetch.ts";
 import { onWayland } from "../displayServer.ts";
 import { type Download, makeCommand, zoomPage } from "./commands.ts";
-import { recentVisits, suggestionsFor } from "./history.ts";
+import { historyPage, suggestionsFor } from "./history.ts";
 import { makeHistoryStore } from "./historyStore.ts";
+import { makeKept } from "./kept.ts";
+import { BROWSER_PARTITION } from "./policy.ts";
 import { type DesktopBrowser, type LocalBrowserEvent, makeDesktopBrowser } from "./host.ts";
 import { linkToServer } from "./link.ts";
 import { makePlaces } from "./places.ts";
@@ -56,6 +61,8 @@ const decodeLink = Schema.decodeUnknownOption(BrowserLink);
 const decodeCommand = Schema.decodeUnknownOption(DesktopBrowserCommand);
 const decodePlacement = Schema.decodeUnknownOption(BrowserPlacement);
 const decodeSuggest = Schema.decodeUnknownOption(BrowserSuggestRequest);
+const decodeHistoryRequest = Schema.decodeUnknownOption(BrowserHistoryRequest);
+const encodeHistoryPage = Schema.encodeSync(BrowserHistoryPage);
 const decodePresence = Schema.decodeUnknownOption(BrowserPresence);
 const encodeState = Schema.encodeSync(DesktopBrowserState);
 const encodeStill = Schema.encodeSync(BrowserStill);
@@ -65,6 +72,13 @@ const encodeSuggestions = Schema.encodeSync(Schema.Array(BrowserSuggestion));
 
 /** How many downloads the list keeps. */
 const DOWNLOADS_KEPT = 20;
+
+/** The downloads list as it is kept between launches, with where each file is. */
+const KeptDownloads = Schema.Struct({
+  downloads: Schema.Array(
+    Schema.Struct({ entry: DesktopDownload, file: Schema.NullOr(Schema.String) }),
+  ),
+});
 
 /** The page's address as a tab shows it: empty for a page not loaded yet. */
 const shownUrl = (contents: WebContents) => {
@@ -108,6 +122,26 @@ export const serveBrowser = (options: {
     const mac = process.platform === "darwin";
 
     const downloads = new Map<string, Download>();
+    // The list as an earlier launch left it, a private tab's downloads aside: one still coming in then did not finish.
+    const keptDownloads = yield* makeKept(
+      path.join(userData, "browser-downloads.json"),
+      KeptDownloads,
+      { downloads: [] },
+    );
+    for (const { entry, file } of keptDownloads.get().downloads) {
+      downloads.set(entry.id, {
+        item: null,
+        file,
+        entry: entry.state === "progressing" ? { ...entry, state: "interrupted" } : entry,
+        private: false,
+      });
+    }
+    const keepDownloads = () =>
+      keptDownloads.set({
+        downloads: [...downloads.values()]
+          .filter((download) => !download.private)
+          .map(({ entry, file }) => ({ entry, file })),
+      });
     const panes = new Map<BrowserPlace, Pane>([
       ["panel", { window: options.main, placement: { bounds: null, covered: false }, still: null }],
     ]);
@@ -130,11 +164,12 @@ export const serveBrowser = (options: {
         : {}),
       scratch,
       drawing: options.drawing,
-      downloading: (item, by, tab) => {
+      downloading: (item, by, tab, privately) => {
         const id = Buffer.from(SecureRandom.randomBytesUnsafe(12)).toString("base64url");
         const download: Download = {
           item,
-          handedOver: null,
+          file: null,
+          private: privately,
           entry: {
             id,
             name: item.getFilename().slice(0, 1024),
@@ -156,23 +191,30 @@ export const serveBrowser = (options: {
             total: Math.max(0, item.getTotalBytes()),
             state,
           };
+          keepDownloads();
           changed();
         };
         item.on("updated", (_event, state) =>
           update(state === "interrupted" ? "interrupted" : "progressing"),
         );
-        item.once("done", (_event, state) => update(state));
+        item.once("done", (_event, state) => {
+          // The person's file is in their downloads folder; a bot's is the server's until handed over.
+          if (state === "completed" && by === "person") download.file = item.getSavePath();
+          update(state);
+        });
+        keepDownloads();
         changed();
       },
       handedOver: (item, file) => {
         const download = [...downloads.values()].find((download) => download.item === item);
         if (download === undefined) return;
-        download.handedOver = file;
+        download.file = file;
         // One that could not be put there is lost: the list says it did not finish.
         download.entry =
           file === null
             ? { ...download.entry, state: "interrupted" }
             : { ...download.entry, inDownloads: true };
+        keepDownloads();
         changed();
       },
     }).pipe(Effect.orDie);
@@ -203,6 +245,7 @@ export const serveBrowser = (options: {
         held: held.has(ref),
         place: at.place,
         failed: at.failed === null ? null : { url: at.failed.slice(0, 8192) },
+        internal: url === "" ? at.internal : null,
       };
     };
 
@@ -212,6 +255,7 @@ export const serveBrowser = (options: {
       windowOpen: panes.has("window"),
       canReopen: places.canReopen(),
       downloads: [...downloads.values()].map((download) => download.entry).toReversed(),
+      history: history.revision(),
     });
 
     /**
@@ -492,6 +536,15 @@ export const serveBrowser = (options: {
       browser,
       places,
       downloads,
+      clearDownloads: () => {
+        for (const [id, download] of downloads) {
+          if (download.entry.state !== "progressing") downloads.delete(id);
+        }
+        keepDownloads();
+        changed();
+      },
+      history,
+      clearCache: () => session.fromPartition(BROWSER_PARTITION).clearCache(),
       show,
       closeWindow: () => panes.get("window")?.window.close(),
       changed,
@@ -620,10 +673,13 @@ export const serveBrowser = (options: {
             const tab = tabNow(ref);
             return tab === null || tab.private ? [] : [tab];
           });
-          return encodeSuggestions(
-            decoded.value.recent === true
-              ? recentVisits(history.visits())
-              : suggestionsFor(decoded.value.text, shared, history.visits()),
+          return encodeSuggestions(suggestionsFor(decoded.value.text, shared, history.visits()));
+        });
+        ipcMain.handle(IPC_CHANNELS.browserHistory, (event, raw: unknown) => {
+          const decoded = decodeHistoryRequest(raw);
+          if (senderPlace(event) === null || Option.isNone(decoded)) return null;
+          return encodeHistoryPage(
+            historyPage(history.visits(), decoded.value.text, decoded.value.before),
           );
         });
       }),
@@ -635,6 +691,7 @@ export const serveBrowser = (options: {
           ipcMain.removeAllListeners(IPC_CHANNELS.browserCommand);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserPlace);
           ipcMain.removeHandler(IPC_CHANNELS.browserSuggest);
+          ipcMain.removeHandler(IPC_CHANNELS.browserHistory);
         }),
     );
     // A page that loads again starts with nothing placed, and knows of no bot on a tab.

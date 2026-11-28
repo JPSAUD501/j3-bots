@@ -73,8 +73,8 @@ export function AddressBar({
   useEffect(() => {
     onCover("suggestions", listed);
   }, [listed, onCover]);
-  // A new tab waits for an address.
-  const blankTab = tab !== null && tab.url === "" ? ref : null;
+  // A new tab waits for an address; the app's own pages have their own fields.
+  const blankTab = tab !== null && tab.url === "" && tab.internal === null ? ref : null;
   useEffect(() => {
     if (blankTab !== null) addressRef.current?.focus();
   }, [blankTab, addressRef]);
@@ -213,7 +213,7 @@ export function AddressBar({
 }
 
 /** One row of the suggestions, or of the history: the site, its title, and where it comes from. */
-export function Suggestion({ suggestion }: { readonly suggestion: BrowserSuggestion }) {
+function Suggestion({ suggestion }: { readonly suggestion: BrowserSuggestion }) {
   const { t } = useI18n();
   if (suggestion._tag === "search") {
     return (

@@ -462,7 +462,6 @@ const sentences = {
   "desktopBrowser.suggest.goToTab": "Ir para a aba aberta",
   "desktopBrowser.suggest.byBot": "Visitado por um bot",
   "desktopBrowser.suggest.search": "Pesquisar “{text}”",
-  "desktopBrowser.history.empty": "Nada visitado ainda",
 
   // Below, a block per part of the browser, each with keys under its own prefix.
   // The tab strip: desktopBrowser.tabStrip.*
@@ -474,6 +473,75 @@ const sentences = {
   // What a site may use: desktopBrowser.permissions.*
 
   // Bookmarks, the history page and the downloads: desktopBrowser.library.*
+  "desktopBrowser.library.bookmarks": "Favoritos",
+  "desktopBrowser.library.history": "Histórico",
+  "desktopBrowser.library.bar": "Barra de favoritos",
+  "desktopBrowser.library.other": "Outros favoritos",
+  "desktopBrowser.library.barEmpty":
+    "Marque uma página com a estrela para guardá-la aqui, na barra de favoritos.",
+  "desktopBrowser.library.more": "Mais favoritos",
+  "desktopBrowser.library.empty": "Esta pasta está vazia",
+  "desktopBrowser.library.star": "Adicionar esta página aos favoritos",
+  "desktopBrowser.library.edit": "Editar favorito",
+  "desktopBrowser.library.editFolder": "Editar pasta",
+  "desktopBrowser.library.editRow": "Editar",
+  "desktopBrowser.library.added": "Favorito adicionado",
+  "desktopBrowser.library.name": "Nome",
+  "desktopBrowser.library.address": "Endereço",
+  "desktopBrowser.library.badAddress": "Use um endereço da web, começando com http:// ou https://.",
+  "desktopBrowser.library.folder": "Pasta",
+  "desktopBrowser.library.folders": "Pastas",
+  "desktopBrowser.library.remove": "Remover",
+  "desktopBrowser.library.done": "Concluir",
+  "desktopBrowser.library.save": "Salvar",
+  "desktopBrowser.library.cancel": "Cancelar",
+  "desktopBrowser.library.delete": "Excluir",
+  "desktopBrowser.library.deleteFolder": "Excluir “{name}”?",
+  "desktopBrowser.library.deleteFolderBody": "Tudo o que está na pasta é excluído com ela.",
+  "desktopBrowser.library.newFolder": "Nova pasta",
+  "desktopBrowser.library.search": "Pesquisar favoritos",
+  "desktopBrowser.library.noMatch": "Nenhum favorito corresponde a “{text}”",
+  "desktopBrowser.library.openNewTab": "Abrir em nova guia",
+  "desktopBrowser.library.moveUp": "Mover para cima",
+  "desktopBrowser.library.moveDown": "Mover para baixo",
+  "desktopBrowser.library.actions": "Mais opções para {name}",
+  "desktopBrowser.library.addedBy": "Adicionado por {name}",
+  "desktopBrowser.library.botFolder": "Pasta de {name}",
+  "desktopBrowser.library.aBot": "um bot",
+  "desktopBrowser.library.holds.one": "{count} item",
+  "desktopBrowser.library.holds.other": "{count} itens",
+  "desktopBrowser.library.showBar": "Mostrar barra de favoritos",
+  "desktopBrowser.library.manager": "Gerenciador de favoritos",
+  "desktopBrowser.library.unavailable":
+    "Seus favoritos ficam no seu servidor do J3 Bots. Eles aparecem aqui quando o app está conectado a um servidor que os guarda.",
+  "desktopBrowser.library.failed": "Não foi possível salvar. Tente de novo.",
+  "desktopBrowser.library.history.search": "Pesquisar histórico",
+  "desktopBrowser.library.history.today": "Hoje",
+  "desktopBrowser.library.history.yesterday": "Ontem",
+  "desktopBrowser.library.history.empty": "As páginas que você visita aparecem aqui.",
+  "desktopBrowser.library.history.noMatch": "Nenhuma visita corresponde a “{text}”",
+  "desktopBrowser.library.history.more": "Mostrar mais",
+  "desktopBrowser.library.history.byBot": "Um bot",
+  "desktopBrowser.library.history.forget": "Remover do histórico",
+  "desktopBrowser.library.history.forgetSite": "Remover todas as visitas a {site}",
+  "desktopBrowser.library.clear": "Limpar dados de navegação",
+  "desktopBrowser.library.clear.span": "Período",
+  "desktopBrowser.library.clear.hour": "Última hora",
+  "desktopBrowser.library.clear.day": "Últimas 24 horas",
+  "desktopBrowser.library.clear.week": "Últimos 7 dias",
+  "desktopBrowser.library.clear.month": "Últimas 4 semanas",
+  "desktopBrowser.library.clear.all": "Todo o período",
+  "desktopBrowser.library.clear.history": "Histórico de navegação",
+  "desktopBrowser.library.clear.historyHint":
+    "As páginas visitadas nas guias compartilhadas, suas e dos bots.",
+  "desktopBrowser.library.clear.cache": "Imagens e arquivos em cache",
+  "desktopBrowser.library.clear.cacheHint":
+    "Todos, qualquer que seja o período. Alguns sites carregam mais devagar na próxima vez.",
+  "desktopBrowser.library.clear.signIns":
+    "Seus logins continuam, já que os bots também navegam com eles.",
+  "desktopBrowser.library.clear.confirm": "Limpar dados",
+  "desktopBrowser.library.downloads.clear": "Limpar lista",
+  "desktopBrowser.library.downloads.showIn": "Mostrar {name} na pasta",
 
   // Site icons and the viewers' screens: desktopBrowser.icons.*
 

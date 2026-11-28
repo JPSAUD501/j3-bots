@@ -7,7 +7,8 @@ import type { BrowserViewState, J3Client } from "@j3-bots/client-runtime";
  * device, which says whether a hold on a tab is its own; `sharedBrowser`
  * says whether the server shares its tabs, which lists every tab, lets the
  * person open and close them, and changes what using a page sends
- * (`usePageUse`). `devices` names the computer a tab runs on.
+ * (`usePageUse`). `devices` names the computer a tab runs on; `bookmarks`
+ * are the person's, which the server keeps.
  */
 export type BrowserSource = Pick<
   J3Client,
@@ -19,6 +20,7 @@ export type BrowserSource = Pick<
   | "pairing"
   | "sharedBrowser"
   | "devices"
+  | "bookmarks"
 >;
 
 /** Whether a view is, or soon will be, showing the page. */
