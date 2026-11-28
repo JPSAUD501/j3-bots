@@ -128,6 +128,8 @@ export class Roster extends Context.Service<
     readonly bookmarks: Readable<boolean>;
     /** `themesOn` for `bookmarks`: whether the server behind `client` keeps bookmarks. */
     readonly bookmarksOn: (client: J3RpcClient) => Effect.Effect<boolean>;
+    /** `themesOn` for `loginMatches`: whether the server behind `client` serves `secrets.matchLogins`. */
+    readonly loginMatchesOn: (client: J3RpcClient) => Effect.Effect<boolean>;
     /** Pins, hides, makes primary or moves the bot between sections. */
     readonly placeBot: (botId: BotId, placement: BotPlacement) => Effect.Effect<IntentResult<Bot>>;
     /**
@@ -193,6 +195,7 @@ export const layer = Layer.effect(
       readonly themes: boolean;
       readonly sharedBrowser: boolean;
       readonly bookmarks: boolean;
+      readonly loginMatches: boolean;
     } | null>(null);
 
     yield* connection
@@ -227,6 +230,7 @@ export const layer = Layer.effect(
                       themes: frame.themes === true,
                       sharedBrowser: frame.sharedBrowser === true,
                       bookmarks: frame.bookmarks === true,
+                      loginMatches: frame.loginMatches === true,
                     });
                     return state.set(ready(frame.items));
                   }
@@ -354,6 +358,10 @@ export const layer = Layer.effect(
       bookmarksOn: Effect.fn("Roster.bookmarksOn")(function* (client: J3RpcClient) {
         const last = yield* waitFor(snapshotOf, (now) => now?.client === client);
         return last?.bookmarks === true;
+      }),
+      loginMatchesOn: Effect.fn("Roster.loginMatchesOn")(function* (client: J3RpcClient) {
+        const last = yield* waitFor(snapshotOf, (now) => now?.client === client);
+        return last?.loginMatches === true;
       }),
       stop,
       stopRoom,

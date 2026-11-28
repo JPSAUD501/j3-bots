@@ -9,6 +9,10 @@
       "types": "./src/index.ts",
       "import": "./src/index.ts"
     },
+    "./browserImport": {
+      "types": "./src/browserImport.ts",
+      "import": "./src/browserImport.ts"
+    },
     "./channels": {
       "types": "./src/channels.ts",
       "import": "./src/channels.ts"

@@ -117,6 +117,9 @@ import {
   SignInHarness,
 } from "./provider.ts";
 import {
+  LoginCandidate,
+  LoginMatch,
+  MAX_LOGIN_MATCHES,
   Secret,
   SecretAccess,
   SecretChanges,
@@ -262,6 +265,12 @@ export const RosterRpcs = RpcGroup.make(
          * changes bookmarks only then.
          */
         bookmarks: Schema.optionalKey(Schema.Literal(true)),
+        /**
+         * Always `true` from a server that serves `secrets.matchLogins`; a
+         * client tells a login it would bring in from one already saved
+         * only then.
+         */
+        loginMatches: Schema.optionalKey(Schema.Literal(true)),
       }),
       Schema.TaggedStruct("changed", {
         upsert: Schema.Array(RosterItem),
@@ -1357,6 +1366,19 @@ export const SecretsRpcs = RpcGroup.make(
   Rpc.make("secrets.reveal", {
     payload: { id: SecretId, field: SecretField },
     success: Schema.Redacted(Schema.String),
+    error: CommandError,
+  }),
+  /**
+   * How each of `logins` stands against the saved logins, in the order given,
+   * as a passwords file brought in from another browser is reviewed. The
+   * server compares the values itself: none is answered, and none counts as
+   * shown. Served when the roster says `loginMatches`.
+   */
+  Rpc.make("secrets.matchLogins", {
+    payload: {
+      logins: Schema.Array(LoginCandidate).check(Schema.isMaxLength(MAX_LOGIN_MATCHES)),
+    },
+    success: Schema.Array(LoginMatch),
     error: CommandError,
   }),
   /**

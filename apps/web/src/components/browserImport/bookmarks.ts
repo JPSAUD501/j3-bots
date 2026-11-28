@@ -7,7 +7,7 @@ import {
   MAX_BOOKMARK_TITLE_LENGTH,
   type NewBookmark,
 } from "@j3-bots/contracts";
-import type { ImportBookmarkRoot, ImportedBookmark } from "@j3-bots/desktop-bridge";
+import type { ImportBookmarkRoot, ImportedBookmark } from "@j3-bots/desktop-bridge/browserImport";
 
 // Another browser's bookmarks, written to the server's: all in one folder on
 // the bookmarks bar named after that browser, its bar's own straight in it

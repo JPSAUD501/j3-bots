@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { ImportBrowser } from "@j3-bots/desktop-bridge";
+import type { ImportBrowser } from "@j3-bots/desktop-bridge/browserImport";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";

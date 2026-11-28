@@ -1,8 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { SiteOrigin } from "@j3-bots/contracts";
+import { type Secret, SecretId, SecretName, SiteOrigin } from "@j3-bots/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Redacted from "effect/Redacted";
 import { describe, expect, it } from "vite-plus/test";
-import { csvRows, type FileLogin, loginSecrets, passwordsFile } from "./passwords";
+import {
+  csvRows,
+  type FileLogin,
+  loginCandidates,
+  loginPlans,
+  loginSecrets,
+  passwordsFile,
+} from "./passwords";
 
 const shown = (file: ReturnType<typeof passwordsFile>) =>
   file._tag === "logins"
@@ -62,13 +70,13 @@ describe("passwordsFile", () => {
   });
 });
 
-describe("loginSecrets", () => {
-  const login = (origin: string, username: string, password = "a secret"): FileLogin => ({
-    origin: SiteOrigin.make(origin),
-    username,
-    password: Redacted.make(password),
-  });
+const login = (origin: string, username: string, password = "a secret"): FileLogin => ({
+  origin: SiteOrigin.make(origin),
+  username,
+  password: Redacted.make(password),
+});
 
+describe("loginSecrets", () => {
   it("names each login after its site and user, apart from the names taken, for no bot", () => {
     const secrets = loginSecrets(
       [
@@ -89,5 +97,70 @@ describe("loginSecrets", () => {
   it("leaves out a login whose password the secrets do not take", () => {
     const [too] = loginSecrets([login("https://example.com", "ana", "x".repeat(20_000))], []);
     expect(too?.secret).toBeNull();
+  });
+});
+
+describe("loginPlans", () => {
+  const savedLogin = (id: string, name: string): Secret => ({
+    id: SecretId.make(id),
+    name: SecretName.make(name),
+    kind: { _tag: "login", origins: [SiteOrigin.make("https://example.com")], hasTotp: false },
+    access: { _tag: "every-bot" },
+    createdAt: DateTime.makeUnsafe(0),
+    updatedAt: DateTime.makeUnsafe(0),
+    lastUse: null,
+    lastReveal: null,
+  });
+  const saved = [savedLogin("sec_aaaaaaaaaaaaaaaaaaaaaaaa", "example-com-ana")];
+  const file = [
+    login("https://example.com", "ana"),
+    login("https://example.com", "bruno"),
+    login("https://example.com", "carla", "x".repeat(20_000)),
+    login("https://example.com", "ana.b"),
+  ];
+
+  it("asks the server only of the logins the secrets take", () => {
+    expect(loginCandidates(file).map((candidate) => candidate?.origin ?? null)).toEqual([
+      "https://example.com",
+      "https://example.com",
+      null,
+      "https://example.com",
+    ]);
+  });
+
+  it("offers a login saved already nowhere, one with a new password as an update, and names only the new", () => {
+    const plans = loginPlans(
+      file,
+      [
+        { _tag: "same", id: SecretId.make("sec_aaaaaaaaaaaaaaaaaaaaaaaa") },
+        { _tag: "changed", id: SecretId.make("sec_aaaaaaaaaaaaaaaaaaaaaaaa") },
+        null,
+        { _tag: "new" },
+      ],
+      saved,
+    );
+    expect(
+      plans.map((plan) =>
+        plan._tag === "new"
+          ? ["new", plan.secret.name]
+          : plan._tag === "update"
+            ? ["update", plan.name]
+            : [plan._tag],
+      ),
+    ).toEqual([
+      ["saved"],
+      ["update", "example-com-ana"],
+      ["unsavable"],
+      ["new", "example-com-ana-b"],
+    ]);
+  });
+
+  it("takes every login as new when the server could not compare them", () => {
+    expect(loginPlans(file, null, saved).map((plan) => plan._tag)).toEqual([
+      "new",
+      "new",
+      "unsavable",
+      "new",
+    ]);
   });
 });

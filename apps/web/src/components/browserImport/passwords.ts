@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { NewSecret } from "@j3-bots/client-runtime";
 import {
+  type LoginCandidate,
+  type LoginMatch,
+  MAX_LOGIN_MATCHES,
   MAX_SECRET_NAME_LENGTH,
+  type Secret,
   type SecretAccess,
   SecretDraft,
+  type SecretId,
   SecretName,
   type SiteOrigin,
   siteOriginOf,
@@ -21,8 +26,8 @@ import * as Schema from "effect/Schema";
 /** The largest file read: a few thousand logins fit in far less. */
 export const MAX_PASSWORDS_FILE = 5_000_000;
 
-/** The most logins one file brings in. */
-export const MAX_IMPORTED_LOGINS = 2_000;
+/** The most logins one file brings in: as many as the server compares at once. */
+export const MAX_IMPORTED_LOGINS = MAX_LOGIN_MATCHES;
 
 /** A login of the file, for the site it was saved on. */
 export interface FileLogin {
@@ -144,6 +149,16 @@ export const loginName = (login: FileLogin, taken: ReadonlySet<string>): SecretN
 /** No bot may use a login brought in until the person allows one, login by login. */
 export const NO_BOT: SecretAccess = { _tag: "bots", botIds: [] };
 
+/** A login of the file as the secrets take it, or none when they do not (too long). */
+const draftOf = (login: FileLogin) =>
+  decodeDraft({
+    _tag: "login",
+    origins: [login.origin],
+    username: Redacted.make(login.username),
+    password: login.password,
+    totp: null,
+  });
+
 /**
  * The secrets `logins` are saved as, each under a name no secret has: none
  * for a login whose values the contract does not take (too long).
@@ -155,15 +170,73 @@ export const loginSecrets = (
   const taken = new Set(takenNames);
   return logins.map((login) => {
     const name = loginName(login, taken);
-    const draft = decodeDraft({
-      _tag: "login",
-      origins: [login.origin],
-      username: Redacted.make(login.username),
-      password: login.password,
-      totp: null,
-    });
+    const draft = draftOf(login);
     if (name === null || Option.isNone(draft)) return { login, secret: null };
     taken.add(name);
     return { login, secret: { name, draft: draft.value, access: NO_BOT } };
+  });
+};
+
+/**
+ * Each of `logins` as the server compares it with the saved logins
+ * (`secrets.matchLogins`), in their order: none for one the secrets would
+ * not take, which is never compared.
+ */
+export const loginCandidates = (
+  logins: ReadonlyArray<FileLogin>,
+): ReadonlyArray<LoginCandidate | null> =>
+  logins.map((login) => {
+    const draft = draftOf(login);
+    return Option.isSome(draft) && draft.value._tag === "login"
+      ? { origin: login.origin, username: draft.value.username, password: draft.value.password }
+      : null;
+  });
+
+/** What saving a login of the file does. */
+export type LoginPlan =
+  /** Saves it as a new login, for no bot. */
+  | { readonly _tag: "new"; readonly login: FileLogin; readonly secret: NewSecret }
+  /** Gives the saved login of that site and user name, `name`, its new password. */
+  | {
+      readonly _tag: "update";
+      readonly login: FileLogin;
+      readonly id: SecretId;
+      readonly name: SecretName;
+    }
+  /** Nothing: a saved login has its site, user name and password already. */
+  | { readonly _tag: "saved"; readonly login: FileLogin }
+  /** Nothing: the secrets do not take its values. */
+  | { readonly _tag: "unsavable"; readonly login: FileLogin };
+
+/**
+ * What saving each of `logins` does, by how the server matched it (`matches`,
+ * in the order of `logins`, none for one it was not asked of), against the
+ * `saved` secrets. With no `matches`, as from a server that does not compare
+ * them, each is new. A new login takes a name no secret has.
+ */
+export const loginPlans = (
+  logins: ReadonlyArray<FileLogin>,
+  matches: ReadonlyArray<LoginMatch | null> | null,
+  saved: ReadonlyArray<Secret>,
+): ReadonlyArray<LoginPlan> => {
+  const byId = new Map(saved.map((secret) => [secret.id, secret]));
+  const fresh = loginSecrets(
+    logins.filter((_, index) => {
+      const match = matches?.[index] ?? null;
+      return match === null || match._tag === "new" || !byId.has(match.id);
+    }),
+    saved.map((secret) => secret.name),
+  );
+  let next = 0;
+  return logins.map((login, index): LoginPlan => {
+    const match = matches?.[index] ?? null;
+    const known = match === null || match._tag === "new" ? undefined : byId.get(match.id);
+    if (match !== null && known !== undefined) {
+      return match._tag === "same"
+        ? { _tag: "saved", login }
+        : { _tag: "update", login, id: known.id, name: known.name };
+    }
+    const secret = fresh[next++]?.secret ?? null;
+    return secret === null ? { _tag: "unsavable", login } : { _tag: "new", login, secret };
   });
 };

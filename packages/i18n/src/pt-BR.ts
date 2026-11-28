@@ -747,6 +747,14 @@ const sentences = {
   "desktopBrowser.import.passwords.noBot":
     "Nenhum bot pode usar estes logins até você permitir, login por login, em Segredos.",
   "desktopBrowser.import.passwords.noUser": "Sem nome de usuário",
+  "desktopBrowser.import.passwords.checking": "Vendo quais já estão salvos…",
+  "desktopBrowser.import.passwords.already.one": "{count} login já está nos seus segredos.",
+  "desktopBrowser.import.passwords.already.other": "{count} logins já estão nos seus segredos.",
+  "desktopBrowser.import.passwords.update": "Senha nova para “{name}”, que ela substitui",
+  "desktopBrowser.import.passwords.updateKeeps":
+    "Um login cuja senha é substituída continua com os bots que ele permite.",
+  "desktopBrowser.import.passwords.unchecked":
+    "Não deu para ver quais destes já estão salvos: os que você salvou antes são salvos de novo.",
   "desktopBrowser.import.passwords.tooLong": "Longo demais para salvar",
   "desktopBrowser.import.passwords.notReady":
     "Não dá para salvar segredos agora. Abra Segredos para ver por quê.",
@@ -756,6 +764,8 @@ const sentences = {
   "desktopBrowser.import.passwords.cancel": "Cancelar",
   "desktopBrowser.import.passwords.saved.one": "{count} login salvo nos seus segredos.",
   "desktopBrowser.import.passwords.saved.other": "{count} logins salvos nos seus segredos.",
+  "desktopBrowser.import.passwords.updated.one": "Senha de {count} login salvo substituída.",
+  "desktopBrowser.import.passwords.updated.other": "Senhas de {count} logins salvos substituídas.",
   "desktopBrowser.import.passwords.failed.one":
     "{count} login não foi salvo. Escolha o arquivo de novo para tentar.",
   "desktopBrowser.import.passwords.failed.other":

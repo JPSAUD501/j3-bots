@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BrowserCookie } from "@j3-bots/contracts";
+import { IPC_CHANNELS } from "@j3-bots/desktop-bridge";
 import {
-  IPC_CHANNELS,
   type ImportedBookmark,
   ImportPreview,
   ImportRequest,
@@ -10,7 +10,7 @@ import {
   type ImportSignInsReach,
   ImportSource,
   ImportSourceId,
-} from "@j3-bots/desktop-bridge";
+} from "@j3-bots/desktop-bridge/browserImport";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";

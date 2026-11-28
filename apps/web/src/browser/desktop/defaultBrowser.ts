@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { DefaultBrowserState } from "@j3-bots/desktop-bridge";
+import type { DefaultBrowserState } from "@j3-bots/desktop-bridge/browserImport";
 import { useEffect, useSyncExternalStore } from "react";
-import type { DesktopDefaultBrowser } from "../../live/desktop";
+import type { DesktopDefaultBrowser } from "../../live/desktopImport";
 
 // The app as the system's web browser, and whether links in conversations
 // open in its browser, as every part of the page sees it: Settings, which

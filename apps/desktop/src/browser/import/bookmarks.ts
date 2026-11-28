@@ -3,7 +3,7 @@ import {
   type ImportBookmarkRoot,
   type ImportedBookmark,
   MAX_IMPORTED_BOOKMARKS,
-} from "@j3-bots/desktop-bridge";
+} from "@j3-bots/desktop-bridge/browserImport";
 
 // Another browser's bookmarks, as a tree each reader builds from its own
 // files, laid out flat in the order the page adds them to the server: every

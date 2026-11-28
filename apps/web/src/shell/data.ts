@@ -91,7 +91,7 @@ import type { WhatsNewIntents } from "../components/WhatsNew";
 import type { SecretsIntents } from "../components/secrets/parts";
 import type { BookmarksWriter } from "../components/browserImport/ImportSection";
 import type { DefaultBrowserHandle } from "../browser/desktop/defaultBrowser";
-import type { DesktopBrowserImport } from "../live/desktop";
+import type { DesktopBrowserImport } from "../live/desktopImport";
 
 /**
  * What Settings → Voice reads and changes beyond the settings themselves:

@@ -2,6 +2,8 @@
 import {
   type CommandError,
   type EntryId,
+  type LoginCandidate,
+  type LoginMatch,
   type Secret,
   type SecretAccess,
   type SecretChanges,
@@ -25,6 +27,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import type { RpcClientError } from "effect/rpc/RpcClientError";
 import { Connection, type J3RpcClient, type NotPaired } from "../connection/Connection.ts";
 import { Cell, type Readable } from "../Store.ts";
+import { Roster } from "./Roster.ts";
 import { latestRead } from "./Settings.ts";
 
 /**
@@ -113,6 +116,14 @@ export class Secrets extends Context.Service<
       field: SecretField,
     ) => Effect.Effect<SecretsResult<Redacted.Redacted<string>>>;
     readonly totpPreview: (id: SecretId) => Effect.Effect<SecretsResult<TotpPreview>>;
+    /**
+     * How each of `logins` stands against the saved logins, compared on the
+     * server, which shows no value for it; `null` from a server that does not
+     * compare them (`loginMatches`).
+     */
+    readonly matchLogins: (
+      logins: ReadonlyArray<LoginCandidate>,
+    ) => Effect.Effect<SecretsResult<ReadonlyArray<LoginMatch> | null>>;
   }
 >()("@j3-bots/client-runtime/stores/Secrets") {}
 
@@ -143,6 +154,7 @@ export const layer = Layer.effect(
   Secrets,
   Effect.gen(function* () {
     const connection = yield* Connection;
+    const roster = yield* Roster;
     const random = yield* SecureRandom.SecureRandom;
     const view = new Cell<SecretsView>({ _tag: "loading" });
 
@@ -251,6 +263,15 @@ export const layer = Layer.effect(
       }),
       totpPreview: Effect.fn("Secrets.totpPreview")(function* (id: SecretId) {
         return yield* request((client) => client["secrets.totpPreview"]({ id }));
+      }),
+      matchLogins: Effect.fn("Secrets.matchLogins")(function* (
+        logins: ReadonlyArray<LoginCandidate>,
+      ) {
+        return yield* request((client) =>
+          Effect.flatMap(roster.loginMatchesOn(client), (served) =>
+            served ? client["secrets.matchLogins"]({ logins }) : Effect.succeed(null),
+          ),
+        );
       }),
     });
   }),

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { IntentResult } from "@j3-bots/client-runtime";
 import { type Bookmark, BookmarkId, BOOKMARKS_BAR, type NewBookmark } from "@j3-bots/contracts";
-import type { ImportedBookmark } from "@j3-bots/desktop-bridge";
+import type { ImportedBookmark } from "@j3-bots/desktop-bridge/browserImport";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 import { writeImportedBookmarks } from "./bookmarks";

@@ -161,6 +161,7 @@ import {
   useReportTray,
 } from "./desktopMenus";
 import { type Desktop, desktop, systemOf } from "./desktop";
+import { desktopBrowserImport, desktopDefaultBrowser } from "./desktopImport";
 import { useDefaultBrowser } from "../browser/desktop/defaultBrowser";
 import { writeImportedBookmarks } from "../components/browserImport/bookmarks";
 import { useScreenRecordings } from "./recordings";
@@ -1005,7 +1006,7 @@ function LiveShell({
   const diagnostics = useDiagnostics();
   const whatsNew = useWhatsNew();
   const shortcut = useDesktopShortcut();
-  const defaultBrowser = useDefaultBrowser(desktop?.defaultBrowser ?? null);
+  const defaultBrowser = useDefaultBrowser(desktopDefaultBrowser);
   const bookmarksKept = useReadable(j3.bookmarks.supported);
   const lookingAt = useDesktopLookingAt();
   const spelling = useDesktopSpelling();
@@ -1735,11 +1736,11 @@ function LiveShell({
     updatePrompt: { entry: updatePrompt.entry, reopen: updatePrompt.reopen },
     ...(diagnostics === undefined ? {} : { diagnostics }),
     whatsNew,
-    ...(desktop === null || defaultBrowser === null
+    ...(desktopBrowserImport === null || defaultBrowser === null
       ? {}
       : {
           browserImport: {
-            bridge: desktop.browserImport,
+            bridge: desktopBrowserImport,
             defaultBrowser,
             bookmarks: bookmarksKept
               ? (bookmarks, names) =>

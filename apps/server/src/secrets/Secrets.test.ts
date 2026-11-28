@@ -177,6 +177,57 @@ it.effect("keeps secrets sealed under the key file's key, open from the server's
   }).pipe(Effect.provide(Layer.fresh(TestDomain.machine))),
 );
 
+it.effect("tells a login brought in from one already saved, showing no value", () =>
+  Effect.gen(function* () {
+    const secrets = yield* Secrets;
+    yield* secrets.add({
+      id: idOf(1),
+      name: name("example"),
+      draft: login("hunter2"),
+      access: everyBot,
+    });
+    yield* secrets.add({
+      id: idOf(2),
+      name: name("shop"),
+      draft: {
+        _tag: "login",
+        origins: [
+          SiteOrigin.make("https://shop.example.org"),
+          SiteOrigin.make("https://example.com"),
+        ],
+        username: Redacted.make("bruno"),
+        password: Redacted.make("old-password"),
+        totp: null,
+      },
+      access: everyBot,
+    });
+    const candidate = (origin: string, username: string, password: string) => ({
+      origin: SiteOrigin.make(origin),
+      username: Redacted.make(username),
+      password: Redacted.make(password),
+    });
+    assert.deepStrictEqual(
+      yield* secrets.matchLogins([
+        candidate("https://example.com", "ana@example.com", "hunter2"),
+        candidate("https://shop.example.org", "bruno", "new-password"),
+        // The second login is for this site too, under another user name.
+        candidate("https://example.com", "bruno", "old-password"),
+        candidate("https://example.com", "carla", "hunter2"),
+        candidate("https://elsewhere.example", "ana@example.com", "hunter2"),
+      ]),
+      [
+        { _tag: "same", id: idOf(1) },
+        { _tag: "changed", id: idOf(2) },
+        { _tag: "same", id: idOf(2) },
+        { _tag: "new" },
+        { _tag: "new" },
+      ],
+    );
+    // Comparing is no reveal.
+    assert.isTrue((yield* secrets.list).every((secret) => secret.lastReveal === null));
+  }).pipe(Effect.provide(Domain.layer.pipe(Layer.provideMerge(Layer.fresh(TestDomain.machine))))),
+);
+
 it.effect(
   "refuses to start over a vault from before secrets that holds something, and changes nothing",
   () =>

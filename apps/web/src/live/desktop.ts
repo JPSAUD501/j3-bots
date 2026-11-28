@@ -25,13 +25,6 @@ import {
   BrowserSuggestion,
   DesktopBrowserCommand,
   DesktopBrowserState,
-  DefaultBrowserState,
-  ImportPreview,
-  type ImportRequest,
-  ImportResult,
-  ImportSignIns,
-  ImportSource,
-  type ImportSourceId,
   type ThemeWindowColors,
   AppLink,
   BRIDGE_KEY,
@@ -131,33 +124,9 @@ export interface DesktopBrowserBridge {
   readonly setSpelling: (spelling: BrowserSpelling) => Promise<BrowserSpelling | null>;
 }
 
-/**
- * Bringing another browser's data into the app's browser, as Settings →
- * Browser asks: each call reads that browser's files only as it is made.
- */
-export interface DesktopBrowserImport {
-  /** The other browsers' profiles on this computer; none when the app gave no answer the page understands. */
-  readonly sources: () => Promise<ReadonlyArray<ImportSource>>;
-  /** What `source` holds; `null` when the app gave no answer the page understands. */
-  readonly preview: (source: ImportSourceId) => Promise<ImportPreview | null>;
-  /** Reads `source`'s sign-ins, which may have the system ask the person first. */
-  readonly signIns: (source: ImportSourceId) => Promise<ImportSignIns | null>;
-  readonly run: (request: ImportRequest) => Promise<ImportResult | null>;
-}
-
-/** The app as the system's web browser, and where conversations' links open. */
-export interface DesktopDefaultBrowser {
-  readonly state: () => Promise<DefaultBrowserState | null>;
-  /** Asks the system to make the app its web browser, or opens where the person does; answers the state after it. */
-  readonly make: () => Promise<DefaultBrowserState | null>;
-  readonly setOpenLinks: (on: boolean) => Promise<DefaultBrowserState | null>;
-}
-
 /** What the desktop app offers the page it hosts. */
 export interface Desktop {
   readonly browser: DesktopBrowserBridge;
-  readonly browserImport: DesktopBrowserImport;
-  readonly defaultBrowser: DesktopDefaultBrowser;
   /** The server the operator named, or `null` until they have. */
   readonly server: URL | null;
   /**
@@ -484,11 +453,6 @@ const encodeLastBot = Schema.encodeSync(BrowserLastBot);
 const decodeAsk = Schema.decodeUnknownOption(BrowserAsk);
 const decodeSpelling = Schema.decodeUnknownOption(BrowserSpelling);
 const encodeSpelling = Schema.encodeSync(BrowserSpelling);
-const decodeSources = Schema.decodeUnknownOption(Schema.Array(ImportSource));
-const decodePreview = Schema.decodeUnknownOption(ImportPreview);
-const decodeImportSignIns = Schema.decodeUnknownOption(ImportSignIns);
-const decodeImportResult = Schema.decodeUnknownOption(ImportResult);
-const decodeDefaultBrowser = Schema.decodeUnknownOption(DefaultBrowserState);
 const hosted: unknown = Reflect.get(window, BRIDGE_KEY);
 
 /** Listens through `subscribe` to what `decode` takes; answers a function that stops it. */
@@ -505,7 +469,7 @@ const following =
   };
 
 /** What `call` answers, decoded; `null` when it throws, rejects or answers something else. */
-const ask = <A>(call: () => unknown, decode: (answer: unknown) => Option.Option<A>) =>
+export const ask = <A>(call: () => unknown, decode: (answer: unknown) => Option.Option<A>) =>
   Promise.resolve()
     .then(call)
     .then(
@@ -514,10 +478,14 @@ const ask = <A>(call: () => unknown, decode: (answer: unknown) => Option.Option<
     );
 
 /**
- * The desktop app's bridge, when this page runs in it: its preload script
- * set one, and it decodes. In a browser, `null`.
+ * The calls the desktop app's preload script set, when this page runs in it
+ * and they decode; in a browser, `null`. Only modules that decode what they
+ * answer use it directly.
  */
-export const desktop: Desktop | null = Option.match(decodeBridge(hosted), {
+export const hostedBridge: HostedBridge | null = Option.getOrNull(decodeBridge(hosted));
+
+/** The desktop app's bridge, when this page runs in it. In a browser, `null`. */
+export const desktop: Desktop | null = Option.match(Option.fromNullOr(hostedBridge), {
   onNone: () => null,
   onSome: (bridge) => ({
     browser: {
@@ -558,18 +526,6 @@ export const desktop: Desktop | null = Option.match(decodeBridge(hosted), {
       spelling: () => ask(() => bridge.browserSpelling(), decodeSpelling),
       setSpelling: (spelling) =>
         ask(() => bridge.setBrowserSpelling(encodeSpelling(spelling)), decodeSpelling),
-    },
-    browserImport: {
-      sources: () =>
-        ask(() => bridge.importSources(), decodeSources).then((answer) => answer ?? []),
-      preview: (source) => ask(() => bridge.importPreview(source), decodePreview),
-      signIns: (source) => ask(() => bridge.importSignIns(source), decodeImportSignIns),
-      run: (request) => ask(() => bridge.importRun(request), decodeImportResult),
-    },
-    defaultBrowser: {
-      state: () => ask(() => bridge.defaultBrowser(), decodeDefaultBrowser),
-      make: () => ask(() => bridge.makeDefaultBrowser(), decodeDefaultBrowser),
-      setOpenLinks: (on) => ask(() => bridge.setOpenLinks(on), decodeDefaultBrowser),
     },
     server: bridge.state.server === null ? null : new URL(bridge.state.server),
     pairingCode: bridge.state.pairingCode,

@@ -17,6 +17,7 @@ import {
   DeviceId,
   type EntryId,
   Invalid,
+  type LoginMatch,
   NotFound,
   type Secret,
   type SecretChanges,
@@ -252,6 +253,30 @@ export function sampleSecrets({ state, secrets = [], onSaved, now }: Options): S
         code: Redacted.make(String(Math.floor(at / period) % 1_000_000).padStart(6, "0")),
         validUntil: DateTime.makeUnsafe((Math.floor(at / period) + 1) * period),
       });
+    },
+    // As the server compares them: a saved login for the site with the user name, and its password.
+    matchLogins: (logins) => {
+      const closed = unavailable();
+      if (closed !== null) return closed;
+      const kept = [...saved.values()];
+      return done(
+        logins.map((login): LoginMatch => {
+          const ofUser = kept.filter(
+            ({ secret, values }) =>
+              secret.kind._tag === "login" &&
+              secret.kind.origins.includes(login.origin) &&
+              values._tag === "login" &&
+              values.username === Redacted.value(login.username),
+          );
+          const same = ofUser.find(
+            ({ values }) =>
+              values._tag === "login" && values.password === Redacted.value(login.password),
+          );
+          if (same !== undefined) return { _tag: "same", id: same.secret.id };
+          const [other] = ofUser;
+          return other === undefined ? { _tag: "new" } : { _tag: "changed", id: other.secret.id };
+        }),
+      );
     },
   };
 }

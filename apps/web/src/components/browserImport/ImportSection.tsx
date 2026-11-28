@@ -7,10 +7,10 @@ import type {
   ImportPreview,
   ImportSignIns,
   ImportSource,
-} from "@j3-bots/desktop-bridge";
+} from "@j3-bots/desktop-bridge/browserImport";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { useI18n } from "../../app/context";
-import type { DesktopBrowserImport } from "../../live/desktop";
+import type { DesktopBrowserImport } from "../../live/desktopImport";
 import { cn } from "../../lib/cn";
 import { Section } from "../SettingsSection";
 import { Button } from "../ui/button";

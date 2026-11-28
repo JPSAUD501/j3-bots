@@ -41,6 +41,7 @@ import { useDefaultBrowser } from "../browser/desktop/defaultBrowser";
 import { type LinkOpener, LinkOpenerContext } from "../components/linkOpener";
 import { useDesktopBrowserHere } from "../browser/desktop/state";
 import { desktop } from "../live/desktop";
+import { desktopDefaultBrowser } from "../live/desktopImport";
 import { BrowserPanel } from "../browser/BrowserPanel";
 import type { BrowserViewerHandle } from "../browser/BrowserViewer";
 import { BrowserProvider } from "../browser/context";
@@ -256,7 +257,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   }, []);
   // With the setting on, a link in a conversation opens in a tab of the person's own, in front
   // beside it, rather than in the system's browser.
-  const defaultBrowser = useDefaultBrowser(desktop?.defaultBrowser ?? null);
+  const defaultBrowser = useDefaultBrowser(desktopDefaultBrowser);
   const app = desktop;
   const openLink: LinkOpener | null =
     app !== null && item !== null && defaultBrowser?.state?.openLinks === true

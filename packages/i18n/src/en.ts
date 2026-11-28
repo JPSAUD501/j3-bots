@@ -748,6 +748,14 @@ export const en = {
   "desktopBrowser.import.passwords.noBot":
     "No bot can use these logins until you allow it, login by login, in Secrets.",
   "desktopBrowser.import.passwords.noUser": "No user name",
+  "desktopBrowser.import.passwords.checking": "Checking which are saved already…",
+  "desktopBrowser.import.passwords.already.one": "{count} login is in your secrets already.",
+  "desktopBrowser.import.passwords.already.other": "{count} logins are in your secrets already.",
+  "desktopBrowser.import.passwords.update": "New password for “{name}”, which it replaces",
+  "desktopBrowser.import.passwords.updateKeeps":
+    "A login whose password is replaced keeps the bots it allows.",
+  "desktopBrowser.import.passwords.unchecked":
+    "Couldn’t check which of these are saved already: any you saved before is saved again.",
   "desktopBrowser.import.passwords.tooLong": "Too long to save",
   "desktopBrowser.import.passwords.notReady":
     "Secrets can’t be saved right now. Open Secrets to see why.",
@@ -757,6 +765,9 @@ export const en = {
   "desktopBrowser.import.passwords.cancel": "Cancel",
   "desktopBrowser.import.passwords.saved.one": "Saved {count} login to your secrets.",
   "desktopBrowser.import.passwords.saved.other": "Saved {count} logins to your secrets.",
+  "desktopBrowser.import.passwords.updated.one": "Replaced the password of {count} saved login.",
+  "desktopBrowser.import.passwords.updated.other":
+    "Replaced the passwords of {count} saved logins.",
   "desktopBrowser.import.passwords.failed.one":
     "{count} login wasn’t saved. Choose the file again to try it.",
   "desktopBrowser.import.passwords.failed.other":

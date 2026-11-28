@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { IPC_CHANNELS } from "@j3-bots/desktop-bridge";
 import {
   type DefaultBrowserState,
   DefaultBrowserState as DefaultBrowserStateSchema,
-  IPC_CHANNELS,
   OpenLinksRequest,
-} from "@j3-bots/desktop-bridge";
+} from "@j3-bots/desktop-bridge/browserImport";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
