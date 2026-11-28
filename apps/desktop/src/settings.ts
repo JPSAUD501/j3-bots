@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { DeviceId, UpdateChannel } from "@j3-bots/contracts";
+import { DeviceId, Language, UpdateChannel } from "@j3-bots/contracts";
 import {
   Accelerator,
   Appearance,
@@ -73,7 +73,10 @@ const LocalDevice = Schema.Struct({ id: DeviceId, current: Schema.Boolean });
  * until the operator turns it off (`windowTitle`), and a picture of it for
  * every message, off until the operator turns it on (`windowPicture`), and
  * whether macOS has asked the operator for Screen Recording on the app's
- * behalf (`screenAsked`), which it does only once. None is a secret.
+ * behalf (`screenAsked`), which it does only once, and the languages the
+ * browser checks spelling in (`browserSpelling`), `null` while they follow
+ * the language the app shows, none when the person turned it off. None is a
+ * secret.
  */
 export const Settings = Schema.Struct({
   mode: Schema.NullOr(DesktopMode),
@@ -92,6 +95,7 @@ export const Settings = Schema.Struct({
   windowTitle: Schema.Boolean,
   windowPicture: Schema.Boolean,
   screenAsked: Schema.Boolean,
+  browserSpelling: Schema.NullOr(Schema.Array(Language)),
 });
 export type Settings = typeof Settings.Type;
 
@@ -112,6 +116,7 @@ const EMPTY: Settings = {
   windowTitle: true,
   windowPicture: false,
   screenAsked: false,
+  browserSpelling: null,
 };
 
 const decodeStored = Schema.decodeUnknownOption(
@@ -128,6 +133,7 @@ const decodeFlag = Schema.decodeUnknownOption(Schema.Boolean);
 const decodeChannel = Schema.decodeUnknownOption(UpdateChannel);
 const decodeMoved = Schema.decodeUnknownOption(MovedAway);
 const decodeQuickAccess = Schema.decodeUnknownOption(Schema.Array(QuickAccessPlace));
+const decodeSpelling = Schema.decodeUnknownOption(Schema.Array(Language));
 const encodeFile = Schema.encodeEffect(Schema.fromJsonString(Settings));
 
 /**
@@ -159,6 +165,7 @@ export const decodeSettings = (
     windowTitle,
     windowPicture,
     screenAsked,
+    browserSpelling,
   } = stored.value;
   const keptServer = Option.flatMap(decodeServer(server), (origin) => {
     const checked = parseServerAddress(origin);
@@ -181,6 +188,7 @@ export const decodeSettings = (
   const keptWindowTitle = decodeFlag(windowTitle);
   const keptWindowPicture = decodeFlag(windowPicture);
   const keptScreenAsked = decodeFlag(screenAsked);
+  const keptSpelling = decodeSpelling(browserSpelling);
   const dropped: Array<keyof Settings> = [];
   if (mode !== undefined && mode !== null && Option.isNone(keptMode)) dropped.push("mode");
   if (server !== undefined && server !== null && Option.isNone(keptServer)) dropped.push("server");
@@ -210,6 +218,9 @@ export const decodeSettings = (
     dropped.push("windowPicture");
   }
   if (screenAsked !== undefined && Option.isNone(keptScreenAsked)) dropped.push("screenAsked");
+  if (browserSpelling !== undefined && browserSpelling !== null && Option.isNone(keptSpelling)) {
+    dropped.push("browserSpelling");
+  }
   return {
     settings: {
       mode: Option.getOrNull(keptMode),
@@ -228,6 +239,7 @@ export const decodeSettings = (
       windowTitle: Option.getOrElse(keptWindowTitle, () => EMPTY.windowTitle),
       windowPicture: Option.getOrElse(keptWindowPicture, () => EMPTY.windowPicture),
       screenAsked: Option.getOrElse(keptScreenAsked, () => EMPTY.screenAsked),
+      browserSpelling: Option.getOrNull(keptSpelling),
     },
     dropped,
   };

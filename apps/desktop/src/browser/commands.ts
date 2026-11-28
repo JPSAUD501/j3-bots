@@ -75,6 +75,12 @@ export const makeCommand = (options: {
   /** Where `from`'s strip would put a tab dragged over it from the other place. */
   readonly dragTarget: (ref: BrowserTabRef, from: BrowserPlace, index: number | null) => void;
   readonly closeWindow: () => void;
+  /** Keeps the zoom the person gave `ref`'s page for its site. */
+  readonly zoomed: (ref: BrowserTabRef, contents: WebContents) => void;
+  /** Asks where to save `ref`'s page as a PDF, and saves it there. */
+  readonly savePdf: (ref: BrowserTabRef) => void;
+  /** `place`'s window fills the screen, or stops filling it. */
+  readonly fullscreen: (place: BrowserPlace) => void;
   readonly changed: () => void;
   readonly runFork: (effect: Effect.Effect<void>) => void;
 }): ((asked: DesktopBrowserCommand, from: BrowserPlace) => void) => {
@@ -165,6 +171,9 @@ export const makeCommand = (options: {
       }
       case "closeWindow":
         options.closeWindow();
+        return;
+      case "fullscreen":
+        options.fullscreen(asked.place);
         return;
       case "openDownload":
       case "showDownload":
@@ -286,6 +295,7 @@ export const makeCommand = (options: {
         return;
       case "zoom":
         zoomPage(contents, asked.to);
+        options.zoomed(asked.tab, contents);
         options.changed();
         return;
       case "find": {
@@ -301,6 +311,9 @@ export const makeCommand = (options: {
         return;
       case "print":
         contents.print();
+        return;
+      case "savePdf":
+        options.savePdf(asked.tab);
         return;
     }
   };

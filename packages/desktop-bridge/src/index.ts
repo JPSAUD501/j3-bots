@@ -32,6 +32,7 @@ export { BRIDGE_KEY, type DesktopBridge, IPC_CHANNELS } from "./channels.ts";
 export { AppLink, AppLinkUrl } from "./link.ts";
 export * from "./browser.ts";
 export * from "./presence.ts";
+export * from "./inPage.ts";
 export * from "./recording.ts";
 // The server, as the desktop app keeps it: the origin the contract defines.
 export { ServerOrigin } from "@j3-bots/contracts";
@@ -1061,5 +1062,9 @@ export const HostedBridge = Schema.Struct({
   browserPresence: Callable,
   browserPreview: Callable,
   onBrowserDragOver: Callable,
+  browserLastBot: Callable,
+  onBrowserAsk: Callable,
+  browserSpelling: Callable,
+  setBrowserSpelling: Callable,
 });
 export type HostedBridge = typeof HostedBridge.Type;

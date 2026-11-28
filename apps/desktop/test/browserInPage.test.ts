@@ -1,0 +1,534 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// @effect-diagnostics nodeBuiltinImport:off -- the fake site is a plain node:http server, and the app's profile a folder the check writes first.
+import * as NodeFS from "node:fs";
+import * as NodeHttp from "node:http";
+import { CommandId, ServerOrigin } from "@j3-bots/contracts";
+import * as Server from "@j3-bots/server/testing";
+import { assert, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import type { ElectronApplication, Page } from "playwright-core";
+import { launch, linkTo, mainWindow, pairFromLink, STEP } from "./electron.ts";
+import { makeDictionary, makePdf } from "./pageFiles.ts";
+
+// Inside a page of the development build's browser, as the person uses it: a
+// PDF shows, and find in page finds its text, while a page cannot frame the
+// PDF viewer itself; the page's menu offers a link's actions, copies it, and
+// hands it to a bot's composer; a misspelled word in a
+// field has the spell checker's suggestions, from a dictionary the fake site
+// serves; the page's full screen, asked by the person, fills the window; and a
+// site zoomed to 125% is at 125% after the app starts again.
+// Needs the web client built and a display (`xvfb-run`), as the smoke does.
+// No real site is touched.
+
+const START = `<!doctype html><html><head><title>Garden</title></head><body>
+<p><a id="link" href="/next">The next page</a></p>
+<p><img id="picture" src="/rose.svg" width="80" height="80" alt="A rose"></p>
+<textarea id="notes" spellcheck="true" style="font: 32px sans-serif; width: 480px; height: 80px"></textarea>
+<p><button id="whole" onclick="document.documentElement.requestFullscreen()">Full screen</button></p>
+</body></html>`;
+/** Chromium's PDF viewer, which only Chromium itself may put in a frame of a page. */
+const PDF_VIEWER = "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html";
+/** A page that frames the viewer itself, and one whose frame goes there on its own. */
+const FRAMED = `<!doctype html><html><head><title>Framed</title></head><body>
+<iframe id="direct" src="${PDF_VIEWER}"></iframe>
+<iframe id="moved" src="/child"></iframe>
+</body></html>`;
+const CHILD = `<!doctype html><html><body><script>location.href = ${JSON.stringify(PDF_VIEWER)};</script></body></html>`;
+const ROSE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4" fill="crimson"/></svg>`;
+
+/**
+ * The fake site: its start page, a PDF, a picture, and the spell checker's
+ * dictionary, of a few English words whatever language is asked for. Answers
+ * its origin, and the dictionaries Chromium asked it for.
+ */
+const gardenSite = Effect.sync(() => ({ asked: new Array<string>() })).pipe(
+  Effect.flatMap((dictionaries) =>
+    Effect.acquireRelease(
+      Effect.callback<NodeHttp.Server>((resume) => {
+        const pdf = makePdf(["A needle in a haystack."]);
+        const dictionary = makeDictionary(["garden", "gardens", "rose", "the", "a"]);
+        const server = NodeHttp.createServer((request, response) => {
+          const path = new URL(request.url ?? "/", "http://site").pathname;
+          if (path === "/doc.pdf")
+            return response.writeHead(200, { "content-type": "application/pdf" }).end(pdf);
+          if (path === "/framed")
+            return response.writeHead(200, { "content-type": "text/html" }).end(FRAMED);
+          if (path === "/child")
+            return response.writeHead(200, { "content-type": "text/html" }).end(CHILD);
+          if (path === "/rose.svg")
+            return response.writeHead(200, { "content-type": "image/svg+xml" }).end(ROSE);
+          // Chromium asks for `<language>-<version>.bdic`, in lower case.
+          if (path.startsWith("/dictionaries/") && path.endsWith(".bdic")) {
+            dictionaries.asked.push(path.slice("/dictionaries/".length));
+            return response
+              .writeHead(200, { "content-type": "application/octet-stream" })
+              .end(dictionary);
+          }
+          return response.writeHead(200, { "content-type": "text/html" }).end(START);
+        });
+        server.once("error", (cause) => resume(Effect.die(cause)));
+        server.listen(0, "127.0.0.1", () => resume(Effect.succeed(server)));
+      }),
+      (server) =>
+        Effect.callback<void>((resume) => {
+          server.close(() => resume(Effect.void));
+        }),
+    ).pipe(
+      Effect.flatMap((server) => {
+        const address = server.address();
+        return address === null || typeof address === "string"
+          ? Effect.die("not an IP listener")
+          : Effect.succeed({
+              origin: `http://127.0.0.1:${address.port}`,
+              dictionaries: dictionaries.asked,
+            });
+      }),
+    ),
+  ),
+);
+
+const Labels = Schema.Array(Schema.String);
+const decodeLabels = Schema.decodeUnknownSync(Labels);
+const decodeFrames = Schema.decodeUnknownSync(
+  Schema.Array(Schema.Struct({ url: Schema.String, document: Schema.String })),
+);
+const decodeText = Schema.decodeUnknownSync(Schema.String);
+const decodeZoom = Schema.decodeUnknownSync(Schema.NullOr(Schema.Finite));
+
+/**
+ * Keeps each menu the app pops up instead of showing it, where the check can
+ * read and click it: a native menu is out of the page's reach.
+ */
+const keepMenus = (app: ElectronApplication) =>
+  Effect.promise(() =>
+    app.evaluate(({ Menu }) => {
+      const kept: Array<Electron.Menu> = [];
+      Reflect.set(globalThis, "j3KeptMenus", kept);
+      Menu.prototype.popup = function (this: Electron.Menu) {
+        kept.push(this);
+      };
+    }),
+  );
+
+const decodeBox = Schema.decodeUnknownSync(
+  Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Finite, Schema.Finite]),
+);
+const decodeCount = Schema.decodeUnknownSync(Schema.Int);
+
+/** How many menus the app has popped up. */
+const menusShown = (app: ElectronApplication) =>
+  Effect.promise(() =>
+    app.evaluate(() => {
+      const kept: unknown = Reflect.get(globalThis, "j3KeptMenus");
+      return Array.isArray(kept) ? kept.length : 0;
+    }),
+  ).pipe(Effect.map(decodeCount));
+
+/**
+ * The person's right-click at the element `selector` names in the tab of
+ * `site`, `at` from its box's corner when given, else at its middle; answers
+ * the labels of the menu that opens, a line for a separator, or none.
+ */
+const rightClick = (app: ElectronApplication, site: string, selector: string, at?: number) =>
+  Effect.gen(function* () {
+    const before = yield* menusShown(app);
+    const [x0, y0, width, height] = yield* Effect.promise(() =>
+      app.evaluate(
+        ({ webContents }, { site, selector }) =>
+          webContents
+            .getAllWebContents()
+            .find((each) => each.getURL().startsWith(site) && !each.isDestroyed())
+            ?.executeJavaScript(
+              `(() => { const b = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [b.x, b.y, b.width, b.height]; })()`,
+            ),
+        { site, selector },
+      ),
+    ).pipe(Effect.map(decodeBox));
+    const x = Math.round(at === undefined ? x0 + width / 2 : x0 + at);
+    const y = Math.round(at === undefined ? y0 + height / 2 : y0 + at);
+    yield* Effect.promise(() =>
+      app.evaluate(
+        ({ webContents }, { site, x, y }) => {
+          const contents = webContents
+            .getAllWebContents()
+            .find((each) => each.getURL().startsWith(site) && !each.isDestroyed());
+          for (const type of ["mouseDown", "mouseUp"] as const) {
+            contents?.sendInputEvent({ type, x, y, button: "right", clickCount: 1 });
+          }
+        },
+        { site, x, y },
+      ),
+    );
+    const opened = yield* menusShown(app).pipe(
+      Effect.repeat({ until: (now) => now > before, schedule: Schedule.spaced("50 millis") }),
+      Effect.timeoutOption(5_000),
+    );
+    if (opened._tag === "None") return [];
+    return yield* Effect.promise(() =>
+      app.evaluate(({ Menu }) => {
+        const kept: unknown = Reflect.get(globalThis, "j3KeptMenus");
+        const menu: unknown = Array.isArray(kept) ? kept.at(-1) : undefined;
+        return menu instanceof Menu
+          ? menu.items.map((item) => (item.type === "separator" ? "—" : item.label))
+          : [];
+      }),
+    ).pipe(Effect.map(decodeLabels));
+  });
+
+const decodeFilling = Schema.decodeUnknownSync(
+  Schema.Struct({ full: Schema.Boolean, filled: Schema.Boolean }),
+);
+
+/**
+ * Whether the window showing the tab of `site` is in full screen, and
+ * whether the tab's view takes all of it.
+ */
+const fillingOf = (app: ElectronApplication, site: string) =>
+  Effect.promise(() =>
+    app.evaluate(({ BaseWindow, WebContentsView }, site) => {
+      for (const window of BaseWindow.getAllWindows()) {
+        const view = window.contentView.children.find(
+          (child) =>
+            child instanceof WebContentsView && child.webContents.getURL().startsWith(site),
+        );
+        if (view === undefined || !window.isVisible()) continue;
+        const shown = view.getBounds();
+        const content = window.getContentBounds();
+        return {
+          full: window.isFullScreen(),
+          filled: shown.width === content.width && shown.height === content.height,
+        };
+      }
+      return { full: false, filled: false };
+    }, site),
+  ).pipe(Effect.map(decodeFilling));
+
+/** Clicks the item labelled `label` of the menu the app popped up last. */
+const choose = (app: ElectronApplication, label: string) =>
+  Effect.promise(() =>
+    app.evaluate(({ Menu }, label) => {
+      const kept: unknown = Reflect.get(globalThis, "j3KeptMenus");
+      const menu: unknown = Array.isArray(kept) ? kept.at(-1) : undefined;
+      const item =
+        menu instanceof Menu ? menu.items.find((each) => each.label === label) : undefined;
+      if (item === undefined) throw new Error(`the menu has no ${label}`);
+      item.click();
+    }, label),
+  );
+
+/** The zoom of the tab at `url`, in percent; none while no tab is there. */
+const zoomOf = (app: ElectronApplication, url: string) =>
+  Effect.promise(() =>
+    app.evaluate(({ webContents }, url) => {
+      const contents = webContents
+        .getAllWebContents()
+        .find((each) => each.getURL() === url && !each.isDestroyed());
+      return contents === undefined ? null : Math.round(contents.getZoomFactor() * 100);
+    }, url),
+  ).pipe(Effect.map(decodeZoom));
+
+/** Opens the browser beside `bot`'s conversation and goes to `address` in its bar. */
+const browseTo = (page: Page, bot: string, address: string, title: string) =>
+  Effect.promise(async () => {
+    await page.getByText(bot).first().click({ timeout: STEP });
+    await page.getByRole("button", { name: "Open browser" }).click({ timeout: STEP });
+    await page
+      .getByRole("combobox", { name: "Search or type an address" })
+      .first()
+      .click({ timeout: STEP });
+    await page.keyboard.insertText(address);
+    await page.keyboard.press("Enter");
+    await page.getByRole("tab", { name: title }).first().waitFor({ timeout: STEP });
+  });
+
+it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
+  excludeTestServices: true,
+})("inside a page of the desktop app's browser", (it) => {
+  it.effect(
+    "shows a PDF, offers the page's menu, fills the window, suggests spellings and keeps a site's zoom",
+    () =>
+      Effect.gen(function* () {
+        const origin = yield* Server.origin;
+        const bot = yield* (yield* Server.Bots).create({
+          commandId: CommandId.make("in-page-bot"),
+          draft: { name: "Garden Bot", job: "" },
+        });
+        const { code } = yield* (yield* Server.Devices).startPairing;
+        const fs = yield* FileSystem.FileSystem;
+        const profile = yield* fs.makeTempDirectoryScoped({ prefix: "j3-desktop-in-page-" });
+        const server = yield* Schema.decodeEffect(ServerOrigin)(origin.origin);
+        const { origin: site, dictionaries } = yield* gardenSite;
+        // Spelling starts off, so the spell checker fetches its dictionary only once it is
+        // turned on, from the fake site.
+        const userData = `${profile}/J3 Bots Development`;
+        NodeFS.mkdirSync(userData, { recursive: true });
+        NodeFS.writeFileSync(`${userData}/desktop.json`, JSON.stringify({ browserSpelling: [] }));
+
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const app = yield* launch(profile, [linkTo({ _tag: "pair", server, code })]);
+            const page = yield* mainWindow(app);
+            yield* Effect.promise(() =>
+              app.evaluate(({ BrowserWindow, session }, dictionaries) => {
+                for (const window of BrowserWindow.getAllWindows()) {
+                  if (window.isVisible()) window.setSize(1440, 900);
+                }
+                session
+                  .fromPartition("persist:j3-browser")
+                  .setSpellCheckerDictionaryDownloadURL(dictionaries);
+              }, `${site}/dictionaries/`),
+            );
+            yield* keepMenus(app);
+            yield* pairFromLink(page);
+            yield* browseTo(page, bot.profile.name, `${site}/`, "Garden");
+
+            // A link's menu: opening and copying it, and asking the bot about it.
+            const linkMenu = yield* rightClick(app, site, "#link");
+            for (const label of [
+              "Open link in new tab",
+              "Copy link",
+              "Ask Garden Bot about this link",
+            ]) {
+              assert.include(linkMenu, label);
+            }
+            yield* choose(app, "Copy link");
+            const copied = yield* Effect.promise(() =>
+              app.evaluate(({ clipboard }) => clipboard.readText()),
+            ).pipe(Effect.map(decodeText));
+            assert.strictEqual(copied, `${site}/next`);
+            yield* rightClick(app, site, "#link");
+            yield* choose(app, "Ask Garden Bot about this link");
+            yield* Effect.promise(() =>
+              page
+                .getByRole("combobox", { name: `Message ${bot.profile.name}` })
+                .getByText(`${site}/next`)
+                .waitFor({ timeout: STEP }),
+            );
+
+            // An image's menu, and the page's own where nothing is under the pointer.
+            assert.include(yield* rightClick(app, site, "#picture"), "Copy image address");
+            assert.includeMembers(
+              [...(yield* rightClick(app, site, "body", 320))],
+              ["Back", "Reload", "Save as PDF…"],
+            );
+
+            // The page's full screen, from the person's click on its button, fills the window;
+            // leaving it, the page goes back beside the conversation.
+            yield* Effect.promise(() =>
+              app.evaluate(async ({ webContents }, site) => {
+                const contents = webContents
+                  .getAllWebContents()
+                  .find((each) => each.getURL().startsWith(site));
+                const box: unknown = await contents?.executeJavaScript(
+                  `(() => { const b = document.getElementById("whole").getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`,
+                );
+                if (!Array.isArray(box)) return;
+                const [x, y] = box.map(Number);
+                if (x === undefined || y === undefined) return;
+                contents?.sendInputEvent({ type: "mouseMove", x, y });
+                for (const type of ["mouseDown", "mouseUp"] as const) {
+                  contents?.sendInputEvent({ type, x, y, button: "left", clickCount: 1 });
+                }
+              }, site),
+            );
+            const until = (wanted: boolean) =>
+              fillingOf(app, site).pipe(
+                Effect.repeat({
+                  until: (now) => now.full === wanted && now.filled === wanted,
+                  schedule: Schedule.spaced("100 millis"),
+                }),
+                Effect.timeout(STEP),
+              );
+            yield* until(true);
+            yield* Effect.promise(() =>
+              app.evaluate(({ webContents }, site) => {
+                void webContents
+                  .getAllWebContents()
+                  .find((each) => each.getURL().startsWith(site))
+                  ?.executeJavaScript("document.exitFullscreen()");
+              }, site),
+            );
+            yield* until(false);
+
+            // Spelling, turned on in Settings, in Portuguese alone: its dictionary is the fake
+            // site's (English's may already have come from Chromium's own, for the window's page),
+            // and the field's misspelled word has its suggestions.
+            yield* Effect.promise(async () => {
+              await page.getByRole("button", { name: "Settings" }).click({ timeout: STEP });
+              await page
+                .getByRole("navigation", { name: "Settings sections" })
+                .getByRole("button", { name: "Browser" })
+                .click({ timeout: STEP });
+              await page.getByRole("switch", { name: "Check spelling" }).click({ timeout: STEP });
+              const language = (name: string) => page.getByRole("checkbox", { name });
+              await language("Português (Brasil)").click({ timeout: STEP });
+              await page.waitForFunction(
+                () =>
+                  document.querySelector(
+                    '[role="checkbox"][aria-checked="true"][aria-disabled="true"]',
+                  ) === null &&
+                  document.querySelectorAll('[role="checkbox"][aria-checked="true"]').length === 2,
+                undefined,
+                { timeout: STEP },
+              );
+              await language("English").click({ timeout: STEP });
+              await page.waitForFunction(
+                () =>
+                  document.querySelectorAll('[role="checkbox"][aria-checked="true"]').length === 1,
+                undefined,
+                { timeout: STEP },
+              );
+              await page.keyboard.press("Escape");
+            });
+            // Typed again until the dictionary has come: what was typed before is not checked again.
+            const typeMisspelled = Effect.promise(() =>
+              app.evaluate(async ({ webContents }, site) => {
+                const contents = webContents
+                  .getAllWebContents()
+                  .find((each) => each.getURL().startsWith(site));
+                await contents?.executeJavaScript(
+                  `(() => { const notes = document.getElementById("notes"); notes.value = ""; notes.focus(); })()`,
+                );
+                contents?.insertText("gardne ");
+              }, site),
+            );
+            const suggested = yield* typeMisspelled.pipe(
+              Effect.andThen(Effect.sleep("300 millis")),
+              Effect.andThen(rightClick(app, site, "#notes", 24)),
+              Effect.repeat({
+                until: (labels) => labels.includes("garden"),
+                schedule: Schedule.spaced("500 millis"),
+              }),
+              Effect.timeout(STEP),
+            );
+            assert.strictEqual(suggested[0], "garden");
+            assert.include(suggested, "Add to dictionary");
+            assert.isTrue(dictionaries.some((name) => name.startsWith("pt-br")));
+
+            // Zoomed to 125%, two steps in from the bar's menu.
+            yield* Effect.promise(async () => {
+              for (const _step of [110, 125]) {
+                await page.getByRole("button", { name: "Menu" }).first().click({ timeout: STEP });
+                await page.getByRole("button", { name: "Zoom in" }).click({ timeout: STEP });
+                await page.keyboard.press("Escape");
+              }
+            });
+            assert.strictEqual(yield* zoomOf(app, `${site}/`), 125);
+
+            const address = page.getByRole("combobox", { name: "Search or type an address" });
+            const goTo = (url: string) =>
+              Effect.promise(async () => {
+                await address.first().click({ timeout: STEP });
+                await page.keyboard.press("Control+a");
+                await page.keyboard.insertText(url);
+                await page.keyboard.press("Enter");
+              });
+            /**
+             * The frames in the tab at `url`, its own first, each with the address
+             * it went to and the one its document has; none while no tab is there.
+             */
+            const framesAt = (url: string) =>
+              Effect.promise(() =>
+                app.evaluate(({ webContents }, url) => {
+                  const frames =
+                    webContents
+                      .getAllWebContents()
+                      .find((each) => each.getURL() === url && !each.isDestroyed())?.mainFrame
+                      .framesInSubtree ?? [];
+                  return Promise.all(
+                    frames.map(async (frame) => ({
+                      url: frame.url,
+                      document: await frame
+                        .executeJavaScript("location.href")
+                        .catch((cause: unknown) => String(cause)),
+                    })),
+                  );
+                }, url),
+              ).pipe(Effect.map(decodeFrames));
+
+            // A page cannot put the PDF viewer in a frame itself, by its address or by a frame
+            // going there: the tab's guard lets the viewer's frame in, and Chromium keeps it out.
+            yield* goTo(`${site}/framed`);
+            yield* framesAt(`${site}/framed`).pipe(
+              Effect.repeat({
+                until: (frames) => frames.length === 3,
+                schedule: Schedule.spaced("100 millis"),
+              }),
+              Effect.timeout(STEP),
+            );
+            // Time for the child's own navigation, and for a viewer let in to load.
+            yield* Effect.sleep("2 seconds");
+            const framed = yield* framesAt(`${site}/framed`);
+            // Both frames went to the viewer's address, past the tab's guard, and Chromium
+            // gave each its error page instead of the viewer.
+            assert.deepStrictEqual(framed, [
+              { url: `${site}/framed`, document: `${site}/framed` },
+              { url: PDF_VIEWER, document: "chrome-error://chromewebdata/" },
+              { url: PDF_VIEWER, document: "chrome-error://chromewebdata/" },
+            ]);
+
+            // A PDF shows in Chromium's viewer, and find in page finds its text once it has.
+            yield* goTo(`${site}/doc.pdf`);
+            yield* Effect.promise(() =>
+              app.evaluate(({ webContents }, url) => {
+                const frames = webContents.getAllWebContents().find((each) => each.getURL() === url)
+                  ?.mainFrame.framesInSubtree;
+                // The page, the viewer's frame in it, and the document's in that.
+                return frames?.length ?? 0;
+              }, `${site}/doc.pdf`),
+            ).pipe(
+              Effect.map(decodeCount),
+              Effect.repeat({
+                until: (frames) => frames >= 3,
+                schedule: Schedule.spaced("100 millis"),
+              }),
+              Effect.timeout(STEP),
+            );
+            yield* Effect.promise(async () => {
+              await address.first().click({ timeout: STEP });
+              await page.keyboard.press("Control+f");
+              await page.getByPlaceholder("Find in page").fill("needle", { timeout: STEP });
+            });
+            // The viewer reads the document as it draws it: until it has, it finds nothing.
+            yield* Effect.promise(async () => {
+              await page.keyboard.press("Enter");
+              return page.getByText("1 of 1").isVisible();
+            }).pipe(
+              Effect.repeat({ until: (found) => found, schedule: Schedule.spaced("500 millis") }),
+              Effect.timeout(STEP),
+            );
+          }),
+        );
+
+        // The app again, on the same profile: the site comes back at 125%.
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const app = yield* launch(profile);
+            const page = yield* mainWindow(app);
+            yield* Effect.promise(() =>
+              app.evaluate(({ BrowserWindow }) => {
+                for (const window of BrowserWindow.getAllWindows()) {
+                  if (window.isVisible()) window.setSize(1440, 900);
+                }
+              }),
+            );
+            yield* browseTo(page, bot.profile.name, `${site}/`, "Garden");
+            const zoom = yield* zoomOf(app, `${site}/`).pipe(
+              Effect.repeat({
+                until: (now) => now === 125,
+                schedule: Schedule.spaced("100 millis"),
+              }),
+              Effect.timeout(STEP),
+            );
+            assert.strictEqual(zoom, 125);
+          }),
+        );
+      }),
+    180_000,
+  );
+});

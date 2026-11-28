@@ -298,5 +298,10 @@ export function sampleDesktopBrowser(first: DesktopBrowserState): DesktopBrowser
     presence: () => {},
     preview: () => Promise.resolve(PAGE_DRAWING),
     onDragOver: () => () => {},
+    // Nor a page's menu, from which a bot is asked.
+    lastBot: () => {},
+    onAsk: () => () => {},
+    spelling: () => Promise.resolve({ chosen: null }),
+    setSpelling: (spelling) => Promise.resolve(spelling),
   };
 }

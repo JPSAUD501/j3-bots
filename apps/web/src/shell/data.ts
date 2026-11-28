@@ -57,6 +57,7 @@ import type {
   Section,
   SectionId,
   Settings,
+  Language,
   TeammatePair,
   ThemeLibrary,
   UpdateChannel,
@@ -64,6 +65,7 @@ import type {
 } from "@j3-bots/contracts";
 import type {
   Accelerator,
+  BrowserSpelling,
   LocalExportResult,
   LocalPairingLink,
   LookingAtChange,
@@ -446,6 +448,8 @@ export interface ShellIntents extends TimelineIntents {
   readonly shortcut?: DesktopShortcut;
   /** In the desktop app, what quick access reads of the window in front. Absent in a browser. */
   readonly lookingAt?: DesktopLookingAt;
+  /** In the desktop app, the languages its browser checks spelling in. Absent in a browser. */
+  readonly spelling?: DesktopSpelling;
   /**
    * In the desktop app, while the bots live on this computer: signing the
    * providers in from here. Absent elsewhere, where the command connects them.
@@ -541,6 +545,14 @@ export interface DesktopPhone {
   readonly set: (on: boolean, stopWork: boolean) => Promise<PhoneAccessChange | null>;
   /** A pairing code for a phone; `unlock` lifts the lock wrong codes set first. */
   readonly pairingLink: (unlock: boolean) => Promise<LocalPairingLink | null>;
+}
+
+/** The languages the desktop app's browser checks spelling in, as the person types in a page. */
+export interface DesktopSpelling {
+  /** The ones chosen, none for no checking; `null` to follow the app's language. */
+  readonly chosen: ReadonlyArray<Language> | null;
+  /** Chooses them; `null` when the app gave no answer the page understands. */
+  readonly change: (chosen: ReadonlyArray<Language> | null) => Promise<BrowserSpelling | null>;
 }
 
 /** What quick access reads of the window the operator was in as they opened it. */

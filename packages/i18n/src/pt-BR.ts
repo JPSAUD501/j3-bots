@@ -484,6 +484,35 @@ const sentences = {
   // The page as it loads, and a page that did not open: desktopBrowser.loading.*
 
   // Inside the page: its menu, zoom, fullscreen and saving: desktopBrowser.inPage.*
+  "desktopBrowser.inPage.noSuggestions": "Nenhuma sugestão de ortografia",
+  "desktopBrowser.inPage.addToDictionary": "Adicionar ao dicionário",
+  "desktopBrowser.inPage.openLink": "Abrir link em nova aba",
+  "desktopBrowser.inPage.openLinkPrivate": "Abrir link em aba privada",
+  "desktopBrowser.inPage.downloadLink": "Baixar arquivo do link",
+  "desktopBrowser.inPage.copyLink": "Copiar link",
+  "desktopBrowser.inPage.askLink": "Perguntar a {name} sobre este link",
+  "desktopBrowser.inPage.openImage": "Abrir imagem em nova aba",
+  "desktopBrowser.inPage.downloadImage": "Salvar imagem",
+  "desktopBrowser.inPage.copyImage": "Copiar imagem",
+  "desktopBrowser.inPage.copyImageAddress": "Copiar endereço da imagem",
+  "desktopBrowser.inPage.askImage": "Perguntar a {name} sobre esta imagem",
+  "desktopBrowser.inPage.copy": "Copiar",
+  "desktopBrowser.inPage.search": "Pesquisar “{text}”",
+  "desktopBrowser.inPage.askSelection": "Perguntar a {name} sobre isto",
+  "desktopBrowser.inPage.undo": "Desfazer",
+  "desktopBrowser.inPage.redo": "Refazer",
+  "desktopBrowser.inPage.cut": "Recortar",
+  "desktopBrowser.inPage.paste": "Colar",
+  "desktopBrowser.inPage.pasteAsText": "Colar como texto simples",
+  "desktopBrowser.inPage.selectAll": "Selecionar tudo",
+  "desktopBrowser.inPage.savePdf": "Salvar como PDF…",
+  "desktopBrowser.inPage.savePdfFailed": "Não foi possível salvar a página como PDF.",
+  "desktopBrowser.inPage.print": "Imprimir…",
+  "desktopBrowser.inPage.fullscreen": "Tela cheia",
+  "desktopBrowser.inPage.spelling": "Verificar ortografia",
+  "desktopBrowser.inPage.spelling.hint":
+    "Marca as palavras com erro enquanto você digita numa página. Segue o idioma do app até você escolher outros.",
+  "desktopBrowser.inPage.spelling.languages": "Idiomas a verificar",
 
   // What a site may use: desktopBrowser.permissions.*
 

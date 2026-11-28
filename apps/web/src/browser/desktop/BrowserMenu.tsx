@@ -148,6 +148,19 @@ export function BrowserMenu({
             shortcut: ["Ctrl", "P"],
             onClick: () => command({ _tag: "print", tab: tab.ref }),
           },
+          {
+            _tag: "item",
+            key: "savePdf",
+            label: t("desktopBrowser.inPage.savePdf"),
+            onClick: () => command({ _tag: "savePdf", tab: tab.ref }),
+          },
+          {
+            _tag: "item",
+            key: "fullscreen",
+            label: t("desktopBrowser.inPage.fullscreen"),
+            shortcut: mac ? ["⌃", "Ctrl", "F"] : ["F11"],
+            onClick: () => command({ _tag: "fullscreen", place }),
+          },
         ],
     [
       {

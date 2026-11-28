@@ -230,6 +230,8 @@ export function DesktopBrowser({
         return command({ _tag: "zoom", tab: ref, to: "reset" });
       case "print":
         return command({ _tag: "print", tab: ref });
+      case "fullscreen":
+        return command({ _tag: "fullscreen", place });
       case "togglePlace":
         return command({ _tag: "show", tab: ref, place: place === "panel" ? "window" : "panel" });
       case "botConversation":

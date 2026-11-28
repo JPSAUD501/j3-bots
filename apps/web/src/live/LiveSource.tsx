@@ -78,7 +78,13 @@ import {
   templateFileName,
   type TemplateRead,
 } from "@j3-bots/client-runtime/presentation";
-import type { AppLink, Destination, MovedAway } from "@j3-bots/desktop-bridge";
+import type {
+  AppLink,
+  BrowserAsk,
+  BrowserAskable,
+  Destination,
+  MovedAway,
+} from "@j3-bots/desktop-bridge";
 import * as Redacted from "effect/Redacted";
 import { memoryFileName, updateResultLine } from "@j3-bots/client-runtime/wording";
 import { notificationText } from "@j3-bots/i18n";
@@ -131,6 +137,7 @@ import {
 import { loadRasterizer, notificationIcon, systemTheme } from "./notificationIcon";
 import { onAppLink } from "./appLinks";
 import { useAttachments } from "./attachments";
+import { appended, askedText } from "./browserAsk";
 import { useCardIntents, useCardSubmitting } from "./cardIntents";
 import { client, server } from "./client";
 import { useComposerSource } from "./composer";
@@ -147,6 +154,7 @@ import { useUpdatePrompt } from "./updatePrompt";
 import { useWhatsNew } from "./whatsNew";
 import {
   useDesktopLookingAt,
+  useDesktopSpelling,
   useDesktopShortcut,
   useReportAppearance,
   useReportLanguage,
@@ -996,6 +1004,7 @@ function LiveShell({
   const whatsNew = useWhatsNew();
   const shortcut = useDesktopShortcut();
   const lookingAt = useDesktopLookingAt();
+  const spelling = useDesktopSpelling();
   useReportSaving(useSavesUnderWay(j3));
   const openMemoryKey =
     memoryView === null ? null : memorySaveKey(memoryScopeOf(memoryView), memoryView.path);
@@ -1244,6 +1253,40 @@ function LiveShell({
       }),
     [j3, pairing],
   );
+
+  // What the person asks a bot about from a page of the desktop app's browser:
+  // the bot's conversation opens, beside the tab when the tab is beside the
+  // conversations, with it added to the draft and the cursor in the composer.
+  const takeAsk = useEffectEvent((asked: BrowserAsk) => {
+    const bot = bots.find((each) => each.id === asked.bot);
+    if (bot === undefined) return;
+    openTarget(
+      asked.place === "panel"
+        ? { _tag: "browser", botId: bot.id, tab: asked.tab }
+        : { _tag: "conversation", botId: bot.id },
+    );
+    const entry: EntryTarget = { _tag: "conversation", botId: bot.id };
+    const draft = j3.drafts.get().get(targetKey(entry));
+    j3.setDraftText(entry, appended(draft?.text ?? "", askedText(asked)), draft?.mentions ?? []);
+    if (asked.about._tag === "image" && asked.about.file !== null) {
+      const { name, type, bytes } = asked.about.file;
+      j3.attachFiles(entry, [{ name, body: new Blob([bytes.slice()], { type }) }]);
+    }
+    runShellAction("composer");
+  });
+  useEffect(() => desktop?.browser.onAsk(takeAsk), []);
+  // The bot a page's menu offers on a tab no bot is on: the one whose conversation showed last.
+  // A bot the roster no longer lists is none.
+  const shownBot = botId === null ? undefined : bots.find((each) => each.id === botId);
+  const [lastBot, setLastBot] = useState<BrowserAskable | null>(null);
+  if (shownBot !== undefined) {
+    if (lastBot?.id !== shownBot.id || lastBot.name !== shownBot.profile.name) {
+      setLastBot({ id: shownBot.id, name: shownBot.profile.name });
+    }
+  } else if (lastBot !== null && !bots.some((each) => each.id === lastBot.id)) {
+    setLastBot(null);
+  }
+  useEffect(() => desktop?.browser.lastBot(lastBot), [lastBot]);
 
   // Another window sent or changed a draft under this one, and this one shows
   // it as stored. Text of this window's that the device never kept is offered
@@ -1690,6 +1733,7 @@ function LiveShell({
     whatsNew,
     ...(shortcut === undefined ? {} : { shortcut }),
     ...(lookingAt === undefined ? {} : { lookingAt }),
+    ...(spelling === undefined ? {} : { spelling }),
     ...(providerSetup === undefined ? {} : { providerSetup }),
   };
 

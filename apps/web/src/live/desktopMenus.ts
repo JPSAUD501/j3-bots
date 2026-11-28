@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { DeviceId, RosterItem } from "@j3-bots/contracts";
+import type { DeviceId, Language, RosterItem } from "@j3-bots/contracts";
 import type { LookingAtSettings, ShortcutStatus } from "@j3-bots/desktop-bridge";
 import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "../app/context";
 import { usePreferences } from "../preferences/preferences";
-import type { DesktopLookingAt, DesktopShortcut } from "../shell/data";
+import type { DesktopLookingAt, DesktopShortcut, DesktopSpelling } from "../shell/data";
 import { desktop } from "./desktop";
 import { trayReport } from "./tray";
 
@@ -67,6 +67,30 @@ export function useDesktopShortcut(): DesktopShortcut | undefined {
       app.setShortcut(accelerator).then((change) => {
         if (change !== null) setStatus(change.status);
         return change;
+      }),
+  };
+}
+
+/** The languages the browser checks spelling in, read once; absent in a browser, and until the app answers. */
+export function useDesktopSpelling(): DesktopSpelling | undefined {
+  const [chosen, setChosen] = useState<ReadonlyArray<Language> | null | undefined>(undefined);
+  useEffect(() => {
+    let current = true;
+    void desktop?.browser.spelling().then((read) => {
+      if (current && read !== null) setChosen(read.chosen);
+    });
+    return () => {
+      current = false;
+    };
+  }, []);
+  const app = desktop;
+  if (app === null || chosen === undefined) return undefined;
+  return {
+    chosen,
+    change: (asked) =>
+      app.browser.setSpelling({ chosen: asked }).then((kept) => {
+        if (kept !== null) setChosen(kept.chosen);
+        return kept;
       }),
   };
 }

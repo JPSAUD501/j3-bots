@@ -1,8 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { BrowserTabRef, HTTP_PATHS, type ServerOrigin } from "@j3-bots/contracts";
 import {
+  BrowserHostError,
+  BrowserTabRef,
+  HTTP_PATHS,
+  type Language as Locale,
+  MAX_ATTACHMENT_SIZE,
+  type ServerOrigin,
+} from "@j3-bots/contracts";
+import {
+  type AskedImage,
+  BrowserAsk,
+  type BrowserAskable,
+  type AskedAbout,
   BrowserDragOver,
+  BrowserLastBot,
   BrowserLink,
+  MAX_ASKED_ADDRESS,
+  MAX_ASKED_SELECTION,
+  BrowserSpelling,
   type BrowserPlace,
   BrowserPlacement,
   BrowserPresence,
@@ -35,27 +50,37 @@ import * as Stream from "effect/Stream";
 import {
   app,
   BrowserWindow,
+  clipboard,
+  type ContextMenuParams,
+  dialog,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
   ipcMain,
-  session,
   Menu,
+  type MenuItemConstructorOptions,
   type NativeImage,
   type Rectangle,
+  type Session,
+  session as electronSession,
   type WebContents,
 } from "electron";
 import { electronFetch } from "../electronFetch.ts";
 import { onWayland } from "../displayServer.ts";
 import { type Language, menuLabel } from "../language.ts";
+import { DesktopSettings } from "../settings.ts";
+import { searchFor } from "./address.ts";
 import { type Download, makeCommand, zoomPage } from "./commands.ts";
+import { type MenuAsked, type PageAction, type PageMenuItem, pageMenu } from "./contextMenu.ts";
+import { savedName } from "./files.ts";
 import { historyPage, suggestionsFor } from "./history.ts";
 import { makeHistoryStore } from "./historyStore.ts";
 import { makeKept } from "./kept.ts";
-import { BROWSER_PARTITION } from "./policy.ts";
 import { type DesktopBrowser, type LocalBrowserEvent, makeDesktopBrowser } from "./host.ts";
 import { linkToServer } from "./link.ts";
 import { makePlaces } from "./places.ts";
+import { BROWSER_PARTITION } from "./policy.ts";
 import { tabMenuOf } from "./tabMenu.ts";
+import { makeZoomStore } from "./zoomStore.ts";
 
 // The desktop's browser in the app: it serves the server the main window's
 // page is signed in to, and the app's windows show its tabs, beside the
@@ -78,6 +103,94 @@ const encodeFound = Schema.encodeSync(BrowserFound);
 const encodeShortcut = Schema.encodeSync(BrowserShortcut);
 const encodeDragOver = Schema.encodeSync(BrowserDragOver);
 const encodeSuggestions = Schema.encodeSync(Schema.Array(BrowserSuggestion));
+const decodeLastBot = Schema.decodeUnknownOption(BrowserLastBot);
+const decodeSpelling = Schema.decodeUnknownOption(BrowserSpelling);
+const encodeSpelling = Schema.encodeSync(BrowserSpelling);
+/** An ask as the main window's page takes it, checked first: an address too long for it is none. */
+const checkAsk = Schema.decodeUnknownOption(BrowserAsk);
+const encodeAsk = Schema.encodeSync(BrowserAsk);
+
+/** The spell checker's dictionary for each language the app shows. */
+const DICTIONARIES: Readonly<Record<Locale, string>> = { en: "en-US", "pt-BR": "pt-BR" };
+
+/** How long the page's session may take to fetch an image the person asks about. */
+const IMAGE_FETCH_MS = 10_000;
+
+/** An image's file extension by its type, for a name with none. */
+const IMAGE_EXTENSIONS: Readonly<Record<string, string>> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/gif": "gif",
+  "image/webp": "webp",
+  "image/avif": "avif",
+  "image/svg+xml": "svg",
+  "image/bmp": "bmp",
+};
+
+/** The body of `response`, or none once it passes `most` bytes: it stops reading there. */
+const readAtMost = async (response: Response, most: number): Promise<Uint8Array | null> => {
+  const reader = response.body?.getReader();
+  if (reader === undefined) return null;
+  const chunks: Array<Uint8Array> = [];
+  let length = 0;
+  for (let read = await reader.read(); !read.done; read = await reader.read()) {
+    length += read.value.length;
+    if (length > most) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(read.value);
+  }
+  const bytes = new Uint8Array(length);
+  let at = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, at);
+    at += chunk.length;
+  }
+  return bytes;
+};
+
+/** A name for the image at `url` of `type`: its file's, from a site's address, else "image". */
+const imageName = (url: string, type: string): string => {
+  const parsed = URL.parse(url);
+  const last =
+    parsed !== null && (parsed.protocol === "http:" || parsed.protocol === "https:")
+      ? (parsed.pathname.split("/").at(-1) ?? "")
+      : "";
+  let decoded = last;
+  try {
+    decoded = decodeURIComponent(last);
+  } catch {
+    // A malformed escape: the name as the address has it.
+  }
+  const given = savedName(decoded.slice(0, 120));
+  const extension = IMAGE_EXTENSIONS[type];
+  return given === "download" || (extension !== undefined && !given.includes("."))
+    ? `${given === "download" ? "image" : given}.${extension ?? "img"}`
+    : given;
+};
+
+/**
+ * The image at `url` as the page's own session fetches it, signed in as the
+ * page is; none when it is no image, past a file's size, or cannot be had.
+ */
+const fetchImage = async (session: Session, url: string): Promise<AskedImage | null> => {
+  try {
+    const response = await session.fetch(url, { signal: AbortSignal.timeout(IMAGE_FETCH_MS) });
+    const type = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
+    const length = Number(response.headers.get("content-length") ?? "0");
+    if (!response.ok || !type.startsWith("image/") || length > MAX_ATTACHMENT_SIZE) {
+      await response.body?.cancel();
+      return null;
+    }
+    const bytes = await readAtMost(response, MAX_ATTACHMENT_SIZE);
+    if (bytes === null || bytes.length === 0) return null;
+    return { name: imageName(url, type), type, bytes };
+  } catch {
+    // Refused, timed out or cut short: the bot is asked with the image's address instead.
+    return null;
+  }
+};
 
 /** How many downloads the list keeps. */
 const DOWNLOADS_KEPT = 20;
@@ -111,6 +224,8 @@ interface Pane {
   placement: BrowserPlacement;
   /** The tab drawn as a still picture while the page covers it. */
   still: BrowserTabRef | null;
+  /** The tab whose page fills the window, as a video in full screen does. */
+  filling: BrowserTabRef | null;
 }
 
 /**
@@ -130,11 +245,16 @@ export const serveBrowser = (options: {
   /** The server the app keeps, now and as it changes. */
   readonly servers: Stream.Stream<ServerOrigin | null>;
   readonly backgroundColor: () => string;
-  /** The language of the app's own words, for a tab's menu. */
+  /** The language of the app's own words, for a tab's menu and a page's. */
   readonly language: Language;
-}): Effect.Effect<DesktopBrowser, never, Scope.Scope | FileSystem.FileSystem | Path.Path> =>
+}): Effect.Effect<
+  DesktopBrowser,
+  never,
+  Scope.Scope | FileSystem.FileSystem | Path.Path | DesktopSettings
+> =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
+    const settings = yield* DesktopSettings;
     const path = yield* Path.Path;
     const userData = app.getPath("userData");
     const scratch = path.join(userData, "browser-files");
@@ -165,7 +285,15 @@ export const serveBrowser = (options: {
           .map(({ entry, file }) => ({ entry, file })),
       });
     const panes = new Map<BrowserPlace, Pane>([
-      ["panel", { window: options.main, placement: { bounds: null, covered: false }, still: null }],
+      [
+        "panel",
+        {
+          window: options.main,
+          placement: { bounds: null, covered: false },
+          still: null,
+          filling: null,
+        },
+      ],
     ]);
     /** The tabs a bot is typing a saved login into, by how many fills run there: each shows as a still. */
     const held = new Map<BrowserTabRef, number>();
@@ -246,6 +374,54 @@ export const serveBrowser = (options: {
     }).pipe(Effect.orDie);
 
     const history = yield* makeHistoryStore(path.join(userData, "browser-history.json"));
+    const zooms = yield* makeZoomStore(path.join(userData, "browser-zoom.json"));
+
+    // The language the main window's page shows, which the pages' menus speak, and the
+    // spelling follows until the person picks its languages.
+    const i18n = () => options.language.i18n();
+    let spelling = (yield* settings.get).browserSpelling;
+    const shared = electronSession.fromPartition(BROWSER_PARTITION);
+    /** Checks spelling in `session` in the languages chosen, or none. */
+    const spellIn = (session: Session) => {
+      const available = new Set(session.availableSpellCheckerLanguages);
+      const dictionaries = (spelling ?? [i18n().locale])
+        .map((language) => DICTIONARIES[language])
+        .filter((dictionary) => available.has(dictionary));
+      session.setSpellCheckerEnabled(dictionaries.length > 0);
+      // A Mac's own spell checker finds the language by itself (Electron's API is a no-op there).
+      if (dictionaries.length > 0 && process.platform !== "darwin") {
+        session.setSpellCheckerLanguages(dictionaries);
+      }
+    };
+    /** Every session of the browser's open tabs, and the shared sign-ins'. */
+    const spellEverywhere = () => {
+      const sessions = new Set([shared, ...browser.tabs().map((tab) => tab.contents.session)]);
+      for (const session of sessions) spellIn(session);
+    };
+    spellIn(shared);
+    options.language.onChange(() => {
+      if (spelling === null) spellEverywhere();
+    });
+    yield* settings.changes.pipe(
+      Stream.map((now) => now.browserSpelling),
+      Stream.changesWith((a, b) => a?.join() === b?.join()),
+      Stream.runForEach((chosen) =>
+        Effect.sync(() => {
+          spelling = chosen;
+          spellEverywhere();
+        }),
+      ),
+      Effect.forkScoped,
+    );
+
+    /** Who is on each tab, as the main window's page last said, and the bot it showed last. */
+    let presence: BrowserPresence = [];
+    let lastBot: BrowserLastBot = null;
+    /** The bot a page's menu offers to ask: the one on the tab, most recent first, else the last one shown. */
+    const askableOn = (ref: BrowserTabRef): BrowserAskable | null => {
+      const onTab = presence.find((each) => each.tab === ref)?.bots[0];
+      return onTab === undefined ? lastBot : { id: onTab.id, name: onTab.profile.name };
+    };
 
     // -----------------------------------------------------------------------
     // What the windows show
@@ -340,6 +516,9 @@ export const serveBrowser = (options: {
       window.on("minimize", away);
       window.on("show", back);
       window.on("restore", back);
+      // A page that fills the window fills it once it has its new size.
+      window.on("enter-full-screen", changed);
+      window.on("leave-full-screen", changed);
     };
 
     /** Draws each place's front tab where its window's page asked, and hides every other. */
@@ -354,6 +533,8 @@ export const serveBrowser = (options: {
         const tab = browser.tab(ref);
         if (pane === undefined || at === undefined || tab === undefined) continue;
         const { bounds } = pane.placement;
+        // A page in full screen fills its window, over the window's own page.
+        const filling = pane.filling === ref && pane.window.isFullScreen();
         // Something of the window over it, or a bot typing a login into it: a still, and no input.
         const covered = pane.placement.covered || held.has(ref);
         const inFront = front[at.place] === ref;
@@ -393,12 +574,19 @@ export const serveBrowser = (options: {
         }
         // The page's CSS pixels, in the window's own: the page may be zoomed.
         const scale = pane.window.webContents.getZoomFactor();
-        browser.show(ref, pane.window, {
-          x: Math.round(bounds.x * scale),
-          y: Math.round(bounds.y * scale),
-          width: Math.max(0, Math.round(bounds.width * scale)),
-          height: Math.max(0, Math.round(bounds.height * scale)),
-        });
+        const { width, height } = pane.window.getContentBounds();
+        browser.show(
+          ref,
+          pane.window,
+          filling
+            ? { x: 0, y: 0, width, height }
+            : {
+                x: Math.round(bounds.x * scale),
+                y: Math.round(bounds.y * scale),
+                width: Math.max(0, Math.round(bounds.width * scale)),
+                height: Math.max(0, Math.round(bounds.height * scale)),
+              },
+        );
         // Someone typing in the page as a bot's fill began has the keys there again.
         if (refocus.delete(ref) && pane.window.isFocused()) tab.contents.focus();
       }
@@ -452,7 +640,12 @@ export const serveBrowser = (options: {
           webviewTag: false,
         },
       });
-      const pane: Pane = { window, placement: { bounds: null, covered: false }, still: null };
+      const pane: Pane = {
+        window,
+        placement: { bounds: null, covered: false },
+        still: null,
+        filling: null,
+      };
       panes.set("window", pane);
       window.once("ready-to-show", () => window.show());
       shelveWhileAway(window);
@@ -472,9 +665,20 @@ export const serveBrowser = (options: {
       return pane;
     };
 
+    /** A page in full screen no longer fills its window: it closed, or went to the other place. */
+    const stopFilling = (ref: BrowserTabRef) => {
+      for (const pane of panes.values()) {
+        if (pane.filling !== ref) continue;
+        pane.filling = null;
+        if (!pane.window.isDestroyed() && pane.window.isFullScreen())
+          pane.window.setFullScreen(false);
+      }
+    };
+
     /** Puts `ref` in front of `place`, as the person asked from the window of `asker`. */
     const show = (ref: BrowserTabRef, place: BrowserPlace, asker: BrowserPlace) => {
       const from = places.at(ref)?.place;
+      if (from !== undefined && from !== place) stopFilling(ref);
       // The tab that leaves the front is kept as it looked, for its preview.
       const leaving = front[place];
       if (leaving !== null && leaving !== ref) capturePreview(leaving);
@@ -498,6 +702,12 @@ export const serveBrowser = (options: {
             const { tab, opener } = event;
             places.opened(tab.ref, tab.private, opener);
             watch(tab.ref, tab.contents);
+            spellIn(tab.contents.session);
+            // A page the person opened from their tab comes in front of them there.
+            if (opener !== null && !event.background) {
+              places.put(tab.ref, places.placeOf(opener), true);
+              runFork(browser.focus(tab.ref));
+            }
             changed();
             return;
           }
@@ -517,6 +727,7 @@ export const serveBrowser = (options: {
             const leftFront = places.closed(event.tab);
             previews.delete(event.tab);
             runFork(FiberMap.remove(settling, event.tab));
+            stopFilling(event.tab);
             held.delete(event.tab);
             refocus.delete(event.tab);
             // The person now looks at the tab that took its place, if that place is on screen.
@@ -560,6 +771,15 @@ export const serveBrowser = (options: {
       });
       contents.on("did-navigate", (_event, url) => {
         if (url !== "about:blank") places.navigated(ref, url);
+        // A site's first page after a launch takes the zoom the person kept for it; Chromium
+        // holds it for the site's next pages while the app runs. A private tab keeps none:
+        // Chromium holds what the person gave it while it lives.
+        if (!isPrivate) {
+          const kept = zooms.of(url);
+          if (Math.round(contents.getZoomFactor() * 100) !== kept) {
+            contents.setZoomFactor(kept / 100);
+          }
+        }
         if (!isPrivate && /^https?:/.test(url)) {
           const byBot = browser.tab(ref)?.botLed() ?? false;
           runFork(
@@ -577,8 +797,27 @@ export const serveBrowser = (options: {
       });
       contents.on("zoom-changed", (_event, direction) => {
         zoomPage(contents, direction === "in" ? "in" : "out");
+        zoomed(ref, contents);
         changed();
       });
+      contents.on("enter-html-full-screen", () => {
+        // Only the person's: a bot's click on a video's button never takes their screen.
+        if (browser.tab(ref)?.personLed() !== true) {
+          contents.executeJavaScript("document.exitFullscreen()").catch(() => undefined);
+          return;
+        }
+        const pane = paneOf(ref);
+        if (pane === undefined) return;
+        pane.filling = ref;
+        changed();
+      });
+      contents.on("leave-html-full-screen", () => {
+        const pane = paneOf(ref);
+        if (pane?.filling !== ref) return;
+        pane.filling = null;
+        changed();
+      });
+      contents.on("context-menu", (_event, params) => openMenu(ref, params));
       contents.on("found-in-page", (_event, result) => {
         const pane = paneOf(ref);
         if (pane === undefined || pane.window.isDestroyed()) return;
@@ -613,6 +852,223 @@ export const serveBrowser = (options: {
     };
 
     yield* browser.local.pipe(Stream.runForEach(follow), Effect.forkScoped);
+
+    /** Keeps the zoom the person gave a shared tab's site; a private tab's is forgotten with it. */
+    const zoomed = (ref: BrowserTabRef, contents: WebContents) => {
+      if (browser.tab(ref)?.private === false) {
+        zooms.zoomed(contents.getURL(), Math.round(contents.getZoomFactor() * 100));
+      }
+    };
+
+    /** Asks where to save `ref`'s page as a PDF, and saves it there. */
+    const savePdf = (ref: BrowserTabRef) => {
+      const tab = browser.tab(ref);
+      const pane = paneOf(ref);
+      if (tab === undefined || pane === undefined || pane.window.isDestroyed()) return;
+      const title = tab.contents.getTitle().trim();
+      const name = `${savedName(title === "" ? i18n().t("desktopBrowser.newTab") : title)}.pdf`;
+      runFork(
+        Effect.gen(function* () {
+          const failed = (cause: unknown) =>
+            new BrowserHostError({ reason: "page", detail: String(cause).slice(0, 500) });
+          const chosen = yield* Effect.tryPromise({
+            try: () =>
+              dialog.showSaveDialog(pane.window, {
+                defaultPath: path.join(app.getPath("downloads"), name),
+                filters: [{ name: "PDF", extensions: ["pdf"] }],
+              }),
+            catch: failed,
+          });
+          if (chosen.canceled || chosen.filePath === undefined || tab.contents.isDestroyed())
+            return;
+          const pdf = yield* Effect.tryPromise({
+            try: () => tab.contents.printToPDF({ printBackground: true }),
+            catch: failed,
+          });
+          yield* fs.writeFile(chosen.filePath, pdf);
+        }).pipe(
+          // The person asked for the file, and is told it is not there.
+          Effect.catch((error) =>
+            Effect.andThen(
+              Effect.logWarning("Saving a page as a PDF failed", error),
+              Effect.sync(() => {
+                if (pane.window.isDestroyed()) return;
+                void dialog.showMessageBox(pane.window, {
+                  type: "error",
+                  message: i18n().t("desktopBrowser.inPage.savePdfFailed"),
+                });
+              }),
+            ),
+          ),
+        ),
+      );
+    };
+
+    /** `place`'s window fills the screen, or stops filling it. */
+    const fullscreen = (place: BrowserPlace) => {
+      const window = panes.get(place)?.window;
+      if (window !== undefined && !window.isDestroyed())
+        window.setFullScreen(!window.isFullScreen());
+    };
+
+    // -----------------------------------------------------------------------
+    // The page's menu
+
+    /** Opens `url` in a new tab of `place`, behind the person's, beside `opener`'s. */
+    const openBehind = (
+      url: string,
+      isPrivate: boolean,
+      place: BrowserPlace,
+      opener: BrowserTabRef,
+    ) =>
+      runFork(
+        Effect.gen(function* () {
+          const tab = yield* browser.openForPerson({ private: isPrivate });
+          places.openedInPlace(tab.ref, tab.private, place, opener);
+          yield* browser.personUsed(tab.ref);
+          tab.contents.loadURL(url).catch(() => undefined);
+        }).pipe(Effect.catch((error) => Effect.logWarning("Opening a tab failed", error))),
+      );
+
+    /** Hands what the person asked about to the main window's page, which opens the bot's conversation with it. */
+    /**
+     * `about` as an ask carries it: a selection cut to the most it takes, and
+     * an image's address none when too long, such as a picture inside the
+     * page (`data:`), whose file then says it all.
+     */
+    const within = (about: MenuAsked, file: AskedImage | null): AskedAbout => {
+      switch (about._tag) {
+        case "selection":
+          return { _tag: "selection", text: about.text.slice(0, MAX_ASKED_SELECTION) };
+        case "image":
+          return {
+            _tag: "image",
+            url: about.url.length > MAX_ASKED_ADDRESS ? "" : about.url,
+            file,
+          };
+        case "link":
+          return about;
+      }
+    };
+
+    const ask = (ref: BrowserTabRef, bot: BrowserAskable, about: MenuAsked) => {
+      const tab = browser.tab(ref);
+      if (tab === undefined || tab.private) return;
+      const { contents } = tab;
+      const page = { url: shownUrl(contents), title: contents.getTitle() };
+      void (
+        about._tag === "image" ? fetchImage(contents.session, about.url) : Promise.resolve(null)
+      ).then((file) => {
+        const asked = checkAsk({
+          bot: bot.id,
+          tab: ref,
+          place: places.placeOf(ref),
+          page: { url: page.url.slice(0, MAX_ASKED_ADDRESS), title: page.title.slice(0, 1024) },
+          about: within(about, file),
+        });
+        const { main } = options;
+        if (Option.isNone(asked) || main.isDestroyed()) return;
+        main.webContents.send(IPC_CHANNELS.browserAsk, encodeAsk(asked.value));
+        if (main.isMinimized()) main.restore();
+        main.show();
+        main.focus();
+      });
+    };
+
+    const perform = (ref: BrowserTabRef, action: PageAction, params: ContextMenuParams) => {
+      const tab = browser.tab(ref);
+      if (tab === undefined || tab.contents.isDestroyed()) return;
+      const { contents } = tab;
+      const place = places.placeOf(ref);
+      switch (action._tag) {
+        case "open":
+          return openBehind(action.url, action.private, place, ref);
+        case "search":
+          return openBehind(searchFor(action.text), tab.private, place, ref);
+        case "copyText":
+          return clipboard.writeText(action.text);
+        case "download":
+          // The person's: it goes to their downloads folder.
+          runFork(browser.personUsed(ref));
+          return contents.downloadURL(action.url);
+        case "copyImage":
+          return contents.copyImageAt(params.x, params.y);
+        case "edit":
+          switch (action.edit) {
+            case "undo":
+              return contents.undo();
+            case "redo":
+              return contents.redo();
+            case "cut":
+              return contents.cut();
+            case "copy":
+              return contents.copy();
+            case "paste":
+              return contents.paste();
+            case "pasteAsText":
+              return contents.pasteAndMatchStyle();
+            case "selectAll":
+              return contents.selectAll();
+          }
+          return;
+        case "replaceMisspelling":
+          return contents.replaceMisspelling(action.word);
+        case "learnWord":
+          contents.session.addWordToSpellCheckerDictionary(action.word);
+          return;
+        case "back":
+        case "forward":
+        case "reload":
+        case "print":
+        case "savePdf":
+          return command({ _tag: action._tag, tab: ref }, place);
+        case "ask":
+          return ask(ref, action.bot, action.about);
+      }
+    };
+
+    /**
+     * The page's menu for the person's right-click, or their menu key: never
+     * for a bot's, whose clicks reach the page through its debugger.
+     */
+    const openMenu = (ref: BrowserTabRef, params: ContextMenuParams) => {
+      const tab = browser.tab(ref);
+      const pane = paneOf(ref);
+      if (tab === undefined || pane === undefined || pane.window.isDestroyed()) return;
+      if (!tab.personLed()) return;
+      const { navigationHistory } = tab.contents;
+      const items = pageMenu(
+        params,
+        {
+          private: tab.private,
+          canGoBack: navigationHistory.canGoBack(),
+          canGoForward: navigationHistory.canGoForward(),
+          askable: askableOn(ref),
+        },
+        i18n(),
+      );
+      const template = items.map((item: PageMenuItem): MenuItemConstructorOptions =>
+        item._tag === "separator"
+          ? { type: "separator" }
+          : item._tag === "note"
+            ? { label: item.label, enabled: false }
+            : {
+                label: item.label,
+                enabled: item.enabled,
+                click: () => perform(ref, item.action, params),
+              },
+      );
+      if (template.length === 0) return;
+      // At the point the person clicked, or the one the page gives for their menu key: the
+      // page's point is in its view, which lies where the window draws the tab.
+      const view = tab.view.getBounds();
+      Menu.buildFromTemplate(template).popup({
+        window: pane.window,
+        x: view.x + params.x,
+        y: view.y + params.y,
+        ...(params.frame === null ? {} : { frame: params.frame }),
+      });
+    };
 
     // -----------------------------------------------------------------------
     // The person's commands
@@ -733,7 +1189,7 @@ export const serveBrowser = (options: {
         changed();
       },
       history,
-      clearCache: () => session.fromPartition(BROWSER_PARTITION).clearCache(),
+      clearCache: () => electronSession.fromPartition(BROWSER_PARTITION).clearCache(),
       show,
       tabMenu,
       dragged,
@@ -742,6 +1198,9 @@ export const serveBrowser = (options: {
         if (dragging?.tab === ref && dragging.from !== from) dragging.index = index;
       },
       closeWindow: () => panes.get("window")?.window.close(),
+      zoomed,
+      savePdf,
+      fullscreen,
       changed,
       runFork,
     });
@@ -831,6 +1290,8 @@ export const serveBrowser = (options: {
       return null;
     };
 
+    const runPromise = Effect.runPromiseWith(yield* Effect.context<never>());
+
     yield* Effect.acquireRelease(
       Effect.sync(() => {
         ipcMain.on(IPC_CHANNELS.browserLink, (event, raw: unknown) => {
@@ -865,8 +1326,33 @@ export const serveBrowser = (options: {
         ipcMain.on(IPC_CHANNELS.browserPresence, (event, raw: unknown) => {
           const decoded = decodePresence(raw);
           if (senderPlace(event) === "panel" && Option.isSome(decoded)) {
+            presence = decoded.value;
             runFork(browser.presence(decoded.value));
           }
+        });
+        ipcMain.on(IPC_CHANNELS.browserLastBot, (event, raw: unknown) => {
+          const decoded = decodeLastBot(raw);
+          if (senderPlace(event) === "panel" && Option.isSome(decoded)) lastBot = decoded.value;
+        });
+        ipcMain.handle(IPC_CHANNELS.browserSpelling, (event) =>
+          senderPlace(event) === "panel" ? encodeSpelling({ chosen: spelling }) : null,
+        );
+        ipcMain.handle(IPC_CHANNELS.setBrowserSpelling, (event, raw: unknown) => {
+          const decoded = decodeSpelling(raw);
+          if (senderPlace(event) !== "panel" || Option.isNone(decoded)) return null;
+          return runPromise(
+            settings
+              .update((now) => ({ ...now, browserSpelling: decoded.value.chosen }))
+              .pipe(
+                Effect.map((now) => encodeSpelling({ chosen: now.browserSpelling })),
+                Effect.catch((error) =>
+                  Effect.as(
+                    Effect.logWarning("Keeping the browser's spelling failed", error),
+                    encodeSpelling({ chosen: spelling }),
+                  ),
+                ),
+              ),
+          );
         });
         ipcMain.handle(IPC_CHANNELS.browserSuggest, (event, raw: unknown) => {
           const decoded = decodeSuggest(raw);
@@ -892,6 +1378,9 @@ export const serveBrowser = (options: {
           ipcMain.removeAllListeners(IPC_CHANNELS.browserLink);
           ipcMain.removeHandler(IPC_CHANNELS.browserState);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserPresence);
+          ipcMain.removeAllListeners(IPC_CHANNELS.browserLastBot);
+          ipcMain.removeHandler(IPC_CHANNELS.browserSpelling);
+          ipcMain.removeHandler(IPC_CHANNELS.setBrowserSpelling);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserCommand);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserPlace);
           ipcMain.removeHandler(IPC_CHANNELS.browserSuggest);
@@ -905,11 +1394,15 @@ export const serveBrowser = (options: {
       if (pane !== undefined && details.isMainFrame && !details.isSameDocument) {
         pane.placement = { bounds: null, covered: false };
         draw();
+        presence = [];
+        lastBot = null;
         runFork(browser.presence([]));
       }
     });
     // Nor does a page that is gone.
     options.main.webContents.on("render-process-gone", () => {
+      presence = [];
+      lastBot = null;
       runFork(browser.presence([]));
     });
 

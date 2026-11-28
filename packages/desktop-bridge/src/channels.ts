@@ -221,6 +221,14 @@ export const IPC_CHANNELS = {
   browserPreview: "j3bots:browser-preview",
   /** From the main process: `BrowserDragOver`, a tab dragged from the other window's strip. */
   browserDragOver: "j3bots:browser-drag-over",
+  /** `BrowserLastBot`, from the main window's page: the bot a page's menu offers to ask. Not answered. */
+  browserLastBot: "j3bots:browser-last-bot",
+  /** From the main process, to the main window's page: `BrowserAsk`, from a page's menu. */
+  browserAsk: "j3bots:browser-ask",
+  /** Answers `BrowserSpelling`. */
+  browserSpelling: "j3bots:browser-spelling",
+  /** `BrowserSpelling`, answered with the `BrowserSpelling` after it. */
+  setBrowserSpelling: "j3bots:set-browser-spelling",
 } as const;
 
 /** What the preload script puts on `window[BRIDGE_KEY]`. Its answers are decoded by the page. */
@@ -380,4 +388,12 @@ export interface DesktopBridge {
   readonly browserPreview: (tab: unknown) => Promise<unknown>;
   /** Calls `listener` with each `BrowserDragOver`; answers a function that stops it. */
   readonly onBrowserDragOver: (listener: (over: unknown) => void) => () => void;
+  /** Tells the app the bot a page's menu offers to ask on a tab no bot is on (a `BrowserLastBot`). */
+  readonly browserLastBot: (bot: unknown) => void;
+  /** Calls `listener` with each `BrowserAsk`; answers a function that stops it. */
+  readonly onBrowserAsk: (listener: (ask: unknown) => void) => () => void;
+  /** The languages the browser checks spelling in (a `BrowserSpelling`). */
+  readonly browserSpelling: () => Promise<unknown>;
+  /** Chooses the languages the browser checks spelling in (a `BrowserSpelling`). */
+  readonly setBrowserSpelling: (spelling: unknown) => Promise<unknown>;
 }

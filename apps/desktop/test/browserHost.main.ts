@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { BotId, type BrowserTabRef, DeviceId } from "@j3-bots/contracts";
+import type { DesktopTab } from "../src/browser/tab.ts";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Stream from "effect/Stream";
@@ -16,6 +17,10 @@ import { linkToServer } from "../src/browser/link.ts";
 // As that page's title asks ("Look"), what the window shows of it goes to the
 // server at `/seen`, as the person sees it. With `J3_CHECK_NO_WINDOW`, it runs as
 // on Wayland while no window of the app is on the person's screen.
+// A tab at `/hands` is shown too, and the check's main plays the person on it
+// as its title asks ("Person: go", or "Person: " with a button and the id of
+// what to press): it tells the server at `/hand` whose hand each visit there,
+// and each tab its pages open, was in, as the app's history and tabs take it.
 
 const server = process.env["J3_CHECK_SERVER"];
 const folder = process.env["J3_CHECK_FOLDER"];
@@ -28,7 +33,14 @@ app.setPath("downloads", `${folder}/downloads`);
 // The browser lives on with no window open.
 app.on("window-all-closed", () => undefined);
 
+/** What the check's main tells the server of whose hand, as `/hand` takes it. */
+type Hand =
+  | { readonly kind: "visit"; readonly url: string; readonly byBot: boolean }
+  | { readonly kind: "opened"; readonly background: boolean };
+const handBody = (hand: Hand) => JSON.stringify(hand);
+
 const program = Effect.gen(function* () {
+  const run = Effect.runForkWith(yield* Effect.context<never>());
   const browser = yield* makeDesktopBrowser({
     ...(noWindow ? { onScreen: () => [] } : {}),
     // The check's fake sites are on the loopback, which no icon is fetched from otherwise.
@@ -70,9 +82,67 @@ const program = Effect.gen(function* () {
         })),
       );
     });
+  const tell = (hand: Hand) =>
+    Effect.promise(() =>
+      net.fetch(`${server}/hand`, { method: "POST", body: handBody(hand) }),
+    ).pipe(Effect.asVoid);
+  const onHands = (url: string) => URL.parse(url)?.pathname.startsWith("/hands") === true;
+  /** Whose hand each visit to the hands page was in, as the app's history labels it. */
+  const watchVisits = (tab: DesktopTab) =>
+    tab.contents.on("did-navigate", (_event, url) => {
+      if (onHands(url)) run(tell({ kind: "visit", url, byBot: tab.botLed() }));
+    });
+  /** The person's press of `id`'s element in `tab`'s page, as their pointer would. */
+  const pressAsPerson = (tab: DesktopTab, id: string, button: "left" | "middle") =>
+    Effect.gen(function* () {
+      const box = yield* Effect.promise((): Promise<unknown> =>
+        tab.contents.executeJavaScript(
+          // Once the page has painted twice: a press on a page not yet drawn is dropped.
+          `new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => {
+            const b = document.getElementById("${id}").getBoundingClientRect();
+            resolve([b.x + b.width / 2, b.y + b.height / 2]);
+          })))`,
+        ),
+      );
+      if (!Array.isArray(box)) return;
+      const [x, y] = box.map(Number);
+      if (x === undefined || y === undefined) return;
+      tab.contents.sendInputEvent({ type: "mouseMove", x, y });
+      for (const type of ["mouseDown", "mouseUp"] as const) {
+        tab.contents.sendInputEvent({ type, x, y, button, clickCount: 1 });
+      }
+    });
+  /** What the hands page's title asks of the person, done once per title. */
+  let asked = "";
+  const person = (tab: DesktopTab, url: string, title: string) =>
+    Effect.gen(function* () {
+      if (!title.startsWith("Person: ") || title === asked) return;
+      asked = title;
+      const [what = "", id = ""] = title.slice("Person: ".length).split(" ");
+      if (!/^\w*$/.test(id)) return;
+      if (what === "go") {
+        yield* browser.personUsed(tab.ref);
+        tab.contents.loadURL(new URL("/hands?typed", url).href).catch(() => undefined);
+        return;
+      }
+      yield* pressAsPerson(tab, id, what === "middle" ? "middle" : "left");
+    });
   yield* browser.local.pipe(
     Stream.runForEach((event) => {
+      if (event.type === "opened" && !event.tab.private) {
+        const { tab, opener, background } = event;
+        watchVisits(tab);
+        const from = opener === null ? undefined : browser.tab(opener);
+        if (from !== undefined && onHands(from.contents.getURL())) {
+          return tell({ kind: "opened", background });
+        }
+        return Effect.void;
+      }
       if (event.type !== "changed" || event.tab.private) return Effect.void;
+      if (onHands(event.page.url) && event.tab.contents.getURL() === event.page.url) {
+        browser.show(event.tab.ref, screen, { x: 0, y: 0, width: 800, height: 600 });
+        return person(event.tab, event.page.url, event.page.title);
+      }
       const path = URL.parse(event.page.url)?.pathname;
       if (path === "/aside") return withBot(event.tab.ref);
       if (path !== "/presence") return Effect.void;
