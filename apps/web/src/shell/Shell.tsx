@@ -36,6 +36,7 @@ import { BrowserIndicator } from "../browser/BrowserIndicator";
 import { BrowserToggle } from "../browser/desktop/BrowserToggle";
 import type { BrowserPlace } from "@j3-bots/desktop-bridge";
 import { PagePresence } from "../browser/desktop/presence/onTabs";
+import { openSignInTab } from "../browser/desktop/signIn";
 import { useDesktopBrowserHere } from "../browser/desktop/state";
 import { desktop } from "../live/desktop";
 import { BrowserPanel } from "../browser/BrowserPanel";
@@ -229,6 +230,15 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
       if (state.windowOpen && sent !== undefined) sentBeside(sent.ref);
     });
   }, []);
+  // A sign-in a bot asks for opens in a tab of the person's own, in front beside the conversation.
+  const timelineIntents: ShellIntents = {
+    ...intents,
+    openBrowserHelp: (card) => {
+      if (desktop !== null && openSignInTab(desktop.browser, card, desktopBrowser?.tabs ?? []))
+        navigation.setBrowser("front");
+      else intents.openBrowserHelp(card);
+    },
+  };
   const closeAside = () => {
     if (aside === "browser") closeBrowser();
     else navigation.setDetailsOpen(false);
@@ -670,7 +680,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
                     workSteps={data.workSteps}
                     submitting={data.submitting}
                     openingHold={item._tag === "bot" ? openingHeld(item.bot, data.engine) : null}
-                    intents={intents}
+                    intents={timelineIntents}
                     secrets={{ view: data.secrets, intents: intents.secrets }}
                     arrived={arrived}
                     flyFrom={composerRef}

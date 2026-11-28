@@ -779,6 +779,8 @@ export const en = {
   "fill.refused.field": "The focused field wasn’t one this value goes into.",
   "fill.refused.navigated": "The page changed while it was being filled.",
   "fill.refused.before": "A login was already refused on this page just now.",
+  "fill.refused.accountSignIn":
+    "Google and Microsoft sign-ins are for you to do yourself, so J3 Bots doesn’t type a saved login there.",
   "fill.refused.unavailable":
     "The browser or your secrets couldn’t be reached, or the browser didn’t confirm what it typed.",
   "fill.refused.stopped": "The bot stopped before anything was typed.",

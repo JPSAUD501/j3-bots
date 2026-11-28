@@ -62,7 +62,7 @@ import * as AppLinks from "./appLinks.ts";
 import * as Autostart from "./autostart.ts";
 import { inlineScriptSources, policyFor, resolveAsset } from "./assets.ts";
 import { serveBrowser } from "./browser/app.ts";
-import { isBrowserSession } from "./browser/host.ts";
+import { isBrowserSession, setBrowserSwitches } from "./browser/host.ts";
 import { trustSystemCertificates } from "./browser/link.ts";
 import { commandSender } from "./commands.ts";
 import { transparencyHere } from "./compositing.ts";
@@ -120,6 +120,7 @@ app.setPath(
   `${app.getPath("appData")}/${app.isPackaged ? "J3 Bots" : "J3 Bots Development"}`,
 );
 if (process.platform === "win32") app.setAppUserModelId(APP_ID);
+setBrowserSwitches();
 
 const encodeState = Schema.encodeSync(DesktopState);
 const encodeNetwork = Schema.encodeSync(NetworkState);

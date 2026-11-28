@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Stream from "effect/Stream";
 import { app, BaseWindow, net, WebContentsView } from "electron";
-import { makeDesktopBrowser } from "../src/browser/host.ts";
+import { makeDesktopBrowser, setBrowserSwitches } from "../src/browser/host.ts";
 import { linkToServer } from "../src/browser/link.ts";
 
 // The desktop's browser alone, as the host check runs it: Electron on this
@@ -21,6 +21,7 @@ const folder = process.env["J3_CHECK_FOLDER"];
 if (server === undefined || folder === undefined)
   throw new Error("The host check gave no server or folder.");
 app.setPath("userData", `${folder}/profile`);
+setBrowserSwitches();
 app.setPath("downloads", `${folder}/downloads`);
 // The browser lives on with no window open.
 app.on("window-all-closed", () => undefined);

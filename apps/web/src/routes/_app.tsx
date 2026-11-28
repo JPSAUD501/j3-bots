@@ -88,8 +88,12 @@ function AppLayout() {
         intents={{
           ...intents,
           openConversation: (botId) => navigate({ to: "/bots/$botId", params: { botId } }),
-          openBrowser: (botId, tab) =>
-            navigate({ to: "/bots/$botId", params: { botId }, search: { browser: tab } }),
+          openBrowserHelp: ({ author, tab }) =>
+            navigate({
+              to: "/bots/$botId",
+              params: { botId: author.botId },
+              search: { browser: tab },
+            }),
         }}
         browser={browserSource}
         navigation={{

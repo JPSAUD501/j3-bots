@@ -1,4 +1,4 @@
-# 0112: The person's bookmarks are the server's, and a bot adds only to its own folder
+# 0113: The person's bookmarks are the server's, and a bot adds only to its own folder
 
 **Status:** Accepted for 0.17.
 
