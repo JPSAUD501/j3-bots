@@ -481,6 +481,8 @@ const sentences = {
   "desktopBrowser.logins.refused.navigated": "A página mudou antes de o login ser preenchido.",
   "desktopBrowser.logins.refused.field": "Esta página não tem campo para entrar.",
   "desktopBrowser.logins.refused.held": "Você está usando esta aba em outro dispositivo.",
+  "desktopBrowser.logins.refused.bots":
+    "Um bot está nesta aba e poderia ler o login. Abra a página em uma nova aba para preenchê-lo.",
 
   // Below, a block per part of the browser, each with keys under its own prefix.
   // The tab strip: desktopBrowser.tabStrip.*

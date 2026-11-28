@@ -190,6 +190,8 @@ export interface TabHands {
   readonly desktop: DeviceId | null;
   /** Whether its host saves and fills the person's logins (`logins`, decision 0114). */
   readonly logins: boolean;
+  /** The bots on it now, the most recent first. */
+  readonly onIt: ReadonlyArray<BotId>;
 }
 
 type Noticed<A> = A & { readonly notice?: string };
@@ -1760,19 +1762,19 @@ export const layer = Layer.effect(
         Effect.option,
       );
 
-    const handsOf = (ref: BrowserTabRef) =>
-      Effect.sync((): Option.Option<TabHands> => {
-        const tab = tabs.get(ref);
-        if (tab === undefined) return Option.none();
-        const host = hostOf(tab);
-        return Option.some({
-          control: tab.control,
-          host: Option.fromUndefinedOr(host?.host),
-          page: pageOf(tab),
-          desktop: host?.hello.host.kind === "desktop" ? host.hello.host.device : null,
-          logins: host?.hello.capabilities.logins === true,
-        });
+    const handsOf = Effect.fnUntraced(function* (ref: BrowserTabRef) {
+      const tab = tabs.get(ref);
+      if (tab === undefined) return Option.none<TabHands>();
+      const host = hostOf(tab);
+      return Option.some<TabHands>({
+        control: tab.control,
+        host: Option.fromUndefinedOr(host?.host),
+        page: pageOf(tab),
+        desktop: host?.hello.host.kind === "desktop" ? host.hello.host.device : null,
+        logins: host?.hello.capabilities.logins === true,
+        onIt: onItOf(tab, yield* now),
       });
+    });
 
     // -----------------------------------------------------------------------
     // Start: the stored tabs, all parked until a browser holds them.
@@ -1918,9 +1920,9 @@ export const tabAccessLayer = Layer.effect(
     ) {
       const found = yield* browser.handsOf(ref);
       if (Option.isNone(found)) return Option.none<PersonTab>();
-      const { host, page, desktop, logins } = found.value;
+      const { host, page, desktop, logins, onIt } = found.value;
       if (Option.isNone(host) || desktop !== device || !logins) return Option.none<PersonTab>();
-      return Option.some<PersonTab>({ host: host.value, page });
+      return Option.some<PersonTab>({ host: host.value, page, onIt });
     });
 
     const endPersonHold = Effect.fn("TabAccess.endPersonHold")(function* (ref: BrowserTabRef) {

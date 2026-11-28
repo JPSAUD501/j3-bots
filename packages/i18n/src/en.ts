@@ -484,6 +484,8 @@ export const en = {
   "desktopBrowser.logins.refused.navigated": "The page changed before the login was filled.",
   "desktopBrowser.logins.refused.field": "There’s no field to sign in on this page.",
   "desktopBrowser.logins.refused.held": "You’re using this tab on another device.",
+  "desktopBrowser.logins.refused.bots":
+    "A bot is on this tab and could read it. Open the page in a new tab to fill your login.",
 
   // Below, a block per part of the browser, each with keys under its own prefix.
   // The tab strip: desktopBrowser.tabStrip.*

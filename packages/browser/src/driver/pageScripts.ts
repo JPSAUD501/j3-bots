@@ -108,7 +108,7 @@ declare const HTMLTextAreaElement: PageClass<PageTextAreaElement>;
 declare const HTMLLabelElement: PageClass<PageLabelElement>;
 declare const HTMLSelectElement: PageClass<PageSelectElement>;
 declare const Event: new (type: string, init: { readonly bubbles: boolean }) => PageEvent;
-declare const location: { readonly href: string };
+declare const location: { readonly href: string; readonly origin: string };
 declare const getComputedStyle: (element: PageElement) => { readonly visibility: string };
 declare const innerWidth: number;
 declare const innerHeight: number;
@@ -359,10 +359,21 @@ export const watchSignIns = (binding: string): void => {
     const name = before.filter((input) => isName(input) && input.value !== "").at(-1);
     if (password === undefined && (name === undefined || !looksLikeName(name))) return;
     Reflect.apply(send, undefined, [
-      JSON.stringify({ username: name?.value ?? "", password: password?.value ?? "" }),
+      // The document's origin, read in this world, where the page cannot change what it reads.
+      JSON.stringify({
+        origin: location.origin,
+        username: name?.value ?? "",
+        password: password?.value ?? "",
+      }),
     ]);
   };
-  addEventListener("submit", report, true);
+  addEventListener(
+    "submit",
+    (event) => {
+      if (event.isTrusted) report();
+    },
+    true,
+  );
   addEventListener(
     "keydown",
     (event) => {

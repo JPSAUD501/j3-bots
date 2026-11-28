@@ -11,6 +11,7 @@ import {
   type Secret,
   type SecretId,
   type SiteOrigin,
+  accessAllows,
   siteOriginOf,
 } from "@j3-bots/contracts";
 import * as Context from "effect/Context";
@@ -25,8 +26,8 @@ import { Secrets } from "./Secrets.ts";
 // what the person sent from the tab's host, never from the page that asks:
 // the desktop's window names the offer, and its page never holds the
 // password. Filling one checks the tab's committed page against the login's
-// origins, takes the tab for the person as their own use of it does, and has
-// the host put the values in; nothing is sent.
+// origins and the bots on it, takes the tab for the person as their own use
+// of it does, and has the host put the values in; nothing is sent.
 
 export class PersonLogins extends Context.Service<
   PersonLogins,
@@ -125,7 +126,7 @@ export const layer = Layer.effect(
       readonly tab: BrowserTabRef;
       readonly device: DeviceId;
     }) {
-      const { host, page } = yield* personTab(input.tab, input.device);
+      const { host, page, onIt } = yield* personTab(input.tab, input.device);
       // Its values are opened only once the page is one it may be filled on, as a bot's fill does.
       const listed = (yield* secrets.list).find((secret) => secret.id === input.id);
       if (listed === undefined || !listed.forYou || listed.kind._tag !== "login")
@@ -136,6 +137,9 @@ export const layer = Layer.effect(
         return { _tag: "refused", reason: at.refused } satisfies PersonFillOutcome;
       if (page.loadError !== null || !listed.kind.origins.includes(at.origin))
         return { _tag: "refused", reason: "origin" } satisfies PersonFillOutcome;
+      // A bot on the tab can read the page, the password in its field with it.
+      if (onIt.some((botId) => !accessAllows(listed.access, botId)))
+        return { _tag: "refused", reason: "bots" } satisfies PersonFillOutcome;
       // The person takes the tab, as their own input does: a bot's action there waits.
       if (!(yield* tabs.personUses(input.tab, input.device)))
         return { _tag: "refused", reason: "held" } satisfies PersonFillOutcome;
@@ -143,6 +147,8 @@ export const layer = Layer.effect(
       const login = yield* secrets.forPerson(input.id);
       if (login.secret.kind._tag !== "login" || !login.secret.kind.origins.includes(at.origin))
         return { _tag: "refused", reason: "origin" } satisfies PersonFillOutcome;
+      if (onIt.some((botId) => !accessAllows(login.secret.access, botId)))
+        return { _tag: "refused", reason: "bots" } satisfies PersonFillOutcome;
       const result = yield* host
         .fillLogin({
           tab: input.tab,

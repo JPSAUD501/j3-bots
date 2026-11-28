@@ -150,6 +150,8 @@ function SecretDetails({
   const failureText = useSecretsFailureText();
   const shown = useShownValues();
   const [deleteFailure, setDeleteFailure] = useState<SecretsFailure | null>(null);
+  // A login can be for the person only on a server that fills theirs.
+  const personLogins = useReadable(useJ3Client().personLogins);
   return (
     <>
       <Section>
@@ -185,7 +187,7 @@ function SecretDetails({
           <Quiet>{t("secrets.lastShown", { when: activityTime(secret.lastReveal.at, ctx) })}</Quiet>
         )}
       </Section>
-      {secret.kind._tag === "login" && <ForYou secret={secret} secrets={secrets} />}
+      {personLogins && secret.kind._tag === "login" && <ForYou secret={secret} secrets={secrets} />}
       <AllowedBots secret={secret} secrets={secrets} />
       <Section>
         <Problem>{deleteFailure === null ? null : failureText(deleteFailure)}</Problem>

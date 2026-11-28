@@ -132,6 +132,13 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         // The person signs in, and the page moves on: the strip offers to save the login.
         yield* go(`${site}/login`);
         const signIn = yield* tabAt(app, `${site}/login`);
+        // The page's own script cannot reach the world that hears the sign-in.
+        assert.strictEqual(
+          yield* Effect.promise(() =>
+            signIn.evaluate(() => typeof Reflect.get(globalThis, "j3SignInSent")),
+          ),
+          "undefined",
+        );
         yield* Effect.promise(async () => {
           await signIn.click("#user", { timeout: STEP });
           await signIn.fill("#user", USERNAME);

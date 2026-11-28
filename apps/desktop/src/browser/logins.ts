@@ -40,6 +40,8 @@ const MOVING_MS = 30_000;
 const SETTLE_MS = 1_500;
 
 const Sent = Schema.Struct({
+  /** The origin of the document that sent it, which may since have moved on. */
+  origin: Schema.String.check(Schema.isMaxLength(2_048)),
   username: Schema.String.check(Schema.isMaxLength(1_000)),
   password: Schema.String.check(Schema.isMaxLength(MAX_BROWSER_FILL_LENGTH)),
 });
@@ -149,6 +151,25 @@ export const watchLogins = (
     let filled: Login | null = null;
     /** Whether the page that moved on in place is waited on to settle. */
     let settling = false;
+    /** The wait after which what was sent or filled is forgotten. */
+    const forgetting = yield* FiberHandle.make<void, never>();
+
+    /** What was sent or filled stays here for five minutes at most, an offer apart. */
+    const forgetLater = () =>
+      runFork(
+        FiberHandle.run(
+          forgetting,
+          Effect.andThen(
+            Effect.sleep(OFFER_MS),
+            Effect.sync(() => {
+              sent = null;
+              nameSent = null;
+              moving = null;
+              filled = null;
+            }),
+          ),
+        ),
+      );
 
     const send = (command: string, params?: object) =>
       Effect.tryPromise({
@@ -239,11 +260,13 @@ export const watchLogins = (
       if (!options.personLatest()) return;
       const login = decodeSent(called.value.payload);
       const origin = loginOrigin(contents.getURL());
-      if (Option.isNone(login) || origin === null) return;
+      // Sent by a document the tab has since left: it is not this page's sign-in.
+      if (Option.isNone(login) || origin === null || login.value.origin !== origin) return;
       const { username, password } = login.value;
       const at = now();
       if (password === "") {
         nameSent = { origin, username, at };
+        forgetLater();
         return;
       }
       const named =
@@ -259,6 +282,7 @@ export const watchLogins = (
         other.password === password;
       if (same(filled) || same(offered)) return;
       sent = { origin, username: named, password, at };
+      forgetLater();
     };
 
     const onStart = (details: {
@@ -337,12 +361,14 @@ export const watchLogins = (
         if (answer === "field" || answer === "navigated" || answer === "loading")
           return { _tag: "refused", reason: answer } as const;
         const origin = loginOrigin(url);
-        if (origin !== null)
+        if (origin !== null) {
           filled = {
             origin,
             username: username === null ? "" : Redacted.value(username),
             password: Redacted.value(password),
           };
+          forgetLater();
+        }
         return { _tag: "filled", fields: answer } as const;
       }),
     };

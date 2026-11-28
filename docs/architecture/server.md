@@ -394,9 +394,10 @@ The desktop app's browser saves the person's own logins and fills them, from the
 - `loading`: the page is still loading;
 - `origin`: the page failed, its address is not `http:` or `https:`, or its origin is not exactly one of the login's;
 - `insecure`: plain `http:` on a host other than this computer;
+- `bots`: a bot the login does not allow is on the tab, having used it in the last 30 minutes (`onIt`), and could read the password in the page's field;
 - `held`: the person holds the tab from another device;
 
-and otherwise takes the tab for the person, as their own use of the page does, so a bot's action there waits. Only then does it open the login's values (`Secrets.forPerson`), with the login as it is now, which must still be for the person and for that origin, else `NotFound("secret")` or `origin`; one with no password gives `NotFound("secret")`. It sends the host `tab.fillLogin` with the address it checked, the user name and the password. The host answers which fields it filled (`username`, `password` or `both`), or `field` for a page with no sign-in field, or `navigated` and `loading` for a page that moved since. Nothing is submitted. The log gets one line with the login's id and the outcome, never a value. A fill for the person records no use by a bot and no reveal.
+and otherwise takes the tab for the person, as their own use of the page does, so a bot's action there waits. Only then does it open the login's values (`Secrets.forPerson`), with the login as it is now, which must still be for the person, for that origin and for the bots on the tab, else `NotFound("secret")`, `origin` or `bots`; one with no password gives `NotFound("secret")`. It sends the host `tab.fillLogin` with the address it checked, the user name and the password. The host answers which fields it filled (`username`, `password` or `both`), or `field` for a page with no sign-in field, or `navigated` and `loading` for a page that moved since. Nothing is submitted. The log gets one line with the login's id and the outcome, never a value. A fill for the person records no use by a bot and no reveal.
 
 A bot's fills keep their own rules ([Filling a login](#filling-a-login)): `forYou` gives no bot a login.
 

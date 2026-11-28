@@ -396,6 +396,8 @@ export function DesktopBrowser({
                   />
                 ) : logins !== undefined && tab.loginOffer !== null ? (
                   <LoginOfferStrip
+                    // Each offer its own: a save under way stays with the offer it was for.
+                    key={tab.loginOffer.id}
                     tab={tab}
                     logins={logins}
                     command={command}

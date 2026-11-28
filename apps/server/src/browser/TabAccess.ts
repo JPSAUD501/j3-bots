@@ -49,6 +49,8 @@ export interface PersonTab {
   readonly host: PageHost;
   /** The tab's page as its host last reported it. */
   readonly page: BrowserPageState;
+  /** The bots on the tab now, which can read what its page shows. */
+  readonly onIt: ReadonlyArray<BotId>;
 }
 
 /** A tab a person holds now: their input, or their "wait for me". */

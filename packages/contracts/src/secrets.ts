@@ -372,6 +372,8 @@ export type LoginFillFields = typeof LoginFillFields.Type;
  * - `navigated`: the page moved on between the server's check and the fill.
  * - `field`: the page shows no sign-in field to take the login.
  * - `held`: a person on another device is using the tab.
+ * - `bots`: a bot the login does not allow is on the tab, and could read
+ *   what its page shows.
  */
 export const PersonFillRefusal = Schema.Literals([
   "origin",
@@ -380,6 +382,7 @@ export const PersonFillRefusal = Schema.Literals([
   "navigated",
   "field",
   "held",
+  "bots",
 ]);
 export type PersonFillRefusal = typeof PersonFillRefusal.Type;
 

@@ -1313,6 +1313,7 @@ function LiveShell({
   const signIns = useReadable(j3.signIns);
   const providerSetup = localProviderSetup(j3);
   const secrets = useReadable(j3.secrets.view);
+  const personLogins = useReadable(j3.personLogins);
 
   // A connector's sign-in comes back to the desktop app through its loopback; to a
   // browser, through a server reached over https, else as an address the operator pastes.
@@ -1388,6 +1389,7 @@ function LiveShell({
     browserSignIns,
     connected: connection._tag === "connected",
     signInUnencrypted: storedUnencrypted,
+    personLogins,
   };
 
   // The latest memory read owns the viewer: each read, opening and closing

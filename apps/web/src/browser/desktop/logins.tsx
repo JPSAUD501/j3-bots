@@ -115,6 +115,8 @@ const filledText = (
       return t("desktopBrowser.logins.refused.field");
     case "held":
       return t("desktopBrowser.logins.refused.held");
+    case "bots":
+      return t("desktopBrowser.logins.refused.bots");
   }
 };
 

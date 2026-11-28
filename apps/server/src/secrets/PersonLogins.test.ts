@@ -207,3 +207,42 @@ it.effect(
       assert.strictEqual(elsewhere._tag, "NotFound");
     }).pipe(Effect.provide(TestDomain.layer)),
 );
+
+it.effect("fills no login into a tab while a bot the login does not allow is on it", () =>
+  Effect.gen(function* () {
+    const logins = yield* PersonLogins;
+    const secrets = yield* Secrets;
+    const browser = yield* Browser;
+    const ana = yield* createBot("Ana");
+    const bea = yield* createBot("Bea");
+    const { host, tabs } = yield* desktopWith([[`${SHOP}/login`, "both"]]);
+    const [tab] = tabs;
+    if (tab === undefined) return assert.fail("no tab");
+    const id = SecretId.make("sec_shopbbbbbbbbbbbb");
+    yield* secrets
+      .add({
+        id,
+        name: SecretName.make("shop"),
+        draft: {
+          _tag: "login",
+          origins: [SiteOrigin.make(SHOP)],
+          username: Redacted.make("ana@example.test"),
+          password: Redacted.make("shop-password"),
+          totp: null,
+        },
+        access: { _tag: "bots", botIds: [ana.id] },
+      })
+      .pipe(Effect.orDie);
+    yield* secrets.setForYou(id, true).pipe(Effect.orDie);
+    const fill = logins.fillTab({ id, tab, device: laptop }).pipe(Effect.orDie);
+
+    // A bot the login allows may read the page it is filled into.
+    yield* browser.tools.snapshot(ana.id, { tab }).pipe(Effect.orDie);
+    assert.deepStrictEqual(yield* fill, { _tag: "filled", fields: "both" });
+
+    // Another could read the password in its field.
+    yield* browser.tools.snapshot(bea.id, { tab }).pipe(Effect.orDie);
+    assert.deepStrictEqual(yield* fill, { _tag: "refused", reason: "bots" });
+    assert.lengthOf(yield* host.loginFills, 1);
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
