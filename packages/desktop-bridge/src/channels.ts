@@ -229,6 +229,27 @@ export const IPC_CHANNELS = {
   browserSpelling: "j3bots:browser-spelling",
   /** `BrowserSpelling`, answered with the `BrowserSpelling` after it. */
   setBrowserSpelling: "j3bots:set-browser-spelling",
+  /** Answers the `ImportSource`s: the other browsers' profiles on this computer. */
+  importSources: "j3bots:import-sources",
+  /** An `ImportSourceId`, answered with its `ImportPreview`. */
+  importPreview: "j3bots:import-preview",
+  /**
+   * An `ImportSourceId`, answered with its `ImportSignIns`: reads the
+   * profile's sign-ins, asking the system for the browser's key where it
+   * keeps one.
+   */
+  importSignIns: "j3bots:import-sign-ins",
+  /** `ImportRequest`, answered with `ImportResult`. */
+  importRun: "j3bots:import-run",
+  /** Answers `DefaultBrowserState`. */
+  defaultBrowser: "j3bots:default-browser",
+  /**
+   * Asks the system to make the app its web browser, or opens where the
+   * person chooses it. Answers the `DefaultBrowserState` after it.
+   */
+  makeDefaultBrowser: "j3bots:make-default-browser",
+  /** `OpenLinksRequest`, answered with the `DefaultBrowserState` after it. */
+  setOpenLinks: "j3bots:set-open-links",
 } as const;
 
 /** What the preload script puts on `window[BRIDGE_KEY]`. Its answers are decoded by the page. */
@@ -396,4 +417,16 @@ export interface DesktopBridge {
   readonly browserSpelling: () => Promise<unknown>;
   /** Chooses the languages the browser checks spelling in (a `BrowserSpelling`). */
   readonly setBrowserSpelling: (spelling: unknown) => Promise<unknown>;
+  /** The other browsers' profiles on this computer. */
+  readonly importSources: () => Promise<unknown>;
+  /** What a profile holds (an `ImportSourceId`). */
+  readonly importPreview: (source: unknown) => Promise<unknown>;
+  /** A profile's sign-ins (an `ImportSourceId`), read once the system lets the app. */
+  readonly importSignIns: (source: unknown) => Promise<unknown>;
+  /** Brings in what the person chose (an `ImportRequest`). */
+  readonly importRun: (request: unknown) => Promise<unknown>;
+  readonly defaultBrowser: () => Promise<unknown>;
+  readonly makeDefaultBrowser: () => Promise<unknown>;
+  /** Whether links in conversations open in the app's browser (an `OpenLinksRequest`). */
+  readonly setOpenLinks: (on: boolean) => Promise<unknown>;
 }

@@ -381,6 +381,7 @@ export const handlers = J3Rpcs.toLayer(
       "secrets.status": () => secrets.status,
       "secrets.list": () => secrets.list,
       "secrets.reveal": ({ id, field }) => secrets.reveal({ id, field, deviceId: device.id }),
+      "secrets.matchLogins": ({ logins }) => secrets.matchLogins(logins),
       "secrets.add": (input) => secretAsks.add(input),
       "secrets.addFromAsk": (input) => secretAsks.addFromAsk(input),
       "secrets.update": (input) => secrets.update(input),

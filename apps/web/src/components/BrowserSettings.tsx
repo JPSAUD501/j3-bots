@@ -10,7 +10,11 @@ import { LANGUAGE_NAMES } from "@j3-bots/i18n";
 import { useState } from "react";
 import { useI18n } from "../app/context";
 import { cn } from "../lib/cn";
-import type { DesktopSpelling } from "../shell/data";
+import type { DesktopBrowserImportIntents, DesktopSpelling } from "../shell/data";
+import { DefaultBrowserSection } from "./browserImport/DefaultBrowserSection";
+import { ImportSection } from "./browserImport/ImportSection";
+import { PasswordsSection } from "./browserImport/PasswordsSection";
+import type { SecretsAccess } from "./secrets/parts";
 import { Section, SwitchRow } from "./SettingsSection";
 import { Checkbox } from "./ui/checkbox";
 import { Button } from "./ui/button";
@@ -18,13 +22,16 @@ import { Confirm } from "./ui/confirm";
 import { SkeletonRows } from "./ui/skeleton";
 
 /**
- * Settings' Browser page: the sites that keep data in J3 Bots' browser,
- * which is how the person and their bots stay signed in, each with its own Clear data, then
- * signing out of all of them, which asks first since it ends every one at
- * once. A server older than the list shows none, only signing out of all;
- * sign-ins locked with the secrets can be signed out of only once the
- * secrets can be read. In the desktop app, the spelling its pages check
- * comes first.
+ * Settings' Browser page. In the desktop app, first the app as the system's
+ * web browser, the spelling its pages check, and the way to its Site
+ * settings, what each site may use. Then the sites that keep data in J3
+ * Bots' browser, which is how the person and their bots stay signed in, each
+ * with its own Clear data; in the desktop app, bringing in another browser's
+ * history and sign-ins; passwords another browser exported, saved to the
+ * secrets; and last signing out of every site, which asks first since it
+ * ends every one at once. A server older than the list
+ * shows none, only signing out of all; sign-ins locked with the secrets can
+ * be signed out of only once the secrets can be read.
  */
 export function BrowserSection({
   signIns,
@@ -32,16 +39,24 @@ export function BrowserSection({
   onSignOutSite,
   onSignOut,
   spelling,
+  openSiteSettings,
+  secrets,
+  desktop,
 }: {
   signIns: SignInsState | null;
   connected: boolean;
   onSignOutSite: (site: BrowserSite) => Promise<boolean>;
   onSignOut: () => Promise<boolean>;
   spelling?: DesktopSpelling | undefined;
+  openSiteSettings?: (() => void) | undefined;
+  secrets: SecretsAccess;
+  desktop: DesktopBrowserImportIntents | null;
 }) {
   return (
     <>
+      {desktop !== null && <DefaultBrowserSection handle={desktop.defaultBrowser} />}
       {spelling !== undefined && <SpellingSection spelling={spelling} />}
+      {openSiteSettings !== undefined && <SiteSettingsSection open={openSiteSettings} />}
       {signIns?._tag !== "unsupported" && (
         <SitesSection
           signIns={signIns?._tag === "ready" ? signIns.value : null}
@@ -49,11 +64,28 @@ export function BrowserSection({
           onSignOutSite={onSignOutSite}
         />
       )}
+      {desktop !== null && <ImportSection bridge={desktop.bridge} bookmarks={desktop.bookmarks} />}
+      <PasswordsSection secrets={secrets} />
       <SignOutAll
         connected={connected && !(signIns?._tag === "ready" && signIns.value.status === "locked")}
         onSignOut={onSignOut}
       />
     </>
+  );
+}
+
+/** The way to the browser's Site settings, which it keeps in a page of its own. */
+function SiteSettingsSection({ open }: { open: () => void }) {
+  const { t } = useI18n();
+  return (
+    <Section title={t("desktopBrowser.permissions.settings")}>
+      <div className="flex flex-col items-start gap-2">
+        <p className="text-sm">{t("desktopBrowser.permissions.settings.hint")}</p>
+        <Button size="sm" onClick={open}>
+          {t("desktopBrowser.permissions.settings.open")}
+        </Button>
+      </div>
+    </Section>
   );
 }
 

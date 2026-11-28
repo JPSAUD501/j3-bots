@@ -7,6 +7,8 @@ import {
   type EntryId,
   type FillField,
   Invalid,
+  type LoginCandidate,
+  type LoginMatch,
   LoginOrigins,
   NotFound,
   type Secret,
@@ -19,6 +21,7 @@ import {
   type SecretsState,
   type SecretsStatus,
   SecretUse,
+  type SiteOrigin,
   type TotpPreview,
 } from "@j3-bots/contracts";
 import * as Context from "effect/Context";
@@ -223,6 +226,13 @@ export class Secrets extends Context.Service<
       readonly field: SecretField;
       readonly deviceId: DeviceId;
     }) => Effect.Effect<Redacted.Redacted<string>, Conflict | NotFound>;
+    /**
+     * How each of `logins` stands against the saved logins, in their order,
+     * compared here: no value leaves the server, and none counts as shown.
+     */
+    readonly matchLogins: (
+      logins: ReadonlyArray<LoginCandidate>,
+    ) => Effect.Effect<ReadonlyArray<LoginMatch>, Conflict>;
     /**
      * Adds a secret as `id`. When `id` is added already, nothing changes and
      * `created` is false; so too when a secret of that name was added from
@@ -1011,6 +1021,52 @@ export const layer = Layer.effect(
         }),
       );
 
+    const matchLogins = (logins: ReadonlyArray<LoginCandidate>) =>
+      serialKnowing((known) =>
+        Effect.gen(function* () {
+          const { sql, key } = yield* ready;
+          const sites = new Set(logins.map((login) => login.origin));
+          const saved = (yield* readSecrets(sql, key, Option.none(), known)).flatMap((secret) =>
+            secret.kind._tag === "login" && secret.kind.origins.some((origin) => sites.has(origin))
+              ? [{ id: secret.id, origins: secret.kind.origins }]
+              : [],
+          );
+          const rows = yield* fieldsOf(
+            sql,
+            saved.map(({ id }) => id),
+            ["username", "password"],
+          );
+          const opened = (id: SecretId, field: "username" | "password") => {
+            const row = rows.find((each) => each.record_id === id && each.field === field);
+            return row === undefined ? damaged(id, field) : Effect.map(openRow(key, row), text);
+          };
+          const values: Array<{
+            readonly id: SecretId;
+            readonly origins: ReadonlyArray<SiteOrigin>;
+            readonly username: string;
+            readonly password: string;
+          }> = [];
+          for (const login of saved) {
+            values.push({
+              ...login,
+              username: yield* opened(login.id, "username"),
+              password: yield* opened(login.id, "password"),
+            });
+          }
+          return logins.map((login): LoginMatch => {
+            const username = Redacted.value(login.username);
+            const ofUser = values.filter(
+              (each) => each.origins.includes(login.origin) && each.username === username,
+            );
+            const password = Redacted.value(login.password);
+            const same = ofUser.find((each) => each.password === password);
+            if (same !== undefined) return { _tag: "same", id: same.id };
+            const [other] = ofUser;
+            return other === undefined ? { _tag: "new" } : { _tag: "changed", id: other.id };
+          });
+        }),
+      );
+
     /** The current code of a login's generator. */
     const codeNow = Effect.fn("Secrets.codeNow")(function* (id: SecretId, bytes: Buffer) {
       const config = yield* totpOf(id, bytes);
@@ -1303,6 +1359,7 @@ export const layer = Layer.effect(
       usableBy,
       named,
       reveal,
+      matchLogins,
       add,
       askedIn,
       update,

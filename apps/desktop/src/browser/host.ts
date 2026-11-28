@@ -17,6 +17,7 @@ import {
 } from "@j3-bots/browser";
 import {
   BROWSER_HOST_PROTOCOL_VERSION,
+  type BrowserCookie,
   BrowserDownloadId,
   BrowserHostError,
   type BrowserHostEvent,
@@ -50,7 +51,7 @@ import {
   webContents as allWebContents,
 } from "electron";
 import type { BrowserPresence } from "@j3-bots/desktop-bridge";
-import { makeCookieLedger } from "./cookies.ts";
+import { cookieKeyOf, makeCookieLedger } from "./cookies.ts";
 import { freeName, savedName } from "./files.ts";
 import { followIcon } from "./icons.ts";
 import { BROWSER_PARTITION, PRIVATE_PARTITION_PREFIX, pageMayGo } from "./policy.ts";
@@ -122,8 +123,19 @@ export interface DesktopBrowser {
    * browser next starts.
    */
   readonly forgetSignIns: Effect.Effect<void, BrowserHostError>;
+  /**
+   * Adds `cookies`, brought in from another browser, to the shared sign-ins,
+   * which then reach the server as a site's own changes do. A cookie the
+   * sign-ins hold already, by its key, is kept as it is. Answers the
+   * cookies added.
+   */
+  readonly bringInSignIns: (
+    cookies: ReadonlyArray<BrowserCookie>,
+  ) => Effect.Effect<ReadonlyArray<BrowserCookie>, BrowserHostError>;
 }
 
+/** How many cookies brought in from another browser are written at once. */
+const IMPORT_BATCH = 100;
 /** How long cookie changes gather before they are sent: a sign-in sets many at once. */
 const COOKIE_BATCH_MS = 1_000;
 /** How often the storage of the shared tabs' origins is offered to read again. */
@@ -1289,6 +1301,33 @@ export const makeDesktopBrowser = (options: {
           return entry?.reported === true ? tell({ type: "person.input", tab: ref }) : Effect.void;
         }),
       forgetSignIns,
+      bringInSignIns: Effect.fn("DesktopBrowser.bringInSignIns")(function* (
+        cookies: ReadonlyArray<BrowserCookie>,
+      ) {
+        const held = new Set((yield* signIns.readCookies).map(cookieKeyOf));
+        const fresh = cookies.filter((cookie) => !held.has(cookieKeyOf(cookie)));
+        const added: Array<BrowserCookie> = [];
+        // A cookie Chromium refuses fails its whole batch, which is then written one by one.
+        for (let at = 0; at < fresh.length; at += IMPORT_BATCH) {
+          const batch = fresh.slice(at, at + IMPORT_BATCH);
+          const whole = yield* signIns.writeCookies({ set: batch, removed: [] }).pipe(
+            Effect.as(true),
+            Effect.orElseSucceed(() => false),
+          );
+          if (whole) {
+            added.push(...batch);
+            continue;
+          }
+          for (const cookie of batch) {
+            const written = yield* signIns.writeCookies({ set: [cookie], removed: [] }).pipe(
+              Effect.as(true),
+              Effect.orElseSucceed(() => false),
+            );
+            if (written) added.push(cookie);
+          }
+        }
+        return added;
+      }),
       presence: (tabs) =>
         Effect.forEach(
           [...entries.values()],

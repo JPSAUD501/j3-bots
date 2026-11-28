@@ -1066,5 +1066,12 @@ export const HostedBridge = Schema.Struct({
   onBrowserAsk: Callable,
   browserSpelling: Callable,
   setBrowserSpelling: Callable,
+  importSources: Callable,
+  importPreview: Callable,
+  importSignIns: Callable,
+  importRun: Callable,
+  defaultBrowser: Callable,
+  makeDefaultBrowser: Callable,
+  setOpenLinks: Callable,
 });
 export type HostedBridge = typeof HostedBridge.Type;

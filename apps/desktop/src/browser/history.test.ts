@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, describe, it } from "@effect/vitest";
 import { BrowserTabRef } from "@j3-bots/contracts";
-import { HISTORY_PAGE, historyPage, suggestionsFor, type Visit, withVisit } from "./history.ts";
+import {
+  HISTORY_PAGE,
+  HISTORY_SIZE,
+  historyPage,
+  suggestionsFor,
+  type Visit,
+  withImported,
+  withVisit,
+} from "./history.ts";
 
 const visit = (url: string, at: number, title = ""): Visit => ({ url, title, at, byBot: false });
 
@@ -85,5 +93,36 @@ describe("the history page", () => {
       [5, 4, 3, 2, 1],
     );
     assert.isFalse(next.more);
+  });
+});
+
+describe("another browser's history brought in", () => {
+  it("keeps each address once, at its latest visit, the latest first, and counts the pages new to it", () => {
+    const kept = [visit("https://a.example/", 30), visit("https://b.example/", 10)];
+    const imported = [
+      visit("https://b.example/", 20, "B, later elsewhere"),
+      visit("https://a.example/", 5),
+      visit("https://c.example/", 15),
+    ];
+    const { visits, added } = withImported(kept, imported);
+    assert.deepStrictEqual(
+      visits.map((kept) => [kept.url, kept.at]),
+      [
+        ["https://a.example/", 30],
+        ["https://b.example/", 20],
+        ["https://c.example/", 15],
+      ],
+    );
+    assert.strictEqual(added, 1);
+  });
+
+  it("keeps no more than the history holds, dropping the oldest", () => {
+    const imported = Array.from({ length: HISTORY_SIZE + 5 }, (_, at) =>
+      visit(`https://example.com/${at}`, at),
+    );
+    const { visits, added } = withImported([visit("https://old.example/", -1)], imported);
+    assert.strictEqual(visits.length, HISTORY_SIZE);
+    assert.strictEqual(added, HISTORY_SIZE);
+    assert.strictEqual(visits.at(-1)?.at, 5);
   });
 });

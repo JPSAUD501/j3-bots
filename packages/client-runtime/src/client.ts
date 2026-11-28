@@ -69,6 +69,8 @@ import type {
   RosterItem,
   Routine,
   RoutineId,
+  LoginCandidate,
+  LoginMatch,
   Secret,
   SecretAccess,
   SecretChanges,
@@ -160,8 +162,9 @@ export type Platform =
 
 /** Every service of the client runtime, for applications that use Effect directly. */
 export const layer = SignOut.layer.pipe(
-  // Above the roster, whose snapshot says whether the server keeps themes, and shares its tabs.
-  Layer.provideMerge(Layer.mergeAll(Themes.layer, Browser.layer, Bookmarks.layer)),
+  // Above the roster, whose snapshot says whether the server keeps themes, shares its tabs,
+  // keeps bookmarks and compares logins.
+  Layer.provideMerge(Layer.mergeAll(Themes.layer, Browser.layer, Bookmarks.layer, Secrets.layer)),
   Layer.provideMerge(
     Layer.mergeAll(
       Roster.layer,
@@ -175,7 +178,6 @@ export const layer = SignOut.layer.pipe(
       Usage.layer,
       ProviderSetup.layer,
       ServerUpdate.layer,
-      Secrets.layer,
       Connectors.layer,
       Skills.layer,
       Voice.layer,
@@ -212,6 +214,9 @@ export interface SecretsHandle {
     field: SecretField,
   ) => Promise<Secrets.SecretsResult<Redacted.Redacted<string>>>;
   readonly totpPreview: (id: SecretId) => Promise<Secrets.SecretsResult<TotpPreview>>;
+  readonly matchLogins: (
+    logins: ReadonlyArray<LoginCandidate>,
+  ) => Promise<Secrets.SecretsResult<ReadonlyArray<LoginMatch> | null>>;
 }
 
 /** What reading back to an entry ends with once its conversation is let go. */
@@ -1272,6 +1277,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
       setAccess: (id, access) => run.promise(services.secrets.setAccess(id, access)),
       reveal: (id, field) => run.promise(services.secrets.reveal(id, field)),
       totpPreview: (id) => run.promise(services.secrets.totpPreview(id)),
+      matchLogins: (logins) => run.promise(services.secrets.matchLogins(logins)),
     },
     signIns: services.providerSetup.signIns,
     signIn: (account, openPage) => fire(services.providerSetup.signIn(account, openPage)),

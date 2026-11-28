@@ -247,6 +247,30 @@ export const SecretChanges = Schema.Struct({
 });
 export type SecretChanges = typeof SecretChanges.Type;
 
+/** The most logins `secrets.matchLogins` compares at once. */
+export const MAX_LOGIN_MATCHES = 2_000;
+
+/** A login to compare with the saved ones: the site it is for, its user name and its password. */
+export const LoginCandidate = Schema.Struct({
+  origin: SiteOrigin,
+  username: LoginUsername,
+  password: LoginPassword,
+});
+export type LoginCandidate = typeof LoginCandidate.Type;
+
+/**
+ * How a login stands against the saved ones, as `secrets.matchLogins` tells:
+ * `same` when a saved login for its site has its user name and its password,
+ * `changed` when one has its user name and another password, and `new` when
+ * none for its site has its user name.
+ */
+export const LoginMatch = Schema.Union([
+  Schema.TaggedStruct("same", { id: SecretId }),
+  Schema.TaggedStruct("changed", { id: SecretId }),
+  Schema.TaggedStruct("new", {}),
+]);
+export type LoginMatch = typeof LoginMatch.Type;
+
 /** A TOTP code now, and when it stops being valid. */
 export const TotpPreview = Schema.Struct({
   code: Schema.Redacted(Schema.String),

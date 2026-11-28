@@ -469,7 +469,7 @@ const following =
   };
 
 /** What `call` answers, decoded; `null` when it throws, rejects or answers something else. */
-const ask = <A>(call: () => unknown, decode: (answer: unknown) => Option.Option<A>) =>
+export const ask = <A>(call: () => unknown, decode: (answer: unknown) => Option.Option<A>) =>
   Promise.resolve()
     .then(call)
     .then(
@@ -478,10 +478,14 @@ const ask = <A>(call: () => unknown, decode: (answer: unknown) => Option.Option<
     );
 
 /**
- * The desktop app's bridge, when this page runs in it: its preload script
- * set one, and it decodes. In a browser, `null`.
+ * The calls the desktop app's preload script set, when this page runs in it
+ * and they decode; in a browser, `null`. Only modules that decode what they
+ * answer use it directly.
  */
-export const desktop: Desktop | null = Option.match(decodeBridge(hosted), {
+export const hostedBridge: HostedBridge | null = Option.getOrNull(decodeBridge(hosted));
+
+/** The desktop app's bridge, when this page runs in it. In a browser, `null`. */
+export const desktop: Desktop | null = Option.match(Option.fromNullOr(hostedBridge), {
   onNone: () => null,
   onSome: (bridge) => ({
     browser: {

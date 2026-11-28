@@ -178,6 +178,13 @@ const bridge: DesktopBridge = {
   onBrowserAsk: (listener) => listen(IPC_CHANNELS.browserAsk, listener),
   browserSpelling: () => ipcRenderer.invoke(IPC_CHANNELS.browserSpelling),
   setBrowserSpelling: (spelling) => ipcRenderer.invoke(IPC_CHANNELS.setBrowserSpelling, spelling),
+  importSources: () => ipcRenderer.invoke(IPC_CHANNELS.importSources),
+  importPreview: (source) => ipcRenderer.invoke(IPC_CHANNELS.importPreview, source),
+  importSignIns: (source) => ipcRenderer.invoke(IPC_CHANNELS.importSignIns, source),
+  importRun: (request) => ipcRenderer.invoke(IPC_CHANNELS.importRun, request),
+  defaultBrowser: () => ipcRenderer.invoke(IPC_CHANNELS.defaultBrowser),
+  makeDefaultBrowser: () => ipcRenderer.invoke(IPC_CHANNELS.makeDefaultBrowser),
+  setOpenLinks: (on) => ipcRenderer.invoke(IPC_CHANNELS.setOpenLinks, { on }),
 };
 
 contextBridge.exposeInMainWorld(BRIDGE_KEY, bridge);

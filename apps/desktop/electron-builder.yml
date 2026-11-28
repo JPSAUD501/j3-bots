@@ -65,6 +65,13 @@ afterPack: ./scripts/afterPack.ts
 protocols:
   - name: J3 Bots
     schemes: [j3bots]
+  # Web links, which the app opens in its own browser once the person makes it
+  # the system's web browser (src/defaultBrowser.ts): declared so macOS and
+  # the Linux desktop offer it as one. The deb's entry is `j3-bots.desktop`,
+  # after `linux.executableName`. Windows lists it as the app asks.
+  - name: Web page
+    schemes: [http, https]
+    role: Viewer
 
 # The update feed: draft releases on GitHub, which a maintainer publishes.
 publish:
@@ -114,6 +121,11 @@ mac:
   extraResources:
     - from: ../../dist/release/server-runtime/darwin-${arch}
       to: server-runtime
+
+# Uninstalling removes the app from Windows' list of web browsers, which it
+# adds itself to when the person makes it the default (src/defaultBrowser.ts).
+nsis:
+  include: installer.nsh
 
 win:
   target: nsis

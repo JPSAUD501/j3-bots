@@ -46,6 +46,8 @@ export type RosterFrame =
       readonly sharedBrowser: true;
       /** The server keeps the person's bookmarks (`BookmarkRpcs`, decision 0113). */
       readonly bookmarks: true;
+      /** `secrets.matchLogins` compares a login with the saved ones. */
+      readonly loginMatches: true;
     }
   | {
       readonly _tag: "changed";
@@ -266,6 +268,7 @@ export const layer = Layer.effect(
             themes: true,
             sharedBrowser: true,
             bookmarks: true,
+            loginMatches: true,
           }),
           Stream.fromSubscription(signals).pipe(
             Stream.filter(

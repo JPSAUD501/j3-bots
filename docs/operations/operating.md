@@ -322,6 +322,18 @@ The first writes the AppArmor profile that lets the browser J3 Bots downloads, a
 
 **Updating to 0.16.** Until 0.16, the bots browsed in the engine's browser. As 0.16 first starts, it moves the sign-ins of that browser's profile into its own, sealed, in the background: you stay signed in where you were. Then it deletes that profile and the browser the engine downloaded. If the engine's browser is not there, or its profile cannot be read, the server logs a warning, leaves both as they are, and tries again at its next start. The update's snapshot does not keep the profile, so rolling back to a version before 0.16 after the move finds the engine's browser signed out of every site.
 
+### The desktop app as the system's web browser
+
+**Default browser**, in the desktop app's Settings → Browser, says whether J3 Bots is the computer's web browser, and **Make J3 Bots the default** makes it so. Links other programs open then show in a new tab of yours in the browser's window. Your bots see that tab, as they see every tab but a private one: open a link that signs you in or resets a password in a private tab instead. The system keeps the choice, so you change it back in the system's settings, or by making another browser the default from that browser:
+
+- **Linux.** The app names its entry the handler of web links, for your user, with `xdg-mime`. With the deb that is `j3-bots.desktop`; an AppImage or a development build writes one of its own in `~/.local/share/applications`. To check, `xdg-settings get default-web-browser`.
+- **macOS** asks you to confirm.
+- **Windows** lets no app make itself the default: the button lists J3 Bots among your web browsers and opens Settings → Default apps at its entry, where you pick it for HTTP and HTTPS. Uninstalling removes the listing.
+
+**Open links from conversations here**, off at first, opens a click on a web link in a conversation in a tab beside it, which your bots see too, instead of in the system's browser. `Ctrl`-click, or the middle button, still opens it in the system's.
+
+**Bring in from another browser**, below it, brings the history, bookmarks and sign-ins of Chrome, Chromium, Edge, Brave or Firefox on that computer into J3 Bots' browser. Sign-ins brought in are the bots' too, and bots can search the bookmarks. On a Mac, answer the Keychain's question with **Allow**: **Always Allow** lets any program of yours read that browser's key from then on. On Linux, a Chromium browser's sign-ins need `secret-tool` (the `libsecret-tools` package on Debian and Ubuntu, `libsecret` on Fedora) to ask the keyring for their key; on Windows they cannot be brought in. **Passwords from a file** saves the logins a browser exported to a CSV file as secrets no bot may use until you allow it; a login you have already is left out, and one whose password changed updates the one you have. Delete the file afterwards ([Architecture: another browser's data](../architecture/browser.md#the-desktop-host)).
+
 ## Dictation
 
 The server runs no speech model: a dictation from the web or the desktop app, and a screen recording's transcript, go to the cloud provider chosen in Settings → Voice, OpenAI, xAI or OpenRouter, with the operator's own key ([decision 0107](../decisions/0107-dictation-goes-to-the-operators-cloud-provider-and-the-server-runs-no-speech-model.md)). The server needs nothing installed for it, only HTTPS out to that provider. The Android app may still recognize on the phone, which sends the server nothing.

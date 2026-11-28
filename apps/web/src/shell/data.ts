@@ -89,6 +89,9 @@ import type { RoomPlacement } from "../components/RosterMenu";
 import type { TimelineIntents } from "../components/Timeline";
 import type { WhatsNewIntents } from "../components/WhatsNew";
 import type { SecretsIntents } from "../components/secrets/parts";
+import type { BookmarksWriter } from "../components/browserImport/ImportSection";
+import type { DefaultBrowserHandle } from "../browser/desktop/defaultBrowser";
+import type { DesktopBrowserImport } from "../live/desktopImport";
 
 /**
  * What Settings → Voice reads and changes beyond the settings themselves:
@@ -444,12 +447,19 @@ export interface ShellIntents extends TimelineIntents {
   readonly whatsNew: WhatsNewIntents;
   /** The server's anonymous usage data: what it sent, and what only this window sees. */
   readonly usageData: UsageDataIntents;
+  /**
+   * In the desktop app, bringing another browser's data into its browser,
+   * and the app as the system's web browser. Absent in a browser.
+   */
+  readonly browserImport?: DesktopBrowserImportIntents;
   /** In the desktop app, the global shortcut that shows it. Absent in a browser. */
   readonly shortcut?: DesktopShortcut;
   /** In the desktop app, what quick access reads of the window in front. Absent in a browser. */
   readonly lookingAt?: DesktopLookingAt;
   /** In the desktop app, the languages its browser checks spelling in. Absent in a browser. */
   readonly spelling?: DesktopSpelling;
+  /** In the desktop app, opens its browser's Site settings in the browser's window. Absent in a browser. */
+  readonly openSiteSettings?: () => void;
   /**
    * In the desktop app, while the bots live on this computer: signing the
    * providers in from here. Absent elsewhere, where the command connects them.
@@ -562,6 +572,14 @@ export interface DesktopLookingAt {
   readonly change: (change: LookingAtChange) => Promise<LookingAtSettings | null>;
   /** Asks macOS for Screen Recording, where the operator allows it. */
   readonly askScreenAccess: () => Promise<LookingAtSettings | null>;
+}
+
+/** Bringing another browser's data into the desktop app's browser, and the app as the default. */
+export interface DesktopBrowserImportIntents {
+  readonly bridge: DesktopBrowserImport;
+  readonly defaultBrowser: DefaultBrowserHandle;
+  /** Writes bookmarks brought in to the server; `null` while it keeps none. */
+  readonly bookmarks: BookmarksWriter | null;
 }
 
 /** The desktop app's global shortcut, which shows it with the cursor in the composer. */

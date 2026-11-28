@@ -161,6 +161,9 @@ import {
   useReportTray,
 } from "./desktopMenus";
 import { type Desktop, desktop, systemOf } from "./desktop";
+import { desktopBrowserImport, desktopDefaultBrowser } from "./desktopImport";
+import { useDefaultBrowser } from "../browser/desktop/defaultBrowser";
+import { writeImportedBookmarks } from "../components/browserImport/bookmarks";
 import { useScreenRecordings } from "./recordings";
 import {
   asksSilently,
@@ -172,6 +175,11 @@ import { askLocalDevice, localMode, useLocalServer } from "./localServer";
 import { LinkedPairingCode } from "./pairingLink";
 import { signInUnencrypted } from "./platform";
 import { useSavesUnderWay } from "./savesUnderWay";
+
+/** In the desktop app, opens its browser's Site settings in the browser's window. */
+const siteSettingsOf = (browser: Desktop["browser"]) => () =>
+  browser.command({ _tag: "openPage", page: "sites", place: "window" });
+const openSiteSettings = desktop === null ? null : siteSettingsOf(desktop.browser);
 
 // Not part of the app's first load: the first run, and dialogs that open only
 // when the operator asks, whose code is fetched the first time one opens; the
@@ -1003,6 +1011,8 @@ function LiveShell({
   const diagnostics = useDiagnostics();
   const whatsNew = useWhatsNew();
   const shortcut = useDesktopShortcut();
+  const defaultBrowser = useDefaultBrowser(desktopDefaultBrowser);
+  const bookmarksKept = useReadable(j3.bookmarks.supported);
   const lookingAt = useDesktopLookingAt();
   const spelling = useDesktopSpelling();
   useReportSaving(useSavesUnderWay(j3));
@@ -1731,9 +1741,26 @@ function LiveShell({
     updatePrompt: { entry: updatePrompt.entry, reopen: updatePrompt.reopen },
     ...(diagnostics === undefined ? {} : { diagnostics }),
     whatsNew,
+    ...(desktopBrowserImport === null || defaultBrowser === null
+      ? {}
+      : {
+          browserImport: {
+            bridge: desktopBrowserImport,
+            defaultBrowser,
+            bookmarks: bookmarksKept
+              ? (bookmarks, names) =>
+                  writeImportedBookmarks(
+                    (parent, bookmark) => j3.bookmarks.add(parent, bookmark),
+                    bookmarks,
+                    names,
+                  )
+              : null,
+          },
+        }),
     ...(shortcut === undefined ? {} : { shortcut }),
     ...(lookingAt === undefined ? {} : { lookingAt }),
     ...(spelling === undefined ? {} : { spelling }),
+    ...(openSiteSettings === null ? {} : { openSiteSettings }),
     ...(providerSetup === undefined ? {} : { providerSetup }),
   };
 

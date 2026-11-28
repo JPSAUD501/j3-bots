@@ -73,10 +73,11 @@ const LocalDevice = Schema.Struct({ id: DeviceId, current: Schema.Boolean });
  * until the operator turns it off (`windowTitle`), and a picture of it for
  * every message, off until the operator turns it on (`windowPicture`), and
  * whether macOS has asked the operator for Screen Recording on the app's
- * behalf (`screenAsked`), which it does only once, and the languages the
+ * behalf (`screenAsked`), which it does only once, the languages the
  * browser checks spelling in (`browserSpelling`), `null` while they follow
- * the language the app shows, none when the person turned it off. None is a
- * secret.
+ * the language the app shows, none when the person turned it off, and
+ * whether links in conversations open in the app's own browser
+ * (`openLinks`), off until the operator turns it on. None is a secret.
  */
 export const Settings = Schema.Struct({
   mode: Schema.NullOr(DesktopMode),
@@ -96,6 +97,7 @@ export const Settings = Schema.Struct({
   windowPicture: Schema.Boolean,
   screenAsked: Schema.Boolean,
   browserSpelling: Schema.NullOr(Schema.Array(Language)),
+  openLinks: Schema.Boolean,
 });
 export type Settings = typeof Settings.Type;
 
@@ -117,6 +119,7 @@ const EMPTY: Settings = {
   windowPicture: false,
   screenAsked: false,
   browserSpelling: null,
+  openLinks: false,
 };
 
 const decodeStored = Schema.decodeUnknownOption(
@@ -166,6 +169,7 @@ export const decodeSettings = (
     windowPicture,
     screenAsked,
     browserSpelling,
+    openLinks,
   } = stored.value;
   const keptServer = Option.flatMap(decodeServer(server), (origin) => {
     const checked = parseServerAddress(origin);
@@ -189,6 +193,7 @@ export const decodeSettings = (
   const keptWindowPicture = decodeFlag(windowPicture);
   const keptScreenAsked = decodeFlag(screenAsked);
   const keptSpelling = decodeSpelling(browserSpelling);
+  const keptOpenLinks = decodeFlag(openLinks);
   const dropped: Array<keyof Settings> = [];
   if (mode !== undefined && mode !== null && Option.isNone(keptMode)) dropped.push("mode");
   if (server !== undefined && server !== null && Option.isNone(keptServer)) dropped.push("server");
@@ -221,6 +226,7 @@ export const decodeSettings = (
   if (browserSpelling !== undefined && browserSpelling !== null && Option.isNone(keptSpelling)) {
     dropped.push("browserSpelling");
   }
+  if (openLinks !== undefined && Option.isNone(keptOpenLinks)) dropped.push("openLinks");
   return {
     settings: {
       mode: Option.getOrNull(keptMode),
@@ -240,6 +246,7 @@ export const decodeSettings = (
       windowPicture: Option.getOrElse(keptWindowPicture, () => EMPTY.windowPicture),
       screenAsked: Option.getOrElse(keptScreenAsked, () => EMPTY.screenAsked),
       browserSpelling: Option.getOrNull(keptSpelling),
+      openLinks: Option.getOrElse(keptOpenLinks, () => EMPTY.openLinks),
     },
     dropped,
   };
