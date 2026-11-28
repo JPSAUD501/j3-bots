@@ -508,7 +508,10 @@ export const layer = Layer.effect(
     const hostMoved = (tab: Tab) =>
       Effect.suspend(() => {
         tab.automationTold = null;
-        return SubscriptionRef.set(tab.hostChanges, Option.fromUndefinedOr(hostOf(tab)?.host));
+        const host = hostOf(tab);
+        // A host that reports no icons would never replace the last host's, as the tab goes on.
+        if (host !== undefined && host.hello.capabilities.icons !== true) tab.icon = null;
+        return SubscriptionRef.set(tab.hostChanges, Option.fromUndefinedOr(host?.host));
       });
 
     /**
@@ -1057,20 +1060,20 @@ export const layer = Layer.effect(
     });
 
     /**
-     * Where a new tab opens: the desktop the person used last whose new tabs
-     * paint, else the server. A desktop whose new tabs would send no picture,
-     * as one with no window on screen on Wayland, takes the tab only when the
-     * server's browser cannot: a tab without pictures still works.
+     * Where a new tab opens: the desktop the person used last, when its new
+     * tabs paint, else the server, not another desktop the person is not at.
+     * One whose new tabs would send no picture, as one with no window on
+     * screen on Wayland, takes the tab only when the server's browser cannot:
+     * a tab without pictures still works.
      */
     const placement = Effect.gen(function* () {
       const desktops = [...hosts.values()].filter((host) => host.key !== SERVER);
       desktops.sort((left, right) => right.activeAt - left.activeAt);
-      const painting = desktops.find((desktop) => desktop.paints);
-      if (painting !== undefined) return painting;
+      const last = desktops[0];
+      if (last?.paints === true) return last;
       const onServer = Effect.tap(serverHost, () => makeRoomOnServer);
-      const fallback = desktops[0];
-      if (fallback === undefined) return yield* onServer;
-      return yield* onServer.pipe(Effect.orElseSucceed(() => fallback));
+      if (last === undefined) return yield* onServer;
+      return yield* onServer.pipe(Effect.orElseSucceed(() => last));
     });
 
     /**

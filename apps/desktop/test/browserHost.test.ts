@@ -238,12 +238,12 @@ const PAGES: Readonly<Record<string, () => HttpServerResponse.HttpServerResponse
        });`,
       { contentType: "text/javascript" },
     ),
-  // A page made for phones too, as it says, with an icon of its own.
+  // A page made for phones too, as it says, with an icon of its own, that signs the visitor in.
   "/bakery": () =>
     HttpServerResponse.text(
       `<!doctype html><html><head><meta name="viewport" content="width=device-width">
        <title>Bakery</title><link rel="icon" href="/bakery.svg"></head><body>Bread</body></html>`,
-      { contentType: "text/html" },
+      { contentType: "text/html", headers: { "set-cookie": "baker=1; SameSite=Lax; Path=/" } },
     ),
   "/bakery.svg": () =>
     HttpServerResponse.text(
@@ -288,6 +288,9 @@ const playServer = Effect.gen(function* () {
         return HttpServerResponse.empty();
       }
       if (path === "/headers") return echoHeaders(request);
+      // The icon comes only to a request without the sign-in: the host fetches icons with none.
+      if (path === "/bakery.svg" && request.headers["cookie"] !== undefined)
+        return HttpServerResponse.empty({ status: 403 });
       if (path === "/seen") {
         yield* Deferred.succeed(seen, new Uint8Array(yield* Effect.orDie(request.arrayBuffer)));
         return HttpServerResponse.empty();
@@ -1001,7 +1004,7 @@ describe.skipIf(process.platform !== "linux" || process.env["DISPLAY"] === undef
     );
 
     it.live(
-      "tells a site's icon, and lays a tab out at a viewer's area until it has its own again",
+      "tells a site's icon, fetched without the site's sign-in, and lays a tab out at a viewer's area until it has its own again",
       () =>
         Effect.gen(function* () {
           const { port, reached } = yield* playServer;

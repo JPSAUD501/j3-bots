@@ -129,16 +129,22 @@ export function useTabView(
   const current = useSyncExternalStore(store.subscribe, store.get, store.get);
   // The page is laid out at the stage while the person here holds a tab of another device's browser.
   const view = current?.view ?? null;
+  // Once the stage stops changing size, as after a window's edge is dragged.
   useEffect(() => {
     if (view === null || box === null || keep) return;
-    view.area(
-      browserViewArea({
-        width: box.width,
-        height: box.height,
-        scale: window.devicePixelRatio,
-        touch: window.matchMedia("(pointer: coarse)").matches,
-      }),
+    const settled = window.setTimeout(
+      () =>
+        view.area(
+          browserViewArea({
+            width: box.width,
+            height: box.height,
+            scale: window.devicePixelRatio,
+            touch: window.matchMedia("(pointer: coarse)").matches,
+          }),
+        ),
+      RESIZE_SETTLE,
     );
+    return () => window.clearTimeout(settled);
   }, [view, box, keep]);
   return { stageRef, box, current };
 }

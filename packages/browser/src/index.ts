@@ -10,10 +10,9 @@ export { type DriverPage, makeDriverPage, type PointerReporter } from "./driver/
 export { hostErrorOf } from "./driver/errors.ts";
 export type { OwnViewport } from "./driver/emulation.ts";
 export {
+  fetchIconFile,
   ICON_TIMEOUT_MS,
-  type IconFile,
   iconOrigin,
-  MAX_ICON_FILE_BYTES,
   makeSiteIcons,
   pageIconsOf,
   pageIconsScript,

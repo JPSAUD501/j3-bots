@@ -577,5 +577,16 @@ it.effect(
       yield* controlSays(onLaptop, "you");
       yield* settle;
       assert.deepStrictEqual(yield* emulated, [phoneArea, null]);
+
+      // The phone going away while its person holds the tab gives the page its own size back too.
+      yield* onLaptop.say({ type: "release" });
+      yield* controlSays(onLaptop, "nobody");
+      yield* onPhone.say({ type: "take" });
+      yield* controlSays(onPhone, "you");
+      yield* eventually(Effect.map(emulated, (views) => views.length === 3));
+      yield* onPhone.link.close(1000, "Gone");
+      yield* onLaptop.link.close(1000, "Gone");
+      yield* eventually(Effect.map(emulated, (views) => views.length === 4));
+      assert.deepStrictEqual(yield* emulated, [phoneArea, null, phoneArea, null]);
     }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );

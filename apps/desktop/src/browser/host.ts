@@ -913,6 +913,15 @@ export const makeDesktopBrowser = (options: {
 
     const hostFor = (device: DeviceId): PageHost => ({
       hello: Effect.gen(function* () {
+        // A link starts with its hello: what a link that ended asked for no longer holds, so no
+        // tab keeps a viewer's area the server that asked for it can no longer take back.
+        yield* Effect.forEach(
+          entries.values(),
+          (entry) => Effect.ignore(entry.viewer.asked(null)),
+          {
+            discard: true,
+          },
+        );
         const tabs = yield* Effect.forEach(
           reported().filter((entry) => !entry.tab.private),
           (entry) => entry.tab.driver.state,

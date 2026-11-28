@@ -621,10 +621,13 @@ it.effect(
 );
 
 it.effect(
-  "opens a bot's tab on the server while no window of the person's app is on screen to draw it",
+  "opens a bot's tab on the server while no window of the person's app is on screen to draw it, not on a desktop they left",
   () =>
     Effect.gen(function* () {
       const bot = yield* createBot("Ana");
+      // A desktop at home, left on, that the person is not at.
+      const home = yield* desktop(DeviceId.make("device-desk"), { screencast: true, input: true });
+      yield* TestClock.adjust(Duration.minutes(1));
       const host = yield* makeFakePageHost({ host: { kind: "desktop", device: laptop } });
       const hello = yield* host.hello.pipe(Effect.orDie);
       yield* (yield* Browser)
@@ -632,6 +635,7 @@ it.effect(
         .pipe(Scope.provide(yield* Scope.make()));
       const ref = yield* open(bot.id, "https://news.example.test/");
       assert.deepStrictEqual(yield* host.tabs, []);
+      assert.deepStrictEqual(yield* home.host.tabs, []);
       const running = yield* (yield* TestServerBrowser).running;
       assert.deepStrictEqual(
         (yield* running.tabs).map((tab) => tab.tab),

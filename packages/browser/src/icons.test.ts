@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { dataIconFile, type IconFile, makeSiteIcons } from "./icons.ts";
+import {
+  dataIconFile,
+  fetchIconFile,
+  type IconFile,
+  IconUnreached,
+  makeSiteIcons,
+} from "./icons.ts";
 
 const drawn = (name: string) => `data:image/png;base64,${btoa(name)}`;
 const file: IconFile = { type: "image/png", bytes: new Uint8Array([1, 2, 3]) };
@@ -79,6 +85,23 @@ describe("a host's site icons", () => {
     }),
   );
 
+  it.effect("tries a site's icon again when it did not come, rather than taking it as none", () =>
+    Effect.gen(function* () {
+      const icons = makeSiteIcons();
+      const { fetch, draw } = host();
+      let reachable = false;
+      const input = {
+        pageUrl: "https://news.example/",
+        candidates: ["https://news.example/icon.png"],
+        fetch: (url: string) => (reachable ? fetch(url) : Effect.fail(new IconUnreached())),
+        draw,
+      };
+      assert.isNull(yield* icons.resolve(input));
+      reachable = true;
+      assert.strictEqual(yield* icons.resolve(input), drawn("https://news.example/icon.png"));
+    }),
+  );
+
   it.effect("forgets the site used least recently once it keeps its number of sites", () =>
     Effect.gen(function* () {
       const icons = makeSiteIcons(2);
@@ -115,4 +138,35 @@ describe("an icon in a data: address", () => {
     assert.isNull(dataIconFile("data:text/html;base64,AQID"));
     assert.isNull(dataIconFile("data:image/png;base64,%%%"));
   });
+});
+
+describe("an icon file a host fetches", () => {
+  const response = (body: ReadableStream<Uint8Array>) =>
+    new Response(body, { headers: { "content-type": "image/png; charset=binary" } });
+
+  it.effect("goes without the person's sign-ins, and is given up past its cap", () =>
+    Effect.gen(function* () {
+      const asked: Array<RequestInit> = [];
+      let cancelled = false;
+      const endless = new ReadableStream<Uint8Array>({
+        pull: (controller) => controller.enqueue(new Uint8Array(64 * 1024)),
+        cancel: () => {
+          cancelled = true;
+        },
+      });
+      const file = yield* fetchIconFile(async (_url, init) => {
+        asked.push(init);
+        return response(endless);
+      }, "https://bakery.example/icon.png");
+      assert.isNull(file);
+      assert.isTrue(cancelled);
+      assert.strictEqual(asked[0]?.credentials, "omit");
+
+      const small = yield* fetchIconFile(
+        async () => response(new Blob([new Uint8Array([1, 2, 3])]).stream()),
+        "https://bakery.example/icon.png",
+      );
+      assert.deepStrictEqual(small, { type: "image/png", bytes: new Uint8Array([1, 2, 3]) });
+    }),
+  );
 });

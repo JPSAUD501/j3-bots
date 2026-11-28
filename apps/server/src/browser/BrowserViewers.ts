@@ -19,6 +19,7 @@ import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
@@ -173,8 +174,14 @@ interface Feed {
   nextSeq: number;
   /** The viewer's area the tab's host lays the page out at now, and which host: none at its own size. */
   emulated: { readonly host: PageHost; readonly area: BrowserViewArea } | null;
-  /** What hosts are to be asked of the page's size, in order, apart from the feed's lock. */
-  readonly areaAsks: Queue.Queue<Effect.Effect<void>>;
+  /**
+   * The latest ask of the page's size not yet made, apart from the feed's
+   * lock: one a newer passed is never made. `areaWake` tells its asker.
+   */
+  areaAsk: Effect.Effect<void> | null;
+  readonly areaWake: Queue.Queue<void>;
+  /** The feed is closing: its asker makes the ask left, then ends. */
+  closing: boolean;
 }
 
 const sameArea = (one: BrowserViewArea, other: BrowserViewArea) =>
@@ -368,19 +375,29 @@ export const layer = Layer.effect(
           host === null || (wanted === null && !back)
             ? Effect.void
             : host.emulate({ tab: feed.ref, view: wanted });
-        return Queue.offer(
-          feed.areaAsks,
-          ask.pipe(
-            Effect.timeoutOption(AREA_ASK_MS),
-            Effect.catch((error) =>
-              Effect.logWarning("A tab's page was not laid out for its viewer", {
-                reason: error.reason,
-              }),
-            ),
-            Effect.asVoid,
+        feed.areaAsk = ask.pipe(
+          Effect.timeoutOption(AREA_ASK_MS),
+          Effect.catch((error) =>
+            Effect.logWarning("A tab's page was not laid out for its viewer", {
+              reason: error.reason,
+            }),
           ),
-        ).pipe(Effect.asVoid);
+          Effect.asVoid,
+        );
+        return Queue.offer(feed.areaWake, undefined).pipe(Effect.asVoid);
       });
+
+    /** Makes each latest ask of the page's size, one at a time, until the feed closes. */
+    const askAreas = Effect.fn("BrowserViewers.askAreas")(function* (feed: Feed) {
+      for (;;) {
+        yield* Queue.take(feed.areaWake);
+        for (let ask = feed.areaAsk; ask !== null; ask = feed.areaAsk) {
+          feed.areaAsk = null;
+          yield* ask;
+        }
+        if (feed.closing) return;
+      }
+    });
 
     /** Who acts on the tab, and its dialog, for every socket as it changes. */
     const control = (feed: Feed) =>
@@ -438,7 +455,9 @@ export const layer = Layer.effect(
         generation: 0,
         nextSeq: 0,
         emulated: null,
-        areaAsks: yield* Queue.unbounded<Effect.Effect<void>>(),
+        areaAsk: null,
+        areaWake: yield* Queue.sliding<void>(1),
+        closing: false,
       };
       feeds.set(ref, feed);
       const background = <A, E>(effect: Effect.Effect<A, E>) =>
@@ -446,13 +465,17 @@ export const layer = Layer.effect(
       yield* background(screencast(feed, size));
       yield* background(control(feed));
       yield* background(cursors(feed));
-      yield* background(Effect.forever(Effect.flatten(Queue.take(feed.areaAsks))));
-      // A page laid out for a viewer has its own size again as the feed closes, its last socket gone.
+      const asker = yield* Effect.forkIn(askAreas(feed), scope);
+      // A page laid out for a viewer has its own size again as the feed closes, its last socket
+      // gone: the asker finishes the ask it is making and makes the one left, uncut, then ends.
       yield* Scope.addFinalizer(
         scope,
-        Queue.clear(feed.areaAsks).pipe(
-          Effect.flatMap((asks) => Effect.forEach(asks, (ask) => ask, { discard: true })),
-          Effect.timeoutOption(AREA_ASK_MS),
+        Effect.suspend(() => {
+          feed.closing = true;
+          return Queue.offer(feed.areaWake, undefined);
+        }).pipe(
+          Effect.andThen(Fiber.await(asker)),
+          Effect.timeoutOption(Duration.times(AREA_ASK_MS, 2)),
           Effect.ignore,
         ),
       );

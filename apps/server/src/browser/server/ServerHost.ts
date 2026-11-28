@@ -27,9 +27,8 @@ import {
   type DriverPage,
   driverTabCalls,
   hostErrorOf,
-  type IconFile,
+  fetchIconFile,
   iconOrigin,
-  MAX_ICON_FILE_BYTES,
   makeDriverPage,
   makeSiteIcons,
   pageIconsOf,
@@ -270,8 +269,8 @@ export const launchServerHost = (input: {
     const publish = (event: BrowserHostEvent) => PubSub.publish(events, event).pipe(Effect.asVoid);
 
     // -----------------------------------------------------------------------
-    // Site icons: fetched as the browser fetches, with the context's cookies,
-    // and drawn small in the page's own renderer, in a world of their own.
+    // Site icons: fetched with no sign-in, read up to a cap, and drawn small
+    // in the page's own renderer, in a world of their own.
 
     const icons = makeSiteIcons();
 
@@ -301,30 +300,8 @@ export const launchServerHost = (input: {
         catch: hostErrorOf,
       }).pipe(Effect.orElseSucceed((): unknown => null));
 
-    const fetchIcon = (url: string) =>
-      Effect.tryPromise({
-        try: async (): Promise<IconFile | null> => {
-          const response = await context.request.get(url, {
-            timeout: 5_000,
-            maxRedirects: 5,
-            failOnStatusCode: false,
-          });
-          try {
-            const length = Number(response.headers()["content-length"] ?? "0");
-            if (!response.ok() || length > MAX_ICON_FILE_BYTES) return null;
-            const body = await response.body();
-            return body.length > MAX_ICON_FILE_BYTES
-              ? null
-              : {
-                  type: response.headers()["content-type"] ?? "",
-                  bytes: new Uint8Array(body),
-                };
-          } finally {
-            await response.dispose().catch(() => undefined);
-          }
-        },
-        catch: hostErrorOf,
-      }).pipe(Effect.orElseSucceed(() => null));
+    /** The icon file at `url`, fetched by the server with no sign-in, as the desktop fetches one. */
+    const fetchIcon = (url: string) => fetchIconFile(fetch, url);
 
     /** Tells the server the tab's icon when it is not the one told last. */
     const tellIcon = Effect.fnUntraced(function* (ref: BrowserTabRef, icon: BrowserTabIcon | null) {
