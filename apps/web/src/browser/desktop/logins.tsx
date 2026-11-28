@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import type { SecretsResult, SecretsView } from "@j3-bots/client-runtime";
-import { siteOf } from "@j3-bots/client-runtime/presentation";
 import {
   type BrowserTabRef,
   type LoginSaveOutcome,
@@ -71,6 +70,12 @@ export const loginsFor = (logins: BrowserLogins, tab: DesktopBrowserTab): Readon
     .filter((secret) => secret.kind._tag === "login" && secret.kind.origins.includes(origin))
     .toSorted((a, b) => a.name.localeCompare(b.name));
 };
+
+/**
+ * The site a login is for, as the person reads it: the origin's host, with
+ * its port, since a login is kept for that exact origin.
+ */
+const hostOf = (url: string): string => URL.parse(url)?.host ?? url;
 
 /** A line about a login on one page of a tab: it goes when the tab moves on. */
 export interface LoginNotice {
@@ -145,19 +150,33 @@ export function LoginOfferStrip({
     void logins.save(tab.ref, offer.id).then((result) => {
       setSaving(false);
       notice(
-        result._tag === "done" ? savedText(result.value.outcome, t) : failureText(result.failure),
+        result._tag === "done"
+          ? savedText(result.value.outcome, t)
+          : // The offer ended meanwhile: it expired, or the page signed in again.
+            result.failure._tag === "refused" &&
+              result.failure.error._tag === "NotFound" &&
+              result.failure.error.resource === "browser-tab"
+            ? t("desktopBrowser.logins.offerGone")
+            : failureText(result.failure),
       );
     });
   };
   return (
-    <div className={stripClass}>
-      <div className={pillClass} role="region" aria-label={t("desktopBrowser.logins.offer.label")}>
+    <div className="flex h-13 shrink-0 items-center justify-end px-2">
+      <div
+        className="flex min-w-0 items-center gap-2.5 rounded-xl border border-border bg-surface py-1.5 ps-3 pe-1.5 shadow-raised"
+        role="region"
+        aria-label={t("desktopBrowser.logins.offer.label")}
+      >
         <KeyRoundIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 truncate">
-          {t("desktopBrowser.logins.offer", {
-            username: offer.username,
-            site: siteOf(offer.origin),
-          })}
+        <span className="flex min-w-0 flex-col leading-tight">
+          <span className="truncate text-sm">{t("desktopBrowser.logins.offer")}</span>
+          <span className="truncate text-xs text-muted-foreground">
+            {t("desktopBrowser.logins.offer.detail", {
+              username: offer.username,
+              site: hostOf(offer.origin),
+            })}
+          </span>
         </span>
         <Button size="sm" variant="primary" className="h-7" disabled={saving} onClick={save}>
           {t("desktopBrowser.logins.offer.save")}
@@ -246,7 +265,7 @@ export function LoginKey({
           <MenuPrimitive.Popup className={cn(popup, "min-w-56")}>
             <MenuPrimitive.Group>
               <MenuPrimitive.GroupLabel className="px-2.5 pt-1 pb-1.5 text-xs text-muted-foreground">
-                {t("desktopBrowser.logins.key.heading", { site: siteOf(tab.url) })}
+                {t("desktopBrowser.logins.key.heading", { site: hostOf(tab.url) })}
               </MenuPrimitive.GroupLabel>
               {fitting.map((secret) => (
                 <MenuItem key={secret.id} onClick={() => fill(secret.id)}>

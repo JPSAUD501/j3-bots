@@ -459,12 +459,15 @@ const sentences = {
   "desktopBrowser.suggest.byBot": "Visitado por um bot",
   "desktopBrowser.suggest.search": "Pesquisar “{text}”",
   "desktopBrowser.logins.offer.label": "Salvar login",
-  "desktopBrowser.logins.offer": "Salvar o login de {username} em {site}?",
+  "desktopBrowser.logins.offer": "Salvar este login?",
+  "desktopBrowser.logins.offer.detail": "{username} · {site}",
   "desktopBrowser.logins.offer.save": "Salvar",
   "desktopBrowser.logins.offer.notNow": "Agora não",
   "desktopBrowser.logins.saved": "Login salvo. Ele fica em Configurações → Segredos.",
   "desktopBrowser.logins.updated": "Senha atualizada.",
   "desktopBrowser.logins.unchanged": "Este login já estava salvo.",
+  "desktopBrowser.logins.offerGone":
+    "Este login não pode mais ser salvo. Entre de novo para salvá-lo.",
   "desktopBrowser.logins.notice.close": "Fechar",
   "desktopBrowser.logins.forYou": "Preencher para você no navegador do app para computador",
   "desktopBrowser.logins.forYou.hint":

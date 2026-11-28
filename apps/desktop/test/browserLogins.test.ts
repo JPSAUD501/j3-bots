@@ -1,0 +1,200 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { CommandId, ServerOrigin, SiteOrigin } from "@j3-bots/contracts";
+import { BRIDGE_KEY } from "@j3-bots/desktop-bridge";
+import * as Server from "@j3-bots/server/testing";
+import { assert, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
+import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import type { ElectronApplication, Page } from "playwright-core";
+import { fakeSite, launch, linkTo, mainWindow, pairFromLink, STEP } from "./electron.ts";
+
+// The person's own logins in the desktop's browser: they sign in on a fake
+// site, the strip offers to save the login, and it is saved in Secrets under
+// the page's exact origin, for them and no bot; back on the sign-in page, the
+// key in the address bar fills it. The password reaches the tab's page and
+// the server, never the main window's page: neither what the app sends it nor
+// what it hears from the server holds it. Needs the web client built and a
+// display (`xvfb-run`), as the smoke does. No real site is touched.
+
+const USERNAME = "ana@example.test";
+const PASSWORD = "fake-pass-7Hq2-only-in-the-tab";
+
+const page = (path: string) =>
+  path.startsWith("/login")
+    ? `<!doctype html><html><head><title>Fake sign in</title></head><body>
+        <form method="post" action="/welcome">
+          <input id="user" name="username" autocomplete="username">
+          <input id="pass" name="password" type="password" autocomplete="current-password">
+          <button type="submit">Sign in</button>
+        </form></body></html>`
+    : `<!doctype html><html><head><title>Fake welcome</title></head><body><h1>Signed in</h1></body></html>`;
+
+const RECORDED = "j3LoginsTestSent";
+const Recorded = Schema.Array(Schema.String);
+
+/**
+ * Records everything the app's main process sends the windows' pages from
+ * now on, each message as JSON, for `sentToWindows` to read back.
+ */
+const recordSentToWindows = (app: ElectronApplication) =>
+  Effect.promise(() =>
+    app.evaluate(({ BrowserWindow }, key) => {
+      const sent: Array<string> = [];
+      Reflect.set(globalThis, key, sent);
+      for (const window of BrowserWindow.getAllWindows()) {
+        const contents = window.webContents;
+        const send = contents.send.bind(contents);
+        contents.send = (channel: string, ...args: Array<unknown>) => {
+          sent.push(JSON.stringify([channel, ...args]));
+          send(channel, ...args);
+        };
+      }
+    }, RECORDED),
+  );
+
+const sentToWindows = (app: ElectronApplication) =>
+  Effect.promise(() =>
+    app.evaluate((_electron, key) => Reflect.get(globalThis, key), RECORDED),
+  ).pipe(Effect.flatMap(Schema.decodeUnknownEffect(Recorded)), Effect.orDie);
+
+/** The desktop's browser as the main window's page reads it over its bridge, as JSON. */
+const stateRead = (main: Page) =>
+  Effect.promise(() =>
+    main.evaluate(async (key) => {
+      const bridge: unknown = Reflect.get(window, key);
+      const read: unknown =
+        typeof bridge === "object" && bridge !== null ? Reflect.get(bridge, "browserState") : null;
+      return typeof read === "function" ? JSON.stringify(await read()) : "";
+    }, BRIDGE_KEY),
+  );
+
+/** The page of the app's tab at `url`, once it has one. */
+const tabAt = (app: ElectronApplication, url: string) =>
+  Effect.sync(() => app.windows().find((each) => each.url() === url)).pipe(
+    Effect.filterOrFail(
+      (found): found is Page => found !== undefined,
+      () => "not yet",
+    ),
+    Effect.retry(Schedule.spaced("100 millis")),
+    Effect.timeout(STEP),
+    Effect.orDie,
+  );
+
+it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
+  excludeTestServices: true,
+})("desktop app's browser and the person's logins", (it) => {
+  it.effect(
+    "saves the login the person signs in with under the page's origin, and fills it there, never giving the window the password",
+    () =>
+      Effect.gen(function* () {
+        const origin = yield* Server.origin;
+        const secrets = yield* Server.Secrets;
+        const bot = yield* (yield* Server.Bots).create({
+          commandId: CommandId.make("logins-bot"),
+          draft: { name: "Logins Bot", job: "" },
+        });
+        const { code } = yield* (yield* Server.Devices).startPairing;
+        const fs = yield* FileSystem.FileSystem;
+        const profile = yield* fs.makeTempDirectoryScoped({ prefix: "j3-desktop-logins-" });
+        const server = yield* Schema.decodeEffect(ServerOrigin)(origin.origin);
+        const site = yield* fakeSite(page);
+
+        const app = yield* launch(profile, [linkTo({ _tag: "pair", server, code })]);
+        const main = yield* mainWindow(app);
+        // What the main window's page hears from the server, and says to it.
+        const frames: Array<string> = [];
+        main.on("websocket", (socket) => {
+          const keep = ({ payload }: { readonly payload: string | Buffer }) => {
+            frames.push(typeof payload === "string" ? payload : payload.toString("utf8"));
+          };
+          socket.on("framereceived", keep);
+          socket.on("framesent", keep);
+        });
+        yield* recordSentToWindows(app);
+        yield* pairFromLink(main);
+        const address = main.getByRole("combobox", { name: "Search or type an address" });
+        const go = (url: string) =>
+          Effect.promise(async () => {
+            await address.first().click({ timeout: STEP });
+            await main.keyboard.insertText(url);
+            await main.keyboard.press("Enter");
+          });
+        yield* Effect.promise(async () => {
+          await main.getByText(bot.profile.name).first().click({ timeout: STEP });
+          await main.getByRole("button", { name: "Open browser" }).click({ timeout: STEP });
+        });
+
+        // The person signs in, and the page moves on: the strip offers to save the login.
+        yield* go(`${site}/login`);
+        const signIn = yield* tabAt(app, `${site}/login`);
+        yield* Effect.promise(async () => {
+          await signIn.click("#user", { timeout: STEP });
+          await signIn.fill("#user", USERNAME);
+          await signIn.fill("#pass", PASSWORD);
+          await signIn.click("button", { timeout: STEP });
+        });
+        const host = new URL(site).host;
+        const offer = main.getByRole("region", { name: "Save login" });
+        yield* Effect.promise(async () => {
+          await offer.getByText(`${USERNAME} · ${host}`).waitFor({ timeout: STEP });
+          await offer.getByRole("button", { name: "Save" }).click();
+          await main.getByText("Login saved.", { exact: false }).waitFor({ timeout: STEP });
+        });
+
+        // Kept for the person alone, under the exact origin.
+        const saved = (yield* secrets.list.pipe(Effect.orDie)).filter(
+          (secret) => secret.kind._tag === "login",
+        );
+        assert.lengthOf(saved, 1);
+        const [login] = saved;
+        if (login === undefined) return assert.fail("no login saved");
+        assert.isTrue(login.forYou);
+        assert.deepStrictEqual(login.access, { _tag: "bots", botIds: [] });
+        assert.deepStrictEqual(login.kind._tag === "login" ? login.kind.origins : [], [
+          SiteOrigin.make(site),
+        ]);
+        const kept = yield* secrets.forPerson(login.id).pipe(Effect.orDie);
+        assert.deepStrictEqual(
+          [
+            kept.username === null ? null : Redacted.value(kept.username),
+            Redacted.value(kept.password),
+          ],
+          [USERNAME, PASSWORD],
+        );
+
+        // Back on the sign-in page, the key fills it.
+        yield* go(`${site}/login`);
+        const again = yield* tabAt(app, `${site}/login`);
+        yield* Effect.promise(async () => {
+          await again.locator("#pass").waitFor({ timeout: STEP });
+          await main.getByRole("button", { name: "Fill a login" }).click({ timeout: STEP });
+          await main.getByRole("menuitem", { name: login.name }).click({ timeout: STEP });
+          await again.waitForFunction(
+            ([username, password]) => {
+              const field = (id: string) => {
+                const found = document.getElementById(id);
+                return found instanceof HTMLInputElement ? found.value : null;
+              };
+              return field("user") === username && field("pass") === password;
+            },
+            [USERNAME, PASSWORD],
+            { timeout: STEP },
+          );
+        });
+
+        // The window heard of the offer, by its username, and never of the password.
+        const sent = yield* sentToWindows(app);
+        assert.isTrue(sent.some((message) => message.includes(USERNAME)));
+        const state = yield* stateRead(main);
+        assert.include(state, `"url":"${site}/login"`);
+        assert.isTrue(frames.length > 0);
+        for (const heard of [...sent, state, ...frames]) assert.notInclude(heard, PASSWORD);
+      }),
+    240_000,
+  );
+});

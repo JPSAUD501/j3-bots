@@ -126,17 +126,23 @@ export const layer = Layer.effect(
       readonly device: DeviceId;
     }) {
       const { host, page } = yield* personTab(input.tab, input.device);
-      const login = yield* secrets.forPerson(input.id);
-      if (login.secret.kind._tag !== "login") return yield* new NotFound({ resource: "secret" });
+      // Its values are opened only once the page is one it may be filled on, as a bot's fill does.
+      const listed = (yield* secrets.list).find((secret) => secret.id === input.id);
+      if (listed === undefined || !listed.forYou || listed.kind._tag !== "login")
+        return yield* new NotFound({ resource: "secret" });
       if (page.loading) return { _tag: "refused", reason: "loading" } satisfies PersonFillOutcome;
       const at = pageOrigin(page.url);
       if ("refused" in at)
         return { _tag: "refused", reason: at.refused } satisfies PersonFillOutcome;
-      if (page.loadError !== null || !login.secret.kind.origins.includes(at.origin))
+      if (page.loadError !== null || !listed.kind.origins.includes(at.origin))
         return { _tag: "refused", reason: "origin" } satisfies PersonFillOutcome;
       // The person takes the tab, as their own input does: a bot's action there waits.
       if (!(yield* tabs.personUses(input.tab, input.device)))
         return { _tag: "refused", reason: "held" } satisfies PersonFillOutcome;
+      // Read with its values: a login changed meanwhile must still be for the person and this page.
+      const login = yield* secrets.forPerson(input.id);
+      if (login.secret.kind._tag !== "login" || !login.secret.kind.origins.includes(at.origin))
+        return { _tag: "refused", reason: "origin" } satisfies PersonFillOutcome;
       const result = yield* host
         .fillLogin({
           tab: input.tab,

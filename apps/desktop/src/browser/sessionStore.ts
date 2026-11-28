@@ -15,14 +15,13 @@ import { app } from "electron";
 // private tab is never kept: it leaves nothing behind.
 
 /** A shared tab as the app keeps it between launches. */
-export const SessionTab = Schema.Struct({
+const SessionTab = Schema.Struct({
   ref: BrowserTabRef,
   /** Its page's address: empty for a tab with no page yet. */
   url: Schema.String.check(Schema.isMaxLength(8192)),
   /** A bot was on it: its page says so from the start, as the server will. */
   automated: Schema.Boolean,
 });
-export type SessionTab = typeof SessionTab.Type;
 
 export const BrowserSession = Schema.Struct({
   /**
