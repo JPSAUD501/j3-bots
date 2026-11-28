@@ -659,6 +659,7 @@ const program = Effect.gen(function* () {
     servers: Stream.map(settings.changes, ({ server }) => server),
     backgroundColor: () => appearance.windowBackground(),
     language,
+    appIcon: path.join(webRoot, "icon-192.png"),
   });
 
   // Quit, from the tray, the menu or the system, waits for the server this

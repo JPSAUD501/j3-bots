@@ -515,6 +515,58 @@ const sentences = {
   "desktopBrowser.inPage.spelling.languages": "Idiomas a verificar",
 
   // What a site may use: desktopBrowser.permissions.*
+  "desktopBrowser.permissions.camera": "Câmera",
+  "desktopBrowser.permissions.microphone": "Microfone",
+  "desktopBrowser.permissions.location": "Localização",
+  "desktopBrowser.permissions.notifications": "Notificações",
+  "desktopBrowser.permissions.clipboard": "Área de transferência",
+  "desktopBrowser.permissions.midi": "Dispositivos MIDI",
+  "desktopBrowser.permissions.use.camera": "sua câmera",
+  "desktopBrowser.permissions.use.microphone": "seu microfone",
+  "desktopBrowser.permissions.use.location": "sua localização",
+  "desktopBrowser.permissions.use.notifications": "notificações",
+  "desktopBrowser.permissions.use.clipboard": "o que você copia",
+  "desktopBrowser.permissions.use.midi": "seus dispositivos MIDI",
+  "desktopBrowser.permissions.use.screen": "sua tela",
+  "desktopBrowser.permissions.asks": "{site} quer usar {what}",
+  "desktopBrowser.permissions.asks.notifications": "{site} quer mostrar notificações para você",
+  "desktopBrowser.permissions.asks.clipboard": "{site} quer ver o que você copia",
+  "desktopBrowser.permissions.allow": "Permitir",
+  "desktopBrowser.permissions.block": "Bloquear",
+  "desktopBrowser.permissions.allowed": "Permitido",
+  "desktopBrowser.permissions.blocked": "Bloqueado",
+  "desktopBrowser.permissions.notNow": "Agora não",
+  "desktopBrowser.permissions.screen.asks": "{site} quer ver sua tela",
+  "desktopBrowser.permissions.screen.screens": "Telas",
+  "desktopBrowser.permissions.screen.windows": "Janelas",
+  "desktopBrowser.permissions.screen.share": "Compartilhar",
+  "desktopBrowser.permissions.device.asks.hid": "{site} quer se conectar a um dispositivo HID",
+  "desktopBrowser.permissions.device.asks.usb": "{site} quer se conectar a um dispositivo USB",
+  "desktopBrowser.permissions.device.asks.serial": "{site} quer se conectar a uma porta serial",
+  "desktopBrowser.permissions.device.none":
+    "Nenhum dispositivo encontrado. Conecte um e tente de novo no site.",
+  "desktopBrowser.permissions.device.connect": "Conectar",
+  "desktopBrowser.permissions.cancel": "Cancelar",
+  "desktopBrowser.permissions.using": "Usando {what}",
+  "desktopBrowser.permissions.info": "Sobre este site",
+  "desktopBrowser.permissions.info.none":
+    "Nada permitido ou bloqueado aqui ainda. O site pergunta quando precisar de algo.",
+  "desktopBrowser.permissions.info.private":
+    "Numa aba privada, o que você decidir vale até ela fechar.",
+  "desktopBrowser.permissions.info.botOn":
+    "Um bot está nesta aba, ou esteve nos últimos 30 minutos. Enquanto isso, o site não recebe câmera, microfone, tela, localização, área de transferência, MIDI nem outros dispositivos, nem os que você permitiu.",
+  "desktopBrowser.permissions.reset": "Redefinir permissões",
+  "desktopBrowser.permissions.clearData": "Limpar os dados deste site",
+  "desktopBrowser.permissions.clearData.confirm":
+    "Desconecta você e os bots de {site} e limpa o que ele guarda no navegador.",
+  "desktopBrowser.permissions.clearData.clear": "Limpar",
+  "desktopBrowser.permissions.clearData.done": "Dados apagados",
+  "desktopBrowser.permissions.clearData.failed": "Não deu para limpar. Tente de novo.",
+  "desktopBrowser.permissions.settings": "Configurações de sites",
+  "desktopBrowser.permissions.settings.description":
+    "O que você permitiu ou bloqueou para cada site. Um site que você ainda não decidiu pergunta antes. Redefina um site para ele perguntar de novo. Enquanto um bot está numa aba, o site dela nunca recebe sua câmera, microfone, tela, localização, área de transferência, MIDI nem outros dispositivos.",
+  "desktopBrowser.permissions.settings.empty":
+    "Você ainda não permitiu nem bloqueou nada para nenhum site.",
 
   // Bookmarks, the history page and the downloads: desktopBrowser.library.*
   "desktopBrowser.library.bookmarks": "Favoritos",

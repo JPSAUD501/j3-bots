@@ -14,13 +14,14 @@ import {
   RotateCwIcon,
   XIcon,
 } from "lucide-react";
-import type { ReactNode, RefObject } from "react";
+import { type ReactNode, type RefObject, useEffect, useState } from "react";
 import { useI18n } from "../../app/context";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import { AddressBar } from "./AddressBar";
 import { type BookmarkRows, BrowserMenu } from "./BrowserMenu";
 import { control, keys } from "./controls";
 import { DownloadsButton } from "./DownloadsButton";
+import { SiteInfo } from "./permissions/SiteInfo";
 
 // The browser's top bar, left to right as the design has it: back, forward,
 // reload, the address with its star, the zoom when it is not 100%, who is on
@@ -60,6 +61,18 @@ export function Toolbar(props: ToolbarProps) {
     if (tab !== null) command(asked(tab.ref));
   };
   const other: BrowserPlace = place === "panel" ? "window" : "panel";
+  // A site's page, not a new tab or one of the app's: its permissions, zoom and data.
+  const site = tab !== null && tab.internal === null && tab.url !== "" ? tab.site : null;
+  // The site info is open for the tab it was opened on, while that tab shows a site:
+  // a shortcut that changes the tab closes it, and it does not open again by itself.
+  const [siteInfoOf, setSiteInfoOf] = useState<BrowserTabRef | null>(null);
+  const siteInfo = tab !== null && site !== null && siteInfoOf === tab.ref;
+  if (siteInfoOf !== null && !siteInfo) setSiteInfoOf(null);
+  const { onCover } = props;
+  useEffect(() => {
+    onCover("siteInfo", siteInfo);
+    return () => onCover("siteInfo", false);
+  }, [onCover, siteInfo]);
   return (
     <div className="flex h-11 shrink-0 items-center gap-0.5 border-b border-border px-1.5">
       <button
@@ -108,6 +121,19 @@ export function Toolbar(props: ToolbarProps) {
         addressRef={props.addressRef}
         onCover={props.onCover}
         trailing={props.star}
+        leading={
+          tab !== null && site !== null ? (
+            <SiteInfo
+              key={tab.ref}
+              tab={tab}
+              site={site}
+              place={place}
+              command={command}
+              open={siteInfo}
+              onOpen={(open) => setSiteInfoOf(open ? tab.ref : null)}
+            />
+          ) : undefined
+        }
       />
       {tab !== null && tab.zoom !== 100 && (
         <button

@@ -26,6 +26,7 @@ import { onMac } from "./controls";
 import { FindBar } from "./FindBar";
 import { PageArea } from "./PageArea";
 import type { BarPresence } from "./presence/bar";
+import { SitePrompt, SitePromptStatus } from "./permissions/SitePrompt";
 import { frontOf, tabsIn, useDesktopBrowser } from "./state";
 import { TabStrip } from "./TabStrip";
 import { Toolbar } from "./Toolbar";
@@ -351,14 +352,21 @@ export function DesktopBrowser({
           place={place}
           covered={held || covering.size > 0 || editingStar !== null}
           strip={
-            finding &&
             tab !== null && (
-              <FindBar
-                bridge={bridge}
-                tab={tab}
-                command={command}
-                onClose={() => setFindingIn(null)}
-              />
+              <>
+                <SitePromptStatus prompt={tab.asking} />
+                {tab.asking !== null && (
+                  <SitePrompt tab={tab} prompt={tab.asking} command={command} />
+                )}
+                {finding && (
+                  <FindBar
+                    bridge={bridge}
+                    tab={tab}
+                    command={command}
+                    onClose={() => setFindingIn(null)}
+                  />
+                )}
+              </>
             )
           }
           addressRef={addressRef}

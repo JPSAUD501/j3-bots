@@ -217,6 +217,7 @@ export function sampleBrowser(
       change();
       return Promise.resolve({ _tag: "done", value: undefined });
     },
+    signOutSite: () => Promise.resolve({ _tag: "done", value: undefined }),
     openBrowserView: ({ ref, size }): BrowserViewHandle => {
       const sample = samples.get(ref) ?? null;
       const state = new Cell<BrowserViewState>({

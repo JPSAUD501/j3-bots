@@ -53,7 +53,7 @@ import type { BrowserPresence } from "@j3-bots/desktop-bridge";
 import { makeCookieLedger } from "./cookies.ts";
 import { freeName, savedName } from "./files.ts";
 import { followIcon } from "./icons.ts";
-import { BROWSER_PARTITION, PRIVATE_PARTITION_PREFIX, pageMayGo, pageMayHave } from "./policy.ts";
+import { BROWSER_PARTITION, PRIVATE_PARTITION_PREFIX, pageMayGo } from "./policy.ts";
 import { makeTabDrawing, type TabDrawing } from "./presence.ts";
 import { makeSignIns, type SignIns } from "./probe.ts";
 import { type DesktopTab, takeTab } from "./tab.ts";
@@ -89,6 +89,8 @@ export interface DesktopBrowser {
   /** The icon kept for a page's site, from the shared tabs: never a private tab's. */
   readonly siteIcon: (url: string) => BrowserTabIcon | null;
   readonly tabs: () => ReadonlyArray<DesktopTab>;
+  /** The tab whose page `contents` is. */
+  readonly tabOf: (contents: WebContents) => DesktopTab | undefined;
   readonly local: Stream.Stream<LocalBrowserEvent>;
   /** A tab the person opens in the app, at `url` or blank. */
   readonly openForPerson: (options: {
@@ -218,16 +220,16 @@ export const setBrowserSwitches = () => {
 /** Whether `session` is one of the browser's: its pages are the browser's tabs, not the app's. */
 export const isBrowserSession = (session: Session): boolean => browserSessions.has(session);
 
-/** The partition's session, made ready for pages: what they may use. */
-const prepareSession = (session: Session) => {
-  browserSessions.add(session);
-  session.setPermissionRequestHandler((_contents, permission, grant) =>
-    grant(pageMayHave(permission)),
-  );
-  session.setPermissionCheckHandler((_contents, permission) => pageMayHave(permission));
-  session.setDevicePermissionHandler(() => false);
-  session.setDisplayMediaRequestHandler((_request, answer) => answer({}));
-};
+/** What answers the pages of the browser's partitions when they ask to use something (decision 0115). */
+export interface BrowserPermissions {
+  /** Answers what the pages of `session` ask: a private partition's with decisions of its own. */
+  readonly prepare: (session: Session, isPrivate: boolean) => void;
+  /**
+   * A bot came on `tab`, or left it: while one is on, its page is asked
+   * nothing, and holds nothing a bot may not have, once this ends.
+   */
+  readonly automation: (tab: DesktopTab, automated: boolean) => Effect.Effect<void>;
+}
 
 interface Entry {
   readonly tab: DesktopTab;
@@ -290,11 +292,18 @@ export const makeDesktopBrowser = (options: {
    * unless said, as a check whose fake sites are on the loopback says.
    */
   readonly iconNetwork?: IconNetwork;
+  /** What the pages may use. */
+  readonly permissions: BrowserPermissions;
 }): Effect.Effect<DesktopBrowser, BrowserHostError, Scope.Scope> =>
   Effect.gen(function* () {
     const hostScope = yield* Effect.scope;
+    /** The partition's session, made ready for pages. */
+    const prepareSession = (session: Session, isPrivate: boolean) => {
+      browserSessions.add(session);
+      options.permissions.prepare(session, isPrivate);
+    };
     const shared = electronSession.fromPartition(BROWSER_PARTITION);
-    prepareSession(shared);
+    prepareSession(shared, false);
 
     // The window tabs no other window shows live in. It stays shown, as a
     // single see-through pixel out of sight that takes no input: a page
@@ -874,7 +883,7 @@ export const makeDesktopBrowser = (options: {
 
     const newPrivateSession = () => {
       const session = electronSession.fromPartition(`${PRIVATE_PARTITION_PREFIX}${randomId()}`);
-      prepareSession(session);
+      prepareSession(session, true);
       session.on("will-download", (_event, item, source) =>
         personDownload(item, entryOf(source)?.tab.ref ?? null, true),
       );
@@ -1026,9 +1035,12 @@ export const makeDesktopBrowser = (options: {
       automation: ({ tab, automated }) =>
         Effect.suspend(() => {
           const entry = entries.get(tab);
-          return entry === undefined || !entry.reported
-            ? Effect.fail(failed("no-tab"))
-            : entry.tab.automation(automated);
+          if (entry === undefined || !entry.reported) return Effect.fail(failed("no-tab"));
+          return Effect.andThen(
+            entry.tab.automation(automated),
+            // A page that held what a bot may not have loads again without it first.
+            options.permissions.automation(entry.tab, automated),
+          );
         }),
       emulate: ({ tab, view }) =>
         Effect.suspend(() => {
@@ -1185,6 +1197,7 @@ export const makeDesktopBrowser = (options: {
       icon: (ref) => entries.get(ref)?.icon ?? null,
       siteIcon: sharedIcons.known,
       tabs: () => [...entries.values()].map((entry) => entry.tab),
+      tabOf: (contents) => entryOf(contents)?.tab,
       local: Stream.fromPubSub(toApp),
       openForPerson: Effect.fn("DesktopBrowser.openForPerson")(function* ({
         url,

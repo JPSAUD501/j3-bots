@@ -209,6 +209,12 @@ export function BrowserMenu({
               ),
             } satisfies MenuEntry,
           ]),
+      {
+        _tag: "item",
+        key: "sites",
+        label: t("desktopBrowser.permissions.settings"),
+        onClick: () => command({ _tag: "openPage", page: "sites", place }),
+      },
       ...(onSignIns === undefined
         ? []
         : [

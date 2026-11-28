@@ -77,9 +77,11 @@ import { makeHistoryStore } from "./historyStore.ts";
 import { makeKept } from "./kept.ts";
 import { type DesktopBrowser, type LocalBrowserEvent, makeDesktopBrowser } from "./host.ts";
 import { linkToServer } from "./link.ts";
+import { makePagePermissions } from "./pagePermissions.ts";
 import { makePlaces } from "./places.ts";
 import { BROWSER_PARTITION } from "./policy.ts";
 import { tabMenuOf } from "./tabMenu.ts";
+import { makeSiteBook } from "./siteStore.ts";
 import { makeZoomStore } from "./zoomStore.ts";
 
 // The desktop's browser in the app: it serves the server the main window's
@@ -247,6 +249,8 @@ export const serveBrowser = (options: {
   readonly backgroundColor: () => string;
   /** The language of the app's own words, for a tab's menu and a page's. */
   readonly language: Language;
+  /** The app's icon, which a site's notification carries. */
+  readonly appIcon: string;
 }): Effect.Effect<
   DesktopBrowser,
   never,
@@ -310,7 +314,37 @@ export const serveBrowser = (options: {
     const onScreen = (window: BrowserWindow) =>
       !window.isDestroyed() && window.isVisible() && !window.isMinimized();
 
+    /** Whether the person has `ref` in front of them: in front of its place, on their screen. */
+    const inSight = (ref: BrowserTabRef) => {
+      const at = places.at(ref);
+      const pane = at === undefined ? undefined : panes.get(at.place);
+      return (
+        at !== undefined &&
+        pane !== undefined &&
+        front[at.place] === ref &&
+        pane.placement.bounds !== null &&
+        onScreen(pane.window)
+      );
+    };
+    const permissions = makePagePermissions({
+      shared: yield* makeSiteBook(path.join(userData, "browser-sites.json")),
+      tabOf: (contents) => browser.tabOf(contents),
+      inSight,
+      changed: () => changed(),
+      toTab: (ref) => {
+        const place = places.placeOf(ref);
+        show(ref, place, place);
+        const window = panes.get(place)?.window;
+        if (window === undefined || window.isDestroyed()) return;
+        if (window.isMinimized()) window.restore();
+        window.show();
+        window.focus();
+      },
+      appIcon: options.appIcon,
+    });
+
     const browser = yield* makeDesktopBrowser({
+      permissions,
       // On Wayland no window is out of the person's sight: the tabs no window
       // shows wait hidden in one of the app's on their screen.
       ...(onWayland()
@@ -484,6 +518,10 @@ export const serveBrowser = (options: {
         audible: contents.isCurrentlyAudible(),
         muted: contents.isAudioMuted(),
         icon: browser.icon(ref),
+        asking: permissions.asking(ref),
+        using: [...permissions.using(ref)],
+        site: permissions.siteOf(tab),
+        botOn: tab.automated(),
       };
     };
 
@@ -494,6 +532,7 @@ export const serveBrowser = (options: {
       canReopen: places.canReopen(),
       downloads: [...downloads.values()].map((download) => download.entry).toReversed(),
       history: history.revision(),
+      sites: [...permissions.sites()],
     });
 
     /**
@@ -724,6 +763,7 @@ export const serveBrowser = (options: {
             return;
           }
           case "closed": {
+            permissions.closed(event.tab);
             const leftFront = places.closed(event.tab);
             previews.delete(event.tab);
             runFork(FiberMap.remove(settling, event.tab));
@@ -1179,6 +1219,7 @@ export const serveBrowser = (options: {
 
     const command = makeCommand({
       browser,
+      permissions,
       places,
       downloads,
       clearDownloads: () => {

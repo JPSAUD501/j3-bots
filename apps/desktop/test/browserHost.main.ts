@@ -6,6 +6,8 @@ import * as Redacted from "effect/Redacted";
 import * as Stream from "effect/Stream";
 import { app, BaseWindow, net, WebContentsView } from "electron";
 import { makeDesktopBrowser, setBrowserSwitches } from "../src/browser/host.ts";
+import { makePagePermissions } from "../src/browser/pagePermissions.ts";
+import { makeMemoryBook } from "../src/browser/siteStore.ts";
 import { linkToServer } from "../src/browser/link.ts";
 
 // The desktop's browser alone, as the host check runs it: Electron on this
@@ -41,10 +43,20 @@ const handBody = (hand: Hand) => JSON.stringify(hand);
 
 const program = Effect.gen(function* () {
   const run = Effect.runForkWith(yield* Effect.context<never>());
+  // No window shows the person a site's prompt: what a page asks is refused, unless it needs no asking.
+  const permissions = makePagePermissions({
+    shared: makeMemoryBook(),
+    tabOf: (contents) => browser.tabOf(contents),
+    inSight: () => false,
+    changed: () => undefined,
+    toTab: () => undefined,
+    appIcon: "",
+  });
   const browser = yield* makeDesktopBrowser({
     ...(noWindow ? { onScreen: () => [] } : {}),
     // The check's fake sites are on the loopback, which no icon is fetched from otherwise.
     iconNetwork: "loopback-too",
+    permissions,
     scratch: `${folder}/scratch`,
     // The web client's build, which the check builds first.
     drawing: `${import.meta.dirname}/../../web/dist-presence/presence.js`,

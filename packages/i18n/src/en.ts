@@ -520,6 +520,58 @@ export const en = {
   "desktopBrowser.inPage.spelling.languages": "Languages to check",
 
   // What a site may use: desktopBrowser.permissions.*
+  "desktopBrowser.permissions.camera": "Camera",
+  "desktopBrowser.permissions.microphone": "Microphone",
+  "desktopBrowser.permissions.location": "Location",
+  "desktopBrowser.permissions.notifications": "Notifications",
+  "desktopBrowser.permissions.clipboard": "Clipboard",
+  "desktopBrowser.permissions.midi": "MIDI devices",
+  "desktopBrowser.permissions.use.camera": "your camera",
+  "desktopBrowser.permissions.use.microphone": "your microphone",
+  "desktopBrowser.permissions.use.location": "your location",
+  "desktopBrowser.permissions.use.notifications": "notifications",
+  "desktopBrowser.permissions.use.clipboard": "what you copy",
+  "desktopBrowser.permissions.use.midi": "your MIDI devices",
+  "desktopBrowser.permissions.use.screen": "your screen",
+  "desktopBrowser.permissions.asks": "{site} wants to use {what}",
+  "desktopBrowser.permissions.asks.notifications": "{site} wants to show you notifications",
+  "desktopBrowser.permissions.asks.clipboard": "{site} wants to see what you copy",
+  "desktopBrowser.permissions.allow": "Allow",
+  "desktopBrowser.permissions.block": "Block",
+  "desktopBrowser.permissions.allowed": "Allowed",
+  "desktopBrowser.permissions.blocked": "Blocked",
+  "desktopBrowser.permissions.notNow": "Not now",
+  "desktopBrowser.permissions.screen.asks": "{site} wants to see your screen",
+  "desktopBrowser.permissions.screen.screens": "Screens",
+  "desktopBrowser.permissions.screen.windows": "Windows",
+  "desktopBrowser.permissions.screen.share": "Share",
+  "desktopBrowser.permissions.device.asks.hid": "{site} wants to connect to a HID device",
+  "desktopBrowser.permissions.device.asks.usb": "{site} wants to connect to a USB device",
+  "desktopBrowser.permissions.device.asks.serial": "{site} wants to connect to a serial port",
+  "desktopBrowser.permissions.device.none":
+    "No device found. Plug one in, then ask the site again.",
+  "desktopBrowser.permissions.device.connect": "Connect",
+  "desktopBrowser.permissions.cancel": "Cancel",
+  "desktopBrowser.permissions.using": "Using {what}",
+  "desktopBrowser.permissions.info": "About this site",
+  "desktopBrowser.permissions.info.none":
+    "Nothing allowed or blocked here yet. The site asks when it needs something.",
+  "desktopBrowser.permissions.info.private":
+    "In a private tab, what you decide lasts until it closes.",
+  "desktopBrowser.permissions.info.botOn":
+    "A bot is on this tab, or was in the last 30 minutes. Meanwhile the site gets no camera, microphone, screen, location, clipboard, MIDI or other devices, even ones you allowed.",
+  "desktopBrowser.permissions.reset": "Reset permissions",
+  "desktopBrowser.permissions.clearData": "Clear this site’s data",
+  "desktopBrowser.permissions.clearData.confirm":
+    "Signs you and the bots out of {site}, and clears what it keeps in the browser.",
+  "desktopBrowser.permissions.clearData.clear": "Clear",
+  "desktopBrowser.permissions.clearData.done": "Site data cleared",
+  "desktopBrowser.permissions.clearData.failed": "Didn’t clear it. Try again.",
+  "desktopBrowser.permissions.settings": "Site settings",
+  "desktopBrowser.permissions.settings.description":
+    "What you allowed or blocked for each site. A site you haven’t decided for asks you first. Reset a site to be asked again. While a bot is on a tab, its site never gets your camera, microphone, screen, location, clipboard, MIDI or other devices.",
+  "desktopBrowser.permissions.settings.empty":
+    "You haven’t allowed or blocked anything for a site yet.",
 
   // Bookmarks, the history page and the downloads: desktopBrowser.library.*
   "desktopBrowser.library.bookmarks": "Bookmarks",

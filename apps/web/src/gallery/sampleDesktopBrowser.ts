@@ -45,6 +45,10 @@ export const sampleDesktopTab = (
   icon: (change.url ?? "https://bakery.example/").startsWith("https://bakery.example/")
     ? BAKERY_ICON
     : null,
+  asking: null,
+  using: [],
+  site: null,
+  botOn: false,
   ...change,
 });
 
