@@ -229,8 +229,6 @@ export function fillDetail(fill: CredentialFill, i18n: I18n): string {
           return t("fill.refused.navigated");
         case "refused-before":
           return t("fill.refused.before");
-        case "account-sign-in":
-          return t("fill.refused.accountSignIn");
         case "stopped":
           return t("fill.refused.stopped");
         case "unavailable":

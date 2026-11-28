@@ -39,20 +39,19 @@ The W3C WebDriver spec sets `navigator.webdriver` "when the user agent is under 
 - **It says it is headless Chrome under automation.** It drops the switches that hid automation, the user-agent override and the client hints it made up. Chrome for Testing then reports what it is: `HeadlessChrome/<version>`, with `navigator.webdriver` true, and nothing changed in its requests. A check runs against it on a local page.
 - **FedCM is off there too**, with the same Blink switch. Playwright passes its own `--disable-features`, and a second one would replace that list.
 
-### What a bot does not do
+### What J3 does not do
 
-- **No saved login on Google's or Microsoft's account sign-in.** A fill is refused on `accounts.google.com`, `login.microsoftonline.com` and `login.live.com` (`account-sign-in`), with nothing typed. The bot asks the person to sign in. Google's standard names scripted keys for automatic sign-ins, and Microsoft asks that automated sign-ins not drive its sign-in page (**Read**: [Run automated integration tests](https://learn.microsoft.com/en-us/entra/identity-platform/test-automate-integration-testing)).
 - **Nothing that copies Chrome.** No `window.chrome.app`, `csi` or `loadTimes`, and no Chrome or Firefox user agent, on any site.
+- **No steering on a sign-in page.** J3 neither blocks a bot on Google's or Microsoft's account sign-in nor tells it in its prompts what to do there. A saved login the bot may use fills there as on any other site, and whether to fill a login there is the bot's own decision.
 
 ## Consequences
 
 - **Google may refuse sign-in** in the server's browser, and possibly on the desktop. A `HeadlessChrome` agent was refused at the account lookup even before automation came into it (**Assumed**, from published third-party tests: [t3code#20867](https://github.com/pingdotgg/t3code/issues/20867)). On the desktop, published tests from October 2026 admitted an Electron that names itself and refused one that claims to be Chrome (**Assumed**, from published third-party tests: [catamorphic #260](https://github.com/opencx-labs/catamorphic/pull/260), [ostia #661](https://github.com/aurigax-ai/ostia/pull/661)). Google's check is a risk score, so this is not certain.
   - Whether Google admits J3's desktop is not **Verified**: it is the owner's test, with a fake address first, then a test account.
-  - When Google refuses, J3 says so plainly and gets around nothing. For Google's data, a connector is the way both companies sanction.
+  - When Google refuses, J3 gets around nothing. For Google's data, a connector is the way both companies sanction.
 - **A session the person started may be refused** later, when it is used in a browser that says it is automated. **Assumed**: some sites will challenge such a session or sign it out.
 - **Some sites refuse `Electron/`** in a user agent. That is their answer to what the browser is.
 - **Google may serve its lite sign-in page** to an `Electron/` agent, with fewer options, passkeys among them (**Assumed**, from published third-party tests: [Otter Mail #110](https://github.com/otterware-app/otter-mail/pull/110)).
-- **A bot's sign-in on Google or Microsoft** always takes the person, even with a saved login.
 
 ## Rejected
 
