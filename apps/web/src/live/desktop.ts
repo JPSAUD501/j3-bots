@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type {
+  BrowserTabRef,
   DeviceId,
   EntryTarget,
   Language,
@@ -9,6 +10,7 @@ import type {
 } from "@j3-bots/contracts";
 import {
   type Appearance,
+  BrowserDragOver,
   BrowserFound,
   type BrowserLink,
   type BrowserPlacement,
@@ -105,6 +107,10 @@ export interface DesktopBrowserBridge {
   readonly history: (request: BrowserHistoryRequest) => Promise<BrowserHistoryPage | null>;
   /** Tells the app who is on its tabs, for their pages to show the bots' pointers. */
   readonly presence: (presence: BrowserPresence) => void;
+  /** The last picture of `tab` the app kept, for its preview; `null` when it has none. */
+  readonly preview: (tab: BrowserTabRef) => Promise<string | null>;
+  /** A tab dragged over this window from the other place's strip. */
+  readonly onDragOver: (listener: (over: BrowserDragOver) => void) => () => void;
 }
 
 /** What the desktop app offers the page it hosts. */
@@ -426,6 +432,7 @@ const decodeZipSize = Schema.decodeUnknownOption(Schema.Int.check(Schema.isGreat
 const decodeBrowserState = Schema.decodeUnknownOption(DesktopBrowserState);
 const decodeStill = Schema.decodeUnknownOption(BrowserStill);
 const decodeFound = Schema.decodeUnknownOption(BrowserFound);
+const decodeDragOver = Schema.decodeUnknownOption(BrowserDragOver);
 const decodeBrowserShortcut = Schema.decodeUnknownOption(BrowserShortcut);
 const decodeSuggestions = Schema.decodeUnknownOption(Schema.Array(BrowserSuggestion));
 const decodeHistoryPage = Schema.decodeUnknownOption(BrowserHistoryPage);
@@ -488,6 +495,11 @@ export const desktop: Desktop | null = Option.match(decodeBridge(hosted), {
       presence: (presence) => {
         bridge.browserPresence(encodePresence(presence));
       },
+      preview: (tab) =>
+        ask(() => bridge.browserPreview(tab), decodeStill).then((still) =>
+          still === null || still.tab !== tab ? null : still.image,
+        ),
+      onDragOver: following((listener) => bridge.onBrowserDragOver(listener), decodeDragOver),
     },
     server: bridge.state.server === null ? null : new URL(bridge.state.server),
     pairingCode: bridge.state.pairingCode,

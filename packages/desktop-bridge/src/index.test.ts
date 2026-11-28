@@ -276,6 +276,8 @@ describe("the desktop bridge", () => {
       browserSuggest: call,
       browserHistory: call,
       browserPresence: call,
+      browserPreview: call,
+      onBrowserDragOver: call,
     };
     const state = { ...LOCAL_OFF, server: null, pairingCode: null };
     assert.isTrue(decodes(HostedBridge, { state, ...calls }));

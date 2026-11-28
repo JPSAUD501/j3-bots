@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type {
+  BrowserDragOver,
   BrowserFound,
   BrowserInternalPage,
   BrowserPlace,
@@ -30,6 +31,13 @@ export function useFoundIn(bridge: DesktopBrowserBridge, tab: BrowserTabRef | nu
   const [found, setFound] = useState<BrowserFound | null>(null);
   useEffect(() => bridge.onFound(setFound), [bridge]);
   return found !== null && found.tab === tab ? found : null;
+}
+
+/** A tab dragged over this window from the other place's strip, while it is; `null` otherwise. */
+export function useDragOver(bridge: DesktopBrowserBridge): BrowserDragOver | null {
+  const [over, setOver] = useState<BrowserDragOver | null>(null);
+  useEffect(() => bridge.onDragOver((next) => setOver(next.at === null ? null : next)), [bridge]);
+  return over;
 }
 
 /** The tabs `place` holds, in order. */

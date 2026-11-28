@@ -1022,6 +1022,14 @@
   }
 }
 
+/* A tab's preview, hanging from the tab: down into place as it fades in. */
+@keyframes tab-preview-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
 @keyframes pop-in {
   from {
     opacity: 0;

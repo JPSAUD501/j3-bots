@@ -465,6 +465,21 @@ const sentences = {
 
   // Below, a block per part of the browser, each with keys under its own prefix.
   // The tab strip: desktopBrowser.tabStrip.*
+  "desktopBrowser.tabStrip.duplicate": "Duplicar",
+  "desktopBrowser.tabStrip.pin": "Fixar",
+  "desktopBrowser.tabStrip.unpin": "Desafixar",
+  "desktopBrowser.tabStrip.pinned": "Fixada",
+  "desktopBrowser.tabStrip.mute": "Silenciar aba",
+  "desktopBrowser.tabStrip.unmute": "Ativar o som da aba",
+  "desktopBrowser.tabStrip.playing": "Tocando som",
+  "desktopBrowser.tabStrip.muted": "Silenciada",
+  "desktopBrowser.tabStrip.closeOthers": "Fechar as outras abas",
+  "desktopBrowser.tabStrip.closeAfter": "Fechar as abas depois desta",
+  "desktopBrowser.tabStrip.search": "Buscar abas",
+  "desktopBrowser.tabStrip.search.field": "Buscar nas suas abas",
+  "desktopBrowser.tabStrip.search.none": "Nenhuma aba encontrada",
+  "desktopBrowser.tabStrip.search.panel": "Ao lado da conversa",
+  "desktopBrowser.tabStrip.search.window": "Na janela",
 
   // The page as it loads, and a page that did not open: desktopBrowser.loading.*
 

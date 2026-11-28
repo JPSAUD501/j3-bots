@@ -217,6 +217,10 @@ export const IPC_CHANNELS = {
   browserHistory: "j3bots:browser-history",
   /** `BrowserPresence`, from the main window's page: who is on the browser's tabs. Not answered. */
   browserPresence: "j3bots:browser-presence",
+  /** A `BrowserTabRef`, answered with the last `BrowserStill` the app kept of it, or `null`. */
+  browserPreview: "j3bots:browser-preview",
+  /** From the main process: `BrowserDragOver`, a tab dragged from the other window's strip. */
+  browserDragOver: "j3bots:browser-drag-over",
 } as const;
 
 /** What the preload script puts on `window[BRIDGE_KEY]`. Its answers are decoded by the page. */
@@ -372,4 +376,8 @@ export interface DesktopBridge {
   readonly browserHistory: (request: unknown) => Promise<unknown>;
   /** Tells the app who is on the browser's tabs (a `BrowserPresence`), for their pages to show. */
   readonly browserPresence: (presence: unknown) => void;
+  /** The last picture of a tab (a `BrowserTabRef`) the app kept, for its preview. */
+  readonly browserPreview: (tab: unknown) => Promise<unknown>;
+  /** Calls `listener` with each `BrowserDragOver`; answers a function that stops it. */
+  readonly onBrowserDragOver: (listener: (over: unknown) => void) => () => void;
 }

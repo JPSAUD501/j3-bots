@@ -48,6 +48,14 @@ describe("the browser's shortcuts", () => {
     );
   });
 
+  it("moves the tab in front with Shift and the page keys, and searches the tabs with A", () => {
+    const shift = { ctrl: true, shift: true };
+    assert.strictEqual(browserShortcutOf(press("PageUp", shift), pc), "moveTabEarlier");
+    assert.strictEqual(browserShortcutOf(press("PageDown", shift), pc), "moveTabLater");
+    assert.strictEqual(browserShortcutOf(press("A", shift), pc), "searchTabs");
+    assert.isNull(browserShortcutOf(press("a", { ctrl: true }), pc));
+  });
+
   it("leaves Escape to the page unless the page is loading", () => {
     assert.isNull(browserShortcutOf(press("Escape"), pc));
     assert.strictEqual(browserShortcutOf(press("Escape"), { mac: false, loading: true }), "stop");

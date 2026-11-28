@@ -8,7 +8,7 @@ import {
   type DesktopBrowserCommand,
 } from "@j3-bots/desktop-bridge";
 import { ChevronLeftIcon } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useI18n } from "../../app/context";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import { toggleBarShown, useBarShown } from "./bookmarks/barShown";
@@ -22,8 +22,10 @@ import {
   childrenOf,
   useBookmarks,
 } from "./bookmarks/library";
+import { onMac } from "./controls";
 import { FindBar } from "./FindBar";
 import { PageArea } from "./PageArea";
+import type { BarPresence } from "./presence/bar";
 import { frontOf, tabsIn, useDesktopBrowser } from "./state";
 import { TabStrip } from "./TabStrip";
 import { Toolbar } from "./Toolbar";
@@ -34,7 +36,7 @@ import { Toolbar } from "./Toolbar";
 // the line of who is on a tab: someone who never used a bot sees an
 // ordinary browser.
 
-const mac = /Macintosh|Mac OS X/.test(navigator.userAgent);
+const mac = onMac;
 
 const TAB_SHORTCUTS: Partial<Record<BrowserShortcut, number>> = {
   tab1: 0,
@@ -65,12 +67,7 @@ export function DesktopBrowser({
   /** Something of the window moves over the page's place, as a divider being dragged: a still stands in for it. */
   readonly held?: boolean | undefined;
   /** Who is on a tab, from the server: the faces on its tab, and the line in the bar. */
-  readonly presence?:
-    | {
-        readonly faces: (tab: BrowserTabRef) => ReactNode;
-        readonly line: (tab: BrowserTabRef) => ReactNode;
-      }
-    | undefined;
+  readonly presence?: BarPresence | undefined;
   /** Closes the panel beside the conversation. */
   readonly onClose?: (() => void) | undefined;
   /** Over the conversation, in a narrow window: back to it. */
@@ -98,6 +95,7 @@ export function DesktopBrowser({
   const starring = useRef<string | null>(null);
   const bookmarks = useBookmarks(bookmarksClient);
   const barShown = useBarShown();
+  const [searching, setSearching] = useState(false);
   const onCover = useCallback((what: string, covers: boolean) => {
     setCovering((current) => {
       if (current.has(what) === covers) return current;
@@ -195,13 +193,25 @@ export function DesktopBrowser({
         return toggleBarShown();
       case "bookmark":
         return star();
+      case "searchTabs":
+        setSearching(true);
+        onCover("search", true);
+        return;
       default:
         break;
     }
-    if (ref === null) return;
+    if (ref === null || tab === null) return;
     switch (pressed) {
       case "closeTab":
+        // A pinned tab is kept from a stray key: its menu closes it.
+        if (tab.pinned) return;
         return command({ _tag: "close", tab: ref });
+      case "moveTabEarlier":
+      case "moveTabLater": {
+        const index = at + (pressed === "moveTabEarlier" ? -1 : 1);
+        if (index < 0 || index >= tabs.length) return;
+        return command({ _tag: "move", tab: ref, place, index });
+      }
       case "back":
         return command({ _tag: "back", tab: ref });
       case "forward":
@@ -273,13 +283,16 @@ export function DesktopBrowser({
         )}
         <div className="min-w-0 flex-1">
           <TabStrip
+            bridge={bridge}
+            place={place}
             tabs={tabs}
+            everyTab={state?.tabs ?? []}
             front={ref}
-            faces={presence?.faces}
-            onShow={(shown) => command({ _tag: "show", tab: shown, place })}
-            onClose={(closed) => command({ _tag: "close", tab: closed })}
-            onNew={() => command({ _tag: "open", private: false, place })}
+            presence={presence}
+            command={command}
             onCover={onCover}
+            searching={searching}
+            onSearching={setSearching}
           />
         </div>
       </div>

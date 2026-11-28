@@ -55,6 +55,12 @@ export const DesktopBrowserTab = Schema.Struct({
   failed: Schema.NullOr(Schema.Struct({ url: Address })),
   /** The app's own page the tab shows, while it is on its blank page; `null` for a site or a new tab. */
   internal: Schema.NullOr(BrowserInternalPage),
+  /** Kept first in its place, drawn as its icon alone; closing it takes its menu, never a key. */
+  pinned: Schema.Boolean,
+  /** The page is playing sound now, muted or not. */
+  audible: Schema.Boolean,
+  /** The person muted the tab: no sound of its page is heard. */
+  muted: Schema.Boolean,
 });
 export type DesktopBrowserTab = typeof DesktopBrowserTab.Type;
 
@@ -102,6 +108,10 @@ export const DesktopBrowserState = Schema.Struct({
 export type DesktopBrowserState = typeof DesktopBrowserState.Type;
 
 const OnTab = { tab: BrowserTabRef };
+/** A tab's place in its strip, from 0, pinned tabs counted. */
+const Index = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10_000 }));
+/** A point in the page of the window that sends it, in its CSS pixels. */
+const Point = Schema.Struct({ x: Pixels, y: Pixels });
 
 /** What the person asks of the browser from a window's controls. */
 export const DesktopBrowserCommand = Schema.Union([
@@ -153,6 +163,37 @@ export const DesktopBrowserCommand = Schema.Union([
   }),
   /** Closes the browser's own window; its tabs go beside the conversation. */
   Schema.TaggedStruct("closeWindow", {}),
+  // The tab strip's.
+  /**
+   * Puts the tab at `index` among `place`'s tabs, in front there if it came
+   * from the other place. A pinned tab stays among the pinned, any other after them.
+   */
+  Schema.TaggedStruct("move", { ...OnTab, place: BrowserPlace, index: Index }),
+  Schema.TaggedStruct("pin", { ...OnTab, pinned: Schema.Boolean }),
+  Schema.TaggedStruct("mute", { ...OnTab, muted: Schema.Boolean }),
+  /** A new tab beside it, in front, at the same address. */
+  Schema.TaggedStruct("duplicate", OnTab),
+  /** Closes the other tabs of its place, but the pinned ones. */
+  Schema.TaggedStruct("closeOthers", OnTab),
+  /** Closes the tabs after it in its place, but the pinned ones. */
+  Schema.TaggedStruct("closeToRight", OnTab),
+  /**
+   * Opens the tab's own menu in the window that asks: at `at`, as one opened
+   * from the keyboard is, or where the pointer is (`null`).
+   */
+  Schema.TaggedStruct("tabMenu", { ...OnTab, at: Schema.NullOr(Point) }),
+  /**
+   * The tab is dragged out of the sending window's strip, the pointer `at`
+   * there; `dropped` once it is let go, which moves it to the other place
+   * when that is the window under the pointer. `at: null`: the drag ended
+   * back in its strip, or was given up.
+   */
+  Schema.TaggedStruct("drag", { ...OnTab, at: Schema.NullOr(Point), dropped: Schema.Boolean }),
+  /**
+   * Where the sending window's strip would put a tab dragged over it from the
+   * other place (`BrowserDragOver`), or `null` while the pointer is not over its strip.
+   */
+  Schema.TaggedStruct("dragTarget", { ...OnTab, index: Schema.NullOr(Index) }),
 ]);
 export type DesktopBrowserCommand = typeof DesktopBrowserCommand.Type;
 
@@ -176,6 +217,17 @@ export const BrowserStill = Schema.Struct({
   image: Schema.String.check(Schema.isStartingWith("data:image/"), Schema.isMaxLength(20_000_000)),
 });
 export type BrowserStill = typeof BrowserStill.Type;
+
+/**
+ * A tab dragged from the other place's strip, as the window under the
+ * pointer hears of it: the pointer `at`, in this page's CSS pixels, or
+ * `null` once it left this window or the drag ended.
+ */
+export const BrowserDragOver = Schema.Struct({
+  tab: BrowserTabRef,
+  at: Schema.NullOr(Point),
+});
+export type BrowserDragOver = typeof BrowserDragOver.Type;
 
 /** How finding in a page went: the match shown, of how many. */
 export const BrowserFound = Schema.Struct({
@@ -222,6 +274,9 @@ export const BrowserShortcut = Schema.Literals([
   "bookmark",
   "bookmarksBar",
   "bookmarks",
+  "moveTabEarlier",
+  "moveTabLater",
+  "searchTabs",
 ]);
 export type BrowserShortcut = typeof BrowserShortcut.Type;
 
@@ -332,6 +387,12 @@ export const browserShortcutOf = (
         return "bookmarksBar";
       case "o":
         return "bookmarks";
+      case "a":
+        return "searchTabs";
+      case "PageUp":
+        return "moveTabEarlier";
+      case "PageDown":
+        return "moveTabLater";
       case "+":
         return "zoomIn";
       default:

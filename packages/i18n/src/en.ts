@@ -470,6 +470,21 @@ export const en = {
 
   // Below, a block per part of the browser, each with keys under its own prefix.
   // The tab strip: desktopBrowser.tabStrip.*
+  "desktopBrowser.tabStrip.duplicate": "Duplicate",
+  "desktopBrowser.tabStrip.pin": "Pin",
+  "desktopBrowser.tabStrip.unpin": "Unpin",
+  "desktopBrowser.tabStrip.pinned": "Pinned",
+  "desktopBrowser.tabStrip.mute": "Mute tab",
+  "desktopBrowser.tabStrip.unmute": "Unmute tab",
+  "desktopBrowser.tabStrip.playing": "Playing sound",
+  "desktopBrowser.tabStrip.muted": "Muted",
+  "desktopBrowser.tabStrip.closeOthers": "Close other tabs",
+  "desktopBrowser.tabStrip.closeAfter": "Close tabs after this one",
+  "desktopBrowser.tabStrip.search": "Search tabs",
+  "desktopBrowser.tabStrip.search.field": "Search your tabs",
+  "desktopBrowser.tabStrip.search.none": "No tab matches",
+  "desktopBrowser.tabStrip.search.panel": "Beside the conversation",
+  "desktopBrowser.tabStrip.search.window": "In the window",
 
   // The page as it loads, and a page that did not open: desktopBrowser.loading.*
 
