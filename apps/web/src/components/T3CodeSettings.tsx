@@ -41,6 +41,8 @@ export type T3CodeFinding =
 /** What answers at the address the person is pasting, as they paste it. */
 export type T3CodeAddressCheck =
   | { readonly _tag: "empty" }
+  /** Being typed: checked once it rests. */
+  | { readonly _tag: "typing" }
   | { readonly _tag: "invalid" }
   | { readonly _tag: "checking" }
   | { readonly _tag: "failed" }
@@ -134,10 +136,16 @@ export function T3CodeSection({
     const timer = setTimeout(() => checkAddress(text), CHECK_AFTER_MS);
     return () => clearTimeout(timer);
   }, [text]);
+  // A new address drops what was found at the one before, and any answer on its way for it.
+  const changeText = (typed: string) => {
+    checks.current += 1;
+    setText(typed);
+    setCheck(typed.trim() === "" ? { _tag: "empty" } : { _tag: "typing" });
+  };
 
   const connect = (target: "here" | "there") => {
     const address = check._tag === "answered" ? check.address : null;
-    if (target === "there" && address === null) return;
+    if (connecting !== null || (target === "there" && address === null)) return;
     setConnecting(target);
     setProblem(null);
     setJustConnected(false);
@@ -176,7 +184,7 @@ export function T3CodeSection({
       connected={connected}
       onBotsComputer={onBotsComputer}
       finding={finding}
-      address={{ text, check, onChange: setText }}
+      address={{ text, check, onChange: changeText }}
       connecting={connecting}
       problem={problem}
       justConnected={justConnected && ours?.status._tag === "connected"}
@@ -551,6 +559,7 @@ function CheckLine({ check }: { check: T3CodeAddressCheck }) {
   const { t } = useI18n();
   switch (check._tag) {
     case "empty":
+    case "typing":
     case "invalid":
       return null;
     case "checking":
@@ -611,10 +620,12 @@ function ConnectedT3Code({
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   const origin = connector.transport._tag === "remote" ? connector.transport.origin : null;
-  const where =
-    origin === null || isLoopbackHost(new URL(origin))
-      ? t(onBotsComputer ? "settings.t3code.where.here" : "settings.t3code.where.bots")
-      : hostOf(origin);
+  const onLoopback = origin === null || isLoopbackHost(new URL(origin));
+  const where = onLoopback
+    ? t(onBotsComputer ? "settings.t3code.where.here" : "settings.t3code.where.bots")
+    : hostOf(origin);
+  // T3 Code's approval page on the bots' computer opens only there.
+  const canApprove = connected && (onBotsComputer || !onLoopback);
   const working = connector.status._tag === "connected";
   // Signed out: T3 Code's 30-day approval ended, or it was never given.
   const approval =
@@ -665,21 +676,27 @@ function ConnectedT3Code({
                 {approval.title}
               </p>
               <p className="text-sm">{approval.detail}</p>
-              <Button
-                size="sm"
-                variant="primary"
-                className="self-start"
-                onClick={onReconnect}
-                aria-disabled={!connected}
-              >
-                {approval.action}
-              </Button>
+              {onBotsComputer || !onLoopback ? (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  className="self-start"
+                  onClick={onReconnect}
+                  aria-disabled={!connected}
+                >
+                  {approval.action}
+                </Button>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  {t("settings.t3code.approveThereOnly")}
+                </p>
+              )}
             </div>
           ) : (
             <>
               <StatusBlock
                 connector={connector}
-                onReconnect={connected ? onReconnect : null}
+                onReconnect={canApprove ? onReconnect : null}
                 onOpenSecrets={onOpenSecrets}
               />
               {details.length > 0 && <p className="text-sm">{details.join(" · ")}</p>}

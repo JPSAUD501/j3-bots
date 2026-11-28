@@ -3015,6 +3015,8 @@ export const en = {
     "T3 Code then asks you to approve J3 Bots, and you choose there how much it may do.",
   "settings.t3code.elsewhereOnly":
     "T3 Code's approval page opens only on that computer. Open J3 Bots there to connect it.",
+  "settings.t3code.approveThereOnly":
+    "T3 Code's approval page opens only on your bots' computer. Open J3 Bots there to approve it.",
   "settings.t3code.tooOld":
     "T3 Code {version} is running there. Update it to {minimum} or later to connect it.",
   "settings.t3code.notFound.here": "T3 Code isn't running on this computer.",

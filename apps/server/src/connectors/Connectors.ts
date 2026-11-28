@@ -303,6 +303,15 @@ export class ToolNotOffered extends Schema.TaggedError<ToolNotOffered>()("ToolNo
   }
 }
 
+/** The person's own T3 Code, as Settings → T3 Code adds it (decision 0116). */
+interface T3CodeAdd {
+  readonly id: ConnectorId;
+  readonly url: URL;
+  readonly environmentId: string;
+  readonly privateNetwork: boolean;
+  readonly loopback: boolean;
+}
+
 export class Connectors extends Context.Service<
   Connectors,
   {
@@ -455,13 +464,7 @@ export class Connectors extends Context.Service<
       readonly withLoopback: boolean;
     }) => Stream.Stream<ConnectorsEvent>;
     /** Adds the person's own T3 Code from Settings → T3 Code, or answers the one already added for its environment. */
-    readonly addT3Code: (input: {
-      readonly id: ConnectorId;
-      readonly url: URL;
-      readonly environmentId: string;
-      readonly privateNetwork: boolean;
-      readonly loopback: boolean;
-    }) => Effect.Effect<Connector, ConnectorCommandError>;
+    readonly addT3Code: (input: T3CodeAdd) => Effect.Effect<Connector, ConnectorCommandError>;
     /** Every connector, as clients see it, with the prefix its tools are named under (`<prefix>__<tool>`). */
     readonly listed: Effect.Effect<ReadonlyArray<ListedConnector>>;
     /** Adds a connector for `grant`, every bot when it is left out, recorded as `by`'s change. */
@@ -1020,6 +1023,8 @@ export const layer = Layer.effect(
      * record and writes it back whole, so two at once would lose one.
      */
     const perConnector = keyedLock();
+    // The person's T3 Codes, by environment: two Connects to one add one connector.
+    const perT3Code = keyedLock();
 
     /** Runs `change`, then tells subscribers, and the connector's bots when what they get changed. */
     const changing = Effect.fn("Connectors.changing")(function* <A, E>(
@@ -3107,47 +3112,42 @@ export const layer = Layer.effect(
      * is their yes to `loopback` or `privateNetwork`. A T3 Code already
      * connected, by its environment, is answered as it is.
      */
-    const addT3Code = (input: {
-      readonly id: ConnectorId;
-      readonly url: URL;
-      readonly environmentId: string;
-      readonly privateNetwork: boolean;
-      readonly loopback: boolean;
-    }) =>
-      perConnector.run(input.id)(
-        Effect.gen(function* () {
-          const already = (yield* store.all).find(
-            (stored) => stored.t3CodeEnvironment === input.environmentId,
-          );
-          if (already !== undefined) return yield* render(already);
-          const existing = yield* store.get(input.id);
-          if (Option.isSome(existing)) return yield* render(existing.value);
-          const added = yield* addPrepared(
-            { id: input.id, by: { _tag: "operator" } },
-            {
-              name: "T3 Code",
-              glyph: ConnectorGlyph.make("terminal"),
-              publisher: { _tag: "operator" },
-              listing: null,
-              url: Redacted.make(input.url.href),
-              transport: remoteTransport(input.url),
-              headers: [],
-              fields: [],
-              formSecrets: [],
-              formValues: [],
-              oauthClient: null,
-              privateNetwork: input.privateNetwork,
-              loopback: input.loopback,
-              t3CodeEnvironment: input.environmentId,
-              // T3 Code signs every outside client in; one that answers without is no sign-in.
-              signIn: (probe) =>
-                Result.isFailure(probe) && probe.failure._tag === "NeedsSignIn" ? "oauth" : "none",
-            },
-          );
-          yield* telemetry.record({ event: "connector.added", properties: { source: "custom" } });
-          return added;
-        }),
+    const addT3Code = (input: T3CodeAdd) =>
+      // Its T3 Code's lock, so two Connects add one, and its own, as every add holds.
+      perT3Code.run(input.environmentId)(perConnector.run(input.id)(addT3CodeNow(input)));
+
+    const addT3CodeNow = Effect.fn("Connectors.addT3CodeNow")(function* (input: T3CodeAdd) {
+      const already = (yield* store.all).find(
+        (stored) => stored.t3CodeEnvironment === input.environmentId,
       );
+      if (already !== undefined) return yield* render(already);
+      const existing = yield* store.get(input.id);
+      if (Option.isSome(existing)) return yield* render(existing.value);
+      const added = yield* addPrepared(
+        { id: input.id, by: { _tag: "operator" } },
+        {
+          name: "T3 Code",
+          glyph: ConnectorGlyph.make("terminal"),
+          publisher: { _tag: "operator" },
+          listing: null,
+          url: Redacted.make(input.url.href),
+          transport: remoteTransport(input.url),
+          headers: [],
+          fields: [],
+          formSecrets: [],
+          formValues: [],
+          oauthClient: null,
+          privateNetwork: input.privateNetwork,
+          loopback: input.loopback,
+          t3CodeEnvironment: input.environmentId,
+          // T3 Code signs every outside client in; one that answers without is no sign-in.
+          signIn: (probe) =>
+            Result.isFailure(probe) && probe.failure._tag === "NeedsSignIn" ? "oauth" : "none",
+        },
+      );
+      yield* telemetry.record({ event: "connector.added", properties: { source: "custom" } });
+      return added;
+    });
 
     /**
      * Adds a connector started by command, the command line as the operator

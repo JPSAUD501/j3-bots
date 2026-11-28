@@ -441,12 +441,14 @@ export const layer = Layer.effect(
       reach: SignInReach,
     ) {
       const now = yield* DateTime.now;
-      const cached = metadataCache.get(issuer);
+      // Kept per reach too: what a T3 Code's own origin allowed never answers for another connector.
+      const key = reach === null ? issuer : `${issuer} ${reach.origin}`;
+      const cached = metadataCache.get(key);
       if (cached !== undefined && DateTime.isLessThan(now, cached.until)) return cached.metadata;
       const metadata = yield* withHttp(reach)(
         Endpoints.authorizationServerMetadata(issuer, allowedUrl(reach)),
       );
-      metadataCache.set(issuer, { metadata, until: DateTime.addDuration(now, METADATA_LIFETIME) });
+      metadataCache.set(key, { metadata, until: DateTime.addDuration(now, METADATA_LIFETIME) });
       return metadata;
     });
 

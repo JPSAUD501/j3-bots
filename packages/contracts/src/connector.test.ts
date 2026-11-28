@@ -14,7 +14,7 @@ import {
   displayTransport,
   SignInStarted,
 } from "./connector.ts";
-import { ConnectorsEvent } from "./rpc.ts";
+import { ConnectorRpcs, ConnectorsEvent } from "./rpc.ts";
 import { T3CodeAddress } from "./t3code.ts";
 import {
   ApprovalEntry,
@@ -353,5 +353,20 @@ describe("a T3 Code's address, as the person pastes it", () => {
     ]) {
       assert.isTrue(Exit.isFailure(decode(address)), address);
     }
+  });
+});
+
+describe("connectors.subscribe across versions", () => {
+  const found = ConnectorRpcs.requests.get("connectors.subscribe");
+  const payload = found === undefined ? Schema.Never : found.payloadSchema;
+  it("sends an older server, whose payload is none, what it decodes, and takes an older client's", () => {
+    // A client sends `withLoopback` only to a server whose roster says `t3Code`.
+    const forOlder = Schema.encodeUnknownSync(json(payload))(null);
+    assert.isTrue(Exit.isSuccess(Schema.decodeExit(json(Schema.Void))(forOlder)));
+    const fromOlder = Schema.encodeUnknownSync(json(Schema.Void))(undefined);
+    assert.isTrue(Exit.isSuccess(Schema.decodeExit(json(payload))(fromOlder)));
+    assert.deepStrictEqual(Schema.decodeSync(json(payload))({ withLoopback: true }), {
+      withLoopback: true,
+    });
   });
 });

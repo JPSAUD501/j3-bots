@@ -227,7 +227,9 @@ export const layer = Layer.effect(
       }
       const connector = yield* connectors.addT3Code({
         id: input.id,
-        url: new URL(input.target.address),
+        // T3 Code serves MCP at `/mcp` of the origin its descriptor answered at,
+        // whatever path the person pasted.
+        url: t3CodeMcpUrl(new URL(new URL(input.target.address).origin)),
         environmentId: answer.description.environmentId,
         loopback: false,
         privateNetwork: route.value === "own-network",

@@ -5248,6 +5248,12 @@ function T3CodeGallerySection() {
           height={520}
         />
         <T3CodeFrame
+          label="Needs you, seen from another computer: approve it on the bots' computer"
+          connector={sampleT3Code({ _tag: "needs-sign-in", reason: "expired" })}
+          onBotsComputer={false}
+          height={520}
+        />
+        <T3CodeFrame
           label="Not answering"
           connector={sampleT3Code({ _tag: "failing", reason: "unreachable", since: SAMPLE_NOW })}
           height={520}

@@ -10,7 +10,7 @@ import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import { Entries } from "../../entries/Entries.ts";
 import { ConnectorSignIns } from "../auth.ts";
-import { ConnectorStore } from "../ConnectorStore.ts";
+import { ConnectorStore, signInReachOf } from "../ConnectorStore.ts";
 import { NO_AUTHORIZATION } from "../sources/Curated.ts";
 import { ConnectorSources } from "../sources/Sources.ts";
 import { ConnectorAuth, OAuthConnectors } from "./ConnectorAuth.ts";
@@ -41,11 +41,13 @@ export const connectorsLayer = Layer.effect(
         onSome: (ref) => sources.authorization(ref),
       });
     });
+    // Only the person's own T3 Code signs in at its own address off the public
+    // internet; a removed one's revocation goes where its sign-in did.
     const reachOf = Effect.fn("OAuthConnectors.reachOf")(function* (id: ConnectorId) {
-      return Option.match(yield* store.get(id), {
-        onNone: () => ({ loopback: false, privateNetwork: false }),
-        onSome: ({ loopback, privateNetwork }) => ({ loopback, privateNetwork }),
-      });
+      const connector = yield* store.get(id);
+      return Option.isSome(connector)
+        ? signInReachOf(connector.value)
+        : yield* store.removalReach(id);
     });
     return OAuthConnectors.of({
       signInOf,

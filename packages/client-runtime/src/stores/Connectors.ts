@@ -34,6 +34,7 @@ import type * as Redacted from "effect/Redacted";
 import type * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Connection, type NotPaired } from "../connection/Connection.ts";
+import { Roster } from "./Roster.ts";
 import {
   Actions,
   type ConnectorIntentFailure,
@@ -144,12 +145,18 @@ export const layer = Layer.effect(
     const connection = yield* Connection;
     const actions = yield* Actions;
     const random = yield* SecureRandom.SecureRandom;
+    const roster = yield* Roster;
     const state = new Cell<Synced<ReadonlyArray<Connector>>>(loading);
 
     yield* connection
       .eachSession((client) =>
-        // With the connectors on the server's own machine, such as the person's T3 Code.
-        client["connectors.subscribe"]({ withLoopback: true }).pipe(
+        // With the connectors on the server's own machine, such as the person's
+        // T3 Code, from a server that has them: an older one takes no payload.
+        Stream.unwrap(
+          Effect.map(roster.t3CodeOn(client), (has) =>
+            client["connectors.subscribe"](has ? { withLoopback: true } : null),
+          ),
+        ).pipe(
           Stream.runForEach((event) =>
             Effect.sync(() =>
               state.update((current) =>

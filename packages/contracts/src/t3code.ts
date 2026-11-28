@@ -113,8 +113,8 @@ export type T3CodeConnected = typeof T3CodeConnected.Type;
 /**
  * Settings → T3 Code. Each request is the person's own, from a paired client:
  * no bot reaches these. They are new in 0.17.0, and a client calls them only
- * from that page; against an older server, which has no such page, a call
- * fails, and the page says it needs the server updated.
+ * from that page; against an older server, which has none of them, a call
+ * fails, and the page says it couldn't look for T3 Code, with Try again.
  */
 export const T3CodeRpcs = RpcGroup.make(
   /**

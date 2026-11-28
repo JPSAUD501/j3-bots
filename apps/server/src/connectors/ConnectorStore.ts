@@ -23,6 +23,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { Flag, json, Time, timeText } from "../persistence/columns.ts";
+import type { OwnAddress } from "./oauth/endpoints.ts";
 
 /**
  * A connector as the server keeps it: what the operator added, with none of
@@ -75,6 +76,19 @@ export interface PendingRemoval {
   readonly revoke: boolean;
 }
 
+/** A sign-in that reaches the public internet only. */
+const PUBLIC_ONLY: OwnAddress = { loopback: false, privateNetwork: false };
+
+/**
+ * What its sign-in may reach of a connector's own address besides the public
+ * internet: only the person's own T3 Code's (decision 0116), on this
+ * machine's loopback or in their own network, as they allowed it.
+ */
+export const signInReachOf = (connector: StoredConnector): OwnAddress =>
+  connector.t3CodeEnvironment === null
+    ? PUBLIC_ONLY
+    : { loopback: connector.loopback, privateNetwork: connector.privateNetwork };
+
 /**
  * What may change of a stored connector after it was added. A command
  * connector's program, the fields its environment takes, and so whether it
@@ -112,6 +126,7 @@ type Row = typeof Row.Type;
 const GrantRow = Schema.Struct({ connector_id: ConnectorId, bot_id: BotId });
 
 const RemovalRow = Schema.Struct({ connector_id: ConnectorId, revoke: Flag });
+const RemovalReachRow = Schema.Struct({ loopback: Flag, private_network: Flag });
 
 const COLUMNS = `id, name, slug, glyph, publisher_json, listing_json, transport_json, sign_in,
   fields_json, private_network, loopback, t3_code_environment, all_bots, signed_in_at, tools_json,
@@ -177,6 +192,11 @@ export class ConnectorStore extends Context.Service<
     readonly remove: (id: ConnectorId) => Effect.Effect<void>;
     /** The removals not done yet. */
     readonly pendingRemovals: Effect.Effect<ReadonlyArray<PendingRemoval>>;
+    /**
+     * What the sign-in of a removed connector, not finished yet, may reach
+     * of its own address, so its revocation goes where its sign-in did.
+     */
+    readonly removalReach: (id: ConnectorId) => Effect.Effect<OwnAddress>;
     /** What was left to do for the removed connector is done. */
     readonly removalDone: (id: ConnectorId) => Effect.Effect<void>;
   }
@@ -340,9 +360,10 @@ export const layer = Layer.effect(
         const connector = yield* get(id);
         if (Option.isNone(connector)) return;
         const revoke = connector.value.signIn === "oauth" ? 1 : 0;
+        const reach = signInReachOf(connector.value);
         yield* sql`
-          INSERT INTO connector_removals (connector_id, revoke)
-          VALUES (${id}, ${revoke})
+          INSERT INTO connector_removals (connector_id, revoke, loopback, private_network)
+          VALUES (${id}, ${revoke}, ${reach.loopback ? 1 : 0}, ${reach.privateNetwork ? 1 : 0})
           ON CONFLICT (connector_id) DO NOTHING
         `;
         yield* sql`
@@ -365,10 +386,32 @@ export const layer = Layer.effect(
       Effect.orDie,
     );
 
+    const removalReachRow = SqlSchema.findOneOption({
+      Request: ConnectorId,
+      Result: RemovalReachRow,
+      execute: (id) => sql`
+        SELECT loopback, private_network FROM connector_removals WHERE connector_id = ${id}
+      `,
+    });
+
+    const removalReach = (id: ConnectorId) =>
+      removalReachRow(id).pipe(
+        Effect.map(
+          Option.match({
+            onNone: () => PUBLIC_ONLY,
+            onSome: (row): OwnAddress => ({
+              loopback: row.loopback,
+              privateNetwork: row.private_network,
+            }),
+          }),
+        ),
+        Effect.orDie,
+      );
+
     const removalDone = Effect.fn("ConnectorStore.removalDone")(function* (id: ConnectorId) {
       yield* sql`DELETE FROM connector_removals WHERE connector_id = ${id}`.pipe(Effect.orDie);
     });
 
-    return { get, all, insert, update, remove, pendingRemovals, removalDone };
+    return { get, all, insert, update, remove, pendingRemovals, removalReach, removalDone };
   }),
 );

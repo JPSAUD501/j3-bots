@@ -3,12 +3,19 @@
 import * as NodeHttp from "node:http";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { type Connector, ConnectorId, ConnectorOrigin, DeviceId } from "@j3-bots/contracts";
+import {
+  CommandId,
+  type Connector,
+  ConnectorId,
+  ConnectorOrigin,
+  DeviceId,
+} from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Redacted from "effect/Redacted";
 import * as Stream from "effect/Stream";
 import * as Domain from "../domain.ts";
 import * as TestDomain from "../testing/domain.ts";
@@ -75,6 +82,7 @@ const fakeT3Code = (version: string, environmentId = "env-person") =>
               authorization_endpoint: `${origin}/oauth/mcp/authorize`,
               token_endpoint: `${origin}/oauth/mcp/token`,
               registration_endpoint: `${origin}/oauth/mcp/register`,
+              revocation_endpoint: `${origin}/oauth/mcp/revoke`,
               response_types_supported: ["code"],
               grant_types_supported: ["authorization_code"],
               code_challenge_methods_supported: ["S256"],
@@ -88,6 +96,18 @@ const fakeT3Code = (version: string, environmentId = "env-person") =>
               client_id: "j3-bots-client",
               token_endpoint_auth_method: "none",
             });
+          }
+          if (path === "/oauth/mcp/token" && request.method === "POST") {
+            // T3 Code gives outside clients no refresh token.
+            return json(response, 200, {
+              access_token: "t3-access",
+              token_type: "Bearer",
+              expires_in: 2_592_000,
+            });
+          }
+          if (path === "/oauth/mcp/revoke" && request.method === "POST") {
+            response.writeHead(200);
+            return response.end();
           }
           response.writeHead(404);
           response.end();
@@ -212,7 +232,7 @@ describe("T3Code", () => {
   );
 
   it.live(
-    "signs in at T3 Code's own loopback origin, and nowhere else on the machine",
+    "signs in at T3 Code's own loopback origin",
     () =>
       withT3Code("0.1.14", (fake) =>
         Effect.gen(function* () {
@@ -229,6 +249,35 @@ describe("T3Code", () => {
           assert.strictEqual(url.searchParams.get("client_id"), "j3-bots-client");
           assert.strictEqual(url.searchParams.get("resource"), `${fake.origin}/mcp`);
           assert.include(fake.asked, "POST /oauth/mcp/register");
+        }),
+      ),
+    SLOW,
+  );
+
+  it.live(
+    "revokes T3 Code's approval at its own loopback origin when the person disconnects",
+    () =>
+      withT3Code("0.1.14", (fake) =>
+        Effect.gen(function* () {
+          const t3Code = yield* T3Code;
+          yield* t3Code.connect({ id: ID, target: { _tag: "here" } });
+          const auth = yield* ConnectorAuth.ConnectorAuth;
+          const { authorizationUrl } = yield* auth.begin({
+            connectorId: ID,
+            deviceId: LAPTOP,
+            redirect: { _tag: "paste" },
+          });
+          // The person approves in T3 Code's page, which returns to J3 Bots with a code.
+          const asked = new URL(authorizationUrl).searchParams;
+          const back = new URL(asked.get("redirect_uri") ?? "");
+          back.searchParams.set("code", "t3-code");
+          back.searchParams.set("state", asked.get("state") ?? "");
+          yield* auth.complete({ _tag: "device", deviceId: LAPTOP, url: Redacted.make(back.href) });
+          assert.include(fake.asked, "POST /oauth/mcp/token");
+
+          const connectors = yield* Connectors;
+          yield* connectors.remove({ commandId: CommandId.make("disconnect"), connectorId: ID });
+          assert.include(fake.asked, "POST /oauth/mcp/revoke");
         }),
       ),
     SLOW,

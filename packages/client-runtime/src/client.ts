@@ -170,8 +170,10 @@ export type Platform =
 /** Every service of the client runtime, for applications that use Effect directly. */
 export const layer = SignOut.layer.pipe(
   // Above the roster, whose snapshot says whether the server keeps themes, shares its tabs,
-  // keeps bookmarks and compares logins.
-  Layer.provideMerge(Layer.mergeAll(Themes.layer, Browser.layer, Bookmarks.layer, Secrets.layer)),
+  // keeps bookmarks, compares logins and connects the person's T3 Code.
+  Layer.provideMerge(
+    Layer.mergeAll(Themes.layer, Browser.layer, Bookmarks.layer, Secrets.layer, Connectors.layer),
+  ),
   Layer.provideMerge(
     Layer.mergeAll(
       Roster.layer,
@@ -185,7 +187,6 @@ export const layer = SignOut.layer.pipe(
       Usage.layer,
       ProviderSetup.layer,
       ServerUpdate.layer,
-      Connectors.layer,
       Skills.layer,
       Voice.layer,
     ),

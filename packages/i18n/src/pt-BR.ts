@@ -3065,6 +3065,8 @@ const sentences = {
     "Depois, o T3 Code pede que você aprove o J3 Bots, e lá você escolhe o quanto ele pode fazer.",
   "settings.t3code.elsewhereOnly":
     "A página de aprovação do T3 Code só abre naquele computador. Abra o J3 Bots lá para conectá-lo.",
+  "settings.t3code.approveThereOnly":
+    "A página de aprovação do T3 Code só abre no computador dos seus bots. Abra o J3 Bots lá para aprová-lo.",
   "settings.t3code.tooOld":
     "O T3 Code {version} está rodando lá. Atualize para a {minimum} ou mais nova para conectá-lo.",
   "settings.t3code.notFound.here": "O T3 Code não está rodando neste computador.",
