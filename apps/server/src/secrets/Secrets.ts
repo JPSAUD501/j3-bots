@@ -94,6 +94,7 @@ const SecretRow = Schema.Struct({
   kind: Schema.Literals(["login", "value"]),
   name: Schema.NullOr(Schema.String),
   every_bot: Schema.BooleanFromBit,
+  for_you: Schema.BooleanFromBit,
   used_at: Schema.NullOr(Time),
   used_by: Schema.NullOr(BotId),
   used_for: Schema.NullOr(Schema.String),
@@ -244,6 +245,8 @@ export class Secrets extends Context.Service<
       readonly name: SecretName;
       readonly draft: SecretDraft;
       readonly access: SecretAccess;
+      /** A login for the person too (decision 0114); `Invalid("secret-kind")` on a single value. */
+      readonly forYou?: boolean | undefined;
       readonly askedIn?: EntryId | undefined;
     }) => Effect.Effect<
       { readonly secret: Secret; readonly created: boolean },
@@ -262,6 +265,14 @@ export class Secrets extends Context.Service<
       id: SecretId,
       access: SecretAccess,
     ) => Effect.Effect<Secret, Conflict | NotFound>;
+    /**
+     * Whether the person's own browser fills the login for them (decision
+     * 0114). `Invalid("secret-kind")` for a single value.
+     */
+    readonly setForYou: (
+      id: SecretId,
+      forYou: boolean,
+    ) => Effect.Effect<Secret, Conflict | Invalid | NotFound>;
     readonly totpPreview: (id: SecretId) => Effect.Effect<TotpPreview, Conflict | NotFound>;
     /**
      * A login's value for the server to type into `botId`'s browser tab on
@@ -586,11 +597,11 @@ export const layer = Layer.effect(
         execute: () =>
           Option.match(only, {
             onNone: () => sql`
-              SELECT id, kind, name, every_bot, used_at, used_by, used_for, created_at, updated_at
+              SELECT id, kind, name, every_bot, for_you, used_at, used_by, used_for, created_at, updated_at
               FROM records WHERE kind IN ('login', 'value') ORDER BY name
             `,
             onSome: (id) => sql`
-              SELECT id, kind, name, every_bot, used_at, used_by, used_for, created_at, updated_at
+              SELECT id, kind, name, every_bot, for_you, used_at, used_by, used_for, created_at, updated_at
               FROM records WHERE kind IN ('login', 'value') AND id = ${id}
             `,
           }),
@@ -682,6 +693,7 @@ export const layer = Layer.effect(
         name: name.value,
         kind,
         access: record.every_bot ? { _tag: "every-bot" } : { _tag: "bots", botIds: parts.botIds },
+        forYou: record.kind === "login" && record.for_you,
         createdAt: record.created_at,
         updatedAt: record.updated_at,
         lastUse:
@@ -819,12 +831,17 @@ export const layer = Layer.effect(
       readonly name: SecretName;
       readonly draft: SecretDraft;
       readonly access: SecretAccess;
+      readonly forYou?: boolean | undefined;
       readonly askedIn?: EntryId | undefined;
     }) =>
       serialKnowing((known) =>
         Effect.gen(function* () {
           const { sql, key } = yield* ready;
           const askedIn = input.askedIn ?? null;
+          const forYou = input.forYou === true;
+          if (forYou && input.draft._tag !== "login") {
+            return yield* new Invalid({ reason: "secret-kind" });
+          }
           const [saved] = yield* readSecrets(sql, key, Option.some(input.id), known);
           if (saved !== undefined) return { secret: saved, created: false };
           const taken = yield* idNamed(sql, input.name);
@@ -856,8 +873,10 @@ export const layer = Layer.effect(
           yield* transactional(sql)(
             Effect.gen(function* () {
               yield* sql`
-                INSERT INTO records (id, kind, name, asked_in, created_at, updated_at)
-                VALUES (${input.id}, ${draft._tag}, ${input.name}, ${askedIn}, ${now}, ${now})
+                INSERT INTO records (id, kind, name, for_you, asked_in, created_at, updated_at)
+                VALUES (
+                  ${input.id}, ${draft._tag}, ${input.name}, ${forYou ? 1 : 0}, ${askedIn}, ${now}, ${now}
+                )
               `.pipe(Effect.orDie);
               yield* writeRows(sql, input.id, rows);
               yield* writeAccess(sql, input.id, access);
@@ -967,6 +986,25 @@ export const layer = Layer.effect(
           );
           yield* Effect.logInfo("Which bots may use a secret changed").pipe(
             Effect.annotateLogs({ secretId: id, access: checked._tag }),
+          );
+          yield* changed;
+          return yield* secretById(sql, key, id, known);
+        }),
+      );
+
+    const setForYou = (id: SecretId, forYou: boolean) =>
+      serialKnowing((known) =>
+        Effect.gen(function* () {
+          const { sql, key } = yield* ready;
+          const current = yield* secretById(sql, key, id, known);
+          if (current.kind._tag !== "login") return yield* new Invalid({ reason: "secret-kind" });
+          if (current.forYou === forYou) return current;
+          yield* sql`
+            UPDATE records SET for_you = ${forYou ? 1 : 0}, updated_at = ${timeText(yield* DateTime.now)}
+            WHERE id = ${id}
+          `.pipe(Effect.orDie);
+          yield* Effect.logInfo("Whether a login is for the person changed").pipe(
+            Effect.annotateLogs({ secretId: id, forYou }),
           );
           yield* changed;
           return yield* secretById(sql, key, id, known);
@@ -1365,6 +1403,7 @@ export const layer = Layer.effect(
       update,
       remove,
       setAccess,
+      setForYou,
       totpPreview,
       fillValue,
       filled,

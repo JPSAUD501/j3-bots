@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -177,12 +178,27 @@ export const SecretUse = Schema.Union([
 ]);
 export type SecretUse = typeof SecretUse.Type;
 
+/**
+ * Whether a login is for the person (decision 0114): their own browser fills
+ * it when they ask, whichever bots `access` names. Left out, it is not, as a
+ * server or a client before 0.17 sends it.
+ */
+export const SecretForYou = Schema.Boolean.pipe(
+  Schema.withDecodingDefaultKey(Effect.succeed(false)),
+);
+
 /** What a secret says of itself, without a value. */
 export const Secret = Schema.Struct({
   id: SecretId,
   name: SecretName,
   kind: SecretKind,
   access: SecretAccess,
+  /**
+   * A login the person's own browser fills for them, on a desktop, apart
+   * from which bots may use it (decision 0114). Never true of a single
+   * value. False from a server before 0.17.
+   */
+  forYou: SecretForYou,
   createdAt: Schema.DateTimeUtc,
   updatedAt: Schema.DateTimeUtc,
   /** The last time a bot used it, and where. */

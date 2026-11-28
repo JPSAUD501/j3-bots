@@ -217,6 +217,7 @@ export interface SecretsHandle {
     id: SecretId,
     access: SecretAccess,
   ) => Promise<Secrets.SecretsResult<Secret>>;
+  readonly setForYou: (id: SecretId, forYou: boolean) => Promise<Secrets.SecretsResult<Secret>>;
   readonly reveal: (
     id: SecretId,
     field: SecretField,
@@ -1324,6 +1325,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
       update: (id, changes) => run.promise(services.secrets.update(id, changes)),
       remove: (id) => run.promise(services.secrets.remove(id)),
       setAccess: (id, access) => run.promise(services.secrets.setAccess(id, access)),
+      setForYou: (id, forYou) => run.promise(services.secrets.setForYou(id, forYou)),
       reveal: (id, field) => run.promise(services.secrets.reveal(id, field)),
       totpPreview: (id) => run.promise(services.secrets.totpPreview(id)),
       matchLogins: (logins) => run.promise(services.secrets.matchLogins(logins)),

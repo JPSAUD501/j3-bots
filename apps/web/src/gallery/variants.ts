@@ -818,6 +818,7 @@ export function galleryVariants(now: DateTime.Utc) {
           hasTotp: true,
         },
         access: { _tag: "bots", botIds: [ids.scout] },
+        forYou: false,
         createdAt: ago(60 * 24 * 9),
         updatedAt: ago(60 * 24 * 2),
         lastUse: {
@@ -851,6 +852,7 @@ export function galleryVariants(now: DateTime.Utc) {
           hasTotp: false,
         },
         access: { _tag: "bots", botIds: [] },
+        forYou: true,
         createdAt: ago(60),
         updatedAt: ago(60),
         lastUse: null,
@@ -864,6 +866,7 @@ export function galleryVariants(now: DateTime.Utc) {
         name: SecretName.make("weather-api"),
         kind: { _tag: "value" },
         access: { _tag: "every-bot" },
+        forYou: false,
         createdAt: ago(60 * 24 * 30),
         updatedAt: ago(60 * 24 * 30),
         lastUse: {

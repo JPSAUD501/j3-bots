@@ -108,6 +108,7 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0111](0111-the-bots-pointer-moves-on-a-model-taken-from-cursor-motion.md) | The bot's pointer moves on a model taken from cursor-motion | Accepted for 0.17 |
 | [0112](0112-j3s-browsers-say-what-they-are.md) | J3's browsers say what they are | Accepted for 0.17 |
 | [0113](0113-the-persons-bookmarks-are-the-servers-and-a-bot-adds-only-to-its-own-folder.md) | The person's bookmarks are the server's, and a bot adds only to its own folder | Accepted for 0.17 |
+| [0114](0114-the-persons-logins-are-secrets-saved-for-them.md) | The person's logins are secrets, saved for them | Accepted for 0.17 |
 | [0115](0115-what-a-page-may-have-and-never-while-a-bot-drives-it.md) | What a page may have, and never while a bot drives it | Accepted for 0.17 |
 | [0116](0116-settings-connects-the-persons-own-t3-code.md) | Settings connects the person's own T3 Code | Accepted for 0.17 |
 | [0117](0117-reach-from-anywhere-through-tailscale-serve.md) | Reaching the bots from anywhere goes through the operator's own Tailscale Serve | Accepted for 0.17 |

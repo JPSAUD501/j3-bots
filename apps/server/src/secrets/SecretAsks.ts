@@ -74,6 +74,7 @@ export class SecretAsks extends Context.Service<
       readonly name: SecretName;
       readonly draft: SecretDraft;
       readonly access: SecretAccess;
+      readonly forYou?: boolean | undefined;
       readonly request: EntryId | null;
     }) => Effect.Effect<Secret, Conflict | Invalid | NotFound>;
     /**
@@ -197,6 +198,7 @@ export const layer = Layer.effect(
       readonly name: SecretName;
       readonly draft: SecretDraft;
       readonly access: SecretAccess;
+      readonly forYou?: boolean | undefined;
       readonly request: EntryId | null;
     }) {
       const request = input.request;

@@ -394,6 +394,7 @@ export const handlers = J3Rpcs.toLayer(
       "secrets.update": (input) => secrets.update(input),
       "secrets.delete": ({ id }) => secrets.remove(id),
       "secrets.setAccess": ({ id, access }) => secrets.setAccess(id, access),
+      "secrets.setForYou": ({ id, forYou }) => secrets.setForYou(id, forYou),
       "secrets.totpPreview": ({ id }) => secrets.totpPreview(id),
       "voice.subscribe": () => voice.status,
       "voice.models": () => voice.models,

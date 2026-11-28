@@ -126,6 +126,7 @@ import {
   SecretChanges,
   SecretDraft,
   SecretField,
+  SecretForYou,
   SecretId,
   SecretName,
   SecretsStatus,
@@ -1407,6 +1408,8 @@ export const SecretsRpcs = RpcGroup.make(
       name: SecretName,
       draft: SecretDraft,
       access: SecretAccess,
+      /** A login for the person too (decision 0114); refused with `Invalid("secret-kind")` on a single value. */
+      forYou: SecretForYou,
       request: Schema.NullOr(EntryId),
     },
     success: Secret,
@@ -1449,6 +1452,16 @@ export const SecretsRpcs = RpcGroup.make(
   /** Replaces which bots may use the secret. */
   Rpc.make("secrets.setAccess", {
     payload: { id: SecretId, access: SecretAccess },
+    success: Secret,
+    error: CommandError,
+  }),
+  /**
+   * Whether the person's own browser fills the login for them (decision
+   * 0114), apart from which bots may use it. Fails with
+   * `Invalid("secret-kind")` for a single value.
+   */
+  Rpc.make("secrets.setForYou", {
+    payload: { id: SecretId, forYou: Schema.Boolean },
     success: Secret,
     error: CommandError,
   }),
