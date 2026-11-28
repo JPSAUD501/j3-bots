@@ -161,6 +161,8 @@ import {
   useReportTray,
 } from "./desktopMenus";
 import { type Desktop, desktop, systemOf } from "./desktop";
+import { useDefaultBrowser } from "../browser/desktop/defaultBrowser";
+import { writeImportedBookmarks } from "../components/browserImport/bookmarks";
 import { useScreenRecordings } from "./recordings";
 import {
   asksSilently,
@@ -1003,6 +1005,8 @@ function LiveShell({
   const diagnostics = useDiagnostics();
   const whatsNew = useWhatsNew();
   const shortcut = useDesktopShortcut();
+  const defaultBrowser = useDefaultBrowser(desktop?.defaultBrowser ?? null);
+  const bookmarksKept = useReadable(j3.bookmarks.supported);
   const lookingAt = useDesktopLookingAt();
   const spelling = useDesktopSpelling();
   useReportSaving(useSavesUnderWay(j3));
@@ -1731,6 +1735,22 @@ function LiveShell({
     updatePrompt: { entry: updatePrompt.entry, reopen: updatePrompt.reopen },
     ...(diagnostics === undefined ? {} : { diagnostics }),
     whatsNew,
+    ...(desktop === null || defaultBrowser === null
+      ? {}
+      : {
+          browserImport: {
+            bridge: desktop.browserImport,
+            defaultBrowser,
+            bookmarks: bookmarksKept
+              ? (bookmarks, names) =>
+                  writeImportedBookmarks(
+                    (parent, bookmark) => j3.bookmarks.add(parent, bookmark),
+                    bookmarks,
+                    names,
+                  )
+              : null,
+          },
+        }),
     ...(shortcut === undefined ? {} : { shortcut }),
     ...(lookingAt === undefined ? {} : { lookingAt }),
     ...(spelling === undefined ? {} : { spelling }),

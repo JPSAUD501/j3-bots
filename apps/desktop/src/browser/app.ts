@@ -46,6 +46,7 @@ import * as Path from "effect/Path";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
+import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Stream from "effect/Stream";
 import {
   app,
@@ -74,6 +75,7 @@ import { type MenuAsked, type PageAction, type PageMenuItem, pageMenu } from "./
 import { savedName } from "./files.ts";
 import { historyPage, suggestionsFor } from "./history.ts";
 import { makeHistoryStore } from "./historyStore.ts";
+import { serveImport } from "./import/importer.ts";
 import { makeKept } from "./kept.ts";
 import { type DesktopBrowser, type LocalBrowserEvent, makeDesktopBrowser } from "./host.ts";
 import { linkToServer } from "./link.ts";
@@ -234,6 +236,13 @@ const REVEAL_WAIT = "5 seconds";
 /** Where a window's page has laid nothing out yet. */
 const NOWHERE: BrowserPlacement = { bounds: null, covered: false, tab: null };
 
+/** The desktop's browser in the app, as the rest of the app reaches it. */
+export interface BrowserApp {
+  readonly browser: DesktopBrowser;
+  /** Opens `url`, a web link the system handed the app, in a tab of the person's own, in front. */
+  readonly openFromSystem: (url: string) => void;
+}
+
 interface Pane {
   readonly window: BrowserWindow;
   placement: BrowserPlacement;
@@ -271,9 +280,13 @@ export const serveBrowser = (options: {
   /** The app's icon, which a site's notification carries. */
   readonly appIcon: string;
 }): Effect.Effect<
-  DesktopBrowser,
+  BrowserApp,
   never,
-  Scope.Scope | FileSystem.FileSystem | Path.Path | DesktopSettings
+  | Scope.Scope
+  | FileSystem.FileSystem
+  | Path.Path
+  | DesktopSettings
+  | ChildProcessSpawner.ChildProcessSpawner
 > =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -476,6 +489,7 @@ export const serveBrowser = (options: {
       const onTab = presence.find((each) => each.tab === ref)?.bots[0];
       return onTab === undefined ? lastBot : { id: onTab.id, name: onTab.profile.name };
     };
+    yield* serveImport({ fromApp: options.fromApp, history, browser });
 
     // -----------------------------------------------------------------------
     // What the windows show
@@ -1544,5 +1558,16 @@ export const serveBrowser = (options: {
       runFork(browser.presence([]));
     });
 
-    return browser;
+    return {
+      browser,
+      openFromSystem: (url) => {
+        command({ _tag: "open", input: url, private: false, place: "window" }, "window");
+        // A window already open comes forward; a new one does as it shows.
+        const pane = panes.get("window");
+        if (pane === undefined || pane.window.isDestroyed()) return;
+        if (pane.window.isMinimized()) pane.window.restore();
+        pane.window.show();
+        pane.window.focus();
+      },
+    };
   });

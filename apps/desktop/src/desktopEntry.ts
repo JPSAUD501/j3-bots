@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // The Linux desktop entries the app writes: the one that makes it the handler
-// of its links, and the one that starts it as the operator signs in. The
+// of its links, the one that makes it a web browser, and the one that starts
+// it as the operator signs in. The
 // escaping follows the Desktop Entry Specification as T3 Code applies it
 // (MIT, read at c6ca01b3, `apps/desktop/src/app/DesktopLinuxUrlHandler.ts`).
 
@@ -62,6 +63,29 @@ export const renderLinkHandlerEntry = ({ name, command, scheme }: LinkHandlerEnt
     "NoDisplay=true",
     "StartupNotify=false",
     `MimeType=x-scheme-handler/${scheme};`,
+    "",
+  ].join("\n");
+
+/** The web links the app takes once it is the system's web browser: never a file. */
+export const WEB_SCHEMES = ["http", "https"] as const;
+
+/**
+ * A hidden entry that opens web links in the app's browser, which the system
+ * can name its web browser. It takes `http` and `https` links alone: a tab
+ * never shows a file of the computer, so it claims no file type, HTML's
+ * included. The links arrive as the last argument (`%U`).
+ */
+export const renderBrowserEntry = ({ name, command }: Omit<LinkHandlerEntry, "scheme">): string =>
+  [
+    "[Desktop Entry]",
+    "Type=Application",
+    `Name=${escapeString(name)}`,
+    `Exec=${command.map(execWord).join(" ")} %U`,
+    "Terminal=false",
+    "NoDisplay=true",
+    "StartupNotify=false",
+    "Categories=Network;WebBrowser;",
+    `MimeType=${WEB_SCHEMES.map((scheme) => `x-scheme-handler/${scheme};`).join("")}`,
     "",
   ].join("\n");
 

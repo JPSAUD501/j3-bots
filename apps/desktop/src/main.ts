@@ -59,6 +59,7 @@ import { secretClipboard } from "@j3-bots/client-runtime/presentation";
 import { desktopIcon, renderAppIcon } from "@j3-bots/design-tokens/raster";
 import * as Appearance from "./appearance.ts";
 import * as AppLinks from "./appLinks.ts";
+import * as DefaultBrowser from "./defaultBrowser.ts";
 import * as Autostart from "./autostart.ts";
 import { inlineScriptSources, policyFor, resolveAsset } from "./assets.ts";
 import { serveBrowser } from "./browser/app.ts";
@@ -86,6 +87,8 @@ import * as SignInRelay from "./signInRelay.ts";
 import * as ServerChoice from "./serverChoice.ts";
 import { checkServer } from "./serverCheck.ts";
 import * as Settings from "./settings.ts";
+import { webLinksIn } from "./webLinkArgs.ts";
+import * as WebLinks from "./webLinks.ts";
 import { makeTokenSeal } from "./tokenSeal.ts";
 import * as Updater from "./updater.ts";
 import { MIN_SIZE, openingBounds } from "./window.ts";
@@ -98,6 +101,7 @@ const APP_ORIGIN = appOrigin(app.isPackaged);
 const SCHEME = schemeOf(APP_ORIGIN);
 /** Links to the app, taken from as early as the system hands them over. */
 const links = AppLinks.start(SCHEME);
+const webLinks = WebLinks.start();
 
 // Before `ready`, as Electron requires. `standard` and `secure` make the page
 // a secure context with a real origin, so Web Locks, BroadcastChannel and
@@ -649,7 +653,7 @@ const program = Effect.gen(function* () {
   yield* Autostart.serve(fromApp);
   const preload = path.join(app.getAppPath(), "dist", "preload.cjs");
   const language = yield* Language.serve(fromApp);
-  yield* serveBrowser({
+  const browserApp = yield* serveBrowser({
     main: window,
     appOrigin: APP_ORIGIN,
     preload,
@@ -727,6 +731,8 @@ const program = Effect.gen(function* () {
     appIcon: path.join(webRoot, "icon-192.png"),
   });
   yield* links.serve({ window, fromApp, bringForward: forward });
+  yield* DefaultBrowser.serve(fromApp);
+  webLinks.serve(browserApp.openFromSystem);
   yield* SignInRelay.serve({ window, fromApp, bringForward: forward });
   yield* LinkHandler.register(SCHEME).pipe(Effect.forkScoped);
   const sendCommand = commandSender(window);
@@ -860,8 +866,10 @@ const program = Effect.gen(function* () {
 if (app.requestSingleInstanceLock()) {
   app.on("second-instance", (_event, argv) => {
     links.receive(argv);
-    // The system starting the app again as the operator signs in shows nothing.
-    if (Autostart.startsHidden(argv)) return;
+    webLinks.receive(argv);
+    // The system starting the app again as the operator signs in shows nothing,
+    // and a web link shows the browser's window, in front of this one.
+    if (Autostart.startsHidden(argv) || webLinksIn(argv).length > 0) return;
     if (bringForward === null) launchedWhileStarting = true;
     else bringForward();
   });

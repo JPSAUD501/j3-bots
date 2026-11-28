@@ -20,7 +20,7 @@ export type Visit = typeof Visit.Type;
 export const History = Schema.Struct({ visits: Schema.Array(Visit) });
 
 /** How many addresses the history keeps. */
-const HISTORY_SIZE = 2_000;
+export const HISTORY_SIZE = 2_000;
 
 const TABS_SUGGESTED = 3;
 const VISITS_SUGGESTED = 5;
@@ -31,6 +31,30 @@ export const withVisit = (visits: ReadonlyArray<Visit>, visit: Visit): ReadonlyA
   visit,
   ...visits.filter((kept) => kept.url !== visit.url).slice(0, HISTORY_SIZE - 1),
 ];
+
+/**
+ * `visits` with `imported` brought in from another browser: each address by
+ * its latest visit, whichever kept it, the latest first, as many as the
+ * history keeps. Also how many of `imported` the history keeps.
+ */
+export const withImported = (
+  visits: ReadonlyArray<Visit>,
+  imported: ReadonlyArray<Visit>,
+): { readonly visits: ReadonlyArray<Visit>; readonly added: number } => {
+  const latest = new Map<string, Visit>();
+  for (const visit of [...visits, ...imported]) {
+    const kept = latest.get(visit.url);
+    if (kept === undefined || visit.at > kept.at) latest.set(visit.url, visit);
+  }
+  const merged = [...latest.values()].toSorted((a, b) => b.at - a.at).slice(0, HISTORY_SIZE);
+  // A page counts as added only when the history had no visit of it.
+  const had = new Set(visits.map((visit) => visit.url));
+  const brought = new Set(imported);
+  return {
+    visits: merged,
+    added: merged.filter((visit) => brought.has(visit) && !had.has(visit.url)).length,
+  };
+};
 
 /** An address as it is matched against what is typed: no scheme, no `www.`. */
 const bare = (url: string) =>

@@ -31,6 +31,9 @@ const cookieId = (key: BrowserCookieKey): string =>
     key.partition?.hasCrossSiteAncestor ?? null,
   ]);
 
+/** A cookie's key as a string: two cookies with the same one replace each other. */
+export const cookieKeyOf = (cookie: BrowserCookie): string => cookieId(keyOfCookie(cookie));
+
 /** An expiry to the second: what the browser gives back for a write may differ below that. */
 const expiryOf = (cookie: BrowserCookie) =>
   cookie.expires === undefined ? undefined : Math.floor(cookie.expires);

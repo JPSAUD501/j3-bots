@@ -669,6 +669,100 @@ export const en = {
   // Site icons and the viewers' screens: desktopBrowser.icons.*
 
   // Bringing in another browser's data, and the default browser: desktopBrowser.import.*
+  "desktopBrowser.import.default.title": "Default browser",
+  "desktopBrowser.import.default.is":
+    "J3 Bots is your default browser. Links you open in other apps open here, in a new tab your bots can see, as they see every tab but a private one.",
+  "desktopBrowser.import.default.isNot":
+    "Make J3 Bots your default browser, and links you open in other apps open here, in a new tab your bots can see, as they see every tab but a private one.",
+  "desktopBrowser.import.default.make": "Make J3 Bots the default",
+  "desktopBrowser.import.default.openSettings": "Open Default apps",
+  "desktopBrowser.import.default.windows":
+    "Windows has you pick it yourself: in Default apps, choose J3 Bots as your web browser.",
+  "desktopBrowser.import.default.notYet":
+    "Not yet. If your system asked, answer it; otherwise choose J3 Bots in your system’s settings.",
+  "desktopBrowser.import.links": "Open links from conversations here",
+  "desktopBrowser.import.links.hint":
+    "A link in a conversation opens beside it, in a new tab your bots can see, instead of in your system’s browser.",
+  "desktopBrowser.import.title": "Bring in from another browser",
+  "desktopBrowser.import.intro":
+    "Bring the bookmarks, history and sign-ins of another browser on this computer into J3 Bots’ browser. J3 Bots reads that browser’s files only when you do this.",
+  "desktopBrowser.import.none": "No other browser found on this computer.",
+  "desktopBrowser.import.from": "Bring in from",
+  "desktopBrowser.import.unreadable":
+    "Couldn’t read this profile’s files. Close that browser and try again.",
+  "desktopBrowser.import.history.one": "History: {count} page",
+  "desktopBrowser.import.history.other": "History: {count} pages",
+  "desktopBrowser.import.bookmarks.one": "Bookmarks: {count} bookmark",
+  "desktopBrowser.import.bookmarks.other": "Bookmarks: {count} bookmarks",
+  "desktopBrowser.import.botsSearch": "Your bots can search your bookmarks, these too.",
+  "desktopBrowser.import.folder.import": "Imported from {browser}",
+  "desktopBrowser.import.folder.other": "Other bookmarks",
+  "desktopBrowser.import.folder.mobile": "Mobile bookmarks",
+  "desktopBrowser.import.folder.menu": "Bookmarks menu",
+  "desktopBrowser.import.folder.untitled": "Untitled folder",
+  "desktopBrowser.import.signIns": "Sign-ins",
+  "desktopBrowser.import.signIns.read": "Choose sites",
+  "desktopBrowser.import.signIns.ask":
+    "Your system may ask you first whether J3 Bots may read {browser}’s sign-ins. Allow it this once: on a Mac, choose Allow, not Always Allow.",
+  "desktopBrowser.import.signIns.reading": "Waiting for your system…",
+  "desktopBrowser.import.signIns.protected":
+    "{browser} keeps its sign-ins on Windows where only it can read them, so they can’t be brought in. Sign in again in J3 Bots’ browser.",
+  "desktopBrowser.import.signIns.noTool":
+    "To bring in sign-ins, install secret-tool (the libsecret-tools package), then try again.",
+  "desktopBrowser.import.signIns.none": "No sign-ins to bring in.",
+  "desktopBrowser.import.signIns.refused":
+    "Your system didn’t hand over {browser}’s key, so no sign-ins were read.",
+  "desktopBrowser.import.signIns.empty": "{browser} isn’t signed in to any site.",
+  "desktopBrowser.import.signIns.botsToo":
+    "Bots are signed in too: the sites you bring in join the sign-ins your bots use in J3 Bots’ browser.",
+  "desktopBrowser.import.signIns.all": "Select all",
+  "desktopBrowser.import.signIns.clear": "Select none",
+  "desktopBrowser.import.run": "Bring in",
+  "desktopBrowser.import.running": "Bringing in…",
+  "desktopBrowser.import.done.history.one": "Added {count} page to the history.",
+  "desktopBrowser.import.done.history.other": "Added {count} pages to the history.",
+  "desktopBrowser.import.done.sites.one": "Signed in to {count} site.",
+  "desktopBrowser.import.done.sites.other": "Signed in to {count} sites.",
+  "desktopBrowser.import.done.sitesListed":
+    "Each shows under “Sites that keep data” once a tab opens it.",
+  "desktopBrowser.import.done.bookmarks.one": "Added {count} bookmark.",
+  "desktopBrowser.import.done.bookmarks.other": "Added {count} bookmarks.",
+  "desktopBrowser.import.done.nothing":
+    "Nothing new to bring in: J3 Bots’ browser already had all of it.",
+  "desktopBrowser.import.done.bookmarksFailed":
+    "Not every bookmark was added. The ones that were are in their folder on the bookmarks bar.",
+  "desktopBrowser.import.failed": "Couldn’t bring that in. Try again.",
+  "desktopBrowser.import.passwords.title": "Passwords from a file",
+  "desktopBrowser.import.passwords.intro":
+    "In your other browser, export your saved passwords to a CSV file, then choose it here. They’re saved to your secrets; J3 Bots never reads another browser’s passwords itself.",
+  "desktopBrowser.import.passwords.choose": "Choose the file",
+  "desktopBrowser.import.passwords.notPasswords": "This file isn’t a browser’s exported passwords.",
+  "desktopBrowser.import.passwords.tooBig":
+    "This file is too big to be a browser’s exported passwords.",
+  "desktopBrowser.import.passwords.unreadable": "Couldn’t read this file.",
+  "desktopBrowser.import.passwords.empty": "This file has no logins for websites.",
+  "desktopBrowser.import.passwords.skipped.one":
+    "{count} row left out: an app’s login, a repeat, or a row without a web address or password.",
+  "desktopBrowser.import.passwords.skipped.other":
+    "{count} rows left out: apps’ logins, repeats, or rows without a web address or password.",
+  "desktopBrowser.import.passwords.noBot":
+    "No bot can use these logins until you allow it, login by login, in Secrets.",
+  "desktopBrowser.import.passwords.noUser": "No user name",
+  "desktopBrowser.import.passwords.tooLong": "Too long to save",
+  "desktopBrowser.import.passwords.notReady":
+    "Secrets can’t be saved right now. Open Secrets to see why.",
+  "desktopBrowser.import.passwords.save.one": "Save {count} login",
+  "desktopBrowser.import.passwords.save.other": "Save {count} logins",
+  "desktopBrowser.import.passwords.saving": "Saving {done} of {count}…",
+  "desktopBrowser.import.passwords.cancel": "Cancel",
+  "desktopBrowser.import.passwords.saved.one": "Saved {count} login to your secrets.",
+  "desktopBrowser.import.passwords.saved.other": "Saved {count} logins to your secrets.",
+  "desktopBrowser.import.passwords.failed.one":
+    "{count} login wasn’t saved. Choose the file again to try it.",
+  "desktopBrowser.import.passwords.failed.other":
+    "{count} logins weren’t saved. Choose the file again to try them.",
+  "desktopBrowser.import.passwords.deleteFile":
+    "Now delete the file: it holds your passwords unencrypted.",
 
   // The person's sessions and logins: desktopBrowser.logins.*
 

@@ -31,6 +31,7 @@ import * as Schema from "effect/Schema";
 export { BRIDGE_KEY, type DesktopBridge, IPC_CHANNELS } from "./channels.ts";
 export { AppLink, AppLinkUrl } from "./link.ts";
 export * from "./browser.ts";
+export * from "./browserImport.ts";
 export * from "./presence.ts";
 export * from "./inPage.ts";
 export * from "./recording.ts";
@@ -1066,5 +1067,12 @@ export const HostedBridge = Schema.Struct({
   onBrowserAsk: Callable,
   browserSpelling: Callable,
   setBrowserSpelling: Callable,
+  importSources: Callable,
+  importPreview: Callable,
+  importSignIns: Callable,
+  importRun: Callable,
+  defaultBrowser: Callable,
+  makeDefaultBrowser: Callable,
+  setOpenLinks: Callable,
 });
 export type HostedBridge = typeof HostedBridge.Type;

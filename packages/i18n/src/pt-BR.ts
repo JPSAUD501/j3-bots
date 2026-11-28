@@ -666,6 +666,102 @@ const sentences = {
   // Site icons and the viewers' screens: desktopBrowser.icons.*
 
   // Bringing in another browser's data, and the default browser: desktopBrowser.import.*
+  "desktopBrowser.import.default.title": "Navegador padrão",
+  "desktopBrowser.import.default.is":
+    "O J3 Bots é o seu navegador padrão. Os links que você abre em outros apps abrem aqui, numa aba nova que os seus bots veem, como veem toda aba que não é privada.",
+  "desktopBrowser.import.default.isNot":
+    "Torne o J3 Bots o seu navegador padrão, e os links que você abre em outros apps abrem aqui, numa aba nova que os seus bots veem, como veem toda aba que não é privada.",
+  "desktopBrowser.import.default.make": "Tornar o J3 Bots o padrão",
+  "desktopBrowser.import.default.openSettings": "Abrir Aplicativos padrão",
+  "desktopBrowser.import.default.windows":
+    "No Windows, quem escolhe é você: em Aplicativos padrão, escolha o J3 Bots como navegador.",
+  "desktopBrowser.import.default.notYet":
+    "Ainda não. Se o sistema perguntou, responda; senão, escolha o J3 Bots nas configurações do sistema.",
+  "desktopBrowser.import.links": "Abrir aqui os links das conversas",
+  "desktopBrowser.import.links.hint":
+    "Um link numa conversa abre ao lado dela, numa aba nova que os seus bots veem, em vez de no navegador do sistema.",
+  "desktopBrowser.import.title": "Trazer de outro navegador",
+  "desktopBrowser.import.intro":
+    "Traga os favoritos, o histórico e os logins de outro navegador deste computador para o navegador do J3 Bots. O J3 Bots só lê os arquivos desse navegador quando você faz isso.",
+  "desktopBrowser.import.none": "Nenhum outro navegador encontrado neste computador.",
+  "desktopBrowser.import.from": "Trazer de",
+  "desktopBrowser.import.unreadable":
+    "Não deu para ler os arquivos deste perfil. Feche esse navegador e tente de novo.",
+  "desktopBrowser.import.history.one": "Histórico: {count} página",
+  "desktopBrowser.import.history.other": "Histórico: {count} páginas",
+  "desktopBrowser.import.bookmarks.one": "Favoritos: {count} favorito",
+  "desktopBrowser.import.bookmarks.other": "Favoritos: {count} favoritos",
+  "desktopBrowser.import.botsSearch":
+    "Os seus bots podem buscar nos seus favoritos, nestes também.",
+  "desktopBrowser.import.folder.import": "Importados do {browser}",
+  "desktopBrowser.import.folder.other": "Outros favoritos",
+  "desktopBrowser.import.folder.mobile": "Favoritos do celular",
+  "desktopBrowser.import.folder.menu": "Menu de favoritos",
+  "desktopBrowser.import.folder.untitled": "Pasta sem nome",
+  "desktopBrowser.import.signIns": "Logins",
+  "desktopBrowser.import.signIns.read": "Escolher sites",
+  "desktopBrowser.import.signIns.ask":
+    "O sistema pode perguntar antes se o J3 Bots pode ler os logins do {browser}. Permita só desta vez: no Mac, escolha Permitir, não Sempre Permitir.",
+  "desktopBrowser.import.signIns.reading": "Esperando o sistema…",
+  "desktopBrowser.import.signIns.protected":
+    "No Windows, o {browser} guarda os logins onde só ele consegue ler, então eles não podem ser trazidos. Entre de novo no navegador do J3 Bots.",
+  "desktopBrowser.import.signIns.noTool":
+    "Para trazer os logins, instale o secret-tool (pacote libsecret-tools) e tente de novo.",
+  "desktopBrowser.import.signIns.none": "Nenhum login para trazer.",
+  "desktopBrowser.import.signIns.refused":
+    "O sistema não entregou a chave do {browser}, então nenhum login foi lido.",
+  "desktopBrowser.import.signIns.empty": "O {browser} não está conectado a nenhum site.",
+  "desktopBrowser.import.signIns.botsToo":
+    "Os bots também ficam conectados: os sites que você trouxer entram nos logins que seus bots usam no navegador do J3 Bots.",
+  "desktopBrowser.import.signIns.all": "Marcar todos",
+  "desktopBrowser.import.signIns.clear": "Desmarcar todos",
+  "desktopBrowser.import.run": "Trazer",
+  "desktopBrowser.import.running": "Trazendo…",
+  "desktopBrowser.import.done.history.one": "{count} página adicionada ao histórico.",
+  "desktopBrowser.import.done.history.other": "{count} páginas adicionadas ao histórico.",
+  "desktopBrowser.import.done.sites.one": "Conectado a {count} site.",
+  "desktopBrowser.import.done.sites.other": "Conectado a {count} sites.",
+  "desktopBrowser.import.done.sitesListed":
+    "Cada um aparece em “Sites com dados guardados” quando uma aba abrir o site.",
+  "desktopBrowser.import.done.bookmarks.one": "{count} favorito adicionado.",
+  "desktopBrowser.import.done.bookmarks.other": "{count} favoritos adicionados.",
+  "desktopBrowser.import.done.nothing":
+    "Nada novo para trazer: o navegador do J3 Bots já tinha tudo isso.",
+  "desktopBrowser.import.done.bookmarksFailed":
+    "Os favoritos não foram adicionados. Tente de novo.",
+  "desktopBrowser.import.failed": "Não deu para trazer isso. Tente de novo.",
+  "desktopBrowser.import.passwords.title": "Senhas de um arquivo",
+  "desktopBrowser.import.passwords.intro":
+    "No seu outro navegador, exporte as senhas salvas para um arquivo CSV e escolha esse arquivo aqui. Elas são salvas nos seus segredos; o J3 Bots nunca lê sozinho as senhas de outro navegador.",
+  "desktopBrowser.import.passwords.choose": "Escolher o arquivo",
+  "desktopBrowser.import.passwords.notPasswords":
+    "Este arquivo não é de senhas exportadas por um navegador.",
+  "desktopBrowser.import.passwords.tooBig":
+    "Este arquivo é grande demais para ser de senhas exportadas por um navegador.",
+  "desktopBrowser.import.passwords.unreadable": "Não deu para ler este arquivo.",
+  "desktopBrowser.import.passwords.empty": "Este arquivo não tem logins de sites.",
+  "desktopBrowser.import.passwords.skipped.one":
+    "{count} linha deixada de fora: login de um app, repetida, ou sem endereço de site ou senha.",
+  "desktopBrowser.import.passwords.skipped.other":
+    "{count} linhas deixadas de fora: logins de apps, repetidas, ou sem endereço de site ou senha.",
+  "desktopBrowser.import.passwords.noBot":
+    "Nenhum bot pode usar estes logins até você permitir, login por login, em Segredos.",
+  "desktopBrowser.import.passwords.noUser": "Sem nome de usuário",
+  "desktopBrowser.import.passwords.tooLong": "Longo demais para salvar",
+  "desktopBrowser.import.passwords.notReady":
+    "Não dá para salvar segredos agora. Abra Segredos para ver por quê.",
+  "desktopBrowser.import.passwords.save.one": "Salvar {count} login",
+  "desktopBrowser.import.passwords.save.other": "Salvar {count} logins",
+  "desktopBrowser.import.passwords.saving": "Salvando {done} de {count}…",
+  "desktopBrowser.import.passwords.cancel": "Cancelar",
+  "desktopBrowser.import.passwords.saved.one": "{count} login salvo nos seus segredos.",
+  "desktopBrowser.import.passwords.saved.other": "{count} logins salvos nos seus segredos.",
+  "desktopBrowser.import.passwords.failed.one":
+    "{count} login não foi salvo. Escolha o arquivo de novo para tentar.",
+  "desktopBrowser.import.passwords.failed.other":
+    "{count} logins não foram salvos. Escolha o arquivo de novo para tentar.",
+  "desktopBrowser.import.passwords.deleteFile":
+    "Agora apague o arquivo: ele guarda suas senhas sem criptografia.",
 
   // The person's sessions and logins: desktopBrowser.logins.*
 

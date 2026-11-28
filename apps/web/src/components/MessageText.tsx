@@ -5,7 +5,9 @@ import {
   parseMessageText,
 } from "@j3-bots/client-runtime/presentation";
 import type { Attachment } from "@j3-bots/contracts";
+import type { MouseEvent } from "react";
 import { FileChip } from "./FileChip";
+import { useLinkOpener } from "./linkOpener";
 import { TextMention } from "./MentionChip";
 
 /** A message's files, each drawn where it was placed in its text. */
@@ -76,17 +78,7 @@ function InlinePart({ inline, placed }: { inline: Inline; placed: PlacedFiles | 
         </code>
       );
     case "link":
-      return (
-        <a
-          data-at={inline.at}
-          href={inline.href}
-          target="_blank"
-          rel="noreferrer noopener"
-          className="wrap-anywhere underline decoration-current/40 underline-offset-2 hover:decoration-current"
-        >
-          {inline.text}
-        </a>
-      );
+      return <MessageLink at={inline.at} href={inline.href} text={inline.text} />;
     case "mention":
       // `@` and the name, which a selection takes whole.
       return (
@@ -101,4 +93,30 @@ function InlinePart({ inline, placed }: { inline: Inline; placed: PlacedFiles | 
       );
     }
   }
+}
+
+/**
+ * A link in a message, which opens in a new window of the system's browser,
+ * or where the page's opener puts it (`LinkOpenerContext`). A click with a
+ * key held, or another button, still opens it as any link does.
+ */
+function MessageLink({ at, href, text }: { at: number; href: string; text: string }) {
+  const opener = useLinkOpener();
+  const open = (event: MouseEvent<HTMLAnchorElement>) => {
+    const plain =
+      event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
+    if (opener !== null && plain && opener(href)) event.preventDefault();
+  };
+  return (
+    <a
+      data-at={at}
+      href={href}
+      target="_blank"
+      rel="noreferrer noopener"
+      onClick={open}
+      className="wrap-anywhere underline decoration-current/40 underline-offset-2 hover:decoration-current"
+    >
+      {text}
+    </a>
+  );
 }

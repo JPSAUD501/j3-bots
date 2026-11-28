@@ -150,6 +150,7 @@ export type SettingsIntents = Pick<
   | "whatsNew"
   | "usageData"
   | "shortcut"
+  | "browserImport"
   | "lookingAt"
   | "spelling"
   | "providerSetup"
@@ -526,6 +527,8 @@ function PageBody({
           onSignOutSite={intents.signOutSite}
           onSignOut={intents.signOutBrowser}
           spelling={intents.spelling}
+          secrets={{ view: data.secrets, intents: intents.secrets }}
+          desktop={intents.browserImport ?? null}
         />
       );
     case "devices":

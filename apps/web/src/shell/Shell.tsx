@@ -37,6 +37,8 @@ import { BrowserToggle } from "../browser/desktop/BrowserToggle";
 import type { BrowserPlace } from "@j3-bots/desktop-bridge";
 import { PagePresence } from "../browser/desktop/presence/onTabs";
 import { openSignInTab } from "../browser/desktop/signIn";
+import { useDefaultBrowser } from "../browser/desktop/defaultBrowser";
+import { type LinkOpener, LinkOpenerContext } from "../components/linkOpener";
 import { useDesktopBrowserHere } from "../browser/desktop/state";
 import { desktop } from "../live/desktop";
 import { BrowserPanel } from "../browser/BrowserPanel";
@@ -252,6 +254,19 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
       if (state.windowOpen && sent !== undefined) sentBeside(sent.ref);
     });
   }, []);
+  // With the setting on, a link in a conversation opens in a tab of the person's own, in front
+  // beside it, rather than in the system's browser.
+  const defaultBrowser = useDefaultBrowser(desktop?.defaultBrowser ?? null);
+  const app = desktop;
+  const openLink: LinkOpener | null =
+    app !== null && item !== null && defaultBrowser?.state?.openLinks === true
+      ? (href) => {
+          if (!/^https?:\/\//i.test(href)) return false;
+          app.browser.command({ _tag: "open", input: href, private: false, place: "panel" });
+          navigation.setBrowser("front");
+          return true;
+        }
+      : null;
   // A sign-in a bot asks for opens in a tab of the person's own, in front beside the conversation.
   const timelineIntents: ShellIntents = {
     ...intents,
@@ -938,21 +953,23 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
         <BrowserProvider source={browser}>
           {desktop !== null && <PagePresence bridge={desktop.browser} />}
           <AvatarConnection connected={data.connected}>
-            <AppShell
-              roster={roster}
-              conversation={conversation}
-              details={details}
-              asideKind={aside === "browser" ? "browser" : "details"}
-              detailsHeadingId={detailsHeadingId}
-              detailsHeadingRef={detailsHeadingRef}
-              returnFocusRef={titleRef}
-              active={active}
-              layout={layout}
-              containerRef={containerRef}
-              conversationRef={setConversationRegion}
-              onCloseDetails={closeAside}
-              onBrowserResizing={setResizingBrowser}
-            />
+            <LinkOpenerContext value={openLink}>
+              <AppShell
+                roster={roster}
+                conversation={conversation}
+                details={details}
+                asideKind={aside === "browser" ? "browser" : "details"}
+                detailsHeadingId={detailsHeadingId}
+                detailsHeadingRef={detailsHeadingRef}
+                returnFocusRef={titleRef}
+                active={active}
+                layout={layout}
+                containerRef={containerRef}
+                conversationRef={setConversationRegion}
+                onCloseDetails={closeAside}
+                onBrowserResizing={setResizingBrowser}
+              />
+            </LinkOpenerContext>
           </AvatarConnection>
         </BrowserProvider>
       </BotCardProvider>

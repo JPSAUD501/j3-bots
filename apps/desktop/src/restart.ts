@@ -4,6 +4,7 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodePath from "node:path";
 import { app } from "electron";
 import { appOrigin, schemeOf } from "./identity.ts";
+import { webLinksIn } from "./webLinkArgs.ts";
 
 // Restarting the app: after a keyring is unlocked, and into an update.
 
@@ -89,12 +90,14 @@ const START_ONCE_GONE = [
 
 /**
  * The arguments the app was started with, such as `--no-sandbox`, without a
- * link to the app it was started to follow (`appLinks.ts`): a restart opens
- * nothing by itself.
+ * link to the app it was started to follow (`appLinks.ts`) or a web link the
+ * system handed it (`webLinks.ts`): a restart opens nothing by itself.
  */
 const restartArgs = (): Array<string> => {
   const scheme = schemeOf(appOrigin(app.isPackaged));
-  return process.argv.slice(1).filter((arg) => !arg.toLowerCase().startsWith(`${scheme}:`));
+  return process.argv
+    .slice(1)
+    .filter((arg) => !arg.toLowerCase().startsWith(`${scheme}:`) && webLinksIn([arg]).length === 0);
 };
 
 /**
