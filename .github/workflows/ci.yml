@@ -130,9 +130,14 @@ jobs:
           cache: true
           run-install: true
 
-      # The display the smoke's window opens on.
-      - name: Install Xvfb
-        run: command -v xvfb-run || (sudo apt-get update && sudo apt-get install -y xvfb)
+      # The display the smoke's window opens on, and libnotify, which the deb
+      # depends on: without it Electron has no notifications, and never asks
+      # about a site's, as the permissions smoke checks.
+      - name: Install Xvfb and libnotify
+        run: |
+          if ! command -v xvfb-run >/dev/null || ! ldconfig -p | grep -q 'libnotify\.so\.4'; then
+            sudo apt-get update && sudo apt-get install -y xvfb libnotify4
+          fi
 
       # Electron's install script, which the smoke runs, reads this cache before
       # it downloads from GitHub. The key changes only with the Electron version.
