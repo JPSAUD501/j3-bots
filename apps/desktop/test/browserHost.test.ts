@@ -78,7 +78,7 @@ const PAGES: Readonly<Record<string, () => HttpServerResponse.HttpServerResponse
     HttpServerResponse.text(
       page(
         "Start",
-        `<button onclick="window.open('/popup')">Open pop-up</button>
+        `<button onclick="parent.postMessage({ clicked: true }, '*'); window.open('/popup')">Open pop-up</button>
          <a href="/file">Get the file</a>
          <button onclick="alert('Hello')">Alert</button>
          <label>Notes <input type="file" onchange="document.title = this.files[0].name"></label>`,
@@ -166,6 +166,53 @@ const PAGES: Readonly<Record<string, () => HttpServerResponse.HttpServerResponse
         `<form onsubmit="document.title = 'Sent ' + this.p.value.length; return false">
            <input name="p" type="password">
          </form>`,
+      ),
+      { contentType: "text/html" },
+    ),
+  // A page with a frame of another site, which tell whether they are under automation:
+  // as they load, and when asked.
+  "/automated": () =>
+    HttpServerResponse.text(
+      page(
+        "Automated",
+        `<iframe id="f" style="width: 400px; height: 200px; border: 0"></iframe>
+         <script>
+           window.atLoad = navigator.webdriver;
+           const frame = document.getElementById("f");
+           const fromFrame = (key) =>
+             new Promise((resolve) => {
+               const heard = (event) => {
+                 if (event.data[key] === undefined) return;
+                 removeEventListener("message", heard);
+                 resolve(event.data[key]);
+               };
+               addEventListener("message", heard);
+             });
+           window.frameAtLoad = fromFrame("atLoad");
+           const clicked = fromFrame("clicked");
+           // Whether a click reached the frame, within a second.
+           window.heardClick = () =>
+             Promise.race([clicked, new Promise((resolve) => setTimeout(() => resolve(false), 1000))]);
+           window.automation = () => {
+             const now = fromFrame("now");
+             frame.contentWindow.postMessage("ask", "*");
+             return now.then((inFrame) => ({ page: navigator.webdriver, frame: inFrame }));
+           };
+           frame.src = "http://elsewhere.localhost:" + location.port + "/framed";
+         </script>`,
+      ),
+      { contentType: "text/html" },
+    ),
+  // Another site's sign-in button, as a "Sign in with Google" frame is, which opens its pop-up.
+  "/framed": () =>
+    HttpServerResponse.text(
+      page(
+        "Framed",
+        `<button style="width: 100%; height: 150px" onclick="parent.postMessage({ clicked: true }, '*'); window.open('/popup')">Sign in</button>
+         <script>
+           parent.postMessage({ atLoad: navigator.webdriver }, "*");
+           addEventListener("message", () => parent.postMessage({ now: navigator.webdriver }, "*"));
+         </script>`,
       ),
       { contentType: "text/html" },
     ),
@@ -309,6 +356,25 @@ const decodePoint = Schema.decodeUnknownSync(
   Schema.Struct({ x: Schema.Finite, y: Schema.Finite, under: Schema.NullOr(Schema.String) }),
 );
 
+/** What a page tells of the browser it runs in, and of the request that loaded it. */
+const decodeIdentity = Schema.decodeUnknownSync(
+  Schema.Struct({
+    agent: Schema.String,
+    brands: Schema.Array(Schema.String),
+    webdriver: Schema.Boolean,
+    fedCm: Schema.Boolean,
+    sent: Schema.Record(Schema.String, Schema.String),
+  }),
+);
+
+/** The sign-in button in `/automated`'s frame of another site. */
+const FRAMED_BUTTON = "#f >> internal:control=enter-frame >> text=Sign in";
+
+/** Whether a page and its frame of another site say they are under automation. */
+const decodeAutomation = Schema.decodeUnknownSync(
+  Schema.Struct({ page: Schema.Boolean, frame: Schema.Boolean }),
+);
+
 /** The pointer's and the tag's pixels in a picture, as a page counts them. */
 const decodeInk = Schema.decodeUnknownSync(
   Schema.Struct({ blue: Schema.Finite, white: Schema.Finite }),
@@ -390,8 +456,6 @@ describe.skipIf(process.platform !== "linux" || process.env["DISPLAY"] === undef
             device: DeviceId.make("device-check"),
           });
           assert.isTrue(hello.capabilities.files);
-          assert.match(hello.browser.userAgent, /Chrome\/\d+\.0\.0\.0 Safari/);
-          assert.notMatch(hello.browser.userAgent, /Electron|J3/);
           // The person's private tab, open since before the link (browserHost.main.ts), is named nowhere.
           assert.deepStrictEqual(hello.tabs, []);
           assert.isUndefined(hello.privateTabs);
@@ -406,7 +470,7 @@ describe.skipIf(process.platform !== "linux" || process.env["DISPLAY"] === undef
           );
           yield* Effect.sleep(100);
 
-          // A tab the server opens, which presents itself as Chrome to the page and its requests.
+          // A tab the server opens.
           const tab = BrowserTabRef.make("tab-check");
           const headers = yield* host.open({
             tab,
@@ -415,14 +479,6 @@ describe.skipIf(process.platform !== "linux" || process.env["DISPLAY"] === undef
             private: false,
           });
           assert.strictEqual(headers.title, "Headers");
-          const seen = yield* host.evaluate({
-            tab,
-            expression: `({ sent: document.getElementById("h").textContent, brands: navigator.userAgentData.brands.map((b) => b.brand), agent: navigator.userAgent })`,
-            awaitPromise: false,
-          });
-          const shown = JSON.stringify(seen.value);
-          assert.include(shown, "Google Chrome");
-          assert.notInclude(shown, "Electron");
 
           // A site's cookie is sent; the server's own write is not sent back.
           const start = yield* host.navigate({ tab, to: { kind: "url", url: `${site}/` } });
@@ -824,6 +880,99 @@ describe.skipIf(process.platform !== "linux" || process.env["DISPLAY"] === undef
             yield* inPage(`document.getElementById("field").style.caretColor`),
             "",
           );
+        }).pipe(withServer),
+      120_000,
+    );
+
+    it.live(
+      "says what it is, and that a tab is under automation only while a bot is on it",
+      () =>
+        Effect.gen(function* () {
+          const { port, reached } = yield* playServer;
+          yield* runBrowser(`http://127.0.0.1:${port}`);
+          const host = yield* Deferred.await(reached).pipe(Effect.timeout(STEP));
+          const site = `http://pages.j3test.localhost:${port}`;
+          const hello = yield* host.hello;
+          assert.isTrue(hello.capabilities.automation);
+          const events = yield* Queue.unbounded<BrowserHostEvent>();
+          yield* host.events.pipe(
+            Stream.runForEach((event) => Queue.offer(events, event)),
+            Effect.forkScoped,
+          );
+          yield* Effect.sleep(100);
+          const evaluate = (tab: BrowserTabRef, expression: string) =>
+            Effect.map(
+              host.evaluate({ tab, expression, awaitPromise: true }),
+              ({ value }) => value,
+            );
+
+          // A tab no bot is on: Electron's own identity, the same in the page and its requests.
+          const person = BrowserTabRef.make("tab-no-bot");
+          yield* host.open({
+            tab: person,
+            url: `${site}/headers`,
+            background: false,
+            private: false,
+          });
+          const seen = decodeIdentity(
+            yield* evaluate(
+              person,
+              `({
+                agent: navigator.userAgent,
+                brands: navigator.userAgentData.brands.map((b) => b.brand),
+                webdriver: navigator.webdriver,
+                fedCm: typeof IdentityCredential !== "undefined",
+                sent: JSON.parse(document.getElementById("h").textContent),
+              })`,
+            ),
+          );
+          assert.match(seen.agent, /Chrome\/\d+\.\d+\.\d+\.\d+ Electron\/\d+/);
+          assert.strictEqual(hello.browser.userAgent, seen.agent);
+          assert.include(seen.brands, "Chromium");
+          assert.notInclude(seen.brands, "Google Chrome");
+          assert.strictEqual(seen.sent["user-agent"], seen.agent);
+          for (const [name, value] of Object.entries(seen.sent)) {
+            if (name.startsWith("sec-ch-ua")) assert.notInclude(value, "Google Chrome", name);
+          }
+          assert.isFalse(seen.webdriver);
+          // FedCM is absent, so a "Sign in with Google" button falls back to its pop-up.
+          assert.isFalse(seen.fedCm);
+
+          // While a bot is on it, the page and a frame of another site in it say so.
+          yield* host.navigate({ tab: person, to: { kind: "url", url: `${site}/automated` } });
+          const automation = (tab: BrowserTabRef) =>
+            Effect.map(
+              evaluate(tab, "window.frameAtLoad.then(() => window.automation())"),
+              decodeAutomation,
+            );
+          assert.deepStrictEqual(yield* automation(person), { page: false, frame: false });
+          yield* host.automation({ tab: person, automated: true });
+          assert.deepStrictEqual(yield* automation(person), { page: true, frame: true });
+          yield* host.automation({ tab: person, automated: false });
+          assert.deepStrictEqual(yield* automation(person), { page: false, frame: false });
+
+          // A tab opened for a bot says so from its first page, its frame included.
+          const bots = BrowserTabRef.make("tab-bot");
+          yield* host.open({
+            tab: bots,
+            url: `${site}/automated`,
+            background: false,
+            private: false,
+            automated: true,
+          });
+          assert.isTrue(yield* evaluate(bots, "window.atLoad"));
+          assert.isTrue(yield* evaluate(bots, "window.frameAtLoad"));
+
+          // A click in the other site's sign-in frame opens its pop-up, which the bot is on too.
+          // A frame of another site takes no input until Chromium has it ready, a moment after it
+          // loads (verified on Linux, Electron 44): a click before then reaches nothing.
+          const click = Effect.andThen(
+            host.act({ tab: bots, action: { action: "click", locator: FRAMED_BUTTON } }),
+            Effect.map(evaluate(bots, "window.heardClick()"), (heard) => heard === true),
+          );
+          assert.isTrue(yield* Effect.repeat(click, { until: (heard) => heard, times: 10 }));
+          const opened = yield* next(events, "tab.opened", (event) => event.opener === bots);
+          assert.isTrue(yield* evaluate(opened.page.tab, "navigator.webdriver"));
         }).pipe(withServer),
       120_000,
     );

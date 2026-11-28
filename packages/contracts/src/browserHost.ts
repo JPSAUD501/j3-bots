@@ -221,6 +221,10 @@ export const MAX_BROWSER_FILL_LENGTH = 10_000;
  * - `pointers`: its pictures of a tab (`tab.screencast`) show the bots on
  *   the tab, as its pages draw their pointers themselves; never its
  *   screenshots and snapshots, which are a bot's.
+ * - `automation`: its pages say they are under automation
+ *   (`navigator.webdriver`) only while a bot is on their tab, as the server
+ *   says (`tab.automation`, `automated` in `tab.open`). A host without it
+ *   says what its browser always is: the server's is always automated.
  */
 export const BrowserHostCapabilities = Schema.Struct({
   screencast: Schema.optionalKey(Schema.Literal(true)),
@@ -233,6 +237,7 @@ export const BrowserHostCapabilities = Schema.Struct({
   privateTabs: Schema.optionalKey(Schema.Literal(true)),
   nativeView: Schema.optionalKey(Schema.Literal(true)),
   pointers: Schema.optionalKey(Schema.Literal(true)),
+  automation: Schema.optionalKey(Schema.Literal(true)),
 });
 export type BrowserHostCapabilities = typeof BrowserHostCapabilities.Type;
 
@@ -249,8 +254,8 @@ export const BrowserHostHello = Schema.Struct({
     arch: Schema.Literals(["x64", "arm64"]),
   }),
   /**
-   * The browser as sites see it: always Chrome, of the host's own version,
-   * on the host's own system.
+   * The browser as sites see it: what it truly is, as its own user agent
+   * names it (decision 0112).
    */
   browser: Schema.Struct({
     /** Chromium's full version, such as `158.0.8127.88`. */
@@ -486,7 +491,8 @@ export const BrowserHostRpcs = RpcGroup.make(
   /**
    * Opens a tab under the server's ref, at `url` or blank. A private tab
    * keeps its own cookies and storage, apart from the shared sign-ins, and
-   * forgets them when it closes.
+   * forgets them when it closes. `automated`: a bot is on it, so its first
+   * page already says it is under automation, on a host with `automation`.
    */
   Rpc.make("tab.open", {
     payload: {
@@ -494,6 +500,7 @@ export const BrowserHostRpcs = RpcGroup.make(
       url: Schema.optionalKey(BrowserAddress),
       background: Schema.Boolean,
       private: Schema.Boolean,
+      automated: Schema.optionalKey(Schema.Boolean),
       readiness: Schema.optionalKey(BrowserReadiness),
       timeoutMs: Schema.optionalKey(Timeout),
     },
@@ -617,6 +624,15 @@ export const BrowserHostRpcs = RpcGroup.make(
       submit: Schema.Boolean,
     },
     success: BrowserFillResult,
+    error: BrowserHostError,
+  }),
+  /**
+   * Whether a bot is on the tab, for a host with `automation`: its pages,
+   * their frames included, say they are under automation
+   * (`navigator.webdriver`) while one is, and no longer once none is.
+   */
+  Rpc.make("tab.automation", {
+    payload: { ...tab, automated: Schema.Boolean },
     error: BrowserHostError,
   }),
   /** Whether a tap at the point lands in a field that takes text. */

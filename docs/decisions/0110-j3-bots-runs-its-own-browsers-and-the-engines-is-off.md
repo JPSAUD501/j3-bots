@@ -1,6 +1,6 @@
 # 0110: J3 Bots runs its own browsers, and the engine's is off
 
-**Status:** Accepted for 0.16. Amends [0109](0109-a-new-bot-can-browse-the-web-and-the-operator-turns-it-off.md): the switch it describes now gives a bot J3 Bots' browser, not the engine's. Amends [0037](0037-the-server-types-a-saved-login-into-the-bots-tab.md): the fill moves into J3 Bots' own driver. Withdraws [Proposal: a typed secret in the engine's browser](../proposals/engine-browser-secret-input.md).
+**Status:** Accepted for 0.16. Its hosts' identity is amended by [0112](0112-j3s-browsers-say-what-they-are.md). Amends [0109](0109-a-new-bot-can-browse-the-web-and-the-operator-turns-it-off.md): the switch it describes now gives a bot J3 Bots' browser, not the engine's. Amends [0037](0037-the-server-types-a-saved-login-into-the-bots-tab.md): the fill moves into J3 Bots' own driver. Withdraws [Proposal: a typed secret in the engine's browser](../proposals/engine-browser-secret-input.md).
 
 ## Context
 
@@ -24,8 +24,8 @@ The owner wants a browser that is well made and works with real sites, for bots 
 - **A tab outlives its host.** A desktop that goes away has its tabs parked after a short grace, and a server tab unused and unwatched for a few minutes is parked too. A parked tab keeps its ref and its address, and opens again where tabs open now when a bot uses it; the bot is told the page was opened again.
 - **Local mode** uses the desktop app's browser only. It never starts one on the server: the app starts its server with the server's browser off (`J3_BROWSER_SERVER_HOST=off`).
 - Both hosts ship in 0.16.
-- **The server's browser is full Chrome for Testing** in its new headless mode. It is not `chrome-headless-shell`, which sites can tell from Chrome. The server downloads it on first use into J3 Bots' own home. Playwright, which drives it, reads its own files from beside its modules, so the server build carries it as a package in `node_modules/` beside the bundle instead of bundling it. Each platform's version and SHA-256 are pinned. It renders at a device scale factor of 1.
-- **Each host shows sites an honest identity:** Chrome of its own major version, on its own system, with the Google Chrome brand and client hints. The desktop drops `Electron` and the app's name from its user agent.
+- **The server's browser is full Chrome for Testing** in its new headless mode. It is not `chrome-headless-shell`, the old headless mode, a separate build that is not the browser Chrome is. The server downloads it on first use into J3 Bots' own home. Playwright, which drives it, reads its own files from beside its modules, so the server build carries it as a package in `node_modules/` beside the bundle instead of bundling it. Each platform's version and SHA-256 are pinned. It renders at a device scale factor of 1.
+- **Each host says what it is** ([0112](0112-j3s-browsers-say-what-they-are.md)): the desktop is Electron, named in its own user agent, and the server's browser is headless Chrome under automation. Until 0.17 both presented themselves as Google Chrome.
 
 ### Shared tabs
 
@@ -67,7 +67,7 @@ T3 Code's MIT license lets J3 Bots reuse its code with attribution. J3 Bots does
 - the page actions, script evaluation and waiting;
 - the CDP relay that lets Playwright drive one desktop tab, through that page's own debugger;
 - a hidden desktop tab that keeps painting while it is driven, and a download placed by who began it;
-- the permissions a desktop page holds without asking, and the client hints.
+- the permissions a desktop page holds without asking.
 
 The import of sign-ins follows in later work.
 
@@ -87,5 +87,5 @@ Provisioning sets the engine's `enableAgentBrowserAccess` to `false`, whose defa
 
 - **Driving the engine's browser from J3 Bots.** It keeps every problem above and leans on T3 Code's private surfaces.
 - **Asking T3 Code for a secret-typing action.** Withdrawn: J3 Bots can now check the field itself.
-- **`chrome-headless-shell` on the server.** Sites can tell it from Chrome, and compatibility with real sites comes first.
+- **`chrome-headless-shell` on the server.** It is a separate build, not the browser Chrome is, and compatibility with real sites comes first.
 - **Separate sign-ins per host.** A person who signs in on the desktop would be signed out on the server.

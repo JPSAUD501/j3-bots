@@ -282,6 +282,8 @@ export type FillField = typeof FillField.Type;
  *   is hidden, or one inside an embedded frame.
  * - `navigated`: the page changed while the server held the tab.
  * - `refused-before`: a fill was refused on this tab earlier in this turn.
+ * - `account-sign-in`: the page is Google's or Microsoft's own account
+ *   sign-in, where the person signs in themselves (decision 0112).
  * - `stopped`: the bot's turn was stopped or ended before anything was typed.
  * - `unavailable`: the browser or the secrets could not be reached, or the
  *   browser did not confirm that it ran the typing.
@@ -298,6 +300,7 @@ export const FillRefusal = Schema.Literals([
   "field",
   "navigated",
   "refused-before",
+  "account-sign-in",
   "stopped",
   "unavailable",
 ]);

@@ -3,7 +3,7 @@ import type {
   ApprovalDecision,
   Attachment,
   BotId,
-  BrowserTabRef,
+  BrowserHelpEntry,
   CommandId,
   ConnectorAuthEntry,
   ConversationMention,
@@ -84,8 +84,11 @@ export interface TimelineIntents {
   readonly declineSecret: (entryId: EntryId) => void;
   /** The operator did the step a bot asked for in its browser, or could not. */
   readonly answerBrowserHelp: (entryId: EntryId, outcome: "done" | "declined") => void;
-  /** Opens the bot's browser on `tab`, or on its front tab once that one closed. */
-  readonly openBrowser: (botId: BotId, tab: BrowserTabRef | "front") => void;
+  /**
+   * Opens where the operator does the step `card` asks for: the bot's browser
+   * on the card's tab, or on its front tab once that one closed.
+   */
+  readonly openBrowserHelp: (card: BrowserHelpEntry) => void;
   /** Declines a bot's ask for a secret; saving one goes to the secrets themselves. */
   readonly declineSecretAsk: (entryId: EntryId) => void;
   readonly retryNotice: (entryId: EntryId) => void;
@@ -514,7 +517,7 @@ function Card({
       return (
         <BrowserHelpCard
           entry={entry}
-          onOpen={() => intents.openBrowser(entry.author.botId, entry.tab)}
+          onOpen={() => intents.openBrowserHelp(entry)}
           onDone={() => intents.answerBrowserHelp(entry.id, "done")}
           onDecline={() => intents.answerBrowserHelp(entry.id, "declined")}
           submitting={submitting(entry.id)}

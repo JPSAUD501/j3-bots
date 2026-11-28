@@ -53,6 +53,8 @@ export interface FakeFill {
 export interface FakeHostCall {
   readonly call: string;
   readonly tab?: BrowserTabRef;
+  /** For `tab.open` and `tab.automation`: whether a bot is on the tab, as the server said. */
+  readonly automated?: boolean;
   /** For `tab.screencast`: the size and quality asked for. */
   readonly size?: {
     readonly maxWidth: number;
@@ -357,7 +359,13 @@ export const makeFakePageHost = (
         }),
       ),
       open: (input) =>
-        record("tab.open", input.tab).pipe(
+        Effect.sync(() => {
+          calls.push({
+            call: "tab.open",
+            tab: input.tab,
+            ...(input.automated === undefined ? {} : { automated: input.automated }),
+          });
+        }).pipe(
           Effect.andThen(
             Effect.suspend(() => {
               const existing = tabs.get(input.tab);
@@ -511,6 +519,13 @@ export const makeFakePageHost = (
           }),
         ),
       input: ({ tab }) => onTab("tab.input", tab, () => Effect.void),
+      automation: ({ tab, automated }) =>
+        Effect.andThen(
+          Effect.sync(() => {
+            calls.push({ call: "tab.automation", tab, automated });
+          }),
+          Effect.asVoid(find(tab)),
+        ),
       probe: ({ tab }) => onTab("tab.probe", tab, () => Effect.succeed({ editable: false })),
       putFile: ({ tab, name, bytes }) =>
         onTab("files.put", tab, () =>

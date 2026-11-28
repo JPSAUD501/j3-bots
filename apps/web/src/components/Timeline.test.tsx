@@ -22,7 +22,7 @@ const intents: TimelineIntents = {
   provideSecret: nothing,
   declineSecret: nothing,
   answerBrowserHelp: nothing,
-  openBrowser: nothing,
+  openBrowserHelp: nothing,
   declineSecretAsk: nothing,
   retryNotice: nothing,
   retryMessage: nothing,

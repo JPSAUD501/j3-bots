@@ -31,6 +31,7 @@ import type { ConversationView } from "../shell/data";
 import { ThemeRuntime } from "../themes/ThemeRuntime";
 import { QuickAccess, type QuickAccessData, type QuickAccessIntents } from "./QuickAccess";
 import { useWindowContext } from "./windowContext";
+import { openSignInTab } from "../browser/desktop/signIn";
 
 /**
  * Marks the page as quick access's for as long as it is one: its background
@@ -232,7 +233,13 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
     openWorkImage: attachments.openWorkImage,
     // A bot's browser, a routine's runs, another bot's conversation and a
     // connector's sign-in need the whole window, which opens on each.
-    openBrowser: (bot, tab) => openInMain({ _tag: "browser", botId: bot, tab }),
+    // A sign-in opens in a tab of the person's own, in front of the browser there.
+    openBrowserHelp: (card) =>
+      openInMain({
+        _tag: "browser",
+        botId: card.author.botId,
+        tab: openSignInTab(app.browser, card, []) ? "front" : card.tab,
+      }),
     openRoutine: (routineId) => openInMain({ _tag: "routine", botId: primary.bot.id, routineId }),
     openConversation: (bot) => openInMain({ _tag: "conversation", botId: bot }),
     signInConnector: (entry) => openInMain({ _tag: "connector", connectorId: entry.connectorId }),

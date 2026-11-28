@@ -6,7 +6,6 @@
 // download is kept for the server to take, and the person's goes to their downloads
 // folder without a dialog.
 import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { driverTabCalls, type PageHost } from "@j3-bots/browser";
 import {
@@ -14,6 +13,7 @@ import {
   BrowserDownloadId,
   BrowserHostError,
   type BrowserHostEvent,
+  type BrowserHostHello,
   BrowserPageState,
   BrowserTabRef,
   type DeviceId,
@@ -44,13 +44,6 @@ import {
 import type { BrowserPresence } from "@j3-bots/desktop-bridge";
 import { makeCookieLedger } from "./cookies.ts";
 import { freeName, savedName } from "./files.ts";
-import {
-  type Identity,
-  type IdentityArch,
-  type IdentityPlatform,
-  identityOf,
-  withNavigationHints,
-} from "./identity.ts";
 import { BROWSER_PARTITION, PRIVATE_PARTITION_PREFIX, pageMayGo, pageMayHave } from "./policy.ts";
 import { makeTabDrawing, type TabDrawing } from "./presence.ts";
 import { makeSignIns, type SignIns } from "./probe.ts";
@@ -59,7 +52,9 @@ import { type DesktopTab, takeTab } from "./tab.ts";
 // The desktop app's own browser (decision 0110): tabs in views of the app,
 // in one persistent partition that holds the shared sign-ins, which the J3
 // Bots server drives through the page host protocol. A private tab has a
-// partition of its own, in memory, that it forgets as it closes.
+// partition of its own, in memory, that it forgets as it closes. It says
+// what it is (decision 0112): Electron's own user agent and client hints,
+// with the app's name, and requests as Electron sends them.
 
 /** What happened to a tab, as the app's own view of the browser hears it: private tabs too. */
 export type LocalBrowserEvent =
@@ -171,18 +166,11 @@ const failed = (reason: BrowserHostError["reason"], detail?: string) =>
     detail === undefined ? { reason } : { reason, detail: detail.slice(0, 500) },
   );
 
-const platformOf = (): IdentityPlatform =>
-  process.platform === "darwin" ? "darwin" : process.platform === "win32" ? "win32" : "linux";
-const archOf = (): IdentityArch => (process.arch === "arm64" ? "arm64" : "x64");
+type HostPlatform = BrowserHostHello["platform"];
 
-/**
- * The system's version, as the high-entropy hint carries it: the kernel's
- * release on Linux, the system's own version elsewhere.
- */
-const platformVersion = () =>
-  process.platform === "linux"
-    ? (/^\d+\.\d+\.\d+/.exec(NodeOS.release())?.[0] ?? "")
-    : process.getSystemVersion();
+const platformOf = (): HostPlatform["os"] =>
+  process.platform === "darwin" ? "darwin" : process.platform === "win32" ? "win32" : "linux";
+const archOf = (): HostPlatform["arch"] => (process.arch === "arm64" ? "arm64" : "x64");
 
 /** The `WebContents` Electron hands a pop-up to adopt, found by its id: Electron's types leave it out. */
 const adoptable = (options: object): WebContents | undefined => {
@@ -202,26 +190,29 @@ const adoptable = (options: object): WebContents | undefined => {
 /** The sessions of the browser's partitions, shared and private. */
 const browserSessions = new WeakSet<Session>();
 
+/**
+ * The switches the browser's Chromium starts with, set before the app is
+ * ready. FedCM is off: Electron implements no account chooser for it, so a
+ * page's request fails and a "Sign in with Google" button does nothing.
+ * Without it the API is truthfully absent, and such buttons fall back to
+ * their pop-up, as in browsers without FedCM (decision 0112).
+ */
+export const setBrowserSwitches = () => {
+  app.commandLine.appendSwitch("disable-blink-features", "FedCm");
+};
+
 /** Whether `session` is one of the browser's: its pages are the browser's tabs, not the app's. */
 export const isBrowserSession = (session: Session): boolean => browserSessions.has(session);
 
-/** The partition's session, made ready for pages: permissions, identity and client hints. */
-const prepareSession = (session: Session, identity: Identity) => {
+/** The partition's session, made ready for pages: what they may use. */
+const prepareSession = (session: Session) => {
   browserSessions.add(session);
-  session.setUserAgent(identity.userAgent);
   session.setPermissionRequestHandler((_contents, permission, grant) =>
     grant(pageMayHave(permission)),
   );
   session.setPermissionCheckHandler((_contents, permission) => pageMayHave(permission));
   session.setDevicePermissionHandler(() => false);
   session.setDisplayMediaRequestHandler((_request, answer) => answer({}));
-  session.webRequest.onBeforeSendHeaders(
-    { urls: ["http://*/*", "https://*/*"] },
-    (details, answer) => {
-      const requestHeaders = withNavigationHints(identity, details);
-      answer(requestHeaders === null ? {} : { requestHeaders });
-    },
-  );
 };
 
 interface Entry {
@@ -278,14 +269,8 @@ export const makeDesktopBrowser = (options: {
 }): Effect.Effect<DesktopBrowser, BrowserHostError, Scope.Scope> =>
   Effect.gen(function* () {
     const hostScope = yield* Effect.scope;
-    const identity = identityOf({
-      chromeVersion: process.versions.chrome,
-      platform: platformOf(),
-      arch: archOf(),
-      platformVersion: platformVersion(),
-    });
     const shared = electronSession.fromPartition(BROWSER_PARTITION);
-    prepareSession(shared, identity);
+    prepareSession(shared);
 
     // The window tabs no other window shows live in. It stays shown, as a
     // single see-through pixel out of sight that takes no input: a page
@@ -691,6 +676,8 @@ export const makeDesktopBrowser = (options: {
       readonly background: boolean;
       /** Told the server as a tab the host opened by itself. */
       readonly announce: boolean;
+      /** A bot is on it from the start. */
+      readonly automated: boolean;
     }) => Effect.Effect<DesktopTab, BrowserHostError> = Effect.fn("DesktopBrowser.adopt")(
       function* (input) {
         const scope = yield* Scope.fork(hostScope);
@@ -700,8 +687,8 @@ export const makeDesktopBrowser = (options: {
           ref: input.ref,
           private: input.private,
           view: input.view,
-          identity,
           adopted: input.adopted,
+          automated: input.automated,
           events: {
             personInput: () => {
               if (current?.reported === true) run(tell({ type: "person.input", tab: input.ref }));
@@ -792,6 +779,8 @@ export const makeDesktopBrowser = (options: {
                       opener: tab,
                       background: false,
                       announce: true,
+                      // The bots on its opener are on it too, as the server lists them.
+                      automated: tab.automated(),
                     }),
                   );
                   return popup.webContents;
@@ -806,7 +795,7 @@ export const makeDesktopBrowser = (options: {
 
     const newPrivateSession = () => {
       const session = electronSession.fromPartition(`${PRIVATE_PARTITION_PREFIX}${randomId()}`);
-      prepareSession(session, identity);
+      prepareSession(session);
       session.on("will-download", (_event, item, source) =>
         personDownload(item, entryOf(source)?.tab.ref ?? null),
       );
@@ -820,6 +809,7 @@ export const makeDesktopBrowser = (options: {
       readonly opener: DesktopTab | null;
       readonly background: boolean;
       readonly announce: boolean;
+      readonly automated: boolean;
     }) =>
       adopt({
         ...input,
@@ -874,7 +864,7 @@ export const makeDesktopBrowser = (options: {
           protocol: BROWSER_HOST_PROTOCOL_VERSION,
           host: { kind: "desktop", device },
           platform: { os: platformOf(), arch: archOf() },
-          browser: { version: process.versions.chrome, userAgent: identity.userAgent },
+          browser: { version: process.versions.chrome, userAgent: shared.getUserAgent() },
           capabilities: {
             screencast: true,
             input: true,
@@ -886,6 +876,7 @@ export const makeDesktopBrowser = (options: {
             privateTabs: true,
             nativeView: true,
             pointers: true,
+            automation: true,
           },
           ...(cookieStore === undefined ? {} : { cookieStore }),
           browserRun,
@@ -914,6 +905,7 @@ export const makeDesktopBrowser = (options: {
             opener: null,
             background: input.background,
             announce: false,
+            automated: input.automated === true,
           });
           if (input.url === undefined) return yield* tab.driver.state;
           return yield* tab.painting(
@@ -937,6 +929,13 @@ export const makeDesktopBrowser = (options: {
           return entry === undefined || !entry.reported ? Effect.void : ended(entry, false);
         }),
       ...tabCalls,
+      automation: ({ tab, automated }) =>
+        Effect.suspend(() => {
+          const entry = entries.get(tab);
+          return entry === undefined || !entry.reported
+            ? Effect.fail(failed("no-tab"))
+            : entry.tab.automation(automated);
+        }),
       navigate: (input) => paintingWhile(input.tab, tabCalls.navigate(input)),
       // The page takes none of the person's input from before the login is typed until it is,
       // so no key of theirs lands among the value's: the app shows a still of the page meanwhile,
@@ -1100,6 +1099,8 @@ export const makeDesktopBrowser = (options: {
           opener: from,
           background: false,
           announce: true,
+          // The server takes the bots on its opener for its own, as it does a pop-up's.
+          automated: from?.automated() === true,
         });
         // A page that fails to load shows its error in the tab.
         if (url !== undefined)
