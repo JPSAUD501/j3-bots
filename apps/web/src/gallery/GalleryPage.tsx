@@ -7533,13 +7533,55 @@ function DesktopBrowserSection() {
               ])}
             />
           </Frame>
-          <Frame label="A page that did not open" width={480} height={520}>
+          <Frame
+            label="A page that did not open: its cause in everyday words, Chromium's error under Details"
+            width={480}
+            height={520}
+          >
             <DesktopBrowserFrame
               place="panel"
               state={desktopBrowserAt([
                 sampleDesktopTab("failed", {
                   url: "https://bakery.example/orders",
-                  failed: { url: "https://bakery.example/orders" },
+                  failed: {
+                    url: "https://bakery.example/orders",
+                    code: -105,
+                    error: "ERR_NAME_NOT_RESOLVED",
+                  },
+                }),
+              ])}
+            />
+          </Frame>
+          <Frame
+            label="A certificate this browser cannot trust: Not secure, and only the way back"
+            width={480}
+            height={520}
+          >
+            <DesktopBrowserFrame
+              place="panel"
+              state={desktopBrowserAt([
+                sampleDesktopTab("untrusted", {
+                  url: "https://tickets.example/",
+                  failed: {
+                    url: "https://tickets.example/",
+                    code: -202,
+                    error: "ERR_CERT_AUTHORITY_INVALID",
+                  },
+                }),
+              ])}
+            />
+          </Frame>
+          <Frame
+            label="A page on its way: its address at once, with its port, the line under the bar, and a plain http site Not secure"
+            width={480}
+            height={520}
+          >
+            <DesktopBrowserFrame
+              place="panel"
+              state={desktopBrowserAt([
+                sampleDesktopTab("loading", {
+                  loading: true,
+                  pending: "http://news.example:8080/today",
                 }),
               ])}
             />

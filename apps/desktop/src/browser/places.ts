@@ -14,14 +14,23 @@ import type { BrowserInternalPage, BrowserPlace } from "@j3-bots/desktop-bridge"
 /** How many closed tabs can be opened again. */
 const CLOSED_KEPT = 25;
 
+/** A page that did not load: the address it was going to, and Chromium's network error. */
+interface Failed {
+  readonly url: string;
+  readonly code: number;
+  readonly error: string;
+}
+
 /** A tab the app shows, and what it knows of it beyond its page. */
 interface PlacedTab {
   readonly place: BrowserPlace;
   /** A private tab is never opened again once closed: it leaves nothing behind. */
   readonly private: boolean;
   readonly pinned: boolean;
-  /** The page that failed to load, for the tab to say so and to try again. */
-  readonly failed: string | null;
+  /** The page that failed to load, for the tab to say why and to try again. */
+  readonly failed: Failed | null;
+  /** The address the person or a bot is opening, until its page arrives or the opening fails. */
+  readonly pending: string | null;
   /** The last address the tab showed, to open it again once closed. */
   readonly url: string;
   /** What finding in the page looks for now. */
@@ -64,8 +73,10 @@ export interface Places {
   readonly move: (ref: BrowserTabRef, place: BrowserPlace, index: number) => void;
   /** Pins `ref`, last of its place's pinned tabs, or unpins it, first of the others. */
   readonly pin: (ref: BrowserTabRef, pinned: boolean) => void;
-  /** The page failed to load `url`, or a new one is on its way (`null`). */
-  readonly failed: (ref: BrowserTabRef, url: string | null) => void;
+  /** The page failed to load, or a new one is on its way (`null`). */
+  readonly failed: (ref: BrowserTabRef, failed: Failed | null) => void;
+  /** The tab is opening `url`, which the person or a bot asked for, or no longer is (`null`). */
+  readonly pending: (ref: BrowserTabRef, url: string | null) => void;
   /** The tab showed `url`, which is opened again if it closes. */
   readonly navigated: (ref: BrowserTabRef, url: string) => void;
   /** The tab draws the app's `page` while it is on its blank page. */
@@ -145,6 +156,7 @@ export const makePlaces = (changed: () => void): Places => {
       private: isPrivate,
       pinned: false,
       failed: null,
+      pending: null,
       url: "",
       finding: "",
       internal: null,
@@ -223,10 +235,16 @@ export const makePlaces = (changed: () => void): Places => {
       insert(ref, at.place, inPlace(at.place).filter(pinned).length);
       changed();
     },
-    failed: (ref, url) => {
+    failed: (ref, failed) => {
       const at = placed.get(ref);
-      if (at === undefined || at.failed === url) return;
-      at.failed = url;
+      if (at === undefined || (at.failed === null && failed === null)) return;
+      at.failed = failed;
+      changed();
+    },
+    pending: (ref, url) => {
+      const at = placed.get(ref);
+      if (at === undefined || at.pending === url) return;
+      at.pending = url;
       changed();
     },
     navigated: (ref, url) => {

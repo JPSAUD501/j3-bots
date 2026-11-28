@@ -36,6 +36,7 @@ export const sampleDesktopTab = (
   private: false,
   held: false,
   place: "panel",
+  pending: null,
   failed: null,
   internal: null,
   pinned: false,

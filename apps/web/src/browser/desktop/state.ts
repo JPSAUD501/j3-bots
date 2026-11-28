@@ -10,8 +10,9 @@ import type {
 } from "@j3-bots/desktop-bridge";
 import type { BrowserTabRef } from "@j3-bots/contracts";
 import { siteOf } from "@j3-bots/client-runtime/presentation";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DesktopBrowserBridge } from "../../live/desktop";
+import { hostOf } from "./loading";
 
 // The desktop app's own browser, as a window's page follows it.
 
@@ -19,11 +20,38 @@ import type { DesktopBrowserBridge } from "../../live/desktop";
 export const useDesktopBrowser = (bridge: DesktopBrowserBridge): DesktopBrowserState | null =>
   useDesktopBrowserHere(bridge);
 
+/**
+ * The last still each window's page was sent, with the address its tab was
+ * at, kept as its browser closes: a panel that opens again on the same tab,
+ * still at that address, slides in with it.
+ */
+const lastStill = new WeakMap<
+  DesktopBrowserBridge,
+  { readonly still: BrowserStill; readonly url: string }
+>();
+
 /** The still picture of `tab` the app sent while the page covers it. */
-export function useStillOf(bridge: DesktopBrowserBridge, tab: BrowserTabRef | null) {
-  const [still, setStill] = useState<BrowserStill | null>(null);
-  useEffect(() => bridge.onStill(setStill), [bridge]);
-  return still !== null && still.tab === tab ? still.image : null;
+export function useStillOf(bridge: DesktopBrowserBridge, tab: DesktopBrowserTab | null) {
+  const [still, setStill] = useState<BrowserStill | null>(() => {
+    const kept = lastStill.get(bridge);
+    // A tab gone elsewhere since would slide in with a page it no longer shows.
+    return kept !== undefined && kept.still.tab === tab?.ref && kept.url === tab.url
+      ? kept.still
+      : null;
+  });
+  const url = useRef(tab?.url ?? "");
+  useLayoutEffect(() => {
+    url.current = tab?.url ?? "";
+  });
+  useEffect(
+    () =>
+      bridge.onStill((sent) => {
+        lastStill.set(bridge, { still: sent, url: url.current });
+        setStill(sent);
+      }),
+    [bridge],
+  );
+  return still !== null && still.tab === tab?.ref ? still.image : null;
 }
 
 /** How finding in `tab` went, the last the app said. */
@@ -50,12 +78,14 @@ export const frontOf = (state: DesktopBrowserState, place: BrowserPlace) =>
 
 /**
  * What a tab is called: its page's title, its site, or a new tab. `named`
- * names the app's own pages, and a new tab with `null`.
+ * names the app's own pages, and a new tab with `null`. While another page is
+ * on its way, that page's site.
  */
 export const tabName = (
   tab: DesktopBrowserTab,
   named: (page: BrowserInternalPage | null) => string,
 ) => {
+  if (tab.pending !== null) return hostOf(tab.pending) || tab.pending;
   if (tab.internal !== null) return named(tab.internal);
   return tab.title.trim() !== "" && tab.url !== "" ? tab.title : siteOf(tab.url) || named(null);
 };
@@ -80,17 +110,30 @@ export const sizeText = (bytes: number, locale: string) => {
   }).format(value);
 };
 
+/**
+ * The browser as each window's page last heard it: what opens in the page
+ * starts from it, so its first frame already shows the tab in front.
+ */
+const lastState = new WeakMap<DesktopBrowserBridge, DesktopBrowserState>();
+
 /** The desktop app's browser, in the desktop app; `null` elsewhere, or until the app has told it. */
 export function useDesktopBrowserHere(
   bridge: DesktopBrowserBridge | null,
 ): DesktopBrowserState | null {
-  const [state, setState] = useState<DesktopBrowserState | null>(null);
+  const [state, setState] = useState<DesktopBrowserState | null>(() =>
+    bridge === null ? null : (lastState.get(bridge) ?? null),
+  );
   useEffect(() => {
     if (bridge === null) return;
     let live = true;
-    const stop = bridge.onChange(setState);
+    const stop = bridge.onChange((now) => {
+      lastState.set(bridge, now);
+      setState(now);
+    });
     void bridge.state().then((now) => {
-      if (live && now !== null) setState((current) => current ?? now);
+      if (!live || now === null) return;
+      if (!lastState.has(bridge)) lastState.set(bridge, now);
+      setState((current) => current ?? now);
     });
     return () => {
       live = false;

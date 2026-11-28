@@ -397,6 +397,16 @@ export const makeDesktopBrowser = (options: {
     /** The window each tab's view is in. A view never leaves a window: out of one it stops painting. */
     const homes = new Map<WebContentsView, BaseWindow>();
     /**
+     * The windows that have closed. A window is destroyed only after its
+     * `closed`, and as the app quits it closes every window in one go, the
+     * shelf among them: a view moved into a closed window in between, as the
+     * browser's window puts its tabs aside, blocks the main process for good
+     * (verified on Linux, Electron 44, under `xvfb-run`).
+     */
+    const closed = new WeakSet<BaseWindow>();
+    const followed = new WeakSet<BaseWindow>();
+    const open = (window: BaseWindow) => !window.isDestroyed() && !closed.has(window);
+    /**
      * Whether a hidden tab's page paints: always where the shelf is shown,
      * and on Wayland only while a window of the app other than `leaving` is
      * on the person's screen to keep it in.
@@ -406,14 +416,19 @@ export const makeDesktopBrowser = (options: {
       options.onScreen().some((window) => window !== leaving && !window.isDestroyed());
     const moveTo = (view: WebContentsView, window: BaseWindow) => {
       const was = homes.get(view);
-      if (was === window) return;
-      if (was !== undefined && !was.isDestroyed()) was.contentView.removeChildView(view);
+      // A window that closed takes no view: the view stays, hidden, where it was, and goes with it.
+      if (was === window || !open(window)) return;
+      if (!followed.has(window)) {
+        followed.add(window);
+        window.once("closed", () => closed.add(window));
+      }
+      if (was !== undefined && open(was)) was.contentView.removeChildView(view);
       window.contentView.addChildView(view);
       homes.set(view, window);
     };
     /** Where a tab no window shows waits: a window on screen other than `leaving`, else the shelf. */
     const aside = (leaving?: BaseWindow) =>
-      options.onScreen?.().find((window) => window !== leaving && !window.isDestroyed()) ?? shelf;
+      options.onScreen?.().find((window) => window !== leaving && open(window)) ?? shelf;
     /** Moves `view` aside, hidden, at its own size, so its page keeps its viewport. */
     const park = (view: WebContentsView, leaving?: BaseWindow) => {
       view.setVisible(false);
@@ -714,8 +729,7 @@ export const makeDesktopBrowser = (options: {
       yield* Scope.close(entry.scope, Exit.void);
       const home = homes.get(entry.tab.view);
       homes.delete(entry.tab.view);
-      if (home !== undefined && !home.isDestroyed())
-        home.contentView.removeChildView(entry.tab.view);
+      if (home !== undefined && open(home)) home.contentView.removeChildView(entry.tab.view);
       if (!contents.isDestroyed()) contents.close();
       NodeFS.rmSync(entry.files, { recursive: true, force: true });
       // A private partition is forgotten with the last tab in it.
@@ -1219,8 +1233,10 @@ export const makeDesktopBrowser = (options: {
           automated: from?.automated() === true,
         });
         // A page that fails to load shows its error in the tab.
-        if (url !== undefined)
+        if (url !== undefined) {
+          tab.navigationAsked();
           yield* Effect.promise(() => tab.contents.loadURL(url).catch(() => undefined));
+        }
         return tab;
       }),
       close: (ref) =>
