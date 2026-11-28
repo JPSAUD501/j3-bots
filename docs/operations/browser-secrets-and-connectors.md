@@ -49,9 +49,8 @@ J3 Bots' browsers say what they are, and get around no site's checks ([decision 
 
 - **On your computer**, the browser names itself as Electron, the engine of the desktop app, and not as Google Chrome. A tab says it is under automation while a bot is on it, and not while only you use it.
 - **On the server**, the browser says it is headless Chrome under automation, which it always is.
-- **Google and Microsoft decide** whether they let you sign in there. Google may refuse in the server's browser, and possibly on your computer, with "Couldn't sign you in. This browser or app may not be secure". When it does, your bot says so plainly. For a bot's work with Google's or Microsoft's data, add their connector instead ([Connectors](#connectors)).
+- **Google and Microsoft decide** whether they let you sign in there. Google may refuse in the server's browser, and possibly on your computer, with "Couldn't sign you in. This browser or app may not be secure". For a bot's work with Google's or Microsoft's data, add their connector instead ([Connectors](#connectors)).
 - **When a bot asks you to sign in**, the desktop app opens the site in a tab of your own that no bot is on: sign in there, and the bot's tab is signed in too.
-- **A bot never types a saved login** into Google's or Microsoft's own account sign-in pages, even one it may use: it asks you to sign in.
 
 ### What the machine needs
 

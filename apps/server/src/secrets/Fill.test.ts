@@ -325,23 +325,6 @@ describe("a fill refused by the page", () => {
     );
   }
 
-  // Google's and Microsoft's own sign-in, where a person signs in: refused though the login
-  // was saved for it, so the bot asks the person instead.
-  for (const origin of [
-    "https://accounts.google.com",
-    "https://login.microsoftonline.com",
-    "https://login.live.com",
-  ]) {
-    it.effect(`refuses the account sign-in at ${origin}, typing nothing`, () =>
-      Effect.gen(function* () {
-        const at = yield* scene({ url: `${origin}/signin`, origins: [origin] });
-        assert.deepStrictEqual(yield* fill(request(at, "password")), refusal("account-sign-in"));
-        assert.strictEqual(yield* fillCalls(at.host), 0);
-        yield* givenBack(at.tab);
-      }).pipe(Effect.provide(domain)),
-    );
-  }
-
   it.effect("refuses a page still loading", () =>
     Effect.gen(function* () {
       const at = yield* scene({ url: LOGIN_URL });
