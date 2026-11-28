@@ -64,7 +64,7 @@ const nodeOf = (node: ChromiumNode): ReadonlyArray<BookmarkNode> =>
 const childrenOf = (root: ChromiumNode | undefined) => (root?.children ?? []).flatMap(nodeOf);
 
 /** The bookmarks a `Bookmarks` file holds; none when it is not one. */
-export const chromiumBookmarks = (text: string): Option.Option<ReadonlyArray<ImportedBookmark>> =>
+const chromiumBookmarks = (text: string): Option.Option<ReadonlyArray<ImportedBookmark>> =>
   Option.map(decodeBookmarksFile(text), ({ roots }) =>
     flattenBookmarks([
       ["bar", childrenOf(roots.bookmark_bar)],

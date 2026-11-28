@@ -38,7 +38,7 @@ const linuxConfig = (places: Places, join: (...segments: ReadonlyArray<string>) 
  * The folders each Chromium browser keeps its profiles in ("User Data"), the
  * ones a Snap or a Flatpak install keeps included, on Linux.
  */
-export const chromiumFolders = (
+const chromiumFolders = (
   places: Places,
   join: (...segments: ReadonlyArray<string>) => string,
 ): ReadonlyArray<{ readonly browser: ChromiumBrowser; readonly folder: string }> => {
@@ -83,7 +83,7 @@ export const chromiumFolders = (
 };
 
 /** The folders Firefox keeps its list of profiles in (`profiles.ini`). */
-export const firefoxFolders = (
+const firefoxFolders = (
   places: Places,
   join: (...segments: ReadonlyArray<string>) => string,
 ): ReadonlyArray<string> => {

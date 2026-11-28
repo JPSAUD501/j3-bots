@@ -27,7 +27,7 @@ import * as Schema from "effect/Schema";
 export const MAX_PASSWORDS_FILE = 5_000_000;
 
 /** The most logins one file brings in: as many as the server compares at once. */
-export const MAX_IMPORTED_LOGINS = MAX_LOGIN_MATCHES;
+const MAX_IMPORTED_LOGINS = MAX_LOGIN_MATCHES;
 
 /** A login of the file, for the site it was saved on. */
 export interface FileLogin {
@@ -132,7 +132,7 @@ const slug = (text: string) =>
     .replace(/^-+|-+$/g, "");
 
 /** A name for `login` that no secret has yet: its site, then its user name, as far as they fit. */
-export const loginName = (login: FileLogin, taken: ReadonlySet<string>): SecretName | null => {
+const loginName = (login: FileLogin, taken: ReadonlySet<string>): SecretName | null => {
   const host = new URL(login.origin).hostname.replace(/^www\./, "");
   const base = [slug(host), slug(login.username.split("@")[0] ?? "")]
     .filter((part) => part !== "")
@@ -147,7 +147,7 @@ export const loginName = (login: FileLogin, taken: ReadonlySet<string>): SecretN
 };
 
 /** No bot may use a login brought in until the person allows one, login by login. */
-export const NO_BOT: SecretAccess = { _tag: "bots", botIds: [] };
+const NO_BOT: SecretAccess = { _tag: "bots", botIds: [] };
 
 /** A login of the file as the secrets take it, or none when they do not (too long). */
 const draftOf = (login: FileLogin) =>

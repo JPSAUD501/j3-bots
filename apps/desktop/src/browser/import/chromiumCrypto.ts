@@ -43,7 +43,7 @@ export interface CookieKeys {
 }
 
 /** The first database version whose values start with their domain's digest. */
-export const DIGESTED_FROM = 24;
+const DIGESTED_FROM = 24;
 
 const decoder = new TextDecoder("utf-8", { fatal: true });
 

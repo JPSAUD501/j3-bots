@@ -42,9 +42,7 @@ const BookmarkRow = Schema.Struct({
 type BookmarkRow = typeof BookmarkRow.Type;
 
 /** The bookmarks `rows` hold, in their folders' order, under the roots J3 Bots takes. */
-export const firefoxBookmarks = (
-  rows: ReadonlyArray<BookmarkRow>,
-): ReadonlyArray<ImportedBookmark> => {
+const firefoxBookmarks = (rows: ReadonlyArray<BookmarkRow>): ReadonlyArray<ImportedBookmark> => {
   const children = new Map<number, Array<BookmarkRow>>();
   for (const row of rows) {
     const siblings = children.get(row.parent);
@@ -150,7 +148,7 @@ const sameSiteOf = (sameSite: number): BrowserCookieSameSite =>
   sameSite === 1 ? "lax" : sameSite === 2 ? "strict" : "unspecified";
 
 /** A cookie of `rows` as every host writes it, none expired at `nowMs`. */
-export const firefoxCookies = (
+const firefoxCookies = (
   rows: ReadonlyArray<CookieRow>,
   nowMs: number,
 ): ReadonlyArray<BrowserCookie> =>

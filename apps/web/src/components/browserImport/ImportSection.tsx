@@ -20,7 +20,7 @@ import { SkeletonRows } from "../ui/skeleton";
 import type { BookmarksWritten, ImportFolderNames } from "./bookmarks";
 
 /** Each browser by the name it goes by, which no language translates. */
-export const BROWSER_NAMES: Record<ImportBrowser, string> = {
+const BROWSER_NAMES: Record<ImportBrowser, string> = {
   chrome: "Google Chrome",
   chromium: "Chromium",
   edge: "Microsoft Edge",
