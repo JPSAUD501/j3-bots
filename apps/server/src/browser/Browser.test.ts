@@ -619,3 +619,38 @@ it.effect(
       });
     }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );
+
+it.effect(
+  "opens a bot's tab on the server while no window of the person's app is on screen to draw it",
+  () =>
+    Effect.gen(function* () {
+      const bot = yield* createBot("Ana");
+      const host = yield* makeFakePageHost({ host: { kind: "desktop", device: laptop } });
+      const hello = yield* host.hello.pipe(Effect.orDie);
+      yield* (yield* Browser)
+        .attachHost(host, { ...hello, paints: false })
+        .pipe(Scope.provide(yield* Scope.make()));
+      const ref = yield* open(bot.id, "https://news.example.test/");
+      assert.deepStrictEqual(yield* host.tabs, []);
+      const running = yield* (yield* TestServerBrowser).running;
+      assert.deepStrictEqual(
+        (yield* running.tabs).map((tab) => tab.tab),
+        [ref],
+      );
+    }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("lists a tab with the icon its browser drew, and without one once it has none", () =>
+  Effect.gen(function* () {
+    const bot = yield* createBot("Ana");
+    const { host } = yield* desktop(laptop, { screencast: true, input: true, icons: true });
+    const ref = yield* open(bot.id, "https://news.example.test/");
+    const [page] = yield* host.tabs;
+    assert.isDefined(page);
+    const icon = "data:image/png;base64,iVBORw0KGgo=";
+    yield* host.emit({ type: "tab.changed", page, icon });
+    yield* tabsWhen((tabs) => tabs.some((tab) => tab.ref === ref && tab.icon === icon));
+    yield* host.emit({ type: "tab.changed", page, icon: null });
+    yield* tabsWhen((tabs) => tabs.some((tab) => tab.ref === ref && tab.icon === undefined));
+  }).pipe(Effect.provide(TestDomain.layer)),
+);

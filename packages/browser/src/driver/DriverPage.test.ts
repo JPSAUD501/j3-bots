@@ -11,6 +11,7 @@ import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import { chromium } from "playwright-core";
+import type { OwnViewport } from "./emulation.ts";
 import { MASKED_VALUE } from "./redact.ts";
 import { makeDriverPage } from "./DriverPage.ts";
 
@@ -26,6 +27,7 @@ const PAGES: Readonly<Record<string, string>> = {
     <button onclick="document.querySelector('#out').textContent = 'sent ' + document.querySelector('#name').value">Send</button>
     <p id="out"></p>`,
   "/other": `<title>Other</title><button onclick="document.title = 'clicked'">Elsewhere</button>`,
+  "/fits": `<meta name="viewport" content="width=device-width, initial-scale=1"><title>Fits</title>`,
   "/waiting": `<title>Waiting</title><button disabled onclick="document.title = 'clicked'">Go</button>`,
   "/long": `<title>Long</title><p>${"word ".repeat(6_000)}</p>`,
   "/secret": `<title>Signed in as hunter-two-secret</title>
@@ -34,31 +36,38 @@ const PAGES: Readonly<Record<string, string>> = {
   "/dialog": `<title>Dialog</title><button onclick="document.title = String(confirm('Leave?'))">Leave</button>`,
 };
 
-/** A driver over a fresh page of a Chromium launched for the test. */
-const driven = Effect.gen(function* () {
-  const browser = yield* Effect.acquireRelease(
-    Effect.promise(() =>
-      chromium.launch({
-        ...(executablePath === undefined ? {} : { executablePath }),
-        headless: true,
+/** A driver over a fresh page of a Chromium launched for the test, at Playwright's own size. */
+const drivenAt = (viewport?: OwnViewport) =>
+  Effect.gen(function* () {
+    const browser = yield* Effect.acquireRelease(
+      Effect.promise(() =>
+        chromium.launch({
+          ...(executablePath === undefined ? {} : { executablePath }),
+          headless: true,
+        }),
+      ),
+      (opened) => Effect.promise(() => opened.close()),
+    );
+    const page = yield* Effect.promise(() => browser.newPage());
+    yield* Effect.promise(() =>
+      page.route(`${SITE}/**`, async (route) => {
+        const path = new URL(route.request().url()).pathname;
+        const body = PAGES[path];
+        if (path === "/refused") return route.abort("connectionrefused");
+        return body === undefined
+          ? route.fulfill({ status: 404, body: "" })
+          : route.fulfill({ contentType: "text/html", body });
       }),
-    ),
-    (opened) => Effect.promise(() => opened.close()),
-  );
-  const page = yield* Effect.promise(() => browser.newPage());
-  yield* Effect.promise(() =>
-    page.route(`${SITE}/**`, async (route) => {
-      const path = new URL(route.request().url()).pathname;
-      const body = PAGES[path];
-      if (path === "/refused") return route.abort("connectionrefused");
-      return body === undefined
-        ? route.fulfill({ status: 404, body: "" })
-        : route.fulfill({ contentType: "text/html", body });
-    }),
-  );
-  const cdp = yield* Effect.promise(() => page.context().newCDPSession(page));
-  return yield* makeDriverPage({ tab: BrowserTabRef.make("tab-1"), page, cdp });
-});
+    );
+    const cdp = yield* Effect.promise(() => page.context().newCDPSession(page));
+    return yield* makeDriverPage({
+      tab: BrowserTabRef.make("tab-1"),
+      page,
+      cdp,
+      ...(viewport === undefined ? {} : { viewport }),
+    });
+  });
+const driven = drivenAt();
 
 const refOf = (tree: string, name: string) => {
   // Other attributes, such as [active], may come before the ref.
@@ -306,5 +315,24 @@ describe.skipIf(executablePath === undefined)("makeDriverPage", () => {
         );
       }).pipe(Effect.scoped),
     60_000,
+  );
+
+  it.live("lays the page out at a viewer's area, touch included, and at its own size after", () =>
+    Effect.gen(function* () {
+      const driver = yield* drivenAt({ kind: "fixed", width: 1280, height: 720, scale: 1 });
+      // A page made for phones, as it says: one that says nothing is laid out 980 pixels wide on a phone.
+      yield* driver.navigate({ kind: "url", url: `${SITE}/fits` }, {});
+      const laidOut = Effect.map(
+        driver.evaluate({
+          expression: "[innerWidth, innerHeight, devicePixelRatio, navigator.maxTouchPoints > 0]",
+          awaitPromise: false,
+        }),
+        ({ value }) => value,
+      );
+      yield* driver.emulate({ width: 390, height: 700, scale: 3, touch: true });
+      assert.deepStrictEqual(yield* laidOut, [390, 700, 3, true]);
+      yield* driver.emulate(null);
+      assert.deepStrictEqual(yield* laidOut, [1280, 720, 1, false]);
+    }).pipe(Effect.scoped),
   );
 });

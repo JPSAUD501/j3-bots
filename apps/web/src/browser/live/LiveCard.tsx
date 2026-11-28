@@ -11,6 +11,7 @@ import { AppWindowIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 import { useI18n } from "../../app/context";
 import { BotCursors } from "../BotCursors";
+import { SiteTile } from "../desktop/SiteTile";
 import { useBrowser } from "../context";
 import { Faces } from "../Faces";
 import { viewSize, type Size } from "../input";
@@ -74,7 +75,11 @@ function Card({
       >
         <Picture tab={tab} live={live} />
         <span className="flex min-h-11 items-center gap-2 px-3 py-2">
-          <AppWindowIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          {tab.icon === null ? (
+            <AppWindowIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          ) : (
+            <SiteTile url={tab.url} title={tab.title} icon={tab.icon} className="size-4" />
+          )}
           <span className="min-w-0 flex-1 truncate text-sm">{site || tab.title}</span>
           {live && <span className="text-xs text-muted-foreground">{t("browser.card.live")}</span>}
           <Faces faces={tabFaces(tab, waitsForPerson)} size={20} />

@@ -18,6 +18,7 @@ import {
   type BrowserReadiness,
   type BrowserScreencastFrame,
   type BrowserTabRef,
+  type BrowserViewArea,
   type BrowserWaitCondition,
   DEFAULT_BROWSER_TIMEOUT_MS,
   MAX_BROWSER_EVALUATE_RESULT_BYTES,
@@ -49,6 +50,7 @@ import { hostErrorOf } from "./errors.ts";
 import { handleTarget, locatorTarget, type Target } from "./target.ts";
 import { FramesChanged, openReaders, type FrameReader } from "./frames.ts";
 import { type FillRequest, makeFill } from "./fill.ts";
+import { makeEmulation, type OwnViewport } from "./emulation.ts";
 import {
   dottedPattern,
   maskText,
@@ -118,6 +120,8 @@ export interface DriverPage {
   readonly input: (input: BrowserPageInput) => Effect.Effect<void, BrowserHostError>;
   /** Whether a tap at the point lands in a field that takes text. */
   readonly probe: (x: number, y: number) => Effect.Effect<boolean, BrowserHostError>;
+  /** Lays the page out at a viewer's area, or at its own size again with null (`emulation.ts`). */
+  readonly emulate: (view: BrowserViewArea | null) => Effect.Effect<void, BrowserHostError>;
   /**
    * Types a saved login's value into the focused field, once the page is
    * at `url`, loaded, and the field in its top frame fits (see `fill.ts`).
@@ -211,12 +215,15 @@ const isTimeoutError = (error: BrowserHostError) => error.reason === "timeout";
 /**
  * Drives `page`, as the tab `tab`, for as long as the scope lives. `cdp`
  * is a CDP session of the page that the driver may use alone; the host
- * opens it, since only the host knows how.
+ * opens it, since only the host knows how. `viewport` is the size the page
+ * has of its own, which it takes again after a viewer's: the view's it is
+ * drawn in, when left out.
  */
 export const makeDriverPage = (options: {
   readonly tab: BrowserTabRef;
   readonly page: Page;
   readonly cdp: CDPSession;
+  readonly viewport?: OwnViewport;
 }): Effect.Effect<DriverPage, never, Scope.Scope> =>
   Effect.gen(function* () {
     const { tab, page, cdp } = options;
@@ -1153,6 +1160,11 @@ export const makeDriverPage = (options: {
       input,
       probe,
       fill: makeFill({ page, cdp, noDialog, dialogOpens }),
+      emulate: makeEmulation({
+        cdp,
+        own: options.viewport ?? { kind: "view" },
+        lock: yield* Semaphore.make(1),
+      }),
       screencast,
       screencastAck,
     } satisfies DriverPage;

@@ -312,6 +312,8 @@ export function sampleBrowser(
           ack: (acked) => {
             if (acked === sequence) later(sendPicture, PICTURE_EVERY);
           },
+          // The sample's page has one size: a viewer's area changes nothing.
+          area: () => {},
           send: (input: BrowserInput) => {
             if (sample === null) return;
             if (shared && usesPage(input)) {

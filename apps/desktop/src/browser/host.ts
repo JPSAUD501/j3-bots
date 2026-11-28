@@ -7,7 +7,7 @@
 // folder without a dialog.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import { driverTabCalls, type PageHost } from "@j3-bots/browser";
+import { driverTabCalls, makeSiteIcons, type PageHost, type SiteIcons } from "@j3-bots/browser";
 import {
   BROWSER_HOST_PROTOCOL_VERSION,
   BrowserDownloadId,
@@ -15,6 +15,7 @@ import {
   type BrowserHostEvent,
   type BrowserHostHello,
   BrowserPageState,
+  type BrowserTabIcon,
   BrowserTabRef,
   type DeviceId,
   MAX_ATTACHMENT_SIZE,
@@ -44,10 +45,12 @@ import {
 import type { BrowserPresence } from "@j3-bots/desktop-bridge";
 import { makeCookieLedger } from "./cookies.ts";
 import { freeName, savedName } from "./files.ts";
+import { followIcon } from "./icons.ts";
 import { BROWSER_PARTITION, PRIVATE_PARTITION_PREFIX, pageMayGo, pageMayHave } from "./policy.ts";
 import { makeTabDrawing, type TabDrawing } from "./presence.ts";
 import { makeSignIns, type SignIns } from "./probe.ts";
 import { type DesktopTab, takeTab } from "./tab.ts";
+import { makeViewerArea, type ViewerArea } from "./viewerArea.ts";
 
 // The desktop app's own browser (decision 0110): tabs in views of the app,
 // in one persistent partition that holds the shared sign-ins, which the J3
@@ -74,6 +77,10 @@ export interface DesktopBrowser {
   /** The page host the server drives, as the device `device`. */
   readonly hostFor: (device: DeviceId) => PageHost;
   readonly tab: (ref: BrowserTabRef) => DesktopTab | undefined;
+  /** The icon the tab shows: its site's, once its page named one. */
+  readonly icon: (ref: BrowserTabRef) => BrowserTabIcon | null;
+  /** The icon kept for a page's site, from the shared tabs: never a private tab's. */
+  readonly siteIcon: (url: string) => BrowserTabIcon | null;
   readonly tabs: () => ReadonlyArray<DesktopTab>;
   readonly local: Stream.Stream<LocalBrowserEvent>;
   /** A tab the person opens in the app, at `url` or blank. */
@@ -232,6 +239,10 @@ interface Entry {
   readonly visited: Set<string>;
   /** The bots' pointers in its page. */
   readonly drawing: TabDrawing;
+  /** Its site's icon, as the tab shows it now. */
+  icon: BrowserTabIcon | null;
+  /** The area of the viewer who holds it from another device: never while the person here uses it. */
+  readonly viewer: ViewerArea;
   ended: boolean;
 }
 
@@ -346,11 +357,31 @@ export const makeDesktopBrowser = (options: {
             Effect.catch(unnamed),
           );
 
+    /** The icons of the shared tabs' sites; a private partition keeps its own, and forgets them with it. */
+    const sharedIcons = makeSiteIcons();
+    const privateIcons = new WeakMap<Session, SiteIcons>();
+    const iconsOf = (session: Session) => {
+      if (session === shared) return sharedIcons;
+      const kept = privateIcons.get(session);
+      if (kept !== undefined) return kept;
+      const made = makeSiteIcons();
+      privateIcons.set(session, made);
+      return made;
+    };
+
     const toServer = yield* PubSub.unbounded<BrowserHostEvent>();
     const toApp = yield* PubSub.unbounded<LocalBrowserEvent>();
     const entries = new Map<BrowserTabRef, Entry>();
     /** The window each tab's view is in. A view never leaves a window: out of one it stops painting. */
     const homes = new Map<WebContentsView, BaseWindow>();
+    /**
+     * Whether a hidden tab's page paints: always where the shelf is shown,
+     * and on Wayland only while a window of the app other than `leaving` is
+     * on the person's screen to keep it in.
+     */
+    const paints = (leaving?: BaseWindow) =>
+      options.onScreen === undefined ||
+      options.onScreen().some((window) => window !== leaving && !window.isDestroyed());
     const moveTo = (view: WebContentsView, window: BaseWindow) => {
       const was = homes.get(view);
       if (was === window) return;
@@ -374,6 +405,16 @@ export const makeDesktopBrowser = (options: {
     const opening = new Map<BrowserTabRef, Deferred.Deferred<void>>();
 
     const tell = (event: BrowserHostEvent) => PubSub.publish(toServer, event);
+    /** The tab the person here has in front of them, as the server was told, and whether hidden tabs paint. */
+    let focused: BrowserTabRef | null = null;
+    let paintsNow = paints();
+    /** Tells the server once hidden tabs start or stop painting: it places a bot's new tab by it. */
+    const tellPaints = (leaving?: BaseWindow) => {
+      const now = paints(leaving);
+      if (now === paintsNow) return;
+      paintsNow = now;
+      run(tell({ type: "tab.focused", tab: now ? focused : null, paints: now }));
+    };
     const tellApp = (event: LocalBrowserEvent) => PubSub.publish(toApp, event);
     // For Electron's callbacks, which run outside any fiber.
     const runFork = Effect.runForkWith(yield* Effect.context<never>());
@@ -692,7 +733,9 @@ export const makeDesktopBrowser = (options: {
           automated: input.automated,
           events: {
             personInput: () => {
-              if (current?.reported === true) run(tell({ type: "person.input", tab: input.ref }));
+              if (current === undefined) return;
+              run(current.viewer.personUsed);
+              if (current.reported) run(tell({ type: "person.input", tab: input.ref }));
             },
           },
         }).pipe(
@@ -716,6 +759,11 @@ export const makeDesktopBrowser = (options: {
           sent: new Set(),
           visited: new Set(),
           drawing: yield* makeTabDrawing(contents, drawingScript, scope),
+          icon: null,
+          viewer: makeViewerArea({
+            emulate: tab.driver.emulate,
+            fork: (quiet) => run(Effect.forkIn(quiet, scope)),
+          }),
           ended: false,
         };
         current = entry;
@@ -745,6 +793,20 @@ export const makeDesktopBrowser = (options: {
           background: input.background,
         });
         yield* tab.driver.changes.pipe(Stream.runForEach(changed), Effect.forkIn(scope));
+        followIcon({
+          contents,
+          icons: iconsOf(contents.session),
+          changed: (icon) => {
+            entry.icon = icon;
+            run(
+              Effect.andThen(
+                entry.reported ? tell({ type: "tab.changed", page: last, icon }) : Effect.void,
+                tellApp({ type: "changed", tab, page: last }),
+              ),
+            );
+          },
+          run: (look) => run(Effect.forkIn(look, scope)),
+        });
         contents.on("page-title-updated", () => run(Effect.flatMap(tab.driver.state, changed)));
         contents.on("did-start-navigation", (details) => {
           // The page it leaves, with its frames, before they go.
@@ -878,11 +940,17 @@ export const makeDesktopBrowser = (options: {
             nativeView: true,
             pointers: true,
             automation: true,
+            icons: true,
+            emulation: true,
           },
           ...(cookieStore === undefined ? {} : { cookieStore }),
           browserRun,
           tabs,
           ...(privateTabs.length === 0 ? {} : { privateTabs }),
+          icons: reported().flatMap((entry) =>
+            entry.icon === null ? [] : [{ tab: entry.tab.ref, icon: entry.icon }],
+          ),
+          paints: paintsNow,
         };
       }),
       events: Stream.fromPubSub(toServer),
@@ -936,6 +1004,13 @@ export const makeDesktopBrowser = (options: {
           return entry === undefined || !entry.reported
             ? Effect.fail(failed("no-tab"))
             : entry.tab.automation(automated);
+        }),
+      emulate: ({ tab, view }) =>
+        Effect.suspend(() => {
+          const entry = entries.get(tab);
+          return entry === undefined || !entry.reported
+            ? Effect.fail(failed("no-tab"))
+            : entry.viewer.asked(view);
         }),
       navigate: (input) => paintingWhile(input.tab, tabCalls.navigate(input)),
       // The page takes none of the person's input from before the login is typed until it is,
@@ -1082,6 +1157,8 @@ export const makeDesktopBrowser = (options: {
     return {
       hostFor,
       tab: (ref) => entries.get(ref)?.tab,
+      icon: (ref) => entries.get(ref)?.icon ?? null,
+      siteIcon: sharedIcons.known,
       tabs: () => [...entries.values()].map((entry) => entry.tab),
       local: Stream.fromPubSub(toApp),
       openForPerson: Effect.fn("DesktopBrowser.openForPerson")(function* ({
@@ -1117,10 +1194,8 @@ export const makeDesktopBrowser = (options: {
         Effect.suspend(() => {
           const entry = ref === null ? undefined : entries.get(ref);
           // A private tab in front is none the server may know of.
-          return tell({
-            type: "tab.focused",
-            tab: entry?.reported === true ? entry.tab.ref : null,
-          });
+          focused = entry?.reported === true ? entry.tab.ref : null;
+          return tell({ type: "tab.focused", tab: paintsNow ? focused : null, paints: paintsNow });
         }),
       show: (ref, window, bounds) => {
         const entry = entries.get(ref);
@@ -1144,16 +1219,19 @@ export const makeDesktopBrowser = (options: {
           const entry = [...entries.values()].find((entry) => entry.tab.view === view);
           if (entry !== undefined) run(entry.drawing.shown(false));
         }
+        tellPaints(window);
       },
       unshelve: (window) => {
         if (options.onScreen === undefined) return;
         for (const [view, home] of homes) if (home === shelf) moveTo(view, window);
+        tellPaints();
       },
       personUsed: (ref) =>
         Effect.suspend(() => {
           const entry = entries.get(ref);
           // A download the page begins now is the person's, not a bot's.
           entry?.tab.personUsed();
+          if (entry !== undefined) run(entry.viewer.personUsed);
           return entry?.reported === true ? tell({ type: "person.input", tab: ref }) : Effect.void;
         }),
       forgetSignIns,

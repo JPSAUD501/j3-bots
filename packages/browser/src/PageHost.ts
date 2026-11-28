@@ -77,6 +77,9 @@ export interface PageHost {
   readonly automation: (
     input: PageHostPayload<"tab.automation">,
   ) => Effect.Effect<void, BrowserHostError>;
+  readonly emulate: (
+    input: PageHostPayload<"tab.emulate">,
+  ) => Effect.Effect<void, BrowserHostError>;
   readonly probe: (
     input: PageHostPayload<"tab.probe">,
   ) => Effect.Effect<{ readonly editable: boolean }, BrowserHostError>;
@@ -118,6 +121,7 @@ export type PageHostTabCalls = Pick<
   | "screencast"
   | "screencastAck"
   | "input"
+  | "emulate"
   | "probe"
   | "fill"
 >;
@@ -170,6 +174,7 @@ export const driverTabCalls = (
       ),
     screencastAck: ({ tab, frame }) => on(tab, (driver) => driver.screencastAck(frame)),
     input: ({ tab, input }) => on(tab, (driver) => driver.input(input)),
+    emulate: ({ tab, view }) => on(tab, (driver) => driver.emulate(view)),
     probe: ({ tab, x, y }) =>
       on(tab, (driver) => Effect.map(driver.probe(x, y), (editable) => ({ editable }))),
     fill: ({ tab, ...request }) => on(tab, (driver) => driver.fill(request)),
@@ -194,6 +199,7 @@ export const pageHostHandlers = (host: PageHost) =>
     "tab.screencastAck": (input) => host.screencastAck(input),
     "tab.input": (input) => host.input(input),
     "tab.automation": (input) => host.automation(input),
+    "tab.emulate": (input) => host.emulate(input),
     "tab.probe": (input) => host.probe(input),
     "files.put": (input) => host.putFile(input),
     "download.take": (input) =>
@@ -269,6 +275,7 @@ export const remotePageHost = (client: PageHostClient): PageHost => ({
   input: (input) => client["tab.input"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   automation: (input) =>
     client["tab.automation"](input).pipe(Effect.catchTag("RpcClientError", lost)),
+  emulate: (input) => client["tab.emulate"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   probe: (input) => client["tab.probe"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   putFile: (input) => client["files.put"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   takeDownload: (input) =>

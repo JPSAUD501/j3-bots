@@ -233,7 +233,7 @@ function Suggestion({ suggestion }: { readonly suggestion: BrowserSuggestion }) 
         : null;
   return (
     <>
-      <SiteTile url={suggestion.url} title={suggestion.title} />
+      <SiteTile url={suggestion.url} title={suggestion.title} icon={suggestion.icon} />
       <span className="flex min-w-0 flex-1 flex-col leading-tight">
         <span className="truncate">{suggestion.title || siteOf(suggestion.url)}</span>
         <span className="truncate text-xs text-muted-foreground">

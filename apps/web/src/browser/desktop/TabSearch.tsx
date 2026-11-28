@@ -173,7 +173,7 @@ export function TabSearch({
                             index === shown && "bg-muted",
                           )}
                         >
-                          <SiteTile url={tab.url} title={tab.title} />
+                          <SiteTile url={tab.url} title={tab.title} icon={tab.icon} />
                           <span className="flex min-w-0 flex-1 flex-col">
                             <span
                               className={cn(

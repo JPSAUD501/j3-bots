@@ -169,13 +169,16 @@ function NewTab({
   const bookmarked = (
     bookmarks === null ? [] : childrenOf(bookmarks.library, BOOKMARKS_BAR)
   ).flatMap((bookmark) =>
-    bookmark._tag === "link" ? [{ url: bookmark.url, title: bookmark.title }] : [],
+    // A bookmark keeps no icon: its tile shows the site's letter.
+    bookmark._tag === "link" ? [{ url: bookmark.url, title: bookmark.title, icon: null }] : [],
   );
   const kept = new Set(bookmarked.map((site) => site.url));
   const sites = [
     ...bookmarked,
     ...visited.flatMap((site) =>
-      site._tag === "visited" && !kept.has(site.url) ? [{ url: site.url, title: site.title }] : [],
+      site._tag === "visited" && !kept.has(site.url)
+        ? [{ url: site.url, title: site.title, icon: site.icon }]
+        : [],
     ),
   ].slice(0, TILES);
   const go = (url: string) =>
@@ -207,6 +210,7 @@ function NewTab({
                 <SiteTile
                   url={site.url}
                   title={site.title}
+                  icon={site.icon}
                   className="size-10 rounded-xl text-base"
                 />
                 <span className="w-full truncate text-center">

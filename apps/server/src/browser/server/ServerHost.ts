@@ -15,6 +15,7 @@ import {
   BrowserIndexedDb,
   type BrowserOriginStorage,
   type BrowserStorageWritten,
+  type BrowserTabIcon,
   BrowserTabRef,
   MAX_ATTACHMENT_NAME_LENGTH,
   MAX_ATTACHMENT_SIZE,
@@ -26,7 +27,13 @@ import {
   type DriverPage,
   driverTabCalls,
   hostErrorOf,
+  type IconFile,
+  iconOrigin,
+  MAX_ICON_FILE_BYTES,
   makeDriverPage,
+  makeSiteIcons,
+  pageIconsOf,
+  pageIconsScript,
   type PageHost,
   type PageHostPayload,
   readDatabases,
@@ -141,6 +148,8 @@ interface Tab {
    * server's own: a ref is not the server's to trust as a path.
    */
   readonly files: string;
+  /** The site's icon, as last told: null while it has none. */
+  icon: BrowserTabIcon | null;
 }
 
 /** 128 bits of randomness, in hex. */
@@ -260,6 +269,83 @@ export const launchServerHost = (input: {
 
     const publish = (event: BrowserHostEvent) => PubSub.publish(events, event).pipe(Effect.asVoid);
 
+    // -----------------------------------------------------------------------
+    // Site icons: fetched as the browser fetches, with the context's cookies,
+    // and drawn small in the page's own renderer, in a world of their own.
+
+    const icons = makeSiteIcons();
+
+    /** What `expression` resolves to in an isolated world of `page`'s top frame, or null. */
+    const inIconWorld = (page: Page, expression: string) =>
+      Effect.tryPromise({
+        try: async () => {
+          const session = await context.newCDPSession(page);
+          try {
+            const { frameTree } = await session.send("Page.getFrameTree");
+            const world = await session.send("Page.createIsolatedWorld", {
+              frameId: frameTree.frame.id,
+              worldName: "j3-icons",
+            });
+            const answer = await session.send("Runtime.evaluate", {
+              expression,
+              contextId: world.executionContextId,
+              awaitPromise: true,
+              returnByValue: true,
+            });
+            const value: unknown = answer.result.value;
+            return value;
+          } finally {
+            await session.detach().catch(() => undefined);
+          }
+        },
+        catch: hostErrorOf,
+      }).pipe(Effect.orElseSucceed((): unknown => null));
+
+    const fetchIcon = (url: string) =>
+      Effect.tryPromise({
+        try: async (): Promise<IconFile | null> => {
+          const response = await context.request.get(url, {
+            timeout: 5_000,
+            maxRedirects: 5,
+            failOnStatusCode: false,
+          });
+          try {
+            const length = Number(response.headers()["content-length"] ?? "0");
+            if (!response.ok() || length > MAX_ICON_FILE_BYTES) return null;
+            const body = await response.body();
+            return body.length > MAX_ICON_FILE_BYTES
+              ? null
+              : {
+                  type: response.headers()["content-type"] ?? "",
+                  bytes: new Uint8Array(body),
+                };
+          } finally {
+            await response.dispose().catch(() => undefined);
+          }
+        },
+        catch: hostErrorOf,
+      }).pipe(Effect.orElseSucceed(() => null));
+
+    /** Tells the server the tab's icon when it is not the one told last. */
+    const tellIcon = Effect.fnUntraced(function* (ref: BrowserTabRef, icon: BrowserTabIcon | null) {
+      const tab = tabs.get(ref);
+      if (tab === undefined || tab.icon === icon) return;
+      tab.icon = icon;
+      yield* publish({ type: "tab.changed", page: yield* tab.driver.state, icon });
+    });
+
+    /** Looks up the icon of the page `page` shows at `url` once it loaded, and tells it. */
+    const lookUpIcon = Effect.fnUntraced(function* (ref: BrowserTabRef, page: Page, url: string) {
+      const icon = yield* icons.resolve({
+        pageUrl: url,
+        candidates: pageIconsOf(yield* inIconWorld(page, pageIconsScript)),
+        fetch: fetchIcon,
+        draw: (script) => inIconWorld(page, script),
+      });
+      // The page may have gone elsewhere meanwhile: then its icon is that page's.
+      if (page.url() === url) yield* tellIcon(ref, icon);
+    });
+
     /** Drives `page` as `ref` until the page closes or the host does. */
     const adopt = Effect.fnUntraced(function* (ref: BrowserTabRef, page: Page) {
       const scope = yield* Scope.fork(hostScope);
@@ -267,9 +353,14 @@ export const launchServerHost = (input: {
         try: () => context.newCDPSession(page),
         catch: hostErrorOf,
       }).pipe(Effect.tapError(() => Scope.close(scope, Exit.void)));
-      const driver = yield* makeDriverPage({ tab: ref, page, cdp }).pipe(Scope.provide(scope));
+      const driver = yield* makeDriverPage({
+        tab: ref,
+        page,
+        cdp,
+        viewport: { kind: "fixed", ...VIEWPORT, scale: 1 },
+      }).pipe(Scope.provide(scope));
       const files = path.join(filesRoot, yield* randomHex);
-      tabs.set(ref, { driver, scope, files });
+      tabs.set(ref, { driver, scope, files, icon: null });
       drivers.set(ref, driver);
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
@@ -281,8 +372,24 @@ export const launchServerHost = (input: {
           Effect.ignore,
         ),
       ).pipe(Scope.provide(scope));
+      // A page of another site shows the icon kept for it at once, and its own once it loaded.
+      let iconSite: string | null = null;
+      let iconLooked = "";
       yield* driver.changes.pipe(
-        Stream.runForEach((state) => publish({ type: "tab.changed", page: state })),
+        Stream.runForEach((state) =>
+          Effect.gen(function* () {
+            const tab = tabs.get(ref);
+            const site = iconOrigin(state.url);
+            if (tab !== undefined && site !== iconSite) {
+              iconSite = site;
+              tab.icon = icons.known(state.url);
+              yield* publish({ type: "tab.changed", page: state, icon: tab.icon });
+            } else yield* publish({ type: "tab.changed", page: state });
+            if (state.loading || site === null || state.url === iconLooked) return;
+            iconLooked = state.url;
+            yield* lookUpIcon(ref, page, state.url).pipe(Effect.forkIn(scope));
+          }),
+        ),
         Effect.forkIn(scope),
       );
       page.on("framenavigated", (frame) => {
@@ -664,8 +771,11 @@ export const launchServerHost = (input: {
           storage: true,
           indexedDb: true,
           files: true,
+          icons: true,
+          emulation: true,
         },
         tabs: states,
+        icons: [...tabs].flatMap(([tab, { icon }]) => (icon === null ? [] : [{ tab, icon }])),
       };
     });
 

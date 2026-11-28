@@ -4,6 +4,7 @@ import { type FakePageHost, makeFakePageHost } from "@j3-bots/browser/testing";
 import {
   type BrowserClientFrame,
   type BrowserController,
+  type BrowserHostHello,
   type BrowserServerFrame,
   BrowserTabRef,
   type DeviceId,
@@ -121,16 +122,21 @@ let tabs = 0;
  * A laptop whose app's browser is attached, a phone, and a tab the person
  * opened on the laptop, which no bot is on.
  */
-const scene = Effect.gen(function* () {
-  const laptop = yield* pairDevice("Laptop");
-  const phone = yield* pairDevice("Phone");
-  const browser = yield* Browser;
-  const host = yield* makeFakePageHost({ host: { kind: "desktop", device: laptop } });
-  yield* browser.attachHost(host, yield* host.hello.pipe(Effect.orDie));
-  const ref = BrowserTabRef.make(`tab-${++tabs}`);
-  yield* browser.openForPerson({ device: laptop, ref, url: "https://example.com/" });
-  return { browser, host, laptop, phone, ref };
-});
+const sceneWith = (capabilities?: BrowserHostHello["capabilities"]) =>
+  Effect.gen(function* () {
+    const laptop = yield* pairDevice("Laptop");
+    const phone = yield* pairDevice("Phone");
+    const browser = yield* Browser;
+    const host = yield* makeFakePageHost({
+      host: { kind: "desktop", device: laptop },
+      ...(capabilities === undefined ? {} : { capabilities }),
+    });
+    yield* browser.attachHost(host, yield* host.hello.pipe(Effect.orDie));
+    const ref = BrowserTabRef.make(`tab-${++tabs}`);
+    yield* browser.openForPerson({ device: laptop, ref, url: "https://example.com/" });
+    return { browser, host, laptop, phone, ref };
+  });
+const scene = sceneWith();
 
 /** Connects `link` as `deviceId` to the tab: the socket's fiber. */
 const connect = (deviceId: DeviceId, ref: BrowserTabRef, link: ClientLink) =>
@@ -534,4 +540,42 @@ it.effect("asks the host again for a screencast that failed, while the feed live
     yield* connect(phone, ref, still.link);
     yield* still.nextWhere(isPicture);
   }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
+);
+
+it.effect(
+  "lays a desktop's tab out at the area of the phone whose person holds it, and at its own once the hold ends, never at the desktop's own",
+  () =>
+    Effect.gen(function* () {
+      const { host, laptop, phone, ref } = yield* sceneWith({
+        screencast: true,
+        input: true,
+        emulation: true,
+      });
+      const phoneArea = { width: 390, height: 720, scale: 3, touch: true } as const;
+      const onLaptop = yield* fakeLink;
+      const onPhone = yield* fakeLink;
+      yield* connect(laptop, ref, onLaptop.link);
+      yield* connect(phone, ref, onPhone.link);
+      yield* onLaptop.say({ type: "view", width: 1200, height: 760, scale: 1, touch: false });
+      yield* onPhone.say({ type: "view", ...phoneArea });
+      const emulated = Effect.map(host.calls, (calls) =>
+        calls.filter((call) => call.call === "tab.emulate").map((call) => call.view),
+      );
+
+      yield* onPhone.say({ type: "take" });
+      yield* controlSays(onPhone, "you");
+      yield* eventually(Effect.map(emulated, (views) => views.length === 1));
+      assert.deepStrictEqual(yield* emulated, [phoneArea]);
+
+      yield* onPhone.say({ type: "release" });
+      yield* controlSays(onPhone, "nobody");
+      yield* eventually(Effect.map(emulated, (views) => views.length === 2));
+      assert.deepStrictEqual(yield* emulated, [phoneArea, null]);
+
+      // The desktop's own person sees the page at the size of its own view.
+      yield* onLaptop.say({ type: "take" });
+      yield* controlSays(onLaptop, "you");
+      yield* settle;
+      assert.deepStrictEqual(yield* emulated, [phoneArea, null]);
+    }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );

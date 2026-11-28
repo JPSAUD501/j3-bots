@@ -584,7 +584,7 @@ export function TabStrip({
                       <MenuItem
                         key={tab.ref}
                         onClick={() => command({ _tag: "show", tab: tab.ref, place })}
-                        icon={<SiteTile url={tab.url} title={tab.title} />}
+                        icon={<SiteTile url={tab.url} title={tab.title} icon={tab.icon} />}
                       >
                         <span className="flex items-center gap-2">
                           <span className="max-w-56 truncate">{tabName(tab, named)}</span>
@@ -794,7 +794,7 @@ function Tab({
             className="size-4 animate-spin motion-reduce:animate-none"
           />
         ) : (
-          <SiteTile url={tab.url} title={tab.title} />
+          <SiteTile url={tab.url} title={tab.title} icon={tab.icon} />
         )}
         {icon && sound && (
           // Too narrow for its button, the sound shows on the icon.

@@ -8,6 +8,17 @@ export {
 export { addressOf } from "./driver/address.ts";
 export { type DriverPage, makeDriverPage, type PointerReporter } from "./driver/DriverPage.ts";
 export { hostErrorOf } from "./driver/errors.ts";
+export type { OwnViewport } from "./driver/emulation.ts";
+export {
+  ICON_TIMEOUT_MS,
+  type IconFile,
+  iconOrigin,
+  MAX_ICON_FILE_BYTES,
+  makeSiteIcons,
+  pageIconsOf,
+  pageIconsScript,
+  type SiteIcons,
+} from "./icons.ts";
 export { type DatabaseDump, readDatabases, replaceDatabases } from "./indexedDb.ts";
 export {
   type BrowserHostRpc,

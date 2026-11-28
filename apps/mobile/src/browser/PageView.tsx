@@ -26,7 +26,12 @@ import {
   type Zoom,
   zoomOn,
 } from "@j3-bots/client-runtime/presentation";
-import type { BotId, BrowserInput, BrowserTabRef } from "@j3-bots/contracts";
+import {
+  type BotId,
+  type BrowserInput,
+  type BrowserTabRef,
+  browserViewArea,
+} from "@j3-bots/contracts";
 import * as Base64 from "effect/encoding/Base64";
 import {
   type ComponentRef,
@@ -38,7 +43,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { type GestureResponderEvent, Image, type LayoutChangeEvent, View } from "react-native";
+import {
+  type GestureResponderEvent,
+  Image,
+  type LayoutChangeEvent,
+  PixelRatio,
+  View,
+} from "react-native";
 import Animated, { FadeOut } from "react-native-reanimated";
 import { useReducedMotion } from "../motion.ts";
 import { TextInput } from "../text.tsx";
@@ -48,6 +59,9 @@ import { fieldChange, keyPress, relayed } from "./typing.ts";
 
 /** How long the mark of a tap stays where the finger touched. */
 const TAP_MARK_MS = 500;
+/** How long the view's size stays put before the page is laid out at it: the keyboard going down moves it twice. */
+const AREA_SETTLE_MS = 500;
+
 /** Where a field the keyboard types into stands, above the keyboard, in points from the view's bottom. */
 const FIELD_ABOVE_KEYBOARD = 56;
 /** How far from its target a following view still counts as sliding, in points. */
@@ -203,6 +217,18 @@ export function PageView({
       origin.current = { x, y };
     });
   };
+
+  // The page is laid out at the view while the person here holds a tab of another device's
+  // browser: once the view settles, and not while the keyboard takes part of it.
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    if (viewSize === null || typing) return;
+    const settled = setTimeout(
+      () => view.area(browserViewArea({ ...viewSize, scale: PixelRatio.get(), touch: true })),
+      AREA_SETTLE_MS,
+    );
+    return () => clearTimeout(settled);
+  }, [view, viewSize, typing]);
 
   // Null while the view rests, until the person moves it or it follows a bot.
   const [zoom, setZoom] = useState<Zoom | null>(null);
@@ -471,8 +497,14 @@ export function PageView({
         contextMenuHidden
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
-        onFocus={() => onKeyboard(true)}
-        onBlur={() => onKeyboard(false)}
+        onFocus={() => {
+          setTyping(true);
+          onKeyboard(true);
+        }}
+        onBlur={() => {
+          setTyping(false);
+          onKeyboard(false);
+        }}
         onChangeText={(next) => {
           sendAll(relayed(fieldChange(typed.current, next)));
           typed.current = next;

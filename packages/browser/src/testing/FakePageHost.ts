@@ -13,6 +13,7 @@ import {
   type BrowserOriginStorage,
   type BrowserPageState,
   type BrowserTabRef,
+  type BrowserViewArea,
 } from "@j3-bots/contracts";
 import type * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
@@ -61,6 +62,8 @@ export interface FakeHostCall {
     readonly maxHeight: number;
     readonly quality: number;
   };
+  /** For `tab.emulate`: the viewer's area asked for, or null for the host's own size. */
+  readonly view?: BrowserViewArea | null;
 }
 
 /**
@@ -529,6 +532,14 @@ export const makeFakePageHost = (
               ? Effect.fail(new BrowserHostError({ reason: "page", detail: "A test failed it." }))
               : Effect.asVoid(find(tab)),
           ),
+        ),
+      emulate: ({ tab, view }) =>
+        Effect.suspend(() =>
+          tabs.has(tab)
+            ? Effect.sync(() => {
+                calls.push({ call: "tab.emulate", tab, view });
+              })
+            : Effect.fail(new BrowserHostError({ reason: "no-tab" })),
         ),
       probe: ({ tab }) => onTab("tab.probe", tab, () => Effect.succeed({ editable: false })),
       putFile: ({ tab, name, bytes }) =>

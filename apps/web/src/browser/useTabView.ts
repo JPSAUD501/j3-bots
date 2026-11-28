@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BrowserViewHandle, BrowserViewState } from "@j3-bots/client-runtime";
-import type { BrowserTabRef } from "@j3-bots/contracts";
+import { type BrowserTabRef, browserViewArea } from "@j3-bots/contracts";
 import * as Schema from "effect/Schema";
 import {
   type RefCallback,
@@ -127,6 +127,19 @@ export function useTabView(
     [source, kept, shownTab, asked],
   );
   const current = useSyncExternalStore(store.subscribe, store.get, store.get);
+  // The page is laid out at the stage while the person here holds a tab of another device's browser.
+  const view = current?.view ?? null;
+  useEffect(() => {
+    if (view === null || box === null || keep) return;
+    view.area(
+      browserViewArea({
+        width: box.width,
+        height: box.height,
+        scale: window.devicePixelRatio,
+        touch: window.matchMedia("(pointer: coarse)").matches,
+      }),
+    );
+  }, [view, box, keep]);
   return { stageRef, box, current };
 }
 

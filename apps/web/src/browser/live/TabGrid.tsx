@@ -6,6 +6,7 @@ import { type ReactNode, useState } from "react";
 import { useI18n } from "../../app/context";
 import { Button } from "../../components/ui/button";
 import { cn } from "../../lib/cn";
+import { SiteTile } from "../desktop/SiteTile";
 import { Faces } from "../Faces";
 import { useBoxOf, useStill } from "../still";
 import { TabPlaceholder } from "../TabPlaceholder";
@@ -155,6 +156,7 @@ function TabCard({
           )}
         </span>
         <span className="flex min-h-11 items-center gap-1.5 px-2 py-1.5">
+          <SiteTile url={tab.url} title={tab.title} icon={tab.icon} className="size-4" />
           <span className="min-w-0 flex-1 truncate text-sm">{name}</span>
           <Faces faces={tabFaces(tab, waitsForPerson)} size={18} />
         </span>
