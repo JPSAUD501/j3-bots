@@ -16,7 +16,7 @@ import { HistoryPage } from "./HistoryPage";
 // browser that has one adds it here, with the name its tab and its bar show.
 
 /** What each of the app's pages is called, on its tab and in the window's title. */
-export const PAGE_NAMES: Readonly<Record<BrowserInternalPage, KeyWith>> = {
+const PAGE_NAMES: Readonly<Record<BrowserInternalPage, KeyWith>> = {
   bookmarks: "desktopBrowser.library.bookmarks",
   history: "desktopBrowser.library.history",
 };

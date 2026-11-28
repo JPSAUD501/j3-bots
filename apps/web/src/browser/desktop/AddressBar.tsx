@@ -213,7 +213,7 @@ export function AddressBar({
 }
 
 /** One row of the suggestions, or of the history: the site, its title, and where it comes from. */
-export function Suggestion({ suggestion }: { readonly suggestion: BrowserSuggestion }) {
+function Suggestion({ suggestion }: { readonly suggestion: BrowserSuggestion }) {
   const { t } = useI18n();
   if (suggestion._tag === "search") {
     return (

@@ -30,7 +30,7 @@ export const zoomPage = (contents: WebContents, to: "in" | "out" | "reset") => {
 };
 
 /** Whether `contents` is on its blank page: a new tab, or one of the app's own pages. */
-export const blankPage = (contents: WebContents) => {
+const blankPage = (contents: WebContents) => {
   const url = contents.getURL();
   return url === "" || url === "about:blank";
 };

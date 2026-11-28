@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { CommandId, ServerOrigin } from "@j3-bots/contracts";
+import * as Server from "@j3-bots/server/testing";
+import { it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import type { Page } from "playwright-core";
+import { fakeSite, launch, linkTo, mainWindow, pairFromLink, STEP } from "./electron.ts";
+
+// The development build's bookmarks and history, as the person uses them:
+// Ctrl+D on a page fills the star and keeps the page on the bookmarks bar,
+// a click on the bar opens it again, and a second computer paired with the
+// same server lists it on its own bar. The history page finds the visit by
+// a word of its title and forgets it. Needs the web client built and a
+// display (`xvfb-run`), as the smoke does. No real site is touched.
+
+const page = (title: string) =>
+  `<!doctype html><html><head><title>${title}</title></head><body><h1>${title}</h1></body></html>`;
+
+const ADDRESS = "Search or type an address";
+
+/** Pairs the app on `profile` with the test server, and opens the browser from the bot's conversation. */
+const openBrowser = (profile: string, botName: string) =>
+  Effect.gen(function* () {
+    const origin = yield* Server.origin;
+    const server = yield* Schema.decodeEffect(ServerOrigin)(origin.origin);
+    const { code } = yield* (yield* Server.Devices).startPairing;
+    const app = yield* launch(profile, [linkTo({ _tag: "pair", server, code })]);
+    const window = yield* mainWindow(app);
+    // Wide enough for the browser beside the conversation.
+    yield* Effect.promise(() =>
+      app.evaluate(({ BrowserWindow }) => {
+        for (const each of BrowserWindow.getAllWindows()) {
+          if (each.isVisible()) each.setSize(1440, 900);
+        }
+      }),
+    );
+    yield* pairFromLink(window);
+    yield* Effect.promise(async () => {
+      await window.getByText(botName).first().click({ timeout: STEP });
+      await window.getByRole("button", { name: "Open browser" }).click({ timeout: STEP });
+    });
+    return window;
+  });
+
+/** Types `address` into the bar of the tab in front, and waits for its page, `title`. */
+const go = (window: Page, address: string, title: string) =>
+  Effect.promise(async () => {
+    await window.getByRole("combobox", { name: ADDRESS }).first().click({ timeout: STEP });
+    await window.keyboard.insertText(address);
+    await window.keyboard.press("Enter");
+    await window.getByRole("tab", { name: title }).waitFor({ timeout: STEP });
+  });
+
+it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
+  excludeTestServices: true,
+})("desktop app's bookmarks and history", (it) => {
+  it.effect(
+    "keeps a page with the star, opens it from the bar, lists it on a second computer, and forgets its visit from the history page",
+    () =>
+      Effect.gen(function* () {
+        const bot = yield* (yield* Server.Bots).create({
+          commandId: CommandId.make("library-bot"),
+          draft: { name: "Library Bot", job: "" },
+        });
+        const fs = yield* FileSystem.FileSystem;
+        const timetables = yield* fakeSite(page("Harbor Timetables"));
+        const weather = yield* fakeSite(page("Coast Weather"));
+
+        const first = yield* openBrowser(
+          yield* fs.makeTempDirectoryScoped({ prefix: "j3-desktop-library-" }),
+          bot.profile.name,
+        );
+        yield* go(first, `${timetables}/`, "Harbor Timetables");
+
+        // Ctrl+D keeps the page on the bar and opens the star's editor; Enter keeps it as it is.
+        yield* Effect.promise(async () => {
+          await first.getByRole("combobox", { name: ADDRESS }).first().click({ timeout: STEP });
+          await first.keyboard.press("Control+d");
+          await first.getByText("Bookmark added").waitFor({ timeout: STEP });
+          await first.keyboard.press("Enter");
+          await first.getByRole("button", { name: "Edit bookmark" }).waitFor({ timeout: STEP });
+        });
+
+        // The bar shows it; another page, and a click on the bar opens it again.
+        yield* go(first, `${weather}/`, "Coast Weather");
+        yield* Effect.promise(async () => {
+          await first
+            .getByRole("toolbar", { name: "Bookmarks bar" })
+            .getByRole("button", { name: "Harbor Timetables" })
+            .click({ timeout: STEP });
+          await first.getByRole("tab", { name: "Harbor Timetables" }).waitFor({ timeout: STEP });
+        });
+
+        // A second computer paired with the same server lists it on its bar, which a new tab shows.
+        const second = yield* openBrowser(
+          yield* fs.makeTempDirectoryScoped({ prefix: "j3-desktop-library-second-" }),
+          bot.profile.name,
+        );
+        yield* Effect.promise(() =>
+          second
+            .getByRole("toolbar", { name: "Bookmarks bar" })
+            .getByRole("button", { name: "Harbor Timetables" })
+            .waitFor({ timeout: STEP }),
+        );
+
+        // The history page finds the visit by a word of its title, and forgets it.
+        yield* Effect.promise(async () => {
+          await first.getByRole("combobox", { name: ADDRESS }).first().click({ timeout: STEP });
+          await first.keyboard.press("Control+h");
+          await first.getByRole("heading", { name: "History" }).waitFor({ timeout: STEP });
+          await first.getByPlaceholder("Search history").fill("harbor", { timeout: STEP });
+          await first.getByRole("button", { name: "More for Harbor Timetables" }).click({
+            timeout: STEP,
+          });
+          await first.getByRole("menuitem", { name: "Remove from history" }).click({
+            timeout: STEP,
+          });
+          await first.getByText("No visits match “harbor”").waitFor({ timeout: STEP });
+        });
+      }),
+    240_000,
+  );
+});

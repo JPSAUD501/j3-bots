@@ -18,7 +18,7 @@ import { useMemo } from "react";
 // library, the tree it makes, and the changes to it.
 
 export type BookmarkLink = Extract<Bookmark, { readonly _tag: "link" }>;
-export type BookmarkFolder = Extract<Bookmark, { readonly _tag: "folder" }>;
+type BookmarkFolder = Extract<Bookmark, { readonly _tag: "folder" }>;
 
 /** The library once it loaded from a server that keeps bookmarks, and the client that changes it. */
 export interface DesktopBookmarks {
@@ -42,7 +42,7 @@ export const rootName = (id: BookmarkId): KeyWith | null =>
       ? "desktopBrowser.library.other"
       : null;
 
-export const ROOTS: ReadonlyArray<BookmarkId> = [BOOKMARKS_BAR, OTHER_BOOKMARKS];
+const ROOTS: ReadonlyArray<BookmarkId> = [BOOKMARKS_BAR, OTHER_BOOKMARKS];
 
 /** What the folder `parent` holds, in its order. */
 export const childrenOf = (library: BookmarkLibrary, parent: BookmarkId) =>
