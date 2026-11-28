@@ -2,7 +2,6 @@
 import {
   BrowserHostError,
   BrowserTabRef,
-  type DeviceId,
   HTTP_PATHS,
   type Language as Locale,
   MAX_ATTACHMENT_SIZE,
@@ -83,7 +82,7 @@ import { linkToServer } from "./link.ts";
 import { makePagePermissions } from "./pagePermissions.ts";
 import { makePlaces } from "./places.ts";
 import { BROWSER_PARTITION } from "./policy.ts";
-import { type BrowserSession, makeSessionStore } from "./sessionStore.ts";
+import { type BrowserSession, makeSessionStore, SESSION_TABS_KEPT } from "./sessionStore.ts";
 import { tabMenuOf } from "./tabMenu.ts";
 import { makeSiteBook } from "./siteStore.ts";
 import { makeZoomStore } from "./zoomStore.ts";
@@ -493,27 +492,34 @@ export const serveBrowser = (options: {
     };
     yield* serveImport({ fromApp: options.fromApp, history, browser });
 
-    /** The device the shared tabs are the server's under, kept with them for the next launch. */
-    let tabsDevice: DeviceId | null = null;
-    /** The shared tabs open now, as the next launch opens them again. */
-    const sessionNow = (): BrowserSession => ({
-      device: tabsDevice,
-      tabs: order.flatMap((ref) => {
-        const tab = browser.tab(ref);
-        if (tab === undefined || tab.private || tab.contents.isDestroyed()) return [];
-        return [
-          {
-            ref,
-            url: shownUrl(tab.contents).slice(0, 8192),
-            automated: tab.automated(),
-            pinned: places.at(ref)?.pinned === true,
-          },
-        ];
-      }),
-      front:
-        [front.panel, front.window].find((ref) => ref !== null && !browser.tab(ref)?.private) ??
-        null,
-    });
+    /**
+     * The shared tabs open now, as the next launch opens them again; null while the last run's
+     * still open again, when what is open is not all of them yet.
+     */
+    const sessionNow = (): BrowserSession | null =>
+      restoring
+        ? null
+        : {
+            tabs: order
+              .flatMap((ref) => {
+                const tab = browser.tab(ref);
+                if (tab === undefined || tab.private || tab.contents.isDestroyed()) return [];
+                return [
+                  {
+                    ref,
+                    url: shownUrl(tab.contents).slice(0, 8192),
+                    automated: tab.automated(),
+                    pinned: places.at(ref)?.pinned === true,
+                    device: browser.heardBy(ref),
+                  },
+                ];
+              })
+              .slice(0, SESSION_TABS_KEPT),
+            front:
+              [front.panel, front.window].find(
+                (ref) => ref !== null && !browser.tab(ref)?.private,
+              ) ?? null,
+          };
     const tabsKept = yield* makeSessionStore(
       path.join(userData, "browser-session.json"),
       sessionNow,
@@ -1257,7 +1263,6 @@ export const serveBrowser = (options: {
     // with the one in front of the person in front again.
     if (tabsKept.saved !== null) {
       const saved = tabsKept.saved;
-      tabsDevice = saved.device;
       yield* Effect.gen(function* () {
         for (const kept of saved.tabs) {
           const tab = yield* browser
@@ -1265,7 +1270,7 @@ export const serveBrowser = (options: {
               ref: kept.ref,
               url: kept.url,
               automated: kept.automated,
-              device: saved.device,
+              device: kept.device,
             })
             .pipe(
               Effect.catch((error) =>
@@ -1475,7 +1480,7 @@ export const serveBrowser = (options: {
     const forgetSignIns = Effect.andThen(
       Effect.sync(() => {
         // Its tabs are no server's now: the next launch opens them as the person's new ones.
-        tabsDevice = null;
+        browser.forgetHeard();
         changed();
       }),
       browser.forgetSignIns.pipe(
@@ -1504,8 +1509,6 @@ export const serveBrowser = (options: {
       if (key === linkedAs?.key) return;
       const token = Redacted.make<string>(asked.token);
       linkedAs = { server: asked.server, key, token };
-      tabsDevice = asked.deviceId;
-      changed();
       yield* FiberHandle.run(
         link,
         linkToServer({

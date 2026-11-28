@@ -93,6 +93,10 @@ export interface DesktopBrowser {
   readonly icon: (ref: BrowserTabRef) => BrowserTabIcon | null;
   /** The icon kept for a page's site, from the shared tabs: never a private tab's. */
   readonly siteIcon: (url: string) => BrowserTabIcon | null;
+  /** The device whose server has heard of the tab: the next launch names it opened again to that one alone. */
+  readonly heardBy: (ref: BrowserTabRef) => DeviceId | null;
+  /** The server no longer takes the device: no server has heard of the tabs, and the next launch opens them as new. */
+  readonly forgetHeard: () => void;
   readonly tabs: () => ReadonlyArray<DesktopTab>;
   /** The tab whose page `contents` is. */
   readonly tabOf: (contents: WebContents) => DesktopTab | undefined;
@@ -283,8 +287,13 @@ interface Entry {
   icon: BrowserTabIcon | null;
   /** The area of the viewer who holds it from another device: never while the person here uses it. */
   readonly viewer: ViewerArea;
-  /** The device whose server had it as the app last ran: it was opened again under its ref. */
-  readonly restoredFor: DeviceId | null;
+  /**
+   * The device whose server had it as the app last ran, until that server is
+   * told it is open again: it was opened again under its ref.
+   */
+  restoredFor: DeviceId | null;
+  /** The device whose server has heard of it, the next launch's to name it restored to. */
+  heardBy: DeviceId | null;
   /** The person's logins in it: a shared tab's alone. */
   readonly logins: TabLogins | null;
   ended: boolean;
@@ -837,6 +846,7 @@ export const makeDesktopBrowser = (options: {
             fork: (quiet) => run(Effect.forkIn(quiet, scope)),
           }),
           restoredFor: input.restoredFor,
+          heardBy: input.restoredFor,
           logins:
             input.private || !input.reported
               ? null
@@ -997,274 +1007,295 @@ export const makeDesktopBrowser = (options: {
           : Effect.scoped(Effect.andThen(entry.drawing.hidden, capture));
       });
 
-    const hostFor = (device: DeviceId): PageHost => ({
-      hello: Effect.gen(function* () {
-        // A link starts with its hello: what a link that ended asked for no longer holds, so no
-        // tab keeps a viewer's area the server that asked for it can no longer take back.
-        yield* Effect.forEach(
-          entries.values(),
-          (entry) => Effect.ignore(entry.viewer.asked(null)),
-          {
-            discard: true,
-          },
-        );
-        const tabs = yield* Effect.forEach(
-          reported().filter((entry) => !entry.tab.private),
-          (entry) => entry.tab.driver.state,
-        );
-        // A private tab the server asked for, and the pop-ups it opened (the server asks for none
-        // today): never one the person opened here.
-        const privateTabs = yield* Effect.forEach(
-          reported().filter((entry) => entry.tab.private),
-          (entry) => entry.tab.driver.state,
-        );
-        const restored = reported()
-          .filter((entry) => !entry.tab.private && entry.restoredFor === device)
-          .map((entry) => entry.tab.ref);
-        return {
-          protocol: BROWSER_HOST_PROTOCOL_VERSION,
-          host: { kind: "desktop", device },
-          platform: { os: platformOf(), arch: archOf() },
-          browser: { version: process.versions.chrome, userAgent: shared.getUserAgent() },
-          capabilities: {
-            screencast: true,
-            input: true,
-            cookies: true,
-            storage: true,
-            indexedDb: true,
-            files: true,
-            changeEvents: true,
-            privateTabs: true,
-            nativeView: true,
-            pointers: true,
-            automation: true,
-            icons: true,
-            emulation: true,
-            logins: true,
-          },
-          ...(cookieStore === undefined ? {} : { cookieStore }),
-          browserRun,
-          tabs,
-          ...(privateTabs.length === 0 ? {} : { privateTabs }),
-          icons: reported().flatMap((entry) =>
-            entry.icon === null ? [] : [{ tab: entry.tab.ref, icon: entry.icon }],
-          ),
-          paints: paintsNow,
-          ...(restored.length === 0 ? {} : { restored }),
-        };
-      }),
-      // A tab opened again after the hello is told as one, to its own device's server alone.
-      events: Stream.fromPubSub(toServer).pipe(
-        Stream.map((event) =>
-          event.type === "tab.opened" && entries.get(event.page.tab)?.restoredFor === device
-            ? { ...event, restored: true as const }
-            : event,
-        ),
-      ),
-      open: Effect.fn("DesktopBrowser.open")(function* (input) {
-        // An open of a tab still opening waits until it is open and at its page, so one
-        // tab never has two views and every open answers with the page asked for.
-        for (let pending = opening.get(input.tab); pending !== undefined;) {
-          yield* Deferred.await(pending);
-          pending = opening.get(input.tab);
-        }
-        const existing = entries.get(input.tab);
-        if (existing !== undefined) return yield* existing.tab.driver.state;
-        // Taken with no yield since the checks above, so no other open slips in between.
-        const opened = Deferred.makeUnsafe<void>();
-        opening.set(input.tab, opened);
-        return yield* Effect.gen(function* () {
-          const tab = yield* openTab({
-            ref: input.tab,
-            private: input.private,
-            reported: true,
-            opener: null,
-            background: input.background,
-            announce: false,
-            automated: input.automated === true,
-            restoredFor: null,
-          });
-          if (input.url === undefined) return yield* tab.driver.state;
-          return yield* tab.painting(
-            tab.driver.navigate(
-              { kind: "url", url: input.url },
-              { readiness: input.readiness, timeoutMs: input.timeoutMs },
-            ),
+    const hostFor = (device: DeviceId): PageHost => {
+      /** The shared tabs the last hello named. */
+      let named: ReadonlyArray<BrowserTabRef> = [];
+      /** `device`'s server heard of the tab: told again, it is no longer one opened again. */
+      const heard = (ref: BrowserTabRef) => {
+        const entry = entries.get(ref);
+        if (entry === undefined) return;
+        entry.heardBy = device;
+        entry.restoredFor = null;
+      };
+      return {
+        hello: Effect.gen(function* () {
+          // A link starts with its hello: what a link that ended asked for no longer holds, so no
+          // tab keeps a viewer's area the server that asked for it can no longer take back.
+          yield* Effect.forEach(
+            entries.values(),
+            (entry) => Effect.ignore(entry.viewer.asked(null)),
+            {
+              discard: true,
+            },
           );
-        }).pipe(
-          Effect.ensuring(
-            Effect.suspend(() => {
-              opening.delete(input.tab);
-              return Deferred.succeed(opened, undefined);
+          const tabs = yield* Effect.forEach(
+            reported().filter((entry) => !entry.tab.private),
+            (entry) => entry.tab.driver.state,
+          );
+          // A private tab the server asked for, and the pop-ups it opened (the server asks for none
+          // today): never one the person opened here.
+          const privateTabs = yield* Effect.forEach(
+            reported().filter((entry) => entry.tab.private),
+            (entry) => entry.tab.driver.state,
+          );
+          const restored = reported()
+            .filter((entry) => !entry.tab.private && entry.restoredFor === device)
+            .map((entry) => entry.tab.ref);
+          named = tabs.map((tab) => tab.tab);
+          return {
+            protocol: BROWSER_HOST_PROTOCOL_VERSION,
+            host: { kind: "desktop", device },
+            platform: { os: platformOf(), arch: archOf() },
+            browser: { version: process.versions.chrome, userAgent: shared.getUserAgent() },
+            capabilities: {
+              screencast: true,
+              input: true,
+              cookies: true,
+              storage: true,
+              indexedDb: true,
+              files: true,
+              changeEvents: true,
+              privateTabs: true,
+              nativeView: true,
+              pointers: true,
+              automation: true,
+              icons: true,
+              emulation: true,
+              logins: true,
+            },
+            ...(cookieStore === undefined ? {} : { cookieStore }),
+            browserRun,
+            tabs,
+            ...(privateTabs.length === 0 ? {} : { privateTabs }),
+            icons: reported().flatMap((entry) =>
+              entry.icon === null ? [] : [{ tab: entry.tab.ref, icon: entry.icon }],
+            ),
+            paints: paintsNow,
+            ...(restored.length === 0 ? {} : { restored }),
+          };
+        }),
+        // A tab opened again after the hello is told as one, to its own device's server alone.
+        // The server takes the events once it took the hello: the tabs the hello named are its.
+        events: Stream.fromPubSub(toServer).pipe(
+          Stream.map((event) =>
+            event.type === "tab.opened" && entries.get(event.page.tab)?.restoredFor === device
+              ? { ...event, restored: true as const }
+              : event,
+          ),
+          Stream.tap((event) =>
+            Effect.sync(() => {
+              if (event.type === "tab.opened") heard(event.page.tab);
             }),
           ),
-        );
-      }),
-      close: (ref) =>
-        Effect.suspend(() => {
-          const entry = entries.get(ref);
-          return entry === undefined || !entry.reported ? Effect.void : ended(entry, false);
-        }),
-      ...tabCalls,
-      fillLogin: ({ tab, ...login }) =>
-        Effect.suspend(() => {
-          const logins = entries.get(tab)?.logins;
-          return logins === null || logins === undefined
-            ? Effect.fail(new BrowserHostError({ reason: "no-tab" }))
-            : logins.fill(login);
-        }),
-      takeLogin: ({ tab, offer }) =>
-        Effect.suspend(() => {
-          const taken = entries.get(tab)?.logins?.take(offer) ?? null;
-          return taken === null
-            ? Effect.fail(new BrowserHostError({ reason: "invalid-target" }))
-            : Effect.succeed(taken);
-        }),
-      automation: ({ tab, automated }) =>
-        Effect.suspend(() => {
-          const entry = entries.get(tab);
-          if (entry === undefined || !entry.reported) return Effect.fail(failed("no-tab"));
-          return Effect.andThen(
-            entry.tab.automation(automated),
-            // A page that held what a bot may not have loads again without it first.
-            options.permissions.automation(entry.tab, automated),
-          );
-        }),
-      emulate: ({ tab, view }) =>
-        Effect.suspend(() => {
-          const entry = entries.get(tab);
-          return entry === undefined || !entry.reported
-            ? Effect.fail(failed("no-tab"))
-            : entry.viewer.asked(view);
-        }),
-      navigate: (input) => paintingWhile(input.tab, tabCalls.navigate(input)),
-      // The page takes none of the person's input from before the login is typed until it is,
-      // so no key of theirs lands among the value's: the app shows a still of the page meanwhile,
-      // captured while the page paints.
-      fill: (input) =>
-        Effect.suspend(() => {
-          const entry = entries.get(input.tab);
-          if (entry === undefined) return tabCalls.fill(input);
-          const { tab } = entry;
-          return tab.painting(
-            tab.holding(
-              Effect.acquireUseRelease(
-                tellApp({ type: "held", tab: input.tab, held: true }),
-                () => tabCalls.fill(input),
-                () => tellApp({ type: "held", tab: input.tab, held: false }),
-              ),
-            ),
-          );
-        }),
-      act: (input) =>
-        Effect.suspend(() => {
-          // The server is another computer: an upload gives the page only files it sent for this tab.
-          const { action } = input;
-          const sent = entries.get(input.tab)?.sent;
-          if (
-            action.action === "upload" &&
-            !action.paths.every((path) => sent?.has(path) === true)
-          ) {
-            return Effect.fail(
-              failed("invalid-target", "Only a file sent for this tab can be uploaded."),
-            );
+          Stream.onStart(Effect.sync(() => named.forEach(heard))),
+        ),
+        open: Effect.fn("DesktopBrowser.open")(function* (input) {
+          // An open of a tab still opening waits until it is open and at its page, so one
+          // tab never has two views and every open answers with the page asked for.
+          for (let pending = opening.get(input.tab); pending !== undefined;) {
+            yield* Deferred.await(pending);
+            pending = opening.get(input.tab);
           }
-          return paintingWhile(input.tab, tabCalls.act(input));
-        }),
-      evaluate: (input) => paintingWhile(input.tab, tabCalls.evaluate(input)),
-      waitFor: (input) => paintingWhile(input.tab, tabCalls.waitFor(input)),
-      snapshot: (input) =>
-        paintingWhile(
-          input.tab,
-          input.includeImage === true
-            ? unmarked(input.tab, tabCalls.snapshot(input))
-            : tabCalls.snapshot(input),
-        ),
-      screenshot: (input) =>
-        paintingWhile(input.tab, unmarked(input.tab, tabCalls.screenshot(input))),
-      screencast: (input) =>
-        Stream.unwrap(
-          Effect.gen(function* () {
-            // Painting for as long as someone watches, though the tab is hidden.
-            const entry = entries.get(input.tab);
-            if (entry?.reported === true) yield* entry.tab.paint;
-            // The page draws the bots' pointers while it is watched, as the person here sees them.
-            if (entry !== undefined) yield* entry.drawing.watched;
-            return tabCalls.screencast(input);
-          }),
-        ),
-      putFile: ({ tab, name, bytes }) =>
-        Effect.suspend(() => {
-          const entry = entries.get(tab);
-          if (entry === undefined || !entry.reported) return Effect.fail(failed("no-tab"));
-          return Effect.try({
-            try: () => {
-              const folder = NodePath.join(entry.files, randomId(8));
-              NodeFS.mkdirSync(folder, { recursive: true });
-              const path = NodePath.join(folder, savedName(name));
-              NodeFS.writeFileSync(path, bytes);
-              entry.sent.add(path);
-              return { path };
-            },
-            catch: (cause) => failed("page", `The file was not kept: ${String(cause)}`),
-          });
-        }),
-      takeDownload: ({ download }) =>
-        Effect.suspend(() => {
-          const folder = downloads.get(download);
-          if (folder === undefined)
-            return Effect.fail(failed("invalid-target", "No such download waits."));
-          downloads.delete(download);
-          return Effect.try({
-            try: () => {
-              const [name] = NodeFS.readdirSync(folder);
-              if (name === undefined) throw new Error("The download's file is gone.");
-              return { bytes: new Uint8Array(NodeFS.readFileSync(NodePath.join(folder, name))) };
-            },
-            catch: (cause) => failed("invalid-target", String(cause)),
+          const existing = entries.get(input.tab);
+          if (existing !== undefined) return yield* existing.tab.driver.state;
+          // Taken with no yield since the checks above, so no other open slips in between.
+          const opened = Deferred.makeUnsafe<void>();
+          opening.set(input.tab, opened);
+          return yield* Effect.gen(function* () {
+            const tab = yield* openTab({
+              ref: input.tab,
+              private: input.private,
+              reported: true,
+              opener: null,
+              background: input.background,
+              announce: false,
+              automated: input.automated === true,
+              restoredFor: null,
+            });
+            // The server opened it: it knows it.
+            heard(tab.ref);
+            if (input.url === undefined) return yield* tab.driver.state;
+            return yield* tab.painting(
+              tab.driver.navigate(
+                { kind: "url", url: input.url },
+                { readiness: input.readiness, timeoutMs: input.timeoutMs },
+              ),
+            );
           }).pipe(
             Effect.ensuring(
-              Effect.sync(() => NodeFS.rmSync(folder, { recursive: true, force: true })),
+              Effect.suspend(() => {
+                opening.delete(input.tab);
+                return Deferred.succeed(opened, undefined);
+              }),
             ),
           );
         }),
-      readCookies: Effect.map(signIns.readCookies, (cookies) => ({ cookies })),
-      writeCookies: ledger.write,
-      readStorage: ({ origins, indexedDb }) =>
-        Effect.map(signIns.readStorage(origins, indexedDb), (read) => ({ origins: read })),
-      writeStorage: (origins) => signIns.writeStorage(origins, sharedShows),
-      clearStorage: Effect.fn("DesktopBrowser.clearStorage")(function* (clear) {
-        const cleared = "all" in clear ? null : new Set(clear.origins);
-        const ofThem = (url: string) => {
-          const origin = originOf(url);
-          return origin !== null && (cleared === null || cleared.has(origin));
-        };
-        // The site data of the store itself, an origin's in every site's pages it is embedded
-        // in too, then what open tabs of them keep in their memory.
-        yield* Effect.tryPromise({
-          try: () =>
-            cleared === null
-              ? shared.clearStorageData({ storages: CLEARED_STORAGE })
-              : shared.clearData({
-                  dataTypes: CLEARED_DATA,
-                  origins: [...cleared],
-                  originMatchingMode: "origin-in-all-contexts",
-                }),
-          catch: (cause) => failed("page", `Site data was not cleared: ${String(cause)}`),
-        });
-        for (const entry of entries.values()) {
-          const { contents } = entry.tab;
-          if (entry.tab.private || contents.isDestroyed()) continue;
-          for (const frame of contents.mainFrame.framesInSubtree) {
-            if (!ofThem(frame.origin)) continue;
-            yield* Effect.promise(() =>
-              frame.executeJavaScript("sessionStorage.clear()").catch(() => undefined),
-            ).pipe(Effect.timeoutOption(SESSION_CLEAR_MS));
+        close: (ref) =>
+          Effect.suspend(() => {
+            const entry = entries.get(ref);
+            return entry === undefined || !entry.reported ? Effect.void : ended(entry, false);
+          }),
+        ...tabCalls,
+        fillLogin: ({ tab, ...login }) =>
+          Effect.suspend(() => {
+            const logins = entries.get(tab)?.logins;
+            return logins === null || logins === undefined
+              ? Effect.fail(new BrowserHostError({ reason: "no-tab" }))
+              : logins.fill(login);
+          }),
+        takeLogin: ({ tab, offer }) =>
+          Effect.suspend(() => {
+            const taken = entries.get(tab)?.logins?.take(offer) ?? null;
+            return taken === null
+              ? Effect.fail(new BrowserHostError({ reason: "invalid-target" }))
+              : Effect.succeed(taken);
+          }),
+        automation: ({ tab, automated }) =>
+          Effect.suspend(() => {
+            const entry = entries.get(tab);
+            if (entry === undefined || !entry.reported) return Effect.fail(failed("no-tab"));
+            return Effect.andThen(
+              entry.tab.automation(automated),
+              // A page that held what a bot may not have loads again without it first.
+              options.permissions.automation(entry.tab, automated),
+            );
+          }),
+        emulate: ({ tab, view }) =>
+          Effect.suspend(() => {
+            const entry = entries.get(tab);
+            return entry === undefined || !entry.reported
+              ? Effect.fail(failed("no-tab"))
+              : entry.viewer.asked(view);
+          }),
+        navigate: (input) => paintingWhile(input.tab, tabCalls.navigate(input)),
+        // The page takes none of the person's input from before the login is typed until it is,
+        // so no key of theirs lands among the value's: the app shows a still of the page meanwhile,
+        // captured while the page paints.
+        fill: (input) =>
+          Effect.suspend(() => {
+            const entry = entries.get(input.tab);
+            if (entry === undefined) return tabCalls.fill(input);
+            const { tab } = entry;
+            return tab.painting(
+              tab.holding(
+                Effect.acquireUseRelease(
+                  tellApp({ type: "held", tab: input.tab, held: true }),
+                  () => tabCalls.fill(input),
+                  () => tellApp({ type: "held", tab: input.tab, held: false }),
+                ),
+              ),
+            );
+          }),
+        act: (input) =>
+          Effect.suspend(() => {
+            // The server is another computer: an upload gives the page only files it sent for this tab.
+            const { action } = input;
+            const sent = entries.get(input.tab)?.sent;
+            if (
+              action.action === "upload" &&
+              !action.paths.every((path) => sent?.has(path) === true)
+            ) {
+              return Effect.fail(
+                failed("invalid-target", "Only a file sent for this tab can be uploaded."),
+              );
+            }
+            return paintingWhile(input.tab, tabCalls.act(input));
+          }),
+        evaluate: (input) => paintingWhile(input.tab, tabCalls.evaluate(input)),
+        waitFor: (input) => paintingWhile(input.tab, tabCalls.waitFor(input)),
+        snapshot: (input) =>
+          paintingWhile(
+            input.tab,
+            input.includeImage === true
+              ? unmarked(input.tab, tabCalls.snapshot(input))
+              : tabCalls.snapshot(input),
+          ),
+        screenshot: (input) =>
+          paintingWhile(input.tab, unmarked(input.tab, tabCalls.screenshot(input))),
+        screencast: (input) =>
+          Stream.unwrap(
+            Effect.gen(function* () {
+              // Painting for as long as someone watches, though the tab is hidden.
+              const entry = entries.get(input.tab);
+              if (entry?.reported === true) yield* entry.tab.paint;
+              // The page draws the bots' pointers while it is watched, as the person here sees them.
+              if (entry !== undefined) yield* entry.drawing.watched;
+              return tabCalls.screencast(input);
+            }),
+          ),
+        putFile: ({ tab, name, bytes }) =>
+          Effect.suspend(() => {
+            const entry = entries.get(tab);
+            if (entry === undefined || !entry.reported) return Effect.fail(failed("no-tab"));
+            return Effect.try({
+              try: () => {
+                const folder = NodePath.join(entry.files, randomId(8));
+                NodeFS.mkdirSync(folder, { recursive: true });
+                const path = NodePath.join(folder, savedName(name));
+                NodeFS.writeFileSync(path, bytes);
+                entry.sent.add(path);
+                return { path };
+              },
+              catch: (cause) => failed("page", `The file was not kept: ${String(cause)}`),
+            });
+          }),
+        takeDownload: ({ download }) =>
+          Effect.suspend(() => {
+            const folder = downloads.get(download);
+            if (folder === undefined)
+              return Effect.fail(failed("invalid-target", "No such download waits."));
+            downloads.delete(download);
+            return Effect.try({
+              try: () => {
+                const [name] = NodeFS.readdirSync(folder);
+                if (name === undefined) throw new Error("The download's file is gone.");
+                return { bytes: new Uint8Array(NodeFS.readFileSync(NodePath.join(folder, name))) };
+              },
+              catch: (cause) => failed("invalid-target", String(cause)),
+            }).pipe(
+              Effect.ensuring(
+                Effect.sync(() => NodeFS.rmSync(folder, { recursive: true, force: true })),
+              ),
+            );
+          }),
+        readCookies: Effect.map(signIns.readCookies, (cookies) => ({ cookies })),
+        writeCookies: ledger.write,
+        readStorage: ({ origins, indexedDb }) =>
+          Effect.map(signIns.readStorage(origins, indexedDb), (read) => ({ origins: read })),
+        writeStorage: (origins) => signIns.writeStorage(origins, sharedShows),
+        clearStorage: Effect.fn("DesktopBrowser.clearStorage")(function* (clear) {
+          const cleared = "all" in clear ? null : new Set(clear.origins);
+          const ofThem = (url: string) => {
+            const origin = originOf(url);
+            return origin !== null && (cleared === null || cleared.has(origin));
+          };
+          // The site data of the store itself, an origin's in every site's pages it is embedded
+          // in too, then what open tabs of them keep in their memory.
+          yield* Effect.tryPromise({
+            try: () =>
+              cleared === null
+                ? shared.clearStorageData({ storages: CLEARED_STORAGE })
+                : shared.clearData({
+                    dataTypes: CLEARED_DATA,
+                    origins: [...cleared],
+                    originMatchingMode: "origin-in-all-contexts",
+                  }),
+            catch: (cause) => failed("page", `Site data was not cleared: ${String(cause)}`),
+          });
+          for (const entry of entries.values()) {
+            const { contents } = entry.tab;
+            if (entry.tab.private || contents.isDestroyed()) continue;
+            for (const frame of contents.mainFrame.framesInSubtree) {
+              if (!ofThem(frame.origin)) continue;
+              yield* Effect.promise(() =>
+                frame.executeJavaScript("sessionStorage.clear()").catch(() => undefined),
+              ).pipe(Effect.timeoutOption(SESSION_CLEAR_MS));
+            }
+            if (ofThem(contents.getURL())) contents.reload();
           }
-          if (ofThem(contents.getURL())) contents.reload();
-        }
-      }),
-    });
+        }),
+      };
+    };
 
     // -----------------------------------------------------------------------
     // The app's own view
@@ -1284,6 +1315,13 @@ export const makeDesktopBrowser = (options: {
       tab: (ref) => entries.get(ref)?.tab,
       icon: (ref) => entries.get(ref)?.icon ?? null,
       siteIcon: sharedIcons.known,
+      heardBy: (ref) => entries.get(ref)?.heardBy ?? null,
+      forgetHeard: () => {
+        for (const entry of entries.values()) {
+          entry.heardBy = null;
+          entry.restoredFor = null;
+        }
+      },
       tabs: () => [...entries.values()].map((entry) => entry.tab),
       tabOf: (contents) => entryOf(contents)?.tab,
       local: Stream.fromPubSub(toApp),

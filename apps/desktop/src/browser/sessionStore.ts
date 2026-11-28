@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// @effect-diagnostics nodeBuiltinImport:off -- the session is written as the app quits, after which no fiber runs.
+// @effect-diagnostics nodeBuiltinImport:off -- the session is written at once, the last time as the app quits, after which no fiber runs.
 import * as NodeFS from "node:fs";
 import { BrowserTabRef, DeviceId } from "@j3-bots/contracts";
 import * as Duration from "effect/Duration";
@@ -23,16 +23,20 @@ const SessionTab = Schema.Struct({
   automated: Schema.Boolean,
   /** The person pinned it: it opens pinned, first of the tabs, as it was. */
   pinned: Schema.Boolean,
-});
-
-export const BrowserSession = Schema.Struct({
   /**
-   * The device the tabs were the server's under: the hello names them
-   * opened again only to that device's server. Null when none was.
+   * The device whose server had heard of it: the hello names it opened
+   * again only to that device's server. Null when none had, as for a tab
+   * opened while the server was out of reach: it opens as a new one.
    */
   device: Schema.NullOr(DeviceId),
+});
+
+/** The most tabs kept: the first ones, past which a launch would take long to open them all. */
+export const SESSION_TABS_KEPT = 500;
+
+export const BrowserSession = Schema.Struct({
   /** In the order the strips showed them. */
-  tabs: Schema.Array(SessionTab).check(Schema.isMaxLength(500)),
+  tabs: Schema.Array(SessionTab).check(Schema.isMaxLength(SESSION_TABS_KEPT)),
   /** The tab the person had in front of them. */
   front: Schema.NullOr(BrowserTabRef),
 });
@@ -40,6 +44,11 @@ export type BrowserSession = typeof BrowserSession.Type;
 
 const decodeSession = Schema.decodeUnknownOption(Schema.fromJsonString(BrowserSession));
 const encodeSession = Schema.encodeSync(Schema.fromJsonString(BrowserSession));
+
+/** The session could not be written; the file before it stays whole. */
+class SessionNotWritten extends Schema.TaggedError<SessionNotWritten>()("SessionNotWritten", {
+  cause: Schema.Defect(),
+}) {}
 
 /** How long changes gather before the session is written. */
 const SESSION_WRITE_DELAY = Duration.seconds(2);
@@ -53,13 +62,14 @@ export interface SessionStore {
 
 /**
  * The session kept in `file`, for as long as the scope lives. `now` says
- * what it is at the moment of writing. As the app begins to quit it is
+ * what it is at the moment of writing, or null to keep the file as it is,
+ * as while the last run's tabs open again. As the app begins to quit it is
  * written a last time, and never again: the tabs closing as the app quits
  * are not the person closing them.
  */
 export const makeSessionStore = (
   file: string,
-  now: () => BrowserSession,
+  now: () => BrowserSession | null,
 ): Effect.Effect<SessionStore, never, Scope.Scope | FileSystem.FileSystem> =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -70,22 +80,29 @@ export const makeSessionStore = (
     );
     let writing = false;
     let ended = false;
-    const save = Effect.gen(function* () {
-      writing = false;
-      if (ended) return;
-      const next = `${file}.next`;
-      yield* fs.writeFileString(next, encodeSession(now()));
-      yield* fs.rename(next, file);
+    // Written whole and at once, so no two writes meet; through a file renamed into place, so
+    // a write cut short leaves the one before it whole.
+    const writeNow = () => {
+      const session = now();
+      if (session === null) return;
+      NodeFS.writeFileSync(`${file}.next`, encodeSession(session));
+      NodeFS.renameSync(`${file}.next`, file);
+    };
+    const save = Effect.try({
+      try: () => {
+        writing = false;
+        if (!ended) writeNow();
+      },
+      catch: (cause) => new SessionNotWritten({ cause }),
     }).pipe(Effect.catch((error) => Effect.logWarning("Keeping the browser's tabs failed", error)));
     const write = Effect.andThen(Effect.sleep(SESSION_WRITE_DELAY), save);
-    // Written at once, before the process ends: Electron ends it on quit without closing this
-    // scope, so not in a fiber.
+    // Before the process ends: Electron ends it on quit without closing this scope, so not in a
+    // fiber.
     const end = () => {
       if (ended) return;
       ended = true;
       try {
-        NodeFS.writeFileSync(`${file}.next`, encodeSession(now()));
-        NodeFS.renameSync(`${file}.next`, file);
+        writeNow();
       } catch {
         // The tabs since the last write are lost; the file before them stays whole.
       }
