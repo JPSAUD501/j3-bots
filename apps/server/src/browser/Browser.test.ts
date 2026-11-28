@@ -142,7 +142,7 @@ it.effect(
         [kept, "https://news.example.test/"],
         [closed, "https://shop.example.test/"],
       ] as const) {
-        yield* restarted.open({ tab, url, private: false });
+        yield* restarted.open({ tab, url, background: false, private: false });
       }
       const hello = yield* restarted.hello.pipe(Effect.orDie);
       yield* browser
