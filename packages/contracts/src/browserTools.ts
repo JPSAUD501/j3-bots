@@ -20,6 +20,7 @@ export const BROWSER_TOOL_NAMES = [
   "browser_wait_for",
   "browser_dialog",
   "browser_close",
+  "browser_bookmarks",
 ] as const;
 export type BrowserToolName = (typeof BROWSER_TOOL_NAMES)[number];
 

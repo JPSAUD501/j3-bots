@@ -44,6 +44,8 @@ export type RosterFrame =
       readonly themes: true;
       /** The server runs J3 Bots' own browsers and shares their tabs (decision 0110). */
       readonly sharedBrowser: true;
+      /** The server keeps the person's bookmarks (`BookmarkRpcs`, decision 0112). */
+      readonly bookmarks: true;
     }
   | {
       readonly _tag: "changed";
@@ -263,6 +265,7 @@ export const layer = Layer.effect(
             recordingTranscripts: true,
             themes: true,
             sharedBrowser: true,
+            bookmarks: true,
           }),
           Stream.fromSubscription(signals).pipe(
             Stream.filter(
