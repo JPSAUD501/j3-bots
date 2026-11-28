@@ -207,18 +207,18 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* until(stripOf(page), (names) => names.join() === "one,two,three");
         const pinned = yield* until(tabBox(page, "one"), (box) => box.width <= 40);
         assert.isBelow(pinned.width, (yield* tabBox(page, "two")).width);
-        const inFront = (name: string) =>
-          until(state(), (now) => now.front.panel === tabNamed(now, name)?.ref);
-        yield* Effect.promise(() =>
-          page.getByRole("tab", { name: "one" }).first().click({ timeout: STEP }),
-        );
-        yield* inFront("one");
-        yield* Effect.promise(() => page.keyboard.press("Control+w"));
-        yield* Effect.promise(() =>
-          page.getByRole("tab", { name: "three" }).first().click({ timeout: STEP }),
-        );
-        yield* inFront("three");
-        yield* Effect.promise(() => page.keyboard.press("Control+w"));
+        // Ctrl+W closes the tab the strip shows in front, so each press waits for the strip to show it.
+        const closeByKey = (name: string) =>
+          Effect.promise(async () => {
+            await page.getByRole("tab", { name }).first().click({ timeout: STEP });
+            await page
+              .getByRole("tab", { name, selected: true })
+              .first()
+              .waitFor({ timeout: STEP });
+            await page.keyboard.press("Control+w");
+          });
+        yield* closeByKey("one");
+        yield* closeByKey("three");
         yield* until(state(), (now) => namesIn(now, "panel").join() === "one,two");
 
         // A page playing sound shows a speaker, which mutes it.
