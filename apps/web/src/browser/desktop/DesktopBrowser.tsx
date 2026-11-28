@@ -94,6 +94,8 @@ export function DesktopBrowser({
     readonly bookmark: BookmarkLink;
     readonly fresh: boolean;
   } | null>(null);
+  // The page the star is keeping now, so a second press meanwhile keeps it once.
+  const starring = useRef<string | null>(null);
   const bookmarks = useBookmarks(bookmarksClient);
   const barShown = useBarShown();
   const onCover = useCallback((what: string, covers: boolean) => {
@@ -126,13 +128,22 @@ export function DesktopBrowser({
     const kept = bookmarkFor(bookmarks.library, tab.url);
     const on = tab.ref;
     if (kept !== null) return setStarred({ on, bookmark: kept, fresh: false });
+    if (starring.current === tab.url) return;
+    starring.current = tab.url;
     const page = { _tag: "link", title: bookmarkTitle(tab.title), url: tab.url } as const;
     void bookmarks.client.add(BOOKMARKS_BAR, page).then((added) => {
+      starring.current = null;
       if (added._tag === "done" && added.value._tag === "link") {
         setStarred({ on, bookmark: added.value, fresh: true });
       }
     });
   };
+  // Another tab in front closes the editor: coming back does not open it again.
+  const [starTab, setStarTab] = useState(ref);
+  if (starTab !== ref) {
+    setStarTab(ref);
+    setStarred(null);
+  }
   const editingStar = starred !== null && starred.on === ref ? starred : null;
   const openPage = (page: "bookmarks" | "history") => command({ _tag: "openPage", page, place });
   /** Opens a bookmark here, or in a new tab. */
@@ -288,6 +299,7 @@ export function DesktopBrowser({
           star={
             bookmarks !== null && tab !== null ? (
               <BookmarkStar
+                key={tab.ref}
                 bookmarks={bookmarks}
                 tab={tab}
                 editing={editingStar?.bookmark ?? null}

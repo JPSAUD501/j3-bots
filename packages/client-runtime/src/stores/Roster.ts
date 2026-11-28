@@ -122,7 +122,7 @@ export class Roster extends Context.Service<
     readonly sharedBrowserOn: (client: J3RpcClient) => Effect.Effect<boolean>;
     /**
      * Whether the server keeps the person's bookmarks (`bookmarks`, decision
-     * 0112), as its latest roster snapshot says. Only then does a client show
+     * 0113), as its latest roster snapshot says. Only then does a client show
      * and change them.
      */
     readonly bookmarks: Readable<boolean>;

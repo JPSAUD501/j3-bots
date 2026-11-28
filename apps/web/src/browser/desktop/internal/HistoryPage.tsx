@@ -38,7 +38,10 @@ export function HistoryPage({
   const [visits, setVisits] = useState<ReadonlyArray<BrowserVisit> | null>(null);
   const [more, setMore] = useState(false);
   const [clearing, setClearing] = useState(false);
+  // The fresh reads asked for: an answer to an older one, or a page read on
+  // from an older list, is not shown.
   const asked = useRef(0);
+  const readingOn = useRef(false);
 
   // The first visits found, once typing rests, and again whenever the history changes.
   useEffect(() => {
@@ -65,13 +68,19 @@ export function HistoryPage({
     };
   }, [bridge, query]);
 
+  /** The next visits, from the moment of the last one shown: one there already is not shown twice. */
   const readOn = () => {
     const last = visits?.at(-1);
-    if (last === undefined) return;
-    const mine = ++asked.current;
-    void bridge.history({ text: query.trim(), before: last.at }).then((page) => {
-      if (mine !== asked.current || page === null) return;
-      setVisits((shown) => [...(shown ?? []), ...page.visits]);
+    if (last === undefined || readingOn.current) return;
+    readingOn.current = true;
+    const list = asked.current;
+    void bridge.history({ text: query.trim(), before: last.at + 1 }).then((page) => {
+      readingOn.current = false;
+      if (list !== asked.current || page === null) return;
+      setVisits((shown) => {
+        const had = new Set((shown ?? []).map(visitKey));
+        return [...(shown ?? []), ...page.visits.filter((visit) => !had.has(visitKey(visit)))];
+      });
       setMore(page.more);
     });
   };
@@ -120,7 +129,7 @@ export function HistoryPage({
                 <ul className="flex flex-col">
                   {day.visits.map((visit) => (
                     <li
-                      key={`${visit.url} ${visit.at}`}
+                      key={visitKey(visit)}
                       className="flex items-center gap-1 rounded-md hover:bg-muted"
                     >
                       <button
@@ -191,6 +200,9 @@ export function HistoryPage({
     </div>
   );
 }
+
+/** A visit as the page tells it from another. */
+const visitKey = (visit: BrowserVisit) => `${visit.url} ${visit.at}`;
 
 interface Day {
   /** The day's own key, as the system's calendar has it. */

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * Bookmarks (decision 0112). The person's bookmarks are the server's, so
+ * Bookmarks (decision 0113). The person's bookmarks are the server's, so
  * every paired client lists the same ones and a bot can use them: the
  * desktop app's star, bar and manager, the viewers of the server's tabs,
  * and the bots' `browser_bookmarks`. Two folders always exist, the bar and

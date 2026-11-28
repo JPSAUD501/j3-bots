@@ -42,6 +42,12 @@ export type FolderItem =
 const folded = (text: string) =>
   text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("en");
 
+/** How many bookmarks a bot's search returns at most. */
+export const BOOKMARKS_FOUND = 50;
+
+/** How many of a folder's own a bot's listing returns at most. */
+export const BOOKMARKS_LISTED = 200;
+
 /** The library read for one bot: paths, search and folders. */
 export const readingFor = (library: BookmarkLibrary, botId: BotId) => {
   const byId = new Map(library.bookmarks.map((bookmark) => [bookmark.id, bookmark]));

@@ -61,7 +61,7 @@ const toBookmark = (row: Row): Bookmark | null => {
 const isFolderTitle = Schema.is(FolderTitle);
 
 /**
- * The person's bookmarks (decision 0112): a tree under the bar and the other
+ * The person's bookmarks (decision 0113): a tree under the bar and the other
  * bookmarks, which every paired client lists and changes. A bot reads the
  * library and adds only to its own folder, which is made the first time it
  * adds; nothing here lets a bot change or delete a bookmark.
@@ -106,6 +106,11 @@ export class Bookmarks extends Context.Service<
       readonly title: string;
       readonly url: string;
     }) => Effect.Effect<Bookmark, Conflict>;
+    /**
+     * Tells the clients again once a bot is deleted: the database left its
+     * folder and what it added to the person, and the library now says so.
+     */
+    readonly botRemoved: Effect.Effect<void>;
   }
 >()("@j3-bots/server/bookmarks/Bookmarks") {}
 
@@ -409,6 +414,7 @@ export const layer = Layer.effect(
       move,
       remove,
       addFromBot,
+      botRemoved: publish,
     });
   }),
 );

@@ -11,7 +11,7 @@ import { Roster } from "./Roster.ts";
 import { loading, markStale, ready, type Synced } from "./synced.ts";
 
 /**
- * The person's bookmarks, which the server keeps (decision 0112), live on
+ * The person's bookmarks, which the server keeps (decision 0113), live on
  * every socket of a server whose roster snapshot says it has them, and the
  * person's changes to them.
  */

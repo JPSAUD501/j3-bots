@@ -258,7 +258,7 @@ export const RosterRpcs = RpcGroup.make(
         sharedBrowser: Schema.optionalKey(Schema.Literal(true)),
         /**
          * Always `true` from a server that keeps the person's bookmarks
-         * (decision 0112) and serves `BookmarkRpcs`; a client shows and
+         * (decision 0113) and serves `BookmarkRpcs`; a client shows and
          * changes bookmarks only then.
          */
         bookmarks: Schema.optionalKey(Schema.Literal(true)),

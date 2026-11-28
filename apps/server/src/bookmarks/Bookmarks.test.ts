@@ -11,6 +11,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as TestDomain from "../testing/domain.ts";
 import { command, createBot, engineSession } from "../testing/turns.ts";
+import { Bots } from "../bots/Bots.ts";
 import { BotTools } from "../tools/BotTools.ts";
 import { Bookmarks } from "./Bookmarks.ts";
 
@@ -238,4 +239,25 @@ it.effect("adds a bot's page once for a call its bridge forwards again", () =>
     yield* tools.call(call);
     assert.deepStrictEqual(yield* shape, { bar: [], other: ["Ana/", "  Ferries"] });
   }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect(
+  "leaves a deleted bot's folder and what it added to the person, no longer any bot's",
+  () =>
+    Effect.gen(function* () {
+      const bookmarks = yield* Bookmarks;
+      const ana = yield* createBot("Ana");
+      yield* bookmarksAs(ana.id, {
+        action: "add",
+        url: "https://ferries.example/",
+        title: "Ferries",
+      });
+      yield* (yield* Bots).remove({ commandId: command(), botId: ana.id, deleteFiles: false });
+      assert.deepStrictEqual(yield* shape, { bar: [], other: ["Ana/", "  Ferries"] });
+      const { bookmarks: kept } = yield* bookmarks.library;
+      const folder = kept.find((bookmark) => bookmark._tag === "folder");
+      const ferries = kept.find((bookmark) => bookmark._tag === "link");
+      assert.strictEqual(folder?._tag === "folder" ? folder.ownedBy : undefined, null);
+      assert.deepStrictEqual(ferries?.addedBy, { _tag: "bot", botId: null });
+    }).pipe(Effect.provide(TestDomain.layer)),
 );

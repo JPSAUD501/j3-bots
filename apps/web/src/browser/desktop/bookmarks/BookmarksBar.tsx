@@ -6,6 +6,7 @@ import { ChevronsRightIcon, FolderIcon } from "lucide-react";
 import {
   type MouseEvent,
   type ReactNode,
+  useEffect,
   useEffectEvent,
   useLayoutEffect,
   useRef,
@@ -185,8 +186,11 @@ function ItemsMenu({
   readonly onOpen: OpenBookmark;
   readonly onCover: (what: string, covers: boolean) => void;
 }) {
+  const covers = `bookmarks:${what}`;
+  // A menu taken away while open, as the bar hides or the folder goes, covers the page no more.
+  useEffect(() => () => onCover(covers, false), [covers, onCover]);
   return (
-    <MenuPrimitive.Root onOpenChange={(open) => onCover(`bookmarks:${what}`, open)}>
+    <MenuPrimitive.Root onOpenChange={(open) => onCover(covers, open)}>
       <MenuPrimitive.Trigger className={barItem} aria-label={label}>
         {trigger}
       </MenuPrimitive.Trigger>

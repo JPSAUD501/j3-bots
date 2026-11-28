@@ -42,6 +42,8 @@ export interface Download {
   entry: DesktopDownload;
   /** Where the file is in the person's downloads folder, once it is there. */
   file: string | null;
+  /** A private tab's: listed while the app runs, never kept for the next launch. */
+  readonly private: boolean;
 }
 
 /** Carries out the person's commands on `browser`. */

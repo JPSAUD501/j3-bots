@@ -3,7 +3,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
-// The person's bookmarks (decision 0112): a tree under two folders that are
+// The person's bookmarks (decision 0113): a tree under two folders that are
 // always there, the bar and the other bookmarks, each bookmark and folder in
 // its parent's order. `added_by` names who added it, the person or a bot;
 // `owner_bot` marks the one folder a bot adds to. A bot deleted leaves its

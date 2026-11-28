@@ -122,7 +122,7 @@ export const serveBrowser = (options: {
     const mac = process.platform === "darwin";
 
     const downloads = new Map<string, Download>();
-    // The list as an earlier launch left it: one still coming in then did not finish.
+    // The list as an earlier launch left it, a private tab's downloads aside: one still coming in then did not finish.
     const keptDownloads = yield* makeKept(
       path.join(userData, "browser-downloads.json"),
       KeptDownloads,
@@ -133,11 +133,14 @@ export const serveBrowser = (options: {
         item: null,
         file,
         entry: entry.state === "progressing" ? { ...entry, state: "interrupted" } : entry,
+        private: false,
       });
     }
     const keepDownloads = () =>
       keptDownloads.set({
-        downloads: [...downloads.values()].map(({ entry, file }) => ({ entry, file })),
+        downloads: [...downloads.values()]
+          .filter((download) => !download.private)
+          .map(({ entry, file }) => ({ entry, file })),
       });
     const panes = new Map<BrowserPlace, Pane>([
       ["panel", { window: options.main, placement: { bounds: null, covered: false }, still: null }],
@@ -161,11 +164,12 @@ export const serveBrowser = (options: {
         : {}),
       scratch,
       drawing: options.drawing,
-      downloading: (item, by, tab) => {
+      downloading: (item, by, tab, privately) => {
         const id = Buffer.from(SecureRandom.randomBytesUnsafe(12)).toString("base64url");
         const download: Download = {
           item,
           file: null,
+          private: privately,
           entry: {
             id,
             name: item.getFilename().slice(0, 1024),

@@ -51,7 +51,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Bookmarks } from "../bookmarks/Bookmarks.ts";
-import { readingFor } from "../bookmarks/reading.ts";
+import { BOOKMARKS_FOUND, BOOKMARKS_LISTED, readingFor } from "../bookmarks/reading.ts";
 import { BotStore } from "../bots/BotStore.ts";
 import { Browser, type BrowserToolRefused } from "../browser/Browser.ts";
 import { Bots } from "../bots/Bots.ts";
@@ -975,7 +975,7 @@ export const layer = Layer.effect(
           const reading = readingFor(yield* bookmarks.library, botId);
           switch (input.action) {
             case "search": {
-              const found = reading.search(input.query ?? "", 50);
+              const found = reading.search(input.query ?? "", BOOKMARKS_FOUND);
               return {
                 status: "found",
                 bookmarks: found.bookmarks.map((bookmark) => ({ ...bookmark })),
@@ -996,15 +996,20 @@ export const layer = Layer.effect(
               if (!reading.isFolder(input.folder)) {
                 return yield* new Refused({ reason: BOOKMARK_NOTES.noFolder(input.folder) });
               }
+              const items = reading.folder(input.folder);
               return {
                 status: "listed",
                 folder: reading.pathOf(input.folder),
-                items: reading.folder(input.folder).map((item) => ({ ...item })),
+                items: items.slice(0, BOOKMARKS_LISTED).map((item) => ({ ...item })),
+                more: items.length > BOOKMARKS_LISTED,
               } satisfies Schema.Json;
             }
             case "add": {
+              if (input.url === undefined || input.title === undefined) {
+                return yield* new Refused({ reason: "Adding needs `url` and `title`." });
+              }
               const self = yield* store.find(botId);
-              if (Option.isNone(self) || input.url === undefined || input.title === undefined) {
+              if (Option.isNone(self)) {
                 return yield* new Refused({ reason: "You are not a bot here." });
               }
               const added = yield* bookmarks

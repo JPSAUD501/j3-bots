@@ -44,7 +44,7 @@ export type RosterFrame =
       readonly themes: true;
       /** The server runs J3 Bots' own browsers and shares their tabs (decision 0110). */
       readonly sharedBrowser: true;
-      /** The server keeps the person's bookmarks (`BookmarkRpcs`, decision 0112). */
+      /** The server keeps the person's bookmarks (`BookmarkRpcs`, decision 0113). */
       readonly bookmarks: true;
     }
   | {

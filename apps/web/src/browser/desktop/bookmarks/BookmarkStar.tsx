@@ -3,7 +3,7 @@ import { Popover } from "@base-ui/react/popover";
 import { type BookmarkId, MAX_BOOKMARK_TITLE_LENGTH } from "@j3-bots/contracts";
 import type { DesktopBrowserTab } from "@j3-bots/desktop-bridge";
 import { StarIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "../../../app/context";
 import { Button } from "../../../components/ui/button";
 import { lineField } from "../../../components/ui/field";
@@ -21,8 +21,9 @@ import {
 
 // The star at the end of the address: filled when the page is bookmarked.
 // Pressed, or Ctrl+D, it keeps the page on the bookmarks bar at once and
-// opens a small editor for its name and folder; closing it keeps what was
-// changed, and Remove takes the bookmark away.
+// opens a small editor for its name and folder; closing it, or bringing
+// another tab to the front, keeps what was changed, and Remove takes the
+// bookmark away.
 
 export function BookmarkStar({
   bookmarks,
@@ -66,18 +67,28 @@ export function BookmarkStar({
     setDraft(null);
     onDone();
   };
+  /** Keeps what was changed in the editor open now, if anything was. */
+  const keep = () => {
+    if (shown === null || current === null) return;
+    const title = current.name.trim();
+    if (title !== shown.title) void bookmarks.client.edit(shown.id, title);
+    if (current.folder !== shown.parent) {
+      const index = childrenOf(bookmarks.library, current.folder).length;
+      void bookmarks.client.move(shown.id, current.folder, index);
+    }
+  };
   /** Keeps what was changed, then closes: by Done, Enter, or leaving the editor. */
   const save = () => {
-    if (shown !== null && current !== null) {
-      const title = current.name.trim();
-      if (title !== shown.title) void bookmarks.client.edit(shown.id, title);
-      if (current.folder !== shown.parent) {
-        const index = childrenOf(bookmarks.library, current.folder).length;
-        void bookmarks.client.move(shown.id, current.folder, index);
-      }
-    }
+    keep();
     close();
   };
+  // The star is the front tab's: another tab in front takes this one away,
+  // with the editor open, and what was changed in it is kept as it goes.
+  const keepOnLeaving = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    keepOnLeaving.current = shown === null ? null : keep;
+  });
+  useEffect(() => () => keepOnLeaving.current?.(), []);
   return (
     <Popover.Root
       open={shown !== null}

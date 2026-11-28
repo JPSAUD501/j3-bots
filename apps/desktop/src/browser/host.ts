@@ -246,11 +246,12 @@ export const makeDesktopBrowser = (options: {
   readonly scratch: string;
   /** The script that draws the bots' pointers in a page: the web client's `presence.js`. */
   readonly drawing: string;
-  /** Told of each download as it begins: the person's, or a bot's on `tab`. */
+  /** Told of each download as it begins: the person's, or a bot's on `tab`; `privately` from a private tab. */
   readonly downloading?: (
     item: DownloadItem,
     by: "person" | "bot",
     tab: BrowserTabRef | null,
+    privately: boolean,
   ) => void;
   /**
    * Told that a bot's download, too large for the server, is now the
@@ -515,8 +516,8 @@ export const makeDesktopBrowser = (options: {
     const entryOf = (contents: WebContents) =>
       [...entries.values()].find((entry) => entry.tab.contents === contents);
 
-    const personDownload = (item: DownloadItem, tab: BrowserTabRef | null) => {
-      options.downloading?.(item, "person", tab);
+    const personDownload = (item: DownloadItem, tab: BrowserTabRef | null, privately: boolean) => {
+      options.downloading?.(item, "person", tab, privately);
       const folder = app.getPath("downloads");
       item.setSavePath(
         NodePath.join(
@@ -530,10 +531,10 @@ export const makeDesktopBrowser = (options: {
     const onDownload = (_event: Electron.Event, item: DownloadItem, source: WebContents) => {
       const entry = entryOf(source);
       if (entry === undefined || !entry.reported || entry.tab.private || !entry.tab.botLed()) {
-        personDownload(item, entry?.tab.ref ?? null);
+        personDownload(item, entry?.tab.ref ?? null, entry?.tab.private ?? false);
         return;
       }
-      options.downloading?.(item, "bot", entry.tab.ref);
+      options.downloading?.(item, "bot", entry.tab.ref, false);
       const download = mintDownload();
       // The server decides now whose it is, so a bot that acts on the tab later never takes it.
       run(tell({ type: "download.started", tab: entry.tab.ref, download }));
@@ -797,7 +798,7 @@ export const makeDesktopBrowser = (options: {
       const session = electronSession.fromPartition(`${PRIVATE_PARTITION_PREFIX}${randomId()}`);
       prepareSession(session);
       session.on("will-download", (_event, item, source) =>
-        personDownload(item, entryOf(source)?.tab.ref ?? null),
+        personDownload(item, entryOf(source)?.tab.ref ?? null, true),
       );
       return session;
     };
