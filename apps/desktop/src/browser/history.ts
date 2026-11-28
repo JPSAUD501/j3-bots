@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BrowserSuggestion } from "@j3-bots/desktop-bridge";
-import type { BrowserTabRef } from "@j3-bots/contracts";
+import type { BrowserTabIcon, BrowserTabRef } from "@j3-bots/contracts";
 import * as Schema from "effect/Schema";
 
 // Where the browser's shared tabs went, the person's and the bots' alike, for
@@ -46,6 +46,9 @@ const matchOf = (typed: string, page: { readonly url: string; readonly title: st
   return address.includes(typed) || page.title.toLowerCase().includes(typed) ? 1 : 0;
 };
 
+/** The icon of a page's site, as the browser keeps it: null for a site it has none of. */
+type IconOf = (url: string) => BrowserTabIcon | null;
+
 /**
  * What the address bar suggests for `text`, best first: the open tabs that
  * match ("go to the tab"), then the addresses visited, then searching for
@@ -57,11 +60,13 @@ export const suggestionsFor = (
     readonly ref: BrowserTabRef;
     readonly url: string;
     readonly title: string;
+    readonly icon: BrowserTabIcon | null;
   }>,
   visits: ReadonlyArray<Visit>,
+  iconOf: IconOf,
 ): ReadonlyArray<BrowserSuggestion> => {
   const typed = text.trim().toLowerCase();
-  if (typed === "") return mostVisited(visits);
+  if (typed === "") return mostVisited(visits, iconOf);
   const open = tabs
     .filter((tab) => tab.url !== "" && matchOf(typed, tab) > 0)
     .toSorted((a, b) => matchOf(typed, b) - matchOf(typed, a))
@@ -72,14 +77,29 @@ export const suggestionsFor = (
     .toSorted((a, b) => matchOf(typed, b) - matchOf(typed, a) || b.at - a.at)
     .slice(0, VISITS_SUGGESTED);
   return [
-    ...open.map((tab) => ({ _tag: "tab" as const, tab: tab.ref, url: tab.url, title: tab.title })),
-    ...visited.map((visit) => ({ _tag: "visited" as const, ...visit })),
+    ...open.map((tab) => ({
+      _tag: "tab" as const,
+      tab: tab.ref,
+      url: tab.url,
+      title: tab.title,
+      icon: tab.icon,
+    })),
+    ...visited.map((visit) => visitedOf(visit, iconOf)),
     { _tag: "search", text: text.trim() },
   ];
 };
 
+const visitedOf = (visit: Visit, iconOf: IconOf): BrowserSuggestion => ({
+  _tag: "visited",
+  ...visit,
+  icon: iconOf(visit.url),
+});
+
 /** The sites visited most, each by its latest visit, the most visited first. */
-const mostVisited = (visits: ReadonlyArray<Visit>): ReadonlyArray<BrowserSuggestion> => {
+const mostVisited = (
+  visits: ReadonlyArray<Visit>,
+  iconOf: IconOf,
+): ReadonlyArray<BrowserSuggestion> => {
   const sites = new Map<string, { readonly latest: Visit; count: number }>();
   for (const visit of visits) {
     const origin = URL.parse(visit.url)?.origin;
@@ -91,7 +111,7 @@ const mostVisited = (visits: ReadonlyArray<Visit>): ReadonlyArray<BrowserSuggest
   return [...sites.values()]
     .toSorted((a, b) => b.count - a.count || b.latest.at - a.latest.at)
     .slice(0, SITES_SUGGESTED)
-    .map(({ latest }) => ({ _tag: "visited", ...latest }));
+    .map(({ latest }) => visitedOf(latest, iconOf));
 };
 
 /** How many visits the history page reads at a time. */

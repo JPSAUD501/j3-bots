@@ -66,7 +66,7 @@ export function TabPreview({
         <p className="line-clamp-2 font-medium break-words">{tabName(tab, named)}</p>
         {site !== "" && (
           <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-            <SiteTile url={tab.url} title={tab.title} className="size-4 rounded" />
+            <SiteTile url={tab.url} title={tab.title} icon={tab.icon} className="size-4 rounded" />
             <span className="truncate">{site}</span>
             {tab.private && <EyeOffIcon className="size-3.5 shrink-0" />}
           </p>

@@ -108,6 +108,22 @@ export const BrowserTabHolder = Schema.Union([
 ]);
 export type BrowserTabHolder = typeof BrowserTabHolder.Type;
 
+/** The side of a site's icon as hosts report it, in pixels: sharp at twice a 16-pixel tile. */
+export const BROWSER_ICON_SIZE = 32;
+/** The longest icon a host reports, as its address: a few kilobytes of PNG. */
+export const MAX_BROWSER_ICON_LENGTH = 12_000;
+
+/**
+ * A site's icon as every client draws it: a PNG of `BROWSER_ICON_SIZE`
+ * pixels a side, as a `data:` address. The host fetched the page's own icon
+ * and drew it at that size; a client draws it in place of the site's letter.
+ */
+export const BrowserTabIcon = Schema.String.check(
+  Schema.isStartingWith("data:image/png;base64,"),
+  Schema.isMaxLength(MAX_BROWSER_ICON_LENGTH),
+);
+export type BrowserTabIcon = typeof BrowserTabIcon.Type;
+
 /** The fields every view of a tab shares. */
 const sharedTabFields = {
   ref: BrowserTabRef,
@@ -137,6 +153,8 @@ export const SharedBrowserTab = Schema.Struct({
    * shared sign-ins never take its cookies, and it is forgotten when closed.
    */
   private: Schema.Boolean,
+  /** The site's icon, once its host reported one; a server before icons never sends it. */
+  icon: Schema.optionalKey(BrowserTabIcon),
 });
 export type SharedBrowserTab = typeof SharedBrowserTab.Type;
 
@@ -168,6 +186,8 @@ export const BrowserTab = Schema.Struct({
   onIt: Schema.optionalKey(sharedTabFields.onIt),
   acting: Schema.optionalKey(sharedTabFields.acting),
   heldBy: Schema.optionalKey(sharedTabFields.heldBy),
+  /** The site's icon, as on `SharedBrowserTab`. */
+  icon: Schema.optionalKey(BrowserTabIcon),
 });
 export type BrowserTab = typeof BrowserTab.Type;
 
@@ -408,6 +428,46 @@ const pageInputFrames = [
 export const BrowserPageInput = Schema.Union(pageInputFrames);
 export type BrowserPageInput = typeof BrowserPageInput.Type;
 
+/** The smallest side of a viewer's area a page is laid out at. */
+export const MIN_BROWSER_AREA_SIDE = 200;
+/** The most pixels to each CSS pixel a viewer's area has. */
+export const MAX_BROWSER_AREA_SCALE = 4;
+
+/**
+ * Where a viewer draws a tab's page: the area's size in the viewer's CSS
+ * pixels, its pixels to each of them, and whether the person there touches
+ * the screen rather than pointing. While that person holds a tab that runs on
+ * another device, the tab's page lays out at this size, as a page opened on
+ * their own screen would (`tab.emulate`).
+ */
+export const BrowserViewArea = Schema.Struct({
+  width: Schema.Int.check(
+    Schema.isBetween({ minimum: MIN_BROWSER_AREA_SIDE, maximum: MAX_BROWSER_VIEW.width }),
+  ),
+  height: Schema.Int.check(
+    Schema.isBetween({ minimum: MIN_BROWSER_AREA_SIDE, maximum: MAX_BROWSER_VIEW.height }),
+  ),
+  scale: Schema.Finite.check(Schema.isBetween({ minimum: 1, maximum: MAX_BROWSER_AREA_SCALE })),
+  touch: Schema.Boolean,
+});
+export type BrowserViewArea = typeof BrowserViewArea.Type;
+
+const clamped = (value: number, minimum: number, maximum: number) =>
+  Math.min(maximum, Math.max(minimum, Number.isFinite(value) ? value : minimum));
+
+/** A view's area as a device measures it, kept to what `BrowserViewArea` allows. */
+export const browserViewArea = (measured: {
+  readonly width: number;
+  readonly height: number;
+  readonly scale: number;
+  readonly touch: boolean;
+}): BrowserViewArea => ({
+  width: Math.round(clamped(measured.width, MIN_BROWSER_AREA_SIDE, MAX_BROWSER_VIEW.width)),
+  height: Math.round(clamped(measured.height, MIN_BROWSER_AREA_SIDE, MAX_BROWSER_VIEW.height)),
+  scale: clamped(measured.scale, 1, MAX_BROWSER_AREA_SCALE),
+  touch: measured.touch,
+});
+
 /**
  * What a client sends, as JSON text.
  *
@@ -423,6 +483,11 @@ export const BrowserClientFrame = Schema.Union([
   /** The last picture is drawn: send the next. */
   Schema.Struct({ type: Schema.Literal("ack") }),
   Schema.Struct({ type: Schema.Literal("pong") }),
+  /**
+   * Where this socket's viewer draws the page, sent once it opens and again
+   * as the area changes. A server before it drops the frame unread.
+   */
+  Schema.Struct({ type: Schema.Literal("view"), ...BrowserViewArea.fields }),
   /**
    * "Wait for me": hold the tab until `release`, with no end of its own
    * (`until` null). On a server from before shared tabs, take it from the
@@ -458,4 +523,4 @@ export const BrowserClientFrame = Schema.Union([
 export type BrowserClientFrame = typeof BrowserClientFrame.Type;
 
 /** What a client sends that acts on the page or its control, rather than the socket. */
-export type BrowserInput = Exclude<BrowserClientFrame, { readonly type: "ack" | "pong" }>;
+export type BrowserInput = Exclude<BrowserClientFrame, { readonly type: "ack" | "pong" | "view" }>;

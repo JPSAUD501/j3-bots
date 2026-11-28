@@ -16,6 +16,7 @@ import {
   type BrowserPageState,
   type BrowserSnapshotResult,
   type BrowserTab,
+  type BrowserTabIcon,
   type BrowserTabOpener,
   BrowserTabRef,
   type BrowserTabResult,
@@ -165,6 +166,8 @@ export interface WatchedTab {
   /** The tab as the list shows it, now and on every change, until it closes. */
   readonly tab: Stream.Stream<SharedBrowserTab>;
   readonly control: TabControl;
+  /** Whether `host`, one the tab ran on, lays a page out at a viewer's size (`emulation`). */
+  readonly emulates: (host: PageHost) => boolean;
   /** Ends once the tab closes. */
   readonly closed: Effect.Effect<void>;
 }
@@ -314,6 +317,8 @@ interface Host {
   /** The tab the person has in front of them in this desktop's app. */
   focused: BrowserTabRef | null;
   focusedAt: number;
+  /** Whether a tab that opens on it now paints (`paints`): a bot's new tab opens elsewhere while not. */
+  paints: boolean;
   /** The bot each download that is still running is for, decided as it started. */
   readonly downloads: Map<BrowserDownloadId, BotId>;
 }
@@ -328,6 +333,8 @@ interface Tab {
   loading: boolean;
   loadError: BrowserLoadError | null;
   dialog: BrowserDialog | null;
+  /** The site's icon, as its host last reported it. */
+  icon: BrowserTabIcon | null;
   /** Where it runs, also while it waits for its desktop to come back. */
   where: BrowserTabWhere;
   /** When each bot last used it. */
@@ -501,7 +508,10 @@ export const layer = Layer.effect(
     const hostMoved = (tab: Tab) =>
       Effect.suspend(() => {
         tab.automationTold = null;
-        return SubscriptionRef.set(tab.hostChanges, Option.fromUndefinedOr(hostOf(tab)?.host));
+        const host = hostOf(tab);
+        // A host that reports no icons would never replace the last host's, as the tab goes on.
+        if (host !== undefined && host.hello.capabilities.icons !== true) tab.icon = null;
+        return SubscriptionRef.set(tab.hostChanges, Option.fromUndefinedOr(host?.host));
       });
 
     /**
@@ -576,6 +586,7 @@ export const layer = Layer.effect(
         loading: false,
         loadError: null,
         dialog: null,
+        icon: null,
         where: input.where,
         bots: new Map(input.onIt.map((botId) => [botId, input.usedAt])),
         usedAt: input.usedAt,
@@ -648,6 +659,15 @@ export const layer = Layer.effect(
       tab.loadError = page.loadError;
       tab.dialog = page.dialog;
     };
+
+    /** The icon a host's event gives, if it gives one: left out, the tab keeps its own. */
+    const learnIcon = (tab: Tab, event: { readonly icon?: BrowserTabIcon | null | undefined }) => {
+      if (event.icon !== undefined) tab.icon = event.icon;
+    };
+
+    /** The icon a host's hello names for the tab, or none: a host lists only the icons it has. */
+    const helloIcon = (hello: BrowserHostHello, ref: BrowserTabRef): BrowserTabIcon | null =>
+      hello.icons?.find((each) => each.tab === ref)?.icon ?? null;
 
     // Notes are kept only for a bot on the tab: one withdrawn meanwhile,
     // whose action or download ended later, gets none.
@@ -726,6 +746,7 @@ export const layer = Layer.effect(
       page: BrowserPageState,
       opener: BrowserTabRef | null,
       reportedPrivate: boolean,
+      icon: BrowserTabIcon | null,
     ) {
       const at = yield* now;
       const openerTab = opener === null ? undefined : tabs.get(opener);
@@ -750,6 +771,7 @@ export const layer = Layer.effect(
         onIt: openerTab === undefined || isPrivate ? [] : onItOf(openerTab, at),
       });
       learnPage(tab, page);
+      tab.icon = icon;
       // A pop-up becomes the current tab of the bots whose current tab opened
       // it, unless it is private: no bot ever has one.
       if (opener !== null && !isPrivate) {
@@ -772,13 +794,20 @@ export const layer = Layer.effect(
           case "tab.opened": {
             const known = tabs.get(event.page.tab);
             if (known === undefined)
-              return yield* adoptUnknown(hello, event.page, event.opener, event.private);
+              return yield* adoptUnknown(
+                hello,
+                event.page,
+                event.opener,
+                event.private,
+                event.icon ?? null,
+              );
             // A tab runs in one place: one that runs on another live host is closed here.
             const elsewhere = keyOfWhere(known.where);
             if (elsewhere !== null && elsewhere !== key && hosts.has(elsewhere)) {
               return yield* entry.host.close(event.page.tab).pipe(Effect.ignore);
             }
             learnPage(known, event.page);
+            learnIcon(known, event);
             yield* moveTo(known, whereOfHello(hello));
             return yield* bump;
           }
@@ -787,6 +816,7 @@ export const layer = Layer.effect(
             if (tab === undefined) return;
             const moved = tab.url !== event.page.url || tab.title !== event.page.title;
             learnPage(tab, event.page);
+            learnIcon(tab, event);
             if (moved) yield* persist(tab);
             return yield* bump;
           }
@@ -801,6 +831,7 @@ export const layer = Layer.effect(
             entry.focused = event.tab;
             entry.focusedAt = at;
             entry.activeAt = at;
+            if (event.paints !== undefined) entry.paints = event.paints;
             return yield* bump;
           }
           case "person.input": {
@@ -907,6 +938,7 @@ export const layer = Layer.effect(
         activeAt: at,
         focused: null,
         focusedAt: 0,
+        paints: hello.paints ?? true,
         downloads: new Map(),
       };
       // Listed, and its detach set, in one step no interruption splits.
@@ -923,7 +955,7 @@ export const layer = Layer.effect(
       for (const { page, isPrivate } of held) {
         const known = tabs.get(page.tab);
         if (known === undefined) {
-          yield* adoptUnknown(hello, page, null, isPrivate);
+          yield* adoptUnknown(hello, page, null, isPrivate, helloIcon(hello, page.tab));
           continue;
         }
         const elsewhere = keyOfWhere(known.where);
@@ -932,6 +964,8 @@ export const layer = Layer.effect(
           continue;
         }
         learnPage(known, page);
+        // A host that reports icons names each one it has: a tab it names none for has none.
+        if (hello.capabilities.icons === true) known.icon = helloIcon(hello, page.tab);
         yield* moveTo(known, whereOfHello(hello));
       }
       // Tabs that waited for this desktop and that it no longer holds are parked.
@@ -1025,15 +1059,21 @@ export const layer = Layer.effect(
       yield* host.host.close(oldest.ref).pipe(Effect.ignore);
     });
 
-    /** Where a new tab opens: the desktop the person used last, else the server. */
+    /**
+     * Where a new tab opens: the desktop the person used last, when its new
+     * tabs paint, else the server, not another desktop the person is not at.
+     * One whose new tabs would send no picture, as one with no window on
+     * screen on Wayland, takes the tab only when the server's browser cannot:
+     * a tab without pictures still works.
+     */
     const placement = Effect.gen(function* () {
       const desktops = [...hosts.values()].filter((host) => host.key !== SERVER);
       desktops.sort((left, right) => right.activeAt - left.activeAt);
-      const desktop = desktops[0];
-      if (desktop !== undefined) return desktop;
-      const server = yield* serverHost;
-      yield* makeRoomOnServer;
-      return server;
+      const last = desktops[0];
+      if (last?.paints === true) return last;
+      const onServer = Effect.tap(serverHost, () => makeRoomOnServer);
+      if (last === undefined) return yield* onServer;
+      return yield* onServer.pipe(Effect.orElseSucceed(() => last));
     });
 
     /**
@@ -1552,6 +1592,7 @@ export const layer = Layer.effect(
         heldBy: state.holder,
         dialog: tab.dialog,
         private: tab.private,
+        ...(tab.icon === null ? {} : { icon: tab.icon }),
       } satisfies SharedBrowserTab;
     });
 
@@ -1605,6 +1646,7 @@ export const layer = Layer.effect(
                       onIt: shared.onIt,
                       acting: shared.acting,
                       heldBy: shared.heldBy,
+                      ...(shared.icon === undefined ? {} : { icon: shared.icon }),
                     };
                   }),
                 );
@@ -1663,6 +1705,10 @@ export const layer = Layer.effect(
           Stream.changesWith(sameFrame),
         ),
         control: tab.control,
+        emulates: (host) =>
+          [...hosts.values()].some(
+            (entry) => entry.host === host && entry.hello.capabilities.emulation === true,
+          ),
         closed: SubscriptionRef.changes(version).pipe(
           Stream.filter(() => tabs.get(ref) !== tab),
           Stream.runHead,

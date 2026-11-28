@@ -30,6 +30,7 @@ const socket = (controller: BrowserController) => {
     onCursor: () => () => {},
     ack: () => {},
     send: () => {},
+    area: () => {},
     close: () => {
       opened.open = false;
     },

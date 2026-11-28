@@ -10,6 +10,7 @@ describe("the address bar's suggestions", () => {
     ref: BrowserTabRef.make("t1"),
     url: "https://docevida.example/",
     title: "Doce Vida",
+    icon: null,
   };
   const visits = [
     visit("https://docesdavovo.example/", 3, "Doces da Vovó"),
@@ -18,7 +19,7 @@ describe("the address bar's suggestions", () => {
   ];
 
   it("puts the open tab first, then what was visited, then the search", () => {
-    const tags = suggestionsFor("doce", [tab], visits).map((suggestion) =>
+    const tags = suggestionsFor("doce", [tab], visits, () => null).map((suggestion) =>
       suggestion._tag === "search"
         ? `search:${suggestion.text}`
         : `${suggestion._tag}:${suggestion.url}`,
@@ -37,7 +38,7 @@ describe("the address bar's suggestions", () => {
       visit("https://a.example/", 4),
       visit("https://b.example/1", 3),
     ];
-    const sites = suggestionsFor(" ", [], many).map((suggestion) =>
+    const sites = suggestionsFor(" ", [], many, () => null).map((suggestion) =>
       suggestion._tag === "visited" ? suggestion.url : suggestion._tag,
     );
     assert.deepStrictEqual(sites, ["https://b.example/2", "https://a.example/"]);

@@ -14,12 +14,14 @@ import { linkToServer } from "../src/browser/link.ts";
 // bot on it, as the app's page would say: its page draws the bot's pointer.
 // One at `/aside` has the bot on it too, and no window shows it.
 // As that page's title asks ("Look"), what the window shows of it goes to the
-// server at `/seen`, as the person sees it.
+// server at `/seen`, as the person sees it. With `J3_CHECK_NO_WINDOW`, it runs as
+// on Wayland while no window of the app is on the person's screen.
 
 const server = process.env["J3_CHECK_SERVER"];
 const folder = process.env["J3_CHECK_FOLDER"];
 if (server === undefined || folder === undefined)
   throw new Error("The host check gave no server or folder.");
+const noWindow = process.env["J3_CHECK_NO_WINDOW"] !== undefined;
 app.setPath("userData", `${folder}/profile`);
 setBrowserSwitches();
 app.setPath("downloads", `${folder}/downloads`);
@@ -28,6 +30,9 @@ app.on("window-all-closed", () => undefined);
 
 const program = Effect.gen(function* () {
   const browser = yield* makeDesktopBrowser({
+    ...(noWindow ? { onScreen: () => [] } : {}),
+    // The check's fake sites are on the loopback, which no icon is fetched from otherwise.
+    iconNetwork: "loopback-too",
     scratch: `${folder}/scratch`,
     // The web client's build, which the check builds first.
     drawing: `${import.meta.dirname}/../../web/dist-presence/presence.js`,

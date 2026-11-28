@@ -9,6 +9,7 @@ import * as HttpServer from "effect/http/HttpServer";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as NetAddress from "effect/net/NetAddress";
+import * as Schedule from "effect/Schedule";
 import { launchServerHost } from "./ServerHost.ts";
 
 // The server's own browser against a page this test serves on the loopback:
@@ -17,22 +18,29 @@ import { launchServerHost } from "./ServerHost.ts";
 /** A Chromium to drive; CI and the checks set it, and without one these tests are skipped. */
 const executablePath = process.env["J3_TEST_CHROMIUM"];
 
+/** An invented site's icon: a circle. */
+const ICON_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#7a3b1d"/></svg>';
+
 /**
- * The origin of a page served on the loopback, for as long as the scope
- * lives. `/headers` shows the request headers its navigation carried.
+ * The origin of a page served on the loopback, with its icon, for as long as
+ * the scope lives. `/headers` shows the request headers its navigation carried.
  */
 const localSite = Effect.gen(function* () {
   yield* HttpServer.serveEffect(
-    Effect.gen(function* () {
-      const request = yield* HttpServerRequest.HttpServerRequest;
-      return new URL(request.url, "http://site").pathname === "/headers"
+    Effect.map(HttpServerRequest.HttpServerRequest, (request) => {
+      const path = new URL(request.url, "http://site").pathname;
+      if (path === "/icon.svg")
+        return HttpServerResponse.text(ICON_SVG, { contentType: "image/svg+xml" });
+      return path === "/headers"
         ? HttpServerResponse.text(
             `<!doctype html><title>Headers</title><pre id="h">${JSON.stringify(request.headers)}</pre>`,
             { contentType: "text/html" },
           )
-        : HttpServerResponse.text("<!doctype html><title>Signed in</title>", {
-            contentType: "text/html",
-          });
+        : HttpServerResponse.text(
+            '<!doctype html><meta name="viewport" content="width=device-width"><title>Signed in</title><link rel="icon" href="/icon.svg">',
+            { contentType: "text/html" },
+          );
     }),
   );
   const { address } = yield* HttpServer.HttpServer;
@@ -107,6 +115,44 @@ describe.skipIf(executablePath === undefined)("the server's browser", () => {
         assert.deepStrictEqual(origins, [{ origin, localStorage: [] }]);
         assert.strictEqual(yield* evaluate("sessionStorage.getItem('session')"), null);
         assert.strictEqual(yield* evaluate("localStorage.getItem('token')"), null);
+      }).pipe(Effect.scoped, Effect.provide([NodeServices.layer, NodeHttpServer.layerTest])),
+    60_000,
+  );
+
+  it.live(
+    "draws the icon a page names, and lays the page out at a viewer's area until it has its own again",
+    () =>
+      Effect.gen(function* () {
+        if (executablePath === undefined) return;
+        const origin = yield* localSite;
+        const host = yield* launchServerHost({
+          executable: executablePath,
+          platform: "linux64",
+          // The site is on the loopback, which no icon is fetched from otherwise.
+          iconNetwork: "loopback-too",
+        });
+        const tab = BrowserTabRef.make("tab-1");
+        const evaluate = (expression: string) =>
+          Effect.map(host.evaluate({ tab, expression, awaitPromise: false }), ({ value }) => value);
+        yield* host.open({ tab, url: `${origin}/`, background: true, private: false });
+
+        const icon = yield* host.hello.pipe(
+          Effect.map((hello) => hello.icons?.find((each) => each.tab === tab)?.icon),
+          Effect.filterOrFail((found) => found !== undefined),
+          Effect.retry({ schedule: Schedule.spaced("100 millis"), times: 50 }),
+        );
+        assert.isTrue(icon?.startsWith("data:image/png;base64,"));
+
+        yield* host.emulate({ tab, view: { width: 390, height: 720, scale: 3, touch: true } });
+        assert.deepStrictEqual(yield* evaluate("[innerWidth, navigator.maxTouchPoints > 0]"), [
+          390,
+          true,
+        ]);
+        yield* host.emulate({ tab, view: null });
+        assert.deepStrictEqual(yield* evaluate("[innerWidth, navigator.maxTouchPoints > 0]"), [
+          1280,
+          false,
+        ]);
       }).pipe(Effect.scoped, Effect.provide([NodeServices.layer, NodeHttpServer.layerTest])),
     60_000,
   );

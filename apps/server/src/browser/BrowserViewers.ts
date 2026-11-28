@@ -8,6 +8,7 @@ import {
   type BrowserScreencastFrame,
   type BrowserServerFrame,
   type BrowserTabRef,
+  type BrowserViewArea,
   DEFAULT_BROWSER_VIEW,
   type DeviceId,
   type SharedBrowserTab,
@@ -18,8 +19,10 @@ import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Schedule from "effect/Schedule";
 import * as Scope from "effect/Scope";
@@ -92,6 +95,9 @@ const SCREENCAST_RETRY = Schedule.min([
   Schedule.spaced(Duration.seconds(5)),
 ]);
 
+/** How long a host may take to lay a page out for a viewer. */
+const AREA_ASK_MS = Duration.seconds(5);
+
 export const DEFAULT_VIEW_SIZE: ViewSize = {
   maxWidth: DEFAULT_BROWSER_VIEW.width,
   maxHeight: DEFAULT_BROWSER_VIEW.height,
@@ -146,6 +152,8 @@ interface Viewer {
   inFlight: Picture | null;
   /** The newest picture, waiting for the one in flight. */
   pending: Picture | null;
+  /** Where its viewer draws the page, as it last said: null from one that did not say. */
+  area: BrowserViewArea | null;
 }
 
 /** Every socket on one tab, and the screencast they share. */
@@ -164,7 +172,39 @@ interface Feed {
   tab: SharedBrowserTab | null;
   generation: number;
   nextSeq: number;
+  /** The viewer's area the tab's host lays the page out at now, and which host: none at its own size. */
+  emulated: { readonly host: PageHost; readonly area: BrowserViewArea } | null;
+  /**
+   * The latest ask of the page's size not yet made, apart from the feed's
+   * lock: one a newer passed is never made. `areaWake` tells its asker.
+   */
+  areaAsk: Effect.Effect<void> | null;
+  readonly areaWake: Queue.Queue<void>;
+  /** The feed is closing: its asker makes the ask left, then ends. */
+  closing: boolean;
 }
+
+const sameArea = (one: BrowserViewArea, other: BrowserViewArea) =>
+  one.width === other.width &&
+  one.height === other.height &&
+  one.scale === other.scale &&
+  one.touch === other.touch;
+
+/**
+ * The area a tab's page lays out at now: the holder's, while a person holds
+ * the tab from a device other than the one it runs on, and watches it there
+ * on a socket that said where it draws it. Never while the desktop it runs on
+ * holds it, whose own view of the page must not change under its person.
+ */
+const wantedArea = (feed: Feed): BrowserViewArea | null => {
+  const holder = feed.tab?.heldBy;
+  const where = feed.tab?.where;
+  if (holder?.kind !== "person") return null;
+  if (where?.kind === "desktop" && where.device === holder.device) return null;
+  for (const viewer of feed.viewers)
+    if (viewer.deviceId === holder.device && viewer.area !== null) return viewer.area;
+  return null;
+};
 
 /** Who acts on the tab, as a socket of `device` sees it. */
 const controllerFor = (tab: SharedBrowserTab, device: DeviceId): BrowserController => {
@@ -268,10 +308,13 @@ export const layer = Layer.effect(
             : Option.isSome(other) && one.value === other.value,
         ),
         Stream.tap((host) =>
-          Effect.sync(() => {
-            feed.host = host;
-            feed.owed = null;
-          }),
+          feed.lock.withPermits(1)(
+            Effect.suspend(() => {
+              feed.host = host;
+              feed.owed = null;
+              return fitArea(feed);
+            }),
+          ),
         ),
         Stream.switchMap((host) =>
           Option.match(host, {
@@ -311,6 +354,51 @@ export const layer = Layer.effect(
         Stream.runDrain,
       );
 
+    /**
+     * Asks the tab's host to lay its page out at the area it should have now
+     * (`wantedArea`), or at its own size again, when that changed. A host
+     * that does not lay pages out (`emulation`) is never asked. Under the
+     * feed's lock.
+     */
+    const fitArea = (feed: Feed) =>
+      Effect.suspend(() => {
+        const host = Option.getOrNull(feed.host);
+        const wanted = host !== null && feed.watched.emulates(host) ? wantedArea(feed) : null;
+        const now = feed.emulated;
+        if (now !== null && now.host === host && wanted !== null && sameArea(now.area, wanted))
+          return Effect.void;
+        if (now === null && wanted === null) return Effect.void;
+        feed.emulated = host !== null && wanted !== null ? { host, area: wanted } : null;
+        // A host the tab left keeps no page of it to lay out.
+        const back = now !== null && now.host === host && wanted === null;
+        const ask =
+          host === null || (wanted === null && !back)
+            ? Effect.void
+            : host.emulate({ tab: feed.ref, view: wanted });
+        feed.areaAsk = ask.pipe(
+          Effect.timeoutOption(AREA_ASK_MS),
+          Effect.catch((error) =>
+            Effect.logWarning("A tab's page was not laid out for its viewer", {
+              reason: error.reason,
+            }),
+          ),
+          Effect.asVoid,
+        );
+        return Queue.offer(feed.areaWake, undefined).pipe(Effect.asVoid);
+      });
+
+    /** Makes each latest ask of the page's size, one at a time, until the feed closes. */
+    const askAreas = Effect.fn("BrowserViewers.askAreas")(function* (feed: Feed) {
+      for (;;) {
+        yield* Queue.take(feed.areaWake);
+        for (let ask = feed.areaAsk; ask !== null; ask = feed.areaAsk) {
+          feed.areaAsk = null;
+          yield* ask;
+        }
+        if (feed.closing) return;
+      }
+    });
+
     /** Who acts on the tab, and its dialog, for every socket as it changes. */
     const control = (feed: Feed) =>
       feed.watched.tab.pipe(
@@ -320,6 +408,7 @@ export const layer = Layer.effect(
               feed.tab = tab;
               feed.generation = (yield* feed.watched.control.state).epoch;
               yield* sendAll(feed, (viewer) => controlFrame(feed, viewer.deviceId));
+              yield* fitArea(feed);
             }),
           ),
         ),
@@ -365,6 +454,10 @@ export const layer = Layer.effect(
         tab: null,
         generation: 0,
         nextSeq: 0,
+        emulated: null,
+        areaAsk: null,
+        areaWake: yield* Queue.sliding<void>(1),
+        closing: false,
       };
       feeds.set(ref, feed);
       const background = <A, E>(effect: Effect.Effect<A, E>) =>
@@ -372,6 +465,20 @@ export const layer = Layer.effect(
       yield* background(screencast(feed, size));
       yield* background(control(feed));
       yield* background(cursors(feed));
+      const asker = yield* Effect.forkIn(askAreas(feed), scope);
+      // A page laid out for a viewer has its own size again as the feed closes, its last socket
+      // gone: the asker finishes the ask it is making and makes the one left, uncut, then ends.
+      yield* Scope.addFinalizer(
+        scope,
+        Effect.suspend(() => {
+          feed.closing = true;
+          return Queue.offer(feed.areaWake, undefined);
+        }).pipe(
+          Effect.andThen(Fiber.await(asker)),
+          Effect.timeoutOption(Duration.times(AREA_ASK_MS, 2)),
+          Effect.ignore,
+        ),
+      );
       yield* background(
         feed.watched.closed.pipe(
           Effect.andThen(
@@ -402,7 +509,10 @@ export const layer = Layer.effect(
           feed.viewers.delete(viewer);
           // With no socket left to draw it, the host's newest picture is not waited on,
           // whichever picture the last socket was drawing.
-          return feed.viewers.size === 0 ? payOwed(feed) : Effect.void;
+          return Effect.andThen(
+            fitArea(feed),
+            feed.viewers.size === 0 ? payOwed(feed) : Effect.void,
+          );
         }),
       );
       yield* feedLock.withPermits(1)(
@@ -472,6 +582,15 @@ export const layer = Layer.effect(
       switch (frame.type) {
         case "pong":
           return Effect.void;
+        case "view": {
+          const { type: _view, ...area } = frame;
+          return feed.lock.withPermits(1)(
+            Effect.suspend(() => {
+              viewer.area = area;
+              return fitArea(feed);
+            }),
+          );
+        }
         case "ack":
           return feed.lock.withPermits(1)(
             Effect.gen(function* () {
@@ -594,6 +713,7 @@ export const layer = Layer.effect(
         ended: yield* Deferred.make<Closing | null>(),
         inFlight: null,
         pending: null,
+        area: null,
       };
       // Found or opened, and joined, in one step: the last socket's leave
       // cannot close the feed between the two.

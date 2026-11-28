@@ -6,6 +6,7 @@ import {
   type BrowserInput,
   type BrowserTab,
   type BrowserTabHolder,
+  type BrowserTabIcon,
   type BrowserTabRef,
   type BrowserTabWhere,
   type Device,
@@ -55,6 +56,8 @@ export interface ViewerTab {
   readonly holder: TabHolder;
   /** Only the person sees it: no face ever shows on it. */
   readonly private: boolean;
+  /** Its site's icon, once the browser running it drew one. */
+  readonly icon: BrowserTabIcon | null;
 }
 
 const epochMs = (value: DateTime.Utc): number => DateTime.toEpochMillis(value);
@@ -100,6 +103,7 @@ export const sharedViewerTab = (tab: SharedBrowserTab, here: DeviceId | null): V
   acting: tab.private ? null : tab.acting,
   holder: holderOf(tab.heldBy, here),
   private: tab.private,
+  icon: tab.icon ?? null,
 });
 
 /**
@@ -121,6 +125,7 @@ export const botViewerTab = (tab: BrowserTab, here: DeviceId | null): ViewerTab 
     acting: tab.acting === undefined ? (holder._tag === "bot" ? holder.botId : null) : tab.acting,
     holder,
     private: false,
+    icon: tab.icon ?? null,
   };
 };
 

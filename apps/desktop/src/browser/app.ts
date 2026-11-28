@@ -307,6 +307,7 @@ export const serveBrowser = (options: {
         pinned: at.pinned,
         audible: contents.isCurrentlyAudible(),
         muted: contents.isAudioMuted(),
+        icon: browser.icon(ref),
       };
     };
 
@@ -874,7 +875,9 @@ export const serveBrowser = (options: {
             const tab = tabNow(ref);
             return tab === null || tab.private ? [] : [tab];
           });
-          return encodeSuggestions(suggestionsFor(decoded.value.text, shared, history.visits()));
+          return encodeSuggestions(
+            suggestionsFor(decoded.value.text, shared, history.visits(), browser.siteIcon),
+          );
         });
         ipcMain.handle(IPC_CHANNELS.browserHistory, (event, raw: unknown) => {
           const decoded = decodeHistoryRequest(raw);

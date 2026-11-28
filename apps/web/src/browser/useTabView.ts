@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BrowserViewHandle, BrowserViewState } from "@j3-bots/client-runtime";
-import type { BrowserTabRef } from "@j3-bots/contracts";
+import { type BrowserTabRef, browserViewArea } from "@j3-bots/contracts";
 import * as Schema from "effect/Schema";
 import {
   type RefCallback,
@@ -127,6 +127,25 @@ export function useTabView(
     [source, kept, shownTab, asked],
   );
   const current = useSyncExternalStore(store.subscribe, store.get, store.get);
+  // The page is laid out at the stage while the person here holds a tab of another device's browser.
+  const view = current?.view ?? null;
+  // Once the stage stops changing size, as after a window's edge is dragged.
+  useEffect(() => {
+    if (view === null || box === null || keep) return;
+    const settled = window.setTimeout(
+      () =>
+        view.area(
+          browserViewArea({
+            width: box.width,
+            height: box.height,
+            scale: window.devicePixelRatio,
+            touch: window.matchMedia("(pointer: coarse)").matches,
+          }),
+        ),
+      RESIZE_SETTLE,
+    );
+    return () => window.clearTimeout(settled);
+  }, [view, box, keep]);
   return { stageRef, box, current };
 }
 

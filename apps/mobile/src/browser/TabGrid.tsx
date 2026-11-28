@@ -12,6 +12,7 @@ import { useI18n } from "../i18n.ts";
 import { PressScale } from "../press.tsx";
 import { Text } from "../text.tsx";
 import { Faces } from "./Faces.tsx";
+import { SiteIcon } from "./SiteIcon.tsx";
 import { useStill } from "./still.ts";
 import { TabPlaceholder } from "./TabPlaceholder.tsx";
 import { useSideSwipe } from "./swipe.ts";
@@ -160,6 +161,7 @@ function TabCard({
           )}
         </View>
         <View className="min-h-11 flex-row items-center gap-1.5 px-2 py-1.5">
+          <SiteIcon icon={tab.icon} size={16} />
           <Text numberOfLines={1} className="min-w-0 flex-1 text-sm text-foreground">
             {name}
           </Text>

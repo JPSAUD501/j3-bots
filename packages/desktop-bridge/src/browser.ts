@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { BrowserTabRef, DeviceId, DeviceToken, ServerOrigin } from "@j3-bots/contracts";
+import {
+  BrowserTabIcon,
+  BrowserTabRef,
+  DeviceId,
+  DeviceToken,
+  ServerOrigin,
+} from "@j3-bots/contracts";
 import * as Schema from "effect/Schema";
 
 // The desktop app's own browser (decision 0110), as its windows show it: the
@@ -61,6 +67,8 @@ export const DesktopBrowserTab = Schema.Struct({
   audible: Schema.Boolean,
   /** The person muted the tab: no sound of its page is heard. */
   muted: Schema.Boolean,
+  /** Its site's icon, once the page named one the browser could draw. */
+  icon: Schema.NullOr(BrowserTabIcon),
 });
 export type DesktopBrowserTab = typeof DesktopBrowserTab.Type;
 
@@ -282,10 +290,17 @@ export type BrowserShortcut = typeof BrowserShortcut.Type;
 
 /** What the address bar suggests for what is typed, best first. */
 export const BrowserSuggestion = Schema.Union([
-  Schema.TaggedStruct("tab", { tab: BrowserTabRef, url: Address, title: Text(1024) }),
+  Schema.TaggedStruct("tab", {
+    tab: BrowserTabRef,
+    url: Address,
+    title: Text(1024),
+    icon: Schema.NullOr(BrowserTabIcon),
+  }),
   Schema.TaggedStruct("visited", {
     url: Address,
     title: Text(1024),
+    /** The site's icon, when a tab showed it since the app started. */
+    icon: Schema.NullOr(BrowserTabIcon),
     /** Whether a bot's page went there, as against the person's. */
     byBot: Schema.Boolean,
     at: Schema.Int,

@@ -22,6 +22,7 @@ import { PressScale } from "../press.tsx";
 import { Text } from "../text.tsx";
 import { BotCursors, type Cursors, withCursor } from "./BotCursors.tsx";
 import { Faces } from "./Faces.tsx";
+import { SiteIcon } from "./SiteIcon.tsx";
 import { keepPicture, useLastPicture } from "./pictures.ts";
 import { useViewerTabs, useWaitingBots } from "./tabs.ts";
 
@@ -87,7 +88,11 @@ function Card({
           width={width}
         />
         <View className="min-h-11 flex-row items-center gap-2 px-3 py-2">
-          <Icon icon={AppWindow} size={16} color="accent-muted-foreground" />
+          <SiteIcon
+            icon={tab.icon}
+            size={16}
+            fallback={<Icon icon={AppWindow} size={16} color="accent-muted-foreground" />}
+          />
           <Text numberOfLines={1} className="min-w-0 flex-1 text-sm text-foreground">
             {site || tab.title}
           </Text>

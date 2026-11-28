@@ -18,6 +18,10 @@ import type { DesktopBrowserBridge } from "../live/desktop";
 
 export const sampleTabRef = (name: string) => BrowserTabRef.make(`tab_desktop_${name}`);
 
+/** The invented bakery's icon, as the browser draws a site's: 32 pixels a side. */
+const BAKERY_ICON =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAiUlEQVR42u2XSw3AMAxDS2RIxqwIB2IsBmBjkMVNLbtSI+VYvXdI82lttejn8UYpgVJlRuFliSq4JDIbDkmw4GkJqQAbHkpkHz/3FeawRBWMikACKDwjQYdDEiz4n8QW8BeQFyHzG0ICjEYE9QKLVkwfSHIB+TjeG5HNUmqxllscJjanmcVxyowPbsZFQ7M8nacAAAAASUVORK5CYII=";
+
 export const sampleDesktopTab = (
   name: string,
   change: Partial<DesktopBrowserTab> = {},
@@ -37,6 +41,10 @@ export const sampleDesktopTab = (
   pinned: false,
   audible: false,
   muted: false,
+  // Only the bakery has an icon: every other site shows its letter.
+  icon: (change.url ?? "https://bakery.example/").startsWith("https://bakery.example/")
+    ? BAKERY_ICON
+    : null,
   ...change,
 });
 
@@ -69,16 +77,31 @@ const PAGE_DRAWING = `data:image/svg+xml;utf8,${encodeURIComponent(
 )}`;
 
 const SITES: ReadonlyArray<BrowserSuggestion> = [
-  { _tag: "visited", url: "https://bakery.example/", title: "Corner Bakery", byBot: false, at: 0 },
+  {
+    _tag: "visited",
+    url: "https://bakery.example/",
+    title: "Corner Bakery",
+    icon: BAKERY_ICON,
+    byBot: false,
+    at: 0,
+  },
   {
     _tag: "visited",
     url: "https://news.example/",
     title: "Neighborhood News",
+    icon: null,
     byBot: false,
     at: 0,
   },
-  { _tag: "visited", url: "https://mail.example/", title: "Mail", byBot: false, at: 0 },
-  { _tag: "visited", url: "https://tickets.example/", title: "City Tickets", byBot: true, at: 0 },
+  { _tag: "visited", url: "https://mail.example/", title: "Mail", icon: null, byBot: false, at: 0 },
+  {
+    _tag: "visited",
+    url: "https://tickets.example/",
+    title: "City Tickets",
+    icon: null,
+    byBot: true,
+    at: 0,
+  },
 ];
 
 /** The history the gallery's browser lists: a few visits over the last days. */

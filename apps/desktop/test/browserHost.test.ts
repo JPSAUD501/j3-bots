@@ -238,6 +238,18 @@ const PAGES: Readonly<Record<string, () => HttpServerResponse.HttpServerResponse
        });`,
       { contentType: "text/javascript" },
     ),
+  // A page made for phones too, as it says, with an icon of its own, that signs the visitor in.
+  "/bakery": () =>
+    HttpServerResponse.text(
+      `<!doctype html><html><head><meta name="viewport" content="width=device-width">
+       <title>Bakery</title><link rel="icon" href="/bakery.svg"></head><body>Bread</body></html>`,
+      { contentType: "text/html", headers: { "set-cookie": "baker=1; SameSite=Lax; Path=/" } },
+    ),
+  "/bakery.svg": () =>
+    HttpServerResponse.text(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#7a3b1d"/></svg>',
+      { contentType: "image/svg+xml" },
+    ),
   "/file": () =>
     HttpServerResponse.text("hello", {
       contentType: "text/plain",
@@ -276,6 +288,9 @@ const playServer = Effect.gen(function* () {
         return HttpServerResponse.empty();
       }
       if (path === "/headers") return echoHeaders(request);
+      // The icon comes only to a request without the sign-in: the host fetches icons with none.
+      if (path === "/bakery.svg" && request.headers["cookie"] !== undefined)
+        return HttpServerResponse.empty({ status: 403 });
       if (path === "/seen") {
         yield* Deferred.succeed(seen, new Uint8Array(yield* Effect.orDie(request.arrayBuffer)));
         return HttpServerResponse.empty();
@@ -300,8 +315,11 @@ const playServer = Effect.gen(function* () {
   };
 });
 
-/** Electron running the desktop's browser, linked to `server`, in a folder of its own. */
-const runBrowser = (server: string) =>
+/**
+ * Electron running the desktop's browser, linked to `server`, in a folder of
+ * its own; with `noWindow`, as on Wayland with no window of the app on screen.
+ */
+const runBrowser = (server: string, options: { readonly noWindow?: boolean } = {}) =>
   Effect.acquireRelease(
     Effect.sync(() => {
       const folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "j3-browser-check-"));
@@ -309,7 +327,12 @@ const runBrowser = (server: string) =>
         electronPath(),
         [NodePath.join(import.meta.dirname, "browserHost.main.ts"), "--no-sandbox"],
         {
-          env: { ...process.env, J3_CHECK_SERVER: server, J3_CHECK_FOLDER: folder },
+          env: {
+            ...process.env,
+            J3_CHECK_SERVER: server,
+            J3_CHECK_FOLDER: folder,
+            ...(options.noWindow === true ? { J3_CHECK_NO_WINDOW: "1" } : {}),
+          },
           stdio: "inherit",
         },
       );
@@ -374,6 +397,9 @@ const FRAMED_BUTTON = "#f >> internal:control=enter-frame >> text=Sign in";
 const decodeAutomation = Schema.decodeUnknownSync(
   Schema.Struct({ page: Schema.Boolean, frame: Schema.Boolean }),
 );
+
+/** A page's width and whether it takes touches, as the check reads them there. */
+const decodeLaidOut = Schema.decodeUnknownSync(Schema.Tuple([Schema.Finite, Schema.Boolean]));
 
 /** The pointer's and the tag's pixels in a picture, as a page counts them. */
 const decodeInk = Schema.decodeUnknownSync(
@@ -975,6 +1001,63 @@ describe.skipIf(process.platform !== "linux" || process.env["DISPLAY"] === undef
           assert.isTrue(yield* evaluate(opened.page.tab, "navigator.webdriver"));
         }).pipe(withServer),
       120_000,
+    );
+
+    it.live(
+      "tells a site's icon, fetched without the site's sign-in, and lays a tab out at a viewer's area until it has its own again",
+      () =>
+        Effect.gen(function* () {
+          const { port, reached } = yield* playServer;
+          yield* runBrowser(`http://127.0.0.1:${port}`);
+          const host = yield* Deferred.await(reached).pipe(Effect.timeout(STEP));
+          const site = `http://pages.j3test.localhost:${port}`;
+          const hello = yield* host.hello;
+          assert.isTrue(hello.capabilities.icons);
+          assert.isTrue(hello.capabilities.emulation);
+          assert.isTrue(hello.paints);
+
+          const events = yield* Queue.unbounded<BrowserHostEvent>();
+          yield* host.events.pipe(
+            Stream.runForEach((event) => Queue.offer(events, event)),
+            Effect.forkScoped,
+          );
+          yield* Effect.sleep(100);
+          const tab = BrowserTabRef.make("tab-bakery");
+          yield* host.open({ tab, url: `${site}/bakery`, background: false, private: false });
+          const told = yield* next(
+            events,
+            "tab.changed",
+            (event) => typeof event.icon === "string",
+          );
+          assert.match(told.icon ?? "", /^data:image\/png;base64,/);
+
+          const laidOut = Effect.map(
+            host.evaluate({
+              tab,
+              expression: "[innerWidth, navigator.maxTouchPoints > 0]",
+              awaitPromise: false,
+            }),
+            ({ value }) => value,
+          );
+          const [ownWidth] = decodeLaidOut(yield* laidOut);
+          yield* host.emulate({ tab, view: { width: 390, height: 720, scale: 3, touch: true } });
+          assert.deepStrictEqual(yield* laidOut, [390, true]);
+          yield* host.emulate({ tab, view: null });
+          assert.deepStrictEqual(yield* laidOut, [ownWidth, false]);
+        }).pipe(withServer),
+      60_000,
+    );
+
+    it.live(
+      "says its tabs no window shows do not paint while no window of the app is on screen",
+      () =>
+        Effect.gen(function* () {
+          const { port, reached } = yield* playServer;
+          yield* runBrowser(`http://127.0.0.1:${port}`, { noWindow: true });
+          const host = yield* Deferred.await(reached).pipe(Effect.timeout(STEP));
+          assert.isFalse((yield* host.hello).paints);
+        }).pipe(withServer),
+      60_000,
     );
   },
 );

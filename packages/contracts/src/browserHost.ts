@@ -5,7 +5,13 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import { MAX_ATTACHMENT_NAME_LENGTH, MAX_ATTACHMENT_SIZE } from "./attachment.ts";
 import { DeviceId, NonNegativeInt, PositiveInt } from "./base.ts";
-import { BrowserPageInput, BrowserTabRef, MAX_BROWSER_VIEW } from "./browser.ts";
+import {
+  BrowserPageInput,
+  BrowserTabIcon,
+  BrowserTabRef,
+  BrowserViewArea,
+  MAX_BROWSER_VIEW,
+} from "./browser.ts";
 import {
   BrowserAction,
   BrowserActOutcome,
@@ -225,6 +231,9 @@ export const MAX_BROWSER_FILL_LENGTH = 10_000;
  *   (`navigator.webdriver`) only while a bot is on their tab, as the server
  *   says (`tab.automation`, `automated` in `tab.open`). A host without it
  *   says what its browser always is: the server's is always automated.
+ * - `icons`: it reports each tab's site icon (`icon` on `tab.opened` and
+ *   `tab.changed`, and `icons` in its hello).
+ * - `emulation`: it lays a tab's page out at a viewer's size (`tab.emulate`).
  */
 export const BrowserHostCapabilities = Schema.Struct({
   screencast: Schema.optionalKey(Schema.Literal(true)),
@@ -238,6 +247,8 @@ export const BrowserHostCapabilities = Schema.Struct({
   nativeView: Schema.optionalKey(Schema.Literal(true)),
   pointers: Schema.optionalKey(Schema.Literal(true)),
   automation: Schema.optionalKey(Schema.Literal(true)),
+  icons: Schema.optionalKey(Schema.Literal(true)),
+  emulation: Schema.optionalKey(Schema.Literal(true)),
 });
 export type BrowserHostCapabilities = typeof BrowserHostCapabilities.Type;
 
@@ -296,6 +307,17 @@ export const BrowserHostHello = Schema.Struct({
    * desktop never reports a private tab the person opened.
    */
   privateTabs: Schema.optionalKey(Schema.Array(BrowserPageState)),
+  /** The icons of the tabs it holds that have one, from a host with `icons`. */
+  icons: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ tab: BrowserTabRef, icon: BrowserTabIcon })),
+  ),
+  /**
+   * False while a tab that opens on it now would send no picture: a desktop
+   * with none of its windows on the person's screen, where no window can be
+   * out of their sight (Wayland). The server opens a bot's new tab elsewhere
+   * meanwhile. Left out, its new tabs paint.
+   */
+  paints: Schema.optionalKey(Schema.Boolean),
 });
 export type BrowserHostHello = typeof BrowserHostHello.Type;
 
@@ -393,11 +415,16 @@ const FileChunk = Schema.Uint8ArrayFromBase64.check(
  *
  * - `tab.opened`: a tab the host opened by itself: a pop-up a page opened
  *   (`opener`), or a new tab the person opened in the app.
- * - `tab.changed`: a tab's page, title, loading or dialog changed.
+ * - `tab.changed`: a tab's page, title, loading, dialog or icon changed.
+ *   `icon`, on it and on `tab.opened`, from a host with `icons`: the site's
+ *   icon whenever it changes, null once the page has none. Left out, it is
+ *   as it was.
  * - `tab.closed`: a tab closed: by the person, by its page, or because it
  *   crashed (`crashed`).
  * - `tab.focused`: the tab the person has in front of them in this host's
- *   app, or null when none is.
+ *   app, or null when none is, as when none of its windows is on their
+ *   screen. `paints` as in the hello, from a host that tells it, sent again
+ *   whenever it changes.
  * - `person.input`: the person used a tab's page in this host's own view.
  *   Moving the pointer, scrolling the view, finding in the page and zooming
  *   are not sent.
@@ -423,14 +450,23 @@ export const BrowserHostEvent = Schema.Union([
     page: BrowserPageState,
     opener: Schema.NullOr(BrowserTabRef),
     private: Schema.Boolean,
+    icon: Schema.optionalKey(Schema.NullOr(BrowserTabIcon)),
   }),
-  Schema.Struct({ type: Schema.Literal("tab.changed"), page: BrowserPageState }),
+  Schema.Struct({
+    type: Schema.Literal("tab.changed"),
+    page: BrowserPageState,
+    icon: Schema.optionalKey(Schema.NullOr(BrowserTabIcon)),
+  }),
   Schema.Struct({
     type: Schema.Literal("tab.closed"),
     tab: BrowserTabRef,
     crashed: Schema.Boolean,
   }),
-  Schema.Struct({ type: Schema.Literal("tab.focused"), tab: Schema.NullOr(BrowserTabRef) }),
+  Schema.Struct({
+    type: Schema.Literal("tab.focused"),
+    tab: Schema.NullOr(BrowserTabRef),
+    paints: Schema.optionalKey(Schema.Boolean),
+  }),
   Schema.Struct({ type: Schema.Literal("person.input"), tab: BrowserTabRef }),
   Schema.Struct({
     type: Schema.Literal("pointer"),
@@ -591,6 +627,16 @@ export const BrowserHostRpcs = RpcGroup.make(
   }),
   Rpc.make("tab.screencastAck", {
     payload: { ...tab, frame: NonNegativeInt },
+    error: BrowserHostError,
+  }),
+  /**
+   * Lays the page out as on a viewer's screen, at `view`'s size, scale and
+   * touch, or as the host's own again with null. Only asked of a host with
+   * `emulation`. A host whose own person uses the tab keeps its own size
+   * meanwhile, and takes `view` up again once they stop.
+   */
+  Rpc.make("tab.emulate", {
+    payload: { ...tab, view: Schema.NullOr(BrowserViewArea) },
     error: BrowserHostError,
   }),
   /** A person's input to the page, through a viewer. */

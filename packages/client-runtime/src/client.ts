@@ -41,6 +41,7 @@ import type {
   BrowserInput,
   BrowserTab,
   BrowserTabRef,
+  BrowserViewArea,
   SharedBrowserTab,
   CommandId,
   Device,
@@ -406,6 +407,8 @@ export interface BrowserViewHandle {
   /** The picture `sequence` is drawn: the next may come. */
   readonly ack: (sequence: number) => void;
   readonly send: (input: BrowserInput) => void;
+  /** The area the view draws the page in; see `BrowserView.area`. */
+  readonly area: (area: BrowserViewArea) => void;
   /**
    * Closes the view's socket. It gives nothing back: a tab this device holds
    * stays its own for the server's grace period, unless `release` was sent.
@@ -1379,6 +1382,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
         onCursor: (listener) => each(value.cursor, listener),
         ack: (sequence) => fire(value.ack(sequence)),
         send: (frame) => fire(value.send(frame)),
+        area: (area) => fire(value.area(area)),
         close: release,
       };
     },

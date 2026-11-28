@@ -7,6 +7,7 @@ import {
   BrowserServerFrame,
   type BrowserTab,
   type BrowserTabRef,
+  type BrowserViewArea,
   type BotId,
   type SharedBrowserTab,
   HTTP_PATHS,
@@ -152,6 +153,12 @@ export interface BrowserView {
    * and giving back the tab, which the next socket carries.
    */
   readonly send: (input: BrowserInput) => Effect.Effect<void>;
+  /**
+   * The area the view draws the page in, as this device lays it out. While
+   * the person here holds a tab of another device's browser, the page is laid
+   * out at it, as on this screen. Every socket the view opens carries the latest.
+   */
+  readonly area: (area: BrowserViewArea) => Effect.Effect<void>;
 }
 
 /** How long a socket may stay silent: the server pings every 15 s. */
@@ -304,6 +311,21 @@ export const layer = Layer.effect(
       let refusals = 0;
       /** Taking or giving back the tab, asked for while no socket was open, as it was asked. */
       let control: Extract<BrowserInput, { readonly type: "take" | "release" }> | null = null;
+      /** The view's area, as it was last told, and whether the open socket carried it. */
+      let area: BrowserViewArea | null = null;
+      let areaSent = false;
+      const sendArea = (send: (frame: BrowserClientFrame) => Effect.Effect<boolean>) =>
+        Effect.suspend(() => {
+          if (area === null) return Effect.void;
+          return send({ type: "view", ...area }).pipe(
+            Effect.tap((sent) =>
+              Effect.sync(() => {
+                areaSent = sent;
+              }),
+            ),
+            Effect.asVoid,
+          );
+        });
 
       // What the device says it is doing is read on the view's own fiber: a
       // phone answers it asynchronously, and opening a view waits for nothing.
@@ -411,7 +433,9 @@ export const layer = Layer.effect(
             );
           owed = null;
           write = send;
+          areaSent = false;
           setStatus({ _tag: "live" });
+          yield* sendArea(send);
           if (control !== null) {
             const asked = control;
             if (yield* send(asked)) control = null;
@@ -532,6 +556,19 @@ export const layer = Layer.effect(
               ),
               Effect.asVoid,
             );
+          }),
+        area: (next) =>
+          Effect.suspend(() => {
+            const same =
+              area !== null &&
+              area.width === next.width &&
+              area.height === next.height &&
+              area.scale === next.scale &&
+              area.touch === next.touch;
+            if (same && (areaSent || write === null)) return Effect.void;
+            area = next;
+            areaSent = false;
+            return write === null ? Effect.void : sendArea(write);
           }),
       } satisfies BrowserView;
     });
