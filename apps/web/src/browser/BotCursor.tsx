@@ -17,7 +17,7 @@ import type { Bot } from "@j3-bots/contracts";
 import { eases, pointer, press, resolveAvatar, springs } from "@j3-bots/design-tokens";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { type AvatarHandle, BotAvatar } from "../components/avatar/BotAvatar";
-import { drive } from "../components/avatar/ticker";
+import { drive, reducedMotion } from "../components/avatar/ticker";
 import { type Sprung, sprung } from "../lib/sprung";
 import { useReducedMotion } from "../onboarding/motion";
 import type { Size } from "./input";
@@ -184,11 +184,14 @@ export function BotCursor({
   const frame = useEffectEvent((seconds: number): boolean => {
     const now = motion.current;
     if (now === null) return false;
+    // The loop's own reading, not the one this last rendered with: the loop ends every step at
+    // once the moment motion is reduced, before this renders again, and lets go of it after.
+    const instant = reducedMotion();
     const step = stepPointer(now, seconds, {
       thinking: thinking && !held,
       driftBudget: still ? DRIFT_PERIOD : Number.POSITIVE_INFINITY,
-      lean: !reduced,
-      reduced,
+      lean: !instant,
+      reduced: instant,
     });
     motion.current = step.motion;
     draw(step.motion, page);

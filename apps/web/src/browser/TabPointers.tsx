@@ -93,11 +93,12 @@ export function TabPointers({
       return tagSide(inDrawing(cursor), width, drawn, theirs);
     },
   );
+  // Each bot's pointer as last shown, as the tags are placed from.
+  const shown = useRef(new Map<BotId, ShownCursor>());
   const placeNow = useEffectEvent(() => place);
   useEffect(() => {
-    // Each bot's pointer as last shown, and the page it was on.
-    const shown = new Map<BotId, ShownCursor>();
     let shownPlace = placeNow();
+    shown.current.clear();
     let layers = 0;
     const stop = source.onCursor((cursor) => {
       const botId = whose(cursor);
@@ -105,20 +106,34 @@ export function TabPointers({
       const here = placeNow();
       if (here !== shownPlace) {
         shownPlace = here;
-        shown.clear();
+        shown.current.clear();
       }
       layers += 1;
       const next: ShownCursor = {
         cursor,
         clicked: cursor.action === "click" ? cursor.sequence : null,
-        side: sideFor(botId, cursor, shown),
+        side: sideFor(botId, cursor, shown.current),
         layer: layers,
       };
-      shown.set(botId, next);
+      shown.current.set(botId, next);
       setCursors((now) => new Map(now).set(botId, next));
     });
     return stop;
   }, [source]);
+  // A tag placed on a guess at its width is placed again once its width is known.
+  const measured = useEffectEvent((botId: BotId, width: number) => {
+    if (tagWidths.current.get(botId) === width) return;
+    tagWidths.current.set(botId, width);
+    const now = shown.current.get(botId);
+    if (now === undefined) return;
+    const side = sideFor(botId, now.cursor, shown.current);
+    if (side.x === now.side.x && side.y === now.side.y) return;
+    shown.current.set(botId, { ...now, side });
+    setCursors((all) => {
+      const current = all.get(botId);
+      return current === undefined ? all : new Map(all).set(botId, { ...current, side });
+    });
+  });
 
   const showing = viewport !== null && viewport.width > 0 && viewport.height > 0;
   return (
@@ -144,7 +159,7 @@ export function TabPointers({
                     : now;
                 })
               }
-              onTagWidth={(width) => tagWidths.current.set(bot.id, width)}
+              onTagWidth={(width) => measured(bot.id, width)}
               held={held}
               thinking={!held && bot.thinking}
               still={still}

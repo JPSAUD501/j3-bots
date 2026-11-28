@@ -78,6 +78,8 @@ interface Placed {
   readonly cursor: BrowserCursor;
   readonly side: TagSide;
   readonly layer: number;
+  /** The tag's width it was placed for, undefined before it was measured. */
+  readonly width: number | undefined;
 }
 
 /**
@@ -128,7 +130,11 @@ export function BotCursors({
     const cursor = cursors.get(botId);
     if (cursor !== undefined && cursor !== since.stale.get(botId)) live.set(botId, cursor);
   }
-  const moved = [...live].filter(([botId, cursor]) => placed.get(botId)?.cursor !== cursor);
+  // A tag placed on a guess at its width is placed again once its width is known.
+  const moved = [...live].filter(([botId, cursor]) => {
+    const one = placed.get(botId);
+    return one?.cursor !== cursor || one.width !== tagWidths.get(botId);
+  });
   if (moved.length > 0 && page.width > 0 && page.height > 0) {
     const next = new Map(placed);
     const scale = { x: drawn.width / page.width, y: drawn.height / page.height };
@@ -144,12 +150,16 @@ export function BotCursors({
           side: one.side,
         });
       }
-      const width = tagWidths.get(botId) ?? TAG_WIDTH_GUESS;
-      layer += 1;
+      const width = tagWidths.get(botId);
+      const was = placed.get(botId);
+      // A new point draws on top; a tag only measured keeps its place among the others.
+      const again = was === undefined || was.cursor !== cursor;
+      if (again) layer += 1;
       next.set(botId, {
         cursor,
-        side: tagSide(inDrawing(cursor), width, drawn, others),
-        layer,
+        side: tagSide(inDrawing(cursor), width ?? TAG_WIDTH_GUESS, drawn, others),
+        layer: again ? layer : was.layer,
+        width,
       });
     }
     setPlaced(next);
@@ -231,12 +241,16 @@ function Pointer({
   const face = useRef<AvatarHandle>(null);
 
   // The motion, in the page's px, stepped on the UI thread by one frame callback while anything
-  // of it moves. Each thing that starts it again is a new `version`: the callback says which one
-  // it arrived or came to rest on, and an answer about an older one is let go.
+  // of it moves. Each move is a new `move`, and each time the callback is put to work again a new
+  // `version`: the callback says which move it arrived on and which version it came to rest on,
+  // and an answer about an older one is let go.
   const motion = useSharedValue<PointerMotion | null>(null);
   const thinks = useSharedValue(thinking);
+  const instant = useSharedValue(reduced);
+  const move = useSharedValue(0);
   const version = useSharedValue(0);
   const restedOn = useSharedValue(-1);
+  const latestMove = useRef(0);
   const latest = useRef(0);
   /** The click to play when the pointer arrives; a newer point drops it. */
   const pending = useRef<number | null>(null);
@@ -259,7 +273,7 @@ function Pointer({
 
   // The pointer lands: a click to answer plays there, and the tag closes a moment after.
   const arrived = useEffectEvent((on: number) => {
-    if (on !== latest.current) return;
+    if (on !== latestMove.current) return;
     const click = pending.current;
     pending.current = null;
     if (click !== null) {
@@ -292,11 +306,11 @@ function Pointer({
     const step = stepPointer(now, seconds, {
       thinking: thinks.get(),
       driftBudget: Number.POSITIVE_INFINITY,
-      lean: true,
-      reduced: false,
+      lean: !instant.get(),
+      reduced: instant.get(),
     });
     motion.set(step.motion);
-    if (step.arrived) scheduleOnRN(arrived, version.get());
+    if (step.arrived) scheduleOnRN(arrived, move.get());
     if (step.resting) {
       restedOn.set(version.get());
       scheduleOnRN(rested, version.get());
@@ -305,6 +319,10 @@ function Pointer({
   useEffect(() => {
     stopFrames.current = () => frames.setActive(false);
   }, [frames]);
+  // Reduced while it moves: the callback's next step puts it where it was going, at rest.
+  useEffect(() => {
+    instant.set(reduced);
+  }, [instant, reduced]);
 
   /** Puts the frame callback to work again, on what the motion is now. */
   const wake = () => {
@@ -314,8 +332,9 @@ function Pointer({
   };
   /** Moves on from `next`: on the UI thread, or at once under reduced motion. */
   const go = (next: PointerMotion) => {
+    latestMove.current += 1;
+    move.set(latestMove.current);
     if (reduced) {
-      latest.current += 1;
       const step = stepPointer(next, Number.POSITIVE_INFINITY, {
         thinking: false,
         driftBudget: 0,
@@ -323,7 +342,7 @@ function Pointer({
         reduced: true,
       });
       motion.set(step.motion);
-      if (step.arrived) arrived(latest.current);
+      if (step.arrived) arrived(latestMove.current);
       return;
     }
     motion.set(next);
