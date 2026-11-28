@@ -710,8 +710,6 @@ const sentences = {
   "fill.refused.field": "O campo em foco não era um campo para esse valor.",
   "fill.refused.navigated": "A página mudou durante o preenchimento.",
   "fill.refused.before": "Um login já foi recusado nesta página agora há pouco.",
-  "fill.refused.accountSignIn":
-    "Entrar no Google ou na Microsoft é com você, então o J3 Bots não digita um login salvo ali.",
   "fill.refused.unavailable":
     "Não foi possível acessar o navegador ou seus segredos, ou o navegador não confirmou o que digitou.",
   "fill.refused.stopped": "O bot parou antes de qualquer coisa ser digitada.",

@@ -118,24 +118,6 @@ const pageOrigin = (url: string): Effect.Effect<SiteOrigin, Refused> => {
   );
 };
 
-/**
- * The account sign-in pages of Google and Microsoft. Both ask that a person,
- * not automation, signs in there, so no saved login is typed into them for a
- * bot, whatever origins it was saved for: the bot asks the person instead
- * (decision 0112).
- */
-const ACCOUNT_SIGN_IN_HOSTS: ReadonlySet<string> = new Set([
-  "accounts.google.com",
-  "login.microsoftonline.com",
-  "login.live.com",
-]);
-
-/** Refuses `origin` when it is one of the account sign-in pages. */
-const notAccountSignIn = (origin: SiteOrigin): Effect.Effect<void, Refused> =>
-  ACCOUNT_SIGN_IN_HOSTS.has(new URL(origin).hostname)
-    ? Effect.fail(refused("account-sign-in"))
-    : Effect.void;
-
 /** A page the server may type into: loaded, with no error, at its address. */
 const loadedPage = (page: BrowserPageState) => {
   if (page.loading) return Effect.fail(refused("loading"));
@@ -230,7 +212,6 @@ export const layer = Layer.effect(
       const url = yield* loadedPage(hold.page);
       const origin = yield* pageOrigin(url);
       seen.origin = origin;
-      yield* notAccountSignIn(origin);
       const botId = request.caller.botId;
       const found = yield* loginFor(yield* usable(botId), name, origin);
       seen.secret = found;
