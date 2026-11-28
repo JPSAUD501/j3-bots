@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { SignInsState } from "@j3-bots/client-runtime";
-import type { BrowserSignIns, BrowserSite } from "@j3-bots/contracts";
+import {
+  type BrowserSignIns,
+  type BrowserSite,
+  LANGUAGES,
+  type Language,
+} from "@j3-bots/contracts";
+import { LANGUAGE_NAMES } from "@j3-bots/i18n";
 import { useState } from "react";
 import { useI18n } from "../app/context";
 import { cn } from "../lib/cn";
-import { Section } from "./SettingsSection";
+import type { DesktopSpelling } from "../shell/data";
+import { Section, SwitchRow } from "./SettingsSection";
+import { Checkbox } from "./ui/checkbox";
 import { Button } from "./ui/button";
 import { Confirm } from "./ui/confirm";
 import { SkeletonRows } from "./ui/skeleton";
@@ -15,21 +23,25 @@ import { SkeletonRows } from "./ui/skeleton";
  * signing out of all of them, which asks first since it ends every one at
  * once. A server older than the list shows none, only signing out of all;
  * sign-ins locked with the secrets can be signed out of only once the
- * secrets can be read.
+ * secrets can be read. In the desktop app, the spelling its pages check
+ * comes first.
  */
 export function BrowserSection({
   signIns,
   connected,
   onSignOutSite,
   onSignOut,
+  spelling,
 }: {
   signIns: SignInsState | null;
   connected: boolean;
   onSignOutSite: (site: BrowserSite) => Promise<boolean>;
   onSignOut: () => Promise<boolean>;
+  spelling?: DesktopSpelling | undefined;
 }) {
   return (
     <>
+      {spelling !== undefined && <SpellingSection spelling={spelling} />}
       {signIns?._tag !== "unsupported" && (
         <SitesSection
           signIns={signIns?._tag === "ready" ? signIns.value : null}
@@ -42,6 +54,55 @@ export function BrowserSection({
         onSignOut={onSignOut}
       />
     </>
+  );
+}
+
+/**
+ * Checking spelling in the browser's pages: on, it follows the app's
+ * language until the person picks the languages themselves.
+ */
+function SpellingSection({ spelling }: { spelling: DesktopSpelling }) {
+  const { t, locale } = useI18n();
+  const [changing, setChanging] = useState(false);
+  const checked: ReadonlyArray<Language> = spelling.chosen ?? [locale];
+  const change = (chosen: ReadonlyArray<Language> | null) => {
+    setChanging(true);
+    void spelling.change(chosen).finally(() => setChanging(false));
+  };
+  return (
+    <Section>
+      <SwitchRow
+        label={t("desktopBrowser.inPage.spelling")}
+        hint={t("desktopBrowser.inPage.spelling.hint")}
+        checked={checked.length > 0}
+        readOnly={changing}
+        onChange={(on) => change(on ? null : [])}
+      />
+      {checked.length > 0 && (
+        <fieldset className="flex flex-col" disabled={changing}>
+          <legend className="mb-1 text-xs text-muted-foreground">
+            {t("desktopBrowser.inPage.spelling.languages")}
+          </legend>
+          {LANGUAGES.map((language) => (
+            <label
+              key={language}
+              className="flex min-h-9 items-center gap-3 text-sm pointer-coarse:min-h-11"
+            >
+              <Checkbox
+                checked={checked.includes(language)}
+                disabled={changing}
+                onCheckedChange={(on) =>
+                  change(
+                    LANGUAGES.filter((each) => (each === language ? on : checked.includes(each))),
+                  )
+                }
+              />
+              <span className="min-w-0 flex-1 truncate">{LANGUAGE_NAMES[language]}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+    </Section>
   );
 }
 

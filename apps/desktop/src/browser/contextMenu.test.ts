@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { assert, describe, it } from "@effect/vitest";
+import { BotId } from "@j3-bots/contracts";
+import { createI18n } from "@j3-bots/i18n";
+import {
+  type PageMenuItem,
+  type PageMenuParams,
+  type PageMenuTab,
+  pageMenu,
+} from "./contextMenu.ts";
+
+const i18n = createI18n("en");
+
+const NOTHING: PageMenuParams = {
+  linkURL: "",
+  srcURL: "",
+  mediaType: "none",
+  isEditable: false,
+  selectionText: "",
+  misspelledWord: "",
+  dictionarySuggestions: [],
+  editFlags: {
+    canUndo: false,
+    canRedo: false,
+    canCut: false,
+    canCopy: false,
+    canPaste: false,
+    canDelete: false,
+    canSelectAll: false,
+    canEditRichly: false,
+  },
+};
+
+const SCOUT = { id: BotId.make("bot-scout"), name: "Scout" };
+const SHARED: PageMenuTab = {
+  private: false,
+  canGoBack: true,
+  canGoForward: false,
+  askable: SCOUT,
+};
+
+const labels = (items: ReadonlyArray<PageMenuItem>) =>
+  items.map((item) => (item._tag === "separator" ? "—" : item.label));
+
+describe("the page's menu", () => {
+  it("offers a link's actions, and the bot on the tab to ask", () => {
+    const items = pageMenu({ ...NOTHING, linkURL: "https://example.com/a" }, SHARED, i18n);
+    assert.deepStrictEqual(labels(items), [
+      "Open link in new tab",
+      "Open link in private tab",
+      "—",
+      "Download linked file",
+      "Copy link",
+      "Ask Scout about this link",
+    ]);
+    const copy = items.find((item) => item._tag === "item" && item.label === "Copy link");
+    assert.deepStrictEqual(copy?._tag === "item" ? copy.action : null, {
+      _tag: "copyText",
+      text: "https://example.com/a",
+    });
+  });
+
+  it("asks no bot from a private tab, nor with no bot to ask, opens its links privately and learns no word", () => {
+    const link = { ...NOTHING, linkURL: "https://example.com/a" };
+    const inPrivate = pageMenu(link, { ...SHARED, private: true }, i18n);
+    assert.deepStrictEqual(labels(inPrivate), [
+      "Open link in new tab",
+      "—",
+      "Download linked file",
+      "Copy link",
+    ]);
+    const open = inPrivate[0];
+    assert.deepStrictEqual(open?._tag === "item" ? open.action : null, {
+      _tag: "open",
+      url: "https://example.com/a",
+      private: true,
+    });
+    const alone = pageMenu(link, { ...SHARED, askable: null }, i18n);
+    assert.notInclude(labels(alone).join(" "), "Ask");
+    const field = { ...NOTHING, isEditable: true, misspelledWord: "gardne" };
+    assert.notInclude(
+      labels(pageMenu(field, { ...SHARED, private: true }, i18n)),
+      "Add to dictionary",
+    );
+  });
+
+  it("offers nothing for a link the browser would not open", () => {
+    const items = pageMenu({ ...NOTHING, linkURL: "file:///etc/hosts" }, SHARED, i18n);
+    assert.deepStrictEqual(labels(items), [
+      "Back",
+      "Forward",
+      "Reload",
+      "—",
+      "Save as PDF…",
+      "Print…",
+    ]);
+  });
+
+  it("puts the spelling suggestions first in a field, then its edits as it allows them", () => {
+    const items = pageMenu(
+      {
+        ...NOTHING,
+        isEditable: true,
+        misspelledWord: "gardne",
+        dictionarySuggestions: ["garden", "gardens"],
+        editFlags: { ...NOTHING.editFlags, canPaste: true, canSelectAll: true },
+      },
+      SHARED,
+      i18n,
+    );
+    assert.deepStrictEqual(labels(items), [
+      "garden",
+      "gardens",
+      "Add to dictionary",
+      "—",
+      "Undo",
+      "Redo",
+      "—",
+      "Cut",
+      "Copy",
+      "Paste",
+      "Paste as plain text",
+      "Select all",
+    ]);
+    const enabled = items.flatMap((item) =>
+      item._tag === "item" && item.enabled ? [item.label] : [],
+    );
+    assert.deepStrictEqual(enabled, [
+      "garden",
+      "gardens",
+      "Add to dictionary",
+      "Paste",
+      "Paste as plain text",
+      "Select all",
+    ]);
+  });
+
+  it("says when the spell checker has no suggestion", () => {
+    const items = pageMenu({ ...NOTHING, isEditable: true, misspelledWord: "qzxv" }, SHARED, i18n);
+    assert.deepStrictEqual(items[0], { _tag: "note", label: "No spelling suggestions" });
+  });
+
+  it("searches for a selection, quoting the start of a long one", () => {
+    const text = "A selection long enough that its label quotes only the start of it";
+    const items = pageMenu({ ...NOTHING, selectionText: text }, SHARED, i18n);
+    assert.deepStrictEqual(labels(items), [
+      "Copy",
+      "Search for “A selection long enough that it…”",
+      "Ask Scout about this",
+    ]);
+    const search = items[1];
+    assert.deepStrictEqual(search?._tag === "item" ? search.action : null, {
+      _tag: "search",
+      text,
+    });
+  });
+});

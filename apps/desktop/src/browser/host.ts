@@ -838,7 +838,7 @@ export const makeDesktopBrowser = (options: {
         });
         contents.on("render-process-gone", () => run(ended(entry, true)));
         contents.once("destroyed", () => run(ended(entry, false)));
-        contents.setWindowOpenHandler(({ url }) =>
+        contents.setWindowOpenHandler(({ url, disposition }) =>
           pageMayGo(url) || url === ""
             ? {
                 action: "allow",
@@ -854,7 +854,9 @@ export const makeDesktopBrowser = (options: {
                       reported: entry.reported,
                       adopted: true,
                       opener: tab,
-                      background: false,
+                      // In front only of the person who opened it here, and not as a tab for
+                      // later (Ctrl+click, a middle click): what a bot opened waits behind.
+                      background: disposition === "background-tab" || !tab.personLed(),
                       announce: true,
                       // The bots on its opener are on it too, as the server lists them.
                       automated: tab.automated(),

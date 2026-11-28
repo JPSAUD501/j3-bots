@@ -250,6 +250,18 @@ const PAGES: Readonly<Record<string, () => HttpServerResponse.HttpServerResponse
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#7a3b1d"/></svg>',
       { contentType: "image/svg+xml" },
     ),
+  // Where the check's main plays the person (browserHost.main.ts): a link that opens a tab, and a file.
+  "/hands": () =>
+    HttpServerResponse.text(
+      page(
+        "Hands",
+        `<p><a id="blank" href="/opened" target="_blank">A new tab</a></p>
+         <p><a id="file" href="/file">The file</a></p>`,
+      ),
+      { contentType: "text/html" },
+    ),
+  "/opened": () =>
+    HttpServerResponse.text(page("Opened", "<p>Opened</p>"), { contentType: "text/html" }),
   "/file": () =>
     HttpServerResponse.text("hello", {
       contentType: "text/plain",
@@ -263,12 +275,22 @@ const echoHeaders = (request: HttpServerRequest.HttpServerRequest) =>
     contentType: "text/html",
   });
 
+/** Whose hand a visit, or a tab a page opened, was in, as the check's main says (`/hand`). */
+const Hand = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("visit"), url: Schema.String, byBot: Schema.Boolean }),
+  Schema.Struct({ kind: Schema.Literal("opened"), background: Schema.Boolean }),
+]);
+type Hand = typeof Hand.Type;
+const decodeHand = Schema.decodeUnknownEffect(Schema.fromJsonString(Hand));
+
 /**
  * The server's side: the host that dialed in, the fake site on the same port,
- * and the picture of the shown page the check's main sends (`/seen`).
+ * the picture of the shown page the check's main sends (`/seen`), and whose
+ * hand it says each visit was in (`/hand`).
  */
 const playServer = Effect.gen(function* () {
   const reached = yield* Deferred.make<PageHost>();
+  const hands = yield* Queue.unbounded<Hand>();
   const seen = yield* Deferred.make<Uint8Array>();
   const done = yield* Deferred.make<void>();
   /** A picture the check hands a page to read, at `/frame`. */
@@ -295,6 +317,10 @@ const playServer = Effect.gen(function* () {
         yield* Deferred.succeed(seen, new Uint8Array(yield* Effect.orDie(request.arrayBuffer)));
         return HttpServerResponse.empty();
       }
+      if (path === "/hand") {
+        yield* Queue.offer(hands, yield* Effect.orDie(Effect.flatMap(request.text, decodeHand)));
+        return HttpServerResponse.empty();
+      }
       if (path === "/frame")
         return HttpServerResponse.uint8Array(frame, { contentType: "image/jpeg" });
       return PAGES[path]?.() ?? HttpServerResponse.empty({ status: 404 });
@@ -308,6 +334,7 @@ const playServer = Effect.gen(function* () {
     port: address.port,
     reached,
     seen,
+    hands,
     hand: (picture: Uint8Array) =>
       Effect.sync(() => {
         frame = picture;
@@ -1058,6 +1085,82 @@ describe.skipIf(process.platform !== "linux" || process.env["DISPLAY"] === undef
           assert.isFalse((yield* host.hello).paints);
         }).pipe(withServer),
       60_000,
+    );
+
+    it.live(
+      "tells the person's hand from a bot's, as the history, the tabs and the downloads take it",
+      () =>
+        Effect.gen(function* () {
+          const { port, reached, hands } = yield* playServer;
+          const { folder } = yield* runBrowser(`http://127.0.0.1:${port}`);
+          const host = yield* Deferred.await(reached).pipe(Effect.timeout(STEP));
+          const site = `http://pages.j3test.localhost:${port}`;
+          const events = yield* Queue.unbounded<BrowserHostEvent>();
+          yield* host.events.pipe(
+            Stream.runForEach((event) => Queue.offer(events, event)),
+            Effect.forkScoped,
+          );
+          /** The next thing the check's main says of whose hand, of `kind`. */
+          const nextHand = <H extends Hand>(wanted: (hand: Hand) => hand is H) =>
+            Effect.gen(function* () {
+              while (true) {
+                const hand = yield* Queue.take(hands);
+                if (wanted(hand)) return hand;
+              }
+            }).pipe(Effect.timeout(STEP));
+          const visit = (url: string) =>
+            nextHand(
+              (hand): hand is Extract<Hand, { kind: "visit" }> =>
+                hand.kind === "visit" && hand.url === url,
+            );
+          const opened = nextHand(
+            (hand): hand is Extract<Hand, { kind: "opened" }> => hand.kind === "opened",
+          );
+
+          const tab = BrowserTabRef.make("tab-hands");
+          yield* host.open({ tab, url: `${site}/hands`, background: false, private: false });
+          /** Asks the check's main for the person's `title`, once the page's own title is set. */
+          const asks = (title: string) =>
+            host.evaluate({
+              tab,
+              expression: `new Promise((loaded) =>
+                document.readyState === "complete" ? loaded() : addEventListener("load", loaded),
+              ).then(() => { document.title = ${JSON.stringify(title)}; })`,
+              awaitPromise: true,
+              timeoutMs: 10_000,
+            });
+
+          // The bot's visit is the bot's.
+          yield* host.navigate({ tab, to: { kind: "url", url: `${site}/hands?bot` } });
+          assert.isTrue((yield* visit(`${site}/hands?bot`)).byBot);
+
+          // The person's typed visit is theirs, though the server is reading the page all the while.
+          yield* host
+            .snapshot({ tab, includeImage: false })
+            .pipe(Effect.andThen(Effect.sleep(50)), Effect.forever, Effect.forkScoped);
+          yield* asks("Person: go");
+          assert.isFalse((yield* visit(`${site}/hands?typed`)).byBot);
+
+          // The person's click on a link that opens a tab brings it in front; their
+          // middle-click, and the bot's click, leave it behind.
+          yield* asks("Person: left blank");
+          assert.isFalse((yield* opened).background);
+          yield* asks("Person: middle blank");
+          assert.isTrue((yield* opened).background);
+          yield* host.act({ tab, action: { action: "click", locator: "#blank" } });
+          assert.isTrue((yield* opened).background);
+
+          // The person's download is theirs: in their downloads folder, and never the server's.
+          yield* asks("Person: left file");
+          const file = NodePath.join(folder, "downloads", "report.txt");
+          yield* Effect.sleep(200).pipe(
+            Effect.repeat({ until: () => NodeFS.existsSync(file), times: 100 }),
+          );
+          assert.strictEqual(NodeFS.readFileSync(file, "utf8"), "hello");
+          const told = yield* next(events, "download.started").pipe(Effect.timeoutOption(2_000));
+          assert.isTrue(Option.isNone(told));
+        }).pipe(withServer),
+      120_000,
     );
   },
 );

@@ -489,6 +489,35 @@ export const en = {
   // The page as it loads, and a page that did not open: desktopBrowser.loading.*
 
   // Inside the page: its menu, zoom, fullscreen and saving: desktopBrowser.inPage.*
+  "desktopBrowser.inPage.noSuggestions": "No spelling suggestions",
+  "desktopBrowser.inPage.addToDictionary": "Add to dictionary",
+  "desktopBrowser.inPage.openLink": "Open link in new tab",
+  "desktopBrowser.inPage.openLinkPrivate": "Open link in private tab",
+  "desktopBrowser.inPage.downloadLink": "Download linked file",
+  "desktopBrowser.inPage.copyLink": "Copy link",
+  "desktopBrowser.inPage.askLink": "Ask {name} about this link",
+  "desktopBrowser.inPage.openImage": "Open image in new tab",
+  "desktopBrowser.inPage.downloadImage": "Save image",
+  "desktopBrowser.inPage.copyImage": "Copy image",
+  "desktopBrowser.inPage.copyImageAddress": "Copy image address",
+  "desktopBrowser.inPage.askImage": "Ask {name} about this image",
+  "desktopBrowser.inPage.copy": "Copy",
+  "desktopBrowser.inPage.search": "Search for “{text}”",
+  "desktopBrowser.inPage.askSelection": "Ask {name} about this",
+  "desktopBrowser.inPage.undo": "Undo",
+  "desktopBrowser.inPage.redo": "Redo",
+  "desktopBrowser.inPage.cut": "Cut",
+  "desktopBrowser.inPage.paste": "Paste",
+  "desktopBrowser.inPage.pasteAsText": "Paste as plain text",
+  "desktopBrowser.inPage.selectAll": "Select all",
+  "desktopBrowser.inPage.savePdf": "Save as PDF…",
+  "desktopBrowser.inPage.savePdfFailed": "The page couldn't be saved as a PDF.",
+  "desktopBrowser.inPage.print": "Print…",
+  "desktopBrowser.inPage.fullscreen": "Full screen",
+  "desktopBrowser.inPage.spelling": "Check spelling",
+  "desktopBrowser.inPage.spelling.hint":
+    "Marks misspelled words as you type in a page. It follows the app’s language until you pick others.",
+  "desktopBrowser.inPage.spelling.languages": "Languages to check",
 
   // What a site may use: desktopBrowser.permissions.*
 

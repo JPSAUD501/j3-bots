@@ -68,4 +68,14 @@ describe("the browser's shortcuts", () => {
     assert.isNull(browserShortcutOf(press("ArrowLeft", { alt: true }), mac));
     assert.isNull(browserShortcutOf(press("a"), pc));
   });
+
+  it("fills the screen with F11, and with ⌃⌘F on a Mac, where F11 is the system's", () => {
+    assert.strictEqual(browserShortcutOf(press("F11"), pc), "fullscreen");
+    assert.isNull(browserShortcutOf(press("F11"), mac));
+    assert.strictEqual(
+      browserShortcutOf(press("f", { ctrl: true, meta: true }), mac),
+      "fullscreen",
+    );
+    assert.strictEqual(browserShortcutOf(press("f", { meta: true }), mac), "find");
+  });
 });

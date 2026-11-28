@@ -11,20 +11,17 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type { WebContents, WebContentsView } from "electron";
 import { makeInputHold } from "./hold.ts";
-import { pageMayGo } from "./policy.ts";
+import { frameMayGo } from "./policy.ts";
 import { relayPage } from "./relay.ts";
 
 /** A protocol version the debugger of Electron 44's Chromium speaks. */
 const DEBUGGER_PROTOCOL = "1.3";
 
 /**
- * Commands that are a bot's hands on the page, sent through the relay. A
- * person's input from a viewer goes the same way: the server knows of it.
+ * How long after someone's hand on the page what the page does is still
+ * theirs: a download it begins, a visit, a pop-up it opens.
  */
-const DRIVING = /^(?:Input\.|Page\.navigate$|Runtime\.(?:evaluate|callFunctionOn)$)/;
-
-/** How long after a bot's input a download it began is still the bot's. */
-const BOT_DOWNLOAD_WINDOW_MS = 5_000;
+const LED_WINDOW_MS = 5_000;
 
 /**
  * The pointer input of the view that is someone using the page. The
@@ -81,8 +78,21 @@ export interface DesktopTab {
    * (verified on Linux, Electron 44): a fill uses none.
    */
   readonly holding: <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
-  /** Whether a download that begins now is the bot's: one of its actions ran just before. */
+  /**
+   * Whether what the page does now is the server's doing: an action the
+   * server asked for runs, or ran just before, and the person here has not
+   * used the tab since. The server's hands are a bot's tools and a person's
+   * input from a viewer elsewhere, never its reading of the page. A download
+   * the page begins now is the server's; a visit, the bots'.
+   */
   readonly botLed: () => boolean;
+  /**
+   * Whether what the page does now is the person's doing here: they used the
+   * page or the tab just before, nothing of the server's acted since, and no
+   * press of a bot's is on its way. A pop-up it opens comes in front of
+   * them; a menu it asks for shows.
+   */
+  readonly personLed: () => boolean;
   /** The person used the tab from the app: its address bar, back, reload. */
   readonly personUsed: () => void;
   /**
@@ -135,8 +145,12 @@ export const takeTab = (options: {
     const { view, events } = options;
     const contents = view.webContents;
 
-    const guard = (event: { readonly url: string; preventDefault: () => void }) => {
-      if (!pageMayGo(event.url)) event.preventDefault();
+    const guard = (event: {
+      readonly url: string;
+      readonly isMainFrame: boolean;
+      preventDefault: () => void;
+    }) => {
+      if (!frameMayGo(event.url, event.isMainFrame)) event.preventDefault();
     };
     contents.on("will-navigate", guard);
     contents.on("will-frame-navigate", guard);
@@ -148,8 +162,10 @@ export const takeTab = (options: {
       contents.on("before-mouse-event", drop);
     });
 
-    // Whose input reaches the view: the bot's, through the debugger, or the person's.
+    // Whose hand was on the page last: the server's, through the driver, or the person's.
     let botAt = Number.NEGATIVE_INFINITY;
+    /** The server's actions running on the page now. */
+    let acting = 0;
     let personAt = Number.NEGATIVE_INFINITY;
     const personUsing = () => {
       personAt = performance.now();
@@ -232,7 +248,6 @@ export const takeTab = (options: {
 
     const relayed = yield* relayPage(contents, {
       sending: (method, params) => {
-        if (DRIVING.test(method)) botAt = performance.now();
         if (!presses(method, params)) return () => undefined;
         pressesInFlight += 1;
         return () => {
@@ -240,11 +255,37 @@ export const takeTab = (options: {
         };
       },
     }).pipe(Effect.mapError((error) => failed(error.detail)));
-    const driver = yield* makeDriverPage({
+    const driving = yield* makeDriverPage({
       tab: options.ref,
       page: relayed.page,
       cdp: relayed.cdp,
     });
+    // The server's hand on the page, from before its action until after it: the driver's own
+    // reading of the page, its state, a snapshot or a picture, is no hand on it.
+    // The person's use of the tab while it ran stays theirs: its end takes nothing back from them.
+    const byServer = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      Effect.acquireUseRelease(
+        Effect.sync(() => {
+          acting += 1;
+          botAt = performance.now();
+          return botAt;
+        }),
+        () => effect,
+        (began) =>
+          Effect.sync(() => {
+            acting -= 1;
+            if (personAt < began) botAt = performance.now();
+          }),
+      );
+    const driver: DriverPage = {
+      ...driving,
+      act: (action, pointer) => byServer(driving.act(action, pointer)),
+      evaluate: (input) => byServer(driving.evaluate(input)),
+      navigate: (to, navigation) => byServer(driving.navigate(to, navigation)),
+      answerDialog: (accept, promptText) => byServer(driving.answerDialog(accept, promptText)),
+      input: (input) => byServer(driving.input(input)),
+      fill: (request) => byServer(driving.fill(request)),
+    };
 
     let painters = 0;
     // Not awaited: a page held by a dialog answers no command until the
@@ -273,10 +314,10 @@ export const takeTab = (options: {
       paint,
       painting,
       holding,
-      botLed: () => {
-        const now = performance.now();
-        return now - botAt <= BOT_DOWNLOAD_WINDOW_MS && botAt > personAt;
-      },
+      botLed: () => botAt > personAt && (acting > 0 || performance.now() - botAt <= LED_WINDOW_MS),
+      // Not while a press of the bot's is on its way: the press, and what it opens, is the bot's.
+      personLed: () =>
+        pressesInFlight === 0 && personAt > botAt && performance.now() - personAt <= LED_WINDOW_MS,
       personUsed: () => {
         personAt = performance.now();
       },

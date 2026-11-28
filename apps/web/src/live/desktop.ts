@@ -11,11 +11,14 @@ import type {
 import {
   type Appearance,
   BrowserDragOver,
+  BrowserAsk,
   BrowserFound,
+  BrowserLastBot,
   type BrowserLink,
   type BrowserPlacement,
   BrowserPresence,
   BrowserShortcut,
+  BrowserSpelling,
   BrowserStill,
   BrowserHistoryPage,
   type BrowserHistoryRequest,
@@ -111,6 +114,14 @@ export interface DesktopBrowserBridge {
   readonly preview: (tab: BrowserTabRef) => Promise<string | null>;
   /** A tab dragged over this window from the other place's strip. */
   readonly onDragOver: (listener: (over: BrowserDragOver) => void) => () => void;
+  /** Tells the app the bot a page's menu offers to ask on a tab no bot is on. */
+  readonly lastBot: (bot: BrowserLastBot) => void;
+  /** Calls `listener` with what the person asks a bot about from a page; answers a function that stops it. */
+  readonly onAsk: (listener: (ask: BrowserAsk) => void) => () => void;
+  /** The languages the browser checks spelling in; `null` when the app gave no answer. */
+  readonly spelling: () => Promise<BrowserSpelling | null>;
+  /** Chooses them, answering the ones kept. */
+  readonly setSpelling: (spelling: BrowserSpelling) => Promise<BrowserSpelling | null>;
 }
 
 /** What the desktop app offers the page it hosts. */
@@ -438,6 +449,10 @@ const decodeSuggestions = Schema.decodeUnknownOption(Schema.Array(BrowserSuggest
 const decodeHistoryPage = Schema.decodeUnknownOption(BrowserHistoryPage);
 const encodeCommand = Schema.encodeSync(DesktopBrowserCommand);
 const encodePresence = Schema.encodeSync(BrowserPresence);
+const encodeLastBot = Schema.encodeSync(BrowserLastBot);
+const decodeAsk = Schema.decodeUnknownOption(BrowserAsk);
+const decodeSpelling = Schema.decodeUnknownOption(BrowserSpelling);
+const encodeSpelling = Schema.encodeSync(BrowserSpelling);
 const hosted: unknown = Reflect.get(window, BRIDGE_KEY);
 
 /** Listens through `subscribe` to what `decode` takes; answers a function that stops it. */
@@ -500,6 +515,13 @@ export const desktop: Desktop | null = Option.match(decodeBridge(hosted), {
           still === null || still.tab !== tab ? null : still.image,
         ),
       onDragOver: following((listener) => bridge.onBrowserDragOver(listener), decodeDragOver),
+      lastBot: (bot) => {
+        bridge.browserLastBot(encodeLastBot(bot));
+      },
+      onAsk: following((listener) => bridge.onBrowserAsk(listener), decodeAsk),
+      spelling: () => ask(() => bridge.browserSpelling(), decodeSpelling),
+      setSpelling: (spelling) =>
+        ask(() => bridge.setBrowserSpelling(encodeSpelling(spelling)), decodeSpelling),
     },
     server: bridge.state.server === null ? null : new URL(bridge.state.server),
     pairingCode: bridge.state.pairingCode,

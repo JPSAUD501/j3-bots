@@ -149,6 +149,10 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("find", { ...OnTab, text: Text(1024), forward: Schema.Boolean }),
   Schema.TaggedStruct("stopFinding", OnTab),
   Schema.TaggedStruct("print", OnTab),
+  /** Asks where to save the page as a PDF, and saves it there. */
+  Schema.TaggedStruct("savePdf", OnTab),
+  /** The window of `place` fills the screen, or stops filling it. */
+  Schema.TaggedStruct("fullscreen", { place: BrowserPlace }),
   Schema.TaggedStruct("openDownload", { id: Text(64) }),
   Schema.TaggedStruct("showDownload", { id: Text(64) }),
   Schema.TaggedStruct("cancelDownload", { id: Text(64) }),
@@ -285,6 +289,7 @@ export const BrowserShortcut = Schema.Literals([
   "moveTabEarlier",
   "moveTabLater",
   "searchTabs",
+  "fullscreen",
 ]);
 export type BrowserShortcut = typeof BrowserShortcut.Type;
 
@@ -375,6 +380,8 @@ export const browserShortcutOf = (
   const { ctrl, meta, shift, alt } = pressed;
   const key = pressed.key.length === 1 ? pressed.key.toLowerCase() : pressed.key;
   const command = options.mac ? meta && !ctrl : ctrl && !meta;
+  // A Mac's window fills the screen with ⌃⌘F.
+  if (options.mac && ctrl && meta && !shift && !alt && key === "f") return "fullscreen";
   if (key === "Tab" && ctrl && !alt) return shift ? "previousTab" : "nextTab";
   if (!command) {
     if (alt && !ctrl && !meta && !shift && !options.mac) {
@@ -383,6 +390,7 @@ export const browserShortcutOf = (
     }
     if (!ctrl && !meta && !alt && !shift) {
       if (key === "F5") return "reload";
+      if (key === "F11" && !options.mac) return "fullscreen";
       if (key === "Escape" && options.loading) return "stop";
     }
     return null;

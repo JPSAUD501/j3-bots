@@ -151,6 +151,7 @@ export type SettingsIntents = Pick<
   | "usageData"
   | "shortcut"
   | "lookingAt"
+  | "spelling"
   | "providerSetup"
   | "secrets"
   | "voice"
@@ -524,6 +525,7 @@ function PageBody({
           connected={data.connected}
           onSignOutSite={intents.signOutSite}
           onSignOut={intents.signOutBrowser}
+          spelling={intents.spelling}
         />
       );
     case "devices":

@@ -44,3 +44,22 @@ export const pageMayGo = (url: string): boolean => {
     parsed.protocol !== "about:" || parsed.pathname === "blank" || parsed.pathname === "srcdoc"
   );
 };
+
+/**
+ * The built-in PDF viewer: an extension of Chromium's, whose page shows a
+ * PDF inside a frame of the tab's own (verified on Electron 44).
+ */
+const PDF_VIEWER = "mhjfbmdgcfjbbpaeojofohoefgiehjai";
+
+/**
+ * Whether a frame of a tab may go to `url`: where the tab's page may go,
+ * and, for a frame inside it, the PDF viewer. A page cannot frame the viewer
+ * itself: Chromium gives such a frame its error page, whether the page names
+ * the viewer as the frame's address or the frame goes there on its own
+ * (verified on Electron 44).
+ */
+export const frameMayGo = (url: string, isMainFrame: boolean): boolean => {
+  if (pageMayGo(url)) return true;
+  const parsed = URL.parse(url);
+  return !isMainFrame && parsed?.protocol === "chrome-extension:" && parsed.host === PDF_VIEWER;
+};
