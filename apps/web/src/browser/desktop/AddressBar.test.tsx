@@ -71,13 +71,16 @@ function mount(answer: (text: string) => Promise<ReadonlyArray<BrowserSuggestion
   return { asked, commands, input };
 }
 
-/** Types `text` in `input` as the person would, the field's whole value. */
-const typeIn = async (input: HTMLInputElement, text: string) => {
+/**
+ * Leaves `text` in `input` as the person would, the field's whole value:
+ * by typing, or, with `inputType` a deletion's, by deleting.
+ */
+const typeIn = async (input: HTMLInputElement, text: string, inputType = "insertText") => {
   await act(async () => {
     input.focus();
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
     setter?.call(input, text);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType }));
   });
 };
 
@@ -134,13 +137,19 @@ describe("the address bar", () => {
 
   it("asks for no completion once the person deleted some of what they typed", async () => {
     const { asked, input } = mount(() => Promise.resolve([]));
+    // Typing over the whole address, selected as the field took focus, is no deletion.
+    await typeIn(input, "s");
     await typeIn(input, "shop.example/b");
-    await typeIn(input, "shop.example/");
+    await typeIn(input, "shop.example/", "deleteContentBackward");
     await typeIn(input, "shop.example/c");
+    // A deletion inside the text counts as well.
+    await typeIn(input, "shp.example/c", "deleteContentBackward");
     expect(asked).toEqual([
+      { text: "s", complete: true },
       { text: "shop.example/b", complete: true },
       { text: "shop.example/", complete: false },
       { text: "shop.example/c", complete: true },
+      { text: "shp.example/c", complete: false },
     ]);
   });
 });

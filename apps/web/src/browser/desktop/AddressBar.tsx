@@ -136,15 +136,15 @@ export function AddressBar({
     if (blankTab !== null) addressRef.current?.focus();
   }, [blankTab, addressRef]);
 
-  const type = (text: string) => {
-    // Deleting from what was typed leaves what the person meant: no page visited stands for it,
-    // as in Chromium.
-    const deleted = typing !== null && text.length < typing.length && typing.startsWith(text);
+  /** `text` is typed now; `deleted`, by deleting some of it, which leaves what the person meant. */
+  const type = (text: string, deleted: boolean) => {
     setTyping(text);
-    setChosen(0);
     const mine = ++asked.current;
+    // After a deletion no page visited completes it, as in Chromium.
     void bridge.suggest(text, !deleted).then((found) => {
-      if (mine === asked.current) setSuggested({ text, list: found });
+      if (mine !== asked.current) return;
+      setSuggested({ text, list: found });
+      setChosen(0);
     });
   };
   const done = () => {
@@ -204,18 +204,25 @@ export function AddressBar({
               setTyping(null);
               setSuggested(null);
             }}
-            onChange={(event) => type(event.currentTarget.value)}
+            onChange={(event) =>
+              type(
+                event.currentTarget.value,
+                event.nativeEvent instanceof InputEvent &&
+                  event.nativeEvent.inputType.startsWith("delete"),
+              )
+            }
             onKeyDown={(event) => {
-              if (event.key === "ArrowDown" && listed) {
+              // The rows move only in the list for what is typed now, which Enter takes from.
+              if (event.key === "ArrowDown" && current) {
                 event.preventDefault();
                 setChosen((at) => Math.min(at + 1, suggestions.length - 1));
-              } else if (event.key === "ArrowUp" && listed) {
+              } else if (event.key === "ArrowUp" && current) {
                 event.preventDefault();
                 setChosen((at) => Math.max(at - 1, 0));
               } else if (event.key === "Enter") {
                 event.preventDefault();
-                // The suggestion chosen, the first unless the person moved, for what is typed now;
-                // before those arrive, what is typed.
+                // The row chosen, the first unless the person moved, in the list for what is typed
+                // now; before that list arrives, what is typed.
                 take(current ? suggestions[chosen] : undefined, event.currentTarget.value);
               } else if (event.key === "Escape") {
                 event.preventDefault();

@@ -59,9 +59,9 @@ export const History = Schema.Union([
 
 export const EMPTY_HISTORY: History = { pages: [], visits: [] };
 
-/** How many addresses the history keeps. */
+/** How many pages the person's visits keep, and as many the bots'. */
 export const HISTORY_SIZE = 2_000;
-/** How many visits it keeps, to those addresses. */
+/** How many visits the person's keep, to those pages, and as many the bots'. */
 const VISITS_KEPT = 10_000;
 
 const TABS_SUGGESTED = 3;
@@ -77,22 +77,31 @@ export interface ImportedVisit {
   readonly at: number;
 }
 
-/**
- * `pages` and `visits` as the history keeps them: the latest visits first,
- * `VISITS_KEPT` at most, to the `HISTORY_SIZE` addresses visited last, and
- * a row for each of those addresses alone.
- */
-const kept = (pages: ReadonlyArray<Page>, visits: ReadonlyArray<Visit>): History => {
-  const latest = visits.toSorted((a, b) => b.at - a.at).slice(0, VISITS_KEPT);
+/** Of `latest`, the latest visits first, the `VISITS_KEPT` latest, to the `HISTORY_SIZE` pages visited last. */
+const latestOf = (latest: ReadonlyArray<Visit>): ReadonlyArray<Visit> => {
+  const visits = latest.slice(0, VISITS_KEPT);
   const urls = new Set<string>();
-  for (const visit of latest) {
+  for (const visit of visits) {
     if (urls.size === HISTORY_SIZE) break;
     urls.add(visit.url);
   }
-  return {
-    pages: pages.filter((page) => urls.has(page.url)),
-    visits: latest.filter((visit) => urls.has(visit.url)),
-  };
+  return visits.filter((visit) => urls.has(visit.url));
+};
+
+/**
+ * `pages` and `visits` as the history keeps them, the latest visits first.
+ * The person's visits and the bots' keep apart what `latestOf` keeps, so
+ * however much a bot browses, none of the person's visits goes for it; a
+ * page keeps its row while either has a visit to it.
+ */
+const kept = (pages: ReadonlyArray<Page>, visits: ReadonlyArray<Visit>): History => {
+  const latest = visits.toSorted((a, b) => b.at - a.at);
+  const left = [
+    ...latestOf(latest.filter((visit) => visit.by._tag === "person")),
+    ...latestOf(latest.filter((visit) => visit.by._tag === "bot")),
+  ].toSorted((a, b) => b.at - a.at);
+  const urls = new Set(left.map((visit) => visit.url));
+  return { pages: pages.filter((page) => urls.has(page.url)), visits: left };
 };
 
 /** `history` with `visit` kept, and its page titled as it was then, if it had a title yet. */
@@ -156,26 +165,30 @@ export const withImported = (
   };
 };
 
-/** A page as the address bar weighs it: its latest visit, how many, and who went there. */
+/**
+ * A page as the address bar weighs it: its latest visit, how many the person
+ * made, and who went there.
+ */
 interface Visited {
   readonly url: string;
   readonly title: string;
   readonly at: number;
-  readonly count: number;
+  readonly byPerson: number;
   readonly by: BrowserVisitor;
 }
 
 /** Each page of `history`, the one visited last first. */
 const visitedPages = (history: History): ReadonlyArray<Visited> => {
   const titles = new Map(history.pages.map((page) => [page.url, page.title]));
-  const pages = new Map<string, { at: number; count: number; by: BrowserVisitor }>();
+  const pages = new Map<string, { at: number; byPerson: number; by: BrowserVisitor }>();
   for (const visit of history.visits) {
+    const mine = visit.by._tag === "person" ? 1 : 0;
     const page = pages.get(visit.url);
-    if (page === undefined) pages.set(visit.url, { at: visit.at, count: 1, by: visit.by });
+    if (page === undefined) pages.set(visit.url, { at: visit.at, byPerson: mine, by: visit.by });
     else {
-      page.count += 1;
+      page.byPerson += mine;
       // The person's own visit names the page as theirs, however many a bot made since.
-      if (visit.by._tag === "person") page.by = visit.by;
+      if (mine === 1) page.by = visit.by;
     }
   }
   return [...pages].map(([url, page]) => ({ url, title: titles.get(url) ?? "", ...page }));
@@ -195,28 +208,42 @@ const matchOf = (typed: string, page: { readonly url: string; readonly title: st
   return address.includes(typed) || page.title.toLowerCase().includes(typed) ? 1 : 0;
 };
 
+/** An address past its scheme: its host in lower case, which names it in any case, the rest as it is. */
+const afterScheme = (text: string) => {
+  const rest = text.replace(/^https?:\/\//i, "");
+  const end = rest.search(/[/?#]/);
+  return end === -1 ? rest.toLowerCase() : `${rest.slice(0, end).toLowerCase()}${rest.slice(end)}`;
+};
+
 /**
- * Whether `url` completes what was typed, as Chromium's address bar
- * completes it inline: past the scheme and `www.` of both, the address
- * starts with it. A scheme typed must be the address's own.
+ * Whether `url` completes `typed`, as Chromium's address bar completes it
+ * inline: past its scheme, and past its `www.` unless that was typed, the
+ * address starts with what was typed. A scheme typed must be the address's own.
  */
 const completes = (typed: string, url: string): boolean => {
   const scheme = /^(https?):\/\//i.exec(typed)?.[1];
   if (scheme !== undefined && URL.parse(url)?.protocol !== `${scheme.toLowerCase()}:`) return false;
-  const start = bare(typed);
-  return start !== "" && bare(url).startsWith(start);
+  const start = afterScheme(typed);
+  const page = afterScheme(url);
+  return start !== "" && (page.startsWith(start) || page.replace(/^www\./, "").startsWith(start));
 };
+
+/** Whether `typed` names no more than a host: it completes to a site, not to a page of it. */
+const hostOnly = (typed: string) => !/[/?#]/.test(afterScheme(typed));
 
 /** The icon of a page's site, as the browser keeps it: null for a site it has none of. */
 type IconOf = (url: string) => BrowserTabIcon | null;
 
 /**
  * What the address bar suggests for `text`, the one Enter takes first, as
- * Chromium's does: the page visited most that completes it, when `complete`
- * allows one, else what was typed, to go to as an address or to search for.
- * Then what was typed, when a page came first; then the open tabs that hold
- * it ("go to the tab"), then the pages visited that hold it, which never
- * come first. With nothing typed, the sites visited most, for a new tab.
+ * Chromium's does: a page visited at the address typed; else, when
+ * `complete` allows one, the page the person visited that completes it,
+ * the one they visited most, then last, or for a host typed alone that
+ * page's site; else what was typed, to go to as an address or to search
+ * for. Then what was typed, when a page came first; then the open tabs that
+ * hold it ("go to the tab"), then the pages visited that hold it, which
+ * never come first. A page only bots went to completes nothing. With
+ * nothing typed, the sites visited most, for a new tab.
  */
 export const suggestionsFor = (
   text: string,
@@ -234,16 +261,13 @@ export const suggestionsFor = (
   const typed = shown.toLowerCase();
   if (typed === "") return mostVisited(history, iconOf);
   const pages = visitedPages(history);
-  const completion = complete
-    ? pages
-        .filter((page) => completes(typed, page.url))
-        .toSorted((a, b) => b.count - a.count || b.at - a.at)[0]
-    : undefined;
   const address = addressTyped(shown);
+  const first = firstFor(shown, complete, address, pages, iconOf);
+  const firstUrl = first?.url ?? null;
   const asTyped: ReadonlyArray<BrowserSuggestion> =
     address === null
       ? [{ _tag: "search", text: shown }]
-      : address === completion?.url
+      : address === firstUrl
         ? []
         : [{ _tag: "go", url: address }];
   const open = tabs
@@ -252,11 +276,17 @@ export const suggestionsFor = (
     .slice(0, TABS_SUGGESTED);
   const openUrls = new Set(open.map((tab) => tab.url));
   const visited = pages
-    .filter((page) => page !== completion && !openUrls.has(page.url) && matchOf(typed, page) > 0)
+    .filter(
+      (page) =>
+        page.url !== firstUrl &&
+        page.url !== address &&
+        !openUrls.has(page.url) &&
+        matchOf(typed, page) > 0,
+    )
     .toSorted((a, b) => matchOf(typed, b) - matchOf(typed, a) || b.at - a.at)
     .slice(0, VISITS_SUGGESTED);
   return [
-    ...(completion === undefined ? [] : [visitedOf(completion, iconOf)]),
+    ...(first === null ? [] : [first.suggestion]),
     ...asTyped,
     ...open.map((tab) => ({
       _tag: "tab" as const,
@@ -267,6 +297,31 @@ export const suggestionsFor = (
     })),
     ...visited.map((page) => visitedOf(page, iconOf)),
   ];
+};
+
+/** The page visited Enter goes to for `typed`, if one stands for it, and its address. */
+const firstFor = (
+  typed: string,
+  complete: boolean,
+  address: string | null,
+  pages: ReadonlyArray<Visited>,
+  iconOf: IconOf,
+): { readonly url: string; readonly suggestion: BrowserSuggestion } | null => {
+  const byUrl = new Map(pages.map((page) => [page.url, page]));
+  const at = (url: string): { readonly url: string; readonly suggestion: BrowserSuggestion } => {
+    const page = byUrl.get(url);
+    return { url, suggestion: page === undefined ? { _tag: "go", url } : visitedOf(page, iconOf) };
+  };
+  // What was typed is a page visited: it is where the person means to go.
+  if (address !== null && byUrl.has(address)) return at(address);
+  if (!complete) return null;
+  const best = pages
+    .filter((page) => page.byPerson > 0 && completes(typed, page.url))
+    .toSorted((a, b) => b.byPerson - a.byPerson || b.at - a.at)[0];
+  if (best === undefined) return null;
+  // A host typed alone completes to the site, as Chromium promotes its root over a page of it.
+  const site = siteOfVisit(best.url);
+  return at(hostOnly(typed) && site !== null ? `${site}/` : best.url);
 };
 
 const visitedOf = (page: Visited, iconOf: IconOf): BrowserSuggestion => ({
@@ -303,18 +358,12 @@ export const HISTORY_PAGE = 200;
 const visitorKey = (by: BrowserVisitor) =>
   by._tag === "person" ? "person" : `bot ${by.bot?.id ?? ""}`;
 
-/** The day of the system's calendar `at` falls on, as the history page heads its visits. */
-const dayOf = (at: number, zone: DateTime.TimeZone) => {
-  const { year, month, day } = DateTime.toParts(DateTime.makeZonedUnsafe(at, { timeZone: zone }));
-  return `${year}-${month}-${day}`;
-};
-
 /**
  * The visits the history page shows: those whose page's title or address
  * holds every word of `text`, the latest first, from before `before` when it
  * is given, `HISTORY_PAGE` at most, and whether there are more. As in
- * Chromium, a page shows once a day for each who went there: their latest
- * visit that day.
+ * Chromium, a page shows once a day of the system's calendar for each who
+ * went there: their latest visit that day.
  */
 export const historyPage = (
   history: History,
@@ -328,12 +377,22 @@ export const historyPage = (
     .filter((word) => word !== "");
   const titles = new Map(history.pages.map((page) => [page.url, page.title]));
   const zone = DateTime.zoneMakeLocal();
+  // The visits come the latest first, so the day changes only now and then.
+  let day = { start: Number.POSITIVE_INFINITY, end: Number.NEGATIVE_INFINITY };
   const shown = new Set<string>();
   const found: Array<BrowserVisit> = [];
   for (const visit of history.visits) {
+    if (found.length > HISTORY_PAGE) break;
     const title = titles.get(visit.url) ?? "";
     if (!words.every((word) => `${title} ${visit.url}`.toLowerCase().includes(word))) continue;
-    const key = `${dayOf(visit.at, zone)} ${visitorKey(visit.by)} ${visit.url}`;
+    if (visit.at < day.start || visit.at >= day.end) {
+      const start = DateTime.startOf(DateTime.makeZonedUnsafe(visit.at, { timeZone: zone }), "day");
+      day = {
+        start: DateTime.toEpochMillis(start),
+        end: DateTime.toEpochMillis(DateTime.add(start, { days: 1 })),
+      };
+    }
+    const key = `${day.start} ${visitorKey(visit.by)} ${visit.url}`;
     if (shown.has(key)) continue;
     shown.add(key);
     if (before === undefined || visit.at < before) found.push({ ...visit, title });

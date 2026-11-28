@@ -73,18 +73,54 @@ describe("what Enter in the address bar goes to", () => {
     assert.deepStrictEqual(suggest("http://doces", history)[0], "go:http://doces/");
   });
 
-  it("completes with the page visited most, then the one visited last", () => {
+  it("completes with the page the person visited most, then the one visited last", () => {
     const history = historyOf(
       { url: "https://shop.example/a", at: 1 },
       { url: "https://shop.example/a", at: 2 },
       { url: "https://shop.example/b", at: 3 },
+      { url: "https://shop.example/b", at: 4, by: ROSA },
+      { url: "https://shop.example/b", at: 5, by: ROSA },
     );
-    assert.strictEqual(suggest("shop.ex", history)[0], "visited:https://shop.example/a");
+    assert.strictEqual(suggest("shop.example/", history)[0], "visited:https://shop.example/a");
   });
 
-  it("lists the address typed once when it is the page visited", () => {
-    const history = historyOf({ url: "https://shop.example/a", at: 1 });
+  it("completes a host typed alone to its site, as Chromium promotes the site's root", () => {
+    // The 0.17 demo again: the person had only visited a page of the bakery.
+    const history = historyOf({ url: "http://padaria.localhost:4792/devagar", at: 1 });
+    assert.deepStrictEqual(suggest("padaria.localhost:4792", history), [
+      "go:http://padaria.localhost:4792/",
+      "visited:http://padaria.localhost:4792/devagar",
+    ]);
+  });
+
+  it("goes to the address typed when it is a page visited, over a longer one visited more", () => {
+    const history = historyOf(
+      { url: "https://shop.example/", at: 1 },
+      { url: "https://shop.example/a", at: 2 },
+      { url: "https://shop.example/a", at: 3 },
+      { url: "https://shop.example/a", at: 4 },
+    );
+    assert.strictEqual(suggest("shop.example", history)[0], "visited:https://shop.example/");
+    assert.strictEqual(
+      suggest("https://shop.example/", history)[0],
+      "visited:https://shop.example/",
+    );
     assert.deepStrictEqual(suggest("shop.example/a", history), ["visited:https://shop.example/a"]);
+  });
+
+  it("completes with no page only bots went to", () => {
+    const history = historyOf({ url: "https://code.example/org/repo/issues/5", at: 1, by: ROSA });
+    assert.deepStrictEqual(suggest("code.example/org", history), [
+      "go:https://code.example/org",
+      "visited:https://code.example/org/repo/issues/5",
+    ]);
+  });
+
+  it("completes past a page's www. but not past one typed, and keeps the case of its path", () => {
+    const history = historyOf({ url: "https://example.com/Shop", at: 1 });
+    assert.strictEqual(suggest("example.com/S", history)[0], "visited:https://example.com/Shop");
+    assert.strictEqual(suggest("www.example.com/S", history)[0], "go:https://www.example.com/S");
+    assert.strictEqual(suggest("example.com/s", history)[0], "go:https://example.com/s");
   });
 
   it("searches for what is no address, and lists the pages that hold it after", () => {
@@ -160,13 +196,41 @@ describe("who visited a page", () => {
     assert.deepStrictEqual(historyPage(history, "", ON_A_DAY).visits, []);
   });
 
-  it("titles a page with the title it settled on", () => {
+  it("titles a page with the title it settled on, which a visit with none yet keeps", () => {
     const history = withTitle(
       historyOf({ url: "https://shop.example/", at: 1 }),
       "https://shop.example/",
       "Shop",
     );
-    assert.strictEqual(historyPage(history, "shop", undefined).visits[0]?.title, "Shop");
+    const again = withVisit(history, { url: "https://shop.example/", title: "", at: 2, by: ROSA });
+    assert.deepStrictEqual(
+      historyPage(again, "shop", undefined).visits.map((visit) => visit.title),
+      ["Shop", "Shop"],
+    );
+  });
+
+  it("keeps the person's visits however much a bot browses", () => {
+    const person = historyOf(
+      ...Array.from({ length: 50 }, (_, at) => ({ url: `https://read.example/${at}`, at })),
+    );
+    // A bot went to 3,000 pages 12,000 times since, and goes to one more.
+    const bots = Array.from({ length: 12_000 }, (_, n) => ({
+      url: `https://status.example/${n % 3_000}`,
+      at: 100 + n,
+      by: ROSA,
+    }));
+    const flooded = withVisit(
+      {
+        pages: [...person.pages, ...bots.slice(0, 3_000).map(({ url }) => ({ url, title: "" }))],
+        visits: [...bots.toReversed(), ...person.visits],
+      },
+      { url: "https://status.example/new", title: "", at: 20_000, by: ROSA },
+    );
+    const mine = flooded.visits.filter((visit) => visit.by._tag === "person");
+    assert.strictEqual(mine.length, 50);
+    assert.isTrue(flooded.pages.some((page) => page.url === "https://read.example/0"));
+    // The bots keep their own 2,000 pages beside the person's.
+    assert.strictEqual(flooded.pages.length, 50 + HISTORY_SIZE);
   });
 
   it("forgets a page with its visits", () => {
@@ -209,7 +273,9 @@ describe("who visited a page", () => {
       ],
     });
     // Written again in the shape it is read in now.
-    assert.deepStrictEqual(decode(encode(read)), read);
+    const written = encode(read);
+    assert.deepStrictEqual(Object.keys(JSON.parse(written)), ["pages", "visits"]);
+    assert.deepStrictEqual(decode(written), read);
   });
 });
 
