@@ -11,8 +11,9 @@ import type { DesktopBrowserBridge } from "../../live/desktop";
 
 /**
  * Where the person signs in for a bot's `login` card: the page of the bot's
- * tab when it runs in this app, otherwise the card's site. Null for any
- * other step, and for a card that names no site.
+ * tab when it runs in this app, otherwise the card's site over `https`, as
+ * the card keeps only the site's name. Null for any other step, and for a
+ * card that names no site.
  */
 export const signInAddress = (
   card: BrowserHelpEntry,

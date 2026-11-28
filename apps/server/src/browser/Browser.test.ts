@@ -177,6 +177,50 @@ it.effect(
     }).pipe(Effect.provide(TestDomain.layer)),
 );
 
+it.effect("tells a desktop again when it did not answer, whatever it may have taken late", () =>
+  Effect.gen(function* () {
+    const bot = yield* createBot("Ana");
+    const { host } = yield* desktop(laptop, { screencast: true, input: true, automation: true });
+    const ref = yield* open(bot.id, "https://news.example.test/");
+    // The host misses being told the bot left, and may yet have taken it.
+    yield* host.failNext("tab.automation");
+    // The first sweep past the half hour.
+    yield* TestClock.adjust(Duration.sum(Duration.minutes(30), Duration.seconds(30)));
+    assert.deepStrictEqual(yield* toldAutomated(host, ref), [
+      "tab.open true",
+      "tab.automation false",
+    ]);
+
+    // The bot comes back before the next sweep: the host is told, though the last it
+    // heard for sure was true.
+    yield* (yield* Browser).tools.snapshot(bot.id, { tab: ref }).pipe(Effect.orDie);
+    assert.deepStrictEqual((yield* toldAutomated(host, ref)).at(-1), "tab.automation true");
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect(
+  "opens a parked tab again for a bot saying from its first page that a bot drives it",
+  () =>
+    Effect.gen(function* () {
+      const bot = yield* createBot("Ana");
+      const away = yield* desktop(laptop, { screencast: true, input: true, automation: true });
+      const ref = yield* open(bot.id, "https://news.example.test/");
+      // Overnight: the app closes, and the bot's face leaves the parked tab.
+      yield* Scope.close(away.attached, Exit.void);
+      yield* TestClock.adjust(DESKTOP_GRACE);
+      yield* tabsWhen((tabs) => tabs.some((tab) => tab.ref === ref && tab.where.kind === "parked"));
+      yield* TestClock.adjust(Duration.minutes(31));
+
+      const { host } = yield* desktop(DeviceId.make("device-desk"), {
+        screencast: true,
+        input: true,
+        automation: true,
+      });
+      yield* (yield* Browser).tools.snapshot(bot.id, { tab: ref }).pipe(Effect.orDie);
+      assert.deepStrictEqual(yield* toldAutomated(host, ref), ["tab.open true"]);
+    }).pipe(Effect.provide(TestDomain.layer)),
+);
+
 it.effect("tells a desktop without `automation` nothing of the bots on its tabs", () =>
   Effect.gen(function* () {
     const bot = yield* createBot("Ana");

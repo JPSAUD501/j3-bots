@@ -102,7 +102,7 @@ export interface FakePageHost extends PageHost {
   readonly emptyStore: (cookieStore: string | undefined) => Effect.Effect<void>;
   /**
    * The next call named `call` fails, doing nothing: a sign-ins call
-   * (`cookies.write`, `storage.read`, …), or `tab.screencast`.
+   * (`cookies.write`, `storage.read`, …), `tab.screencast` or `tab.automation`.
    */
   readonly failNext: (call: string) => Effect.Effect<void>;
   /**
@@ -524,7 +524,11 @@ export const makeFakePageHost = (
           Effect.sync(() => {
             calls.push({ call: "tab.automation", tab, automated });
           }),
-          Effect.asVoid(find(tab)),
+          Effect.suspend(() =>
+            failing.delete("tab.automation")
+              ? Effect.fail(new BrowserHostError({ reason: "page", detail: "A test failed it." }))
+              : Effect.asVoid(find(tab)),
+          ),
         ),
       probe: ({ tab }) => onTab("tab.probe", tab, () => Effect.succeed({ editable: false })),
       putFile: ({ tab, name, bytes }) =>

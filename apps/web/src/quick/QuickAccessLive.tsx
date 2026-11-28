@@ -32,6 +32,7 @@ import { ThemeRuntime } from "../themes/ThemeRuntime";
 import { QuickAccess, type QuickAccessData, type QuickAccessIntents } from "./QuickAccess";
 import { useWindowContext } from "./windowContext";
 import { openSignInTab } from "../browser/desktop/signIn";
+import { useDesktopBrowserHere } from "../browser/desktop/state";
 
 /**
  * Marks the page as quick access's for as long as it is one: its background
@@ -113,6 +114,7 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
   const settings = useSettings();
   const connectors = useConnectors();
   const secrets = useReadable(j3.secrets.view);
+  const desktopBrowser = useDesktopBrowserHere(app.browser);
   const themes = useThemesView(j3);
   const themeIntents = useMemo(() => themesIntents(j3), [j3]);
   const folds = useWorkFolds();
@@ -238,7 +240,7 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
       openInMain({
         _tag: "browser",
         botId: card.author.botId,
-        tab: openSignInTab(app.browser, card, []) ? "front" : card.tab,
+        tab: openSignInTab(app.browser, card, desktopBrowser?.tabs ?? []) ? "front" : card.tab,
       }),
     openRoutine: (routineId) => openInMain({ _tag: "routine", botId: primary.bot.id, routineId }),
     openConversation: (bot) => openInMain({ _tag: "conversation", botId: bot }),

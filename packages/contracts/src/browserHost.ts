@@ -491,8 +491,9 @@ export const BrowserHostRpcs = RpcGroup.make(
   /**
    * Opens a tab under the server's ref, at `url` or blank. A private tab
    * keeps its own cookies and storage, apart from the shared sign-ins, and
-   * forgets them when it closes. `automated`: a bot is on it, so its first
-   * page already says it is under automation, on a host with `automation`.
+   * forgets them when it closes. `automated`: a bot is on it, so a host with
+   * `automation` has its first page say it is under automation; any other
+   * host ignores it.
    */
   Rpc.make("tab.open", {
     payload: {

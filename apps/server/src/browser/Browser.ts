@@ -507,9 +507,10 @@ export const layer = Layer.effect(
     /**
      * Tells the tab's host whether a bot is on it now, when that changed
      * since it was last told: its pages say they are under automation while
-     * one is (decision 0112). A host that did not answer, within
-     * `AUTOMATION_ANSWER`, is told again next time; a host without
-     * `automation` is never told.
+     * one is (decision 0112). A host without `automation` is never told. A
+     * host that did not answer within `AUTOMATION_ANSWER` may still take it
+     * late, so what it was told is unknown, and it is told again next time,
+     * whatever is wanted then.
      */
     const tellAutomation = (tab: Tab) =>
       tab.automationLock.withPermits(1)(
@@ -518,15 +519,37 @@ export const layer = Layer.effect(
           if (host === undefined || host.hello.capabilities.automation !== true) return;
           const automated = onItOf(tab, yield* now).length > 0;
           if (tab.automationTold === automated) return;
-          yield* host.host.automation({ tab: tab.ref, automated }).pipe(
+          const answered = yield* host.host.automation({ tab: tab.ref, automated }).pipe(
             Effect.timeout(AUTOMATION_ANSWER),
-            Effect.andThen(
-              Effect.sync(() => {
-                if (hostOf(tab) === host) tab.automationTold = automated;
-              }),
-            ),
-            Effect.ignore,
+            Effect.as(true),
+            Effect.orElseSucceed(() => false),
           );
+          if (hostOf(tab) === host) tab.automationTold = answered ? automated : null;
+        }),
+      );
+
+    /**
+     * Tells the tab's host, in the background, whether a bot is on it: for
+     * the sweep and a bot that leaves, which no host that is slow to answer
+     * holds up.
+     */
+    const tellAutomationAside = (tab: Tab) =>
+      Effect.asVoid(Effect.forkIn(tellAutomation(tab), serviceScope));
+
+    /**
+     * Records that `host` opened `tab` saying whether a bot is on it, unless
+     * the tab was told something since: a bot's telling may come between the
+     * host's report of the tab and this.
+     */
+    const openedTold = (tab: Tab, host: Host, automated: boolean) =>
+      tab.automationLock.withPermits(1)(
+        Effect.sync(() => {
+          if (
+            tab.automationTold === null &&
+            host.hello.capabilities.automation === true &&
+            hostOf(tab) === host
+          )
+            tab.automationTold = automated;
         }),
       );
 
@@ -1039,7 +1062,8 @@ export const layer = Layer.effect(
 
     /**
      * The host `tab` runs on, opening it again where tabs open now when it
-     * has none. A tab opened again keeps its ref and its last address.
+     * has none, for a bot that works on it: its first page says so. A tab
+     * opened again keeps its ref and its last address.
      */
     const reopen = (tab: Tab) =>
       withPlace((target) =>
@@ -1051,11 +1075,13 @@ export const layer = Layer.effect(
               ...(tab.url.length === 0 ? {} : { url: tab.url }),
               background: true,
               private: false,
-              automated: onItOf(tab, yield* now).length > 0,
+              // Only a bot opens a tab again, to work on it.
+              automated: true,
             })
             .pipe(Effect.mapError(hostFailed));
           learnPage(tab, page);
           yield* moveTo(tab, whereOfHello(target.hello));
+          yield* openedTold(tab, target, true);
           tab.reopened++;
           yield* bump;
           return target;
@@ -1382,8 +1408,7 @@ export const layer = Layer.effect(
           ),
         );
         learnPage(tab, page);
-        if (target.hello.capabilities.automation === true && hostOf(tab) === target)
-          tab.automationTold = bot !== null;
+        yield* openedTold(tab, target, bot !== null);
         yield* persist(tab);
         yield* bump;
         return { tab, page };
@@ -1667,7 +1692,7 @@ export const layer = Layer.effect(
         tab.pending.delete(botId);
         if (tab.bots.delete(botId)) {
           yield* persist(tab);
-          yield* tellAutomation(tab);
+          yield* tellAutomationAside(tab);
         }
       }
       current.delete(botId);
@@ -1715,7 +1740,7 @@ export const layer = Layer.effect(
       const at = yield* now;
       for (const tab of tabs.values()) {
         // A tab whose bots left it a while ago no longer says it is under automation.
-        if (!tab.private) yield* tellAutomation(tab);
+        if (!tab.private) yield* tellAutomationAside(tab);
         const state = yield* tab.control.state;
         if (state.acting !== null || state.holder !== null || tab.viewers > 0) continue;
         const host = hostOf(tab);

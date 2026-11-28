@@ -23,11 +23,12 @@ The W3C WebDriver spec sets `navigator.webdriver` "when the user agent is under 
   - The brands are `Not?A_Brand` and `Chromium`, with no Google Chrome.
   - A navigation carries no `sec-ch-ua` headers.
 - **Nothing added to its requests.** The extra navigation hints are gone.
-- **FedCM is off.** Electron exposes `IdentityCredential` but draws no account chooser, so a "Sign in with Google" button that asks FedCM fails silently (**Reported**: [cloudlands-fe #4825](https://github.com/intent-hq/cloudlands-fe/pull/4825)). The desktop starts with `--disable-blink-features=FedCm`, so the API is truthfully absent and such a button falls back to its pop-up, as it does in Firefox and Safari.
+- **FedCM is off.** Electron exposes `IdentityCredential` but draws no account chooser, so a "Sign in with Google" button that asks FedCM fails silently (**Assumed**, from published third-party tests: [cloudlands-fe #4825](https://github.com/intent-hq/cloudlands-fe/pull/4825)). The desktop starts with `--disable-blink-features=FedCm`, so the API is truthfully absent and such a button falls back to its pop-up, as it does in Firefox and Safari.
   - **Verified** on Electron 44.10.1: `IdentityCredential` is undefined with the switch and a function without it.
   - A click in another site's sign-in frame opens its pop-up, with `window.opener` kept. **Verified** on Electron 44.10.1 under Xvfb, with an X11 click by a person's input and with the debugger's.
 - **A tab says it is under automation only while a bot is on it.** The server tells the host whenever that changes (`tab.automation`, and `automated` when it asks for a tab), and the host sets `Emulation.setAutomationOverride` on the tab's page and on every frame of another site in it, so `navigator.webdriver` is true there.
-  - It is set before a bot's page work: a new tab says so from its first page.
+  - It is set before a bot's page work: a new tab says so from its first page, and a tab opened again for a bot too.
+  - A pop-up a site opens from a bot's tab says so too, but only once its first page has loaded. Its debugger can attach only then: a view whose debugger attaches before its first load draws no frames (**Verified** on Electron 44.10.1). So that page's script reads false until it has loaded, a limit of this version.
   - It ends once no bot was on the tab for 30 minutes, as the server counts "on".
   - A tab only the person uses says false. That is what it is: no automation drives it.
   - **Verified** on Electron 44.10.1: the override changes `navigator.webdriver` in the page at once, survives a navigation to another site, and turns off again. A frame of another site runs in a process of its own, so it needs the override sent to its own debugger session.
@@ -45,12 +46,12 @@ The W3C WebDriver spec sets `navigator.webdriver` "when the user agent is under 
 
 ## Consequences
 
-- **Google may refuse sign-in** in the server's browser, and possibly on the desktop. A `HeadlessChrome` agent was refused at the account lookup even before automation came into it (**Reported**: [t3code#20867](https://github.com/pingdotgg/t3code/issues/20867)). On the desktop, published tests from October 2026 admitted an Electron that names itself and refused one that claims to be Chrome (**Reported**: [catamorphic #260](https://github.com/opencx-labs/catamorphic/pull/260), [ostia #661](https://github.com/aurigax-ai/ostia/pull/661)). Google's check is a risk score, so this is not certain.
+- **Google may refuse sign-in** in the server's browser, and possibly on the desktop. A `HeadlessChrome` agent was refused at the account lookup even before automation came into it (**Assumed**, from published third-party tests: [t3code#20867](https://github.com/pingdotgg/t3code/issues/20867)). On the desktop, published tests from October 2026 admitted an Electron that names itself and refused one that claims to be Chrome (**Assumed**, from published third-party tests: [catamorphic #260](https://github.com/opencx-labs/catamorphic/pull/260), [ostia #661](https://github.com/aurigax-ai/ostia/pull/661)). Google's check is a risk score, so this is not certain.
   - Whether Google admits J3's desktop is not **Verified**: it is the owner's test, with a fake address first, then a test account.
   - When Google refuses, J3 says so plainly and gets around nothing. For Google's data, a connector is the way both companies sanction.
 - **A session the person started may be refused** later, when it is used in a browser that says it is automated. **Assumed**: some sites will challenge such a session or sign it out.
 - **Some sites refuse `Electron/`** in a user agent. That is their answer to what the browser is.
-- **Google may serve its lite sign-in page** to an `Electron/` agent, with fewer options, passkeys among them (**Reported**: [Otter Mail #110](https://github.com/otterware-app/otter-mail/pull/110)).
+- **Google may serve its lite sign-in page** to an `Electron/` agent, with fewer options, passkeys among them (**Assumed**, from published third-party tests: [Otter Mail #110](https://github.com/otterware-app/otter-mail/pull/110)).
 - **A bot's sign-in on Google or Microsoft** always takes the person, even with a saved login.
 
 ## Rejected
