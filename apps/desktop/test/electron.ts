@@ -12,6 +12,12 @@ import { _electron, type ElectronApplication, type Page } from "playwright-core"
 // The development build as the desktop smoke and the every-surface check
 // launch it: Electron's own executable on this app's folder, a fresh profile,
 // and the page in English.
+//
+// The smoke runs its files one at a time (`--no-file-parallelism`): every app
+// is on the one display Xvfb gives, where a window one app shows takes the
+// keyboard's focus from every other app's windows. A tab
+// being dragged then loses its pointer capture and goes back, and a check
+// that drags one fails (seen on CI's runners).
 
 /** How long one step may take before a check fails, a cold Electron start included. */
 export const STEP = 30_000;
