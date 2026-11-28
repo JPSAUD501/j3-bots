@@ -429,6 +429,24 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
                 await page.keyboard.press("Enter");
               });
             /**
+             * The addresses the frames in the tab at `url` went to, its own first;
+             * none while no tab is there. Read from the main process alone, as a
+             * wait can read it often: a frame's document is read through a script,
+             * which a frame on its way to another document may not answer (assumed;
+             * the wait that read it so timed out on CI, and no read was seen hang).
+             */
+            const frameAddressesAt = (url: string) =>
+              Effect.promise(() =>
+                app.evaluate(
+                  ({ webContents }, url) =>
+                    webContents
+                      .getAllWebContents()
+                      .find((each) => each.getURL() === url && !each.isDestroyed())
+                      ?.mainFrame.framesInSubtree.map((frame) => frame.url) ?? [],
+                  url,
+                ),
+              ).pipe(Effect.map(decodeLabels));
+            /**
              * The frames in the tab at `url`, its own first, each with the address
              * it went to and the one its document has; none while no tab is there.
              */
@@ -454,16 +472,33 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             // A page cannot put the PDF viewer in a frame itself, by its address or by a frame
             // going there: the tab's guard lets the viewer's frame in, and Chromium keeps it out.
             yield* goTo(`${site}/framed`);
-            yield* framesAt(`${site}/framed`).pipe(
+            // Until both frames have gone to the viewer's address, the one that navigates
+            // there itself included.
+            let addresses: ReadonlyArray<string> = [];
+            yield* frameAddressesAt(`${site}/framed`).pipe(
+              Effect.tap((read) =>
+                Effect.sync(() => {
+                  addresses = read;
+                }),
+              ),
               Effect.repeat({
-                until: (frames) => frames.length === 3,
+                until: (read) =>
+                  read.length === 3 && read.slice(1).every((address) => address === PDF_VIEWER),
                 schedule: Schedule.spaced("100 millis"),
               }),
               Effect.timeout(STEP),
+              Effect.catch(() =>
+                Effect.die(`The frames went to ${JSON.stringify(addresses)} after ${STEP} ms`),
+              ),
             );
             // Time for the child's own navigation, and for a viewer let in to load.
             yield* Effect.sleep("2 seconds");
-            const framed = yield* framesAt(`${site}/framed`);
+            const framed = yield* framesAt(`${site}/framed`).pipe(
+              Effect.timeoutOrElse({
+                duration: STEP,
+                orElse: () => Effect.die(`The frames' documents gave no answer in ${STEP} ms`),
+              }),
+            );
             // Both frames went to the viewer's address, past the tab's guard, and Chromium
             // gave each its error page instead of the viewer.
             assert.deepStrictEqual(framed, [
