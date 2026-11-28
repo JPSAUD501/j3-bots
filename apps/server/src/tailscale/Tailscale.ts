@@ -15,7 +15,7 @@ import * as Ref from "effect/Ref";
 import * as Semaphore from "effect/Semaphore";
 import { Listener } from "../listener.ts";
 import { EVERY_IPV4_INTERFACE, hostNameOf, isLoopbackAddress } from "../system/Network.ts";
-import { type Reach, type Reading, readServe, readStatus, scrubbed } from "./state.ts";
+import { type Reading, readServe, readStatus, scrubbed } from "./state.ts";
 import { type TailscaleExecutable, type TailscaleRun, TailscaleCli } from "./TailscaleCli.ts";
 
 // The bots, reached from anywhere through the operator's own Tailscale
@@ -61,13 +61,14 @@ export class Tailscale extends Context.Service<
     readonly turnOn: Effect.Effect<TailscaleTurned>;
     /** Removes the route to the bots, and only it. */
     readonly turnOff: Effect.Effect<TailscaleTurned>;
-    /** Where Tailscale serves the bots, as read within the last few seconds. */
+    /** Where Tailscale serves the bots while their state is `on`, as read within the last few seconds. */
     readonly servedOrigin: Effect.Effect<Option.Option<ServerOrigin>>;
     /**
      * Whether the client listener answers a plain-HTTP request for `host`
      * that came from `peer`: only when the peer is this machine's loopback,
      * which is where Tailscale passes requests on from, and `host` is the
-     * machine's tailnet name while Tailscale serves the bots under it.
+     * machine's tailnet name while Tailscale serves the bots under it, as
+     * read within the last few seconds.
      */
     readonly answers: (
       host: string | undefined,
@@ -85,6 +86,20 @@ interface Read {
   }>;
 }
 
+/** Every interface, IPv4 too, as a listener on `::` takes it where the system allows. */
+const EVERY_INTERFACE = "::";
+
+/**
+ * Whether `http://127.0.0.1:<port>`, where the route passes requests on to,
+ * reaches a listener bound to `address`: one on every interface, or on
+ * 127.0.0.1 itself. One on `::1` or another loopback address is not reached.
+ */
+const reachedAt127 = (address: string): boolean =>
+  address === EVERY_IPV4_INTERFACE ||
+  address === EVERY_INTERFACE ||
+  address === "127.0.0.1" ||
+  address === "::ffff:127.0.0.1";
+
 const settled = (state: TailscaleState): Read => ({
   reading: { state, reach: Option.none() },
   found: Option.none(),
@@ -95,11 +110,11 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const cli = yield* TailscaleCli;
     const bound = yield* Listener;
-    const known = yield* Ref.make<{ readonly at: number; readonly reach: Option.Option<Reach> }>({
-      at: Number.NEGATIVE_INFINITY,
-      reach: Option.none(),
-    });
-    const reading = yield* Semaphore.make(1);
+    const known = yield* Ref.make<{
+      readonly at: number;
+      readonly reading: Option.Option<Reading>;
+    }>({ at: Number.NEGATIVE_INFINITY, reading: Option.none() });
+    const reads = yield* Semaphore.make(1);
     const changing = yield* Semaphore.make(1);
     const statusOf = (read: Read): TailscaleStatus => ({
       system: cli.system,
@@ -111,7 +126,7 @@ export const layer = Layer.effect(
       // Tailscale passes requests on over plain HTTP, to 127.0.0.1.
       if (listener.scheme === "https")
         return settled({ _tag: "unsupported", reason: "serves-https" });
-      if (listener.address !== EVERY_IPV4_INTERFACE && !isLoopbackAddress(listener.address)) {
+      if (!reachedAt127(listener.address)) {
         return settled({ _tag: "unsupported", reason: "not-on-loopback" });
       }
       const executable = yield* cli.find;
@@ -124,17 +139,22 @@ export const layer = Layer.effect(
     }).pipe(
       Effect.tap(({ reading }) =>
         Effect.flatMap(Clock.currentTimeMillis, (at) =>
-          Ref.set(known, { at, reach: reading.reach }),
+          Ref.set(known, { at, reading: Option.some(reading) }),
         ),
       ),
     );
 
-    /** The last reading's reach, read again first when it is older than `FRESH_MILLIS`. */
-    const freshReach = reading.withPermit(
+    /** The last reading, read again first when it is older than `FRESH_MILLIS`. */
+    const fresh: Effect.Effect<Reading> = reads.withPermit(
       Effect.gen(function* () {
         const last = yield* Ref.get(known);
-        if ((yield* Clock.currentTimeMillis) - last.at < FRESH_MILLIS) return last.reach;
-        return (yield* read).reading.reach;
+        if (
+          Option.isSome(last.reading) &&
+          (yield* Clock.currentTimeMillis) - last.at < FRESH_MILLIS
+        ) {
+          return last.reading.value;
+        }
+        return (yield* read).reading;
       }),
     );
 
@@ -216,11 +236,9 @@ export const layer = Layer.effect(
       if (!Option.exists(peer, isLoopbackAddress)) return false;
       const name = hostNameOf(host);
       if (Option.isNone(name) || !TAILNET_NAME.test(name.value)) return false;
-      const served = (reach: Option.Option<Reach>) =>
-        Option.exists(reach, (each) => each.name === name.value);
-      if (served((yield* Ref.get(known)).reach)) return true;
-      // A route the operator added without the server seeing it: read again, at most every few seconds.
-      return served(yield* freshReach);
+      // Tailscale's routes change without the server: one the operator added or removed
+      // there counts once read again, at most every few seconds.
+      return Option.exists((yield* fresh).reach, (each) => each.name === name.value);
     });
 
     // Learns the route kept from before, so the tailnet name is answered from the start.
@@ -241,9 +259,8 @@ export const layer = Layer.effect(
       status: Effect.map(read, statusOf),
       turnOn,
       turnOff,
-      servedOrigin: Effect.map(
-        freshReach,
-        Option.map(({ origin }) => origin),
+      servedOrigin: Effect.map(fresh, ({ state }) =>
+        state._tag === "on" ? Option.some(state.origin) : Option.none(),
       ),
       answers,
     });

@@ -128,7 +128,12 @@ export const layer = Layer.effect(
         }),
       ).pipe(
         Effect.timeout(RUN_TIMEOUT),
-        Effect.orElseSucceed((): TailscaleRun => ({ _tag: "did-not-run" })),
+        // Why it did not run, or did not end in time; the cause holds none of its output.
+        Effect.catch((error) =>
+          Effect.as(Effect.logWarning("Tailscale's command line did not run", error), {
+            _tag: "did-not-run",
+          } satisfies TailscaleRun),
+        ),
       );
     });
 

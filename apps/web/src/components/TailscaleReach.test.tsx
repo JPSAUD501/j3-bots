@@ -84,20 +84,30 @@ describe("turning Tailscale on where an administrator runs the command", () => {
     expect(container.textContent).toContain(`On at ${ORIGIN}`);
   });
 
-  it("keeps waiting while Tailscale does not serve it yet", async () => {
-    const turned: TailscaleTurned = { _tag: "run-yourself", command: COMMAND, status: off };
+  it("keeps the command up while Funnel still makes the address public", async () => {
+    const published: TailscaleStatus = {
+      system: "linux",
+      state: { _tag: "on", origin: ORIGIN, account: null, public: true },
+    };
+    let current = published;
+    const turned: TailscaleTurned = { _tag: "run-yourself", command: COMMAND, status: published };
     await show({
-      status: () => Promise.resolve(off),
+      status: () => Promise.resolve(current),
       turnOn: () => Promise.resolve(turned),
       turnOff: () => Promise.reject(new Error("not asked")),
     });
 
-    await act(async () => button("Connect with Tailscale").click());
+    await act(async () => button("Make it private").click());
     await act(async () => {
       window.dispatchEvent(new Event("focus"));
     });
-
     expect(container.textContent).toContain(COMMAND);
-    expect(container.textContent).toContain("Waiting for Tailscale…");
+
+    current = on;
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(container.textContent).not.toContain(COMMAND);
+    expect(container.textContent).toContain(`On at ${ORIGIN}`);
   });
 });

@@ -226,7 +226,6 @@ export interface ShellData {
   readonly signInUnencrypted: boolean;
 }
 
-/** A pairing code for another device and where it reaches the server, or why there is none. */
 /**
  * Reaching the bots from anywhere through the Tailscale of the machine they
  * run on (decision 0117). Each resolves `null` when the server did not
@@ -238,6 +237,7 @@ export interface TailscaleIntents {
   readonly turnOff: () => Promise<TailscaleTurned | null>;
 }
 
+/** A pairing code for another device and where it reaches the server, or why there is none. */
 type PairingStart = ({ readonly _tag: "started" } & PairingOffer) | { readonly _tag: "failed" };
 
 /**

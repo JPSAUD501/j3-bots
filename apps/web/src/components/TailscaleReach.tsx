@@ -70,6 +70,10 @@ interface Waiting {
   readonly until: "on" | "off";
 }
 
+/** Whether Tailscale stands where the awaited command leaves it: serving the bots privately, or not at all. */
+const arrived = (state: TailscaleState, until: Waiting["until"]): boolean =>
+  until === "on" ? state._tag === "on" && !state.public : state._tag !== "on";
+
 type Busy = "checking" | "turning-on" | "turning-off" | null;
 
 type Pairing =
@@ -116,9 +120,7 @@ export function TailscaleReach({
       setStatus((last) => (next === null && last !== undefined && last !== null ? last : next));
       if (next !== null) {
         setProblem(null);
-        setAwaited((now) =>
-          now !== null && (next.state._tag === "on") === (now.until === "on") ? null : now,
-        );
+        setAwaited((now) => (now !== null && arrived(next.state, now.until) ? null : now));
       }
       return next;
     });
@@ -400,6 +402,11 @@ function StateBody({
             <>
               <Line tone="waiting">{t("tailscale.noService")}</Line>
               {command("sudo systemctl enable --now tailscaled")}
+            </>
+          ) : linux ? (
+            <>
+              <Line tone="waiting">{t("tailscale.off.linux")}</Line>
+              {command("sudo tailscale up")}
             </>
           ) : (
             <Line tone="waiting">{t(here ? "tailscale.off.here" : "tailscale.off.there")}</Line>

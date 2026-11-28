@@ -3399,7 +3399,7 @@ const sentences = {
   "tailscale.what.there":
     "Seu celular acessa seus bots onde estiver, pelo Tailscale do computador em que eles rodam: uma rede privada sua, grátis para uso pessoal. Nada fica aberto para a internet.",
   "tailscale.steps": "Etapas",
-  "tailscale.step.get": "Instalar o Tailscale",
+  "tailscale.step.get": "Baixar o Tailscale",
   "tailscale.step.signIn": "Entrar",
   "tailscale.step.connect": "Conectar",
   "tailscale.step.pair": "Parear",
@@ -3413,6 +3413,7 @@ const sentences = {
   "tailscale.off.here": "O Tailscale está instalado, mas desligado. Abra e ligue.",
   "tailscale.off.there":
     "O Tailscale está instalado no computador em que seus bots rodam, mas desligado. Ligue lá.",
+  "tailscale.off.linux": "O Tailscale está instalado, mas desligado. Ligue com:",
   "tailscale.noService":
     "O Tailscale está instalado, mas o serviço dele não está rodando. Inicie com:",
   "tailscale.signedOut.here":

@@ -56,7 +56,7 @@ Tailscale is a private network of your own devices, a tailnet, free for personal
 
 It needs:
 
-- **Tailscale 1.104.4 or later** on the machine the bots run on, signed in. Earlier releases have known security problems (Tailscale's bulletins TS-2026-014 to TS-2026-017).
+- **Tailscale 1.104.4 or later** on the machine the bots run on, signed in. Earlier releases have known security problems (Tailscale's bulletins TS-2026-014 to TS-2026-017, **Read** in Tailscale's security bulletins).
 - **MagicDNS and HTTPS certificates** turned on for the tailnet, once, on the [DNS page](https://login.tailscale.com/admin/dns) of Tailscale's admin console.
 - **A server on plain HTTP** that listens on `127.0.0.1` or on every address, as the desktop app's own server and the default `lan` do. A server that serves HTTPS itself (`tls`), or listens on one other address, cannot have Tailscale in front of it.
 - **On the phone**, Tailscale, signed in to the same tailnet.

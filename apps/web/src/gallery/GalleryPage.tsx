@@ -6639,6 +6639,7 @@ function TailscaleGallerySection() {
       card({ _tag: "not-installed" }, { here: false, system: "linux" }),
     ],
     ["Turned off", 260, card({ _tag: "not-running", daemon: true })],
+    ["Turned off, on Linux", 300, card({ _tag: "not-running", daemon: true }, { system: "linux" })],
     [
       "On Linux, its service not running",
       300,

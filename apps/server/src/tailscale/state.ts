@@ -82,7 +82,7 @@ const decodeOrigin = Schema.decodeUnknownOption(ServerOrigin);
 const ROUTE_PORTS = [443, 8443] as const;
 
 /** Where Tailscale serves the bots: the machine's tailnet name, and the origin and port of the route. */
-export interface Reach {
+interface Reach {
   readonly name: string;
   readonly origin: ServerOrigin;
   readonly port: number;

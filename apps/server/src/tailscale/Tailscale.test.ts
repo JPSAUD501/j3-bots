@@ -182,6 +182,15 @@ describe("Tailscale's state", () => {
         ),
         { _tag: "unsupported", reason: "not-on-loopback" },
       );
+      // The route passes requests on to 127.0.0.1, which does not reach a listener on ::1.
+      assert.deepStrictEqual(
+        yield* stateOf.pipe(withTailscale(readyMachine(), { listener: { address: "::1" } })),
+        { _tag: "unsupported", reason: "not-on-loopback" },
+      );
+      const everywhere = yield* stateOf.pipe(
+        withTailscale(readyMachine(), { listener: { address: "::" } }),
+      );
+      assert.strictEqual(everywhere._tag, "off");
       // The desktop's own server, on loopback only.
       const local = yield* stateOf.pipe(
         withTailscale(readyMachine(), { listener: { address: "127.0.0.1", port: 3747 } }),
@@ -308,6 +317,19 @@ describe("the tailnet name on the client listener", () => {
         yield* tailscale.status;
         assert.isTrue(yield* tailscale.answers(NAME, loopback));
         yield* tailscale.turnOff;
+        assert.isFalse(yield* tailscale.answers(NAME, loopback));
+      }).pipe(withTailscale(machine));
+    }),
+  );
+
+  it.effect("stops answering it once the operator removed the route in Tailscale", () =>
+    Effect.gen(function* () {
+      const machine = readyMachine({ serve: ourRoute() });
+      yield* Effect.gen(function* () {
+        const tailscale = yield* started;
+        assert.isTrue(yield* tailscale.answers(NAME, loopback));
+        machine.serve = {};
+        yield* TestClock.adjust("6 seconds");
         assert.isFalse(yield* tailscale.answers(NAME, loopback));
       }).pipe(withTailscale(machine));
     }),

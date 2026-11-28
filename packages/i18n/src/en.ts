@@ -3361,6 +3361,7 @@ export const en = {
   "tailscale.off.here": "Tailscale is installed, but turned off. Open it and turn it on.",
   "tailscale.off.there":
     "Tailscale is installed on the computer your bots run on, but turned off. Turn it on there.",
+  "tailscale.off.linux": "Tailscale is installed, but turned off. Turn it on with:",
   "tailscale.noService": "Tailscale is installed, but its service isn’t running. Start it with:",
   "tailscale.signedOut.here":
     "Tailscale is installed. Sign in to it on this computer, with the account you’ll use on your phone.",

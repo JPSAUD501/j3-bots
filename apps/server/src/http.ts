@@ -482,8 +482,12 @@ const refusedNameLogger = (
     Effect.gen(function* () {
       const name = requestedName(host);
       if (!(yield* refused.record(name))) return;
+      // A tailnet name is answered once Tailscale serves the bots under it, not through publicOrigin.
+      const fix = name.endsWith(".ts.net")
+        ? "If Tailscale serves it, `j3-bots tailscale status` says whether the route is this server's"
+        : "If a proxy or tunnel serves it at that name, set publicOrigin to that address";
       yield* Effect.logWarning(
-        `Refused a plain-HTTP request for the name in ${REFUSED_NAME} (403). Over plain HTTP this server answers ${answered}. If a proxy or tunnel serves it at that name, set publicOrigin to that address; otherwise open it at localhost or at the address \`j3-bots pair\` prints. Further refusals of this name are not logged.`,
+        `Refused a plain-HTTP request for the name in ${REFUSED_NAME} (403). Over plain HTTP this server answers ${answered}. ${fix}; otherwise open it at localhost or at the address \`j3-bots pair\` prints. Further refusals of this name are not logged.`,
       ).pipe(Effect.annotateLogs(annotations(name)));
     });
 };
