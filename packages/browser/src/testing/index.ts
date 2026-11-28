@@ -2,6 +2,8 @@
 export {
   type FakeFill,
   type FakeHostCall,
+  type FakeLoginFill,
+  type FakeLoginSent,
   type FakePage,
   type FakePageHost,
   makeFakePageHost,

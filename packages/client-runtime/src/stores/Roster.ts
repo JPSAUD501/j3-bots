@@ -136,6 +136,13 @@ export class Roster extends Context.Service<
      * `connectors.subscribe`'s `withLoopback`.
      */
     readonly t3CodeOn: (client: J3RpcClient) => Effect.Effect<boolean>;
+    /**
+     * Whether the server saves and fills the person's own logins in a
+     * desktop's browser (`personLogins`, decision 0114), as its latest roster
+     * snapshot says. Only then does the desktop's browser offer to save a
+     * login and show its key.
+     */
+    readonly personLogins: Readable<boolean>;
     /** Pins, hides, makes primary or moves the bot between sections. */
     readonly placeBot: (botId: BotId, placement: BotPlacement) => Effect.Effect<IntentResult<Bot>>;
     /**
@@ -195,6 +202,7 @@ export const layer = Layer.effect(
     const themes = new Cell(false);
     const sharedBrowser = new Cell(false);
     const bookmarks = new Cell(false);
+    const personLogins = new Cell(false);
     // The session whose snapshot came last, with what it said of what the server serves.
     const snapshotOf = new Cell<{
       readonly client: J3RpcClient;
@@ -232,6 +240,7 @@ export const layer = Layer.effect(
                     themes.set(frame.themes === true);
                     sharedBrowser.set(frame.sharedBrowser === true);
                     bookmarks.set(frame.bookmarks === true);
+                    personLogins.set(frame.personLogins === true);
                     snapshotOf.set({
                       client,
                       themes: frame.themes === true,
@@ -375,6 +384,7 @@ export const layer = Layer.effect(
         const last = yield* waitFor(snapshotOf, (now) => now?.client === client);
         return last?.t3Code === true;
       }),
+      personLogins,
       stop,
       stopRoom,
       forceStop,

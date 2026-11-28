@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  type BrowserLoginOffer,
+  type BrowserTabRef,
   type CommandError,
   type EntryId,
   type LoginCandidate,
   type LoginMatch,
+  type LoginSaveOutcome,
+  type PersonFillOutcome,
   type Secret,
   type SecretAccess,
   type SecretChanges,
@@ -130,6 +134,22 @@ export class Secrets extends Context.Service<
     readonly matchLogins: (
       logins: ReadonlyArray<LoginCandidate>,
     ) => Effect.Effect<SecretsResult<ReadonlyArray<LoginMatch> | null>>;
+    /**
+     * Saves the login the person sent in a tab of this desktop's browser,
+     * which the app offered as `offer` (decision 0114): the server takes its
+     * values from the app, never from here.
+     */
+    readonly saveFromTab: (
+      tab: BrowserTabRef,
+      offer: BrowserLoginOffer,
+    ) => Effect.Effect<
+      SecretsResult<{ readonly outcome: LoginSaveOutcome; readonly secret: Secret }>
+    >;
+    /** Fills a login for the person into a tab of this desktop's browser (decision 0114). */
+    readonly fillTab: (
+      tab: BrowserTabRef,
+      id: SecretId,
+    ) => Effect.Effect<SecretsResult<PersonFillOutcome>>;
   }
 >()("@j3-bots/client-runtime/stores/Secrets") {}
 
@@ -290,6 +310,16 @@ export const layer = Layer.effect(
             served ? client["secrets.matchLogins"]({ logins }) : Effect.succeed(null),
           ),
         );
+      }),
+      saveFromTab: Effect.fn("Secrets.saveFromTab")(function* (
+        tab: BrowserTabRef,
+        offer: BrowserLoginOffer,
+      ) {
+        const id = yield* newId;
+        return yield* request((client) => client["secrets.saveFromTab"]({ id, tab, offer }));
+      }),
+      fillTab: Effect.fn("Secrets.fillTab")(function* (tab: BrowserTabRef, id: SecretId) {
+        return yield* request((client) => client["secrets.fillTab"]({ id, tab }));
       }),
     });
   }),

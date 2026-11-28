@@ -104,6 +104,12 @@ function useSharedBrowser(): boolean {
   return useSyncExternalStore(source.sharedBrowser.subscribe, source.sharedBrowser.get);
 }
 
+/** Whether the server saves and fills the person's own logins in a desktop's browser. */
+export function usePersonLogins(): boolean {
+  const { source } = useBrowser();
+  return useSyncExternalStore(source.personLogins.subscribe, source.personLogins.get);
+}
+
 /** The paired devices, which name the computer a tab runs on. */
 export function usePairedDevices(): Synced<ReadonlyArray<Device>> {
   const { source } = useBrowser();

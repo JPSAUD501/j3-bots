@@ -39,6 +39,8 @@ interface ToolbarProps {
   readonly addressRef: RefObject<HTMLInputElement | null>;
   /** Who is on the tab, from the server: the faces and what they do. */
   readonly presence?: ReactNode;
+  /** At the end of the address, as the key that fills a login. */
+  readonly address?: ReactNode;
   /** Something of the bar lies over the page, or no longer does. */
   readonly onCover: (what: string, covers: boolean) => void;
   readonly downloadsOpen: boolean;
@@ -135,7 +137,16 @@ export function Toolbar(props: ToolbarProps) {
           ) : undefined
         }
         presence={props.presence ?? undefined}
-        trailing={props.star}
+        trailing={
+          props.address === undefined ? (
+            props.star
+          ) : (
+            <>
+              {props.address}
+              {props.star}
+            </>
+          )
+        }
         leading={
           tab !== null && site !== null ? (
             <SiteInfo

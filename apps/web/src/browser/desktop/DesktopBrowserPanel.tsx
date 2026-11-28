@@ -6,6 +6,8 @@ import type { DesktopBrowserBridge } from "../../live/desktop";
 import type { BrowserViewerHandle } from "../BrowserViewer";
 import { useBrowser } from "../context";
 import { DesktopBrowser } from "./DesktopBrowser";
+import type { SecretsAccess } from "../../components/secrets/parts";
+import { useBrowserLogins } from "./logins";
 import { useBarPresence } from "./presence/bar";
 import { frontOf, useDesktopBrowser } from "./state";
 
@@ -28,6 +30,7 @@ export function DesktopBrowserPanel({
   headingRef,
   headingId,
   held,
+  secrets,
   ref,
 }: {
   readonly bridge: DesktopBrowserBridge;
@@ -40,6 +43,10 @@ export function DesktopBrowserPanel({
   readonly headingId: string;
   /** The panel is being resized: the page is shown as a still until it settles. */
   readonly held: boolean;
+  /** The person's secrets, which keep the logins the browser saves and fills for them. */
+  readonly secrets: Pick<SecretsAccess, "view"> & {
+    readonly intents: Pick<SecretsAccess["intents"], "saveFromTab" | "fillTab">;
+  };
   readonly ref?: Ref<BrowserViewerHandle>;
 }) {
   const { t } = useI18n();
@@ -48,6 +55,7 @@ export function DesktopBrowserPanel({
   const state = useDesktopBrowser(bridge);
   const [closing, setClosing] = useState(false);
   const stopWaiting = useRef<(() => void) | null>(null);
+  const logins = useBrowserLogins(secrets);
   useEffect(() => {
     // A tab named from the conversation comes in front beside it, wherever it was.
     if (target !== "front") bridge.command({ _tag: "show", tab: target, place: "panel" });
@@ -111,6 +119,7 @@ export function DesktopBrowserPanel({
         place="panel"
         held={held || closing}
         presence={presence}
+        logins={logins}
         onClose={over ? undefined : () => close(onClose)}
         onToConversation={over ? () => close(onClose) : undefined}
         onSignIns={onSignIns}

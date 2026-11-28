@@ -17,7 +17,7 @@ import * as Clipboard from "expo-clipboard";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AppState, Platform, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { DeleteButton, Problem, Quiet, Section } from "../components/form.tsx";
+import { DeleteButton, Problem, Quiet, Section, SwitchRow } from "../components/form.tsx";
 import { useI18n } from "../i18n.ts";
 import type { Screens } from "../navigation.tsx";
 import { usePresentation } from "../presentation.tsx";
@@ -185,6 +185,7 @@ function SecretDetails({
           <Quiet>{t("secrets.lastShown", { when: activityTime(secret.lastReveal.at, ctx) })}</Quiet>
         )}
       </Section>
+      {secret.kind._tag === "login" && <ForYou secret={secret} secrets={secrets} />}
       <AllowedBots secret={secret} secrets={secrets} />
       <Section>
         <Problem>{deleteFailure === null ? null : failureText(deleteFailure)}</Problem>
@@ -361,6 +362,28 @@ function CodeNow({
           />
         </View>
       )}
+      <Problem>{failure === null ? null : failureText(failure)}</Problem>
+    </View>
+  );
+}
+
+/**
+ * Whether the desktop app's browser fills the login for the person, apart
+ * from the bots that may use it (decision 0114), changed as soon as they flip it.
+ */
+function ForYou({ secret, secrets }: { readonly secret: Secret; readonly secrets: SecretsHandle }) {
+  const { t } = useI18n();
+  const failureText = useSecretsFailureText();
+  const { busy, failure, run } = useSecretsRequest();
+  return (
+    <View className="gap-1">
+      <SwitchRow
+        label={t("desktopBrowser.logins.forYou")}
+        hint={t("desktopBrowser.logins.forYou.hint")}
+        value={secret.forYou}
+        onChange={(forYou) => run(() => secrets.setForYou(secret.id, forYou))}
+        readOnly={busy}
+      />
       <Problem>{failure === null ? null : failureText(failure)}</Problem>
     </View>
   );

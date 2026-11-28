@@ -10,6 +10,7 @@ import {
   type LoginCandidate,
   type LoginMatch,
   LoginOrigins,
+  type LoginSaveOutcome,
   NotFound,
   type Secret,
   type SecretAccess,
@@ -274,6 +275,37 @@ export class Secrets extends Context.Service<
       forYou: boolean,
     ) => Effect.Effect<Secret, Conflict | Invalid | NotFound>;
     readonly totpPreview: (id: SecretId) => Effect.Effect<TotpPreview, Conflict | NotFound>;
+    /**
+     * Keeps a login the person sent in their own browser, for them (decision
+     * 0114): as `id`, under `origin` alone, usable by no bot, named after the
+     * origin's host. A login for `origin` with the same user name gets
+     * `password` instead (`updated`), or nothing when it has it already
+     * (`unchanged`); either is for the person from then on. When `id` is
+     * saved already, nothing changes.
+     */
+    readonly keepForPerson: (input: {
+      readonly id: SecretId;
+      readonly origin: SiteOrigin;
+      readonly username: Redacted.Redacted<string>;
+      readonly password: Redacted.Redacted<string>;
+    }) => Effect.Effect<
+      { readonly outcome: LoginSaveOutcome; readonly secret: Secret },
+      Conflict | Invalid | NotFound
+    >;
+    /**
+     * A login for the person (decision 0114), to fill into their own
+     * browser: the login, its user name (null when it has none) and its
+     * password, read together. Fails with `NotFound("secret")` for one that
+     * is not for the person. Records nothing.
+     */
+    readonly forPerson: (id: SecretId) => Effect.Effect<
+      {
+        readonly secret: Secret;
+        readonly username: Redacted.Redacted<string> | null;
+        readonly password: Redacted.Redacted<string>;
+      },
+      Conflict | NotFound
+    >;
     /**
      * A login's value for the server to type into `botId`'s browser tab on
      * a page of `origin` (`Fill.ts`): its user name, its password, or its
@@ -1011,6 +1043,124 @@ export const layer = Layer.effect(
         }),
       );
 
+    /** A login's user name or password, as text: empty for one it does not have. */
+    const loginText = (
+      sql: SqlClient.SqlClient,
+      key: Uint8Array,
+      id: SecretId,
+      field: "username" | "password",
+    ) =>
+      openedField(sql, key, id, field).pipe(
+        Effect.map(text),
+        Effect.catchTag("NotFound", () => Effect.succeed("")),
+      );
+
+    /** A name for a login of `origin` that no secret has: its host's, then numbered. */
+    const freeLoginName = Effect.fn("Secrets.freeLoginName")(function* (
+      sql: SqlClient.SqlClient,
+      origin: SiteOrigin,
+    ) {
+      const url = new URL(origin);
+      const host = url.hostname.replace(/^www\./, "");
+      const base =
+        `${host}${url.port === "" ? "" : `-${url.port}`}`
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "")
+          .slice(0, 56)
+          .replace(/-+$/, "") || "login";
+      for (let n = 1; ; n += 1) {
+        const name = decodeName(n === 1 ? base : `${base}-${n}`);
+        if (Option.isNone(name)) return yield* unencodable("a login's name");
+        if (Option.isNone(yield* idNamed(sql, name.value))) return name.value;
+      }
+    });
+
+    const keepForPerson = (input: {
+      readonly id: SecretId;
+      readonly origin: SiteOrigin;
+      readonly username: Redacted.Redacted<string>;
+      readonly password: Redacted.Redacted<string>;
+    }) =>
+      serialKnowing((known) =>
+        Effect.gen(function* () {
+          const { sql, key } = yield* ready;
+          const [saved] = yield* readSecrets(sql, key, Option.some(input.id), known);
+          if (saved !== undefined) return { outcome: "unchanged" as const, secret: saved };
+          const now = timeText(yield* DateTime.now);
+          const username = Redacted.value(input.username);
+          for (const secret of yield* readSecrets(sql, key, Option.none(), known)) {
+            if (secret.kind._tag !== "login" || !secret.kind.origins.includes(input.origin)) {
+              continue;
+            }
+            if ((yield* loginText(sql, key, secret.id, "username")) !== username) continue;
+            const same =
+              (yield* loginText(sql, key, secret.id, "password")) ===
+              Redacted.value(input.password);
+            if (same && secret.forYou) return { outcome: "unchanged" as const, secret };
+            const rows = same
+              ? []
+              : yield* sealedValues(key, secret.id, { password: input.password });
+            yield* transactional(sql)(
+              Effect.gen(function* () {
+                yield* writeRows(sql, secret.id, rows);
+                yield* sql`
+                  UPDATE records SET for_you = 1, updated_at = ${now} WHERE id = ${secret.id}
+                `.pipe(Effect.orDie);
+              }),
+            );
+            yield* Effect.logInfo("A login the person sent was kept for them").pipe(
+              Effect.annotateLogs({ secretId: secret.id, password: same ? "same" : "changed" }),
+            );
+            yield* changed;
+            return {
+              outcome: same ? ("unchanged" as const) : ("updated" as const),
+              secret: yield* secretById(sql, key, secret.id, known),
+            };
+          }
+          const name = yield* freeLoginName(sql, input.origin);
+          const rows = yield* sealedValues(key, input.id, {
+            origins: [input.origin],
+            username: input.username,
+            password: input.password,
+          });
+          yield* transactional(sql)(
+            Effect.gen(function* () {
+              yield* sql`
+                INSERT INTO records (id, kind, name, for_you, asked_in, created_at, updated_at)
+                VALUES (${input.id}, 'login', ${name}, 1, NULL, ${now}, ${now})
+              `.pipe(Effect.orDie);
+              yield* writeRows(sql, input.id, rows);
+            }),
+          );
+          yield* Effect.logInfo("A login the person sent was saved for them").pipe(
+            Effect.annotateLogs({ secretId: input.id }),
+          );
+          yield* changed;
+          return {
+            outcome: "added" as const,
+            secret: yield* secretById(sql, key, input.id, known),
+          };
+        }),
+      );
+
+    const forPerson = (id: SecretId) =>
+      serialKnowing((known) =>
+        Effect.gen(function* () {
+          const { sql, key } = yield* ready;
+          const secret = yield* secretById(sql, key, id, known);
+          if (!secret.forYou) return yield* new NotFound({ resource: "secret" });
+          const username = yield* loginText(sql, key, id, "username");
+          const password = yield* loginText(sql, key, id, "password");
+          if (password === "") return yield* new NotFound({ resource: "secret" });
+          return {
+            secret,
+            username: username === "" ? null : Redacted.make(username),
+            password: Redacted.make(password),
+          };
+        }),
+      );
+
     /** One sealed field of a secret, opened; `NotFound` for a secret without it. */
     const openedField = Effect.fn("Secrets.openedField")(function* (
       sql: SqlClient.SqlClient,
@@ -1405,6 +1555,8 @@ export const layer = Layer.effect(
       setAccess,
       setForYou,
       totpPreview,
+      keepForPerson,
+      forPerson,
       fillValue,
       filled,
       referenceValues,

@@ -587,6 +587,7 @@ export const serveBrowser = (options: {
         using: [...permissions.using(ref)],
         site: permissions.siteOf(tab),
         botOn: tab.automated(),
+        loginOffer: browser.loginOffer(ref),
       };
     };
 
@@ -861,6 +862,7 @@ export const serveBrowser = (options: {
             return;
           }
           case "changed":
+          case "offered":
             changed();
             return;
           case "held": {

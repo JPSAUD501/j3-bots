@@ -2,6 +2,7 @@
 import {
   BrowserTabIcon,
   BrowserSite,
+  BrowserLoginOffer,
   BrowserTabRef,
   DeviceId,
   DeviceToken,
@@ -128,6 +129,18 @@ export const SiteAnswer = Schema.Union([
 ]);
 export type SiteAnswer = typeof SiteAnswer.Type;
 
+/**
+ * The app's offer to save a login the person sent in a tab (decision 0114):
+ * the page's origin and the user name, never the password, which stays in
+ * the main process until the server takes it.
+ */
+export const DesktopLoginOffer = Schema.Struct({
+  id: BrowserLoginOffer,
+  origin: Address,
+  username: Text(1_000),
+});
+export type DesktopLoginOffer = typeof DesktopLoginOffer.Type;
+
 /** A tab, as the app's windows draw it. */
 export const DesktopBrowserTab = Schema.Struct({
   ref: BrowserTabRef,
@@ -174,6 +187,8 @@ export const DesktopBrowserTab = Schema.Struct({
   site: Schema.NullOr(SiteSettings),
   /** A bot is on it (decision 0112): its site is refused what only the person may let it use. */
   botOn: Schema.Boolean,
+  /** The offer to save a login the person sent there, while it waits for an answer. */
+  loginOffer: Schema.NullOr(DesktopLoginOffer),
 });
 export type DesktopBrowserTab = typeof DesktopBrowserTab.Type;
 
@@ -280,6 +295,8 @@ export const DesktopBrowserCommand = Schema.Union([
     history: Schema.Boolean,
     cache: Schema.Boolean,
   }),
+  /** The person turned down the tab's offer to save a login. */
+  Schema.TaggedStruct("dismissLoginOffer", { ...OnTab, offer: BrowserLoginOffer }),
   /** Closes the browser's own window; its tabs go beside the conversation. */
   Schema.TaggedStruct("closeWindow", {}),
   // The tab strip's.

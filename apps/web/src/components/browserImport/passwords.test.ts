@@ -106,6 +106,7 @@ describe("loginPlans", () => {
     name: SecretName.make(name),
     kind: { _tag: "login", origins: [SiteOrigin.make("https://example.com")], hasTotp: false },
     access: { _tag: "every-bot" },
+    forYou: false,
     createdAt: DateTime.makeUnsafe(0),
     updatedAt: DateTime.makeUnsafe(0),
     lastUse: null,

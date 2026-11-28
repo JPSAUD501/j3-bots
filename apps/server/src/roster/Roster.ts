@@ -50,6 +50,8 @@ export type RosterFrame =
       readonly loginMatches: true;
       /** The server connects the person's own T3 Code (`T3CodeRpcs`, `withLoopback`, decision 0116). */
       readonly t3Code: true;
+      /** The server saves and fills the person's logins from a desktop's browser (decision 0114). */
+      readonly personLogins: true;
     }
   | {
       readonly _tag: "changed";
@@ -272,6 +274,7 @@ export const layer = Layer.effect(
             bookmarks: true,
             loginMatches: true,
             t3Code: true,
+            personLogins: true,
           }),
           Stream.fromSubscription(signals).pipe(
             Stream.filter(

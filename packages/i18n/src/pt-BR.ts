@@ -458,6 +458,26 @@ const sentences = {
   "desktopBrowser.suggest.goToTab": "Ir para a aba aberta",
   "desktopBrowser.suggest.byBot": "Visitado por um bot",
   "desktopBrowser.suggest.search": "Pesquisar “{text}”",
+  "desktopBrowser.logins.offer.label": "Salvar login",
+  "desktopBrowser.logins.offer": "Salvar o login de {username} em {site}?",
+  "desktopBrowser.logins.offer.save": "Salvar",
+  "desktopBrowser.logins.offer.notNow": "Agora não",
+  "desktopBrowser.logins.saved": "Login salvo. Ele fica em Configurações → Segredos.",
+  "desktopBrowser.logins.updated": "Senha atualizada.",
+  "desktopBrowser.logins.unchanged": "Este login já estava salvo.",
+  "desktopBrowser.logins.notice.close": "Fechar",
+  "desktopBrowser.logins.forYou": "Preencher para você no navegador do app para computador",
+  "desktopBrowser.logins.forYou.hint":
+    "Salvo ao entrar num site por lá, um login é seu e de nenhum bot até você permitir um abaixo.",
+  "desktopBrowser.logins.key": "Preencher um login",
+  "desktopBrowser.logins.key.heading": "Seus logins em {site}",
+  "desktopBrowser.logins.refused.origin": "Este login foi salvo para outro site.",
+  "desktopBrowser.logins.refused.insecure":
+    "Esta página não é segura, então nenhum login é preenchido aqui.",
+  "desktopBrowser.logins.refused.loading": "Espere a página terminar de carregar e tente de novo.",
+  "desktopBrowser.logins.refused.navigated": "A página mudou antes de o login ser preenchido.",
+  "desktopBrowser.logins.refused.field": "Esta página não tem campo para entrar.",
+  "desktopBrowser.logins.refused.held": "Você está usando esta aba em outro dispositivo.",
 
   // Below, a block per part of the browser, each with keys under its own prefix.
   // The tab strip: desktopBrowser.tabStrip.*

@@ -6,6 +6,7 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import { MAX_ATTACHMENT_NAME_LENGTH, MAX_ATTACHMENT_SIZE } from "./attachment.ts";
 import { DeviceId, NonNegativeInt, PositiveInt } from "./base.ts";
 import {
+  BrowserLoginOffer,
   BrowserPageInput,
   BrowserTabIcon,
   BrowserTabRef,
@@ -27,7 +28,7 @@ import {
   MAX_BROWSER_TIMEOUT_MS,
   MAX_BROWSER_TYPE_LENGTH,
 } from "./browserTools.ts";
-import { FillField } from "./secrets.ts";
+import { FillField, LoginFillFields, LoginPassword, LoginUsername, SiteOrigin } from "./secrets.ts";
 
 // The page host protocol (decision 0110): what the J3 Bots server asks of a
 // browser that runs tabs for it, and what that browser tells the server.
@@ -202,6 +203,31 @@ export const BrowserFillResult = Schema.Union([
 ]);
 export type BrowserFillResult = typeof BrowserFillResult.Type;
 
+/**
+ * How `tab.fillLogin` went.
+ *
+ * - `filled`: the values went into the page's sign-in fields: the user
+ *   name's, the password's, or both.
+ * - `refused`: nothing was put in. `field`: the page's top frame shows no
+ *   sign-in field to take them. `navigated`: the page is not at the address
+ *   the server checked. `loading`: the page has not finished loading.
+ */
+export const BrowserLoginFillResult = Schema.Union([
+  Schema.TaggedStruct("filled", { fields: LoginFillFields }),
+  Schema.TaggedStruct("refused", {
+    reason: Schema.Literals(["field", "navigated", "loading"]),
+  }),
+]);
+export type BrowserLoginFillResult = typeof BrowserLoginFillResult.Type;
+
+/** A login the person sent in a tab, as `logins.take` gives it: the page's origin and the values. */
+export const BrowserLoginTaken = Schema.Struct({
+  origin: SiteOrigin,
+  username: LoginUsername,
+  password: LoginPassword,
+});
+export type BrowserLoginTaken = typeof BrowserLoginTaken.Type;
+
 /** The longest value `tab.fill` types: a login's password at most. */
 export const MAX_BROWSER_FILL_LENGTH = 10_000;
 
@@ -234,6 +260,9 @@ export const MAX_BROWSER_FILL_LENGTH = 10_000;
  * - `icons`: it reports each tab's site icon (`icon` on `tab.opened` and
  *   `tab.changed`, and `icons` in its hello).
  * - `emulation`: it lays a tab's page out at a viewer's size (`tab.emulate`).
+ * - `logins`: its app offers the person to save a login they send in a
+ *   shared tab, and fills one they pick (decision 0114): `logins.take` and
+ *   `tab.fillLogin`.
  */
 export const BrowserHostCapabilities = Schema.Struct({
   screencast: Schema.optionalKey(Schema.Literal(true)),
@@ -249,6 +278,7 @@ export const BrowserHostCapabilities = Schema.Struct({
   automation: Schema.optionalKey(Schema.Literal(true)),
   icons: Schema.optionalKey(Schema.Literal(true)),
   emulation: Schema.optionalKey(Schema.Literal(true)),
+  logins: Schema.optionalKey(Schema.Literal(true)),
 });
 export type BrowserHostCapabilities = typeof BrowserHostCapabilities.Type;
 
@@ -691,6 +721,36 @@ export const BrowserHostRpcs = RpcGroup.make(
    */
   Rpc.make("tab.automation", {
     payload: { ...tab, automated: Schema.Boolean },
+    error: BrowserHostError,
+  }),
+  /**
+   * Fills a login for the person, who picked it in the app (decision 0114),
+   * checked beside the page right before: the page is at `url` and loaded.
+   * The first password field shown in its top frame takes `password`, and
+   * the user name field before it `username`; a page that asks for the user
+   * name alone has its only one take it. Each value goes in through the
+   * document's own editing, as a browser's autofill does, and nothing is
+   * sent. The values are never logged, returned or kept.
+   */
+  Rpc.make("tab.fillLogin", {
+    payload: {
+      ...tab,
+      url: BrowserAddress,
+      username: Schema.NullOr(LoginUsername),
+      password: LoginPassword,
+    },
+    success: BrowserLoginFillResult,
+    error: BrowserHostError,
+  }),
+  /**
+   * The login the person sent in the tab and chose to save, which the host
+   * offered as `offer` (decision 0114): the origin of the page it was sent
+   * from, and its values. The offer ends with it: one taken already,
+   * dismissed or expired fails as `invalid-target`.
+   */
+  Rpc.make("logins.take", {
+    payload: { ...tab, offer: BrowserLoginOffer },
+    success: BrowserLoginTaken,
     error: BrowserHostError,
   }),
   /** Whether a tap at the point lands in a field that takes text. */

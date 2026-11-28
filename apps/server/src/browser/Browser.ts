@@ -59,7 +59,7 @@ import { Ids } from "../Ids.ts";
 import { makeRegistryStore, type StoredTab } from "./registry.ts";
 import { ServerBrowser, ServerBrowserUnavailable } from "./server/ServerBrowser.ts";
 import { SignIns, type SignInsAttachment } from "./signins/SignIns.ts";
-import { FillHoldRefused, TabAccess } from "./TabAccess.ts";
+import { FillHoldRefused, type PersonTab, TabAccess } from "./TabAccess.ts";
 import { type ActRefused, makeTabControl, QUEUE_WAIT, type TabControl } from "./TabControl.ts";
 
 // J3 Bots' browser (decision 0110): every tab, wherever it runs, as one
@@ -186,6 +186,10 @@ export interface TabHands {
   readonly control: TabControl;
   readonly host: Option.Option<PageHost>;
   readonly page: BrowserPageState;
+  /** The desktop whose app runs the tab now, if one does. */
+  readonly desktop: DeviceId | null;
+  /** Whether its host saves and fills the person's logins (`logins`, decision 0114). */
+  readonly logins: boolean;
 }
 
 type Noticed<A> = A & { readonly notice?: string };
@@ -1760,10 +1764,13 @@ export const layer = Layer.effect(
       Effect.sync((): Option.Option<TabHands> => {
         const tab = tabs.get(ref);
         if (tab === undefined) return Option.none();
+        const host = hostOf(tab);
         return Option.some({
           control: tab.control,
-          host: Option.fromUndefinedOr(hostOf(tab)?.host),
+          host: Option.fromUndefinedOr(host?.host),
           page: pageOf(tab),
+          desktop: host?.hello.host.kind === "desktop" ? host.hello.host.device : null,
+          logins: host?.hello.capabilities.logins === true,
         });
       });
 
@@ -1905,6 +1912,17 @@ export const tabAccessLayer = Layer.effect(
       };
     });
 
+    const personTab = Effect.fn("TabAccess.personTab")(function* (
+      ref: BrowserTabRef,
+      device: DeviceId,
+    ) {
+      const found = yield* browser.handsOf(ref);
+      if (Option.isNone(found)) return Option.none<PersonTab>();
+      const { host, page, desktop, logins } = found.value;
+      if (Option.isNone(host) || desktop !== device || !logins) return Option.none<PersonTab>();
+      return Option.some<PersonTab>({ host: host.value, page });
+    });
+
     const endPersonHold = Effect.fn("TabAccess.endPersonHold")(function* (ref: BrowserTabRef) {
       const found = yield* browser.handsOf(ref);
       if (Option.isNone(found)) return;
@@ -1916,6 +1934,8 @@ export const tabAccessLayer = Layer.effect(
     return TabAccess.of({
       toolTab: browser.toolTab,
       holdForFill,
+      personTab,
+      personUses: browser.personUsed,
       present: browser.all.pipe(
         Stream.map(({ tabs }): ReadonlySet<BrowserTabRef> => new Set(tabs.map((tab) => tab.ref))),
       ),

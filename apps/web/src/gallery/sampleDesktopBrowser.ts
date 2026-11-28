@@ -50,6 +50,7 @@ export const sampleDesktopTab = (
   using: [],
   site: null,
   botOn: false,
+  loginOffer: null,
   ...change,
 });
 

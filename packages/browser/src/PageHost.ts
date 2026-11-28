@@ -7,6 +7,8 @@ import {
   type BrowserEvaluation,
   type BrowserFillResult,
   BrowserHostError,
+  type BrowserLoginFillResult,
+  type BrowserLoginTaken,
   type BrowserHostEvent,
   type BrowserHostHello,
   BrowserHostRpcs,
@@ -92,6 +94,14 @@ export interface PageHost {
   readonly fill: (
     input: PageHostPayload<"tab.fill">,
   ) => Effect.Effect<BrowserFillResult, BrowserHostError>;
+  /** For a host with `logins`: a login the person picked, put into the page's sign-in fields. */
+  readonly fillLogin: (
+    input: PageHostPayload<"tab.fillLogin">,
+  ) => Effect.Effect<BrowserLoginFillResult, BrowserHostError>;
+  /** For a host with `logins`: the login the person chose to save from an offer. */
+  readonly takeLogin: (
+    input: PageHostPayload<"logins.take">,
+  ) => Effect.Effect<BrowserLoginTaken, BrowserHostError>;
   readonly readCookies: Effect.Effect<
     { readonly cookies: ReadonlyArray<BrowserCookie> },
     BrowserHostError
@@ -205,6 +215,8 @@ export const pageHostHandlers = (host: PageHost) =>
     "download.take": (input) =>
       Stream.unwrap(Effect.map(host.takeDownload(input), ({ bytes }) => chunksOf(bytes))),
     "tab.fill": (input) => host.fill(input),
+    "tab.fillLogin": (input) => host.fillLogin(input),
+    "logins.take": (input) => host.takeLogin(input),
     "cookies.read": () => host.readCookies,
     "cookies.write": ({ changes }) => host.writeCookies(changes),
     "storage.read": (input) => host.readStorage(input),
@@ -291,6 +303,9 @@ export const remotePageHost = (client: PageHostClient): PageHost => ({
       Effect.catchTag("RpcClientError", lost),
     ),
   fill: (input) => client["tab.fill"](input).pipe(Effect.catchTag("RpcClientError", lost)),
+  fillLogin: (input) =>
+    client["tab.fillLogin"](input).pipe(Effect.catchTag("RpcClientError", lost)),
+  takeLogin: (input) => client["logins.take"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   readCookies: client["cookies.read"]().pipe(Effect.catchTag("RpcClientError", lost)),
   writeCookies: (changes) =>
     client["cookies.write"]({ changes }).pipe(Effect.catchTag("RpcClientError", lost)),

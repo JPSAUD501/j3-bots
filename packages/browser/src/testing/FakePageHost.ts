@@ -10,17 +10,22 @@ import {
   BrowserHostError,
   type BrowserHostEvent,
   type BrowserHostHello,
+  type BrowserLoginFillResult,
+  BrowserLoginOffer,
+  BrowserLoginTaken,
   type BrowserOriginStorage,
   type BrowserPageState,
   type BrowserTabRef,
   type BrowserViewArea,
+  type LoginFillFields,
 } from "@j3-bots/contracts";
 import type * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
-import type * as Redacted from "effect/Redacted";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { addressOf } from "../driver/address.ts";
@@ -40,6 +45,8 @@ export interface FakePage {
    * as a field inside an embedded frame. Nothing, when absent.
    */
   readonly focus?: BrowserFillField | "other";
+  /** The sign-in fields the page shows, for `tab.fillLogin`: none, when absent. */
+  readonly signIn?: LoginFillFields;
 }
 
 /** A value `tab.fill` typed, as the fake host took it. */
@@ -48,6 +55,22 @@ export interface FakeFill {
   readonly field: BrowserFillField;
   readonly value: Redacted.Redacted<string>;
   readonly submitted: boolean;
+}
+
+/** A login `tab.fillLogin` put into a page, as the fake host took it. */
+export interface FakeLoginFill {
+  readonly tab: BrowserTabRef;
+  readonly url: string;
+  readonly username: Redacted.Redacted<string> | null;
+  readonly password: Redacted.Redacted<string>;
+  readonly fields: LoginFillFields;
+}
+
+/** A login the person sent in a tab, as the host offers it to save. */
+export interface FakeLoginSent {
+  readonly origin: string;
+  readonly username: string;
+  readonly password: string;
 }
 
 /** A call the fake host was asked, by its name in the protocol. */
@@ -126,6 +149,13 @@ export interface FakePageHost extends PageHost {
   readonly holdNext: (call: string) => Effect.Effect<Effect.Effect<void>>;
   /** Every value `tab.fill` typed, in order. */
   readonly fills: Effect.Effect<ReadonlyArray<FakeFill>>;
+  /** The person sends `login` in the tab: the host offers to save it, under the offer this gives. */
+  readonly sendLogin: (
+    tab: BrowserTabRef,
+    login: FakeLoginSent,
+  ) => Effect.Effect<BrowserLoginOffer>;
+  /** Every login `tab.fillLogin` put into a page, in order. */
+  readonly loginFills: Effect.Effect<ReadonlyArray<FakeLoginFill>>;
   /** The frames acknowledged so far, by tab. */
   readonly acked: Effect.Effect<
     ReadonlyArray<{ readonly tab: BrowserTabRef; readonly frame: number }>
@@ -182,6 +212,8 @@ const cookieKey = (cookie: BrowserCookieKey) =>
 
 const NATIVE_REF = /\[ref=((?:f\d+)?e\d+)\]/g;
 
+const decodeTaken = Schema.decodeUnknownEffect(BrowserLoginTaken);
+
 export const makeFakePageHost = (
   options: {
     readonly host?: BrowserHostHello["host"];
@@ -201,6 +233,12 @@ export const makeFakePageHost = (
     const calls: Array<FakeHostCall> = [];
     const acked: Array<{ readonly tab: BrowserTabRef; readonly frame: number }> = [];
     const fills: Array<FakeFill> = [];
+    const loginFills: Array<FakeLoginFill> = [];
+    let offersMade = 0;
+    const offers = new Map<
+      BrowserLoginOffer,
+      { readonly tab: BrowserTabRef; readonly login: FakeLoginSent }
+    >();
     let cookieStore = options.cookieStore;
     /** This run of its browser: another after each `restart`. */
     let runs = 1;
@@ -574,6 +612,41 @@ export const makeFakePageHost = (
             return { _tag: "typed", submitted, cleared: false };
           }),
         ),
+      fillLogin: ({ tab, url, username, password }) =>
+        onTab("tab.fillLogin", tab, (found) =>
+          Effect.sync((): BrowserLoginFillResult => {
+            if (found.state.url !== url) return { _tag: "refused", reason: "navigated" };
+            if (found.state.loading) return { _tag: "refused", reason: "loading" };
+            const shown = pages.get(url)?.signIn;
+            if (shown === undefined) return { _tag: "refused", reason: "field" };
+            const fields = shown === "password" || username !== null ? shown : "password";
+            loginFills.push({ tab, url, username, password, fields });
+            return { _tag: "filled", fields };
+          }),
+        ),
+      takeLogin: ({ tab, offer }) =>
+        record("logins.take", tab).pipe(
+          Effect.andThen(
+            Effect.suspend(() => {
+              const kept = offers.get(offer);
+              if (kept === undefined || kept.tab !== tab)
+                return Effect.fail(new BrowserHostError({ reason: "invalid-target" }));
+              offers.delete(offer);
+              return Effect.succeed(kept.login);
+            }),
+          ),
+          Effect.flatMap((login) =>
+            Effect.mapError(
+              decodeTaken({
+                origin: login.origin,
+                username: Redacted.make(login.username),
+                password: Redacted.make(login.password),
+              }),
+              () =>
+                new BrowserHostError({ reason: "page", detail: "A test sent an unsavable login." }),
+            ),
+          ),
+        ),
       readCookies: signInCall("cookies.read").pipe(
         Effect.andThen(Effect.sync(() => ({ cookies: [...cookies.values()] }))),
       ),
@@ -684,6 +757,13 @@ export const makeFakePageHost = (
           return Deferred.succeed(held, undefined).pipe(Effect.asVoid);
         }),
       fills: Effect.sync(() => [...fills]),
+      sendLogin: (tab, login) =>
+        Effect.sync(() => {
+          const offer = BrowserLoginOffer.make(`fake-offer-${(offersMade += 1)}`);
+          offers.set(offer, { tab, login });
+          return offer;
+        }),
+      loginFills: Effect.sync(() => [...loginFills]),
       acked: Effect.sync(() => [...acked]),
       startDownload,
       download: (tab, name, bytes) =>

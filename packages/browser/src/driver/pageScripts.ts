@@ -46,6 +46,10 @@ interface PageInputElement extends PageHTMLElement {
   select(): void;
   getBoundingClientRect(): { readonly width: number; readonly height: number };
   dispatchEvent(event: PageEvent): boolean;
+  readonly form: { querySelectorAll(selectors: string): ArrayLike<unknown> } | null;
+  readonly autocomplete: string;
+  readonly name: string;
+  readonly id: string;
 }
 
 /** An event, as a script makes one to tell the page a field changed. */
@@ -78,6 +82,14 @@ interface PageDocument extends PageNode {
   readonly readyState: string;
   elementFromPoint(x: number, y: number): PageElement | null;
   execCommand(command: string, showUi: boolean, value: string): boolean;
+  querySelectorAll(selectors: string): ArrayLike<unknown>;
+}
+
+/** An event as a listener of the window hears it: a submit, a key, a click. */
+interface PageDomEvent {
+  readonly isTrusted: boolean;
+  readonly target: unknown;
+  readonly key?: unknown;
 }
 
 /** A DOM interface as `instanceof` checks against it. */
@@ -102,6 +114,13 @@ declare const innerWidth: number;
 declare const innerHeight: number;
 declare const devicePixelRatio: number;
 declare const scrollBy: (x: number, y: number) => void;
+declare const addEventListener: (
+  type: string,
+  listener: (event: PageDomEvent) => void,
+  capture: boolean,
+) => void;
+declare const self: unknown;
+declare const top: unknown;
 
 /**
  * Focuses the target, or the element in focus when there is none, if it
@@ -300,4 +319,127 @@ export const emptyField = (field: PageInputElement): boolean => {
     field.dispatchEvent(new Event("input", { bubbles: true }));
   }
   return field.value.length === 0;
+};
+
+// ---------------------------------------------------------------------------
+// The person's logins in a desktop's tab (decision 0114). These run in an
+// isolated world of the page's top frame too, which the page's script cannot
+// see or call into.
+
+/**
+ * Watches the top frame's document for a sign-in the person sends: a form
+ * submitted, Enter in a field, or a click on a button. Each time, it hands
+ * `binding` (a function the host put in this world) what the sign-in holds:
+ * the first password field that has a value, and the user name field with a
+ * value before it, in its form if it has one; or, on a page that asks for
+ * the user name first, that field alone. Nothing else of the page is read.
+ * The host decides whether it was the person's and whether it was a sign-in.
+ */
+export const watchSignIns = (binding: string): void => {
+  if (self !== top) return;
+  const inputs = (from: { querySelectorAll(selectors: string): ArrayLike<unknown> }) =>
+    Array.from(from.querySelectorAll("input")).filter(
+      (input): input is PageInputElement => input instanceof HTMLInputElement,
+    );
+  const isName = (input: PageInputElement) =>
+    ["text", "email", "tel"].includes(input.type) ||
+    ["username", "email"].includes(input.autocomplete);
+  const looksLikeName = (input: PageInputElement) =>
+    input.type === "email" ||
+    ["username", "email"].includes(input.autocomplete) ||
+    /user|login|email|account/i.test(`${input.name} ${input.id}`);
+  const report = () => {
+    const send: unknown = Reflect.get(globalThis, binding);
+    if (typeof send !== "function") return;
+    const password = inputs(document).find(
+      (input) => input.type === "password" && input.value !== "",
+    );
+    const scope = inputs(password?.form ?? document);
+    const before = password === undefined ? scope : scope.slice(0, scope.indexOf(password));
+    const name = before.filter((input) => isName(input) && input.value !== "").at(-1);
+    if (password === undefined && (name === undefined || !looksLikeName(name))) return;
+    Reflect.apply(send, undefined, [
+      JSON.stringify({ username: name?.value ?? "", password: password?.value ?? "" }),
+    ]);
+  };
+  addEventListener("submit", report, true);
+  addEventListener(
+    "keydown",
+    (event) => {
+      if (event.isTrusted && event.key === "Enter" && event.target instanceof HTMLInputElement)
+        report();
+    },
+    true,
+  );
+  addEventListener(
+    "click",
+    (event) => {
+      if (!event.isTrusted || !(event.target instanceof Element)) return;
+      const pressed = event.target.closest(
+        'button, input[type="submit"], input[type="image"], [role="button"]',
+      );
+      if (pressed !== null) report();
+    },
+    true,
+  );
+};
+
+/** Whether the top frame shows a password field: a page that still asks for one did not sign in. */
+export const asksForPassword = (): boolean =>
+  Array.from(document.querySelectorAll('input[type="password"]')).some((input) => {
+    if (!(input instanceof HTMLInputElement)) return false;
+    const box = input.getBoundingClientRect();
+    return box.width >= 1 && box.height >= 1 && getComputedStyle(input).visibility === "visible";
+  });
+
+/**
+ * Puts a login the person picked into the page's sign-in fields, in one call
+ * with the checks that it may: the page is at `url` and loaded. The first
+ * password field shown takes `password`, and the user name field shown
+ * before it `username`; with no password field, a page's only user name
+ * field takes `username`. Each value replaces what the field held, through
+ * the document's own editing as a browser's autofill does, so the page hears
+ * it as typed. Nothing is sent. Answers the fields filled, or why none was.
+ */
+export const fillSignIn = (
+  url: string,
+  username: string | null,
+  password: string,
+): "username" | "password" | "both" | "field" | "navigated" | "loading" => {
+  if (location.href !== url) return "navigated";
+  if (document.readyState !== "complete") return "loading";
+  const shown = Array.from(document.querySelectorAll("input")).filter(
+    (input): input is PageInputElement => {
+      if (!(input instanceof HTMLInputElement) || input.disabled || input.readOnly) return false;
+      const box = input.getBoundingClientRect();
+      return box.width >= 1 && box.height >= 1 && getComputedStyle(input).visibility === "visible";
+    },
+  );
+  const isName = (input: PageInputElement) =>
+    ["text", "email", "tel"].includes(input.type) ||
+    ["username", "email"].includes(input.autocomplete);
+  const passwordField = shown.find((input) => input.type === "password");
+  const names = shown.filter(isName);
+  const nameField =
+    passwordField === undefined
+      ? names.length === 1
+        ? names[0]
+        : undefined
+      : shown.slice(0, shown.indexOf(passwordField)).filter(isName).at(-1);
+  if (passwordField === undefined && nameField === undefined) return "field";
+  const put = (field: PageInputElement, value: string) => {
+    field.focus();
+    field.select();
+    if (!document.execCommand("insertText", false, value) || field.value !== value) {
+      field.value = value;
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+    return field.value === value;
+  };
+  const named = username !== null && nameField !== undefined && put(nameField, username);
+  const passworded = passwordField !== undefined && put(passwordField, password);
+  if (named && passworded) return "both";
+  if (passworded) return "password";
+  return named ? "username" : "field";
 };

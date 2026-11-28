@@ -98,6 +98,8 @@ export interface DesktopTab {
   readonly personLed: () => boolean;
   /** The person used the tab from the app: its address bar, back, reload. */
   readonly personUsed: () => void;
+  /** Whether the person used the page after a bot last drove it. */
+  readonly personLatest: () => boolean;
   /**
    * Whether a bot is on the tab (decision 0112): while one is, its page and
    * every frame in it say they are under automation (`navigator.webdriver`),
@@ -334,6 +336,7 @@ export const takeTab = (options: {
       personUsed: () => {
         personAt = performance.now();
       },
+      personLatest: () => personAt > botAt,
       automation,
       automated: () => automated,
       navigationAsked: () => {

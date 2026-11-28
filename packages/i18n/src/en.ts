@@ -463,6 +463,25 @@ export const en = {
   "desktopBrowser.suggest.goToTab": "Go to the open tab",
   "desktopBrowser.suggest.byBot": "Visited by a bot",
   "desktopBrowser.suggest.search": "Search “{text}”",
+  "desktopBrowser.logins.offer.label": "Save login",
+  "desktopBrowser.logins.offer": "Save the login for {username} on {site}?",
+  "desktopBrowser.logins.offer.save": "Save",
+  "desktopBrowser.logins.offer.notNow": "Not now",
+  "desktopBrowser.logins.saved": "Login saved. Find it in Settings → Secrets.",
+  "desktopBrowser.logins.updated": "Password updated.",
+  "desktopBrowser.logins.unchanged": "This login was already saved.",
+  "desktopBrowser.logins.notice.close": "Close",
+  "desktopBrowser.logins.forYou": "Fill it for you in the desktop app’s browser",
+  "desktopBrowser.logins.forYou.hint":
+    "Saved from a sign-in there, a login is for you and no bot until you allow one below.",
+  "desktopBrowser.logins.key": "Fill a login",
+  "desktopBrowser.logins.key.heading": "Your logins for {site}",
+  "desktopBrowser.logins.refused.origin": "This login is saved for another site.",
+  "desktopBrowser.logins.refused.insecure": "This page isn’t secure, so no login is filled here.",
+  "desktopBrowser.logins.refused.loading": "Wait for the page to finish loading, then try again.",
+  "desktopBrowser.logins.refused.navigated": "The page changed before the login was filled.",
+  "desktopBrowser.logins.refused.field": "There’s no field to sign in on this page.",
+  "desktopBrowser.logins.refused.held": "You’re using this tab on another device.",
 
   // Below, a block per part of the browser, each with keys under its own prefix.
   // The tab strip: desktopBrowser.tabStrip.*

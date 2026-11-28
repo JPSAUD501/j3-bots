@@ -200,6 +200,7 @@ export function sampleBrowser(
   return {
     pairing: new Cell<DeviceId | null>(shared ? SAMPLE_DEVICE : null),
     sharedBrowser: new Cell(shared),
+    personLogins: new Cell(false),
     // The sample's tabs run on the server's browser: no computer is named.
     devices: new Cell<Synced<ReadonlyArray<Device>>>({ _tag: "ready", value: [], stale: false }),
     bookmarks: sampleBookmarks(first ?? null),

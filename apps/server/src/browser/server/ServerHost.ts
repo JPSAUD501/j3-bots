@@ -709,6 +709,13 @@ export const launchServerHost = (input: {
         }),
       );
 
+    const personsOnly = Effect.fail(
+      new BrowserHostError({
+        reason: "unsupported",
+        detail: "The person's logins are saved and filled only in the app.",
+      }),
+    );
+
     const open: PageHost["open"] = Effect.fn("ServerHost.open")(function* (request) {
       if (request.private)
         return yield* new BrowserHostError({
@@ -768,6 +775,9 @@ export const launchServerHost = (input: {
       open,
       close,
       ...tabCalls,
+      // The person's logins are saved and filled only in the app (decision 0114).
+      fillLogin: () => personsOnly,
+      takeLogin: () => personsOnly,
       // Always under automation, which its pages always say: there is nothing to change.
       automation: ({ tab }) =>
         Effect.suspend(() =>

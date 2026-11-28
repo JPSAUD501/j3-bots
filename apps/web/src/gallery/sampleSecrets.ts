@@ -282,6 +282,9 @@ export function sampleSecrets({ state, secrets = [], onSaved, now }: Options): S
         }),
       );
     },
+    // The sample has no desktop browser, so no tab to save a login from or fill one into.
+    saveFromTab: () => unavailable() ?? refused(new NotFound({ resource: "browser-tab" })),
+    fillTab: () => unavailable() ?? refused(new NotFound({ resource: "browser-tab" })),
   };
 }
 

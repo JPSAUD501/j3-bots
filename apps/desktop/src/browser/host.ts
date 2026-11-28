@@ -22,6 +22,7 @@ import {
   BrowserHostError,
   type BrowserHostEvent,
   type BrowserHostHello,
+  type BrowserLoginOffer,
   BrowserPageState,
   type BrowserTabIcon,
   BrowserTabRef,
@@ -57,6 +58,7 @@ import { followIcon } from "./icons.ts";
 import { BROWSER_PARTITION, PRIVATE_PARTITION_PREFIX, pageMayGo } from "./policy.ts";
 import { makeTabDrawing, type TabDrawing } from "./presence.ts";
 import { makeSignIns, type SignIns } from "./probe.ts";
+import { type LoginOfferShown, type TabLogins, watchLogins } from "./logins.ts";
 import { type DesktopTab, takeTab } from "./tab.ts";
 import { makeViewerArea, type ViewerArea } from "./viewerArea.ts";
 
@@ -78,7 +80,9 @@ export type LocalBrowserEvent =
   | { readonly type: "changed"; readonly tab: DesktopTab; readonly page: BrowserPageState }
   | { readonly type: "closed"; readonly tab: BrowserTabRef }
   /** A bot is typing a saved login into the tab: the person's input there waits until it ends. */
-  | { readonly type: "held"; readonly tab: BrowserTabRef; readonly held: boolean };
+  | { readonly type: "held"; readonly tab: BrowserTabRef; readonly held: boolean }
+  /** The tab's offer to save a login the person sent came or went (decision 0114). */
+  | { readonly type: "offered"; readonly tab: BrowserTabRef };
 
 /** The desktop's browser, for the server's link and for the app's own view of it. */
 export interface DesktopBrowser {
@@ -126,6 +130,10 @@ export interface DesktopBrowser {
   readonly unshelve: (window: BaseWindow) => void;
   /** The person used the tab from the app's own controls: its address, back or forward. */
   readonly personUsed: (ref: BrowserTabRef) => Effect.Effect<void>;
+  /** The tab's offer to save a login the person sent there (decision 0114), without its password. */
+  readonly loginOffer: (ref: BrowserTabRef) => LoginOfferShown | null;
+  /** The person turned the tab's offer down. */
+  readonly dismissLoginOffer: (ref: BrowserTabRef, offer: BrowserLoginOffer) => void;
   /** Who is on the tabs, from the main window's page: each tab on screen shows their pointers in its page. */
   readonly presence: (tabs: BrowserPresence) => Effect.Effect<void>;
   /**
@@ -277,6 +285,8 @@ interface Entry {
   readonly viewer: ViewerArea;
   /** The device whose server had it as the app last ran: it was opened again under its ref. */
   readonly restoredFor: DeviceId | null;
+  /** The person's logins in it: a shared tab's alone. */
+  readonly logins: TabLogins | null;
   ended: boolean;
 }
 
@@ -827,6 +837,14 @@ export const makeDesktopBrowser = (options: {
             fork: (quiet) => run(Effect.forkIn(quiet, scope)),
           }),
           restoredFor: input.restoredFor,
+          logins:
+            input.private || !input.reported
+              ? null
+              : yield* watchLogins(contents, {
+                  personLatest: tab.personLatest,
+                  changed: () => run(tellApp({ type: "offered", tab: tab.ref })),
+                  mintId: () => randomId(),
+                }).pipe(Scope.provide(scope)),
           ended: false,
         };
         current = entry;
@@ -1022,6 +1040,7 @@ export const makeDesktopBrowser = (options: {
             automation: true,
             icons: true,
             emulation: true,
+            logins: true,
           },
           ...(cookieStore === undefined ? {} : { cookieStore }),
           browserRun,
@@ -1087,6 +1106,20 @@ export const makeDesktopBrowser = (options: {
           return entry === undefined || !entry.reported ? Effect.void : ended(entry, false);
         }),
       ...tabCalls,
+      fillLogin: ({ tab, ...login }) =>
+        Effect.suspend(() => {
+          const logins = entries.get(tab)?.logins;
+          return logins === null || logins === undefined
+            ? Effect.fail(new BrowserHostError({ reason: "no-tab" }))
+            : logins.fill(login);
+        }),
+      takeLogin: ({ tab, offer }) =>
+        Effect.suspend(() => {
+          const taken = entries.get(tab)?.logins?.take(offer) ?? null;
+          return taken === null
+            ? Effect.fail(new BrowserHostError({ reason: "invalid-target" }))
+            : Effect.succeed(taken);
+        }),
       automation: ({ tab, automated }) =>
         Effect.suspend(() => {
           const entry = entries.get(tab);
@@ -1375,6 +1408,8 @@ export const makeDesktopBrowser = (options: {
         }
         return added;
       }),
+      loginOffer: (ref) => entries.get(ref)?.logins?.offer() ?? null,
+      dismissLoginOffer: (ref, offer) => entries.get(ref)?.logins?.dismiss(offer),
       presence: (tabs) =>
         Effect.forEach(
           [...entries.values()],

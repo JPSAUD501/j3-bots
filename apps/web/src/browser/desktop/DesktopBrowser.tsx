@@ -24,6 +24,14 @@ import {
 } from "./bookmarks/library";
 import { onMac } from "./controls";
 import { FindBar } from "./FindBar";
+import {
+  type BrowserLogins,
+  LoginKey,
+  type LoginNotice,
+  LoginNoticeStrip,
+  LoginOfferStrip,
+  loginsFor,
+} from "./logins";
 import { PageArea } from "./PageArea";
 import type { BarPresence } from "./presence/bar";
 import { SitePrompt, SitePromptStatus } from "./permissions/SitePrompt";
@@ -55,6 +63,7 @@ export function DesktopBrowser({
   place,
   held = false,
   presence,
+  logins,
   onClose,
   onToConversation,
   onSignIns,
@@ -69,6 +78,8 @@ export function DesktopBrowser({
   readonly held?: boolean | undefined;
   /** Who is on a tab, from the server: the faces on its tab, and the line in the bar. */
   readonly presence?: BarPresence | undefined;
+  /** The person's logins: the offer to save one after they sign in, and the key that fills one. */
+  readonly logins?: BrowserLogins | undefined;
   /** Closes the panel beside the conversation. */
   readonly onClose?: (() => void) | undefined;
   /** Over the conversation, in a narrow window: back to it. */
@@ -156,6 +167,13 @@ export function DesktopBrowser({
       (barShown &&
         (childrenOf(bookmarks.library, BOOKMARKS_BAR).length > 0 ||
           childrenOf(bookmarks.library, OTHER_BOOKMARKS).length > 0)));
+  // A line about a login on the page in front, until the tab moves on.
+  const [loginNotice, setLoginNotice] = useState<LoginNotice | null>(null);
+  const notice =
+    tab !== null && loginNotice?.tab === tab.ref && loginNotice.url === tab.url
+      ? loginNotice.text
+      : null;
+  const fitting = tab === null || logins === undefined ? [] : loginsFor(logins, tab);
 
   const shortcut = useEffectEvent((pressed: BrowserShortcut) => {
     const index = TAB_SHORTCUTS[pressed];
@@ -309,6 +327,17 @@ export function DesktopBrowser({
           mac={mac}
           addressRef={addressRef}
           presence={ref === null ? undefined : presence?.line(ref)}
+          address={
+            tab === null || logins === undefined || fitting.length === 0 ? undefined : (
+              <LoginKey
+                tab={tab}
+                logins={logins}
+                fitting={fitting}
+                onNotice={setLoginNotice}
+                onOpen={(open) => onCover("logins", open)}
+              />
+            )
+          }
           onCover={onCover}
           downloadsOpen={downloadsOpen}
           onDownloads={openDownloads}
@@ -358,13 +387,24 @@ export function DesktopBrowser({
                 {tab.asking !== null && (
                   <SitePrompt tab={tab} prompt={tab.asking} command={command} />
                 )}
-                {finding && (
+                {finding ? (
                   <FindBar
                     bridge={bridge}
                     tab={tab}
                     command={command}
                     onClose={() => setFindingIn(null)}
                   />
+                ) : logins !== undefined && tab.loginOffer !== null ? (
+                  <LoginOfferStrip
+                    tab={tab}
+                    logins={logins}
+                    command={command}
+                    onNotice={setLoginNotice}
+                  />
+                ) : (
+                  notice !== null && (
+                    <LoginNoticeStrip text={notice} onClose={() => setLoginNotice(null)} />
+                  )
                 )}
               </>
             )
