@@ -42,17 +42,29 @@ const decodeRuntimeFile = Schema.decodeUnknownOption(Schema.fromJsonString(Runti
 const RUNTIME_FILE_LIMIT = 16 * 1024;
 
 /**
- * The person's T3 Code home: `T3CODE_HOME` when the server's environment sets
- * it, as T3 Code itself reads it, else `.t3` in the user's home folder.
+ * The person's T3 Code home, as T3 Code itself resolves it (**Read** at
+ * `bc0f04d`, `resolveBaseDir` and `expandHomePath` in `os-jank.ts`):
+ * `T3CODE_HOME` when the server's environment sets it, trimmed, with a
+ * leading `~`, `~/` or `~\` read as the user's home folder; else `.t3` in
+ * the user's home folder (`%USERPROFILE%` on Windows). T3 Code resolves a
+ * relative one against the folder it started in, which J3 Bots can't know:
+ * such a home is not looked in, and the default port is tried as ever.
  */
 export const t3CodeHome = (
   path: Path.Path,
   input: { readonly variable: Option.Option<string>; readonly userHome: string },
-): string =>
-  Option.getOrElse(
-    Option.filter(input.variable, (home) => home.trim() !== "" && path.isAbsolute(home)),
-    () => path.join(input.userHome, ".t3"),
-  );
+): string => {
+  const fallback = path.join(input.userHome, ".t3");
+  const raw = Option.getOrElse(input.variable, () => "").trim();
+  if (raw === "") return fallback;
+  const expanded =
+    raw === "~"
+      ? input.userHome
+      : raw.startsWith("~/") || raw.startsWith("~\\")
+        ? path.join(input.userHome, raw.slice(2))
+        : raw;
+  return path.isAbsolute(expanded) ? path.resolve(expanded) : fallback;
+};
 
 /** What a T3 Code says of itself, cleaned: its environment, its version, its name. */
 export interface T3CodeDescription {

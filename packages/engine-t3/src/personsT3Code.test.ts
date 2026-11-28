@@ -164,16 +164,20 @@ describe("findLocalT3Code", () => {
 });
 
 describe("t3CodeHome", () => {
-  it.effect("follows T3CODE_HOME when it is an absolute path, else ~/.t3", () =>
+  it.effect("follows T3CODE_HOME as T3 Code does, with ~ for the user's home, else ~/.t3", () =>
     Effect.gen(function* () {
       const path = yield* Path.Path;
-      const userHome = "/home/sam";
-      assert.strictEqual(
-        t3CodeHome(path, { variable: Option.some("/srv/t3"), userHome }),
-        "/srv/t3",
-      );
+      // Absolute on whichever platform runs the test: `/` here, a drive's root on Windows.
+      const root = path.parse(path.resolve(".")).root;
+      const userHome = path.join(root, "home", "sam");
+      const home = (variable: Option.Option<string>) => t3CodeHome(path, { variable, userHome });
+      const elsewhere = path.join(root, "srv", "t3");
+      assert.strictEqual(home(Option.some(elsewhere)), elsewhere);
+      assert.strictEqual(home(Option.some(`  ${elsewhere}  `)), elsewhere);
+      assert.strictEqual(home(Option.some("~")), userHome);
+      assert.strictEqual(home(Option.some("~/t3")), path.join(userHome, "t3"));
       for (const variable of [Option.none(), Option.some(""), Option.some("relative/t3")]) {
-        assert.strictEqual(t3CodeHome(path, { variable, userHome }), "/home/sam/.t3");
+        assert.strictEqual(home(variable), path.join(userHome, ".t3"));
       }
     }).pipe(Effect.provide(NodeServices.layer)),
   );
