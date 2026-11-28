@@ -39,6 +39,7 @@ export const CONNECTOR_GLYPHS = {
   bubble: ["M4 5h16v11H9l-5 4z"],
   person: ["M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0", "M4 21c0-4 3.6-6 8-6s8 2 8 6"],
   bubbles: ["M3 4h11v8H7l-4 3z", "M17 9h4v11l-4-3h-7v-2"],
+  terminal: ["M3 5h18v14H3z", "M7 10l3 2.5L7 15", "M12.5 15h4.5"],
 } as const satisfies Record<string, ReadonlyArray<string>>;
 
 export type ConnectorGlyphName = keyof typeof CONNECTOR_GLYPHS;

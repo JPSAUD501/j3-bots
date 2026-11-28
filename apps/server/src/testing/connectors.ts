@@ -99,7 +99,7 @@ export const fakeConnector = Effect.fn("TestConnectors.fakeConnector")(function*
     Effect.gen(function* () {
       // Asking for a bot's tools lists a connector its server has not listed yet.
       yield* service.toolsFor(bot);
-      yield* service.subscribe.pipe(
+      yield* service.subscribe({ withLoopback: true }).pipe(
         Stream.flatMap((event) =>
           Stream.fromIterable(event._tag === "snapshot" ? event.connectors : event.upsert),
         ),

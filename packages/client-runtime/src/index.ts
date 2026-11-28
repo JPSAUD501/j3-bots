@@ -2,6 +2,7 @@
 export {
   type BrowserViewHandle,
   type ConnectorsClient,
+  type T3CodeClient,
   type SkillsClient,
   type ThemesClient,
   type BookmarksClient,

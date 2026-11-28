@@ -41,8 +41,15 @@ export const connectorsLayer = Layer.effect(
         onSome: (ref) => sources.authorization(ref),
       });
     });
+    const reachOf = Effect.fn("OAuthConnectors.reachOf")(function* (id: ConnectorId) {
+      return Option.match(yield* store.get(id), {
+        onNone: () => ({ loopback: false, privateNetwork: false }),
+        onSome: ({ loopback, privateNetwork }) => ({ loopback, privateNetwork }),
+      });
+    });
     return OAuthConnectors.of({
       signInOf,
+      reachOf,
       all: Effect.map(store.all, (connectors) =>
         connectors.filter(({ signIn }) => signIn === "oauth").map(({ id }) => id),
       ),

@@ -7,6 +7,7 @@ import { EntryId, EntryOrder, UnknownLiteral } from "./base.ts";
 import {
   Connector,
   ConnectorAddress,
+  ConnectorOrigin,
   ConnectorSource,
   ConnectorStatus,
   ConnectorTransport,
@@ -14,6 +15,7 @@ import {
   SignInStarted,
 } from "./connector.ts";
 import { ConnectorsEvent } from "./rpc.ts";
+import { T3CodeAddress } from "./t3code.ts";
 import {
   ApprovalEntry,
   ConnectorAuthEntry,
@@ -200,12 +202,20 @@ describe("a sign-in's address", () => {
       expiresAt: "2026-11-23T10:10:00.000Z",
     });
 
-  it("opens only at an https: address, and a refused one never prints its state", () => {
-    const opened = started(`https://auth.example.com/authorize?state=${STATE}&code_challenge=x`);
-    assert.isTrue(Exit.isSuccess(opened));
-    assert.notInclude(String(opened), STATE);
+  it("opens at an https: address, or plain HTTP on loopback, and a refused one never prints its state", () => {
+    for (const address of [
+      `https://auth.example.com/authorize?state=${STATE}&code_challenge=x`,
+      // The person's own T3 Code, beside the server: its approval page.
+      `http://127.0.0.1:3773/oauth/mcp/authorize?state=${STATE}`,
+    ]) {
+      const opened = started(address);
+      assert.isTrue(Exit.isSuccess(opened), address.slice(0, 40));
+      assert.notInclude(String(opened), STATE);
+    }
     for (const refused of [
       `http://auth.example.com/authorize?state=${STATE}`,
+      `http://10.0.0.7:3773/oauth/mcp/authorize?state=${STATE}`,
+      `http://sam:pw@127.0.0.1:3773/oauth/mcp/authorize?state=${STATE}`,
       `javascript:alert(1)//?state=${STATE}`,
       `file:///etc/passwd?state=${STATE}`,
       `j3bots://sign-in?state=${STATE}`,
@@ -304,5 +314,44 @@ describe("a connector card", () => {
       read.map((entry) => [entry._tag, entry.id, entry.order]),
       [["connector-auth", "e2", 2]],
     );
+  });
+});
+
+describe("where a connector is reached, as a client sees it", () => {
+  const decode = Schema.decodeUnknownExit(ConnectorOrigin);
+  it("is an https: origin, or plain HTTP to loopback, as the person's own T3 Code is", () => {
+    for (const origin of [
+      "https://notes.example.com",
+      "http://127.0.0.1:3773",
+      "http://localhost:3773",
+      "http://[::1]:3773",
+    ]) {
+      assert.isTrue(Exit.isSuccess(decode(origin)), origin);
+    }
+    for (const origin of [
+      "http://notes.example.com",
+      "http://192.168.1.20:3773",
+      "ftp://127.0.0.1",
+    ]) {
+      assert.isTrue(Exit.isFailure(decode(origin)), origin);
+    }
+  });
+});
+
+describe("a T3 Code's address, as the person pastes it", () => {
+  const decode = Schema.decodeUnknownExit(T3CodeAddress);
+  it("is https:, with no user name, query or fragment", () => {
+    assert.isTrue(Exit.isSuccess(decode("https://laptop.example.net/mcp")));
+    for (const address of [
+      "http://laptop.example.net/mcp",
+      "http://127.0.0.1:3773/mcp",
+      "https://sam:pw@laptop.example.net/mcp",
+      "https://laptop.example.net/mcp?token=x",
+      "https://laptop.example.net/mcp#x",
+      "https://laptop.example.net/m cp",
+      "not an address",
+    ]) {
+      assert.isTrue(Exit.isFailure(decode(address)), address);
+    }
   });
 });

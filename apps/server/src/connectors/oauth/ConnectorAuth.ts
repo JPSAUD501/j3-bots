@@ -32,6 +32,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Base64Url from "effect/encoding/Base64Url";
+import * as HttpClient from "effect/http/HttpClient";
 import { ServerConfig } from "../../config.ts";
 import type { SignInState } from "../auth.ts";
 import { hiddenOf } from "../credentials.ts";
@@ -124,8 +125,21 @@ export class OAuthConnectors extends Context.Service<
      * it was added from, as an own app's. Nothing for another connector.
      */
     readonly authorizationOf: (id: ConnectorId) => Effect.Effect<AuthorizationExtras>;
+    /**
+     * What the person allowed of the connector's own address when they added
+     * it: their own network, or this machine's loopback for their own T3
+     * Code. Its sign-in may reach that address as its calls do; nothing else.
+     */
+    readonly reachOf: (id: ConnectorId) => Effect.Effect<Endpoints.OwnAddress>;
   }
 >()("@j3-bots/server/connectors/oauth/ConnectorAuth/OAuthConnectors") {}
+
+/**
+ * Where a connector's sign-in may go besides public `https`: the origin of
+ * its own address, as the person allowed it. Null for a connector they
+ * allowed nothing more for.
+ */
+type SignInReach = { readonly origin: string; readonly allowed: Endpoints.OwnAddress } | null;
 
 /** What a sign-in asks for beyond what the connector's server names. */
 export interface AuthorizationExtras {
@@ -293,6 +307,8 @@ interface Pending {
   readonly expiresAt: DateTime.Utc;
   /** The connector's sign-in generation it began in. */
   readonly generation: number;
+  /** Where it may go besides public `https`. */
+  readonly reach: SignInReach;
 }
 
 /** The parts of an address a redirect is matched on: no query, no fragment. */
@@ -323,8 +339,39 @@ export const layer = Layer.effect(
     const listener = yield* Listener;
     const random = yield* SecureRandom.SecureRandom;
     const digest = yield* Digest.Digest;
-    const http = yield* Endpoints.OAuthHttp;
-    const withHttp = Effect.provideService(Endpoints.OAuthHttp, http);
+    const clients = yield* Endpoints.OAuthReach;
+    /**
+     * The client a sign-in's requests go through: to the connector's own
+     * origin as the person allowed it, and anywhere else to public `https`
+     * only. A redirect is followed by neither.
+     */
+    const clientOf = (reach: SignInReach): HttpClient.HttpClient =>
+      reach === null
+        ? clients.internet
+        : HttpClient.make((request, url) =>
+            (url.origin === reach.origin ? clients.own(reach.allowed) : clients.internet).execute(
+              request,
+            ),
+          );
+    const withHttp =
+      (reach: SignInReach) =>
+      <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        Effect.provideService(effect, Endpoints.OAuthHttp, clientOf(reach));
+    /**
+     * A URL a sign-in may call: `https`, or one on the connector's own origin
+     * as the person allowed it, such as their T3 Code's plain HTTP on this
+     * machine. Never one with a user name or password.
+     */
+    const allowedUrl =
+      (reach: SignInReach) =>
+      (value: string): Option.Option<URL> => {
+        const secure = secureUrl(value);
+        if (Option.isSome(secure) || reach === null || !URL.canParse(value)) return secure;
+        const url = new URL(value);
+        return url.origin === reach.origin && url.username === "" && url.password === ""
+          ? Option.some(url)
+          : Option.none();
+      };
 
     const pending = new Map<string, Pending>();
     const metadataCache = new Map<
@@ -389,11 +436,16 @@ export const layer = Layer.effect(
       Effect.map(random.randomBytes(bytes), (value) => Base64Url.encode(value));
 
     /** The authorization server's metadata, read again after an hour. */
-    const metadataFor = Effect.fn("ConnectorAuth.metadataFor")(function* (issuer: string) {
+    const metadataFor = Effect.fn("ConnectorAuth.metadataFor")(function* (
+      issuer: string,
+      reach: SignInReach,
+    ) {
       const now = yield* DateTime.now;
       const cached = metadataCache.get(issuer);
       if (cached !== undefined && DateTime.isLessThan(now, cached.until)) return cached.metadata;
-      const metadata = yield* withHttp(Endpoints.authorizationServerMetadata(issuer));
+      const metadata = yield* withHttp(reach)(
+        Endpoints.authorizationServerMetadata(issuer, allowedUrl(reach)),
+      );
       metadataCache.set(issuer, { metadata, until: DateTime.addDuration(now, METADATA_LIFETIME) });
       return metadata;
     });
@@ -402,23 +454,27 @@ export const layer = Layer.effect(
      * Discovery for a server at `address`: its challenge, its protected
      * resource metadata, and its authorization server's metadata, checked.
      */
-    const locate = Effect.fn("ConnectorAuth.locate")(function* (address: string) {
-      const found = secureUrl(address);
+    const locate = Effect.fn("ConnectorAuth.locate")(function* (
+      address: string,
+      reach: SignInReach,
+    ) {
+      const allowed = allowedUrl(reach);
+      const found = allowed(address);
       if (Option.isNone(found)) return yield* fail("insecure-endpoint");
       const server = found.value;
-      const challenge = yield* withHttp(Endpoints.challenge(server));
+      const challenge = yield* withHttp(reach)(Endpoints.challenge(server));
       const named = Option.flatMap(challenge, ({ resourceMetadata }) => resourceMetadata);
       let urls = resourceMetadataUrls(server);
       if (Option.isSome(named)) {
-        const url = secureUrl(named.value);
+        const url = allowed(named.value);
         if (Option.isNone(url)) return yield* fail("insecure-endpoint");
         urls = [url.value.href];
       }
-      const resource = yield* withHttp(Endpoints.resourceMetadata(urls));
+      const resource = yield* withHttp(reach)(Endpoints.resourceMetadata(urls));
       if (!resourceCovers(resource.resource, server)) return yield* fail("resource-mismatch");
       const issuer = resource.authorization_servers?.[0];
       if (issuer === undefined) return yield* fail("no-metadata");
-      const metadata = yield* metadataFor(issuer);
+      const metadata = yield* metadataFor(issuer, reach);
       const scope = Option.flatMap(challenge, (found) => found.scope);
       // The resource the metadata names may be the server's or one above it.
       const resourceUri = resource.resource === "" ? canonicalResource(server) : resource.resource;
@@ -440,13 +496,23 @@ export const layer = Layer.effect(
       return { address: Redacted.value(address.value), secret };
     });
 
+    /** Where the connector's sign-in may go besides public `https`. */
+    const reachFor = Effect.fn("ConnectorAuth.reachFor")(function* (id: ConnectorId) {
+      const allowed = yield* connectors.reachOf(id);
+      if (!allowed.loopback && !allowed.privateNetwork) return null;
+      const { address } = yield* addressOf(id);
+      if (!URL.canParse(address)) return null;
+      return { origin: new URL(address).origin, allowed } satisfies SignInReach;
+    });
+
     /** Discovery for the connector's server, for a person's sign-in. */
     const discover = Effect.fn("ConnectorAuth.discover")(function* (id: ConnectorId) {
       const signIn = yield* connectors.signInOf(id);
       if (Option.isNone(signIn)) return yield* fail("unknown-connector");
       if (signIn.value !== "oauth") return yield* fail("not-oauth");
       const { address, secret } = yield* addressOf(id);
-      const found = yield* locate(address);
+      const reach = yield* reachFor(id);
+      const found = { ...(yield* locate(address, reach)), reach };
       // It goes in the browser's address and to the authorization server: never
       // with a key the connector's form put in its address. Adding refuses
       // such a gallery entry a sign-in; this holds whatever a server names.
@@ -620,9 +686,10 @@ export const layer = Layer.effect(
             yield* signedOut(id, client, false);
             return yield* fail("invalid-grant");
           }
-          const metadata = yield* metadataFor(client.issuer);
+          const reach = yield* reachFor(id);
+          const metadata = yield* metadataFor(client.issuer, reach);
           return yield* Effect.uninterruptible(
-            withHttp(
+            withHttp(reach)(
               Endpoints.requestTokens({
                 endpoint: metadata.token_endpoint,
                 client: tokenClient(client),
@@ -784,6 +851,7 @@ export const layer = Layer.effect(
         readonly issuer: string;
         readonly metadata: AuthorizationServerMetadata;
         readonly scopes: ReadonlyArray<string>;
+        readonly reach: SignInReach;
       },
       redirectUri: string,
     ) {
@@ -808,9 +876,9 @@ export const layer = Layer.effect(
         Option.isSome(document) &&
         found.metadata.client_id_metadata_document_supported === true
       ) {
-        const served = yield* withHttp(Endpoints.clientDocument(document.value, redirectUri)).pipe(
-          Effect.option,
-        );
+        const served = yield* withHttp(null)(
+          Endpoints.clientDocument(document.value, redirectUri),
+        ).pipe(Effect.option);
         if (Option.isSome(served)) {
           return {
             issuer: found.issuer,
@@ -830,7 +898,7 @@ export const layer = Layer.effect(
       if (endpoint === undefined || Option.isNone(method)) {
         return yield* fail("registration-unsupported");
       }
-      const registered = yield* withHttp(
+      const registered = yield* withHttp(found.reach)(
         Endpoints.register({
           endpoint,
           redirectUri,
@@ -913,6 +981,7 @@ export const layer = Layer.effect(
         scopes,
         expiresAt,
         generation,
+        reach: found.reach,
       });
       const url = new URL(authorizationEndpoint);
       url.searchParams.set("response_type", "code");
@@ -980,7 +1049,7 @@ export const layer = Layer.effect(
       if (params.has("error")) return yield* fail("denied");
       const code = params.get("code");
       if (code === null || code === "") return yield* fail("address-mismatch");
-      const answer = yield* withHttp(
+      const answer = yield* withHttp(sign.reach)(
         Endpoints.requestTokens({
           endpoint: sign.metadata.token_endpoint,
           client: tokenClient(sign.client),
@@ -1130,7 +1199,8 @@ export const layer = Layer.effect(
             Option.fromNullOr(oauth),
           );
           if (Option.isSome(oauth) && oauth.value.tokens !== null) {
-            yield* revokeAll(oauth.value.client, oauth.value.tokens).pipe(
+            const reach = yield* reachFor(id).pipe(Effect.orElseSucceed(() => null));
+            yield* revokeAll(oauth.value.client, oauth.value.tokens, reach).pipe(
               Effect.catch((error) =>
                 Effect.logWarning("A connector's tokens could not be revoked").pipe(
                   Effect.annotateLogs({ connector: id, reason: error.reason }),
@@ -1149,14 +1219,15 @@ export const layer = Layer.effect(
     const revokeAll = Effect.fn("ConnectorAuth.revokeAll")(function* (
       client: OAuthClient,
       tokens: OAuthTokens,
+      reach: SignInReach,
     ) {
-      const metadata = yield* metadataFor(client.issuer);
+      const metadata = yield* metadataFor(client.issuer, reach);
       const endpoint = metadata.revocation_endpoint;
       if (endpoint === undefined) return;
       const revoke = (token: Redacted.Redacted<string>, hint: "access_token" | "refresh_token") =>
-        withHttp(Endpoints.revoke({ endpoint, client: tokenClient(client), token, hint })).pipe(
-          Effect.result,
-        );
+        withHttp(reach)(
+          Endpoints.revoke({ endpoint, client: tokenClient(client), token, hint }),
+        ).pipe(Effect.result);
       // Each is asked for whatever became of the other.
       const refreshed =
         tokens.refreshToken === null ? null : yield* revoke(tokens.refreshToken, "refresh_token");
@@ -1171,7 +1242,7 @@ export const layer = Layer.effect(
       readonly kind: ServiceCredentials["credential"]["_tag"];
       readonly issuer: Option.Option<string>;
     }) {
-      const found = yield* locate(input.address.href);
+      const found = yield* locate(input.address.href, null);
       if (Option.isSome(input.issuer) && !sameIssuer(input.issuer.value, found.issuer)) {
         return yield* fail("issuer-mismatch");
       }
@@ -1182,7 +1253,7 @@ export const layer = Layer.effect(
     const servicesOnly = Effect.fn("ConnectorAuth.signsInServicesOnly")(
       function* (id: ConnectorId) {
         const { address } = yield* addressOf(id);
-        const found = yield* locate(address);
+        const found = yield* locate(address, null);
         return signsInServicesOnly(found.metadata);
       },
       Effect.orElseSucceed(() => false),
@@ -1207,7 +1278,7 @@ export const layer = Layer.effect(
       readonly secret: SecretName;
     }) {
       const fingerprint = fingerprintOf(input.service);
-      const found = yield* locate(input.address.href).pipe(
+      const found = yield* locate(input.address.href, null).pipe(
         Effect.mapError(() => new AuthFailing({ reason: "refresh-failed" })),
       );
       if (!sameIssuer(found.issuer, input.service.issuer)) {
@@ -1217,7 +1288,7 @@ export const layer = Layer.effect(
         return yield* new AuthFailing({ reason: "issuer-changed" });
       }
       const scopes = input.service.scope === null ? found.scopes : scopesOf(input.service.scope);
-      const answer = yield* withHttp(
+      const answer = yield* withHttp(null)(
         serviceTokens({
           metadata: found.metadata,
           service: input.service,

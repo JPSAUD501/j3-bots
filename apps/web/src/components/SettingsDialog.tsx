@@ -3,6 +3,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import {
   type Connector,
   type Device,
+  isLoopbackHost,
   type DeviceId,
   type EngineStatus,
   LANGUAGES,
@@ -29,6 +30,7 @@ import {
   PlugIcon,
   RefreshCwIcon,
   ServerIcon,
+  SquareTerminalIcon,
   UserRoundIcon,
   XIcon,
 } from "lucide-react";
@@ -119,6 +121,7 @@ import { SkeletonRows } from "./ui/skeleton";
 import { UsageSection } from "./UsageSection";
 import { VoiceSection } from "./VoiceSettings";
 import { SecretsSection } from "./secrets/SecretsSection";
+import { T3CodeSection } from "./T3CodeSettings";
 import { Button } from "./ui/button";
 import { Confirm } from "./ui/confirm";
 import { Segmented } from "./ui/segmented";
@@ -132,6 +135,7 @@ export type SettingsIntents = Pick<
   | "setSettingsOpen"
   | "showSettingsPage"
   | "openConnectors"
+  | "connectorActions"
   | "startPairing"
   | "tailscale"
   | "revokeDevice"
@@ -202,12 +206,21 @@ const pageIcons: Record<SettingsPage, LucideIcon> = {
   providers: CpuIcon,
   usage: GaugeIcon,
   connectors: PlugIcon,
+  t3code: SquareTerminalIcon,
   secrets: KeyRoundIcon,
   browser: GlobeIcon,
   devices: MonitorSmartphoneIcon,
   where: ServerIcon,
   updates: RefreshCwIcon,
 };
+
+/**
+ * Whether this window is on the computer the bots run on: the desktop app
+ * running them, or a page opened at a loopback address. A T3 Code found
+ * there is approved in a page at a loopback address, which opens only there.
+ */
+const onBotsComputer = (intents: SettingsIntents): boolean =>
+  intents.local !== undefined || isLoopbackHost(new URL(window.location.href));
 
 /**
  * Settings' pages this window has something for: where the bots live only in
@@ -518,6 +531,18 @@ function PageBody({
         <ConnectorsSection
           connectors={data.connectors}
           onOpen={() => intents.openConnectors({ _tag: "home" })}
+        />
+      );
+    case "t3code":
+      return (
+        <T3CodeSection
+          connectors={data.connectors}
+          connected={data.connected}
+          onBotsComputer={onBotsComputer(intents)}
+          intents={intents.connectorActions}
+          onChooseBots={(connector) =>
+            intents.openConnectors({ _tag: "connector", connectorId: connector.id, signIn: false })
+          }
         />
       );
     case "secrets":

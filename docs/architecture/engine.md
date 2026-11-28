@@ -378,6 +378,17 @@ How a provider takes a steer decides which of these happen (**Read** at `bc0f04d
 
 **A session may list a skill only from its next turn.** Claude Code 2.1.332 keeps a file watcher on its skill and command folders and reloads them on a change, and Codex 0.172.0 has a skills watcher that clears its skills cache (**Read** in each release's shipped build). That a session already running offers a skill linked meanwhile is **Assumed** for both, not run. So J3 Bots restarts no session for a skill, and tells a bot it has a skill it saved from its next turn.
 
+## The person's T3 Code
+
+A T3 Code the person runs for their own work is not the engine, and J3 Bots never drives it. It is a connector they add from Settings → T3 Code ([decision 0116](../decisions/0116-settings-connects-the-persons-own-t3-code.md)), and only `packages/engine-t3` (`personsT3Code.ts`) knows how to find one and what it serves:
+
+- **Where it listens.** Its home is `T3CODE_HOME` when that is an absolute path, else `~/.t3`. A running server writes `<home>/userdata/server-runtime.json` with its `port` and no token; the server reads only that field, from a file of 16 KiB at most. When the file names none, the default port is `3773`. **Read** at `bc0f04d` (`serverRuntimeState.ts`, `config.ts`).
+- **How it describes itself.** `GET /.well-known/t3/environment` answers without authentication with its environment id, its label and its version (`ExecutionEnvironmentDescriptor` in `@t3tools/contracts`). **Verified** on an isolated instance ([research](../research/t3-code.md)). J3 Bots reads it with no credentials, follows no redirect and waits three seconds at most. A T3 Code on J3 Bots' engine port, or whose environment is the engine's, is never offered as the person's.
+- **Where it serves MCP.** `/mcp` on the same port, as Streamable HTTP, to outside clients only, which sign in with OAuth 2.1: dynamic client registration and PKCE, its metadata at `/.well-known/oauth-protected-resource/mcp` and `/.well-known/oauth-authorization-server`, the person's approval on T3 Code's own page. A token made with T3 Code's CLI is refused there (**Verified** on nightly `4941`). The rest is **Read** at `bc0f04d` (`McpHttpServer.ts`, `auth/McpOAuth.ts`, `auth/mcpOAuthHttp.ts`) and not yet run against a real T3 Code by J3 Bots: the tests run a fake one.
+- **Its events.** From `0.1.12` it publishes MCP Events to outside clients (`thread.run_settled`, `thread.needs_input`, `pr.watch_wake` and more), which J3 Bots' connector event support reads as any server's. So the page offers no T3 Code older than `0.1.12`. **Read** at `bc0f04d` (`milestones/MilestoneEvents.ts`).
+- **An approval lasts 30 days, and does not renew.** A token is good on `/mcp` only, for 30 days, and T3 Code gives outside clients no refresh token. **Read** at `bc0f04d` (`EnvironmentAuth.ts`, `MCP_CLIENT_SESSION_TTL`). When it ends, the connector needs the person, as any connector whose sign-in ended does.
+- **What it lets a client do.** The person picks the access level as they approve (read-only, Supervised, auto-accept edits, auto or full access); it caps every thread the client starts. **Read** at `bc0f04d` (`contracts/src/auth.ts`).
+
 ## Footprint
 
 Measured on 2026-11-20 on release `4969`, on an x86-64 Linux laptop, with providers reached through an API proxy. The target host is a Raspberry Pi; these numbers bound the design until they are repeated there. **Verified**.

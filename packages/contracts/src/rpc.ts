@@ -134,6 +134,7 @@ import {
 } from "./secrets.ts";
 import { Section, SectionName } from "./section.ts";
 import { Settings, SettingsChange, TimeZone } from "./settings.ts";
+import { T3CodeRpcs } from "./t3code.ts";
 import {
   ClientTelemetryEvent,
   MAX_SENT_TELEMETRY_EVENTS,
@@ -1515,8 +1516,13 @@ export const ConnectorRpcs = RpcGroup.make(
    * The operator's connectors, then each one again on every change: a status,
    * a grant, a tool list or a review. Small, and always starts afresh. A
    * connector shows how it is reached only as `displayTransport` words it.
+   * `withLoopback` says the client reads a connector reached over plain HTTP
+   * on the server's own machine (`ConnectorOrigin`), the person's T3 Code:
+   * without it, as from a client built before 0.17.0 that sends nothing, the
+   * server leaves such a connector out. A server built before ignores it.
    */
   Rpc.make("connectors.subscribe", {
+    payload: Schema.NullishOr(Schema.Struct({ withLoopback: Schema.optionalKey(Schema.Boolean) })),
     success: ConnectorsEvent,
     stream: true,
   }),
@@ -1725,6 +1731,7 @@ export const J3Rpcs = RosterRpcs.merge(
   SecretsRpcs,
   ConnectorRpcs,
   ConnectorAppRpcs,
+  T3CodeRpcs,
   SkillRpcs,
   VoiceRpcs,
   ThemeRpcs,

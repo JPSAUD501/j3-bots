@@ -94,12 +94,32 @@ export const ConnectorAddress = redactedText(
 );
 export type ConnectorAddress = typeof ConnectorAddress.Type;
 
-/** An `https:` origin: scheme, host and port, nothing more. What a client is shown of a remote connector's address. */
+/** Whether `url` is on the server's own machine by its host: `localhost`, `127.0.0.1` or `[::1]`. */
+export const isLoopbackHost = (url: URL): boolean =>
+  url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]";
+
+/**
+ * Whether `url` is plain HTTP to the server's own machine, as the person's
+ * own T3 Code is when it runs beside J3 Bots: the only plain HTTP a connector
+ * is ever reached at, and only one added from Settings → T3 Code.
+ */
+export const isLoopbackHttp = (url: URL): boolean =>
+  url.protocol === "http:" && isLoopbackHost(url);
+
+/**
+ * What a client is shown of a remote connector's address: its origin, scheme,
+ * host and port, nothing more. An `https:` one, or, for the person's T3 Code
+ * on the server's own machine, plain HTTP to loopback. A client built before
+ * 0.17.0 refuses the second, so the server sends such a connector only to a
+ * client that says it reads one (`connectors.subscribe`'s `withLoopback`).
+ */
 export const ConnectorOrigin = Schema.String.check(
   Schema.makeFilter(
     (text: string) =>
-      Option.exists(parseUrl(text), (url) => url.protocol === "https:" && url.origin === text) ||
-      "an https: origin",
+      Option.exists(
+        parseUrl(text),
+        (url) => (url.protocol === "https:" || isLoopbackHttp(url)) && url.origin === text,
+      ) || "an https: origin, or an http: one on loopback",
   ),
 ).pipe(Schema.brand("ConnectorOrigin"));
 export type ConnectorOrigin = typeof ConnectorOrigin.Type;
@@ -517,6 +537,12 @@ export const Connector = Schema.Struct({
   createdAt: Schema.DateTimeUtc,
   /** Who last added, changed or granted it, and when: null for one changed before 0.9.0 kept it. */
   lastChange: OptionalLastChange,
+  /**
+   * It is the person's own T3 Code, connected from Settings → T3 Code
+   * (decision 0116), which shows it there. Absent for any other connector,
+   * and from a server before 0.17.0.
+   */
+  t3Code: Schema.optionalKey(Schema.Literal(true)),
 });
 export type Connector = typeof Connector.Type;
 
@@ -682,12 +708,21 @@ export const signInCallbackPath = (issuer: URL): string =>
  * A sign-in under way, which the device that began it opens in the system
  * browser. Only that device can finish it, until `expiresAt`. The address
  * carries the sign-in's `state`, so it is redacted like the rest, and checked
- * only once redacted: a client opens nothing but an `https:` address.
+ * only once redacted: a client opens nothing but an `https:` address, or, for
+ * the person's T3 Code on the server's machine, its own approval page there
+ * over plain HTTP to loopback.
  */
 export const SignInStarted = Schema.Struct({
   authorizationUrl: redactedText(
-    (text) => isHttpsAddress(text, 8_000, false),
-    "an https: address of at most 8000 characters with no space or control character",
+    (text) =>
+      isHttpsAddress(text, 8_000, false) ||
+      (text.length <= 8_000 &&
+        !/[\x00-\x20\x7f]/.test(text) &&
+        Option.exists(
+          parseUrl(text),
+          (url) => isLoopbackHttp(url) && url.username === "" && url.password === "",
+        )),
+    "an https: address, or an http: one on loopback, of at most 8000 characters with no space or control character",
   ),
   expiresAt: Schema.DateTimeUtc,
 });

@@ -44,6 +44,13 @@ export interface StoredConnector {
   readonly fields: ReadonlyArray<ConnectorField>;
   /** The operator confirmed an address in their own network. */
   readonly privateNetwork: boolean;
+  /**
+   * The person confirmed an address on the server's own machine, plain HTTP
+   * to loopback included: only their own T3 Code, added from Settings.
+   */
+  readonly loopback: boolean;
+  /** The environment of the person's T3 Code it reaches, for one added from Settings → T3 Code; null otherwise. */
+  readonly t3CodeEnvironment: string | null;
   readonly grant: ConnectorGrant;
   /** When the operator last gave its form's values; an OAuth sign-in's time is the sign-in's own. */
   readonly signedInAt: DateTime.Utc | null;
@@ -91,6 +98,8 @@ const Row = Schema.Struct({
   sign_in: ConnectorSignIn,
   fields_json: json(Schema.Array(ConnectorField)),
   private_network: Flag,
+  loopback: Flag,
+  t3_code_environment: Schema.NullOr(Schema.String),
   all_bots: Flag,
   signed_in_at: Schema.NullOr(Time),
   tools_json: Schema.NullOr(json(Schema.Array(CatalogTool))),
@@ -105,8 +114,8 @@ const GrantRow = Schema.Struct({ connector_id: ConnectorId, bot_id: BotId });
 const RemovalRow = Schema.Struct({ connector_id: ConnectorId, revoke: Flag });
 
 const COLUMNS = `id, name, slug, glyph, publisher_json, listing_json, transport_json, sign_in,
-  fields_json, private_network, all_bots, signed_in_at, tools_json, created_at, changed_by_json,
-  changed_at`;
+  fields_json, private_network, loopback, t3_code_environment, all_bots, signed_in_at, tools_json,
+  created_at, changed_by_json, changed_at`;
 
 const encodePublisher = Schema.encodeSync(json(ConnectorPublisher));
 const encodeListing = Schema.encodeSync(json(ListingRef));
@@ -126,6 +135,8 @@ const toStored = (row: Row, bots: ReadonlyArray<BotId>): StoredConnector => ({
   signIn: row.sign_in,
   fields: row.fields_json,
   privateNetwork: row.private_network,
+  loopback: row.loopback,
+  t3CodeEnvironment: row.t3_code_environment,
   grant: row.all_bots ? { _tag: "all-bots" } : { _tag: "bots", ids: bots },
   signedInAt: row.signed_in_at,
   tools: row.tools_json,
@@ -275,14 +286,15 @@ export const layer = Layer.effect(
         yield* sql`
         INSERT INTO connectors (
           id, name, slug, glyph, publisher_json, listing_json, transport_json, sign_in,
-          fields_json, private_network, all_bots, signed_in_at, tools_json,
-          created_at, updated_at, changed_by_json, changed_at
+          fields_json, private_network, loopback, t3_code_environment, all_bots, signed_in_at,
+          tools_json, created_at, updated_at, changed_by_json, changed_at
         ) VALUES (
           ${connector.id}, ${connector.name}, ${connector.slug}, ${connector.glyph},
           ${encodePublisher(connector.publisher)},
           ${connector.listing === null ? null : encodeListing(connector.listing)},
           ${encodeTransport(connector.transport)}, ${connector.signIn},
           ${encodeFields(connector.fields)}, ${connector.privateNetwork ? 1 : 0},
+          ${connector.loopback ? 1 : 0}, ${connector.t3CodeEnvironment},
           ${connector.grant._tag === "all-bots" ? 1 : 0},
           ${connector.signedInAt === null ? null : timeText(connector.signedInAt)},
           ${connector.tools === null ? null : encodeTools(connector.tools)}, ${at}, ${at},

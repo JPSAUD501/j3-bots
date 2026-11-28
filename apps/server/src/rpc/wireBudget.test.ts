@@ -387,10 +387,14 @@ it.effect(
               chunk: chunkOf(browser)(value),
             }),
           );
-          yield* follow("connectors.subscribe", client["connectors.subscribe"](), (frame) => ({
-            tag: frame._tag,
-            chunk: chunkOf(connectors)(frame),
-          }));
+          yield* follow(
+            "connectors.subscribe",
+            client["connectors.subscribe"]({ withLoopback: true }),
+            (frame) => ({
+              tag: frame._tag,
+              chunk: chunkOf(connectors)(frame),
+            }),
+          );
           yield* follow("skills.subscribe", client["skills.subscribe"](), (value) => ({
             tag: "skills",
             chunk: chunkOf(skills)(value),

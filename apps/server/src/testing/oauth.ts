@@ -20,7 +20,7 @@ import {
   CLIENT_METADATA_PATH,
   clientMetadataDocument,
 } from "../connectors/oauth/clientMetadata.ts";
-import { OAuthHttp } from "../connectors/oauth/endpoints.ts";
+import { OAuthReach } from "../connectors/oauth/endpoints.ts";
 import { Secrets } from "../secrets/Secrets.ts";
 
 // A fake MCP server and its authorization server, reached through the client
@@ -602,51 +602,54 @@ export class FakeAuthorizationServer {
     return new Response(null, { status: 404 });
   }
 
-  /** The client sign-ins use, answered by this fake. */
+  /** The clients sign-ins use, answered by this fake wherever a request goes. */
   get layer() {
-    return Layer.succeed(
-      OAuthHttp,
-      HttpClient.make((request, url) => {
-        const body =
-          request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "";
-        const headers = new Headers(request.headers);
-        return Effect.sync(() =>
-          this.received.push({
-            method: request.method,
-            url: url.href,
-            headers: Object.fromEntries(headers.entries()),
-            body,
-          }),
-        ).pipe(
-          Effect.andThen(() => {
-            const gate = this.gate;
-            return gate !== null && url.href === `${AS_ORIGIN}${gate.endpoint}`
-              ? Deferred.succeed(gate.arrived, undefined).pipe(
-                  Effect.andThen(Deferred.await(gate.open)),
-                )
-              : Effect.void;
-          }),
-          Effect.flatMap(() =>
-            // The guarded client refuses an address on the operator's own network.
-            url.origin === PUBLIC_ORIGIN && this.options.publicOrigin === "private"
-              ? Effect.fail(
-                  new HttpClientError.HttpClientError({
-                    reason: new HttpClientError.TransportError({
-                      request,
-                      description: "refused: a private address",
-                    }),
-                  }),
-                )
-              : Effect.succeed(
-                  HttpClientResponse.fromWeb(
+    const client = this.httpClient;
+    return Layer.succeed(OAuthReach, OAuthReach.of({ internet: client, own: () => client }));
+  }
+
+  /** One client, answered by this fake. */
+  get httpClient(): HttpClient.HttpClient {
+    return HttpClient.make((request, url) => {
+      const body =
+        request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "";
+      const headers = new Headers(request.headers);
+      return Effect.sync(() =>
+        this.received.push({
+          method: request.method,
+          url: url.href,
+          headers: Object.fromEntries(headers.entries()),
+          body,
+        }),
+      ).pipe(
+        Effect.andThen(() => {
+          const gate = this.gate;
+          return gate !== null && url.href === `${AS_ORIGIN}${gate.endpoint}`
+            ? Deferred.succeed(gate.arrived, undefined).pipe(
+                Effect.andThen(Deferred.await(gate.open)),
+              )
+            : Effect.void;
+        }),
+        Effect.flatMap(() =>
+          // The guarded client refuses an address on the operator's own network.
+          url.origin === PUBLIC_ORIGIN && this.options.publicOrigin === "private"
+            ? Effect.fail(
+                new HttpClientError.HttpClientError({
+                  reason: new HttpClientError.TransportError({
                     request,
-                    this.handle(request.method, url, headers, body),
-                  ),
+                    description: "refused: a private address",
+                  }),
+                }),
+              )
+            : Effect.succeed(
+                HttpClientResponse.fromWeb(
+                  request,
+                  this.handle(request.method, url, headers, body),
                 ),
-          ),
-        );
-      }),
-    );
+              ),
+        ),
+      );
+    });
   }
 }
 
@@ -693,6 +696,8 @@ export const addOAuthConnector = Effect.gen(function* () {
     signIn: "oauth",
     fields: [],
     privateNetwork: false,
+    loopback: false,
+    t3CodeEnvironment: null,
     grant: { _tag: "all-bots" },
     lastChange: null,
     signedInAt: null,

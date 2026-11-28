@@ -1591,6 +1591,7 @@ function LiveShell({
     signInConnector: (entry) =>
       openConnectors({ _tag: "connector", connectorId: entry.connectorId, signIn: true }),
     openConnectors,
+    connectorActions: connectorsIntents,
     ...composer.intents,
     setRoutineEnabled: (routineId, enabled) => void j3.setRoutineEnabled(routineId, enabled),
     loadOlder: (asked) => {

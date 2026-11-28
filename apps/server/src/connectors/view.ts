@@ -226,5 +226,6 @@ export const connectorOf = (connector: StoredConnector, state: ConnectorState): 
     }),
     createdAt: connector.createdAt,
     lastChange: connector.lastChange,
+    ...(connector.t3CodeEnvironment === null ? {} : { t3Code: true as const }),
   };
 };

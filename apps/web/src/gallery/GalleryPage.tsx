@@ -56,6 +56,7 @@ import {
   type UsageWindow,
   CloudVoiceModelId,
   type VoiceSettings,
+  T3CodeAddress,
 } from "@j3-bots/contracts";
 import type {
   BrowserPlace,
@@ -307,7 +308,14 @@ import {
   sampleConnectors,
   sampleConnectorsIntents,
   sampleOwnAppSetup,
+  sampleT3Code,
 } from "./sampleConnectors";
+import {
+  type T3CodeAddressCheck,
+  type T3CodeFinding,
+  T3CodeView,
+} from "../components/T3CodeSettings";
+import type { ConnectorSignIn, SignInPhase } from "@j3-bots/client-runtime/react";
 import { sampleSkills, sampleSkillsIntents } from "./sampleSkills";
 import { sampleCardIntents, sampleProviderActions, useSampleSource } from "./sampleSource";
 import { sampleThemeLibrary, sampleThemesIntents } from "./sampleThemes";
@@ -438,6 +446,7 @@ export default function GalleryPage() {
                 <TemplatesSection />
                 <RoomsSection />
                 <SettingsPagesSection />
+                <T3CodeGallerySection />
                 <ThemesSection />
                 <EngineSettingsSection />
                 <SecretsGallerySection />
@@ -5097,6 +5106,161 @@ const sampleVoiceSettings: VoiceSettings = {
   model: null,
   openRouterModel: null,
 };
+
+/** A sign-in that stays where `phase` puts it, for a frame that shows that moment. */
+const heldSignIn = (phase: SignInPhase): ConnectorSignIn => ({
+  phase,
+  start: nothing,
+  openAgain: nothing,
+  paste: nothing,
+  cancel: nothing,
+});
+
+const sampleT3CodeAddress = T3CodeAddress.make("https://laptop.example.net/mcp");
+
+/** Settings → T3 Code at one moment: `finding` and `connector` as given, the rest as left alone. */
+function T3CodeFrame({
+  label,
+  finding = { _tag: "answered", here: { _tag: "found", version: "0.1.14", label: "Studio" } },
+  connector = null,
+  onBotsComputer = true,
+  text = "",
+  check = { _tag: "empty" },
+  phase = { _tag: "idle" },
+  justConnected = false,
+  problem = null,
+  height = 420,
+}: {
+  label: string;
+  finding?: T3CodeFinding;
+  connector?: Connector | null;
+  onBotsComputer?: boolean;
+  text?: string;
+  check?: T3CodeAddressCheck;
+  phase?: SignInPhase;
+  justConnected?: boolean;
+  problem?: string | null;
+  height?: number;
+}) {
+  const [typed, setTyped] = useState(text);
+  return (
+    <Frame padded label={label} width={480} height={height}>
+      <div className="flex flex-col gap-8">
+        <T3CodeView
+          connector={connector}
+          loading={false}
+          connected
+          onBotsComputer={onBotsComputer}
+          finding={finding}
+          address={{ text: typed, check, onChange: setTyped }}
+          connecting={null}
+          problem={problem}
+          justConnected={justConnected}
+          signIn={heldSignIn(phase)}
+          onLookAgain={nothing}
+          onConnect={nothing}
+          onReconnect={nothing}
+          onChooseBots={nothing}
+          onDisconnect={() => Promise.resolve(true)}
+          onOpenSecrets={nothing}
+        />
+      </div>
+    </Frame>
+  );
+}
+
+function T3CodeGallerySection() {
+  const inTenMinutes = DateTime.makeUnsafe(DateTime.toEpochMillis(SAMPLE_NOW) + 10 * 60_000);
+  return (
+    <Section title="Settings: T3 Code">
+      <div className="flex flex-wrap gap-4">
+        <SettingsFrame label="Wide: T3 Code, found on this computer" wide page="t3code" />
+        <SettingsFrame label="Phone: T3 Code" wide={false} page="t3code" />
+        <T3CodeFrame label="Looking for it" finding={{ _tag: "looking" }} />
+        <T3CodeFrame label="Found: one Connect" />
+        <T3CodeFrame
+          label="Found on the bots' computer, seen from another one"
+          onBotsComputer={false}
+          height={560}
+        />
+        <T3CodeFrame
+          label="Too old to connect"
+          finding={{ _tag: "answered", here: { _tag: "too-old", version: "0.1.9" } }}
+          height={560}
+        />
+        <T3CodeFrame
+          label="Not found: look again, or paste its address"
+          finding={{ _tag: "answered", here: { _tag: "not-found" } }}
+          height={560}
+        />
+        <T3CodeFrame label="Couldn't look" finding={{ _tag: "failed" }} height={560} />
+        <T3CodeFrame
+          label="Another computer: found over the internet"
+          finding={{ _tag: "answered", here: { _tag: "not-found" } }}
+          text={sampleT3CodeAddress}
+          check={{
+            _tag: "answered",
+            address: sampleT3CodeAddress,
+            there: { _tag: "found", version: "0.1.14", label: "Laptop", route: "internet" },
+          }}
+          height={720}
+        />
+        <T3CodeFrame
+          label="Another computer: found in the own network"
+          finding={{ _tag: "answered", here: { _tag: "not-found" } }}
+          text={sampleT3CodeAddress}
+          check={{
+            _tag: "answered",
+            address: sampleT3CodeAddress,
+            there: { _tag: "found", version: "0.1.14", label: "Laptop", route: "own-network" },
+          }}
+          height={720}
+        />
+        <T3CodeFrame
+          label="Another computer: something else answers"
+          finding={{ _tag: "answered", here: { _tag: "not-found" } }}
+          text={sampleT3CodeAddress}
+          check={{ _tag: "answered", address: sampleT3CodeAddress, there: { _tag: "not-t3-code" } }}
+          height={560}
+        />
+        <T3CodeFrame
+          label="Another computer: not an https address"
+          finding={{ _tag: "answered", here: { _tag: "not-found" } }}
+          text="http://laptop.example.net/mcp"
+          check={{ _tag: "invalid" }}
+          height={560}
+        />
+        <T3CodeFrame
+          label="Approve it in T3 Code"
+          connector={sampleT3Code({ _tag: "needs-sign-in", reason: "not-signed-in" })}
+          phase={{ _tag: "waiting", route: "relay", expiresAt: inTenMinutes, pasteRefused: false }}
+          height={480}
+        />
+        <T3CodeFrame
+          label="Connected, just now"
+          connector={sampleT3Code()}
+          justConnected
+          height={480}
+        />
+        <T3CodeFrame
+          label="Needs you: the 30-day approval ended"
+          connector={sampleT3Code({ _tag: "needs-sign-in", reason: "expired" })}
+          height={520}
+        />
+        <T3CodeFrame
+          label="Not answering"
+          connector={sampleT3Code({ _tag: "failing", reason: "unreachable", since: SAMPLE_NOW })}
+          height={520}
+        />
+        <T3CodeFrame
+          label="Connected on another computer"
+          connector={sampleT3Code({ _tag: "connected" }, "https://laptop.example.net")}
+          height={480}
+        />
+      </div>
+    </Section>
+  );
+}
 
 function SettingsPagesSection() {
   return (

@@ -94,6 +94,7 @@ import type { SecretsIntents } from "../components/secrets/parts";
 import type { BookmarksWriter } from "../components/browserImport/ImportSection";
 import type { DefaultBrowserHandle } from "../browser/desktop/defaultBrowser";
 import type { DesktopBrowserImport } from "../live/desktopImport";
+import type { ConnectorsIntents } from "../components/connectors/screen";
 
 /**
  * What Settings → Voice reads and changes beyond the settings themselves:
@@ -410,6 +411,8 @@ export interface ShellIntents extends TimelineIntents {
   readonly showSettingsPage: (page: SettingsPage | null) => void;
   /** Opens the connectors screen, closing Settings if it is open. */
   readonly openConnectors: (opening: ConnectorsPlace) => void;
+  /** The connectors' requests and sign-ins, for Settings → T3 Code. */
+  readonly connectorActions: ConnectorsIntents;
   readonly startPairing: () => Promise<PairingStart>;
   /** Absent where no server is reached, as in a sample. */
   readonly tailscale?: TailscaleIntents;

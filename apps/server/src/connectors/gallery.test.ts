@@ -178,7 +178,7 @@ const pointAt = (id: ConnectorId, url: string) =>
 const awaitConnector = (id: ConnectorId, predicate: (connector: Connector) => boolean) =>
   Effect.gen(function* () {
     const connectors = yield* Connectors;
-    const found = yield* connectors.subscribe.pipe(
+    const found = yield* connectors.subscribe({ withLoopback: true }).pipe(
       Stream.flatMap((event) =>
         Stream.fromIterable(event._tag === "snapshot" ? event.connectors : event.upsert),
       ),

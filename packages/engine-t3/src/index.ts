@@ -5,6 +5,7 @@ export * from "./errors.ts";
 export * from "./events.ts";
 export * from "./ids.ts";
 export * from "./input.ts";
+export * from "./personsT3Code.ts";
 export * from "./toolCaller.ts";
 export {
   type OldEngineBrowser,

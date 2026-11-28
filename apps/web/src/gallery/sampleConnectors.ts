@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { IntentResult } from "@j3-bots/client-runtime";
+import type { IntentResult, T3CodeClient } from "@j3-bots/client-runtime";
 import { applyConnectorChange, type OwnAppSetup } from "@j3-bots/client-runtime/presentation";
 import type { SignInRoute } from "@j3-bots/client-runtime/react";
 import {
@@ -269,6 +269,49 @@ const later = <A>(value: A): Promise<A> =>
 const done = <A>(value: A) => later({ _tag: "done", value } as const);
 const failed = () => later({ _tag: "failed", failure: { _tag: "unexpected" } } as const);
 
+const t3CodeTools = [
+  tool("launch_thread", "Launch a thread", "Starts a thread in a project with a first message."),
+  tool("read_thread", "Read a thread", "Reads a thread's messages and what it did."),
+  tool("send_to_thread", "Send to a thread", "Sends a thread a new message."),
+  tool("wait_for_thread", "Wait for a thread", "Waits for a thread's run to finish."),
+];
+
+/** The person's own T3 Code, connected from Settings → T3 Code, as `status` leaves it. */
+export const sampleT3Code = (
+  status: Connector["status"] = { _tag: "connected" },
+  origin = "http://127.0.0.1:3773",
+): Connector => ({
+  ...base,
+  id: connectorId("t3code"),
+  name: "T3 Code",
+  glyph: ConnectorGlyph.make("terminal"),
+  publisher: { _tag: "operator" },
+  listing: null,
+  transport: { _tag: "remote", origin: ConnectorOrigin.make(origin) },
+  signIn: "oauth",
+  status,
+  grant: { _tag: "all-bots" },
+  signedInAt: status._tag === "connected" ? ago(5) : ago(60 * 24 * 30),
+  tools: status._tag === "connected" ? t3CodeTools : [],
+  t3Code: true,
+  lastChange: { by: { _tag: "operator" }, at: ago(5) },
+});
+
+/**
+ * Settings → T3 Code's requests in the sample: `here` is what the bots'
+ * computer has, every address answers as a T3 Code over the internet, and
+ * Connect adds it unsigned, for its approval to start.
+ */
+const sampleT3CodeCalls = (holder: ConnectorsHolder): T3CodeClient => ({
+  find: () => done({ _tag: "found", version: "0.1.14", label: "Studio" }),
+  check: () => done({ _tag: "found", version: "0.1.14", label: "Laptop", route: "internet" }),
+  connect: () => {
+    const connector = sampleT3Code({ _tag: "needs-sign-in", reason: "not-signed-in" });
+    holder.change([connector], []);
+    return done({ _tag: "connected", connector });
+  },
+});
+
 /** The connector a yes to a bot's ask adds in the sample. */
 export const SAMPLE_ASKED_CONNECTOR = connectorId("homelights");
 
@@ -341,6 +384,7 @@ export function sampleConnectorsIntents(
       holder.change([{ ...connector, status: { _tag: "connected" }, signedInAt: SAMPLE_NOW }], []);
       return done(undefined);
     },
+    t3Code: sampleT3CodeCalls(holder),
     signInRoute,
     openPage: () => {},
     openSecrets: () => {},
