@@ -29,7 +29,7 @@ The desktop's windows draw the browser with the app's own page, which holds the 
 
 - **A rollback to 0.16 cannot read the secrets.** The secrets' file gets a column for the person's use, and a release older than its file leaves the secrets alone until it is updated again. Bots' logins and connectors' secrets wait meanwhile.
 - **A page sees what is filled into it**, as with any browser's autofill: its script can read the field. The origin must be the login's exactly, and nothing is filled until the person picks a login.
-- **What counts as a sign-in is a guess.** A form sent with a password in it, or a press of Enter or a click while one is filled in, followed by the page moving on. A sign-in that neither navigates nor changes the address is not offered.
+- **What counts as a sign-in is a guess.** A form sent with a password in it, or a press of Enter or a click while one is filled in, followed by the page moving on to one that asks for no password. A sign-in that neither navigates nor changes the address is not offered, and neither is one whose next page asks for a password again, as a failed one does.
 - **Every paired device can read the person's logins**, as it can every secret: a device token carries the operator's authority ([Security: the operator's secrets](../architecture/security.md#the-operators-secrets)).
 - **Only the desktop's browser** saves and fills for the person. A viewer on the web or a phone does neither.
 
