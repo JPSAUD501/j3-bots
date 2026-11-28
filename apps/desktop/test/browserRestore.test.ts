@@ -16,8 +16,9 @@ import { fakeSite, launch, linkTo, mainWindow, pairFromLink, STEP } from "./elec
 
 // The desktop's browser across a restart of the app: the shared tabs open
 // again, under the refs the server knows them by, in their order, a pinned
-// one pinned, and the server takes them back where they were, none parked;
-// a private tab does not come back. Needs the web client built and a display (`xvfb-run`), as
+// one pinned, a muted one muted, the history page as itself, and the server
+// takes them back where they were, none parked; a private tab does not come
+// back. Needs the web client built and a display (`xvfb-run`), as
 // the smoke does. No real site is touched.
 
 const page = (path: string) =>
@@ -63,7 +64,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   excludeTestServices: true,
 })("desktop app's browser across a restart", (it) => {
   it.effect(
-    "opens the shared tabs again under their refs, in order, the pinned one pinned, where the server takes them back, and not the private one",
+    "opens the shared tabs again under their refs, in order, pinned and muted as they were, the history page as itself, where the server takes them back, and not the private one",
     () =>
       Effect.gen(function* () {
         const origin = yield* Server.origin;
@@ -116,17 +117,31 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const two = (opened?.tabs ?? []).find((tab) => tab.url === `${site}/two`);
         assert.isDefined(two);
         yield* ask(main, { _tag: "pin", tab: two.ref, pinned: true });
-        const before = yield* until(stateOf(main), (state) => state?.tabs[0]?.pinned === true);
+        // The third is muted, and the history opens in a tab of its own.
+        const three = (opened?.tabs ?? []).find((tab) => tab.url === `${site}/three`);
+        assert.isDefined(three);
+        yield* ask(main, { _tag: "mute", tab: three.ref, muted: true });
+        yield* ask(main, { _tag: "openPage", page: "history", place: "panel" });
+        const before = yield* until(
+          stateOf(main),
+          (state) =>
+            state?.tabs[0]?.pinned === true &&
+            state.tabs.some((tab) => tab.muted) &&
+            state.tabs.some((tab) => tab.internal === "history"),
+        );
         const shared = (before?.tabs ?? []).filter((tab) => !tab.private);
         assert.deepStrictEqual(
-          shared.map((tab) => [tab.url, tab.pinned]),
+          shared.map((tab) => [tab.url, tab.pinned, tab.muted, tab.internal]),
           [
-            [`${site}/two`, true],
-            [`${site}/one`, false],
-            [`${site}/three`, false],
+            [`${site}/two`, true, false, null],
+            [`${site}/one`, false, false, null],
+            [`${site}/three`, false, true, null],
+            ["", false, false, "history"],
           ],
         );
-        yield* until(serverTabs, (tabs) => tabs.length === 3);
+        const onSite = <T extends { readonly url: string }>(tabs: ReadonlyArray<T>) =>
+          tabs.filter((tab) => tab.url.startsWith(site));
+        yield* until(serverTabs, (tabs) => onSite(tabs).length === 3);
         yield* Effect.promise(() => first.close());
 
         // Started again, it opens them as they were, and the server holds them there.
@@ -137,22 +152,32 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           stateOf(again),
           (state) =>
             state !== null &&
-            state.tabs.length === 3 &&
-            state.tabs.every((tab) => tab.url.startsWith(site)),
+            state.tabs.length === shared.length &&
+            onSite(state.tabs).length === 3,
         );
         assert.deepStrictEqual(
-          (after?.tabs ?? []).map((tab) => [tab.ref, tab.url, tab.private, tab.pinned]),
-          shared.map((tab) => [tab.ref, tab.url, false, tab.pinned]),
+          (after?.tabs ?? []).map((tab) => [
+            tab.ref,
+            tab.url,
+            tab.private,
+            tab.pinned,
+            tab.muted,
+            tab.internal,
+          ]),
+          shared.map((tab) => [tab.ref, tab.url, false, tab.pinned, tab.muted, tab.internal]),
         );
         const held = yield* until(
           serverTabs,
           (tabs) =>
-            tabs.length === 3 &&
-            tabs.every((tab) => tab.where.kind === "desktop" && tab.url.startsWith(site)),
+            onSite(tabs).length === 3 && onSite(tabs).every((tab) => tab.where.kind === "desktop"),
         );
         assert.deepStrictEqual(
-          held.map((tab) => tab.ref).toSorted(),
-          shared.map((tab) => tab.ref).toSorted(),
+          onSite(held)
+            .map((tab) => tab.ref)
+            .toSorted(),
+          onSite(shared)
+            .map((tab) => tab.ref)
+            .toSorted(),
         );
       }),
     240_000,

@@ -6,7 +6,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
-import type { Visit } from "../history.ts";
+import type { ImportedVisit } from "../history.ts";
 import { type BookmarkNode, flattenBookmarks } from "./bookmarks.ts";
 import { VISITS_READ } from "./chromium.ts";
 import { openCopy } from "./database.ts";
@@ -112,9 +112,9 @@ export const readFirefoxHistory = Effect.fn("BrowserImport.firefoxHistory")(func
       FROM moz_places WHERE hidden = 0 AND last_visit_date IS NOT NULL
       ORDER BY last_visit_date DESC LIMIT ${VISITS_READ}`,
   })(undefined);
-  return rows.flatMap(({ url, title, visited }): ReadonlyArray<Visit> =>
+  return rows.flatMap(({ url, title, visited }): ReadonlyArray<ImportedVisit> =>
     url.length <= 8192 && /^https?:\/\//i.test(url) && visited > 0
-      ? [{ url, title: (title ?? "").slice(0, 1024), at: visited, byBot: false }]
+      ? [{ url, title: (title ?? "").slice(0, 1024), at: visited }]
       : [],
   );
 }, Effect.scoped);

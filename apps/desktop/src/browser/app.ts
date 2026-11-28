@@ -26,6 +26,7 @@ import {
   BrowserSuggestion,
   BrowserFound,
   BrowserSuggestRequest,
+  type BrowserVisitor,
   BrowserHistoryPage,
   BrowserHistoryRequest,
   browserShortcutOf,
@@ -490,6 +491,18 @@ export const serveBrowser = (options: {
       const onTab = presence.find((each) => each.tab === ref)?.bots[0];
       return onTab === undefined ? lastBot : { id: onTab.id, name: onTab.profile.name };
     };
+    /**
+     * Who makes the visit `ref`'s page makes now: the person, unless the server's hand led it,
+     * then the bot on the tab most recently, as the main window's page last said.
+     */
+    const visitorOn = (ref: BrowserTabRef): BrowserVisitor => {
+      if (browser.tab(ref)?.botLed() !== true) return { _tag: "person" };
+      const onTab = presence.find((each) => each.tab === ref)?.bots[0];
+      return {
+        _tag: "bot",
+        bot: onTab === undefined ? null : { id: onTab.id, name: onTab.profile.name },
+      };
+    };
     yield* serveImport({ fromApp: options.fromApp, history, browser });
 
     /**
@@ -503,13 +516,24 @@ export const serveBrowser = (options: {
             tabs: order
               .flatMap((ref) => {
                 const tab = browser.tab(ref);
-                if (tab === undefined || tab.private || tab.contents.isDestroyed()) return [];
+                const at = places.at(ref);
+                if (
+                  tab === undefined ||
+                  at === undefined ||
+                  tab.private ||
+                  tab.contents.isDestroyed()
+                )
+                  return [];
+                const url = shownUrl(tab.contents).slice(0, 8192);
                 return [
                   {
                     ref,
-                    url: shownUrl(tab.contents).slice(0, 8192),
+                    url,
+                    // The app's own page the tab shows, as the tab shows it: on its blank page alone.
+                    internal: url === "" ? at.internal : null,
                     automated: tab.automated(),
-                    pinned: places.at(ref)?.pinned === true,
+                    pinned: at.pinned,
+                    muted: tab.contents.isAudioMuted(),
                     device: browser.heardBy(ref),
                   },
                 ];
@@ -927,9 +951,8 @@ export const serveBrowser = (options: {
       contents.on("audio-state-changed", changed);
       contents.on("page-title-updated", (_event, title) => {
         const url = shownUrl(contents);
-        // The title a page settles on names its visit.
-        const last = history.visits()[0];
-        if (!isPrivate && url !== "" && last?.url === url) history.visited({ ...last, title });
+        // The title a page settles on names it in the history.
+        if (!isPrivate && url !== "") history.retitled(url, title);
         changed();
       });
       contents.on("did-navigate-in-page", changed);
@@ -967,10 +990,10 @@ export const serveBrowser = (options: {
           }
         }
         if (!isPrivate && /^https?:/.test(url)) {
-          const byBot = browser.tab(ref)?.botLed() ?? false;
+          const by = visitorOn(ref);
           runFork(
             Effect.map(Clock.currentTimeMillis, (at) =>
-              history.visited({ url, title: contents.getTitle(), at, byBot }),
+              history.visited({ url, title: contents.getTitle(), at, by }),
             ),
           );
         }
@@ -1284,6 +1307,8 @@ export const serveBrowser = (options: {
           places.opened(tab.ref, false, null);
           // Each goes last, so a pinned one is last of the pinned: the pinned come first, as kept.
           if (kept.pinned) places.pin(tab.ref, true);
+          if (kept.internal !== null) places.showPage(tab.ref, kept.internal);
+          if (kept.muted) tab.contents.setAudioMuted(true);
         }
         if (saved.front !== null && places.at(saved.front) !== undefined)
           places.put(saved.front, "panel", true);
@@ -1612,14 +1637,20 @@ export const serveBrowser = (options: {
             return tab === null || tab.private ? [] : [tab];
           });
           return encodeSuggestions(
-            suggestionsFor(decoded.value.text, shared, history.visits(), browser.siteIcon),
+            suggestionsFor(
+              decoded.value.text,
+              decoded.value.complete,
+              shared,
+              history.history(),
+              browser.siteIcon,
+            ),
           );
         });
         ipcMain.handle(IPC_CHANNELS.browserHistory, (event, raw: unknown) => {
           const decoded = decodeHistoryRequest(raw);
           if (senderPlace(event) === null || Option.isNone(decoded)) return null;
           return encodeHistoryPage(
-            historyPage(history.visits(), decoded.value.text, decoded.value.before),
+            historyPage(history.history(), decoded.value.text, decoded.value.before),
           );
         });
       }),

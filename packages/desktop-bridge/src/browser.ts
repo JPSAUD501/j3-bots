@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  BotId,
   BrowserTabIcon,
   BrowserSite,
   BrowserLoginOffer,
   BrowserTabRef,
   DeviceId,
   DeviceToken,
+  Profile,
   ServerOrigin,
 } from "@j3-bots/contracts";
 import * as Schema from "effect/Schema";
@@ -435,7 +437,23 @@ export const BrowserShortcut = Schema.Literals([
 ]);
 export type BrowserShortcut = typeof BrowserShortcut.Type;
 
-/** What the address bar suggests for what is typed, best first. */
+/**
+ * Who went to a page: the person, or a bot. A bot is named as it was on the
+ * tab then; `bot` is null for one the browser could not tell, as when no
+ * window of the app had said who was on the tab.
+ */
+export const BrowserVisitor = Schema.Union([
+  Schema.TaggedStruct("person", {}),
+  Schema.TaggedStruct("bot", {
+    bot: Schema.NullOr(Schema.Struct({ id: BotId, name: Profile.fields.name })),
+  }),
+]);
+export type BrowserVisitor = typeof BrowserVisitor.Type;
+
+/**
+ * What the address bar suggests for what is typed, the one Enter takes first.
+ * `go`: the address typed, as typed. `search`: searching for the words typed.
+ */
 export const BrowserSuggestion = Schema.Union([
   Schema.TaggedStruct("tab", {
     tab: BrowserTabRef,
@@ -448,26 +466,30 @@ export const BrowserSuggestion = Schema.Union([
     title: Text(1024),
     /** The site's icon, when a tab showed it since the app started. */
     icon: Schema.NullOr(BrowserTabIcon),
-    /** Whether a bot's page went there, as against the person's. */
-    byBot: Schema.Boolean,
+    /** The person, when they went there themselves; else the bot that went there last. */
+    by: BrowserVisitor,
     at: Schema.Int,
   }),
+  Schema.TaggedStruct("go", { url: Address }),
   Schema.TaggedStruct("search", { text: Text(1024) }),
 ]);
 export type BrowserSuggestion = typeof BrowserSuggestion.Type;
 
-/** What is typed in the address bar. */
-export const BrowserSuggestRequest = Schema.Struct({ text: Text(1024) });
+/**
+ * What is typed in the address bar. `complete`: whether a page visited may
+ * stand for it as its completion; not after the person deleted some of it,
+ * as in Chromium, so what is left is what they meant.
+ */
+export const BrowserSuggestRequest = Schema.Struct({ text: Text(1024), complete: Schema.Boolean });
 export type BrowserSuggestRequest = typeof BrowserSuggestRequest.Type;
 
-/** A page a shared tab went to, the latest visit to its address. */
+/** A visit of a shared tab to a page, with the page's title. */
 export const BrowserVisit = Schema.Struct({
   url: Address,
   title: Text(1024),
   /** In milliseconds since the epoch. */
   at: Schema.Int,
-  /** Whether a bot's page went there, as against the person's. */
-  byBot: Schema.Boolean,
+  by: BrowserVisitor,
 });
 export type BrowserVisit = typeof BrowserVisit.Type;
 

@@ -2,6 +2,7 @@
 // @effect-diagnostics nodeBuiltinImport:off -- the session is written at once, the last time as the app quits, after which no fiber runs.
 import * as NodeFS from "node:fs";
 import { BrowserTabRef, DeviceId } from "@j3-bots/contracts";
+import { BrowserInternalPage } from "@j3-bots/desktop-bridge";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -19,10 +20,14 @@ const SessionTab = Schema.Struct({
   ref: BrowserTabRef,
   /** Its page's address: empty for a tab with no page yet. */
   url: Schema.String.check(Schema.isMaxLength(8192)),
+  /** The app's own page it showed, on a tab with no page: it opens showing it again. */
+  internal: Schema.NullOr(BrowserInternalPage),
   /** A bot was on it: its page says so from the start, as the server will. */
   automated: Schema.Boolean,
   /** The person pinned it: it opens pinned, first of the tabs, as it was. */
   pinned: Schema.Boolean,
+  /** The person muted it: it opens muted. */
+  muted: Schema.Boolean,
   /**
    * The device whose server had heard of it: the hello names it opened
    * again only to that device's server. Null when none had, as for a tab

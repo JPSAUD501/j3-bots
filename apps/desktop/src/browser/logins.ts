@@ -5,6 +5,7 @@ import {
   type BrowserLoginFillResult,
   BrowserLoginOffer,
   BrowserLoginTaken,
+  loginMayGoTo,
   MAX_BROWSER_FILL_LENGTH,
 } from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
@@ -92,19 +93,10 @@ export interface TabLogins {
   }) => Effect.Effect<BrowserLoginFillResult, BrowserHostError>;
 }
 
-/** Whether `url`'s host is this computer, where a login may go over plain `http:`. */
-const isLoopback = (url: URL) =>
-  url.hostname === "localhost" ||
-  url.hostname === "[::1]" ||
-  /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(url.hostname);
-
 /** The origin a login of the page at `url` is saved for: none for a page one is not sent on. */
 const loginOrigin = (url: string): string | null => {
   const parsed = URL.parse(url);
-  if (parsed === null) return null;
-  if (parsed.protocol === "https:" || (parsed.protocol === "http:" && isLoopback(parsed)))
-    return parsed.origin;
-  return null;
+  return parsed !== null && loginMayGoTo(parsed) ? parsed.origin : null;
 };
 
 interface Login {

@@ -18,17 +18,19 @@ export const searchFor = (text: string): string => {
 };
 
 /**
- * The address a tab opens for `input`: an `http:` or `https:` address as
- * typed, a host with a dot (or this machine's) with its scheme added, and
- * the search for anything else, words with spaces or a single word.
+ * The address typed in `input`, as an ordinary browser reads it: an `http:`
+ * or `https:` address as typed, and a host with a dot (or this machine's)
+ * with its scheme added. Null for anything else, words with spaces or a
+ * single word, which are searched for.
  */
-export const typedAddress = (input: string): string => {
+export const addressTyped = (input: string): string | null => {
   const text = input.trim();
   const address = /\s/.test(text) ? undefined : addressOf(text);
-  if (address === undefined) return searchFor(text);
+  if (address === undefined) return null;
   const typedScheme = /^https?:\/\//i.test(text);
   const { hostname } = new URL(address);
-  return typedScheme || hostname.includes(".") || LOOPBACK.test(hostname)
-    ? address
-    : searchFor(text);
+  return typedScheme || hostname.includes(".") || LOOPBACK.test(hostname) ? address : null;
 };
+
+/** The address a tab opens for `input`: the address typed, or the search for it. */
+export const typedAddress = (input: string): string => addressTyped(input) ?? searchFor(input);

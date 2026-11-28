@@ -457,6 +457,7 @@ const sentences = {
   "desktopBrowser.find.close": "Fechar",
   "desktopBrowser.suggest.goToTab": "Ir para a aba aberta",
   "desktopBrowser.suggest.byBot": "Visitado por um bot",
+  "desktopBrowser.suggest.byBotNamed": "Visitado por {name}",
   "desktopBrowser.suggest.search": "Pesquisar “{text}”",
   "desktopBrowser.logins.offer.label": "Salvar login",
   "desktopBrowser.logins.offer": "Salvar este login?",

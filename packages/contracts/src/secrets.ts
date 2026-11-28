@@ -65,6 +65,20 @@ const parseUrl: (text: string) => Option.Option<URL> = Option.liftThrowable(
 const isHttp = (url: URL) => url.protocol === "http:" || url.protocol === "https:";
 
 /**
+ * Whether a login may go to the page at `url`: over `https:`, or over plain
+ * `http:` to the computer whose browser loads the page, where it crosses no
+ * network. That computer is `localhost` and any name under it, `127.0.0.0/8`
+ * and `[::1]`: the hosts Chromium counts as itself (`IsLocalhost`), and
+ * whose pages it treats as secure.
+ */
+export const loginMayGoTo = (url: URL): boolean =>
+  url.protocol === "https:" ||
+  (url.protocol === "http:" &&
+    (/^(?:.+\.)?localhost\.?$/.test(url.hostname) ||
+      url.hostname === "[::1]" ||
+      /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(url.hostname)));
+
+/**
  * Where a login is used: an `http:` or `https:` origin, scheme, host and
  * port exactly, in the form a browser writes it (a punycode host, no default
  * port). Never a domain or a pattern: `https://example.com` does not cover

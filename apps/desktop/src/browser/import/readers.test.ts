@@ -201,13 +201,8 @@ describe("a Chromium profile", () => {
       const folder = yield* profileFolder;
       yield* writeChromiumProfile(folder);
       assert.deepStrictEqual(yield* readChromiumHistory(folder), [
-        { url: "https://docs.example.com/", title: "Docs", at: NOW - DAY_MS, byBot: false },
-        {
-          url: "https://board.example.com/team",
-          title: "Board",
-          at: NOW - 2 * DAY_MS,
-          byBot: false,
-        },
+        { url: "https://docs.example.com/", title: "Docs", at: NOW - DAY_MS },
+        { url: "https://board.example.com/team", title: "Board", at: NOW - 2 * DAY_MS },
       ]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );

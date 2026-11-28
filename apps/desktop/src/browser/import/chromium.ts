@@ -7,7 +7,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
-import { HISTORY_SIZE, type Visit } from "../history.ts";
+import { HISTORY_SIZE, type ImportedVisit } from "../history.ts";
 import { type BookmarkNode, flattenBookmarks } from "./bookmarks.ts";
 import { type CookieKeys, decryptValue } from "./chromiumCrypto.ts";
 import { ImportUnreadable, openCopy } from "./database.ts";
@@ -97,9 +97,9 @@ const HistoryRow = Schema.Struct({
 });
 
 /** A page of the history as J3 Bots keeps it, or none for a page it does not keep. */
-const visitOf = (url: string, title: string, at: number): ReadonlyArray<Visit> =>
+const visitOf = (url: string, title: string, at: number): ReadonlyArray<ImportedVisit> =>
   url.length <= 8192 && /^https?:\/\//i.test(url) && Number.isSafeInteger(at) && at > 0
-    ? [{ url, title: title.slice(0, 1024), at, byBot: false }]
+    ? [{ url, title: title.slice(0, 1024), at }]
     : [];
 
 /** The latest visits of the profile in `folder`, the latest first: none when it keeps no history. */

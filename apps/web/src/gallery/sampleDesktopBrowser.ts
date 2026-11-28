@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { BrowserTabRef } from "@j3-bots/contracts";
+import { BotId, BrowserTabRef } from "@j3-bots/contracts";
 import type {
   BrowserFound,
   BrowserVisit,
+  BrowserVisitor,
   BrowserStill,
   BrowserSuggestion,
   DesktopBrowserCommand,
@@ -82,13 +83,17 @@ const PAGE_DRAWING = `data:image/svg+xml;utf8,${encodeURIComponent(
 </svg>`,
 )}`;
 
+const PERSON: BrowserVisitor = { _tag: "person" };
+/** A bot of the gallery's, as a visit names it. */
+const A_BOT: BrowserVisitor = { _tag: "bot", bot: { id: BotId.make("bot-sample"), name: "Rosa" } };
+
 const SITES: ReadonlyArray<BrowserSuggestion> = [
   {
     _tag: "visited",
     url: "https://bakery.example/",
     title: "Corner Bakery",
     icon: BAKERY_ICON,
-    byBot: false,
+    by: PERSON,
     at: 0,
   },
   {
@@ -96,16 +101,16 @@ const SITES: ReadonlyArray<BrowserSuggestion> = [
     url: "https://news.example/",
     title: "Neighborhood News",
     icon: null,
-    byBot: false,
+    by: PERSON,
     at: 0,
   },
-  { _tag: "visited", url: "https://mail.example/", title: "Mail", icon: null, byBot: false, at: 0 },
+  { _tag: "visited", url: "https://mail.example/", title: "Mail", icon: null, by: PERSON, at: 0 },
   {
     _tag: "visited",
     url: "https://tickets.example/",
     title: "City Tickets",
     icon: null,
-    byBot: true,
+    by: A_BOT,
     at: 0,
   },
 ];
@@ -116,21 +121,21 @@ const VISITS = (now: number): ReadonlyArray<BrowserVisit> => [
     url: "https://bakery.example/orders",
     title: "Orders · Corner Bakery",
     at: now - 4 * 60_000,
-    byBot: false,
+    by: PERSON,
   },
-  { url: "https://tickets.example/", title: "City Tickets", at: now - 50 * 60_000, byBot: true },
+  { url: "https://tickets.example/", title: "City Tickets", at: now - 50 * 60_000, by: A_BOT },
   {
     url: "https://news.example/today",
     title: "Neighborhood News",
     at: now - 3 * 3_600_000,
-    byBot: false,
+    by: PERSON,
   },
-  { url: "https://mail.example/", title: "Mail", at: now - 26 * 3_600_000, byBot: false },
+  { url: "https://mail.example/", title: "Mail", at: now - 26 * 3_600_000, by: PERSON },
   {
     url: "https://library.example/renew",
     title: "City Library · Renewals",
     at: now - 50 * 3_600_000,
-    byBot: false,
+    by: PERSON,
   },
 ];
 
@@ -280,10 +285,10 @@ export function sampleDesktopBrowser(first: DesktopBrowserState): DesktopBrowser
         text === ""
           ? SITES
           : [
+              { _tag: "search", text },
               ...SITES.filter(
                 (site) => site._tag === "visited" && site.url.includes(text.toLowerCase()),
               ),
-              { _tag: "search", text },
             ],
       ),
     history: ({ text, before }) => {
