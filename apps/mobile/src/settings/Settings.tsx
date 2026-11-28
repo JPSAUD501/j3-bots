@@ -30,6 +30,7 @@ import {
   Plug,
   RefreshCw,
   Server,
+  SquareTerminal,
   UserRound,
 } from "lucide-react-native";
 import { useCallback } from "react";
@@ -50,6 +51,7 @@ const pageIcons: Record<SettingsPage, LucideIcon> = {
   providers: Cpu,
   usage: Gauge,
   connectors: Plug,
+  t3code: SquareTerminal,
   secrets: KeyRound,
   browser: Globe,
   devices: MonitorSmartphone,
@@ -76,8 +78,9 @@ export function SettingsScreen() {
   const settings = useSettings();
   const voice = settings._tag === "ready" ? settings.value.voice : null;
   const phone = usePhoneRecognizer(voice?.language ?? "auto");
+  // T3 Code is connected from the web and desktop apps; this app has no page for it yet.
   const listed = (page: SettingsPage): boolean =>
-    page !== "voice" || voice !== null || phone?.state === "ready";
+    page === "t3code" ? false : page !== "voice" || voice !== null || phone?.state === "ready";
   useFocusEffect(
     useCallback(() => {
       client.refreshSettings();

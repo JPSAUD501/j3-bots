@@ -44,14 +44,63 @@ export class OAuthHttp extends Context.Service<OAuthHttp, HttpClient.HttpClient>
   "@j3-bots/server/connectors/oauth/endpoints/OAuthHttp",
 ) {}
 
+/** What the person allowed of a connector's own address, which its sign-in may reach there too. */
+export interface OwnAddress {
+  /** Plain HTTP to this machine's loopback: the person's own T3 Code on it. */
+  readonly loopback: boolean;
+  /** An address in the person's own network. */
+  readonly privateNetwork: boolean;
+}
+
 /**
- * The connectors' guarded client, as sign-ins use it: public `https` only,
- * never the operator's own network, and no redirect followed.
+ * The clients sign-ins are made with, by where a request goes: anywhere a
+ * server names, public `https` only; and the connector's own origin, as the
+ * person allowed it when they added the connector. None follows a redirect.
+ * The server provides them from the connectors' guarded client; a test, from
+ * a fake authorization server.
  */
-export const layer = Layer.effect(OAuthHttp, Effect.service(HttpClient.HttpClient)).pipe(
-  Layer.provide(
-    layerGuardedHttpClient({ loopback: "refuse", privateNetwork: "refuse", redirects: "refuse" }),
-  ),
+export class OAuthReach extends Context.Service<
+  OAuthReach,
+  {
+    readonly internet: HttpClient.HttpClient;
+    readonly own: (allowed: OwnAddress) => HttpClient.HttpClient;
+  }
+>()("@j3-bots/server/connectors/oauth/endpoints/OAuthReach") {}
+
+const guardedClient = (policy: Parameters<typeof layerGuardedHttpClient>[0]) =>
+  Layer.build(layerGuardedHttpClient(policy)).pipe(
+    Effect.map((context) => Context.get(context, HttpClient.HttpClient)),
+  );
+
+/**
+ * The connectors' guarded clients, as sign-ins use them: public `https` only
+ * anywhere but the connector's own origin, which reaches what the person
+ * allowed there, and no redirect followed anywhere.
+ */
+export const layer = Layer.effect(
+  OAuthReach,
+  Effect.gen(function* () {
+    const internet = yield* guardedClient({
+      loopback: "refuse",
+      privateNetwork: "refuse",
+      redirects: "refuse",
+    });
+    const loopback = yield* guardedClient({
+      loopback: "allow-http",
+      privateNetwork: "refuse",
+      redirects: "refuse",
+    });
+    const privateNetwork = yield* guardedClient({
+      loopback: "refuse",
+      privateNetwork: "allow",
+      redirects: "refuse",
+    });
+    return OAuthReach.of({
+      internet,
+      own: (allowed) =>
+        allowed.loopback ? loopback : allowed.privateNetwork ? privateNetwork : internet,
+    });
+  }),
 );
 
 /** Every metadata document and endpoint answer is small: more is refused unread. */
@@ -168,13 +217,14 @@ export const resourceMetadata = (urls: ReadonlyArray<string>) =>
 /**
  * The authorization server's metadata, from the first address in the
  * specification's order that has it, checked: it names the issuer it was
- * looked up for (RFC 8414 §3.3), and every endpoint is `https`. What a
+ * looked up for (RFC 8414 §3.3), and every endpoint is `https`, or on the
+ * connector's own origin as the person allowed it (`allowed`). What a
  * person's sign-in needs besides, PKCE with `S256` among it, is checked
  * where one begins.
  */
 export const authorizationServerMetadata = Effect.fn("OAuth.authorizationServerMetadata")(
-  function* (issuer: string) {
-    const at = secureUrl(issuer);
+  function* (issuer: string, allowed: (value: string) => Option.Option<URL> = secureUrl) {
+    const at = allowed(issuer);
     if (Option.isNone(at)) return yield* new OAuthFailure({ reason: "insecure-endpoint" });
     return yield* firstDocument(
       authorizationServerMetadataUrls(at.value),
@@ -192,7 +242,7 @@ export const authorizationServerMetadata = Effect.fn("OAuth.authorizationServerM
           ...(document.registration_endpoint === undefined ? [] : [document.registration_endpoint]),
           ...(document.revocation_endpoint === undefined ? [] : [document.revocation_endpoint]),
         ];
-        if (endpoints.some((endpoint) => Option.isNone(secureUrl(endpoint)))) {
+        if (endpoints.some((endpoint) => Option.isNone(allowed(endpoint)))) {
           return yield* new OAuthFailure({ reason: "insecure-endpoint" });
         }
         return document;

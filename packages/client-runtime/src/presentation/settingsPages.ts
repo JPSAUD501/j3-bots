@@ -14,6 +14,7 @@ import { providerGate } from "./engine.ts";
  * - `providers`: the engine, each provider, its version and its sign-in;
  * - `usage`: each provider's limits, and the bots that used its turns;
  * - `connectors`: the services bots can use;
+ * - `t3code`: the person's own T3 Code, found and connected as one of them;
  * - `secrets`: the logins and keys bots use;
  * - `browser`: the sites the person is signed in to in J3 Bots' browser,
  *   which the bots use too, and signing out of them;
@@ -32,6 +33,7 @@ export type SettingsPage =
   | "providers"
   | "usage"
   | "connectors"
+  | "t3code"
   | "secrets"
   | "browser"
   | "devices"
@@ -46,7 +48,7 @@ export type SettingsPage =
  */
 export const settingsGroups: ReadonlyArray<ReadonlyArray<SettingsPage>> = [
   ["you", "notifications", "appearance", "voice"],
-  ["providers", "usage", "connectors", "secrets", "browser"],
+  ["providers", "usage", "connectors", "t3code", "secrets", "browser"],
   ["devices", "where", "updates"],
 ];
 

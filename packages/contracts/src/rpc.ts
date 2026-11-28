@@ -134,6 +134,7 @@ import {
 } from "./secrets.ts";
 import { Section, SectionName } from "./section.ts";
 import { Settings, SettingsChange, TimeZone } from "./settings.ts";
+import { T3CodeRpcs } from "./t3code.ts";
 import {
   ClientTelemetryEvent,
   MAX_SENT_TELEMETRY_EVENTS,
@@ -272,6 +273,14 @@ export const RosterRpcs = RpcGroup.make(
          * only then.
          */
         loginMatches: Schema.optionalKey(Schema.Literal(true)),
+        /**
+         * Always `true` from a server that connects the person's own T3 Code
+         * (decision 0116): it serves `T3CodeRpcs` and takes
+         * `connectors.subscribe`'s `withLoopback`. A client sends that
+         * payload only then, since an older server's `connectors.subscribe`
+         * takes none and refuses one.
+         */
+        t3Code: Schema.optionalKey(Schema.Literal(true)),
       }),
       Schema.TaggedStruct("changed", {
         upsert: Schema.Array(RosterItem),
@@ -1515,8 +1524,15 @@ export const ConnectorRpcs = RpcGroup.make(
    * The operator's connectors, then each one again on every change: a status,
    * a grant, a tool list or a review. Small, and always starts afresh. A
    * connector shows how it is reached only as `displayTransport` words it.
+   * `withLoopback` says the client reads a connector reached over plain HTTP
+   * on the server's own machine (`ConnectorOrigin`), the person's T3 Code:
+   * without it, as from a client built before 0.17.0 that sends `null`, the
+   * server leaves such a connector out. A server built before 0.17.0 takes
+   * only `null`, so a client sends the payload only to a server whose roster
+   * snapshot says `t3Code`.
    */
   Rpc.make("connectors.subscribe", {
+    payload: Schema.NullishOr(Schema.Struct({ withLoopback: Schema.optionalKey(Schema.Boolean) })),
     success: ConnectorsEvent,
     stream: true,
   }),
@@ -1725,6 +1741,7 @@ export const J3Rpcs = RosterRpcs.merge(
   SecretsRpcs,
   ConnectorRpcs,
   ConnectorAppRpcs,
+  T3CodeRpcs,
   SkillRpcs,
   VoiceRpcs,
   ThemeRpcs,

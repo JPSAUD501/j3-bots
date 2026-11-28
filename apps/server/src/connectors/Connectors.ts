@@ -61,7 +61,7 @@ import {
   type ConnectorField,
   type ConnectorCommandError,
   type ConnectorFieldValue,
-  type ConnectorGlyph,
+  ConnectorGlyph,
   type ConnectorGrant,
   type ConnectorId,
   type ConnectorPublisher,
@@ -303,6 +303,15 @@ export class ToolNotOffered extends Schema.TaggedError<ToolNotOffered>()("ToolNo
   }
 }
 
+/** The person's own T3 Code, as Settings → T3 Code adds it (decision 0116). */
+interface T3CodeAdd {
+  readonly id: ConnectorId;
+  readonly url: URL;
+  readonly environmentId: string;
+  readonly privateNetwork: boolean;
+  readonly loopback: boolean;
+}
+
 export class Connectors extends Context.Service<
   Connectors,
   {
@@ -450,7 +459,12 @@ export class Connectors extends Context.Service<
       readonly connectorId: ConnectorId;
       readonly uri: string;
     }) => Effect.Effect<ConnectorAppAnswer>;
-    readonly subscribe: Stream.Stream<ConnectorsEvent>;
+    /** Every connector, then each change; one on loopback only for a client that reads it (`withLoopback`). */
+    readonly subscribe: (options: {
+      readonly withLoopback: boolean;
+    }) => Stream.Stream<ConnectorsEvent>;
+    /** Adds the person's own T3 Code from Settings → T3 Code, or answers the one already added for its environment. */
+    readonly addT3Code: (input: T3CodeAdd) => Effect.Effect<Connector, ConnectorCommandError>;
     /** Every connector, as clients see it, with the prefix its tools are named under (`<prefix>__<tool>`). */
     readonly listed: Effect.Effect<ReadonlyArray<ListedConnector>>;
     /** Adds a connector for `grant`, every bot when it is left out, recorded as `by`'s change. */
@@ -806,6 +820,10 @@ interface Prepared {
   readonly formValues: ReadonlyArray<NamedSecret>;
   readonly oauthClient: OAuthClientInput | null;
   readonly privateNetwork: boolean;
+  /** The person's yes to an address on this machine: their own T3 Code only. */
+  readonly loopback: boolean;
+  /** The environment of the person's T3 Code it reaches, for one added from Settings → T3 Code. */
+  readonly t3CodeEnvironment: string | null;
   readonly signIn: (
     probe: Result.Result<ReadonlyArray<CatalogTool>, ConnectorFailure>,
   ) => ConnectorSignIn;
@@ -898,9 +916,17 @@ export const layer = Layer.effect(
     const commandReach = yield* CommandReach;
     const layout = yield* Layout;
     const path = yield* Path.Path;
-    const policyOf = (privateNetwork: boolean): UrlPolicy => ({
-      loopback: reach.loopback,
-      privateNetwork: privateNetwork ? "allow" : "refuse",
+    /**
+     * How a connector's server is reached: as the guard allows any one, with
+     * the person's own network when they confirmed it, and plain HTTP to this
+     * machine's loopback for their own T3 Code on it.
+     */
+    const policyOf = (reachable: {
+      readonly privateNetwork: boolean;
+      readonly loopback: boolean;
+    }): UrlPolicy => ({
+      loopback: reachable.loopback ? "allow-http" : reach.loopback,
+      privateNetwork: reachable.privateNetwork ? "allow" : "refuse",
       redirects: "recheck",
     });
 
@@ -997,6 +1023,8 @@ export const layer = Layer.effect(
      * record and writes it back whole, so two at once would lose one.
      */
     const perConnector = keyedLock();
+    // The person's T3 Codes, by environment: two Connects to one add one connector.
+    const perT3Code = keyedLock();
 
     /** Runs `change`, then tells subscribers, and the connector's bots when what they get changed. */
     const changing = Effect.fn("Connectors.changing")(function* <A, E>(
@@ -1225,7 +1253,7 @@ export const layer = Layer.effect(
         const cache = yield* cacheOf(id.value);
         const session = yield* openSession({
           url,
-          policy: policyOf(connector.value.privateNetwork),
+          policy: policyOf(connector.value),
           credentials: credentialsOf(secrets, signIns, heldBy(id.value, holder.value)),
           limits: reach.limits,
           client: CLIENT,
@@ -2687,31 +2715,35 @@ export const layer = Layer.effect(
       };
     });
 
-    const subscribe = Stream.unwrap(
-      Effect.gen(function* () {
-        // Joined before the snapshot is read, so no change falls between.
-        const subscription = yield* PubSub.subscribe(changes);
-        const snapshot: ConnectorsEvent = {
-          _tag: "snapshot",
-          connectors: yield* Effect.forEach(yield* store.all, render),
-        };
-        return Stream.concat(
-          Stream.succeed(snapshot),
-          Stream.fromSubscription(subscription).pipe(
-            Stream.mapEffect(
-              Effect.fn("Connectors.changed")(function* (change: Change) {
-                const connector =
-                  change._tag === "remove" ? Option.none() : yield* store.get(change.id);
-                const event: ConnectorsEvent = Option.isNone(connector)
-                  ? { _tag: "changed", upsert: [], remove: [change.id] }
-                  : { _tag: "changed", upsert: [yield* render(connector.value)], remove: [] };
-                return event;
-              }),
+    const subscribe = (options: { readonly withLoopback: boolean }) =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          // A client that does not say it reads a loopback origin is never sent one.
+          const shown = (connector: StoredConnector) => options.withLoopback || !connector.loopback;
+          // Joined before the snapshot is read, so no change falls between.
+          const subscription = yield* PubSub.subscribe(changes);
+          const snapshot: ConnectorsEvent = {
+            _tag: "snapshot",
+            connectors: yield* Effect.forEach((yield* store.all).filter(shown), render),
+          };
+          return Stream.concat(
+            Stream.succeed(snapshot),
+            Stream.fromSubscription(subscription).pipe(
+              Stream.mapEffect(
+                Effect.fn("Connectors.changed")(function* (change: Change) {
+                  const connector = (
+                    change._tag === "remove" ? Option.none() : yield* store.get(change.id)
+                  ).pipe(Option.filter(shown));
+                  const event: ConnectorsEvent = Option.isNone(connector)
+                    ? { _tag: "changed", upsert: [], remove: [change.id] }
+                    : { _tag: "changed", upsert: [yield* render(connector.value)], remove: [] };
+                  return event;
+                }),
+              ),
             ),
-          ),
-        );
-      }),
-    );
+          );
+        }),
+      );
 
     /** Who a connector goes to when nobody named bots: every bot (decision 0049). */
     const EVERY_BOT: ConnectorGrant = { _tag: "all-bots" };
@@ -2775,6 +2807,8 @@ export const layer = Layer.effect(
         formValues: [],
         oauthClient: source.oauthClient,
         privateNetwork: source.privateNetwork,
+        loopback: false,
+        t3CodeEnvironment: null,
         // A service that refuses a connector with no headers signs in; one with
         // headers takes them, and asks for them again when it refuses them.
         signIn: (probe) =>
@@ -2849,6 +2883,8 @@ export const layer = Layer.effect(
         ),
         oauthClient: source.oauthClient,
         privateNetwork: false,
+        loopback: false,
+        t3CodeEnvironment: null,
         signIn: (probe) =>
           kind === "own-app"
             ? "oauth"
@@ -2876,9 +2912,23 @@ export const layer = Layer.effect(
       }
       if (source._tag === "command") return yield* addCommand({ ...input, source });
       const prepared = source._tag === "remote" ? fromAddress(source) : yield* fromListing(source);
+      return yield* addPrepared(input, prepared);
+    });
+
+    /** Adds a remote connector made ready from its source: its secrets, its first listing, its record. */
+    const addPrepared = Effect.fn("Connectors.addPrepared")(function* (
+      input: {
+        readonly id: ConnectorId;
+        readonly grant?: ConnectorGrant;
+        readonly service?: ServiceSignIn;
+        readonly by: ChangeAuthor;
+      },
+      prepared: Prepared,
+    ) {
+      const service = input.service;
       const { headers } = prepared;
       const grant = input.grant ?? EVERY_BOT;
-      const policy = policyOf(prepared.privateNetwork);
+      const policy = policyOf(prepared);
       const checked = checkUrl(Redacted.value(prepared.url), policy);
       if (service !== undefined && Result.isFailure(checked)) {
         return yield* checked.failure._tag === "UrlRefused" &&
@@ -2950,6 +3000,8 @@ export const layer = Layer.effect(
           signIn,
           fields: signIn === "fields" ? prepared.fields : [],
           privateNetwork: prepared.privateNetwork,
+          loopback: prepared.loopback,
+          t3CodeEnvironment: prepared.t3CodeEnvironment,
           grant,
           signedInAt: signIn === "fields" ? now : null,
           tools: Option.getOrNull(catalog),
@@ -3054,6 +3106,50 @@ export const layer = Layer.effect(
       );
 
     /**
+     * Adds the person's own T3 Code, as they connected it from Settings →
+     * T3 Code (decision 0116): a remote connector at its MCP address, which
+     * signs in with T3 Code's own approval page, for every bot. Their press
+     * is their yes to `loopback` or `privateNetwork`. A T3 Code already
+     * connected, by its environment, is answered as it is.
+     */
+    const addT3Code = (input: T3CodeAdd) =>
+      // Its T3 Code's lock, so two Connects add one, and its own, as every add holds.
+      perT3Code.run(input.environmentId)(perConnector.run(input.id)(addT3CodeNow(input)));
+
+    const addT3CodeNow = Effect.fn("Connectors.addT3CodeNow")(function* (input: T3CodeAdd) {
+      const already = (yield* store.all).find(
+        (stored) => stored.t3CodeEnvironment === input.environmentId,
+      );
+      if (already !== undefined) return yield* render(already);
+      const existing = yield* store.get(input.id);
+      if (Option.isSome(existing)) return yield* render(existing.value);
+      const added = yield* addPrepared(
+        { id: input.id, by: { _tag: "operator" } },
+        {
+          name: "T3 Code",
+          glyph: ConnectorGlyph.make("terminal"),
+          publisher: { _tag: "operator" },
+          listing: null,
+          url: Redacted.make(input.url.href),
+          transport: remoteTransport(input.url),
+          headers: [],
+          fields: [],
+          formSecrets: [],
+          formValues: [],
+          oauthClient: null,
+          privateNetwork: input.privateNetwork,
+          loopback: input.loopback,
+          t3CodeEnvironment: input.environmentId,
+          // T3 Code signs every outside client in; one that answers without is no sign-in.
+          signIn: (probe) =>
+            Result.isFailure(probe) && probe.failure._tag === "NeedsSignIn" ? "oauth" : "none",
+        },
+      );
+      yield* telemetry.record({ event: "connector.added", properties: { source: "custom" } });
+      return added;
+    });
+
+    /**
      * Adds a connector started by command, the command line as the operator
      * confirmed it. Its process starts, in the background, to list its tools.
      */
@@ -3093,6 +3189,8 @@ export const layer = Layer.effect(
           signIn: fields.length > 0 ? "fields" : "none",
           fields,
           privateNetwork: false,
+          loopback: false,
+          t3CodeEnvironment: null,
           grant,
           signedInAt: fields.length > 0 ? now : null,
           tools: null,
@@ -3566,6 +3664,7 @@ export const layer = Layer.effect(
       appCall,
       appRead,
       subscribe,
+      addT3Code,
       listed: Effect.flatMap(store.all, (all) =>
         Effect.forEach(all, (stored) =>
           Effect.map(render(stored), (connector) => ({ connector, prefix: stored.slug })),

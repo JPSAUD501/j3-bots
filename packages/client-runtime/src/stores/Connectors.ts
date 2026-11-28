@@ -20,14 +20,21 @@ import {
   type PromptArguments,
   type SignInRedirect,
   type SignInStarted,
+  type T3CodeAddress,
+  type T3CodeConnected,
+  type T3CodeHere,
+  type T3CodeTarget,
+  type T3CodeThere,
 } from "@j3-bots/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import type * as Redacted from "effect/Redacted";
 import type * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Connection, type NotPaired } from "../connection/Connection.ts";
+import { Roster } from "./Roster.ts";
 import {
   Actions,
   type ConnectorIntentFailure,
@@ -48,6 +55,21 @@ export interface ConnectorChanges {
   readonly name?: Connector["name"];
   readonly values?: ReadonlyArray<ConnectorFieldValue>;
   readonly command?: CommandLine;
+}
+
+/**
+ * Settings → T3 Code's requests. Each is the person's own press: `find`
+ * looks on the server's machine, `check` reads an address they pasted, and
+ * `connect` adds the T3 Code as a connector, under a new id, which its
+ * sign-in starts on next. Against a server older than 0.17.0 each fails as
+ * `unexpected`.
+ */
+export interface T3CodeCalls {
+  readonly find: Effect.Effect<IntentResult<T3CodeHere>>;
+  readonly check: (address: T3CodeAddress) => Effect.Effect<IntentResult<T3CodeThere>>;
+  readonly connect: (
+    target: T3CodeTarget,
+  ) => Effect.Effect<IntentResult<T3CodeConnected, ConnectorIntentFailure>>;
 }
 
 /**
@@ -112,6 +134,8 @@ export class Connectors extends Context.Service<
       viewId: ConnectorAppViewId,
       context: ConnectorAppContext,
     ) => Effect.Effect<IntentResult<ConnectorAppContextOutcome>>;
+    /** Settings → T3 Code: the person's own T3 Code, found, checked and connected (`T3CodeRpcs`). */
+    readonly t3Code: T3CodeCalls;
   }
 >()("@j3-bots/client-runtime/stores/Connectors") {}
 
@@ -120,11 +144,19 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const connection = yield* Connection;
     const actions = yield* Actions;
+    const random = yield* SecureRandom.SecureRandom;
+    const roster = yield* Roster;
     const state = new Cell<Synced<ReadonlyArray<Connector>>>(loading);
 
     yield* connection
       .eachSession((client) =>
-        client["connectors.subscribe"]().pipe(
+        // With the connectors on the server's own machine, such as the person's
+        // T3 Code, from a server that has them: an older one takes no payload.
+        Stream.unwrap(
+          Effect.map(roster.t3CodeOn(client), (has) =>
+            client["connectors.subscribe"](has ? { withLoopback: true } : null),
+          ),
+        ).pipe(
           Stream.runForEach((event) =>
             Effect.sync(() =>
               state.update((current) =>
@@ -278,6 +310,38 @@ export const layer = Layer.effect(
       );
     });
 
+    /** A new connector's id, minted here so the request can be sent again as it stands. */
+    const newConnectorId = random
+      .randomBytes(12)
+      .pipe(
+        Effect.map((bytes) =>
+          ConnectorId.make(
+            `conn_${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`,
+          ),
+        ),
+      );
+
+    const t3Code: T3CodeCalls = {
+      find: answered(connection.call((client) => client["t3code.find"]())).pipe(
+        Effect.withSpan("Connectors.t3Code.find"),
+      ),
+      check: Effect.fn("Connectors.t3Code.check")(function* (address: T3CodeAddress) {
+        return yield* answered(connection.call((client) => client["t3code.check"]({ address })));
+      }),
+      connect: Effect.fn("Connectors.t3Code.connect")(function* (target: T3CodeTarget) {
+        const id = yield* newConnectorId;
+        return yield* settled(
+          connection
+            .call((client) => client["t3code.connect"]({ id, target }))
+            .pipe(
+              Effect.tap((connected) =>
+                connected._tag === "connected" ? show(connected.connector) : Effect.void,
+              ),
+            ),
+        );
+      }),
+    };
+
     return Connectors.of({
       state,
       prompts,
@@ -292,6 +356,7 @@ export const layer = Layer.effect(
       callAppTool,
       readAppResource,
       setAppContext,
+      t3Code,
     });
   }),
 );

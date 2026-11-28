@@ -22,6 +22,7 @@ import * as ConnectorInputs from "./connectors/ConnectorInputs.ts";
 import * as ConnectorSteps from "./turns/ConnectorSteps.ts";
 import * as ConnectorAuth from "./connectors/oauth/ConnectorAuth.ts";
 import * as OAuthSignIns from "./connectors/oauth/signIns.ts";
+import * as T3Code from "./connectors/T3Code.ts";
 import * as ConnectorSources from "./connectors/sources/Sources.ts";
 import * as Devices from "./devices/Devices.ts";
 import * as EngineState from "./engine/EngineState.ts";
@@ -115,6 +116,7 @@ export const layer = Layer.mergeAll(
       Bots.layer,
       BrowserHelp.layer,
       ConnectorApps.layer,
+      T3Code.layer,
       Templates.layer,
       Roster.layer,
       Pairs.layer,

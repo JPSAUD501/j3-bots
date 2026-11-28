@@ -112,7 +112,7 @@ const connectBot = (url: string) =>
     if (Option.isNone(secret)) return yield* Effect.die("The connector's secret was sealed");
     yield* secrets.connectorSecrets.put({ ...secret.value, address: Redacted.make(url) });
     yield* connectors.toolsFor(ana.id);
-    yield* connectors.subscribe.pipe(
+    yield* connectors.subscribe({ withLoopback: true }).pipe(
       Stream.flatMap((event) =>
         Stream.fromIterable(event._tag === "snapshot" ? event.connectors : event.upsert),
       ),

@@ -281,7 +281,10 @@ const withoutBots = (state: State): State => ({
   memory: {},
 });
 
-function sampleIntents({ get, update }: Store, secrets: SecretsHandle): ShellIntents {
+function sampleIntents(
+  { get, update }: Store,
+  secrets: SecretsHandle,
+): Omit<ShellIntents, "connectorActions"> {
   /** The bot thinks for a moment, then says `text` in `key`. */
   const replyLater = (botId: BotId, key: string, text: string) => {
     update((s) =>
@@ -1142,7 +1145,6 @@ export function useSampleSource({
   );
   const state = useSyncExternalStore(store.subscribe, store.get);
   const secretsView = useSyncExternalStore(secrets.view.subscribe, secrets.view.get);
-  const intents = useMemo(() => sampleIntents(store, secrets), [store, secrets]);
   const connectorsIntents = useMemo(
     () => ({
       ...sampleConnectorsIntents({
@@ -1158,6 +1160,10 @@ export function useSampleSource({
         store.update((s) => ({ ...s, settingsOpen: true, settingsPage: "secrets" })),
     }),
     [store],
+  );
+  const intents: ShellIntents = useMemo(
+    () => ({ ...sampleIntents(store, secrets), connectorActions: connectorsIntents }),
+    [store, secrets, connectorsIntents],
   );
   const skillsIntents = useMemo(
     () =>

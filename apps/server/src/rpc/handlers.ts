@@ -63,6 +63,7 @@ import { Usage } from "../turns/Usage.ts";
 import { WorkSteps } from "../turns/WorkSteps.ts";
 import { ConnectorApps } from "../connectors/ConnectorApps.ts";
 import { Connectors } from "../connectors/Connectors.ts";
+import { T3Code } from "../connectors/T3Code.ts";
 import { SecretAsks } from "../secrets/SecretAsks.ts";
 import { Secrets } from "../secrets/Secrets.ts";
 import { Voice } from "../voice/Voice.ts";
@@ -138,6 +139,7 @@ export const handlers = J3Rpcs.toLayer(
     const voice = yield* Voice;
     const secretAsks = yield* SecretAsks;
     const connectors = yield* Connectors;
+    const t3Code = yield* T3Code;
     const connectorInputs = yield* ConnectorInputs;
     const management = yield* Management;
     const connectorApps = yield* ConnectorApps;
@@ -400,7 +402,12 @@ export const handlers = J3Rpcs.toLayer(
       // It carries a key, redacted: not logged, and with no receipt, since saving it again changes nothing.
       "voice.setCloudKey": ({ provider, key }) => voice.setCloudKey(provider, key),
       // A connector's add and update carry its secrets, redacted: none is logged, and neither has a receipt.
-      "connectors.subscribe": () => connectors.subscribe,
+      "connectors.subscribe": (options) =>
+        connectors.subscribe({ withLoopback: options?.withLoopback ?? false }),
+      // Settings → T3 Code: the person's own press, never a bot's (decision 0116).
+      "t3code.find": () => t3Code.find,
+      "t3code.check": ({ address }) => t3Code.check(address),
+      "t3code.connect": (input) => t3Code.connect(input),
       // Each change is recorded as the operator's (decision 0049).
       "connector.add": (input) => connectors.add({ ...input, by: operator }),
       "connector.update": (input) => connectors.update({ ...input, by: operator }),

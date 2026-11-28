@@ -64,7 +64,7 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0065](0065-the-first-run-tells-what-j3-bots-is-before-it-asks.md) | The first run tells what J3 Bots is before it asks, in a light drawn as light | Accepted |
 | [0066](0066-connecting-an-ai-is-picking-the-account-you-have.md) | Connecting an AI is picking the account you have | Accepted; its question and drawn steps replaced by [0085](0085-signing-in-is-one-row-and-the-browser-opens-by-itself.md) |
 | [0067](0067-a-first-contact-is-a-paced-hello-not-a-setup.md) | A bot's first contact is a hello in a few paced messages, not a setup | Accepted |
-| [0068](0068-settings-lists-what-the-bots-added.md) | Settings lists what the bots added, and adds nothing itself | Accepted |
+| [0068](0068-settings-lists-what-the-bots-added.md) | Settings lists what the bots added, and adds nothing itself | Accepted, amended by 0116 |
 | [0069](0069-quick-access-is-a-second-window-on-the-primary-bots-conversation.md) | Quick access is a second window on the primary bot's conversation | Accepted |
 | [0070](0070-a-turns-plan-and-its-little-ones-are-its-work.md) | A turn's plan and its little ones are its work, shown only to its audience | Accepted |
 | [0071](0071-a-bot-splits-into-little-ones-under-its-face-and-its-plan-is-a-quiet-card.md) | A bot splits into little ones under its face, and its plan is a quiet card | Accepted; what a turn that is over draws amended by [0095](0095-little-ones-a-turn-handed-off-stay-until-they-are-home.md) |
@@ -109,6 +109,7 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0112](0112-j3s-browsers-say-what-they-are.md) | J3's browsers say what they are | Accepted for 0.17 |
 | [0113](0113-the-persons-bookmarks-are-the-servers-and-a-bot-adds-only-to-its-own-folder.md) | The person's bookmarks are the server's, and a bot adds only to its own folder | Accepted for 0.17 |
 | [0115](0115-what-a-page-may-have-and-never-while-a-bot-drives-it.md) | What a page may have, and never while a bot drives it | Accepted for 0.17 |
+| [0116](0116-settings-connects-the-persons-own-t3-code.md) | Settings connects the person's own T3 Code | Accepted for 0.17 |
 | [0117](0117-reach-from-anywhere-through-tailscale-serve.md) | Reaching the bots from anywhere goes through the operator's own Tailscale Serve | Accepted for 0.17 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

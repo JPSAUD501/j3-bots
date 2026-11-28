@@ -132,6 +132,18 @@ A connector a bot added connects as its service asks:
 
 Android has the same screens. It changes no command, and shows a command connector read-only, to manage from a computer.
 
+### Your own T3 Code
+
+If you code with T3 Code, **Settings → T3 Code**, on the web or in the desktop app, connects it, so your bots can start T3 Code threads in your projects, follow them, and hear when one finishes or needs you ([decision 0116](../decisions/0116-settings-connects-the-persons-own-t3-code.md)). It needs T3 Code 0.1.12 or later.
+
+- **On the bots' computer**, the page says whether it found T3 Code there, by its name and version. Press **Connect**, then approve J3 Bots in T3 Code's page, which opens in your browser; that is where you choose how much J3 Bots may do in T3 Code (read only, Supervised, and so on). Connect is offered there only on the bots' computer itself, since the approval page opens only there.
+- **On another computer**, press **It's on another computer** and paste the MCP address T3 Code shows for it, an `https:` one through T3 Connect or Tailscale. The page says what answers there, and whether it is reached over the internet or your own network, before it offers Connect.
+- Once approved, the page shows that it is connected, how many tools it has and when you approved it. It is then a connector like any other: every bot can use it, under its permission mode. **Choose bots** opens its page under MCP and skills, which narrows it.
+- **Every 30 days**, T3 Code asks you to approve J3 Bots again: it gives outside apps no way to renew. The page then says the approval ended, with **Reconnect**.
+- **Disconnect**, on the page, removes the connector, as on any connector's page.
+
+A bot can't add your T3 Code itself, and J3 Bots reads none of T3 Code's own files but the one that says where it listens. Finding it asks only this computer ([Security: the person's T3 Code](../architecture/security.md#the-persons-t3-code)).
+
 ### Keep it working
 
 A connector's page shows its status and what fixes it:

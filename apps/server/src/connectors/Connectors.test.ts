@@ -100,7 +100,7 @@ const SLOW = 20_000;
 const awaitConnector = (predicate: (connector: Connector) => boolean) =>
   Effect.gen(function* () {
     const connectors = yield* Connectors;
-    const found = yield* connectors.subscribe.pipe(
+    const found = yield* connectors.subscribe({ withLoopback: true }).pipe(
       Stream.flatMap((event) =>
         Stream.fromIterable(event._tag === "snapshot" ? event.connectors : event.upsert),
       ),
@@ -781,7 +781,7 @@ describe("Connectors", () => {
           yield* connectors.remove({ commandId: CommandId.make("remove"), connectorId: ID });
           assert.deepStrictEqual(yield* connectors.toolsFor(ana), []);
           assert.deepStrictEqual(
-            yield* connectors.subscribe.pipe(Stream.runHead),
+            yield* connectors.subscribe({ withLoopback: true }).pipe(Stream.runHead),
             Option.some({ _tag: "snapshot" as const, connectors: [] }),
           );
         }).pipe(Effect.provide(started));
@@ -868,7 +868,7 @@ describe("Connectors", () => {
         }),
       );
       assert.strictEqual(conflictOf(refused), "private-network");
-      const first = yield* connectors.subscribe.pipe(Stream.runHead);
+      const first = yield* connectors.subscribe({ withLoopback: true }).pipe(Stream.runHead);
       assert.deepStrictEqual(first, Option.some({ _tag: "snapshot" as const, connectors: [] }));
     }).pipe(Effect.provide(TestDomain.layer)),
   );

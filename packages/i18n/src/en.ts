@@ -3000,6 +3000,69 @@ export const en = {
   "settings.connectors.needsYou.other": "{count} need you",
   "settings.connectors.open": "Manage connectors",
 
+  // Settings → T3 Code: the person's own T3 Code, found and connected: settings.t3code.*
+  "settings.t3code.title": "T3 Code",
+  "settings.t3code.description": "Let your bots hand coding work to your own T3 Code.",
+  "settings.t3code.looking": "Looking for T3 Code…",
+  "settings.t3code.version": "T3 Code {version}",
+  "settings.t3code.where.here": "On this computer",
+  "settings.t3code.where.bots": "On your bots' computer",
+  "settings.t3code.gives":
+    "Your bots can start threads in your projects, follow them, and hear when one finishes.",
+  "settings.t3code.connect": "Connect",
+  "settings.t3code.connecting": "Connecting…",
+  "settings.t3code.approveNext":
+    "T3 Code then asks you to approve J3 Bots, and you choose there how much it may do.",
+  "settings.t3code.elsewhereOnly":
+    "T3 Code's approval page opens only on that computer. Open J3 Bots there to connect it.",
+  "settings.t3code.approveThereOnly":
+    "T3 Code's approval page opens only on your bots' computer. Open J3 Bots there to approve it.",
+  "settings.t3code.tooOld":
+    "T3 Code {version} is running there. Update it to {minimum} or later to connect it.",
+  "settings.t3code.notFound.here": "T3 Code isn't running on this computer.",
+  "settings.t3code.notFound.bots": "T3 Code isn't running on your bots' computer.",
+  "settings.t3code.notFound.next": "Open it and look again, or connect one on another computer.",
+  "settings.t3code.lookAgain": "Look again",
+  "settings.t3code.findFailed": "Couldn't look for T3 Code.",
+  "settings.t3code.tryAgain": "Try again",
+  "settings.t3code.connectFailed": "T3 Code wasn't connected. Try again.",
+  "settings.t3code.gone": "T3 Code stopped answering. Look again.",
+  "settings.t3code.another.show": "It's on another computer",
+  "settings.t3code.another.title": "On another computer",
+  "settings.t3code.address.label": "T3 Code's MCP URL",
+  "settings.t3code.address.hint":
+    "In T3 Code on that computer, copy it from Settings → Sharing & access. It needs T3 Connect or Tailscale HTTPS turned on there.",
+  "settings.t3code.address.invalid": "Paste an address that starts with https://.",
+  "settings.t3code.address.checking": "Checking…",
+  "settings.t3code.route.internet": "{host} · over the internet",
+  "settings.t3code.route.ownNetwork": "{host} · in your own network",
+  "settings.t3code.address.tooOld":
+    "T3 Code {version} answers there. Update it to {minimum} or later to connect it.",
+  "settings.t3code.address.notT3Code": "Something answers there, but it isn't T3 Code.",
+  "settings.t3code.address.unreachable":
+    "Nothing answers at this address from your bots' computer.",
+  "settings.t3code.approve.title": "Approve J3 Bots in T3 Code",
+  "settings.t3code.approve.level":
+    "You choose there what J3 Bots may do. Supervised is a good start: the threads your bots start ask you before they run anything.",
+  "settings.t3code.approve.code":
+    "If the page asks for a code, make one in T3 Code: Settings → Sharing & access.",
+  "settings.t3code.connected": "T3 Code connected. Your bots can use it now.",
+  "settings.t3code.tools.one": "{count} tool",
+  "settings.t3code.tools.other": "{count} tools",
+  "settings.t3code.approved": "Approved in T3 Code {when}.",
+  "settings.t3code.days":
+    "T3 Code keeps an approval for 30 days. When it ends, you reconnect here.",
+  "settings.t3code.reconnect": "Reconnect",
+  "settings.t3code.ended": "T3 Code's approval ended",
+  "settings.t3code.ended.detail":
+    "It lasts 30 days. Until you approve J3 Bots again, your bots can't use T3 Code.",
+  "settings.t3code.unapproved": "Not approved yet",
+  "settings.t3code.unapproved.detail": "Approve J3 Bots in T3 Code, and your bots can use it.",
+  "settings.t3code.approve": "Approve",
+  "settings.t3code.bots": "Choose bots",
+  "settings.t3code.disconnect.body":
+    "Your bots stop using it, and J3 Bots forgets its approval. To end the approval in T3 Code too, revoke it there: Settings → Sharing & access.",
+
   "connectors.title": "MCP and skills",
   "connectors.close": "Close connectors",
   "connectors.back": "Back",

@@ -81,6 +81,9 @@ function PageBody({ page }: { readonly page: SettingsPage }) {
       return <UsagePage />;
     case "connectors":
       return <ConnectorsSection />;
+    case "t3code":
+      // Not listed here (`SettingsScreen`): T3 Code is connected from the web and desktop apps.
+      return null;
     case "secrets":
       return <SecretsSection />;
     case "browser":

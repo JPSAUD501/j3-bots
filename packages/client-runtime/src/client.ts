@@ -87,6 +87,11 @@ import type {
   CloudVoiceKeys,
   CloudVoiceModel,
   CloudVoiceProvider,
+  T3CodeAddress,
+  T3CodeConnected,
+  T3CodeHere,
+  T3CodeTarget,
+  T3CodeThere,
   TailscaleStatus,
   TailscaleTurned,
 } from "@j3-bots/contracts";
@@ -165,8 +170,10 @@ export type Platform =
 /** Every service of the client runtime, for applications that use Effect directly. */
 export const layer = SignOut.layer.pipe(
   // Above the roster, whose snapshot says whether the server keeps themes, shares its tabs,
-  // keeps bookmarks and compares logins.
-  Layer.provideMerge(Layer.mergeAll(Themes.layer, Browser.layer, Bookmarks.layer, Secrets.layer)),
+  // keeps bookmarks, compares logins and connects the person's T3 Code.
+  Layer.provideMerge(
+    Layer.mergeAll(Themes.layer, Browser.layer, Bookmarks.layer, Secrets.layer, Connectors.layer),
+  ),
   Layer.provideMerge(
     Layer.mergeAll(
       Roster.layer,
@@ -180,7 +187,6 @@ export const layer = SignOut.layer.pipe(
       Usage.layer,
       ProviderSetup.layer,
       ServerUpdate.layer,
-      Connectors.layer,
       Skills.layer,
       Voice.layer,
     ),
@@ -320,6 +326,17 @@ export interface ConnectorsClient {
       context: ConnectorAppContext,
     ) => Promise<Actions.IntentResult<ConnectorAppContextOutcome>>;
   };
+  /** Settings → T3 Code; see `Connectors.T3CodeCalls`. */
+  readonly t3Code: T3CodeClient;
+}
+
+/** Settings → T3 Code's requests, as promises; see `Connectors.T3CodeCalls`. */
+export interface T3CodeClient {
+  readonly find: () => Promise<Actions.IntentResult<T3CodeHere>>;
+  readonly check: (address: T3CodeAddress) => Promise<Actions.IntentResult<T3CodeThere>>;
+  readonly connect: (
+    target: T3CodeTarget,
+  ) => Promise<Actions.IntentResult<T3CodeConnected, Actions.ConnectorIntentFailure>>;
 }
 
 /** Every bot's skills and each bot's own; see `Skills`. */
@@ -1339,6 +1356,11 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
           run.promise(services.connectors.readAppResource(viewId, uri)),
         setContext: (viewId, context) =>
           run.promise(services.connectors.setAppContext(viewId, context)),
+      },
+      t3Code: {
+        find: () => run.promise(services.connectors.t3Code.find),
+        check: (address) => run.promise(services.connectors.t3Code.check(address)),
+        connect: (target) => run.promise(services.connectors.t3Code.connect(target)),
       },
     },
     themes: {

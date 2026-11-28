@@ -3049,6 +3049,70 @@ const sentences = {
   "settings.connectors.needsYou.other": "{count} precisam de você",
   "settings.connectors.open": "Gerenciar conectores",
 
+  // Settings → T3 Code: the person's own T3 Code, found and connected: settings.t3code.*
+  "settings.t3code.title": "T3 Code",
+  "settings.t3code.description":
+    "Deixe seus bots passarem trabalho de código para o seu próprio T3 Code.",
+  "settings.t3code.looking": "Procurando o T3 Code…",
+  "settings.t3code.version": "T3 Code {version}",
+  "settings.t3code.where.here": "Neste computador",
+  "settings.t3code.where.bots": "No computador dos seus bots",
+  "settings.t3code.gives":
+    "Seus bots podem abrir threads nos seus projetos, acompanhá-las e saber quando uma termina.",
+  "settings.t3code.connect": "Conectar",
+  "settings.t3code.connecting": "Conectando…",
+  "settings.t3code.approveNext":
+    "Depois, o T3 Code pede que você aprove o J3 Bots, e lá você escolhe o quanto ele pode fazer.",
+  "settings.t3code.elsewhereOnly":
+    "A página de aprovação do T3 Code só abre naquele computador. Abra o J3 Bots lá para conectá-lo.",
+  "settings.t3code.approveThereOnly":
+    "A página de aprovação do T3 Code só abre no computador dos seus bots. Abra o J3 Bots lá para aprová-lo.",
+  "settings.t3code.tooOld":
+    "O T3 Code {version} está rodando lá. Atualize para a {minimum} ou mais nova para conectá-lo.",
+  "settings.t3code.notFound.here": "O T3 Code não está rodando neste computador.",
+  "settings.t3code.notFound.bots": "O T3 Code não está rodando no computador dos seus bots.",
+  "settings.t3code.notFound.next": "Abra-o e procure de novo, ou conecte um em outro computador.",
+  "settings.t3code.lookAgain": "Procurar de novo",
+  "settings.t3code.findFailed": "Não deu para procurar o T3 Code.",
+  "settings.t3code.tryAgain": "Tentar de novo",
+  "settings.t3code.connectFailed": "O T3 Code não foi conectado. Tente de novo.",
+  "settings.t3code.gone": "O T3 Code parou de responder. Procure de novo.",
+  "settings.t3code.another.show": "Está em outro computador",
+  "settings.t3code.another.title": "Em outro computador",
+  "settings.t3code.address.label": "URL MCP do T3 Code",
+  "settings.t3code.address.hint":
+    "No T3 Code daquele computador, copie em Settings → Sharing & access. Ele precisa do T3 Connect ou do Tailscale HTTPS ligado lá.",
+  "settings.t3code.address.invalid": "Cole um endereço que comece com https://.",
+  "settings.t3code.address.checking": "Verificando…",
+  "settings.t3code.route.internet": "{host} · pela internet",
+  "settings.t3code.route.ownNetwork": "{host} · na sua própria rede",
+  "settings.t3code.address.tooOld":
+    "O T3 Code {version} responde lá. Atualize para a {minimum} ou mais nova para conectá-lo.",
+  "settings.t3code.address.notT3Code": "Algo responde lá, mas não é o T3 Code.",
+  "settings.t3code.address.unreachable":
+    "Nada responde neste endereço a partir do computador dos seus bots.",
+  "settings.t3code.approve.title": "Aprove o J3 Bots no T3 Code",
+  "settings.t3code.approve.level":
+    "Lá você escolhe o que o J3 Bots pode fazer. Supervised é um bom começo: as threads que seus bots abrem pedem a sua aprovação antes de rodar qualquer coisa.",
+  "settings.t3code.approve.code":
+    "Se a página pedir um código, crie um no T3 Code: Settings → Sharing & access.",
+  "settings.t3code.connected": "T3 Code conectado. Seus bots já podem usá-lo.",
+  "settings.t3code.tools.one": "{count} ferramenta",
+  "settings.t3code.tools.other": "{count} ferramentas",
+  "settings.t3code.approved": "Aprovado no T3 Code {when}.",
+  "settings.t3code.days":
+    "O T3 Code mantém uma aprovação por 30 dias. Quando ela acaba, você reconecta aqui.",
+  "settings.t3code.reconnect": "Reconectar",
+  "settings.t3code.ended": "A aprovação do T3 Code acabou",
+  "settings.t3code.ended.detail":
+    "Ela dura 30 dias. Até você aprovar o J3 Bots de novo, seus bots não podem usar o T3 Code.",
+  "settings.t3code.unapproved": "Ainda não aprovado",
+  "settings.t3code.unapproved.detail": "Aprove o J3 Bots no T3 Code, e seus bots poderão usá-lo.",
+  "settings.t3code.approve": "Aprovar",
+  "settings.t3code.bots": "Escolher bots",
+  "settings.t3code.disconnect.body":
+    "Seus bots deixam de usá-lo, e o J3 Bots esquece a aprovação. Para encerrá-la no T3 Code também, revogue lá: Settings → Sharing & access.",
+
   "connectors.title": "MCP e skills",
   "connectors.close": "Fechar conectores",
   "connectors.back": "Voltar",
