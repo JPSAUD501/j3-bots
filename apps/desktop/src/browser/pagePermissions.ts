@@ -216,8 +216,8 @@ interface Followed {
   readonly shown: Map<string, Notification>;
   /** Reads of its page's notifications, one after another. */
   reading: Promise<void>;
-  /** A read is waiting to start: it reads what any later one would. */
-  readWaiting: boolean;
+  /** The read waiting to start, if one is: it reads what any later one would. */
+  nextRead: Promise<void> | null;
 }
 
 const CAPTURES: ReadonlySet<Use> = new Set<Use>(["camera", "microphone", "screen"]);
@@ -273,7 +273,7 @@ export const makePagePermissions = (options: {
       noted: new Set(),
       shown: new Map(),
       reading: Promise.resolve(),
-      readWaiting: false,
+      nextRead: null,
     };
     followed.set(tab.ref, entry);
     // A new document asks anew, and holds nothing yet.
@@ -394,44 +394,49 @@ export const makePagePermissions = (options: {
    * page itself as Chromium is about to show one, since Electron shows only
    * its own words under the app's name, and never says what site it is from.
    */
-  const notify = (entry: Followed, origin: string) => {
-    if (entry.readWaiting) return;
-    entry.readWaiting = true;
-    entry.reading = entry.reading.then(async () => {
-      entry.readWaiting = false;
-      const notes = await notificationsOf(entry.tab.contents);
-      const fresh = notes
-        .filter((note) => !entry.noted.has(noteKey(note)))
-        .toSorted((a, b) => a.timestamp - b.timestamp);
-      const now = performance.now();
-      const times = shownAt.get(origin) ?? [];
-      shownAt.set(origin, times);
-      for (const note of fresh) {
-        entry.noted.add(noteKey(note));
-        while (times.length > 0 && now - (times[0] ?? now) > 60_000) times.shift();
-        if (times.length >= NOTIFICATIONS_PER_MINUTE || !Notification.isSupported()) continue;
-        times.push(now);
-        const words = [note.title, note.body].filter((part) => part.trim() !== "").join("\n");
-        const shown = new Notification({
-          // The site is the title: a page names what it says, never who says it.
-          title: new URL(origin).host,
-          body: words.slice(0, 2000),
-          icon,
-        });
-        if (note.tag !== "") {
-          entry.shown.get(note.tag)?.close();
-          entry.shown.set(note.tag, shown);
+  const notify = (entry: Followed, origin: string): Promise<void> => {
+    if (entry.nextRead !== null) return entry.nextRead;
+    const read = entry.reading
+      .then(async () => {
+        entry.nextRead = null;
+        const notes = await notificationsOf(entry.tab.contents);
+        const fresh = notes
+          .filter((note) => !entry.noted.has(noteKey(note)))
+          .toSorted((a, b) => a.timestamp - b.timestamp);
+        const now = performance.now();
+        const times = shownAt.get(origin) ?? [];
+        shownAt.set(origin, times);
+        for (const note of fresh) {
+          entry.noted.add(noteKey(note));
+          while (times.length > 0 && now - (times[0] ?? now) > 60_000) times.shift();
+          if (times.length >= NOTIFICATIONS_PER_MINUTE || !Notification.isSupported()) continue;
+          times.push(now);
+          const words = [note.title, note.body].filter((part) => part.trim() !== "").join("\n");
+          const shown = new Notification({
+            // The site is the title: a page names what it says, never who says it.
+            title: new URL(origin).host,
+            body: words.slice(0, 2000),
+            icon,
+          });
+          if (note.tag !== "") {
+            entry.shown.get(note.tag)?.close();
+            entry.shown.set(note.tag, shown);
+          }
+          shown.on("click", () => options.toTab(entry.tab.ref));
+          shown.on("close", () => {
+            if (entry.shown.get(note.tag) === shown) entry.shown.delete(note.tag);
+          });
+          shown.show();
         }
-        shown.on("click", () => options.toTab(entry.tab.ref));
-        shown.on("close", () => {
-          if (entry.shown.get(note.tag) === shown) entry.shown.delete(note.tag);
-        });
-        shown.show();
-      }
-      // The page's own list holds only what is alive: what it let go is forgotten here too.
-      const alive = new Set(notes.map(noteKey));
-      for (const key of entry.noted) if (!alive.has(key)) entry.noted.delete(key);
-    });
+        // The page's own list holds only what is alive: what it let go is forgotten here too.
+        const alive = new Set(notes.map(noteKey));
+        for (const key of entry.noted) if (!alive.has(key)) entry.noted.delete(key);
+      })
+      // A notification the system would not take leaves the next read to go on.
+      .catch(() => undefined);
+    entry.nextRead = read;
+    entry.reading = read;
+    return read;
   };
 
   // -------------------------------------------------------------------------
@@ -453,10 +458,11 @@ export const makePagePermissions = (options: {
     // Chromium shows a page's notification by asking again, in the very turn its check
     // passed (verified on Linux, Electron 44): that one the app shows instead of Electron,
     // which would show the page's own words as the app's. `requestPermission` comes
-    // in a turn of its own.
+    // in a turn of its own. Refused only once read: until then the page's notification
+    // waits for the answer, alive though the page kept no hold of it.
     if (permission === "notifications" && checking.has(contents)) {
-      notify(entry, origin);
-      return grant(false);
+      void notify(entry, origin).finally(() => grant(false));
+      return;
     }
     const book = bookOf(tab);
     const decided = decisionIn(book, origin);
