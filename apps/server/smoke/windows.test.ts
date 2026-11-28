@@ -5,7 +5,7 @@ import * as NodeNet from "node:net";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeSocket from "@effect/platform-node/NodeSocket";
 import { CommandId, type EngineStatus, HTTP_PATHS, J3Rpcs } from "@j3-bots/contracts";
-import { windowsNameKey } from "@j3-bots/processes";
+import { system32, windowsNameKey } from "@j3-bots/processes";
 import { assert, describe, it } from "@effect/vitest";
 import * as Config from "effect/Config";
 import * as Duration from "effect/Duration";
@@ -136,6 +136,46 @@ spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)", ${JSON.stringify(m
 await import(pathToFileURL(${JSON.stringify(agent)}).href);
 `;
 
+/** Ends the process `pid` and every process it started, as the desktop app does. */
+const killTree = (pid: number) =>
+  Effect.callback<void>((resume) => {
+    const taskkill = NodeChildProcess.spawn(
+      system32(process.env, "taskkill.exe"),
+      ["/PID", String(pid), "/T", "/F"],
+      { stdio: "ignore", windowsHide: true },
+    );
+    taskkill.once("error", () => resume(Effect.void));
+    taskkill.once("exit", () => resume(Effect.void));
+  });
+
+/**
+ * Stops the server `child` as the desktop app does when a stop is not asked
+ * for: the end of its stdin, and, if it has not exited within
+ * `STOPPED_WITHIN`, `taskkill /T`. `exited` settles with its exit. Then waits,
+ * for `GONE_WITHIN` at most, for the processes `holds` names to end, since
+ * Windows ends a job's processes and gives their files back only soon after.
+ */
+const stopTree = (
+  child: NodeChildProcess.ChildProcess,
+  exited: Promise<number | null>,
+  holds: (table: ReadonlyArray<Process>) => ReadonlyArray<Process>,
+) =>
+  Effect.sync(() => child.stdin?.end()).pipe(
+    Effect.andThen(Effect.promise(() => exited)),
+    Effect.timeoutOption(STOPPED_WITHIN),
+    Effect.flatMap((stopped) =>
+      Option.isSome(stopped) || child.pid === undefined
+        ? Effect.void
+        : killTree(child.pid).pipe(
+            Effect.andThen(Effect.promise(() => exited)),
+            Effect.timeoutOption(GONE_WITHIN),
+          ),
+    ),
+    Effect.andThen(processTable),
+    Effect.flatMap((table) => leftRunning(holds(table))),
+    Effect.orDie,
+  );
+
 const services = AdminClient.layer.pipe(Layer.provideMerge(NodeServices.layer));
 
 describe.runIf(process.platform === "win32")("the server on Windows", () => {
@@ -161,6 +201,14 @@ describe.runIf(process.platform === "win32")("the server on Windows", () => {
         // short one, and a path it resolves comes back long.
         const homeNames = [home, path.join(long, "j3")].map(windowsNameKey);
         const marker = `j3-smoke-harness-${path.basename(scratch)}`;
+        /** The processes that name the home, or are a stand-in harness started here. */
+        const holdingHome = (table: ReadonlyArray<Process>) =>
+          table.filter(
+            ({ commandLine }) =>
+              commandLine !== null &&
+              (commandLine.includes(marker) ||
+                homeNames.some((name) => windowsNameKey(commandLine).includes(name))),
+          );
         const agent = path.join(scratch, "agent-with-harness.mjs");
         yield* fs.writeFileString(agent, agentWithHarness(path.resolve(SCRIPTED_AGENT), marker));
         const env = {
@@ -180,19 +228,27 @@ describe.runIf(process.platform === "win32")("the server on Windows", () => {
         const run = (stopBy: "shutdown" | "stdin") =>
           Effect.gen(function* () {
             let output = "";
-            const child = yield* Effect.acquireRelease(
-              Effect.sync(() =>
-                NodeChildProcess.spawn(
+            const { child, exited } = yield* Effect.acquireRelease(
+              Effect.sync(() => {
+                const child = NodeChildProcess.spawn(
                   process.execPath,
                   [entry, "serve", "--admin-fd", "3", "--exit-with-stdin"],
                   { env, stdio: ["pipe", "pipe", "pipe", "overlapped"] },
-                ),
-              ),
-              (started) => Effect.sync(() => started.exitCode === null && started.kill()),
+                );
+                // The lifeline: closed at the stop, and by the system if the server is gone.
+                child.stdin?.on("error", () => undefined);
+                const exited = new Promise<number | null>((resolve) => child.once("exit", resolve));
+                return { child, exited };
+              }),
+              // A check that failed before the stop: the server is stopped as the
+              // desktop app stops it, so what it started does not hold the home.
+              ({ child, exited }) =>
+                child.exitCode === null && child.signalCode === null
+                  ? stopTree(child, exited, holdingHome)
+                  : Effect.void,
             );
             child.stdout?.on("data", (chunk) => (output += String(chunk)));
             child.stderr?.on("data", (chunk) => (output += String(chunk)));
-            const exited = new Promise<number | null>((resolve) => child.once("exit", resolve));
             const end = child.stdio[3];
             if (!(end instanceof NodeNet.Socket))
               return yield* Effect.die("the child has no pipe at fd 3");
@@ -270,7 +326,15 @@ describe.runIf(process.platform === "win32")("the server on Windows", () => {
                 attachments: [],
               });
               assert.isTrue(
-                Option.isSome(yield* Fiber.join(reply).pipe(Effect.timeout(TURN_WITHIN))),
+                Option.isSome(
+                  yield* Fiber.join(reply).pipe(
+                    Effect.timeoutOrElse({
+                      duration: TURN_WITHIN,
+                      orElse: () =>
+                        Effect.die(`the bot did not answer ${text}; the server wrote:\n${output}`),
+                    }),
+                  ),
+                ),
                 output,
               );
             });
@@ -330,12 +394,7 @@ describe.runIf(process.platform === "win32")("the server on Windows", () => {
               "the server exited before its engine",
             );
             assert.deepStrictEqual(yield* leftRunning([...started, ...harnessesAfter]), []);
-            const holdsHome = (yield* processTable).filter(
-              ({ commandLine }) =>
-                commandLine !== null &&
-                homeNames.some((name) => windowsNameKey(commandLine).includes(name)),
-            );
-            assert.deepStrictEqual(holdsHome, []);
+            assert.deepStrictEqual(holdingHome(yield* processTable), []);
           }).pipe(Effect.scoped);
 
         yield* run("shutdown");
