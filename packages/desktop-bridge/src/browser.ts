@@ -144,8 +144,18 @@ export const DesktopBrowserTab = Schema.Struct({
   /** A bot is typing a saved login into it: the page shows as a still, and takes no input. */
   held: Schema.Boolean,
   place: BrowserPlace,
-  /** The page failed to load: the site it was going to, for the page that says so. */
-  failed: Schema.NullOr(Schema.Struct({ url: Address })),
+  /**
+   * The address the tab is opening, until its page arrives or the opening
+   * fails: one the person typed or a bot asked for. A page's own link keeps
+   * the address of the page that is there, as Chromium does, so a page cannot
+   * name a site it is not.
+   */
+  pending: Schema.NullOr(Address),
+  /**
+   * The page failed to load: the address it was going to, and Chromium's
+   * network error (`code`, negative, and its name, as `ERR_CONNECTION_REFUSED`).
+   */
+  failed: Schema.NullOr(Schema.Struct({ url: Address, code: Schema.Int, error: Text(256) })),
   /** The app's own page the tab shows, while it is on its blank page; `null` for a site or a new tab. */
   internal: Schema.NullOr(BrowserInternalPage),
   /** Kept first in its place, drawn as its icon alone; closing it takes its menu, never a key. */
@@ -326,12 +336,15 @@ const Bounds = Schema.Struct({ x: Pixels, y: Pixels, width: Pixels, height: Pixe
 /**
  * Where a window's page wants its place's front tab drawn, in the page's CSS
  * pixels, or `null` when it shows none. `covered`: something of the page lies
- * over that area (a menu, the suggestions), so the tab is drawn as a still
- * picture until it is not.
+ * over that area (a menu, the suggestions), or the area is still on its way
+ * (a pane sliding in), so the tab is drawn as a still picture until it is
+ * not. `tab`: the tab the page lays out there, which the browser's window
+ * waits for before it shows.
  */
 export const BrowserPlacement = Schema.Struct({
   bounds: Schema.NullOr(Bounds),
   covered: Schema.Boolean,
+  tab: Schema.NullOr(BrowserTabRef),
 });
 export type BrowserPlacement = typeof BrowserPlacement.Type;
 

@@ -455,10 +455,6 @@ const sentences = {
   "desktopBrowser.find.previous": "Anterior",
   "desktopBrowser.find.next": "Próxima",
   "desktopBrowser.find.close": "Fechar",
-  "desktopBrowser.failed.title": "Não deu para abrir {site}",
-  "desktopBrowser.failed.body":
-    "O site não respondeu. Pode ser a internet do computador ou o próprio site.",
-  "desktopBrowser.failed.retry": "Tentar de novo",
   "desktopBrowser.suggest.goToTab": "Ir para a aba aberta",
   "desktopBrowser.suggest.byBot": "Visitado por um bot",
   "desktopBrowser.suggest.search": "Pesquisar “{text}”",
@@ -482,6 +478,34 @@ const sentences = {
   "desktopBrowser.tabStrip.search.window": "Na janela",
 
   // The page as it loads, and a page that did not open: desktopBrowser.loading.*
+  "desktopBrowser.loading.notSecure": "Não seguro",
+  "desktopBrowser.loading.notSecureHint":
+    "O que você envia a este site, ou vê nele, pode ser lido ou mudado no caminho.",
+  "desktopBrowser.loading.certificate.title": "Sua conexão com {site} não é particular",
+  "desktopBrowser.loading.certificate.body":
+    "Este navegador não pode confiar no certificado do site, então alguém pode estar se passando por ele para ver o que você envia. Nada foi enviado.",
+  "desktopBrowser.loading.backToSafety": "Voltar à segurança",
+  "desktopBrowser.loading.notFound.title": "Não deu para achar {site}",
+  "desktopBrowser.loading.notFound.body":
+    "Nenhum endereço foi encontrado para este site. Confira como está escrito, ou a internet do computador.",
+  "desktopBrowser.loading.refused.title": "{site} recusou a conexão",
+  "desktopBrowser.loading.refused.body":
+    "Nada ali aceitou a conexão. O site pode estar fora do ar, ou o endereço pode estar errado.",
+  "desktopBrowser.loading.timedOut.title": "{site} demorou demais para responder",
+  "desktopBrowser.loading.timedOut.body":
+    "Ele pode estar ocupado, ou a internet do computador pode estar lenta.",
+  "desktopBrowser.loading.offline.title": "Sem internet",
+  "desktopBrowser.loading.offline.body": "Este computador não está conectado à internet.",
+  "desktopBrowser.loading.interrupted.title": "A conexão com {site} caiu",
+  "desktopBrowser.loading.interrupted.body":
+    "O site parou de responder no meio do caminho. Tentar de novo costuma resolver.",
+  "desktopBrowser.loading.insecure.title": "{site} não oferece uma conexão segura",
+  "desktopBrowser.loading.insecure.body":
+    "O site e este navegador não chegaram a um jeito seguro de se falar.",
+  "desktopBrowser.loading.other.title": "Não deu para abrir {site}",
+  "desktopBrowser.loading.other.body": "Algo deu errado no caminho até esta página.",
+  "desktopBrowser.loading.retry": "Tentar de novo",
+  "desktopBrowser.loading.details": "Detalhes",
 
   // Inside the page: its menu, zoom, fullscreen and saving: desktopBrowser.inPage.*
   "desktopBrowser.inPage.noSuggestions": "Nenhuma sugestão de ortografia",

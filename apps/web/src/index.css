@@ -1673,17 +1673,40 @@
 }
 
 /*
+ * The line under the browser's bar while its page loads (LoadingLine): it
+ * eases toward most of the way, runs to the end as the page stops loading,
+ * then fades. Scaled, not sized, so nothing is laid out while it moves.
+ */
+@layer components {
+  .loading-line {
+    transform-origin: left;
+    scale: 1 1;
+    opacity: 0;
+    transition:
+      scale var(--duration-state) var(--ease-out),
+      opacity var(--duration-slow) var(--ease-out) var(--duration-fast);
+
+    &:dir(rtl) {
+      transform-origin: right;
+    }
+
+    &[data-state="loading"] {
+      scale: 0.8 1;
+      opacity: 1;
+      transition: scale 8s var(--ease-out);
+
+      @starting-style {
+        scale: 0 1;
+      }
+    }
+  }
+}
+
+/*
  * The details beside the conversation slide in from the end edge and back out
  * (`--pane-from`, set per direction), by a transform, so nothing is laid out
  * again while they move.
  */
-/* The address bar while a page loads: it fills slowly, and never quite to the end. */
-@keyframes address-fill {
-  to {
-    width: 85%;
-  }
-}
-
 @keyframes pane-in {
   from {
     translate: var(--pane-from) 0;

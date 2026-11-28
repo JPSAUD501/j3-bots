@@ -112,7 +112,10 @@ export const makeCommand = (options: {
         });
         places.openedInPlace(tab.ref, tab.private, place, beside);
         show(tab.ref, place, from);
-        if (input.url !== null) tab.contents.loadURL(input.url).catch(() => undefined);
+        if (input.url !== null) {
+          tab.navigationAsked();
+          tab.contents.loadURL(input.url).catch(() => undefined);
+        }
       }).pipe(Effect.catch((error) => Effect.logWarning("Opening a tab failed", error))),
     );
   /** Closes the tabs of `ref`'s place that `which` picks, but the pinned ones. */
@@ -275,26 +278,30 @@ export const makeCommand = (options: {
         return;
       case "go":
         used(asked.tab);
+        tab.navigationAsked();
         contents.loadURL(typedAddress(asked.input)).catch(() => undefined);
         return;
       case "back":
         used(asked.tab);
+        tab.navigationAsked();
         contents.navigationHistory.goBack();
         return;
       case "forward":
         used(asked.tab);
+        tab.navigationAsked();
         contents.navigationHistory.goForward();
         return;
       case "reload": {
         used(asked.tab);
         const failed = places.at(asked.tab)?.failed ?? null;
+        tab.navigationAsked();
         if (failed === null) contents.reload();
-        else contents.loadURL(failed).catch(() => undefined);
+        else contents.loadURL(failed.url).catch(() => undefined);
         return;
       }
       case "duplicate": {
         const at = places.at(asked.tab);
-        const url = at?.failed ?? (contents.getURL() || null);
+        const url = at?.failed?.url ?? (contents.getURL() || null);
         if (at === undefined || url === null || url === "about:blank") return;
         open({ url, private: tab.private }, at.place, asked.tab, from);
         return;

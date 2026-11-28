@@ -7,10 +7,10 @@ import type {
   DesktopDownload,
 } from "@j3-bots/desktop-bridge";
 import {
+  AppWindowIcon,
   ArrowLeftIcon,
   ArrowRightIcon,
   PanelRightIcon,
-  PictureInPicture2Icon,
   RotateCwIcon,
   XIcon,
 } from "lucide-react";
@@ -21,11 +21,13 @@ import { AddressBar } from "./AddressBar";
 import { type BookmarkRows, BrowserMenu } from "./BrowserMenu";
 import { control, keys } from "./controls";
 import { DownloadsButton } from "./DownloadsButton";
+import { LoadingLine } from "./LoadingLine";
 import { SiteInfo } from "./permissions/SiteInfo";
 
 // The browser's top bar, left to right as the design has it: back, forward,
-// reload, the address with its star, the zoom when it is not 100%, who is on
-// the tab, the downloads, the other place, and the menu.
+// reload, the address (with the site's info at its start, and at its end the
+// zoom when it is not 100%, who is on the tab and the star), the downloads,
+// the other place, and the menu. Under it, the line of a page loading.
 
 interface ToolbarProps {
   readonly bridge: DesktopBrowserBridge;
@@ -74,7 +76,7 @@ export function Toolbar(props: ToolbarProps) {
     return () => onCover("siteInfo", false);
   }, [onCover, siteInfo]);
   return (
-    <div className="flex h-11 shrink-0 items-center gap-0.5 border-b border-border px-1.5">
+    <div className="relative flex h-11 shrink-0 items-center gap-0.5 border-b border-border px-1.5">
       <button
         type="button"
         className={control}
@@ -120,6 +122,19 @@ export function Toolbar(props: ToolbarProps) {
         command={command}
         addressRef={props.addressRef}
         onCover={props.onCover}
+        zoom={
+          tab !== null && tab.zoom !== 100 ? (
+            <button
+              type="button"
+              className="pressable -me-1.5 h-6 shrink-0 rounded-full px-1.5 text-xs tabular-nums text-muted-foreground hover:bg-muted-strong hover:text-foreground"
+              aria-label={t("desktopBrowser.zoomReset", { percent: String(tab.zoom) })}
+              onClick={() => command({ _tag: "zoom", tab: tab.ref, to: "reset" })}
+            >
+              {tab.zoom}%
+            </button>
+          ) : undefined
+        }
+        presence={props.presence ?? undefined}
         trailing={props.star}
         leading={
           tab !== null && site !== null ? (
@@ -135,17 +150,6 @@ export function Toolbar(props: ToolbarProps) {
           ) : undefined
         }
       />
-      {tab !== null && tab.zoom !== 100 && (
-        <button
-          type="button"
-          className="pressable h-7 shrink-0 rounded-full px-2 text-xs tabular-nums text-muted-foreground hover:bg-muted hover:text-foreground"
-          aria-label={t("desktopBrowser.zoomReset", { percent: String(tab.zoom) })}
-          onClick={() => command({ _tag: "zoom", tab: tab.ref, to: "reset" })}
-        >
-          {tab.zoom}%
-        </button>
-      )}
-      {props.presence}
       <DownloadsButton
         downloads={props.downloads}
         command={command}
@@ -160,7 +164,7 @@ export function Toolbar(props: ToolbarProps) {
         disabled={tab === null}
         onClick={on((ref) => ({ _tag: "show", tab: ref, place: other }))}
       >
-        {place === "panel" ? <PictureInPicture2Icon /> : <PanelRightIcon />}
+        {place === "panel" ? <AppWindowIcon /> : <PanelRightIcon />}
       </button>
       <BrowserMenu
         tab={tab}
@@ -185,6 +189,7 @@ export function Toolbar(props: ToolbarProps) {
           <XIcon />
         </button>
       )}
+      <LoadingLine tab={tab} />
     </div>
   );
 }

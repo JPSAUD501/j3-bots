@@ -460,10 +460,6 @@ export const en = {
   "desktopBrowser.find.previous": "Previous",
   "desktopBrowser.find.next": "Next",
   "desktopBrowser.find.close": "Close",
-  "desktopBrowser.failed.title": "Couldn’t open {site}",
-  "desktopBrowser.failed.body":
-    "The site didn’t answer. It may be the computer’s internet or the site itself.",
-  "desktopBrowser.failed.retry": "Try again",
   "desktopBrowser.suggest.goToTab": "Go to the open tab",
   "desktopBrowser.suggest.byBot": "Visited by a bot",
   "desktopBrowser.suggest.search": "Search “{text}”",
@@ -487,6 +483,33 @@ export const en = {
   "desktopBrowser.tabStrip.search.window": "In the window",
 
   // The page as it loads, and a page that did not open: desktopBrowser.loading.*
+  "desktopBrowser.loading.notSecure": "Not secure",
+  "desktopBrowser.loading.notSecureHint":
+    "What you send to this site, or see on it, can be read or changed on its way.",
+  "desktopBrowser.loading.certificate.title": "Your connection to {site} isn’t private",
+  "desktopBrowser.loading.certificate.body":
+    "This browser can’t trust the site’s certificate, so someone could be posing as it to see what you send. Nothing was sent.",
+  "desktopBrowser.loading.backToSafety": "Back to safety",
+  "desktopBrowser.loading.notFound.title": "Can’t find {site}",
+  "desktopBrowser.loading.notFound.body":
+    "No address was found for this site. Check how it’s spelled, or the computer’s internet.",
+  "desktopBrowser.loading.refused.title": "{site} turned the connection away",
+  "desktopBrowser.loading.refused.body":
+    "Nothing there took the connection. The site may be down, or the address may be wrong.",
+  "desktopBrowser.loading.timedOut.title": "{site} took too long to answer",
+  "desktopBrowser.loading.timedOut.body": "It may be busy, or the computer’s internet may be slow.",
+  "desktopBrowser.loading.offline.title": "No internet",
+  "desktopBrowser.loading.offline.body": "This computer isn’t connected to the internet.",
+  "desktopBrowser.loading.interrupted.title": "The connection to {site} was cut",
+  "desktopBrowser.loading.interrupted.body":
+    "The site stopped answering partway through. Trying again often works.",
+  "desktopBrowser.loading.insecure.title": "{site} can’t give a secure connection",
+  "desktopBrowser.loading.insecure.body":
+    "The site and this browser couldn’t agree on a safe way to talk.",
+  "desktopBrowser.loading.other.title": "Couldn’t open {site}",
+  "desktopBrowser.loading.other.body": "Something went wrong on the way to this page.",
+  "desktopBrowser.loading.retry": "Try again",
+  "desktopBrowser.loading.details": "Details",
 
   // Inside the page: its menu, zoom, fullscreen and saving: desktopBrowser.inPage.*
   "desktopBrowser.inPage.noSuggestions": "No spelling suggestions",

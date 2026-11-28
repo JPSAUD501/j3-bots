@@ -5,8 +5,8 @@ import type {
   DesktopBrowserCommand,
   DesktopBrowserTab,
 } from "@j3-bots/desktop-bridge";
-import { siteOf } from "@j3-bots/client-runtime/presentation";
-import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useState } from "react";
+import type { KeyWith } from "@j3-bots/i18n";
+import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { useI18n } from "../../app/context";
 import { Button } from "../../components/ui/button";
 import { useCovered } from "../../lib/covered";
@@ -14,6 +14,7 @@ import type { DesktopBrowserBridge } from "../../live/desktop";
 import { BOOKMARKS_BAR } from "@j3-bots/contracts";
 import { childrenOf, type DesktopBookmarks } from "./bookmarks/library";
 import { InternalPage } from "./internal/InternalPage";
+import { type FailedCause, failedCause, hostOf } from "./loading";
 import { SiteTile } from "./SiteTile";
 import { useStillOf } from "./state";
 
@@ -25,9 +26,68 @@ import { useStillOf } from "./state";
 // a still picture of the page while something of the window lies over it:
 // the browser's own menus and lists, which `covered` tells, or any of the
 // app's dialogs, which leave the area hidden from assistive technology.
+// The view also waits while the area is on its way, as what holds it slides
+// in. A view moves only as fast as the main process hears of each step, so
+// the still moves with the pane instead, and the view takes its place once
+// it settles.
 
-/** How long the area follows its own place after it appears, while its pane slides in. */
-const SETTLING_MS = 600;
+/** How long the still stays under the view once the view is back, while the view's first frame comes. */
+const STILL_LINGERS_MS = 250;
+
+/** The animations, of finite length, running on what holds `element`: a pane sliding in, a sheet rising. */
+const movingAround = (element: Element) =>
+  element.ownerDocument.getAnimations().filter((animation) => {
+    const { effect } = animation;
+    if (!(effect instanceof KeyframeEffect) || effect.target === null) return false;
+    const end = effect.getComputedTiming().endTime;
+    return (
+      (animation.playState === "running" || animation.pending) &&
+      typeof end === "number" &&
+      Number.isFinite(end) &&
+      effect.target.contains(element)
+    );
+  });
+
+/** Whether `element` is still on its way: what holds it moves as it first appears. */
+function useArriving(element: HTMLElement | null): boolean {
+  const [arrived, setArrived] = useState<HTMLElement | null>(null);
+  // Read as it appears: the first frame it is drawn in must already say whether the view waits.
+  const moving = element !== null && arrived !== element && movingAround(element).length > 0;
+  useLayoutEffect(() => {
+    if (element === null || arrived === element) return;
+    let live = true;
+    const settle = async () => {
+      // A pane that slides in, inside a sheet that rises: each in turn.
+      for (let running = movingAround(element); running.length > 0;) {
+        await Promise.allSettled(running.map((animation) => animation.finished));
+        if (!live) return;
+        running = movingAround(element);
+      }
+      setArrived(element);
+    };
+    void settle();
+    return () => {
+      live = false;
+    };
+  }, [element, arrived]);
+  return moving;
+}
+
+/** True while `hidden` is, and for a moment after it ends. */
+function useLingering(hidden: boolean, ms: number): boolean {
+  const [was, setWas] = useState(hidden);
+  const [lingering, setLingering] = useState(false);
+  if (was !== hidden) {
+    setWas(hidden);
+    setLingering(!hidden);
+  }
+  useEffect(() => {
+    if (!lingering) return;
+    const timer = setTimeout(() => setLingering(false), ms);
+    return () => clearTimeout(timer);
+  }, [lingering, ms]);
+  return hidden || lingering;
+}
 
 export function PageArea({
   bridge,
@@ -35,7 +95,6 @@ export function PageArea({
   place,
   covered,
   strip,
-  addressRef,
   command,
   bookmarks,
   onSignIns,
@@ -46,7 +105,6 @@ export function PageArea({
   readonly covered: boolean;
   /** Above the page, which moves down for it: finding in the page, and the prompts about it. */
   readonly strip?: ReactNode;
-  readonly addressRef: RefObject<HTMLInputElement | null>;
   readonly command: (command: DesktopBrowserCommand) => void;
   readonly bookmarks: DesktopBookmarks | null;
   readonly onSignIns?: (() => void) | undefined;
@@ -54,8 +112,11 @@ export function PageArea({
   const { t } = useI18n();
   const [area, setArea] = useState<HTMLDivElement | null>(null);
   const underDialog = useCovered(area);
-  const hidden = covered || underDialog || tab?.held === true;
-  const still = useStillOf(bridge, tab?.ref ?? null);
+  const arriving = useArriving(area);
+  const hidden = covered || underDialog || arriving || tab?.held === true;
+  const stillShown = useLingering(hidden, STILL_LINGERS_MS);
+  const still = useStillOf(bridge, tab);
+  const ref = tab?.ref ?? null;
 
   useLayoutEffect(() => {
     const element = area;
@@ -66,8 +127,9 @@ export function PageArea({
       const placement = {
         bounds: width > 0 && height > 0 ? { x: left, y: top, width, height } : null,
         covered: hidden,
+        tab: ref,
       };
-      const said = `${left} ${top} ${width} ${height} ${hidden}`;
+      const said = `${left} ${top} ${width} ${height} ${hidden} ${ref}`;
       if (said === last) return;
       last = said;
       bridge.place(placement);
@@ -76,20 +138,13 @@ export function PageArea({
     const observer = new ResizeObserver(report);
     observer.observe(element);
     window.addEventListener("resize", report);
-    // A pane that slides in moves the area without resizing it.
-    const until = performance.now() + SETTLING_MS;
-    let frame = requestAnimationFrame(function follow(now) {
-      report();
-      if (now < until) frame = requestAnimationFrame(follow);
-    });
     return () => {
-      cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener("resize", report);
     };
-  }, [bridge, area, hidden]);
+  }, [bridge, area, hidden, ref]);
   // Gone, the tab is drawn nowhere in this window.
-  useEffect(() => () => bridge.place({ bounds: null, covered: false }), [bridge]);
+  useEffect(() => () => bridge.place({ bounds: null, covered: false, tab: null }), [bridge]);
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col bg-background">
@@ -106,19 +161,13 @@ export function PageArea({
             onSignIns={onSignIns}
           />
         ) : tab === null || tab.url === "" ? (
-          <NewTab
-            bridge={bridge}
-            tab={tab}
-            place={place}
-            command={command}
-            addressRef={addressRef}
-            bookmarks={bookmarks}
-          />
+          <NewTab bridge={bridge} tab={tab} place={place} command={command} bookmarks={bookmarks} />
         ) : tab.failed !== null ? (
-          <Failed url={tab.failed.url} onRetry={() => command({ _tag: "reload", tab: tab.ref })} />
+          <Failed tab={tab} failed={tab.failed} command={command} />
         ) : (
           <>
-            {hidden && still !== null && (
+            {/* Under the view once it is back, until its first frame is drawn. */}
+            {stillShown && still !== null && (
               <img
                 src={still}
                 alt=""
@@ -143,7 +192,7 @@ export function PageArea({
 const TILES = 8;
 
 /**
- * A new tab: the address waits in the bar, and below sit the bookmarks bar's
+ * A new tab: the address waits in the bar above, and here sit the bookmarks bar's
  * pages, then the sites used most.
  */
 function NewTab({
@@ -151,14 +200,12 @@ function NewTab({
   tab,
   place,
   command,
-  addressRef,
   bookmarks,
 }: {
   readonly bridge: DesktopBrowserBridge;
   readonly tab: DesktopBrowserTab | null;
   readonly place: BrowserPlace;
   readonly command: (command: DesktopBrowserCommand) => void;
-  readonly addressRef: RefObject<HTMLInputElement | null>;
   readonly bookmarks: DesktopBookmarks | null;
 }) {
   const { t } = useI18n();
@@ -170,14 +217,31 @@ function NewTab({
     bookmarks === null ? [] : childrenOf(bookmarks.library, BOOKMARKS_BAR)
   ).flatMap((bookmark) =>
     // A bookmark keeps no icon: its tile shows the site's letter.
-    bookmark._tag === "link" ? [{ url: bookmark.url, title: bookmark.title, icon: null }] : [],
+    // The person named a bookmark; a site visited is named by the site, its last page's title the hint.
+    bookmark._tag === "link"
+      ? [
+          {
+            url: bookmark.url,
+            title: bookmark.title,
+            name: bookmark.title || hostOf(bookmark.url),
+            icon: null,
+          },
+        ]
+      : [],
   );
   const kept = new Set(bookmarked.map((site) => site.url));
   const sites = [
     ...bookmarked,
     ...visited.flatMap((site) =>
       site._tag === "visited" && !kept.has(site.url)
-        ? [{ url: site.url, title: site.title, icon: site.icon }]
+        ? [
+            {
+              url: site.url,
+              title: site.title,
+              name: hostOf(site.url) || site.title,
+              icon: site.icon,
+            },
+          ]
         : [],
     ),
   ].slice(0, TILES);
@@ -186,26 +250,20 @@ function NewTab({
       ? command({ _tag: "open", input: url, private: false, place })
       : command({ _tag: "go", tab: tab.ref, input: url });
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-6 p-6">
-      <button
-        type="button"
-        className="h-10 w-full max-w-md rounded-full bg-muted px-4 text-start text-sm text-muted-foreground"
-        onClick={() => addressRef.current?.focus()}
-      >
-        {t("desktopBrowser.address")}
-      </button>
+    <div className="flex h-full flex-col items-center justify-center p-6">
       {tab?.private === true ? (
         <p className="max-w-sm text-center text-sm text-muted-foreground">
           {t("desktopBrowser.privateHint")}
         </p>
       ) : (
-        <ul className="grid max-w-md grid-cols-4 gap-3">
+        <ul className="grid max-w-lg grid-cols-4 gap-2">
           {sites.map((site) => (
             <li key={site.url}>
               <button
                 type="button"
                 onClick={() => go(site.url)}
-                className="pressable flex w-20 flex-col items-center gap-1.5 rounded-lg p-2 text-xs hover:bg-muted"
+                title={site.title || site.url}
+                className="pressable flex w-24 flex-col items-center gap-1.5 rounded-lg p-2 text-xs hover:bg-muted"
               >
                 <SiteTile
                   url={site.url}
@@ -213,9 +271,7 @@ function NewTab({
                   icon={site.icon}
                   className="size-10 rounded-xl text-base"
                 />
-                <span className="w-full truncate text-center">
-                  {site.title || siteOf(site.url)}
-                </span>
+                <span className="w-full truncate text-center">{site.name}</span>
               </button>
             </li>
           ))}
@@ -225,16 +281,79 @@ function NewTab({
   );
 }
 
-/** A page that did not open, in everyday words. */
-function Failed({ url, onRetry }: { readonly url: string; readonly onRetry: () => void }) {
+/** What each cause says: its title names the site, but for a computer with no internet. */
+const FAILED_TITLE: Record<Exclude<FailedCause, "offline">, KeyWith<"site">> = {
+  certificate: "desktopBrowser.loading.certificate.title",
+  notFound: "desktopBrowser.loading.notFound.title",
+  refused: "desktopBrowser.loading.refused.title",
+  timedOut: "desktopBrowser.loading.timedOut.title",
+  interrupted: "desktopBrowser.loading.interrupted.title",
+  insecure: "desktopBrowser.loading.insecure.title",
+  other: "desktopBrowser.loading.other.title",
+};
+
+const FAILED_BODY: Record<FailedCause, KeyWith> = {
+  certificate: "desktopBrowser.loading.certificate.body",
+  notFound: "desktopBrowser.loading.notFound.body",
+  refused: "desktopBrowser.loading.refused.body",
+  timedOut: "desktopBrowser.loading.timedOut.body",
+  offline: "desktopBrowser.loading.offline.body",
+  interrupted: "desktopBrowser.loading.interrupted.body",
+  insecure: "desktopBrowser.loading.insecure.body",
+  other: "desktopBrowser.loading.other.body",
+};
+
+/**
+ * A page that did not open, in everyday words for its cause, with Chromium's
+ * own error for whoever wants it. A site whose certificate this browser
+ * cannot trust offers only the way back: no way past it.
+ */
+function Failed({
+  tab,
+  failed,
+  command,
+}: {
+  readonly tab: DesktopBrowserTab;
+  readonly failed: NonNullable<DesktopBrowserTab["failed"]>;
+  readonly command: (command: DesktopBrowserCommand) => void;
+}) {
   const { t } = useI18n();
+  const cause = failedCause(failed.code);
+  const site = hostOf(failed.url) || failed.url;
   return (
     <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-      <h2 className="text-lg font-semibold">
-        {t("desktopBrowser.failed.title", { site: siteOf(url) || url })}
+      <h2 className="max-w-md text-lg font-semibold text-balance">
+        {cause === "offline"
+          ? t("desktopBrowser.loading.offline.title")
+          : t(FAILED_TITLE[cause], { site })}
       </h2>
-      <p className="max-w-sm text-sm text-muted-foreground">{t("desktopBrowser.failed.body")}</p>
-      <Button onClick={onRetry}>{t("desktopBrowser.failed.retry")}</Button>
+      <p className="max-w-sm text-sm text-pretty text-muted-foreground">{t(FAILED_BODY[cause])}</p>
+      {cause === "certificate" ? (
+        <Button
+          onClick={() =>
+            // A tab opened at the site has nowhere to go back to: it closes.
+            command(
+              tab.canGoBack ? { _tag: "back", tab: tab.ref } : { _tag: "close", tab: tab.ref },
+            )
+          }
+        >
+          {t("desktopBrowser.loading.backToSafety")}
+        </Button>
+      ) : (
+        <Button onClick={() => command({ _tag: "reload", tab: tab.ref })}>
+          {t("desktopBrowser.loading.retry")}
+        </Button>
+      )}
+      <details className="group mt-2 max-w-sm text-xs text-muted-foreground">
+        <summary className="pressable mx-auto w-fit cursor-default rounded-full px-2 py-1 hover:bg-muted hover:text-foreground">
+          {t("desktopBrowser.loading.details")}
+        </summary>
+        <p className="mt-2 font-mono break-all">
+          {failed.error} ({failed.code})
+          <br />
+          {failed.url}
+        </p>
+      </details>
     </div>
   );
 }

@@ -89,10 +89,14 @@ import { onShellAction, type ShellAction } from "./commands";
 import { rosterIntents } from "./rosterIntents";
 import { isEditable, shellShortcuts } from "./shortcuts";
 
-/** The desktop app's own browser beside the conversation: only the desktop app loads it, and only once opened. */
-const DesktopBrowserPanel = deferred(() =>
+/**
+ * The desktop app's own browser beside the conversation: only the desktop app
+ * loads it, once it is up, so the panel's first frame already holds it.
+ */
+const desktopBrowserPanel = deferred(() =>
   import("../browser/desktop/DesktopBrowserPanel").then((panel) => panel.DesktopBrowserPanel),
-).Component;
+);
+const DesktopBrowserPanel = desktopBrowserPanel.Component;
 
 // Not part of the app's first load: the first run. The details and the
 // browser beside a conversation are: the shell moves focus into them, and hands
@@ -157,8 +161,15 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   const [appArea, setAppArea] = useState<HTMLDivElement | null>(null);
   const rosterRef = useRef<HTMLElement>(null);
   const [containerRef, layout] = useShellLayout();
-  // What the operator opens most once the app is up, fetched when the page is idle.
-  useEffect(() => preloadWhenIdle(settingsPanel.preload), []);
+  // What the operator opens most once the app is up, fetched when the page is idle: in the
+  // desktop app, its browser too.
+  useEffect(
+    () =>
+      desktop === null
+        ? preloadWhenIdle(settingsPanel.preload)
+        : preloadWhenIdle(settingsPanel.preload, desktopBrowserPanel.preload),
+    [],
+  );
 
   const rosterItems = data.roster ?? [];
   const pairs = data.pairs ?? [];
@@ -184,6 +195,17 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   const browserTarget =
     item?._tag === "bot" || (item !== null && desktop !== null) ? navigation.browser : null;
   const detailsOpen = navigation.detailsOpen && browserTarget === null;
+  // Each time the person opens the browser is one of its own: opened again while it still
+  // slides away, it arrives afresh rather than staying the one that was closing. Counted from
+  // the person's own opening, not from what shows, which a conversation still loading hides.
+  const browserOpen = navigation.browser !== null;
+  const [browserOpening, setBrowserOpening] = useState({ open: browserOpen, count: 0 });
+  if (browserOpening.open !== browserOpen) {
+    setBrowserOpening({
+      open: browserOpen,
+      count: browserOpening.count + (browserOpen ? 1 : 0),
+    });
+  }
   const aside = browserTarget !== null ? "browser" : detailsOpen ? "details" : null;
   // On a phone the details take the screen; the browser rises over the conversation as a sheet.
   const active: Region =
@@ -784,6 +806,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
     if (desktop !== null && browserTarget !== null && (inDesktopBrowser || browserBot === null)) {
       details = (
         <DesktopBrowserPanel
+          key={browserOpening.count}
           bridge={desktop.browser}
           target={browserTarget}
           over={detailsModal}

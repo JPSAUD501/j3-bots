@@ -215,11 +215,24 @@ const KeptDownloads = Schema.Struct({
   ),
 });
 
-/** The page's address as a tab shows it: empty for a page not loaded yet. */
-const shownUrl = (contents: WebContents) => {
-  const url = contents.getURL();
-  return url === "about:blank" ? "" : url;
-};
+/** An address as a tab shows it: empty for a page not loaded yet. */
+const shown = (url: string) => (url === "about:blank" ? "" : url);
+
+/** The page's address as a tab shows it. */
+const shownUrl = (contents: WebContents) => shown(contents.getURL());
+
+/**
+ * A still of a page, as the window's page draws it: a JPEG, which is made and
+ * sent in a fraction of a PNG's time, so a still is there within a frame or two.
+ */
+const stillOf = (image: NativeImage) =>
+  `data:image/jpeg;base64,${image.toJPEG(90).toString("base64")}`;
+
+/** The longest the browser's window waits for its page to lay out its tab before it shows anyway. */
+const REVEAL_WAIT = "5 seconds";
+
+/** Where a window's page has laid nothing out yet. */
+const NOWHERE: BrowserPlacement = { bounds: null, covered: false, tab: null };
 
 interface Pane {
   readonly window: BrowserWindow;
@@ -228,6 +241,12 @@ interface Pane {
   still: BrowserTabRef | null;
   /** The tab whose page fills the window, as a video in full screen does. */
   filling: BrowserTabRef | null;
+  /**
+   * Whether the window is on the person's screen yet. The browser's own
+   * window shows once its page has laid out the tab in front, so its first
+   * frame is the browser, never a blank window.
+   */
+  revealed: boolean;
 }
 
 /**
@@ -291,12 +310,7 @@ export const serveBrowser = (options: {
     const panes = new Map<BrowserPlace, Pane>([
       [
         "panel",
-        {
-          window: options.main,
-          placement: { bounds: null, covered: false },
-          still: null,
-          filling: null,
-        },
+        { window: options.main, placement: NOWHERE, still: null, filling: null, revealed: true },
       ],
     ]);
     /** The tabs a bot is typing a saved login into, by how many fills run there: each shows as a still. */
@@ -309,6 +323,12 @@ export const serveBrowser = (options: {
     const previews = new Map<BrowserTabRef, string>();
     /** The tabs whose picture is taken once their page settles. */
     const settling = yield* FiberMap.make<BrowserTabRef>();
+    /**
+     * The tabs sent to the browser's window while it is on its way: they move
+     * once the window's page is there to show them, so the panel keeps its
+     * page until then.
+     */
+    let arriving: Array<BrowserTabRef> = [];
 
     /** Whether `window` is on the person's screen: shown, and not minimized. */
     const onScreen = (window: BrowserWindow) =>
@@ -512,7 +532,15 @@ export const serveBrowser = (options: {
         private: tab.private,
         held: held.has(ref),
         place: at.place,
-        failed: at.failed === null ? null : { url: at.failed.slice(0, 8192) },
+        pending: at.pending === null || shown(at.pending) === "" ? null : at.pending.slice(0, 8192),
+        failed:
+          at.failed === null
+            ? null
+            : {
+                url: at.failed.url.slice(0, 8192),
+                code: at.failed.code,
+                error: at.failed.error.slice(0, 256),
+              },
         internal: url === "" ? at.internal : null,
         pinned: at.pinned,
         audible: contents.isCurrentlyAudible(),
@@ -593,10 +621,13 @@ export const serveBrowser = (options: {
               (image) => {
                 keepPreview(ref, image);
                 if (!stillCovered()) return;
-                pane.window.webContents.send(
-                  IPC_CHANNELS.browserStill,
-                  encodeStill({ tab: ref, image: image.toDataURL() }),
-                );
+                // A view that has not painted yet gives an empty picture: the page keeps what it has.
+                if (!image.isEmpty()) {
+                  pane.window.webContents.send(
+                    IPC_CHANNELS.browserStill,
+                    encodeStill({ tab: ref, image: stillOf(image) }),
+                  );
+                }
                 browser.hide(ref);
               },
               () => {
@@ -677,18 +708,26 @@ export const serveBrowser = (options: {
           sandbox: true,
           nodeIntegration: false,
           webviewTag: false,
+          // It draws while hidden, so the frame it shows with is the browser as it is now.
+          backgroundThrottling: false,
         },
       });
       const pane: Pane = {
         window,
-        placement: { bounds: null, covered: false },
+        placement: NOWHERE,
         still: null,
         filling: null,
+        revealed: false,
       };
       panes.set("window", pane);
-      window.once("ready-to-show", () => window.show());
+      // Shown once its page lays out its tab in front (`laidOut`); a page that cannot, as it is,
+      // and one that has not in a while all the same, so the window is never kept from sight.
+      window.webContents.once("did-fail-load", () => reveal(pane));
+      window.webContents.once("render-process-gone", () => reveal(pane));
+      runFork(Effect.sleep(REVEAL_WAIT).pipe(Effect.andThen(Effect.sync(() => reveal(pane)))));
       shelveWhileAway(window);
       window.on("close", () => {
+        arriving = [];
         // Its tabs go beside the conversation; their views go to the shelf first.
         browser.evacuate(window);
         panes.delete("window");
@@ -714,14 +753,47 @@ export const serveBrowser = (options: {
       }
     };
 
+    /** The tabs sent to the browser's window while it was on its way move there. */
+    const moveArriving = () => {
+      if (arriving.length === 0) return;
+      const refs = arriving;
+      arriving = [];
+      for (const ref of refs) places.put(ref, "window", true);
+      runFork(browser.focus(front.window));
+    };
+
+    /** Puts the browser's window on the person's screen, in front, with every tab sent to it. */
+    const reveal = (pane: Pane) => {
+      if (pane.revealed || pane.window.isDestroyed()) return;
+      pane.revealed = true;
+      moveArriving();
+      pane.window.show();
+    };
+
+    /**
+     * The browser's window has laid out its page where `pane.placement` says:
+     * the tabs sent to it while it was on its way move there now, and it shows
+     * once its page lays out the tab in front.
+     */
+    const laidOut = (pane: Pane) => {
+      if (pane.revealed || pane.placement.bounds === null) return;
+      moveArriving();
+      // With no tab left to show, as one closed on its way, it shows as it is.
+      if (pane.placement.tab === front.window) reveal(pane);
+    };
+
     /** Puts `ref` in front of `place`, as the person asked from the window of `asker`. */
     const show = (ref: BrowserTabRef, place: BrowserPlace, asker: BrowserPlace) => {
       const from = places.at(ref)?.place;
       if (from !== undefined && from !== place) stopFilling(ref);
+      // Sent to the browser's window while it is on its way, the tab moves once the window is there.
+      if (place === "window" && !openWindow().revealed) {
+        if (!arriving.includes(ref)) arriving.push(ref);
+        return;
+      }
       // The tab that leaves the front is kept as it looked, for its preview.
       const leaving = front[place];
       if (leaving !== null && leaving !== ref) capturePreview(leaving);
-      if (place === "window") openWindow();
       places.put(ref, place, true);
       const pane = panes.get(place);
       // Sent to the other place, or picked there from this one, the tab is followed there.
@@ -768,6 +840,7 @@ export const serveBrowser = (options: {
             previews.delete(event.tab);
             runFork(FiberMap.remove(settling, event.tab));
             stopFilling(event.tab);
+            arriving = arriving.filter((ref) => ref !== event.tab);
             held.delete(event.tab);
             refocus.delete(event.tab);
             // The person now looks at the tab that took its place, if that place is on screen.
@@ -794,6 +867,8 @@ export const serveBrowser = (options: {
             ),
           ).pipe(Effect.asVoid),
         );
+        // Whatever was on its way arrived, failed or turned into a download.
+        places.pending(ref, null);
         changed();
       });
       contents.on("audio-state-changed", changed);
@@ -806,10 +881,28 @@ export const serveBrowser = (options: {
       });
       contents.on("did-navigate-in-page", changed);
       contents.on("did-start-navigation", (details) => {
-        if (details.isMainFrame && !details.isSameDocument) places.failed(ref, null);
+        if (details.isMainFrame) {
+          // The address shows at once when the person or a bot asked for it, as the browser
+          // started it; a page's own navigation shows only once it arrives, so the page cannot
+          // name another site.
+          const asked =
+            (browser.tab(ref)?.takeNavigationAsked() ?? false) &&
+            (details.initiator === null || details.initiator === undefined);
+          if (!details.isSameDocument) {
+            places.failed(ref, null);
+            places.pending(ref, asked ? details.url : null);
+          }
+        }
         changed();
       });
+      contents.on("did-redirect-navigation", (details) => {
+        const pending = places.at(ref)?.pending ?? null;
+        if (pending !== null && details.isMainFrame && !details.isSameDocument) {
+          places.pending(ref, details.url);
+        }
+      });
       contents.on("did-navigate", (_event, url) => {
+        places.pending(ref, null);
         if (url !== "about:blank") places.navigated(ref, url);
         // A site's first page after a launch takes the zoom the person kept for it; Chromium
         // holds it for the site's next pages while the app runs. A private tab keeps none:
@@ -830,10 +923,12 @@ export const serveBrowser = (options: {
         }
         changed();
       });
-      contents.on("did-fail-load", (_event, code, _description, url, isMainFrame) => {
+      contents.on("did-fail-load", (_event, code, error, url, isMainFrame) => {
+        if (!isMainFrame) return;
+        // Another navigation that cut this one short is still on its way.
+        if (places.at(ref)?.pending === url) places.pending(ref, null);
         // -3: cut short by another navigation, or stopped; not a failure to show.
-        if (!isMainFrame || code === -3) return;
-        places.failed(ref, url);
+        if (code !== -3) places.failed(ref, { url, code, error });
       });
       contents.on("zoom-changed", (_event, direction) => {
         zoomPage(contents, direction === "in" ? "in" : "out");
@@ -966,6 +1061,7 @@ export const serveBrowser = (options: {
           const tab = yield* browser.openForPerson({ private: isPrivate });
           places.openedInPlace(tab.ref, tab.private, place, opener);
           yield* browser.personUsed(tab.ref);
+          tab.navigationAsked();
           tab.contents.loadURL(url).catch(() => undefined);
         }).pipe(Effect.catch((error) => Effect.logWarning("Opening a tab failed", error))),
       );
@@ -1361,6 +1457,7 @@ export const serveBrowser = (options: {
           const pane = place === null ? undefined : panes.get(place);
           if (pane === undefined || Option.isNone(decoded)) return;
           pane.placement = decoded.value;
+          if (place === "window") laidOut(pane);
           draw();
         });
         // Only the main window's page: its conversation's client knows who is on the tabs.
@@ -1433,7 +1530,7 @@ export const serveBrowser = (options: {
     options.main.webContents.on("did-start-navigation", (details) => {
       const pane = panes.get("panel");
       if (pane !== undefined && details.isMainFrame && !details.isSameDocument) {
-        pane.placement = { bounds: null, covered: false };
+        pane.placement = NOWHERE;
         draw();
         presence = [];
         lastBot = null;

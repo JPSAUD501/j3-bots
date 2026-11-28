@@ -107,6 +107,8 @@ export const makeSignIns = (
   shelf: BaseWindow,
 ): Effect.Effect<SignIns, BrowserHostError, Scope.Scope> =>
   Effect.gen(function* () {
+    // As the app quits, the shelf closes before it is destroyed: a closed window is not touched.
+    let shelfClosed = false;
     const view = yield* Effect.acquireRelease(
       Effect.sync(() => {
         const made = new WebContentsView({
@@ -114,11 +116,14 @@ export const makeSignIns = (
         });
         made.setVisible(false);
         shelf.contentView.addChildView(made);
+        shelf.once("closed", () => {
+          shelfClosed = true;
+        });
         return made;
       }),
       (made) =>
         Effect.sync(() => {
-          shelf.contentView.removeChildView(made);
+          if (!shelfClosed && !shelf.isDestroyed()) shelf.contentView.removeChildView(made);
           if (!made.webContents.isDestroyed()) made.webContents.close();
         }),
     );

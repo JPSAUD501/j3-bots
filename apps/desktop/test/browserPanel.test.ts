@@ -17,7 +17,8 @@ import { fakeSite, launch, linkTo, mainWindow, pairFromLink, STEP } from "./elec
 // the page's view over the place the window's page leaves for it, below the
 // find bar while finding, and puts it away while a dialog lies over it. A private tab lives apart from the shared
 // sign-ins, and a tab sent to the browser's own window goes there and comes
-// back when that window closes. Needs the web client built and a display
+// back when that window closes. Quitting with that window open ends the
+// app. Needs the web client built and a display
 // (`xvfb-run`), as the smoke does. No real site is touched.
 
 const SITE_PAGE = `<!doctype html><html><head><title>Fake Shop</title></head>
@@ -161,8 +162,12 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           await page.keyboard.insertText(`${site}/private`);
           await page.keyboard.press("Enter");
         });
-        // The private tab in front, the shared one put away in the shelf.
-        const both = yield* until(views(), (now) => now.length === 2);
+        // The private tab in front, the shared one put away in the shelf. The private view shows
+        // once its page arrives, which may be after both views are there.
+        const both = yield* until(
+          views(),
+          (now) => now.length === 2 && now.some((view) => !view.shared && view.visible),
+        );
         assert.deepStrictEqual(
           both.map((view) => `${view.shared ? "shared" : "private"} ${view.visible}`).toSorted(),
           ["private true", "shared false"],
@@ -208,6 +213,31 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* until(views(), (now) => now.every((view) => view.window !== "/browser"));
         yield* Effect.promise(() =>
           page.getByRole("tab", { name: "Fake Shop" }).first().waitFor({ timeout: STEP }),
+        );
+
+        // Quit with the browser's window open: the app ends.
+        yield* Effect.promise(() =>
+          page.getByRole("button", { name: "Open in a window" }).click({ timeout: STEP }),
+        );
+        yield* until(views(), (now) => now.some((view) => view.window === "/browser"));
+        const child = app.process();
+        const exited = Effect.callback<void>((resume) => {
+          const ended = () => resume(Effect.void);
+          if (child.exitCode !== null || child.signalCode !== null) ended();
+          else child.once("exit", ended);
+          return Effect.sync(() => child.off("exit", ended));
+        });
+        // Asked once the evaluation has answered, so its answer is not cut off by the quit.
+        yield* Effect.promise(() =>
+          app.evaluate(({ app }) => {
+            setImmediate(() => app.quit());
+          }),
+        );
+        yield* exited.pipe(
+          Effect.timeout(STEP),
+          Effect.mapError(
+            () => "the app did not end after quitting with its browser's window open",
+          ),
         );
       }),
     180_000,

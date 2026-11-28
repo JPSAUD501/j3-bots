@@ -7,30 +7,73 @@ import type {
   DesktopBrowserTab,
 } from "@j3-bots/desktop-bridge";
 import { siteOf } from "@j3-bots/client-runtime/presentation";
-import { EyeOffIcon, GlobeIcon, SearchIcon } from "lucide-react";
+import { EyeOffIcon, GlobeIcon, SearchIcon, TriangleAlertIcon } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import { popup } from "./controls";
+import { hostOf, notSecure } from "./loading";
 import { SiteTile } from "./SiteTile";
 
 // The address of the tab in front, and the suggestions as the person types
 // one. Away from it, the bar shows the address quieter than typed: no
-// scheme, the path in a softer color.
+// scheme, the host with its port, the path in a softer color. While a page
+// the person or a bot asked for is on its way, its address shows at once.
+// Whatever else the bar holds sits inside it, at its end: the bar keeps its
+// width whatever appears there.
 
 /** The address, as the bar shows it while no one types: no scheme, the path quieter. */
 function ShownAddress({ url }: { readonly url: string }) {
-  const parsed = URL.parse(url);
-  if (parsed === null || (parsed.protocol !== "http:" && parsed.protocol !== "https:")) {
-    return <span className="truncate">{url}</span>;
-  }
+  const host = hostOf(url);
+  if (host === "") return <span className="truncate">{url}</span>;
+  const parsed = new URL(url);
+  const name = parsed.hostname.startsWith("www.") ? parsed.hostname.slice(4) : parsed.hostname;
   const rest = `${parsed.pathname === "/" ? "" : parsed.pathname}${parsed.search}`;
   return (
-    <span className="flex min-w-0">
-      <span className="shrink-0 text-foreground">{siteOf(url)}</span>
-      <span className="truncate text-muted-foreground">{rest}</span>
+    <span className="flex min-w-0 overflow-hidden">
+      {/* Short of room, the path goes first, then the port, then the name's start: its end names the site. */}
+      <span dir="rtl" className="max-w-full shrink-0 truncate text-foreground">
+        <bdi dir="ltr">{name}</bdi>
+      </span>
+      <span className="min-w-0 truncate text-muted-foreground">
+        {parsed.port !== "" && <span className="text-foreground">:{parsed.port}</span>}
+        {rest}
+      </span>
     </span>
+  );
+}
+
+/** How safe the way to the page is, where the site's icon would be: a plain mark, or "Not secure". */
+function Security({
+  tab,
+  led,
+}: {
+  readonly tab: DesktopBrowserTab | null;
+  /** Something leads the field, as a site's info: it stands for the globe. */
+  readonly led: boolean;
+}) {
+  const { t } = useI18n();
+  if (tab !== null && notSecure(tab)) {
+    return (
+      <span
+        className={cn(
+          "relative flex shrink-0 items-center gap-1 text-xs font-medium",
+          tab.failed === null ? "text-muted-foreground" : "text-destructive",
+        )}
+        title={t("desktopBrowser.loading.notSecureHint")}
+      >
+        <TriangleAlertIcon aria-hidden className="size-3.5" />
+        {/* In a narrow bar the mark alone says it, as Chromium's does, so the address keeps its room. */}
+        <span className="@max-[20rem]:sr-only">{t("desktopBrowser.loading.notSecure")}</span>
+      </span>
+    );
+  }
+  if (tab?.private === true) {
+    return <EyeOffIcon aria-hidden className="relative size-4 shrink-0 text-muted-foreground" />;
+  }
+  return led ? null : (
+    <GlobeIcon aria-hidden className="relative size-4 shrink-0 text-muted-foreground" />
   );
 }
 
@@ -42,6 +85,8 @@ export function AddressBar({
   addressRef,
   onCover,
   leading,
+  zoom,
+  presence,
   trailing,
 }: {
   readonly bridge: DesktopBrowserBridge;
@@ -53,6 +98,10 @@ export function AddressBar({
   readonly onCover: (what: string, covers: boolean) => void;
   /** At the start of the bar, in place of the globe: the site's own control. */
   readonly leading?: ReactNode;
+  /** The page's zoom, at the end of the bar, when it is not 100%. */
+  readonly zoom?: ReactNode;
+  /** Who is on the tab, at the end of the bar: the first to give way in a narrow one. */
+  readonly presence?: ReactNode;
   /** At the end of the bar, after the private tab's mark. */
   readonly trailing?: ReactNode;
 }) {
@@ -73,8 +122,10 @@ export function AddressBar({
   useEffect(() => {
     onCover("suggestions", listed);
   }, [listed, onCover]);
-  // A new tab waits for an address; the app's own pages have their own fields.
-  const blankTab = tab !== null && tab.url === "" && tab.internal === null ? ref : null;
+  // A new tab waits for an address; the app's own pages have their own fields, and one already
+  // on its way to a page waits for it.
+  const blankTab =
+    tab !== null && tab.url === "" && tab.internal === null && tab.pending === null ? ref : null;
   useEffect(() => {
     if (blankTab !== null) addressRef.current?.focus();
   }, [blankTab, addressRef]);
@@ -88,6 +139,8 @@ export function AddressBar({
     });
   };
   const done = () => {
+    // Suggestions still on their way are for text no longer typed.
+    asked.current += 1;
     setTyping(null);
     setSuggestions([]);
     addressRef.current?.blur();
@@ -104,30 +157,22 @@ export function AddressBar({
   };
 
   const focused = typing !== null;
+  // The page on its way, or the one there.
+  const address = tab === null ? "" : (tab.pending ?? tab.url);
   return (
     <div className="relative min-w-0 flex-1 px-1">
       <div
+        data-slot="address-field"
         className={cn(
-          "relative flex h-8 items-center gap-1.5 overflow-hidden rounded-full bg-muted px-3 text-sm",
+          "@container relative flex h-8 items-center gap-1.5 overflow-hidden rounded-full bg-muted px-3 text-sm",
           focused && "bg-surface outline-2 outline-accent",
         )}
       >
-        {/* Loading fills the bar slowly from behind the text. */}
-        {tab?.loading === true && (
-          <span
-            aria-hidden
-            className="absolute inset-y-0 start-0 w-0 animate-[address-fill_8s_var(--ease-out)_forwards] bg-muted-strong/60"
-          />
-        )}
         {leading !== undefined && <span className="relative flex shrink-0">{leading}</span>}
-        {tab?.private === true ? (
-          <EyeOffIcon aria-hidden className="relative size-4 shrink-0 text-muted-foreground" />
-        ) : (
-          leading === undefined && (
-            <GlobeIcon aria-hidden className="relative size-4 shrink-0 text-muted-foreground" />
-          )
-        )}
-        <span className="relative flex min-w-0 flex-1 items-center self-stretch">
+        <Security tab={tab} led={leading !== undefined} />
+        {/* The address takes the room it needs before what sits at the field's end, and keeps some
+            of it however narrow: who is on the tab gives way first. */}
+        <span className="relative flex min-w-12 flex-auto items-center self-stretch">
           <input
             ref={addressRef}
             role="combobox"
@@ -138,13 +183,14 @@ export function AddressBar({
             placeholder={t("desktopBrowser.address")}
             spellCheck={false}
             // Away from it, the address is still its value, drawn by the shown address over it.
-            value={typing ?? tab?.url ?? ""}
+            value={typing ?? address}
             onFocus={(event) => {
-              setTyping(tab?.url ?? "");
+              setTyping(address);
               // Clicking the address takes all of it.
               event.currentTarget.select();
             }}
             onBlur={() => {
+              asked.current += 1;
               setTyping(null);
               setSuggestions([]);
             }}
@@ -166,18 +212,24 @@ export function AddressBar({
             }}
             className={cn(
               "relative min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground",
-              !focused && tab !== null && tab.url !== "" && "text-transparent",
+              !focused && address !== "" && "text-transparent",
             )}
           />
-          {!focused && tab !== null && tab.url !== "" && (
+          {!focused && address !== "" && (
             <span
               aria-hidden
               className="pointer-events-none absolute inset-y-0 start-0.5 end-0 flex items-center"
             >
-              <ShownAddress url={tab.url} />
+              <ShownAddress url={address} />
             </span>
           )}
         </span>
+        {zoom !== undefined && <span className="relative flex shrink-0">{zoom}</span>}
+        {presence !== undefined && (
+          <span className="relative flex max-w-[45%] min-w-0 shrink-[100] items-center">
+            {presence}
+          </span>
+        )}
         {tab?.private === true && (
           <span
             className="relative shrink-0 rounded-full border border-border px-1.5 text-2xs text-muted-foreground"

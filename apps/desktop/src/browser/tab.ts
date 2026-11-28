@@ -23,6 +23,9 @@ const DEBUGGER_PROTOCOL = "1.3";
  */
 const LED_WINDOW_MS = 5_000;
 
+/** A bot's command that has the browser itself go to a page: an address, back or forward, reload. */
+const NAVIGATING = /^Page\.(?:navigate|navigateToHistoryEntry|reload)$/;
+
 /**
  * The pointer input of the view that is someone using the page. The
  * debugger's looks the same as the person's, so it is told apart by the
@@ -103,6 +106,13 @@ export interface DesktopTab {
   readonly automation: (automated: boolean) => Effect.Effect<void>;
   /** Whether the tab says it is under automation now. */
   readonly automated: () => boolean;
+  /** The app is about to have the page go somewhere, as the person asked. */
+  readonly navigationAsked: () => void;
+  /**
+   * Whether the person or a bot asked for the navigation the page starts now,
+   * through the app or the bot's tools; forgets it, as one ask starts one.
+   */
+  readonly takeNavigationAsked: () => boolean;
 }
 
 export interface DesktopTabEvents {
@@ -167,6 +177,8 @@ export const takeTab = (options: {
     /** The server's actions running on the page now. */
     let acting = 0;
     let personAt = Number.NEGATIVE_INFINITY;
+    /** A navigation the person or a bot asked for, not started yet. */
+    let navigationAsked = false;
     const personUsing = () => {
       personAt = performance.now();
       events.personInput();
@@ -248,6 +260,7 @@ export const takeTab = (options: {
 
     const relayed = yield* relayPage(contents, {
       sending: (method, params) => {
+        if (NAVIGATING.test(method)) navigationAsked = true;
         if (!presses(method, params)) return () => undefined;
         pressesInFlight += 1;
         return () => {
@@ -323,5 +336,13 @@ export const takeTab = (options: {
       },
       automation,
       automated: () => automated,
+      navigationAsked: () => {
+        navigationAsked = true;
+      },
+      takeNavigationAsked: () => {
+        const asked = navigationAsked;
+        navigationAsked = false;
+        return asked;
+      },
     };
   });

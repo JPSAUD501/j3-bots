@@ -369,7 +369,6 @@ export function DesktopBrowser({
               </>
             )
           }
-          addressRef={addressRef}
           command={command}
           bookmarks={bookmarks}
           onSignIns={onSignIns}
