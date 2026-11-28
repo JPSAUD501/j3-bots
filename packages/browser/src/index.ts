@@ -9,8 +9,8 @@ export { addressOf } from "./driver/address.ts";
 export { type DriverPage, makeDriverPage, type PointerReporter } from "./driver/DriverPage.ts";
 export { hostErrorOf } from "./driver/errors.ts";
 export type { OwnViewport } from "./driver/emulation.ts";
+export { fetchIconFile, type IconFetch, type IconNetwork, makeIconFetch } from "./iconFetch.ts";
 export {
-  fetchIconFile,
   ICON_TIMEOUT_MS,
   iconOrigin,
   makeSiteIcons,

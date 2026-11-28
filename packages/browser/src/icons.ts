@@ -5,13 +5,14 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 // A site's icon, as both hosts report it (`icons`): the icon file the page
-// names, fetched without any sign-in (`fetchIconFile`), then drawn at
+// names, fetched from the public internet alone, with no sign-in
+// (`fetchIconFile`, in `iconFetch.ts`), then drawn at
 // `BROWSER_ICON_SIZE` in the page's own renderer, which already runs the
 // site, so no file a site serves is decoded in the app's or the server's
 // process. Kept per origin, in a cache of bounded size.
 
 /** The largest icon file a host fetches: past it, the site has no icon here. */
-const MAX_ICON_FILE_BYTES = 256 * 1024;
+export const MAX_ICON_FILE_BYTES = 256 * 1024;
 /** How many origins' icons a host keeps. Each is a few kilobytes at most. */
 const ICON_CACHE_ORIGINS = 256;
 /** How long fetching and drawing one icon may take. */
@@ -30,62 +31,6 @@ export interface IconFile {
 
 /** An icon file that did not come at all, unlike one that came and is none: tried again later. */
 export class IconUnreached extends Schema.TaggedError<IconUnreached>()("IconUnreached", {}) {}
-
-/** Reads `response`'s body, or null once it passes `MAX_ICON_FILE_BYTES`. */
-const cappedBody = async (response: Response): Promise<Uint8Array | null> => {
-  const declared = Number(response.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > MAX_ICON_FILE_BYTES) {
-    await response.body?.cancel();
-    return null;
-  }
-  const reader = response.body?.getReader();
-  if (reader === undefined) return new Uint8Array();
-  const chunks: Array<Uint8Array> = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > MAX_ICON_FILE_BYTES) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  const bytes = new Uint8Array(size);
-  let at = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, at);
-    at += chunk.byteLength;
-  }
-  return bytes;
-};
-
-/**
- * The icon file at `url`, as `fetcher` (the host's own `fetch`) gets it with
- * no cookie and no other credential, so a page that names another site's
- * address as its icon gets no request of the person's signed-in session sent
- * there. Read up to `MAX_ICON_FILE_BYTES`, and cut off when the look is:
- * null when it came and is no file to draw, `IconUnreached` when it did not
- * come.
- */
-export const fetchIconFile = (
-  fetcher: (url: string, init: RequestInit) => Promise<Response>,
-  url: string,
-): Effect.Effect<IconFile | null, IconUnreached> =>
-  Effect.tryPromise({
-    try: async (signal) => {
-      const response = await fetcher(url, { signal, credentials: "omit", redirect: "follow" });
-      if (!response.ok) {
-        await response.body?.cancel();
-        return null;
-      }
-      const bytes = await cappedBody(response);
-      const type = (response.headers.get("content-type") ?? "").split(";")[0]?.trim() ?? "";
-      return bytes === null ? null : { type, bytes };
-    },
-    catch: () => new IconUnreached(),
-  });
 
 /** A page's address's origin, for `http:` and `https:` alone. */
 export const iconOrigin = (url: string): string | null => {

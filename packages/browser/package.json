@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@effect/sql-sqlite-node": "catalog:",
+    "@j3-bots/connectors": "workspace:*",
     "@j3-bots/contracts": "workspace:*",
     "@j3-bots/processes": "workspace:*",
     "effect": "catalog:",

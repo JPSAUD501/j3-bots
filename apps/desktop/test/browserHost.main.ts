@@ -31,6 +31,8 @@ app.on("window-all-closed", () => undefined);
 const program = Effect.gen(function* () {
   const browser = yield* makeDesktopBrowser({
     ...(noWindow ? { onScreen: () => [] } : {}),
+    // The check's fake sites are on the loopback, which no icon is fetched from otherwise.
+    iconNetwork: "loopback-too",
     scratch: `${folder}/scratch`,
     // The web client's build, which the check builds first.
     drawing: `${import.meta.dirname}/../../web/dist-presence/presence.js`,

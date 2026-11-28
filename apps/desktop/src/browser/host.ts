@@ -7,7 +7,14 @@
 // folder without a dialog.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import { driverTabCalls, makeSiteIcons, type PageHost, type SiteIcons } from "@j3-bots/browser";
+import {
+  driverTabCalls,
+  type IconNetwork,
+  makeIconFetch,
+  makeSiteIcons,
+  type PageHost,
+  type SiteIcons,
+} from "@j3-bots/browser";
 import {
   BROWSER_HOST_PROTOCOL_VERSION,
   BrowserDownloadId,
@@ -278,6 +285,11 @@ export const makeDesktopBrowser = (options: {
    * paints while it is watched or driven. Left out, the shelf stays shown.
    */
   readonly onScreen?: () => ReadonlyArray<BaseWindow>;
+  /**
+   * Where a site's icon may be fetched from: the public internet alone
+   * unless said, as a check whose fake sites are on the loopback says.
+   */
+  readonly iconNetwork?: IconNetwork;
 }): Effect.Effect<DesktopBrowser, BrowserHostError, Scope.Scope> =>
   Effect.gen(function* () {
     const hostScope = yield* Effect.scope;
@@ -360,6 +372,7 @@ export const makeDesktopBrowser = (options: {
     /** The icons of the shared tabs' sites; a private partition keeps its own, and forgets them with it. */
     const sharedIcons = makeSiteIcons();
     const privateIcons = new WeakMap<Session, SiteIcons>();
+    const iconFetch = yield* makeIconFetch(options.iconNetwork ?? "public");
     const iconsOf = (session: Session) => {
       if (session === shared) return sharedIcons;
       const kept = privateIcons.get(session);
@@ -796,6 +809,7 @@ export const makeDesktopBrowser = (options: {
         followIcon({
           contents,
           icons: iconsOf(contents.session),
+          through: iconFetch,
           changed: (icon) => {
             entry.icon = icon;
             run(

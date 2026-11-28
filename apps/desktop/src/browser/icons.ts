@@ -2,6 +2,7 @@
 import {
   fetchIconFile,
   ICON_TIMEOUT_MS,
+  type IconFetch,
   iconOrigin,
   pageIconsOf,
   pageIconsScript,
@@ -9,25 +10,18 @@ import {
 } from "@j3-bots/browser";
 import type { BrowserTabIcon } from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
-import type { Session, WebContents } from "electron";
+import type { WebContents } from "electron";
 
 // A tab's site icon (docs/architecture/browser.md, "Site icons"): the icon its
-// page names, fetched through the tab's own session with no sign-in, and
-// drawn in the page's own renderer, in a world apart from the page's, so no
-// file a site serves is decoded in the app's process.
+// page names, fetched from the public internet alone with no sign-in
+// (`fetchIconFile`), and drawn in the page's own renderer, in a world apart
+// from the page's, so no file a site serves is decoded in the app's process.
 
 /** How long a page's icons stay the same before they are looked up: a site may change them often. */
 const ICON_SETTLE_MS = 1_000;
 
 /** The page's world is 0, Electron's own 999 and the bots' pointers' 1710: the icons' is apart from all. */
 const ICON_WORLD = 1_711;
-
-/** The icon file at `url`, as the tab's own session fetches it with no sign-in. */
-const fetchIcon = (session: Session, url: string) =>
-  fetchIconFile(
-    (address, init) => session.fetch(address, { ...init, bypassCustomProtocolHandlers: true }),
-    url,
-  );
 
 /** Runs `script` in the icons' world of `contents`' page: what it resolved to, or null. */
 const inIconWorld = (contents: WebContents, script: string): Effect.Effect<unknown> =>
@@ -48,11 +42,13 @@ const inIconWorld = (contents: WebContents, script: string): Effect.Effect<unkno
 export const followIcon = (options: {
   readonly contents: WebContents;
   readonly icons: SiteIcons;
+  /** How the host fetches icons. */
+  readonly through: IconFetch;
   readonly changed: (icon: BrowserTabIcon | null) => void;
   /** Runs a look for as long as the tab lives. */
   readonly run: (look: Effect.Effect<void>) => void;
 }): void => {
-  const { contents, icons, changed, run } = options;
+  const { contents, icons, through, changed, run } = options;
   let shown: BrowserTabIcon | null = null;
   let origin: string | null = null;
   let looks = 0;
@@ -82,7 +78,7 @@ export const followIcon = (options: {
         const icon = yield* icons.resolve({
           pageUrl,
           candidates: named.length > 0 ? named : favicons,
-          fetch: (url) => fetchIcon(contents.session, url),
+          fetch: (url) => fetchIconFile(url, pageUrl, through),
           draw: (script) => inIconWorld(contents, script),
         });
         if (current()) show(icon);

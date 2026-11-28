@@ -28,7 +28,9 @@ import {
   driverTabCalls,
   hostErrorOf,
   fetchIconFile,
+  type IconNetwork,
   iconOrigin,
+  makeIconFetch,
   makeDriverPage,
   makeSiteIcons,
   pageIconsOf,
@@ -181,6 +183,11 @@ const fileNameOf = (suggested: string): string => {
 export const launchServerHost = (input: {
   readonly executable: string;
   readonly platform: ChromePlatform;
+  /**
+   * Where a site's icon may be fetched from: the public internet alone
+   * unless said, as a check whose fake sites are on the loopback says.
+   */
+  readonly iconNetwork?: IconNetwork;
 }): Effect.Effect<
   ServerHost,
   ServerBrowserFailed,
@@ -188,6 +195,7 @@ export const launchServerHost = (input: {
 > =>
   Effect.gen(function* () {
     const { platform } = input;
+
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const filesRoot = yield* fs
@@ -273,6 +281,7 @@ export const launchServerHost = (input: {
     // in the page's own renderer, in a world of their own.
 
     const icons = makeSiteIcons();
+    const iconFetch = yield* makeIconFetch(input.iconNetwork ?? "public");
 
     /** What `expression` resolves to in an isolated world of `page`'s top frame, or null. */
     const inIconWorld = (page: Page, expression: string) =>
@@ -300,9 +309,6 @@ export const launchServerHost = (input: {
         catch: hostErrorOf,
       }).pipe(Effect.orElseSucceed((): unknown => null));
 
-    /** The icon file at `url`, fetched by the server with no sign-in, as the desktop fetches one. */
-    const fetchIcon = (url: string) => fetchIconFile(fetch, url);
-
     /** Tells the server the tab's icon when it is not the one told last. */
     const tellIcon = Effect.fnUntraced(function* (ref: BrowserTabRef, icon: BrowserTabIcon | null) {
       const tab = tabs.get(ref);
@@ -316,7 +322,7 @@ export const launchServerHost = (input: {
       const icon = yield* icons.resolve({
         pageUrl: url,
         candidates: pageIconsOf(yield* inIconWorld(page, pageIconsScript)),
-        fetch: fetchIcon,
+        fetch: (icon) => fetchIconFile(icon, url, iconFetch),
         draw: (script) => inIconWorld(page, script),
       });
       // The page may have gone elsewhere meanwhile: then its icon is that page's.

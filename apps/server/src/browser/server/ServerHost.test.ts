@@ -125,7 +125,12 @@ describe.skipIf(executablePath === undefined)("the server's browser", () => {
       Effect.gen(function* () {
         if (executablePath === undefined) return;
         const origin = yield* localSite;
-        const host = yield* launchServerHost({ executable: executablePath, platform: "linux64" });
+        const host = yield* launchServerHost({
+          executable: executablePath,
+          platform: "linux64",
+          // The site is on the loopback, which no icon is fetched from otherwise.
+          iconNetwork: "loopback-too",
+        });
         const tab = BrowserTabRef.make("tab-1");
         const evaluate = (expression: string) =>
           Effect.map(host.evaluate({ tab, expression, awaitPromise: false }), ({ value }) => value);
