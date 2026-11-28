@@ -616,7 +616,7 @@ function sampleIntents({ get, update }: Store, secrets: SecretsHandle): ShellInt
           : "No problem. I’ll call the garage to book it instead.",
       ),
     // The sample has no browser to open.
-    openBrowser: nothing,
+    openBrowserHelp: nothing,
     declineSecretAsk: (entryId) =>
       answer(
         entryId,

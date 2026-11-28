@@ -43,6 +43,16 @@ Every new bot can browse the web. In the bot's details, **Browser: Can browse th
 
 **Every bot with the switch on shares your sign-ins**: wherever you, or one of those bots, signs in, in any tab of J3 Bots' browser, on any of your computers or on the server, all of them are signed in. On those sites a bot acts as you. The browser starts signed out of every site, and a bot that meets a sign-in asks you for it: sign in there only on sites every bot with the browser may use, and turn the browser off for bots that should not.
 
+### What sites see
+
+J3 Bots' browsers say what they are, and get around no site's checks ([decision 0112](../decisions/0112-j3s-browsers-say-what-they-are.md)):
+
+- **On your computer**, the browser names itself as Electron, the engine of the desktop app, and not as Google Chrome. A tab says it is under automation while a bot is on it, and not while only you use it.
+- **On the server**, the browser says it is headless Chrome under automation, which it always is.
+- **Google and Microsoft decide** whether they let you sign in there. Google may refuse in the server's browser, and possibly on your computer, with "Couldn't sign you in. This browser or app may not be secure". When it does, your bot says so plainly. For a bot's work with Google's or Microsoft's data, add their connector instead ([Connectors](#connectors)).
+- **When a bot asks you to sign in**, the desktop app opens the site in a tab of your own that no bot is on: sign in there, and the bot's tab is signed in too.
+- **A bot never types a saved login** into Google's or Microsoft's own account sign-in pages, even one it may use: it asks you to sign in.
+
 ### What the machine needs
 
 While the J3 Bots app is open on a computer, its own browser runs a bot's tabs, there and with your connection. When no app is open, the server runs them in its own browser, which it downloads the first time a tab opens on it: Chrome for Testing, the version the release pins, about 210 MB (413 MB unpacked), from Google's storage, into `browser/chrome/` in the data directory. The machine must reach Google's storage then. The download is checked against the size and checksum the release pins before anything in it is used.

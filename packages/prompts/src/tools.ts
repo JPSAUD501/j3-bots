@@ -1757,6 +1757,8 @@ export const FILL_NOTES: Readonly<
     "The page changed while it was being filled. Nothing was typed, and this tab takes no fill in this turn.",
   "refused-before":
     "A fill was already refused on this tab in this turn. Nothing was typed. Tell your user what happened.",
+  "account-sign-in":
+    "This is Google's or Microsoft's own account sign-in, where J3 Bots never types a saved login: both ask that a person signs in there, not automation. Nothing was typed. Ask your user to sign in with `request_browser_help` (reason `login`): they sign in in a tab of their own, and the site is signed in for you once they have.",
   stopped: "Your turn was stopped before anything was typed.",
   unavailable:
     "The browser or your user's secrets did not answer, so the fill may not have finished. Look at the page before you try again.",

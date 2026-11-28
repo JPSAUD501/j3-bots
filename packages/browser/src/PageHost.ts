@@ -74,6 +74,9 @@ export interface PageHost {
     input: PageHostPayload<"tab.screencastAck">,
   ) => Effect.Effect<void, BrowserHostError>;
   readonly input: (input: PageHostPayload<"tab.input">) => Effect.Effect<void, BrowserHostError>;
+  readonly automation: (
+    input: PageHostPayload<"tab.automation">,
+  ) => Effect.Effect<void, BrowserHostError>;
   readonly probe: (
     input: PageHostPayload<"tab.probe">,
   ) => Effect.Effect<{ readonly editable: boolean }, BrowserHostError>;
@@ -190,6 +193,7 @@ export const pageHostHandlers = (host: PageHost) =>
     "tab.screencast": (input) => host.screencast(input),
     "tab.screencastAck": (input) => host.screencastAck(input),
     "tab.input": (input) => host.input(input),
+    "tab.automation": (input) => host.automation(input),
     "tab.probe": (input) => host.probe(input),
     "files.put": (input) => host.putFile(input),
     "download.take": (input) =>
@@ -263,6 +267,8 @@ export const remotePageHost = (client: PageHostClient): PageHost => ({
   screencastAck: (input) =>
     client["tab.screencastAck"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   input: (input) => client["tab.input"](input).pipe(Effect.catchTag("RpcClientError", lost)),
+  automation: (input) =>
+    client["tab.automation"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   probe: (input) => client["tab.probe"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   putFile: (input) => client["files.put"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   takeDownload: (input) =>

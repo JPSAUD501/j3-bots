@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The launch flags and the Chrome identity follow T3 Code v0.1.13,
+// The launch flags follow T3 Code v0.1.13,
 // apps/server/src/preview/ServerBrowserContexts.ts (MIT License, Copyright (c)
 // 2026 T3 Tools Inc.; see packages/browser/NOTICE), with the changes the 0.16
-// browser spike measured: full Chrome for Testing, a device scale factor of 1,
-// and client hints that name the form factor.
+// browser spike measured: full Chrome for Testing and a device scale factor of
+// 1. Changed here: the browser says what it is (decision 0112), so none of its
+// identity or of its automation is hidden.
 import {
   BROWSER_HOST_PROTOCOL_VERSION,
   type BrowserCookieChanges,
@@ -54,6 +55,27 @@ import {
 } from "playwright-core";
 import { CHROME_VERSION, type ChromePlatform } from "./chrome.ts";
 
+/** What `Browser.getVersion` answers, of which the host tells the user agent. */
+const BrowserVersion = Schema.Struct({ userAgent: Schema.String });
+const decodeBrowserVersion = Schema.decodeUnknownEffect(BrowserVersion);
+
+/**
+ * The launch switches beyond Playwright's own. The browser stays what it is
+ * under Playwright: Chrome for Testing, headless, under automation, which
+ * its user agent (`HeadlessChrome`) and `navigator.webdriver` say. FedCM is
+ * off: its account chooser is the browser's own window, which no viewer
+ * shows, so "Sign in with Google" buttons fall back to their pop-up. It is
+ * a Blink feature here, as Playwright sets `--disable-features` itself and
+ * a second one would replace its list.
+ */
+const SERVER_BROWSER_ARGS: ReadonlyArray<string> = [
+  "--force-device-scale-factor=1",
+  "--disable-blink-features=FedCm",
+  "--no-first-run",
+  "--no-default-browser-check",
+  "--disable-background-networking",
+];
+
 /** Cookies as `Storage.getCookies` answers, each read by the shared mapping. */
 const CdpCookies = Schema.Struct({ cookies: Schema.Array(Schema.Unknown) });
 
@@ -89,55 +111,6 @@ const webOriginOf = (url: string): string | undefined => {
 
 /** The page size every server tab has, in CSS pixels: a laptop's. */
 const VIEWPORT = { width: 1280, height: 800 } as const;
-
-const MAJOR = CHROME_VERSION.split(".")[0] ?? "0";
-
-/**
- * Chrome's reduced user agent per system: the version past the major is
- * zeros, and Linux always says x86_64, as Chrome itself does.
- */
-const PLATFORM_UA: Readonly<Record<ChromePlatform, string>> = {
-  linux64: "X11; Linux x86_64",
-  "linux-arm64": "X11; Linux x86_64",
-  "mac-arm64": "Macintosh; Intel Mac OS X 10_15_7",
-  "mac-x64": "Macintosh; Intel Mac OS X 10_15_7",
-  win64: "Windows NT 10.0; Win64; x64",
-};
-
-const HINT_PLATFORM: Readonly<Record<ChromePlatform, string>> = {
-  linux64: "Linux",
-  "linux-arm64": "Linux",
-  "mac-arm64": "macOS",
-  "mac-x64": "macOS",
-  win64: "Windows",
-};
-
-const userAgentOf = (platform: ChromePlatform) =>
-  `Mozilla/5.0 (${PLATFORM_UA[platform]}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${MAJOR}.0.0.0 Safari/537.36`;
-
-const brands = (version: (major: string) => string) => [
-  { brand: "Chromium", version: version(MAJOR) },
-  { brand: "Google Chrome", version: version(MAJOR) },
-  { brand: "Not A(Brand", version: version("99") },
-];
-
-/** The browser as sites see it: Chrome of its own version, on this system, a desktop. */
-const presentAsChrome = (cdp: CDPSession, platform: ChromePlatform) =>
-  cdp.send("Emulation.setUserAgentOverride", {
-    userAgent: userAgentOf(platform),
-    userAgentMetadata: {
-      brands: brands((major) => major),
-      fullVersionList: brands((major) => (major === MAJOR ? CHROME_VERSION : `${major}.0.0.0`)),
-      platform: HINT_PLATFORM[platform],
-      platformVersion: "",
-      architecture: platform === "linux-arm64" || platform === "mac-arm64" ? "arm" : "x86",
-      bitness: "64",
-      model: "",
-      mobile: false,
-      wow64: false,
-      formFactors: ["Desktop"],
-    },
-  });
 
 /** The browser could not start: why, as far as the server can tell. */
 export class ServerBrowserFailed extends Schema.TaggedError<ServerBrowserFailed>()(
@@ -221,15 +194,7 @@ export const launchServerHost = (input: {
             // Chrome's own sandbox: a host that blocks it is set up once, as
             // `j3-bots doctor` says.
             chromiumSandbox: true,
-            args: [
-              "--force-device-scale-factor=1",
-              "--disable-blink-features=AutomationControlled",
-              `--user-agent=${userAgentOf(platform)}`,
-              "--no-first-run",
-              "--no-default-browser-check",
-              "--disable-background-networking",
-            ],
-            ignoreDefaultArgs: ["--enable-automation"],
+            args: [...SERVER_BROWSER_ARGS],
           }),
         catch: failureOf,
       }),
@@ -240,7 +205,6 @@ export const launchServerHost = (input: {
         browser.newContext({
           viewport: VIEWPORT,
           deviceScaleFactor: 1,
-          userAgent: userAgentOf(platform),
           // A download stays in Playwright's own folder until the server
           // takes it (`download.take`) or the browser closes.
           acceptDownloads: true,
@@ -252,6 +216,15 @@ export const launchServerHost = (input: {
       try: () => browser.newBrowserCDPSession(),
       catch: failureOf,
     });
+    const { userAgent } = yield* Effect.tryPromise({
+      try: () => browserCdp.send("Browser.getVersion"),
+      catch: failureOf,
+    }).pipe(
+      Effect.flatMap(decodeBrowserVersion),
+      Effect.catchTag("SchemaError", (error) =>
+        Effect.fail(new ServerBrowserFailed({ reason: "other", detail: error.message })),
+      ),
+    );
     const contextId = yield* Effect.tryPromise({
       try: async () => {
         const probe = await context.newPage();
@@ -291,11 +264,7 @@ export const launchServerHost = (input: {
     const adopt = Effect.fnUntraced(function* (ref: BrowserTabRef, page: Page) {
       const scope = yield* Scope.fork(hostScope);
       const cdp = yield* Effect.tryPromise({
-        try: async () => {
-          const session = await context.newCDPSession(page);
-          await presentAsChrome(session, platform);
-          return session;
-        },
+        try: () => context.newCDPSession(page),
         catch: hostErrorOf,
       }).pipe(Effect.tapError(() => Scope.close(scope, Exit.void)));
       const driver = yield* makeDriverPage({ tab: ref, page, cdp }).pipe(Scope.provide(scope));
@@ -687,7 +656,7 @@ export const launchServerHost = (input: {
               : "win32",
           arch: platform === "linux-arm64" || platform === "mac-arm64" ? "arm64" : "x64",
         },
-        browser: { version: CHROME_VERSION, userAgent: userAgentOf(platform) },
+        browser: { version: CHROME_VERSION, userAgent },
         capabilities: {
           screencast: true,
           input: true,
@@ -706,6 +675,11 @@ export const launchServerHost = (input: {
       open,
       close,
       ...tabCalls,
+      // Always under automation, which its pages always say: there is nothing to change.
+      automation: ({ tab }) =>
+        Effect.suspend(() =>
+          tabs.has(tab) ? Effect.void : Effect.fail(new BrowserHostError({ reason: "no-tab" })),
+        ),
       readCookies,
       writeCookies,
       readStorage,

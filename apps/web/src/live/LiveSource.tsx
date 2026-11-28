@@ -1518,8 +1518,12 @@ function LiveShell({
     ...cards,
     ...(recordings.recordScreen === undefined ? {} : { recordScreen: recordings.recordScreen }),
     // The viewer opens over the bot's conversation, on the tab the address names.
-    openBrowser: (botId, tab) =>
-      void navigate({ to: "/bots/$botId", params: { botId }, search: { browser: tab } }),
+    openBrowserHelp: ({ author, tab }) =>
+      void navigate({
+        to: "/bots/$botId",
+        params: { botId: author.botId },
+        search: { browser: tab },
+      }),
     openWorkFold: folds.open,
     closeWorkFold: folds.close,
     openAttachment: attachments.open,

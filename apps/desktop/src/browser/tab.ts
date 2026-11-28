@@ -6,10 +6,11 @@
 import { type DriverPage, makeDriverPage } from "@j3-bots/browser";
 import { BrowserHostError, type BrowserTabRef } from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type { WebContents, WebContentsView } from "electron";
 import { makeInputHold } from "./hold.ts";
-import type { Identity } from "./identity.ts";
 import { pageMayGo } from "./policy.ts";
 import { relayPage } from "./relay.ts";
 
@@ -51,6 +52,15 @@ const presses = (method: string, params: Readonly<Record<string, unknown>>) => {
   }
 };
 
+/** A frame of another site joining the page, as the debugger tells it: a session of its own. */
+const decodeAttached = Schema.decodeUnknownOption(
+  Schema.Struct({
+    sessionId: Schema.String,
+    targetInfo: Schema.Struct({ type: Schema.String }),
+  }),
+);
+const decodeDetached = Schema.decodeUnknownOption(Schema.Struct({ sessionId: Schema.String }));
+
 /** One tab of the desktop's browser: its view, its page, and its driver. */
 export interface DesktopTab {
   readonly ref: BrowserTabRef;
@@ -75,6 +85,14 @@ export interface DesktopTab {
   readonly botLed: () => boolean;
   /** The person used the tab from the app: its address bar, back, reload. */
   readonly personUsed: () => void;
+  /**
+   * Whether a bot is on the tab (decision 0112): while one is, its page and
+   * every frame in it say they are under automation (`navigator.webdriver`),
+   * as Chromium says it of a browser under remote control.
+   */
+  readonly automation: (automated: boolean) => Effect.Effect<void>;
+  /** Whether the tab says it is under automation now. */
+  readonly automated: () => boolean;
 }
 
 export interface DesktopTabEvents {
@@ -100,21 +118,21 @@ const settled = (contents: WebContents) =>
 /**
  * Takes `view`'s page as the tab `ref` for as long as the scope lives:
  * keeps it on the schemes a tab may show, and once its first load ends
- * attaches its debugger, gives it the browser's identity and connects the
- * driver. A view of its own loads a blank page here; a pop-up's first
- * page, which its opener is loading, is waited for, and shows the
- * session's identity alone.
+ * attaches its debugger and connects the driver. A view of its own loads a
+ * blank page here; a pop-up's first page, which its opener is loading, is
+ * waited for. `automated`: a bot is on it from the start, so the first page
+ * of a view of its own already says it is under automation.
  */
 export const takeTab = (options: {
   readonly ref: BrowserTabRef;
   readonly private: boolean;
   readonly view: WebContentsView;
-  readonly identity: Identity;
   readonly adopted: boolean;
+  readonly automated: boolean;
   readonly events: DesktopTabEvents;
 }): Effect.Effect<DesktopTab, BrowserHostError, Scope.Scope> =>
   Effect.gen(function* () {
-    const { view, identity, events } = options;
+    const { view, events } = options;
     const contents = view.webContents;
 
     const guard = (event: { readonly url: string; preventDefault: () => void }) => {
@@ -179,16 +197,39 @@ export const takeTab = (options: {
           if (!contents.isDestroyed() && contents.debugger.isAttached()) contents.debugger.detach();
         }),
     );
-    // The page's script sees the same Chrome the request headers name.
-    yield* Effect.tryPromise({
-      try: () =>
-        contents.debugger.sendCommand("Emulation.setUserAgentOverride", {
-          userAgent: identity.userAgent,
-          platform: identity.navigatorPlatform,
-          userAgentMetadata: identity.metadata,
-        }),
-      catch: (cause) => failed(`The page's identity was not set: ${String(cause)}`),
+
+    // Under automation while a bot is on the tab. The page's setting holds
+    // across its navigations, but a frame of another site runs in a process
+    // of its own, which only its own session reaches (verified on Linux,
+    // Electron 44): each is told as it joins, before the driver lets it run,
+    // as this hears the debugger before the relay does. Not awaited, as the
+    // painting is not: the commands after it still reach the page after it.
+    let automated = options.automated;
+    const frames = new Set<string>();
+    const tell = (sessionId?: string) =>
+      void contents.debugger
+        .sendCommand("Emulation.setAutomationOverride", { enabled: automated }, sessionId)
+        .catch(() => undefined);
+    contents.debugger.on("message", (_event, method, params) => {
+      if (method === "Target.attachedToTarget") {
+        const attached = decodeAttached(params);
+        if (Option.isNone(attached) || attached.value.targetInfo.type !== "iframe") return;
+        frames.add(attached.value.sessionId);
+        if (automated) tell(attached.value.sessionId);
+      } else if (method === "Target.detachedFromTarget") {
+        const detached = decodeDetached(params);
+        if (Option.isSome(detached)) frames.delete(detached.value.sessionId);
+      }
     });
+    if (automated) tell();
+    const automation = (on: boolean) =>
+      Effect.sync(() => {
+        if (on === automated || contents.isDestroyed()) return;
+        automated = on;
+        tell();
+        for (const frame of frames) tell(frame);
+      });
+
     const relayed = yield* relayPage(contents, {
       sending: (method, params) => {
         if (DRIVING.test(method)) botAt = performance.now();
@@ -239,5 +280,7 @@ export const takeTab = (options: {
       personUsed: () => {
         personAt = performance.now();
       },
+      automation,
+      automated: () => automated,
     };
   });
