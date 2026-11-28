@@ -411,7 +411,8 @@ export const restingAt = (at: Point): PointerMotion => {
  * does: the page answers the click as the bot makes it, so the pointer has to
  * be there by then, and the bot does not wait for it. It answers quicker if
  * its spring would take longer, sets off from where the arrow is drawn, and
- * its tip keeps to the path, since the filter has no time to follow.
+ * its tip keeps to the path, since the filter has no time to follow. A move
+ * that cuts such a dart short sets off from where the arrow is drawn, at rest.
  */
 export const startMove = (
   motion: PointerMotion,
@@ -422,10 +423,14 @@ export const startMove = (
 ): PointerMotion => {
   "worklet";
   const hurried = Number.isFinite(due);
-  // In a hurry, from the tip as drawn, heading the way it goes, so nothing jumps.
+  // A dart cut short leaves the tip at a speed no filter could follow from: the tip stops where
+  // it is drawn, and the new move sets off from there.
+  const cut = motion.moving && Number.isFinite(motion.due);
+  // In a hurry, or cutting a dart, from the tip as drawn, heading the way it goes, so nothing jumps.
+  const fromTip = hurried || cut;
   const tipSpeed = Math.hypot(motion.tipSpeedX, motion.tipSpeedY);
-  const tipHeads = hurried && tipSpeed > 1e-6;
-  const from = hurried ? { x: motion.tipX, y: motion.tipY } : { x: motion.x, y: motion.y };
+  const tipHeads = fromTip && tipSpeed > 1e-6;
+  const from = fromTip ? { x: motion.tipX, y: motion.tipY } : { x: motion.x, y: motion.y };
   const heading = tipHeads
     ? { x: motion.tipSpeedX / tipSpeed, y: motion.tipSpeedY / tipSpeed }
     : { x: motion.headingX, y: motion.headingY };
@@ -444,6 +449,8 @@ export const startMove = (
     y: from.y,
     headingX: heading.x,
     headingY: heading.y,
+    tipSpeedX: cut ? 0 : motion.tipSpeedX,
+    tipSpeedY: cut ? 0 : motion.tipSpeedY,
     driftTime: 0,
     // The drift is in where the tip is drawn, which the move sets off from: it ends there.
     driftEnvelope: hurried ? 0 : motion.driftEnvelope,

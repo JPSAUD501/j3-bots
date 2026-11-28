@@ -167,17 +167,20 @@ describe("a bot pointer's click", () => {
         { x: 640, y: 400 },
         { x: 1260, y: 780 },
       ]) {
-        let landed: { readonly time: number; readonly x: number; readonly y: number } | null = null;
+        const landings: Array<{ readonly time: number; readonly x: number; readonly y: number }> =
+          [];
         run(
           startMove(restingAt({ x: 100, y: 100 }), to, moveResponse(0.6), bounds, due),
           1,
           hz,
           moving,
           (step, time) => {
-            if (step.arrived) landed = { time, x: step.motion.tipX, y: step.motion.tipY };
+            if (step.arrived) landings.push({ time, x: step.motion.tipX, y: step.motion.tipY });
           },
         );
-        if (landed === null) throw new Error("it never arrived");
+        const [landed, ...again] = landings;
+        if (landed === undefined) throw new Error("it never arrived");
+        expect(again).toEqual([]);
         const { time, x, y } = landed;
         // On the frame that takes it past its time, never on a later one.
         expect(time).toBeLessThanOrEqual(Math.ceil(due * hz - 1e-6) / hz + 1e-9);
@@ -195,6 +198,23 @@ describe("a bot pointer's click", () => {
     expect({ x: motion.path.x0, y: motion.path.y0 }).toEqual(drawn);
     const end = run(motion, 2, hz);
     expect({ x: end.tipX, y: end.tipY, lean: end.lean }).toEqual({ x: 600, y: 100, lean: 0 });
+  });
+
+  it("cut short by a new point, goes there without flying past it or off the page", () => {
+    const hz = 60;
+    const darting = run(
+      startMove(restingAt({ x: 100, y: 100 }), { x: 1200, y: 700 }, moveResponse(0.6), bounds, due),
+      1 / hz,
+      hz,
+    );
+    const to = { x: darting.tipX + 20, y: darting.tipY + 20 };
+    let past = 0;
+    run(startMove(darting, to, moveResponse(0.02), bounds), 2, hz, moving, (step) => {
+      const { tipX, tipY } = step.motion;
+      expect(tipX >= 0 && tipX <= page.width && tipY >= 0 && tipY <= page.height).toBe(true);
+      past = Math.max(past, Math.hypot(tipX - to.x, tipY - to.y));
+    });
+    expect(past).toBeLessThan(40);
   });
 
   it("from a thinking drift, lands on its point and does not drift away after", () => {

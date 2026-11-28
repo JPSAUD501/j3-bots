@@ -315,12 +315,15 @@ export function BotCursor({
   }, [side, tagWidth]);
   useEffect(() => () => sliding.current?.stop(), []);
 
+  // A pointer fades in where it first shows, but one whose first point is a click is there at
+  // once: it lands as the page answers, and its press and ring play in full.
+  const [fades] = useState(() => !(point.action === "click" && clicked === point.sequence));
   const open = tagged || held;
   return (
     <span
       ref={placed}
       aria-hidden
-      className="fade-in pointer-events-none absolute inset-0 block"
+      className={`${fades ? "fade-in " : ""}pointer-events-none absolute inset-0 block`}
       style={{
         zIndex: layer,
         opacity: held ? pointer.heldOpacity : 1,

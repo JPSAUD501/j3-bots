@@ -449,9 +449,12 @@ function Pointer({
     ],
   }));
 
+  // A pointer fades in where it first shows, but one whose first point is a click is there at
+  // once: it lands as the page answers, and its press and ring play in full.
+  const [fades] = useState(() => !(cursor.action === "click" && cursor.sequence !== answered));
   return (
     <Animated.View
-      entering={FadeIn.duration(durations.state)}
+      {...(fades ? { entering: FadeIn.duration(durations.state) } : {})}
       style={[{ position: "absolute", zIndex: layer }, placedStyle]}
     >
       <Animated.View
