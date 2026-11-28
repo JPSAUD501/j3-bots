@@ -6,6 +6,8 @@ import {
   PairResult,
   ProviderConnectionOutcome,
   ProviderConnectionRequest,
+  TailscaleStatus,
+  TailscaleTurned,
 } from "@j3-bots/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -29,6 +31,7 @@ import { connectProviders } from "../providers/connect.ts";
 import { Network, reachableOrigins } from "../system/Network.ts";
 import * as Ports from "../system/Ports.ts";
 import { ServerStop } from "../ServerStop.ts";
+import { Tailscale } from "../tailscale/Tailscale.ts";
 import { RunningWork } from "../turns/RunningWork.ts";
 import { SendPause } from "../turns/SendPause.ts";
 import { RefusedNames } from "../web/RefusedNames.ts";
@@ -171,6 +174,30 @@ const routes = Layer.mergeAll(
       return yield* HttpServerResponse.schemaJson(RunningWorkReply)({ bots: working.length }).pipe(
         Effect.orDie,
       );
+    }),
+  ),
+  HttpRouter.add(
+    "GET",
+    ADMIN_PATHS.tailscale,
+    Effect.gen(function* () {
+      const status = yield* (yield* Tailscale).status;
+      return yield* HttpServerResponse.schemaJson(TailscaleStatus)(status).pipe(Effect.orDie);
+    }),
+  ),
+  HttpRouter.add(
+    "POST",
+    ADMIN_PATHS.tailscaleOn,
+    Effect.gen(function* () {
+      const turned = yield* (yield* Tailscale).turnOn;
+      return yield* HttpServerResponse.schemaJson(TailscaleTurned)(turned).pipe(Effect.orDie);
+    }),
+  ),
+  HttpRouter.add(
+    "POST",
+    ADMIN_PATHS.tailscaleOff,
+    Effect.gen(function* () {
+      const turned = yield* (yield* Tailscale).turnOff;
+      return yield* HttpServerResponse.schemaJson(TailscaleTurned)(turned).pipe(Effect.orDie);
     }),
   ),
   HttpRouter.add(

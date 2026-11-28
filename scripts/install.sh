@@ -456,3 +456,7 @@ say "  $step. Give bots a way to their models: \`$command_name provider connect\
 say "     or \`$command_name provider login claude-code\` and \`$command_name provider login codex --device-auth\` to sign each one in."
 step=$((step + 1))
 say "  $step. Pair a browser or an app: \`$command_name pair\`."
+if command -v tailscale >/dev/null 2>&1; then
+  say ""
+  say "Tailscale is here: \`$command_name tailscale on\` makes your bots reachable from your phone anywhere."
+fi

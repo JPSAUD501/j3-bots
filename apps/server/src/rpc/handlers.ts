@@ -52,6 +52,7 @@ import { SignIns } from "../providers/SignIns.ts";
 import { homeLayout } from "../home/entries.ts";
 import { Harnesses, withCopies } from "../harnesses/Harnesses.ts";
 import { Network, reachableOrigins } from "../system/Network.ts";
+import { Tailscale, withTailnetOrigin } from "../tailscale/Tailscale.ts";
 import { Cards } from "../turns/Cards.ts";
 import { Reactions } from "../reactions/Reactions.ts";
 import { Pipeline } from "../turns/Pipeline.ts";
@@ -145,20 +146,24 @@ export const handlers = J3Rpcs.toLayer(
     const connectContext = yield* Effect.context<Engine | RunningWork | SendPause>();
     const telemetry = yield* Telemetry;
     const telemetryClients = yield* TelemetryClients;
+    const tailscale = yield* Tailscale;
     /** What this socket's client said it is, which its usage data carries. */
     const client = yield* Ref.make<TelemetryClient | undefined>(undefined);
 
     /**
      * A code, and the origins `j3-bots pair` lists, read when asked since
-     * interfaces come and go. A client reached the server through the
-     * listener, so it has bound.
+     * interfaces come and go, with where Tailscale serves the bots. A client
+     * reached the server through the listener, so it has bound.
      */
     const startPairing = Effect.gen(function* () {
       const grant = yield* devices.startPairing;
       const origins = yield* reachableOrigins(yield* Deferred.await(listener), publicOrigin).pipe(
         Effect.provideService(Network, network),
       );
-      return { ...grant, origins };
+      return {
+        ...grant,
+        origins: withTailnetOrigin(origins, publicOrigin, yield* tailscale.servedOrigin),
+      };
     });
 
     /**
@@ -444,6 +449,10 @@ export const handlers = J3Rpcs.toLayer(
       "bookmark.edit": (input) => bookmarks.edit(input),
       "bookmark.move": (input) => bookmarks.move(input),
       "bookmark.delete": (input) => bookmarks.remove(input),
+      // Any paired device may: it holds the operator's authority, and only the server's own route changes.
+      "tailscale.status": () => tailscale.status,
+      "tailscale.turnOn": () => tailscale.turnOn,
+      "tailscale.turnOff": () => tailscale.turnOff,
       // The page names where an own app's sign-ins return, as `begin` would send them.
       "connectors.get": Effect.fn("connectors.get")(function* ({ ref, language }) {
         const details = yield* connectorSources.get(ref, language);

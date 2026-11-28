@@ -5,6 +5,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import { AttachmentOffsets, BotFile, MessageAttachments } from "./attachment.ts";
 import { SkillRpcs } from "./skill.ts";
+import { TailscaleRpcs } from "./tailscale.ts";
 import { BookmarkRpcs } from "./bookmark.ts";
 import { ThemeRpcs } from "./theme.ts";
 import { VoiceRpcs } from "./voice.ts";
@@ -1728,4 +1729,5 @@ export const J3Rpcs = RosterRpcs.merge(
   VoiceRpcs,
   ThemeRpcs,
   BookmarkRpcs,
+  TailscaleRpcs,
 );

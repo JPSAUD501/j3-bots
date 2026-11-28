@@ -3392,6 +3392,90 @@ const sentences = {
   "card.quick.open": "Abrir a conversa",
   "card.quick.failed": "Não foi enviada. Ela está na sua conversa com {name}, para tentar de novo.",
   "card.quick.gone": "{name} não está mais aqui.",
+  // Reaching the bots from anywhere through Tailscale, in Settings → Devices: tailscale.*
+  "tailscale.title": "Use seus bots de qualquer lugar",
+  "tailscale.what.here":
+    "Seu celular acessa os bots deste computador onde estiver, pelo Tailscale: uma rede privada sua, grátis para uso pessoal. Nada fica aberto para a internet.",
+  "tailscale.what.there":
+    "Seu celular acessa seus bots onde estiver, pelo Tailscale do computador em que eles rodam: uma rede privada sua, grátis para uso pessoal. Nada fica aberto para a internet.",
+  "tailscale.steps": "Etapas",
+  "tailscale.step.get": "Baixar o Tailscale",
+  "tailscale.step.signIn": "Entrar",
+  "tailscale.step.connect": "Conectar",
+  "tailscale.step.pair": "Parear",
+  "tailscale.step.done": "{step}, feito",
+  "tailscale.check": "Verificar de novo",
+  "tailscale.checking": "Verificando…",
+  "tailscale.missing.here": "O Tailscale ainda não está neste computador.",
+  "tailscale.missing.there": "O Tailscale ainda não está no computador em que seus bots rodam.",
+  "tailscale.get": "Baixar o Tailscale",
+  "tailscale.comeBack": "Instale, entre na sua conta e volte: o J3 Bots verifica de novo sozinho.",
+  "tailscale.off.here": "O Tailscale está instalado, mas desligado. Abra e ligue.",
+  "tailscale.off.there":
+    "O Tailscale está instalado no computador em que seus bots rodam, mas desligado. Ligue lá.",
+  "tailscale.off.linux": "O Tailscale está instalado, mas desligado. Ligue com:",
+  "tailscale.noService":
+    "O Tailscale está instalado, mas o serviço dele não está rodando. Inicie com:",
+  "tailscale.signedOut.here":
+    "O Tailscale está instalado. Entre nele neste computador, com a conta que você vai usar no celular.",
+  "tailscale.signedOut.there":
+    "O Tailscale está instalado. Entre nele no computador em que seus bots rodam, com a conta que você vai usar no celular.",
+  "tailscale.signIn": "Entrar no Tailscale",
+  "tailscale.signIn.command":
+    "Rode isto num terminal e abra, em qualquer dispositivo, o link que ele mostrar:",
+  "tailscale.approval":
+    "Conta conectada. O admin da sua tailnet ainda precisa aprovar esta máquina.",
+  "tailscale.approve": "Abrir suas máquinas no Tailscale",
+  "tailscale.outdated.title": "Atualize o Tailscale antes",
+  "tailscale.outdated":
+    "É o Tailscale {version}. Versões anteriores à {minimum} têm problemas de segurança conhecidos.",
+  "tailscale.update": "Atualizar o Tailscale",
+  "tailscale.update.command": "Atualize com:",
+  "tailscale.https.title": "Sua tailnet precisa de HTTPS, uma vez",
+  "tailscale.https":
+    "Ligue o MagicDNS e os certificados HTTPS no Tailscale. Depois volte: o J3 Bots verifica de novo sozinho.",
+  "tailscale.https.open": "Ligar o HTTPS no Tailscale",
+  "tailscale.ready.address": "Endereço",
+  "tailscale.ready.machine": "Máquina",
+  "tailscale.ready.public":
+    "Esse nome vai para registros públicos de certificados quando ganha HTTPS. Se ele diz mais do que você gostaria, renomeie a máquina no Tailscale antes.",
+  "tailscale.connect": "Conectar pelo Tailscale",
+  "tailscale.connecting": "Conectando…",
+  "tailscale.rename": "Renomear no Tailscale",
+  "tailscale.command.here":
+    "Uma etapa precisa da sua senha. Rode isto num terminal deste computador:",
+  "tailscale.command.there":
+    "Uma etapa precisa de um administrador. Rode isto num terminal do computador em que seus bots rodam:",
+  "tailscale.command.windows":
+    "Uma etapa precisa de um administrador. Rode isto num terminal aberto como administrador:",
+  "tailscale.command.copy": "Copiar o comando",
+  "tailscale.command.waiting": "Esperando o Tailscale…",
+  "tailscale.command.why":
+    "O J3 Bots não pede para controlar o Tailscale: seus bots rodam como você, e não deveriam poder mudá-lo.",
+  "tailscale.cancel": "Cancelar",
+  "tailscale.portsTaken":
+    "As portas HTTPS do Tailscale aqui, 443 e 8443, já servem outra coisa. O J3 Bots não mexe nelas.",
+  "tailscale.on": "Ligado em {address}",
+  "tailscale.on.who":
+    "Qualquer pessoa na sua tailnet consegue abrir esse endereço. Só os dispositivos que você parear usam seus bots.",
+  "tailscale.public":
+    "O Tailscale Funnel deixa esse endereço público na internet. Deixe privado de novo para ele ficar só na sua tailnet.",
+  "tailscale.private": "Deixar privado",
+  "tailscale.pair": "Parear um celular",
+  "tailscale.pair.again": "Gerar outro código",
+  "tailscale.pair.steps":
+    "No celular, instale o Tailscale e entre com a mesma conta. Depois leia este código com o J3 Bots ou com a câmera.",
+  "tailscale.pair.address": "Endereço",
+  "tailscale.pair.code": "Código",
+  "tailscale.turnOff": "Desligar",
+  "tailscale.turningOff": "Desligando…",
+  "tailscale.failed": "O Tailscale não respondeu como esperado.",
+  "tailscale.changeFailed": "O Tailscale não fez a mudança.",
+  "tailscale.unreachable": "O J3 Bots não conseguiu falar com o Tailscale. Tente de novo.",
+  "tailscale.unsupported.https":
+    "Seu servidor já serve HTTPS, então o Tailscale não consegue ficar na frente dele.",
+  "tailscale.unsupported.address":
+    "Seu servidor escuta em um único endereço de rede, onde o Tailscale não consegue repassar as requisições. Defina o host dele como 0.0.0.0 ou 127.0.0.1 para usar o Tailscale.",
 } as const satisfies Catalog;
 
 export const ptBR: AddingNone<typeof sentences> = sentences;

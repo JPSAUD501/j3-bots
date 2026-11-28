@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
+import { ServerOrigin, type TailscaleState } from "@j3-bots/contracts";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -88,6 +89,8 @@ interface World {
   /** Variables set in this shell besides the home and the folders. */
   readonly environment: Record<string, string>;
   readonly server: Option.Option<AdminStatus> | "broken";
+  /** Where the running server reads Tailscale as standing. */
+  readonly tailscale: TailscaleState;
   /** Whether the kernel says the unit's main process holds the admin socket, if it can say. */
   readonly holder: Option.Option<boolean>;
   readonly systemd: boolean;
@@ -133,6 +136,12 @@ const HEALTHY: World = {
   unitPath: "/usr/bin",
   environment: {},
   server: Option.some(running()),
+  tailscale: {
+    _tag: "on",
+    origin: ServerOrigin.make("https://pc.example-tailnet.ts.net"),
+    account: null,
+    public: false,
+  },
   holder: Option.none(),
   systemd: true,
   booted: true,
@@ -257,6 +266,8 @@ const diagnoseIn = (changes: Partial<World> = {}) =>
           runningWork: () => Effect.die("doctor never asks for running work"),
           localDevice: () => Effect.die("doctor never pairs a local device"),
           shutdown: () => Effect.die("doctor never stops the server"),
+          tailscale: () => Effect.succeedSome({ system: "linux", state: world.tailscale }),
+          turnTailscale: () => Effect.die("doctor changes nothing"),
         }),
       ),
       Layer.succeed(
@@ -792,6 +803,33 @@ it.layer(NodeServices.layer)("doctor", (it) => {
       assertFlagged(named(stopped.checks, "Server"), "warning");
       const broken = yield* diagnoseIn({ server: "broken" });
       assertFlagged(named(broken.checks, "Server"), "problem");
+    }),
+  );
+
+  it.effect("says whether Tailscale serves the bots, and counts only what puts them at risk", () =>
+    Effect.gen(function* () {
+      const origin = ServerOrigin.make("https://pc.example-tailnet.ts.net");
+      const tailscale = (state: TailscaleState) =>
+        Effect.map(diagnoseIn({ tailscale: state }), ({ checks }) => named(checks, "Tailscale"));
+
+      const on = yield* tailscale({ _tag: "on", origin, account: null, public: false });
+      assert.strictEqual(on.status, "ok");
+      assert.include(on.summary, origin);
+      const fixOf = (check: Check) => Option.getOrElse(check.fix, () => "");
+      const funnel = yield* tailscale({ _tag: "on", origin, account: null, public: true });
+      assertFlagged(funnel, "problem", "public");
+      assert.include(fixOf(funnel), "`j3-bots tailscale on`");
+      const outdated = yield* tailscale({ _tag: "outdated", version: "1.98.1" });
+      assertFlagged(outdated, "warning", "1.98.1");
+      assert.include(fixOf(outdated), "`sudo tailscale update`");
+      // Not taken is not wrong: said, with the way to take it.
+      const off = yield* tailscale({ _tag: "off", origin, machine: "pc" });
+      assert.strictEqual(off.status, "skipped");
+      assert.include(fixOf(off), "`j3-bots tailscale on`");
+      assert.strictEqual((yield* tailscale({ _tag: "https-off" })).status, "skipped");
+      assert.strictEqual((yield* tailscale({ _tag: "not-installed" })).status, "skipped");
+      const stopped = yield* diagnoseIn({ server: Option.none() });
+      assert.strictEqual(named(stopped.checks, "Tailscale").status, "skipped");
     }),
   );
 

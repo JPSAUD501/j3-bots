@@ -111,6 +111,7 @@ import {
   UseThisComputer,
 } from "./LocalMode";
 import { PairingQr } from "./PairingQr";
+import { TailscaleReach } from "./TailscaleReach";
 import { PhoneAccessSetting } from "./PhoneAccess";
 import { Section, SwitchRow } from "./SettingsSection";
 import { SignOutDevice } from "./SignOutDevice";
@@ -132,6 +133,7 @@ export type SettingsIntents = Pick<
   | "showSettingsPage"
   | "openConnectors"
   | "startPairing"
+  | "tailscale"
   | "revokeDevice"
   | "refreshSettings"
   | "refreshDevices"
@@ -542,6 +544,14 @@ function PageBody({
             shortcut={intents.shortcut}
             lookingAt={intents.lookingAt}
           />
+          {intents.tailscale !== undefined && (
+            <TailscaleReach
+              tailscale={intents.tailscale}
+              here={intents.local !== undefined}
+              connected={data.connected}
+              onStartPairing={intents.startPairing}
+            />
+          )}
           <DevicesSection
             devices={data.devices}
             connected={data.connected}

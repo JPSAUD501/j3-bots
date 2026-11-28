@@ -80,6 +80,23 @@ export const isPrivateAddress = (address: string): boolean => {
   return false;
 };
 
+const LOOPBACK = new NodeNet.BlockList();
+LOOPBACK.addSubnet("127.0.0.0", 8, "ipv4");
+LOOPBACK.addAddress("::1", "ipv6");
+
+/**
+ * Whether `address`, as a socket reports its peer, is this machine's
+ * loopback: what every request Tailscale passes on comes from. An
+ * IPv4-mapped IPv6 address is judged as its IPv4 address.
+ */
+export const isLoopbackAddress = (address: string): boolean => {
+  const mapped = MAPPED_IPV4.exec(address)?.[1];
+  if (mapped !== undefined && NodeNet.isIPv4(mapped)) return LOOPBACK.check(mapped, "ipv4");
+  if (NodeNet.isIPv4(address)) return LOOPBACK.check(address, "ipv4");
+  if (NodeNet.isIPv6(address)) return LOOPBACK.check(address, "ipv6");
+  return false;
+};
+
 /**
  * The first public address among `addresses`, if any: what keeps `lan` from
  * starting, since it would listen there too. Loopback is not counted.
@@ -118,6 +135,12 @@ export const isServedHost = (
     NodeNet.isIP(name.startsWith("[") ? name.slice(1, -1) : name) !== 0 ||
     Option.exists(publicOrigin, (origin) => URL.parse(origin)?.hostname === name)
   );
+};
+
+/** The name a `Host` header asks for, in lower case, or none when it holds no authority. */
+export const hostNameOf = (host: string | undefined): Option.Option<string> => {
+  if (host === undefined || !AUTHORITY.test(host)) return Option.none();
+  return Option.fromNullishOr(URL.parse(`http://${host}`)?.hostname);
 };
 
 /** The address that listens on every IPv4 interface. */

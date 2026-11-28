@@ -58,6 +58,8 @@ import type {
   SectionId,
   Settings,
   Language,
+  TailscaleStatus,
+  TailscaleTurned,
   TeammatePair,
   ThemeLibrary,
   UpdateChannel,
@@ -222,6 +224,17 @@ export interface ShellData {
    * encrypted, as Linux had no keyring the app could use when it was stored.
    */
   readonly signInUnencrypted: boolean;
+}
+
+/**
+ * Reaching the bots from anywhere through the Tailscale of the machine they
+ * run on (decision 0117). Each resolves `null` when the server did not
+ * answer, as one older than these calls does not.
+ */
+export interface TailscaleIntents {
+  readonly status: () => Promise<TailscaleStatus | null>;
+  readonly turnOn: () => Promise<TailscaleTurned | null>;
+  readonly turnOff: () => Promise<TailscaleTurned | null>;
 }
 
 /** A pairing code for another device and where it reaches the server, or why there is none. */
@@ -398,6 +411,8 @@ export interface ShellIntents extends TimelineIntents {
   /** Opens the connectors screen, closing Settings if it is open. */
   readonly openConnectors: (opening: ConnectorsPlace) => void;
   readonly startPairing: () => Promise<PairingStart>;
+  /** Absent where no server is reached, as in a sample. */
+  readonly tailscale?: TailscaleIntents;
   /**
    * Resolves `false` unless the server confirmed it within ten seconds; the
    * list of devices is then read again, and shows whether it was revoked.

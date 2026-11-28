@@ -19,6 +19,7 @@ import { AdminClient } from "../admin/AdminClient.ts";
 import type { ListenerStatus } from "../admin/protocol.ts";
 import * as ServerConfig from "../config.ts";
 import { CERTIFICATE_NAME, reachableOrigins } from "../system/Network.ts";
+import { withTailnetOrigin } from "../tailscale/Tailscale.ts";
 import { refuse, userFacing } from "./errors.ts";
 import { terminalQr } from "./qr.ts";
 
@@ -31,11 +32,20 @@ const NOT_RUNNING =
  * browser accepts only a name on the certificate, so no bare address is
  * offered; plain HTTP is offered on the private addresses it serves.
  */
-const whereToOpen = (listener: ListenerStatus, origins: ReadonlyArray<ServerOrigin>) => {
+const whereToOpen = (
+  listener: ListenerStatus,
+  origins: ReadonlyArray<ServerOrigin>,
+  tailnet: Option.Option<ServerOrigin>,
+) => {
   if (origins.length > 0) {
+    const width = Math.max(...origins.map((origin) => origin.length));
     return [
       "The server is reached at:",
-      ...origins.map((origin) => `  ${origin}`),
+      ...origins.map((origin) =>
+        Option.contains(tailnet, origin)
+          ? `  ${origin.padEnd(width)}   through Tailscale, from anywhere`
+          : `  ${origin}`,
+      ),
       "On the new device, open J3 Bots at one of these addresses and enter the code.",
     ];
   }
@@ -103,16 +113,20 @@ const carriedOrigin = Effect.fn("pair.carriedOrigin")(function* (
 const scanToPair = Effect.fn("pair.scanToPair")(function* (
   server: ServerOrigin,
   code: PairingCode,
+  throughTailscale: boolean,
 ) {
   const link = encodeLink({ server, code });
-  const otherAddress = "For another address, run `j3-bots pair --address <address>`.";
+  const notes = [
+    ...(throughTailscale ? ["The phone needs Tailscale on, signed in to the same tailnet."] : []),
+    "For another address, run `j3-bots pair --address <address>`.",
+  ];
   const terminal = yield* Terminal.Terminal;
   const qr = terminalQr(
     link,
     [
       "",
       `Scan this with a phone's camera to open J3 Bots at ${server} with the code filled in.`,
-      otherAddress,
+      ...notes,
     ],
     {
       isTerminal: yield* (yield* Stdio.Stdio).stdoutIsTerminal,
@@ -120,7 +134,7 @@ const scanToPair = Effect.fn("pair.scanToPair")(function* (
       rows: yield* terminal.rows,
     },
   );
-  const asText = ["", `On a phone, open ${link} to pair it with the code filled in.`, otherAddress];
+  const asText = ["", `On a phone, open ${link} to pair it with the code filled in.`, ...notes];
   switch (qr._tag) {
     case "shown":
       return [qr.lines];
@@ -151,9 +165,20 @@ export const pairCommand = Command.make("pair", {
       const status = yield* userFacing(admin.status(socket));
       if (Option.isNone(status)) return yield* refuse(NOT_RUNNING);
       const { listener } = status.value;
-      const origins = yield* reachableOrigins(
-        listener,
-        Option.fromUndefinedOr(status.value.publicOrigin),
+      const publicOrigin = Option.fromUndefinedOr(status.value.publicOrigin);
+      // Where Tailscale serves the bots, offered first; a Tailscale the server cannot read is left out.
+      const tailnet = yield* admin.tailscale(socket).pipe(
+        Effect.map(
+          Option.flatMap(({ state }) =>
+            state._tag === "on" ? Option.some(state.origin) : Option.none(),
+          ),
+        ),
+        Effect.orElseSucceed(() => Option.none<ServerOrigin>()),
+      );
+      const origins = withTailnetOrigin(
+        yield* reachableOrigins(listener, publicOrigin),
+        publicOrigin,
+        tailnet,
       );
       const carried = yield* carriedOrigin(origins, address);
       const offer = yield* userFacing(admin.startPairing(socket, { unlock }));
@@ -171,8 +196,10 @@ export const pairCommand = Command.make("pair", {
           `Pairing code: ${formatCode(grant.code)}`,
           "",
           `It works once, for the next ${minutes} minute${minutes === 1 ? "" : "s"}.`,
-          ...whereToOpen(listener, origins),
-          ...(Option.isSome(carried) ? yield* scanToPair(carried.value, grant.code) : []),
+          ...whereToOpen(listener, origins, tailnet),
+          ...(Option.isSome(carried)
+            ? yield* scanToPair(carried.value, grant.code, Option.contains(tailnet, carried.value))
+            : []),
         ].join("\n"),
       );
     }),

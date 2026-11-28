@@ -87,6 +87,8 @@ import type {
   CloudVoiceKeys,
   CloudVoiceModel,
   CloudVoiceProvider,
+  TailscaleStatus,
+  TailscaleTurned,
 } from "@j3-bots/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -768,6 +770,16 @@ export interface J3Client {
   /** Waits ten seconds at most; see `Devices.revoke`. */
   readonly revokeDevice: (deviceId: DeviceId) => Promise<Devices.RevokeResult>;
   readonly startPairing: () => Promise<Actions.IntentResult<Devices.PairingOffer>>;
+  /**
+   * Reaching the bots from anywhere through the Tailscale of the machine they
+   * run on (decision 0117). A server older than these calls fails them, and a
+   * client shows nothing of Tailscale then.
+   */
+  readonly tailscale: {
+    readonly status: () => Promise<Actions.IntentResult<TailscaleStatus>>;
+    readonly turnOn: () => Promise<Actions.IntentResult<TailscaleTurned>>;
+    readonly turnOff: () => Promise<Actions.IntentResult<TailscaleTurned>>;
+  };
 
   /** Each AI account's sign-in, as this client follows it, by provider id; see `ProviderSetup`. */
   readonly signIns: Readable<ReadonlyMap<ProviderId, ProviderSetup.SignInView>>;
@@ -1267,6 +1279,26 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
       run.promise(
         services.devices.startPairing.pipe(Effect.exit, Effect.map(Actions.intentResult)),
       ),
+    tailscale: {
+      status: () =>
+        run.promise(
+          connection
+            .call((rpc) => rpc["tailscale.status"]())
+            .pipe(Effect.exit, Effect.map(Actions.intentResult)),
+        ),
+      turnOn: () =>
+        run.promise(
+          connection
+            .call((rpc) => rpc["tailscale.turnOn"]())
+            .pipe(Effect.exit, Effect.map(Actions.intentResult)),
+        ),
+      turnOff: () =>
+        run.promise(
+          connection
+            .call((rpc) => rpc["tailscale.turnOff"]())
+            .pipe(Effect.exit, Effect.map(Actions.intentResult)),
+        ),
+    },
 
     secrets: {
       view: services.secrets.view,

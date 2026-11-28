@@ -45,6 +45,12 @@ export const ADMIN_PATHS = {
    * a parent stops it where there is no SIGTERM, on Windows.
    */
   shutdown: "/shutdown",
+  /** `GET`. Answers a `TailscaleStatus`, read from Tailscale as asked. */
+  tailscale: "/tailscale",
+  /** `POST`, no body. Answers a `TailscaleTurned`, as `tailscale.turnOn` does. */
+  tailscaleOn: "/tailscale/on",
+  /** `POST`, no body. Answers a `TailscaleTurned`, as `tailscale.turnOff` does. */
+  tailscaleOff: "/tailscale/off",
 } as const;
 
 const Port = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 65535 }));
