@@ -21,6 +21,8 @@ const SessionTab = Schema.Struct({
   url: Schema.String.check(Schema.isMaxLength(8192)),
   /** A bot was on it: its page says so from the start, as the server will. */
   automated: Schema.Boolean,
+  /** The person pinned it: it opens pinned, first of the tabs, as it was. */
+  pinned: Schema.Boolean,
 });
 
 export const BrowserSession = Schema.Struct({

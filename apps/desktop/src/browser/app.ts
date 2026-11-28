@@ -501,7 +501,14 @@ export const serveBrowser = (options: {
       tabs: order.flatMap((ref) => {
         const tab = browser.tab(ref);
         if (tab === undefined || tab.private || tab.contents.isDestroyed()) return [];
-        return [{ ref, url: shownUrl(tab.contents).slice(0, 8192), automated: tab.automated() }];
+        return [
+          {
+            ref,
+            url: shownUrl(tab.contents).slice(0, 8192),
+            automated: tab.automated(),
+            pinned: places.at(ref)?.pinned === true,
+          },
+        ];
       }),
       front:
         [front.panel, front.window].find((ref) => ref !== null && !browser.tab(ref)?.private) ??
@@ -1254,7 +1261,12 @@ export const serveBrowser = (options: {
       yield* Effect.gen(function* () {
         for (const kept of saved.tabs) {
           const tab = yield* browser
-            .restore({ ...kept, device: saved.device })
+            .restore({
+              ref: kept.ref,
+              url: kept.url,
+              automated: kept.automated,
+              device: saved.device,
+            })
             .pipe(
               Effect.catch((error) =>
                 Effect.as(
@@ -1263,7 +1275,10 @@ export const serveBrowser = (options: {
                 ),
               ),
             );
-          if (tab !== null) places.opened(tab.ref, false, null);
+          if (tab === null) continue;
+          places.opened(tab.ref, false, null);
+          // Each goes last, so a pinned one is last of the pinned: the pinned come first, as kept.
+          if (kept.pinned) places.pin(tab.ref, true);
         }
         if (saved.front !== null && places.at(saved.front) !== undefined)
           places.put(saved.front, "panel", true);

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { CommandId, ServerOrigin } from "@j3-bots/contracts";
-import { BRIDGE_KEY, DesktopBrowserState } from "@j3-bots/desktop-bridge";
+import { BRIDGE_KEY, DesktopBrowserCommand, DesktopBrowserState } from "@j3-bots/desktop-bridge";
 import * as Server from "@j3-bots/server/testing";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -15,15 +15,32 @@ import type { Page } from "playwright-core";
 import { fakeSite, launch, linkTo, mainWindow, pairFromLink, STEP } from "./electron.ts";
 
 // The desktop's browser across a restart of the app: the shared tabs open
-// again, under the refs the server knows them by, in their order, and the
-// server takes them back where they were, none parked; a private tab does
-// not come back. Needs the web client built and a display (`xvfb-run`), as
+// again, under the refs the server knows them by, in their order, a pinned
+// one pinned, and the server takes them back where they were, none parked;
+// a private tab does not come back. Needs the web client built and a display (`xvfb-run`), as
 // the smoke does. No real site is touched.
 
 const page = (path: string) =>
   `<!doctype html><html><head><title>Fake ${path.slice(1) || "home"}</title></head><body><h1>${path}</h1></body></html>`;
 
 const decodeState = Schema.decodeUnknownOption(DesktopBrowserState);
+const encodeCommand = Schema.encodeSync(DesktopBrowserCommand);
+
+/** Sends `command` as the main window's page does: the tab's own menu is native, out of the page's reach. */
+const ask = (main: Page, command: DesktopBrowserCommand) =>
+  Effect.promise(() =>
+    main.evaluate(
+      ({ key, command }) => {
+        const bridge: unknown = Reflect.get(window, key);
+        const send: unknown =
+          typeof bridge === "object" && bridge !== null
+            ? Reflect.get(bridge, "browserCommand")
+            : null;
+        if (typeof send === "function") send(command);
+      },
+      { key: BRIDGE_KEY, command: encodeCommand(command) },
+    ),
+  );
 
 /** The desktop's browser as the main window's page reads it over its bridge. */
 const stateOf = (main: Page) =>
@@ -46,7 +63,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   excludeTestServices: true,
 })("desktop app's browser across a restart", (it) => {
   it.effect(
-    "opens the shared tabs again under their refs, in order, where the server takes them back, and not the private one",
+    "opens the shared tabs again under their refs, in order, the pinned one pinned, where the server takes them back, and not the private one",
     () =>
       Effect.gen(function* () {
         const origin = yield* Server.origin;
@@ -84,15 +101,24 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
               .waitFor({ timeout: STEP });
           }
         });
-        const before = yield* until(
+        const opened = yield* until(
           stateOf(main),
           (state) =>
             state !== null && state.tabs.filter((tab) => tab.url.startsWith(site)).length === 4,
         );
+        // Pinning the second puts it first.
+        const two = (opened?.tabs ?? []).find((tab) => tab.url === `${site}/two`);
+        assert.isDefined(two);
+        yield* ask(main, { _tag: "pin", tab: two.ref, pinned: true });
+        const before = yield* until(stateOf(main), (state) => state?.tabs[0]?.pinned === true);
         const shared = (before?.tabs ?? []).filter((tab) => !tab.private);
         assert.deepStrictEqual(
-          shared.map((tab) => tab.url),
-          [`${site}/one`, `${site}/two`, `${site}/three`],
+          shared.map((tab) => [tab.url, tab.pinned]),
+          [
+            [`${site}/two`, true],
+            [`${site}/one`, false],
+            [`${site}/three`, false],
+          ],
         );
         yield* until(serverTabs, (tabs) => tabs.length === 3);
         yield* Effect.promise(() => first.close());
@@ -102,8 +128,8 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const again = yield* mainWindow(second);
         const after = yield* until(stateOf(again), (state) => (state?.tabs.length ?? 0) === 3);
         assert.deepStrictEqual(
-          (after?.tabs ?? []).map((tab) => [tab.ref, tab.url, tab.private]),
-          shared.map((tab) => [tab.ref, tab.url, false]),
+          (after?.tabs ?? []).map((tab) => [tab.ref, tab.url, tab.private, tab.pinned]),
+          shared.map((tab) => [tab.ref, tab.url, false, tab.pinned]),
         );
         const held = yield* until(
           serverTabs,
