@@ -31,6 +31,7 @@ import { usePageNamer } from "./internal/InternalPage";
 import { reducedMotion } from "../../lib/motion";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import type { BarPresence } from "./presence/bar";
+import { InUse, useInUse } from "./permissions/InUse";
 import { SiteTile } from "./SiteTile";
 import { tabName, useDragOver } from "./state";
 import { stripMotion } from "./stripMotion";
@@ -730,8 +731,10 @@ function Tab({
   const icon = tab.pinned || fits < TITLE_FROM;
   const closable = !tab.pinned && (inFront ? fits >= TITLE_FROM : fits >= CLOSE_FROM);
   const sound = tab.audible || tab.muted;
+  const using = useInUse(tab.using);
   const hint = [
     name,
+    using,
     tab.pinned ? t("desktopBrowser.tabStrip.pinned") : null,
     tab.private ? t("desktopBrowser.privateHint") : null,
   ]
@@ -796,6 +799,10 @@ function Tab({
         ) : (
           <SiteTile url={tab.url} title={tab.title} icon={tab.icon} />
         )}
+        {icon && (
+          // Too narrow for the dot of its own, it shows on the icon.
+          <InUse using={tab.using} className="absolute -end-1 -top-0.5 ring-2 ring-background" />
+        )}
         {icon && sound && (
           // Too narrow for its button, the sound shows on the icon.
           <span
@@ -807,6 +814,7 @@ function Tab({
         )}
       </span>
       {!icon && <span className="pointer-events-none min-w-0 flex-1 truncate">{name}</span>}
+      {!icon && <InUse using={tab.using} />}
       {!icon && tab.private && (
         <EyeOffIcon
           aria-label={t("desktopBrowser.private")}

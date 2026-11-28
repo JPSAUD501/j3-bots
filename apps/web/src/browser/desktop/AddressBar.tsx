@@ -51,7 +51,7 @@ export function AddressBar({
   readonly addressRef: RefObject<HTMLInputElement | null>;
   /** The suggestions lie over the page, or no longer do. */
   readonly onCover: (what: string, covers: boolean) => void;
-  /** At the start of the bar, before the site's icon. */
+  /** At the start of the bar, in place of the globe: the site's own control. */
   readonly leading?: ReactNode;
   /** At the end of the bar, after the private tab's mark. */
   readonly trailing?: ReactNode;
@@ -123,7 +123,9 @@ export function AddressBar({
         {tab?.private === true ? (
           <EyeOffIcon aria-hidden className="relative size-4 shrink-0 text-muted-foreground" />
         ) : (
-          <GlobeIcon aria-hidden className="relative size-4 shrink-0 text-muted-foreground" />
+          leading === undefined && (
+            <GlobeIcon aria-hidden className="relative size-4 shrink-0 text-muted-foreground" />
+          )
         )}
         <span className="relative flex min-w-0 flex-1 items-center self-stretch">
           <input

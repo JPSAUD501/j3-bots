@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   BrowserTabIcon,
+  BrowserSite,
   BrowserTabRef,
   DeviceId,
   DeviceToken,
@@ -38,8 +39,94 @@ export type BrowserLink = typeof BrowserLink.Type;
  * history. It belongs to the tab's blank page, so going back to that page
  * shows it again; the page the tab loads meanwhile stays the person's to see.
  */
-export const BrowserInternalPage = Schema.Literals(["bookmarks", "history"]);
+export const BrowserInternalPage = Schema.Literals(["bookmarks", "history", "sites"]);
 export type BrowserInternalPage = typeof BrowserInternalPage.Type;
+
+/**
+ * What a site may be allowed to use, and the person decides once for it:
+ * the camera, the microphone, where the computer is, notifications, what
+ * the clipboard holds, and MIDI devices. A screen and a device are chosen
+ * each time instead (`SitePrompt`).
+ */
+export const SitePermission = Schema.Literals([
+  "camera",
+  "microphone",
+  "location",
+  "notifications",
+  "clipboard",
+  "midi",
+]);
+export type SitePermission = typeof SitePermission.Type;
+
+/** The person's decision for a site: it may, or it may not. A site with none asks. */
+export const SiteDecision = Schema.Literals(["allow", "block"]);
+export type SiteDecision = typeof SiteDecision.Type;
+
+export const SiteRule = Schema.Struct({ permission: SitePermission, decision: SiteDecision });
+export type SiteRule = typeof SiteRule.Type;
+
+/**
+ * A site as its settings show it: its origin, which the decisions are for;
+ * the site the person signs out of to clear its data (`BrowserSite`); and
+ * what the person decided for it.
+ */
+export const SiteSettings = Schema.Struct({
+  origin: Address,
+  site: BrowserSite,
+  rules: Schema.Array(SiteRule).check(Schema.isMaxLength(SitePermission.literals.length)),
+});
+export type SiteSettings = typeof SiteSettings.Type;
+
+/** A kind of device a site may ask to connect to, chosen by the person each time. */
+export const SiteDevice = Schema.Literals(["hid", "usb", "serial"]);
+export type SiteDevice = typeof SiteDevice.Type;
+
+/** What a page captures of the person's machine: the dots its tab shows. */
+export const BrowserCapture = Schema.Literals(["camera", "microphone", "screen"]);
+export type BrowserCapture = typeof BrowserCapture.Type;
+
+/** One of the things a chooser lists: a screen, a window, a device. */
+export const SiteChoice = Schema.Struct({
+  id: Text(256),
+  name: Text(256),
+  /** For a screen's chooser: a whole screen, or one window. */
+  kind: Schema.optionalKey(Schema.Literals(["screen", "window"])),
+});
+export type SiteChoice = typeof SiteChoice.Type;
+
+/**
+ * What the site in a tab asks of the person, under the toolbar: to use some
+ * of `SitePermission`, to see a screen or a window they choose, or to
+ * connect to a device they choose. A tab a bot is on is never asked.
+ */
+export const SitePrompt = Schema.Struct({
+  id: Text(64),
+  origin: Address,
+  ask: Schema.Union([
+    Schema.TaggedStruct("use", {
+      permissions: Schema.NonEmptyArray(SitePermission).check(
+        Schema.isMaxLength(SitePermission.literals.length),
+      ),
+    }),
+    Schema.TaggedStruct("screen", {
+      choices: Schema.Array(SiteChoice).check(Schema.isMaxLength(100)),
+    }),
+    Schema.TaggedStruct("device", {
+      device: SiteDevice,
+      choices: Schema.Array(SiteChoice).check(Schema.isMaxLength(100)),
+    }),
+  ]),
+});
+export type SitePrompt = typeof SitePrompt.Type;
+
+/** How the person answers a prompt: allowed or blocked for the site, not now, or the one chosen. */
+export const SiteAnswer = Schema.Union([
+  Schema.TaggedStruct("allow", {}),
+  Schema.TaggedStruct("block", {}),
+  Schema.TaggedStruct("dismiss", {}),
+  Schema.TaggedStruct("choose", { choice: Text(256) }),
+]);
+export type SiteAnswer = typeof SiteAnswer.Type;
 
 /** A tab, as the app's windows draw it. */
 export const DesktopBrowserTab = Schema.Struct({
@@ -69,6 +156,14 @@ export const DesktopBrowserTab = Schema.Struct({
   muted: Schema.Boolean,
   /** Its site's icon, once the page named one the browser could draw. */
   icon: Schema.NullOr(BrowserTabIcon),
+  /** What the site in it asks the person now; never while a bot is on it. */
+  asking: Schema.NullOr(SitePrompt),
+  /** What its page captures now: since the person let it, until the page goes. */
+  using: Schema.Array(BrowserCapture).check(Schema.isMaxLength(BrowserCapture.literals.length)),
+  /** The site it shows and what the person decided for it; `null` on a page of no site. */
+  site: Schema.NullOr(SiteSettings),
+  /** A bot is on it (decision 0112): its site is refused what only the person may let it use. */
+  botOn: Schema.Boolean,
 });
 export type DesktopBrowserTab = typeof DesktopBrowserTab.Type;
 
@@ -112,6 +207,8 @@ export const DesktopBrowserState = Schema.Struct({
   downloads: Schema.Array(DesktopDownload),
   /** Moves whenever the history changes, so a page that lists it reads it again. */
   history: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  /** The sites the person decided something for, in the shared tabs: what the site settings list. */
+  sites: Schema.Array(SiteSettings),
 });
 export type DesktopBrowserState = typeof DesktopBrowserState.Type;
 
@@ -206,6 +303,21 @@ export const DesktopBrowserCommand = Schema.Union([
    * other place (`BrowserDragOver`), or `null` while the pointer is not over its strip.
    */
   Schema.TaggedStruct("dragTarget", { ...OnTab, index: Schema.NullOr(Index) }),
+  /** The person's answer to what the site in the tab asks (`SitePrompt`). */
+  Schema.TaggedStruct("answerSite", { ...OnTab, prompt: Text(64), answer: SiteAnswer }),
+  /**
+   * Sets what `origin` may use; `resetSite` has it ask again. `tab` names
+   * the private tab the decision is for, which keeps its own; `null` is for
+   * the shared tabs.
+   */
+  Schema.TaggedStruct("decideSite", {
+    origin: Address,
+    permission: SitePermission,
+    decision: SiteDecision,
+    tab: Schema.NullOr(BrowserTabRef),
+  }),
+  /** Forgets every decision for `origin`: it asks again. `tab` as for `decideSite`. */
+  Schema.TaggedStruct("resetSite", { origin: Address, tab: Schema.NullOr(BrowserTabRef) }),
 ]);
 export type DesktopBrowserCommand = typeof DesktopBrowserCommand.Type;
 

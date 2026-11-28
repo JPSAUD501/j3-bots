@@ -8,7 +8,7 @@ T3 Code, at v0.1.13 (commit bc0f04da94f64b5e487c598761a43b4cf06b2ac9)
   Adapted here:
     apps/desktop/src/preview/BrowserSession.ts
       the permissions a page holds without asking, in
-      src/browser/policy.ts
+      src/browser/permissions.ts
     apps/desktop/src/preview/DesktopBrowserHost.ts
       a tab's page reached by Playwright through its own debugger, a
       hidden tab painting while it is driven, and a download placed by

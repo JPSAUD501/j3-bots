@@ -7,6 +7,7 @@ import { typedAddress } from "./address.ts";
 import { siteOfVisit } from "./history.ts";
 import type { HistoryStore } from "./historyStore.ts";
 import type { DesktopBrowser } from "./host.ts";
+import type { PagePermissions } from "./pagePermissions.ts";
 import type { Places } from "./places.ts";
 
 // What the person asks of the browser from the app's windows: the toolbar,
@@ -52,6 +53,7 @@ export interface Download {
  */
 export const makeCommand = (options: {
   readonly browser: DesktopBrowser;
+  readonly permissions: PagePermissions;
   readonly places: Places;
   readonly downloads: ReadonlyMap<string, Download>;
   /** Takes every download that is no longer coming in off the list. */
@@ -84,7 +86,7 @@ export const makeCommand = (options: {
   readonly changed: () => void;
   readonly runFork: (effect: Effect.Effect<void>) => void;
 }): ((asked: DesktopBrowserCommand, from: BrowserPlace) => void) => {
-  const { browser, places, downloads, show, runFork } = options;
+  const { browser, permissions, places, downloads, show, runFork } = options;
   /** The app's page `ref` shows now, if any. */
   const internalOf = (ref: BrowserTabRef) => {
     const tab = browser.tab(ref);
@@ -206,6 +208,17 @@ export const makeCommand = (options: {
         options.changed();
         return;
       }
+      case "decideSite":
+      case "resetSite": {
+        // A private tab's site keeps its own decisions; with no tab, the shared tabs' are changed.
+        const tab = asked.tab === null ? null : browser.tab(asked.tab);
+        if (tab === undefined) return;
+        if (asked._tag === "decideSite")
+          permissions.decide(tab, asked.origin, asked.permission, asked.decision);
+        else permissions.forget(tab, asked.origin);
+        options.changed();
+        return;
+      }
       case "clearData": {
         const { since } = asked;
         if (asked.history) options.history.forget((visit) => since === null || visit.at >= since);
@@ -314,6 +327,9 @@ export const makeCommand = (options: {
         return;
       case "savePdf":
         options.savePdf(asked.tab);
+        return;
+      case "answerSite":
+        permissions.answer(asked.tab, asked.prompt, asked.answer);
         return;
     }
   };

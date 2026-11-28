@@ -285,6 +285,9 @@ importers:
       playwright-core:
         specifier: 1.64.1
         version: 1.64.1
+      tldts:
+        specifier: 7.5.0
+        version: 7.5.0
       uiohook-napi:
         specifier: 1.5.5
         version: 1.5.5

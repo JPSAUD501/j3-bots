@@ -240,6 +240,7 @@ import {
   trackTrigger,
 } from "./sampleRoutineTrack";
 import { BotCard, QuickMessageField } from "../components/BotCard";
+import { BrowserProvider } from "../browser/context";
 import { DesktopBrowser } from "../browser/desktop/DesktopBrowser";
 import { BrowserHelpCard } from "../components/BrowserHelpCard";
 import { PointerStage } from "./PointerStage";
@@ -280,6 +281,7 @@ import { Shell } from "../shell/Shell";
 import { shellShortcuts } from "../shell/shortcuts";
 import { SAMPLE_NOW, ids, sampleEfforts, sampleTeam } from "./sample";
 import { sampleBookmarks } from "./sampleBookmarks";
+import { sampleBrowser } from "./sampleBrowser";
 import { sampleDesktopBrowser, sampleDesktopTab, sampleTabRef } from "./sampleDesktopBrowser";
 import {
   longPlan,
@@ -7326,17 +7328,21 @@ function DesktopBrowserFrame({
 }) {
   const [bridge] = useState(() => sampleDesktopBrowser(state));
   const [bookmarks] = useState(() => sampleBookmarks(ids.scout));
+  // Clearing a site's data from its info or the site settings, answered at once.
+  const [source] = useState(() => sampleBrowser([]));
   return (
-    <DesktopBrowser
-      bridge={bridge}
-      bookmarks={bookmarks}
-      place={place}
-      presence={onTabs === undefined ? undefined : samplePresence(onTabs)}
-      held
-      onClose={place === "panel" && !over ? nothing : undefined}
-      onToConversation={over ? nothing : undefined}
-      onSignIns={nothing}
-    />
+    <BrowserProvider source={source}>
+      <DesktopBrowser
+        bridge={bridge}
+        bookmarks={bookmarks}
+        place={place}
+        presence={onTabs === undefined ? undefined : samplePresence(onTabs)}
+        held
+        onClose={place === "panel" && !over ? nothing : undefined}
+        onToConversation={over ? nothing : undefined}
+        onSignIns={nothing}
+      />
+    </BrowserProvider>
   );
 }
 
@@ -7353,6 +7359,7 @@ const desktopBrowserAt = (
   canReopen: false,
   downloads: [],
   history: 0,
+  sites: [],
   ...change,
 });
 
@@ -7566,6 +7573,140 @@ function DesktopBrowserSection() {
             )}
           />
         </Frame>
+        <Frame
+          label="A site asks for the camera and the microphone: the strip under the toolbar, the page moved down for it; the other tab's red dot says its page uses the microphone; the sliders at the start of the address open the site's info"
+          width={640}
+          height={420}
+        >
+          <DesktopBrowserFrame
+            place="panel"
+            state={desktopBrowserAt([
+              sampleDesktopTab("call", {
+                url: "https://meet.example/room/saturday",
+                title: "Saturday orders · Meet",
+                asking: {
+                  id: "ask-call",
+                  origin: "https://meet.example",
+                  ask: { _tag: "use", permissions: ["camera", "microphone"] },
+                },
+                site: { origin: "https://meet.example", site: "meet.example", rules: [] },
+              }),
+              sampleDesktopTab("radio", {
+                url: "https://radio.example/live",
+                title: "Neighborhood Radio",
+                using: ["microphone"],
+              }),
+            ])}
+          />
+        </Frame>
+        <div className="flex flex-wrap gap-6">
+          <Frame label="A site asks to see the screen: one to choose" width={640} height={460}>
+            <DesktopBrowserFrame
+              place="panel"
+              state={desktopBrowserAt([
+                sampleDesktopTab("share", {
+                  url: "https://meet.example/room/saturday",
+                  title: "Saturday orders · Meet",
+                  asking: {
+                    id: "ask-screen",
+                    origin: "https://meet.example",
+                    ask: {
+                      _tag: "screen",
+                      choices: [
+                        { id: "screen:0", name: "Entire screen", kind: "screen" },
+                        { id: "window:1", name: "Orders · Corner Bakery", kind: "window" },
+                        { id: "window:2", name: "Notes", kind: "window" },
+                      ],
+                    },
+                  },
+                  site: { origin: "https://meet.example", site: "meet.example", rules: [] },
+                }),
+              ])}
+            />
+          </Frame>
+          <Frame
+            label="A site asks for a USB device: one to choose, the arrows move along them"
+            width={640}
+            height={300}
+          >
+            <DesktopBrowserFrame
+              place="panel"
+              state={desktopBrowserAt([
+                sampleDesktopTab("usb", {
+                  url: "https://keys.example/setup",
+                  title: "Keyboard setup",
+                  asking: {
+                    id: "ask-usb",
+                    origin: "https://keys.example",
+                    ask: {
+                      _tag: "device",
+                      device: "usb",
+                      choices: [
+                        { id: "usb:1", name: "Studio Keys 60" },
+                        { id: "usb:2", name: "Desk lamp controller" },
+                      ],
+                    },
+                  },
+                  site: { origin: "https://keys.example", site: "keys.example", rules: [] },
+                }),
+              ])}
+            />
+          </Frame>
+          <Frame
+            label="A site asks for a HID device, and none is plugged in"
+            width={640}
+            height={300}
+          >
+            <DesktopBrowserFrame
+              place="panel"
+              state={desktopBrowserAt([
+                sampleDesktopTab("hid", {
+                  url: "https://keys.example/setup",
+                  title: "Keyboard setup",
+                  asking: {
+                    id: "ask-hid",
+                    origin: "https://keys.example",
+                    ask: {
+                      _tag: "device",
+                      device: "hid",
+                      choices: [],
+                    },
+                  },
+                  site: { origin: "https://keys.example", site: "keys.example", rules: [] },
+                }),
+              ])}
+            />
+          </Frame>
+          <Frame
+            label="Site settings: what was allowed or blocked for each site"
+            width={640}
+            height={460}
+          >
+            <DesktopBrowserFrame
+              place="panel"
+              state={desktopBrowserAt(
+                [sampleDesktopTab("sites", { url: "", title: "", internal: "sites" })],
+                {
+                  sites: [
+                    {
+                      origin: "https://meet.example",
+                      site: "meet.example",
+                      rules: [
+                        { permission: "camera", decision: "allow" },
+                        { permission: "microphone", decision: "allow" },
+                      ],
+                    },
+                    {
+                      origin: "https://news.example",
+                      site: "news.example",
+                      rules: [{ permission: "notifications", decision: "block" }],
+                    },
+                  ],
+                },
+              )}
+            />
+          </Frame>
+        </div>
       </div>
     </Section>
   );

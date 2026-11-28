@@ -11,6 +11,7 @@ import type { DesktopBrowserBridge } from "../../../live/desktop";
 import type { DesktopBookmarks } from "../bookmarks/library";
 import { BookmarksPage } from "./BookmarksPage";
 import { HistoryPage } from "./HistoryPage";
+import { SitesPage } from "../permissions/SitesPage";
 
 // The app's own pages, drawn in a tab in place of a site's: each part of the
 // browser that has one adds it here, with the name its tab and its bar show.
@@ -19,6 +20,7 @@ import { HistoryPage } from "./HistoryPage";
 const PAGE_NAMES: Readonly<Record<BrowserInternalPage, KeyWith>> = {
   bookmarks: "desktopBrowser.library.bookmarks",
   history: "desktopBrowser.library.history",
+  sites: "desktopBrowser.permissions.settings",
 };
 
 /** What an app's page is given: the tab it is drawn in, and the browser's commands. */
@@ -47,6 +49,8 @@ export function InternalPage({
         : { _tag: "go", tab: tab.ref, input: url },
     );
   switch (page) {
+    case "sites":
+      return <SitesPage {...props} />;
     case "bookmarks":
       return <BookmarksPage bookmarks={props.bookmarks} onOpen={open} />;
     case "history":
