@@ -458,6 +458,8 @@ export interface ShellIntents extends TimelineIntents {
   readonly lookingAt?: DesktopLookingAt;
   /** In the desktop app, the languages its browser checks spelling in. Absent in a browser. */
   readonly spelling?: DesktopSpelling;
+  /** In the desktop app, opens its browser's Site settings in the browser's window. Absent in a browser. */
+  readonly openSiteSettings?: () => void;
   /**
    * In the desktop app, while the bots live on this computer: signing the
    * providers in from here. Absent elsewhere, where the command connects them.

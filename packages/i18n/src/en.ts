@@ -593,6 +593,9 @@ export const en = {
   "desktopBrowser.permissions.settings": "Site settings",
   "desktopBrowser.permissions.settings.description":
     "What you allowed or blocked for each site. A site you haven’t decided for asks you first. Reset a site to be asked again. While a bot is on a tab, its site never gets your camera, microphone, screen, location, clipboard, MIDI or other devices.",
+  "desktopBrowser.permissions.settings.hint":
+    "What each site may use: your camera, microphone, location, notifications and devices.",
+  "desktopBrowser.permissions.settings.open": "Open site settings",
   "desktopBrowser.permissions.settings.empty":
     "You haven’t allowed or blocked anything for a site yet.",
 

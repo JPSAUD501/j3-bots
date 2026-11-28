@@ -23,12 +23,13 @@ import { SkeletonRows } from "./ui/skeleton";
 
 /**
  * Settings' Browser page. In the desktop app, first the app as the system's
- * web browser, then the spelling its pages check. Then the sites that keep
- * data in J3 Bots' browser, which is how the person and their bots stay
- * signed in, each with its own Clear data; in the desktop app, bringing in
- * another browser's history and sign-ins; passwords another browser
- * exported, saved to the secrets; and last signing out of every site, which
- * asks first since it ends every one at once. A server older than the list
+ * web browser, the spelling its pages check, and the way to its Site
+ * settings, what each site may use. Then the sites that keep data in J3
+ * Bots' browser, which is how the person and their bots stay signed in, each
+ * with its own Clear data; in the desktop app, bringing in another browser's
+ * history and sign-ins; passwords another browser exported, saved to the
+ * secrets; and last signing out of every site, which asks first since it
+ * ends every one at once. A server older than the list
  * shows none, only signing out of all; sign-ins locked with the secrets can
  * be signed out of only once the secrets can be read.
  */
@@ -38,6 +39,7 @@ export function BrowserSection({
   onSignOutSite,
   onSignOut,
   spelling,
+  openSiteSettings,
   secrets,
   desktop,
 }: {
@@ -46,6 +48,7 @@ export function BrowserSection({
   onSignOutSite: (site: BrowserSite) => Promise<boolean>;
   onSignOut: () => Promise<boolean>;
   spelling?: DesktopSpelling | undefined;
+  openSiteSettings?: (() => void) | undefined;
   secrets: SecretsAccess;
   desktop: DesktopBrowserImportIntents | null;
 }) {
@@ -53,6 +56,7 @@ export function BrowserSection({
     <>
       {desktop !== null && <DefaultBrowserSection handle={desktop.defaultBrowser} />}
       {spelling !== undefined && <SpellingSection spelling={spelling} />}
+      {openSiteSettings !== undefined && <SiteSettingsSection open={openSiteSettings} />}
       {signIns?._tag !== "unsupported" && (
         <SitesSection
           signIns={signIns?._tag === "ready" ? signIns.value : null}
@@ -67,6 +71,21 @@ export function BrowserSection({
         onSignOut={onSignOut}
       />
     </>
+  );
+}
+
+/** The way to the browser's Site settings, which it keeps in a page of its own. */
+function SiteSettingsSection({ open }: { open: () => void }) {
+  const { t } = useI18n();
+  return (
+    <Section title={t("desktopBrowser.permissions.settings")}>
+      <div className="flex flex-col items-start gap-2">
+        <p className="text-sm">{t("desktopBrowser.permissions.settings.hint")}</p>
+        <Button size="sm" onClick={open}>
+          {t("desktopBrowser.permissions.settings.open")}
+        </Button>
+      </div>
+    </Section>
   );
 }
 

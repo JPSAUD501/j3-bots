@@ -176,6 +176,11 @@ import { LinkedPairingCode } from "./pairingLink";
 import { signInUnencrypted } from "./platform";
 import { useSavesUnderWay } from "./savesUnderWay";
 
+/** In the desktop app, opens its browser's Site settings in the browser's window. */
+const siteSettingsOf = (browser: Desktop["browser"]) => () =>
+  browser.command({ _tag: "openPage", page: "sites", place: "window" });
+const openSiteSettings = desktop === null ? null : siteSettingsOf(desktop.browser);
+
 // Not part of the app's first load: the first run, and dialogs that open only
 // when the operator asks, whose code is fetched the first time one opens; the
 // two opened most are fetched once the page is idle.
@@ -1755,6 +1760,7 @@ function LiveShell({
     ...(shortcut === undefined ? {} : { shortcut }),
     ...(lookingAt === undefined ? {} : { lookingAt }),
     ...(spelling === undefined ? {} : { spelling }),
+    ...(openSiteSettings === null ? {} : { openSiteSettings }),
     ...(providerSetup === undefined ? {} : { providerSetup }),
   };
 

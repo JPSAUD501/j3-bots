@@ -153,6 +153,7 @@ export type SettingsIntents = Pick<
   | "browserImport"
   | "lookingAt"
   | "spelling"
+  | "openSiteSettings"
   | "providerSetup"
   | "secrets"
   | "voice"
@@ -527,6 +528,7 @@ function PageBody({
           onSignOutSite={intents.signOutSite}
           onSignOut={intents.signOutBrowser}
           spelling={intents.spelling}
+          openSiteSettings={intents.openSiteSettings}
           secrets={{ view: data.secrets, intents: intents.secrets }}
           desktop={intents.browserImport ?? null}
         />

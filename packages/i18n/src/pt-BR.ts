@@ -589,6 +589,9 @@ const sentences = {
   "desktopBrowser.permissions.settings": "Configurações de sites",
   "desktopBrowser.permissions.settings.description":
     "O que você permitiu ou bloqueou para cada site. Um site que você ainda não decidiu pergunta antes. Redefina um site para ele perguntar de novo. Enquanto um bot está numa aba, o site dela nunca recebe sua câmera, microfone, tela, localização, área de transferência, MIDI nem outros dispositivos.",
+  "desktopBrowser.permissions.settings.hint":
+    "O que cada site pode usar: sua câmera, microfone, localização, notificações e dispositivos.",
+  "desktopBrowser.permissions.settings.open": "Abrir configurações de sites",
   "desktopBrowser.permissions.settings.empty":
     "Você ainda não permitiu nem bloqueou nada para nenhum site.",
 
