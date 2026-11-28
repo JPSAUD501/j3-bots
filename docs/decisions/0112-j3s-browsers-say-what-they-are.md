@@ -42,7 +42,7 @@ The W3C WebDriver spec sets `navigator.webdriver` "when the user agent is under 
 ### What J3 does not do
 
 - **Nothing that copies Chrome.** No `window.chrome.app`, `csi` or `loadTimes`, and no Chrome or Firefox user agent, on any site.
-- **No steering on a sign-in page.** J3 neither blocks a bot on Google's or Microsoft's account sign-in nor tells it in its prompts what to do there. A saved login the bot may use fills there as on any other site, and whether to type a password there is the model's own decision.
+- **No steering on a sign-in page.** J3 neither blocks a bot on Google's or Microsoft's account sign-in nor tells it in its prompts what to do there. A saved login the bot may use fills there as on any other site, and whether to fill a login there is the bot's own decision.
 
 ## Consequences
 
