@@ -404,18 +404,22 @@ export const serveBrowser = (options: {
     };
 
     let scheduled = false;
+    /** Tells the windows the browser's state now, and draws it. */
+    const tell = () => {
+      scheduled = false;
+      const state = encodeState(stateNow());
+      for (const pane of panes.values()) {
+        if (!pane.window.isDestroyed())
+          pane.window.webContents.send(IPC_CHANNELS.browserChanged, state);
+      }
+      draw();
+    };
     /** Tells the windows the browser changed, once for everything that changes together. */
     const changed = () => {
       if (scheduled) return;
       scheduled = true;
       queueMicrotask(() => {
-        scheduled = false;
-        const state = encodeState(stateNow());
-        for (const pane of panes.values()) {
-          if (!pane.window.isDestroyed())
-            pane.window.webContents.send(IPC_CHANNELS.browserChanged, state);
-        }
-        draw();
+        if (scheduled) tell();
       });
     };
     shelveWhileAway(options.main);
@@ -613,13 +617,13 @@ export const serveBrowser = (options: {
     // The person's commands
 
     /** Opens `ref`'s own menu where the pointer is, in `from`'s window. */
-    const tabMenu = (ref: BrowserTabRef, from: BrowserPlace) => {
+    const tabMenu: Parameters<typeof makeCommand>[0]["tabMenu"] = (ref, from, at) => {
       const pane = panes.get(from);
       const tab = tabNow(ref);
       if (pane === undefined || pane.window.isDestroyed() || tab === null) return;
       const here = places.inPlace(tab.place).flatMap((each) => tabNow(each) ?? []);
       const entries = tabMenuOf(tab, here, places.canReopen(), options.language.i18n());
-      Menu.buildFromTemplate(
+      const menu = Menu.buildFromTemplate(
         entries.map((entry) =>
           entry.kind === "separator"
             ? { type: "separator" }
@@ -629,7 +633,14 @@ export const serveBrowser = (options: {
                 click: () => command(entry.command, from),
               },
         ),
-      ).popup({ window: pane.window });
+      );
+      // In the window's coordinates, from the page's CSS pixels.
+      const zoom = pane.window.webContents.getZoomFactor();
+      menu.popup(
+        at === null
+          ? { window: pane.window }
+          : { window: pane.window, x: Math.round(at.x * zoom), y: Math.round(at.y * zoom) },
+      );
     };
 
     /**
@@ -638,6 +649,8 @@ export const serveBrowser = (options: {
      * Let go over the other window, the tab goes there, in front; let go out
      * of both windows, a tab beside the conversation goes to the browser's
      * own window, as a tab torn out of a browser does. Anywhere else it stays.
+     * On Wayland a window cannot know where it is on the screen, so the other
+     * window is never found under the pointer: only the tearing out works there.
      */
     let dragging: {
       readonly tab: BrowserTabRef;
@@ -660,14 +673,19 @@ export const serveBrowser = (options: {
       const over =
         point !== null &&
         !overSource &&
+        !onWayland() &&
         target !== undefined &&
         onScreen(target.window) &&
         inside(target.window.getContentBounds(), point)
           ? target
           : undefined;
-      if (dragging?.tab !== asked.tab) dragging = { tab: asked.tab, from, index: null };
+      if (dragging?.tab !== asked.tab || dragging.from !== from) {
+        dragging = { tab: asked.tab, from, index: null };
+      }
       if (over === undefined) dragging.index = null;
-      if (target !== undefined && !target.window.isDestroyed()) {
+      const letGoOver = asked.dropped && over !== undefined;
+      const tellTarget = () => {
+        if (target === undefined || target.window.isDestroyed()) return;
         const bounds = target.window.getContentBounds();
         const zoom = target.window.webContents.getZoomFactor();
         target.window.webContents.send(
@@ -680,7 +698,9 @@ export const serveBrowser = (options: {
                 : { x: (point.x - bounds.x) / zoom, y: (point.y - bounds.y) / zoom },
           }),
         );
-      }
+      };
+      // Let go over it, the window hears of the tab in its strip before its room closes.
+      if (!letGoOver) tellTarget();
       if (!asked.dropped && asked.at !== null) return;
       const index = dragging.index;
       dragging = null;
@@ -690,6 +710,8 @@ export const serveBrowser = (options: {
           { _tag: "move", tab: asked.tab, place: to, index: index ?? places.inPlace(to).length },
           from,
         );
+        tell();
+        tellTarget();
       } else if (from === "panel" && !overSource) {
         command(
           { _tag: "move", tab: asked.tab, place: "window", index: places.inPlace("window").length },

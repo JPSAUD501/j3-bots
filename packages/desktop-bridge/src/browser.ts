@@ -177,8 +177,11 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("closeOthers", OnTab),
   /** Closes the tabs after it in its place, but the pinned ones. */
   Schema.TaggedStruct("closeToRight", OnTab),
-  /** Opens the tab's own menu where the pointer is, in the window that asks. */
-  Schema.TaggedStruct("tabMenu", OnTab),
+  /**
+   * Opens the tab's own menu in the window that asks: at `at`, as one opened
+   * from the keyboard is, or where the pointer is (`null`).
+   */
+  Schema.TaggedStruct("tabMenu", { ...OnTab, at: Schema.NullOr(Point) }),
   /**
    * The tab is dragged out of the sending window's strip, the pointer `at`
    * there; `dropped` once it is let go, which moves it to the other place

@@ -62,7 +62,11 @@ export const makeCommand = (options: {
   /** Shows the tab in front in `place`, opening the browser's window for it, as asked from `from`'s. */
   readonly show: (ref: BrowserTabRef, place: BrowserPlace, from: BrowserPlace) => void;
   /** Opens the tab's own menu in `from`'s window. */
-  readonly tabMenu: (ref: BrowserTabRef, from: BrowserPlace) => void;
+  readonly tabMenu: (
+    ref: BrowserTabRef,
+    from: BrowserPlace,
+    at: { readonly x: number; readonly y: number } | null,
+  ) => void;
   /** The tab is dragged out of `from`'s strip, or dropped (`drag` in `DesktopBrowserCommand`). */
   readonly dragged: (
     asked: Extract<DesktopBrowserCommand, { readonly _tag: "drag" }>,
@@ -80,20 +84,25 @@ export const makeCommand = (options: {
     const tab = browser.tab(ref);
     return tab !== undefined && blankPage(tab.contents) ? (places.at(ref)?.internal ?? null) : null;
   };
-  /** A new tab of the person's in `place`, beside `opener` when there is one, at `url` or blank. */
+  /**
+   * A new tab of the person's in `place`, beside `beside` when there is one,
+   * at `url` or blank. Only a private tab's copy is opened from it, to share
+   * its partition: a copy of a shared tab is the person's alone, with no bot
+   * on it.
+   */
   const open = (
     input: { readonly url: string | null; readonly private: boolean },
     place: BrowserPlace,
-    opener: BrowserTabRef | null,
+    beside: BrowserTabRef | null,
     from: BrowserPlace,
   ) =>
     runFork(
       Effect.gen(function* () {
         const tab = yield* browser.openForPerson({
           private: input.private,
-          ...(opener === null ? {} : { opener }),
+          ...(beside !== null && input.private ? { opener: beside } : {}),
         });
-        places.openedInPlace(tab.ref, tab.private, place, opener);
+        places.openedInPlace(tab.ref, tab.private, place, beside);
         show(tab.ref, place, from);
         if (input.url !== null) tab.contents.loadURL(input.url).catch(() => undefined);
       }).pipe(Effect.catch((error) => Effect.logWarning("Opening a tab failed", error))),
@@ -221,7 +230,7 @@ export const makeCommand = (options: {
         closeMany(asked.tab, (index, at) => index > at);
         return;
       case "tabMenu":
-        options.tabMenu(asked.tab, from);
+        options.tabMenu(asked.tab, from, asked.at);
         return;
       case "drag":
         options.dragged(asked, from);

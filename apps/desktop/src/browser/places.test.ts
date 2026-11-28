@@ -86,6 +86,11 @@ describe("the tabs' order", () => {
     first.openedInPlace(ref("new"), false, "window", null);
     assert.deepStrictEqual([names(first), names(first, "window")], [["one"], ["new"]]);
 
+    const beside = withTabs("one", "two");
+    beside.opened(ref("copy"), false, null);
+    beside.openedInPlace(ref("copy"), false, "panel", one);
+    assert.deepStrictEqual(names(beside), ["one", "copy", "two"]);
+
     const second = withTabs("one");
     second.openedInPlace(ref("new"), false, "window", null);
     second.opened(ref("new"), false, null);

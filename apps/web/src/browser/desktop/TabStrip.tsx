@@ -175,12 +175,12 @@ export function TabStrip({
     readonly out: boolean;
   } | null>(null);
   const press = useRef<Press | null>(null);
-  /** A press that became a drag: the click it ends with is not a click. */
-  const dragged = useRef(false);
 
   // A tab dragged in from the other window: the room left open for it, and where it arrives.
   const over = useDragOver(bridge);
-  const arriving = useRef(new Map<BrowserTabRef, Room>());
+  const arriving = useRef(
+    new Map<BrowserTabRef, { readonly room: Room; readonly until: number }>(),
+  );
   const [gapIndex, setGapIndex] = useState<number | null>(null);
   useLayoutEffect(() => {
     const box = strip.current?.getBoundingClientRect();
@@ -189,6 +189,8 @@ export function TabStrip({
     setGapIndex(
       over === null ||
         at === null ||
+        // Arrived: it takes the room that was open for it.
+        ordered.some((tab) => tab.ref === over.tab) ||
         box === undefined ||
         element === null ||
         at.y < box.top - DRAG_OUT ||
@@ -197,11 +199,14 @@ export function TabStrip({
         : indexAt(
             ordered,
             layoutStrip(ordered, room).slots,
-            { ref: over.tab, pinned: false },
+            {
+              ref: over.tab,
+              pinned: everyTab.find((tab) => tab.ref === over.tab)?.pinned === true,
+            },
             toStrip(element, at.x),
           ),
     );
-  }, [over, ordered, room, layer]);
+  }, [over, ordered, everyTab, room, layer]);
   const overTab = over?.tab ?? null;
   useEffect(() => {
     if (overTab !== null) command({ _tag: "dragTarget", tab: overTab, index: gapIndex });
@@ -250,11 +255,21 @@ export function TabStrip({
       targets.set(tab.ref, { x: next?.x ?? layout.width + GAP, width: 0 });
       closing.add(tab.ref);
     }
+    // A tab dragged in opens from the room left for it, if it arrives soon.
+    const now = performance.now();
+    const seeded = new Map<BrowserTabRef, Room>();
+    for (const [ref, seed] of arriving.current) {
+      if (seed.until < now) arriving.current.delete(ref);
+      else if (targets.has(ref)) {
+        seeded.set(ref, seed.room);
+        arriving.current.delete(ref);
+      }
+    }
     const held = press.current;
     motion.arrange({
       targets,
       leaving: closing,
-      seeded: arriving.current,
+      seeded,
       held: held?.dragging === true && !held.out ? { ref: held.ref, x: held.x } : null,
       front,
     });
@@ -264,10 +279,7 @@ export function TabStrip({
   // Where a tab dragged in leaves its room open, it arrives from it.
   useEffect(() => {
     if (over === null || layout.gap === null) return;
-    arriving.current.set(over.tab, layout.gap);
-    const ref = over.tab;
-    const forget = window.setTimeout(() => arriving.current.delete(ref), ARRIVAL_MS);
-    return () => window.clearTimeout(forget);
+    arriving.current.set(over.tab, { room: layout.gap, until: performance.now() + ARRIVAL_MS });
   }, [over, layout.gap]);
 
   // The tab in front is in view.
@@ -313,6 +325,14 @@ export function TabStrip({
     );
   };
   useLayoutEffect(fade, [layout.width, room]);
+  // And again as the tabs' springs change the strip's width, so a fade never outlives what it hid.
+  const refade = useEffectEvent(fade);
+  useEffect(() => {
+    if (layer === null) return;
+    const watch = new ResizeObserver(() => refade());
+    watch.observe(layer);
+    return () => watch.disconnect();
+  }, [layer]);
 
   // The preview of the tab the pointer rests on.
   const [previewing, setPreviewing] = useState<{
@@ -340,10 +360,11 @@ export function TabStrip({
   useEffect(() => () => forgetTimer(), []);
   const previewed =
     previewing === null ? undefined : tabs.find((tab) => tab.ref === previewing.ref);
+  const covered = previewed !== undefined;
   useEffect(() => {
-    onCover("preview", previewed !== undefined);
+    onCover("preview", covered);
     return () => onCover("preview", false);
-  }, [onCover, previewed]);
+  }, [onCover, covered]);
 
   // -------------------------------------------------------------------------
   // Pressing and dragging a tab
@@ -373,8 +394,10 @@ export function TabStrip({
   const follow = (event: ReactPointerEvent<HTMLElement>) => {
     const held = press.current;
     if (held === null || held.pointer !== event.pointerId || layer === null) return;
+    // The button went up where the strip did not hear it.
+    if (event.buttons === 0) return cancel();
     const tab = ordered.find((each) => each.ref === held.ref);
-    if (tab === undefined) return;
+    if (tab === undefined) return cancel();
     if (!held.dragging) {
       const moved = Math.hypot(event.clientX - held.start.x, event.clientY - held.start.y);
       if (moved < DRAG_START) return;
@@ -413,12 +436,18 @@ export function TabStrip({
     }
   };
 
-  const end = (event: ReactPointerEvent<HTMLElement>, dropped: boolean) => {
+  /** The press ends where the pointer went up: let go there when `dropped`, else put back. */
+  const end = (
+    event: Pick<PointerEvent, "pointerId" | "clientX" | "clientY">,
+    dropped: boolean,
+  ) => {
     const held = press.current;
     if (held === null || held.pointer !== event.pointerId) return;
     press.current = null;
     if (!held.dragging) return;
-    dragged.current = true;
+    if (held.element.hasPointerCapture(held.pointer)) {
+      held.element.releasePointerCapture(held.pointer);
+    }
     setDrag(null);
     if (held.out) {
       command({
@@ -434,19 +463,37 @@ export function TabStrip({
     command({ _tag: "move", tab: held.ref, place, index: held.index });
   };
 
-  /** Whether the click a press ends with closes a drag, which is no click: told once. */
-  const wasDragged = () => {
-    const was = dragged.current;
-    dragged.current = false;
-    return was;
+  /** The press ends with nothing let go: a dragged tab goes back where it was. */
+  const cancel = () => {
+    const held = press.current;
+    if (held !== null) end({ pointerId: held.pointer, clientX: 0, clientY: 0 }, false);
   };
 
-  const close = (tab: DesktopBrowserTab) => {
-    // The others keep their width while the pointer stays, so the next close button comes under it.
+  // A press ends wherever the pointer goes up, on the strip or not, and Escape puts a dragged tab back.
+  const released = useEffectEvent((event: PointerEvent) => end(event, event.type === "pointerup"));
+  const escaped = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== "Escape" || press.current?.dragging !== true) return;
+    event.preventDefault();
+    event.stopPropagation();
+    cancel();
+  });
+  useEffect(() => {
+    window.addEventListener("pointerup", released);
+    window.addEventListener("pointercancel", released);
+    window.addEventListener("keydown", escaped, { capture: true });
+    return () => {
+      window.removeEventListener("pointerup", released);
+      window.removeEventListener("pointercancel", released);
+      window.removeEventListener("keydown", escaped, { capture: true });
+    };
+  }, []);
+
+  const close = (tab: DesktopBrowserTab, byPointer: boolean) => {
+    // Closed with the pointer, the others keep their width while it stays, so the next close button comes under it.
     const unpinned = base.slots.find(
       (slot) => !ordered.find((each) => each.ref === slot.ref)?.pinned,
     );
-    if (unpinned !== undefined) setFrozen(unpinned.width);
+    if (byPointer && unpinned !== undefined) setFrozen(unpinned.width);
     command({ _tag: "close", tab: tab.ref });
   };
 
@@ -470,18 +517,19 @@ export function TabStrip({
       faces={presence?.faces(tab.ref)}
       ref={(element) => motion.tab(tab.ref, element)}
       onShow={() => command({ _tag: "show", tab: tab.ref, place })}
-      onClose={() => close(tab)}
+      onClose={(byPointer) => close(tab, byPointer)}
       onMute={() => command({ _tag: "mute", tab: tab.ref, muted: !tab.muted })}
-      onMenu={() => {
+      onMenu={(at) => {
         stopPreview();
-        command({ _tag: "tabMenu", tab: tab.ref });
+        command({ _tag: "tabMenu", tab: tab.ref, at });
       }}
       onPointerDown={(event) => begin(tab, event)}
       onPointerMove={follow}
-      onPointerUp={(event) => end(event, true)}
-      onPointerCancel={(event) => end(event, false)}
+      onLostPointerCapture={(event) => {
+        // Taken away mid-drag, as by another window coming in front: put back.
+        if (press.current?.pointer === event.pointerId) cancel();
+      }}
       onRest={(element) => rest(tab.ref, element)}
-      wasDragged={wasDragged}
     />
   );
 
@@ -649,10 +697,8 @@ function Tab({
   onMenu,
   onPointerDown,
   onPointerMove,
-  onPointerUp,
-  onPointerCancel,
+  onLostPointerCapture,
   onRest,
-  wasDragged,
 }: {
   readonly tab: DesktopBrowserTab;
   /** Its width when the strip does not lay it out itself; `null` when it does. */
@@ -669,15 +715,15 @@ function Tab({
   readonly faces: ReactNode;
   readonly ref: (element: HTMLDivElement | null) => void;
   readonly onShow: () => void;
-  readonly onClose: () => void;
+  /** Closes the tab; `byPointer` when the pointer did, not a key. */
+  readonly onClose: (byPointer: boolean) => void;
   readonly onMute: () => void;
-  readonly onMenu: () => void;
+  /** Opens the tab's menu: under the tab from the keyboard (`at`), else at the pointer. */
+  readonly onMenu: (at: { readonly x: number; readonly y: number } | null) => void;
   readonly onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
   readonly onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
-  readonly onPointerUp: (event: ReactPointerEvent<HTMLElement>) => void;
-  readonly onPointerCancel: (event: ReactPointerEvent<HTMLElement>) => void;
+  readonly onLostPointerCapture: (event: ReactPointerEvent<HTMLElement>) => void;
   readonly onRest: (element: HTMLElement) => void;
-  readonly wasDragged: () => boolean;
 }) {
   const { t } = useI18n();
   const name = tabName(tab, usePageNamer());
@@ -697,14 +743,13 @@ function Tab({
       inert={closing}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerCancel}
+      onLostPointerCapture={onLostPointerCapture}
       onPointerEnter={(event) => {
         if (event.pointerType === "mouse") onRest(event.currentTarget);
       }}
       onContextMenu={(event) => {
         event.preventDefault();
-        onMenu();
+        onMenu(null);
       }}
       style={width === null ? undefined : { width }}
       className={cn(
@@ -714,7 +759,7 @@ function Tab({
         inFront
           ? cn("text-foreground", width !== null && "bg-background")
           : "text-muted-foreground hover:bg-muted",
-        held && "z-10 bg-background shadow-sm",
+        held && "z-10 bg-background shadow-raised",
         lifted && "opacity-50",
       )}
     >
@@ -725,17 +770,17 @@ function Tab({
         title={hint}
         onClick={(event) => {
           // A press shows the tab as it goes down; a key's click is the one that shows it.
-          if (wasDragged()) return;
           if (event.detail === 0) onShow();
         }}
         onAuxClick={(event) => {
           // The middle button closes a tab, as in any browser; a pinned one stays.
-          if (event.button === 1 && !tab.pinned) onClose();
+          if (event.button === 1 && !tab.pinned) onClose(true);
         }}
         onKeyDown={(event) => {
           if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
             event.preventDefault();
-            onMenu();
+            const box = event.currentTarget.getBoundingClientRect();
+            onMenu({ x: box.left, y: box.bottom });
           }
         }}
         className="absolute inset-0 rounded-t-lg outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
@@ -792,7 +837,7 @@ function Tab({
           type="button"
           data-tab-control
           aria-label={t("desktopBrowser.closeTab")}
-          onClick={onClose}
+          onClick={(event) => onClose(event.detail > 0)}
           className={cn(
             "pressable-round relative inline-flex size-5 shrink-0 items-center justify-center rounded-full opacity-0 hover:bg-muted-strong focus-visible:opacity-100 group-hover:opacity-100 [&_svg]:size-3.5",
             inFront && "opacity-100",

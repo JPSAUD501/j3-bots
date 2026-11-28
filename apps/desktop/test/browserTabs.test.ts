@@ -296,7 +296,8 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         );
         if (strip === null) return assert.fail("the strip is not drawn");
         assert.isAtMost(strip.width, 720);
-        const inView = yield* until(
+        // Every one of the twelve in view, none behind a scroll.
+        yield* until(
           Effect.promise(() =>
             page.evaluate(() => {
               const list = document.querySelector('[role="tablist"]');
@@ -310,7 +311,6 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           ),
           (count) => count === 12,
         );
-        assert.isAtLeast(inView, 8);
 
         // Under reduced motion, a tab closing leaves at once: no width is drawn twice on the way.
         // Playwright's own media emulation waits forever on Electron's pages; the DevTools protocol's does not.

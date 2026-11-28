@@ -58,6 +58,15 @@ export function TabSearch({
   const list = useId();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  // Each opening starts afresh, whether the button or the keys opened it.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setQuery("");
+      setActive(0);
+    }
+  }
   const words = query
     .toLocaleLowerCase()
     .split(/\s+/)
@@ -77,16 +86,7 @@ export function TabSearch({
   };
 
   return (
-    <Popover.Root
-      open={open}
-      onOpenChange={(next) => {
-        if (next) {
-          setQuery("");
-          setActive(0);
-        }
-        onOpen(next);
-      }}
-    >
+    <Popover.Root open={open} onOpenChange={onOpen}>
       <Popover.Trigger
         className="pressable-round mb-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground data-popup-open:bg-muted data-popup-open:text-foreground [&_svg]:size-4"
         aria-label={t("desktopBrowser.tabStrip.search")}
@@ -109,7 +109,7 @@ export function TabSearch({
               type="search"
               role="combobox"
               aria-expanded
-              aria-controls={list}
+              aria-controls={listed.length === 0 ? undefined : list}
               aria-activedescendant={listed[shown] === undefined ? undefined : `${list}-${shown}`}
               aria-label={t("desktopBrowser.tabStrip.search.field")}
               placeholder={t("desktopBrowser.tabStrip.search.field")}

@@ -188,11 +188,10 @@ export const makePlaces = (changed: () => void): Places => {
         insert(ref, place, besideOpener(place, opener));
         return;
       }
-      // The browser told of it first, beside its opener: it goes where the person asked.
-      if (known.place === place) return;
+      // The browser told of it first: it goes where the person asked.
       relocate(ref, known, place);
       take(ref);
-      insert(ref, place, inPlace(place).length);
+      insert(ref, place, besideOpener(place, opener));
     },
     put: (ref, place, inFront) => {
       const at = placed.get(ref);
