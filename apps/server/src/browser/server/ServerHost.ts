@@ -778,6 +778,7 @@ export const launchServerHost = (input: {
       // The person's logins are saved and filled only in the app (decision 0114).
       fillLogin: () => personsOnly,
       takeLogin: () => personsOnly,
+      readLogin: () => personsOnly,
       // Always under automation, which its pages always say: there is nothing to change.
       automation: ({ tab }) =>
         Effect.suspend(() =>

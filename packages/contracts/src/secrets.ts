@@ -394,6 +394,15 @@ export const PersonFillOutcome = Schema.Union([
 export type PersonFillOutcome = typeof PersonFillOutcome.Type;
 
 /**
+ * How a login the person sent stands against the saved ones, for the offer
+ * to save it (`secrets.matchOffer`): a login of the site with its user name
+ * and password (`same`, so nothing is offered), with another password
+ * (`changed`, an update is offered), or none with its user name (`new`).
+ */
+export const LoginOfferMatch = Schema.Literals(["new", "changed", "same"]);
+export type LoginOfferMatch = typeof LoginOfferMatch.Type;
+
+/**
  * What saving a login the person sent did (`secrets.saveFromTab`): a new
  * login, a password given to the one with that user name, or nothing, as
  * one had both already.

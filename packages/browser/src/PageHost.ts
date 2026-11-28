@@ -102,6 +102,10 @@ export interface PageHost {
   readonly takeLogin: (
     input: PageHostPayload<"logins.take">,
   ) => Effect.Effect<BrowserLoginTaken, BrowserHostError>;
+  /** For a host with `logins`: an offer's login, to compare with the saved ones; the offer stays. */
+  readonly readLogin: (
+    input: PageHostPayload<"logins.read">,
+  ) => Effect.Effect<BrowserLoginTaken, BrowserHostError>;
   readonly readCookies: Effect.Effect<
     { readonly cookies: ReadonlyArray<BrowserCookie> },
     BrowserHostError
@@ -217,6 +221,7 @@ export const pageHostHandlers = (host: PageHost) =>
     "tab.fill": (input) => host.fill(input),
     "tab.fillLogin": (input) => host.fillLogin(input),
     "logins.take": (input) => host.takeLogin(input),
+    "logins.read": (input) => host.readLogin(input),
     "cookies.read": () => host.readCookies,
     "cookies.write": ({ changes }) => host.writeCookies(changes),
     "storage.read": (input) => host.readStorage(input),
@@ -306,6 +311,7 @@ export const remotePageHost = (client: PageHostClient): PageHost => ({
   fillLogin: (input) =>
     client["tab.fillLogin"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   takeLogin: (input) => client["logins.take"](input).pipe(Effect.catchTag("RpcClientError", lost)),
+  readLogin: (input) => client["logins.read"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   readCookies: client["cookies.read"]().pipe(Effect.catchTag("RpcClientError", lost)),
   writeCookies: (changes) =>
     client["cookies.write"]({ changes }).pipe(Effect.catchTag("RpcClientError", lost)),

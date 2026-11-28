@@ -173,7 +173,8 @@ export const loginSecrets = (
     const draft = draftOf(login);
     if (name === null || Option.isNone(draft)) return { login, secret: null };
     taken.add(name);
-    return { login, secret: { name, draft: draft.value, access: NO_BOT } };
+    // From the person's own browser: theirs to fill, and no bot's until they allow one.
+    return { login, secret: { name, draft: draft.value, access: NO_BOT, forYou: true } };
   });
 };
 

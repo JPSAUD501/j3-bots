@@ -23,6 +23,7 @@ import { fakeSite, launch, linkTo, mainWindow, pairFromLink, STEP } from "./elec
 
 const USERNAME = "ana@example.test";
 const PASSWORD = "fake-pass-7Hq2-only-in-the-tab";
+const NEW_PASSWORD = "fake-pass-9Wz4-changed-in-the-tab";
 
 const page = (path: string) =>
   path.startsWith("/login")
@@ -194,13 +195,27 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           );
         });
 
+        // A new password for it, signed in with: the strip offers to update the saved one.
+        yield* Effect.promise(async () => {
+          await again.fill("#pass", NEW_PASSWORD);
+          await again.click("button", { timeout: STEP });
+          await offer.getByText("Update the saved password?").waitFor({ timeout: STEP });
+          await offer.getByRole("button", { name: "Update" }).click();
+          await main.getByText("Password updated.").waitFor({ timeout: STEP });
+        });
+        const updated = yield* secrets.forPerson(login.id).pipe(Effect.orDie);
+        assert.strictEqual(Redacted.value(updated.password), NEW_PASSWORD);
+
         // The window heard of the offer, by its username, and never of the password.
         const sent = yield* sentToWindows(app);
         assert.isTrue(sent.some((message) => message.includes(USERNAME)));
         const state = yield* stateRead(main);
-        assert.include(state, `"url":"${site}/login"`);
+        assert.include(state, `"url":"${site}/welcome"`);
         assert.isTrue(frames.length > 0);
-        for (const heard of [...sent, state, ...frames]) assert.notInclude(heard, PASSWORD);
+        for (const heard of [...sent, state, ...frames]) {
+          assert.notInclude(heard, PASSWORD);
+          assert.notInclude(heard, NEW_PASSWORD);
+        }
       }),
     240_000,
   );

@@ -1150,6 +1150,13 @@ export const makeDesktopBrowser = (options: {
               ? Effect.fail(new BrowserHostError({ reason: "invalid-target" }))
               : Effect.succeed(taken);
           }),
+        readLogin: ({ tab, offer }) =>
+          Effect.suspend(() => {
+            const read = entries.get(tab)?.logins?.read(offer) ?? null;
+            return read === null
+              ? Effect.fail(new BrowserHostError({ reason: "invalid-target" }))
+              : Effect.succeed(read);
+          }),
         automation: ({ tab, automated }) =>
           Effect.suspend(() => {
             const entry = entries.get(tab);

@@ -261,8 +261,8 @@ export const MAX_BROWSER_FILL_LENGTH = 10_000;
  *   `tab.changed`, and `icons` in its hello).
  * - `emulation`: it lays a tab's page out at a viewer's size (`tab.emulate`).
  * - `logins`: its app offers the person to save a login they send in a
- *   shared tab, and fills one they pick (decision 0114): `logins.take` and
- *   `tab.fillLogin`.
+ *   shared tab, and fills one they pick (decision 0114): `logins.read`,
+ *   `logins.take` and `tab.fillLogin`.
  */
 export const BrowserHostCapabilities = Schema.Struct({
   screencast: Schema.optionalKey(Schema.Literal(true)),
@@ -749,6 +749,15 @@ export const BrowserHostRpcs = RpcGroup.make(
    * dismissed or expired fails as `invalid-target`.
    */
   Rpc.make("logins.take", {
+    payload: { ...tab, offer: BrowserLoginOffer },
+    success: BrowserLoginTaken,
+    error: BrowserHostError,
+  }),
+  /**
+   * The same login as `logins.take`, for the server to compare with the saved
+   * ones before the person is asked to save it: the offer stays.
+   */
+  Rpc.make("logins.read", {
     payload: { ...tab, offer: BrowserLoginOffer },
     success: BrowserLoginTaken,
     error: BrowserHostError,

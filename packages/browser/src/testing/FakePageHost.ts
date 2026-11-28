@@ -267,6 +267,36 @@ export const makeFakePageHost = (
         calls.push(tab === undefined ? { call } : { call, tab });
       });
 
+    /** The login `tab` offered as `offer`, as the app hands it to the server; `take` ends the offer. */
+    const offeredLogin = (
+      call: "logins.take" | "logins.read",
+      tab: BrowserTabRef,
+      offer: BrowserLoginOffer,
+      take: boolean,
+    ) =>
+      record(call, tab).pipe(
+        Effect.andThen(
+          Effect.suspend(() => {
+            const kept = offers.get(offer);
+            if (kept === undefined || kept.tab !== tab)
+              return Effect.fail(new BrowserHostError({ reason: "invalid-target" }));
+            if (take) offers.delete(offer);
+            return Effect.succeed(kept.login);
+          }),
+        ),
+        Effect.flatMap((login) =>
+          Effect.mapError(
+            decodeTaken({
+              origin: login.origin,
+              username: Redacted.make(login.username),
+              password: Redacted.make(login.password),
+            }),
+            () =>
+              new BrowserHostError({ reason: "page", detail: "A test sent an unsavable login." }),
+          ),
+        ),
+      );
+
     /** A sign-ins call: recorded, then held or failed when a test asked. */
     const signInCall = (call: string): Effect.Effect<void, BrowserHostError> =>
       record(call).pipe(
@@ -624,29 +654,8 @@ export const makeFakePageHost = (
             return { _tag: "filled", fields };
           }),
         ),
-      takeLogin: ({ tab, offer }) =>
-        record("logins.take", tab).pipe(
-          Effect.andThen(
-            Effect.suspend(() => {
-              const kept = offers.get(offer);
-              if (kept === undefined || kept.tab !== tab)
-                return Effect.fail(new BrowserHostError({ reason: "invalid-target" }));
-              offers.delete(offer);
-              return Effect.succeed(kept.login);
-            }),
-          ),
-          Effect.flatMap((login) =>
-            Effect.mapError(
-              decodeTaken({
-                origin: login.origin,
-                username: Redacted.make(login.username),
-                password: Redacted.make(login.password),
-              }),
-              () =>
-                new BrowserHostError({ reason: "page", detail: "A test sent an unsavable login." }),
-            ),
-          ),
-        ),
+      takeLogin: ({ tab, offer }) => offeredLogin("logins.take", tab, offer, true),
+      readLogin: ({ tab, offer }) => offeredLogin("logins.read", tab, offer, false),
       readCookies: signInCall("cookies.read").pipe(
         Effect.andThen(Effect.sync(() => ({ cookies: [...cookies.values()] }))),
       ),

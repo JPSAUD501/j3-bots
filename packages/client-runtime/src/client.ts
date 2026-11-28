@@ -72,6 +72,7 @@ import type {
   RoutineId,
   LoginCandidate,
   LoginMatch,
+  LoginOfferMatch,
   LoginSaveOutcome,
   PersonFillOutcome,
   Secret,
@@ -229,6 +230,11 @@ export interface SecretsHandle {
   readonly matchLogins: (
     logins: ReadonlyArray<LoginCandidate>,
   ) => Promise<Secrets.SecretsResult<ReadonlyArray<LoginMatch> | null>>;
+  /** See `Secrets.matchOffer`. */
+  readonly matchOffer: (
+    tab: BrowserTabRef,
+    offer: BrowserLoginOffer,
+  ) => Promise<Secrets.SecretsResult<LoginOfferMatch>>;
   /** See `Secrets.saveFromTab`. */
   readonly saveFromTab: (
     tab: BrowserTabRef,
@@ -1346,6 +1352,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
       reveal: (id, field) => run.promise(services.secrets.reveal(id, field)),
       totpPreview: (id) => run.promise(services.secrets.totpPreview(id)),
       matchLogins: (logins) => run.promise(services.secrets.matchLogins(logins)),
+      matchOffer: (tab, offer) => run.promise(services.secrets.matchOffer(tab, offer)),
       saveFromTab: (tab, offer) => run.promise(services.secrets.saveFromTab(tab, offer)),
       fillTab: (tab, id) => run.promise(services.secrets.fillTab(tab, id)),
     },

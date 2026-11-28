@@ -717,6 +717,12 @@ it.effect("keeps a login for the person apart from the bots that may use it", ()
       forYou: true,
     });
     assert.isTrue(added.secret.forYou);
+    // A new password, as a browser's file brings for a login it has, keeps it the person's.
+    const changed = yield* secrets.update({
+      id: idOf(1),
+      changes: { password: Redacted.make("hunter3") },
+    });
+    assert.isTrue(changed.forYou);
     // For the person, and no bot's until the person allows one.
     assert.deepStrictEqual(yield* secrets.usableBy(bot), []);
     yield* secrets.setAccess(idOf(1), onlyBots(bot));

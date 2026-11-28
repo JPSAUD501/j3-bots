@@ -5,6 +5,7 @@ import {
   type BrowserTabRef,
   Conflict,
   type DeviceId,
+  type LoginOfferMatch,
   type LoginSaveOutcome,
   NotFound,
   type PersonFillOutcome,
@@ -32,6 +33,12 @@ import { Secrets } from "./Secrets.ts";
 export class PersonLogins extends Context.Service<
   PersonLogins,
   {
+    /** `secrets.matchOffer`, for the person on `device`. */
+    readonly matchOffer: (input: {
+      readonly tab: BrowserTabRef;
+      readonly offer: BrowserLoginOffer;
+      readonly device: DeviceId;
+    }) => Effect.Effect<LoginOfferMatch, Conflict | NotFound>;
     /** `secrets.saveFromTab`, for the person on `device`. */
     readonly saveFromTab: (input: {
       readonly id: SecretId;
@@ -94,6 +101,24 @@ export const layer = Layer.effect(
           onSome: (found: PersonTab) => Effect.succeed(found),
         }),
       );
+
+    const matchOffer = Effect.fn("PersonLogins.matchOffer")(function* (input: {
+      readonly tab: BrowserTabRef;
+      readonly offer: BrowserLoginOffer;
+      readonly device: DeviceId;
+    }) {
+      const { host } = yield* personTab(input.tab, input.device);
+      // Read, not taken: the offer stays for the person to answer. Compared, then dropped.
+      const read = yield* host
+        .readLogin({ tab: input.tab, offer: input.offer })
+        .pipe(Effect.mapError(fromHost));
+      const page = pageOrigin(read.origin);
+      if ("refused" in page) return yield* new NotFound({ resource: "browser-tab" });
+      const [match] = yield* secrets.matchLogins([
+        { origin: page.origin, username: read.username, password: read.password },
+      ]);
+      return match?._tag ?? "new";
+    });
 
     const saveFromTab = Effect.fn("PersonLogins.saveFromTab")(function* (input: {
       readonly id: SecretId;
@@ -168,6 +193,6 @@ export const layer = Layer.effect(
       return result satisfies PersonFillOutcome;
     });
 
-    return PersonLogins.of({ saveFromTab, fillTab });
+    return PersonLogins.of({ matchOffer, saveFromTab, fillTab });
   }),
 );

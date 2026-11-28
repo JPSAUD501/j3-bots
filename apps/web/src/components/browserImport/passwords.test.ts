@@ -91,7 +91,11 @@ describe("loginSecrets", () => {
       "example-com-ana-silva-3",
       "example-org",
     ]);
-    for (const { secret } of secrets) expect(secret?.access).toEqual({ _tag: "bots", botIds: [] });
+    // The person's own, from their browser: for them, and for no bot.
+    for (const { secret } of secrets) {
+      expect(secret?.access).toEqual({ _tag: "bots", botIds: [] });
+      expect(secret?.forYou).toBe(true);
+    }
   });
 
   it("leaves out a login whose password the secrets do not take", () => {

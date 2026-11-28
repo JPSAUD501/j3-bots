@@ -119,6 +119,43 @@ it.effect(
 );
 
 it.effect(
+  "compares a login the person sent with the saved ones, as a browser's file is, and leaves the offer to save it",
+  () =>
+    Effect.gen(function* () {
+      const logins = yield* PersonLogins;
+      const { host, tabs } = yield* desktopWith([[`${SHOP}/login`, "both"]]);
+      const [tab] = tabs;
+      if (tab === undefined) return assert.fail("no tab");
+      const send = (password: string) =>
+        host.sendLogin(tab, { origin: SHOP, username: "ana@example.test", password });
+      const match = (offer: BrowserLoginOffer) =>
+        logins.matchOffer({ tab, offer, device: laptop }).pipe(Effect.orDie);
+
+      const first = yield* send("first-password");
+      assert.strictEqual(yield* match(first), "new");
+      // Compared, the offer is still there to save.
+      const added = yield* logins
+        .saveFromTab({
+          id: SecretId.make("sec_matchaaaaaaaaaaa"),
+          tab,
+          offer: first,
+          device: laptop,
+        })
+        .pipe(Effect.orDie);
+      assert.strictEqual(added.outcome, "added");
+
+      assert.strictEqual(yield* match(yield* send("first-password")), "same");
+      assert.strictEqual(yield* match(yield* send("second-password")), "changed");
+
+      // Only the person on the desktop that runs the tab.
+      const elsewhere = yield* logins
+        .matchOffer({ tab, offer: yield* send("x"), device: phone })
+        .pipe(Effect.flip);
+      assert.strictEqual(elsewhere._tag, "NotFound");
+    }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect(
   "fills a login for the person only on its exact origin, and never one that is only for bots",
   () =>
     Effect.gen(function* () {

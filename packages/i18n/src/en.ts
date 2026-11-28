@@ -467,6 +467,8 @@ export const en = {
   "desktopBrowser.logins.offer": "Save this login?",
   "desktopBrowser.logins.offer.detail": "{username} · {site}",
   "desktopBrowser.logins.offer.save": "Save",
+  "desktopBrowser.logins.offer.update": "Update the saved password?",
+  "desktopBrowser.logins.offer.updateSave": "Update",
   "desktopBrowser.logins.offer.notNow": "Not now",
   "desktopBrowser.logins.saved": "Login saved. Find it in Settings → Secrets.",
   "desktopBrowser.logins.updated": "Password updated.",

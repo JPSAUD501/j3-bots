@@ -397,6 +397,8 @@ export const handlers = J3Rpcs.toLayer(
       "secrets.delete": ({ id }) => secrets.remove(id),
       "secrets.setAccess": ({ id, access }) => secrets.setAccess(id, access),
       "secrets.setForYou": ({ id, forYou }) => secrets.setForYou(id, forYou),
+      "secrets.matchOffer": ({ tab, offer }) =>
+        personLogins.matchOffer({ tab, offer, device: device.id }),
       "secrets.saveFromTab": ({ id, tab, offer }) =>
         personLogins.saveFromTab({ id, tab, offer, device: device.id }),
       "secrets.fillTab": ({ id, tab }) => personLogins.fillTab({ id, tab, device: device.id }),

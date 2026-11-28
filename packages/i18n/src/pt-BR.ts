@@ -462,6 +462,8 @@ const sentences = {
   "desktopBrowser.logins.offer": "Salvar este login?",
   "desktopBrowser.logins.offer.detail": "{username} · {site}",
   "desktopBrowser.logins.offer.save": "Salvar",
+  "desktopBrowser.logins.offer.update": "Atualizar a senha salva?",
+  "desktopBrowser.logins.offer.updateSave": "Atualizar",
   "desktopBrowser.logins.offer.notNow": "Agora não",
   "desktopBrowser.logins.saved": "Login salvo. Ele fica em Configurações → Segredos.",
   "desktopBrowser.logins.updated": "Senha atualizada.",

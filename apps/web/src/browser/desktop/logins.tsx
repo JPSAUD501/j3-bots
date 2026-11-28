@@ -3,6 +3,7 @@ import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import type { SecretsResult, SecretsView } from "@j3-bots/client-runtime";
 import {
   type BrowserTabRef,
+  type LoginOfferMatch,
   type LoginSaveOutcome,
   type PersonFillOutcome,
   type Secret,
@@ -12,7 +13,7 @@ import {
 import type { DesktopBrowserCommand, DesktopBrowserTab } from "@j3-bots/desktop-bridge";
 import * as Option from "effect/Option";
 import { KeyRoundIcon, XIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "../../app/context";
 import type { SecretsIntents } from "../../components/secrets/parts";
 import { useSecretsFailureText } from "../../components/secrets/parts";
@@ -32,6 +33,7 @@ import { control, popup } from "./controls";
 export interface BrowserLogins {
   /** The person's logins, as their secrets list them. */
   readonly saved: ReadonlyArray<Secret>;
+  readonly match: SecretsIntents["matchOffer"];
   readonly save: SecretsIntents["saveFromTab"];
   readonly fill: SecretsIntents["fillTab"];
 }
@@ -43,7 +45,7 @@ export interface BrowserLogins {
  */
 export function useBrowserLogins(secrets: {
   readonly view: SecretsView;
-  readonly intents: Pick<SecretsIntents, "saveFromTab" | "fillTab">;
+  readonly intents: Pick<SecretsIntents, "matchOffer" | "saveFromTab" | "fillTab">;
 }): BrowserLogins | undefined {
   const on = usePersonLogins();
   const { view, intents } = secrets;
@@ -54,6 +56,7 @@ export function useBrowserLogins(secrets: {
         ? undefined
         : {
             saved: list.filter((secret) => secret.forYou && secret.kind._tag === "login"),
+            match: intents.matchOffer,
             save: intents.saveFromTab,
             fill: intents.fillTab,
           },
@@ -128,7 +131,10 @@ const closeClass =
 
 /**
  * The strip's offer to save the login the person just signed in with, as
- * the app noticed it: the site and the username, Save and Not now.
+ * the app noticed it: the site and the username, Save and Not now. The
+ * server compares it with the saved logins first: one saved already is not
+ * offered, and a new password for a saved one is offered as an update. A
+ * comparison that fails offers to save it.
  */
 export function LoginOfferStrip({
   tab,
@@ -144,8 +150,26 @@ export function LoginOfferStrip({
   const { t } = useI18n();
   const failureText = useSecretsFailureText();
   const [saving, setSaving] = useState(false);
+  const [match, setMatch] = useState<LoginOfferMatch | null>(null);
   const offer = tab.loginOffer;
-  if (offer === null) return null;
+  const offerId = offer?.id ?? null;
+  // Each offer is compared once: the strip is drawn anew for the next one.
+  useEffect(() => {
+    if (offerId === null) return;
+    let current = true;
+    void logins.match(tab.ref, offerId).then((result) => {
+      if (!current) return;
+      const found = result._tag === "done" ? result.value : "new";
+      // Saved already: nothing to ask, and the app forgets it now.
+      if (found === "same") command({ _tag: "dismissLoginOffer", tab: tab.ref, offer: offerId });
+      setMatch(found);
+    });
+    return () => {
+      current = false;
+    };
+  }, [logins, command, tab.ref, offerId]);
+  if (offer === null || match === null || match === "same") return null;
+  const updating = match === "changed";
   const notice = (text: string) => onNotice({ tab: tab.ref, url: tab.url, text });
   const save = () => {
     setSaving(true);
@@ -172,7 +196,9 @@ export function LoginOfferStrip({
       >
         <KeyRoundIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         <span className="flex min-w-0 flex-col leading-tight">
-          <span className="truncate text-sm">{t("desktopBrowser.logins.offer")}</span>
+          <span className="truncate text-sm">
+            {t(updating ? "desktopBrowser.logins.offer.update" : "desktopBrowser.logins.offer")}
+          </span>
           <span className="truncate text-xs text-muted-foreground">
             {t("desktopBrowser.logins.offer.detail", {
               username: offer.username,
@@ -181,7 +207,11 @@ export function LoginOfferStrip({
           </span>
         </span>
         <Button size="sm" variant="primary" className="h-7" disabled={saving} onClick={save}>
-          {t("desktopBrowser.logins.offer.save")}
+          {t(
+            updating
+              ? "desktopBrowser.logins.offer.updateSave"
+              : "desktopBrowser.logins.offer.save",
+          )}
         </Button>
         <Button
           size="sm"

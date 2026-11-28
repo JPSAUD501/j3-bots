@@ -1088,15 +1088,13 @@ export const layer = Layer.effect(
           const [saved] = yield* readSecrets(sql, key, Option.some(input.id), known);
           if (saved !== undefined) return { outcome: "unchanged" as const, secret: saved };
           const now = timeText(yield* DateTime.now);
-          const username = Redacted.value(input.username);
-          for (const secret of yield* readSecrets(sql, key, Option.none(), known)) {
-            if (secret.kind._tag !== "login" || !secret.kind.origins.includes(input.origin)) {
-              continue;
-            }
-            if ((yield* loginText(sql, key, secret.id, "username")) !== username) continue;
-            const same =
-              (yield* loginText(sql, key, secret.id, "password")) ===
-              Redacted.value(input.password);
+          // As a browser's file is compared: a login with this user name is this one.
+          const [match] = yield* compareLogins(sql, key, known, [
+            { origin: input.origin, username: input.username, password: input.password },
+          ]);
+          if (match !== undefined && match._tag !== "new") {
+            const secret = yield* secretById(sql, key, match.id, known);
+            const same = match._tag === "same";
             if (same && secret.forYou) return { outcome: "unchanged" as const, secret };
             const rows = same
               ? []
@@ -1209,49 +1207,59 @@ export const layer = Layer.effect(
         }),
       );
 
+    /** How each of `logins` stands against the saved logins, opened here and kept nowhere. */
+    const compareLogins = Effect.fn("Secrets.compareLogins")(function* (
+      sql: SqlClient.SqlClient,
+      key: Uint8Array,
+      known: ReadonlySet<string>,
+      logins: ReadonlyArray<LoginCandidate>,
+    ) {
+      const sites = new Set(logins.map((login) => login.origin));
+      const saved = (yield* readSecrets(sql, key, Option.none(), known)).flatMap((secret) =>
+        secret.kind._tag === "login" && secret.kind.origins.some((origin) => sites.has(origin))
+          ? [{ id: secret.id, origins: secret.kind.origins }]
+          : [],
+      );
+      const rows = yield* fieldsOf(
+        sql,
+        saved.map(({ id }) => id),
+        ["username", "password"],
+      );
+      const opened = (id: SecretId, field: "username" | "password") => {
+        const row = rows.find((each) => each.record_id === id && each.field === field);
+        return row === undefined ? damaged(id, field) : Effect.map(openRow(key, row), text);
+      };
+      const values: Array<{
+        readonly id: SecretId;
+        readonly origins: ReadonlyArray<SiteOrigin>;
+        readonly username: string;
+        readonly password: string;
+      }> = [];
+      for (const login of saved) {
+        values.push({
+          ...login,
+          username: yield* opened(login.id, "username"),
+          password: yield* opened(login.id, "password"),
+        });
+      }
+      return logins.map((login): LoginMatch => {
+        const username = Redacted.value(login.username);
+        const ofUser = values.filter(
+          (each) => each.origins.includes(login.origin) && each.username === username,
+        );
+        const password = Redacted.value(login.password);
+        const same = ofUser.find((each) => each.password === password);
+        if (same !== undefined) return { _tag: "same", id: same.id };
+        const [other] = ofUser;
+        return other === undefined ? { _tag: "new" } : { _tag: "changed", id: other.id };
+      });
+    });
+
     const matchLogins = (logins: ReadonlyArray<LoginCandidate>) =>
       serialKnowing((known) =>
         Effect.gen(function* () {
           const { sql, key } = yield* ready;
-          const sites = new Set(logins.map((login) => login.origin));
-          const saved = (yield* readSecrets(sql, key, Option.none(), known)).flatMap((secret) =>
-            secret.kind._tag === "login" && secret.kind.origins.some((origin) => sites.has(origin))
-              ? [{ id: secret.id, origins: secret.kind.origins }]
-              : [],
-          );
-          const rows = yield* fieldsOf(
-            sql,
-            saved.map(({ id }) => id),
-            ["username", "password"],
-          );
-          const opened = (id: SecretId, field: "username" | "password") => {
-            const row = rows.find((each) => each.record_id === id && each.field === field);
-            return row === undefined ? damaged(id, field) : Effect.map(openRow(key, row), text);
-          };
-          const values: Array<{
-            readonly id: SecretId;
-            readonly origins: ReadonlyArray<SiteOrigin>;
-            readonly username: string;
-            readonly password: string;
-          }> = [];
-          for (const login of saved) {
-            values.push({
-              ...login,
-              username: yield* opened(login.id, "username"),
-              password: yield* opened(login.id, "password"),
-            });
-          }
-          return logins.map((login): LoginMatch => {
-            const username = Redacted.value(login.username);
-            const ofUser = values.filter(
-              (each) => each.origins.includes(login.origin) && each.username === username,
-            );
-            const password = Redacted.value(login.password);
-            const same = ofUser.find((each) => each.password === password);
-            if (same !== undefined) return { _tag: "same", id: same.id };
-            const [other] = ofUser;
-            return other === undefined ? { _tag: "new" } : { _tag: "changed", id: other.id };
-          });
+          return yield* compareLogins(sql, key, known, logins);
         }),
       );
 

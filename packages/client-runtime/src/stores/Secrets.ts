@@ -6,6 +6,7 @@ import {
   type EntryId,
   type LoginCandidate,
   type LoginMatch,
+  type LoginOfferMatch,
   type LoginSaveOutcome,
   type PersonFillOutcome,
   type Secret,
@@ -134,6 +135,14 @@ export class Secrets extends Context.Service<
     readonly matchLogins: (
       logins: ReadonlyArray<LoginCandidate>,
     ) => Effect.Effect<SecretsResult<ReadonlyArray<LoginMatch> | null>>;
+    /**
+     * How the login the app offers to save as `offer` stands against the
+     * saved ones, compared on the server (decision 0114): the offer stays.
+     */
+    readonly matchOffer: (
+      tab: BrowserTabRef,
+      offer: BrowserLoginOffer,
+    ) => Effect.Effect<SecretsResult<LoginOfferMatch>>;
     /**
      * Saves the login the person sent in a tab of this desktop's browser,
      * which the app offered as `offer` (decision 0114): the server takes its
@@ -310,6 +319,12 @@ export const layer = Layer.effect(
             served ? client["secrets.matchLogins"]({ logins }) : Effect.succeed(null),
           ),
         );
+      }),
+      matchOffer: Effect.fn("Secrets.matchOffer")(function* (
+        tab: BrowserTabRef,
+        offer: BrowserLoginOffer,
+      ) {
+        return yield* request((client) => client["secrets.matchOffer"]({ tab, offer }));
       }),
       saveFromTab: Effect.fn("Secrets.saveFromTab")(function* (
         tab: BrowserTabRef,

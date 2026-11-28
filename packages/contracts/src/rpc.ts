@@ -122,6 +122,7 @@ import {
   LoginCandidate,
   LoginMatch,
   MAX_LOGIN_MATCHES,
+  LoginOfferMatch,
   LoginSaveOutcome,
   PersonFillOutcome,
   Secret,
@@ -288,9 +289,9 @@ export const RosterRpcs = RpcGroup.make(
         /**
          * Always `true` from a server that saves and fills the person's
          * logins from a desktop's browser (decision 0114): it serves
-         * `secrets.saveFromTab` and `secrets.fillTab`, and keeps whether a
-         * login is for the person. A client offers to save and fill logins,
-         * and the "for you" switch, only then.
+         * `secrets.matchOffer`, `secrets.saveFromTab` and `secrets.fillTab`,
+         * and keeps whether a login is for the person. A client offers to
+         * save and fill logins, and the "for you" switch, only then.
          */
         personLogins: Schema.optionalKey(Schema.Literal(true)),
       }),
@@ -1488,6 +1489,18 @@ export const SecretsRpcs = RpcGroup.make(
    * Fails with `NotFound("browser-tab")` when the tab is not on the caller's
    * desktop, or the offer is gone: taken, dismissed or expired.
    */
+  /**
+   * How a login the person sent in a tab of this desktop's browser, which
+   * the app offers to save as `offer`, stands against the saved logins
+   * (decision 0114). The server takes the values from the app and compares
+   * them as `secrets.matchLogins` does; it keeps none, records no reveal and
+   * answers no value. The offer stays. Fails as `secrets.saveFromTab` does.
+   */
+  Rpc.make("secrets.matchOffer", {
+    payload: { tab: BrowserTabRef, offer: BrowserLoginOffer },
+    success: LoginOfferMatch,
+    error: CommandError,
+  }),
   Rpc.make("secrets.saveFromTab", {
     payload: { id: SecretId, tab: BrowserTabRef, offer: BrowserLoginOffer },
     success: Schema.Struct({ outcome: LoginSaveOutcome, secret: Secret }),

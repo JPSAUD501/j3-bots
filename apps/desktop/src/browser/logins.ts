@@ -80,6 +80,8 @@ export interface TabLogins {
   readonly offer: () => LoginOfferShown | null;
   /** The offer's login, for the server to save: the offer ends. None for one that is gone. */
   readonly take: (offer: BrowserLoginOffer) => BrowserLoginTaken | null;
+  /** The offer's login, for the server to compare with the saved ones: the offer stays. */
+  readonly read: (offer: BrowserLoginOffer) => BrowserLoginTaken | null;
   /** The person turned the offer down. */
   readonly dismiss: (offer: BrowserLoginOffer) => void;
   /** Puts a login the person picked into the page's sign-in fields (`tab.fillLogin`). */
@@ -201,6 +203,18 @@ export const watchLogins = (
       );
       return Option.isNone(answer) ? undefined : answer.value.result.value;
     });
+
+    /** The login offered as `id`, as the server takes it; none for an offer that is gone. */
+    const offeredLogin = (id: BrowserLoginOffer): BrowserLoginTaken | null => {
+      if (offered === null || offered.id !== id) return null;
+      return Option.getOrNull(
+        decodeTaken({
+          origin: offered.origin,
+          username: Redacted.make(offered.username),
+          password: Redacted.make(offered.password),
+        }),
+      );
+    };
 
     const clearOffer = () => {
       if (offered === null) return;
@@ -338,15 +352,11 @@ export const watchLogins = (
           ? null
           : { id: offered.id, origin: offered.origin, username: offered.username },
       take: (id) => {
-        if (offered === null || offered.id !== id) return null;
-        const login = decodeTaken({
-          origin: offered.origin,
-          username: Redacted.make(offered.username),
-          password: Redacted.make(offered.password),
-        });
-        clearOffer();
-        return Option.getOrNull(login);
+        const login = offeredLogin(id);
+        if (login !== null) clearOffer();
+        return login;
       },
+      read: offeredLogin,
       dismiss: (id) => {
         if (offered?.id === id) clearOffer();
       },
