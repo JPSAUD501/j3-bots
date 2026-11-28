@@ -1700,6 +1700,14 @@ function LiveShell({
         .then((result) =>
           result._tag === "done" ? { _tag: "started", ...result.value } : { _tag: "failed" },
         ),
+    tailscale: {
+      status: () =>
+        j3.tailscale.status().then((result) => (result._tag === "done" ? result.value : null)),
+      turnOn: () =>
+        j3.tailscale.turnOn().then((result) => (result._tag === "done" ? result.value : null)),
+      turnOff: () =>
+        j3.tailscale.turnOff().then((result) => (result._tag === "done" ? result.value : null)),
+    },
     revokeDevice: (deviceId) => j3.revokeDevice(deviceId).then((result) => result._tag === "done"),
     refreshSettings: j3.refreshSettings,
     signOutSite: (site) => j3.signOutSite(site).then((result) => result._tag === "done"),

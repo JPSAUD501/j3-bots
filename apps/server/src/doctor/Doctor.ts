@@ -44,6 +44,7 @@ import { type PortUse, portAdvice } from "../system/Ports.ts";
 import { lingerAdvice, Systemd } from "../system/Systemd.ts";
 import { isBuilt } from "../web/built.ts";
 import { type Check, check } from "./check.ts";
+import { tailscaleCheck } from "./tailscale.ts";
 import {
   engineDownloadCheck,
   missingHarnessCheck,
@@ -1057,10 +1058,8 @@ export const diagnose = Effect.gen(function* () {
   // The running server is found from the home alone and asked whatever the
   // configuration says now: a setting that would refuse the next start does
   // not stop the server that is running.
-  const live = yield* liveServer(
-    yield* ServerConfig.resolveAdminSocket.pipe(Effect.provide(described)),
-    Option.isSome(unitText),
-  );
+  const socket = yield* ServerConfig.resolveAdminSocket.pipe(Effect.provide(described));
+  const live = yield* liveServer(socket, Option.isSome(unitText));
   const releases = yield* installedReleases(installation, unitText);
   const running = Option.orElse(
     Option.flatMap(releases, ({ service }) => service),
@@ -1149,6 +1148,7 @@ export const diagnose = Effect.gen(function* () {
     );
   }
   checks.push(yield* webClientCheck(config, live, installation));
+  checks.push(yield* tailscaleCheck(socket, status));
   checks.push(pairingCheck(status, live._tag === "outside"));
   checks.push(...(yield* serviceChecks(unitText, rollback)));
   const command = Option.flatMap(releases, commandCheck);

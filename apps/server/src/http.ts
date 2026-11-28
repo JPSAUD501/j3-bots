@@ -62,6 +62,7 @@ import * as Rpc from "./rpc/handlers.ts";
 import * as RpcSocket from "./RpcSocket.ts";
 import * as UpdateRoutes from "./update/routes.ts";
 import { isServedHost } from "./system/Network.ts";
+import { Tailscale } from "./tailscale/Tailscale.ts";
 import * as Ports from "./system/Ports.ts";
 import { RefusedNames } from "./web/RefusedNames.ts";
 import * as WebClient from "./web/WebClient.ts";
@@ -492,7 +493,9 @@ const refusedNameLogger = (
  * RPC socket's upgrade included.
  *
  * Over plain HTTP, its `Host` must be one no web page can rebind to this
- * machine (`isServedHost`), or it is answered 403, with a line that says why
+ * machine (`isServedHost`), or the machine's tailnet name on a request that
+ * came from loopback, as Tailscale passes it on (`Tailscale.answers`), or it
+ * is answered 403, with a line that says why
  * (`hostRefused`), and the name is logged (`refusedNameLogger`). Over HTTPS the browser
  * already refuses a name the certificate does not cover, and a proxy in front
  * may put any name there, so `Host` is not checked.
@@ -510,11 +513,16 @@ const clientGate = HttpRouter.middleware(
     const { tls, publicOrigin } = yield* ServerConfig;
     const checksHost = Option.isNone(tls);
     const logRefusedName = refusedNameLogger(publicOrigin, yield* RefusedNames);
+    const tailscale = yield* Tailscale;
     return (httpApp) =>
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
         const host = request.headers["host"];
-        if (checksHost && !isServedHost(host, publicOrigin)) {
+        if (
+          checksHost &&
+          !isServedHost(host, publicOrigin) &&
+          !(yield* tailscale.answers(host, request.peerAddress))
+        ) {
           yield* logRefusedName(host);
           return hostRefused;
         }

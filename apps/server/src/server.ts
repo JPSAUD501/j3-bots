@@ -46,6 +46,8 @@ import * as Host from "./system/Host.ts";
 import * as ServerBrowser from "./browser/server/ServerBrowser.ts";
 import * as Network from "./system/Network.ts";
 import * as Systemd from "./system/Systemd.ts";
+import * as Tailscale from "./tailscale/Tailscale.ts";
+import * as TailscaleCli from "./tailscale/TailscaleCli.ts";
 import { CONNECTOR_CALL_DEADLINE } from "./tools/protocol.ts";
 import * as BridgeKey from "./tools/BridgeKey.ts";
 import * as ToolEndpoint from "./tools/ToolEndpoint.ts";
@@ -153,6 +155,10 @@ export const layer = (options: { readonly adminFd: Option.Option<number> }) =>
     // One decision for the client routes and the admin socket's report, and
     // one record of the names the client listener refused, which it reports too.
     Layer.provide(Layer.merge(WebClient.statusLayer, RefusedNames.layer)),
+    // What Tailscale serves, which the client routes, the RPC and the admin channels read.
+    Layer.provide(
+      Tailscale.layer.pipe(Layer.provide(TailscaleCli.layer), Layer.provide(Host.layer)),
+    ),
     Layer.provide(Domain.layer),
     Layer.provide(
       Layer.mergeAll(

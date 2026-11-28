@@ -39,6 +39,8 @@ import {
   RoomId,
   type RosterItem,
   type RosterItemKey,
+  type TailscaleState,
+  type TailscaleSystem,
   type TurnWork,
   type WorkFoldEntry,
   type RoutineRun,
@@ -184,7 +186,7 @@ import {
   WhereBotsLive,
 } from "../components/LocalMode";
 import { ServerAddress } from "../components/ServerAddress";
-import type { DesktopPhone, DesktopSystem } from "../shell/data";
+import type { DesktopPhone, DesktopSystem, TailscaleIntents } from "../shell/data";
 import { SettingsButton } from "../components/SettingsButton";
 import {
   LookingAtSetting,
@@ -197,6 +199,7 @@ import {
   PairPhone,
   PhoneAccessSetting,
 } from "../components/PhoneAccess";
+import { TailscaleReach } from "../components/TailscaleReach";
 import { EditBotForm, type EditBotFormProps } from "../components/EditBotDialog";
 import { NewBotForm } from "../components/NewBotForm";
 import { ModelPickerPanel } from "../components/ModelPicker";
@@ -447,6 +450,7 @@ export default function GalleryPage() {
                 <ConnectionSection />
                 <WhereBotsLiveSection />
                 <PhoneAccessSection />
+                <TailscaleGallerySection />
                 <UpdatesGallerySection />
                 <QuickAccessSection />
                 <ShellSection />
@@ -6585,6 +6589,129 @@ function PhoneSetting({
     <div className="p-4">
       <PhoneAccessSetting phone={galleryPhone(access, system, pairingLink, bots)} />
     </div>
+  );
+}
+
+/** Every step and state of "Use your bots from anywhere", as Settings → Devices shows it. */
+function TailscaleGallerySection() {
+  const origin = ServerOrigin.make("https://pc.example-tailnet.ts.net");
+  const intents: TailscaleIntents = {
+    status: () => Promise.resolve(null),
+    turnOn: () => Promise.resolve(null),
+    turnOff: () => Promise.resolve(null),
+  };
+  const pairing = {
+    _tag: "started",
+    code: PairingCode.make("7Q2MVK9XDA"),
+    expiresAt: DateTime.makeUnsafe(DateTime.toEpochMillis(SAMPLE_NOW) + 5 * 60_000),
+    origins: [origin],
+  } as const;
+  const card = (
+    state: TailscaleState,
+    options: {
+      readonly system?: TailscaleSystem;
+      readonly here?: boolean;
+      readonly command?: string;
+      readonly paired?: boolean;
+    } = {},
+  ) => (
+    <div className="p-5">
+      <TailscaleReach
+        tailscale={intents}
+        here={options.here ?? true}
+        connected
+        onStartPairing={() => Promise.resolve(pairing)}
+        initial={{
+          status: { system: options.system ?? "windows", state },
+          ...(options.command === undefined
+            ? {}
+            : { awaited: { command: options.command, until: "on" } }),
+          ...(options.paired === true ? { pairing } : {}),
+        }}
+      />
+    </div>
+  );
+  const frames: ReadonlyArray<readonly [string, number, ReactNode]> = [
+    ["Not installed", 300, card({ _tag: "not-installed" })],
+    [
+      "Not installed, on the computer the bots run on",
+      300,
+      card({ _tag: "not-installed" }, { here: false, system: "linux" }),
+    ],
+    ["Turned off", 260, card({ _tag: "not-running", daemon: true })],
+    [
+      "On Linux, its service not running",
+      300,
+      card({ _tag: "not-running", daemon: false }, { system: "linux" }),
+    ],
+    [
+      "Signed out: Tailscale's sign-in page",
+      280,
+      card({ _tag: "signed-out", signInUrl: "https://login.tailscale.com/a/0example0" }),
+    ],
+    [
+      "Signed out on Linux, with no page yet: the command",
+      340,
+      card({ _tag: "signed-out", signInUrl: null }, { system: "linux" }),
+    ],
+    ["Waiting for the tailnet's admin", 260, card({ _tag: "needs-approval" })],
+    ["Too old a Tailscale", 320, card({ _tag: "outdated", version: "1.98.1" })],
+    [
+      "Too old a Tailscale, on Linux",
+      360,
+      card({ _tag: "outdated", version: "1.98.1" }, { system: "linux" }),
+    ],
+    ["HTTPS off for the tailnet", 320, card({ _tag: "https-off" })],
+    ["Ready to connect", 340, card({ _tag: "off", origin, machine: "pc" })],
+    [
+      "Connecting needs an administrator, on Linux",
+      400,
+      card(
+        { _tag: "off", origin, machine: "pc" },
+        { system: "linux", command: "sudo tailscale serve --bg --https=443 http://127.0.0.1:3747" },
+      ),
+    ],
+    [
+      "Connecting needs an administrator, on Windows",
+      400,
+      card(
+        { _tag: "off", origin, machine: "pc" },
+        { command: "tailscale serve --bg --https=443 http://127.0.0.1:3747" },
+      ),
+    ],
+    ["Tailscale's HTTPS ports taken", 260, card({ _tag: "ports-taken" })],
+    [
+      "Tailscale did not answer",
+      280,
+      card({ _tag: "failed", detail: "failed to connect to local tailscaled" }),
+    ],
+    ["On", 220, card({ _tag: "on", origin, account: "person@example.com", public: false })],
+    [
+      "On, with a phone's code",
+      460,
+      card({ _tag: "on", origin, account: "person@example.com", public: false }, { paired: true }),
+    ],
+    [
+      "Made public by Funnel",
+      240,
+      card({ _tag: "on", origin, account: "person@example.com", public: true }),
+    ],
+    [
+      "A server that serves HTTPS itself",
+      200,
+      card({ _tag: "unsupported", reason: "serves-https" }, { here: false, system: "linux" }),
+    ],
+  ];
+  return (
+    <Section title="Use your bots from anywhere (Tailscale)">
+      <div className="flex flex-wrap gap-4">
+        {frames.map(([label, height, shown]) => (
+          <Frame key={label} label={`Tailscale: ${label}`} width={520} height={height}>
+            {shown}
+          </Frame>
+        ))}
+      </div>
+    </Section>
   );
 }
 

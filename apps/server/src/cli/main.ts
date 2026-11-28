@@ -16,6 +16,7 @@ import { pairCommand } from "./pair.ts";
 import { providerCommand } from "./provider.ts";
 import { serveCommand } from "./serve.ts";
 import { serviceCommand } from "./service.ts";
+import { tailscaleCommand } from "./tailscale.ts";
 import { exportCommand, importCommand } from "./transfer.ts";
 import { uninstallCommand } from "./uninstall.ts";
 import { updateCommand } from "./update.ts";
@@ -29,6 +30,7 @@ const cli = Command.make("j3-bots").pipe(
     doctorCommand,
     diagnosticsCommand,
     pairCommand,
+    tailscaleCommand,
     providerCommand,
     serviceCommand,
     engineCommand,

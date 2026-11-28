@@ -9,6 +9,8 @@ import {
   PairResult,
   ProviderConnectionOutcome,
   ProviderConnectionRequest,
+  TailscaleStatus,
+  TailscaleTurned,
 } from "@j3-bots/contracts";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -57,6 +59,11 @@ const json = <S extends Schema.Constraint>(schema: S) =>
 const empty = () => Effect.void;
 /** A provider connection waits for the engine's restart, up to a minute on the server's side. */
 const CONNECT_TIMEOUT = Duration.seconds(90);
+/**
+ * The server runs Tailscale's command line, each run given up to 30 seconds:
+ * twice to read its state, once more and a read to change its route.
+ */
+const TAILSCALE_TIMEOUT = Duration.seconds(100);
 
 /**
  * Hands out one connection, the parent's end of a pipe, and keeps it between
@@ -206,6 +213,15 @@ export class AdminClient extends Context.Service<
       channel: AdminChannel,
       request: LocalDeviceRequest,
     ) => Effect.Effect<Option.Option<PairResult>, AdminRequestFailed>;
+    /** Where Tailscale stands, for reaching the server through it (decision 0117). */
+    readonly tailscale: (
+      channel: AdminChannel,
+    ) => Effect.Effect<Option.Option<TailscaleStatus>, AdminRequestFailed>;
+    /** Adds the server's route in Tailscale (`on`), or removes it. */
+    readonly turnTailscale: (
+      channel: AdminChannel,
+      on: boolean,
+    ) => Effect.Effect<Option.Option<TailscaleTurned>, AdminRequestFailed>;
     /** Asks the server to stop as SIGTERM stops it, and returns once it accepted. */
     readonly shutdown: (
       channel: AdminChannel,
@@ -325,6 +341,27 @@ export const layer = Layer.effect(
           json(PairResult),
           true,
           Option.some(HttpClientRequest.schemaBodyJson(LocalDeviceRequest)(request)),
+        )(channel);
+      }),
+      tailscale: ask(
+        ADMIN_PATHS.tailscale,
+        "GET",
+        json(TailscaleStatus),
+        false,
+        Option.none(),
+        TAILSCALE_TIMEOUT,
+      ),
+      turnTailscale: Effect.fn("AdminClient.turnTailscale")(function* (
+        channel: AdminChannel,
+        on: boolean,
+      ) {
+        return yield* ask(
+          on ? ADMIN_PATHS.tailscaleOn : ADMIN_PATHS.tailscaleOff,
+          "POST",
+          json(TailscaleTurned),
+          false,
+          Option.none(),
+          TAILSCALE_TIMEOUT,
         )(channel);
       }),
       shutdown: Effect.fn("AdminClient.shutdown")(function* (channel: AdminChannel) {

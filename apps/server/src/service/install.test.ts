@@ -125,6 +125,8 @@ const installOn = (machine: Machine) =>
           readiness: () => Effect.die("install never waits for an update"),
           runningWork: () => Effect.die("install never asks for running work"),
           localDevice: () => Effect.die("install never pairs a local device"),
+          tailscale: () => Effect.die("install never reads Tailscale"),
+          turnTailscale: () => Effect.die("install never changes Tailscale"),
           shutdown: () => Effect.die("install never stops the server"),
         }),
       ),

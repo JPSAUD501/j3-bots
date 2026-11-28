@@ -26,8 +26,10 @@ import { unzipSync } from "fflate";
 import { ServerConfig, type ServerConfigShape } from "./config.ts";
 import { DIAGNOSTICS_FILES } from "./diagnostics/build.ts";
 import { Devices } from "./devices/Devices.ts";
+import { Tailscale } from "./tailscale/Tailscale.ts";
 import * as Http from "./http.ts";
 import * as TestDomain from "./testing/domain.ts";
+import * as TestTailscale from "./testing/tailscale.ts";
 import * as TestUpdates from "./testing/update.ts";
 import * as RefusedNames from "./web/RefusedNames.ts";
 import * as WebClient from "./web/WebClient.ts";
@@ -144,8 +146,11 @@ const logLinesWith = (text: string) => logged.filter((line) => line.includes(tex
 const messageOfLine = (line: string) =>
   Schema.decodeSync(Schema.fromJsonString(Schema.Struct({ message: Schema.String })))(line).message;
 
-/** The client listener over the test domain, its configuration changed by `configure`. */
-const served = (configure: (config: ServerConfigShape) => ServerConfigShape) =>
+/** The client listener over the test domain `domain`, its configuration changed by `configure`. */
+const served = (
+  configure: (config: ServerConfigShape) => ServerConfigShape,
+  domain: typeof TestDomain.layer = TestDomain.layer,
+) =>
   Http.serve(NodeHttpServer.layerTest, { logAddress: false }).pipe(
     Layer.provide(recordLogs),
     Layer.provide(
@@ -159,7 +164,7 @@ const served = (configure: (config: ServerConfigShape) => ServerConfigShape) =>
     Layer.provide(WebClient.statusLayer),
     Layer.provideMerge(RefusedNames.layer),
     Layer.provide(TestUpdates.layer),
-    Layer.provideMerge(TestDomain.layer),
+    Layer.provideMerge(domain),
   );
 
 it.layer(served((config) => config))("http", (it) => {
@@ -457,3 +462,49 @@ it.layer(
       }),
   );
 });
+
+/** Tailscale on the test machine, serving the bots under its tailnet name. */
+const tailnet = TestTailscale.readyMachine({
+  serve: {
+    TCP: { "443": { HTTPS: true } },
+    Web: {
+      "pc.example-tailnet.ts.net:443": { Handlers: { "/": { Proxy: "http://127.0.0.1:3737" } } },
+    },
+  },
+});
+
+it.layer(served((config) => config, TestDomain.layerWithTailscale(tailnet)))(
+  "http through Tailscale",
+  (it) => {
+    it.effect("serves the machine's tailnet name, which Tailscale passes on from loopback", () =>
+      Effect.gen(function* () {
+        yield* (yield* Tailscale).status;
+        for (const host of ["pc.example-tailnet.ts.net", "pc.example-tailnet.ts.net:443"]) {
+          assert.strictEqual((yield* ask("GET", HTTP_PATHS.server, { host })).status, 200, host);
+          // The name opens no door: the socket still wants a paired device's credential.
+          assert.strictEqual(
+            (yield* ask("GET", HTTP_PATHS.rpc, { ...upgrade, host })).status,
+            401,
+            host,
+          );
+        }
+      }),
+    );
+
+    it.effect("refuses another name of the tailnet, and the machine's once the route is gone", () =>
+      Effect.gen(function* () {
+        const tailscale = yield* Tailscale;
+        yield* tailscale.status;
+        const other = { host: "other.example-tailnet.ts.net" };
+        assert.strictEqual((yield* ask("GET", HTTP_PATHS.server, other)).status, 403);
+        yield* tailscale.turnOff;
+        const host = { host: "pc.example-tailnet.ts.net" };
+        assert.strictEqual((yield* ask("GET", HTTP_PATHS.server, host)).status, 403);
+        assert.strictEqual(
+          (yield* ask("GET", HTTP_PATHS.rpc, { ...upgrade, ...host })).status,
+          403,
+        );
+      }),
+    );
+  },
+);

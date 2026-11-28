@@ -159,6 +159,8 @@ const uninstallOn = (machine: Machine, options: { readonly deleteData: boolean }
           readiness: () => Effect.die("uninstall never waits for an update"),
           runningWork: () => Effect.die("uninstall never asks for running work"),
           localDevice: () => Effect.die("uninstall never pairs a local device"),
+          tailscale: () => Effect.die("uninstall never reads Tailscale"),
+          turnTailscale: () => Effect.die("uninstall never changes Tailscale"),
           shutdown: () => Effect.die("uninstall never stops the server"),
         }),
       ),

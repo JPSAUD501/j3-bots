@@ -27,6 +27,7 @@ export * from "./secrets.ts";
 export * from "./section.ts";
 export * from "./settings.ts";
 export * from "./skill.ts";
+export * from "./tailscale.ts";
 export * from "./telemetry.ts";
 export * from "./template.ts";
 export * from "./theme.ts";
