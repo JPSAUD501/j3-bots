@@ -71,8 +71,14 @@ export const pointer = {
   arriveResponse: 0.5,
   /** Its move aside answers in this many seconds. */
   asideResponse: 0.5,
-  /** Thinking before it acts, the tip drifts in a figure eight this many px wide each way, once in `period` ms, easing in and out over `ease` ms. */
-  drift: { size: 2.4, period: 2400, ease: 400 },
+  /**
+   * A click lands on the page about this many seconds after its point is told,
+   * since the bot never waits for its pointer: a move to a click arrives within
+   * it, however far, so the press and the ring play as the page answers.
+   */
+  clickDue: 0.05,
+  /** Thinking before it acts, the tip drifts in a figure eight this many px across each way, 0.55 of it up and down, once in `period` ms, easing in and out over `ease` ms. */
+  drift: { size: 6, period: 2400, ease: 400 },
   /** The tag keeps this far from the page's edges, in px. */
   tagMargin: 6,
   /** A tag flipped to the left of the point or above it sits this far from it, in px. */

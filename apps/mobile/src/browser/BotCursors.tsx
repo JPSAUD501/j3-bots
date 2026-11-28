@@ -355,14 +355,16 @@ function Pointer({
     const bounds = pointerBounds(page);
     const now = motion.get();
     pending.current = to.action === "click" && to.sequence !== answered ? to.sequence : null;
+    // A click to answer is on the page as the bot makes it: the pointer is there by then.
+    const due = pending.current === null ? Number.POSITIVE_INFINITY : pointer.clickDue;
     clearTimeout(closing.current);
     if (now === null) {
-      go(reduced ? startMove(restingAt(at), at, 0, bounds) : arrivingAt(at, bounds));
+      go(reduced ? startMove(restingAt(at), at, 0, bounds) : arrivingAt(at, bounds, due));
       return;
     }
     const share =
       Math.hypot(at.x - now.x, at.y - now.y) / Math.max(1, Math.hypot(page.width, page.height));
-    go(startMove(now, at, moveResponse(share), bounds));
+    go(startMove(now, at, moveResponse(share), bounds, due));
   });
   useEffect(() => pointed(cursor), [cursor]);
 

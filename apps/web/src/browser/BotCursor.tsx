@@ -47,8 +47,9 @@ const DRIFT_PERIOD = pointer.drift.period / 1000;
  * path that suits the way it already heads, and leans into the move on its
  * tip, never more than `pointer.lean.most`; the tag and the ring never turn.
  * A click (`clicked`, the click's sequence, while it is still to answer)
- * plays as the pointer arrives: the arrow presses, a ring spreads and the
- * face smiles; `onAnswered` says so, for the click to be answered once. The
+ * plays as the pointer arrives, which it does within `pointer.clickDue`, as
+ * the page answers the click: the arrow presses, a ring spreads and the face
+ * smiles; `onAnswered` says so, for the click to be answered once. The
  * tag opens on each point and closes a moment after it arrives, on `side`,
  * sliding there. Thinking before it acts, the tip drifts in a small figure
  * eight. While the person holds the tab (`held`) it moves aside and fades,
@@ -225,19 +226,23 @@ export function BotCursor({
   }, [width, height]);
 
   // Each point: from where it is on its path, mid-move too, or in from behind its arrow where it first points.
+  // A click to answer is on the page as the bot makes it: the pointer is there by then.
   const pointed = useEffectEvent((to: PointerPoint) => {
     const at = { x: to.x, y: to.y };
     const bounds = pointerBounds(page);
     const now = motion.current;
+    pending.current = to.action === "click" && clicked === to.sequence ? to.sequence : null;
+    const due = pending.current === null ? Number.POSITIVE_INFINITY : pointer.clickDue;
     if (now === null) {
-      motion.current = reduced ? startMove(restingAt(at), at, 0, bounds) : arrivingAt(at, bounds);
+      motion.current = reduced
+        ? startMove(restingAt(at), at, 0, bounds)
+        : arrivingAt(at, bounds, due);
       draw(motion.current, page);
     } else {
       const share =
         Math.hypot(at.x - now.x, at.y - now.y) / Math.max(1, Math.hypot(page.width, page.height));
-      motion.current = startMove(now, at, moveResponse(share), bounds);
+      motion.current = startMove(now, at, moveResponse(share), bounds, due);
     }
-    pending.current = to.action === "click" && clicked === to.sequence ? to.sequence : null;
     window.clearTimeout(closing.current);
     run();
   });

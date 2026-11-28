@@ -157,6 +157,59 @@ describe("a bot pointer's move", () => {
   });
 });
 
+describe("a bot pointer's click", () => {
+  const due = pointer.clickDue;
+
+  it("is at its point by the time the page answers, however far, at 30, 60 and 120 Hz", () => {
+    for (const hz of [30, 60, 120]) {
+      for (const to of [
+        { x: 110, y: 105 },
+        { x: 640, y: 400 },
+        { x: 1260, y: 780 },
+      ]) {
+        let landed: { readonly time: number; readonly x: number; readonly y: number } | null = null;
+        run(
+          startMove(restingAt({ x: 100, y: 100 }), to, moveResponse(0.6), bounds, due),
+          1,
+          hz,
+          moving,
+          (step, time) => {
+            if (step.arrived) landed = { time, x: step.motion.tipX, y: step.motion.tipY };
+          },
+        );
+        if (landed === null) throw new Error("it never arrived");
+        const { time, x, y } = landed;
+        // On the frame that takes it past its time, never on a later one.
+        expect(time).toBeLessThanOrEqual(Math.ceil(due * hz - 1e-6) / hz + 1e-9);
+        expect({ x, y }).toEqual(to);
+      }
+    }
+  });
+
+  it("sets off from where the arrow is drawn mid-move, and stays where it clicked", () => {
+    const hz = 60;
+    let motion = run(far({ x: 100, y: 400 }, { x: 1100, y: 400 }), 0.2, hz);
+    const drawn = { x: motion.tipX, y: motion.tipY };
+    motion = startMove(motion, { x: 600, y: 100 }, moveResponse(0.3), bounds, due);
+    // Where its path sets off is where the arrow was drawn, not where its path was.
+    expect({ x: motion.path.x0, y: motion.path.y0 }).toEqual(drawn);
+    const end = run(motion, 2, hz);
+    expect({ x: end.tipX, y: end.tipY, lean: end.lean }).toEqual({ x: 600, y: 100, lean: 0 });
+  });
+
+  it("from a thinking drift, lands on its point and does not drift away after", () => {
+    const at = { x: 400, y: 300 };
+    const thinking = { ...moving, thinking: true, driftBudget: Number.POSITIVE_INFINITY };
+    const drifting = run(startMove(restingAt(at), at, 0.45, bounds), 0.9, 60, thinking);
+    expect(Math.hypot(drifting.tipX - at.x, drifting.tipY - at.y)).toBeGreaterThan(1);
+    const to = { x: 700, y: 500 };
+    const clicked = startMove(drifting, to, moveResponse(0.2), bounds, due);
+    run(clicked, 1, 60, moving, (step, time) => {
+      if (time > due + 1 / 60) expect({ x: step.motion.tipX, y: step.motion.tipY }).toEqual(to);
+    });
+  });
+});
+
 describe("a bot pointer's lean", () => {
   it("never passes its limit, and ends exactly upright so the pointer rests", () => {
     let most = 0;
