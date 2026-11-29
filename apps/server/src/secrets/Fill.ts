@@ -9,6 +9,7 @@ import {
   FillRefusal,
   type Secret,
   type SecretName,
+  loginMayGoTo,
   type SiteOrigin,
   siteOriginOf,
   WorkStepId,
@@ -91,15 +92,6 @@ class Refused extends Schema.TaggedError<Refused>()("Refused", { reason: FillRef
 const refused = (reason: FillRefusal) => new Refused({ reason });
 
 /**
- * Whether `url`'s host is this computer: `localhost`, `127.0.0.0/8` or `::1`.
- * Only there may a value go over plain `http:`.
- */
-const isLoopback = (url: URL) =>
-  url.hostname === "localhost" ||
-  url.hostname === "[::1]" ||
-  /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(url.hostname);
-
-/**
  * The page's origin, as the URL parser gives it: scheme, ASCII host (a
  * punycode name stays punycode) and a port other than the scheme's default.
  * A page whose own address is not `http:` or `https:` is refused, a `blob:`
@@ -112,7 +104,7 @@ const pageOrigin = (url: string): Effect.Effect<SiteOrigin, Refused> => {
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     return Effect.fail(refused("origin"));
   }
-  if (parsed.protocol === "http:" && !isLoopback(parsed)) return Effect.fail(refused("insecure"));
+  if (!loginMayGoTo(parsed)) return Effect.fail(refused("insecure"));
   return Effect.fromOption(siteOriginOf(parsed.origin)).pipe(
     Effect.mapError(() => refused("origin")),
   );

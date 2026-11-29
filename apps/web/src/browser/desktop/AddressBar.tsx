@@ -114,11 +114,17 @@ export function AddressBar({
   } | null>(null);
   const typing = typed !== null && typed.on === ref ? typed.text : null;
   const setTyping = (text: string | null) => setTyped(text === null ? null : { on: ref, text });
-  const [suggestions, setSuggestions] = useState<ReadonlyArray<BrowserSuggestion>>([]);
+  // The suggestions, with the text they are for: Enter takes one only for the text typed now.
+  const [suggested, setSuggested] = useState<{
+    readonly text: string;
+    readonly list: ReadonlyArray<BrowserSuggestion>;
+  } | null>(null);
+  const suggestions = suggested?.list ?? [];
   const [chosen, setChosen] = useState(0);
   const listId = useId();
   const asked = useRef(0);
   const listed = typing !== null && typing.trim() !== "" && suggestions.length > 0;
+  const current = listed && suggested?.text === typing;
   useEffect(() => {
     onCover("suggestions", listed);
   }, [listed, onCover]);
@@ -130,25 +136,29 @@ export function AddressBar({
     if (blankTab !== null) addressRef.current?.focus();
   }, [blankTab, addressRef]);
 
-  const type = (text: string) => {
+  /** `text` is typed now; `deleted`, by deleting some of it, which leaves what the person meant. */
+  const type = (text: string, deleted: boolean) => {
     setTyping(text);
-    setChosen(0);
     const mine = ++asked.current;
-    void bridge.suggest(text).then((found) => {
-      if (mine === asked.current) setSuggestions(found);
+    // After a deletion no page visited completes it, as in Chromium.
+    void bridge.suggest(text, !deleted).then((found) => {
+      if (mine !== asked.current) return;
+      setSuggested({ text, list: found });
+      setChosen(0);
     });
   };
   const done = () => {
     // Suggestions still on their way are for text no longer typed.
     asked.current += 1;
     setTyping(null);
-    setSuggestions([]);
+    setSuggested(null);
     addressRef.current?.blur();
   };
   const take = (suggestion: BrowserSuggestion | undefined, text: string) => {
     if (suggestion?._tag === "tab") command({ _tag: "show", tab: suggestion.tab, place });
     else {
-      const input = suggestion?._tag === "visited" ? suggestion.url : text;
+      const input =
+        suggestion?._tag === "visited" || suggestion?._tag === "go" ? suggestion.url : text;
       if (input.trim() === "") return;
       if (tab === null) command({ _tag: "open", input, private: false, place });
       else command({ _tag: "go", tab: tab.ref, input });
@@ -192,19 +202,28 @@ export function AddressBar({
             onBlur={() => {
               asked.current += 1;
               setTyping(null);
-              setSuggestions([]);
+              setSuggested(null);
             }}
-            onChange={(event) => type(event.currentTarget.value)}
+            onChange={(event) =>
+              type(
+                event.currentTarget.value,
+                event.nativeEvent instanceof InputEvent &&
+                  event.nativeEvent.inputType.startsWith("delete"),
+              )
+            }
             onKeyDown={(event) => {
-              if (event.key === "ArrowDown" && listed) {
+              // The rows move only in the list for what is typed now, which Enter takes from.
+              if (event.key === "ArrowDown" && current) {
                 event.preventDefault();
                 setChosen((at) => Math.min(at + 1, suggestions.length - 1));
-              } else if (event.key === "ArrowUp" && listed) {
+              } else if (event.key === "ArrowUp" && current) {
                 event.preventDefault();
                 setChosen((at) => Math.max(at - 1, 0));
               } else if (event.key === "Enter") {
                 event.preventDefault();
-                take(listed ? suggestions[chosen] : undefined, event.currentTarget.value);
+                // The row chosen, the first unless the person moved, in the list for what is typed
+                // now; before that list arrives, what is typed.
+                take(current ? suggestions[chosen] : undefined, event.currentTarget.value);
               } else if (event.key === "Escape") {
                 event.preventDefault();
                 done();
@@ -266,7 +285,7 @@ export function AddressBar({
   );
 }
 
-/** One row of the suggestions, or of the history: the site, its title, and where it comes from. */
+/** One row of the suggestions: the site, its title, and where it comes from. */
 function Suggestion({ suggestion }: { readonly suggestion: BrowserSuggestion }) {
   const { t } = useI18n();
   if (suggestion._tag === "search") {
@@ -279,11 +298,21 @@ function Suggestion({ suggestion }: { readonly suggestion: BrowserSuggestion }) 
       </>
     );
   }
+  if (suggestion._tag === "go") {
+    return (
+      <>
+        <GlobeIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        <span className="truncate">{suggestion.url}</span>
+      </>
+    );
+  }
   const note =
     suggestion._tag === "tab"
       ? t("desktopBrowser.suggest.goToTab")
-      : suggestion.byBot
-        ? t("desktopBrowser.suggest.byBot")
+      : suggestion.by._tag === "bot"
+        ? suggestion.by.bot === null
+          ? t("desktopBrowser.suggest.byBot")
+          : t("desktopBrowser.suggest.byBotNamed", { name: suggestion.by.bot.name })
         : null;
   return (
     <>

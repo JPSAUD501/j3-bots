@@ -462,6 +462,7 @@ export const en = {
   "desktopBrowser.find.close": "Close",
   "desktopBrowser.suggest.goToTab": "Go to the open tab",
   "desktopBrowser.suggest.byBot": "Visited by a bot",
+  "desktopBrowser.suggest.byBotNamed": "Visited by {name}",
   "desktopBrowser.suggest.search": "Search “{text}”",
   "desktopBrowser.logins.offer.label": "Save login",
   "desktopBrowser.logins.offer": "Save this login?",

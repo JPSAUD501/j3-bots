@@ -211,7 +211,7 @@ function NewTab({
   const { t } = useI18n();
   const [visited, setVisited] = useState<ReadonlyArray<BrowserSuggestion>>([]);
   useEffect(() => {
-    void bridge.suggest("").then(setVisited);
+    void bridge.suggest("", false).then(setVisited);
   }, [bridge]);
   const bookmarked = (
     bookmarks === null ? [] : childrenOf(bookmarks.library, BOOKMARKS_BAR)

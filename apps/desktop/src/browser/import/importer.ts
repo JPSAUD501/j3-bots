@@ -22,7 +22,7 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { app, ipcMain, type IpcMainInvokeEvent } from "electron";
-import type { Visit } from "../history.ts";
+import type { ImportedVisit } from "../history.ts";
 import type { HistoryStore } from "../historyStore.ts";
 import type { DesktopBrowser } from "../host.ts";
 import { linkCount } from "./bookmarks.ts";
@@ -277,7 +277,9 @@ export const serveImport = (options: {
         const bookmarks: ReadonlyArray<ImportedBookmark> | null = asked.bookmarks
           ? yield* readBookmarks(profile.value)
           : null;
-        const visits: ReadonlyArray<Visit> = asked.history ? yield* readHistory(profile.value) : [];
+        const visits: ReadonlyArray<ImportedVisit> = asked.history
+          ? yield* readHistory(profile.value)
+          : [];
         const chosen = new Set(asked.sites);
         const held = waiting !== null && waiting.source === asked.source && waiting.until > nowMs;
         const cookies =

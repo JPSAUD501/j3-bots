@@ -14,7 +14,7 @@ import type { ElectronApplication, Page } from "playwright-core";
 import { fakeSite, launch, linkTo, mainWindow, pairFromLink, STEP } from "./electron.ts";
 
 // The person's own logins in the desktop's browser: they sign in on a fake
-// site, the strip offers to save the login, and it is saved in Secrets under
+// site on this computer, at a name under `localhost`, the strip offers to save the login, and it is saved in Secrets under
 // the page's exact origin, for them and no bot; back on the sign-in page, the
 // key in the address bar fills it. The password reaches the tab's page and
 // the server, never the main window's page: neither what the app sends it nor
@@ -103,7 +103,9 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const fs = yield* FileSystem.FileSystem;
         const profile = yield* fs.makeTempDirectoryScoped({ prefix: "j3-desktop-logins-" });
         const server = yield* Schema.decodeEffect(ServerOrigin)(origin.origin);
-        const site = yield* fakeSite(page);
+        // At a name under `localhost`, which Chromium answers with this computer itself: a login
+        // goes there over plain `http:`, as on `localhost`.
+        const site = (yield* fakeSite(page)).replace("//127.0.0.1:", "//shop.localhost:");
 
         const app = yield* launch(profile, [linkTo({ _tag: "pair", server, code })]);
         const main = yield* mainWindow(app);

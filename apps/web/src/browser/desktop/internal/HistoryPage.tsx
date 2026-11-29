@@ -147,8 +147,8 @@ export function HistoryPage({
                         <span className="flex min-w-0 flex-1 flex-col leading-tight">
                           <span className="truncate">{visit.title || siteOf(visit.url)}</span>
                           <span className="truncate text-xs text-muted-foreground">
-                            {visit.byBot
-                              ? `${t("desktopBrowser.library.history.byBot")} · ${siteOf(visit.url)}`
+                            {visit.by._tag === "bot"
+                              ? `${visit.by.bot?.name ?? t("desktopBrowser.library.history.byBot")} · ${siteOf(visit.url)}`
                               : siteOf(visit.url)}
                           </span>
                         </span>
@@ -202,7 +202,8 @@ export function HistoryPage({
 }
 
 /** A visit as the page tells it from another. */
-const visitKey = (visit: BrowserVisit) => `${visit.url} ${visit.at}`;
+const visitKey = (visit: BrowserVisit) =>
+  `${visit.url} ${visit.at} ${visit.by._tag === "bot" ? (visit.by.bot?.id ?? "bot") : "person"}`;
 
 interface Day {
   /** The day's own key, as the system's calendar has it. */

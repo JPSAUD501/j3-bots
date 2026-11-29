@@ -393,7 +393,7 @@ The desktop app's browser saves the person's own logins and fills them, from the
 
 - `loading`: the page is still loading;
 - `origin`: the page failed, its address is not `http:` or `https:`, or its origin is not exactly one of the login's;
-- `insecure`: plain `http:` on a host other than this computer;
+- `insecure`: plain `http:` on a host other than the computer that loads the page: `localhost` and any name under it, `127.0.0.0/8` and `[::1]` are that computer (`loginMayGoTo` in `packages/contracts`; [Security: the desktop's browser](security.md#the-desktops-browser));
 - `bots`: a bot the login does not allow is on the tab, having used it in the last 30 minutes (`onIt`), and could read the password in the page's field;
 - `held`: the person holds the tab from another device;
 

@@ -13,6 +13,7 @@ import {
   type SecretId,
   type SiteOrigin,
   accessAllows,
+  loginMayGoTo,
   siteOriginOf,
 } from "@j3-bots/contracts";
 import * as Context from "effect/Context";
@@ -58,15 +59,6 @@ export class PersonLogins extends Context.Service<
   }
 >()("@j3-bots/server/secrets/PersonLogins") {}
 
-/**
- * Whether `url`'s host is this computer: `localhost`, `127.0.0.0/8` or `::1`.
- * Only there may a login go over plain `http:`, as for a bot's fill.
- */
-const isLoopback = (url: URL) =>
-  url.hostname === "localhost" ||
-  url.hostname === "[::1]" ||
-  /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(url.hostname);
-
 /** The page's origin as a login is saved for it, or why a login is not filled there. */
 const pageOrigin = (
   url: string,
@@ -74,7 +66,8 @@ const pageOrigin = (
   const parsed = URL.parse(url);
   if (parsed === null || (parsed.protocol !== "http:" && parsed.protocol !== "https:"))
     return { refused: "origin" };
-  if (parsed.protocol === "http:" && !isLoopback(parsed)) return { refused: "insecure" };
+  // Plain `http:` only on the computer that loads the page, as for a bot's fill.
+  if (!loginMayGoTo(parsed)) return { refused: "insecure" };
   return Option.match(siteOriginOf(parsed.origin), {
     onNone: () => ({ refused: "origin" }) as const,
     onSome: (origin) => ({ origin }),

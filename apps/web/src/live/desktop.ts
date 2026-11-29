@@ -104,8 +104,11 @@ export interface DesktopBrowserBridge {
   readonly onStill: (listener: (still: BrowserStill) => void) => () => void;
   readonly onFound: (listener: (found: BrowserFound) => void) => () => void;
   readonly onShortcut: (listener: (shortcut: BrowserShortcut) => void) => () => void;
-  /** What the address bar suggests for `text`, best first. */
-  readonly suggest: (text: string) => Promise<ReadonlyArray<BrowserSuggestion>>;
+  /**
+   * What the address bar suggests for `text`, the one Enter takes first;
+   * `complete`: whether a page visited may complete it (`BrowserSuggestRequest`).
+   */
+  readonly suggest: (text: string, complete: boolean) => Promise<ReadonlyArray<BrowserSuggestion>>;
   /** The history page's visits; `null` when the app gave no answer the page understands. */
   readonly history: (request: BrowserHistoryRequest) => Promise<BrowserHistoryPage | null>;
   /** Tells the app who is on its tabs, for their pages to show the bots' pointers. */
@@ -506,8 +509,8 @@ export const desktop: Desktop | null = Option.match(Option.fromNullOr(hostedBrid
         (listener) => bridge.onBrowserShortcut(listener),
         decodeBrowserShortcut,
       ),
-      suggest: (text) =>
-        ask(() => bridge.browserSuggest({ text }), decodeSuggestions).then(
+      suggest: (text, complete) =>
+        ask(() => bridge.browserSuggest({ text, complete }), decodeSuggestions).then(
           (answer) => answer ?? [],
         ),
       history: (request) => ask(() => bridge.browserHistory(request), decodeHistoryPage),
