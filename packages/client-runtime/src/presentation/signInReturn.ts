@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { SIGN_IN_CALLBACK_PATH as CALLBACK_PATH, SIGN_IN_RETURN_MAX } from "@j3-bots/contracts";
+import { colors } from "@j3-bots/design-tokens";
 
 // What an app's loopback listener makes of a request, while it catches the
 // browser's return from a connector's sign-in: the desktop app's, in its main
@@ -123,7 +124,8 @@ const escapeHtml = (text: string) =>
 
 /**
  * The page the browser shows once it is back: that the app takes it from
- * here. No script, nothing loaded from elsewhere, in the system's theme.
+ * here. No script, nothing loaded from elsewhere, in the system's appearance
+ * and the stock tokens' colors.
  */
 export const landingPage = (text: {
   readonly language: string;
@@ -137,11 +139,11 @@ export const landingPage = (text: {
 <meta name="color-scheme" content="light dark">
 <title>${escapeHtml(text.title)}</title>
 <style>
-body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 16px/1.5 system-ui, sans-serif; background: #fafafa; color: #18181b; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 16px/1.5 system-ui, sans-serif; background: ${colors.background.light}; color: ${colors.foreground.light}; }
 main { max-width: 28rem; padding: 2rem; text-align: center; }
 h1 { font-size: 1.25rem; margin: 0 0 0.5rem; }
-p { margin: 0; color: #52525b; }
-@media (prefers-color-scheme: dark) { body { background: #000; color: #fafafa; } p { color: #a1a1aa; } }
+p { margin: 0; color: ${colors["muted-foreground"].light}; }
+@media (prefers-color-scheme: dark) { body { background: ${colors.background.dark}; color: ${colors.foreground.dark}; } p { color: ${colors["muted-foreground"].dark}; } }
 </style>
 </head>
 <body><main><h1>${escapeHtml(text.title)}</h1><p>${escapeHtml(text.body)}</p></main></body>

@@ -52,7 +52,7 @@ A role that falls short is moved in lightness, by bisection, until it reaches th
 
 ## The built-ins
 
-Palco (the stock look, monochrome and a soft charcoal in the dark), Preto (shown as Black in English: Palco with the true-black dark it had until 0.19.0, every role given), Grafite, Oceano, Floresta, Brasa, Lavanda and Papel. Each is a `ThemeDefinition` in `builtInThemes.ts`, in the same format as a saved one. Each keeps every rule in both appearances, its canvas exactly and its accent's hue, and its state colors apart from its accent within 12° of their own hue (`theme.test.ts`). Their names and descriptions are in the interface's language.
+Palco (the stock look, monochrome and a soft charcoal in the dark), Preto (shown as Black in English: Palco with the true-black dark it had until 0.19.0, every theme role as it was), Grafite, Oceano, Floresta, Brasa, Lavanda and Papel. Each is a `ThemeDefinition` in `builtInThemes.ts`, in the same format as a saved one. Each keeps every rule in both appearances, its canvas exactly and its accent's hue, and its state colors apart from its accent within 12° of their own hue (`theme.test.ts`). Their names and descriptions are in the interface's language.
 
 ## Custom CSS
 

@@ -125,7 +125,7 @@ Destructive actions use `blocked`: there is no separate destructive red. Text is
 | `foreground` and `muted-foreground` on `background`, `surface`, `sidebar`, `muted` and `muted-strong` | 4.5 | 5.02 (`muted-foreground` on `muted-strong`) | 5.10 (the same) |
 | `waiting`, `blocked` and `success` as text on the canvases and `muted` | 4.5 | 4.54 (`success` on `muted`) | 5.50 (`blocked` on `muted`) |
 | `waiting` on `waiting-surface`, `blocked` on `blocked-surface` | 4.5 | 5.28 | 4.55 |
-| Text in both bubbles, and code inside them | 4.5 | 16.70 | 12.21 |
+| Text in both bubbles, and code inside them | 4.5 | 15.83 (code in the operator's) | 6.56 (the same) |
 | Text in a bot's tinted bubble, and code inside it | 4.5 | 15.34 (slate) | 5.87 (honey) |
 | `accent-foreground` on `accent` | 4.5 | 19.01 | 18.16 |
 | `accent` (focus rings), state marks, `control-on` and `control-off` on the canvases and `muted` | 3 | 3.35 (`control-off` on `muted`) | 3.45 (the same) |
