@@ -5,8 +5,10 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
+import java.security.ProviderException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -32,22 +34,32 @@ data class LinkConfig(
   val connectingTitle: String,
 )
 
+/** A goodbye the server has not heard yet: where to say it, and as which device. */
+data class Goodbye(val server: String, val token: String, val language: String)
+
 /**
  * The link's config, kept so the link starts again after a restart of the
- * phone or an update of the app, when no JavaScript runs. The device token is
- * encrypted with a key in the Android Keystore, which never leaves this
- * phone: a copy of the app's files restored elsewhere cannot read it, and the
- * link then stays off.
+ * phone or an update of the app, when no JavaScript runs, and a goodbye kept
+ * until the server hears it. The device token is encrypted with a key in the
+ * Android Keystore, which never leaves this phone: a copy of the app's files
+ * restored elsewhere cannot read it, and the link then stays off.
+ *
+ * The Keystore fails in more ways than its API says, on some phones with a
+ * runtime exception of the maker's own; every failure here is a token that
+ * cannot be read or kept, never a crash.
  */
 class LinkStore(context: Context) {
   private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-  /** The config while the link is on, or null while it is off or cannot be read. */
+  /** Whether the link is on: its config is kept, readable or not. */
+  fun isOn(): Boolean = prefs.contains(KEY_CONFIG)
+
+  /** The config while the link is on, or null while it is off or its token cannot be read. */
   fun read(): LinkConfig? {
     val stored = prefs.getString(KEY_CONFIG, null) ?: return null
-    return try {
+    return guarded {
       val json = JSONObject(stored)
-      val token = decrypt(json.getString("token")) ?: return null
+      val token = decrypt(json.getString("token"))
       val channels = json.getJSONObject("channels")
       LinkConfig(
         server = json.getString("server"),
@@ -60,16 +72,16 @@ class LinkStore(context: Context) {
         connectedTitle = json.getString("connectedTitle"),
         connectingTitle = json.getString("connectingTitle"),
       )
-    } catch (_: JSONException) {
-      null
     }
   }
 
-  fun write(config: LinkConfig) {
+  /** Keeps `config`, turning the link on; false when its token could not be encrypted, and nothing is kept. */
+  fun write(config: LinkConfig): Boolean {
+    val token = sealed(config.token) ?: return false
     val json =
       JSONObject()
         .put("server", config.server)
-        .put("token", encrypt(config.token))
+        .put("token", token)
         .put("deviceId", config.deviceId)
         .put("scheme", config.scheme)
         .put("language", config.language)
@@ -77,7 +89,7 @@ class LinkStore(context: Context) {
         .put("ongoingChannel", config.ongoingChannel)
         .put("connectedTitle", config.connectedTitle)
         .put("connectingTitle", config.connectingTitle)
-    prefs.edit().putString(KEY_CONFIG, json.toString()).apply()
+    return prefs.edit().putString(KEY_CONFIG, json.toString()).commit()
   }
 
   /** The link is off: nothing is kept of it. */
@@ -85,9 +97,42 @@ class LinkStore(context: Context) {
     prefs.edit().remove(KEY_CONFIG).apply()
   }
 
+  /** Keeps a goodbye to say for `config` once a network can carry it; false when it could not be kept. */
+  fun holdGoodbye(config: LinkConfig): Boolean {
+    val token = sealed(config.token) ?: return false
+    val json =
+      JSONObject().put("server", config.server).put("token", token).put("language", config.language)
+    return prefs.edit().putString(KEY_GOODBYE, json.toString()).commit()
+  }
+
+  /** The goodbye still to say, or null when there is none or it cannot be read. */
+  fun goodbye(): Goodbye? {
+    val stored = prefs.getString(KEY_GOODBYE, null) ?: return null
+    return guarded {
+      val json = JSONObject(stored)
+      Goodbye(json.getString("server"), decrypt(json.getString("token")), json.getString("language"))
+    }
+  }
+
+  /** The server heard the goodbye, or no longer needs it. */
+  fun clearGoodbye() {
+    prefs.edit().remove(KEY_GOODBYE).apply()
+  }
+
+  /**
+   * `value` encrypted; a key that no longer works is made anew once, which
+   * leaves a token kept under the old one unreadable, as it already was.
+   */
+  private fun sealed(value: String): String? =
+    guarded { encrypt(value) } ?: guarded {
+      deleteKey()
+      encrypt(value)
+    }
+
+  private fun keyStore(): KeyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
+
   private fun key(): SecretKey {
-    val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-    (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let {
+    (keyStore().getKey(KEY_ALIAS, null) as? SecretKey)?.let {
       return it
     }
     val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
@@ -101,6 +146,10 @@ class LinkStore(context: Context) {
     return generator.generateKey()
   }
 
+  private fun deleteKey() {
+    keyStore().deleteEntry(KEY_ALIAS)
+  }
+
   private fun encrypt(value: String): String {
     val cipher = Cipher.getInstance(TRANSFORMATION)
     cipher.init(Cipher.ENCRYPT_MODE, key())
@@ -108,25 +157,43 @@ class LinkStore(context: Context) {
     return Base64.encodeToString(sealed, Base64.NO_WRAP)
   }
 
-  private fun decrypt(value: String): String? =
-    try {
-      val sealed = Base64.decode(value, Base64.NO_WRAP)
-      val cipher = Cipher.getInstance(TRANSFORMATION)
-      cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, sealed, 0, IV_BYTES))
-      String(cipher.doFinal(sealed, IV_BYTES, sealed.size - IV_BYTES), Charsets.UTF_8)
-    } catch (_: GeneralSecurityException) {
-      null
-    } catch (_: IllegalArgumentException) {
-      null
-    }
+  private fun decrypt(value: String): String {
+    val sealed = Base64.decode(value, Base64.NO_WRAP)
+    val cipher = Cipher.getInstance(TRANSFORMATION)
+    cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, sealed, 0, IV_BYTES))
+    return String(cipher.doFinal(sealed, IV_BYTES, sealed.size - IV_BYTES), Charsets.UTF_8)
+  }
 
   private companion object {
     const val PREFS = "j3_phone_link"
     const val KEY_CONFIG = "config"
+    const val KEY_GOODBYE = "goodbye"
     const val KEYSTORE = "AndroidKeyStore"
     const val KEY_ALIAS = "j3_phone_link_token"
     const val TRANSFORMATION = "AES/GCM/NoPadding"
     const val IV_BYTES = 12
     const val TAG_BITS = 128
+
+    /**
+     * `block`'s value, or null when the Keystore, the cipher or the kept
+     * JSON failed: each way they are known to, the makers' runtime
+     * exceptions (`ProviderException`) and a malformed value included.
+     */
+    inline fun <T> guarded(block: () -> T): T? =
+      try {
+        block()
+      } catch (_: GeneralSecurityException) {
+        null
+      } catch (_: IOException) {
+        null
+      } catch (_: ProviderException) {
+        null
+      } catch (_: JSONException) {
+        null
+      } catch (_: IllegalArgumentException) {
+        null
+      } catch (_: IllegalStateException) {
+        null
+      }
   }
 }

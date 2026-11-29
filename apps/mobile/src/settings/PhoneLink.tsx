@@ -3,7 +3,7 @@ import { activityTime } from "@j3-bots/client-runtime/wording";
 import type { KeyWith } from "@j3-bots/i18n";
 import * as DateTime from "effect/DateTime";
 import { Platform, View } from "react-native";
-import { Quiet, Section, SwitchRow } from "../components/form.tsx";
+import { Problem, Quiet, Section, SwitchRow } from "../components/form.tsx";
 import { type PhoneLink, usePhoneLink } from "../platform/phoneLink.ts";
 import { usePresentation } from "../presentation.tsx";
 import { Button } from "../ui.tsx";
@@ -49,15 +49,23 @@ function PhoneLinkForm({ link }: { readonly link: PhoneLink }) {
           value={status.on}
           onChange={(on) => (on ? link.turnOn() : link.turnOff())}
         />
-        {status.on && (
-          <Quiet>
-            {status.status === "connected" && status.since !== null
-              ? t("phone.link.status.connected", {
-                  when: activityTime(DateTime.makeUnsafe(status.since), ctx),
-                })
-              : t("phone.link.status.connecting")}
-          </Quiet>
+        {status.status === "unreadable" ? (
+          <View className="items-start gap-1.5">
+            <Quiet>{t("phone.link.status.unreadable")}</Quiet>
+            <Button label={t("phone.link.reconnect")} onPress={link.turnOn} />
+          </View>
+        ) : (
+          status.on && (
+            <Quiet>
+              {status.status === "connected" && status.since !== null
+                ? t("phone.link.status.connected", {
+                    when: activityTime(DateTime.makeUnsafe(status.since), ctx),
+                  })
+                : t("phone.link.status.connecting")}
+            </Quiet>
+          )
         )}
+        <Problem>{link.failed ? t("phone.link.failed") : null}</Problem>
       </Section>
       {status.on && link.notifications !== "granted" && (
         <Section open title={t("phone.notifications.title")}>

@@ -2611,6 +2611,10 @@ const sentences = {
     "Mantém uma conexão discreta com o seu próprio servidor, mostrada numa notificação fixa. Nada passa por servidores de terceiros.",
   "phone.link.status.connected": "Conectado desde {when}",
   "phone.link.status.connecting": "Conectando…",
+  "phone.link.status.unreadable":
+    "Este celular não consegue mais ler o acesso da conexão, então ela fica desligada.",
+  "phone.link.reconnect": "Reconectar",
+  "phone.link.failed": "Este celular não conseguiu guardar o acesso da conexão. Tente de novo.",
   "phone.link.channel": "Conexão",
   "phone.link.connected": "J3 Bots conectado",
   "phone.link.connecting": "J3 Bots conectando…",

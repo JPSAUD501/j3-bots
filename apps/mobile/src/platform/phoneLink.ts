@@ -34,7 +34,7 @@ interface NativeConfig {
 }
 
 declare class PhoneLinkModule extends NativeModule<{ onStatus: (status: unknown) => void }> {
-  link(config: NativeConfig): void;
+  link(config: NativeConfig): boolean;
   update(config: NativeConfig): void;
   unlink(): void;
   forget(): void;
@@ -58,10 +58,13 @@ const logUnshown = (message: string, error: unknown) => {
 
 const LinkStatus = Schema.Struct({
   on: Schema.Boolean,
-  status: Schema.Literals(["off", "connecting", "connected"]),
+  status: Schema.Literals(["off", "connecting", "connected", "unreadable"]),
   since: Schema.NullOr(Schema.Number),
 });
-/** Whether the link is on, and whether it is connected now and since when (epoch milliseconds). */
+/**
+ * Whether the link is on, and whether it is connected now and since when
+ * (epoch milliseconds), or on with a sign-in this phone can no longer read.
+ */
 type LinkStatus = typeof LinkStatus.Type;
 const decodeStatus = Schema.decodeUnknownOption(LinkStatus);
 
@@ -181,9 +184,11 @@ const askAccess = async (): Promise<NotificationAccess> => {
 export interface PhoneLink {
   readonly status: LinkStatus;
   readonly notifications: NotificationAccess;
+  /** The last turn on failed: this phone could not keep the link's sign-in. */
+  readonly failed: boolean;
   /** Whether Android leaves the app out of its battery optimization. */
   readonly batteryExempt: boolean;
-  /** Turns the link on, asking first to allow notifications. */
+  /** Turns the link on, asking first to allow notifications; again, with a sign-in it can read. */
   readonly turnOn: () => void;
   readonly turnOff: () => void;
   readonly allowNotifications: () => void;
@@ -199,6 +204,7 @@ export interface PhoneLink {
 export function usePhoneLink(): PhoneLink | null {
   const [status, setStatus] = useState(readStatus);
   const [notifications, setNotifications] = useState<NotificationAccess>("undecided");
+  const [failed, setFailed] = useState(false);
   const [batteryExempt, setBatteryExempt] = useState(() => native?.batteryExempt() ?? false);
   useEffect(() => {
     if (native === null) return;
@@ -236,17 +242,19 @@ export function usePhoneLink(): PhoneLink | null {
   return {
     status,
     notifications,
+    failed,
     batteryExempt,
     turnOn: () => {
       void ask().then(async () => {
         const config = await configNow();
         if (config === null) return;
-        native.link(config);
+        setFailed(!native.link(config));
         setStatus(readStatus());
       });
     },
     turnOff: () => {
       native.unlink();
+      setFailed(false);
       setStatus(OFF);
     },
     allowNotifications: () => void ask(),

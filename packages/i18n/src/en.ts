@@ -2575,6 +2575,10 @@ export const en = {
     "Keeps a quiet connection to your own server, shown as an ongoing notification. Nothing goes through anyone else’s servers.",
   "phone.link.status.connected": "Connected since {when}",
   "phone.link.status.connecting": "Connecting…",
+  "phone.link.status.unreadable":
+    "This phone can no longer read the connection’s sign-in, so it stays off.",
+  "phone.link.reconnect": "Reconnect",
+  "phone.link.failed": "This phone couldn’t keep the connection’s sign-in. Try again.",
   "phone.link.channel": "Connection",
   "phone.link.connected": "J3 Bots connected",
   "phone.link.connecting": "J3 Bots connecting…",

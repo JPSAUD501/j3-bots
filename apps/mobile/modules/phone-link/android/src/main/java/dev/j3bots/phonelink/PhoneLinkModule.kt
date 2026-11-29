@@ -51,12 +51,16 @@ class PhoneLinkModule : Module() {
 
   private val changed: () -> Unit = { sendEvent("onStatus", status()) }
 
-  private fun status(): Map<String, Any?> =
-    mapOf(
-      "on" to (LinkStore(context).read() != null),
-      "status" to LinkState.status.wire,
+  /** Where the link stands; `unreadable` while it is on with a token this phone can no longer read. */
+  private fun status(): Map<String, Any?> {
+    val store = LinkStore(context)
+    val on = store.isOn()
+    return mapOf(
+      "on" to on,
+      "status" to if (on && store.read() == null) UNREADABLE else LinkState.status.wire,
       "since" to LinkState.since?.toDouble(),
     )
+  }
 
   override fun definition() = ModuleDefinition {
     Name("J3PhoneLink")
@@ -68,24 +72,32 @@ class PhoneLinkModule : Module() {
 
     OnStopObserving("onStatus") { LinkState.unlisten(changed) }
 
-    /** Turns the link on with `config`, or gives a link that is on a config changed since. */
+    /**
+     * Turns the link on with `config`, or gives a link that is on a config
+     * changed since; a goodbye still to say is not said. False when the
+     * token could not be kept on this phone: the link stays off.
+     */
     Function("link") { config: ConfigRecord ->
-      LinkStore(context).write(config.config())
+      GoodbyeJob.cancel(context)
+      if (!LinkStore(context).write(config.config())) return@Function false
       PhoneLinkService.start(context)
+      true
     }
 
     /** Gives the link `config` only while it is on, starting it if Android ended it. */
     Function("update") { config: ConfigRecord ->
       val store = LinkStore(context)
-      if (store.read() != null) {
-        store.write(config.config())
-        PhoneLinkService.start(context)
-      }
+      if (store.read() != null && store.write(config.config())) PhoneLinkService.start(context)
     }
 
-    /** Turns the link off: it says goodbye to the server when it can, and keeps nothing. */
+    /**
+     * Turns the link off: it says goodbye to the server, now or once it can.
+     * A link whose token cannot be read has no way to: it is only forgotten.
+     */
     Function("unlink") {
-      if (LinkStore(context).read() != null) PhoneLinkService.leave(context)
+      val store = LinkStore(context)
+      if (store.read() != null) PhoneLinkService.leave(context) else store.clear()
+      sendEvent("onStatus", status())
     }
 
     /**
@@ -93,12 +105,16 @@ class PhoneLinkModule : Module() {
      * it showed: the server already forgot the phone.
      */
     Function("forget") {
+      GoodbyeJob.cancel(context)
       LinkStore(context).clear()
       context.stopService(Intent(context, PhoneLinkService::class.java))
       context.getSystemService(NotificationManager::class.java).cancelAll()
     }
 
-    /** `{ on, status, since }`: whether the link is on, and `off`, `connecting` or `connected` since `since`. */
+    /**
+     * `{ on, status, since }`: whether the link is on, and `off`,
+     * `connecting`, `connected` since `since`, or `unreadable`.
+     */
     Function("status") { status() }
 
     /** Whether Android leaves the app out of its battery optimization, which keeps the link alive. */
@@ -119,5 +135,9 @@ class PhoneLinkModule : Module() {
     Function("notificationsAllowed") {
       context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
     }
+  }
+
+  private companion object {
+    const val UNREADABLE = "unreadable"
   }
 }

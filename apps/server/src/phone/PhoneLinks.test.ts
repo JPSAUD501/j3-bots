@@ -98,6 +98,39 @@ it.effect("sends a notification on each link that opens until the phone says it 
   }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );
 
+/** A delivery as its table holds it. */
+type DeliveryRow = {
+  readonly id: string;
+  readonly entry_id: string;
+  readonly device_id: string;
+  readonly title: string;
+  readonly body: string;
+  readonly plain_body: string;
+  readonly deadline_at: string;
+  readonly created_at: string;
+};
+
+it.effect("does not send again what the phone received, though a pass read it before", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const scout = yield* createBot("Scout");
+    const link = yield* linkPhone(yield* pairPhone);
+    yield* says(scout.id, "The build is green");
+    const sent = yield* link.nextNotification;
+    const [row] = yield* sql<DeliveryRow>`SELECT * FROM phone_deliveries`;
+    assert.isDefined(row);
+
+    yield* link.say({ type: "received", id: sent.id });
+    yield* link.settled;
+    assert.deepStrictEqual(yield* waiting, []);
+
+    // As a pass that read it before the phone answered still holds it.
+    yield* sql`INSERT INTO phone_deliveries ${sql.insert(row)}`;
+    yield* delivered;
+    assert.deepStrictEqual(yield* link.pending, []);
+  }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
+);
+
 it.effect("words a notification as the settings say when it is sent, not when written", () =>
   Effect.gen(function* () {
     yield* notifications(true, true);
@@ -172,6 +205,18 @@ it.effect("closes a link that does not begin with a hello of its version", () =>
 
     // Neither turned the link on.
     assert.isUndefined(yield* phoneOf);
+  }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
+);
+
+it.effect("keeps one link of a phone waiting for its hello at a time, the newest", () =>
+  Effect.gen(function* () {
+    const phone = yield* pairPhone;
+    const first = yield* openLink(phone);
+    const second = yield* openLink(phone);
+    assert.strictEqual(yield* first.closed, PHONE_CLOSE_CODES.replaced);
+
+    yield* second.say({ type: "hello", protocol: PHONE_LINK_PROTOCOL_VERSION, language: "en" });
+    yield* second.settled;
   }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );
 

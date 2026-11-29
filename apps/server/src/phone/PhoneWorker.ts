@@ -80,6 +80,7 @@ export const layer = Layer.effect(
       const { notifications } = yield* settings.get;
       if (!notifications.enabled) {
         yield* sql`DELETE FROM phone_deliveries`.pipe(Effect.orDie);
+        for (const link of open) link.sent.clear();
         return;
       }
       const byDevice = new Map(open.map((link) => [link.deviceId, link]));
@@ -125,6 +126,15 @@ export const layer = Layer.effect(
             data: { deviceId: delivery.device_id, target, entryId: delivery.entry_id },
           })
           .pipe(Effect.ignore);
+      }
+      // What a link marks as sent stays marked while its delivery is pending,
+      // received or not: a pass that read a delivery before the phone said it
+      // received it does not send it again. Once its row is gone, nothing can.
+      const pending = new Set(
+        rows.flatMap((row) => (typeof row["id"] === "string" ? [row["id"]] : [])),
+      );
+      for (const link of open) {
+        for (const id of link.sent) if (!pending.has(id)) link.sent.delete(id);
       }
     });
 

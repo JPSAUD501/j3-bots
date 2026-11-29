@@ -85,6 +85,8 @@ class Notices(private val context: Context) {
         .setContentText(body)
         .setStyle(Notification.BigTextStyle().bigText(body))
         .setAutoCancel(true)
+        // One sent again in its place, as on a new link, replaces it without a sound.
+        .setOnlyAlertOnce(true)
         .setContentIntent(activity(entryId.hashCode(), open))
         .apply {
           if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {

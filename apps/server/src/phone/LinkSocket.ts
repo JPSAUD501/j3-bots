@@ -24,7 +24,16 @@ const encodeServerFrame = Schema.encodeSync(Schema.fromJsonString(PhoneServerFra
 
 const refuse = HttpServerResponse.jsonUnsafe(new NotAuthenticated(), { status: 401 });
 
-/** The phone's end of an upgraded socket. A frame that does not decode is passed over. */
+/**
+ * The longest frame a phone says: each is a few dozen characters. A longer
+ * one ends the link, below the limit every socket has (`MAX_SOCKET_MESSAGE_BYTES`).
+ */
+const MAX_FRAME_LENGTH = 1_024;
+
+/**
+ * The phone's end of an upgraded socket. A frame that does not decode is
+ * passed over; one longer than `MAX_FRAME_LENGTH` hangs up.
+ */
 const connectionOf = Effect.fnUntraced(function* (socket: Socket.Socket) {
   const writer = yield* socket.writer;
   const reader = yield* socket.reader;
@@ -34,6 +43,7 @@ const connectionOf = Effect.fnUntraced(function* (socket: Socket.Socket) {
     close: (code) => writer.write(new Socket.CloseEvent(code)).pipe(Effect.ignore),
     incoming: Stream.fromEffectRepeat(reader.pull).pipe(
       Stream.flatMap((chunks) => Stream.fromIterable(chunks)),
+      Stream.takeWhile((chunk) => chunk.length <= MAX_FRAME_LENGTH),
       Stream.filterMap((chunk) =>
         typeof chunk === "string"
           ? Result.fromOption(decodeClientFrame(chunk), () => undefined)

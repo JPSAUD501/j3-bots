@@ -40,8 +40,9 @@ interface OpenLink {
   readonly deviceId: DeviceId;
   readonly send: (frame: PhoneServerFrame) => Effect.Effect<void, LinkClosed>;
   /**
-   * The deliveries sent on this link and not yet received. A link sends each
-   * once; one that opens after it sends them again.
+   * The deliveries sent on this link, received or not, while they are
+   * pending (`PhoneWorker` lets go of the others). A link sends each once;
+   * one that opens after it sends what is still pending again.
    */
   readonly sent: Set<PhoneNotificationId>;
 }
@@ -87,6 +88,8 @@ export const layer = Layer.effect(
     const sql = yield* SqlClient.SqlClient;
     const signals = yield* Signals;
     const links = new Map<DeviceId, Held>();
+    /** Each device's link that has not said `hello` yet: one at a time, the newest. */
+    const greeting = new Map<DeviceId, Held>();
 
     const greet = Effect.fn("PhoneLinks.greet")(function* (deviceId: DeviceId, language: Language) {
       const at = timeText(yield* DateTime.now);
@@ -116,6 +119,10 @@ export const layer = Layer.effect(
         since: yield* DateTime.now,
       };
       let greeted = false;
+      // A device cannot hold links open without a `hello`, one after another, for `HELLO_WAIT` each.
+      const waitingBefore = greeting.get(deviceId);
+      greeting.set(deviceId, link);
+      if (waitingBefore !== undefined) yield* waitingBefore.close(PHONE_CLOSE_CODES.replaced);
 
       const handle = Effect.fnUntraced(function* (frame: PhoneClientFrame) {
         if (!greeted) {
@@ -125,6 +132,7 @@ export const layer = Layer.effect(
           }
           yield* greet(deviceId, frame.language);
           greeted = true;
+          if (greeting.get(deviceId) === link) greeting.delete(deviceId);
           const older = links.get(deviceId);
           links.set(deviceId, link);
           if (older !== undefined) yield* older.close(PHONE_CLOSE_CODES.replaced);
@@ -140,7 +148,7 @@ export const layer = Layer.effect(
             yield* heard(deviceId);
             return yield* connection.send({ type: "pong" }).pipe(Effect.ignore);
           case "received":
-            link.sent.delete(frame.id);
+            // It stays marked as sent: a pass that read it before this does not send it again.
             yield* heard(deviceId);
             return yield* sql`
                 DELETE FROM phone_deliveries WHERE id = ${frame.id} AND device_id = ${deviceId}
@@ -171,6 +179,7 @@ export const layer = Layer.effect(
         Effect.ensuring(
           Effect.sync(() => {
             if (links.get(deviceId) === link) links.delete(deviceId);
+            if (greeting.get(deviceId) === link) greeting.delete(deviceId);
           }),
         ),
       );
