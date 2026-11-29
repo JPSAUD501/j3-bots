@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { BotId, BrowserTabRef } from "@j3-bots/contracts";
 import type {
+  BrowserContextMenu,
   BrowserFound,
   BrowserVisit,
   BrowserVisitor,
@@ -139,8 +140,14 @@ const VISITS = (now: number): ReadonlyArray<BrowserVisit> => [
   },
 ];
 
-/** The browser `first` is, answering what the page asks of it. */
-export function sampleDesktopBrowser(first: DesktopBrowserState): DesktopBrowserBridge {
+/**
+ * The browser `first` is, answering what the page asks of it. `menu`: a
+ * menu the app has open over a tab as the page starts.
+ */
+export function sampleDesktopBrowser(
+  first: DesktopBrowserState,
+  menu?: BrowserContextMenu,
+): DesktopBrowserBridge {
   let state = first;
   let visits = VISITS(Date.now());
   const forget = (gone: (visit: BrowserVisit) => boolean) => {
@@ -278,6 +285,10 @@ export function sampleDesktopBrowser(first: DesktopBrowserState): DesktopBrowser
     onFound: (listener) => {
       found.add(listener);
       return () => found.delete(listener);
+    },
+    onContextMenu: (listener) => {
+      if (menu !== undefined) listener(menu);
+      return () => {};
     },
     onShortcut: () => () => {},
     suggest: (text) =>

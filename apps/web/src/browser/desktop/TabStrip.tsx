@@ -719,8 +719,8 @@ function Tab({
   /** Closes the tab; `byPointer` when the pointer did, not a key. */
   readonly onClose: (byPointer: boolean) => void;
   readonly onMute: () => void;
-  /** Opens the tab's menu: under the tab from the keyboard (`at`), else at the pointer. */
-  readonly onMenu: (at: { readonly x: number; readonly y: number } | null) => void;
+  /** Opens the tab's menu `at`: the pointer, or under the tab from the keyboard. */
+  readonly onMenu: (at: { readonly x: number; readonly y: number }) => void;
   readonly onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
   readonly onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
   readonly onLostPointerCapture: (event: ReactPointerEvent<HTMLElement>) => void;
@@ -732,6 +732,8 @@ function Tab({
   const closable = !tab.pinned && (inFront ? fits >= TITLE_FROM : fits >= CLOSE_FROM);
   const sound = tab.audible || tab.muted;
   const using = useInUse(tab.using);
+  // The whole name and what the tab is, for assistive technology. The pointer has the preview
+  // that rests under the tab, so no native tooltip comes over it.
   const hint = [
     name,
     using,
@@ -752,7 +754,7 @@ function Tab({
       }}
       onContextMenu={(event) => {
         event.preventDefault();
-        onMenu(null);
+        onMenu({ x: event.clientX, y: event.clientY });
       }}
       style={width === null ? undefined : { width }}
       className={cn(
@@ -770,7 +772,6 @@ function Tab({
         type="button"
         role="tab"
         aria-selected={inFront}
-        title={hint}
         onClick={(event) => {
           // A press shows the tab as it goes down; a key's click is the one that shows it.
           if (event.detail === 0) onShow();
@@ -827,9 +828,6 @@ function Tab({
           data-tab-control
           aria-label={
             tab.muted ? t("desktopBrowser.tabStrip.unmute") : t("desktopBrowser.tabStrip.mute")
-          }
-          title={
-            tab.muted ? t("desktopBrowser.tabStrip.muted") : t("desktopBrowser.tabStrip.playing")
           }
           onClick={onMute}
           className="pressable-round relative inline-flex size-5 shrink-0 items-center justify-center rounded-full hover:bg-muted-strong [&_svg]:size-3.5"

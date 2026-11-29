@@ -39,14 +39,17 @@ export function useStillOf(bridge: DesktopBrowserBridge, tab: DesktopBrowserTab 
       ? kept.still
       : null;
   });
-  const url = useRef(tab?.url ?? "");
+  const shown = useRef(tab);
   useLayoutEffect(() => {
-    url.current = tab?.url ?? "";
+    shown.current = tab;
   });
   useEffect(
     () =>
       bridge.onStill((sent) => {
-        lastStill.set(bridge, { still: sent, url: url.current });
+        // Kept with its tab's address only by the hook that knows that tab: another one, such
+        // as the menu's over a page in full screen, would keep it with an address it is not at.
+        if (shown.current !== null && sent.tab === shown.current.ref)
+          lastStill.set(bridge, { still: sent, url: shown.current.url });
         setStill(sent);
       }),
     [bridge],

@@ -8,7 +8,7 @@ import { touchTarget } from "../../lib/touchTarget";
 
 /** A menu row: compact for a mouse, the full touch target on a touch screen. */
 const item = cn(
-  "flex h-9 cursor-default items-center gap-2 rounded-md px-2.5 outline-none transition-colors duration-(--duration-fast) data-highlighted:bg-muted",
+  "flex h-9 cursor-default items-center gap-2 rounded-md px-2.5 outline-none transition-colors duration-(--duration-fast) data-highlighted:bg-muted data-disabled:text-muted-foreground",
   touchTarget,
 );
 
@@ -67,7 +67,8 @@ const leading = (icon: ReactNode, hint: boolean) => (
 /**
  * A menu row. `icon`, when given, leads it in the quiet text color; `hint`
  * says more on a quieter second line. `checked` marks the row that is
- * already so, as the section a bot is in; `destructive` one that removes.
+ * already so, as the section a bot is in; `destructive` one that removes;
+ * `disabled` one that cannot be picked now.
  */
 export function MenuItem({
   onClick,
@@ -76,6 +77,7 @@ export function MenuItem({
   icon,
   checked,
   destructive = false,
+  disabled = false,
 }: {
   onClick: () => void;
   children: ReactNode;
@@ -83,10 +85,12 @@ export function MenuItem({
   icon?: ReactNode;
   checked?: boolean;
   destructive?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <MenuPrimitive.Item
       onClick={onClick}
+      disabled={disabled}
       className={cn(
         item,
         hint !== undefined && "h-auto items-start py-1.5",

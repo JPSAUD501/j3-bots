@@ -8,7 +8,9 @@ import type {
   ImportSignIns,
   ImportSource,
 } from "@j3-bots/desktop-bridge/browserImport";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { CheckIcon } from "lucide-react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useI18n } from "../../app/context";
 import type { DesktopBrowserImport } from "../../live/desktopImport";
 import { cn } from "../../lib/cn";
@@ -114,17 +116,20 @@ export function ImportSection({
 
 type SignInsStep = { readonly _tag: "idle" } | { readonly _tag: "reading" } | ImportSignIns;
 
-type Run =
-  | { readonly _tag: "idle" }
-  | { readonly _tag: "running" }
-  | {
-      readonly _tag: "done";
-      readonly history: number;
-      readonly sites: number;
-      /** How writing the bookmarks went; `null` when none were asked for. */
-      readonly bookmarks: BookmarksWritten | null;
-    }
-  | { readonly _tag: "failed" };
+type Run = { readonly _tag: "idle" } | { readonly _tag: "running" } | { readonly _tag: "failed" };
+
+/**
+ * What the runs so far brought in, added up. History and bookmarks come in
+ * once: they are not offered again, so a second run adds no copy of them.
+ */
+interface Brought {
+  /** The pages added to the history; `null` while it was not brought. */
+  readonly history: number | null;
+  /** How writing the bookmarks went; `null` while none were brought. */
+  readonly bookmarks: BookmarksWritten | null;
+  /** The sites whose sign-ins came in. */
+  readonly sites: number;
+}
 
 /** What one profile holds, and bringing in what the person chose of it. */
 function SourceImport({
@@ -145,8 +150,8 @@ function SourceImport({
   const [signIns, setSignIns] = useState<SignInsStep>({ _tag: "idle" });
   const [sites, setSites] = useState<ReadonlySet<string>>(new Set());
   const [run, setRun] = useState<Run>({ _tag: "idle" });
-  /** What a run has brought in: it is not offered again, so a second run adds no copy of it. */
-  const [brought, setBrought] = useState({ history: false, bookmarks: false });
+  const [brought, setBrought] = useState<Brought | null>(null);
+  const resultLine = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let current = true;
     void bridge.preview(source.id).then((read) => {
@@ -161,8 +166,8 @@ function SourceImport({
   if (preview === "failed" || preview._tag === "unreadable")
     return <p className="text-xs text-blocked">{t("desktopBrowser.import.unreadable")}</p>;
 
-  const offersHistory = preview.history > 0 && !brought.history;
-  const offersBookmarks = bookmarks !== null && preview.bookmarks > 0 && !brought.bookmarks;
+  const offersHistory = preview.history > 0 && brought?.history == null;
+  const offersBookmarks = bookmarks !== null && preview.bookmarks > 0 && brought?.bookmarks == null;
   const chosenHistory = offersHistory && history;
   const chosenBookmarks = offersBookmarks && withBookmarks;
   const nothingChosen = !chosenHistory && !chosenBookmarks && sites.size === 0;
@@ -194,20 +199,52 @@ function SourceImport({
                 },
                 untitled: t("desktopBrowser.import.folder.untitled"),
               });
-        // The sign-ins read were brought in or dropped: picking more sites reads them again.
-        setBrought((before) => ({
-          history: before.history || chosenHistory,
-          bookmarks: before.bookmarks || added !== null,
-        }));
-        setSignIns({ _tag: "idle" });
-        setSites(new Set());
-        return { _tag: "done", history: result.history, sites: result.sites, bookmarks: added };
+        // What was not ticked keeps Bring in; with nothing of it, the button goes, and focus,
+        // which was on it, goes to what came, in the same step, before the dialog takes it back.
+        const buttonGoes =
+          !(offersHistory && !chosenHistory) && !(offersBookmarks && !chosenBookmarks);
+        flushSync(() => {
+          setBrought((before) => ({
+            history: chosenHistory
+              ? (before?.history ?? 0) + result.history
+              : (before?.history ?? null),
+            bookmarks:
+              added === null
+                ? (before?.bookmarks ?? null)
+                : {
+                    added: (before?.bookmarks?.added ?? 0) + added.added,
+                    complete: added.complete && (before?.bookmarks?.complete ?? true),
+                  },
+            sites: (before?.sites ?? 0) + result.sites,
+          }));
+          // The sign-ins read were brought in or dropped: picking more sites reads them again.
+          setSignIns({ _tag: "idle" });
+          setSites(new Set());
+        });
+        if (buttonGoes) resultLine.current?.focus();
+        return { _tag: "idle" };
       })
       .then(setRun, () => setRun({ _tag: "failed" }));
   };
 
+  // What the profile's sign-ins are now: whether picking sites can still bring any in.
+  const signInsState =
+    signIns._tag === "idle" || signIns._tag === "reading" ? preview.signIns : signIns._tag;
+  const sitesLeft =
+    signInsState === "open" ||
+    signInsState === "ask" ||
+    signInsState === "refused" ||
+    (signIns._tag === "sites" && signIns.sites.length > 0);
+  // Bring in shows while there is something to tick; what is brought is said, never greyed out.
+  const canBring =
+    offersHistory || offersBookmarks || (signIns._tag === "sites" && signIns.sites.length > 0);
+
   return (
     <div className="flex flex-col gap-3 rounded-md border border-border p-3">
+      {/* Always there, so what is brought in is announced as it comes, and focus can rest on it. */}
+      <div ref={resultLine} role="status" tabIndex={-1} className="outline-none empty:sr-only">
+        {brought !== null && <BroughtLines brought={brought} />}
+      </div>
       {offersHistory && (
         <CheckLine checked={history} onChange={setHistory}>
           {i18n.plural("desktopBrowser.import.history", preview.history)}
@@ -224,7 +261,7 @@ function SourceImport({
       <div className="flex flex-col gap-2">
         <span className="text-sm">{t("desktopBrowser.import.signIns")}</span>
         <SignInsPart
-          reach={preview.signIns}
+          state={signInsState}
           step={signIns}
           browser={browser}
           sites={sites}
@@ -232,33 +269,53 @@ function SourceImport({
           onSites={setSites}
         />
       </div>
-      <div className="flex flex-col items-start gap-1.5">
-        <Button
-          size="sm"
-          variant="primary"
-          disabled={nothingChosen}
-          aria-disabled={run._tag === "running"}
-          onClick={bringIn}
-        >
-          {t(
-            run._tag === "running" ? "desktopBrowser.import.running" : "desktopBrowser.import.run",
+      {canBring ? (
+        <div className="flex flex-col items-start gap-1.5">
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={nothingChosen}
+            aria-disabled={run._tag === "running"}
+            onClick={bringIn}
+          >
+            {t(
+              run._tag === "running"
+                ? "desktopBrowser.import.running"
+                : "desktopBrowser.import.run",
+            )}
+          </Button>
+          {run._tag === "failed" && (
+            <p role="alert" className="text-2xs text-blocked">
+              {t("desktopBrowser.import.failed")}
+            </p>
           )}
-        </Button>
-        <RunOutcome run={run} />
-      </div>
+        </div>
+      ) : (
+        !sitesLeft && (
+          <p className="text-xs text-muted-foreground">
+            {t(
+              brought !== null
+                ? "desktopBrowser.import.nothingLeft"
+                : "desktopBrowser.import.nothingHere",
+              { browser },
+            )}
+          </p>
+        )
+      )}
     </div>
   );
 }
 
 function SignInsPart({
-  reach,
+  state,
   step,
   browser,
   sites,
   onRead,
   onSites,
 }: {
-  readonly reach: Extract<ImportPreview, { _tag: "read" }>["signIns"];
+  /** What the profile's sign-ins are: some can never be read. */
+  readonly state: Extract<ImportPreview, { _tag: "read" }>["signIns"] | ImportSignIns["_tag"];
   readonly step: SignInsStep;
   readonly browser: string;
   readonly sites: ReadonlySet<string>;
@@ -269,8 +326,6 @@ function SignInsPart({
   const quiet = (text: string, alert = false) => (
     <p className={cn("text-xs", alert ? "text-blocked" : "text-muted-foreground")}>{text}</p>
   );
-  // What the profile's sign-ins are before any is read: some never can be.
-  const state = step._tag === "idle" || step._tag === "reading" ? reach : step._tag;
   switch (state) {
     case "protected":
       return quiet(t("desktopBrowser.import.signIns.protected", { browser }));
@@ -368,35 +423,42 @@ function SitePicker({
   );
 }
 
-function RunOutcome({ run }: { readonly run: Run }) {
+/** What the runs brought in, where the choices they took were. */
+function BroughtLines({ brought }: { readonly brought: Brought }) {
   const i18n = useI18n();
   const { t } = i18n;
-  if (run._tag === "idle" || run._tag === "running") return null;
-  if (run._tag === "failed")
-    return (
-      <p role="alert" className="text-2xs text-blocked">
-        {t("desktopBrowser.import.failed")}
-      </p>
-    );
   const said = [
-    run.history > 0 ? i18n.plural("desktopBrowser.import.done.history", run.history) : null,
-    run.bookmarks !== null && run.bookmarks.added > 0
-      ? i18n.plural("desktopBrowser.import.done.bookmarks", run.bookmarks.added)
+    brought.history !== null && brought.history > 0
+      ? i18n.plural("desktopBrowser.import.done.history", brought.history)
       : null,
-    run.sites > 0 ? i18n.plural("desktopBrowser.import.done.sites", run.sites) : null,
+    brought.bookmarks !== null && brought.bookmarks.added > 0
+      ? i18n.plural("desktopBrowser.import.done.bookmarks", brought.bookmarks.added)
+      : null,
+    brought.sites > 0 ? i18n.plural("desktopBrowser.import.done.sites", brought.sites) : null,
   ].filter((line) => line !== null);
   return (
-    <div role="status" className="flex flex-col gap-0.5 text-2xs">
-      {said.length === 0 && run.bookmarks?.complete !== false ? (
-        <span className="text-muted-foreground">{t("desktopBrowser.import.done.nothing")}</span>
+    <div className="flex flex-col gap-1">
+      {said.length === 0 && brought.bookmarks?.complete !== false ? (
+        <span className="text-xs text-muted-foreground">
+          {t("desktopBrowser.import.done.nothing")}
+        </span>
       ) : (
-        said.map((line) => <span key={line}>{line}</span>)
+        said.map((line) => (
+          <span key={line} className="flex min-h-8 items-center gap-2.5 text-sm">
+            <CheckIcon aria-hidden className="size-4 shrink-0 text-success" />
+            {line}
+          </span>
+        ))
       )}
-      {run.sites > 0 && (
-        <span className="text-muted-foreground">{t("desktopBrowser.import.done.sitesListed")}</span>
+      {brought.sites > 0 && (
+        <span className="text-2xs text-muted-foreground">
+          {t("desktopBrowser.import.done.sitesListed")}
+        </span>
       )}
-      {run.bookmarks?.complete === false && (
-        <span className="text-blocked">{t("desktopBrowser.import.done.bookmarksFailed")}</span>
+      {brought.bookmarks?.complete === false && (
+        <span className="text-2xs text-blocked">
+          {t("desktopBrowser.import.done.bookmarksFailed")}
+        </span>
       )}
     </div>
   );

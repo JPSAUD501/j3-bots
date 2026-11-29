@@ -245,6 +245,9 @@ const Index = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10_000 })
 /** A point in the page of the window that sends it, in its CSS pixels. */
 const Point = Schema.Struct({ x: Pixels, y: Pixels });
 
+/** The menu a window's page draws for the main process (`BrowserContextMenu`). */
+const MenuId = Text(64);
+
 /** What the person asks of the browser from a window's controls. */
 export const DesktopBrowserCommand = Schema.Union([
   /** A new tab in `place`, at what was typed (an address or words to search), or blank. */
@@ -316,10 +319,10 @@ export const DesktopBrowserCommand = Schema.Union([
   /** Closes the tabs after it in its place, but the pinned ones. */
   Schema.TaggedStruct("closeToRight", OnTab),
   /**
-   * Opens the tab's own menu in the window that asks: at `at`, as one opened
-   * from the keyboard is, or where the pointer is (`null`).
+   * Opens the tab's own menu in the window that asks, at `at`: where the
+   * pointer is, or under the tab for one opened from the keyboard.
    */
-  Schema.TaggedStruct("tabMenu", { ...OnTab, at: Schema.NullOr(Point) }),
+  Schema.TaggedStruct("tabMenu", { ...OnTab, at: Point }),
   /**
    * The tab is dragged out of the sending window's strip, the pointer `at`
    * there; `dropped` once it is let go, which moves it to the other place
@@ -332,6 +335,11 @@ export const DesktopBrowserCommand = Schema.Union([
    * other place (`BrowserDragOver`), or `null` while the pointer is not over its strip.
    */
   Schema.TaggedStruct("dragTarget", { ...OnTab, index: Schema.NullOr(Index) }),
+  /**
+   * The person is done with the menu `menu` (`BrowserContextMenu`): `chosen`
+   * is the row they picked, or `null` when they closed it.
+   */
+  Schema.TaggedStruct("contextMenu", { menu: MenuId, chosen: Schema.NullOr(Index) }),
   /** The person's answer to what the site in the tab asks (`SitePrompt`). */
   Schema.TaggedStruct("answerSite", { ...OnTab, prompt: Text(64), answer: SiteAnswer }),
   /**
@@ -384,6 +392,31 @@ export const BrowserDragOver = Schema.Struct({
   at: Schema.NullOr(Point),
 });
 export type BrowserDragOver = typeof BrowserDragOver.Type;
+
+/** A row of a `BrowserContextMenu`. A note does nothing, as "No spelling suggestions". */
+export const BrowserMenuRow = Schema.Union([
+  Schema.TaggedStruct("item", { label: Text(512), enabled: Schema.Boolean }),
+  Schema.TaggedStruct("note", { label: Text(512) }),
+  Schema.TaggedStruct("separator", {}),
+]);
+export type BrowserMenuRow = typeof BrowserMenuRow.Type;
+
+/**
+ * From the main process: a menu for the window's page to draw, in the app's
+ * own look, over the tab: the menu of the page in `tab`, for the person's
+ * right-click or their menu key, or the tab's own. It opens `at`, in the
+ * page's CSS pixels, and the page answers with a `contextMenu` command. A
+ * newer one takes its place. `fills`: the tab's page fills the window, in
+ * full screen, so the menu comes over the page's still across the window.
+ */
+export const BrowserContextMenu = Schema.Struct({
+  id: MenuId,
+  tab: BrowserTabRef,
+  at: Point,
+  fills: Schema.Boolean,
+  rows: Schema.Array(BrowserMenuRow).check(Schema.isMinLength(1), Schema.isMaxLength(64)),
+});
+export type BrowserContextMenu = typeof BrowserContextMenu.Type;
 
 /** How finding in a page went: the match shown, of how many. */
 export const BrowserFound = Schema.Struct({

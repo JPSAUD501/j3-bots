@@ -168,6 +168,7 @@ const bridge: DesktopBridge = {
   placeBrowser: (placement) => ipcRenderer.send(IPC_CHANNELS.browserPlace, placement),
   onBrowserStill: (listener) => listen(IPC_CHANNELS.browserStill, listener),
   onBrowserFound: (listener) => listen(IPC_CHANNELS.browserFound, listener),
+  onBrowserContextMenu: (listener) => listen(IPC_CHANNELS.browserContextMenu, listener),
   onBrowserShortcut: (listener) => listen(IPC_CHANNELS.browserShortcut, listener),
   browserSuggest: (request) => ipcRenderer.invoke(IPC_CHANNELS.browserSuggest, request),
   browserHistory: (request) => ipcRenderer.invoke(IPC_CHANNELS.browserHistory, request),

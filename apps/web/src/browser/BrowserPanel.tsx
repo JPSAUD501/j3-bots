@@ -63,8 +63,16 @@ function Panel({
     tab.heldBy === undefined
       ? working && tab.controller === "bot"
       : viewer.acting !== null || viewer.holder._tag === "bot";
+  // The person here holds the tab from a view of it on a socket, which a still would take the place
+  // of; not from this computer's own browser, where the tab runs and shows without one.
+  const runsHere = viewer.where?.kind === "desktop" && viewer.where.device === here;
   const picture = useStill(
-    { ref: tab.ref, url: tab.url, loading: tab.loading, heldHere: tab.controller === "you" },
+    {
+      ref: tab.ref,
+      url: tab.url,
+      loading: tab.loading,
+      heldHere: tab.controller === "you" && !runsHere,
+    },
     box,
     {
       shown,

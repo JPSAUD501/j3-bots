@@ -4,8 +4,8 @@ import type { DesktopBrowserCommand, DesktopBrowserTab } from "@j3-bots/desktop-
 import type { I18n } from "@j3-bots/i18n";
 
 // A tab's own menu, as the strip opens it on a right-click: what any browser
-// offers there, each entry a command the person could give otherwise. It is
-// a native menu, so it shows over the page's view with nothing to cover.
+// offers there, each entry a command the person could give otherwise. The
+// window's page draws it, over the tab's still, as it draws the page's menu.
 
 export type TabMenuEntry =
   | {

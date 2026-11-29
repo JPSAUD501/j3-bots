@@ -252,6 +252,22 @@ export const viewSize = (
   };
 };
 
+/**
+ * The picture's size to ask for, of a page of `page`'s size, for a box that
+ * crops it to fill itself: the page's shape, scaled until it covers the box.
+ * `viewSize` fits the page inside the box instead, which a page of another
+ * shape than the box's leaves short of it, to be drawn larger than it came.
+ */
+export const coverSize = (
+  box: Size,
+  page: Size,
+  devicePixelRatio: number,
+): { readonly maxWidth: number; readonly maxHeight: number } => {
+  if (page.width <= 0 || page.height <= 0) return viewSize(box, devicePixelRatio);
+  const scale = Math.max(box.width / page.width, box.height / page.height);
+  return viewSize({ width: page.width * scale, height: page.height * scale }, devicePixelRatio);
+};
+
 /** Whether a new size is far enough from the one asked for to open the picture again at it. */
 export const sizeChanged = (
   asked: { readonly maxWidth: number; readonly maxHeight: number },

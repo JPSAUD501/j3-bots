@@ -75,8 +75,8 @@ export function useStill(tab: StillTab, width: number, shown: boolean): LastPict
         const mine = new AbortController();
         running.current = mine;
         try {
-          const jpeg = await takeStill(client.openBrowserView, ref, size, mine.signal);
-          return jpeg === null ? null : { ref, url, jpeg };
+          const still = await takeStill(client.openBrowserView, ref, size, mine.signal);
+          return still === null ? null : { ref, url, jpeg: still.jpeg };
         } finally {
           if (running.current === mine) running.current = null;
         }

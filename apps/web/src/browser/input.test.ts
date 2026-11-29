@@ -12,6 +12,7 @@ import {
   textFrames,
   typesText,
   viewQuality,
+  coverSize,
   viewSize,
   wheelDelta,
 } from "./input";
@@ -148,6 +149,21 @@ describe("viewSize", () => {
       maxHeight: 2160,
     });
     expect(viewSize({ width: 10, height: 10 }, 1)).toEqual({ maxWidth: 64, maxHeight: 64 });
+  });
+});
+
+describe("coverSize", () => {
+  it("asks for the page's shape, large enough to fill the box it is cropped to", () => {
+    // A page taller than the card: as wide as the card, and taller.
+    expect(coverSize({ width: 332, height: 208 }, { width: 710, height: 784 }, 1)).toEqual({
+      maxWidth: 332,
+      maxHeight: 367,
+    });
+    // A page wider than the card: as tall as the card, and wider.
+    expect(coverSize({ width: 320, height: 200 }, { width: 1440, height: 700 }, 2)).toEqual({
+      maxWidth: 823,
+      maxHeight: 400,
+    });
   });
 });
 
