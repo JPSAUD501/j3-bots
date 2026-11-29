@@ -4,11 +4,12 @@ import {
   type MentionName,
   parseMessageText,
 } from "@j3-bots/client-runtime/presentation";
-import type { Attachment, MessageQuote } from "@j3-bots/contracts";
+import type { Attachment, MessagePage, MessageQuote } from "@j3-bots/contracts";
 import type { MouseEvent } from "react";
 import { FileChip } from "./FileChip";
 import { useLinkOpener } from "./linkOpener";
 import { TextMention } from "./MentionChip";
+import { InlineSentPage } from "./PageChips";
 import { InlineSentQuote } from "./Quotes";
 
 /** A message's files, each drawn where it was placed in its text. */
@@ -21,8 +22,8 @@ interface PlacedFiles {
 
 /**
  * Message text with paragraphs, code and links, and each of its files and
- * the passages it quotes where they were placed (`quoted`, each with its
- * `at`, in order). Plain text everywhere else; nothing is rendered as HTML.
+ * the passages it quotes and the pages it asks about where they were placed
+ * (`quoted` and `paged`, each with its `at`, in order). Plain text everywhere else; nothing is rendered as HTML.
  * Each part is marked with where it stands in `text`, so a selection maps
  * back to it (`quoteSelection.ts`).
  */
@@ -31,12 +32,14 @@ export function MessageText({
   mentionable,
   placed,
   quoted = [],
+  paged = [],
   quoteId,
 }: {
   text: string;
   mentionable?: ReadonlyArray<MentionName>;
   placed?: PlacedFiles;
   quoted?: ReadonlyArray<MessageQuote & { readonly at: number }>;
+  paged?: ReadonlyArray<MessagePage>;
   /** The message's id, where a passage of it can be quoted. */
   quoteId?: string;
 }) {
@@ -45,6 +48,7 @@ export function MessageText({
     mentionable,
     placed?.offsets,
     quoted.map((quote) => quote.at),
+    paged.map((page) => page.at),
   );
   return (
     // The attribute is `QUOTE_TEXT` (quoteSelection.ts).
@@ -64,7 +68,7 @@ export function MessageText({
           <p key={i} className="whitespace-pre-wrap break-words">
             {block.inlines.map((inline, j) => (
               // oxlint-disable-next-line react/no-array-index-key -- inlines are positional
-              <InlinePart key={j} inline={inline} placed={placed} quoted={quoted} />
+              <InlinePart key={j} inline={inline} placed={placed} quoted={quoted} paged={paged} />
             ))}
           </p>
         ),
@@ -77,10 +81,12 @@ function InlinePart({
   inline,
   placed,
   quoted,
+  paged,
 }: {
   inline: Inline;
   placed: PlacedFiles | undefined;
   quoted: ReadonlyArray<MessageQuote>;
+  paged: ReadonlyArray<MessagePage>;
 }) {
   switch (inline.kind) {
     case "text":
@@ -112,6 +118,10 @@ function InlinePart({
     case "quote": {
       const quote = quoted[inline.index];
       return quote === undefined ? null : <InlineSentQuote quote={quote} />;
+    }
+    case "page": {
+      const page = paged[inline.index];
+      return page === undefined ? null : <InlineSentPage page={page} />;
     }
   }
 }

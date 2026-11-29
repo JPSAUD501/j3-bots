@@ -272,6 +272,12 @@ export class Invalid extends Schema.TaggedError<Invalid>()("Invalid", {
      */
     "quotes",
     /**
+     * A message's pages (decision 0123): any in a room, or places that do not
+     * fit its text. Only `message.send`'s `pages`, new in 0.18.0, names it:
+     * an older client never sends one.
+     */
+    "pages",
+    /**
      * Dictation on the server's own speech model (`VoicePlace` `server`),
      * which this server does not run. Only a client of protocol 11 before
      * 0.15.0 sends it; it reads the reason as a save that failed.

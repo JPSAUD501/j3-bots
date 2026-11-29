@@ -5,6 +5,7 @@ import {
   HTTP_PATHS,
   type Language as Locale,
   MAX_ATTACHMENT_SIZE,
+  MAX_PAGE_TITLE_LENGTH,
   type ServerOrigin,
 } from "@j3-bots/contracts";
 import {
@@ -1304,32 +1305,48 @@ export const serveBrowser = (options: {
         }).pipe(Effect.catch((error) => Effect.logWarning("Opening a tab failed", error))),
       );
 
-    /** Hands what the person asked about to the main window's page, which opens the bot's conversation with it. */
     /**
-     * `about` as an ask carries it: a selection cut to the most it takes, and
-     * an image's address none when too long, such as a picture inside the
-     * page (`data:`), whose file then says it all.
+     * `about` as an ask carries it: a selection cut to the most it takes, a
+     * link's words on one line, and an image's address only when it is a web
+     * page's that fits: a picture inside the page (`data:`, `blob:`) has none
+     * worth giving, and its file says it all.
      */
     const within = (about: MenuAsked, file: AskedImage | null): AskedAbout => {
       switch (about._tag) {
+        case "page":
+          return about;
         case "selection":
           return { _tag: "selection", text: about.text.slice(0, MAX_ASKED_SELECTION) };
         case "image":
           return {
             _tag: "image",
-            url: about.url.length > MAX_ASKED_ADDRESS ? "" : about.url,
+            url:
+              /^https?:\/\//iu.test(about.url) && about.url.length <= MAX_ASKED_ADDRESS
+                ? about.url
+                : "",
             file,
           };
-        case "link":
-          return about;
+        case "link": {
+          const words = about.text.replace(/\s+/g, " ").trim().slice(0, MAX_PAGE_TITLE_LENGTH);
+          return { _tag: "link", url: about.url, ...(words === "" ? {} : { text: words }) };
+        }
       }
     };
 
+    /** Hands what the person asked about to the main window's page, which opens the bot's conversation with it. */
     const ask = (ref: BrowserTabRef, bot: BrowserAskable, about: MenuAsked) => {
       const tab = browser.tab(ref);
       if (tab === undefined || tab.private) return;
       const { contents } = tab;
-      const page = { url: shownUrl(contents), title: contents.getTitle() };
+      const url = shownUrl(contents);
+      // A tab with no page yet has nothing to ask about.
+      if (url === "") return;
+      const icon = browser.icon(ref);
+      const page = {
+        url: url.slice(0, MAX_ASKED_ADDRESS),
+        title: contents.getTitle().slice(0, MAX_PAGE_TITLE_LENGTH),
+        ...(icon === null ? {} : { icon }),
+      };
       void (
         about._tag === "image" ? fetchImage(contents.session, about.url) : Promise.resolve(null)
       ).then((file) => {
@@ -1337,7 +1354,7 @@ export const serveBrowser = (options: {
           bot: bot.id,
           tab: ref,
           place: places.placeOf(ref),
-          page: { url: page.url.slice(0, MAX_ASKED_ADDRESS), title: page.title.slice(0, 1024) },
+          page,
           about: within(about, file),
         });
         const { main } = options;

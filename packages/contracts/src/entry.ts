@@ -20,7 +20,7 @@ import {
   WorkStepId,
 } from "./base.ts";
 import { FailureClass, FailureDetails, PermissionMode, ReceivedFailureClass } from "./bot.ts";
-import { BrowserTabRef } from "./browser.ts";
+import { BrowserTabIcon, BrowserTabRef } from "./browser.ts";
 import { ConnectorGlyph, ListingRef, SetupPageUrl } from "./connector.ts";
 import { Elicitation } from "./elicitation.ts";
 import { ThemeId } from "./theme.ts";
@@ -272,6 +272,75 @@ export const MessageQuote = Schema.Struct({
 });
 export type MessageQuote = typeof MessageQuote.Type;
 
+/** The most pages of J3 Bots' browser one message asks about (decision 0123). */
+export const MAX_MESSAGE_PAGES = 3;
+/** The most characters (UTF-16 code units) of a page's address, or a link's or an image's on it. */
+export const MAX_PAGE_ADDRESS_LENGTH = 8_192;
+/** The most characters (UTF-16 code units) of a page's title, or of a link's words. */
+export const MAX_PAGE_TITLE_LENGTH = 1_024;
+/** The most characters (UTF-16 code units) of what the operator selected on a page. */
+export const MAX_PAGE_SELECTION_LENGTH = 20_000;
+
+const PageAddress = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(MAX_PAGE_ADDRESS_LENGTH),
+);
+
+/** Some text of a page: trimmed, never empty, at most `max` characters. */
+const PageWords = (max: number) =>
+  Schema.String.check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(max),
+    Schema.makeFilter((words: string) =>
+      words !== words.trim() || words.trim() === "" ? "Trimmed, and not empty." : true,
+    ),
+  );
+
+/**
+ * What on a page the operator asks about (decision 0123): the page itself,
+ * the words they selected on it, a link on it (its address, and its words
+ * when it has any), or an image on it (its address, unless the image was a
+ * picture inside the page, whose address is its whole file).
+ */
+export const PageAsked = Schema.Union([
+  Schema.TaggedStruct("page", {}),
+  Schema.TaggedStruct("selection", { text: PageWords(MAX_PAGE_SELECTION_LENGTH) }),
+  Schema.TaggedStruct("link", {
+    url: PageAddress,
+    text: Schema.optionalKey(PageWords(MAX_PAGE_TITLE_LENGTH)),
+  }),
+  Schema.TaggedStruct("image", { url: Schema.optionalKey(PageAddress) }),
+]);
+export type PageAsked = typeof PageAsked.Type;
+
+/**
+ * A page of J3 Bots' browser the operator asks a bot about (decision 0123),
+ * from the page's menu in the desktop app: the tab it is in, by the ref the
+ * bot's browser tools take, the page's address, title and site icon as it
+ * showed them then, and what on it they asked about. The tab may have gone
+ * on to another page, or closed, since.
+ */
+export const AskedPage = Schema.Struct({
+  tab: BrowserTabRef,
+  url: PageAddress,
+  /** Empty for a page that has no title. */
+  title: Schema.String.check(Schema.isMaxLength(MAX_PAGE_TITLE_LENGTH)),
+  icon: Schema.optionalKey(BrowserTabIcon),
+  asked: PageAsked,
+});
+export type AskedPage = typeof AskedPage.Type;
+
+/**
+ * A page a message asks about, and where the operator put it in the
+ * message's `text` (`at`, in UTF-16 code units, never before the place of a
+ * page ahead of it, as `attachmentOffsets` place files).
+ */
+export const MessagePage = Schema.Struct({ ...AskedPage.fields, at: NonNegativeInt });
+export type MessagePage = typeof MessagePage.Type;
+
+/** What a message asks about on pages of the browser, in the order they stand in its text. */
+export const MessagePages = Schema.Array(MessagePage).check(Schema.isMaxLength(MAX_MESSAGE_PAGES));
+
 /**
  * What a bot's message can offer the operator, as one button under it:
  * `record-screen` opens the desktop app's screen recorder (decision 0098);
@@ -382,6 +451,13 @@ export const MessageEntry = Schema.TaggedStruct("message", {
    * quotes, and an older client drops it and shows the text alone.
    */
   quotes: Schema.optionalKey(Schema.Array(MessageQuote).check(Schema.isMaxLength(MAX_QUOTES))),
+  /**
+   * The pages of J3 Bots' browser it asks its bot about, each where the
+   * operator put it in `text` (decision 0123). Only an operator's message in
+   * a bot's conversation carries them, and none from a server that predates
+   * them; an older client drops them and shows the text alone.
+   */
+  pages: Schema.optionalKey(MessagePages),
   /** Whether it reached its recipients. Messages written by bots are always `delivered`. */
   delivery: MessageDelivery,
   /** The operator's command that created it, so a client can replace its optimistic copy. */

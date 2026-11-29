@@ -87,10 +87,12 @@ import {
   type Destination,
   type MovedAway,
 } from "@j3-bots/desktop-bridge";
+import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import { memoryFileName, updateResultLine } from "@j3-bots/client-runtime/wording";
 import { notificationText } from "@j3-bots/i18n";
 import { useI18n } from "../app/context";
+import { askInComposer } from "../components/Composer";
 import { ConnectionBanner, updateHasDetails } from "../components/ConnectionBanner";
 import { restartingTo } from "../components/ServerUpdate";
 import { UpdatePromptDialog } from "../components/UpdatePrompt";
@@ -139,7 +141,7 @@ import {
 import { loadRasterizer, notificationIcon, systemTheme } from "./notificationIcon";
 import { onAppLink } from "./appLinks";
 import { useAttachments } from "./attachments";
-import { appended, askedText } from "./browserAsk";
+import { appended, askedPage, askedText } from "./browserAsk";
 import { useCardIntents, useCardSubmitting } from "./cardIntents";
 import { client, server } from "./client";
 import { useComposerSource } from "./composer";
@@ -1288,11 +1290,30 @@ function LiveShell({
         : { _tag: "conversation", botId: bot.id },
     );
     const entry: EntryTarget = { _tag: "conversation", botId: bot.id };
-    const draft = j3.drafts.get().get(targetKey(entry));
-    j3.setDraftText(entry, appended(draft?.text ?? "", askedText(asked)), draft?.mentions ?? []);
-    if (asked.about._tag === "image" && asked.about.file !== null) {
-      const { name, type, bytes } = asked.about.file;
-      j3.attachFiles(entry, [{ name, body: new Blob([bytes.slice()], { type }) }]);
+    const draftKey = targetKey(entry);
+    const draft = j3.drafts.get().get(draftKey);
+    const image = asked.about._tag === "image" ? asked.about.file : null;
+    const imageFile =
+      image === null
+        ? []
+        : [{ name: image.name, body: new Blob([image.bytes.slice()], { type: image.type }) }];
+    const page = j3.takesPages.get() ? askedPage(asked) : Option.none();
+    if (Option.isSome(page)) {
+      // The page as a chip where the caret was, and the image's file right after it.
+      const added = askInComposer(
+        draftKey,
+        { text: draft?.text ?? "", pages: draft?.pages ?? [] },
+        page.value,
+        (at) => j3.askInDraft(entry, page.value, at),
+        imageFile.length === 0
+          ? undefined
+          : { count: imageFile.length, attach: (at) => j3.attachFiles(entry, imageFile, at) },
+      );
+      if (added === "full") say(t("page.full"));
+    } else {
+      // A server that predates pages takes the page's address in the text.
+      j3.setDraftText(entry, appended(draft?.text ?? "", askedText(asked)), draft?.mentions ?? []);
+      if (imageFile.length > 0) j3.attachFiles(entry, imageFile);
     }
     runShellAction("composer");
   });

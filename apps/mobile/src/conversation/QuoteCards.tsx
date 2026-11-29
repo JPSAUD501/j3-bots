@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { quoteText } from "@j3-bots/client-runtime/presentation";
+import { type IndexedQuote, quoteText } from "@j3-bots/client-runtime/presentation";
 import { type Bot, MAX_QUOTE_COMMENT_LENGTH, type MessageQuote } from "@j3-bots/contracts";
 import { type LucideIcon, Pencil, Quote, Reply, X } from "lucide-react-native";
 import { useState } from "react";
@@ -165,12 +165,13 @@ function QuoteBlock({
 }
 
 /**
- * What the draft quotes, inside the composer above its text: each a compact
- * chip, a reply's arrow or a passage's quote mark, its author's face (or
- * "You"), and the start of what it quotes on one line, then a pencil on a
- * passage for the operator's comment, where the server takes one
- * (`onComment`), and an × that takes it out. The draft takes no change while
- * it is `frozen`.
+ * What the draft quotes that its text does not place, inside the composer
+ * above its text: its reply, and passages quoted before places were (decision
+ * 0118). Each a compact chip, a reply's arrow or a passage's quote mark, its
+ * author's face (or "You"), and the start of what it quotes on one line, then
+ * a pencil on a passage for the operator's comment, where the server takes
+ * one (`onComment`), and an × that takes it out. The draft takes no change
+ * while it is `frozen`.
  */
 export function DraftQuotes({
   quotes,
@@ -178,102 +179,107 @@ export function DraftQuotes({
   onRemove,
   onComment,
 }: {
-  readonly quotes: ReadonlyArray<MessageQuote>;
+  /** The quotes, each with its index among the draft's. */
+  readonly quotes: ReadonlyArray<IndexedQuote>;
   readonly frozen: boolean;
-  /** Takes the quote at `index` of `quotes` out of the draft. */
+  /** Takes the draft's quote at `index` out of it. */
   readonly onRemove: (index: number) => void;
-  /** Sets the operator's comment on the passage at `index`; empty takes it off. */
-  readonly onComment: ((index: number, comment: string) => void) | undefined;
+  /** Opens the comment on the draft's passage at `index`. */
+  readonly onComment: ((index: number) => void) | undefined;
 }) {
   const { t } = usePresentation().i18n;
   const authorOf = useAuthor();
-  const [editing, setEditing] = useState<number | null>(null);
   if (quotes.length === 0) return null;
-  const edited = editing === null ? undefined : quotes[editing];
   return (
-    <>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        // A tap on a chip's buttons does its work without closing the keyboard.
-        keyboardShouldPersistTaps="always"
-        accessibilityLabel={t("quote.drafted")}
-        contentContainerClassName="gap-1 px-1 pt-1"
-      >
-        {quotes.map((quote, index) => {
-          const author = authorOf(quote);
-          const reply = quote.quoted._tag === "message";
-          const words = quoteText(quote) === "" ? t("quote.files") : quoteText(quote);
-          const what = reply
-            ? quote.author._tag === "operator"
-              ? t("quote.replyingToYou")
-              : t("quote.replyingTo", { name: author.name })
-            : t("quote.quoting", { name: author.name });
-          return (
-            <View
-              key={quoteKey(quote)}
-              accessible={false}
-              className="h-9 flex-row items-center gap-1 rounded-md bg-muted ps-2"
-            >
-              <Icon icon={reply ? Reply : Quote} size={14} color="accent-muted-foreground" />
-              {author.bot === null ? (
-                <Text className="text-xs font-medium text-foreground">{author.name}</Text>
-              ) : (
-                <BotAvatar
-                  avatar={author.bot.profile.avatar}
-                  seed={author.bot.id}
-                  state="idle"
-                  size={FACE}
-                  still
-                />
-              )}
-              <Text
-                numberOfLines={1}
-                accessibilityLabel={`${what}: ${words}`}
-                style={{ maxWidth: 180 }}
-                className="text-xs text-foreground"
-              >
-                {words}
-              </Text>
-              {onComment !== undefined && !reply && (
-                <ChipButton
-                  icon={Pencil}
-                  label={
-                    quote.comment === undefined ? t("quote.comment.add") : t("quote.comment.edit")
-                  }
-                  disabled={frozen}
-                  marked={quote.comment !== undefined}
-                  onPress={() => setEditing(index)}
-                />
-              )}
-              <ChipButton
-                icon={X}
-                label={reply ? t("quote.cancelReply") : t("quote.remove")}
-                disabled={frozen}
-                marked={false}
-                onPress={() => onRemove(index)}
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      // A tap on a chip's buttons does its work without closing the keyboard.
+      keyboardShouldPersistTaps="always"
+      accessibilityLabel={t("quote.drafted")}
+      contentContainerClassName="gap-1 px-1 pt-1"
+    >
+      {quotes.map(({ quote, index }) => {
+        const author = authorOf(quote);
+        const reply = quote.quoted._tag === "message";
+        const words = quoteText(quote) === "" ? t("quote.files") : quoteText(quote);
+        const what = reply
+          ? quote.author._tag === "operator"
+            ? t("quote.replyingToYou")
+            : t("quote.replyingTo", { name: author.name })
+          : t("quote.quoting", { name: author.name });
+        return (
+          <View
+            key={quoteKey(quote)}
+            accessible={false}
+            className="h-9 flex-row items-center gap-1 rounded-md bg-muted ps-2"
+          >
+            <Icon icon={reply ? Reply : Quote} size={14} color="accent-muted-foreground" />
+            {author.bot === null ? (
+              <Text className="text-xs font-medium text-foreground">{author.name}</Text>
+            ) : (
+              <BotAvatar
+                avatar={author.bot.profile.avatar}
+                seed={author.bot.id}
+                state="idle"
+                size={FACE}
+                still
               />
-            </View>
-          );
-        })}
-      </ScrollView>
-      <Sheet
-        open={edited !== undefined}
-        title={t("quote.comment.label")}
-        onClose={() => setEditing(null)}
-      >
-        {edited !== undefined && editing !== null && onComment !== undefined && (
-          <CommentForm
-            passage={quoteText(edited)}
-            initial={edited.comment ?? ""}
-            onSave={(comment) => {
-              onComment(editing, comment);
-              setEditing(null);
-            }}
-          />
-        )}
-      </Sheet>
-    </>
+            )}
+            <Text
+              numberOfLines={1}
+              accessibilityLabel={`${what}: ${words}`}
+              style={{ maxWidth: 180 }}
+              className="text-xs text-foreground"
+            >
+              {words}
+            </Text>
+            {onComment !== undefined && !reply && (
+              <ChipButton
+                icon={Pencil}
+                label={
+                  quote.comment === undefined ? t("quote.comment.add") : t("quote.comment.edit")
+                }
+                disabled={frozen}
+                marked={quote.comment !== undefined}
+                onPress={() => onComment(index)}
+              />
+            )}
+            <ChipButton
+              icon={X}
+              label={reply ? t("quote.cancelReply") : t("quote.remove")}
+              disabled={frozen}
+              marked={false}
+              onPress={() => onRemove(index)}
+            />
+          </View>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+/**
+ * The sheet for the operator's comment on a passage the draft quotes, above
+ * the text or as a chip in it: open while `quote` is one.
+ */
+export function QuoteCommentSheet({
+  quote,
+  onClose,
+  onSave,
+}: {
+  readonly quote: MessageQuote | undefined;
+  readonly onClose: () => void;
+  /** The words as written; empty takes the comment off. */
+  readonly onSave: (comment: string) => void;
+}) {
+  const { t } = usePresentation().i18n;
+  return (
+    <Sheet open={quote !== undefined} title={t("quote.comment.label")} onClose={onClose}>
+      {quote !== undefined && (
+        <CommentForm passage={quoteText(quote)} initial={quote.comment ?? ""} onSave={onSave} />
+      )}
+    </Sheet>
   );
 }
 

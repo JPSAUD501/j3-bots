@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { DraftFile } from "@j3-bots/client-runtime";
-import { draftFileName, FILE_MARK } from "@j3-bots/client-runtime/presentation";
-import type { AttachmentId, Avatar, BotId } from "@j3-bots/contracts";
+import {
+  draftFileName,
+  type IndexedQuote,
+  isMark,
+  pageKey,
+  quoteKey,
+} from "@j3-bots/client-runtime/presentation";
+import type { AskedPage, AttachmentId, Avatar, BotId } from "@j3-bots/contracts";
 import { botBubble, fontFamilies, layout, resolveAvatar, typeScale } from "@j3-bots/design-tokens";
 import { hexColor } from "@j3-bots/design-tokens/raster";
 import { requireNativeView } from "expo";
@@ -16,6 +22,7 @@ import {
 import { useUniwind } from "uniwind";
 import { TextInput } from "../text.tsx";
 import { useColor } from "../theme.ts";
+import { chipsIn, type FieldChip } from "./fieldChips.ts";
 import { MENTION_FACE } from "./MentionChip.tsx";
 import { mentionFace, roomMentionMark } from "./mentionFace.ts";
 
@@ -48,12 +55,24 @@ export interface FieldMention {
       };
 }
 
+/** What a chip of the field reads, for a passage or a page (`chipWords`). */
+export interface ChipWords {
+  readonly quote: (quote: IndexedQuote) => string;
+  readonly page: (page: AskedPage) => string;
+}
+
 interface FieldProps {
   readonly ref: Ref<FieldHandle>;
-  /** The draft's text, with a mark where each file stands. */
+  /** The draft's text, with a mark where each file, placed passage and page stands. */
   readonly value: string;
   /** The draft's files, in the order of their marks. */
   readonly files: ReadonlyArray<DraftFile>;
+  /** The passages the text places, in the order of their marks (`draftQuotesShown`). */
+  readonly quotes: ReadonlyArray<IndexedQuote>;
+  /** The pages of the browser the draft asks about, in the order of their marks. */
+  readonly pages: ReadonlyArray<AskedPage>;
+  /** What a passage's chip and a page's chip read. */
+  readonly words: ChipWords;
   /** The local images of the draft's files that show as images, by file. */
   readonly images: ReadonlyMap<AttachmentId, string>;
   /** The picked mentions that count, drawn as chips where the field can. */
@@ -64,20 +83,22 @@ interface FieldProps {
   readonly onEdit: (edit: FieldEdit) => void;
   readonly onSelection: (selection: readonly [number, number]) => void;
   readonly onFocusChange: (focused: boolean) => void;
-  /** A tap on a file's chip. */
-  readonly onPressFile: (key: string) => void;
-  /** A tap on a file's way out. */
-  readonly onRemoveFile: (key: string) => void;
+  /** A tap on a chip. */
+  readonly onPressChip: (chip: FieldChip) => void;
+  /** A tap on a chip's way out. */
+  readonly onRemoveChip: (chip: FieldChip) => void;
 }
 
 /**
  * The composer's field: on Android, editable text in which each file of the
- * draft is a chip where the operator placed it, showing its image or a page,
- * its name and a way out, deleted as one character, and each picked mention
- * a chip over its text: a bot's face on a tint of its color, or a room's mark
- * on a neutral fill. Words dictation may still change are drawn lighter.
- * Elsewhere, where the app has no
- * such field, the text without its marks, its files following it.
+ * draft, each passage it quotes and each page it asks about is a chip where
+ * the operator placed it (decisions 0118 and 0123), deleted as one
+ * character: a file's image or a page and its name, a passage's quote mark
+ * and words, a page's site icon and what was asked about on it, each with a
+ * way out; and each picked mention a chip over its text: a bot's face on a
+ * tint of its color, or a room's mark on a neutral fill. Words dictation may
+ * still change are drawn lighter. Elsewhere, where the app has no such
+ * field, the text without its marks, what they place following it.
  */
 export function ChipField(props: FieldProps) {
   return Platform.OS === "android" && NativeChipField !== null ? (
@@ -112,8 +133,11 @@ interface NativeFieldProps extends ViewProps {
   };
   readonly chips: ReadonlyArray<{
     readonly key: string;
+    readonly kind: FieldChip["_tag"];
     readonly label: string;
     readonly image: string | null;
+    /** A page's site icon, a PNG in base64. */
+    readonly icon: string | null;
     readonly state: DraftFile["_tag"];
     readonly removable: boolean;
   }>;
@@ -167,10 +191,17 @@ const MIN_HEIGHT = layout.touchTarget;
 const PADDING_X = 4;
 const PADDING_Y = (MIN_HEIGHT - typeScale.lg.touch.lineHeight) / 2;
 
+/** A site icon's PNG, in base64, as the native field decodes it. */
+const iconBytes = (icon: string | undefined) =>
+  icon === undefined ? null : icon.slice(icon.indexOf(",") + 1);
+
 function AndroidField({
   ref,
   value,
   files,
+  quotes,
+  pages,
+  words,
   images,
   mentions,
   placeholder,
@@ -179,8 +210,8 @@ function AndroidField({
   onEdit,
   onSelection,
   onFocusChange,
-  onPressFile,
-  onRemoveFile,
+  onPressChip,
+  onRemoveChip,
 }: FieldProps) {
   const native = useRef<NativeFieldMethods>(null);
   const theme = useUniwind().theme === "dark" ? "dark" : "light";
@@ -208,6 +239,8 @@ function AndroidField({
     paddingHorizontal: PADDING_X,
     paddingVertical: PADDING_Y,
   };
+  const placed = chipsIn(value, files, quotes, pages);
+  const chipOf = (key: string) => placed.find((each) => each.key === key)?.chip;
   const Field = NativeChipField;
   if (Field === null) return null;
   return (
@@ -218,7 +251,7 @@ function AndroidField({
       }}
       value={{
         text: value,
-        keys: files.map((file) => file.key),
+        keys: placed.map((each) => each.key),
         mentions: mentions.map(({ at, text, of }) => ({
           start: at,
           end: at + text.length,
@@ -236,13 +269,35 @@ function AndroidField({
         })),
         eventCount,
       }}
-      chips={files.map((file) => ({
-        key: file.key,
-        label: draftFileName(file),
-        image: file._tag === "ready" ? (images.get(file.attachment.id) ?? null) : null,
-        state: file._tag,
-        removable: true,
-      }))}
+      chips={[
+        ...files.map((file) => ({
+          key: file.key,
+          kind: "file" as const,
+          label: draftFileName(file),
+          image: file._tag === "ready" ? (images.get(file.attachment.id) ?? null) : null,
+          icon: null,
+          state: file._tag,
+          removable: true,
+        })),
+        ...quotes.map((quote) => ({
+          key: quoteKey(quote.quote),
+          kind: "quote" as const,
+          label: words.quote(quote),
+          image: null,
+          icon: null,
+          state: "ready" as const,
+          removable: true,
+        })),
+        ...pages.map((page) => ({
+          key: pageKey(page),
+          kind: "page" as const,
+          label: words.page(page),
+          image: null,
+          icon: iconBytes(page.icon),
+          state: "ready" as const,
+          removable: true,
+        })),
+      ]}
       look={look}
       placeholder={placeholder}
       editable={editable}
@@ -258,8 +313,14 @@ function AndroidField({
       onSelectionChange={({ nativeEvent }) => onSelection([nativeEvent.start, nativeEvent.end])}
       onFocusChange={({ nativeEvent }) => onFocusChange(nativeEvent.focused)}
       onContentHeight={({ nativeEvent }) => setHeight(nativeEvent.height)}
-      onChipPress={({ nativeEvent }) => onPressFile(nativeEvent.key)}
-      onChipRemove={({ nativeEvent }) => onRemoveFile(nativeEvent.key)}
+      onChipPress={({ nativeEvent }) => {
+        const chip = chipOf(nativeEvent.key);
+        if (chip !== undefined) onPressChip(chip);
+      }}
+      onChipRemove={({ nativeEvent }) => {
+        const chip = chipOf(nativeEvent.key);
+        if (chip !== undefined) onRemoveChip(chip);
+      }}
       style={{
         height: Math.min(Math.max(height, MIN_HEIGHT), layout.composerMaxHeight),
         flex: 1,
@@ -278,18 +339,21 @@ const isFieldMethods = (view: unknown): view is NativeFieldMethods =>
 
 /**
  * React Native's own field, where the app has no chip field: the text without
- * its marks. The draft then places its files after the text.
+ * its marks. The draft then places what they placed after the text, in the
+ * marks' order.
  */
 function PlainField({
   ref,
   value,
+  files,
+  quotes,
+  pages,
   placeholder,
   editable,
   label,
   onEdit,
   onSelection,
   onFocusChange,
-  files,
 }: FieldProps) {
   const field = useRef<ComponentRef<typeof TextInput>>(null);
   const placeholderColor = useColor("accent-muted-foreground");
@@ -298,7 +362,10 @@ function PlainField({
     blur: () => field.current?.blur(),
     select: (start, end) => field.current?.setSelection(start, end),
   }));
-  const shown = value.replaceAll(FILE_MARK, "");
+  const chars = Array.from(value);
+  const shown = chars.filter((char) => !isMark(char)).join("");
+  const marks = chars.filter(isMark).join("");
+  const order = chipsIn(value, files, quotes, pages).map((each) => each.key);
   return (
     <TextInput
       ref={field}
@@ -306,11 +373,7 @@ function PlainField({
       value={shown}
       editable={editable}
       onChangeText={(text) =>
-        onEdit({
-          text: text + FILE_MARK.repeat(files.length),
-          order: files.map((file) => file.key),
-          selection: [text.length, text.length],
-        })
+        onEdit({ text: text + marks, order, selection: [text.length, text.length] })
       }
       onSelectionChange={({ nativeEvent: { selection } }) =>
         onSelection([selection.start, selection.end])

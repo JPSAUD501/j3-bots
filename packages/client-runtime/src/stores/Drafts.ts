@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  AskedPage,
   Attachment,
   BotId,
   type ConversationMention,
@@ -39,6 +40,7 @@ import {
 import { fittedMarks, insertMarks, placedMessage, withoutMarks } from "../files/placed.ts";
 import { ClientStorage, type LocalRecord, type LocalStorageError } from "../ports.ts";
 import { Cell, type Readable, waitFor } from "../Store.ts";
+import { pagedAt, rewrittenPages, samePages, sentPages, unpagedAt } from "../presentation/pages.ts";
 import {
   quotedAt,
   rewrittenQuotes,
@@ -115,7 +117,8 @@ export interface Draft {
    * The text, with a `FILE_MARK` where each file stands, one for each of
    * `files`, in their order, and a `QUOTE_MARK` where each passage it places
    * stands (decision 0118), one for each of its first passages, in their
-   * order.
+   * order, and a `PAGE_MARK` where each of its pages stands (decision
+   * 0123), one for each of `pages`, in their order.
    */
   readonly text: string;
   /** The mentions picked in `text`, in no particular order. */
@@ -127,6 +130,8 @@ export interface Draft {
    * message's text.
    */
   readonly quotes: ReadonlyArray<MessageQuote>;
+  /** The pages of the browser it asks about (decision 0123), in the order their marks stand. */
+  readonly pages: ReadonlyArray<AskedPage>;
   readonly files: ReadonlyArray<DraftFile>;
   /**
    * The operator pressed Send and `send` is moving it to the outbox, which
@@ -136,7 +141,14 @@ export interface Draft {
   readonly sending: boolean;
 }
 
-const empty: Draft = { text: "", mentions: [], quotes: [], files: [], sending: false };
+const empty: Draft = {
+  text: "",
+  mentions: [],
+  quotes: [],
+  pages: [],
+  files: [],
+  sending: false,
+};
 
 /**
  * Whom a message is for, as the client judged it from the mentions standing
@@ -218,6 +230,8 @@ const StoredDraft = Schema.fromJsonString(
       mentions: Schema.Array(DraftMention),
       /** Left out by a version that predates quotes, which kept none. */
       quotes: Schema.optionalKey(Schema.Array(MessageQuote)),
+      /** Left out by a version that predates pages, which kept none. */
+      pages: Schema.optionalKey(Schema.Array(AskedPage)),
       files: Schema.Array(Attachment),
     }),
   ),
@@ -244,16 +258,20 @@ const heldFiles = (draft: Draft | undefined): ReadonlyArray<LocalFile> =>
   (draft?.files ?? []).filter((file) => file._tag !== "failed").map(localFileOf);
 
 const isEmpty = (draft: Draft) =>
-  draft.text === "" && draft.files.length === 0 && draft.quotes.length === 0;
+  draft.text === "" &&
+  draft.files.length === 0 &&
+  draft.quotes.length === 0 &&
+  draft.pages.length === 0;
 
 /**
- * What the device keeps of a draft: its text, its mentions, its quotes and
- * the files already on the server.
+ * What the device keeps of a draft: its text, its mentions, its quotes, its
+ * pages and the files already on the server.
  */
 interface Kept {
   readonly text: string;
   readonly mentions: ReadonlyArray<DraftMention>;
   readonly quotes: ReadonlyArray<MessageQuote>;
+  readonly pages: ReadonlyArray<AskedPage>;
   readonly files: ReadonlyArray<Attachment>;
 }
 
@@ -261,6 +279,7 @@ interface Kept {
 const keptOf = (draft: Draft): Kept => ({
   ...withoutMarks(draft, (index) => draft.files[index]?._tag !== "ready"),
   quotes: draft.quotes,
+  pages: draft.pages,
   files: draft.files.flatMap((file) => (file._tag === "ready" ? [file.attachment] : [])),
 });
 
@@ -295,6 +314,7 @@ const writingOf = (draft: Pick<Kept, "text" | "mentions">) => withoutMarks(draft
 const sameKept = (one: Kept, other: Kept) =>
   sameWriting(one, other) &&
   sameQuotes(one.quotes, other.quotes) &&
+  samePages(one.pages, other.pages) &&
   one.files.length === other.files.length &&
   one.files.every((file, index) => file.id === other.files[index]?.id);
 
@@ -312,17 +332,22 @@ const keptIn = (record: string | undefined, pairing: DeviceId): Kept | undefined
     text: decoded.text,
     mentions: decoded.mentions,
     quotes: decoded.quotes ?? [],
+    pages: decoded.pages ?? [],
     files: decoded.files,
   };
 };
 
 /**
  * A draft as the device keeps it, as this window shows it, its text placing
- * each of its files, and no more passages than it quotes.
+ * each of its files and its pages, and no more passages than it quotes.
  */
 const shown = (kept: Kept): Draft => ({
-  ...rewrittenQuotes(kept.quotes, kept.text, fittedMarks(kept, kept.files.length)).writing,
+  ...rewrittenPages(
+    kept.pages,
+    rewrittenQuotes(kept.quotes, kept.text, fittedMarks(kept, kept.files.length)).writing,
+  ).writing,
   quotes: kept.quotes,
+  pages: kept.pages,
   files: kept.files.map((attachment) => ({ _tag: "ready", key: attachment.id, attachment })),
   sending: false,
 });
@@ -387,10 +412,10 @@ export class Drafts extends Context.Service<
     readonly state: Readable<ReadonlyMap<string, Draft>>;
     /**
      * Changes the draft's text, with the mentions picked in it (none when left
-     * out), unless it is `sending`. `order` names, by key, the files and
-     * passages (`quoteKey`) the text's marks place, in order, as a field
-     * that draws them tells it: a file it leaves out is taken out, its upload
-     * stopped, and so is a passage it placed. Without it the files stay, and
+     * out), unless it is `sending`. `order` names, by key, the files, passages
+     * (`quoteKey`) and pages (`pageKey`) the text's marks place, in order, as
+     * a field that draws them tells it: a file it leaves out is taken out, its
+     * upload stopped, and so is a passage it placed and a page. Without it the files stay, and
      * the text is made to place them all; the passages stay, and those its
      * text no longer marks are placed nowhere.
      */
@@ -443,6 +468,20 @@ export class Drafts extends Context.Service<
     ) => Effect.Effect<"added" | "full" | "not-now">;
     /** Takes the quote at `index` out of the draft, and its mark when its passage had one. */
     readonly unquote: (target: EntryTarget, index: number) => Effect.Effect<void>;
+    /**
+     * Adds a page of the browser the operator asks about to the draft
+     * (decision 0123), its mark at `at` in the text, or after it. A page the
+     * draft already asks about stays where it is. Succeeds with `full` and
+     * changes nothing when the draft asks about all the pages a message can,
+     * and with `not-now` while it is `sending`.
+     */
+    readonly askAbout: (
+      target: EntryTarget,
+      page: AskedPage,
+      at?: number,
+    ) => Effect.Effect<"added" | "full" | "not-now">;
+    /** Takes the draft's page at `index` out, and its mark. */
+    readonly unask: (target: EntryTarget, index: number) => Effect.Effect<void>;
     /**
      * Moves the draft to the outbox in one storage transaction, so a crash
      * leaves it in exactly one of them, and sending twice sends once: the
@@ -1005,16 +1044,19 @@ export const layer = Layer.effect(
           order === undefined
             ? draft.files
             : order.flatMap((key) => draft.files.filter((file) => file.key === key));
-        const { writing, quotes } = rewrittenQuotes(
+        const quoted = rewrittenQuotes(
           draft.quotes,
           draft.text,
           fittedMarks({ text, mentions }, files.length),
           order,
         );
-        const next = { ...draft, ...writing, files, quotes };
+        const { writing, pages } = rewrittenPages(draft.pages, quoted.writing, order);
+        const { quotes } = quoted;
+        const next = { ...draft, ...writing, files, quotes, pages };
         return draft.text === next.text &&
           sameWriting(draft, next) &&
           draft.quotes === quotes &&
+          draft.pages === pages &&
           draft.files.length === files.length &&
           draft.files.every((file, index) => file === files[index])
           ? draft
@@ -1281,6 +1323,19 @@ export const layer = Layer.effect(
     const unquote = (target: EntryTarget, index: number) =>
       change(target, (draft) => unquotedAt(draft, index));
 
+    const askAbout = (target: EntryTarget, page: AskedPage, at?: number) =>
+      Effect.sync((): "added" | "full" | "not-now" => {
+        const draft = state.get().get(targetKey(target)) ?? empty;
+        if (draft.sending || closed()) return "not-now";
+        const next = pagedAt(draft, page, at ?? draft.text.length);
+        if (next === "full") return "full";
+        if (next !== draft) changeNow(target, (held) => (held.text === next.text ? held : next));
+        return "added";
+      });
+
+    const unask = (target: EntryTarget, index: number) =>
+      change(target, (draft) => unpagedAt(draft, index));
+
     const send = Effect.fn("Drafts.send")(function* (
       target: EntryTarget,
       addressing?: Addressing,
@@ -1295,9 +1350,10 @@ export const layer = Layer.effect(
       if (unread.get()) return "not-ready";
       if (draft.files.some((file) => file._tag !== "ready")) return "not-ready";
       // Every file is uploaded: each mark places one of `attachments`, in order.
-      const { text, offsets, quotePlaces } = placedMessage(draft.text);
+      const { text, offsets, quotePlaces, pagePlaces } = placedMessage(draft.text);
       // Each quote mark places one of the passages, in order, from the first.
       const quoted = sentQuotes(draft.quotes, quotePlaces);
+      const paged = sentPages(draft.pages, pagePlaces, text);
       const { files: drafted } = keptOf(draft);
       if (context === undefined && text === "" && drafted.length === 0) return "empty";
       const pressed: Draft = { ...draft, sending: true };
@@ -1381,6 +1437,7 @@ export const layer = Layer.effect(
                 ...(drafted.length === 0 ? {} : { attachmentOffsets: placedAt }),
                 ...(beside?.lookingAt === undefined ? {} : { lookingAt: beside.lookingAt }),
                 ...(quoted.length === 0 ? {} : { quotes: quoted }),
+                ...(paged.length === 0 ? {} : { pages: paged }),
                 ...addressing,
               },
               {
@@ -1512,6 +1569,8 @@ export const layer = Layer.effect(
       detach,
       quote,
       unquote,
+      askAbout,
+      unask,
       send,
       changedElsewhere: Stream.fromPubSub(changes),
       offers: visible(offers, noOffers),

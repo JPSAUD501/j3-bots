@@ -47,7 +47,8 @@ const kindIcons = {
  */
 export const FileLongPress = createContext<(() => void) | null>(null);
 
-const useLongPress = (): { readonly onLongPress?: () => void } => {
+/** What a long press on a chip in a message does (`FileLongPress`). */
+export const useChipLongPress = (): { readonly onLongPress?: () => void } => {
   const onLongPress = use(FileLongPress);
   return onLongPress === null ? {} : { onLongPress };
 };
@@ -65,7 +66,7 @@ export function FileCard({ attachment }: { readonly attachment: Attachment }) {
   const widths = use(EntryWidths);
   const image = useImageFile(client, attachment);
   const opening = opener.opening(attachment);
-  const longPress = useLongPress();
+  const longPress = useChipLongPress();
   const { name } = attachment;
   return (
     <Pressable
@@ -127,7 +128,7 @@ export function InlineFile({
   const opener = useFileOpener();
   const image = useImageFile(client, attachment);
   const ink = useColor(color);
-  const longPress = useLongPress();
+  const longPress = useChipLongPress();
   return (
     <Pressable
       {...longPress}
@@ -170,7 +171,7 @@ export function MessageFile({ attachment }: { readonly attachment: Attachment })
   const image = useImageFile(client, attachment);
   // Bytes named as an image that do not decode as one show as the file they are.
   const [undrawable, setUndrawable] = useState(false);
-  const longPress = useLongPress();
+  const longPress = useChipLongPress();
   if (!showsImage(attachment) || image._tag === "failed" || undrawable) {
     const kind = documentKind(attachment);
     return kind !== null &&
@@ -225,7 +226,7 @@ function DocumentCard({ attachment }: { readonly attachment: Attachment }) {
     i18n,
     document === null ? undefined : factsOfState(document),
   );
-  const longPress = useLongPress();
+  const longPress = useChipLongPress();
   return (
     <Pressable
       {...longPress}

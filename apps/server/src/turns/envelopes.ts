@@ -3,6 +3,7 @@ import {
   type Attachment,
   BotId,
   type ConversationMention,
+  type MessagePage,
   type MessageQuote,
   type LookingAt,
   MAX_ID_LENGTH,
@@ -16,6 +17,7 @@ import { ENGINE_INPUT_LIMIT, engineCarries, engineInputLength } from "@j3-bots/e
 import type {
   AskAnswer,
   MentionRef,
+  PageRef,
   QuoteRef,
   OperatorMessage,
   RoomWake,
@@ -123,6 +125,15 @@ export const widestQuote = (quote: MessageQuote): QuoteRef => ({
   from: quote.author._tag === "operator" ? "user" : widestTeammate(quote.author.botId),
   at: quote.saidAt,
   quoted: quotedRef(quote),
+});
+
+/** A page a message asks about, as an envelope carries it (decision 0123). */
+export const pageRef = (page: MessagePage): PageRef => ({
+  tab: page.tab,
+  url: page.url,
+  title: page.title,
+  asked: page.asked,
+  place: page.at,
 });
 
 /**

@@ -11,7 +11,8 @@ import { pageMayGo } from "./policy.ts";
 
 /** What the person asks a bot about from the menu. */
 export type MenuAsked =
-  | { readonly _tag: "link"; readonly url: string }
+  | { readonly _tag: "page" }
+  | { readonly _tag: "link"; readonly url: string; readonly text: string }
   | { readonly _tag: "image"; readonly url: string }
   | { readonly _tag: "selection"; readonly text: string };
 
@@ -50,6 +51,7 @@ export type PageMenuItem =
 export type PageMenuParams = Pick<
   ContextMenuParams,
   | "linkURL"
+  | "linkText"
   | "srcURL"
   | "mediaType"
   | "isEditable"
@@ -128,7 +130,11 @@ export const pageMenu = (
     separator();
     item(t("desktopBrowser.inPage.downloadLink"), { _tag: "download", url: link });
     item(t("desktopBrowser.inPage.copyLink"), { _tag: "copyText", text: link });
-    ask(t("desktopBrowser.inPage.askLink", { name }), { _tag: "link", url: link });
+    ask(t("desktopBrowser.inPage.askLink", { name }), {
+      _tag: "link",
+      url: link,
+      text: params.linkText,
+    });
     separator();
   }
 
@@ -184,6 +190,8 @@ export const pageMenu = (
     separator();
     item(t("desktopBrowser.inPage.savePdf"), { _tag: "savePdf" });
     item(t("desktopBrowser.inPage.print"), { _tag: "print" });
+    separator();
+    ask(t("desktopBrowser.inPage.askPage", { name }), { _tag: "page" });
   }
   return tidy(items);
 };

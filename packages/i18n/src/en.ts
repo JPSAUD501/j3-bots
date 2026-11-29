@@ -320,6 +320,10 @@ export const en = {
   "quote.comment.placeholder": "Add a comment (optional)",
   "quote.comment.save": "Save",
   "quote.comment.cancel": "Cancel",
+  "page.asking": "Asking about a page",
+  "page.image": "Image",
+  "page.remove": "Remove page",
+  "page.full": "A message can ask about up to 3 pages.",
   "quote.sheet.title": "Select what to quote",
   "quote.sheet.hint": "Press and hold the text, then drag to select.",
 
@@ -556,6 +560,7 @@ export const en = {
   "desktopBrowser.inPage.copy": "Copy",
   "desktopBrowser.inPage.search": "Search for “{text}”",
   "desktopBrowser.inPage.askSelection": "Ask {name} about this",
+  "desktopBrowser.inPage.askPage": "Ask {name} about this page",
   "desktopBrowser.inPage.undo": "Undo",
   "desktopBrowser.inPage.redo": "Redo",
   "desktopBrowser.inPage.cut": "Cut",

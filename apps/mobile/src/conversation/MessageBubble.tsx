@@ -7,6 +7,7 @@ import {
   lookingAtLine,
   type MentionName,
   type OpeningHold,
+  sentQuotesShown,
   type TimelineMessage,
 } from "@j3-bots/client-runtime/presentation";
 import { deliveryLine, type RefusedMentions } from "@j3-bots/client-runtime/wording";
@@ -39,6 +40,7 @@ import { usePresentation } from "../presentation.tsx";
 
 import { FileLongPress, MessageFile } from "./FileCard.tsx";
 import { MessageText } from "./MessageText.tsx";
+import { QuoteComments } from "./InlineChips.tsx";
 import { BubbleQuotes } from "./QuoteCards.tsx";
 import { useHighlight, useQuoting } from "./Quotes.tsx";
 import {
@@ -265,13 +267,21 @@ export function MessageBubble({
   const wordsView = useRef<ComponentRef<typeof View>>(null);
   // The bubble with the message's words, which a long press draws again over the quick bar's scrim.
   const quotes = message.quotes ?? [];
+  // Passages placed in the text stand there (decision 0118); the reply, and quotes kept before
+  // places were, above it. A message without text places none.
+  const shownQuotes = message.text === "" ? { placed: [], above: quotes } : sentQuotesShown(quotes);
+  // The pages it asks about stand where the operator put them (decision 0123), text or none.
+  const pages = message.pages ?? [];
   const ink = fromOperator ? "text-bubble-operator-foreground" : "text-bubble-bot-foreground";
+  const chipInk = fromOperator
+    ? "accent-bubble-operator-foreground"
+    : "accent-bubble-bot-foreground";
   const words = (
     selectable: boolean,
     style: AnimatedStyle,
     ref?: Ref<ComponentRef<typeof View>>,
   ): ReactNode =>
-    (message.text !== "" || quotes.length > 0) && (
+    (message.text !== "" || quotes.length > 0 || pages.length > 0) && (
       <View
         ref={ref}
         style={
@@ -284,26 +294,27 @@ export function MessageBubble({
         }`}
       >
         <Animated.View style={style} className="gap-1.5">
-          <BubbleQuotes quotes={quotes} ink={ink} />
-          {message.text !== "" && (
+          <BubbleQuotes quotes={shownQuotes.above} ink={ink} />
+          {(message.text !== "" || pages.length > 0) && (
             <MessageText
               text={message.text}
               mentionable={mentionable}
               selectable={selectable}
               className={ink}
+              chips={{ quoted: shownQuotes.placed, paged: pages, color: chipInk }}
               {...(placed === null
                 ? {}
                 : {
-                    placed: {
-                      files: message.attachments,
-                      offsets: placed,
-                      color: fromOperator
-                        ? "accent-bubble-operator-foreground"
-                        : "accent-bubble-bot-foreground",
-                    },
+                    placed: { files: message.attachments, offsets: placed, color: chipInk },
                   })}
             />
           )}
+          <QuoteComments
+            quotes={shownQuotes.placed}
+            className={ink}
+            color={chipInk}
+            selectable={selectable}
+          />
         </Animated.View>
       </View>
     );

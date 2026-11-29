@@ -8,6 +8,7 @@ import {
   fittedMarks,
   fittedQuoteMarks,
   insertMarks,
+  PAGE_MARK,
   placedMessage,
   QUOTE_MARK,
   withoutMarks,
@@ -15,6 +16,7 @@ import {
 
 const M = FILE_MARK;
 const Q = QUOTE_MARK;
+const P = PAGE_MARK;
 const ana: DraftMention = { _tag: "bot", botId: BotId.make("ana"), label: "Ana", position: 6 };
 
 describe("a draft's placed files", () => {
@@ -29,7 +31,7 @@ describe("a draft's placed files", () => {
         : {
             kind: block.kind,
             inlines: block.inlines.map((inline) => {
-              if (inline.kind === "file" || inline.kind === "quote") return inline;
+              if ("index" in inline) return inline;
               const { at: _at, ...rest } = inline;
               return rest;
             }),
@@ -66,8 +68,14 @@ describe("a draft's placed files", () => {
       text: "hello",
       offsets: [0, 5],
       quotePlaces: [],
+      pagePlaces: [],
     });
-    expect(placedMessage(`${M}${M}`)).toEqual({ text: "", offsets: [0, 0], quotePlaces: [] });
+    expect(placedMessage(`${M}${M}`)).toEqual({
+      text: "",
+      offsets: [0, 0],
+      quotePlaces: [],
+      pagePlaces: [],
+    });
   });
 
   it("never stand between the halves of a character", () => {
@@ -93,16 +101,17 @@ describe("a draft's placed files", () => {
     expect(fittedMarks({ text: `a${M}b${M}`, mentions: [] }, 1).text).toBe(`a${M}b`);
   });
 
-  it("send each quoted passage's place beside the files', each kind counted apart", () => {
-    const draft = ` See ${Q}${M} and ${Q}, then ${M}${Q} `;
+  it("send each quoted passage's and page's place beside the files', each kind counted apart", () => {
+    const draft = ` See ${Q}${M} and ${Q}${P}, then ${M}${Q} `;
     expect(placedMessage(draft)).toEqual({
       text: "See  and , then",
       offsets: [4, 15],
       quotePlaces: [4, 9, 15],
+      pagePlaces: [9],
     });
     // A file's mark taken out leaves the passages' where they stand.
     expect(withoutMarks({ text: draft, mentions: [] }, (index) => index === 0).text).toBe(
-      ` See ${Q} and ${Q}, then ${M}${Q} `,
+      ` See ${Q} and ${Q}${P}, then ${M}${Q} `,
     );
   });
 

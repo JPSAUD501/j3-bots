@@ -167,6 +167,8 @@ export function MessageBubble({
   // Passages placed in the text stand there (decision 0118); the reply, and quotes kept before
   // places were, above it. A message without text places none.
   const shownQuotes = message.text === "" ? { placed: [], above: quotes } : sentQuotesShown(quotes);
+  // The pages it asks about stand where the operator put them (decision 0123), text or none.
+  const pages = message.pages ?? [];
   // Only a bot offers, and only what this version knows.
   const recording =
     message._tag === "message" &&
@@ -278,7 +280,7 @@ export function MessageBubble({
           fromOperator ? "items-end" : "items-start",
         )}
       >
-        {(message.text !== "" || quotes.length > 0) && (
+        {(message.text !== "" || quotes.length > 0 || pages.length > 0) && (
           <div
             ref={bubbleRef}
             data-slot="bubble"
@@ -300,11 +302,12 @@ export function MessageBubble({
             {/* One child, so a bot's text reveals with what it quotes. */}
             <div className="flex flex-col gap-1.5">
               {shownQuotes.above.length > 0 && <SentQuotes quotes={shownQuotes.above} />}
-              {message.text !== "" && (
+              {(message.text !== "" || pages.length > 0) && (
                 <MessageText
                   text={message.text}
                   mentionable={mentionable ?? []}
                   quoted={shownQuotes.placed}
+                  paged={pages}
                   {...(message._tag === "message" ? { quoteId: message.id } : {})}
                   {...(placed === null
                     ? {}

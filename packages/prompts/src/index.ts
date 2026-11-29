@@ -39,6 +39,8 @@ export {
   type MentionRef,
   MENTIONS_LINE,
   QUOTES_LINE,
+  PAGES_LINE,
+  type PageRef,
   type OperatorMessage,
   type ProfileChange,
   type QuoteRef,

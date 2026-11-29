@@ -28,6 +28,7 @@ import {
   sentQuotes,
   type SettingsPage,
   showsImage,
+  unpagedAt,
   unquotedAt,
   withoutMarks,
 } from "@j3-bots/client-runtime/presentation";
@@ -119,7 +120,14 @@ export const sampleProviderActions: ProviderActions = {
   removeAccount: () => Promise.resolve(true),
 };
 
-const blankDraft: Draft = { text: "", mentions: [], quotes: [], files: [], sending: false };
+const blankDraft: Draft = {
+  text: "",
+  mentions: [],
+  quotes: [],
+  pages: [],
+  files: [],
+  sending: false,
+};
 
 /**
  * How long a new bot takes to say hello, from its creation: the first run's
@@ -546,6 +554,7 @@ function sampleIntents(
       return "added";
     },
     unquoteInDraft: (target, index) => changeDraft(target, (draft) => unquotedAt(draft, index)),
+    unaskInDraft: (target, index) => changeDraft(target, (draft) => unpagedAt(draft, index)),
     restoreDraft: nothing,
     retryDrafts: () => Promise.resolve(true),
     dismissDraftOffer: nothing,

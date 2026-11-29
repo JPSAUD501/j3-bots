@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { FILE_MARK, isMark, type Mark, QUOTE_MARK } from "@j3-bots/client-runtime/presentation";
+import { FILE_MARK, isMark, type Mark } from "@j3-bots/client-runtime/presentation";
 import {
   type ClipboardEvent,
   type CompositionEvent,
@@ -17,7 +17,8 @@ import { cn } from "../lib/cn";
 /*
  * A text field whose text holds files, quoted passages and picked mentions:
  * an editable element whose text is the draft's, each of its marks drawn as
- * its chip (a file's `FILE_MARK`, a passage's `QUOTE_MARK`), and each run of
+ * its chip (a file's `FILE_MARK`, a passage's `QUOTE_MARK`, a page's
+ * `PAGE_MARK`), and each run of
  * text given as a chip, as a picked mention, drawn as one in its place. The browser edits the element as it would any
  * editable text, so typing, the caret, selection, the keyboard's composition
  * and undo are its own; the field reads the element back after each edit.
@@ -42,8 +43,10 @@ const chipKey = (node: Node): string | null =>
   node instanceof HTMLElement ? node.getAttribute(CHIP) : null;
 
 /** The mark a chip's element stands for. */
-const markOf = (node: HTMLElement): Mark =>
-  node.getAttribute(MARK) === QUOTE_MARK ? QUOTE_MARK : FILE_MARK;
+const markOf = (node: HTMLElement): Mark => {
+  const mark = node.getAttribute(MARK) ?? "";
+  return isMark(mark) ? mark : FILE_MARK;
+};
 
 /** `text` without the marks it holds as text, as pasted: they are no chip's. */
 const unmarked = (text: string) => Array.from(text, (char) => (isMark(char) ? "" : char)).join("");

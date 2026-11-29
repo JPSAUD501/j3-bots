@@ -1,22 +1,33 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { type DraftMention, targetKey } from "@j3-bots/client-runtime";
 import {
+  draftQuotesShown,
   draftReadiness,
   EVERYONE,
   followFieldEdit,
+  holdsQuote,
   insertMention,
-  markCount,
+  isMark,
   type Mentionable,
   mentionOptions,
   mentionQuery,
   type MentionOption,
   namedMentions,
+  pageTitle,
+  pageWords,
+  quoteText,
   standingMentions,
   withComment,
 } from "@j3-bots/client-runtime/presentation";
 import { useDraft, useJ3Client, useReadable } from "@j3-bots/client-runtime/react";
 import { fileProblemText, messageProblemText } from "@j3-bots/client-runtime/wording";
-import type { Attachment, Avatar, EntryTarget, SuggestedReply } from "@j3-bots/contracts";
+import type {
+  Attachment,
+  Avatar,
+  EntryTarget,
+  MessageQuote,
+  SuggestedReply,
+} from "@j3-bots/contracts";
 import { reanimatedSpring, springs } from "@j3-bots/design-tokens";
 import { ArrowUp, File, Images, Plus, Users } from "lucide-react-native";
 import {
@@ -45,7 +56,14 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
-import { ChipField, type FieldEdit, type FieldHandle, type FieldMention } from "./ChipField.tsx";
+import {
+  ChipField,
+  type ChipWords,
+  type FieldEdit,
+  type FieldHandle,
+  type FieldMention,
+} from "./ChipField.tsx";
+import type { FieldChip } from "./fieldChips.ts";
 import { DictationControl, DictationNotice, useDictation } from "./Dictation.tsx";
 import { useFileOpener } from "./FileOpener.tsx";
 import { AnimatedView } from "./animated.ts";
@@ -53,7 +71,7 @@ import { composerButtonFrame, composerButtonSlop } from "./composerButton.ts";
 import { appear } from "../motion.ts";
 import { PressScale } from "../press.tsx";
 import { PromptForm, PromptList, usePromptPicker } from "./PromptPicker.tsx";
-import { DraftQuotes } from "./QuoteCards.tsx";
+import { DraftQuotes, QuoteCommentSheet } from "./QuoteCards.tsx";
 import { useTint } from "./tint.ts";
 
 /** What the composer offers after `@`: a bot, drawn by its face, or a room, by its mark. */
@@ -81,7 +99,16 @@ export interface MentionChoices {
 export interface ComposerHandle {
   /** Takes the operator to the field, as after Reply. */
   readonly focus: () => void;
+  /**
+   * Puts `quote` in the draft and takes the operator to the field: a new
+   * passage where the caret was, as a chip in the text, with the caret after
+   * it (decision 0118); a reply, or a passage quoted already, as before.
+   */
+  readonly quote: (quote: MessageQuote) => "added" | "full" | "not-now";
 }
+
+/** How many chips `text` places: its files, the passages it quotes and the pages it asks about. */
+const chipCount = (text: string) => Array.from(text).filter(isMark).length;
 
 /**
  * The composer at the bottom of a conversation, a rounded rectangle that
@@ -158,12 +185,15 @@ export function Composer({
   const attachButton = useRef<ComponentRef<typeof View>>(null);
   const [attachAt, setAttachAt] = useState<MenuAnchor | null>(null);
   const opener = useFileOpener();
-  useImperativeHandle(ref, () => ({ focus: () => field.current?.focus() }), []);
 
   const { text, mentions, files } = draft;
   const label = t("composer.label", { name: recipient });
   const { uploading, sendable, problem } = draftReadiness(text, files);
   const comments = useReadable(client.quoteComments);
+  // Passages the text places stand in it as chips; the reply, and the rest, above it.
+  const shownQuotes = useMemo(() => draftQuotesShown(draft.quotes, text), [draft.quotes, text]);
+  // The draft's passage whose comment is being written, by its index among the draft's quotes.
+  const [commenting, setCommenting] = useState<number | null>(null);
   // The draft takes no change while it is handed over, loads, could not be read, or is paused.
   const frozen = draft.sending || switching || readFailed || paused !== null;
   const uploaded = useMemo(
@@ -307,6 +337,30 @@ export function Composer({
     moveCaret(pending.at, pending.end);
   });
 
+  useImperativeHandle(ref, () => ({
+    focus: () => field.current?.focus(),
+    quote: (quote) => {
+      const now = client.drafts.get().get(targetKey(target));
+      const held = now?.text ?? "";
+      if (quote.quoted._tag === "message" || holdsQuote(now?.quotes ?? [], quote)) {
+        const added = client.quoteInDraft(target, quote);
+        if (added === "added") field.current?.focus();
+        return added;
+      }
+      // The passage stands where the caret was, and the caret goes after it.
+      const at = Math.min(selection.current[0], held.length);
+      const marks = chipCount(held) + 1;
+      placeCaret.current = {
+        reached: (shown) => chipCount(shown) === marks,
+        at: at + 1,
+        focus: true,
+      };
+      const added = client.quoteInDraft(target, quote, at);
+      if (added !== "added") placeCaret.current = null;
+      return added;
+    },
+  }));
+
   const attach = (picked: ReadonlyArray<PickedFile>) => {
     if (picked.length === 0) return;
     // The draft may have changed, or stopped taking changes, while the picker was open.
@@ -318,9 +372,9 @@ export function Composer({
     // The files stand where the caret was, and the caret goes after them.
     const held = now?.text ?? "";
     const at = Math.min(selection.current[0], held.length);
-    const marks = markCount(held) + picked.length;
+    const marks = chipCount(held) + picked.length;
     placeCaret.current = {
-      reached: (shown) => markCount(shown) === marks,
+      reached: (shown) => chipCount(shown) === marks,
       at: at + picked.length,
       focus: true,
     };
@@ -391,10 +445,31 @@ export function Composer({
       : []),
   ];
 
-  // A ready file opens; one still uploading, or that failed, has nothing to open yet.
-  const openFile = (key: string) => {
-    const file = files.find((held) => held.key === key);
-    if (file?._tag === "ready") opener.open(file.attachment);
+  // A ready file opens; one still uploading, or that failed, has nothing to open yet. A passage's
+  // chip opens its comment, where the server takes one.
+  const pressChip = (chip: FieldChip) => {
+    if (chip._tag === "file") {
+      const file = files.find((held) => held.key === chip.key);
+      if (file?._tag === "ready") opener.open(file.attachment);
+    } else if (chip._tag === "quote" && comments && !busy) {
+      setCommenting(chip.index);
+    }
+  };
+  // What a passage's chip and a page's chip read in the field: the passage's words, and what was
+  // asked about on the page, then its title.
+  const chipWords: ChipWords = {
+    quote: ({ quote }) => quoteText(quote) || t("quote.files"),
+    page: (page) => {
+      const words = page.asked._tag === "image" ? t("page.image") : pageWords(page);
+      const quoted = page.asked._tag === "selection" && words !== null ? `“${words}”` : words;
+      return quoted === null ? pageTitle(page) : `${quoted} · ${pageTitle(page)}`;
+    },
+  };
+  const removeChip = (chip: FieldChip) => {
+    if (busy) return;
+    if (chip._tag === "file") client.detachFile(target, chip.key);
+    else if (chip._tag === "quote") client.unquoteInDraft(target, chip.index);
+    else client.unaskInDraft(target, chip.index);
   };
 
   return (
@@ -460,17 +535,19 @@ export function Composer({
         )}
         {dictation !== null && <DictationNotice dictation={dictation} />}
         <DraftQuotes
-          quotes={draft.quotes}
+          quotes={shownQuotes.above}
           frozen={frozen}
           onRemove={(index) => client.unquoteInDraft(target, index)}
-          onComment={
-            comments
-              ? (index, comment) => {
-                  const quote = draft.quotes[index];
-                  if (quote !== undefined) client.quoteInDraft(target, withComment(quote, comment));
-                }
-              : undefined
-          }
+          onComment={comments ? setCommenting : undefined}
+        />
+        <QuoteCommentSheet
+          quote={commenting === null ? undefined : draft.quotes[commenting]}
+          onClose={() => setCommenting(null)}
+          onSave={(comment) => {
+            const quote = commenting === null ? undefined : draft.quotes[commenting];
+            if (quote !== undefined) client.quoteInDraft(target, withComment(quote, comment));
+            setCommenting(null);
+          }}
         />
         <View className="flex-row items-end">
           <PressScale
@@ -490,6 +567,9 @@ export function Composer({
             ref={field}
             value={text}
             files={files}
+            quotes={shownQuotes.placed}
+            pages={draft.pages}
+            words={chipWords}
             images={images}
             mentions={fieldMentions(text, mentions, mentionable)}
             placeholder={paused ?? offered ?? label}
@@ -505,10 +585,8 @@ export function Composer({
               setCaret(now && start === end ? end : null);
               setFocused(now);
             }}
-            onPressFile={openFile}
-            onRemoveFile={(key) => {
-              if (!busy) client.detachFile(target, key);
-            }}
+            onPressChip={pressChip}
+            onRemoveChip={removeChip}
           />
           {offered !== null && (
             <Animated.View entering={appear} className="self-center">

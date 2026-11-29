@@ -88,6 +88,12 @@ export class Roster extends Context.Service<
      */
     readonly quoteComments: Readable<boolean>;
     /**
+     * Whether the server takes the pages of J3 Bots' browser a message asks
+     * about (decision 0123), as its latest roster snapshot says. Only then
+     * does a client put a page in the draft as a chip.
+     */
+    readonly pages: Readable<boolean>;
+    /**
      * Whether the server takes screen recordings (decision 0098), uploaded
      * in resumable pieces, as its latest roster snapshot says. Only then does
      * a client offer to record the screen.
@@ -197,6 +203,7 @@ export const layer = Layer.effect(
     const conversationMentions = new Cell(false);
     const quotes = new Cell(false);
     const quoteComments = new Cell(false);
+    const pages = new Cell(false);
     const screenRecordings = new Cell(false);
     const recordingTranscripts = new Cell(false);
     const themes = new Cell(false);
@@ -235,6 +242,7 @@ export const layer = Layer.effect(
                     conversationMentions.set(frame.conversationMentions === true);
                     quotes.set(frame.quotes === true);
                     quoteComments.set(frame.quoteComments === true);
+                    pages.set(frame.pages === true);
                     screenRecordings.set(frame.screenRecordings === true);
                     recordingTranscripts.set(frame.recordingTranscripts === true);
                     themes.set(frame.themes === true);
@@ -359,6 +367,7 @@ export const layer = Layer.effect(
       conversationMentions,
       quotes,
       quoteComments,
+      pages,
       screenRecordings,
       recordingTranscripts,
       themes,

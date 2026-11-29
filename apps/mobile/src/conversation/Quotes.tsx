@@ -133,36 +133,34 @@ export function useHighlight(entryId: EntryId | null) {
  * Quoting the messages of one conversation (decision 0094): Reply puts a
  * message in the draft whole, Quote part opens one sheet to pick a passage
  * of it, and a quote's card leads to the message it came from, which the
- * conversation highlights through `highlights`. What the draft cannot take
- * says so in a toast.
+ * conversation highlights through `highlights`. `quoteIn` puts a quote in
+ * the draft: a passage where the composer's caret was, as a chip in the
+ * text (decision 0118). What the draft cannot take says so in a toast.
  */
 export function Quotes({
   target,
   offered,
-  onQuoted,
+  quoteIn,
   goTo,
   highlights,
   children,
 }: {
   readonly target: EntryTarget;
   readonly offered: boolean;
-  /** The draft took a quote: the composer takes the focus. */
-  readonly onQuoted: () => void;
+  /** Puts `quote` in the draft, taking the operator to the composer, and says whether it did. */
+  readonly quoteIn: (quote: MessageQuote) => "added" | "full" | "not-now";
   readonly goTo: (entryId: EntryId) => Promise<Revealed>;
   readonly highlights: Highlights;
   readonly children: ReactNode;
 }) {
-  const client = useJ3Client();
   const say = useSay();
   const { t } = usePresentation().i18n;
   const [picking, setPicking] = useState<QuotableMessage | null>(null);
   const quote = useCallback(
     (added: MessageQuote) => {
-      const result = client.quoteInDraft(target, added);
-      if (result === "full") say(t("quote.full"));
-      else if (result === "added") onQuoted();
+      if (quoteIn(added) === "full") say(t("quote.full"));
     },
-    [client, target, say, t, onQuoted],
+    [quoteIn, say, t],
   );
   // One value while nothing it holds changes, so the conversation's rows are not all drawn again.
   const value = useMemo<Quoting>(

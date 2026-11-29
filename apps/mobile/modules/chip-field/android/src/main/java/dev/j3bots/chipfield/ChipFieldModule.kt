@@ -7,8 +7,9 @@ import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
 
 /**
- * The field's text, with a mark (U+FFFC) where each chip stands, the chips'
- * keys in order, and the runs of it drawn as mentions.
+ * The field's text, with a mark where each chip stands (U+FFFC for a file,
+ * U+FFF9 for a quoted passage, U+FFFA for a page asked about), the chips'
+ * keys in their marks' order, and the runs of it drawn as mentions.
  */
 class FieldValue : Record {
   @Field val text: String = ""
@@ -32,9 +33,13 @@ class MentionLook : Record {
 /** What one chip shows. */
 class ChipLook : Record {
   @Field val key: String = ""
+  /** "file", "quote" (a passage quoted) or "page" (a page of the browser asked about). */
+  @Field val kind: String = "file"
   @Field val label: String = ""
-  /** A local file of the chip's image, or none: the chip then shows a page. */
+  /** A local file of a file's image, or none: the chip then shows a page. */
   @Field val image: String? = null
+  /** A page's site icon, a PNG in base64, or none: the chip then shows a globe. */
+  @Field val icon: String? = null
   /** "uploading", "ready" or "failed". */
   @Field val state: String = "ready"
   @Field val removable: Boolean = true
@@ -57,9 +62,10 @@ class FieldLook : Record {
 }
 
 /**
- * A multiline field of plain text in which each of a draft's files is a chip
- * where its mark stands, and each picked mention one over its text: React
- * Native's own field cannot hold one.
+ * A multiline field of plain text in which each of a draft's files, the
+ * passages it quotes and the pages it asks about is a chip where its mark
+ * stands, and each picked mention one over its text: React Native's own
+ * field cannot hold one.
  */
 class ChipFieldModule : Module() {
   override fun definition() = ModuleDefinition {

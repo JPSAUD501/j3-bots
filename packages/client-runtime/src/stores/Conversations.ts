@@ -12,7 +12,10 @@ import {
   type EntryOrder,
   EntryTarget,
   LookingAt,
+  MAX_MESSAGE_PAGES,
   MAX_QUOTES,
+  type MessagePage,
+  MessagePages,
   MessageQuote,
   type ConversationMention,
   ConversationMentions,
@@ -126,6 +129,8 @@ export interface OutgoingMessage {
   readonly conversationMentions?: ReadonlyArray<ConversationMention>;
   /** The messages it quotes, as the sent message shows them; left out when it quotes none. */
   readonly quotes?: ReadonlyArray<MessageQuote>;
+  /** The pages of the browser it asks about, each where it stands; left out when it asks about none. */
+  readonly pages?: ReadonlyArray<MessagePage>;
   /**
    * The name each bot or room it mentions had when the operator picked it,
    * so the message can say what it meant after that one left or was renamed.
@@ -212,6 +217,8 @@ const StoredMessage = Schema.TaggedStruct("message", {
   conversationMentions: Schema.optionalKey(ConversationMentions),
   /** Missing from a message that quotes none. */
   quotes: Schema.optionalKey(Schema.Array(MessageQuote).check(Schema.isMaxLength(MAX_QUOTES))),
+  /** Missing from a message that asks about no page. */
+  pages: Schema.optionalKey(MessagePages),
   labels: Schema.Array(MentionLabel),
   createdAt: Schema.DateTimeUtc,
   /** Its place in the device's queue, given in the transaction that kept it. */
@@ -476,6 +483,8 @@ export class Conversations extends Context.Service<
       readonly labels?: ReadonlyArray<MentionLabel>;
       /** The messages it quotes, at most `MAX_QUOTES`, a reply first. */
       readonly quotes?: ReadonlyArray<MessageQuote>;
+      /** The pages of the browser it asks about, at most `MAX_MESSAGE_PAGES`, in order. */
+      readonly pages?: ReadonlyArray<MessagePage>;
       /** Heard once the message is the outbox's, on the device or in memory. */
       readonly onKept?: () => void;
     }) => Effect.Effect<IntentResult<EntryId>, InvalidMessage>;
@@ -500,6 +509,7 @@ export class Conversations extends Context.Service<
         readonly conversationMentions?: ReadonlyArray<ConversationMention>;
         readonly labels?: ReadonlyArray<MentionLabel>;
         readonly quotes?: ReadonlyArray<MessageQuote>;
+        readonly pages?: ReadonlyArray<MessagePage>;
       },
       claim?: {
         /** The pairing `alongside` belongs to: with another, it fails with `NotPaired`. */
@@ -930,6 +940,7 @@ export const layer = Layer.effect(
           ? {}
           : { conversationMentions: record.conversationMentions }),
         ...(record.quotes === undefined ? {} : { quotes: record.quotes }),
+        ...(record.pages === undefined ? {} : { pages: record.pages }),
         labels: record.labels,
         createdAt: record.createdAt,
         status:
@@ -1248,6 +1259,9 @@ export const layer = Layer.effect(
         ...(due.message.quotes === undefined || due.message.quotes.length === 0
           ? {}
           : { quotes: due.message.quotes.map(quoteRequestOf) }),
+        ...(due.message.pages === undefined || due.message.pages.length === 0
+          ? {}
+          : { pages: due.message.pages }),
       }).pipe(
         Effect.exit,
         Effect.flatMap((exit) => {
@@ -1505,6 +1519,7 @@ export const layer = Layer.effect(
       readonly conversationMentions?: ReadonlyArray<ConversationMention>;
       readonly labels?: ReadonlyArray<MentionLabel>;
       readonly quotes?: ReadonlyArray<MessageQuote>;
+      readonly pages?: ReadonlyArray<MessagePage>;
     }) {
       const attachments = input.attachments ?? [];
       const problem = messageProblem(input.text, attachments);
@@ -1526,6 +1541,9 @@ export const layer = Layer.effect(
         ...(input.quotes === undefined || input.quotes.length === 0
           ? {}
           : { quotes: input.quotes.slice(0, MAX_QUOTES) }),
+        ...(input.pages === undefined || input.pages.length === 0
+          ? {}
+          : { pages: input.pages.slice(0, MAX_MESSAGE_PAGES) }),
         labels: input.labels ?? [],
         createdAt: yield* DateTime.now,
         status: { _tag: "sending" },

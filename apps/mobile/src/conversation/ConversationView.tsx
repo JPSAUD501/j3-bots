@@ -53,6 +53,7 @@ import type {
   EntryTarget,
   EngineStatus,
   MessageEntry,
+  MessageQuote,
   Mentions,
   Room,
   RoomId,
@@ -472,7 +473,12 @@ export function ConversationView({
   // Reply and Quote part, once the server takes quotes, where the conversation takes messages.
   const quotesTaken = useReadable(client.quotes);
   const composerView = useRef<ComposerHandle>(null);
-  const focusComposer = useCallback(() => composerView.current?.focus(), []);
+  // A quote goes where the composer's caret was, or, with no composer drawn, into the draft.
+  const quoteInComposer = useCallback(
+    (quote: MessageQuote) =>
+      composerView.current?.quote(quote) ?? client.quoteInDraft(target, quote),
+    [client, target],
+  );
   // The message a quote's card leads to: read back to, then scrolled to and highlighted once the
   // conversation draws it.
   const [lit] = useState(createHighlights);
@@ -542,7 +548,7 @@ export function ConversationView({
                   <Quotes
                     target={target}
                     offered={quotesTaken && !archived && !botsOnly}
-                    onQuoted={focusComposer}
+                    quoteIn={quoteInComposer}
                     goTo={goToQuoted}
                     highlights={lit}
                   >

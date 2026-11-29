@@ -23,6 +23,7 @@ const draft = (change: Partial<Draft>): Draft => ({
   text: "Hello",
   mentions: [],
   quotes: [],
+  pages: [],
   files: [],
   sending: false,
   ...change,
