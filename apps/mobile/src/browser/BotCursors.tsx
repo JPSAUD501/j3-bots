@@ -3,7 +3,6 @@ import type { BrowserCursor } from "@j3-bots/client-runtime";
 import {
   arrivingAt,
   type DrawnRect,
-  moveResponse,
   type OtherTag,
   type PageSize,
   pointerAside,
@@ -22,6 +21,7 @@ import type { Bot, BotId, BrowserTabRef } from "@j3-bots/contracts";
 import {
   easeOutCurve,
   motion as durations,
+  moveResponse,
   pointer,
   press,
   reanimatedSpring,

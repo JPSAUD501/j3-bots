@@ -712,10 +712,10 @@ export const serveBrowser = (options: {
                     encodeStill({ tab: ref, image: stillOf(image) }),
                   );
                 }
-                browser.hide(ref);
+                browser.cover(ref);
               },
               () => {
-                if (stillCovered()) browser.hide(ref);
+                if (stillCovered()) browser.cover(ref);
               },
             );
           }

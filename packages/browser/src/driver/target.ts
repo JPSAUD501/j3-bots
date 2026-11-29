@@ -3,6 +3,7 @@ import type { ElementHandle, Locator } from "playwright-core";
 import { BrowserHostError } from "@j3-bots/contracts";
 import {
   focusTextTarget,
+  holdsFocus,
   isConnected,
   isValueOnlyInput,
   scrollElement,
@@ -32,6 +33,8 @@ export interface Target {
   ) => Promise<{ x: number; y: number; width: number; height: number } | null>;
   /** Focuses it if it takes typed text; whether focus is now in it. */
   readonly focusText: () => Promise<boolean>;
+  /** Whether focus is in it already, as after a click on it. */
+  readonly focused: () => Promise<boolean>;
   /** Whether it is, or labels, a picker or slider. */
   readonly valueOnly: () => Promise<boolean>;
   /** Its options, if it is a `<select>`; read from the page, so checked by the caller. */
@@ -51,6 +54,7 @@ export const locatorTarget = (name: string, locator: Locator): Target => ({
   scrollIntoView: (timeout) => locator.scrollIntoViewIfNeeded({ timeout }),
   box: (timeout) => locator.boundingBox({ timeout }),
   focusText: () => locator.evaluate(focusTextTarget),
+  focused: () => locator.evaluate(holdsFocus),
   valueOnly: () => locator.evaluate(isValueOnlyInput),
   options: () => locator.evaluate(selectOptions),
   scrollBy: (x, y) => locator.evaluate(scrollElement, [x, y] as const),
@@ -82,6 +86,7 @@ export const handleTarget = <E>(name: string, handle: ElementHandle<E>): Target 
   scrollIntoView: (timeout) => onElement(() => handle.scrollIntoViewIfNeeded({ timeout })),
   box: () => onElement(() => handle.boundingBox()),
   focusText: () => onElement(() => handle.evaluate(focusTextTarget)),
+  focused: () => onElement(() => handle.evaluate(holdsFocus)),
   valueOnly: () => onElement(() => handle.evaluate(isValueOnlyInput)),
   options: () => onElement(() => handle.evaluate(selectOptions)),
   scrollBy: (x, y) => onElement(() => handle.evaluate(scrollElement, [x, y] as const)),

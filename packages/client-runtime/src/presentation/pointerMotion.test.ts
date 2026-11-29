@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { pointer } from "@j3-bots/design-tokens";
+import { moveArrival, moveResponse, pointer } from "@j3-bots/design-tokens";
 import { describe, expect, it } from "vite-plus/test";
 import type { Point } from "./browser.ts";
 import {
   arrivingAt,
   leanFor,
-  moveResponse,
   pathAt,
   pointerBounds,
   type PointerMotion,
@@ -139,6 +138,21 @@ describe("a bot pointer's move", () => {
     expect(responses[0]).toBe(pointer.response.shortest);
     expect(moveResponse(0.5)).toBe(pointer.response.longest);
     expect(moveResponse(1)).toBe(pointer.response.longest);
+  });
+
+  it("arrives when `moveArrival` says, near or far, which a watched bot's action waits for", () => {
+    for (const share of [0, 0.1, 0.5]) {
+      const response = moveResponse(share);
+      const arrivals: Array<number> = [];
+      const to = { x: 140 + 1500 * share, y: 400 };
+      run(far({ x: 100, y: 100 }, to, response), 2, 240, moving, (step, time) => {
+        if (step.arrived) arrivals.push(time);
+      });
+      expect(arrivals).toHaveLength(1);
+      expect(Math.abs((arrivals[0] ?? Number.NaN) - moveArrival(response))).toBeLessThanOrEqual(
+        1 / 240,
+      );
+    }
   });
 
   it("comes in to a new page from behind its arrow, and arrives upright", () => {

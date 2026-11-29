@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { DrawnRect, PageSize, Point } from "./browser.ts";
-import { moveResponse, progressAt } from "./pointerMotion.ts";
+import { moveResponse } from "@j3-bots/design-tokens";
+import { progressAt } from "./pointerMotion.ts";
 
 // How a live view draws a picture of the page: resting so it covers the
 // view, then zoomed and moved by the person's fingers, or following the bot

@@ -202,7 +202,6 @@ export { pointerAside, pointerThinks, tagCloseAfter } from "./botPointer.ts";
 export {
   arrivingAt,
   leanFor,
-  moveResponse,
   type OtherTag,
   pathAt,
   pointerBounds,

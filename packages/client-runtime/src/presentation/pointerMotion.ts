@@ -12,7 +12,7 @@
 // heading, progress on a spring, and a soft filter on the drawn tip. The
 // families, the weights and the springs here are J3 Bots' own; none of those
 // projects' tables are used.
-import { pointer, springStep } from "@j3-bots/design-tokens";
+import { moveArrival, pointer, springStep } from "@j3-bots/design-tokens";
 import type { PageSize, Point } from "./browser.ts";
 
 /** A cubic Bézier path: from `x0, y0`, through its two controls, to `x1, y1`. */
@@ -292,17 +292,6 @@ export const pointerPath = (
 };
 
 /**
- * How long a move answers in, in seconds: `share` is its length as a share
- * of the page's diagonal. Short moves answer sooner, so the pointer keeps up
- * with a bot working in one place; half the diagonal and more take the longest.
- */
-export const moveResponse = (share: number): number => {
-  "worklet";
-  const { shortest, longest } = pointer.response;
-  return shortest + (longest - shortest) * Math.sqrt(Math.min(1, Math.max(0, share) / 0.5));
-};
-
-/**
  * How far a move is `seconds` after it set off from rest on a progress spring
  * answering in `response` seconds, from 0 to exactly 1 once it first reaches
  * the end. What follows a pointer and travels in a straight line, as the view
@@ -311,12 +300,8 @@ export const moveResponse = (share: number): number => {
 export const progressAt = (seconds: number, response: number): number => {
   "worklet";
   if (response <= 0 || !(seconds > 0)) return response <= 0 ? 1 : 0;
-  const damping = pointer.progressDamping;
-  const turn = ((2 * Math.PI) / response) * Math.sqrt(1 - damping * damping);
-  // The spring from rest first reaches 1 when its swing has turned this far.
-  const reaches = (Math.PI - Math.atan(Math.sqrt(1 - damping * damping) / damping)) / turn;
-  if (seconds >= reaches) return 1;
-  return springStep({ x: 0, v: 0 }, 1, 1 / response, damping, seconds).x;
+  if (seconds >= moveArrival(response)) return 1;
+  return springStep({ x: 0, v: 0 }, 1, 1 / response, pointer.progressDamping, seconds).x;
 };
 
 /**

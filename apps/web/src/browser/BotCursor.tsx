@@ -2,7 +2,6 @@
 import type { BrowserCursor } from "@j3-bots/client-runtime";
 import {
   arrivingAt,
-  moveResponse,
   pointerAside,
   pointerBounds,
   type PointerMotion,
@@ -14,7 +13,14 @@ import {
   type TagSide,
 } from "@j3-bots/client-runtime/presentation";
 import type { Bot } from "@j3-bots/contracts";
-import { eases, pointer, press, resolveAvatar, springs } from "@j3-bots/design-tokens";
+import {
+  eases,
+  moveResponse,
+  pointer,
+  press,
+  resolveAvatar,
+  springs,
+} from "@j3-bots/design-tokens";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { type AvatarHandle, BotAvatar } from "../components/avatar/BotAvatar";
 import { drive, reducedMotion } from "../components/avatar/ticker";

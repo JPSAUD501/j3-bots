@@ -128,6 +128,12 @@ export interface DesktopBrowser {
   readonly show: (ref: BrowserTabRef, window: BaseWindow, bounds: Rectangle) => void;
   /** Hides the tab's view where it is: a hidden view keeps its page, and paints when watched. */
   readonly hide: (ref: BrowserTabRef) => void;
+  /**
+   * Hides the tab's view under something of its window, a still of it in its
+   * place: the tab stays on the person's screen, so a bot's action there
+   * still waits for its pointer, and the page keeps drawing it.
+   */
+  readonly cover: (ref: BrowserTabRef) => void;
   /** Moves every tab `window` holds aside, hidden, before the window goes or hides. */
   readonly evacuate: (window: BaseWindow) => void;
   /** Takes the tabs the shelf keeps into `window`, back on the person's screen, where the shelf stays hidden. */
@@ -983,7 +989,7 @@ export const makeDesktopBrowser = (options: {
     // The page host the server drives
 
     const reported = () => [...entries.values()].filter((entry) => entry.reported && !entry.ended);
-    // The page draws where the bot points too, without holding up what it does.
+    // The page draws where the bot points too; while it draws, the driver waits for the pointer (`drawn`).
     const pointer = (event: Extract<BrowserHostEvent, { readonly type: "pointer" }>) =>
       Effect.andThen(
         Effect.sync(() => {
@@ -992,7 +998,25 @@ export const makeDesktopBrowser = (options: {
         }),
         tell(event),
       );
-    const tabCalls = driverTabCalls(drivers, pointer);
+    /** Whether the person can see `view` where it is shown: its window is on the screen, neither hidden nor minimized. */
+    const inSight = (view: WebContentsView) => {
+      const home = homes.get(view);
+      return (
+        home !== undefined &&
+        home !== shelf &&
+        open(home) &&
+        home.isVisible() &&
+        !home.isMinimized()
+      );
+    };
+    // The page draws them itself, so its drawing starts them over with each new document.
+    const tabCalls = driverTabCalls(drivers, pointer, (tab) => {
+      const entry = entries.get(tab);
+      if (entry === undefined) return Effect.succeed(null);
+      return Effect.map(entry.drawing.drawnFor(inSight(entry.tab.view)), (drawn) =>
+        drawn ? "page" : null,
+      );
+    });
     const paintingWhile = <A>(ref: BrowserTabRef, effect: Effect.Effect<A, BrowserHostError>) =>
       Effect.suspend(() => {
         const entry = entries.get(ref);
@@ -1402,6 +1426,9 @@ export const makeDesktopBrowser = (options: {
         if (entry === undefined) return;
         entry.tab.view.setVisible(false);
         run(entry.drawing.shown(false));
+      },
+      cover: (ref) => {
+        entries.get(ref)?.tab.view.setVisible(false);
       },
       evacuate: (window) => {
         for (const [view, home] of homes) {

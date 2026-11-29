@@ -448,7 +448,33 @@ export const launchServerHost = (input: {
       return driver;
     });
 
-    const tabCalls = driverTabCalls(drivers, (pointer) => publish(pointer));
+    /**
+     * How many picture streams of each tab are open: while one is, someone
+     * watches the tab and draws its bots' pointers over the pictures, so a
+     * bot's action there waits for its pointer.
+     */
+    const watching = new Map<BrowserTabRef, number>();
+    const tabCalls = driverTabCalls(
+      drivers,
+      (pointer) => publish(pointer),
+      // Viewers draw the pointers over the pictures, each starting them over at a new address.
+      (tab) => Effect.sync(() => ((watching.get(tab) ?? 0) > 0 ? "pictures" : null)),
+    );
+    const counted = (tab: BrowserTabRef, by: 1 | -1) => {
+      const count = (watching.get(tab) ?? 0) + by;
+      if (count > 0) watching.set(tab, count);
+      else watching.delete(tab);
+    };
+    const screencast: PageHost["screencast"] = (input) =>
+      Stream.unwrap(
+        Effect.as(
+          Effect.acquireRelease(
+            Effect.sync(() => counted(input.tab, 1)),
+            () => Effect.sync(() => counted(input.tab, -1)),
+          ),
+          tabCalls.screencast(input),
+        ),
+      );
 
     const send = <A>(work: () => Promise<A>) =>
       Effect.tryPromise({ try: work, catch: hostErrorOf });
@@ -775,6 +801,7 @@ export const launchServerHost = (input: {
       open,
       close,
       ...tabCalls,
+      screencast,
       // The person's logins are saved and filled only in the app (decision 0114).
       fillLogin: () => personsOnly,
       takeLogin: () => personsOnly,
