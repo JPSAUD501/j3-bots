@@ -290,6 +290,7 @@ const extensions: Feature = {
     "pt-BR":
       "O botão de quebra-cabeça na barra do navegador, o menu do navegador ou Configurações → Navegador.",
   },
+  pulls: [480],
 };
 
 export const v0_19_0: ReleaseNotes = {
