@@ -72,6 +72,7 @@ const releaseNotes: Feature = {
     en: "Settings → About and updates → What’s new.",
     "pt-BR": "Configurações → Sobre e atualizações → Novidades.",
   },
+  pulls: [476],
 };
 
 export const v0_19_0: ReleaseNotes = {

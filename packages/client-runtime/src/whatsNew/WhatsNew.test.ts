@@ -125,6 +125,24 @@ describe("What's new", () => {
     assert.deepStrictEqual(view().fresh, ["0.15.0", "0.14.0"]);
   });
 
+  it("opens again on every skipped release, as a screen that opens it twice does", () => {
+    const { server, whatsNew, view } = harness(before("0.14.0", "0.14.0"));
+    server.set(running("0.16.0"));
+    whatsNew.open();
+    whatsNew.open();
+    assert.deepStrictEqual(view().fresh, ["0.16.0", "0.15.0"]);
+  });
+
+  it("keeps what another window wrote since, such as turning the opening off", () => {
+    const { server, storage, whatsNew, view } = harness(before("0.14.0", "0.14.0"));
+    server.set(running("0.14.0"));
+    storage.value = seen({ server: "0.14.0", opened: "0.14.0", openAfterUpdate: false });
+    server.set(running("0.15.0"));
+    assert.isFalse(view().opensItself);
+    whatsNew.open();
+    assert.isFalse(view().openAfterUpdate);
+  });
+
   it("loads the notes once something is new, in the order it shows them", async () => {
     const { server, notes } = harness(before("0.14.0", "0.14.0"));
     assert.deepStrictEqual(notes(), { _tag: "waiting" });

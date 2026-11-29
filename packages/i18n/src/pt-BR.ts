@@ -2969,6 +2969,7 @@ const sentences = {
   "whatsNew.limits": "Limites conhecidos",
   "whatsNew.earlier": "Versões anteriores",
   "whatsNew.play": "Reproduzir",
+  "whatsNew.pause": "Pausar",
   "whatsNew.openAfterUpdate": "Mostrar as novidades depois de uma atualização",
   "whatsNew.openAfterUpdateHint":
     "Abre as novidades uma vez, na primeira vez que você abre o J3 Bots depois que ele atualiza, neste aparelho.",

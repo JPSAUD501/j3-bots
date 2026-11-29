@@ -10,7 +10,7 @@ import {
   blockKey,
   spansOf,
 } from "@j3-bots/i18n/release-notes";
-import { ChevronRightIcon, MapPinIcon, PlayIcon } from "lucide-react";
+import { ChevronRightIcon, MapPinIcon, PauseIcon, PlayIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useI18n } from "../app/context";
 import { reducedMotion } from "../lib/motion";
@@ -46,35 +46,63 @@ function Text({ text }: { readonly text: string }) {
 
 /**
  * A clip plays muted and looping while it is in view, unless motion is
- * reduced: then it waits on its first frame for a press of Play.
+ * reduced: then it waits on its first frame for a press of Play. Either way
+ * it can be paused and played again, and a clip that can't load says so.
  */
 function Clip({
   media,
   version,
   locale,
+  onFailed,
 }: {
   readonly media: Extract<Media, { kind: "video" }>;
   readonly version: ReleaseNotes["version"];
   readonly locale: Language;
+  readonly onFailed: () => void;
 }) {
   const { t } = useI18n();
   const video = useRef<HTMLVideoElement>(null);
   const [still] = useState(reducedMotion);
-  const [playing, setPlaying] = useState(false);
+  // What the person chose with the button; until then, motion decides.
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const [inView, setInView] = useState(false);
+  const wanted = chosen ?? !still;
   useEffect(() => {
     const element = video.current;
-    if (element === null || (still && !playing)) return;
-    const seen = new IntersectionObserver(([entry]) => {
-      if (entry?.isIntersecting === true) element.play().catch(() => undefined);
-      else element.pause();
-    });
+    if (element === null) return;
+    const seen = new IntersectionObserver(([entry]) => setInView(entry?.isIntersecting === true));
     seen.observe(element);
     return () => seen.disconnect();
-  }, [still, playing]);
+  }, []);
+  useEffect(() => {
+    const element = video.current;
+    if (element === null) return;
+    if (wanted && inView) element.play().catch(() => undefined);
+    else element.pause();
+  }, [wanted, inView]);
+  const toggle = (
+    <button
+      type="button"
+      onClick={() => setChosen(!wanted)}
+      aria-label={t(wanted ? "whatsNew.pause" : "whatsNew.play")}
+      className={
+        chosen === null && !wanted
+          ? "absolute inset-0 m-auto flex size-12 items-center justify-center rounded-full bg-background/85 text-foreground shadow-raised focus-visible:outline-2 focus-visible:outline-accent"
+          : "absolute end-2 bottom-2 flex size-8 items-center justify-center rounded-full bg-background/85 text-foreground shadow-raised focus-visible:outline-2 focus-visible:outline-accent"
+      }
+    >
+      {wanted ? (
+        <PauseIcon className="size-4" aria-hidden />
+      ) : (
+        <PlayIcon className={chosen === null ? "size-5" : "size-4"} aria-hidden />
+      )}
+    </button>
+  );
   return (
     <div className="relative">
       <video
         ref={video}
+        src={urlOf(version, media.file)}
         muted
         loop
         playsInline
@@ -83,20 +111,10 @@ function Clip({
         width={media.width}
         height={media.height}
         aria-label={media.alt[locale]}
+        onError={onFailed}
         className="h-auto w-full"
-      >
-        <source src={urlOf(version, media.file)} type="video/webm" />
-      </video>
-      {still && !playing && (
-        <button
-          type="button"
-          onClick={() => setPlaying(true)}
-          className="absolute inset-0 m-auto flex size-12 items-center justify-center rounded-full bg-background/85 text-foreground shadow-md focus-visible:outline-2 focus-visible:outline-accent"
-          aria-label={t("whatsNew.play")}
-        >
-          <PlayIcon className="size-5" aria-hidden />
-        </button>
-      )}
+      />
+      {toggle}
     </div>
   );
 }
@@ -133,7 +151,7 @@ function Figure({
           className="h-auto w-full"
         />
       ) : (
-        <Clip media={media} version={version} locale={locale} />
+        <Clip media={media} version={version} locale={locale} onFailed={() => setFailed(true)} />
       )}
     </figure>
   );
@@ -260,7 +278,10 @@ function Release({ notes, locale }: { readonly notes: ReleaseNotes; readonly loc
       {notes.hero !== undefined && (
         <Figure media={notes.hero} version={notes.version} locale={locale} />
       )}
-      <nav aria-label={t("whatsNew.highlights")} className="rounded-lg bg-muted p-4">
+      <nav
+        aria-label={`${t("whatsNew.release", { version: releaseName(notes.version) })}: ${t("whatsNew.highlights")}`}
+        className="rounded-lg bg-muted p-4"
+      >
         <h3 className="pb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
           {t("whatsNew.highlights")}
         </h3>

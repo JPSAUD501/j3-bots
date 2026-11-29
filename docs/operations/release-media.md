@@ -19,7 +19,7 @@ media: {
 },
 ```
 
-The tests check that a release's folder holds exactly the files its notes name, that each picture, and each clip's poster, has the pixels its notes say, and that the folder is within the sizes below (`packages/i18n/src/releaseNotes/limits.ts`).
+The tests check that a release's folder holds exactly the files its notes name, that each picture, each clip and each clip's poster has the pixels its notes say, and that the folder is within the sizes below (`packages/i18n/src/releaseNotes/limits.ts`).
 
 | What | Format | At most |
 | --- | --- | --- |

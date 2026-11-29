@@ -35,13 +35,19 @@ const whatsNewOf = (client: J3Client): WhatsNew => {
 
 export function useWhatsNew(): {
   readonly view: WhatsNewView;
+  /** The screen showed it, by itself or because the person opened it. */
   readonly open: () => void;
   readonly setOpenAfterUpdate: (on: boolean) => void;
+  /** The person opened it, which opening by itself after an update is not. */
+  readonly recordUse: () => void;
 } {
-  const whatsNew = whatsNewOf(useJ3Client());
+  const client = useJ3Client();
+  const whatsNew = whatsNewOf(client);
   return {
     view: useReadable(whatsNew.view),
     open: whatsNew.open,
     setOpenAfterUpdate: whatsNew.setOpenAfterUpdate,
+    recordUse: () =>
+      client.recordUsage({ event: "feature.used", properties: { feature: "whats-new" } }),
   };
 }

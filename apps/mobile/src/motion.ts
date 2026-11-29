@@ -12,7 +12,15 @@ import Animated, {
 
 /** Whether the platform asks for reduced motion, following the setting as it changes. */
 export function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
+  return useReducedMotionSetting() ?? false;
+}
+
+/**
+ * Whether the platform asks for reduced motion, or null until it has said:
+ * for what must not start moving before it knows, such as a clip.
+ */
+export function useReducedMotionSetting(): boolean | null {
+  const [reduced, setReduced] = useState<boolean | null>(null);
   useEffect(() => {
     let current = true;
     void AccessibilityInfo.isReduceMotionEnabled().then((value) => {

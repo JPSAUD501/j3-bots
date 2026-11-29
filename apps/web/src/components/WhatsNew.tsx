@@ -20,7 +20,10 @@ import { dialogBackdrop, screenDialog } from "./ui/dialog";
 /** What's new as the shell shows it, opening it, which drops the mark, and its one choice. */
 export interface WhatsNewIntents {
   readonly view: WhatsNewView;
+  /** The person opened it. */
   readonly open: () => void;
+  /** It opened by itself after an update, which is not the person using it. */
+  readonly openedItself: () => void;
   readonly setOpenAfterUpdate: (on: boolean) => void;
 }
 
@@ -142,7 +145,7 @@ export function WhatsNewAfterUpdate({
 }) {
   const [open, setOpen] = useState(false);
   const { opensItself } = whatsNew.view;
-  const markOpened = whatsNew.open;
+  const markOpened = whatsNew.openedItself;
   useEffect(() => {
     if (!opensItself || waiting) return;
     let current = true;

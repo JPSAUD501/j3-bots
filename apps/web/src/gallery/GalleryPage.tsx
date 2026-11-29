@@ -7285,7 +7285,12 @@ function UpdatesGallerySection() {
             data={source.data}
             intents={{
               ...source.intents,
-              whatsNew: { view: whatsNewViews.marked, open: nothing, setOpenAfterUpdate: nothing },
+              whatsNew: {
+                view: whatsNewViews.marked,
+                open: nothing,
+                openedItself: nothing,
+                setOpenAfterUpdate: nothing,
+              },
             }}
           />
         </div>
@@ -7296,7 +7301,12 @@ function UpdatesGallerySection() {
             data={source.data}
             intents={{
               ...source.intents,
-              whatsNew: { view: whatsNewViews.opened, open: nothing, setOpenAfterUpdate: nothing },
+              whatsNew: {
+                view: whatsNewViews.opened,
+                open: nothing,
+                openedItself: nothing,
+                setOpenAfterUpdate: nothing,
+              },
             }}
           />
         </div>
@@ -7304,7 +7314,12 @@ function UpdatesGallerySection() {
       <Labeled label="Settings → About and updates: What's new is always there, with whether it opens by itself after an update">
         <div className="max-w-xl">
           <WhatsNewSection
-            whatsNew={{ view: whatsNewViews.opened, open: nothing, setOpenAfterUpdate: nothing }}
+            whatsNew={{
+              view: whatsNewViews.opened,
+              open: nothing,
+              openedItself: nothing,
+              setOpenAfterUpdate: nothing,
+            }}
           />
         </div>
       </Labeled>

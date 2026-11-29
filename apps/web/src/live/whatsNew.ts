@@ -37,6 +37,7 @@ export function useWhatsNew(): WhatsNewIntents {
       whatsNew.open();
       j3.recordUsage({ event: "feature.used", properties: { feature: "whats-new" } });
     },
+    openedItself: whatsNew.open,
     setOpenAfterUpdate: whatsNew.setOpenAfterUpdate,
   };
 }

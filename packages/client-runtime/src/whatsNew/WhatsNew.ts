@@ -246,17 +246,19 @@ export const makeWhatsNew = (deps: WhatsNewDeps): WhatsNew => {
       },
     );
   };
-  const keep = (next: WhatsNewSeen): void => {
-    seen = next;
-    deps.store.write(next);
+  // Another window, or another app on the same storage, may have written
+  // since this one read it: what it wrote stands, but for what this changes.
+  const keep = (change: Partial<WhatsNewSeen>): void => {
+    seen = { ...(deps.store.read() ?? seen), ...change };
+    deps.store.write(seen);
     show();
   };
   const follow = (): void => {
     const server = runningVersion(deps.server.get());
     if (server !== null && !welcomed) {
       welcomed = true;
-      keep({ ...seen, server, opened: shownUpTo(deps.versions, server)[0] ?? null });
-    } else if (server !== null && server !== seen.server) keep({ ...seen, server });
+      keep({ server, opened: shownUpTo(deps.versions, server)[0] ?? null });
+    } else if (server !== null && server !== seen.server) keep({ server });
     if (view.get().mark !== null) load();
   };
   deps.server.subscribe(follow);
@@ -266,10 +268,13 @@ export const makeWhatsNew = (deps: WhatsNewDeps): WhatsNew => {
     open: () => {
       const { versions, mark } = view.get();
       if (versions.length > 0) load();
-      fresh = mark === null ? [] : newerThan(versions, seen.opened);
-      if (mark === null) show();
-      else keep({ ...seen, opened: mark });
+      // Opened again with nothing new, it opens on what it opened on before;
+      // a release that came since joins those.
+      if (mark === null) return;
+      const newer = newerThan(versions, seen.opened);
+      fresh = [...newer, ...fresh.filter((version) => !newer.includes(version))];
+      keep({ opened: mark });
     },
-    setOpenAfterUpdate: (on) => keep({ ...seen, openAfterUpdate: on }),
+    setOpenAfterUpdate: (on) => keep({ openAfterUpdate: on }),
   };
 };

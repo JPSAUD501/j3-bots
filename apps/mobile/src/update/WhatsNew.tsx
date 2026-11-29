@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { releaseName } from "@j3-bots/client-runtime";
-import { useJ3Client } from "@j3-bots/client-runtime/react";
 import type { Language } from "@j3-bots/contracts";
 import { layout } from "@j3-bots/design-tokens";
 import {
@@ -12,16 +11,26 @@ import {
   blockKey,
   spansOf,
 } from "@j3-bots/i18n/release-notes";
-import { useNavigation } from "@react-navigation/native";
+import { useIsFocused, useNavigation } from "@react-navigation/native";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { ChevronDown, ChevronRight, MapPin, Play, Sparkles } from "lucide-react-native";
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { Image, Linking, ScrollView, View } from "react-native";
+import { ChevronDown, ChevronRight, MapPin, Pause, Play, Sparkles } from "lucide-react-native";
+import {
+  type ComponentRef,
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { Image, Linking, ScrollView, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SwitchRow, Section } from "../components/form.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { useI18n } from "../i18n.ts";
-import { useReducedMotion } from "../motion.ts";
+import { useReducedMotionSetting } from "../motion.ts";
 import type { Navigation } from "../navigation.tsx";
 import { PressScale } from "../press.tsx";
 import { displaySpacing, Text } from "../text.tsx";
@@ -64,29 +73,73 @@ const frameOf = (media: Media) => ({
   alignSelf: "center" as const,
 });
 
-/** A clip, muted and looping, unless motion is reduced: then its first frame waits for a tap. */
+/** The screen's scrolling, which tells a clip when it comes into view. */
+interface Scrolling {
+  readonly listen: (listener: () => void) => () => void;
+}
+const ScrollingContext = createContext<Scrolling | null>(null);
+
+/**
+ * A clip, muted and looping, loaded and playing while it is in view, unless
+ * motion is reduced: then its first frame waits for a press of Play. Either
+ * way it can be paused and played again, and one that can't load says so.
+ */
 function Clip({
   media,
   version,
   locale,
+  onFailed,
 }: {
   readonly media: Extract<Media, { kind: "video" }>;
   readonly version: ReleaseNotes["version"];
   readonly locale: Language;
+  readonly onFailed: () => void;
 }) {
   const { t } = useI18n();
-  const reduced = useReducedMotion();
-  const [playing, setPlaying] = useState(!reduced);
-  const player = useVideoPlayer(mediaUrl(version, media.file), (made) => {
+  const reduced = useReducedMotionSetting();
+  const scrolling = useContext(ScrollingContext);
+  const { height: screen } = useWindowDimensions();
+  const frame = useRef<ComponentRef<typeof View>>(null);
+  const [inView, setInView] = useState(false);
+  const [reached, setReached] = useState(false);
+  const [started, setStarted] = useState(false);
+  // What the person chose with the button; until then, motion decides.
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const wanted = chosen ?? reduced === false;
+  const playing = wanted && inView;
+  const measure = useCallback(() => {
+    frame.current?.measureInWindow((_x, y, _width, height) => {
+      const seen = height > 0 && y < screen && y + height > 0;
+      setInView(seen);
+      if (seen) setReached(true);
+    });
+  }, [screen]);
+  useEffect(() => scrolling?.listen(measure), [scrolling, measure]);
+  const player = useVideoPlayer(reached ? mediaUrl(version, media.file) : null, (made) => {
     made.loop = true;
     made.muted = true;
   });
   useEffect(() => {
+    const status = player.addListener("statusChange", (change) => {
+      if (change.status === "error") onFailed();
+    });
+    const play = player.addListener("playingChange", (change) => {
+      if (change.isPlaying) setStarted(true);
+    });
+    return () => {
+      status.remove();
+      play.remove();
+    };
+  }, [player, onFailed]);
+  useEffect(() => {
     if (playing) player.play();
     else player.pause();
   }, [playing, player]);
+  const label = t(wanted ? "whatsNew.pause" : "whatsNew.play");
   return (
     <View
+      ref={frame}
+      onLayout={measure}
       style={frameOf(media)}
       className="overflow-hidden rounded-lg border border-border bg-muted"
     >
@@ -97,23 +150,40 @@ function Clip({
         accessibilityLabel={media.alt[locale]}
         style={{ flex: 1 }}
       />
-      {!playing && (
+      {!started && (
+        <Image
+          source={{ uri: mediaUrl(version, media.poster) }}
+          accessibilityIgnoresInvertColors
+          onError={onFailed}
+          style={{ position: "absolute", width: "100%", height: "100%" }}
+        />
+      )}
+      {chosen === null && reduced === true ? (
         <PressScale
           depth="round"
           accessibilityRole="button"
-          accessibilityLabel={t("whatsNew.play")}
-          onPress={() => setPlaying(true)}
+          accessibilityLabel={label}
+          onPress={() => setChosen(true)}
           className="absolute inset-0 items-center justify-center"
         >
-          <Image
-            source={{ uri: mediaUrl(version, media.poster) }}
-            accessibilityIgnoresInvertColors
-            style={{ position: "absolute", width: "100%", height: "100%" }}
-          />
           <View className="size-12 items-center justify-center rounded-pill bg-background">
             <Icon icon={Play} size={20} color="foreground" />
           </View>
         </PressScale>
+      ) : (
+        reduced !== null && (
+          <PressScale
+            depth="round"
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            onPress={() => setChosen(!wanted)}
+            className="absolute right-1 bottom-1 size-11 items-center justify-center"
+          >
+            <View className="size-8 items-center justify-center rounded-pill bg-background">
+              <Icon icon={wanted ? Pause : Play} size={16} color="foreground" />
+            </View>
+          </PressScale>
+        )
       )}
     </View>
   );
@@ -130,6 +200,7 @@ function Figure({
   readonly locale: Language;
 }) {
   const [failed, setFailed] = useState(false);
+  const fail = useCallback(() => setFailed(true), []);
   if (failed)
     return (
       <View
@@ -139,14 +210,15 @@ function Figure({
         <Text className="text-center text-sm text-muted-foreground">{media.alt[locale]}</Text>
       </View>
     );
-  if (media.kind === "video") return <Clip media={media} version={version} locale={locale} />;
+  if (media.kind === "video")
+    return <Clip media={media} version={version} locale={locale} onFailed={fail} />;
   return (
     <Image
       source={{ uri: mediaUrl(version, media.file) }}
       accessible
       accessibilityLabel={media.alt[locale]}
       accessibilityIgnoresInvertColors
-      onError={() => setFailed(true)}
+      onError={fail}
       resizeMode="contain"
       style={frameOf(media)}
       className="rounded-lg border border-border bg-muted"
@@ -326,7 +398,6 @@ function Release({ notes, locale }: { readonly notes: ReleaseNotes; readonly loc
 export function WhatsNewScreen() {
   const { t, locale } = useI18n();
   const insets = useSafeAreaInsets();
-  const client = useJ3Client();
   const { view, open, setOpenAfterUpdate } = useWhatsNew();
   // Seeing it loads its notes and drops the mark, and drops a newer one that comes while it is open.
   useEffect(() => {
@@ -335,66 +406,81 @@ export function WhatsNewScreen() {
   useEffect(() => {
     if (view.mark !== null) open();
   }, [view.mark, open]);
-  useEffect(() => {
-    client.recordUsage({ event: "feature.used", properties: { feature: "whats-new" } });
-  }, [client]);
+  const listeners = useRef(new Set<() => void>());
+  const scrolling = useMemo<Scrolling>(
+    () => ({
+      listen: (listener) => {
+        listeners.current.add(listener);
+        return () => listeners.current.delete(listener);
+      },
+    }),
+    [],
+  );
   const releases = view.notes._tag === "read" ? view.notes.releases : [];
   const opened = releases.filter((release) => view.fresh.includes(release.version));
   const earlier = releases.filter((release) => !view.fresh.includes(release.version));
   return (
-    <ScrollView
-      className="flex-1 bg-background"
-      contentContainerStyle={{
-        width: "100%",
-        maxWidth: layout.textColumn,
-        alignSelf: "center",
-        gap: 40,
-        paddingHorizontal: 20,
-        paddingTop: 16,
-        paddingBottom: insets.bottom + 24,
-      }}
-    >
-      {view.notes._tag === "unread" && (
-        <Text accessibilityRole="alert" className="text-sm text-muted-foreground">
-          {t("whatsNew.unread")}
-        </Text>
-      )}
-      {opened.map((release) => (
-        <Release key={release.version} notes={release} locale={locale} />
-      ))}
-      {earlier.length > 0 && (
-        <View className="gap-2">
-          <Text className="text-xs font-medium text-muted-foreground">{t("whatsNew.earlier")}</Text>
-          {earlier.map((release) => (
-            <Closed
-              key={release.version}
-              title={t("whatsNew.release", { version: releaseName(release.version) })}
-            >
-              <View className="pt-6">
-                <Release notes={release} locale={locale} />
-              </View>
-            </Closed>
-          ))}
-        </View>
-      )}
-      <View className="gap-3 border-t border-border pt-4">
-        <SwitchRow
-          label={t("whatsNew.openAfterUpdate")}
-          value={view.openAfterUpdate}
-          onChange={setOpenAfterUpdate}
-        />
-        <PressScale
-          depth="row"
-          accessibilityRole="link"
-          onPress={() => void Linking.openURL(RELEASES).catch(() => undefined)}
-          className="min-h-11 justify-center"
-        >
-          <Text className="text-sm text-muted-foreground underline">
-            {t("whatsNew.allReleases")}
+    <ScrollingContext value={scrolling}>
+      <ScrollView
+        className="flex-1 bg-background"
+        scrollEventThrottle={100}
+        onScroll={() => {
+          for (const listener of listeners.current) listener();
+        }}
+        contentContainerStyle={{
+          width: "100%",
+          maxWidth: layout.textColumn,
+          alignSelf: "center",
+          gap: 40,
+          paddingHorizontal: 20,
+          paddingTop: 16,
+          paddingBottom: insets.bottom + 24,
+        }}
+      >
+        {view.notes._tag === "unread" && (
+          <Text accessibilityRole="alert" className="text-sm text-muted-foreground">
+            {t("whatsNew.unread")}
           </Text>
-        </PressScale>
-      </View>
-    </ScrollView>
+        )}
+        {opened.map((release) => (
+          <Release key={release.version} notes={release} locale={locale} />
+        ))}
+        {earlier.length > 0 && (
+          <View className="gap-2">
+            <Text className="text-xs font-medium text-muted-foreground">
+              {t("whatsNew.earlier")}
+            </Text>
+            {earlier.map((release) => (
+              <Closed
+                key={release.version}
+                title={t("whatsNew.release", { version: releaseName(release.version) })}
+              >
+                <View className="pt-6">
+                  <Release notes={release} locale={locale} />
+                </View>
+              </Closed>
+            ))}
+          </View>
+        )}
+        <View className="gap-3 border-t border-border pt-4">
+          <SwitchRow
+            label={t("whatsNew.openAfterUpdate")}
+            value={view.openAfterUpdate}
+            onChange={setOpenAfterUpdate}
+          />
+          <PressScale
+            depth="row"
+            accessibilityRole="link"
+            onPress={() => void Linking.openURL(RELEASES).catch(() => undefined)}
+            className="min-h-11 justify-center"
+          >
+            <Text className="text-sm text-muted-foreground underline">
+              {t("whatsNew.allReleases")}
+            </Text>
+          </PressScale>
+        </View>
+      </ScrollView>
+    </ScrollingContext>
   );
 }
 
@@ -405,6 +491,7 @@ export function WhatsNewScreen() {
  */
 export function WhatsNewAfterUpdate() {
   const navigation = useNavigation<Navigation>();
+  const focused = useIsFocused();
   const { opensItself } = useWhatsNew().view;
   const prompting = useUpdatePromptOpen();
   const asked = useRef(false);
@@ -413,10 +500,10 @@ export function WhatsNewAfterUpdate() {
       asked.current = false;
       return;
     }
-    if (prompting || asked.current) return;
+    if (prompting || !focused || asked.current) return;
     asked.current = true;
     navigation.navigate("whatsNew");
-  }, [opensItself, prompting, navigation]);
+  }, [opensItself, prompting, focused, navigation]);
   return null;
 }
 
@@ -424,13 +511,17 @@ export function WhatsNewAfterUpdate() {
 export function WhatsNewNotice() {
   const { t } = useI18n();
   const navigation = useNavigation<Navigation>();
-  const { mark } = useWhatsNew().view;
+  const { view, recordUse } = useWhatsNew();
+  const { mark } = view;
   if (mark === null) return null;
   return (
     <NoticeRow
       text={t("whatsNew.mark", { version: releaseName(mark) })}
       hint={t("whatsNew.open")}
-      onOpen={() => navigation.navigate("whatsNew")}
+      onOpen={() => {
+        recordUse();
+        navigation.navigate("whatsNew");
+      }}
     />
   );
 }
@@ -439,7 +530,7 @@ export function WhatsNewNotice() {
 export function WhatsNewSection() {
   const { t } = useI18n();
   const navigation = useNavigation<Navigation>();
-  const { view, setOpenAfterUpdate } = useWhatsNew();
+  const { view, setOpenAfterUpdate, recordUse } = useWhatsNew();
   const { versions, mark } = view;
   if (versions.length === 0) return null;
   const title = t("whatsNew.see");
@@ -450,7 +541,10 @@ export function WhatsNewSection() {
         depth="row"
         accessibilityRole="button"
         accessibilityLabel={marked === null ? title : `${title}, ${marked}`}
-        onPress={() => navigation.push("whatsNew")}
+        onPress={() => {
+          recordUse();
+          navigation.push("whatsNew");
+        }}
         className="min-h-12 flex-row items-center gap-3 rounded-lg px-3 active:bg-muted"
       >
         <Icon icon={Sparkles} size={20} color="accent-muted-foreground" />

@@ -32,6 +32,47 @@ const webpSize = (bytes: Buffer): { readonly width: number; readonly height: num
   throw new Error(`a WebP chunk this test doesn't read: ${chunk}`);
 };
 
+/** The elements of a WebM a video track's pixels are in: Segment, Tracks, TrackEntry, Video. */
+const WEBM_PATH = new Set([0x18538067, 0x1654ae6b, 0xae, 0xe0]);
+
+/** A WebM's pixels, read from its first video track's PixelWidth and PixelHeight. */
+const webmSize = (bytes: Buffer): { readonly width: number; readonly height: number } => {
+  /** An EBML size at `at`: how many bytes it takes, and its value, null when unknown. */
+  const sizeAt = (at: number): { readonly length: number; readonly value: number | null } => {
+    const first = bytes[at] ?? 0;
+    const length = Math.clz32(first) - 23;
+    if (length < 1 || length > 8) throw new Error("not a WebM");
+    let value = first & (0xff >> length);
+    let unknown = value === 0xff >> length;
+    for (let index = 1; index < length; index += 1) {
+      const byte = bytes[at + index] ?? 0;
+      value = value * 256 + byte;
+      unknown &&= byte === 0xff;
+    }
+    return { length, value: unknown ? null : value };
+  };
+  const pixels: { width?: number; height?: number } = {};
+  const walk = (start: number, end: number): void => {
+    let at = start;
+    while (at < end && (pixels.width === undefined || pixels.height === undefined)) {
+      // An element's id keeps its length's marker, so it is its bytes as they are.
+      const idLength = Math.clz32(bytes[at] ?? 0) - 23;
+      const id = bytes.readUIntBE(at, idLength);
+      const size = sizeAt(at + idLength);
+      const body = at + idLength + size.length;
+      const stop = size.value === null ? end : Math.min(end, body + size.value);
+      if (WEBM_PATH.has(id)) walk(body, stop);
+      else if (id === 0xb0) pixels.width = bytes.readUIntBE(body, stop - body);
+      else if (id === 0xba) pixels.height = bytes.readUIntBE(body, stop - body);
+      at = stop;
+    }
+  };
+  walk(0, bytes.byteLength);
+  if (pixels.width === undefined || pixels.height === undefined)
+    throw new Error("a WebM without a video track's pixels");
+  return { width: pixels.width, height: pixels.height };
+};
+
 const mediaOf = (notes: ReleaseNotes): ReadonlyArray<Media> => [
   ...(notes.hero === undefined ? [] : [notes.hero]),
   ...notes.areas.flatMap((area) => area.features.flatMap((feature) => feature.media ?? [])),
@@ -90,9 +131,13 @@ describe("release notes", () => {
         total += still.byteLength;
         expect(still.byteLength, item.file).toBeLessThanOrEqual(MAX_IMAGE_BYTES);
         if (item.kind === "video") {
-          const clip = NodeFS.statSync(NodePath.join(folder, item.file)).size;
-          expect(clip, item.file).toBeLessThanOrEqual(MAX_VIDEO_BYTES);
-          total += clip;
+          const clip = NodeFS.readFileSync(NodePath.join(folder, item.file));
+          expect(webmSize(clip), `${item.file}'s pixels`).toEqual({
+            width: item.width,
+            height: item.height,
+          });
+          expect(clip.byteLength, item.file).toBeLessThanOrEqual(MAX_VIDEO_BYTES);
+          total += clip.byteLength;
         }
       }
       expect(total).toBeLessThanOrEqual(MAX_RELEASE_MEDIA_BYTES);

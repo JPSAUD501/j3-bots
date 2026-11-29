@@ -2923,6 +2923,7 @@ export const en = {
   "whatsNew.limits": "Known limits",
   "whatsNew.earlier": "Earlier releases",
   "whatsNew.play": "Play",
+  "whatsNew.pause": "Pause",
   "whatsNew.openAfterUpdate": "Show what’s new after an update",
   "whatsNew.openAfterUpdateHint":
     "Opens it once, the first time you open J3 Bots after it updates, on this device.",
