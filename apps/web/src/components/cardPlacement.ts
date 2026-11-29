@@ -44,13 +44,21 @@ const within = (value: number, length: number) => Math.max(0, Math.min(length, v
  * Near the window's edges it moves only as far as it must to stay whole:
  * along the edge at the sides and the bottom; at the top, where it would
  * hide what it came from, it drops under the face, lined up with it.
+ *
+ * Opened from the keyboard, it keeps clear of the control that has focus
+ * (`focused`): under it, or over it where there is no room below.
  */
-export function placeCard(face: Box, card: CardShape, window: Size): CardPlacement {
+export function placeCard(
+  face: Box,
+  card: CardShape,
+  window: Size,
+  focused: Box | null = null,
+): CardPlacement {
   const center = { x: face.x + face.width / 2, y: face.y + face.height / 2 };
-  const over = center.y - card.face.y >= CARD_MARGIN;
+  const over = focused === null && center.y - card.face.y >= CARD_MARGIN;
   const x = fit(over ? center.x - card.face.x : face.x, card.width, window.width);
   const y = fit(
-    over ? center.y - card.face.y : face.y + face.height + CARD_GAP,
+    over ? center.y - card.face.y : clearOf(focused ?? face, card, window),
     card.height,
     window.height,
   );
@@ -59,4 +67,12 @@ export function placeCard(face: Box, card: CardShape, window: Size): CardPlaceme
     y,
     origin: { x: within(center.x - x, card.width), y: within(center.y - y, card.height) },
   };
+}
+
+/** Where the card's top goes to stay off `box`: under it, or over it where only that has room. */
+function clearOf(box: Box, card: Size, window: Size) {
+  const under = box.y + box.height + CARD_GAP;
+  const above = box.y - CARD_GAP - card.height;
+  const fitsUnder = under + card.height <= window.height - CARD_MARGIN;
+  return !fitsUnder && above >= CARD_MARGIN ? above : under;
 }

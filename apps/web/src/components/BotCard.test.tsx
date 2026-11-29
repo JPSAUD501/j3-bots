@@ -9,7 +9,7 @@ import { createTestRoot } from "../app/testRoot";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { RosterProvider } from "../app/context";
 import { ids, SAMPLE_NOW, sampleTeam } from "../gallery/sample";
-import { type BotCardIntents, BotCardProvider, useBotCard } from "./BotCard";
+import { type BotCardIntents, BotCardProvider, cardFace, useBotCard } from "./BotCard";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
@@ -27,7 +27,10 @@ interface Told {
   readonly sent: Array<Parameters<QuickSend>[0]>;
 }
 
-/** Wren's and Atlas's names, as roster rows have them, and a field and a button elsewhere on the page. */
+/**
+ * Wren's and Atlas's rows, as the roster has them: the row takes focus, its
+ * face opens the card under the pointer; and a field and a button elsewhere.
+ */
 function Page({ intents }: { intents: BotCardIntents }) {
   return (
     <RosterProvider roster={team.roster} engine={team.engine}>
@@ -44,8 +47,10 @@ function Page({ intents }: { intents: BotCardIntents }) {
 function Name({ botId, name }: { botId: BotId; name: string }) {
   const card = useBotCard(botId);
   return (
-    <button type="button" {...card.hover} {...card.focus}>
-      {name}
+    <button type="button" {...card.focus}>
+      <span {...card.hover} {...cardFace}>
+        {name}
+      </span>
     </button>
   );
 }
@@ -91,6 +96,12 @@ const named = (name: string) => {
   return found;
 };
 const wren = () => named("Wren");
+/** The face in a bot's row, which the pointer opens its card from. */
+const faceIn = (row: HTMLElement) => {
+  const found = row.querySelector("[data-card-face]");
+  if (found === null) throw new Error("No face in the row");
+  return found;
+};
 const elsewhere = () => {
   const found = container.querySelector<HTMLInputElement>("input[aria-label=Elsewhere]");
   if (found === null) throw new Error("No field elsewhere on the page");
@@ -110,13 +121,13 @@ const key = (target: Element, init: KeyboardEventInit) =>
     );
   });
 const openByHover = () => {
-  pointer("pointerover", wren());
+  pointer("pointerover", faceIn(wren()));
   wait(cardTiming.open);
 };
 
 describe("a bot's card", () => {
   it("opens once the pointer rests on the bot, and goes once it has left both", () => {
-    pointer("pointerover", wren());
+    pointer("pointerover", faceIn(wren()));
     wait(cardTiming.open - 1);
     expect(isOpen()).toBe(false);
     wait(1);
@@ -124,7 +135,7 @@ describe("a bot's card", () => {
     expect(popup()?.textContent).toContain("Writing");
 
     // From the bot onto the card, it stays.
-    pointer("pointerout", wren());
+    pointer("pointerout", faceIn(wren()));
     const card = popup();
     if (card === null) throw new Error("No card");
     pointer("pointerover", card);
@@ -157,14 +168,24 @@ describe("a bot's card", () => {
     expect(isOpen()).toBe(false);
   });
 
+  it("gives focus back to the bot's row on Escape, though the pointer opened it from the face", () => {
+    openByHover();
+    const field = document.querySelector<HTMLInputElement>("[data-bot-card] input");
+    if (field === null) throw new Error("No quick message field");
+    act(() => field.focus());
+    key(field, { key: "Escape" });
+    expect(isOpen()).toBe(false);
+    expect(document.activeElement).toBe(wren());
+  });
+
   it("makes way for typing elsewhere: a card on its way does not come, one the pointer opened goes", () => {
-    pointer("pointerover", wren());
+    pointer("pointerover", faceIn(wren()));
     wait(cardTiming.open / 2);
     key(elsewhere(), { key: "a" });
     wait(cardTiming.open);
     expect(isOpen()).toBe(false);
 
-    pointer("pointerout", wren());
+    pointer("pointerout", faceIn(wren()));
     openByHover();
     expect(isOpen()).toBe(true);
     // A modifier alone is not typing.
@@ -205,8 +226,8 @@ describe("a bot's card", () => {
     const field = document.querySelector<HTMLInputElement>("[data-bot-card] input");
     if (field === null) throw new Error("No quick message field");
     act(() => field.focus());
-    pointer("pointerout", wren());
-    pointer("pointerover", named("Atlas"));
+    pointer("pointerout", faceIn(wren()));
+    pointer("pointerover", faceIn(named("Atlas")));
     wait(cardTiming.open);
     expect(popup()?.textContent).toContain("Wren");
     expect(popup()?.textContent).not.toContain("Atlas");

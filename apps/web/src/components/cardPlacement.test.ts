@@ -46,4 +46,16 @@ describe("where a bot's card stands", () => {
     const placed = placeCard(face, card, { width: 300, height: 260 });
     expect(placed).toMatchObject({ x: CARD_MARGIN, y: CARD_MARGIN });
   });
+
+  it("opened from the keyboard, stands under the focused control, off it", () => {
+    const face = { x: 20, y: 200, width: 40, height: 40 };
+    const row = { x: 8, y: 196, width: 300, height: 56 };
+    expect(placeCard(face, card, window, row)).toMatchObject({ x: 20, y: 252 + CARD_GAP });
+  });
+
+  it("opened from the keyboard near the bottom, stands over the focused control", () => {
+    const face = { x: 20, y: 700, width: 40, height: 40 };
+    const row = { x: 8, y: 696, width: 300, height: 56 };
+    expect(placeCard(face, card, window, row).y).toBe(696 - CARD_GAP - card.height);
+  });
 });

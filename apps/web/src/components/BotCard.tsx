@@ -59,7 +59,7 @@ interface Shown {
   readonly botId: BotId;
   /** The bot's face the card grows from, else what opened it. */
   readonly anchor: HTMLElement;
-  /** What opened it, which focus comes back to. */
+  /** The control that opened it, or the one around what did: where focus comes back to. */
   readonly trigger: HTMLElement;
   /** A card the pointer opened goes when it leaves; one focus opened, when focus does. */
   readonly via: "hover" | "focus";
@@ -90,6 +90,10 @@ const tabbables = (root: ParentNode): HTMLElement[] =>
  */
 const regionOf = (element: HTMLElement): HTMLElement =>
   element.closest<HTMLElement>("[data-card-region]") ?? element;
+
+/** Where focus goes back to from a card: the control the card opened from, or the one around it. */
+const homeOf = (element: HTMLElement): HTMLElement =>
+  element.closest<HTMLElement>(TABBABLE) ?? regionOf(element);
 
 /** The face a card grows from: the one in what opened it, else that element itself. */
 const faceOf = (element: HTMLElement): HTMLElement => {
@@ -156,10 +160,13 @@ export function BotCardProvider({
     if (next !== null) setLast(next);
   };
   const popup = useRef<HTMLDivElement>(null);
+  const positioner = useRef<HTMLDivElement>(null);
   const openTimer = useRef<number | null>(null);
   const closeTimer = useRef<number | null>(null);
   // Focus that comes back to a bot from its card reopens nothing.
   const returning = useRef<HTMLElement | null>(null);
+  // A face clicked through the card opens nothing more until the pointer leaves it.
+  const clicked = useRef<HTMLElement | null>(null);
 
   const focusInside = () => popup.current?.contains(document.activeElement) === true;
   const close = () => {
@@ -202,9 +209,12 @@ export function BotCardProvider({
       // A card the operator is working in, as typing its quick message, stays until they leave it.
       if (event.pointerType !== "mouse" || focusInside()) return;
       const trigger = event.currentTarget;
-      openLater({ botId, anchor: faceOf(trigger), trigger, via: "hover" });
+      const anchor = faceOf(trigger);
+      if (clicked.current === anchor) return;
+      openLater({ botId, anchor, trigger: homeOf(trigger), via: "hover" });
     },
     hoverLeave: () => {
+      clicked.current = null;
       clear(openTimer);
       if (shownRef.current?.via === "hover") closeLater();
     },
@@ -301,7 +311,14 @@ export function BotCardProvider({
     const card = popup.current;
     if (last === null || card === null) return { side: 0, align: 0 };
     const face = boxOf(last.anchor);
-    const placed = placeCard(face, { ...data.positioner, face: ownFaceIn(card) }, pageSize());
+    // A card opened from the keyboard keeps clear of the control that has focus.
+    const focused = last.via === "focus" ? boxOf(last.trigger) : null;
+    const placed = placeCard(
+      face,
+      { ...data.positioner, face: ownFaceIn(card) },
+      pageSize(),
+      focused,
+    );
     card.style.setProperty("--card-origin", `${placed.origin.x}px ${placed.origin.y}px`);
     return { side: placed.y - (face.y + face.height), align: placed.x - face.x };
   };
@@ -313,13 +330,14 @@ export function BotCardProvider({
    */
   const pressFace = (event: MouseEvent<HTMLElement>) => {
     const current = shownRef.current;
-    const card = popup.current;
-    if (current === null || card === null) return;
+    const layer = positioner.current;
+    if (current === null || layer === null) return;
     const beneath = document
       .elementsFromPoint(event.clientX, event.clientY)
-      .find((element) => !card.contains(element));
+      .find((element) => !layer.contains(element));
     if (beneath === undefined || !regionOf(current.trigger).contains(beneath)) return;
     close();
+    clicked.current = current.anchor;
     beneath.dispatchEvent(
       new globalThis.MouseEvent("click", {
         bubbles: true,
@@ -345,6 +363,7 @@ export function BotCardProvider({
       >
         <Popover.Portal>
           <Popover.Positioner
+            ref={positioner}
             anchor={last?.anchor ?? null}
             side="bottom"
             align="start"
