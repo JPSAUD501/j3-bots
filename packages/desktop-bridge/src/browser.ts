@@ -486,11 +486,12 @@ export type BrowserShortcut = typeof BrowserShortcut.Type;
 
 /**
  * Whether a shortcut opens a part of the browser's own controls that takes
- * the keys: the address, the find bar, the downloads list, the star's
- * editor, the search of the tabs, the app's own pages, and a new tab's
- * address. Pressed while a page has the keys, the window's page takes them
- * for it, or that part's keys (Escape, the arrows, typing) stay with the
- * page.
+ * the keys as it opens: the address, the find bar, the downloads list, the
+ * star's editor, the search of the tabs, and a new tab's address. Pressed
+ * while a page has the keys, the window's page takes them for it, or that
+ * part's keys (Escape, the arrows, typing) stay with the page. The history
+ * and bookmarks pages take no focus as they open, so the keys there would go
+ * to whatever of the window had them last, as the composer.
  */
 const TAKES_THE_KEYS: Readonly<Record<BrowserShortcut, boolean>> = {
   newTab: true,
@@ -518,13 +519,13 @@ const TAKES_THE_KEYS: Readonly<Record<BrowserShortcut, boolean>> = {
   zoomOut: false,
   zoomReset: false,
   downloads: true,
-  history: true,
+  history: false,
   print: false,
   togglePlace: false,
   botConversation: false,
   bookmark: true,
   bookmarksBar: false,
-  bookmarks: true,
+  bookmarks: false,
   moveTabEarlier: false,
   moveTabLater: false,
   searchTabs: true,
