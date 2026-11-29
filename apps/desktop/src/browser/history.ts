@@ -2,8 +2,10 @@
 import { type BrowserSuggestion, type BrowserVisit, BrowserVisitor } from "@j3-bots/desktop-bridge";
 import type { BrowserTabIcon, BrowserTabRef } from "@j3-bots/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as SchemaGetter from "effect/SchemaGetter";
 import { addressTyped } from "./address.ts";
 
 // Where the browser's shared tabs went, the person's and the bots' alike, for
@@ -28,9 +30,9 @@ const Visit = Schema.Struct({
 });
 export type Visit = typeof Visit.Type;
 
-/** The history: a row for each page, and its visits, the latest first. */
-const CurrentHistory = Schema.Struct({ pages: Schema.Array(Page), visits: Schema.Array(Visit) });
-export type History = typeof CurrentHistory.Type;
+/** The history as it is kept on disk: a row for each page, and its visits, the latest first. */
+export const History = Schema.Struct({ pages: Schema.Array(Page), visits: Schema.Array(Visit) });
+export type History = typeof History.Type;
 
 /** The history as 0.16 kept it: the latest visit to each address, and whether a bot made it. */
 const HistoryOf016 = Schema.Struct({
@@ -38,26 +40,42 @@ const HistoryOf016 = Schema.Struct({
     Schema.Struct({ url: Url, title: Title, at: Schema.Int, byBot: Schema.Boolean }),
   ),
 });
+const decodeHistoryOf016 = Schema.decodeUnknownOption(Schema.fromJsonString(HistoryOf016));
 
-/** The history as it is kept on disk; one 0.16 kept is read too, and written anew. */
-export const History = Schema.Union([
-  CurrentHistory,
-  HistoryOf016.pipe(
-    Schema.decodeTo(CurrentHistory, {
-      decode: SchemaGetter.transform(({ visits }) => ({
-        pages: visits.map(({ url, title }) => ({ url, title })),
-        visits: visits.map(({ url, at, byBot }) => ({
-          url,
-          at,
-          by: byBot ? { _tag: "bot" as const, bot: null } : { _tag: "person" as const },
-        })),
-      })),
-      encode: SchemaGetter.forbidden(() => "the history is written in its current shape"),
-    }),
-  ),
-]);
+/** Where the history is kept, in the app's data folder. */
+export const HISTORY_FILE = "browser-visits.json";
+/** Where 0.16 kept it, in its own shape: read once, never written, so 0.16 still finds it whole. */
+export const HISTORY_FILE_OF_016 = "browser-history.json";
 
 export const EMPTY_HISTORY: History = { pages: [], visits: [] };
+
+/**
+ * The history to start from when `file` has none yet: the one 0.16 kept in
+ * `fileOf016`, a bot's visit there unnamed, or none. Once `file` exists, as
+ * soon as the history is written, the old file is never read again; it is
+ * never written or removed, so going back to 0.16 finds its history as it
+ * left it. Null when `file` exists: what is kept is read from it.
+ */
+export const historyToStart = Effect.fn("BrowserHistory.toStart")(function* (
+  file: string,
+  fileOf016: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  if (yield* fs.exists(file).pipe(Effect.orElseSucceed(() => true))) return null;
+  const text = yield* fs.readFileString(fileOf016).pipe(Effect.option);
+  return Option.match(Option.flatMap(text, decodeHistoryOf016), {
+    onNone: () => EMPTY_HISTORY,
+    onSome: ({ visits }) =>
+      kept(
+        visits.map(({ url, title }) => ({ url, title })),
+        visits.map(({ url, at, byBot }) => ({
+          url,
+          at,
+          by: byBot ? { _tag: "bot", bot: null } : { _tag: "person" },
+        })),
+      ),
+  });
+});
 
 /** How many pages the person's visits keep, and as many the bots'. */
 export const HISTORY_SIZE = 2_000;

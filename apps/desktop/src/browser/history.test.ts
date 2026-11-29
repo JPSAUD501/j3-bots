@@ -2,13 +2,18 @@
 import { assert, describe, it } from "@effect/vitest";
 import { BotId, BrowserTabRef } from "@j3-bots/contracts";
 import type { BrowserSuggestion, BrowserVisitor } from "@j3-bots/desktop-bridge";
-import * as Schema from "effect/Schema";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import {
   EMPTY_HISTORY,
+  HISTORY_FILE,
+  HISTORY_FILE_OF_016,
   HISTORY_PAGE,
   HISTORY_SIZE,
-  History,
+  type History,
   historyPage,
+  historyToStart,
   suggestionsFor,
   withImported,
   withoutVisits,
@@ -250,33 +255,50 @@ describe("who visited a page", () => {
       ["https://a.example/"],
     );
   });
+});
 
-  it("reads the history 0.16 kept, a bot's visit with no name", () => {
-    const decode = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.toCodecJson(History)));
-    const encode = Schema.encodeSync(Schema.fromJsonString(Schema.toCodecJson(History)));
-    const read = decode(
-      JSON.stringify({
-        visits: [
-          { url: "https://a.example/", title: "A", at: 2, byBot: true },
-          { url: "https://b.example/", title: "B", at: 1, byBot: false },
-        ],
-      }),
-    );
-    assert.deepStrictEqual(read, {
-      pages: [
-        { url: "https://a.example/", title: "A" },
-        { url: "https://b.example/", title: "B" },
-      ],
-      visits: [
-        { url: "https://a.example/", at: 2, by: { _tag: "bot", bot: null } },
-        { url: "https://b.example/", at: 1, by: { _tag: "person" } },
-      ],
-    });
-    // Written again in the shape it is read in now.
-    const written = encode(read);
-    assert.deepStrictEqual(Object.keys(JSON.parse(written)), ["pages", "visits"]);
-    assert.deepStrictEqual(decode(written), read);
+describe("the history 0.16 kept", () => {
+  const OF_016 = JSON.stringify({
+    visits: [
+      { url: "https://a.example/", title: "A", at: 2, byBot: true },
+      { url: "https://b.example/", title: "B", at: 1, byBot: false },
+    ],
   });
+
+  it.effect("starts the history once, a bot's visit unnamed, and is left as it was", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const folder = yield* fs.makeTempDirectoryScoped();
+      const file = `${folder}/${HISTORY_FILE}`;
+      const old = `${folder}/${HISTORY_FILE_OF_016}`;
+      yield* fs.writeFileString(old, OF_016);
+      assert.deepStrictEqual(yield* historyToStart(file, old), {
+        pages: [
+          { url: "https://a.example/", title: "A" },
+          { url: "https://b.example/", title: "B" },
+        ],
+        visits: [
+          { url: "https://a.example/", at: 2, by: { _tag: "bot", bot: null } },
+          { url: "https://b.example/", at: 1, by: { _tag: "person" } },
+        ],
+      });
+      // Once the history has a file of its own, even an empty one, the old one is not read again.
+      yield* fs.writeFileString(file, JSON.stringify(EMPTY_HISTORY));
+      assert.isNull(yield* historyToStart(file, old));
+      assert.strictEqual(yield* fs.readFileString(old), OF_016);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("starts an empty history where 0.16 kept none", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const folder = yield* fs.makeTempDirectoryScoped();
+      assert.deepStrictEqual(
+        yield* historyToStart(`${folder}/${HISTORY_FILE}`, `${folder}/${HISTORY_FILE_OF_016}`),
+        EMPTY_HISTORY,
+      );
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
 });
 
 describe("the history page", () => {

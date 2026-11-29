@@ -74,7 +74,7 @@ import { searchFor } from "./address.ts";
 import { type Download, makeCommand, zoomPage } from "./commands.ts";
 import { type MenuAsked, type PageAction, type PageMenuItem, pageMenu } from "./contextMenu.ts";
 import { savedName } from "./files.ts";
-import { historyPage, suggestionsFor } from "./history.ts";
+import { HISTORY_FILE, HISTORY_FILE_OF_016, historyPage, suggestionsFor } from "./history.ts";
 import { makeHistoryStore } from "./historyStore.ts";
 import { serveImport } from "./import/importer.ts";
 import { makeKept } from "./kept.ts";
@@ -442,7 +442,10 @@ export const serveBrowser = (options: {
       },
     }).pipe(Effect.orDie);
 
-    const history = yield* makeHistoryStore(path.join(userData, "browser-history.json"));
+    const history = yield* makeHistoryStore(
+      path.join(userData, HISTORY_FILE),
+      path.join(userData, HISTORY_FILE_OF_016),
+    );
     const zooms = yield* makeZoomStore(path.join(userData, "browser-zoom.json"));
 
     // The language the main window's page shows, which the pages' menus speak, and the

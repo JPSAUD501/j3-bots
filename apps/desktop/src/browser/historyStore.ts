@@ -6,6 +6,7 @@ import type * as Scope from "effect/Scope";
 import {
   EMPTY_HISTORY,
   History,
+  historyToStart,
   type ImportedVisit,
   type Visit,
   withImported,
@@ -32,11 +33,19 @@ export interface HistoryStore {
   readonly imported: (visits: ReadonlyArray<ImportedVisit>) => number;
 }
 
-/** The history kept in `file`, for as long as the scope lives, written once more as it ends. */
+/**
+ * The history kept in `file`, for as long as the scope lives, written once
+ * more as it ends. Until `file` exists, it starts from what 0.16 kept in
+ * `fileOf016`, and writes it to `file` at once (`historyToStart`).
+ */
 export const makeHistoryStore = (
   file: string,
+  fileOf016: string,
 ): Effect.Effect<HistoryStore, never, Scope.Scope | FileSystem.FileSystem> =>
-  Effect.map(makeKept(file, History, EMPTY_HISTORY), (kept) => {
+  Effect.gen(function* () {
+    const first = yield* historyToStart(file, fileOf016);
+    const kept = yield* makeKept(file, History, first ?? EMPTY_HISTORY);
+    if (first !== null && first.visits.length > 0) kept.set(first);
     let revision = 0;
     const set = (next: History) => {
       if (next === kept.get()) return;
