@@ -125,7 +125,13 @@ export const described = <S extends Schema.Top>(schema: S, description: string) 
 /** An id as `list_teammates` or `list_routines` returns it. */
 const Id = text(1, 128);
 
-const NoInput = Schema.Record(Schema.String, Schema.Never);
+/**
+ * The arguments of a tool that takes none. Its JSON Schema is an object with
+ * no properties, as MCP's `Tool.inputSchema` must be; an empty
+ * `Schema.Struct` is not, since it renders as "anything but null", and a
+ * harness that checks the list drops every tool of the server.
+ */
+export const NoInput = Schema.Record(Schema.String, Schema.Never);
 
 const MemoryScope = Schema.Literals(["bot", "shared"]);
 
