@@ -209,14 +209,68 @@ const phoneTools: Feature = {
   },
 };
 
+const botApps: Feature = {
+  title: {
+    en: "Your bots make apps for you",
+    "pt-BR": "Os seus bots fazem apps para você",
+  },
+  body: [
+    {
+      en: "Ask a bot for a shopping list, a tracker, a scoreboard or a small game, and it makes an app you use right in its reply, in full screen, or from the new Apps page, on the web, the desktop app and Android. You and every bot share its data: tick something off on your phone and any bot reads it at once; ask any bot to add to it and you see the change as it happens, marked in the color of who made it.",
+      "pt-BR":
+        "Peça a um bot uma lista de compras, um controle, um placar ou um joguinho, e ele faz um app que você usa ali mesmo na resposta, em tela cheia ou pela nova página Apps, na web, no app para computador e no Android. Você e todos os bots compartilham os dados dele: marque algo no celular e qualquer bot lê na hora; peça a qualquer bot para acrescentar algo e você vê a mudança acontecendo, marcada na cor de quem fez.",
+    },
+    {
+      en: "An app is yours, not the bot’s: deleting the bot that made it keeps the app and its data, and only you delete one; a bot that wants to asks you on a card first. When a bot changes an app it publishes a new version with a note of what changed, and when the change reshapes the data your server keeps the records as they were, so Versions → Restore brings an earlier version back with them.",
+      "pt-BR":
+        "Um app é seu, não do bot: apagar o bot que o fez mantém o app e os dados dele, e só você apaga um; um bot que queira apagar pergunta antes num cartão. Quando um bot muda um app, ele publica uma versão nova com uma nota do que mudou, e quando a mudança reorganiza os dados o seu servidor guarda os registros como estavam, então Versões → Restaurar traz uma versão anterior de volta com eles.",
+    },
+  ],
+  where: {
+    en: "Apps, at the foot of the list beside Settings, or in a bot’s reply.",
+    "pt-BR": "Apps, no pé da lista ao lado de Configurações, ou na resposta de um bot.",
+  },
+};
+
+const pinned: Feature = {
+  title: {
+    en: "Pin bots, rooms and apps, in your order",
+    "pt-BR": "Fixe bots, salas e apps, na sua ordem",
+  },
+  body: [
+    {
+      en: "Pinned holds bots, rooms and apps together now, up to 24, in the order you choose: drag a tile on a computer, or use Move left and Move right in its menu. What you had pinned stays, bots first, then rooms.",
+      "pt-BR":
+        "Os Fixados agora juntam bots, salas e apps, até 24, na ordem que você escolher: arraste um bloco no computador, ou use Mover para a esquerda e Mover para a direita no menu dele. O que você já tinha fixado continua, primeiro os bots, depois as salas.",
+    },
+    {
+      en: "Ask a bot to pin its new app or tidy the strip and it does, with a line in the conversation saying what it changed.",
+      "pt-BR":
+        "Peça a um bot para fixar o app novo dele ou arrumar os Fixados e ele faz, com uma linha na conversa dizendo o que mudou.",
+    },
+  ],
+  where: {
+    en: "Pinned, at the top of the list.",
+    "pt-BR": "Fixados, no topo da lista.",
+  },
+};
+
 export const v0_19_0: ReleaseNotes = {
   version: "0.19.0",
   summary: {
-    en: "Dark mode is a soft charcoal, with pure black kept as a theme of its own, the browser always opens in its own window, a bot can watch a part of a page for you, Android notifications come straight from your own server, your bots can use your phone’s calendar, contacts, photos and location, and each release now opens as a page of what it brought, with pictures, the first time you open the app after an update. It pins T3 Code 0.1.13.",
+    en: "Your bots make apps you use with them, a shopping list, a tracker or a small game, with data you and every bot share, and Pinned holds bots, rooms and apps in your order. Dark mode is a soft charcoal, with pure black kept as a theme of its own, the browser always opens in its own window, a bot can watch a part of a page for you, Android notifications come straight from your own server, your bots can use your phone’s calendar, contacts, photos and location, and each release now opens as a page of what it brought, with pictures, the first time you open the app after an update. It pins T3 Code 0.1.13.",
     "pt-BR":
-      "O modo escuro é um carvão suave, com o preto puro guardado como um tema próprio, o navegador sempre abre numa janela própria, um bot pode vigiar uma parte de uma página para você, as notificações no Android vêm direto do seu servidor, os seus bots podem usar a agenda, os contatos, as fotos e a localização do seu celular, e cada versão agora abre como uma página do que ela trouxe, com imagens, na primeira vez que você abre o app depois de uma atualização. Ela fixa o T3 Code 0.1.13.",
+      "Os seus bots fazem apps que você usa com eles, uma lista de compras, um controle ou um joguinho, com dados que você e todos os bots compartilham, e os Fixados juntam bots, salas e apps na sua ordem. O modo escuro é um carvão suave, com o preto puro guardado como um tema próprio, o navegador sempre abre numa janela própria, um bot pode vigiar uma parte de uma página para você, as notificações no Android vêm direto do seu servidor, os seus bots podem usar a agenda, os contatos, as fotos e a localização do seu celular, e cada versão agora abre como uma página do que ela trouxe, com imagens, na primeira vez que você abre o app depois de uma atualização. Ela fixa o T3 Code 0.1.13.",
   },
   highlights: [
+    {
+      text: {
+        en: "Your bots make apps you use with them, with data you and every bot share.",
+        "pt-BR":
+          "Os seus bots fazem apps que você usa com eles, com dados que você e todos os bots compartilham.",
+      },
+      feature: botApps,
+    },
     {
       text: {
         en: "Dark mode is a soft charcoal; pure black is the Black theme.",
@@ -246,16 +300,16 @@ export const v0_19_0: ReleaseNotes = {
       },
       feature: releaseNotes,
     },
-    {
-      text: {
-        en: "The browser always opens in its own window, from the globe by Settings.",
-        "pt-BR":
-          "O navegador sempre abre numa janela própria, pelo globo ao lado de Configurações.",
-      },
-      feature: browserWindow,
-    },
   ],
   areas: [
+    {
+      title: { en: "Apps", "pt-BR": "Apps" },
+      features: [botApps],
+    },
+    {
+      title: { en: "The list", "pt-BR": "A lista" },
+      features: [pinned],
+    },
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
       features: [browserWindow, browserIcon],
@@ -314,6 +368,16 @@ export const v0_19_0: ReleaseNotes = {
               "pt-BR":
                 "0081 guarda o que cada celular deixa os bots usarem, quais bots, e o que cada chamada deles fez ali.",
             },
+            {
+              en: "0082 adds the bots’ apps: their versions, their records, the records kept before a version reshapes them, and the app cards in conversations.",
+              "pt-BR":
+                "0082 acrescenta os apps dos bots: as versões, os registros, os registros guardados antes de uma versão os reorganizar e os cartões dos apps nas conversas.",
+            },
+            {
+              en: "0083 moves what you pinned into one strip in order, the bots first and then the rooms, as you saw them.",
+              "pt-BR":
+                "0083 passa o que você fixou para uma só fileira em ordem, primeiro os bots e depois as salas, como você os via.",
+            },
           ],
         },
         {
@@ -352,12 +416,19 @@ export const v0_19_0: ReleaseNotes = {
           "Nenhuma versão até a 0.18.0 conseguia ligar notificações com o app fechado, então um app Android ainda não atualizado não perde nada. Atualize-o e depois ligue Configurações → Celular → Ficar conectado.",
       },
     },
+    {
+      text: {
+        en: "A 0.18.0 app has no Apps page, and shows an app’s card, a bot’s ask to delete one and a bot’s change to Pinned as a line saying it needs a newer version. Its Pinned shows the bots and rooms you pinned, in its own order, and no apps. A 0.19.0 app on a 0.18.0 server shows no apps, and its Pinned holds bots and rooms as before, with no way to reorder them.",
+        "pt-BR":
+          "Um app 0.18.0 não tem a página Apps e mostra o cartão de um app, o pedido de um bot para apagar um e a mudança de um bot nos Fixados como uma linha dizendo que precisa de uma versão mais nova. Os Fixados dele mostram os bots e salas que você fixou, na ordem dele, e nenhum app. Um app 0.19.0 num servidor 0.18.0 não mostra apps, e os Fixados dele têm bots e salas como antes, sem como reordená-los.",
+      },
+    },
     { heading: { en: "Rolling back", "pt-BR": "Voltando atrás" } },
     {
       text: {
-        en: "`j3-bots update --rollback` to 0.18.0 puts back the databases from the snapshot, so a theme 0078 moved goes back to `preto`, and the phones’ connections are gone. An app put back to 0.18.0 shows Palco in pure black again, and a device that picked Black shows the server’s default. A 0.19.0 Android app on a 0.18.0 server finds no connection there and stops trying until the app next starts, so it gets no notifications while it is closed.",
+        en: "`j3-bots update --rollback` to 0.18.0 puts back the databases from the snapshot, so a theme 0078 moved goes back to `preto`, the phones’ connections are gone, and so are the apps, every app made or changed since the update and its data with it, and Pinned goes back to how it was. An app put back to 0.18.0 shows Palco in pure black again, and a device that picked Black shows the server’s default. A 0.19.0 Android app on a 0.18.0 server finds no connection there and stops trying until the app next starts, so it gets no notifications while it is closed.",
         "pt-BR":
-          "`j3-bots update --rollback` para a 0.18.0 devolve os bancos de dados do snapshot, então um tema que a 0078 moveu volta para `preto`, e as conexões dos celulares somem. Um app de volta à 0.18.0 mostra o Palco em preto puro de novo, e um aparelho que escolheu o Preto mostra o padrão do servidor. Um app Android 0.19.0 num servidor 0.18.0 não encontra a conexão lá e para de tentar até o app abrir de novo, então não recebe notificações com o app fechado.",
+          "`j3-bots update --rollback` para a 0.18.0 devolve os bancos de dados do snapshot, então um tema que a 0078 moveu volta para `preto`, as conexões dos celulares somem, e os apps também, com tudo o que foi feito ou mudado neles desde a atualização, e os Fixados voltam a ser como eram. Um app de volta à 0.18.0 mostra o Palco em preto puro de novo, e um aparelho que escolheu o Preto mostra o padrão do servidor. Um app Android 0.19.0 num servidor 0.18.0 não encontra a conexão lá e para de tentar até o app abrir de novo, então não recebe notificações com o app fechado.",
       },
     },
     {
@@ -372,6 +443,20 @@ export const v0_19_0: ReleaseNotes = {
     { heading: { en: "Not tried for real yet", "pt-BR": "Ainda não testado de verdade" } },
     {
       list: [
+        {
+          text: {
+            en: "A bot making and changing an app with a real model, checked only by tests that call its tools.",
+            "pt-BR":
+              "Um bot fazendo e mudando um app com um modelo de verdade, conferido só por testes que chamam as ferramentas dele.",
+          },
+        },
+        {
+          text: {
+            en: "Apps and the new Pinned on Android, checked only by their types and tests.",
+            "pt-BR":
+              "Os apps e os novos Fixados no Android, conferidos só pelos tipos e testes deles.",
+          },
+        },
         {
           text: {
             en: "The charcoal palette on Android, its system bars and its splash screen, checked only by the generated theme and its tests.",
@@ -419,6 +504,20 @@ export const v0_19_0: ReleaseNotes = {
     { heading: { en: "Limits of this version", "pt-BR": "Limites desta versão" } },
     {
       list: [
+        {
+          text: {
+            en: "An app reaches no network: it shows only what you and your bots put in it. It holds up to 5,000 records and 10 MB, a bot makes up to 50 apps, and Restore reaches an app’s 20 newest versions.",
+            "pt-BR":
+              "Um app não acessa a rede: ele mostra só o que você e os seus bots põem nele. Ele guarda até 5.000 registros e 10 MB, um bot faz até 50 apps, e Restaurar alcança as 20 versões mais novas de um app.",
+          },
+        },
+        {
+          text: {
+            en: "An app whose bot was deleted keeps working, with its data, but no bot can publish a new version of it.",
+            "pt-BR":
+              "Um app cujo bot foi apagado continua funcionando, com os dados, mas nenhum bot consegue publicar uma versão nova dele.",
+          },
+        },
         {
           text: {
             en: "On Android, the splash screen and the home-screen widget are drawn in the stock charcoal, so a phone on Black shows charcoal until the app paints.",

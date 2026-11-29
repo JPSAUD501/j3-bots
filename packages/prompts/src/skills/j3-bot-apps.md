@@ -70,7 +70,7 @@ remove.onclick = () => items.remove(record.id);
 - `j3.theme` with `onTheme`, and CSS variables that follow your user's theme, light or dark: `--color-background-primary`, `-secondary` and `-tertiary`, `--color-text-primary`, `-secondary` and `-tertiary`, `--color-border-primary` and `-secondary`, `--color-ring-primary`, `--color-background-info`, `-success`, `-warning` and `-danger` with their text and border, `--font-sans`, `--font-mono`, and `--font-weight-normal` to `-bold`. Use them, not colors of your own, and the app looks at home in both.
 - `j3.ask(text)` offers `text` as a message from your user to the bot whose conversation the app is open in, and sends it only if they press Send; `j3.openLink(url)` offers to open an `https:` page in their browser. Both resolve to whether it happened.
 
-Design for a phone first: one column, large touch targets, nothing that needs hovering. The page opens inline in the conversation, in full screen and in a window, so let its height follow its content. Give an empty app something to do: a line saying what it is for and a way to add the first thing.
+Design for a phone first: one column, large touch targets, nothing that needs hovering. The page opens inline in your reply, in full screen, and on a screen of its own from the Apps page, so let its height follow its content. Give an empty app something to do: a line saying what it is for and a way to add the first thing.
 
 ## Publishing
 
