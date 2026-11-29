@@ -118,7 +118,7 @@ export interface Draft {
    * `files`, in their order, and a `QUOTE_MARK` where each passage it places
    * stands (decision 0118), one for each of its first passages, in their
    * order, and a `PAGE_MARK` where each of its pages stands (decision
-   * 0121), one for each of `pages`, in their order.
+   * 0123), one for each of `pages`, in their order.
    */
   readonly text: string;
   /** The mentions picked in `text`, in no particular order. */
@@ -130,7 +130,7 @@ export interface Draft {
    * message's text.
    */
   readonly quotes: ReadonlyArray<MessageQuote>;
-  /** The pages of the browser it asks about (decision 0121), in the order their marks stand. */
+  /** The pages of the browser it asks about (decision 0123), in the order their marks stand. */
   readonly pages: ReadonlyArray<AskedPage>;
   readonly files: ReadonlyArray<DraftFile>;
   /**
@@ -470,7 +470,7 @@ export class Drafts extends Context.Service<
     readonly unquote: (target: EntryTarget, index: number) => Effect.Effect<void>;
     /**
      * Adds a page of the browser the operator asks about to the draft
-     * (decision 0121), its mark at `at` in the text, or after it. A page the
+     * (decision 0123), its mark at `at` in the text, or after it. A page the
      * draft already asks about stays where it is. Succeeds with `full` and
      * changes nothing when the draft asks about all the pages a message can,
      * and with `not-now` while it is `sending`.

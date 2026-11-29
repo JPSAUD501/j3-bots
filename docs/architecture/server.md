@@ -727,7 +727,7 @@ The roster snapshot says the server takes them (`quotes: true`) and keeps commen
 
 ## Pages asked about
 
-A message to a bot can ask it about up to three pages of the desktop app's browser, each where the operator put it in the text ([decision 0121](../decisions/0121-a-page-asked-about-stands-where-it-was-put.md)). J3 Bots owns them, as it owns quotes: the engine sees a page only as the envelope writes it.
+A message to a bot can ask it about up to three pages of the desktop app's browser, each where the operator put it in the text ([decision 0123](../decisions/0123-a-page-asked-about-stands-where-it-was-put.md)). J3 Bots owns them, as it owns quotes: the engine sees a page only as the envelope writes it.
 
 **The operator** sends them with `message.send` (`pages`), each a `MessagePage`: the ref of the tab it is in (`BrowserTabRef`, the one the bot's browser tools take), the page's address and title, the site's icon, what was asked about on it (the page, a selection with its words, a link with its address and words, or an image, with its address when it had one worth giving), and its place in the message's text (`at`, in UTF-16 units). More than three, or a field past its limit, is a malformed request, which the contract refuses before the server reads it. `Pipeline.sendMessage` refuses the whole message with `Invalid("pages")`, nothing written, for pages sent to a room and for places out of their order, past the text or between the halves of a surrogate pair. A page alone is no message: the message still needs words or a file.
 

@@ -356,7 +356,7 @@ export class Pipeline extends Context.Service<
         readonly lookingAt?: LookingAt;
         /** The messages it quotes, whole or a passage (decision 0094). */
         readonly quotes?: ReadonlyArray<QuoteRequest>;
-        /** The pages of the browser it asks about, each placed in `text` (decision 0121). */
+        /** The pages of the browser it asks about, each placed in `text` (decision 0123). */
         readonly pages?: ReadonlyArray<MessagePage>;
       },
       /** The client whose socket sent it, for its usage data. */ client?: TelemetryClient,

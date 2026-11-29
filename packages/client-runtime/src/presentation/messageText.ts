@@ -30,7 +30,7 @@ export type Inline =
   | { readonly kind: "file"; readonly index: number }
   /** The passage of this index among those the message places (decision 0118), where the operator put it. */
   | { readonly kind: "quote"; readonly index: number }
-  /** The message's page of this index (decision 0121), where the operator put it. */
+  /** The message's page of this index (decision 0123), where the operator put it. */
   | { readonly kind: "page"; readonly index: number };
 
 export type Block =

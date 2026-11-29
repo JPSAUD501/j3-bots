@@ -117,7 +117,7 @@ const opensOnTap = (url: string) => /^https?:\/\//iu.test(url);
 
 /**
  * A page of the browser a sent message asks its bot about, where the
- * operator put it in its text (decision 0121): the site's icon, or a globe,
+ * operator put it in its text (decision 0123): the site's icon, or a globe,
  * what on the page was asked about, and the page's title. A tap opens the
  * page, or the link it asks about, in the browser, as a link in a message
  * does.

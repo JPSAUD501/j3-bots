@@ -272,7 +272,7 @@ export const MessageQuote = Schema.Struct({
 });
 export type MessageQuote = typeof MessageQuote.Type;
 
-/** The most pages of J3 Bots' browser one message asks about (decision 0121). */
+/** The most pages of J3 Bots' browser one message asks about (decision 0123). */
 export const MAX_MESSAGE_PAGES = 3;
 /** The most characters (UTF-16 code units) of a page's address, or a link's or an image's on it. */
 export const MAX_PAGE_ADDRESS_LENGTH = 8_192;
@@ -297,7 +297,7 @@ const PageWords = (max: number) =>
   );
 
 /**
- * What on a page the operator asks about (decision 0121): the page itself,
+ * What on a page the operator asks about (decision 0123): the page itself,
  * the words they selected on it, a link on it (its address, and its words
  * when it has any), or an image on it (its address, unless the image was a
  * picture inside the page, whose address is its whole file).
@@ -314,7 +314,7 @@ export const PageAsked = Schema.Union([
 export type PageAsked = typeof PageAsked.Type;
 
 /**
- * A page of J3 Bots' browser the operator asks a bot about (decision 0121),
+ * A page of J3 Bots' browser the operator asks a bot about (decision 0123),
  * from the page's menu in the desktop app: the tab it is in, by the ref the
  * bot's browser tools take, the page's address, title and site icon as it
  * showed them then, and what on it they asked about. The tab may have gone
@@ -453,7 +453,7 @@ export const MessageEntry = Schema.TaggedStruct("message", {
   quotes: Schema.optionalKey(Schema.Array(MessageQuote).check(Schema.isMaxLength(MAX_QUOTES))),
   /**
    * The pages of J3 Bots' browser it asks its bot about, each where the
-   * operator put it in `text` (decision 0121). Only an operator's message in
+   * operator put it in `text` (decision 0123). Only an operator's message in
    * a bot's conversation carries them, and none from a server that predates
    * them; an older client drops them and shows the text alone.
    */

@@ -38,7 +38,7 @@ interface PlacedChips {
  * Message text with paragraphs, code and links, each bot and room it
  * mentions as its chip, which opens what it names (`OpenMention`), and each
  * of its files, the passages it quotes and the pages it asks about where
- * they were placed (decisions 0118 and 0121), in the bubble's own text color
+ * they were placed (decisions 0118 and 0123), in the bubble's own text color
  * (`className`). Links open in the browser. Its text can be selected unless a
  * long press on the message does something else (`selectable`).
  */

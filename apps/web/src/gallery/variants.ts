@@ -302,7 +302,7 @@ export function galleryVariants(now: DateTime.Utc) {
     },
     quoteOf(wrenNote, { _tag: "passage", text: "the helmet and the lock" }),
   ]);
-  // Pages of the browser the operator asks Scout about, where they were put (decision 0121).
+  // Pages of the browser the operator asks Scout about, where they were put (decision 0123).
   const ridesPage = {
     tab: BrowserTabRef.make("tab-rides"),
     url: "https://example.com/club/rides",

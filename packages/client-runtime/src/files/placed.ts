@@ -22,7 +22,7 @@ export const QUOTE_MARK = "\uFFF9";
 
 /**
  * The character that stands for a page of the browser the draft asks about
- * (decision 0121): Unicode's interlinear annotation separator, which a field
+ * (decision 0123): Unicode's interlinear annotation separator, which a field
  * draws the page's chip over. A draft's text holds one for each of its pages,
  * in their order. As with `FILE_MARK`, text typed or pasted never brings one.
  */

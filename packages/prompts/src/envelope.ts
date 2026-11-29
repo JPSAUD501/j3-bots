@@ -121,7 +121,7 @@ export interface QuoteRef {
 
 /**
  * A page of J3 Bots' browser the operator's message asks the bot about
- * (decision 0121): the tab it is in, by the ref the browser tools take, the
+ * (decision 0123): the tab it is in, by the ref the browser tools take, the
  * page's address and title as it showed them then, what on it the operator
  * asked about, and where they put it in their message's text, in UTF-16 code
  * units, which the envelope marks.
@@ -960,7 +960,7 @@ type PlacedPart =
 /**
  * The operator's words with each file they placed written where they placed
  * it, a `<quote n="…"/>` where each passage they quote stands (decision 0118),
- * a `<page n="…"/>` where each page they ask about stands (decision 0121),
+ * a `<page n="…"/>` where each page they ask about stands (decision 0123),
  * and the text between them defused. An offset past the text trimmed of its
  * trailing space stands at its end. Files, quotes and pages at one place keep
  * the order they come in, files first.

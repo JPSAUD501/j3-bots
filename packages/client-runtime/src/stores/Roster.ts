@@ -89,7 +89,7 @@ export class Roster extends Context.Service<
     readonly quoteComments: Readable<boolean>;
     /**
      * Whether the server takes the pages of J3 Bots' browser a message asks
-     * about (decision 0121), as its latest roster snapshot says. Only then
+     * about (decision 0123), as its latest roster snapshot says. Only then
      * does a client put a page in the draft as a chip.
      */
     readonly pages: Readable<boolean>;

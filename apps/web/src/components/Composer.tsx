@@ -160,7 +160,7 @@ interface ComposerProps {
    * takes no comments, a passage offers none.
    */
   readonly onCommentQuote?: (index: number, comment: string) => void;
-  /** The pages of the browser the draft asks about (decision 0121), in the order of their marks. */
+  /** The pages of the browser the draft asks about (decision 0123), in the order of their marks. */
   readonly pages?: ReadonlyArray<AskedPage>;
   /** Takes the page at `index` out of the draft. */
   readonly onUnask?: (index: number) => void;
@@ -263,7 +263,7 @@ const keepCaret = (field: HTMLElement, draftKey: string, at: number) => {
 
 /**
  * Adds `page`, which the operator asks about from a page of the browser, to
- * the draft `draftKey` (decision 0121): where the caret last stood in its
+ * the draft `draftKey` (decision 0123): where the caret last stood in its
  * text, or after it, as an inline chip, and the caret stands after it once
  * that draft's composer shows it. A page the draft already asks about stays
  * where it is, and comes with no file again. `add` adds it at `at` in the

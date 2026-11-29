@@ -128,7 +128,7 @@ function SentQuote({ quote }: { readonly quote: MessageQuote }) {
   );
 }
 
-// A passage in a message's text (decision 0118), or a page it asks about (decision 0121): a small
+// A passage in a message's text (decision 0118), or a page it asks about (decision 0123): a small
 // token of the bubble's own ink, so it reads in the operator's bubble and a bot's alike, its words
 // cut short with an ellipsis.
 export const inlineSentChip =

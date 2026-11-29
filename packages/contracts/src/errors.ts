@@ -272,7 +272,7 @@ export class Invalid extends Schema.TaggedError<Invalid>()("Invalid", {
      */
     "quotes",
     /**
-     * A message's pages (decision 0121): any in a room, or places that do not
+     * A message's pages (decision 0123): any in a room, or places that do not
      * fit its text. Only `message.send`'s `pages`, new in 0.18.0, names it:
      * an older client never sends one.
      */

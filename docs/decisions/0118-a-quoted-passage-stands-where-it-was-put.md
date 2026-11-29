@@ -1,6 +1,6 @@
 # 0118: A quoted passage stands where it was put in the message
 
-**Status:** Accepted for 0.17; the Android app follows it from 0.18, and [0121](0121-a-page-asked-about-stands-where-it-was-put.md) puts a page of the browser in the text the same way. Amends [0094](0094-a-message-quotes-messages-a-reply-whole-a-quote-a-passage.md) (what the bot reads of a passage) and [0106](0106-quotes-sit-in-the-field-and-nothing-sits-under-it.md) (where a passage sits in the composer and in a sent message).
+**Status:** Accepted for 0.17; the Android app follows it from 0.18, and [0123](0123-a-page-asked-about-stands-where-it-was-put.md) puts a page of the browser in the text the same way. Amends [0094](0094-a-message-quotes-messages-a-reply-whole-a-quote-a-passage.md) (what the bot reads of a passage) and [0106](0106-quotes-sit-in-the-field-and-nothing-sits-under-it.md) (where a passage sits in the composer and in a sent message).
 
 ## Context
 

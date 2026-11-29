@@ -1,4 +1,4 @@
-# 0121: A page asked about stands where it was put in the message
+# 0123: A page asked about stands where it was put in the message
 
 **Status:** Accepted for 0.18. Builds on [0118](0118-a-quoted-passage-stands-where-it-was-put.md), whose places and chips it reuses.
 

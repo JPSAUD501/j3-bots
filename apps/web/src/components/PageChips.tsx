@@ -9,7 +9,7 @@ import { useLinkOpener } from "./linkOpener";
 import { InlineChipRemove, inlineDraftChip, inlineSentChip, inlineSentChipPress } from "./Quotes";
 
 /**
- * A page of the browser a message asks its bot about (decision 0121), as a
+ * A page of the browser a message asks its bot about (decision 0123), as a
  * chip in its text: the site's icon, then what on the page was asked about
  * (the words selected, a link's words, or that it is an image), then the
  * page's title, both cut short. For the page itself, its title alone. In
