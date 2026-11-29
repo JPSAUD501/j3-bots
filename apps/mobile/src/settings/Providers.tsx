@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { HarnessSettingsChanges, SettingsSaves } from "@j3-bots/client-runtime";
-import type { EngineStatus } from "@j3-bots/contracts";
+import type { EngineStatus, IdleCompaction } from "@j3-bots/contracts";
 import {
+  accountsCheckedAt,
   type AiAccount,
   aiAccountProvider,
   canSetUpAccounts,
   installsHarnesses,
   ownHarness,
+  setUpAccounts,
 } from "@j3-bots/client-runtime/presentation";
 import {
   useConnection,
@@ -15,14 +17,28 @@ import {
   useReadable,
   useSettings,
 } from "@j3-bots/client-runtime/react";
-import { engineProblem } from "@j3-bots/client-runtime/wording";
+import {
+  engineProblem,
+  providerCheckChoices,
+  providerCheckText,
+  timeInSentence,
+} from "@j3-bots/client-runtime/wording";
 import { useState } from "react";
 import { View } from "react-native";
 import { AiAccountList, useMobileAiConnect } from "../components/AiConnect.tsx";
 import { OwnHarnessLine, ProviderRow, ProviderUpdate } from "../components/Engine.tsx";
-import { Problem, Quiet, Section, SkeletonRows, SwitchRow } from "../components/form.tsx";
+import {
+  ChoiceRow,
+  Problem,
+  Quiet,
+  Section,
+  SkeletonRows,
+  SwitchRow,
+} from "../components/form.tsx";
 import { useI18n } from "../i18n.ts";
+import { usePresentation } from "../presentation.tsx";
 import { Text } from "../text.tsx";
+import { Button } from "../ui.tsx";
 import { SetUpAccounts } from "./Accounts.tsx";
 
 /**
@@ -31,8 +47,9 @@ import { SetUpAccounts } from "./Accounts.tsx";
  * that lets the operator set them up, what they set up of each, any other
  * provider, and, on a server that installs its own copies of the harnesses,
  * whether it keeps them up to date by itself; then whether the harnesses
- * suggest the operator's next message. Disconnected, it is what the
- * server last reported, muted and said to be so.
+ * suggest the operator's next message, and, folded under Advanced, how often
+ * the accounts are checked and when a waiting bot's context is compacted.
+ * Disconnected, it is what the server last reported, muted and said to be so.
  */
 export function ProvidersSection() {
   const i18n = useI18n();
@@ -72,6 +89,7 @@ export function ProvidersSection() {
           <Quiet>{problem.body}</Quiet>
         </View>
       )}
+      {problem === null && !stale && connected && <AccountsChecked engine={engine} />}
       {canSetUpAccounts(engine) ? (
         <SetUpAccounts engine={engine} stale={stale} />
       ) : (
@@ -86,6 +104,7 @@ export function ProvidersSection() {
         <HarnessSwitch setting="autoUpdateHarnesses" connected={connected} />
       )}
       <HarnessSwitch setting="suggestReplies" connected={connected} />
+      <AccountsAdvanced connected={connected} />
     </Section>
   );
 }
@@ -104,6 +123,47 @@ function AiAccounts(props: { readonly engine: EngineStatus; readonly stale: bool
     return own === null ? <ProviderUpdate provider={provider} /> : <OwnHarnessLine own={own} />;
   };
   return <AiAccountList ai={ai} stale={props.stale} extra={version} />;
+}
+
+/**
+ * When the engine last checked the accounts the operator set up, and a
+ * button that has it check every one that is on again now. Shows nothing
+ * from a server that reports no check time.
+ */
+function AccountsChecked(props: { readonly engine: EngineStatus }) {
+  const ctx = usePresentation();
+  const { t } = ctx.i18n;
+  const client = useJ3Client();
+  const [asking, setAsking] = useState<"idle" | "asking" | "failed">("idle");
+  const checkedAt = accountsCheckedAt(props.engine);
+  if (checkedAt === null) return null;
+  const checkAll = () => {
+    setAsking("asking");
+    const on = setUpAccounts(props.engine).filter(({ setup }) => setup.enabled);
+    void Promise.all(on.map(({ provider }) => client.recheckProvider(provider.id))).then(
+      (results) => setAsking(results.every((result) => result._tag === "done") ? "idle" : "failed"),
+    );
+  };
+  return (
+    <View className="flex-row flex-wrap items-center justify-between gap-x-3">
+      <Text
+        accessibilityRole={asking === "failed" ? "alert" : undefined}
+        className={`text-xs ${asking === "failed" ? "text-blocked" : "text-muted-foreground"}`}
+      >
+        {asking === "asking"
+          ? t("accounts.checking")
+          : asking === "failed"
+            ? t("accounts.checkFailed")
+            : t("accounts.checked", { when: timeInSentence(checkedAt, ctx) })}
+      </Text>
+      <Button
+        variant="quiet"
+        label={t("accounts.checkAgain")}
+        held={asking === "asking"}
+        onPress={checkAll}
+      />
+    </View>
+  );
 }
 
 /** The harness settings Providers offers as switches, and the words of each. */
@@ -125,7 +185,7 @@ const harnessSwitches = {
  * a server that predates the setting shows nothing.
  */
 function HarnessSwitch(props: {
-  readonly setting: keyof HarnessSettingsChanges;
+  readonly setting: keyof typeof harnessSwitches;
   readonly connected: boolean;
 }) {
   const { t } = useI18n();
@@ -159,6 +219,99 @@ function HarnessSwitch(props: {
           ? t("settings.saveFailed")
           : null}
       </Problem>
+    </View>
+  );
+}
+
+const idleCompactions: ReadonlyArray<IdleCompaction> = ["before-cache-expires", "on-return", "off"];
+
+/**
+ * What applies to every account, folded under Advanced: how often they are
+ * checked, and when a waiting bot's context is compacted. Each is saved as
+ * it is chosen; a server that predates them shows nothing.
+ */
+function AccountsAdvanced(props: { readonly connected: boolean }) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const client = useJ3Client();
+  const settings = useSettings();
+  const save: SettingsSaves["harnesses"] = useReadable(client.settingsSaves.harnesses);
+  const [open, setOpen] = useState(false);
+  const [watching, setWatching] = useState(false);
+  if (settings._tag !== "ready") return null;
+  const { providerCheckMinutes: minutes, idleCompaction: compaction } = settings.value;
+  if (minutes === undefined || compaction === undefined) return null;
+  const saving = save._tag === "saving";
+  const readOnly = saving || !props.connected;
+  const shownMinutes = (saving ? save.changes.providerCheckMinutes : undefined) ?? minutes;
+  const shownCompaction = (saving ? save.changes.idleCompaction : undefined) ?? compaction;
+  const choose = (changes: HarnessSettingsChanges) => {
+    if (readOnly) return;
+    setWatching(true);
+    void client.updateSettings({ section: "harnesses", changes });
+  };
+  return (
+    <View className="gap-3">
+      <View className="items-start">
+        <Button
+          variant="quiet"
+          label={t("providers.endpoint.open")}
+          expanded={open}
+          onPress={() => setOpen(!open)}
+        />
+      </View>
+      {open && (
+        <>
+          <View
+            accessibilityRole="radiogroup"
+            accessibilityLabel={t("accounts.checks")}
+            className="gap-1"
+          >
+            <Text className="text-xs font-medium text-muted-foreground">
+              {t("accounts.checks")}
+            </Text>
+            {providerCheckChoices(shownMinutes).map((each) => (
+              <ChoiceRow
+                key={each}
+                kind="one"
+                label={providerCheckText(each, i18n)}
+                selected={each === shownMinutes}
+                unavailable={readOnly}
+                onPress={() => choose({ providerCheckMinutes: each })}
+              />
+            ))}
+            <Quiet>{t("accounts.checks.hint")}</Quiet>
+          </View>
+          <View
+            accessibilityRole="radiogroup"
+            accessibilityLabel={t("accounts.compaction")}
+            className="gap-1"
+          >
+            <Text className="text-xs font-medium text-muted-foreground">
+              {t("accounts.compaction")}
+            </Text>
+            {idleCompactions.map((each) => (
+              <ChoiceRow
+                key={each}
+                kind="one"
+                label={t(`accounts.compaction.${each}`)}
+                description={t(`accounts.compaction.${each}.hint`)}
+                selected={each === shownCompaction}
+                unavailable={readOnly}
+                onPress={() => choose({ idleCompaction: each })}
+              />
+            ))}
+          </View>
+          <Problem>
+            {watching &&
+            save._tag === "failed" &&
+            (save.changes.providerCheckMinutes !== undefined ||
+              save.changes.idleCompaction !== undefined)
+              ? t("settings.saveFailed")
+              : null}
+          </Problem>
+        </>
+      )}
     </View>
   );
 }

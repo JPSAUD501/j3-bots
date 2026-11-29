@@ -6,6 +6,7 @@ import {
   isLoopbackHost,
   type DeviceId,
   type EngineStatus,
+  type IdleCompaction,
   LANGUAGES,
   type NotificationSettingsChange,
   type PairingCode,
@@ -42,6 +43,7 @@ import {
   type SettingsSaves,
 } from "@j3-bots/client-runtime";
 import {
+  accountsCheckedAt,
   aiAccountProvider,
   canSetUpAccounts,
   clockTime,
@@ -50,6 +52,7 @@ import {
   installsHarnesses,
   ownHarness,
   providersNeedYou,
+  setUpAccounts,
   type SettingsPage,
   settingsGroups,
 } from "@j3-bots/client-runtime/presentation";
@@ -85,7 +88,10 @@ import {
   activityTime,
   deviceZoneOffer,
   engineProblem,
+  providerCheckChoices,
+  providerCheckText,
   settingsPageWords,
+  timeInSentence,
   timeZoneHint,
 } from "@j3-bots/client-runtime/wording";
 import { AppUpdate, appUpdateWaiting } from "./AppUpdate";
@@ -95,14 +101,10 @@ import { ServerUpdateRow, serverUpdateOffered } from "./ServerUpdate";
 import { UpdateChannelChoice } from "./UpdateChannelChoice";
 import { WhatsNewSection } from "./WhatsNew";
 import { ShortcutSetting } from "./ShortcutSetting";
-import {
-  AdvancedEndpoint,
-  AiAccountList,
-  type ConnectPlace,
-  connectPlaceOf,
-  useWebAiConnect,
-} from "./AiConnect";
+import { Collapsible } from "@base-ui/react/collapsible";
+import { AiAccountList, type ConnectPlace, connectPlaceOf, useWebAiConnect } from "./AiConnect";
 import { SetUpAccountList } from "./AiAccountSetup";
+import { EndpointForm } from "./ProviderSetup";
 import { ProviderRow } from "./EmptyStates";
 import { OwnHarnessLine, type ProviderActions } from "./ProviderFix";
 import { ProviderUpdate } from "./ProviderUpdate";
@@ -677,6 +679,7 @@ export function EngineSection({
           <p className="text-sm text-muted-foreground">{problem.body}</p>
         </div>
       )}
+      {problem === null && !stale && <AccountsChecked engine={engine} actions={actions} />}
       <AiAccounts engine={engine} stale={stale} actions={actions} connect={connect} />
       {others.length > 0 && (
         <ul className="flex flex-col gap-1.5 text-sm">
@@ -697,7 +700,159 @@ export function EngineSection({
       {harnessSettings !== undefined && (
         <HarnessSwitch setting="suggestReplies" {...harnessSettings} />
       )}
+      {!stale && <AccountsAdvanced harnessSettings={harnessSettings} connect={connect} />}
     </Section>
+  );
+}
+
+/**
+ * When the engine last checked the accounts, and Check again, which checks
+ * every account that is on now. From a server that says when it checked.
+ */
+function AccountsChecked({
+  engine,
+  actions,
+}: {
+  readonly engine: EngineStatus;
+  readonly actions: ProviderActions;
+}) {
+  const ctx = usePresentation();
+  const { t } = ctx.i18n;
+  const [asking, setAsking] = useState<"idle" | "asking" | "failed">("idle");
+  const checkedAt = accountsCheckedAt(engine);
+  if (checkedAt === null) return null;
+  const checkAll = () => {
+    setAsking("asking");
+    const on = setUpAccounts(engine).filter(({ setup }) => setup.enabled);
+    void Promise.all(on.map(({ provider }) => actions.recheck(provider.id))).then((took) =>
+      setAsking(took.every(Boolean) ? "idle" : "failed"),
+    );
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <p role="status" className="text-xs text-muted-foreground">
+        {asking === "asking"
+          ? t("accounts.checking")
+          : asking === "failed"
+            ? t("accounts.checkFailed")
+            : t("accounts.checked", { when: timeInSentence(checkedAt, ctx) })}
+      </p>
+      <Button variant="ghost-muted" size="sm" disabled={asking === "asking"} onClick={checkAll}>
+        {t("accounts.checkAgain")}
+      </Button>
+    </div>
+  );
+}
+
+const idleCompactions: ReadonlyArray<IdleCompaction> = ["before-cache-expires", "on-return", "off"];
+
+/**
+ * What applies to every account, folded under one Advanced at the foot of
+ * the page: how often they are checked and when a waiting bot's context is
+ * compacted, each saved as it is chosen, from a server that offers them;
+ * and, in the app on the server's own computer, an endpoint instead of the
+ * accounts' sign-ins.
+ */
+function AccountsAdvanced({
+  harnessSettings,
+  connect,
+}: {
+  readonly harnessSettings: HarnessSettingsProps | undefined;
+  readonly connect: ConnectPlace;
+}) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const checksId = useId();
+  const compactionId = useId();
+  const settings = harnessSettings?.settings ?? null;
+  const minutes = settings?.providerCheckMinutes;
+  const compaction = settings?.idleCompaction;
+  const offered =
+    harnessSettings !== undefined && minutes !== undefined && compaction !== undefined;
+  if (!offered && connect._tag !== "here") return null;
+  const { save, connected, onSave } = harnessSettings ?? {};
+  const saving = save?._tag === "saving";
+  const readOnly = saving || connected !== true;
+  const shownMinutes = (saving ? save.changes.providerCheckMinutes : undefined) ?? minutes;
+  const shownCompaction = (saving ? save.changes.idleCompaction : undefined) ?? compaction;
+  const choose = (changes: HarnessSettingsChanges) => {
+    if (!readOnly) onSave?.({ section: "harnesses", changes });
+  };
+  return (
+    <Collapsible.Root className="w-full text-start">
+      <Collapsible.Trigger className="pressable group -ms-2 flex min-h-8 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
+        <ChevronRightIcon
+          aria-hidden
+          className="size-3.5 transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90 motion-reduce:transition-none rtl:-scale-x-100"
+        />
+        {t("providers.endpoint.open")}
+      </Collapsible.Trigger>
+      <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-(--duration-slide) ease-slide data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0 motion-reduce:transition-opacity">
+        <div className="flex flex-col gap-4 pt-2 pb-1">
+          {offered && shownMinutes !== undefined && shownCompaction !== undefined && (
+            <>
+              <div className="flex flex-col gap-1">
+                <label htmlFor={checksId} className="text-xs">
+                  {t("accounts.checks")}
+                </label>
+                <select
+                  id={checksId}
+                  value={shownMinutes}
+                  aria-readonly={readOnly}
+                  onChange={(event) =>
+                    choose({ providerCheckMinutes: Number(event.currentTarget.value) })
+                  }
+                  className={lineField}
+                >
+                  {providerCheckChoices(shownMinutes).map((each) => (
+                    <option key={each} value={each}>
+                      {providerCheckText(each, i18n)}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-2xs text-pretty text-muted-foreground">
+                  {t("accounts.checks.hint")}
+                </p>
+              </div>
+              <div className="flex flex-col gap-1">
+                <label htmlFor={compactionId} className="text-xs">
+                  {t("accounts.compaction")}
+                </label>
+                <select
+                  id={compactionId}
+                  value={shownCompaction}
+                  aria-readonly={readOnly}
+                  onChange={(event) => {
+                    const chosen = idleCompactions.find(
+                      (each) => each === event.currentTarget.value,
+                    );
+                    if (chosen !== undefined) choose({ idleCompaction: chosen });
+                  }}
+                  className={lineField}
+                >
+                  {idleCompactions.map((each) => (
+                    <option key={each} value={each}>
+                      {t(`accounts.compaction.${each}`)}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-2xs text-pretty text-muted-foreground">
+                  {t(`accounts.compaction.${shownCompaction}.hint`)}
+                </p>
+              </div>
+              {save?._tag === "failed" &&
+                (save.changes.providerCheckMinutes !== undefined ||
+                  save.changes.idleCompaction !== undefined) && (
+                  <p role="alert" className="text-xs text-blocked">
+                    {t("settings.saveFailed")}
+                  </p>
+                )}
+            </>
+          )}
+          {connect._tag === "here" && <EndpointForm onConnect={connect.setup.connectEndpoint} />}
+        </div>
+      </Collapsible.Panel>
+    </Collapsible.Root>
   );
 }
 
@@ -746,7 +901,6 @@ function AiAccounts({
           extra={(account) => version(aiAccountProvider(engine, account))}
         />
       )}
-      {!stale && <AdvancedEndpoint ai={ai} />}
     </>
   );
 }
@@ -1033,7 +1187,7 @@ function HarnessSwitch({
   save,
   connected,
   onSave,
-}: HarnessSettingsProps & { readonly setting: keyof HarnessSettingsChanges }) {
+}: HarnessSettingsProps & { readonly setting: keyof typeof harnessSwitches }) {
   const { t } = useI18n();
   const saving = save._tag === "saving";
   // A save under way when Settings opened is followed by the switch it changes.

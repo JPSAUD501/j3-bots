@@ -36,6 +36,7 @@ Decisions marked **Proposed** are recommendations waiting for the project owner'
 ## Design
 
 - [Design language](design/design-language.md): principles, references, tokens and components.
+- [AI accounts](design/ai-accounts.md): Settings → Providers, the simple path and what sits under Advanced, mapped to T3 Code's Providers settings.
 
 ## Operations
 

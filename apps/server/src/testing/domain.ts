@@ -21,6 +21,7 @@ import * as Listener from "../listener.ts";
 import * as TestTailscale from "./tailscale.ts";
 import type { PushSender } from "../push/PushSender.ts";
 import * as BasePrompt from "../settings/BasePrompt.ts";
+import * as AccountPreferences from "../settings/AccountPreferences.ts";
 import * as SuggestReplies from "../settings/SuggestReplies.ts";
 import * as SettingsStore from "../settings/SettingsStore.ts";
 import * as TestDatabase from "./database.ts";
@@ -180,9 +181,12 @@ const storesOver = (
 ) =>
   Layer.mergeAll(
     engineWith(starting),
-    Layer.mergeAll(BasePrompt.layer, SuggestReplies.layer, TestTelemetry.layer).pipe(
-      Layer.provide(SettingsStore.layer),
-    ),
+    Layer.mergeAll(
+      BasePrompt.layer,
+      SuggestReplies.layer,
+      AccountPreferences.layer,
+      TestTelemetry.layer,
+    ).pipe(Layer.provide(SettingsStore.layer)),
     TestOAuth.layer,
     TestCloudSpeech.layer,
     TestHarnesses.layer,

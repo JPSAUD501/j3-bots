@@ -18,6 +18,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
+import * as Redacted from "effect/Redacted";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { attachmentLimitViolation } from "../attachments.ts";
@@ -182,6 +183,8 @@ export class TestEngineControl extends Context.Service<
     >;
     /** Each list of providers `setProviders` was given, in order. */
     readonly providerLists: Effect.Effect<ReadonlyArray<ReadonlyArray<ProviderInstance>>>;
+    /** The variable values `storeProviderVariables` keeps for each provider, by name. */
+    readonly storedVariables: Effect.Effect<ReadonlyMap<ProviderId, ReadonlyMap<string, string>>>;
     /**
      * The harness guesses the operator's next message after `turnId` of the
      * session, replacing the guess it had there; `null` takes it away. An
@@ -776,6 +779,7 @@ const make = Effect.gen(function* () {
     readonly version: string | null;
   }> = [];
   const providerLists: Array<ReadonlyArray<ProviderInstance>> = [];
+  const storedVariables = new Map<ProviderId, ReadonlyMap<string, string>>();
   let sharedSkillLinks = 0;
   const botSkillLinks: Array<string> = [];
   let loseReply = false;
@@ -1575,6 +1579,17 @@ const make = Effect.gen(function* () {
         providerLists.push(providers);
         return true;
       }),
+    storeProviderVariables: (providerId, variables) =>
+      Effect.sync(() => {
+        const stored = storedVariables.get(providerId);
+        const kept = new Map<string, string>();
+        for (const { name, value } of variables) {
+          const typed = value === null ? stored?.get(name) : Redacted.value(value);
+          if (typed !== undefined) kept.set(name, typed);
+        }
+        storedVariables.set(providerId, kept);
+        return true;
+      }),
 
     consoleLink: command(Effect.succeed("http://127.0.0.1/test-engine")),
 
@@ -2066,6 +2081,7 @@ const make = Effect.gen(function* () {
     updatedProviders: Effect.sync(() => [...updated]),
     harnessExecutables: Effect.sync(() => [...executables]),
     providerLists: Effect.sync(() => [...providerLists]),
+    storedVariables: Effect.sync(() => new Map(storedVariables)),
 
     setReachable,
 

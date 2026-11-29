@@ -300,12 +300,12 @@ const daysIn = (year: number, month: number): number => {
 };
 
 /**
- * The instant a reset names, when it is a well-formed ISO 8601 timestamp
- * (the engine's `IsoDateTime` is any string). Anything else, as `"0"` or a
+ * The instant the engine names, as a usage window's reset or a check, when it
+ * is a well-formed ISO 8601 timestamp (the engine's `IsoDateTime` is any string). Anything else, as `"0"` or a
  * day the month does not have, is no instant rather than one the calendar
  * rolls over to.
  */
-const resetOf = (text: string): DateTime.Utc | null => {
+const instantOf = (text: string): DateTime.Utc | null => {
   const match = ISO_INSTANT.exec(text);
   if (match === null) return null;
   // Seconds and an offset left out are zero.
@@ -346,7 +346,7 @@ const usageOf = (engine: ReportedProvider | undefined): ProviderStatus["usage"] 
             {
               label: window.label.slice(0, 200),
               usedPercent: window.usedPercent,
-              resetsAt: window.resetsAt === undefined ? null : resetOf(window.resetsAt),
+              resetsAt: window.resetsAt === undefined ? null : instantOf(window.resetsAt),
             },
           ],
         }),
@@ -492,8 +492,15 @@ export const providerStatuses = (
       usage: usageOf(reported),
       ...(version === undefined ? {} : { version }),
       ...(update === undefined ? {} : { update }),
+      ...checkedAtOf(reported),
     };
   });
+
+/** When the engine last checked the instance, as it reports it; nothing before a first check. */
+const checkedAtOf = (reported: ReportedProvider | undefined) => {
+  const checkedAt = reported === undefined ? null : instantOf(reported.checkedAt);
+  return checkedAt === null ? {} : { checkedAt };
+};
 
 /** What stands in for a secret in the engine's words. */
 export const REDACTED = "[redacted]";

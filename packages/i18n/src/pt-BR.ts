@@ -2444,6 +2444,41 @@ const sentences = {
     "O login dela é apagado do seu servidor. Os bots nela param até você escolher outra IA para eles.",
   "accounts.remove.confirm": "Remover",
   "accounts.remove.failed": "A conta não foi removida. Tente de novo.",
+  "accounts.variables": "Variáveis de ambiente",
+  "accounts.variables.name": "Nome",
+  "accounts.variables.value": "Valor de {name}",
+  "accounts.variables.saved": "Salvo",
+  "accounts.variables.remove": "Remover {name}",
+  "accounts.variables.add": "Adicionar variável",
+  "accounts.variables.hint":
+    "Definidas toda vez que o programa inicia, como uma chave de API ou uma URL base. Os valores ficam no seu servidor e não aparecem de novo. O J3 Bots define HOME, CLAUDE_CONFIG_DIR, CODEX_HOME e os nomes que começam com J3_.",
+  "accounts.variables.invalid": "Dê a cada variável um nome como API_KEY, uma vez só, e um valor.",
+  "accounts.customModels": "Modelos adicionados pelo id",
+  "accounts.customModels.placeholder": "Um id de modelo por linha",
+  "accounts.customModels.hint":
+    "Para um modelo que o programa roda e que não está na lista dele. Os bots podem escolhê-lo como qualquer outro.",
+  "accounts.customModels.invalid": "Escreva um id de modelo por linha, sem espaços.",
+  "accounts.checked": "Verificado {when}",
+  "accounts.checking": "Verificando suas contas…",
+  "accounts.checkFailed": "Não deu para verificar todas as contas. Tente de novo.",
+  "accounts.checkAgain": "Verificar de novo",
+  "accounts.checks": "Verificar suas contas",
+  "accounts.checks.minute": "A cada minuto",
+  "accounts.checks.minutes": "A cada {count} minutos",
+  "accounts.checks.hour": "A cada hora",
+  "accounts.checks.onStart": "Só quando o J3 Bots inicia",
+  "accounts.checks.hint":
+    "Assim um login feito em outro lugar, ou um limite que voltou, aparece aqui sozinho. Cada verificação roda cada programa uma vez.",
+  "accounts.compaction": "Compactar o contexto de um bot que espera",
+  "accounts.compaction.before-cache-expires": "Antes de o cache expirar",
+  "accounts.compaction.before-cache-expires.hint":
+    "Um pedido curto enquanto o bot espera, para o próximo turno não reenviar tudo. Costuma ser o que menos gasta do seu plano.",
+  "accounts.compaction.on-return": "Quando o bot for acordado de novo",
+  "accounts.compaction.on-return.hint":
+    "Compactado quando o próximo turno começa, que então demora um pouco mais.",
+  "accounts.compaction.off": "Nunca",
+  "accounts.compaction.off.hint":
+    "Só quando o contexto enche. Um turno depois de uma longa espera reenvia tudo.",
   "newBot.model": "Roda em",
   "editBot.permissionMode": "Modo de permissão",
   "editBot.nextTurn": "{name} usa as novas configurações a partir da próxima tarefa.",
@@ -3203,6 +3238,7 @@ const sentences = {
   "settings.t3code.unapproved.detail": "Aprove o J3 Bots no T3 Code, e seus bots poderão usá-lo.",
   "settings.t3code.approve": "Aprovar",
   "settings.t3code.bots": "Escolher bots",
+  "settings.t3code.openAccess": "Abrir Sharing & access no T3 Code",
   "settings.t3code.disconnect.body":
     "Seus bots deixam de usá-lo, e o J3 Bots esquece a aprovação. Para encerrá-la no T3 Code também, revogue lá: Settings → Sharing & access.",
 

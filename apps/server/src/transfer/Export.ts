@@ -94,7 +94,8 @@ const decodeBlobs = Schema.decodeUnknownEffect(Schema.Array(BlobRow));
  * paired device, push registration or delivery in the copy: every device
  * pairs with the server the home moves to. No command receipt either: they
  * answer a device's retry on this server, and one of a webhook routine holds
- * its address, secret included.
+ * its address, secret included. No AI account's variables: their values stay
+ * in this engine's secret store.
  */
 const copyDatabase = Effect.fn("transfer.copyDatabase")(function* (
   source: string,
@@ -118,6 +119,9 @@ const copyDatabase = Effect.fn("transfer.copyDatabase")(function* (
       copy`DELETE FROM command_receipts`,
       // A webhook's secret is its credential: none travels, and the import gives each a new one.
       copy`UPDATE routines SET webhook_secret = NULL`,
+      // An account's variables have their values in the engine's secret store, which stays,
+      // as its sign-in does: the operator sets them again on the server the home moves to.
+      copy`DELETE FROM provider_account_variables`,
     ]),
   );
   // What was deleted leaves no page behind.

@@ -116,5 +116,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0119](0119-a-teammate-carries-the-operators-request.md) | A teammate carries the operator's request, and any bot changes a teammate's look | Accepted for 0.18 |
 | [0120](0120-conversations-the-operator-is-not-in-wait-behind-the-scenes.md) | Conversations the operator is not in wait behind the scenes | Accepted for 0.18 |
 | [0121](0121-an-update-waits-for-the-persons-restart-on-one-channel.md) | A desktop update waits for the operator's restart, and the apps follow their server's channel | Accepted for 0.18 |
+| [0122](0122-an-ai-accounts-variables-and-models-are-the-operators-and-j3-bots-checks-the-accounts-itself.md) | An AI account's variables and models are the operator's, and J3 Bots checks the accounts itself | Accepted for 0.18 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

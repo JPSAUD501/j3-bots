@@ -3,6 +3,7 @@ import type {
   ApprovalDecision,
   EffortLevel,
   EngineStatus,
+  IdleCompaction,
   ModelChoice,
   PermissionMode,
   ProviderId,
@@ -188,11 +189,6 @@ export type ProviderInstance = {
   readonly id: ProviderId;
   /** As the operator sees it, such as "Claude (work account)". */
   readonly name: string;
-  /** Extra environment for the harness, such as an API endpoint and its key. Stored as secrets. */
-  readonly environment: ReadonlyArray<{
-    readonly name: string;
-    readonly value: Redacted.Redacted<string>;
-  }>;
   /** Off, the engine keeps it and runs nothing on it: it reports it `disabled`. */
   readonly enabled: boolean;
 } & (
@@ -216,6 +212,18 @@ export type ProviderInstance = {
       readonly binaryPath: string | undefined;
       /** What the harness starts with after J3 Bots' own arguments; empty for none. */
       readonly launchArguments: string;
+      /**
+       * Models the operator added by their id, which the harness runs though
+       * they are not in its own catalog; the engine lists them with the
+       * catalog's, marked custom.
+       */
+      readonly customModels: ReadonlyArray<string>;
+      /**
+       * The names of the operator's environment variables for the harness,
+       * in order, such as an API endpoint's. Their values are in the engine's
+       * secret store alone, put there by `storeProviderVariables`.
+       */
+      readonly variables: ReadonlyArray<string>;
     }
   | {
       /**
@@ -229,6 +237,11 @@ export type ProviderInstance = {
       readonly harness: "acp-command";
       readonly command: string;
       readonly args: ReadonlyArray<string>;
+      /** Extra environment for the agent. Stored as secrets. */
+      readonly environment: ReadonlyArray<{
+        readonly name: string;
+        readonly value: Redacted.Redacted<string>;
+      }>;
     }
 );
 
@@ -338,6 +351,14 @@ export interface EngineOptions {
    * per Codex turn and per Claude Code query).
    */
   readonly suggestReplies: Stream.Stream<boolean>;
+  /**
+   * When a Claude Code session nobody is in compacts its context
+   * (`IdleCompaction`): the current value, then every change. The engine
+   * reads it as its `idleCompaction`, which every provisioning writes and a
+   * change while the engine runs updates (**Read** at `bc0f04d`,
+   * `contracts/src/settings.ts`, `IDLE_COMPACTION_MODES`).
+   */
+  readonly idleCompaction: Stream.Stream<IdleCompaction>;
   /**
    * The folder of the skills every bot shares, one folder per skill with a
    * `SKILL.md`. Each Claude Code and Codex instance lists them as its own
@@ -505,6 +526,24 @@ export class Engine extends Context.Service<
      * then, so its home stays until the engine took its removal.
      */
     readonly setProviders: (providers: ReadonlyArray<ProviderInstance>) => Effect.Effect<boolean>;
+
+    /**
+     * Keeps `variables` as a Claude Code or Codex provider's environment, in
+     * the engine's secret store and nowhere else: each with a value is
+     * written, each with null keeps the value stored, and the values of
+     * names left out are deleted. It works whether or not the engine runs.
+     * The provider's instance takes them with its next upsert, which the next
+     * `setProviders` sends even when nothing else of it changed, and which
+     * rebuilds it; a stopped engine takes them at its next start. Answers
+     * whether they were stored; the log says why not.
+     */
+    readonly storeProviderVariables: (
+      providerId: ProviderId,
+      variables: ReadonlyArray<{
+        readonly name: string;
+        readonly value: Redacted.Redacted<string> | null;
+      }>,
+    ) => Effect.Effect<boolean>;
 
     /**
      * A link that opens the engine's own web interface, signed in, for setting

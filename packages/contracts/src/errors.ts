@@ -287,6 +287,12 @@ export class Invalid extends Schema.TaggedError<Invalid>()("Invalid", {
      * bookmark requests, new in 0.17.0, answer it.
      */
     "bookmark",
+    /**
+     * An account's variables: one named twice, one J3 Bots sets itself for
+     * the harness, or one kept by name that the account does not have. Only
+     * `engine.setUpProvider` with `variables`, new in 0.18.0, answers it.
+     */
+    "provider-variable",
   ]),
 }) {
   override get message(): string {

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, it } from "@effect/vitest";
-import { CommandId, ProviderId } from "@j3-bots/contracts";
+import { CommandId, ModelId, ProviderId } from "@j3-bots/contracts";
 import { TestEngineControl } from "@j3-bots/engine-t3/testing";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as Redacted from "effect/Redacted";
 import { ServerConfig } from "../config.ts";
 import { homeLayout } from "../home/entries.ts";
 import * as TestDomain from "../testing/domain.ts";
@@ -35,10 +36,11 @@ it.effect("adds an account of a harness in a home of its own, and the running en
       name: "Claude (work)",
       harness: "claude-code",
       home: homeLayout(path, home).providerHome(added),
-      environment: [],
+      variables: [],
       enabled: true,
       binaryPath: undefined,
       launchArguments: "",
+      customModels: [],
     });
     // The first of each harness stays as every install had it.
     assert.deepStrictEqual(
@@ -106,4 +108,47 @@ it.effect("removes an account the operator added, with the sign-in in its home",
       .pipe(Effect.flip);
     assert.deepInclude(missing, { _tag: "NotFound", resource: "provider" });
   }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect(
+  "runs an account with the variables it was given, their values in the engine's store",
+  () =>
+    Effect.gen(function* () {
+      const accounts = yield* ProviderAccounts;
+      const providerId = ProviderId.make("codex");
+      const given = (name: string, value: string) => ({ name, value: Redacted.make(value) });
+      yield* accounts.setUp({
+        commandId: command(),
+        providerId,
+        changes: {
+          variables: [given("OPENAI_BASE_URL", "https://models.example.com"), given("TOKEN", "a")],
+          customModels: [ModelId.make("gpt-local")],
+        },
+      });
+      yield* accounts.setUp({
+        commandId: command(),
+        providerId,
+        changes: { variables: [{ name: "TOKEN", value: null }, given("PROXY", "b")] },
+      });
+      const ran = (yield* lastGiven).find((provider) => provider.id === providerId);
+      assert.deepInclude(ran, { variables: ["TOKEN", "PROXY"], customModels: ["gpt-local"] });
+      const stored = (yield* (yield* TestEngineControl).storedVariables).get(providerId);
+      assert.deepStrictEqual(
+        [...(stored ?? [])],
+        [
+          ["TOKEN", "a"],
+          ["PROXY", "b"],
+        ],
+      );
+      for (const variables of [
+        [given("CODEX_HOME", "/elsewhere")],
+        [{ name: "MISSING", value: null }],
+        [given("PROXY", "c"), given("PROXY", "d")],
+      ]) {
+        const refused = yield* accounts
+          .setUp({ commandId: command(), providerId, changes: { variables } })
+          .pipe(Effect.flip);
+        assert.deepInclude(refused, { _tag: "Invalid", reason: "provider-variable" });
+      }
+    }).pipe(Effect.provide(TestDomain.layer)),
 );

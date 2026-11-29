@@ -32,6 +32,7 @@ import * as ReleaseFeed from "./releases/ReleaseFeed.ts";
 import * as ExpoPushSender from "./push/ExpoPushSender.ts";
 import * as BasePrompt from "./settings/BasePrompt.ts";
 import * as SettingsStore from "./settings/SettingsStore.ts";
+import * as AccountPreferences from "./settings/AccountPreferences.ts";
 import * as SuggestReplies from "./settings/SuggestReplies.ts";
 import * as SharedSkills from "./skills/SharedSkills.ts";
 import * as Telemetry from "./telemetry/Telemetry.ts";
@@ -82,6 +83,7 @@ const engine = Layer.unwrap(
     const path = yield* Path.Path;
     const basePrompt = yield* BasePrompt.BasePrompt;
     const suggestReplies = yield* SuggestReplies.SuggestReplies;
+    const accountPreferences = yield* AccountPreferences.AccountPreferences;
     // Before the engine's first start, which links the shared skills into each harness home.
     yield* SharedSkills.install();
     // The copies J3 Bots installed of the harnesses, which the engine runs from its start.
@@ -110,6 +112,7 @@ const engine = Layer.unwrap(
       systemPromptFile: SYSTEM_PROMPT_FILE,
       basePrompt: basePrompt.text,
       suggestReplies: suggestReplies.enabled,
+      idleCompaction: accountPreferences.idleCompaction,
       sharedSkills: layout.sharedSkills,
       botSkills: WORKSPACE_ENTRIES.skills,
       // The adapter's writes go through the same containment check as the server's.
@@ -181,7 +184,12 @@ export const layer = (options: { readonly adminFd: Option.Option<number> }) =>
     Layer.provide(
       Telemetry.layer().pipe(
         Layer.provideMerge(
-          Layer.mergeAll(BasePrompt.layer, SuggestReplies.layer, TelemetrySwitch.layer),
+          Layer.mergeAll(
+            BasePrompt.layer,
+            SuggestReplies.layer,
+            AccountPreferences.layer,
+            TelemetrySwitch.layer,
+          ),
         ),
         Layer.provide(SettingsStore.layer),
         Layer.provideMerge(TelemetryStore.layer),

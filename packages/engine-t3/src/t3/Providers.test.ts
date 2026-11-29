@@ -28,21 +28,22 @@ import { recheckWhileTimedOut } from "./Rechecks.ts";
 const claude: ProviderInstance = {
   id: ProviderId.make("claude-code"),
   name: "Claude Code",
-  environment: [],
+  variables: [],
   harness: "claude-code",
   home: "/j3/providers/claude-code",
   enabled: true,
   binaryPath: undefined,
   launchArguments: "",
+  customModels: [],
 };
 const scripted: ProviderInstance = {
   id: ProviderId.make("scripted"),
   name: "Scripted agent",
-  environment: [],
   enabled: true,
   harness: "acp-command",
   command: "node",
   args: ["agent.js"],
+  environment: [],
 };
 
 /**
@@ -537,12 +538,13 @@ describe("withFirstCheckBudget", () => {
 const codex: ProviderInstance = {
   id: ProviderId.make("codex"),
   name: "Codex",
-  environment: [],
+  variables: [],
   harness: "codex",
   home: "/j3/providers/codex",
   enabled: true,
   binaryPath: undefined,
   launchArguments: "",
+  customModels: [],
 };
 const codexTimedOut = {
   status: "error",

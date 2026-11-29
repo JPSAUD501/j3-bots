@@ -17,6 +17,7 @@ import * as Schema from "effect/Schema";
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useI18n, usePresentation } from "../app/context";
 import { cn } from "../lib/cn";
+import { PageLink } from "./AiConnect";
 import { ConnectorTile, LineField, StatusBlock } from "./connectors/parts";
 import type { ConnectorsIntents } from "./connectors/screen";
 import { SignInPanel } from "./connectors/SignInPanel";
@@ -592,6 +593,9 @@ function CheckLine({ check }: { check: T3CodeAddressCheck }) {
   );
 }
 
+/** T3 Code's Settings → Sharing & access, by its path in T3 Code's own app. */
+const T3_CODE_ACCESS_PAGE = "/settings/access";
+
 /** Where a checked address or a connector's origin points, as a person reads it. */
 const hostOf = (address: T3CodeAddress | ConnectorOrigin): string => new URL(address).host;
 
@@ -626,6 +630,13 @@ function ConnectedT3Code({
     : hostOf(origin);
   // T3 Code's approval page on the bots' computer opens only there.
   const canApprove = connected && (onBotsComputer || !onLoopback);
+  // T3 Code serves its own app at the address it serves MCP from, Sharing &
+  // access among its pages (**Read** at `bc0f04d`, `/settings/access`), and
+  // opens it where its approval page opens.
+  const accessPage =
+    origin !== null && (onBotsComputer || !onLoopback)
+      ? new URL(T3_CODE_ACCESS_PAGE, origin).href
+      : null;
   const working = connector.status._tag === "connected";
   // Signed out: T3 Code's 30-day approval ended, or it was never given.
   const approval =
@@ -729,6 +740,9 @@ function ConnectedT3Code({
             <p role="alert" className="text-sm text-blocked">
               {t("connector.disconnect.failed")}
             </p>
+          )}
+          {accessPage !== null && (
+            <PageLink href={accessPage}>{t("settings.t3code.openAccess")}</PageLink>
           )}
         </div>
       </Section>

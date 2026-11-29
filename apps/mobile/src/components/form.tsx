@@ -132,6 +132,8 @@ export function TextField(props: {
   readonly readOnly?: boolean;
   readonly multiline?: boolean;
   readonly autoCapitalize?: "none" | "sentences" | "words";
+  /** Whether the keyboard corrects words; by default, only in a field of several lines. */
+  readonly autoCorrect?: boolean;
   /** Takes the focus, and raises the keyboard, as the screen opens. */
   readonly autoFocus?: boolean;
   readonly onBlur?: () => void;
@@ -155,7 +157,7 @@ export function TextField(props: {
         maxLength={props.maxLength}
         multiline={props.multiline === true}
         autoCapitalize={props.autoCapitalize ?? "sentences"}
-        autoCorrect={props.multiline === true}
+        autoCorrect={props.autoCorrect ?? props.multiline === true}
         textAlignVertical={props.multiline === true ? "top" : "center"}
         className={`${fieldClass} ${error === null ? "border-transparent" : "border-blocked"} ${props.readOnly === true ? "text-muted-foreground" : "text-foreground"} ${props.multiline === true ? "min-h-28 py-2" : ""}`}
       />

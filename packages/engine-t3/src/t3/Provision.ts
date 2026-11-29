@@ -4,9 +4,12 @@ import * as NodeCrypto from "node:crypto";
 import * as Effect from "effect/Effect";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import type { IdleCompaction } from "@j3-bots/contracts";
 import type { ToolBridge } from "../Engine.ts";
 import { engineFolders, harnessDefaultHomes, type PrivateFiles } from "./PrivateFiles.ts";
 import { linkSharedSkills } from "./SkillLinks.ts";
@@ -33,8 +36,11 @@ export type InstanceSpec =
       readonly ownCopy: boolean;
       /** The operator's arguments, after J3 Bots' own; empty for none. */
       readonly launchArguments: string;
+      /** Models the operator added by their id (`ProviderInstance.customModels`). */
+      readonly customModels: ReadonlyArray<string>;
       readonly enabled: boolean;
-      readonly environment: ReadonlyArray<EnvironmentVariable>;
+      /** The operator's variables, by name; their values are in the secret store alone. */
+      readonly variables: ReadonlyArray<string>;
     }
   | {
       /** An Agent Client Protocol agent started as a local command. */
@@ -51,21 +57,11 @@ export type InstanceSpec =
  * Whether two specs of an instance run the same: all but its name, which the
  * engine changes without rebuilding the instance (**Read** at `bc0f04d`,
  * `runtimeEqual` in `ProviderInstanceRegistry.ts`). A secret variable counts
- * by its name and value.
+ * by its name, and an agent's own by its value too; an operator's variable
+ * whose value changed is sent again by `Engine.storeProviderVariables`.
  */
 export const sameRuntime = (a: InstanceSpec, b: InstanceSpec): boolean => {
-  if (
-    a.instanceId !== b.instanceId ||
-    a.enabled !== b.enabled ||
-    a.environment.length !== b.environment.length ||
-    a.environment.some(
-      (variable, index) =>
-        variable.name !== b.environment[index]?.name ||
-        Redacted.value(variable.value) !== Redacted.value(b.environment[index].value),
-    )
-  ) {
-    return false;
-  }
+  if (a.instanceId !== b.instanceId || a.enabled !== b.enabled) return false;
   switch (a.kind) {
     case "claude-code":
     case "codex":
@@ -74,17 +70,27 @@ export const sameRuntime = (a: InstanceSpec, b: InstanceSpec): boolean => {
         a.home === b.home &&
         a.executable === b.executable &&
         a.ownCopy === b.ownCopy &&
-        a.launchArguments === b.launchArguments
+        a.launchArguments === b.launchArguments &&
+        sameList(a.customModels, b.customModels) &&
+        sameList(a.variables, b.variables)
       );
     case "acp-local":
       return (
         b.kind === "acp-local" &&
         a.command === b.command &&
-        a.args.length === b.args.length &&
-        a.args.every((arg, index) => arg === b.args[index])
+        sameList(a.args, b.args) &&
+        a.environment.length === b.environment.length &&
+        a.environment.every(
+          (variable, index) =>
+            variable.name === b.environment[index]?.name &&
+            Redacted.value(variable.value) === Redacted.value(b.environment[index].value),
+        )
       );
   }
 };
+
+const sameList = (a: ReadonlyArray<string>, b: ReadonlyArray<string>) =>
+  a.length === b.length && a.every((each, index) => each === b[index]);
 
 /** Whether two specs of an instance are the same, its name included. */
 export const sameInstance = (a: InstanceSpec, b: InstanceSpec): boolean =>
@@ -109,6 +115,8 @@ export interface ProvisionInput {
   readonly sharedSkills: string;
   /** Whether the harnesses guess the operator's next message (`promptSuggestionsEnabled`). */
   readonly suggestReplies: boolean;
+  /** When an idle Claude Code session compacts its context (`EngineOptions.idleCompaction`). */
+  readonly idleCompaction: IdleCompaction;
   /**
    * The server user's home folder (`HOME`), which the commands a Codex bot
    * runs get back (`codexConfig`), or undefined when the server has none, as
@@ -249,8 +257,6 @@ const ENGINE_SETTINGS = {
   // auto-resume and restart continuation.
   sidebarAutoSettleAfterDays: null,
   sidebarAutoSettleOnMerge: false,
-  // An unattended bot has nobody to press a compact button.
-  idleCompaction: "beforeCacheExpires",
   autoResumeLimitedThreads: true,
   // A turn an engine restart cuts short stays ended (`interrupted`): the engine
   // arms no restart continuation, whose pending state it never reports over
@@ -264,6 +270,21 @@ const ENGINE_SETTINGS = {
   // **Read** at `bc0f04d`, `contracts/src/settings.ts`.
   enableAgentBrowserAccess: false,
 } as const;
+
+/**
+ * The engine's word for when an idle Claude Code session compacts (**Read**
+ * at `bc0f04d`, `IDLE_COMPACTION_MODES` in `contracts/src/settings.ts`).
+ * Before the cache expires unless the operator chose otherwise: an unattended
+ * bot has nobody to press a compact button.
+ */
+export const engineIdleCompaction = (mode: IdleCompaction) =>
+  (
+    {
+      "before-cache-expires": "beforeCacheExpires",
+      "on-return": "onReturn",
+      off: "off",
+    } as const
+  )[mode];
 
 const DRIVERS = {
   "claude-code": "claudeAgent",
@@ -321,6 +342,19 @@ const codexProcessHome = (path: Path.Path, input: ProvisionInput, instanceId: st
 const secretFileName = (instanceId: string, variable: string) =>
   `provider-env-${Base64Url.encode(instanceId)}-${Base64Url.encode(variable)}.bin`;
 
+/**
+ * The variable whose value `file` holds in the secret store for
+ * `instanceId`'s instance, or undefined for another instance's file or any
+ * other file. Read at bc0f04d: the engine names each one so.
+ */
+const secretFileVariable = (instanceId: string, file: string): string | undefined => {
+  const prefix = `provider-env-${Base64Url.encode(instanceId)}-`;
+  if (!file.startsWith(prefix) || !file.endsWith(".bin")) return undefined;
+  const decoded = Base64Url.decodeString(file.slice(prefix.length, -".bin".length));
+  if (Result.isFailure(decoded)) return undefined;
+  return secretFileName(instanceId, decoded.success) === file ? decoded.success : undefined;
+};
+
 const JsonObject = Schema.Record(Schema.String, Schema.Unknown);
 const decodeJsonObject = Schema.decodeUnknownOption(Schema.fromJsonString(JsonObject));
 const isJsonObject = Schema.is(JsonObject);
@@ -373,6 +407,25 @@ const CLAUDE_MCP_VARIABLES: ReadonlyArray<SettingsVariable> = [
 ];
 
 /**
+ * Whether J3 Bots or the engine sets the variable `name` for a Claude Code or
+ * Codex instance itself, so an operator's own of that name would replace
+ * what the harness needs: the connection's key, the harness's home
+ * (`CLAUDE_CONFIG_DIR` and `CODEX_HOME`, which the engine sets from its
+ * `homePath`, **Read** at `bc0f04d`), Codex's own `HOME`, the variables of
+ * {@link instanceVariables}, and every name of J3 Bots' own (`J3_`).
+ */
+export const reservedVariable = (name: string): boolean =>
+  name.startsWith("J3_") ||
+  [
+    KEY_VARIABLE,
+    "HOME",
+    "CLAUDE_CONFIG_DIR",
+    "CODEX_HOME",
+    "DISABLE_AUTOUPDATER",
+    ...CLAUDE_MCP_VARIABLES.map((variable) => variable.name),
+  ].includes(name);
+
+/**
  * The variables an instance runs with whatever the connection: for Codex, its
  * own home folder; for Claude Code, {@link CLAUDE_MCP_VARIABLES}, and for a
  * Claude Code J3 Bots installed, its own updater
@@ -408,6 +461,15 @@ const instanceVariables = (
 const binaryPath = (spec: { readonly executable: string | undefined }) =>
   spec.executable === undefined ? {} : { binaryPath: spec.executable };
 
+/**
+ * The models the operator added, as the engine's `customModels`, which it
+ * lists with the harness's catalog and marks custom (**Read** at `bc0f04d`,
+ * `CustomModelSetting` in `contracts/src/model.ts`); left out when there are
+ * none, as the engine's own default.
+ */
+const customModels = (spec: { readonly customModels: ReadonlyArray<string> }) =>
+  spec.customModels.length === 0 ? {} : { customModels: [...spec.customModels] };
+
 const instanceConfig = (input: ProvisionInput, spec: InstanceSpec) => {
   switch (spec.kind) {
     case "claude-code":
@@ -420,6 +482,7 @@ const instanceConfig = (input: ProvisionInput, spec: InstanceSpec) => {
         ]
           .filter((part) => part.length > 0)
           .join(" "),
+        ...customModels(spec),
       };
     case "codex":
       return {
@@ -428,6 +491,7 @@ const instanceConfig = (input: ProvisionInput, spec: InstanceSpec) => {
         ...(spec.launchArguments.trim().length === 0
           ? {}
           : { launchArgs: spec.launchArguments.trim() }),
+        ...customModels(spec),
       };
     case "acp-local":
       return {
@@ -455,6 +519,7 @@ const engineSettings = (
   ...existing,
   ...ENGINE_SETTINGS,
   promptSuggestionsEnabled: input.suggestReplies,
+  idleCompaction: engineIdleCompaction(input.idleCompaction),
   providerInstances: Object.fromEntries([
     ...ENGINE_DEFAULT_INSTANCES.map((driver) => [driver, { driver, enabled: false }] as const),
     ...input.instances.map(
@@ -483,7 +548,7 @@ export const instanceEntry = (
   environment: [
     ...instanceVariables(path, input, spec),
     ...connectionVariables(spec, state.connected),
-    ...spec.environment.map((variable) => secretVariable(variable.name)),
+    ...secretNames(spec).map(secretVariable),
   ],
   config: instanceConfig(input, spec),
 });
@@ -728,6 +793,94 @@ const writeJson = Effect.fnUntraced(function* (files: PrivateFiles, file: string
   yield* files.write(file, `${text}\n`);
 });
 
+/** Where the engine's secret store is, and how its files are written. */
+type SecretStore = Pick<ProvisionInput, "home" | "files">;
+
+/**
+ * The values the secret store holds for `names` of `instanceId`'s instance,
+ * in order; a name with no value stored is left out.
+ */
+export const storedVariableValues = Effect.fnUntraced(function* (
+  home: string,
+  instanceId: string,
+  names: ReadonlyArray<string>,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const { secrets } = engineFolders(path, home);
+  const values: Array<Redacted.Redacted<string>> = [];
+  for (const name of names) {
+    const value = yield* fs
+      .readFileString(path.join(secrets, secretFileName(instanceId, name)))
+      .pipe(Effect.option);
+    if (Option.isSome(value)) values.push(Redacted.make(value.value));
+  }
+  return values;
+});
+
+/** The variables of `spec`'s instance whose values are in the secret store, but the connection's key. */
+const secretNames = (spec: InstanceSpec): ReadonlyArray<string> =>
+  spec.kind === "acp-local" ? spec.environment.map(({ name }) => name) : spec.variables;
+
+/**
+ * Removes the values the secret store holds for `instanceId`'s instance,
+ * but for the variables named in `kept`.
+ */
+const removeSecretsBut = Effect.fnUntraced(function* (
+  input: SecretStore,
+  instanceId: string,
+  kept: ReadonlySet<string>,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const { secrets } = engineFolders(path, input.home);
+  const stored = yield* fs.readDirectory(secrets).pipe(Effect.orElseSucceed(() => []));
+  for (const file of stored) {
+    const variable = secretFileVariable(instanceId, file);
+    if (variable !== undefined && !kept.has(variable)) {
+      yield* input.files.remove(path.join(secrets, file));
+    }
+  }
+});
+
+/**
+ * Keeps `variables` as the operator's variables of `instanceId`'s instance,
+ * in the engine's secret store: a value is written, null keeps the one
+ * stored, and the value of a name left out is deleted. The connection's key
+ * is left to `writeInstance`. The engine reads these files at each change of
+ * its settings (**Read** at `bc0f04d`, `materializeSettingsSecrets` in
+ * `serverSettings.ts`), so a running engine takes them with the next upsert
+ * of the instance.
+ */
+export const storeVariables = Effect.fnUntraced(function* (
+  input: SecretStore,
+  instanceId: string,
+  variables: ReadonlyArray<{
+    readonly name: string;
+    readonly value: Redacted.Redacted<string> | null;
+  }>,
+) {
+  const path = yield* Path.Path;
+  const { secrets } = engineFolders(path, input.home);
+  yield* input.files.folder(secrets);
+  for (const { name, value } of variables) {
+    if (value === null) continue;
+    yield* input.files.write(
+      path.join(secrets, secretFileName(instanceId, name)),
+      Redacted.value(value),
+    );
+  }
+  yield* removeSecretsBut(
+    input,
+    instanceId,
+    new Set([KEY_VARIABLE, ...variables.map(({ name }) => name)]),
+  );
+});
+
+/** Removes every value the secret store holds for an instance the engine no longer runs. */
+export const forgetInstanceSecrets = (input: SecretStore, instanceId: string) =>
+  removeSecretsBut(input, instanceId, new Set());
+
 /**
  * Writes what `spec`'s instance needs besides its entry in the engine's
  * settings: its secret files, then what its harness reads in its home (J3
@@ -751,12 +904,16 @@ const writeInstance = Effect.fnUntraced(function* (
   } else {
     yield* input.files.remove(secretFile);
   }
-  for (const variable of spec.environment) {
-    yield* input.files.write(
-      path.join(secrets, secretFileName(spec.instanceId, variable.name)),
-      Redacted.value(variable.value),
-    );
+  if (spec.kind === "acp-local") {
+    for (const variable of spec.environment) {
+      yield* input.files.write(
+        path.join(secrets, secretFileName(spec.instanceId, variable.name)),
+        Redacted.value(variable.value),
+      );
+    }
   }
+  // A variable no longer there takes its value out of the store with it.
+  yield* removeSecretsBut(input, spec.instanceId, new Set([KEY_VARIABLE, ...secretNames(spec)]));
 
   const unreadable = (file: string) => (reason: string) =>
     new HarnessConfigUnreadable({ file, reason });

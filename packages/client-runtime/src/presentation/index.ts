@@ -27,10 +27,15 @@ export {
   type AccountField,
   type AccountPatch,
   accountPatch,
+  accountsCheckedAt,
   canSetUpAccounts,
   newAccountName,
   noAccountEdits,
+  addedVariable,
+  keptVariables,
+  typedVariableValue,
   type SetUpAccount,
+  type VariableEdit,
   setUpAccounts,
 } from "./accountSetup.ts";
 export {

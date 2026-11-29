@@ -4,14 +4,18 @@ import {
   type CommandError,
   Conflict,
   type EngineStatus,
+  Invalid,
   Label,
   LaunchArguments,
+  ModelId,
   NotFound,
   ProviderId,
   ProviderPath,
+  ProviderVariableName,
+  type ProviderVariableChange,
   SignInHarness,
 } from "@j3-bots/contracts";
-import { Engine } from "@j3-bots/engine-t3";
+import { Engine, reservedVariable } from "@j3-bots/engine-t3";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -29,7 +33,7 @@ import { ServerConfig } from "../config.ts";
 import { engineProviders } from "../engine/providers.ts";
 import { homeLayout } from "../home/entries.ts";
 import { Ids } from "../Ids.ts";
-import { Flag } from "../persistence/columns.ts";
+import { Flag, json } from "../persistence/columns.ts";
 import { transactional } from "../persistence/transaction.ts";
 
 // The AI accounts the operator sets up (decision 0108): each a Claude Code or
@@ -48,6 +52,14 @@ export interface ProviderAccount {
   readonly launchArguments: string;
   /** The operator added it: the first of each harness was not. */
   readonly added: boolean;
+  /** Models the operator added by their id, which its harness runs beside its catalog. */
+  readonly customModels: ReadonlyArray<ModelId>;
+  /**
+   * The names of the variables its harness runs with, in the operator's
+   * order. Their values are in the engine's secret store alone
+   * (`Engine.storeProviderVariables`, decision 0122).
+   */
+  readonly variables: ReadonlyArray<ProviderVariableName>;
 }
 
 const AccountRow = Schema.Struct({
@@ -58,16 +70,14 @@ const AccountRow = Schema.Struct({
   binary_path: Schema.NullOr(ProviderPath),
   launch_arguments: LaunchArguments,
   added: Flag,
+  custom_models_json: json(Schema.Array(ModelId)),
 });
 
-const accountOf = (row: typeof AccountRow.Type): ProviderAccount => ({
-  id: row.id,
-  harness: row.harness,
-  name: row.name,
-  enabled: row.enabled,
-  binaryPath: row.binary_path,
-  launchArguments: row.launch_arguments,
-  added: row.added,
+const encodeModels = Schema.encodeSync(json(Schema.Array(ModelId)));
+
+const VariableRow = Schema.Struct({
+  provider_id: ProviderId,
+  name: ProviderVariableName,
 });
 
 /** The accounts in the order the operator added them, each harness's first first. */
@@ -77,12 +87,56 @@ export const readAccounts = Effect.gen(function* () {
     Request: Schema.Void,
     Result: AccountRow,
     execute: () => sql`
-      SELECT id, harness, name, enabled, binary_path, launch_arguments, added
+      SELECT id, harness, name, enabled, binary_path, launch_arguments, added, custom_models_json
       FROM provider_accounts ORDER BY position
     `,
   })(undefined);
-  return rows.map(accountOf);
+  const variables = yield* SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: VariableRow,
+    execute: () => sql`
+      SELECT provider_id, name FROM provider_account_variables
+      ORDER BY provider_id, position
+    `,
+  })(undefined);
+  return rows.map((row): ProviderAccount => ({
+    id: row.id,
+    harness: row.harness,
+    name: row.name,
+    enabled: row.enabled,
+    binaryPath: row.binary_path,
+    launchArguments: row.launch_arguments,
+    added: row.added,
+    customModels: row.custom_models_json,
+    variables: variables
+      .filter((variable) => variable.provider_id === row.id)
+      .map((variable) => variable.name),
+  }));
 }).pipe(Effect.orDie);
+
+/**
+ * `Invalid("provider-variable")` unless `changes` are a list the account can
+ * have: no name twice, none J3 Bots or the engine sets itself
+ * (`reservedVariable`), and none kept (a null value) that `current` does not
+ * have.
+ */
+const checkVariables = (
+  current: ProviderAccount["variables"],
+  changes: ReadonlyArray<ProviderVariableChange>,
+): Effect.Effect<void, Invalid> => {
+  const names = new Set<string>();
+  for (const change of changes) {
+    if (
+      names.has(change.name) ||
+      reservedVariable(change.name) ||
+      (change.value === null && !current.includes(change.name))
+    ) {
+      return Effect.fail(new Invalid({ reason: "provider-variable" }));
+    }
+    names.add(change.name);
+  }
+  return Effect.void;
+};
 
 /** The first account of `harness`, which every install has and none can remove. */
 export const firstAccount = (harness: SignInHarness): ProviderId => ProviderId.make(harness);
@@ -93,6 +147,9 @@ export interface AccountChanges {
   readonly enabled?: boolean;
   readonly binaryPath?: string | null;
   readonly launchArguments?: string;
+  readonly customModels?: ReadonlyArray<ModelId>;
+  /** The whole list, as `engine.setUpProvider` takes it (`ProviderVariableChange`). */
+  readonly variables?: ReadonlyArray<ProviderVariableChange>;
 }
 
 export class ProviderAccounts extends Context.Service<
@@ -151,6 +208,8 @@ export const withAccounts = (
         binaryPath: account.binaryPath,
         launchArguments: account.launchArguments,
         home: home(account.id),
+        variables: account.variables,
+        customModels: account.customModels,
       },
     };
   }),
@@ -276,15 +335,32 @@ export const layer = Layer.effect(
               Effect.gen(function* () {
                 const before = yield* find(providerId);
                 if (Option.isNone(before)) return yield* new NotFound({ resource: "provider" });
-                const next = { ...before.value, ...changes };
+                const { variables, ...fields } = changes;
+                const next = { ...before.value, ...fields };
                 yield* sql`
                   UPDATE provider_accounts SET
                     name = ${next.name},
                     enabled = ${next.enabled ? 1 : 0},
                     binary_path = ${next.binaryPath},
-                    launch_arguments = ${next.launchArguments}
+                    launch_arguments = ${next.launchArguments},
+                    custom_models_json = ${encodeModels(next.customModels)}
                   WHERE id = ${providerId}
                 `;
+                if (variables === undefined) return;
+                yield* checkVariables(before.value.variables, variables);
+                // The values go to the engine's secret store, never to the
+                // server's database, before the names are saved: a list the
+                // engine could not store is not saved either.
+                if (!(yield* engine.storeProviderVariables(providerId, variables))) {
+                  return yield* new Conflict({ reason: "engine-unavailable" });
+                }
+                yield* sql`DELETE FROM provider_account_variables WHERE provider_id = ${providerId}`;
+                for (const [position, variable] of variables.entries()) {
+                  yield* sql`
+                    INSERT INTO provider_account_variables (provider_id, name, position)
+                    VALUES (${providerId}, ${variable.name}, ${position})
+                  `;
+                }
               }),
             ),
           });

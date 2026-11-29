@@ -2,6 +2,7 @@
 import {
   type EffortLevel,
   EngineStatus,
+  type IdleCompaction,
   type ModelChoice,
   ModelId,
   PermissionMode,
@@ -25,6 +26,7 @@ import {
   ThreadId,
   TurnItemId,
   type ChatAttachment,
+  ClientServerSettingsPatch,
   type OrchestrationV2Command,
   type OrchestrationV2ThreadStreamItem,
 } from "@t3tools/contracts";
@@ -136,9 +138,11 @@ import { levelBeforeTurn, modelOptions, sameOptions } from "./Effort.ts";
 import {
   activeConnection,
   driverOf,
+  engineIdleCompaction,
   instanceEntry,
   instanceIdFor,
   provision,
+  forgetInstanceSecrets,
   provisionInstance,
   sameInstance,
   sameRuntime,
@@ -147,6 +151,8 @@ import {
   linkHomeSkills,
   linkProjectSkills,
   writeBasePrompt,
+  storedVariableValues,
+  storeVariables,
   type InstanceSpec,
 } from "./Provision.ts";
 import {
@@ -305,7 +311,6 @@ const instanceSpecOf =
       instanceId: instanceIdFor(provider.id),
       name: provider.name,
       enabled: provider.enabled,
-      environment: provider.environment,
     };
     switch (provider.harness) {
       case "claude-code":
@@ -317,6 +322,8 @@ const instanceSpecOf =
           executable: provider.binaryPath ?? executables[provider.harness],
           ownCopy: provider.binaryPath === undefined && executables[provider.harness] !== undefined,
           launchArguments: provider.launchArguments,
+          customModels: provider.customModels,
+          variables: provider.variables,
         };
       case "acp-command":
         return {
@@ -468,6 +475,10 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
   const suggestReplies = yield* Ref.make(
     Option.getOrElse(yield* Stream.runHead(options.suggestReplies), () => false),
   );
+  /** When an idle Claude Code session compacts, as last given, which each provisioning writes. */
+  const idleCompaction = yield* Ref.make<IdleCompaction>(
+    Option.getOrElse(yield* Stream.runHead(options.idleCompaction), () => "before-cache-expires"),
+  );
   /** One writer of the engine's settings, the connection and the harness homes at a time. */
   const provisioning = yield* Semaphore.make(1);
   /** The home folder the engine is given (`engineEnvironment`), which a Codex bot's commands get. */
@@ -478,17 +489,53 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
   /** The connection's key the engine was last started with, which its words must not carry. */
   const givenKey = yield* Ref.make<Redacted.Redacted<string> | null>(null);
   /**
+   * The values of each account's variables as last read from the secret
+   * store, with the names they were read for; `storeProviderVariables`
+   * drops an account's, so the next read takes the new ones.
+   */
+  const variableValues = yield* Ref.make<
+    ReadonlyMap<
+      ProviderId,
+      { readonly names: ReadonlyArray<string>; readonly values: ReadonlyArray<string> }
+    >
+  >(new Map());
+  /** The values a provider's harness is given, which its words are cleared of. */
+  const valuesOf = Effect.fn("T3Engine.valuesOf")(function* (provider: ProviderInstance) {
+    if (provider.harness === "acp-command") {
+      return provider.environment.map((variable) => Redacted.value(variable.value));
+    }
+    const read = (yield* Ref.get(variableValues)).get(provider.id);
+    if (
+      read !== undefined &&
+      read.names.length === provider.variables.length &&
+      read.names.every((name, index) => name === provider.variables[index])
+    ) {
+      return read.values;
+    }
+    const values = (yield* storedVariableValues(
+      options.home,
+      instanceIdFor(provider.id),
+      provider.variables,
+    ).pipe(
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.provideService(Path.Path, path),
+    )).map((value) => Redacted.value(value));
+    yield* Ref.update(variableValues, (known) =>
+      new Map(known).set(provider.id, { names: provider.variables, values }),
+    );
+    return values;
+  });
+  /**
    * The secrets the engine's words are cleared of (`withoutSecrets`), as the
    * engine was given them, read each time it becomes ready, and as
    * each batch of a session's events is told: a new connection restarts it.
    */
   const secrets = Effect.gen(function* () {
     const key = yield* Ref.get(givenKey);
+    const given = yield* Effect.forEach(yield* SubscriptionRef.get(providers), valuesOf);
     return [
       ...(key === null ? [] : [Redacted.value(key)]),
-      ...(yield* SubscriptionRef.get(providers)).flatMap((provider) =>
-        provider.environment.map((variable) => Redacted.value(variable.value)),
-      ),
+      ...given.flat(),
       ...options.toolBridge.environment.map((variable) => Redacted.value(variable.value)),
     ];
   });
@@ -525,6 +572,7 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
       basePrompt: yield* Ref.get(basePrompt),
       sharedSkills: options.sharedSkills,
       suggestReplies: yield* Ref.get(suggestReplies),
+      idleCompaction: yield* Ref.get(idleCompaction),
       userHome,
     };
   });
@@ -1117,18 +1165,20 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
   );
 
   /**
-   * Writes the operator's switch for suggested replies into the running
-   * engine's settings, which it reads live (**Read** at `bc0f04d`,
-   * `ProviderSessionManager.ts`, `promptSuggestionsEnabled`). Provisioning
-   * writes it before each start; it is written again each time the engine
-   * becomes ready, since a change made while the engine was starting reaches
-   * neither. A lost reply is tried again; an engine that is not ready waits
-   * for its next start, and a newer value replaces one still being written.
+   * Writes one of the operator's choices into the running engine's settings,
+   * which it reads live: the switch for suggested replies (**Read** at
+   * `bc0f04d`, `ProviderSessionManager.ts`, `promptSuggestionsEnabled`) and
+   * when idle sessions compact (`idleCompaction`, read at each idle check).
+   * Provisioning writes both before each start; each is written again each
+   * time the engine becomes ready, since a change made while the engine was
+   * starting reaches neither. A lost reply is tried again; an engine that is
+   * not ready waits for its next start, and a newer value replaces one still
+   * being written.
    */
-  const writeSuggestReplies = (enabled: boolean) =>
+  const writeSetting = (patch: typeof ClientServerSettingsPatch.Type, what: string) =>
     ready.pipe(
       Effect.andThen(
-        rpc["server.updateSettings"]({ patch: { promptSuggestionsEnabled: enabled } }).pipe(
+        rpc["server.updateSettings"]({ patch }).pipe(
           Effect.timeoutOrElse({
             duration: COMMAND_TIMEOUT,
             orElse: () => Effect.fail(new EngineIndeterminate()),
@@ -1147,20 +1197,39 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
       }),
       Effect.catch((error) =>
         error._tag === "EngineIndeterminate"
-          ? Effect.logWarning("The switch for suggested replies did not reach the engine", error)
+          ? Effect.logWarning(`The operator's choice of ${what} did not reach the engine`, error)
           : Effect.void,
       ),
     );
-  yield* Stream.merge(
-    options.suggestReplies.pipe(Stream.tap((enabled) => Ref.set(suggestReplies, enabled))),
-    stateChanges(state).pipe(
-      Stream.filter((current) => current._tag === "ready"),
-      Stream.mapEffect(() => Ref.get(suggestReplies)),
-    ),
-  ).pipe(
-    Stream.switchMap((enabled) => Stream.fromEffect(writeSuggestReplies(enabled))),
-    Stream.runDrain,
-    Effect.forkScoped,
+  /** Keeps the engine's setting at `values`' latest, written by `patchOf`, from now on. */
+  const followSetting = <A>(
+    values: Stream.Stream<A>,
+    current: Ref.Ref<A>,
+    patchOf: (value: A) => typeof ClientServerSettingsPatch.Type,
+    what: string,
+  ) =>
+    Stream.merge(
+      values.pipe(Stream.tap((value) => Ref.set(current, value))),
+      stateChanges(state).pipe(
+        Stream.filter((now) => now._tag === "ready"),
+        Stream.mapEffect(() => Ref.get(current)),
+      ),
+    ).pipe(
+      Stream.switchMap((value) => Stream.fromEffect(writeSetting(patchOf(value), what))),
+      Stream.runDrain,
+      Effect.forkScoped,
+    );
+  yield* followSetting(
+    options.suggestReplies,
+    suggestReplies,
+    (enabled) => ({ promptSuggestionsEnabled: enabled }),
+    "suggested replies",
+  );
+  yield* followSetting(
+    options.idleCompaction,
+    idleCompaction,
+    (mode) => ({ idleCompaction: engineIdleCompaction(mode) }),
+    "idle compaction",
   );
 
   const openSession = Effect.fn("Engine.openSession")(function* (input: {
@@ -2696,6 +2765,23 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
           ),
         ),
       );
+      if (took) {
+        // What the operator kept for the account goes with it.
+        yield* Ref.update(variableValues, (known) => {
+          const rest = new Map(known);
+          rest.delete(providerId);
+          return rest;
+        });
+        yield* forgetInstanceSecrets(input, instanceIdFor(providerId)).pipe(
+          Effect.provideService(FileSystem.FileSystem, fs),
+          Effect.provideService(Path.Path, path),
+          Effect.catch((cause) =>
+            Effect.logWarning("A removed provider's secrets could not be deleted", { cause }).pipe(
+              Effect.annotateLogs({ providerId }),
+            ),
+          ),
+        );
+      }
       yield* Ref.update(unremoved, (pending) =>
         took
           ? new Set([...pending].filter((each) => each !== providerId))
@@ -2704,6 +2790,43 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
       if (!took) delivered = false;
     }
     return delivered;
+  }, provisioning.withPermits(1));
+
+  /**
+   * The operator's variables of a provider (`Engine.storeProviderVariables`),
+   * written to the engine's secret store, after which the provider counts as
+   * not delivered: the next `setProviders`, or the redelivery below, upserts
+   * it, and the engine reads the new values as the upsert lands.
+   */
+  const storeProviderVariables = Effect.fn("Engine.storeProviderVariables")(function* (
+    providerId: ProviderId,
+    variables: ReadonlyArray<{
+      readonly name: string;
+      readonly value: Redacted.Redacted<string> | null;
+    }>,
+  ) {
+    const stored = yield* storeVariables(
+      { home: options.home, files },
+      instanceIdFor(providerId),
+      variables,
+    ).pipe(
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.provideService(Path.Path, path),
+      Effect.as(true),
+      Effect.catch((cause) =>
+        Effect.logWarning("A provider's variables could not be stored", { cause }).pipe(
+          Effect.annotateLogs({ providerId }),
+          Effect.as(false),
+        ),
+      ),
+    );
+    yield* Ref.update(variableValues, (known) => {
+      const rest = new Map(known);
+      rest.delete(providerId);
+      return rest;
+    });
+    if (stored) yield* Ref.update(undelivered, (pending) => new Set([...pending, providerId]));
+    return stored;
   }, provisioning.withPermits(1));
 
   /**
@@ -2791,6 +2914,7 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
     updateProvider,
     setHarnessExecutable,
     setProviders,
+    storeProviderVariables,
     consoleLink,
     linkSharedSkills: linkSharedSkillsNow,
     linkBotSkills,

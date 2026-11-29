@@ -14,12 +14,14 @@ import * as PlatformError from "effect/PlatformError";
 import { parse } from "smol-toml";
 import { engineFolders, makePrivateFiles, type PrivateFiles } from "./PrivateFiles.ts";
 import {
+  forgetInstanceSecrets,
   type InstanceSpec,
   linkHomeSkills,
   linkProjectSkills,
   provision,
   provisionInstance,
   storeConnection,
+  storeVariables,
   writeBasePrompt,
 } from "./Provision.ts";
 
@@ -35,6 +37,7 @@ const machine = Layer.mergeAll(NodeServices.layer, SecureRandom.layerWebCrypto, 
 
 const Settings = Schema.fromJsonString(
   Schema.Struct({
+    idleCompaction: Schema.optional(Schema.String),
     providerInstances: Schema.Record(
       Schema.String,
       Schema.Struct({
@@ -43,6 +46,7 @@ const Settings = Schema.fromJsonString(
           Schema.Struct({
             launchArgs: Schema.optional(Schema.String),
             binaryPath: Schema.optional(Schema.String),
+            customModels: Schema.optional(Schema.Array(Schema.String)),
           }),
         ),
         environment: Schema.optional(
@@ -85,8 +89,9 @@ const setUp = Effect.gen(function* () {
       executable: undefined,
       ownCopy: false,
       launchArguments: "",
+      customModels: [],
       enabled: true,
-      environment: [],
+      variables: [],
     },
     {
       kind: "codex",
@@ -96,8 +101,9 @@ const setUp = Effect.gen(function* () {
       executable: undefined,
       ownCopy: false,
       launchArguments: "",
+      customModels: [],
       enabled: true,
-      environment: [],
+      variables: [],
     },
   ];
   const input = {
@@ -114,6 +120,7 @@ const setUp = Effect.gen(function* () {
     systemPromptFile: ".j3/system.md",
     basePrompt: 'Say "done" when done.',
     suggestReplies: true,
+    idleCompaction: "before-cache-expires" as const,
     sharedSkills: path.join(home, "shared-skills"),
     userHome: "/home/sam",
   };
@@ -746,6 +753,92 @@ describe("suggested replies", () => {
       assert.isFalse(yield* switchOf);
       yield* provision({ ...input, suggestReplies: true });
       assert.isTrue(yield* switchOf);
+    }).pipe(Effect.scoped, Effect.provide(machine)),
+  );
+});
+
+describe("what the operator set up of an account", () => {
+  const valueFile = (path: Path.Path, secrets: string, name: string) =>
+    path.join(
+      secrets,
+      `provider-env-${Base64Url.encode("j3-claude")}-${Base64Url.encode(name)}.bin`,
+    );
+
+  it.effect(
+    "gives its harness the variables, their values only in the secret store, and lists its models",
+    () =>
+      Effect.gen(function* () {
+        const { fs, path, input, userdata, secrets, settings } = yield* setUp;
+        const [claude, codex] = input.instances;
+        if (claude === undefined || codex === undefined) return assert.fail("two instances");
+        const withVariables = (variables: ReadonlyArray<string>) => ({
+          ...input,
+          instances: [{ ...claude, customModels: ["claude-next"], variables }, codex],
+        });
+
+        yield* storeVariables(input, "j3-claude", [
+          { name: "TEAM_REGION", value: Redacted.make("TEAM_REGION-value") },
+          { name: "TEAM_FLAG", value: Redacted.make("TEAM_FLAG-value") },
+        ]);
+        yield* provision(withVariables(["TEAM_REGION", "TEAM_FLAG"]));
+        const claudeEntry = (yield* settings).providerInstances["j3-claude"];
+        assert.deepStrictEqual(claudeEntry?.config?.customModels, ["claude-next"]);
+        assert.isUndefined((yield* settings).providerInstances["j3-codex"]?.config?.customModels);
+        const declared = (claudeEntry?.environment ?? []).filter(({ name }) =>
+          name.startsWith("TEAM_"),
+        );
+        assert.deepStrictEqual(declared, [
+          { name: "TEAM_REGION", value: "", sensitive: true },
+          { name: "TEAM_FLAG", value: "", sensitive: true },
+        ]);
+        assert.strictEqual(
+          yield* fs.readFileString(valueFile(path, secrets, "TEAM_FLAG")),
+          "TEAM_FLAG-value",
+        );
+        assert.notInclude(
+          yield* fs.readFileString(path.join(userdata, "settings.json")),
+          "TEAM_FLAG-value",
+        );
+
+        // One the operator removed leaves the store with it.
+        yield* provision(withVariables(["TEAM_REGION"]));
+        assert.isFalse(yield* fs.exists(valueFile(path, secrets, "TEAM_FLAG")));
+        assert.isTrue(yield* fs.exists(valueFile(path, secrets, "TEAM_REGION")));
+      }).pipe(Effect.scoped, Effect.provide(machine)),
+  );
+
+  it.effect("changes the stored values, keeps one sent as null, and forgets them all", () =>
+    Effect.gen(function* () {
+      const { fs, path, input, secrets } = yield* setUp;
+      yield* storeVariables(input, "j3-claude", [
+        { name: "TOKEN", value: Redacted.make("old") },
+        { name: "REGION", value: Redacted.make("eu") },
+      ]);
+
+      yield* storeVariables(input, "j3-claude", [
+        { name: "TOKEN", value: Redacted.make("new") },
+        { name: "MODE", value: null },
+      ]);
+      assert.strictEqual(yield* fs.readFileString(valueFile(path, secrets, "TOKEN")), "new");
+      assert.isFalse(yield* fs.exists(valueFile(path, secrets, "REGION")));
+
+      yield* storeVariables(input, "j3-claude", [{ name: "TOKEN", value: null }]);
+      assert.strictEqual(yield* fs.readFileString(valueFile(path, secrets, "TOKEN")), "new");
+
+      yield* forgetInstanceSecrets(input, "j3-claude");
+      assert.isFalse(yield* fs.exists(valueFile(path, secrets, "TOKEN")));
+    }).pipe(Effect.scoped, Effect.provide(machine)),
+  );
+});
+
+describe("idle compaction", () => {
+  it.effect("is what the operator chose, in the engine's words", () =>
+    Effect.gen(function* () {
+      const { input, settings } = yield* setUp;
+      yield* provision({ ...input, idleCompaction: "on-return" });
+      assert.strictEqual((yield* settings).idleCompaction, "onReturn");
+      yield* provision({ ...input, idleCompaction: "off" });
+      assert.strictEqual((yield* settings).idleCompaction, "off");
     }).pipe(Effect.scoped, Effect.provide(machine)),
   );
 });

@@ -1,0 +1,498 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!--
+  A picture of Settings → Providers (docs/design/ai-accounts.md): the simple
+  path first, one account's Advanced open, and the page's Advanced at its foot.
+  Not the app's code. Open it in a browser from the repository, so the fonts load.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI accounts mock</title>
+    <style>
+      @font-face {
+        font-family: "Instrument Sans";
+        font-weight: 400;
+        src: url("../../../packages/design-tokens/fonts/InstrumentSans-Regular.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Instrument Sans";
+        font-weight: 500;
+        src: url("../../../packages/design-tokens/fonts/InstrumentSans-Medium.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Instrument Sans";
+        font-weight: 600;
+        src: url("../../../packages/design-tokens/fonts/InstrumentSans-SemiBold.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Bricolage Grotesque";
+        font-weight: 700;
+        src: url("../../../packages/design-tokens/fonts/BricolageGrotesque-Bold.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "JetBrains Mono";
+        font-weight: 400;
+        src: url("../../../packages/design-tokens/fonts/JetBrainsMono-Regular.woff2") format("woff2");
+      }
+      :root {
+        --background: #ffffff;
+        --surface: #ffffff;
+        --sidebar: #f6f6f7;
+        --muted: #f0f0f2;
+        --border: #e8e8ec;
+        --input: #d4d4da;
+        --foreground: #101012;
+        --muted-foreground: #5f5f69;
+        --accent: #101012;
+        --accent-foreground: #ffffff;
+        --success: oklch(0.52 0.12 160);
+        --waiting: oklch(0.52 0.12 65);
+        --blocked: oklch(0.53 0.2 27);
+        --control-on: oklch(0.52 0.12 160);
+        --control-off: #82828a;
+        --control-thumb: #ffffff;
+        --sans: "Instrument Sans", system-ui, sans-serif;
+        --display: "Bricolage Grotesque", var(--sans);
+        --mono: "JetBrains Mono", ui-monospace, monospace;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+          --background: #000000;
+          --surface: #101012;
+          --sidebar: #09090a;
+          --muted: #19191c;
+          --border: rgb(255 255 255 / 9%);
+          --input: rgb(255 255 255 / 15%);
+          --foreground: #f5f5f6;
+          --muted-foreground: #a3a3ad;
+          --accent: #f5f5f6;
+          --accent-foreground: #0a0a0b;
+          --success: oklch(0.78 0.14 160);
+          --waiting: oklch(0.82 0.15 80);
+          --blocked: oklch(0.71 0.17 25);
+          --control-on: oklch(0.6 0.13 160);
+          --control-off: #6b6b73;
+          --control-thumb: #f5f5f6;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 32px 16px;
+        background: var(--background);
+        color: var(--foreground);
+        font: 400 14px/20px var(--sans);
+      }
+      .dialog {
+        display: flex;
+        max-width: 860px;
+        margin: 0 auto;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        background: var(--surface);
+      }
+      nav {
+        flex: none;
+        width: 200px;
+        padding: 16px 8px;
+        background: var(--sidebar);
+        border-inline-end: 1px solid var(--border);
+      }
+      nav a {
+        display: block;
+        padding: 8px 12px;
+        border-radius: 12px;
+        color: var(--muted-foreground);
+        text-decoration: none;
+      }
+      nav a[aria-current] {
+        background: var(--muted);
+        color: var(--foreground);
+        font-weight: 500;
+      }
+      main {
+        flex: 1;
+        min-width: 0;
+        padding: 24px 28px 32px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      h1 {
+        margin: 0;
+        font: 700 24px/28px var(--display);
+        letter-spacing: -0.035em;
+      }
+      .lead {
+        margin: 4px 0 0;
+        color: var(--muted-foreground);
+      }
+      .xs {
+        font-size: 13px;
+        line-height: 18px;
+      }
+      .muted {
+        color: var(--muted-foreground);
+      }
+      .row-line {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 8px;
+      }
+      .ghost {
+        border: 0;
+        background: none;
+        color: var(--muted-foreground);
+        font: 600 13px/18px var(--sans);
+        padding: 4px 10px;
+        border-radius: 999px;
+      }
+      .ghost:hover {
+        background: var(--muted);
+        color: var(--foreground);
+      }
+      .accounts {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .account {
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 12px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .account-head {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .account-head .name {
+        font-weight: 500;
+        font-size: 15px;
+      }
+      .account-head .state {
+        font-size: 13px;
+      }
+      .grow {
+        flex: 1;
+        min-width: 0;
+      }
+      .ok {
+        color: var(--success);
+      }
+      .wait {
+        color: var(--waiting);
+      }
+      .btn {
+        border-radius: 999px;
+        font: 600 14px/20px var(--sans);
+        padding: 8px 16px;
+        border: 1px solid transparent;
+      }
+      .primary {
+        background: var(--accent);
+        color: var(--accent-foreground);
+      }
+      .secondary {
+        background: var(--muted);
+        color: var(--foreground);
+      }
+      .outline {
+        background: var(--surface);
+        border-color: var(--input);
+        color: var(--foreground);
+      }
+      .destructive {
+        background: var(--surface);
+        border-color: var(--input);
+        color: var(--blocked);
+      }
+      .fold {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--muted-foreground);
+        font-size: 13px;
+      }
+      .fold::before {
+        content: "›";
+        display: inline-block;
+        font-size: 16px;
+        transform: rotate(90deg);
+      }
+      .fold.closed::before {
+        transform: none;
+      }
+      .panel {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        padding-top: 4px;
+      }
+      label,
+      .label {
+        font-size: 13px;
+        line-height: 18px;
+      }
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .input {
+        width: 100%;
+        min-height: 36px;
+        padding: 8px 12px;
+        border: 1px solid transparent;
+        border-radius: 12px;
+        background: var(--muted);
+        color: var(--foreground);
+        font: 400 14px/20px var(--sans);
+      }
+      .input.mono {
+        font-family: var(--mono);
+        font-size: 13px;
+      }
+      .input::placeholder {
+        color: var(--muted-foreground);
+      }
+      .hint {
+        font-size: 12px;
+        line-height: 16px;
+        color: var(--muted-foreground);
+        margin: 0;
+      }
+      .variable {
+        display: grid;
+        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 32px;
+        gap: 6px;
+        align-items: center;
+      }
+      .x {
+        width: 32px;
+        height: 32px;
+        border: 0;
+        border-radius: 999px;
+        background: none;
+        color: var(--muted-foreground);
+        font-size: 16px;
+      }
+      .actions {
+        display: flex;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .switch-row {
+        display: flex;
+        gap: 16px;
+        align-items: flex-start;
+      }
+      .switch {
+        flex: none;
+        width: 36px;
+        height: 20px;
+        border-radius: 999px;
+        background: var(--control-on);
+        position: relative;
+        margin-top: 2px;
+      }
+      .switch::after {
+        content: "";
+        position: absolute;
+        inset-block: 2px;
+        inset-inline-end: 2px;
+        width: 16px;
+        border-radius: 999px;
+        background: var(--control-thumb);
+      }
+      select.input {
+        appearance: none;
+        max-width: 320px;
+      }
+      @media (max-width: 640px) {
+        nav {
+          display: none;
+        }
+        main {
+          padding: 20px 16px 24px;
+        }
+        .variable {
+          grid-template-columns: minmax(0, 1fr) 32px;
+        }
+        .variable .input:nth-child(2) {
+          grid-row: 2;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="dialog">
+      <nav aria-label="Settings">
+        <a href="#">You</a>
+        <a href="#">Notifications</a>
+        <a href="#">Appearance</a>
+        <a href="#" aria-current="page">Providers</a>
+        <a href="#">Usage</a>
+        <a href="#">Connectors</a>
+        <a href="#">T3 Code</a>
+      </nav>
+      <main>
+        <header>
+          <h1>Providers</h1>
+          <p class="lead">The AI accounts your bots think with.</p>
+        </header>
+
+        <div>
+          <div>Running, version 0.1.13</div>
+          <div class="row-line">
+            <span class="xs muted" role="status">Checked 2 minutes ago</span>
+            <button class="ghost" type="button">Check again</button>
+          </div>
+        </div>
+
+        <section class="accounts" aria-label="AI accounts">
+          <article class="account">
+            <div class="account-head">
+              <div class="grow">
+                <div class="name">Claude</div>
+                <div class="state ok">Connected</div>
+              </div>
+              <span class="fold closed">Advanced</span>
+            </div>
+          </article>
+
+          <article class="account">
+            <div class="account-head">
+              <div class="grow">
+                <div class="name">Claude for work</div>
+                <div class="state ok">Connected</div>
+              </div>
+            </div>
+            <div class="switch-row">
+              <div class="grow">
+                <div>Use Claude for work</div>
+                <p class="hint">Turning it off stops what its bots are doing right now.</p>
+              </div>
+              <span class="switch" role="img" aria-label="On"></span>
+            </div>
+            <span class="fold">Advanced</span>
+            <div class="panel">
+              <div class="field">
+                <label for="name">Name</label>
+                <input id="name" class="input" value="Claude for work" />
+              </div>
+              <div class="field">
+                <label for="program">Program</label>
+                <input id="program" class="input" placeholder="The copy J3 Bots keeps up to date" />
+                <p class="hint">Leave empty to use the copy J3 Bots keeps up to date.</p>
+              </div>
+              <div class="field">
+                <label for="options">Launch options</label>
+                <input id="options" class="input mono" />
+                <p class="hint">Added each time the program starts. They can change what its bots are allowed to do.</p>
+              </div>
+              <fieldset class="field" style="border: 0; margin: 0; padding: 0">
+                <legend class="label" style="padding: 0; margin-bottom: 4px">Environment variables</legend>
+                <div class="variable">
+                  <input class="input mono" aria-label="Name" value="ANTHROPIC_BASE_URL" />
+                  <input class="input" type="password" aria-label="Value of ANTHROPIC_BASE_URL" placeholder="Saved" />
+                  <button class="x" type="button" aria-label="Remove ANTHROPIC_BASE_URL">×</button>
+                </div>
+                <div class="variable">
+                  <input class="input mono" aria-label="Name" value="TEAM_REGION" />
+                  <input class="input" type="password" aria-label="Value of TEAM_REGION" value="eu-west" />
+                  <button class="x" type="button" aria-label="Remove TEAM_REGION">×</button>
+                </div>
+                <div>
+                  <button class="ghost" type="button" style="margin-inline-start: -10px">+ Add variable</button>
+                </div>
+                <p class="hint">
+                  Set each time the program starts, as an API key or a base URL. Values stay on your server and aren’t
+                  shown again. J3 Bots sets HOME, CLAUDE_CONFIG_DIR, CODEX_HOME and names starting with J3_ itself.
+                </p>
+              </fieldset>
+              <div class="field">
+                <label for="models">Models added by id</label>
+                <textarea id="models" class="input mono" rows="2" placeholder="One model id per line">claude-next-preview</textarea>
+                <p class="hint">For a model the program runs that isn’t in its own list. Bots can then pick it like any other.</p>
+              </div>
+              <div class="field">
+                <span class="label">Sign-in folder</span>
+                <span class="muted">~/.j3-bots/providers/claude-code_k2m9</span>
+                <p class="hint">J3 Bots keeps this account’s sign-in here.</p>
+              </div>
+              <p class="muted" style="margin: 0">Saving restarts this account: what its bots are doing now stops.</p>
+              <div class="actions">
+                <button class="btn destructive" type="button">Remove account</button>
+                <button class="btn primary" type="button">Save</button>
+              </div>
+            </div>
+          </article>
+
+          <article class="account">
+            <div class="account-head">
+              <div class="grow">
+                <div class="name">ChatGPT</div>
+                <div class="state wait">Not signed in</div>
+              </div>
+              <button class="btn secondary" type="button">Sign in with ChatGPT</button>
+            </div>
+          </article>
+
+          <div>
+            <button class="btn outline" type="button">Add account</button>
+          </div>
+        </section>
+
+        <div class="switch-row">
+          <div class="grow">
+            <div>Update Claude Code and Codex automatically</div>
+            <p class="hint">J3 Bots keeps the copies it installed up to date. An update waits until the bots using it finish what they’re doing.</p>
+          </div>
+          <span class="switch" role="img" aria-label="On"></span>
+        </div>
+        <div class="switch-row">
+          <div class="grow">
+            <div>Suggest what to say next</div>
+            <p class="hint">After a bot answers, a reply you might send shows faintly in the message box. Each suggestion uses a little of your AI plan.</p>
+          </div>
+          <span class="switch" role="img" aria-label="On"></span>
+        </div>
+
+        <span class="fold">Advanced</span>
+        <div class="panel">
+          <div class="field">
+            <label for="checks">Check your accounts</label>
+            <select id="checks" class="input">
+              <option>Every minute</option>
+              <option selected>Every 5 minutes</option>
+              <option>Every 15 minutes</option>
+              <option>Every hour</option>
+              <option>Only when J3 Bots starts</option>
+            </select>
+            <p class="hint">So a sign-in made elsewhere, or a limit that reset, shows here on its own. Each check runs each program once.</p>
+          </div>
+          <div class="field">
+            <label for="compaction">Compact a waiting bot’s context</label>
+            <select id="compaction" class="input">
+              <option selected>Before the cache expires</option>
+              <option>When the bot is next woken</option>
+              <option>Never</option>
+            </select>
+            <p class="hint">A short request while the bot waits, so its next turn doesn’t send everything again. Usually the cheapest on your plan.</p>
+          </div>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>

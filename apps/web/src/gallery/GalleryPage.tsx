@@ -134,6 +134,7 @@ import {
   sameModel,
   type ModelSetting,
   type SettingsPage,
+  noAccountEdits,
   setUpAccounts,
   type ThemeChoice,
   themeChoices,
@@ -4343,7 +4344,7 @@ function AccountFrame({ label, edits }: { label: string; edits: { readonly binar
           entry={entry}
           actions={providerActions}
           stale={false}
-          defaultEdits={{ name: null, launchArguments: null, ...edits }}
+          defaultEdits={{ ...noAccountEdits, ...edits }}
         />
       </ul>
     </Frame>
