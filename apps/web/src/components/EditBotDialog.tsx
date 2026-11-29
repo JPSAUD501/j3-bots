@@ -337,7 +337,7 @@ export function EditBotDialog({
         <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup
           aria-labelledby={titleId}
-          className={`${screenDialog} tablet:top-12 tablet:bottom-12 tablet:max-w-lg`}
+          className={`${screenDialog} tablet:bottom-12 tablet:max-w-lg`}
           {...(at === "title" ? { initialFocus: titleRef } : {})}
         >
           {/* Mounted afresh with each opening, so it starts from the bot as saved. */}

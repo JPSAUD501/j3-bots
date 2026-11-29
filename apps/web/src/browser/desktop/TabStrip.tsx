@@ -562,7 +562,7 @@ export function TabStrip({
         <div
           role="tablist"
           aria-label={t("desktopBrowser.tabs")}
-          className="flex min-w-0 items-end gap-0.5"
+          className="flex min-w-0 items-end gap-0.5 [-webkit-app-region:no-drag]"
         >
           {frontTab !== undefined && tabOf(frontTab, Math.max(0, room - 40), false)}
           {others.length > 0 && (
@@ -612,7 +612,8 @@ export function TabStrip({
             element.scrollLeft += rtl ? -event.deltaY : event.deltaY;
           }}
           style={{ maskImage: fadeOf(faded) }}
-          className="min-w-0 shrink overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          // The tabs are pressed and dragged, and scrolled with the wheel: never the window's to move.
+          className="min-w-0 shrink overflow-x-auto overflow-y-hidden [scrollbar-width:none] [-webkit-app-region:no-drag] [&::-webkit-scrollbar]:hidden"
         >
           <div
             ref={setLayer}

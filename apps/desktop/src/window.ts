@@ -22,8 +22,8 @@ const clamp = (value: number, low: number, high: number) => Math.max(low, Math.m
 
 /**
  * Where the window opens: where it closed, moved and shrunk as needed to lie
- * whole on the work area of the display it overlaps most, so its title bar
- * is always within reach. When it overlaps no display the system has now, at
+ * whole on the work area of the display it overlaps most, so its top row,
+ * which moves it, is always within reach. When it overlaps no display the system has now, at
  * its default size, placed by the system.
  */
 export const openingBounds = (

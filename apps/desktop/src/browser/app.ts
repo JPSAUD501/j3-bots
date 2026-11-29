@@ -37,6 +37,7 @@ import {
   DesktopBrowserState,
   DesktopDownload,
   IPC_CHANNELS,
+  CONTROLS_ROW,
 } from "@j3-bots/desktop-bridge";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
@@ -71,6 +72,7 @@ import { electronFetch } from "../electronFetch.ts";
 import { onWayland } from "../displayServer.ts";
 import type { Language } from "../language.ts";
 import { DesktopSettings } from "../settings.ts";
+import { opensMenuFromKeys, windowWithControls } from "../windowControls.ts";
 import { searchFor } from "./address.ts";
 import { type Download, makeCommand, zoomPage } from "./commands.ts";
 import { type MenuAsked, type PageAction, type PageMenuItem, pageMenu } from "./contextMenu.ts";
@@ -853,7 +855,8 @@ export const serveBrowser = (options: {
     const openWindow = () => {
       const existing = panes.get("window");
       if (existing !== undefined) return existing;
-      const window = new BrowserWindow({
+      // Its tab strip is its top row, which its controls share.
+      const window = windowWithControls(CONTROLS_ROW.browserStrip, {
         width: 1280,
         height: 860,
         minWidth: 480,
@@ -1194,6 +1197,11 @@ export const serveBrowser = (options: {
         event.preventDefault();
         if (shortcut === "address" || shortcut === "find") pane.window.webContents.focus();
         pane.window.webContents.send(IPC_CHANNELS.browserShortcut, encodeShortcut(shortcut));
+      });
+      // As in the window's own page: its window has no menu bar for Alt to show.
+      opensMenuFromKeys(contents, () => {
+        const pane = paneOf(ref);
+        return pane === undefined || pane.window.isDestroyed() ? null : pane.window;
       });
     };
 

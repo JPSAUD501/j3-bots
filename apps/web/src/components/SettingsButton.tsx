@@ -93,7 +93,7 @@ export function SettingsButton({ data, intents }: SettingsButtonProps) {
           <Dialog.Backdrop className={dialogBackdrop} />
           <Dialog.Popup
             aria-labelledby={titleId}
-            className={`${screenDialog} tablet:top-12 tablet:bottom-12 tablet:max-w-3xl`}
+            className={`${screenDialog} tablet:bottom-12 tablet:max-w-3xl`}
           >
             <settingsPanel.Component
               data={data}

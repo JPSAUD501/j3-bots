@@ -110,7 +110,7 @@ export function BrowserViewer({
 
   return (
     <section aria-labelledby={headingId} className="flex h-full min-h-0 flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-3">
+      <header className="window-row flex h-14 shrink-0 items-center gap-2 border-b border-border window-px-3">
         <h2
           ref={headingRef}
           id={headingId}

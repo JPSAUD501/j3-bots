@@ -25,6 +25,7 @@ import {
   SealRequest,
   type SealResult,
   SecretCopy,
+  CONTROLS_ROW,
 } from "@j3-bots/desktop-bridge";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -92,6 +93,7 @@ import * as WebLinks from "./webLinks.ts";
 import { makeTokenSeal } from "./tokenSeal.ts";
 import * as Updater from "./updater.ts";
 import { MIN_SIZE, openingBounds } from "./window.ts";
+import * as WindowControls from "./windowControls.ts";
 
 // The desktop app: a window on the web client's own build, served from a
 // privileged custom scheme, which reaches the server the operator named at
@@ -614,10 +616,10 @@ const program = Effect.gen(function* () {
     (yield* settings.get).window,
     screen.getAllDisplays().map((display) => display.workArea),
   );
-  // Before the window: its title bar and background take the appearance kept
+  // Before the window: its controls and background take the appearance kept
   // from the last launch, so nothing shows in the other theme before the page paints.
   const appearance = yield* Appearance.start();
-  const window = new BrowserWindow({
+  const window = WindowControls.windowWithControls(CONTROLS_ROW.main, {
     ...placed.bounds,
     minWidth: MIN_SIZE.width,
     minHeight: MIN_SIZE.height,
@@ -641,6 +643,7 @@ const program = Effect.gen(function* () {
   mainContents = window.webContents;
   if (placed.maximized) window.maximize();
   yield* Appearance.serve({ window, appearance, fromApp });
+  yield* WindowControls.serve({ fromApp });
   // A restart the page asks for, as once a keyring is unlocked (Chromium
   // keeps the encryption it set up for the process, so only a new one sees
   // the unlocked keyring), is the updater's: it may be into an update.

@@ -65,6 +65,7 @@ const bridge: DesktopBridge = {
   },
   reportLanguage: (report) => ipcRenderer.send(IPC_CHANNELS.language, report),
   reportAppearance: (report) => ipcRenderer.send(IPC_CHANNELS.appearance, report),
+  reportWindowControls: (report) => ipcRenderer.send(IPC_CHANNELS.windowControls, report),
   systemTheme: () => ipcRenderer.invoke(IPC_CHANNELS.systemTheme),
   reportTray: (report) => ipcRenderer.send(IPC_CHANNELS.tray, report),
   onCommand: (listener) => {

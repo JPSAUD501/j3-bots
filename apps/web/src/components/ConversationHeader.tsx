@@ -68,7 +68,7 @@ export function ConversationHeader({
   return (
     <header
       data-slot="conversation-header"
-      className="flex h-14 shrink-0 items-center gap-1 border-b border-border px-2 @tablet:px-3"
+      className="window-row flex h-14 shrink-0 items-center gap-1 border-b border-border window-px-2 @tablet:window-px-3"
     >
       <Button
         variant="ghost"

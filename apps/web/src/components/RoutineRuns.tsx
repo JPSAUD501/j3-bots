@@ -179,7 +179,7 @@ export function RoutineRunsDialog({
         <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup
           aria-labelledby={titleId}
-          className={`${screenDialog} tablet:top-12 tablet:bottom-auto tablet:max-h-[calc(100dvh-6rem)] tablet:max-w-lg`}
+          className={`${screenDialog} tablet:bottom-auto tablet:max-h-[calc(100dvh-6rem)] tablet:max-w-lg`}
         >
           <header className="flex h-14 shrink-0 items-center gap-1 border-b border-border ps-4 pe-2">
             <Dialog.Title id={titleId} className="display-type truncate text-lg">

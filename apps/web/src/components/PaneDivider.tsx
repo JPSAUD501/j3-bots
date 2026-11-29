@@ -138,7 +138,7 @@ export function PaneDivider({
       onLostPointerCapture={onPointerEnd}
       onDoubleClick={half}
       onKeyDown={onKeyDown}
-      className="group relative z-10 -mx-1.5 grid w-3 shrink-0 cursor-col-resize touch-none place-items-center outline-none"
+      className="group relative z-10 -mx-1.5 grid w-3 shrink-0 cursor-col-resize touch-none place-items-center outline-none [-webkit-app-region:no-drag]"
     >
       <span className="h-8.5 w-1 rounded-full bg-border transition-colors group-hover:bg-muted-foreground group-focus-visible:bg-accent group-active:bg-muted-foreground" />
     </div>

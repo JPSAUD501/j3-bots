@@ -218,6 +218,7 @@ describe("the desktop bridge", () => {
       onAppLink: call,
       reportLanguage: call,
       reportAppearance: call,
+      reportWindowControls: call,
       systemTheme: call,
       reportTray: call,
       onCommand: call,

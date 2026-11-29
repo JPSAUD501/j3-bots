@@ -100,7 +100,7 @@ function PanelFrame({ title, onClose, headingRef, headingId, children }: PanelFr
   const { t } = useI18n();
   return (
     <div data-slot="details" className="flex h-full min-h-0 flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-1 px-2">
+      <header className="window-row flex h-14 shrink-0 items-center gap-1 window-px-2">
         <Button
           variant="ghost"
           size="icon"

@@ -292,7 +292,8 @@ export function DesktopBrowser({
 
   return (
     <div ref={root} className="flex h-full min-h-0 w-full flex-col bg-sidebar">
-      <div className="flex items-end">
+      {/* The top row, which the window's controls may share. */}
+      <div className="window-row flex items-end window-px-0">
         {onToConversation !== undefined && (
           <button
             type="button"
