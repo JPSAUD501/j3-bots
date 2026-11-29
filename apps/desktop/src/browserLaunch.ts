@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as Effect from "effect/Effect";
 import { app, type BrowserWindow, Menu } from "electron";
+import { BROWSER_SWITCH } from "./browserSwitch.ts";
 import { APP_ID } from "./identity.ts";
 import { launchCommand, windowsCommandLine } from "./restart.ts";
 
@@ -18,14 +19,8 @@ import { launchCommand, windowsCommandLine } from "./restart.ts";
 //
 // The name is the product's, so it is not translated.
 
-/** The switch that opens the app's browser in its own window. */
-export const BROWSER_SWITCH = "--browser";
-
 /** The name the system shows for the app's browser. */
 export const BROWSER_NAME = "J3 Browser";
-
-/** Whether a launch, with `args`, asks for the browser's own window. */
-export const opensBrowser = (args: ReadonlyArray<string>): boolean => args.includes(BROWSER_SWITCH);
 
 /**
  * Gives the browser's own window its own place on Windows' taskbar, apart

@@ -22,8 +22,9 @@ import {
 // Windows and Linux the system's minimize, maximize and close are drawn over
 // the row's end on no fill of their own (Window Controls Overlay), so the
 // row's color shows through them in any theme, and the page keeps that corner
-// free with `env(titlebar-area-*)`. Their symbols take the theme's text color
-// and the row's height, which the page reports as they change. On macOS the
+// free with `env(titlebar-area-*)`. Their symbols take the color of the text of
+// what lies under them, and the row's height, which the page reports as they
+// change. On macOS the
 // traffic lights are set in the row's start, centered in its height. A
 // window's title is still set, for the taskbar and the window switcher.
 //
@@ -126,10 +127,10 @@ interface Options {
 }
 
 /**
- * Takes each page's report of its top row and the theme's text color, and
+ * Takes each page's report of its top row and the text color under the controls, and
  * draws its window's controls to match, at the row's height at the page's
  * zoom, so they fill it whatever the zoom: on Windows and Linux the overlay,
- * its symbols in the theme's color; on macOS the traffic lights, which the
+ * its symbols in that color; on macOS the traffic lights, which the
  * system colors itself, centered in the row.
  */
 export const serve = Effect.fn("desktop.windowControls.serve")(function* ({ fromApp }: Options) {

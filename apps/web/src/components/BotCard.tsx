@@ -188,6 +188,8 @@ export function BotCardProvider({
   const clicked = useRef<HTMLElement | null>(null);
   // Where the pointer last stopped on a bot: moving on from there starts its rest again.
   const rest = useRef<{ readonly x: number; readonly y: number } | null>(null);
+  // A key pressed elsewhere put the card away: the pointer moving on the face brings none until it leaves.
+  const keyed = useRef(false);
 
   const focusInside = () => popup.current?.contains(document.activeElement) === true;
   const close = () => {
@@ -240,8 +242,12 @@ export function BotCardProvider({
   };
 
   const control: CardControl = {
-    hoverEnter: restOn,
+    hoverEnter: (botId, event) => {
+      keyed.current = false;
+      restOn(botId, event);
+    },
     hoverMove: (botId, event) => {
+      if (keyed.current) return;
       const from = rest.current;
       if (from !== null && Math.hypot(event.clientX - from.x, event.clientY - from.y) <= REST_SLOP)
         return;
@@ -250,6 +256,7 @@ export function BotCardProvider({
     hoverLeave: () => {
       clicked.current = null;
       rest.current = null;
+      keyed.current = false;
       clear(openTimer);
       if (shownRef.current?.via === "hover") closeLater();
     },
@@ -285,6 +292,7 @@ export function BotCardProvider({
     if (MODIFIERS.has(event.key)) return;
     if (event.target instanceof Node && popup.current?.contains(event.target) === true) return;
     clear(openTimer);
+    keyed.current = true;
     if (shownRef.current?.via === "hover" && event.key !== "Escape") close();
   });
   useEffect(() => {
@@ -546,7 +554,7 @@ function ShownCard({
   );
 }
 
-/** The dot that says a bot's status, by its face: on its card, and on the rail's faces. */
+/** The color of the line that says a bot's status on its card. */
 const STATUS_TEXT: Record<CardStatus, string> = {
   working: "text-muted-foreground",
   waiting: "text-waiting",

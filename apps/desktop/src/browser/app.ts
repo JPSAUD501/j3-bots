@@ -982,9 +982,10 @@ export const serveBrowser = (options: {
       if (leaving !== null && leaving !== ref) capturePreview(leaving);
       places.put(ref, place, true);
       const pane = panes.get(place);
-      // Sent to the other place, or picked there from this one, the tab is followed there.
+      // Sent to the other place, or picked there from this one, the tab is followed there:
+      // the main window shows again where it was hidden, as when the app started as J3 Browser.
       if (pane !== undefined && from !== undefined && (from !== place || asker !== place)) {
-        pane.window.focus();
+        bringForward(pane.window);
       }
       runFork(browser.focus(ref));
     };

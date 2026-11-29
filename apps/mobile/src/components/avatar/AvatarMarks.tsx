@@ -88,8 +88,8 @@ export function AvatarMarks({
   /** The avatar. */
   readonly children: ReactNode;
 }) {
-  if (!primary && status === null) return children;
   const marks = avatarMarks(size);
+  // Drawn the same way with no mark, so the avatar is not made again as a dot comes or goes.
   return (
     <View style={{ width: size, height: size }}>
       {children}

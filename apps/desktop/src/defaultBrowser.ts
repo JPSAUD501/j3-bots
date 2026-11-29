@@ -22,7 +22,7 @@ import {
 } from "./defaultBrowserLinux.ts";
 import { renderBrowserEntry, WEB_SCHEMES } from "./desktopEntry.ts";
 import { appOrigin, schemeOf } from "./identity.ts";
-import { BROWSER_SWITCH } from "./browserLaunch.ts";
+import { BROWSER_SWITCH } from "./browserSwitch.ts";
 import { launchCommand, runningAppImage, windowsCommandLine } from "./restart.ts";
 import { DesktopSettings } from "./settings.ts";
 

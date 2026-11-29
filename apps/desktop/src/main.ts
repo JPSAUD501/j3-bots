@@ -58,6 +58,7 @@ import {
 } from "electron";
 import { secretClipboard } from "@j3-bots/client-runtime/presentation";
 import { desktopIcon, renderAppIcon } from "@j3-bots/design-tokens/raster";
+import { opensBrowser } from "./browserSwitch.ts";
 import * as Appearance from "./appearance.ts";
 import * as AppLinks from "./appLinks.ts";
 import * as DefaultBrowser from "./defaultBrowser.ts";
@@ -239,7 +240,8 @@ const program = Effect.gen(function* () {
   // tray, its window shown only when they ask for it.
   const hidden = Autostart.launchedHidden();
   // Started as J3 Browser, or with a web link: the browser's window opens, and the main one stays away.
-  const asBrowser = BrowserLaunch.opensBrowser(process.argv) || webLinksIn(process.argv).length > 0;
+  const startedWithLinks = webLinks.waiting();
+  const asBrowser = opensBrowser(process.argv) || startedWithLinks;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const settings = yield* Settings.DesktopSettings;
@@ -650,9 +652,15 @@ const program = Effect.gen(function* () {
     },
   });
   mainContents = window.webContents;
-  // Maximizing shows a window: one that opens out of sight does so as it first shows.
-  if (placed.maximized && (hidden || asBrowser)) window.once("show", () => window.maximize());
-  else if (placed.maximized) window.maximize();
+  // Maximizing shows a window: one that opens out of sight does so as it first shows, and
+  // stays maximized in the settings until then.
+  let maximizesOnShow = placed.maximized && (hidden || asBrowser);
+  if (maximizesOnShow) {
+    window.once("show", () => {
+      maximizesOnShow = false;
+      window.maximize();
+    });
+  } else if (placed.maximized) window.maximize();
   yield* Appearance.serve({ window, appearance, fromApp });
   yield* WindowControls.serve({ fromApp });
   // A restart the page asks for, as once a keyring is unlocked (Chromium
@@ -702,7 +710,7 @@ const program = Effect.gen(function* () {
 
   const saveBounds = () => {
     const bounds = window.getNormalBounds();
-    const state = { ...bounds, maximized: window.isMaximized() };
+    const state = { ...bounds, maximized: maximizesOnShow || window.isMaximized() };
     return runPromise(
       settings
         .update((current) => ({ ...current, window: state }))
@@ -759,7 +767,7 @@ const program = Effect.gen(function* () {
   yield* BrowserLaunch.serve(browserApp.openWindow);
   openBrowserWindow = browserApp.openWindow;
   // A web link opens the browser's window by itself.
-  if ((asBrowser && webLinksIn(process.argv).length === 0) || browserWhileStarting) {
+  if ((asBrowser && !startedWithLinks) || browserWhileStarting) {
     browserApp.openWindow();
   }
   yield* SignInRelay.serve({ window, fromApp, bringForward: forward });
@@ -901,7 +909,7 @@ if (app.requestSingleInstanceLock()) {
     // and a web link shows the browser's window, in front of this one.
     if (Autostart.startsHidden(argv) || webLinksIn(argv).length > 0) return;
     // J3 Browser opens the browser's window, or brings it forward, and leaves the main one where it is.
-    if (BrowserLaunch.opensBrowser(argv)) {
+    if (opensBrowser(argv)) {
       if (openBrowserWindow === null) browserWhileStarting = true;
       else openBrowserWindow();
       return;

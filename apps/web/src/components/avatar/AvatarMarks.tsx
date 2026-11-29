@@ -51,8 +51,8 @@ export function AvatarMarks({
   readonly children: ReactNode;
 }) {
   const { t } = useI18n();
-  if (!primary && status === null) return children;
   const marks = avatarMarks(size);
+  // Drawn the same way with no mark, so the avatar is not made again as a dot comes or goes.
   return (
     <span className="relative inline-flex shrink-0">
       {children}

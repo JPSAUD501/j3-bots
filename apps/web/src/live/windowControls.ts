@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useSyncExternalStore } from "react";
+import { type Channels, over, readableOn } from "./controlsColor";
 import type { Desktop } from "./desktop";
 
 // The desktop app draws its window's controls over the page's top row, on no
@@ -41,15 +42,35 @@ export function useUnderControls(row: number): void {
   }, [row]);
 }
 
-/** `css`, a CSS color, as `#rrggbb` as the page draws it now: the browser resolves and converts it. */
+/** One pixel the page's colors are drawn to, to read them back as the page draws them now. */
+let pixel: CanvasRenderingContext2D | null | undefined;
+
+/** `css`, a CSS color, as the page draws it now: the browser resolves and converts it. */
+function channelsOf(css: string): Channels | null {
+  if (pixel === undefined) {
+    pixel = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  }
+  if (pixel === null) return null;
+  pixel.clearRect(0, 0, 1, 1);
+  // A color the canvas cannot read leaves its fill as it was: nothing, then.
+  pixel.fillStyle = "transparent";
+  pixel.fillStyle = css;
+  pixel.fillRect(0, 0, 1, 1);
+  const [red, green, blue, alpha] = pixel.getImageData(0, 0, 1, 1).data;
+  if (red === undefined || green === undefined || blue === undefined || alpha === undefined) {
+    return null;
+  }
+  return [red, green, blue, alpha];
+}
+
+/** `css`, a CSS color, as `#rrggbb` as the page draws it now. */
 function hexOf(css: string): string | null {
-  const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-  if (context === null) return null;
-  context.fillStyle = css;
-  context.fillRect(0, 0, 1, 1);
-  const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
-  if (red === undefined || green === undefined || blue === undefined) return null;
-  return `#${[red, green, blue].map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
+  const channels = channelsOf(css);
+  if (channels === null) return null;
+  return `#${channels
+    .slice(0, 3)
+    .map((channel) => channel.toString(16).padStart(2, "0"))
+    .join("")}`;
 }
 
 /**
@@ -67,9 +88,14 @@ function titleBarArea(): HTMLElement {
 
 /**
  * The color of the text of what the page draws under the window's controls,
- * a `row` CSS pixels tall top row: whatever lies there, a row, a screen that
- * starts below them, a dialog's scrim or the image viewer. `null` where the
- * window has no controls over its page, as in full screen.
+ * a `row` CSS pixels tall top row, at the controls' corner:
+ * whatever lies there, a row, a screen that reaches up under them, a dialog's
+ * scrim or the image viewer. What shows there is the first surface with a
+ * background nothing shows through, under the scrims and tints over it; its
+ * text is the text of what lies on top, such as the viewer's over its
+ * backdrop, or else the surface's own, such as a dark stage's under a scrim
+ * that inherits the page's dark text. `null` where the window has no
+ * controls over its page, as in full screen.
  */
 function textUnderControls(area: HTMLElement, row: number): string | null {
   const free = area.getBoundingClientRect();
@@ -78,15 +104,34 @@ function textUnderControls(area: HTMLElement, row: number): string | null {
   // The controls take the row's start (macOS, or a right-to-left Windows) or its end.
   const x = free.left > 0 ? free.left / 2 : (free.right + width) / 2;
   const y = Math.min(free.height, row) / 2;
-  const under = document.elementFromPoint(x, y) ?? document.body;
-  return getComputedStyle(under).color;
+  const stack = document.elementsFromPoint(x, y).map((element) => {
+    const style = getComputedStyle(element);
+    return { background: channelsOf(style.backgroundColor), text: style.color };
+  });
+  const top = stack[0]?.text ?? getComputedStyle(document.body).color;
+  // Topmost first: the scrims and tints down to the first surface nothing shows through.
+  const tints: Array<Channels> = [];
+  for (const { background, text } of stack) {
+    if (background === null || background[3] === 0) continue;
+    if (background[3] < 255) {
+      tints.push(background);
+      continue;
+    }
+    const texts = [top, text];
+    const index = readableOn(
+      texts.map(channelsOf),
+      tints.reduceRight((below, tint) => over(tint, below), background),
+    );
+    return texts[index] ?? top;
+  }
+  return top;
 }
 
 /**
  * Calls `redrawn` each time the page may draw what lies under the controls
  * anew: the appearance and the theme, which change its root's classes and the
  * theme's sheets in its head; what the page shows, a screen, a dialog or a
- * viewer coming or going; the window's size; and the zoom, which changes how
+ * viewer coming or going, and once it has slid or faded in; the window's size; and the zoom, which changes how
  * many of the screen's pixels a CSS pixel takes. Once a frame at most.
  * Answers a function that stops it.
  */
@@ -113,6 +158,9 @@ function watchDrawing(redrawn: () => void): () => void {
     attributeFilter: ["media"],
   });
   drawn.observe(document.body, { childList: true, subtree: true });
+  // A sheet or a pane slides in, or fades, after it is added or switched: read it once it is there.
+  document.addEventListener("transitionend", soon, true);
+  document.addEventListener("animationend", soon, true);
   window.addEventListener("resize", soon);
   const atZoom = () => window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
   let zoom = atZoom();
@@ -125,6 +173,8 @@ function watchDrawing(redrawn: () => void): () => void {
   zoom.addEventListener("change", zoomed);
   return () => {
     drawn.disconnect();
+    document.removeEventListener("transitionend", soon, true);
+    document.removeEventListener("animationend", soon, true);
     window.removeEventListener("resize", soon);
     zoom.removeEventListener("change", zoomed);
     if (frame !== null) cancelAnimationFrame(frame);

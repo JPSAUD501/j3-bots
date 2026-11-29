@@ -229,6 +229,14 @@ describe("a bot's card", () => {
     expect(isOpen()).toBe(true);
     key(elsewhere(), { key: "a" });
     expect(isOpen()).toBe(false);
+
+    // The mouse nudged as the operator types brings it back no more; leaving and coming back does.
+    pointer("pointermove", faceIn(wren()), { clientX: 20, clientY: 20 });
+    wait(cardTiming.rest);
+    expect(isOpen()).toBe(false);
+    pointer("pointerout", faceIn(wren()));
+    openByHover();
+    expect(isOpen()).toBe(true);
   });
 
   it("sends a quick message to the bot's conversation without opening it, and says so", async () => {
