@@ -2564,11 +2564,37 @@ export const en = {
   "settings.notifications.previews.hint":
     "Notifications include the first line of the message. Anyone who can see your screen can read it.",
   "settings.notifications.allow": "Allow notifications in this browser",
-  "settings.notifications.allowPhone": "Allow notifications on this phone",
-  "settings.notifications.phone.default": "This phone shows none until you allow them.",
-  "settings.notifications.phone.granted": "This phone shows notifications.",
-  "settings.notifications.phone.denied":
-    "This phone blocks notifications from J3 Bots. Allow them in the phone’s settings.",
+  "settings.notifications.phone.linked": "This phone gets them while it stays connected.",
+  "settings.notifications.phone.unlinked": "This phone gets none until it stays connected.",
+  "settings.notifications.openPhone": "Phone settings",
+  "settings.phoneLink": "Phone",
+  "settings.phoneLink.description":
+    "This phone’s connection to J3 Bots, which brings your bots’ notifications while the app is closed.",
+  "phone.link.switch": "Stay connected",
+  "phone.link.switch.hint":
+    "Keeps a quiet connection to your own server, shown as an ongoing notification. Nothing goes through anyone else’s servers.",
+  "phone.link.status.connected": "Connected since {when}",
+  "phone.link.status.connecting": "Connecting…",
+  "phone.link.status.unreadable":
+    "This phone can no longer read the connection’s sign-in, so it stays off.",
+  "phone.link.reconnect": "Reconnect",
+  "phone.link.failed": "This phone couldn’t keep the connection’s sign-in. Try again.",
+  "phone.link.channel": "Connection",
+  "phone.link.connected": "J3 Bots connected",
+  "phone.link.connecting": "J3 Bots connecting…",
+  "phone.notifications.title": "Notifications",
+  "phone.notifications.off": "Notifications from J3 Bots are off on this phone, so none shows.",
+  "phone.notifications.allow": "Allow notifications",
+  "phone.battery.title": "Battery",
+  "phone.battery.hint":
+    "Android may pause the connection to save battery. Let J3 Bots run without battery restrictions, so notifications arrive on time.",
+  "phone.battery.allow": "Remove the restriction",
+  "phone.battery.samsung":
+    "On a Samsung phone, also: Settings › Battery › Background usage limits, and add J3 Bots to Never sleeping apps.",
+  "phone.battery.xiaomi":
+    "On a Xiaomi phone, also: Settings › Apps › J3 Bots, set Battery saver to No restrictions and turn Autostart on.",
+  "phone.battery.motorola":
+    "On a Motorola phone, also: Settings › Apps › J3 Bots › App battery usage, and choose Unrestricted.",
   "settings.notifications.browser.default": "This browser shows none until you allow them.",
   "settings.notifications.browser.granted": "This browser shows notifications.",
   "settings.notifications.browser.denied":
@@ -2582,7 +2608,8 @@ export const en = {
   "settings.device.current": "This device",
   "settings.device.neverSeen": "Not connected yet",
   "settings.device.lastSeen": "Last seen {when}",
-  "settings.device.pushOn": "Push notifications on",
+  "settings.device.phone.connected": "Connected",
+  "settings.device.phone.offline": "Not connected since {when}",
   "settings.device.revoke": "Sign out",
   "settings.device.revoke.named": "Sign out {name}",
   "settings.device.revoke.title": "Sign out {name}?",

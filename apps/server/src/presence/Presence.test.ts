@@ -7,7 +7,6 @@ import {
   type DeviceId,
   type EntryTarget,
   type Notification,
-  PushToken,
 } from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -21,6 +20,7 @@ import { Devices } from "../devices/Devices.ts";
 import { Entries, type EntryDraft } from "../entries/Entries.ts";
 import { SettingsService } from "../settings/SettingsService.ts";
 import * as TestDomain from "../testing/domain.ts";
+import { linkPhone } from "../testing/phone.ts";
 import { Presence, type Viewer } from "./Presence.ts";
 
 const conversation = (botId: BotId): EntryTarget => ({ _tag: "conversation", botId });
@@ -56,21 +56,8 @@ const pairDevice = (name: string) =>
     return (yield* devices.pair({ code, name })).deviceId;
   });
 
-/** The device registers for push, with a token of its own. */
-const registerPush = (deviceId: DeviceId) =>
-  Effect.gen(function* () {
-    const devices = yield* Devices;
-    yield* devices.registerPush({
-      commandId: CommandId.make(`register-${deviceId}`),
-      deviceId,
-      registration: {
-        provider: "expo",
-        token: PushToken.make(`ExponentPushToken[fixture-${deviceId}]`),
-        platform: "android",
-        language: "en",
-      },
-    });
-  });
+/** The device turns its phone's link on. */
+const turnLinkOn = (deviceId: DeviceId) => linkPhone(deviceId).pipe(Effect.asVoid);
 
 /** A socket's notifications, as they arrive. */
 const listen = (viewer: Viewer) =>
@@ -186,26 +173,26 @@ it.effect("tells of a bot's request for help in its browser by why it asks, neve
   }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );
 
-it.effect("pushes a bot's request for help in its browser in fixed words", () =>
+it.effect("words a bot's request for help in its browser in fixed words for a phone", () =>
   Effect.gen(function* () {
     yield* previewsOn;
     const scout = yield* createBot("Scout");
-    yield* registerPush(yield* pairDevice("Phone"));
+    yield* turnLinkOn(yield* pairDevice("Phone"));
     yield* asksForHelp(scout.id);
     const sql = yield* SqlClient.SqlClient;
-    const pushed = yield* sql<{
+    const worded = yield* sql<{
       readonly title: string;
       readonly body: string;
       readonly plain_body: string;
-    }>`SELECT title, body, plain_body FROM push_deliveries`;
-    assert.deepStrictEqual(pushed, [
+    }>`SELECT title, body, plain_body FROM phone_deliveries`;
+    assert.deepStrictEqual(worded, [
       {
         title: "Scout",
         body: "Needs your help in the browser: Enter a sign-in code on tickets.example.com",
         plain_body: "Needs your help in the browser",
       },
     ]);
-  }).pipe(Effect.provide(TestDomain.layer)),
+  }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );
 
 it.effect(
@@ -237,7 +224,7 @@ it.effect(
 );
 
 it.effect(
-  "tells a device on each of its sockets, pushes to a registered one with none, and neither to a revoked one",
+  "tells a device on each of its sockets, leaves a phone with none to its link, and neither a revoked one",
   () =>
     Effect.gen(function* () {
       const presence = yield* Presence;
@@ -245,11 +232,11 @@ it.effect(
       const laptop = yield* pairDevice("Laptop");
       const phone = yield* pairDevice("Phone");
       const tablet = yield* pairDevice("Tablet");
-      // Paired, with no socket, but never registered: nothing reaches it.
+      // Paired, with no socket and no link: nothing reaches it.
       yield* pairDevice("Browser");
-      yield* registerPush(laptop);
-      yield* registerPush(phone);
-      yield* registerPush(tablet);
+      yield* turnLinkOn(laptop);
+      yield* turnLinkOn(phone);
+      yield* turnLinkOn(tablet);
       const queues = [
         yield* listen(yield* presence.connect(laptop)),
         yield* listen(yield* presence.connect(laptop)),
@@ -262,17 +249,17 @@ it.effect(
 
       const entry = yield* says(scout.id, "Done");
       const recipients = yield* presence.recipients(conversation(scout.id), entry);
-      assert.deepStrictEqual([recipients?.live, recipients?.push], [[laptop], [phone]]);
+      assert.deepStrictEqual([recipients?.live, recipients?.phones], [[laptop], [phone]]);
       for (const queue of queues) assert.strictEqual((yield* Queue.take(queue)).entryId, entry.id);
     }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );
 
-it.effect("keeps a device live until its last socket closes, then leaves it to a push", () =>
+it.effect("keeps a device live until its last socket closes, then leaves it to its link", () =>
   Effect.gen(function* () {
     const presence = yield* Presence;
     const scout = yield* createBot("Scout");
     const laptop = yield* pairDevice("Laptop");
-    yield* registerPush(laptop);
+    yield* turnLinkOn(laptop);
     const first = yield* Scope.make();
     const second = yield* Scope.make();
     yield* presence.connect(laptop).pipe(Scope.provide(first));
@@ -280,7 +267,7 @@ it.effect("keeps a device live until its last socket closes, then leaves it to a
     const entry = yield* says(scout.id, "Done");
     const sets = presence
       .recipients(conversation(scout.id), entry)
-      .pipe(Effect.map((recipients) => [recipients?.live, recipients?.push]));
+      .pipe(Effect.map((recipients) => [recipients?.live, recipients?.phones]));
 
     yield* Scope.close(first, Exit.void);
     assert.deepStrictEqual(yield* sets, [[laptop], []]);
@@ -289,13 +276,13 @@ it.effect("keeps a device live until its last socket closes, then leaves it to a
   }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );
 
-it.effect("tells nobody, by socket or push, of what one device has in view", () =>
+it.effect("tells nobody, by socket or link, of what one device has in view", () =>
   Effect.gen(function* () {
     const presence = yield* Presence;
     const scout = yield* createBot("Scout");
     const laptop = yield* pairDevice("Laptop");
     const phone = yield* pairDevice("Phone");
-    yield* registerPush(phone);
+    yield* turnLinkOn(phone);
     const watching = yield* presence.connect(laptop);
     const queue = yield* listen(yield* presence.connect(laptop));
     yield* watching.view(conversation(scout.id));
@@ -308,7 +295,7 @@ it.effect("tells nobody, by socket or push, of what one device has in view", () 
     const unseen = yield* says(scout.id, "Done");
     assert.strictEqual((yield* Queue.take(queue)).entryId, unseen.id);
     const recipients = yield* presence.recipients(conversation(scout.id), unseen);
-    assert.deepStrictEqual([recipients?.live, recipients?.push], [[laptop], [phone]]);
+    assert.deepStrictEqual([recipients?.live, recipients?.phones], [[laptop], [phone]]);
   }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );
 
@@ -318,7 +305,7 @@ it.effect("notifies nothing of a teammate message, urgent or not", () =>
     const scout = yield* createBot("Scout");
     const wren = yield* createBot("Wren");
     const phone = yield* pairDevice("Phone");
-    yield* registerPush(phone);
+    yield* turnLinkOn(phone);
 
     for (const direction of ["sent", "received"] as const) {
       const card = yield* add(direction === "sent" ? scout.id : wren.id, {

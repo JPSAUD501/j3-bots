@@ -4,7 +4,7 @@ import { type AvatarState, avatarMood } from "@j3-bots/client-runtime/presentati
 import type { I18n } from "@j3-bots/i18n";
 import type { Avatar, BotId, Routine, RoutineRun, RosterItem } from "@j3-bots/contracts";
 import * as DateTime from "effect/DateTime";
-import type { AppLink } from "../links.ts";
+import type { BotLink } from "../links.ts";
 import type { WidgetTarget } from "./native.ts";
 
 // What the home-screen widgets show, as the app hands it to Android
@@ -121,7 +121,7 @@ export interface WidgetFacts {
   readonly results: ReadonlyMap<string, string>;
   /** A run that did not report back, or whose message could not be read, in words. */
   readonly runText: (run: RoutineRun) => string;
-  readonly link: (link: AppLink) => string;
+  readonly link: (link: BotLink) => string;
   readonly now: number;
 }
 

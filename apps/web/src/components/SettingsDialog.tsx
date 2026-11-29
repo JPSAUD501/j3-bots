@@ -31,6 +31,7 @@ import {
   PlugIcon,
   RefreshCwIcon,
   ServerIcon,
+  SmartphoneIcon,
   SquareTerminalIcon,
   UserRoundIcon,
   XIcon,
@@ -207,6 +208,7 @@ const updateWaiting = ({ serverUpdate, update }: SettingsIntents): boolean =>
 const pageIcons: Record<SettingsPage, LucideIcon> = {
   you: UserRoundIcon,
   notifications: BellIcon,
+  phone: SmartphoneIcon,
   appearance: PaletteIcon,
   voice: MicIcon,
   providers: CpuIcon,
@@ -245,6 +247,9 @@ const pagesFor = (
         switch (page) {
           case "voice":
             return intents.voice !== undefined && data.settings?.voice?.provider !== undefined;
+          // An Android phone's own link: the phone app's page alone.
+          case "phone":
+            return false;
           case "where":
             return intents.server !== undefined || intents.local !== undefined;
           case "updates":
@@ -598,6 +603,8 @@ function PageBody({
           {intents.local === undefined && <SignOutSection onSignOut={intents.signOut} />}
         </>
       );
+    case "phone":
+      return null;
     case "where":
       return <WhereSection server={intents.server} local={intents.local} />;
     case "updates":
@@ -1285,7 +1292,14 @@ function DevicesSection({
                         : t("settings.device.lastSeen", {
                             when: activityTime(device.lastSeenAt, ctx),
                           })}
-                    {device.pushRegistered && ` · ${t("settings.device.pushOn")}`}
+                    {device.phone !== undefined &&
+                      ` · ${
+                        device.phone.connected
+                          ? t("settings.device.phone.connected")
+                          : t("settings.device.phone.offline", {
+                              when: activityTime(device.phone.since, ctx),
+                            })
+                      }`}
                   </span>
                   <span role="alert" className="text-2xs text-blocked empty:hidden">
                     {state === "failed" &&

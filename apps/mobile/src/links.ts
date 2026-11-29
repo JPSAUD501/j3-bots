@@ -1,22 +1,34 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { BotId, RoutineId } from "@j3-bots/contracts";
+import type { OpenedNotification } from "@j3-bots/client-runtime/presentation";
+import { BotId, DeviceId, RoomId, RoutineId } from "@j3-bots/contracts";
 import Constants from "expo-constants";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 /**
- * What a link into the app opens: a bot's conversation, or a routine's runs.
- * A Direct Share shortcut and a widget open the app through one (Android
- * hands it to the app as the link it was opened with).
+ * What a link the app makes opens: a bot's conversation, or a routine's
+ * runs. A Direct Share shortcut and a widget open the app through one.
  */
-export type AppLink =
+export type BotLink =
   | { readonly _tag: "bot"; readonly botId: BotId }
   | { readonly _tag: "routine"; readonly botId: BotId; readonly routineId: RoutineId };
+
+/**
+ * What a link into the app opens: one the app made, or what a notification
+ * the phone's link showed is about, for the pairing it was sent to. The
+ * phone's link writes that one itself (`modules/phone-link`, Notices.kt), as
+ * `open/notification/<device>/conversation/<bot>` or
+ * `open/notification/<device>/room/<room>`. Android hands the app the link it
+ * was opened with.
+ */
+export type AppLink =
+  | BotLink
+  | { readonly _tag: "notification"; readonly opened: OpenedNotification };
 
 const PATH = "open";
 
 /** The link that opens `target`, under the app's link scheme. */
-export const appLink = (scheme: string, target: AppLink): string => {
+export const appLink = (scheme: string, target: BotLink): string => {
   const parts =
     target._tag === "bot" ? ["bot", target.botId] : ["routine", target.botId, target.routineId];
   return `${scheme}://${PATH}/${parts.map(encodeURIComponent).join("/")}`;
@@ -24,6 +36,24 @@ export const appLink = (scheme: string, target: AppLink): string => {
 
 const decodeBotId = Schema.decodeUnknownOption(BotId);
 const decodeRoutineId = Schema.decodeUnknownOption(RoutineId);
+const decodeDeviceId = Schema.decodeUnknownOption(DeviceId);
+const decodeRoomId = Schema.decodeUnknownOption(RoomId);
+
+/** A notification's link: the pairing it was sent to, then its conversation or room. */
+const notificationOf = (parts: ReadonlyArray<string | null>): AppLink | null => {
+  const [device, kind, id, ...more] = parts;
+  const pairing = Option.getOrNull(decodeDeviceId(device));
+  if (pairing === null || more.length > 0) return null;
+  const botId = kind === "conversation" ? Option.getOrNull(decodeBotId(id)) : null;
+  if (botId !== null) {
+    return { _tag: "notification", opened: { pairing, target: { _tag: "conversation", botId } } };
+  }
+  const roomId = kind === "room" ? Option.getOrNull(decodeRoomId(id)) : null;
+  if (roomId !== null) {
+    return { _tag: "notification", opened: { pairing, target: { _tag: "room", roomId } } };
+  }
+  return null;
+};
 
 const segment = (part: string): string | null => {
   try {
@@ -38,6 +68,7 @@ export const appLinkOf = (scheme: string, url: string): AppLink | null => {
   const prefix = `${scheme}://${PATH}/`;
   if (!url.startsWith(prefix)) return null;
   const parts = url.slice(prefix.length).split("/").map(segment);
+  if (parts[0] === "notification") return notificationOf(parts.slice(1));
   const [kind, bot, routine, ...more] = parts;
   if (more.length > 0) return null;
   const botId = Option.getOrNull(decodeBotId(bot));

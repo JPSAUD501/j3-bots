@@ -396,7 +396,6 @@ export {
   notificationOpening,
   type NotificationOpening,
   type OpenedNotification,
-  pushOpening,
 } from "./notificationOpening.ts";
 export { assembleAnswers, optionDescription, type QuestionDraft } from "./question.ts";
 export {

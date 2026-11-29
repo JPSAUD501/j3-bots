@@ -110,23 +110,11 @@ function YouForm(props: { readonly settings: Settings; readonly connected: boole
   );
 }
 
-/** Whether this phone shows notifications: not asked yet, allowed, or refused. */
-type PhoneNotificationAccess = "default" | "granted" | "denied";
-
-/**
- * Whether this phone shows notifications, and what asks to allow them and
- * then registers the phone with the server.
- */
-export interface PhoneNotifications {
-  readonly access: PhoneNotificationAccess;
-  readonly allow: () => void;
+/** Whether this phone stays connected, which brings it notifications, and the way to its page. */
+export interface ThisPhone {
+  readonly linked: boolean;
+  readonly open: () => void;
 }
-
-/** What this phone does about notifications, in words, once it was asked. */
-const accessLine = {
-  granted: "settings.notifications.phone.granted",
-  denied: "settings.notifications.phone.denied",
-} as const satisfies Record<Exclude<PhoneNotificationAccess, "default">, string>;
 
 /**
  * Whether J3 Bots notifies the operator and how much a notification says,
@@ -136,8 +124,8 @@ const accessLine = {
  */
 export function NotificationsSection(props: {
   readonly connected: boolean;
-  /** This phone's own notifications. Absent in a build that cannot receive pushes. */
-  readonly thisPhone?: PhoneNotifications | undefined;
+  /** This phone's connection, which brings it notifications. Absent in a build without one. */
+  readonly thisPhone?: ThisPhone | undefined;
 }) {
   const { t } = useI18n();
   const client = useJ3Client();
@@ -171,18 +159,21 @@ export function NotificationsSection(props: {
       />
       {shown.enabled && (
         <>
-          {props.thisPhone !== undefined &&
-            (props.thisPhone.access === "default" ? (
-              <View className="items-start gap-1.5">
-                <Quiet>{t("settings.notifications.phone.default")}</Quiet>
-                <Button
-                  label={t("settings.notifications.allowPhone")}
-                  onPress={props.thisPhone.allow}
-                />
-              </View>
-            ) : (
-              <Quiet>{t(accessLine[props.thisPhone.access])}</Quiet>
-            ))}
+          {props.thisPhone !== undefined && (
+            <View className="items-start gap-1.5">
+              <Quiet>
+                {t(
+                  props.thisPhone.linked
+                    ? "settings.notifications.phone.linked"
+                    : "settings.notifications.phone.unlinked",
+                )}
+              </Quiet>
+              <Button
+                label={t("settings.notifications.openPhone")}
+                onPress={props.thisPhone.open}
+              />
+            </View>
+          )}
           <SwitchRow
             label={t("settings.notifications.previews")}
             hint={t("settings.notifications.previews.hint")}

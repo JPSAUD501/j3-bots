@@ -14,7 +14,7 @@ import {
 } from "@j3-bots/contracts";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
-import type { AppLink } from "../links.ts";
+import type { BotLink } from "../links.ts";
 import {
   RESULT_LENGTH,
   resultStart,
@@ -97,7 +97,7 @@ const words: WidgetWords = {
 };
 const base = { language: "en", words };
 
-const linkText = (link: AppLink) =>
+const linkText = (link: BotLink) =>
   link._tag === "bot" ? `bot/${link.botId}` : `routine/${link.botId}/${link.routineId}`;
 
 const facts = (change: Partial<WidgetFacts>): WidgetFacts => ({

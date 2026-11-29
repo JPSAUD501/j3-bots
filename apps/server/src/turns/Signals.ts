@@ -37,8 +37,8 @@ const makeTrigger = Effect.gen(function* () {
  * rotator of main sessions, and the routine runner (a routine's wake was
  * written, or a run's work ended); the observer (a session was recorded lost
  * or archived, so a stream it follows may be one to close); and, outside the
- * turn machinery, the push delivery worker (a notification to push was
- * written).
+ * turn machinery, the phone delivery worker (a notification for a phone was
+ * written, or a phone's link opened).
  */
 export class Signals extends Context.Service<
   Signals,
@@ -51,7 +51,7 @@ export class Signals extends Context.Service<
     readonly rotations: Trigger;
     readonly routines: Trigger;
     readonly unwatched: Trigger;
-    readonly push: Trigger;
+    readonly phone: Trigger;
     readonly reactions: Trigger;
   }
 >()("@j3-bots/server/turns/Signals") {}
@@ -68,7 +68,7 @@ export const layer = Layer.effect(
       rotations: yield* makeTrigger,
       routines: yield* makeTrigger,
       unwatched: yield* makeTrigger,
-      push: yield* makeTrigger,
+      phone: yield* makeTrigger,
       reactions: yield* makeTrigger,
     });
   }),

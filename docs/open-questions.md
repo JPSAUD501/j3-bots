@@ -22,17 +22,11 @@ A bot in full access can read anything its user can, including SSH keys that rea
 
 **Settled by** deciding whether this is a recommendation in the install guide or the default the installer sets up.
 
-## 4. How do push notifications reach the mobile app?
+## 4. How do notifications reach a phone while the app is closed?
 
-A self-hosted server cannot send to Apple's and Google's push services without credentials tied to the published app.
+On Android, the app keeps its own link to its server, and the server sends its notifications over it, with no push service in between ([decision 0128](decisions/0128-the-android-app-keeps-its-own-link-to-the-server-and-notifications-come-over-it.md)). Two things are still unknown. What the link costs in battery over a day on a real phone, with the app exempted from battery optimization and without, has not been measured. And iOS has no way to keep such a link: an app the person left is suspended, and only Apple's push service can wake it, which needs credentials tied to the published app. The iOS app gets no notifications while it is closed.
 
-**Options:** a small push relay run by the project that holds the app's credentials and forwards opaque wake-ups; Expo's push service, which plays that role for Expo apps; operators building the app with their own credentials; on Android, UnifiedPush with no Google dependency.
-
-**Matters because** it is the only place where a hosted component enters the path. **Constraint:** whatever is chosen must work with previews turned off, carrying no message text.
-
-**Recommended:** Expo's push service, behind an interface any of the others can replace ([decision 0014](decisions/0014-push-goes-through-a-push-sender.md), proposed). The server sends through it, and the app registers for it.
-
-**Where it stands.** A build turns push on only with an Expo project and a Firebase configuration ([Clients: mobile](architecture/clients.md#mobile)). The project has neither, by the owner's decision, so no build turns push on, the release APK included, and push has not been tried on a device. **Settled by** the owner deciding whether the project holds those credentials, or another option above replaces Expo, and then one push proven on a phone.
+**Matters because** a teammate that cannot reach the person while the app is closed waits unseen. **Constraint:** whatever reaches the phone must work with previews turned off, carrying no message text, and need no backend or key of the project's. **Settled by** a day's battery measurement on at least one Android phone, recorded in the decision; and, for iOS, the owner choosing whether the project holds Apple's credentials or iOS stays without them.
 
 ## 5. How many bots does a host and a subscription sustain?
 

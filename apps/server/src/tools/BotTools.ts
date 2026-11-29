@@ -44,6 +44,7 @@ import {
 } from "@j3-bots/prompts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -57,6 +58,7 @@ import { BotStore } from "../bots/BotStore.ts";
 import { Browser, type BrowserToolRefused } from "../browser/Browser.ts";
 import { Bots } from "../bots/Bots.ts";
 import { type BotSession, EngineSessions } from "../bots/EngineSessions.ts";
+import { Devices } from "../devices/Devices.ts";
 import { ConnectorApps } from "../connectors/ConnectorApps.ts";
 import {
   type ConnectorCallHooks,
@@ -224,6 +226,7 @@ export const layer = Layer.effect(
   BotTools,
   Effect.gen(function* () {
     const sessions = yield* EngineSessions;
+    const devices = yield* Devices;
     const store = yield* BotStore;
     const engineState = yield* EngineState;
     const bots = yield* Bots;
@@ -572,6 +575,17 @@ export const layer = Layer.effect(
           Effect.flatMap(encodeJson(Schema.Array(Routine))),
           Effect.orDie,
           Effect.map((list): Schema.Json => ({ routines: list })),
+        ),
+      ),
+      phone_status: handler(tools.phone_status.input, () =>
+        devices.phones.pipe(
+          Effect.map((phones): Schema.Json => ({
+            phones: phones.flatMap(({ name, phone }) =>
+              phone === undefined
+                ? []
+                : [{ name, connected: phone.connected, since: DateTime.formatIso(phone.since) }],
+            ),
+          })),
         ),
       ),
       list_teammates: handler(tools.list_teammates.input, (_input, { caller }) =>

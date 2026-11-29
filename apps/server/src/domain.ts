@@ -34,12 +34,13 @@ import * as Memory from "./memory/Memory.ts";
 import * as Pairs from "./pairs/Pairs.ts";
 import * as MemoryFiles from "./memory/MemoryFiles.ts";
 import * as ChangeLog from "./persistence/ChangeLog.ts";
+import * as PhoneDeliveries from "./phone/PhoneDeliveries.ts";
+import * as PhoneLinks from "./phone/PhoneLinks.ts";
+import * as PhoneWorker from "./phone/PhoneWorker.ts";
 import * as Presence from "./presence/Presence.ts";
 import * as ProviderAccounts from "./providers/Accounts.ts";
 import * as ProviderChecks from "./providers/Checks.ts";
 import * as SignIns from "./providers/SignIns.ts";
-import * as PushDeliveries from "./push/PushDeliveries.ts";
-import * as PushWorker from "./push/PushWorker.ts";
 import * as Reactions from "./reactions/Reactions.ts";
 import * as RoomRouting from "./rooms/RoomRouting.ts";
 import * as Rooms from "./rooms/Rooms.ts";
@@ -95,21 +96,20 @@ import * as WorkSteps from "./turns/WorkSteps.ts";
  * Every service of the server's domain, over a migrated database, the server's
  * configuration, the filesystem, an `Engine`, the server's own browser
  * (`ServerBrowser`), the cloud providers dictation sends recordings to
- * (`CloudSpeech`), a
- * `PushSender`, the disk's free space (`DiskSpace`), the HTTP client
+ * (`CloudSpeech`), the disk's free space (`DiskSpace`), the HTTP client
  * connectors' sign-ins use (`OAuthHttp`), an `McpRegistry`, the
  * `HarnessSources` J3 Bots installs harnesses from and finds the operator's
  * own with, and the `SkillRepositories` skills are installed from. Which
- * engine, browser, providers, sender, disk, client, registry, sources and
+ * engine, browser, providers, disk, client, registry, sources and
  * repositories are the caller's: the real ones in `server.ts`, in-memory or
- * local ones in tests. Building it starts the turn machinery, the push
+ * local ones in tests. Building it starts the turn machinery, the phone
  * worker and the reaction worker, which run for as long as the layer's scope.
  */
 export const layer = Layer.mergeAll(
   BotTools.layer,
   ToolLists.layer,
   Turns.layer,
-  PushWorker.layer,
+  PhoneWorker.layer,
   Harnesses.layer,
 ).pipe(
   Layer.provideMerge(Management.layer),
@@ -198,11 +198,12 @@ export const layer = Layer.mergeAll(
       BotStates.layer,
       RoomStates.layer,
       Presence.layer,
-      PushDeliveries.layer,
+      PhoneDeliveries.layer,
       SuggestedReplies.layer,
     ),
   ),
-  Layer.provideMerge(Devices.layer),
+  // A device as the list shows it says whether its phone's link is open.
+  Layer.provideMerge(Devices.layer.pipe(Layer.provideMerge(PhoneLinks.layer))),
   Layer.provideMerge(ProviderAccounts.layer),
   Layer.provideMerge(
     Layer.mergeAll(

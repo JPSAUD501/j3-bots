@@ -138,9 +138,10 @@ export type LifecycleState = "foreground" | "background";
 
 /**
  * Whether the app is in the foreground: React Native's `AppState` on a phone.
- * In the background the client keeps no socket open, so the server pushes to
- * the device instead (`push.register`), and the client connects again when
- * the app returns. A browser tab and the desktop app have no push: they stay
+ * In the background the client keeps no socket open, so the server tells an
+ * Android phone over its own link instead (decision 0128), and the client
+ * connects again when the app returns. A browser tab and the desktop app have
+ * no such link: they stay
  * in the foreground for the runtime, seen or not, and hear everything on
  * their socket (`alwaysForeground`).
  */

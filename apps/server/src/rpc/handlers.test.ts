@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, it } from "@effect/vitest";
 import {
-  CommandId,
   Conflict,
   type Device,
   type DeviceId,
   J3Rpcs,
   NotFound,
   ProviderId,
-  PushToken,
 } from "@j3-bots/contracts";
 import * as TestEngine from "@j3-bots/engine-t3/testing";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as RpcClient from "effect/rpc/RpcClient";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as RpcTest from "effect/rpc/RpcTest";
+import * as TestClock from "effect/testing/TestClock";
 import { CurrentDevice } from "../auth/DeviceAuth.ts";
 import { Devices } from "../devices/Devices.ts";
 import * as TestDomain from "../testing/domain.ts";
+import { linkPhone } from "../testing/phone.ts";
 import { handlers } from "./handlers.ts";
 
 type Client = RpcClient.RpcClient<RpcGroup.Rpcs<typeof J3Rpcs>>;
@@ -31,12 +32,6 @@ const asDevice = <A, E, R>(deviceId: DeviceId, use: (client: Client) => Effect.E
     Effect.provideService(CurrentDevice, { id: deviceId }),
   );
 
-/** What a device list says of each device, by name: whether it is this one, and has push on. */
-const byName = (devices: ReadonlyArray<Device>) =>
-  Object.fromEntries(
-    devices.map((device) => [device.name, [device.current, device.pushRegistered]] as const),
-  );
-
 const pairDevice = (name: string) =>
   Effect.gen(function* () {
     const devices = yield* Devices;
@@ -44,28 +39,51 @@ const pairDevice = (name: string) =>
     return (yield* devices.pair({ code, name })).deviceId;
   });
 
-it.effect("registers for push only the device whose socket asks, and lists only that it has", () =>
-  Effect.gen(function* () {
-    const laptop = yield* pairDevice("Laptop");
-    const phone = yield* pairDevice("Phone");
+it.effect(
+  "lists which device is this one, and whether a phone's link is open or since when not",
+  () =>
+    Effect.gen(function* () {
+      const laptop = yield* pairDevice("Laptop");
+      const phone = yield* pairDevice("Phone");
+      const link = yield* linkPhone(phone);
+      const list = (deviceId: DeviceId) => asDevice(deviceId, (client) => client["devices.list"]());
+      const byName = (devices: ReadonlyArray<Device>) =>
+        Object.fromEntries(
+          devices.map((device) => [
+            device.name,
+            [
+              device.current,
+              device.phone?.connected ?? null,
+              device.phone === undefined ? null : DateTime.toEpochMillis(device.phone.since),
+            ],
+          ]),
+        );
 
-    const listed = yield* asDevice(phone, (client) =>
-      client["push.register"]({
-        commandId: CommandId.make("register"),
-        provider: "expo",
-        token: PushToken.make("ExponentPushToken[fixture-1]"),
-        platform: "android",
-        language: "en",
-      }).pipe(Effect.andThen(client["devices.list"]())),
-    );
+      // A phone's state, and nothing else of its link.
+      const listed = yield* list(laptop);
+      const KEYS = ["current", "id", "lastSeenAt", "name", "pairedAt", "pushRegistered"];
+      for (const device of listed) {
+        assert.deepStrictEqual(
+          Object.keys(device).sort(),
+          device.name === "Phone" ? [...KEYS, "phone"].sort() : KEYS,
+        );
+      }
+      assert.deepStrictEqual(byName(listed), {
+        Laptop: [true, null, null],
+        Phone: [false, true, 0],
+      });
 
-    // The list says which device has push on, and nothing of its token.
-    const KEYS = ["current", "id", "lastSeenAt", "name", "pairedAt", "pushRegistered"];
-    for (const device of listed) assert.deepStrictEqual(Object.keys(device).sort(), KEYS);
-    assert.deepStrictEqual(byName(listed), { Laptop: [false, false], Phone: [true, true] });
-    const fromLaptop = yield* asDevice(laptop, (client) => client["devices.list"]());
-    assert.deepStrictEqual(byName(fromLaptop), { Laptop: [true, false], Phone: [false, true] });
-  }).pipe(Effect.provide(TestDomain.layer)),
+      // Heard from ten minutes in, then gone: out of reach since it was last heard from.
+      yield* TestClock.adjust("10 minutes");
+      yield* link.settled;
+      yield* TestClock.adjust("5 minutes");
+      yield* link.hangUp;
+      yield* link.ended;
+      assert.deepStrictEqual(byName(yield* list(phone)), {
+        Laptop: [false, null, null],
+        Phone: [true, false, 10 * 60_000],
+      });
+    }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );
 
 it.effect("checks a provider again when asked, and refuses one the server does not have", () =>

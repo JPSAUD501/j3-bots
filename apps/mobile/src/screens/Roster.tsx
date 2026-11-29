@@ -71,7 +71,6 @@ import { pickTemplate } from "../template/opened.ts";
 import { useBots } from "../presentation.tsx";
 import { PressScale } from "../press.tsx";
 import { useColor } from "../theme.ts";
-import { useNotificationTaps } from "../notificationTaps.ts";
 import { useAppLinks } from "../appLinks.ts";
 import { Body, Centered, Title } from "../ui.tsx";
 import { useTextLines } from "../lines.tsx";
@@ -87,13 +86,12 @@ type Props = NativeStackScreenProps<Screens, "roster">;
  * the tablet width up, the conversation `item` names sits beside the roster;
  * folded to a phone's width, it moves to its own screen, and what was open
  * over it stays open. The roster is under every other screen, so a tapped
- * push, a widget and a Direct Share shortcut open what they name from here.
+ * notification, a widget and a Direct Share shortcut open what they name from here.
  */
 export function RosterScreen({ navigation, route }: Props) {
   const roster = useReadable(useJ3Client().roster);
   const sideBySide = useSideBySide();
   const openConversation = useOpenConversation();
-  useNotificationTaps(openConversation);
   useAppLinks(openConversation, (botId, routineId) =>
     navigation.navigate("routineRuns", { botId, routineId }),
   );

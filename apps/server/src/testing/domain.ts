@@ -19,7 +19,6 @@ import { McpRegistry, type RegistryEntry } from "../connectors/sources/Registry.
 import * as Domain from "../domain.ts";
 import * as Listener from "../listener.ts";
 import * as TestTailscale from "./tailscale.ts";
-import type { PushSender } from "../push/PushSender.ts";
 import * as BasePrompt from "../settings/BasePrompt.ts";
 import * as AccountPreferences from "../settings/AccountPreferences.ts";
 import * as SuggestReplies from "../settings/SuggestReplies.ts";
@@ -30,7 +29,6 @@ import * as TestCloudSpeech from "./cloudSpeech.ts";
 import * as TestDiskSpace from "./diskSpace.ts";
 import * as TestOAuth from "./oauth.ts";
 import * as TestHarnesses from "./harnesses.ts";
-import * as TestPush from "./push.ts";
 
 /** The model a bot gets by default: the first the test engine offers. */
 export const DEFAULT_MODEL = {
@@ -225,21 +223,13 @@ const registry = Layer.succeed(
 const noTailscale = TestTailscale.absent.pipe(Layer.provide(listener));
 
 /**
- * What outlives a server restart, with `push` as the push sender: the
- * database, the home, the engine, the push service, the MCP Registry and
- * where clients reach it. A restart test builds this once and `Domain.layer`
- * over it twice.
+ * What outlives a server restart: the database, the home, the engine, the
+ * MCP Registry and where clients reach it. A restart test builds this once
+ * and `Domain.layer` over it twice.
  */
-export const machineWith = <A, R>(push: Layer.Layer<A | PushSender, never, R>) =>
-  Layer.mergeAll(stores, listener, push, registry, noTailscale);
+export const machine = Layer.mergeAll(stores, listener, registry, noTailscale);
 
-/** What outlives a server restart, with the in-memory push service. */
-export const machine = machineWith(TestPush.layer);
-
-/**
- * The whole domain over a fresh database, a temporary home, the in-memory
- * engine and the in-memory push service.
- */
+/** The whole domain over a fresh database, a temporary home and the in-memory engine. */
 export const layer = Domain.layer.pipe(Layer.provideMerge(machine));
 
 /** The whole domain on a machine whose Tailscale is the fake `tailscale`, as a test sets it. */
@@ -249,7 +239,6 @@ export const layerWithTailscale = (tailscale: TestTailscale.FakeTailscaleMachine
       Layer.mergeAll(
         stores,
         listener,
-        TestPush.layer,
         registry,
         TestTailscale.layerOn(tailscale).pipe(Layer.provide(listener)),
       ),
@@ -275,7 +264,6 @@ export const layerWithRegistry = (entries: ReadonlyArray<RegistryEntry>) =>
         stores,
         listener,
         noTailscale,
-        TestPush.layer,
         Layer.succeed(
           McpRegistry,
           McpRegistry.of({
@@ -301,7 +289,6 @@ export const layerWithGitHost = Domain.layer.pipe(
       TestGitHost.layer,
       listener,
       noTailscale,
-      TestPush.layer,
       registry,
     ),
   ),
@@ -310,18 +297,12 @@ export const layerWithGitHost = Domain.layer.pipe(
 /**
  * The whole domain over the database `database` gives, as one an earlier
  * release left (`TestDatabase.layerAfter`), with the in-memory engine, whose
- * providers start as `starting` says, and push service.
+ * providers start as `starting` says.
  */
 export const layerOver = (database: typeof TestDatabase.layer, starting: StartingStatuses) =>
   Domain.layer.pipe(
     Layer.provideMerge(
-      Layer.mergeAll(
-        storesOver(database, starting),
-        listener,
-        noTailscale,
-        TestPush.layer,
-        registry,
-      ),
+      Layer.mergeAll(storesOver(database, starting), listener, noTailscale, registry),
     ),
   );
 
@@ -331,7 +312,7 @@ export const layerOver = (database: typeof TestDatabase.layer, starting: Startin
  */
 export const servedLayer = Domain.layer.pipe(
   Layer.provideMerge(
-    Layer.mergeAll(stores, TestTailscale.absent, TestPush.layer, registry).pipe(
+    Layer.mergeAll(stores, TestTailscale.absent, registry).pipe(
       Layer.provideMerge(Listener.unbound),
     ),
   ),

@@ -8,6 +8,7 @@ const words: Record<SettingsPage, { readonly title: KeyWith; readonly descriptio
     title: "settings.notifications",
     description: "settings.notifications.description",
   },
+  phone: { title: "settings.phoneLink", description: "settings.phoneLink.description" },
   appearance: { title: "settings.appearance", description: "settings.appearance.description" },
   voice: { title: "settings.voice", description: "settings.voice.description" },
   providers: { title: "settings.providers", description: "settings.providers.description" },

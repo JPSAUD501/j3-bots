@@ -93,9 +93,10 @@ const routineNoticeOf = (
 
 /**
  * The notification an entry of this kind makes when it notifies, which names
- * the Android channel a push shows in: its own kind, or `connector` for either
- * connector card. Null for a kind that never notifies. A push read back from
- * its delivery takes its channel from here too, from the entry it is about.
+ * the Android channel it shows in on a phone: its own kind, or `connector`
+ * for either connector card. Null for a kind that never notifies. A phone's
+ * notification read back from its delivery takes its channel from here too,
+ * from the entry it is about.
  */
 export const notificationKindOf = (kind: Entry["_tag"]): NotificationKind | null => {
   switch (kind) {
@@ -185,8 +186,8 @@ export interface Recipients {
   readonly notification: Notification;
   /** Devices with a socket open, told on each of their sockets now. */
   readonly live: ReadonlyArray<DeviceId>;
-  /** Devices with no socket open that registered for push: the ones a push reaches. */
-  readonly push: ReadonlyArray<DeviceId>;
+  /** Phones with no socket open whose link is on: the ones told over their link. */
+  readonly phones: ReadonlyArray<DeviceId>;
 }
 
 /**
@@ -194,8 +195,8 @@ export interface Recipients {
  * from it (`docs/architecture/server.md`, Notifications): an entry worth the
  * operator's attention, added where no connected client has it in view, while
  * the operator has notifications on, is told to every socket of a device that
- * has one open; a device with none is left to a push if it registered for
- * one. Kept in memory: a socket's view ends with it.
+ * has one open; a device with none is left to its phone's link, if it is a
+ * phone whose link is on. Kept in memory: a socket's view ends with it.
  */
 export class Presence extends Context.Service<
   Presence,
@@ -211,9 +212,9 @@ export class Presence extends Context.Service<
     /**
      * Tells the live recipients of one `recipients` result on each socket
      * they still have open. A device that connected since is not told: it
-     * was a device to push, and stays one, so no device is told both ways.
-     * A live recipient whose sockets all closed since is told nothing, and
-     * not pushed to either: as with any notification missed while
+     * was a phone to tell over its link, and stays one, so no device is told
+     * both ways. A live recipient whose sockets all closed since is told
+     * nothing, and not over its link either: as with any notification missed while
      * disconnected, the roster shows the entry unread.
      */
     readonly tell: (recipients: Recipients) => Effect.Effect<void>;
@@ -236,7 +237,7 @@ export const layer = Layer.effect(
       const socket: Socket = { target: null, pubsub };
       // One step that cannot be interrupted halfway: a socket in the map
       // always leaves it, or its device would count as live, and never be
-      // pushed to, for good.
+      // told over its phone's link, for good.
       yield* Effect.acquireRelease(
         Effect.sync(() => {
           const own = sockets.get(deviceId) ?? new Set<Socket>();
@@ -293,8 +294,8 @@ export const layer = Layer.effect(
           ...(made.routine === null ? {} : { routine: made.routine }),
         },
         live: paired.filter(({ id }) => sockets.has(id)).map(({ id }) => id),
-        push: paired
-          .filter(({ id, pushRegistered }) => pushRegistered && !sockets.has(id))
+        phones: paired
+          .filter(({ id, phoneLinked }) => phoneLinked && !sockets.has(id))
           .map(({ id }) => id),
       } satisfies Recipients;
     });

@@ -61,10 +61,9 @@ const fontsIn = (projectRoot: string) => {
 
 /**
  * The canvas the app opens on, in each theme: its first screen, and what
- * shows before it. The accent colors what the system draws for the app, and
- * the color of the icon's light tints a notification's icon.
+ * shows before it. The accent colors what the system draws for the app.
  */
-const { canvas, accent, iconLight } = nativeColors;
+const { canvas, accent } = nativeColors;
 
 const variantOf = (value: string | undefined): keyof typeof VARIANTS => {
   switch (value) {
@@ -79,16 +78,8 @@ const variantOf = (value: string | undefined): keyof typeof VARIANTS => {
   }
 };
 
-/**
- * What a build needs to receive pushes, from the environment it is built in:
- * the EAS project whose push credentials Expo's push service holds, and, for
- * Android, that project's Firebase config file. Neither is in the repository:
- * both belong to whoever publishes the build. A build without them runs, and
- * cannot turn notifications on.
- */
+/** A setting from the environment a build is built in; empty counts as none. */
 const fromEnvironment = (value: string | undefined) => (value === "" ? undefined : value);
-const pushProjectId = fromEnvironment(process.env.EAS_PROJECT_ID);
-const googleServicesFile = fromEnvironment(process.env.GOOGLE_SERVICES_JSON);
 
 /**
  * Where the app takes its own update from (src/update/feed.ts). The release
@@ -123,7 +114,6 @@ export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
   const appUpdate = appUpdateOf(variantName);
   const extra = {
     ...config.extra,
-    ...(pushProjectId === undefined ? {} : { eas: { projectId: pushProjectId } }),
     ...(appUpdate === undefined ? {} : { appUpdate }),
   };
   return {
@@ -164,7 +154,6 @@ export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
         foregroundImage: icon("adaptive-foreground.png"),
         monochromeImage: icon("adaptive-monochrome.png"),
       },
-      ...(googleServicesFile === undefined ? {} : { googleServicesFile }),
       // A bot template tapped in a mail or a chat opens in the app, when the
       // app that holds it kept the media type J3 Bots shared it with
       // (TEMPLATE_MEDIA_TYPE in packages/contracts). Android knows no media
@@ -180,14 +169,13 @@ export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
         },
       ],
       // Added by dependencies, used by nothing the app does. Notifications
-      // vibrate through their channel, which needs no permission, and the app
-      // schedules none to set up again after a restart.
+      // vibrate through their channel, which needs no permission. The phone's
+      // link asks for what it uses itself (modules/phone-link).
       blockedPermissions: [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.VIBRATE",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
-        "android.permission.RECEIVE_BOOT_COMPLETED",
       ],
     },
     extra,
@@ -245,26 +233,10 @@ export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
             "J3 Bots turns what you dictate into text in your message, which you send yourself.",
         },
       ],
-      [
-        "expo-notifications",
-        {
-          // A push that names no channel, as from a server older than the
-          // channels, shows with a bot's messages.
-          defaultChannel: "message",
-          // Apple's development push environment for development builds.
-          mode: variantName === "development" ? "development" : "production",
-          // Android draws a notification's icon from its alpha alone: the
-          // launcher icon, which is opaque, would show as a white square.
-          icon: icon("notification.png"),
-          // What Android tints the icon with in the notification itself: the
-          // color of the icon's light, which reads on a light shade and a
-          // dark one, where the chrome's near-black accent would not.
-          color: iconLight,
-        },
-      ],
       "./plugins/accentColor.js",
       "./plugins/cleartextToPrivateHosts.js",
       "./plugins/foldInPlace.js",
+      "./plugins/notificationIcon.js",
       // Other apps' share sheets list J3 Bots on Android through the share
       // sheet's own activity (modules/share-sheet), with the bots as Direct
       // Share targets. iOS would need a share extension, which reaches the

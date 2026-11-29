@@ -2600,11 +2600,38 @@ const sentences = {
   "settings.notifications.previews.hint":
     "As notificações trazem a primeira linha da mensagem. Quem vir a sua tela consegue ler.",
   "settings.notifications.allow": "Permitir notificações neste navegador",
-  "settings.notifications.allowPhone": "Permitir notificações neste celular",
-  "settings.notifications.phone.default": "Este celular não mostra nenhuma até você permitir.",
-  "settings.notifications.phone.granted": "Este celular mostra notificações.",
-  "settings.notifications.phone.denied":
-    "Este celular bloqueia as notificações do J3 Bots. Permita em Configurações.",
+  "settings.notifications.phone.linked": "Este celular recebe enquanto fica conectado.",
+  "settings.notifications.phone.unlinked": "Este celular não recebe nenhuma até ficar conectado.",
+  "settings.notifications.openPhone": "Configurações do celular",
+  "settings.phoneLink": "Celular",
+  "settings.phoneLink.description":
+    "A conexão deste celular com o J3 Bots, que traz as notificações dos seus bots com o app fechado.",
+  "phone.link.switch": "Ficar conectado",
+  "phone.link.switch.hint":
+    "Mantém uma conexão discreta com o seu próprio servidor, mostrada numa notificação fixa. Nada passa por servidores de terceiros.",
+  "phone.link.status.connected": "Conectado desde {when}",
+  "phone.link.status.connecting": "Conectando…",
+  "phone.link.status.unreadable":
+    "Este celular não consegue mais ler o acesso da conexão, então ela fica desligada.",
+  "phone.link.reconnect": "Reconectar",
+  "phone.link.failed": "Este celular não conseguiu guardar o acesso da conexão. Tente de novo.",
+  "phone.link.channel": "Conexão",
+  "phone.link.connected": "J3 Bots conectado",
+  "phone.link.connecting": "J3 Bots conectando…",
+  "phone.notifications.title": "Notificações",
+  "phone.notifications.off":
+    "As notificações do J3 Bots estão desligadas neste celular, então nenhuma aparece.",
+  "phone.notifications.allow": "Permitir notificações",
+  "phone.battery.title": "Bateria",
+  "phone.battery.hint":
+    "O Android pode pausar a conexão para economizar bateria. Deixe o J3 Bots funcionar sem restrições de bateria, para as notificações chegarem na hora.",
+  "phone.battery.allow": "Remover a restrição",
+  "phone.battery.samsung":
+    "Num Samsung, também: Configurações › Bateria › Limites de uso em segundo plano, e adicione o J3 Bots a Apps que nunca entram em suspensão.",
+  "phone.battery.xiaomi":
+    "Num Xiaomi, também: Configurações › Apps › J3 Bots, ponha a Economia de bateria em Sem restrições e ative a Inicialização automática.",
+  "phone.battery.motorola":
+    "Num Motorola, também: Configurações › Apps › J3 Bots › Uso da bateria pelo app, e escolha Sem restrições.",
   "settings.notifications.browser.default": "Este navegador não mostra nenhuma até você permitir.",
   "settings.notifications.browser.granted": "Este navegador mostra notificações.",
   "settings.notifications.browser.denied":
@@ -2618,7 +2645,8 @@ const sentences = {
   "settings.device.current": "Este dispositivo",
   "settings.device.neverSeen": "Ainda não conectou",
   "settings.device.lastSeen": "Visto por último {when}",
-  "settings.device.pushOn": "Notificações push ativadas",
+  "settings.device.phone.connected": "Conectado",
+  "settings.device.phone.offline": "Sem conexão desde {when}",
   "settings.device.revoke": "Desconectar",
   "settings.device.revoke.named": "Desconectar {name}",
   "settings.device.revoke.title": "Desconectar {name}?",

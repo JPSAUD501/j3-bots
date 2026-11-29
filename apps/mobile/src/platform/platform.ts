@@ -24,7 +24,6 @@ import * as Socket from "effect/socket/Socket";
 import { fetch as expoFetch } from "expo/fetch";
 import * as ExpoCrypto from "expo-crypto";
 import * as ExpoNetwork from "expo-network";
-import * as SecureStore from "expo-secure-store";
 import * as SQLite from "expo-sqlite";
 import { AppState } from "react-native";
 import { makeSession } from "../session.ts";
@@ -33,34 +32,16 @@ import { forgetDocuments } from "./documents.ts";
 import { identity } from "./identity.ts";
 import { forgetImages } from "./images.ts";
 import { forgetOpenedFiles } from "./openFile.ts";
-import { endPush } from "./push.ts";
+import { secureCredential } from "./credential.ts";
+import { forgetPhoneLink } from "./phoneLink.ts";
 import { makeUploader } from "./upload.ts";
 import {
   forgetPairing,
   makeDeviceStorage,
-  type SecureValue,
   type SqlDatabase,
   type SqlTransaction,
   storedServer,
 } from "./storage.ts";
-
-const CREDENTIAL_KEY = "device-credential";
-
-/**
- * Readable after the device is first unlocked, so a notification can be
- * handled in the background, and never restored to another device from a
- * backup: a device token is this device's alone.
- */
-const SECURE_OPTIONS: SecureStore.SecureStoreOptions = {
-  keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
-};
-
-/** The device credential in the keychain (iOS) or the keystore (Android). */
-const secureCredential: SecureValue = {
-  get: () => SecureStore.getItemAsync(CREDENTIAL_KEY, SECURE_OPTIONS),
-  set: (value) => SecureStore.setItemAsync(CREDENTIAL_KEY, value, SECURE_OPTIONS),
-  remove: () => SecureStore.deleteItemAsync(CREDENTIAL_KEY, SECURE_OPTIONS),
-};
 
 let opened: Promise<SQLite.SQLiteDatabase> | null = null;
 /** The app's database, opened on first use, and again after a failed open. */
@@ -203,5 +184,5 @@ export const session = makeSession({
     forgetDocuments();
   }),
   makePlatform,
-  endPush,
+  endPhoneLink: forgetPhoneLink,
 });

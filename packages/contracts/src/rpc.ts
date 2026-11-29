@@ -64,7 +64,7 @@ import {
   ConnectorAppView,
   ConnectorAppViewId,
 } from "./connectorApp.ts";
-import { Device, PairingCode, PushRegistration } from "./device.ts";
+import { Device, PairingCode } from "./device.ts";
 import { ElicitationAnswer } from "./elicitation.ts";
 import {
   EngineStatus,
@@ -1173,7 +1173,7 @@ export const TelemetryRpcs = RpcGroup.make(
 
 /**
  * The entries a bot adds that notify: what it says to the operator and the
- * cards that wait on the operator. A push of each kind shows on Android in a
+ * cards that wait on the operator. Each kind shows on an Android phone in a
  * notification channel of its own, whose id is the kind, so the operator can
  * mute or silence one kind alone.
  */
@@ -1261,29 +1261,13 @@ export const ClientRpcs = RpcGroup.make(
   /** A code a new client can pair with, shown on this one. */
   Rpc.make("pairing.start", { success: PairingStarted }),
   /**
-   * Closes that device's sockets at once, refuses its token from now on and
-   * deletes its push registration.
+   * Closes that device's sockets, its phone's link among them, at once,
+   * refuses its token from now on and drops the notifications kept for it.
    */
   Rpc.make("device.revoke", {
     payload: { ...command, deviceId: DeviceId },
     error: NotFound,
   }),
-  /**
-   * Registers this socket's device for push notifications, replacing what it
-   * registered before, and takes the token from any other device that
-   * registered it. While the device has no socket open, the server pushes to
-   * it what it would otherwise tell it. `NotFound("device")` when the device
-   * was revoked.
-   */
-  Rpc.make("push.register", {
-    payload: { ...command, ...PushRegistration.fields },
-    error: CommandError,
-  }),
-  /**
-   * Ends this socket's device's push registration, if it has one.
-   * `NotFound("device")` when the device was revoked.
-   */
-  Rpc.make("push.unregister", { payload: command, error: CommandError }),
 );
 
 /**
