@@ -2219,7 +2219,7 @@ function QuotingDemo() {
 /**
  * A gallery composer's draft: its text, the mentions picked in it, what it
  * quotes and the pages it asks about, which follow its edits as the device's
- * drafts do (decisions 0118 and 0119).
+ * drafts do (decisions 0118 and 0121).
  */
 function useDemoDraft(
   initial: string,

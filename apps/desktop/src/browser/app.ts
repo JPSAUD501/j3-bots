@@ -1307,9 +1307,9 @@ export const serveBrowser = (options: {
 
     /**
      * `about` as an ask carries it: a selection cut to the most it takes, a
-     * link's words on one line, and an image's address none when too long,
-     * such as a picture inside the page (`data:`), whose file then says it
-     * all.
+     * link's words on one line, and an image's address only when it is a web
+     * page's that fits: a picture inside the page (`data:`, `blob:`) has none
+     * worth giving, and its file says it all.
      */
     const within = (about: MenuAsked, file: AskedImage | null): AskedAbout => {
       switch (about._tag) {
@@ -1320,7 +1320,10 @@ export const serveBrowser = (options: {
         case "image":
           return {
             _tag: "image",
-            url: about.url.length > MAX_ASKED_ADDRESS ? "" : about.url,
+            url:
+              /^https?:\/\//iu.test(about.url) && about.url.length <= MAX_ASKED_ADDRESS
+                ? about.url
+                : "",
             file,
           };
         case "link": {

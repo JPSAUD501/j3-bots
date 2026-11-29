@@ -127,7 +127,7 @@ export const widestQuote = (quote: MessageQuote): QuoteRef => ({
   quoted: quotedRef(quote),
 });
 
-/** A page a message asks about, as an envelope carries it (decision 0119). */
+/** A page a message asks about, as an envelope carries it (decision 0121). */
 export const pageRef = (page: MessagePage): PageRef => ({
   tab: page.tab,
   url: page.url,

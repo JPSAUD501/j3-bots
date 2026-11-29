@@ -160,7 +160,7 @@ interface ComposerProps {
    * takes no comments, a passage offers none.
    */
   readonly onCommentQuote?: (index: number, comment: string) => void;
-  /** The pages of the browser the draft asks about (decision 0119), in the order of their marks. */
+  /** The pages of the browser the draft asks about (decision 0121), in the order of their marks. */
   readonly pages?: ReadonlyArray<AskedPage>;
   /** Takes the page at `index` out of the draft. */
   readonly onUnask?: (index: number) => void;
@@ -263,12 +263,12 @@ const keepCaret = (field: HTMLElement, draftKey: string, at: number) => {
 
 /**
  * Adds `page`, which the operator asks about from a page of the browser, to
- * the draft `draftKey` (decision 0119): where the caret last stood in its
+ * the draft `draftKey` (decision 0121): where the caret last stood in its
  * text, or after it, as an inline chip, and the caret stands after it once
  * that draft's composer shows it. A page the draft already asks about stays
- * where it is. `add` adds it at `at` in the text and says whether it did.
- * `attach`, when given, puts `files` files right after the chip, at `at`,
- * and the caret stands after them too.
+ * where it is, and comes with no file again. `add` adds it at `at` in the
+ * text and says whether it did. `attach`, when given, puts `files` files
+ * right after a new chip, at `at`, and the caret stands after them too.
  */
 export function askInComposer(
   draftKey: string,
@@ -280,16 +280,17 @@ export function askInComposer(
   const { text } = draft;
   const at = Math.min(draftCarets.get(draftKey) ?? text.length, text.length);
   const known = draft.pages.some((each) => pageKey(each) === pageKey(page));
-  const chip = known ? 0 : 1;
-  const marks = chip + (files?.count ?? 0);
+  // Asked about again, the page stays as it is: its file came with it the first time.
+  if (known) return add(at);
+  const marks = 1 + (files?.count ?? 0);
   // Set first: the draft may show before `add` returns.
-  if (marks > 0) askedCarets.set(draftKey, { marks: allMarks(text) + marks, at: at + marks });
+  askedCarets.set(draftKey, { marks: allMarks(text) + marks, at: at + marks });
   const added = add(at);
   if (added !== "added") {
     askedCarets.delete(draftKey);
     return added;
   }
-  files?.attach(at + chip);
+  files?.attach(at + 1);
   return added;
 }
 

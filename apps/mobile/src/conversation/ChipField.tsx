@@ -92,7 +92,7 @@ interface FieldProps {
 /**
  * The composer's field: on Android, editable text in which each file of the
  * draft, each passage it quotes and each page it asks about is a chip where
- * the operator placed it (decisions 0118 and 0119), deleted as one
+ * the operator placed it (decisions 0118 and 0121), deleted as one
  * character: a file's image or a page and its name, a passage's quote mark
  * and words, a page's site icon and what was asked about on it, each with a
  * way out; and each picked mention a chip over its text: a bot's face on a

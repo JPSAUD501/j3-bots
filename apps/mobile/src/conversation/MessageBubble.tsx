@@ -270,7 +270,7 @@ export function MessageBubble({
   // Passages placed in the text stand there (decision 0118); the reply, and quotes kept before
   // places were, above it. A message without text places none.
   const shownQuotes = message.text === "" ? { placed: [], above: quotes } : sentQuotesShown(quotes);
-  // The pages it asks about stand where the operator put them (decision 0119), text or none.
+  // The pages it asks about stand where the operator put them (decision 0121), text or none.
   const pages = message.pages ?? [];
   const ink = fromOperator ? "text-bubble-operator-foreground" : "text-bubble-bot-foreground";
   const chipInk = fromOperator

@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 
 // What the person asks a bot about from a page of the desktop app's browser,
 // as the bot's composer takes it: a chip for the page, at the caret, which
-// says which tab it is in (decision 0119), and the image's file when the page
+// says which tab it is in (decision 0121), and the image's file when the page
 // gave it. A server that predates pages takes the page's address in the text
 // instead: the link, or the passage quoted with where it is from.
 

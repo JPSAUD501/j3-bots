@@ -9,7 +9,7 @@ import { useLinkOpener } from "./linkOpener";
 import { InlineChipRemove, inlineDraftChip, inlineSentChip } from "./Quotes";
 
 /**
- * A page of the browser a message asks its bot about (decision 0119), as a
+ * A page of the browser a message asks its bot about (decision 0121), as a
  * chip in its text: the site's icon, then what on the page was asked about
  * (the words selected, a link's words, or that it is an image), then the
  * page's title, both cut short. For the page itself, its title alone.
@@ -102,7 +102,9 @@ export function InlineSentPage({ page }: { readonly page: AskedPage }) {
       target="_blank"
       rel="noreferrer noopener"
       title={full}
-      aria-label={t("page.open", { title: pageTitle(page) })}
+      aria-label={t("page.open", {
+        title: page.asked._tag === "link" ? (pageWords(page) ?? href) : pageTitle(page),
+      })}
       aria-description={full}
       onClick={open}
       className={cn(

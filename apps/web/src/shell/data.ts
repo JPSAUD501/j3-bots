@@ -302,7 +302,7 @@ export interface ShellIntents extends TimelineIntents {
   ) => "added" | "full" | "not-now";
   /** Takes the draft's quote at `index` out. */
   readonly unquoteInDraft: (target: EntryTarget, index: number) => void;
-  /** Takes the draft's page at `index` out, with its chip (decision 0119). */
+  /** Takes the draft's page at `index` out, with its chip (decision 0121). */
   readonly unaskInDraft: (target: EntryTarget, index: number) => void;
   /**
    * Sends the draft once, however often it is called, and clears it.

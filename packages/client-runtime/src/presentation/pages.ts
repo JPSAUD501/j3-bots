@@ -9,7 +9,7 @@ import {
 } from "../files/placed.ts";
 
 /**
- * Pages of J3 Bots' browser a message asks its bot about (decision 0119):
+ * Pages of J3 Bots' browser a message asks its bot about (decision 0121):
  * each stands in the text where the operator put it, as a chip, by its
  * `PAGE_MARK`, one for each of the draft's pages, in their order.
  */
