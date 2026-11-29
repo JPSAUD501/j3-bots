@@ -70,14 +70,22 @@ export interface PointerReporter {
     action: "move" | "click",
   ) => Effect.Effect<void>;
   /**
-   * Whether the bot's pointer is drawn for someone now: the tab on the
-   * person's screen, or watched. A click, a hover or typing into a field then
-   * waits for the drawn pointer to get there, so the page answers where it is.
+   * Who draws the bot's pointer for someone now, the tab on the person's
+   * screen or watched: none when no one sees it. A click, a hover or typing
+   * into a field then waits for the drawn pointer to get there, so the page
+   * answers where it is.
    */
-  readonly drawn: Effect.Effect<boolean>;
+  readonly drawn: Effect.Effect<PointerDrawing | null>;
 }
 
-const noPointer: PointerReporter = { point: () => Effect.void, drawn: Effect.succeed(false) };
+/**
+ * Where the bot's pointer is drawn, which says when the drawing starts it over,
+ * the pointer then coming in afresh: in the page itself (`page`), with each new
+ * document; over pictures of the page (`pictures`), with each new address.
+ */
+export type PointerDrawing = "page" | "pictures";
+
+const noPointer: PointerReporter = { point: () => Effect.void, drawn: Effect.succeed(null) };
 
 /**
  * One tab's page, driven by J3 Bots: the same on the desktop's browser and
@@ -262,12 +270,23 @@ export const makeDriverPage = (options: {
     let loadError: BrowserLoadError | null = null;
     const frameSessions = new Map<Frame, Promise<CDPSession>>();
 
-    /** Where the bot's pointer was last sent in this document: a new one draws it anew. */
-    let pointed: { readonly x: number; readonly y: number } | null = null;
+    /** How many documents the page has had: a page's own drawing of the pointer starts over with each. */
+    let documents = 0;
+    const onDocument = (event: { readonly frame: { readonly parentId?: string } }) => {
+      // The main frame's, and only on a new document: one within it is `navigatedWithinDocument`.
+      if (event.frame.parentId === undefined) documents += 1;
+    };
+    /** Where the bot's pointer was last sent: in which document, at which address, and whether anyone saw it. */
+    let pointed: {
+      readonly x: number;
+      readonly y: number;
+      readonly document: number;
+      readonly address: string;
+      readonly seen: boolean;
+    } | null = null;
     const onFrameNavigated = (frame: Frame) => {
       if (frame !== page.mainFrame()) return;
       forget();
-      pointed = null;
       // A new document has no dialog: one left open went with the page.
       dialog = undefined;
     };
@@ -300,11 +319,13 @@ export const makeDriverPage = (options: {
     page.on("request", onRequest);
     page.on("requestfailed", onRequestFailed);
     cdp.on("Page.javascriptDialogClosed", onDialogClosed);
+    cdp.on("Page.frameNavigated", onDocument);
     // The page's events reach this session only once it asks for them.
     yield* attempt(() => cdp.send("Page.enable")).pipe(Effect.ignore);
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         cdp.off("Page.javascriptDialogClosed", onDialogClosed);
+        cdp.off("Page.frameNavigated", onDocument);
         for (const session of frameSessions.values())
           void session.then((opened) => opened.detach()).catch(() => undefined);
         frameSessions.clear();
@@ -460,6 +481,31 @@ export const makeDriverPage = (options: {
     });
 
     /**
+     * Tells `pointer` where the action points; returns who draws it, and where
+     * that drawing showed it last, if it still does: none where it starts the
+     * pointer over, or no one saw it there.
+     */
+    const sendPoint = Effect.fn("sendPoint")(function* (
+      point: { readonly x: number; readonly y: number },
+      action: "move" | "click",
+      pointer: PointerReporter,
+    ) {
+      const before = pointed;
+      yield* pointer.point(point, action);
+      const drawing = yield* pointer.drawn;
+      const address = page.url();
+      pointed = { ...point, document: documents, address, seen: drawing !== null };
+      const kept =
+        before !== null &&
+        before.seen &&
+        (drawing === "page" ? before.document === documents : before.address === address);
+      return { drawing, from: kept ? before : null };
+    });
+
+    /** Whether the action waits for its pointer: a dialog the page opens meanwhile means it did nothing. */
+    let waitingForPointer = false;
+
+    /**
      * Tells `pointer` where the action points, and when its pointer is drawn
      * for someone, waits for it to arrive there, at most half the action's
      * time left: what the page does then is seen where the pointer is. With
@@ -472,15 +518,20 @@ export const makeDriverPage = (options: {
       deadline: number,
       pointer: PointerReporter,
     ) {
-      const from = pointed;
-      pointed = point;
-      yield* pointer.point(point, action);
-      if (!(yield* pointer.drawn)) return;
-      const size = yield* viewport.pipe(Effect.orElseSucceed(() => DEFAULT_VIEWPORT));
+      const { drawing, from } = yield* sendPoint(point, action, pointer);
+      if (drawing === null) return;
+      const size =
+        from === null
+          ? DEFAULT_VIEWPORT
+          : yield* viewport.pipe(Effect.orElseSucceed(() => DEFAULT_VIEWPORT));
       const arrives = pointerArrival(from, point, size) * 1000;
       const left = deadline - (yield* Clock.currentTimeMillis);
       const wait = Math.min(arrives, left / 2);
-      if (wait > 0) yield* Effect.sleep(Duration.millis(wait));
+      if (wait <= 0) return;
+      waitingForPointer = true;
+      yield* Effect.sleep(Duration.millis(wait)).pipe(
+        Effect.ensuring(Effect.sync(() => (waitingForPointer = false))),
+      );
     });
 
     /** Before typing into `target`, a pointer drawn for someone goes to it, unless focus is there already, as after a click. */
@@ -489,7 +540,9 @@ export const makeDriverPage = (options: {
       deadline: number,
       pointer: PointerReporter,
     ) {
-      if (!(yield* pointer.drawn)) return;
+      if ((yield* pointer.drawn) === null) return;
+      // A selector that matches nothing fails as the typing does, with no pointer sent anywhere.
+      if ((yield* attempt(() => target.count()).pipe(Effect.orElseSucceed(() => 0))) === 0) return;
       if (yield* attempt(() => target.focused()).pipe(Effect.orElseSucceed(() => false))) return;
       yield* pointTo(yield* targetPoint(target, {}), "move", deadline, pointer);
     });
@@ -661,8 +714,7 @@ export const makeDriverPage = (options: {
             const end = yield* targetPoint(target, {});
             yield* attempt(() => page.mouse.move(end.x, end.y, { steps: 5 }));
             yield* attempt(() => page.mouse.up());
-            pointed = end;
-            yield* pointer.point(end, "move");
+            yield* sendPoint(end, "move", pointer);
             return {};
           }
           case "upload": {
@@ -705,7 +757,21 @@ export const makeDriverPage = (options: {
         const deadline = yield* deadlineIn(timeoutMs);
         return yield* Effect.raceFirst(
           runAction(action, deadline, pointer).pipe(Effect.scoped),
-          dialogOpens.pipe(Effect.as({})),
+          dialogOpens.pipe(
+            Effect.andThen(
+              Effect.suspend(() =>
+                waitingForPointer
+                  ? Effect.fail(
+                      new BrowserHostError({
+                        reason: "refused",
+                        detail:
+                          "A dialog opened on the page before the action, so it did nothing. Answer the dialog first.",
+                      }),
+                    )
+                  : Effect.succeed({}),
+              ),
+            ),
+          ),
         ).pipe(
           Effect.timeoutOrElse({
             duration: timeoutMs + ACTION_GRACE_MS,

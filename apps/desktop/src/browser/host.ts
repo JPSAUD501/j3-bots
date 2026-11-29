@@ -992,9 +992,24 @@ export const makeDesktopBrowser = (options: {
         }),
         tell(event),
       );
+    /** Whether the person can see `view` where it is shown: its window is on the screen, neither hidden nor minimized. */
+    const inSight = (view: WebContentsView) => {
+      const home = homes.get(view);
+      return (
+        home !== undefined &&
+        home !== shelf &&
+        open(home) &&
+        home.isVisible() &&
+        !home.isMinimized()
+      );
+    };
+    // The page draws them itself, so its drawing starts them over with each new document.
     const tabCalls = driverTabCalls(drivers, pointer, (tab) => {
-      const drawing = entries.get(tab)?.drawing;
-      return drawing === undefined ? Effect.succeed(false) : drawing.drawn;
+      const entry = entries.get(tab);
+      if (entry === undefined) return Effect.succeed(null);
+      return Effect.map(entry.drawing.drawnFor(inSight(entry.tab.view)), (drawn) =>
+        drawn ? "page" : null,
+      );
     });
     const paintingWhile = <A>(ref: BrowserTabRef, effect: Effect.Effect<A, BrowserHostError>) =>
       Effect.suspend(() => {

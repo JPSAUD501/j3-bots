@@ -457,7 +457,8 @@ export const launchServerHost = (input: {
     const tabCalls = driverTabCalls(
       drivers,
       (pointer) => publish(pointer),
-      (tab) => Effect.sync(() => (watching.get(tab) ?? 0) > 0),
+      // Viewers draw the pointers over the pictures, each starting them over at a new address.
+      (tab) => Effect.sync(() => ((watching.get(tab) ?? 0) > 0 ? "pictures" : null)),
     );
     const counted = (tab: BrowserTabRef, by: 1 | -1) => {
       const count = (watching.get(tab) ?? 0) + by;

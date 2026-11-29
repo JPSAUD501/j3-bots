@@ -6,7 +6,12 @@ export {
   RELAY_PAGE_ONLY,
 } from "./cdpRelay.ts";
 export { addressOf } from "./driver/address.ts";
-export { type DriverPage, makeDriverPage, type PointerReporter } from "./driver/DriverPage.ts";
+export {
+  type DriverPage,
+  makeDriverPage,
+  type PointerDrawing,
+  type PointerReporter,
+} from "./driver/DriverPage.ts";
 export { hostErrorOf } from "./driver/errors.ts";
 export { asksForPassword, fillSignIn, watchSignIns } from "./driver/pageScripts.ts";
 export type { OwnViewport } from "./driver/emulation.ts";

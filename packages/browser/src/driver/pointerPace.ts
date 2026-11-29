@@ -12,10 +12,10 @@ const NO_MOVE = 0.5;
 
 /**
  * How long, in seconds, the bot's pointer drawn for someone takes to arrive
- * at `to` from `from`, where it last pointed in this document, in a viewport
- * of `viewport`'s size: as the drawing moves it (`pointerMotion.ts` in the
- * client runtime), on the same tempo. With no `from`, the pointer is new to
- * the page and comes in from behind its arrow.
+ * at `to` from `from`, where its drawing last showed it, in a viewport of
+ * `viewport`'s size: as the drawing moves it (`pointerMotion.ts` in the
+ * client runtime), on the same tempo. With no `from`, the drawing starts the
+ * pointer over, and it comes in from behind its arrow.
  */
 export const pointerArrival = (
   from: Point | null,

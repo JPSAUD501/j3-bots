@@ -27,7 +27,7 @@ import type * as RpcClient from "effect/rpc/RpcClient";
 import type * as RpcClientError from "effect/rpc/RpcClientError";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Stream from "effect/Stream";
-import type { DriverPage } from "./driver/DriverPage.ts";
+import type { DriverPage, PointerDrawing } from "./driver/DriverPage.ts";
 
 /** The page host protocol's calls, as one union. */
 export type BrowserHostRpc = RpcGroup.Rpcs<typeof BrowserHostRpcs>;
@@ -147,13 +147,13 @@ const noTab = Effect.fail(new BrowserHostError({ reason: "no-tab" }));
  * are: each call finds the tab's driver in `tabs` and runs there. A host
  * adds the calls it answers in its own way: hello, events, opening and
  * closing tabs, and sign-ins. `pointer` hears where a bot's action points,
- * and `drawn` says whether a tab's pointer is drawn for someone now, the tab
- * on a screen or watched: an action there waits for its pointer to arrive.
+ * and `drawn` says who draws a tab's pointer for someone now, the tab on a
+ * screen or watched, if anyone: an action there waits for its pointer to arrive.
  */
 export const driverTabCalls = (
   tabs: ReadonlyMap<BrowserTabRef, DriverPage>,
   pointer: (event: Extract<BrowserHostEvent, { readonly type: "pointer" }>) => Effect.Effect<void>,
-  drawn: (tab: BrowserTabRef) => Effect.Effect<boolean>,
+  drawn: (tab: BrowserTabRef) => Effect.Effect<PointerDrawing | null>,
 ): PageHostTabCalls => {
   const on = <A>(
     tab: BrowserTabRef,
