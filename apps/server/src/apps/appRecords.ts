@@ -1,11 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {
-  AppFields,
-  type AppRecord,
-  AppRecordId,
-  BotAppId,
-  BotId,
-} from "@j3-bots/contracts";
+import { AppFields, type AppRecord, AppRecordId, BotAppId, BotId } from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
@@ -47,8 +41,10 @@ export const toAppRecord = (record: StoredRecord): AppRecord => ({
   rev: record.rev,
   createdAt: record.createdAt,
   updatedAt: record.updatedAt,
-  createdBy: record.createdBy === null ? { _tag: "operator" } : { _tag: "bot", botId: record.createdBy },
-  updatedBy: record.updatedBy === null ? { _tag: "operator" } : { _tag: "bot", botId: record.updatedBy },
+  createdBy:
+    record.createdBy === null ? { _tag: "operator" } : { _tag: "bot", botId: record.createdBy },
+  updatedBy:
+    record.updatedBy === null ? { _tag: "operator" } : { _tag: "bot", botId: record.updatedBy },
 });
 
 /** Records as a snapshot keeps them, in `bot_app_snapshots.records_json`. */
@@ -112,12 +108,19 @@ export const appRecords = (sql: SqlClient.SqlClient) => {
 
   return {
     /** Every record of the app, oldest first. */
-    all: (appId: BotAppId) => allRows(appId).pipe(Effect.orDie, Effect.map((rows) => rows.map(toStored))),
+    all: (appId: BotAppId) =>
+      allRows(appId).pipe(
+        Effect.orDie,
+        Effect.map((rows) => rows.map(toStored)),
+      ),
     /** The records among `ids` the app has. */
     named: (appId: BotAppId, ids: ReadonlyArray<AppRecordId>) =>
       ids.length === 0
         ? Effect.succeed<ReadonlyArray<StoredRecord>>([])
-        : namedRows({ appId, ids }).pipe(Effect.orDie, Effect.map((rows) => rows.map(toStored))),
+        : namedRows({ appId, ids }).pipe(
+            Effect.orDie,
+            Effect.map((rows) => rows.map(toStored)),
+          ),
     /** How many records each of the app's collections holds. */
     counts: (appId: BotAppId) =>
       countRows(appId).pipe(

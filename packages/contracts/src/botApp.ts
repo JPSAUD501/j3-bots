@@ -144,10 +144,7 @@ export const BotAppIcon = Schema.Literals(BOT_APP_ICONS);
 export type BotAppIcon = typeof BotAppIcon.Type;
 
 /** An app's name, as people read it. */
-export const BotAppName = Schema.String.check(
-  Schema.isPattern(/\S/),
-  Schema.isMaxLength(40),
-);
+export const BotAppName = Schema.String.check(Schema.isPattern(/\S/), Schema.isMaxLength(40));
 
 // ---- The manifest ---------------------------------------------------------------------
 
@@ -155,7 +152,9 @@ const required = { required: Schema.optionalKey(Schema.Boolean) };
 const label = { label: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))) };
 
 /** A date, `2026-12-24`. */
-export const AppDate = Schema.String.check(Schema.isPattern(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/));
+export const AppDate = Schema.String.check(
+  Schema.isPattern(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/),
+);
 
 /** A moment, as ISO 8601 with its offset or `Z`: `2026-12-24T18:30:00-03:00`. */
 export const AppDateTime = Schema.String.check(
@@ -210,7 +209,12 @@ export const AppFieldSpec = Schema.Union([
     default: Schema.optionalKey(Schema.String),
   }),
   Schema.Struct({ type: Schema.Literal("money"), ...required, ...label, currency: Currency }),
-  Schema.Struct({ type: Schema.Literal("ref"), ...required, ...label, collection: AppCollectionName }),
+  Schema.Struct({
+    type: Schema.Literal("ref"),
+    ...required,
+    ...label,
+    collection: AppCollectionName,
+  }),
 ]);
 export type AppFieldSpec = typeof AppFieldSpec.Type;
 export type AppFieldType = AppFieldSpec["type"];

@@ -31,10 +31,7 @@ export type ChangeScope =
   | { readonly _tag: "apps" };
 
 /** The scopes the `changes` table records. */
-type RecordedScope = Exclude<
-  ChangeScope,
-  { readonly _tag: "bot" | "sections" | "pins" | "apps" }
->;
+type RecordedScope = Exclude<ChangeScope, { readonly _tag: "bot" | "sections" | "pins" | "apps" }>;
 
 /** The `scope` column's value, and what a subscriber compares scopes by. */
 export const scopeKey = (scope: ChangeScope): string => {

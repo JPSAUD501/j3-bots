@@ -49,7 +49,8 @@ const isRecordId = Schema.is(AppRecordId);
 const utf8 = new TextEncoder();
 
 /** What a record's fields weigh, as the limits count them. */
-export const fieldsBytes = (fields: AppFields): number => utf8.encode(JSON.stringify(fields)).length;
+export const fieldsBytes = (fields: AppFields): number =>
+  utf8.encode(JSON.stringify(fields)).length;
 
 const describe = (value: AppFieldValue): string => JSON.stringify(value);
 
@@ -126,7 +127,9 @@ export const manifestProblems = (manifest: BotAppManifest): ReadonlyArray<string
   const problems: Array<string> = [];
   const collections = Object.entries(manifest.collections);
   if (collections.length > MAX_BOT_APP_COLLECTIONS) {
-    problems.push(`declares ${collections.length} collections, of at most ${MAX_BOT_APP_COLLECTIONS}`);
+    problems.push(
+      `declares ${collections.length} collections, of at most ${MAX_BOT_APP_COLLECTIONS}`,
+    );
   }
   for (const [name, collection] of collections) {
     const fields = Object.entries(collection.fields);
@@ -253,7 +256,8 @@ const relaxes = (before: AppFieldSpec, after: AppFieldSpec): boolean => {
     case "text":
       return (
         after.type === "text" &&
-        (after.maxLength ?? MAX_BOT_APP_TEXT_LENGTH) >= (before.maxLength ?? MAX_BOT_APP_TEXT_LENGTH)
+        (after.maxLength ?? MAX_BOT_APP_TEXT_LENGTH) >=
+          (before.maxLength ?? MAX_BOT_APP_TEXT_LENGTH)
       );
     case "number":
       return (
@@ -263,7 +267,9 @@ const relaxes = (before: AppFieldSpec, after: AppFieldSpec): boolean => {
         (after.max === undefined || (before.max !== undefined && after.max >= before.max))
       );
     case "choice":
-      return after.type === "choice" && before.options.every((option) => after.options.includes(option));
+      return (
+        after.type === "choice" && before.options.every((option) => after.options.includes(option))
+      );
     case "money":
       return after.type === "money" && after.currency === before.currency;
     case "ref":
@@ -280,7 +286,10 @@ interface FieldState {
   readonly from: string;
   readonly spec: AppFieldSpec;
   name: string | null;
-  change: { readonly map: { readonly [option: string]: string }; readonly otherwise: "clear" | "refuse" } | null;
+  change: {
+    readonly map: { readonly [option: string]: string };
+    readonly otherwise: "clear" | "refuse";
+  } | null;
 }
 
 /** An old collection, as the steps move it. */
@@ -413,9 +422,14 @@ export const planMigration = (
     for (const [name, spec] of Object.entries(target.fields)) {
       const field = fieldNamed(state, name);
       if (field !== undefined) {
-        if (field.change !== null) moves.push({ _tag: "change", to: name, from: field.from, ...field.change });
-        else if (relaxes(field.spec, spec)) moves.push({ _tag: "keep", to: name, from: field.from });
-        else problems.push(`${state.name}.${name} takes other values than before: a step changeField is missing`);
+        if (field.change !== null)
+          moves.push({ _tag: "change", to: name, from: field.from, ...field.change });
+        else if (relaxes(field.spec, spec))
+          moves.push({ _tag: "keep", to: name, from: field.from });
+        else
+          problems.push(
+            `${state.name}.${name} takes other values than before: a step changeField is missing`,
+          );
         continue;
       }
       const value = state.added.has(name) ? state.added.get(name) : fieldDefault(spec);
@@ -426,7 +440,9 @@ export const planMigration = (
     }
     collections.set(state.from, { to: state.name, fields: moves });
   }
-  return problems.length > 0 ? { _tag: "refused", problems } : { _tag: "migrate", plan: { collections } };
+  return problems.length > 0
+    ? { _tag: "refused", problems }
+    : { _tag: "migrate", plan: { collections } };
 };
 
 /** Why a record could not be carried to the new schema. */
@@ -444,7 +460,9 @@ export const migrateRecords = (
   records: ReadonlyArray<StoredRecord>,
   plan: MigrationPlan,
   after: AppSchema,
-): { readonly _tag: "migrated"; readonly records: ReadonlyArray<StoredRecord> } | ({ readonly _tag: "refused" } & MigrationRefusal) => {
+):
+  | { readonly _tag: "migrated"; readonly records: ReadonlyArray<StoredRecord> }
+  | ({ readonly _tag: "refused" } & MigrationRefusal) => {
   const out: Array<StoredRecord> = [];
   for (const record of records) {
     const move = plan.collections.get(record.collection);
@@ -471,7 +489,11 @@ export const migrateRecords = (
           const problem = valueProblem(spec, value);
           if (problem === null) fields[field.to] = value;
           else if (field.otherwise === "refuse") {
-            return { _tag: "refused", record: record.id, detail: `${move.to}.${field.to} ${problem}` };
+            return {
+              _tag: "refused",
+              record: record.id,
+              detail: `${move.to}.${field.to} ${problem}`,
+            };
           }
           break;
         }
@@ -479,7 +501,11 @@ export const migrateRecords = (
     }
     for (const [name, spec] of Object.entries(target.fields)) {
       if (isRequired(spec) && fields[name] === undefined) {
-        return { _tag: "refused", record: record.id, detail: `${move.to}.${name} is required and has no value` };
+        return {
+          _tag: "refused",
+          record: record.id,
+          detail: `${move.to}.${name} is required and has no value`,
+        };
       }
     }
     out.push({ ...record, collection: move.to, fields });
@@ -577,7 +603,8 @@ export const applyWrite = (
     const out: Record<string, AppFieldValue> = {};
     for (const [field, value] of Object.entries(fields)) {
       const spec = collection.fields[field];
-      if (spec === undefined) return refuse("invalid", `ops[${index}]: ${name} has no field ${field}`);
+      if (spec === undefined)
+        return refuse("invalid", `ops[${index}]: ${name} has no field ${field}`);
       if (value === null) continue;
       const problem = valueProblem(spec, value);
       if (problem !== null) return refuse("invalid", `ops[${index}]: ${name}.${field} ${problem}`);
@@ -599,7 +626,10 @@ export const applyWrite = (
   const weigh = (before: AppFields | null, after: AppFields | null, index: number) => {
     const next = after === null ? 0 : fieldsBytes(after);
     if (next > MAX_BOT_APP_RECORD_BYTES) {
-      return refuse("quota", `ops[${index}]: a record weighs at most ${MAX_BOT_APP_RECORD_BYTES} bytes`);
+      return refuse(
+        "quota",
+        `ops[${index}]: a record weighs at most ${MAX_BOT_APP_RECORD_BYTES} bytes`,
+      );
     }
     dataBytes += next - (before === null ? 0 : fieldsBytes(before));
     return null;
@@ -623,7 +653,10 @@ export const applyWrite = (
       if (result._tag === "refused") return result;
       const count = (counts.get(op.collection) ?? 0) + 1;
       if (count > MAX_BOT_APP_RECORDS) {
-        return refuse("quota", `ops[${index}]: ${op.collection} holds at most ${MAX_BOT_APP_RECORDS} records`);
+        return refuse(
+          "quota",
+          `ops[${index}]: ${op.collection} holds at most ${MAX_BOT_APP_RECORDS} records`,
+        );
       }
       counts.set(op.collection, count);
       const weighed = weigh(null, result.fields, index);
@@ -642,13 +675,18 @@ export const applyWrite = (
       continue;
     }
     const record = records.get(op.id);
-    if (record === undefined) return refuse("missing", `ops[${index}]: no record has the id ${op.id}`);
+    if (record === undefined)
+      return refuse("missing", `ops[${index}]: no record has the id ${op.id}`);
     const collection = base.schema[record.collection];
     if (collection === undefined) {
       return refuse("invalid", `ops[${index}]: the app has no collection ${record.collection}`);
     }
     if (!writes(collection, author)) return notWritten(index, record.collection);
-    if ((op.op === "patch" || op.op === "remove") && op.ifRev !== undefined && op.ifRev !== record.rev) {
+    if (
+      (op.op === "patch" || op.op === "remove") &&
+      op.ifRev !== undefined &&
+      op.ifRev !== record.rev
+    ) {
       return refuse("conflict", `ops[${index}]: ${op.id} is at rev ${record.rev}, not ${op.ifRev}`);
     }
     if (op.op === "remove") {
@@ -662,18 +700,27 @@ export const applyWrite = (
     }
     let next: AppFields;
     if (op.op === "patch") {
-      const result = checked(collection, record.collection, { ...record.fields, ...op.fields }, index);
+      const result = checked(
+        collection,
+        record.collection,
+        { ...record.fields, ...op.fields },
+        index,
+      );
       if (result._tag === "refused") return result;
       next = result.fields;
     } else {
       const spec = collection.fields[op.field];
       if (spec?.type !== "number") {
-        return refuse("invalid", `ops[${index}]: ${record.collection}.${op.field} is not a number field`);
+        return refuse(
+          "invalid",
+          `ops[${index}]: ${record.collection}.${op.field} is not a number field`,
+        );
       }
       const old = record.fields[op.field];
       const value = (typeof old === "number" ? old : 0) + op.by;
       const problem = valueProblem(spec, value);
-      if (problem !== null) return refuse("invalid", `ops[${index}]: ${record.collection}.${op.field} ${problem}`);
+      if (problem !== null)
+        return refuse("invalid", `ops[${index}]: ${record.collection}.${op.field} ${problem}`);
       next = { ...record.fields, [op.field]: value };
     }
     const weighed = weigh(record.fields, next, index);
@@ -688,7 +735,10 @@ export const applyWrite = (
     touched.add(op.id);
   }
   if (dataBytes > MAX_BOT_APP_DATA_BYTES) {
-    return refuse("quota", `the app's records weigh at most ${MAX_BOT_APP_DATA_BYTES} bytes together`);
+    return refuse(
+      "quota",
+      `the app's records weigh at most ${MAX_BOT_APP_DATA_BYTES} bytes together`,
+    );
   }
   return {
     _tag: "applied",

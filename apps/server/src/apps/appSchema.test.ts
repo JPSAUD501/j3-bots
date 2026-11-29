@@ -35,7 +35,11 @@ const shopping: AppSchema = {
   },
 };
 
-const record = (id: string, fields: StoredRecord["fields"], collection = "items"): StoredRecord => ({
+const record = (
+  id: string,
+  fields: StoredRecord["fields"],
+  collection = "items",
+): StoredRecord => ({
   id: AppRecordId.make(id),
   collection,
   fields,
@@ -55,8 +59,11 @@ const base = (records: ReadonlyArray<StoredRecord> = [], schema = shopping): Wri
 
 let next = 0;
 const newId = () => AppRecordId.make(`rec_new${String(++next).padStart(10, "0")}`);
-const write = (ops: ReadonlyArray<AppWriteOp>, records: ReadonlyArray<StoredRecord> = [], schema = shopping) =>
-  applyWrite(base(records, schema), ops, { _tag: "bot", botId: lia }, at, newId);
+const write = (
+  ops: ReadonlyArray<AppWriteOp>,
+  records: ReadonlyArray<StoredRecord> = [],
+  schema = shopping,
+) => applyWrite(base(records, schema), ops, { _tag: "bot", botId: lia }, at, newId);
 
 describe("valueProblem", () => {
   it("takes a real day and refuses one the calendar lacks", () => {
@@ -123,7 +130,10 @@ describe("applyWrite", () => {
 
   it("refuses a patch whose ifRev is behind, as a conflict", () => {
     const bread = { ...record("rec_bread00000000", { name: "Bread" }), rev: 3 };
-    const outcome = write([{ op: "patch", id: bread.id, fields: { done: true }, ifRev: 2 }], [bread]);
+    const outcome = write(
+      [{ op: "patch", id: bread.id, fields: { done: true }, ifRev: 2 }],
+      [bread],
+    );
     assert.strictEqual(outcome._tag === "refused" ? outcome.reason : outcome._tag, "conflict");
   });
 
@@ -265,7 +275,11 @@ describe("planMigration", () => {
     ]);
     assert.strictEqual(planned._tag, "migrate");
     if (planned._tag !== "migrate") return;
-    const migrated = migrateRecords([record("rec_old000000000", { text: "x" }, "old")], planned.plan, shopping);
+    const migrated = migrateRecords(
+      [record("rec_old000000000", { text: "x" }, "old")],
+      planned.plan,
+      shopping,
+    );
     assert.deepStrictEqual(migrated._tag === "migrated" ? migrated.records : null, []);
   });
 });

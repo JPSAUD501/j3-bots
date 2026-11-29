@@ -362,7 +362,8 @@ export const layer = Layer.effect(
       answer: CardAnswer,
     ) {
       if (answer._tag !== "dismiss") return yield* new Invalid({ reason: "answer" });
-      if (!(yield* botApps.declineDelete(card))) return yield* new Conflict({ reason: "card-closed" });
+      if (!(yield* botApps.declineDelete(card)))
+        return yield* new Conflict({ reason: "card-closed" });
     });
 
     const answer = Effect.fn("Cards.answer")(function* (input: {

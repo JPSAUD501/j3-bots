@@ -117,7 +117,11 @@ export const layer = Layer.effect(
           yield* requireApp(appId);
           const sequence = yield* changes.watermark;
           const all = yield* records.all(appId);
-          return { _tag: "snapshot", sequence, records: all.map(toAppRecord) } satisfies AppDataFrame;
+          return {
+            _tag: "snapshot",
+            sequence,
+            records: all.map(toAppRecord),
+          } satisfies AppDataFrame;
         }),
       );
     });
@@ -133,7 +137,8 @@ export const layer = Layer.effect(
           const resume = yield* changes.since({ _tag: "app", appId }, after);
           if (resume._tag === "gap") return Option.none<AppDataFrame>();
           // A migration or a restore replaced every record.
-          if (resume.changes.some((change) => change.entityId === "*")) return Option.none<AppDataFrame>();
+          if (resume.changes.some((change) => change.entityId === "*"))
+            return Option.none<AppDataFrame>();
           const touched = [
             ...new Set(resume.changes.map((change) => AppRecordId.make(change.entityId))),
           ];
@@ -239,7 +244,12 @@ export const layer = Layer.effect(
       return yield* receipts.once({
         commandId: input.commandId,
         method: "app.data.write",
-        payload: { appId: input.appId, version: input.version, author: input.author, ops: input.ops },
+        payload: {
+          appId: input.appId,
+          version: input.version,
+          author: input.author,
+          ops: input.ops,
+        },
         result: AppWriteOutcome,
         apply: Effect.gen(function* () {
           const app = yield* requireApp(input.appId);
@@ -277,12 +287,17 @@ export const layer = Layer.effect(
             now,
             () => {
               const id = fresh[next++];
-              if (id === undefined) throw new Error("A create without an id had no id drawn for it");
+              if (id === undefined)
+                throw new Error("A create without an id had no id drawn for it");
               return id;
             },
           );
           if (outcome._tag === "refused") {
-            return { _tag: "refused", reason: outcome.reason, detail: outcome.detail } satisfies AppWriteOutcome;
+            return {
+              _tag: "refused",
+              reason: outcome.reason,
+              detail: outcome.detail,
+            } satisfies AppWriteOutcome;
           }
           const scope = { _tag: "app", appId: app.id } as const;
           for (const record of outcome.upserts) {

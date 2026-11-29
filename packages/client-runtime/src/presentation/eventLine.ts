@@ -103,10 +103,7 @@ export type TrackChangeEntry = (
  * a routine's track: drawn as a card.
  */
 export type CardEntry =
-  | Exclude<
-      NonMessageEntry,
-      HandoffEntry | RoutineChangeEntry | OutsideRoutineChange | BotAppEntry
-    >
+  | Exclude<NonMessageEntry, HandoffEntry | RoutineChangeEntry | OutsideRoutineChange | BotAppEntry>
   | TrackChangeEntry;
 
 const isTrackChange = (entry: RoutineChange): entry is TrackChangeEntry =>

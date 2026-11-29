@@ -567,14 +567,26 @@ export const layer = Layer.effect(
         switch (key._tag) {
           case "bot": {
             const found = Option.map(yield* store.find(key.botId), ({ bot }) => bot.profile);
-            listed.push({ kind: "bot", id: key.botId, name: key.botId === caller ? "you" : named(found) });
+            listed.push({
+              kind: "bot",
+              id: key.botId,
+              name: key.botId === caller ? "you" : named(found),
+            });
             break;
           }
           case "room":
-            listed.push({ kind: "room", id: key.roomId, name: named(yield* rooms.find(key.roomId)) });
+            listed.push({
+              kind: "room",
+              id: key.roomId,
+              name: named(yield* rooms.find(key.roomId)),
+            });
             break;
           case "app":
-            listed.push({ kind: "app", id: key.appId, name: named(yield* botApps.find(key.appId)) });
+            listed.push({
+              kind: "app",
+              id: key.appId,
+              name: named(yield* botApps.find(key.appId)),
+            });
             break;
         }
       }
@@ -1016,7 +1028,9 @@ export const layer = Layer.effect(
           const app = yield* appNamed(input.app);
           const state = yield* botApps.state(app.id);
           if (Option.isNone(state)) return yield* noApp(input.app);
-          const manifest = yield* encodeJson(BotAppManifest)(state.value.manifest).pipe(Effect.orDie);
+          const manifest = yield* encodeJson(BotAppManifest)(state.value.manifest).pipe(
+            Effect.orDie,
+          );
           return { ...appListed(caller.botId, app), manifest } satisfies Schema.Json;
         }),
       ),
@@ -1051,7 +1065,9 @@ export const layer = Layer.effect(
                 migrated: published.migrated,
                 ...(published.shown
                   ? {}
-                  : { note: "Your user sees it on the Apps page; this turn's reply shows nothing of it." }),
+                  : {
+                      note: "Your user sees it on the Apps page; this turn's reply shows nothing of it.",
+                    }),
               } satisfies Schema.Json;
           }
         }),
@@ -1095,7 +1111,10 @@ export const layer = Layer.effect(
               author: { _tag: "bot", botId: call.caller.botId },
               ops: input.ops,
             })
-            .pipe(Effect.catchTag("NotFound", () => noApp(input.app)), refuseFailure);
+            .pipe(
+              Effect.catchTag("NotFound", () => noApp(input.app)),
+              refuseFailure,
+            );
           if (outcome._tag === "refused") {
             return yield* new Refused({
               reason: `Nothing changed (${outcome.reason}): ${outcome.detail}`,
@@ -1118,7 +1137,10 @@ export const layer = Layer.effect(
               appId: app.id,
               archived: input.archived ?? true,
             })
-            .pipe(Effect.catchTag("NotFound", () => noApp(input.app)), refuseFailure);
+            .pipe(
+              Effect.catchTag("NotFound", () => noApp(input.app)),
+              refuseFailure,
+            );
           return { app: updated.id, archived: updated.archived } satisfies Schema.Json;
         }),
       ),
@@ -1134,7 +1156,10 @@ export const layer = Layer.effect(
               appId: app.id,
               place,
             })
-            .pipe(Effect.catchTag("NotFound", () => noApp(input.app)), refuseFailure);
+            .pipe(
+              Effect.catchTag("NotFound", () => noApp(input.app)),
+              refuseFailure,
+            );
           if (card === null) {
             return yield* new Refused({
               reason:
@@ -1154,12 +1179,18 @@ export const layer = Layer.effect(
             return { pinned: yield* stripAs(botId, yield* pins.list) } satisfies Schema.Json;
           }
           if (new Set(input.pinned).size !== input.pinned.length) {
-            return yield* new Refused({ reason: "Nothing changed: the strip names something twice." });
+            return yield* new Refused({
+              reason: "Nothing changed: the strip names something twice.",
+            });
           }
           const place = yield* claim("arrange_pinned", call);
           const strip = yield* Effect.forEach(input.pinned, pinKeyNamed);
           yield* pins
-            .arrange({ commandId: commandIdOf(call.requestId), pins: strip, by: { _tag: "bot", botId, place } })
+            .arrange({
+              commandId: commandIdOf(call.requestId),
+              pins: strip,
+              by: { _tag: "bot", botId, place },
+            })
             .pipe(
               Effect.catchTags({
                 Invalid: () =>
@@ -1167,7 +1198,10 @@ export const layer = Layer.effect(
                     reason:
                       "Nothing changed: something in the strip was deleted meanwhile. `list_teammates` and `list_apps` show what there is now.",
                   }),
-                Conflict: (conflict) => new Refused({ reason: conflict.reason === "app-archived" ? ARCHIVED_APP : conflict.message }),
+                Conflict: (conflict) =>
+                  new Refused({
+                    reason: conflict.reason === "app-archived" ? ARCHIVED_APP : conflict.message,
+                  }),
               }),
             );
           return { pinned: yield* stripAs(botId, yield* pins.list) } satisfies Schema.Json;

@@ -230,9 +230,7 @@ export const layer = Layer.effect(
         });
 
         /** The frame for one changed scope: the item as it is now, or its removal. */
-        const changedOf = Effect.fn("Roster.changedOf")(function* (
-          scope: RosterScope,
-        ) {
+        const changedOf = Effect.fn("Roster.changedOf")(function* (scope: RosterScope) {
           if (scope._tag === "pins") {
             return {
               _tag: "changed",

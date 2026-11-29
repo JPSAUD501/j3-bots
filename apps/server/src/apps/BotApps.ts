@@ -209,7 +209,10 @@ const leavingOf = (
 ): number | null =>
   rows
     .filter((row) => row.version > version && row.migrated)
-    .reduce<number | null>((first, row) => (first === null || row.version < first ? row.version : first), null);
+    .reduce<number | null>(
+      (first, row) => (first === null || row.version < first ? row.version : first),
+      null,
+    );
 
 const encodeManifest = Schema.encodeSync(json(BotAppManifest));
 const encodeSnapshot = Schema.encodeSync(SnapshotRecords);
@@ -275,12 +278,14 @@ export const layer = Layer.effect(
     const asksOf = SqlSchema.findAll({
       Request: BotAppId,
       Result: AskRow,
-      execute: (id) => sql`SELECT entry_id, app_id, bot_id FROM bot_app_delete_asks WHERE app_id = ${id}`,
+      execute: (id) =>
+        sql`SELECT entry_id, app_id, bot_id FROM bot_app_delete_asks WHERE app_id = ${id}`,
     });
     const askOf = SqlSchema.findOneOption({
       Request: EntryId,
       Result: AskRow,
-      execute: (id) => sql`SELECT entry_id, app_id, bot_id FROM bot_app_delete_asks WHERE entry_id = ${id}`,
+      execute: (id) =>
+        sql`SELECT entry_id, app_id, bot_id FROM bot_app_delete_asks WHERE entry_id = ${id}`,
     });
 
     const library = allRows(undefined).pipe(
@@ -306,10 +311,12 @@ export const layer = Layer.effect(
     const require = (appId: BotAppId) =>
       rowOf(appId).pipe(
         Effect.orDie,
-        Effect.flatMap(Option.match({
-          onNone: () => Effect.fail(new NotFound({ resource: "bot-app" })),
-          onSome: Effect.succeed,
-        })),
+        Effect.flatMap(
+          Option.match({
+            onNone: () => Effect.fail(new NotFound({ resource: "bot-app" })),
+            onSome: Effect.succeed,
+          }),
+        ),
       );
 
     const structureDigest = (manifest: BotAppManifest) =>
@@ -415,7 +422,9 @@ export const layer = Layer.effect(
             botId: card.author.botId,
             kind: "system",
             audience:
-              target._tag === "room" ? { _tag: "room", roomId: target.roomId } : { _tag: "conversation" },
+              target._tag === "room"
+                ? { _tag: "room", roomId: target.roomId }
+                : { _tag: "conversation" },
             payload: { _tag: "bot-app-delete", cardId: card.id, outcome, app: card.app.name },
             sourceEntryId: card.id,
             hops: 0,
@@ -452,16 +461,14 @@ export const layer = Layer.effect(
       rowOf(appId).pipe(
         Effect.orDie,
         Effect.map(
-          Option.map(
-            (row): AppState => ({
-              id: row.id,
-              version: row.version,
-              archived: row.archived,
-              manifest: row.manifest_json,
-              structure: row.schema_digest,
-              dataBytes: row.data_bytes,
-            }),
-          ),
+          Option.map((row): AppState => ({
+            id: row.id,
+            version: row.version,
+            archived: row.archived,
+            manifest: row.manifest_json,
+            structure: row.schema_digest,
+            dataBytes: row.data_bytes,
+          })),
         ),
       );
 
@@ -484,7 +491,9 @@ export const layer = Layer.effect(
     const versions = Effect.fn("BotApps.versions")(function* (appId: BotAppId) {
       const app = yield* require(appId);
       const rows = yield* versionRows(appId).pipe(Effect.orDie);
-      const kept = new Set((yield* snapshotVersions(appId).pipe(Effect.orDie)).map((row) => row.version));
+      const kept = new Set(
+        (yield* snapshotVersions(appId).pipe(Effect.orDie)).map((row) => row.version),
+      );
       return rows.map((row): BotAppVersion => {
         const leaving = leavingOf(rows, row.version);
         return {
@@ -508,7 +517,10 @@ export const layer = Layer.effect(
       const bot = yield* store.find(input.botId);
       const root = Option.flatMap(bot, (found) => found.workspaceRoot);
       if (Option.isNone(root)) {
-        return { _tag: "refused", problem: "Your workspace is not ready yet." } satisfies Publication;
+        return {
+          _tag: "refused",
+          problem: "Your workspace is not ready yet.",
+        } satisfies Publication;
       }
       const bundled = yield* bundleApp(input.slug, (given, limit) =>
         Effect.scoped(readWorkspaceFile(root.value, given, limit)).pipe(
@@ -522,11 +534,14 @@ export const layer = Layer.effect(
         payload: { botId: input.botId, slug: input.slug, note: input.note },
         result: Publication,
         apply: Effect.gen(function* () {
-          if (bundled._tag === "refused") return { _tag: "refused", problem: bundled.problem } satisfies Publication;
+          if (bundled._tag === "refused")
+            return { _tag: "refused", problem: bundled.problem } satisfies Publication;
           const { manifest, html } = bundled;
           const at = yield* DateTime.now;
           const bytes = encoder.encode(html).length;
-          const existing = yield* rowBySlug({ botId: input.botId, slug: input.slug }).pipe(Effect.orDie);
+          const existing = yield* rowBySlug({ botId: input.botId, slug: input.slug }).pipe(
+            Effect.orDie,
+          );
 
           if (Option.isNone(existing)) {
             const [count] = yield* sql<{ readonly n: number }>`
@@ -543,9 +558,31 @@ export const layer = Layer.effect(
               INSERT INTO bot_apps (id, made_by, slug, version, created_at, published_at)
               VALUES (${appId}, ${input.botId}, ${input.slug}, 1, ${timeText(at)}, ${timeText(at)})
             `.pipe(Effect.orDie);
-            yield* writeVersion({ appId, version: 1, manifest, html, note: input.note, migrated: false, at });
-            const shown = yield* showPublication(input.botId, input.place, appId, 1, manifest, input.note);
-            return { _tag: "published", appId, version: 1, migrated: false, bytes, shown } satisfies Publication;
+            yield* writeVersion({
+              appId,
+              version: 1,
+              manifest,
+              html,
+              note: input.note,
+              migrated: false,
+              at,
+            });
+            const shown = yield* showPublication(
+              input.botId,
+              input.place,
+              appId,
+              1,
+              manifest,
+              input.note,
+            );
+            return {
+              _tag: "published",
+              appId,
+              version: 1,
+              migrated: false,
+              bytes,
+              shown,
+            } satisfies Publication;
           }
 
           const app = existing.value;
@@ -556,7 +593,10 @@ export const layer = Layer.effect(
             } satisfies Publication;
           }
           const document = yield* digest.digestHex(Digest.sha256, encoder.encode(html));
-          if (document === app.document_digest && encodeManifest(manifest) === encodeManifest(app.manifest_json)) {
+          if (
+            document === app.document_digest &&
+            encodeManifest(manifest) === encodeManifest(app.manifest_json)
+          ) {
             return { _tag: "unchanged", appId: app.id, version: app.version } satisfies Publication;
           }
           const version = app.version + 1;
@@ -564,12 +604,35 @@ export const layer = Layer.effect(
           let migrated = false;
           if (structure !== app.schema_digest) {
             const refusal = yield* migrate(app, manifest, version, at);
-            if (refusal !== null) return { _tag: "refused", problem: refusal } satisfies Publication;
+            if (refusal !== null)
+              return { _tag: "refused", problem: refusal } satisfies Publication;
             migrated = true;
           }
-          yield* writeVersion({ appId: app.id, version, manifest, html, note: input.note, migrated, at });
-          const shown = yield* showPublication(input.botId, input.place, app.id, version, manifest, input.note);
-          return { _tag: "published", appId: app.id, version, migrated, bytes, shown } satisfies Publication;
+          yield* writeVersion({
+            appId: app.id,
+            version,
+            manifest,
+            html,
+            note: input.note,
+            migrated,
+            at,
+          });
+          const shown = yield* showPublication(
+            input.botId,
+            input.place,
+            app.id,
+            version,
+            manifest,
+            input.note,
+          );
+          return {
+            _tag: "published",
+            appId: app.id,
+            version,
+            migrated,
+            bytes,
+            shown,
+          } satisfies Publication;
         }),
       });
     });
@@ -634,7 +697,13 @@ export const layer = Layer.effect(
         entry: {
           _tag: "bot-app",
           author: { _tag: "bot", botId },
-          app: { appId, name: manifest.name, icon: manifest.icon, version: PositiveInt.make(version), note },
+          app: {
+            appId,
+            name: manifest.name,
+            icon: manifest.icon,
+            version: PositiveInt.make(version),
+            note,
+          },
         },
       });
       return true;
@@ -646,26 +715,29 @@ export const layer = Layer.effect(
       readonly pinned?: boolean;
       readonly archived?: boolean;
     }) {
-      return yield* receipts.once({
-        commandId: input.commandId,
-        method: "app.update",
-        payload: input,
-        result: Schema.Void,
-        apply: Effect.gen(function* () {
-          const app = yield* require(input.appId);
-          const archived = input.archived ?? app.archived;
-          if (input.pinned === true && archived) return yield* new Conflict({ reason: "app-archived" });
-          if (input.archived !== undefined && input.archived !== app.archived) {
-            yield* sql`UPDATE bot_apps SET archived = ${archived ? 1 : 0} WHERE id = ${app.id}`.pipe(
-              Effect.orDie,
-            );
-            yield* changes.touch({ _tag: "apps" });
-          }
-          const key = { _tag: "app", appId: app.id } as const;
-          if (archived) yield* pins.set(key, false);
-          else if (input.pinned !== undefined) yield* pins.set(key, input.pinned);
-        }),
-      }).pipe(Effect.andThen(require(input.appId)), Effect.map(summaryOf));
+      return yield* receipts
+        .once({
+          commandId: input.commandId,
+          method: "app.update",
+          payload: input,
+          result: Schema.Void,
+          apply: Effect.gen(function* () {
+            const app = yield* require(input.appId);
+            const archived = input.archived ?? app.archived;
+            if (input.pinned === true && archived)
+              return yield* new Conflict({ reason: "app-archived" });
+            if (input.archived !== undefined && input.archived !== app.archived) {
+              yield* sql`UPDATE bot_apps SET archived = ${archived ? 1 : 0} WHERE id = ${app.id}`.pipe(
+                Effect.orDie,
+              );
+              yield* changes.touch({ _tag: "apps" });
+            }
+            const key = { _tag: "app", appId: app.id } as const;
+            if (archived) yield* pins.set(key, false);
+            else if (input.pinned !== undefined) yield* pins.set(key, input.pinned);
+          }),
+        })
+        .pipe(Effect.andThen(require(input.appId)), Effect.map(summaryOf));
     });
 
     const remove = Effect.fn("BotApps.remove")(function* (input: {

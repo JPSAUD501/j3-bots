@@ -67,9 +67,13 @@ export const layer = Layer.effect(
     const refusal = Effect.fn("Pins.refusal")(function* (key: PinKey) {
       switch (key._tag) {
         case "bot":
-          return Option.isSome(yield* bots.find(key.botId)) ? null : new Invalid({ reason: "pins" });
+          return Option.isSome(yield* bots.find(key.botId))
+            ? null
+            : new Invalid({ reason: "pins" });
         case "room":
-          return Option.isSome(yield* rooms.find(key.roomId)) ? null : new Invalid({ reason: "pins" });
+          return Option.isSome(yield* rooms.find(key.roomId))
+            ? null
+            : new Invalid({ reason: "pins" });
         case "app": {
           const app = yield* apps.find(key.appId);
           if (Option.isNone(app)) return new Invalid({ reason: "pins" });

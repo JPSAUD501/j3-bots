@@ -46,7 +46,10 @@ describe("bundleApp", () => {
       assert.notInclude(bundled.html, 'href="style.css"');
       assert.include(bundled.html, 'background: url("data:image/png;base64,iVBORw==")');
       assert.include(bundled.html, '<img src="data:image/png;base64,iVBORw==" alt="cart">');
-      assert.include(bundled.html, '<script type="module">document.body.append("<\\/script>")</script>');
+      assert.include(
+        bundled.html,
+        '<script type="module">document.body.append("<\\/script>")</script>',
+      );
       assert.deepStrictEqual(bundled.files, [
         "app.json",
         "index.html",
@@ -86,7 +89,12 @@ describe("bundleApp", () => {
       const bundled = yield* bundleApp(
         slug,
         workspace({
-          "app.json": JSON.stringify({ format: 1, name: "Trip", icon: "rocket-ship", collections: {} }),
+          "app.json": JSON.stringify({
+            format: 1,
+            name: "Trip",
+            icon: "rocket-ship",
+            collections: {},
+          }),
           "index.html": "<p>hi</p>",
         }),
       );
@@ -98,7 +106,10 @@ describe("bundleApp", () => {
   it.effect("leaves links between parts of the document and data already written in alone", () =>
     Effect.gen(function* () {
       const html = `<a href="#list">List</a><img src="data:image/gif;base64,R0lGOD">`;
-      const bundled = yield* bundleApp(slug, workspace({ "app.json": MANIFEST, "index.html": html }));
+      const bundled = yield* bundleApp(
+        slug,
+        workspace({ "app.json": MANIFEST, "index.html": html }),
+      );
       assert.strictEqual(bundled._tag === "bundled" ? bundled.html : bundled.problem, html);
     }),
   );

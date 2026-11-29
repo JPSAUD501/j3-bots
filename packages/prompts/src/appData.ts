@@ -81,9 +81,7 @@ const write = (read: AppDataRead, nonce: string) => {
     ...lines,
     close,
     APP_DATA_LINE,
-    ...(left > 0
-      ? [appDataCut(left, read.records.length)]
-      : []),
+    ...(left > 0 ? [appDataCut(left, read.records.length)] : []),
   ].join("\n");
   return { text, nonceUses: 2 };
 };

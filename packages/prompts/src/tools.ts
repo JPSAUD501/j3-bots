@@ -794,7 +794,10 @@ const CreateBotInput = toolInput({
 });
 
 /** An app's id, as `list_apps` or `publish_app` returned it. */
-const AppIdInput = described(text(1, 128), "The app's id, from `list_apps` or as `publish_app` returned it.");
+const AppIdInput = described(
+  text(1, 128),
+  "The app's id, from `list_apps` or as `publish_app` returned it.",
+);
 
 const PublishAppInput = toolInput({
   slug: described(
@@ -813,10 +816,13 @@ const ReadAppDataInput = toolInput({
   app: AppIdInput,
   collection: Schema.optionalKey(described(AppCollectionName, "Only this collection's records.")),
   where: Schema.optionalKey(
-    described(AppFields, "Only records whose fields equal these, such as {\"done\": false}."),
+    described(AppFields, 'Only records whose fields equal these, such as {"done": false}.'),
   ),
   limit: Schema.optionalKey(
-    described(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 500 })), "At most this many records."),
+    described(
+      Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 500 })),
+      "At most this many records.",
+    ),
   ),
 });
 

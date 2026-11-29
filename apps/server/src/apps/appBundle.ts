@@ -1,10 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {
-  BotAppHtml,
-  BotAppManifest,
-  type BotAppSlug,
-  MAX_BOT_APP_BYTES,
-} from "@j3-bots/contracts";
+import { BotAppHtml, BotAppManifest, type BotAppSlug, MAX_BOT_APP_BYTES } from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
 import * as Schema from "effect/Schema";
@@ -85,7 +80,9 @@ const isRemote = (reference: string): boolean =>
 
 /** Whether a reference needs nothing read: written into the document already, or within it. */
 const isInline = (reference: string): boolean =>
-  reference === "" || reference.startsWith("#") || /^(?:data|blob|about|javascript):/i.test(reference);
+  reference === "" ||
+  reference.startsWith("#") ||
+  /^(?:data|blob|about|javascript):/i.test(reference);
 
 const ATTRIBUTE = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
 
@@ -102,7 +99,9 @@ const attributesOf = (text: string): ReadonlyArray<Attribute> =>
 
 const attributeText = (attributes: ReadonlyArray<Attribute>): string =>
   attributes
-    .map(({ name, value }) => (value === null ? ` ${name}` : ` ${name}="${value.replaceAll('"', "&quot;")}"`))
+    .map(({ name, value }) =>
+      value === null ? ` ${name}` : ` ${name}="${value.replaceAll('"', "&quot;")}"`,
+    )
     .join("");
 
 class BundleRefused extends Schema.TaggedError<BundleRefused>()("BundleRefused", {
@@ -133,7 +132,9 @@ export const bundleApp = (slug: BotAppSlug, read: ReadFile): Effect.Effect<Bundl
           problem: `${folder}/${path} is larger than an app may be (${MAX_BOT_APP_BYTES} bytes in all).`,
         });
       case "outside":
-        return yield* new BundleRefused({ problem: `${folder}/${path} leads out of your workspace.` });
+        return yield* new BundleRefused({
+          problem: `${folder}/${path} leads out of your workspace.`,
+        });
       case "not-a-file":
         return yield* new BundleRefused({ problem: `${folder}/${path} is not a file.` });
       case "unreadable":
@@ -154,7 +155,11 @@ export const bundleApp = (slug: BotAppSlug, read: ReadFile): Effect.Effect<Bundl
     const base = from.includes("/") ? from.slice(0, from.lastIndexOf("/") + 1) : "";
     const path = folderPath(`${base}${reference}`);
     return path === null
-      ? Effect.fail(new BundleRefused({ problem: `${reference}, in ${folder}/${from}, is not a file of ${folder}/.` }))
+      ? Effect.fail(
+          new BundleRefused({
+            problem: `${reference}, in ${folder}/${from}, is not a file of ${folder}/.`,
+          }),
+        )
       : Effect.succeed(path);
   };
 
@@ -226,7 +231,8 @@ export const bundleApp = (slug: BotAppSlug, read: ReadFile): Effect.Effect<Bundl
       const tag = (match[5] ?? "").toLowerCase();
       const attributes = attributesOf(match[6] ?? "");
       if (tag === "link") {
-        const rel = attributes.find((attribute) => attribute.name === "rel")?.value?.toLowerCase() ?? "";
+        const rel =
+          attributes.find((attribute) => attribute.name === "rel")?.value?.toLowerCase() ?? "";
         const href = attributes.find((attribute) => attribute.name === "href")?.value ?? null;
         if (href === null) {
           out += match[0];
@@ -250,7 +256,9 @@ export const bundleApp = (slug: BotAppSlug, read: ReadFile): Effect.Effect<Bundl
         if (attribute.value === null) return Effect.succeed(attribute);
         if (attribute.name === "srcset") {
           return Effect.fail(
-            new BundleRefused({ problem: `${folder}/${from} uses srcset: name one image with src instead.` }),
+            new BundleRefused({
+              problem: `${folder}/${from} uses srcset: name one image with src instead.`,
+            }),
           );
         }
         if (["src", "href", "xlink:href", "poster", "data"].includes(attribute.name)) {
@@ -270,7 +278,10 @@ export const bundleApp = (slug: BotAppSlug, read: ReadFile): Effect.Effect<Bundl
     const manifestText = yield* readText("app.json", MAX_MANIFEST_BYTES);
     const manifest = yield* decodeManifest(manifestText).pipe(
       Effect.mapError(
-        (error) => new BundleRefused({ problem: `${folder}/app.json is not a manifest an app takes: ${error.message}` }),
+        (error) =>
+          new BundleRefused({
+            problem: `${folder}/app.json is not a manifest an app takes: ${error.message}`,
+          }),
       ),
     );
     const problems = manifestProblems(manifest);
