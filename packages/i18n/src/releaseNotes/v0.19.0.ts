@@ -257,12 +257,47 @@ const pinned: Feature = {
   pulls: [483],
 };
 
+const extensions: Feature = {
+  title: {
+    en: "The browser blocks ads, and runs extensions",
+    "pt-BR": "O navegador bloqueia anúncios e roda extensões",
+  },
+  body: [
+    {
+      en: "uBlock Origin Lite comes with the browser, on: ads and trackers are blocked in every tab you and your bots share, in the desktop app and in a bot’s browser on the server. Its button in the toolbar opens its panel, where you can make it filter less, or not at all, on a site. Private tabs run no extension.",
+      "pt-BR":
+        "O uBlock Origin Lite vem com o navegador, ligado: anúncios e rastreadores ficam bloqueados em todas as abas que você divide com os seus bots, no app para computador e no navegador de um bot no servidor. O botão dele na barra abre o painel, onde você pode fazê-lo filtrar menos, ou nada, num site. Abas privadas não rodam nenhuma extensão.",
+    },
+    {
+      en: "The desktop app’s browser runs other Chrome extensions too. The extensions page shows what each one can read and change in plain words, with its switch, whether it shows in the toolbar and its options, and Load unpacked adds one from a folder, as Chrome’s developer mode does.",
+      "pt-BR":
+        "O navegador do app para computador roda outras extensões do Chrome também. A página de extensões mostra o que cada uma pode ler e mudar, em palavras simples, com a chave dela, se ela aparece na barra e as opções dela, e Carregar sem compactação adiciona uma a partir de uma pasta, como o modo de desenvolvedor do Chrome.",
+    },
+  ],
+  media: {
+    kind: "image",
+    file: "extensions.webp",
+    width: 1440,
+    height: 940,
+    alt: {
+      en: "The browser’s window on the extensions page: uBlock Origin Lite’s shield and the puzzle button beside the address, and uBlock Origin Lite on, with what it can read and change, Show in the toolbar and Options.",
+      "pt-BR":
+        "A janela do navegador na página de extensões: o escudo do uBlock Origin Lite e o botão de quebra-cabeça ao lado do endereço, e o uBlock Origin Lite ligado, com o que ele pode ler e mudar, Mostrar na barra e Opções.",
+    },
+  },
+  where: {
+    en: "The puzzle button in the browser’s toolbar, the browser’s menu, or Settings → Browser.",
+    "pt-BR":
+      "O botão de quebra-cabeça na barra do navegador, o menu do navegador ou Configurações → Navegador.",
+  },
+};
+
 export const v0_19_0: ReleaseNotes = {
   version: "0.19.0",
   summary: {
-    en: "Your bots make apps you use with them, a shopping list, a tracker or a small game, with data you and every bot share, and Pinned holds bots, rooms and apps in your order. Dark mode is a soft charcoal, with pure black kept as a theme of its own, the browser always opens in its own window, a bot can watch a part of a page for you, Android notifications come straight from your own server, your bots can use your phone’s calendar, contacts, photos and location, and each release now opens as a page of what it brought, with pictures, the first time you open the app after an update. It pins T3 Code 0.1.13.",
+    en: "Your bots make apps you use with them, a shopping list, a tracker or a small game, with data you and every bot share, and Pinned holds bots, rooms and apps in your order. Dark mode is a soft charcoal, with pure black kept as a theme of its own, the browser blocks ads with uBlock Origin Lite and runs Chrome extensions, it always opens in its own window, a bot can watch a part of a page for you, Android notifications come straight from your own server, your bots can use your phone’s calendar, contacts, photos and location, and each release now opens as a page of what it brought, with pictures, the first time you open the app after an update. It pins T3 Code 0.1.13.",
     "pt-BR":
-      "Os seus bots fazem apps que você usa com eles, uma lista de compras, um controle ou um joguinho, com dados que você e todos os bots compartilham, e os Fixados juntam bots, salas e apps na sua ordem. O modo escuro é um carvão suave, com o preto puro guardado como um tema próprio, o navegador sempre abre numa janela própria, um bot pode vigiar uma parte de uma página para você, as notificações no Android vêm direto do seu servidor, os seus bots podem usar a agenda, os contatos, as fotos e a localização do seu celular, e cada versão agora abre como uma página do que ela trouxe, com imagens, na primeira vez que você abre o app depois de uma atualização. Ela fixa o T3 Code 0.1.13.",
+      "Os seus bots fazem apps que você usa com eles, uma lista de compras, um controle ou um joguinho, com dados que você e todos os bots compartilham, e os Fixados juntam bots, salas e apps na sua ordem. O modo escuro é um carvão suave, com o preto puro guardado como um tema próprio, o navegador bloqueia anúncios com o uBlock Origin Lite e roda extensões do Chrome, ele sempre abre numa janela própria, um bot pode vigiar uma parte de uma página para você, as notificações no Android vêm direto do seu servidor, os seus bots podem usar a agenda, os contatos, as fotos e a localização do seu celular, e cada versão agora abre como uma página do que ela trouxe, com imagens, na primeira vez que você abre o app depois de uma atualização. Ela fixa o T3 Code 0.1.13.",
   },
   highlights: [
     {
@@ -314,7 +349,7 @@ export const v0_19_0: ReleaseNotes = {
     },
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
-      features: [browserWindow, browserIcon],
+      features: [extensions, browserWindow, browserIcon],
     },
     {
       title: { en: "Appearance", "pt-BR": "Aparência" },
@@ -399,6 +434,13 @@ export const v0_19_0: ReleaseNotes = {
     },
     {
       text: {
+        en: "The server downloads uBlock Origin Lite from its author’s release on GitHub the first time its browser starts after the update, and checks it. Should it not reach GitHub, the browser runs without it, `j3-bots doctor` says so, and the next start tries again.",
+        "pt-BR":
+          "O servidor baixa o uBlock Origin Lite da versão do autor no GitHub na primeira vez que o navegador dele abre depois da atualização, e o confere. Se ele não alcançar o GitHub, o navegador roda sem ele, o `j3-bots doctor` avisa, e a próxima abertura tenta de novo.",
+      },
+    },
+    {
+      text: {
         en: "A 0.18.0 app does not know the Black theme: where the default for new devices is Black, it shows Palco as it was, in pure black, and a bot’s offer of Black shows as a theme that was deleted. A 0.19.0 app on a 0.18.0 server can’t make Black the default for new devices.",
         "pt-BR":
           "Um app 0.18.0 não conhece o tema Preto: onde o padrão para aparelhos novos é o Preto, ele mostra o Palco como era, em preto puro, e a oferta do Preto por um bot aparece como um tema que foi apagado. Um app 0.19.0 num servidor 0.18.0 não consegue tornar o Preto o padrão para aparelhos novos.",
@@ -431,6 +473,13 @@ export const v0_19_0: ReleaseNotes = {
         en: "`j3-bots update --rollback` to 0.18.0 puts back the databases from the snapshot, so a theme 0078 moved goes back to `preto`, the phones’ connections are gone, and so are the apps, every app made or changed since the update and its data with it, and Pinned goes back to how it was. An app put back to 0.18.0 shows Palco in pure black again, and a device that picked Black shows the server’s default. A 0.19.0 Android app on a 0.18.0 server finds no connection there and stops trying until the app next starts, so it gets no notifications while it is closed.",
         "pt-BR":
           "`j3-bots update --rollback` para a 0.18.0 devolve os bancos de dados do snapshot, então um tema que a 0078 moveu volta para `preto`, as conexões dos celulares somem, e os apps também, com tudo o que foi feito ou mudado neles desde a atualização, e os Fixados voltam a ser como eram. Um app de volta à 0.18.0 mostra o Palco em preto puro de novo, e um aparelho que escolheu o Preto mostra o padrão do servidor. Um app Android 0.19.0 num servidor 0.18.0 não encontra a conexão lá e para de tentar até o app abrir de novo, então não recebe notificações com o app fechado.",
+      },
+    },
+    {
+      text: {
+        en: "A desktop app or a server put back to 0.18.0 runs no extension, so pages show their ads again. What the extensions kept stays on disk, unused, and is there again after the next update.",
+        "pt-BR":
+          "Um app para computador ou um servidor de volta à 0.18.0 não roda nenhuma extensão, então as páginas voltam a mostrar anúncios. O que as extensões guardaram fica no disco, sem uso, e volta a valer depois da próxima atualização.",
       },
     },
     {
@@ -482,6 +531,13 @@ export const v0_19_0: ReleaseNotes = {
         },
         {
           text: {
+            en: "Extensions in the Mac build, and an extension’s rows in a page’s menu, which neither uBlock Origin Lite nor a test adds.",
+            "pt-BR":
+              "Extensões na versão para Mac, e as linhas de uma extensão no menu de uma página, que nem o uBlock Origin Lite nem um teste adiciona.",
+          },
+        },
+        {
+          text: {
             en: "What’s new on Android, its pictures and clips and its opening after an update, checked only by its types and tests.",
             "pt-BR":
               "As novidades no Android, as imagens e vídeos e a abertura depois de uma atualização, conferidas só pelos tipos e testes delas.",
@@ -529,9 +585,30 @@ export const v0_19_0: ReleaseNotes = {
         },
         {
           text: {
+            en: "A bot’s browser on the server always runs uBlock Origin Lite: turning it off in the desktop app turns it off there only.",
+            "pt-BR":
+              "O navegador de um bot no servidor sempre roda o uBlock Origin Lite: desligá-lo no app para computador o desliga só ali.",
+          },
+        },
+        {
+          text: {
             en: "A page watch reads words: a value only in a picture or a chart can’t be watched, and a site that shows its page only to a person refuses it. The server on your own computer, started by the desktop app, watches only pages that arrive with their text.",
             "pt-BR":
               "Uma vigia de página lê palavras: um valor só numa imagem ou num gráfico não pode ser vigiado, e um site que mostra a página só para uma pessoa recusa a vigia. O servidor no seu próprio computador, iniciado pelo app para computador, só vigia páginas que já chegam com o texto.",
+          },
+        },
+        {
+          text: {
+            en: "An extension comes only from a folder, with Load unpacked. One that needs what the desktop app’s browser lacks, such as bookmarks, history, downloads or a side panel, loads, and the extensions page names what won’t work. One whose blocking rules are only in its manifest blocks nothing there yet.",
+            "pt-BR":
+              "Uma extensão vem só de uma pasta, com Carregar sem compactação. Uma que precisa do que o navegador do app para computador não tem, como favoritos, histórico, downloads ou um painel lateral, carrega, e a página de extensões diz o que não vai funcionar. Uma cujas regras de bloqueio estão só no manifesto ainda não bloqueia nada ali.",
+          },
+        },
+        {
+          text: {
+            en: "A desktop app started with `--no-sandbox` runs no extension, and its extensions page says so.",
+            "pt-BR":
+              "Um app para computador aberto com `--no-sandbox` não roda nenhuma extensão, e a página de extensões dele avisa.",
           },
         },
         {

@@ -14,6 +14,12 @@ import { defineConfig } from "vite-plus";
 // the bundle, and the parts of its package it runs, with its license and
 // notices, are copied to `dist/node_modules/playwright-core`, where the
 // bundle's import finds it.
+// electron-chrome-extensions (decision 0129), which gives the browser's
+// extensions the `chrome.*` APIs Electron leaves out, finds the preload
+// script it gives their pages and workers by resolving its own package
+// (`electron-chrome-extensions/preload`): it stays out of the bundle too, and
+// its package's parts it runs, with its one dependency `debug` and that one's
+// `ms`, each with its license, are copied to `dist/node_modules`.
 // The notices of the T3 Code the bundle carries, adapted under MIT: the
 // desktop's own browser's (NOTICE) and the driver's (packages/browser), in
 // `dist/notices`.
@@ -23,7 +29,7 @@ import { defineConfig } from "vite-plus";
 // Tests use the root configuration.
 
 /** What the main process loads from outside the bundle, beside Electron. */
-const OUTSIDE = new Set(["electron", "playwright-core"]);
+const OUTSIDE = new Set(["electron", "playwright-core", "electron-chrome-extensions"]);
 
 const shared = () => ({
   platform: "node" as const,
@@ -67,6 +73,22 @@ export default defineConfig({
           "lib/**",
         ].map((file) => ({
           from: `node_modules/playwright-core/${file}`,
+          to: "dist/node_modules",
+          flatten: false,
+        })),
+        ...[
+          "electron-chrome-extensions/package.json",
+          "electron-chrome-extensions/LICENSE.md",
+          "electron-chrome-extensions/dist/esm/index.mjs",
+          "electron-chrome-extensions/dist/chrome-extension-api.preload.js",
+          "debug/package.json",
+          "debug/LICENSE",
+          "debug/src/**",
+          "ms/package.json",
+          "ms/index.js",
+          "ms/license.md",
+        ].map((file) => ({
+          from: `node_modules/${file}`,
           to: "dist/node_modules",
           flatten: false,
         })),

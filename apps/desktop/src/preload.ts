@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { BRIDGE_KEY, type DesktopBridge, IPC_CHANNELS } from "@j3-bots/desktop-bridge/channels";
 import { contextBridge, ipcRenderer } from "electron";
+import { BROWSER_PARTITION } from "./browser/policy.ts";
 
 // The page's one way to the main process. It passes values through as they
 // are: the main process decodes what the page asks, and the page decodes what
@@ -14,6 +15,16 @@ const listen = (channel: string, listener: (value: unknown) => void) => {
     ipcRenderer.removeListener(channel, forward);
   };
 };
+
+// The extensions' toolbar buttons are asked of electron-chrome-extensions
+// 4.10.0 itself, on its own channels, as its toolbar element asks: its
+// remote calls for the shared tabs' partition (`crx-msg-remote`), and the
+// update it sends each page that watches (`src/browser/api/browser-action.ts`).
+// What the page asks passes through as it is, as the library's own element
+// sends it.
+const EXTENSIONS_REMOTE = "crx-msg-remote";
+const EXTENSIONS_UPDATE = "browserAction.update";
+let watchingExtensions = false;
 
 const bridge: DesktopBridge = {
   // Read once, before any script of the page runs, so the page knows its server as it starts.
@@ -178,6 +189,28 @@ const bridge: DesktopBridge = {
   browserLastBot: (bot) => ipcRenderer.send(IPC_CHANNELS.browserLastBot, bot),
   onBrowserAsk: (listener) => listen(IPC_CHANNELS.browserAsk, listener),
   browserSpelling: () => ipcRenderer.invoke(IPC_CHANNELS.browserSpelling),
+  extensionActions: () =>
+    ipcRenderer.invoke(EXTENSIONS_REMOTE, BROWSER_PARTITION, "browserAction.getState"),
+  onExtensionActions: (listener) => {
+    if (!watchingExtensions) {
+      watchingExtensions = true;
+      ipcRenderer
+        .invoke(EXTENSIONS_REMOTE, BROWSER_PARTITION, "browserAction.addObserver")
+        .catch(() => {
+          watchingExtensions = false;
+        });
+    }
+    const forward = () => listener();
+    ipcRenderer.on(EXTENSIONS_UPDATE, forward);
+    return () => {
+      ipcRenderer.removeListener(EXTENSIONS_UPDATE, forward);
+    };
+  },
+  pressExtension: (press) => {
+    ipcRenderer
+      .invoke(EXTENSIONS_REMOTE, BROWSER_PARTITION, "browserAction.activate", press)
+      .catch(() => undefined);
+  },
   setBrowserSpelling: (spelling) => ipcRenderer.invoke(IPC_CHANNELS.setBrowserSpelling, spelling),
   importSources: () => ipcRenderer.invoke(IPC_CHANNELS.importSources),
   importPreview: (source) => ipcRenderer.invoke(IPC_CHANNELS.importPreview, source),

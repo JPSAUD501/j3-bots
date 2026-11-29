@@ -11,6 +11,9 @@ apps/desktop/smoke-failure.png
 apps/desktop/every-surface-captures/
 apps/desktop/release/
 apps/desktop/dev-app-update.yml
+# The extensions that come with the app, as scripts/bundleExtensions.ts readies them.
+apps/desktop/.cache/
+apps/desktop/bundled-extensions/
 
 # Signing material never belongs in the repository.
 *.jks

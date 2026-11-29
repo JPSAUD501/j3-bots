@@ -8,6 +8,7 @@ import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { _electron, type ElectronApplication, type Page } from "playwright-core";
+import { sandboxInstalled } from "../scripts/sandbox.ts";
 
 // The development build as the desktop smoke and the every-surface check
 // launch it: Electron's own executable on this app's folder, a fresh profile,
@@ -28,9 +29,16 @@ export const electronPath = (): string => {
   return path;
 };
 
-// Linux CI runners do not allow the Chromium sandbox's user namespaces (as T3 Code's smoke).
-// The page's language follows the system's; the steps read English.
-export const ARGS = [`${import.meta.dirname}/..`, "--no-sandbox", "--lang=en-US"];
+// Sandboxed where Chromium's setuid helper is installed, as CI installs it: Linux runners
+// refuse the sandbox's user namespaces, and the browser's extensions run only sandboxed.
+// Elsewhere, as in development, without it. The page's language follows the system's; the
+// steps read English.
+const SANDBOXED = sandboxInstalled(electronPath());
+export const ARGS = [
+  `${import.meta.dirname}/..`,
+  ...(SANDBOXED ? [] : ["--no-sandbox"]),
+  "--lang=en-US",
+];
 
 /**
  * A fresh profile: Electron keeps userData under XDG_CONFIG_HOME on Linux. The
@@ -52,6 +60,8 @@ export const launch = (profile: string, args: ReadonlyArray<string> = []) =>
       _electron.launch({
         executablePath: electronPath(),
         args: [...ARGS, ...args],
+        // Playwright turns the sandbox off unless told it is there.
+        chromiumSandbox: SANDBOXED,
         env: environment(profile),
         timeout: STEP,
       }),

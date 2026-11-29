@@ -43,6 +43,10 @@ asarUnpack:
 extraResources:
   - from: ../web/dist
     to: web/dist
+  # The extensions that come with the app's browser (decision 0129), as
+  # scripts/bundleExtensions.ts readies them: loaded from where they lie.
+  - from: bundled-extensions
+    to: bundled-extensions
 npmRebuild: false
 # Electron's switches built into the binary. Cookies are written encrypted
 # with the system's key store (the keychain on macOS, DPAPI on Windows, the

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, describe, it } from "@effect/vitest";
-import { frameMayGo } from "./policy.ts";
+import { extensionLoaded, frameMayGo, pageMayGo } from "./policy.ts";
 
 const PDF_VIEWER = "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html";
 
@@ -11,6 +11,16 @@ describe("where a tab's frames may go", () => {
     assert.isFalse(
       frameMayGo("chrome-extension://abcdefghijklmnopabcdefghijklmnop/page.html", false),
     );
+  });
+
+  it("lets a tab show a loaded extension's pages while it is loaded", () => {
+    const options = "chrome-extension://ddkjiahejlhfcafbddmgiahcphecmpfh/dashboard.html";
+    assert.isFalse(pageMayGo(options));
+    extensionLoaded("ddkjiahejlhfcafbddmgiahcphecmpfh", true);
+    assert.isTrue(pageMayGo(options));
+    assert.isTrue(frameMayGo(options, false));
+    extensionLoaded("ddkjiahejlhfcafbddmgiahcphecmpfh", false);
+    assert.isFalse(pageMayGo(options));
   });
 
   it("keeps every frame off the machine's files and the browser's own pages", () => {

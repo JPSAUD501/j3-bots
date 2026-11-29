@@ -4,6 +4,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { BrowserTabRef } from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import * as HttpServer from "effect/http/HttpServer";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -153,6 +154,70 @@ describe.skipIf(executablePath === undefined)("the server's browser", () => {
           1280,
           false,
         ]);
+      }).pipe(Effect.scoped, Effect.provide([NodeServices.layer, NodeHttpServer.layerTest])),
+    60_000,
+  );
+
+  it.live(
+    "runs the extensions it is given: one whose rule blocks a host keeps a page from it",
+    () =>
+      Effect.gen(function* () {
+        if (executablePath === undefined) return;
+        const origin = yield* localSite;
+        const fs = yield* FileSystem.FileSystem;
+        const extension = yield* fs.makeTempDirectoryScoped({ prefix: "j3-test-extension-" });
+        yield* fs.writeFileString(
+          `${extension}/manifest.json`,
+          JSON.stringify({
+            manifest_version: 3,
+            name: "Blocks ads.localhost",
+            version: "1.0",
+            permissions: ["declarativeNetRequest"],
+            declarative_net_request: {
+              rule_resources: [{ id: "block", enabled: true, path: "rules.json" }],
+            },
+          }),
+        );
+        yield* fs.writeFileString(
+          `${extension}/rules.json`,
+          JSON.stringify([
+            {
+              id: 1,
+              priority: 1,
+              action: { type: "block" },
+              condition: { requestDomains: ["ads.localhost"] },
+            },
+          ]),
+        );
+        const host = yield* launchServerHost({
+          executable: executablePath,
+          platform: "linux64",
+          extensions: [extension],
+        });
+        const tab = BrowserTabRef.make("tab-1");
+        yield* host.open({ tab, url: `${origin}/`, background: true, private: false });
+        // Chrome takes every `*.localhost` for the loopback, where the page's own site answers.
+        const port = new URL(origin).port;
+        const asked = yield* host
+          .evaluate({
+            tab,
+            expression: `Promise.all(
+              ["http://ads.localhost:${port}/", "http://127.0.0.1:${port}/"].map((url) =>
+                fetch(url, { mode: "no-cors", cache: "no-store" }).then(() => "loaded", () => "blocked"),
+              ),
+            ).then((answers) => answers.join(" "))`,
+            awaitPromise: true,
+          })
+          .pipe(
+            Effect.map(({ value }) => value),
+            // The extension's rules may come a moment after the browser.
+            Effect.repeat({
+              until: (value) => value === "blocked loaded",
+              schedule: Schedule.spaced("100 millis"),
+              times: 50,
+            }),
+          );
+        assert.strictEqual(asked, "blocked loaded");
       }).pipe(Effect.scoped, Effect.provide([NodeServices.layer, NodeHttpServer.layerTest])),
     60_000,
   );

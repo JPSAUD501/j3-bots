@@ -52,6 +52,7 @@ export const sampleDesktopTab = (
   site: null,
   botOn: false,
   loginOffer: null,
+  extensionTab: null,
   ...change,
 });
 
@@ -305,5 +306,9 @@ export function sampleDesktopBrowser(
     onAsk: () => () => {},
     spelling: () => Promise.resolve({ chosen: null }),
     setSpelling: (spelling) => Promise.resolve(spelling),
+    // The gallery runs no extension: its buttons draw what the state says, with no icon of their own.
+    extensionActions: () => Promise.resolve({ actions: [] }),
+    onExtensionActions: () => () => {},
+    pressExtension: () => {},
   };
 }

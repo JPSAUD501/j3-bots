@@ -159,6 +159,7 @@ import { useWhatsNew } from "./whatsNew";
 import {
   useDesktopLookingAt,
   useDesktopSpelling,
+  useDesktopExtensions,
   useDesktopShortcut,
   useReportAppearance,
   useReportLanguage,
@@ -1032,6 +1033,7 @@ function LiveShell({
   const bookmarksKept = useReadable(j3.bookmarks.supported);
   const lookingAt = useDesktopLookingAt();
   const spelling = useDesktopSpelling();
+  const browserExtensions = useDesktopExtensions();
   useReportSaving(useSavesUnderWay(j3));
   const openMemoryKey =
     memoryView === null ? null : memorySaveKey(memoryScopeOf(memoryView), memoryView.path);
@@ -1819,6 +1821,7 @@ function LiveShell({
     ...(shortcut === undefined ? {} : { shortcut }),
     ...(lookingAt === undefined ? {} : { lookingAt }),
     ...(spelling === undefined ? {} : { spelling }),
+    ...(browserExtensions === undefined ? {} : { browserExtensions }),
     ...(openSiteSettings === null ? {} : { openSiteSettings }),
     ...(providerSetup === undefined ? {} : { providerSetup }),
   };

@@ -700,6 +700,60 @@ const sentences = {
   "desktopBrowser.permissions.settings.empty":
     "Você ainda não permitiu nem bloqueou nada para nenhum site.",
 
+  // The extensions of the shared tabs: desktopBrowser.extensions.*
+  "desktopBrowser.extensions": "Extensões",
+  "desktopBrowser.extensions.description":
+    "As extensões rodam em todas as abas que você e seus bots compartilham, nunca numa aba privada. O uBlock Origin Lite vem com o J3 Bots e bloqueia anúncios e rastreadores.",
+  "desktopBrowser.extensions.manage": "Gerenciar extensões",
+  "desktopBrowser.extensions.loadUnpacked": "Carregar sem compactação",
+  "desktopBrowser.extensions.loadFailed":
+    "Essa pasta não tem uma extensão que este navegador consiga carregar.",
+  "desktopBrowser.extensions.noSandbox":
+    "As extensões precisam da sandbox do Chromium, que está desligada nesta cópia do app, então nenhuma roda. Abra o app sem --no-sandbox para usá-las.",
+  "desktopBrowser.extensions.bundled": "Vem com o J3 Bots",
+  "desktopBrowser.extensions.unpacked": "Carregada de {path}",
+  "desktopBrowser.extensions.failed": "Não carregou: {reason}",
+  "desktopBrowser.extensions.pinned": "Mostrar na barra",
+  "desktopBrowser.extensions.options": "Opções",
+  "desktopBrowser.extensions.reload": "Recarregar",
+  "desktopBrowser.extensions.remove": "Remover",
+  "desktopBrowser.extensions.cancel": "Cancelar",
+  "desktopBrowser.extensions.remove.title": "Remover {name}?",
+  "desktopBrowser.extensions.remove.detail":
+    "O que ela guardou neste navegador é apagado. A pasta dela fica como está.",
+  "desktopBrowser.extensions.sites.all": "Pode ler e alterar todos os sites que você visita",
+  "desktopBrowser.extensions.sites.some": "Pode ler e alterar {sites}",
+  "desktopBrowser.extensions.sites.none": "Não pode ler nem alterar os sites que você visita",
+  "desktopBrowser.extensions.asks": "Também pode: {list}",
+  "desktopBrowser.extensions.missing":
+    "Este navegador não tem {list}, então as partes dela que usam isso não funcionam.",
+  "desktopBrowser.extensions.privateTab": "As extensões não rodam em abas privadas.",
+  "desktopBrowser.extensions.noButtons": "Nenhuma extensão mostra um botão aqui.",
+  "desktopBrowser.extensions.permission.activeTab": "ler e alterar a aba em que você a usa",
+  "desktopBrowser.extensions.permission.alarms": "rodar em horários marcados",
+  "desktopBrowser.extensions.permission.bookmarks": "ler e alterar seus favoritos",
+  "desktopBrowser.extensions.permission.clipboardRead": "ler o que você copia",
+  "desktopBrowser.extensions.permission.clipboardWrite":
+    "colocar coisas na sua área de transferência",
+  "desktopBrowser.extensions.permission.contextMenus": "adicionar linhas ao menu de uma página",
+  "desktopBrowser.extensions.permission.cookies": "ler e alterar cookies",
+  "desktopBrowser.extensions.permission.declarativeNetRequest":
+    "bloquear ou alterar o que as páginas carregam",
+  "desktopBrowser.extensions.permission.downloads": "gerenciar seus downloads",
+  "desktopBrowser.extensions.permission.geolocation": "saber onde você está",
+  "desktopBrowser.extensions.permission.history": "ler e alterar seu histórico",
+  "desktopBrowser.extensions.permission.management": "gerenciar suas outras extensões",
+  "desktopBrowser.extensions.permission.nativeMessaging": "conversar com apps deste computador",
+  "desktopBrowser.extensions.permission.notifications": "mostrar notificações",
+  "desktopBrowser.extensions.permission.offscreen": "trabalhar numa página que você não vê",
+  "desktopBrowser.extensions.permission.scripting": "rodar scripts dela nas páginas",
+  "desktopBrowser.extensions.permission.storage": "guardar os próprios dados",
+  "desktopBrowser.extensions.permission.tabs": "ver os endereços e títulos das suas abas",
+  "desktopBrowser.extensions.permission.unlimitedStorage": "guardar dados sem limite de tamanho",
+  "desktopBrowser.extensions.permission.userScripts": "rodar scripts que você adiciona",
+  "desktopBrowser.extensions.permission.webNavigation": "ver para onde suas abas vão",
+  "desktopBrowser.extensions.permission.webRequest": "ver o que as páginas carregam",
+
   // Bookmarks, the history page and the downloads: desktopBrowser.library.*
   "desktopBrowser.library.bookmarks": "Favoritos",
   "desktopBrowser.library.history": "Histórico",

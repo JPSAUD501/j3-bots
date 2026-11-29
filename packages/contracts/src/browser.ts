@@ -32,6 +32,16 @@ export const BrowserLoginOffer = Schema.String.check(
 export type BrowserLoginOffer = typeof BrowserLoginOffer.Type;
 
 /**
+ * A browser extension, by the id Chromium gives it: the first 16 bytes of
+ * the SHA-256 of its public key, each hex digit written as a letter from
+ * `a` to `p`. The Chrome Web Store's id of an extension is this id.
+ */
+export const BrowserExtensionId = Schema.String.check(Schema.isPattern(/^[a-p]{32}$/)).pipe(
+  Schema.brand("BrowserExtensionId"),
+);
+export type BrowserExtensionId = typeof BrowserExtensionId.Type;
+
+/**
  * Who acts on a tab, as the reader of the value sees it.
  *
  * - `bot`: a bot may act on it; no person holds it.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   BotId,
+  BrowserExtensionId,
   BrowserTabIcon,
   BrowserSite,
   BrowserLoginOffer,
@@ -35,10 +36,11 @@ export type BrowserLink = typeof BrowserLink.Type;
 
 /**
  * A page the app draws in a tab in place of a site's: the bookmarks, the
- * history. It belongs to the tab's blank page, so going back to that page
- * shows it again; the page the tab loads meanwhile stays the person's to see.
+ * history, the site settings, the extensions. It belongs to the tab's blank
+ * page, so going back to that page shows it again; the page the tab loads
+ * meanwhile stays the person's to see.
  */
-export const BrowserInternalPage = Schema.Literals(["bookmarks", "history", "sites"]);
+export const BrowserInternalPage = Schema.Literals(["bookmarks", "history", "sites", "extensions"]);
 export type BrowserInternalPage = typeof BrowserInternalPage.Type;
 
 /**
@@ -186,6 +188,12 @@ export const DesktopBrowserTab = Schema.Struct({
   botOn: Schema.Boolean,
   /** The offer to save a login the person sent there, while it waits for an answer. */
   loginOffer: Schema.NullOr(DesktopLoginOffer),
+  /**
+   * The tab's id as the extensions know it (`chrome.tabs`), which their
+   * toolbar buttons' state is kept by; `null` for a private tab, which no
+   * extension sees.
+   */
+  extensionTab: Schema.NullOr(Schema.Int),
 });
 export type DesktopBrowserTab = typeof DesktopBrowserTab.Type;
 
@@ -213,6 +221,101 @@ export const DesktopDownload = Schema.Struct({
 });
 export type DesktopDownload = typeof DesktopDownload.Type;
 
+/** The longest icon an extension's row carries: a 32-pixel PNG, as a data URL. */
+const ExtensionIcon = Schema.String.check(
+  Schema.isStartingWith("data:image/png;base64,"),
+  Schema.isMaxLength(200_000),
+);
+
+/**
+ * An extension of the shared tabs (decision 0129), as the extensions page,
+ * the toolbar and Settings show it.
+ *
+ * - `source`: it came with the app, or the person loaded it from a folder
+ *   on this computer, which it is read from again as it starts.
+ * - `on`: the person's choice. `running`: it is loaded now; an extension
+ *   on that is not running failed to load, as `failed` says.
+ * - `permissions`: the APIs it asks for, by their manifest names;
+ *   `hosts`: the sites it can read and change, as match patterns.
+ * - `missing`: the APIs it asks for that this browser does not have, which
+ *   it finds undefined.
+ * - `buttonIcon`: where its toolbar button's icon is drawn from, while it
+ *   runs and has a button: a `crx:` address the app answers, to which the
+ *   page adds the tab's `extensionTab` as `tabId`, for the icon it set there.
+ */
+export const DesktopExtension = Schema.Struct({
+  id: BrowserExtensionId,
+  name: Text(256),
+  version: Text(64),
+  description: Text(1024),
+  source: Schema.Union([
+    Schema.TaggedStruct("bundled", {}),
+    Schema.TaggedStruct("unpacked", { path: Text(4096) }),
+  ]),
+  on: Schema.Boolean,
+  running: Schema.Boolean,
+  failed: Schema.NullOr(Text(1024)),
+  pinned: Schema.Boolean,
+  icon: Schema.NullOr(ExtensionIcon),
+  options: Schema.Boolean,
+  permissions: Schema.Array(Text(128)).check(Schema.isMaxLength(200)),
+  hosts: Schema.Array(Text(1024)).check(Schema.isMaxLength(200)),
+  missing: Schema.Array(Text(128)).check(Schema.isMaxLength(200)),
+  buttonIcon: Schema.NullOr(Text(512)),
+});
+export type DesktopExtension = typeof DesktopExtension.Type;
+
+/**
+ * The browser's extensions. `unavailable` says why none runs in this copy
+ * of the app: `no-sandbox`, Chromium's sandbox is off, which the extensions'
+ * workers need. `null` while they run.
+ */
+export const DesktopExtensions = Schema.Struct({
+  unavailable: Schema.NullOr(Schema.Literal("no-sandbox")),
+  extensions: Schema.Array(DesktopExtension).check(Schema.isMaxLength(200)),
+});
+export type DesktopExtensions = typeof DesktopExtensions.Type;
+
+/** What a toolbar button of an extension shows, for every tab or for one. */
+const ExtensionActionDetails = {
+  title: Schema.optional(Schema.String),
+  text: Schema.optional(Schema.String),
+  color: Schema.optional(Schema.Union([Schema.String, Schema.Array(Schema.Finite)])),
+  popup: Schema.optional(Schema.String),
+  iconModified: Schema.optional(Schema.Finite),
+};
+
+/**
+ * The extensions' toolbar buttons, as electron-chrome-extensions 4.10.0
+ * answers `browserAction.getState` (`src/browser/api/browser-action.ts`):
+ * each extension's defaults, and what it set for a tab by the tab's
+ * `extensionTab`. The window's preload asks the library for it, as the
+ * library's own toolbar element does.
+ */
+export const ExtensionActions = Schema.Struct({
+  activeTabId: Schema.optional(Schema.Int),
+  actions: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      tabs: Schema.Record(Schema.String, Schema.Struct(ExtensionActionDetails)),
+      ...ExtensionActionDetails,
+    }),
+  ),
+});
+export type ExtensionActions = typeof ExtensionActions.Type;
+
+/**
+ * A press on the button of `extensionId`, which shows no popup, for the tab
+ * `tabId` (`extensionTab`), as electron-chrome-extensions 4.10.0 takes it
+ * (`browserAction.activate`).
+ */
+export const ExtensionPress = Schema.Struct({
+  eventType: Schema.Literal("click"),
+  extensionId: BrowserExtensionId,
+  tabId: Schema.Int,
+});
+export type ExtensionPress = typeof ExtensionPress.Type;
+
 /**
  * The browser now. `front` is the tab in front, which the browser's window
  * shows while it is open; `windowOpen` whether that window is open,
@@ -232,6 +335,7 @@ export const DesktopBrowserState = Schema.Struct({
   history: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   /** The sites the person decided something for, in the shared tabs: what the site settings list. */
   sites: Schema.Array(SiteSettings),
+  extensions: DesktopExtensions,
 });
 export type DesktopBrowserState = typeof DesktopBrowserState.Type;
 
@@ -240,6 +344,8 @@ const OnTab = { tab: BrowserTabRef };
 const Index = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10_000 }));
 /** A point in the page of the window that sends it, in its CSS pixels. */
 const Point = Schema.Struct({ x: Pixels, y: Pixels });
+/** A box in the page of the window that sends it, in its CSS pixels. */
+const Box = Schema.Struct({ x: Pixels, y: Pixels, width: Pixels, height: Pixels });
 
 /** The menu a window's page draws for the main process (`BrowserContextMenu`). */
 const MenuId = Text(64);
@@ -347,10 +453,33 @@ export const DesktopBrowserCommand = Schema.Union([
   }),
   /** Forgets every decision for `origin`: it asks again. `tab` as for `decideSite`. */
   Schema.TaggedStruct("resetSite", { origin: Address, tab: Schema.NullOr(BrowserTabRef) }),
+  // The extensions' (decision 0129).
+  /** Turns the extension on or off, for every shared tab. */
+  Schema.TaggedStruct("setExtension", { extension: BrowserExtensionId, on: Schema.Boolean }),
+  /** Shows the extension's button in the toolbar, or only in the extensions menu. */
+  Schema.TaggedStruct("pinExtension", { extension: BrowserExtensionId, pinned: Schema.Boolean }),
+  /** Asks the person for a folder, over the window it is asked from, and loads the extension in it. */
+  Schema.TaggedStruct("loadUnpacked", {}),
+  /** Reads an unpacked extension's folder again. */
+  Schema.TaggedStruct("reloadExtension", { extension: BrowserExtensionId }),
+  /** Removes an unpacked extension, and what it kept. */
+  Schema.TaggedStruct("removeExtension", { extension: BrowserExtensionId }),
+  /** Opens the extension's options in a new tab, in front of the person. */
+  Schema.TaggedStruct("extensionOptions", { extension: BrowserExtensionId }),
+  /**
+   * Opens the extension's popup, its page `popup` (`ExtensionActions`),
+   * under `anchor` in the window it is asked from; or closes it, when it is
+   * open there.
+   */
+  Schema.TaggedStruct("extensionPopup", {
+    extension: BrowserExtensionId,
+    popup: Text(2048),
+    anchor: Box,
+  }),
 ]);
 export type DesktopBrowserCommand = typeof DesktopBrowserCommand.Type;
 
-const Bounds = Schema.Struct({ x: Pixels, y: Pixels, width: Pixels, height: Pixels });
+const Bounds = Box;
 
 /**
  * Where the browser window's page wants the front tab drawn, in the page's

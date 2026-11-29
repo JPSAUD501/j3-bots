@@ -11,7 +11,11 @@ import { useState } from "react";
 import { useI18n } from "../app/context";
 import { setBrowsingBarShown, useBrowsingBarShown } from "../browser/browsingBarShown";
 import { cn } from "../lib/cn";
-import type { DesktopBrowserImportIntents, DesktopSpelling } from "../shell/data";
+import type {
+  DesktopBrowserExtensions,
+  DesktopBrowserImportIntents,
+  DesktopSpelling,
+} from "../shell/data";
 import { DefaultBrowserSection } from "./browserImport/DefaultBrowserSection";
 import { ImportSection } from "./browserImport/ImportSection";
 import { PasswordsSection } from "./browserImport/PasswordsSection";
@@ -25,8 +29,9 @@ import { SkeletonRows } from "./ui/skeleton";
 /**
  * Settings' Browser page. First whether a conversation says when a bot is
  * in the browser, with its browsing bar. In the desktop app, then the app
- * as the system's web browser, the spelling its pages check, and the way to its Site
- * settings, what each site may use. Then the sites that keep data in J3
+ * as the system's web browser, the spelling its pages check, the way to its Site
+ * settings, what each site may use, and the extensions that come with it, each to
+ * turn on or off, with the way to every extension's page. Then the sites that keep data in J3
  * Bots' browser, which is how the person and their bots stay signed in, each
  * with its own Clear data; in the desktop app, bringing in another browser's
  * history and sign-ins; passwords another browser exported, saved to the
@@ -42,6 +47,7 @@ export function BrowserSection({
   onSignOut,
   spelling,
   openSiteSettings,
+  extensions,
   secrets,
   desktop,
 }: {
@@ -51,6 +57,7 @@ export function BrowserSection({
   onSignOut: () => Promise<boolean>;
   spelling?: DesktopSpelling | undefined;
   openSiteSettings?: (() => void) | undefined;
+  extensions?: DesktopBrowserExtensions | undefined;
   secrets: SecretsAccess;
   desktop: DesktopBrowserImportIntents | null;
 }) {
@@ -60,6 +67,7 @@ export function BrowserSection({
       {desktop !== null && <DefaultBrowserSection handle={desktop.defaultBrowser} />}
       {spelling !== undefined && <SpellingSection spelling={spelling} />}
       {openSiteSettings !== undefined && <SiteSettingsSection open={openSiteSettings} />}
+      {extensions !== undefined && <ExtensionsSection extensions={extensions} />}
       {signIns?._tag !== "unsupported" && (
         <SitesSection
           signIns={signIns?._tag === "ready" ? signIns.value : null}
@@ -103,6 +111,41 @@ function SiteSettingsSection({ open }: { open: () => void }) {
         <p className="text-sm">{t("desktopBrowser.permissions.settings.hint")}</p>
         <Button size="sm" onClick={open}>
           {t("desktopBrowser.permissions.settings.open")}
+        </Button>
+      </div>
+    </Section>
+  );
+}
+
+/**
+ * The extensions that come with the browser, each on until the person turns
+ * it off here or on the extensions page, and the way to that page.
+ */
+function ExtensionsSection({ extensions }: { extensions: DesktopBrowserExtensions }) {
+  const { t } = useI18n();
+  const { unavailable } = extensions.extensions;
+  const bundled = extensions.extensions.extensions.filter(
+    (extension) => extension.source._tag === "bundled",
+  );
+  return (
+    <Section title={t("desktopBrowser.extensions")}>
+      {unavailable === "no-sandbox" ? (
+        <p className="text-sm">{t("desktopBrowser.extensions.noSandbox")}</p>
+      ) : (
+        bundled.map((extension) => (
+          <SwitchRow
+            key={extension.id}
+            label={extension.name}
+            hint={extension.description}
+            checked={extension.on}
+            readOnly={false}
+            onChange={(on) => extensions.setOn(extension.id, on)}
+          />
+        ))
+      )}
+      <div>
+        <Button size="sm" onClick={extensions.manage}>
+          {t("desktopBrowser.extensions.manage")}
         </Button>
       </div>
     </Section>

@@ -424,6 +424,19 @@ export interface DesktopBridge {
   readonly onBrowserAsk: (listener: (ask: unknown) => void) => () => void;
   /** The languages the browser checks spelling in (a `BrowserSpelling`). */
   readonly browserSpelling: () => Promise<unknown>;
+  /**
+   * The extensions' toolbar buttons (an `ExtensionActions`), which
+   * electron-chrome-extensions answers for the shared tabs itself, as its
+   * own toolbar element asks it (decision 0129).
+   */
+  readonly extensionActions: () => Promise<unknown>;
+  /** Calls `listener` each time an extension's button changes; answers a function that stops it. */
+  readonly onExtensionActions: (listener: () => void) => () => void;
+  /**
+   * Presses the button of an extension that shows no popup (an
+   * `ExtensionPress`): the extension hears it, on the tab given.
+   */
+  readonly pressExtension: (press: unknown) => void;
   /** Chooses the languages the browser checks spelling in (a `BrowserSpelling`). */
   readonly setBrowserSpelling: (spelling: unknown) => Promise<unknown>;
   /** The other browsers' profiles on this computer. */

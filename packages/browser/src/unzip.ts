@@ -6,11 +6,12 @@ import * as NodeZlib from "node:zlib";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-// The zip of a browser release, unpacked into an empty folder: what Chrome
-// for Testing ships. Only what such an archive holds is read: entries stored
-// or deflated, files, folders and links, no zip64. Every name is checked to
-// stay inside the folder before anything is written, and a link may point
-// only inside it too.
+// A zip unpacked into an empty folder: a browser release, as Chrome for
+// Testing ships it, or an extension's archive. Only what such an archive
+// holds is read: entries stored or deflated, files, folders and links, no
+// zip64. Every name is checked to stay inside the folder before anything is
+// written, and a link may point only inside it too; an extension's archive
+// may hold no link at all, as Chromium's own unpacker refuses one.
 
 /** The archive is not one this reader unpacks, or a write failed. */
 export class UnzipFailed extends Schema.TaggedError<UnzipFailed>()("UnzipFailed", {
@@ -143,8 +144,15 @@ const inside = (into: string, name: string): string | null => {
     : target;
 };
 
-/** Unpacks the zip `archive` into the empty folder `into`. */
-export const unzip = (archive: string, into: string): Effect.Effect<void, UnzipFailed> =>
+/**
+ * Unpacks the zip `archive` into the empty folder `into`. `links: false`
+ * refuses an archive that holds a link.
+ */
+export const unzip = (
+  archive: string,
+  into: string,
+  options: { readonly links: boolean } = { links: true },
+): Effect.Effect<void, UnzipFailed> =>
   Effect.gen(function* () {
     const root = NodePath.resolve(into);
     yield* withFile(archive, async (fd) => {
@@ -162,6 +170,7 @@ export const unzip = (archive: string, into: string): Effect.Effect<void, UnzipF
         await NodeFs.promises.mkdir(NodePath.dirname(target), { recursive: true, mode: 0o755 });
         const bytes = await contentOf(fd, entry);
         if (type === S_IFLNK) {
+          if (!options.links) throw failed(`The archive holds a link: ${entry.name}`);
           // Made last, so no file is written through one.
           links.push({ target, to: bytes.toString("utf8") });
           continue;

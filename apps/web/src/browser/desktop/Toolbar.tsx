@@ -13,13 +13,15 @@ import { AddressBar } from "./AddressBar";
 import { type BookmarkRows, BrowserMenu } from "./BrowserMenu";
 import { control } from "./controls";
 import { DownloadsButton } from "./DownloadsButton";
+import { ExtensionButtons } from "./extensions/ExtensionButtons";
 import { LoadingLine } from "./LoadingLine";
 import { SiteInfo } from "./permissions/SiteInfo";
 
 // The browser's top bar, left to right as the design has it: back, forward,
 // reload, the address (with the site's info at its start, and at its end the
-// zoom when it is not 100%, who is on the tab and the star), the downloads
-// and the menu. Under it, the line of a page loading.
+// zoom when it is not 100%, who is on the tab and the star), the extensions'
+// buttons and their menu, the downloads, and the menu. Under it, the line of
+// a page loading.
 
 interface ToolbarProps {
   readonly bridge: DesktopBrowserBridge;
@@ -148,6 +150,12 @@ export function Toolbar(props: ToolbarProps) {
             />
           ) : undefined
         }
+      />
+      <ExtensionButtons
+        bridge={props.bridge}
+        tab={tab}
+        command={command}
+        onOpen={(open) => props.onCover("extensions", open)}
       />
       <DownloadsButton
         downloads={props.downloads}

@@ -10,7 +10,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import { sha256 } from "../../hash.ts";
 import { writeInPlace } from "../../home/inPlace.ts";
 import type { Layout } from "../../Layout.ts";
-import { unzip } from "./unzip.ts";
+import { unzip } from "@j3-bots/browser";
 
 // The server's own browser (decision 0110): full Chrome for Testing, run in
 // its new headless mode. Not `chrome-headless-shell`, which sites can tell

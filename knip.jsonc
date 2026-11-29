@@ -28,7 +28,10 @@
       // The input hook's prebuilt binary, which the build copies out of the
       // package by path (vite.config.ts) and the app loads itself: nothing
       // imports the package.
-      "ignoreDependencies": ["uiohook-napi"],
+      // electron-chrome-extensions' runtime dependency, `debug`, and its `ms`, which the
+      // build copies beside the library by path (vite.config.ts), and the `chrome`
+      // types the library's own declarations name.
+      "ignoreDependencies": ["uiohook-napi", "debug", "ms", "@types/chrome"],
     },
     "apps/web": {
       // The bots' pointers the desktop's browser draws in a page: a bundle of its own

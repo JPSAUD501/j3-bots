@@ -8195,6 +8195,7 @@ const desktopBrowserAt = (
   downloadsUnseen: false,
   history: 0,
   sites: [],
+  extensions: { unavailable: null, extensions: [] },
   ...change,
 });
 

@@ -39,6 +39,7 @@ import {
 import * as Installation from "../installation.ts";
 import { socketOwner } from "../service/owner.ts";
 import * as Unit from "../service/unit.ts";
+import { missingBundledExtensions } from "../browser/server/extensions.ts";
 import { Host } from "../system/Host.ts";
 import { type PortUse, portAdvice } from "../system/Ports.ts";
 import { lingerAdvice, Systemd } from "../system/Systemd.ts";
@@ -534,13 +535,19 @@ const browserCheck = Effect.fn("doctor.browser")(function* (
     ...(needs.noFonts ? ["no font is installed, so pages would show no text"] : []),
   ];
   if (missing.length === 0) {
+    // uBlock Origin Lite comes with it (decision 0129), downloaded as it first starts.
+    const extensions = yield* missingBundledExtensions(config.home);
+    const without =
+      extensions.length === 0
+        ? ""
+        : ` ${new Intl.ListFormat("en", { type: "conjunction" }).format(extensions)}, which comes with it, is not installed yet: the server downloads it the next time its browser starts, and the browser runs without it should that fail.`;
     return Option.some(
       needs.downloaded
-        ? check("Browser", "ok", "The server's browser has what it needs here.")
+        ? check("Browser", "ok", `The server's browser has what it needs here.${without}`)
         : check(
             "Browser",
             "ok",
-            "The server's browser may run its sandbox here, and fonts are installed. The server downloads it, about 210 MB, the first time a tab opens on it; run this again then to check its libraries.",
+            "The server's browser may run its sandbox here, and fonts are installed. The server downloads it, about 210 MB, and uBlock Origin Lite, which comes with it, the first time a tab opens on it; run this again then to check its libraries.",
           ),
     );
   }
