@@ -2,7 +2,8 @@
 import type { BrowserCookie } from "@j3-bots/contracts";
 
 /** Whether `host` is `domain` or a name under it, as RFC 6265 domain-matches them. */
-const domainMatch = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
+const domainMatch = (host: string, domain: string) =>
+  host === domain || host.endsWith(`.${domain}`);
 
 /**
  * Whether a browser sends `cookie` with a page's own request to `url` at

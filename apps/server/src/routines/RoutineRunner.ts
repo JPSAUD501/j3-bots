@@ -138,6 +138,35 @@ const EarlierRun = Schema.Struct({
 });
 
 /**
+ * What a run's wake carries of what started it: a run on an event its
+ * events, framed each on its own, and one on a page watch what changed, in
+ * place of a webhook's body. One the operator started carries none.
+ */
+const triggerFields = (trigger: RoutineTrigger, data: string | null) => {
+  if (data === null) return { triggerData: null, events: null };
+  switch (trigger._tag) {
+    case "event":
+      return { triggerData: null, events: eventsOf(data) };
+    case "page":
+      return {
+        triggerData: null,
+        events: null,
+        // What another version wrote in a form this one cannot read still
+        // says the condition came to hold.
+        change: Option.getOrElse(pageChangeOf(data), () => ({
+          condition: trigger.condition,
+          before: null,
+          after: null,
+        })),
+      };
+    case "schedule":
+    case "once":
+    case "webhook":
+      return { triggerData: data, events: null };
+  }
+};
+
+/**
  * What one item of a pass came to: done, or waiting on a signal; left for a
  * pass shortly; held until a time; or stopped by an engine that is down.
  */
@@ -457,24 +486,7 @@ export const layer = Layer.effect(
         },
         ...(Option.isSome(step) ? { step: step.value } : {}),
         runId: attempt.run_id,
-        // A run on an event carries the events, framed each on its own, and
-        // one on a page watch what changed, in place of a webhook's body.
-        // One the operator started carries none.
-        ...(attempt.trigger_json._tag === "event" && attempt.trigger_data !== null
-          ? { triggerData: null, events: eventsOf(attempt.trigger_data) }
-          : attempt.trigger_json._tag === "page" && attempt.trigger_data !== null
-            ? {
-                triggerData: null,
-                events: null,
-                // What another version wrote in a form this one cannot read
-                // still says the condition came to hold.
-                change: Option.getOrElse(pageChangeOf(attempt.trigger_data), () => ({
-                  condition: attempt.trigger_json.condition,
-                  before: null,
-                  after: null,
-                })),
-              }
-            : { triggerData: attempt.trigger_data, events: null }),
+        ...triggerFields(attempt.trigger_json, attempt.trigger_data),
         dueAt: dueToTell(due, now, timeZone),
       } as const;
       for (let count = recent.length; count > 0; count--) {

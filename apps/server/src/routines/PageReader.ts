@@ -6,6 +6,7 @@ import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import packageJson from "../../package.json" with { type: "json" };
 import { Browser } from "../browser/Browser.ts";
 import { cookieSetBy, sameCookie } from "../browser/signins/sent.ts";
@@ -59,6 +60,15 @@ const MARKUP_CHARACTERS = 65_536;
 
 /** What a read says it is (decision 0112: J3 Bots' readers say what they are). */
 const USER_AGENT = `J3Bots/${packageJson.version} (page watch)`;
+
+/** Why a plain read ended before it had a page: `refused` when a redirect led where the server does not read. */
+class ReadFailed extends Schema.TaggedError<ReadFailed>()("ReadFailed", {
+  refused: Schema.Boolean,
+}) {}
+
+/** A redirect to an address the server does not read refuses the read; anything else is a page that could not be reached. */
+const readFailed = (cause: unknown) => new ReadFailed({ refused: isRefused(cause) });
+const isRefused = Schema.is(UrlRefused);
 
 /** How long a `Retry-After` asks to wait, in milliseconds, as seconds or as a date. */
 export const retryAfterMs = (value: string | null, nowMs: number): number | null => {
@@ -148,8 +158,8 @@ export const layer = Layer.effect(
      * sends to its address: the jar's, and those the chain set, each for the
      * site that set it. Nothing goes back into the jar.
      */
-    const plain = (url: string) =>
-      Effect.gen(function* () {
+    const plain = Effect.fn("PageReader.plain")(
+      function* (url: string) {
         let set: ReadonlyArray<BrowserCookie> = [];
         let target = new URL(url);
         for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
@@ -162,7 +172,7 @@ export const layer = Layer.effect(
           const requested = target;
           const response = yield* Effect.tryPromise({
             try: (signal) => fetch(requested, { headers, signal }),
-            catch: (cause) => cause,
+            catch: readFailed,
           });
           const location = response.headers.get("location");
           if (response.status >= 300 && response.status < 400 && location !== null) {
@@ -190,7 +200,7 @@ export const layer = Layer.effect(
           const contentType = response.headers.get("content-type") ?? "";
           const bytes = yield* Effect.tryPromise({
             try: () => bodyOf(response),
-            catch: (cause) => cause,
+            catch: readFailed,
           });
           const text = textOf(bytes, contentType);
           return {
@@ -201,19 +211,15 @@ export const layer = Layer.effect(
           } satisfies PageRead;
         }
         return { _tag: "unreachable" } satisfies PageRead;
-      }).pipe(
-        Effect.timeoutOrElse({
-          duration: READ_TIMEOUT_MS,
-          orElse: () => Effect.succeed<PageRead>({ _tag: "unreachable" }),
-        }),
-        // A redirect to an address the server does not read refuses the read;
-        // anything else that ends it is a page that could not be reached.
-        Effect.catch((cause: unknown) =>
-          Effect.succeed<PageRead>(
-            cause instanceof UrlRefused ? { _tag: "refused" } : { _tag: "unreachable" },
-          ),
-        ),
-      );
+      },
+      Effect.timeoutOrElse({
+        duration: READ_TIMEOUT_MS,
+        orElse: () => Effect.succeed<PageRead>({ _tag: "unreachable" }),
+      }),
+      Effect.catchTag("ReadFailed", (failed) =>
+        Effect.succeed<PageRead>(failed.refused ? { _tag: "refused" } : { _tag: "unreachable" }),
+      ),
+    );
 
     /** A page of its own in the server's browser. */
     const rendered = (url: string) =>
@@ -236,7 +242,9 @@ export const layer = Layer.effect(
       );
 
     return PageReader.of({
-      read: (url, via) => (via === "browser" ? rendered(url) : plain(url)),
+      read: Effect.fn("PageReader.read")((url: string, via: PageVia) =>
+        via === "browser" ? rendered(url) : plain(url),
+      ),
     });
   }),
 );

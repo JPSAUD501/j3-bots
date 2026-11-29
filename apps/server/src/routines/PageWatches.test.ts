@@ -45,17 +45,19 @@ const pricePage = (price: string): RenderedPage => ({
 });
 
 const shows = (page: RenderedPage | null) =>
-  Effect.flatMap(TestServerBrowser.asEffect(), (browser) => browser.show(URL, page));
+  Effect.gen(function* () {
+    yield* (yield* TestServerBrowser).show(URL, page);
+  });
 
 const createWatch = (botId: BotId, trigger: PageTrigger = priceWatch) =>
-  Effect.flatMap(Routines.asEffect(), (routines) =>
-    routines.create({
+  Effect.gen(function* () {
+    return yield* (yield* Routines).create({
       commandId: command(),
       botId,
       draft: { name: "Lisbon fare", instruction: "Tell me the new fare.", trigger },
       author: { _tag: "operator" },
-    }),
-  );
+    });
+  });
 
 /** The routine as the operator sees it now. */
 const current = (routine: Routine) =>
@@ -108,11 +110,13 @@ const readAfter = (routine: Routine, by: "1 minute" | "interval") =>
     const before = yield* watchUpdatedAt(routine.id);
     // The next read comes an interval away, give or take a tenth.
     yield* TestClock.adjust(by === "interval" ? "17 minutes" : by);
-    yield* until(Effect.map(watchUpdatedAt(routine.id), (now) => now.updated_at !== before.updated_at));
+    yield* until(
+      Effect.map(watchUpdatedAt(routine.id), (now) => now.updated_at !== before.updated_at),
+    );
   });
 
 describe("a page watch", () => {
-  it.effect("runs its routine once a change holds a minute later, with the part before and after", () =>
+  it.effect("runs once a change holds a minute later, with the part before and after", () =>
     Effect.gen(function* () {
       const bot = yield* createBot("Ana");
       yield* shows(pricePage("R$ 3.420"));
@@ -161,7 +165,10 @@ describe("a page watch", () => {
       yield* readAfter(routine, "interval");
       const stopped = yield* current(routine);
       assert.strictEqual(stopped.enabled, false);
-      assert.strictEqual(stopped.watch?._tag === "stopped" ? stopped.watch.reason : null, "sign-in");
+      assert.strictEqual(
+        stopped.watch?._tag === "stopped" ? stopped.watch.reason : null,
+        "sign-in",
+      );
       assert.deepStrictEqual(
         (yield* conversation(bot.id)).flatMap((entry) =>
           entry._tag === "watch-routine-change" ? [[entry.change, entry.stopped]] : [],
@@ -198,7 +205,10 @@ describe("a page watch", () => {
         yield* createWatch(bot.id, { ...priceWatch, url: `${URL}/${made}` });
       }
       const refused = yield* Effect.flip(createWatch(bot.id));
-      assert.strictEqual(refused._tag === "Conflict" ? refused.reason : refused._tag, "watches-full");
+      assert.strictEqual(
+        refused._tag === "Conflict" ? refused.reason : refused._tag,
+        "watches-full",
+      );
       const paused = yield* (yield* Routines).create({
         commandId: command(),
         botId: bot.id,
@@ -214,7 +224,10 @@ describe("a page watch", () => {
           author: { _tag: "operator" },
         }),
       );
-      assert.strictEqual(resumed._tag === "Conflict" ? resumed.reason : resumed._tag, "watches-full");
+      assert.strictEqual(
+        resumed._tag === "Conflict" ? resumed.reason : resumed._tag,
+        "watches-full",
+      );
     }).pipe(Effect.provide(TestDomain.layer)),
   );
 });

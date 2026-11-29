@@ -232,7 +232,9 @@ interface Watch {
 }
 
 const watchOf = (row: WatchRow): Option.Option<Watch> =>
-  row.trigger_json._tag === "page" ? Option.some({ row, trigger: row.trigger_json }) : Option.none();
+  row.trigger_json._tag === "page"
+    ? Option.some({ row, trigger: row.trigger_json })
+    : Option.none();
 
 /** Where the watch stood before this read, as `fires` compares it; none before its first read. */
 const baselineOf = (row: WatchRow): PartState | undefined =>
@@ -321,7 +323,8 @@ export const layer = Layer.effect(
         Option.filter(
           row,
           (current) =>
-            current.updated_at === watch.row.updated_at && current.trigger_key === watch.row.trigger_key,
+            current.updated_at === watch.row.updated_at &&
+            current.trigger_key === watch.row.trigger_key,
         ),
       ).pipe(Effect.orDie);
 
@@ -515,14 +518,13 @@ export const layer = Layer.effect(
     });
 
     /** Waits until the site may be read, and holds it for `SAME_SITE_GAP` after. */
-    const siteTurn = (url: string) =>
-      Effect.gen(function* () {
-        const site = siteOf(url);
-        const now = DateTime.toEpochMillis(yield* DateTime.now);
-        const free = Math.max(now, siteFree.get(site) ?? 0);
-        siteFree.set(site, free + Duration.toMillis(SAME_SITE_GAP));
-        if (free > now) yield* Effect.sleep(Duration.millis(free - now));
-      });
+    const siteTurn = Effect.fn("PageWatches.siteTurn")(function* (url: string) {
+      const site = siteOf(url);
+      const now = DateTime.toEpochMillis(yield* DateTime.now);
+      const free = Math.max(now, siteFree.get(site) ?? 0);
+      siteFree.set(site, free + Duration.toMillis(SAME_SITE_GAP));
+      if (free > now) yield* Effect.sleep(Duration.millis(free - now));
+    });
 
     /** One check of a watch that is due. */
     const check = Effect.fn("PageWatches.check")(function* (watch: Watch) {
