@@ -57,3 +57,31 @@ export const followServerChannel = (
     stopApp();
   };
 };
+
+/**
+ * Keeps `app` on the channel of the server `current` names, from now and
+ * as it changes, until the function it answers is called. `current` is the
+ * update view of the server the app speaks with now, or null while it
+ * speaks with none. Only that server is followed: one the app has left is
+ * let go of, so its last word can never pull the app back to its channel.
+ */
+export const followCurrentServer = (
+  current: Readable<Readable<ServerUpdateView> | null>,
+  app: AppChannel,
+): (() => void) => {
+  let followed: { readonly server: Readable<ServerUpdateView>; readonly stop: () => void } | null =
+    null;
+  const look = () => {
+    const server = current.get();
+    if (followed?.server === server) return;
+    followed?.stop();
+    followed = server === null ? null : { server, stop: followServerChannel(server, app) };
+  };
+  const stopCurrent = current.subscribe(look);
+  look();
+  return () => {
+    stopCurrent();
+    followed?.stop();
+    followed = null;
+  };
+};

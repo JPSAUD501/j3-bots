@@ -218,7 +218,6 @@ export const appUpdate = (
   check: nothing,
   restart: nothing,
   cancelRestart: nothing,
-  setChannel: nothing,
   setAutomatic: nothing,
 });
 

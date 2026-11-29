@@ -11,6 +11,7 @@ import { applyAppearance } from "./src/preferences.ts";
 import { applyKeptLook } from "./src/themes/look.ts";
 import { ShareRoot } from "./src/share/ShareSheet.tsx";
 import { keepShareTargets } from "./src/share/shortcuts.ts";
+import { keepServerChannel } from "./src/update/serverChannel.ts";
 import { receiveViewedTemplates } from "./src/template/opened.ts";
 import { keepWidgetsFed } from "./src/widget/feed.ts";
 import { WidgetSetupRoot } from "./src/widget/WidgetSetup.tsx";
@@ -26,6 +27,7 @@ void session.start();
 keepPushRegistered(session);
 keepShareTargets(session);
 keepWidgetsFed(session);
+keepServerChannel(session);
 receiveViewedTemplates();
 registerRootComponent(App);
 // What Android opens over other apps, in windows of their own that share this

@@ -102,7 +102,10 @@ export function Starting({ waitingForKeyring }: { waitingForKeyring: boolean }) 
   useEffect(() => {
     if (!waitingForKeyring) return;
     const timer = setTimeout(() => setLong(true), KEYRING_NOTICE_AFTER_MS);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      setLong(false);
+    };
   }, [waitingForKeyring]);
   return (
     <Centered>

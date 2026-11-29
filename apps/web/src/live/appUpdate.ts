@@ -158,7 +158,6 @@ const updateOf = (status: UpdateStatus | null | undefined): DesktopUpdate | unde
         check: desktop.checkForUpdates,
         restart: desktop.restartToUpdate,
         cancelRestart: desktop.cancelRestartToUpdate,
-        setChannel,
         setAutomatic,
       };
 

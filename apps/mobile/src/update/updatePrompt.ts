@@ -2,7 +2,6 @@
 import {
   type AppRelease,
   type ClientSide,
-  followServerChannel,
   type J3Client,
   makeUpdatePrompt,
   type Readable,
@@ -120,13 +119,6 @@ export const updatePromptOf = (client: J3Client): UpdatePrompt => {
     }),
     now: Date.now,
   });
-  // The app updates on the channel its server is on, kept for as long as the runner.
-  if (appUpdate !== null) {
-    followServerChannel(client.serverUpdate.view, {
-      channel: appUpdate.channel,
-      setChannel: appUpdate.setChannel,
-    });
-  }
   // The app's own checks as it opens wait while the server updates first.
   prompt.state.subscribe(() => appUpdate?.waitForServer(prompt.state.get().run._tag === "server"));
   prompts.set(client, prompt);

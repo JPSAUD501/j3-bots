@@ -2,7 +2,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { ReceivedUpdateStatus, UpdateChannel } from "@j3-bots/contracts";
 import { Cell } from "../Store.ts";
-import { followServerChannel } from "./channel.ts";
+import { followCurrentServer, followServerChannel } from "./channel.ts";
 import type { ServerUpdateView } from "./ServerUpdate.ts";
 
 const statusOn = (channel: ReceivedUpdateStatus["channel"]): ServerUpdateView => ({
@@ -91,6 +91,33 @@ describe("followServerChannel", () => {
     const app = appOn("stable");
     const stop = followServerChannel(server, app);
     stop();
+    server.set(statusOn("nightly"));
+    assert.deepStrictEqual(app.asked, []);
+  });
+});
+
+describe("followCurrentServer", () => {
+  it("follows only the server the app speaks with now, never one it left", () => {
+    const left = new Cell<ServerUpdateView>(statusOn("stable"));
+    const next = new Cell<ServerUpdateView>(statusOn("nightly"));
+    const current = new Cell<Cell<ServerUpdateView> | null>(left);
+    const app = appOn("stable");
+    followCurrentServer(current, app);
+    current.set(next);
+    // The server left still says stable: the app stays on the new one's.
+    assert.deepStrictEqual(app.asked, ["nightly"]);
+    assert.strictEqual(app.channel.get(), "nightly");
+    left.set(statusOn("stable"));
+    next.set(statusOn("stable"));
+    assert.deepStrictEqual(app.asked, ["nightly", "stable"]);
+  });
+
+  it("follows none while the app speaks with no server", () => {
+    const server = new Cell<ServerUpdateView>(statusOn("stable"));
+    const current = new Cell<Cell<ServerUpdateView> | null>(server);
+    const app = appOn("stable");
+    followCurrentServer(current, app);
+    current.set(null);
     server.set(statusOn("nightly"));
     assert.deepStrictEqual(app.asked, []);
   });

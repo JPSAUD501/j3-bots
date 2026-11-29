@@ -620,10 +620,6 @@ export interface DesktopShortcut {
   readonly change: (accelerator: Accelerator) => Promise<ShortcutChange | null>;
 }
 
-/**
- * Updating a server this device connects to but does not run, through its
- * update routes outside the protocol, as the shared client follows it.
- */
 /** The one release channel, as Settings shows it: the server's, which its apps follow. */
 export interface UpdateChannelSetting {
   readonly channel: UpdateChannel;
@@ -635,6 +631,10 @@ export interface UpdateChannelSetting {
   readonly waitingForStable: string | null;
 }
 
+/**
+ * Updating a server this device connects to but does not run, through its
+ * update routes outside the protocol, as the shared client follows it.
+ */
 export interface RemoteServerUpdate {
   readonly view: ServerUpdateView;
   /** How an update this device saw under way ended, until `dismissEnded`. */
@@ -661,13 +661,13 @@ interface UpdatePromptIntents {
   readonly reopen: () => void;
 }
 
-/** Updating the desktop app, which carries its own page. */
 /** Getting the server's diagnostics zip to the operator (Settings → About). */
 export interface DiagnosticsIntents {
   /** Gets the zip from the server and saves it: whether it was saved. */
   readonly save: () => Promise<boolean>;
 }
 
+/** Updating the desktop app, which carries its own page, on its server's channel. */
 export interface DesktopUpdate {
   readonly status: UpdateStatus;
   /** Checks for an update now, unless one is on its way or ready. */
@@ -676,8 +676,6 @@ export interface DesktopUpdate {
   readonly restart: () => void;
   /** Calls off a restart that waits for a save; the update stays ready. */
   readonly cancelRestart: () => void;
-  /** Chooses the releases the app follows, unless a version is on its way or installing. */
-  readonly setChannel: (channel: UpdateChannel) => void;
   /** Turns "Update automatically" on or off. */
   readonly setAutomatic: (on: boolean) => void;
 }
