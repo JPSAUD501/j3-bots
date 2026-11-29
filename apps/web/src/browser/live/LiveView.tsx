@@ -743,7 +743,8 @@ function LiveBar({
             className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-1 text-start focus-visible:outline-2 focus-visible:outline-accent"
           >
             <Faces faces={faces} />
-            <span aria-live="polite" className="min-w-0 flex-1 text-sm text-pretty">
+            {/* A status, not `aria-live`: a modal keeps out every `[aria-live]` and what holds it (`covered.ts`). */}
+            <span role="status" className="min-w-0 flex-1 text-sm text-pretty">
               {text}
             </span>
           </button>

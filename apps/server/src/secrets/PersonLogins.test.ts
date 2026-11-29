@@ -298,22 +298,20 @@ it.effect(
       if (login === undefined || subdomain === undefined) return assert.fail("no tabs");
       const add = (id: string, name: string, origin: string, username: string, forYou: boolean) =>
         Effect.gen(function* () {
-          yield* secrets
-            .add({
-              id: SecretId.make(id),
-              name: SecretName.make(name),
-              draft: {
-                _tag: "login",
-                origins: [SiteOrigin.make(origin)],
-                username: Redacted.make(username),
-                password: Redacted.make(`${name}-password`),
-                totp: null,
-              },
-              access: { _tag: "every-bot" },
-            })
-            .pipe(Effect.orDie);
-          if (forYou) yield* secrets.setForYou(SecretId.make(id), true).pipe(Effect.orDie);
-        });
+          yield* secrets.add({
+            id: SecretId.make(id),
+            name: SecretName.make(name),
+            draft: {
+              _tag: "login",
+              origins: [SiteOrigin.make(origin)],
+              username: Redacted.make(username),
+              password: Redacted.make(`${name}-password`),
+              totp: null,
+            },
+            access: { _tag: "every-bot" },
+          });
+          if (forYou) yield* secrets.setForYou(SecretId.make(id), true);
+        }).pipe(Effect.orDie);
       yield* add("sec_accountsaaaaaaaa", "shop-work", SHOP, "ana@work.example.test", true);
       yield* add("sec_accountsbbbbbbbb", "shop-code", SHOP, "", true);
       yield* add("sec_accountscccccccc", "shop-bots", SHOP, "bots@example.test", false);

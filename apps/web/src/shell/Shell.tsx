@@ -447,12 +447,9 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     // A key an input method composes with is the input method's.
     if (event.defaultPrevented || event.isComposing || detailsCover) return;
-    // Keys pressed in a dialog, modal or not, as the one a page in the browser waits on, are its.
-    if (
-      event.target instanceof Element &&
-      event.target.closest("[role=dialog], [role=alertdialog]")
-    )
-      return;
+    // Keys pressed in a dialog the operator must answer, as the one a page in the browser waits
+    // on beside the conversation, are its; a modal dialog covers the shell (`act`).
+    if (event.target instanceof Element && event.target.closest("[role=alertdialog]")) return;
     // Escape closes what lies over something: a menu, a dialog, the details or the browser as a
     // sheet below `wide`, each by its own handling. A panel beside the conversation lies over
     // nothing, and stays until closed from its button or the menu: a second Escape after a menu
