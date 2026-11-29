@@ -10,6 +10,8 @@ import {
   type QuestionEntry,
   RoomId,
   type WholeQuestion,
+  currentRun,
+  type WorkRun,
   WorkStep,
 } from "@j3-bots/contracts";
 import {
@@ -133,6 +135,12 @@ const RequestRow = Schema.Struct({
 });
 
 const encodeStep = Schema.encodeEffect(json(WorkStep));
+
+/** Whether two runs a fold shows say the same. */
+const sameRun = (a: WorkRun | null, b: WorkRun | null): boolean =>
+  a === null || b === null
+    ? a === b
+    : a.kind === b.kind && a.tool === b.tool && a.count === b.count;
 const encodeWork = Schema.encodeEffect(WorkColumn);
 
 /** The longest message an entry holds; host speech past it is cut. */
@@ -1164,6 +1172,28 @@ export const layer = Layer.effect(
 
     const withConnector = annotate(sql);
 
+    const foldSteps = SqlSchema.findAll({
+      Request: EntryId,
+      Result: Schema.Struct({ step_json: json(WorkStep) }),
+      execute: (foldId) => sql`
+        SELECT step_json FROM work_steps WHERE entry_id = ${foldId} ORDER BY position
+      `,
+    });
+
+    /** When the bot last said something in its fold's conversation, since the fold. */
+    const lastSaid = SqlSchema.findAll({
+      Request: Schema.Struct({ foldId: EntryId, botId: BotId }),
+      Result: Schema.Struct({ at: Schema.NullOr(Time) }),
+      execute: ({ foldId, botId }) => sql`
+        SELECT MAX(said.created_at) AS at
+        FROM entries said JOIN entries fold ON fold.id = ${foldId}
+        WHERE said.kind = 'message' AND said.author_bot_id = ${botId}
+          AND said.conversation_bot_id IS fold.conversation_bot_id
+          AND said.room_id IS fold.room_id
+          AND said.seq > fold.seq
+      `,
+    });
+
     const step = Effect.fn("Observer.step")(function* (
       session: Watched,
       turnId: TurnId,
@@ -1207,16 +1237,19 @@ export const layer = Layer.effect(
         ON CONFLICT (entry_id, step_id) DO UPDATE SET step_json = excluded.step_json
       `;
       yield* sql.afterCommit(workSteps.changed(foldId, work));
-      const [count] = yield* sql<{ readonly n: number }>`
-        SELECT COUNT(*) AS n FROM work_steps WHERE entry_id = ${foldId}
-      `;
       const fold = yield* entries.find(foldId);
-      if (
-        Option.isSome(fold) &&
-        fold.value.entry._tag === "work-fold" &&
-        fold.value.entry.stepCount !== (count?.n ?? 0)
-      ) {
-        yield* entries.update({ ...fold.value.entry, stepCount: count?.n ?? 0 });
+      if (Option.isSome(fold) && fold.value.entry._tag === "work-fold") {
+        const steps = (yield* foldSteps(foldId)).map((row) => row.step_json);
+        // The bot's last message since the fold ends the run its work was on.
+        const [said] = yield* lastSaid({ foldId, botId: session.bot_id });
+        const run = currentRun(
+          steps,
+          said?.at === null || said === undefined ? null : DateTime.toEpochMillis(said.at),
+        );
+        const shown = fold.value.entry;
+        if (steps.length !== shown.stepCount || !sameRun(run, shown.run)) {
+          yield* entries.update({ ...shown, stepCount: steps.length, run });
+        }
       }
       yield* touchActivity(session.id, turnId, at);
     }, Effect.orDie);

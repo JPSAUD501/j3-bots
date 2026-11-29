@@ -687,6 +687,7 @@ export const serveBrowser = (options: {
       tabs: order.flatMap((ref) => tabNow(ref) ?? []),
       front: { ...front },
       windowOpen: panes.has("window"),
+      windowFocused: panes.get("window")?.window.isFocused() ?? false,
       canReopen: places.canReopen(),
       downloads: [...downloads.values()].map((download) => download.entry).toReversed(),
       downloadsUnseen: [...downloads.values()].some((download) => !download.seen),
@@ -890,6 +891,8 @@ export const serveBrowser = (options: {
       window.webContents.once("render-process-gone", () => reveal(pane));
       runFork(Effect.sleep(REVEAL_WAIT).pipe(Effect.andThen(Effect.sync(() => reveal(pane)))));
       shelveWhileAway(window);
+      window.on("focus", changed);
+      window.on("blur", changed);
       window.on("close", () => {
         arriving = [];
         // Its tabs go beside the conversation; their views go to the shelf first.

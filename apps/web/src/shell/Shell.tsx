@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type {
+  Bot,
   BotId,
   BrowserTabRef,
   EntryId,
@@ -43,10 +44,15 @@ import { type LinkOpener, LinkOpenerContext } from "../components/linkOpener";
 import { useDesktopBrowserHere } from "../browser/desktop/state";
 import { desktop } from "../live/desktop";
 import { desktopDefaultBrowser } from "../live/desktopImport";
-import { BrowserPanel } from "../browser/BrowserPanel";
+import { BrowsingBar } from "../browser/BrowsingBar";
 import type { BrowserViewerHandle } from "../browser/BrowserViewer";
 import { BrowserProvider } from "../browser/context";
-import { BrowserPill, BrowserViewer, LiveCardSlot, LiveView } from "../browser/live/slots";
+import {
+  BrowserViewer,
+  LiveView,
+  preloadBrowserViewer,
+  preloadLiveView,
+} from "../browser/live/slots";
 import { NeedsYouTitle } from "../browser/live/NeedsYouTitle";
 import type { BrowserSource } from "../browser/source";
 import { AvatarConnection } from "../components/avatar/mood";
@@ -126,6 +132,8 @@ interface ShellNavigation {
   readonly browser: BrowserTabRef | "front" | null;
   /** Opens the viewer, closing the details, or closes it. */
   readonly setBrowser: (target: BrowserTabRef | "front" | null) => void;
+  /** Opens a bot's conversation with its browser at `tab`, from anywhere: a room, a bot's card. */
+  readonly openBrowserOf: (botId: BotId, tab: BrowserTabRef) => void;
   /**
    * The tab the open browser shows now, kept in the address in place of the
    * one it opened on, so a reload shows it again. Not a step Back goes through.
@@ -227,7 +235,10 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   // the person's own opening, not from what shows, which a conversation still loading hides.
   const browserOpen = navigation.browser !== null;
   const [browserOpening, setBrowserOpening] = useState({ open: browserOpen, count: 0 });
+  // The browser opened at its tabs, from the browsing bar's icons, until it closes.
+  const [browserOpensOn, setBrowserOpensOn] = useState<"tabs" | null>(null);
   if (browserOpening.open !== browserOpen) {
+    if (!browserOpen) setBrowserOpensOn(null);
     setBrowserOpening({
       open: browserOpen,
       count: browserOpening.count + (browserOpen ? 1 : 0),
@@ -261,6 +272,42 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
     browserTarget !== null &&
     (browserTarget === "front" ||
       desktopBrowser?.tabs.some((tab) => tab.ref === browserTarget) === true);
+  // The bots of the conversation shown, whose tabs its browsing bar and its header's globe tell
+  // of: a room's, those answering in it now.
+  const conversationBots: ReadonlyArray<Bot> =
+    item === null
+      ? []
+      : item._tag === "bot"
+        ? [item.bot]
+        : item.room.status === "active"
+          ? item.room.answering.flatMap((botId) => {
+              const member = rosterItems.find(
+                (each) => each._tag === "bot" && each.bot.id === botId,
+              );
+              return member?._tag === "bot" ? [member.bot] : [];
+            })
+          : [];
+  // What the person sees of the browser already, which the browsing bar leaves out: the tab
+  // beside the conversation, and the one in front in the browser's own window while it is the
+  // window in use. The bot's own browser beside its conversation at its front follows the bot.
+  const besideFront =
+    browserTarget === "front" && !inDesktopBrowser && item?._tag === "bot" ? item.bot.id : null;
+  const tabsInView = (botId: BotId, tab: BrowserTabRef) =>
+    botId === besideFront ||
+    (inDesktopBrowser
+      ? desktopBrowser?.front.panel === tab
+      : browserTarget !== null && browserTarget === tab) ||
+    (desktopBrowser?.windowFocused === true && desktopBrowser.front.window === tab);
+  /** Opens the tab a bot is on, beside the conversation shown where it can show there. */
+  const seeTab = (botId: BotId, tab: BrowserTabRef, opensOn: "tabs" | null) => {
+    setBrowserOpensOn(opensOn);
+    const here =
+      item?._tag === "bot"
+        ? item.bot.id === botId
+        : desktopBrowser?.tabs.some((each) => each.ref === tab) === true;
+    if (here) navigation.setBrowser(tab);
+    else navigation.openBrowserOf(botId, tab);
+  };
   // A tab the person sends here from the browser's window shows beside the open
   // conversation, in place of what that side showed. With none open it waits in the
   // panel, which any conversation opens.
@@ -748,6 +795,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
             ? {
                 actions: (
                   <BrowserToggle
+                    bots={conversationBots}
                     open={browserTarget !== null}
                     bridge={desktop.browser}
                     state={desktopBrowser}
@@ -862,31 +910,10 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
                       drafting,
                     }}
                     recordScreen={writes ? recordScreenIn(intents.recordScreen, target) : null}
-                    {...(browserBot === null || layout !== "wide"
-                      ? {}
-                      : {
-                          turnExtra: (
-                            <BrowserPanel
-                              bot={browserBot}
-                              onOpen={(tab) => navigation.setBrowser(tab.ref)}
-                            />
-                          ),
-                        })}
                   />
                 </AppStageProvider>
-                {/* Below the wide layout, the phone's live card ends the bot's conversation while it browses. */}
-                {browserBot !== null && layout !== "wide" && (
-                  <LiveCardSlot botId={browserBot.id} onOpen={navigation.setBrowser} />
-                )}
               </div>
             </div>
-            {browserBot !== null && layout !== "wide" && (
-              <BrowserPill
-                botId={browserBot.id}
-                shown={!end.atEnd}
-                onOpen={navigation.setBrowser}
-              />
-            )}
             <ToLatest
               end={end}
               onPress={() => scrollToEnd(timeline)}
@@ -904,6 +931,14 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
             tintOf(item._tag === "bot" ? item.bot.profile.avatar : null),
           )}
         >
+          <BrowsingBar
+            bots={conversationBots}
+            inView={tabsInView}
+            short={layout === "phone"}
+            onSee={(botId, tab) => seeTab(botId, tab, null)}
+            onTabs={(botId, tab) => seeTab(botId, tab, "tabs")}
+            preload={layout === "wide" ? preloadBrowserViewer : preloadLiveView}
+          />
           {item._tag === "bot" && (
             <BotAccountNotice
               bot={item.bot}
@@ -984,6 +1019,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
             key={browserBot.id}
             bot={browserBot}
             target={browserTarget}
+            opensOn={browserOpensOn}
             beside={layout === "tablet"}
             onShown={navigation.keepBrowser}
             onClose={() => navigation.setBrowser(null)}
@@ -1076,13 +1112,14 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
     send: intents.sendQuickMessage,
     routines: data.routines,
     showing: intents.setCardBot,
+    openBrowser: (botId, tab) => seeTab(botId, tab, null),
   };
 
   return (
     <RosterProvider roster={rosterItems} engine={data.engine}>
       <NeedsYouTitle />
-      <BotCardProvider intents={cardIntents}>
-        <BrowserProvider source={browser}>
+      <BrowserProvider source={browser}>
+        <BotCardProvider intents={cardIntents}>
           {desktop !== null && <PagePresence bridge={desktop.browser} />}
           <AvatarConnection connected={data.connected}>
             <LinkOpenerContext value={openLink}>
@@ -1112,8 +1149,8 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
               />
             </LinkOpenerContext>
           </AvatarConnection>
-        </BrowserProvider>
-      </BotCardProvider>
+        </BotCardProvider>
+      </BrowserProvider>
       <span className="sr-only" aria-live="polite">
         {announcement !== null && <span key={announcement.id}>{announcement.text}</span>}
       </span>

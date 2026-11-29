@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Popover } from "@base-ui/react/popover";
-import type { Bot, BotId, Room, Routine } from "@j3-bots/contracts";
+import type { Bot, BotId, BrowserTabRef, Room, Routine } from "@j3-bots/contracts";
 import {
   type QuickMessageState,
   type QuickSend,
@@ -38,6 +38,7 @@ import {
 } from "react";
 import { useBot, useI18n, usePresentation, useRooms } from "../app/context";
 import { cn } from "../lib/cn";
+import { CardBrowsing } from "../browser/CardBrowsing";
 import { LiveBotAvatar } from "./avatar/mood";
 import { type Box, type Point, placeCard, type Size } from "./cardPlacement";
 import { Button } from "./ui/button";
@@ -53,6 +54,11 @@ export interface BotCardIntents {
   readonly routines: (botId: BotId) => ReadonlyArray<Routine> | null;
   /** The bot whose card shows, or null: whose routines to keep live. */
   readonly showing: (botId: BotId | null) => void;
+  /**
+   * Opens the tab the bot is on, where there is a browser to open (inside a
+   * `BrowserProvider`): the card then says the site it is on.
+   */
+  readonly openBrowser?: (botId: BotId, tab: BrowserTabRef) => void;
 }
 
 interface Shown {
@@ -475,6 +481,7 @@ function ShownCard({
   const bot = useBot(botId);
   const rooms = useRooms();
   if (bot === null) return null;
+  const { openBrowser } = intents;
   const act = (action: (botId: BotId) => void) => () => {
     onDone();
     action(botId);
@@ -486,6 +493,19 @@ function ShownCard({
       routines={intents.routines(botId)}
       send={intents.send}
       onFace={onFace}
+      {...(openBrowser === undefined
+        ? {}
+        : {
+            browsing: (
+              <CardBrowsing
+                bot={bot}
+                onSee={(tab) => {
+                  onDone();
+                  openBrowser(botId, tab);
+                }}
+              />
+            ),
+          })}
       actions={{
         talk: act(intents.talk),
         startRoom: act(intents.startRoom),
@@ -533,6 +553,7 @@ export function BotCard({
   send,
   actions,
   onFace,
+  browsing,
 }: {
   readonly bot: Bot;
   readonly rooms: ReadonlyArray<Room>;
@@ -541,6 +562,8 @@ export function BotCard({
   readonly actions: CardActions;
   /** A click on its face, which stands over the bot's face that opened it. */
   readonly onFace?: (event: MouseEvent<HTMLElement>) => void;
+  /** While it works, the tab it is on, under what it does now. */
+  readonly browsing?: ReactNode;
 }) {
   const ctx = usePresentation();
   const { t } = ctx.i18n;
@@ -591,7 +614,9 @@ export function BotCard({
         </div>
       </header>
       <QuickMessage bot={bot} send={send} onOpen={actions.talk} />
-      {lines.now !== null && <NowBox status={lines.statusText} now={lines.now} />}
+      {lines.now !== null && (
+        <NowBox status={lines.statusText} now={lines.now} browsing={browsing} />
+      )}
       {lines.job !== null && (
         <section>
           <h3 className="mb-1 text-2xs font-medium tracking-wide text-muted-foreground uppercase">
@@ -632,9 +657,11 @@ function CardAction({
 function NowBox({
   status,
   now,
+  browsing,
 }: {
   readonly status: string;
   readonly now: NonNullable<CardLines["now"]>;
+  readonly browsing: ReactNode;
 }) {
   return (
     <div className="rounded-lg border border-border px-3 py-2.5 text-sm">
@@ -643,6 +670,7 @@ function NowBox({
         <span className="font-semibold">{status}</span> · {now.doing}
       </p>
       <p className="mt-0.5 text-xs text-muted-foreground">{now.detail}</p>
+      {browsing}
     </div>
   );
 }

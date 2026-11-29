@@ -34,7 +34,7 @@ import {
   ProviderId,
   type ProviderStatus,
   type Bot,
-  type BrowserTabRef,
+  BrowserTabRef,
   type MessageEntry,
   type Room,
   RoomId,
@@ -259,7 +259,9 @@ import { BrowserHelpCard } from "../components/BrowserHelpCard";
 import { PointerStage } from "./PointerStage";
 import { Faces } from "../browser/Faces";
 import { QuietLine } from "../browser/QuietLine";
-import type { TabLine } from "@j3-bots/client-runtime/presentation";
+import type { BotBrowsing, TabLine, ViewerTab } from "@j3-bots/client-runtime/presentation";
+import { BrowsingBarView } from "../browser/BrowsingBar";
+import { CardBrowsingView } from "../browser/CardBrowsing";
 import { SecretRequestCard } from "../components/SecretRequestCard";
 import { ShareTemplateContent, TemplateForm } from "../components/TemplateDialogs";
 import { type QuoteDrafting, Timeline, type TimelineIntents } from "../components/Timeline";
@@ -2331,6 +2333,80 @@ function DocumentsSection() {
 }
 
 /** Who is on a tab: the faces, the one quiet line, and each bot's own pointer. */
+/** A tab of the gallery's browser that `botId` is on, at `url`, acting there when `acting`. */
+const sampleViewerTab = (name: string, botId: BotId, url: string, acting = true): ViewerTab => ({
+  ref: BrowserTabRef.make(`tab_gallery_${name}`),
+  url,
+  title: "",
+  loading: false,
+  where: { kind: "server" },
+  onIt: [botId],
+  acting: acting ? botId : null,
+  holder: { _tag: "bot", botId },
+  private: false,
+  icon: null,
+});
+
+/** `botId` on a tab at `url`, and on tabs at `more` besides. */
+const sampleBrowsing = (botId: BotId, url: string, ...more: ReadonlyArray<string>): BotBrowsing => {
+  const tab = sampleViewerTab(`${botId}_now`, botId, url);
+  const others = more.map((each, index) =>
+    sampleViewerTab(`${botId}_${index}`, botId, each, false),
+  );
+  return { botId, tab, tabs: [tab, ...others] };
+};
+
+function BrowsingBarSamples() {
+  const scout = sampleBrowsing(
+    ids.scout,
+    "https://www.trailhead.example/tents",
+    "https://prices.example",
+  );
+  const wren = sampleBrowsing(ids.wren, "https://shop.example/cart");
+  const bot = useBots().get(ids.scout);
+  const bars: ReadonlyArray<{
+    readonly label: string;
+    readonly browsing: ReadonlyArray<BotBrowsing>;
+    readonly short: boolean;
+  }> = [
+    { label: "A bot on two tabs", browsing: [scout], short: false },
+    {
+      label: "In a room, two bots on tabs: their names say who",
+      browsing: [scout, wren],
+      short: false,
+    },
+    { label: "At a phone's width", browsing: [scout], short: true },
+  ];
+  return (
+    <>
+      <Labeled label="The browsing bar over the composer while a bot of the conversation is on a tab and its turn is under way, unless the person sees that tab already. The icons open the tabs, See opens the bot's tab, and × turns the bar off for every conversation on this device, with no question; Settings turns it on again">
+        <div className="flex max-w-(--layout-text-column) flex-col gap-3">
+          {bars.map(({ label, browsing, short }) => (
+            <Only key={label} label={label}>
+              <div className={short ? "w-90" : "w-full"}>
+                <BrowsingBarView
+                  browsing={browsing}
+                  short={short}
+                  onSee={nothing}
+                  onTabs={nothing}
+                  onDismiss={nothing}
+                />
+              </div>
+            </Only>
+          ))}
+        </div>
+      </Labeled>
+      {bot !== undefined && (
+        <Labeled label="In the bot's card, under what it does now: the site, how many more tabs it is on, and See, which opens the tab, with the bar off as well">
+          <div className="w-80 rounded-lg border border-border px-3 py-2.5">
+            <CardBrowsingView bot={bot} browsing={scout} onSee={nothing} />
+          </div>
+        </Labeled>
+      )}
+    </>
+  );
+}
+
 function BrowserLineSection() {
   const bots = useBots();
   const lines: ReadonlyArray<{
@@ -2380,6 +2456,7 @@ function BrowserLineSection() {
           <PointerStage bots={[scout, wren]} />
         </Labeled>
       )}
+      <BrowsingBarSamples />
     </Section>
   );
 }
@@ -2494,6 +2571,7 @@ const turnStates = (() => {
     DateTime.makeUnsafe(DateTime.toEpochMillis(SAMPLE_NOW) - seconds * 1000);
   const as = (state: Bot["state"]): Bot => ({ ...team.bots.scout, state });
   const running = variants.folds[0];
+  const browsingRun: WorkFoldEntry["run"] = { kind: "tool", tool: "browser", count: 4 };
   return [
     {
       name: "thinking",
@@ -2531,6 +2609,22 @@ const turnStates = (() => {
         littleOnes: 0,
       }),
       fold: running?.entry ?? null,
+    },
+    {
+      // The run its turn is on counts in its line: "Using the browser · 4 times".
+      name: "browsing",
+      bot: as({
+        _tag: "working",
+        since: ago(40),
+        stalled: false,
+        typing: false,
+        retrying: false,
+        activity: "Using the browser",
+        activityKind: "tool",
+        tool: "browser",
+        littleOnes: 0,
+      }),
+      fold: running === undefined ? null : { ...running.entry, run: browsingRun },
     },
     {
       name: "waiting",
@@ -2724,7 +2818,7 @@ function WorkSection() {
   return (
     <AttachmentImagesProvider fetch={galleryImage}>
       <Section title="A turn's work">
-        <Labeled label="Under way: thinking before any step, typing the next message of a first contact, working on a step (its steps open), waiting on the operator, stalled, having trouble reaching its AI while it is tried again, past an hour">
+        <Labeled label="Under way: thinking before any step, typing the next message of a first contact, working on a step (its steps open), on the fourth step alike in a row, waiting on the operator, stalled, having trouble reaching its AI while it is tried again, past an hour">
           <div className="flex max-w-(--layout-text-column) flex-col gap-2">
             {turnStates.map(({ name, bot, fold }) => (
               <WorkFold
@@ -7650,6 +7744,12 @@ function ShellFrame({
             setBrowserTarget(target);
             if (target !== null) setDetailsOpen(false);
           },
+          openBrowserOf: (botId, tab) => {
+            setSelected({ _tag: "bot", botId });
+            setPair(null);
+            setDetailsOpen(false);
+            setBrowserTarget(tab);
+          },
           rowLink: (item) =>
             rowButton(() => {
               setSelected(rowKey(item));
@@ -7792,6 +7892,7 @@ const desktopBrowserAt = (
     window: tabs.find((tab) => tab.place === "window")?.ref ?? null,
   },
   windowOpen: tabs.some((tab) => tab.place === "window"),
+  windowFocused: false,
   canReopen: false,
   downloads: [],
   downloadsUnseen: false,

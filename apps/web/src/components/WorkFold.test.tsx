@@ -67,6 +67,7 @@ const fold = (turn: TurnWork, live: boolean, ended = !live): WorkFoldEntry => ({
   stepCount: 3,
   apps: [],
   work: turn,
+  run: null,
   status: !ended
     ? { _tag: "running" }
     : {

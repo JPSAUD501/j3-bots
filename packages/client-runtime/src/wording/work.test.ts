@@ -10,9 +10,13 @@ import {
 } from "@j3-bots/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import { at, context, plain } from "../../test/fixtures.ts";
+import { workRows } from "../presentation/workRuns.ts";
 import {
   activityText,
   fillDetail,
+  runFailedText,
+  runningLine,
+  runText,
   stepDetail,
   stepMark,
   stepText,
@@ -33,6 +37,7 @@ const fold = (status: WorkFoldEntry["status"]): WorkFoldEntry => ({
   stepCount: 3,
   apps: [],
   work: null,
+  run: null,
 });
 
 const finished = (ending: "completed" | "interrupted" | "failed") =>
@@ -196,5 +201,63 @@ describe("a login's fill", () => {
     expect(fillDetail(fill({ _tag: "refused", reason: "origin" }, null), ctx.i18n)).toBe(
       "The page isn’t one of the login’s sites.",
     );
+  });
+});
+
+describe("a run of steps alike", () => {
+  const step = (n: number, fields: Partial<WorkStep>): WorkStep => ({
+    id: WorkStepId.make(`run-${n}`),
+    kind: "tool",
+    tool: "browser",
+    label: "Used the browser",
+    status: "completed",
+    startedAt: at(`2026-11-20T14:00:0${n}Z`),
+    finishedAt: at(`2026-11-20T14:00:0${n}Z`),
+    ...fields,
+  });
+  const run = (steps: ReadonlyArray<WorkStep>, turnRuns = false) => {
+    const [row] = workRows(steps, [], turnRuns);
+    if (row?._tag !== "run") throw new Error("not a run");
+    return row;
+  };
+  const ptBR = context("2026-11-20T15:00:00Z", "pt-BR", {}).i18n;
+
+  it("says the tool and how many times, and how many failed", () => {
+    const browsing = run([step(1, {}), step(2, { status: "failed" }), step(3, {})]);
+    expect(runText(browsing, ptBR)).toBe("Usou o navegador 3 vezes");
+    expect(runFailedText(browsing, ptBR)).toBe("1 falhou");
+    const live = run([step(1, {}), step(2, { status: "running", finishedAt: null })], true);
+    expect(runText(live, ctx.i18n)).toBe("Using the browser · 2 times");
+  });
+
+  it("counts commands, and the files read, each once", () => {
+    const command = { kind: "command", tool: null } as const;
+    expect(runText(run([step(1, command), step(2, command)]), ctx.i18n)).toBe("Ran 2 commands");
+    const read = (n: number, path: string) => step(n, { kind: "read", tool: null, label: path });
+    expect(runText(run([read(1, "a.ts"), read(2, "b.ts"), read(3, "a.ts")]), ctx.i18n)).toBe(
+      "Read 2 files",
+    );
+    expect(runText(run([read(1, "a.ts"), read(2, "a.ts")]), ctx.i18n)).toBe("Read a file 2 times");
+  });
+
+  it("says what a browser step did and where, or only that it used the browser", () => {
+    const went = step(1, { browser: { action: "navigate", site: "shop.example" } });
+    expect(stepText(went, false, ptBR)).toBe("Foi para uma página");
+    expect(stepDetail(went)).toBe("shop.example");
+    expect(stepText(step(2, { browser: { action: "unknown" } }), false, ptBR)).toBe(
+      "Usou o navegador",
+    );
+  });
+
+  it("counts the run on a working bot's line only while its step is of the run", () => {
+    const working = {
+      activity: "Used the browser",
+      activityKind: "tool",
+      tool: "browser",
+    } as const;
+    const browsing = { kind: "tool", tool: "browser", count: 7 } as const;
+    expect(runningLine(working, browsing, ptBR)).toBe("Usando o navegador · 7 vezes");
+    expect(runningLine(working, { ...browsing, count: 1 }, ptBR)).toBeNull();
+    expect(runningLine(working, { kind: "command", tool: null, count: 3 }, ptBR)).toBeNull();
   });
 });

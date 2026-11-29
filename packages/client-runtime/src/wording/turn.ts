@@ -1,20 +1,30 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { Bot, WorkFoldEntry } from "@j3-bots/contracts";
+import type { Bot, WorkFoldEntry, WorkRun } from "@j3-bots/contracts";
 import { liveTurn } from "../presentation/turn.ts";
 import { littleOnesOut } from "../presentation/turnWork.ts";
 import { presenceLine, type PresentationContext, type StatusLine } from "./status.ts";
-import { workFoldTitle } from "./work.ts";
+import { runningLine, workFoldTitle } from "./work.ts";
 
 /**
  * The line beside a turn under way: what the bot is doing now, as its roster
- * row says it. Out of touch with the server, the client cannot know, so the
- * line says it is only what it last knew.
+ * row says it, with how many times in a row when its step is one of the run
+ * its fold says the turn is on (`runningLine`): "Using the browser · 7
+ * times". Out of touch with the server, the client cannot know, so the line
+ * says it is only what it last knew.
  */
-export function turnLine(bot: Bot, offline: boolean, ctx: PresentationContext): StatusLine {
+export function turnLine(
+  bot: Bot,
+  offline: boolean,
+  ctx: PresentationContext,
+  run: WorkRun | null = null,
+): StatusLine {
   const { t } = ctx.i18n;
   const line = presenceLine(bot, ctx) ?? { text: t("presence.working"), tone: "default" };
-  if (!offline) return line;
-  return { text: t("work.offline", { status: line.text }), tone: "secondary" };
+  if (offline) return { text: t("work.offline", { status: line.text }), tone: "secondary" };
+  const { state } = bot;
+  const onStep = state._tag === "working" && !state.typing && !state.retrying && !state.stalled;
+  const counted = onStep ? runningLine(state, run, ctx.i18n) : null;
+  return counted === null ? line : { text: counted, tone: line.tone };
 }
 
 export interface Announcement {

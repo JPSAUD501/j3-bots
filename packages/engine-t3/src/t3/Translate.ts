@@ -1381,6 +1381,7 @@ const stepOf = (item: Item): EngineStep | undefined => {
     kind,
     tool: named?.tool ?? null,
     ...(named?.skill === undefined ? {} : { skill: named.skill }),
+    ...(named?.browser === undefined ? {} : { browser: named.browser }),
     label: stepLabel(item),
     status: stepStatus(item),
     startedAt: item.startedAt ?? item.updatedAt,

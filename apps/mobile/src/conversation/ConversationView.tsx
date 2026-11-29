@@ -23,6 +23,7 @@ import {
   rosterKeyText,
   rosterTarget,
   rowOrder,
+  saidDuring,
   type TeammateRunPair,
   type TimelineItem,
   withLiveTurn,
@@ -114,7 +115,7 @@ import { createHighlights, Quotes } from "./Quotes.tsx";
 import { Reactions } from "./Reactions.tsx";
 import { ReadOnlyMark } from "./ReadOnlyMark.tsx";
 import { ToLatest } from "./ToLatest.tsx";
-import { BrowserPill, LiveCard } from "../browser/LiveCard.tsx";
+import { BrowsingBar } from "../browser/BrowsingBar.tsx";
 import { conversationVisuals, ConversationVisualsContext } from "./visuals.ts";
 import { EntryWidths } from "./widths.ts";
 import { ThemeBackdrop } from "../themes/ThemeBackdrop.tsx";
@@ -155,6 +156,8 @@ const SEEN_PERCENT = 50;
 
 /** The room the pill over the conversation's end takes: its 44 dp and the 8 dp under it. */
 const PILL_ROOM = 52;
+/** A row that is no turn's work, or a turn whose bot said nothing during it. */
+const NOTHING_SAID: ReadonlyArray<number> = [];
 
 /**
  * Marks read through the latest entry the operator can see, and tells the server the
@@ -385,6 +388,16 @@ export function ConversationView({
   }, [column]);
 
   const room = item._tag === "room" ? item.room : null;
+  // The bots whose tabs the browsing bar tells of: a room's, those answering in it now.
+  const browsingBots =
+    bot !== null
+      ? [bot]
+      : room?.status === "active"
+        ? room.answering.flatMap((botId) => {
+            const member = bots.get(botId);
+            return member === undefined ? [] : [member];
+          })
+        : [];
   const engine = useEngineStatus();
   const engineNow = engine._tag === "ready" ? engine.value : null;
   // Kept while the hold reads the same, so the list redraws its rows only when it changes.
@@ -549,13 +562,16 @@ export function ConversationView({
                           estimatedItemSize={64}
                           // Rows keep state of their own, such as an open fold: a row is never reused for another.
                           recycleItems={false}
-                          renderItem={({ item: row }) => (
+                          renderItem={({ item: row, index }) => (
                             <View
                               className="w-full self-center"
                               style={{ maxWidth: layout.textColumn }}
                             >
                               <Row
                                 row={row}
+                                saidAt={
+                                  row.kind === "work" ? saidDuring(rows, index) : NOTHING_SAID
+                                }
                                 room={room}
                                 turnBot={turnBot}
                                 arriving={arrived.has(row.key)}
@@ -587,16 +603,7 @@ export function ConversationView({
                           }}
                           // In a room, who is answering now, after everything said there.
                           ListFooterComponent={
-                            room === null ? (
-                              bot === null ? null : (
-                                <View
-                                  className="w-full self-center"
-                                  style={{ maxWidth: layout.textColumn }}
-                                >
-                                  <LiveCard botId={bot.id} width={Math.max(column - 32, 1)} />
-                                </View>
-                              )
-                            ) : (
+                            room === null ? null : (
                               <View
                                 className="w-full self-center"
                                 style={{ maxWidth: layout.textColumn }}
@@ -633,8 +640,6 @@ export function ConversationView({
                   </Quotes>
                 </EntryWidths>
               </ConversationVisualsContext>
-              {/* Over the top of the list, while the live card at its end is out of view. */}
-              {bot !== null && !quiet && <BrowserPill botId={bot.id} shown={!end.atEnd} />}
               {/* An app shown full screen or pinned, over the list and under the composer. */}
               <StagedConnectorApp bottom={composerHeight} />
             </AppStage>
@@ -672,6 +677,7 @@ export function ConversationView({
               style={{ paddingBottom: insets.bottom }}
             >
               <View className="w-full self-center" style={{ maxWidth: layout.textColumn }}>
+                {!archived && !quiet && <BrowsingBar bots={browsingBots} />}
                 {archived ? (
                   <ArchivedLine room={room} />
                 ) : botsOnly ? (
@@ -833,6 +839,7 @@ function QuietRoom({ room, bottom }: { readonly room: Room; readonly bottom: num
  */
 function Row({
   row,
+  saidAt,
   room,
   turnBot,
   arriving,
@@ -843,6 +850,8 @@ function Row({
   onOpenPair,
 }: {
   readonly row: TimelineItem;
+  /** For a turn's work, when its bot said something during the turn (`saidDuring`). */
+  readonly saidAt: ReadonlyArray<number>;
   /** In a room, the room, with its members now; null in a bot's conversation. */
   readonly room: Pick<Room, "id" | "members"> | null;
   /** In a bot's conversation, the bot: the row of its turn under way says what it is doing. */
@@ -888,7 +897,7 @@ function Row({
       // A turn's row comes in on `pop` as the turn starts.
       return (
         <AnimatedView {...enteringWhen(settles, settleIn(springs.pop))}>
-          <WorkFold fold={row.fold} live={row.live ? turnBot : null} />
+          <WorkFold fold={row.fold} live={row.live ? turnBot : null} saidAt={saidAt} />
         </AnimatedView>
       );
     case "app":

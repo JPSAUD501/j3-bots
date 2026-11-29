@@ -9,6 +9,7 @@ import {
 import { LANGUAGE_NAMES } from "@j3-bots/i18n";
 import { useState } from "react";
 import { useI18n } from "../app/context";
+import { setBrowsingBarShown, useBrowsingBarShown } from "../browser/browsingBarShown";
 import { cn } from "../lib/cn";
 import type { DesktopBrowserImportIntents, DesktopSpelling } from "../shell/data";
 import { DefaultBrowserSection } from "./browserImport/DefaultBrowserSection";
@@ -22,8 +23,9 @@ import { Confirm } from "./ui/confirm";
 import { SkeletonRows } from "./ui/skeleton";
 
 /**
- * Settings' Browser page. In the desktop app, first the app as the system's
- * web browser, the spelling its pages check, and the way to its Site
+ * Settings' Browser page. First whether a conversation says when a bot is
+ * in the browser, with its browsing bar. In the desktop app, then the app
+ * as the system's web browser, the spelling its pages check, and the way to its Site
  * settings, what each site may use. Then the sites that keep data in J3
  * Bots' browser, which is how the person and their bots stay signed in, each
  * with its own Clear data; in the desktop app, bringing in another browser's
@@ -54,6 +56,7 @@ export function BrowserSection({
 }) {
   return (
     <>
+      <BrowsingBarSection />
       {desktop !== null && <DefaultBrowserSection handle={desktop.defaultBrowser} />}
       {spelling !== undefined && <SpellingSection spelling={spelling} />}
       {openSiteSettings !== undefined && <SiteSettingsSection open={openSiteSettings} />}
@@ -71,6 +74,23 @@ export function BrowserSection({
         onSignOut={onSignOut}
       />
     </>
+  );
+}
+
+/** Whether the browsing bar shows on this device: on until the person closes it, or turns it off here. */
+function BrowsingBarSection() {
+  const { t } = useI18n();
+  const shown = useBrowsingBarShown();
+  return (
+    <Section>
+      <SwitchRow
+        label={t("browser.bar.setting")}
+        hint={t("browser.bar.setting.hint")}
+        checked={shown}
+        readOnly={false}
+        onChange={setBrowsingBarShown}
+      />
+    </Section>
   );
 }
 

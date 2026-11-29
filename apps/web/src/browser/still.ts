@@ -14,9 +14,6 @@ import { linkHint } from "./useTabView";
 // the older's place. A still holds the tab's lock alone (`whileFree`), so it
 // is skipped while a view holds it, and stopped as one opens.
 
-/** How often a still is taken again while bots work in the tab. */
-const STILL_EVERY = 5_000;
-
 /** Stills are taken one after another, so a list of tabs opens one socket at a time. */
 const inTurn = oneAtATime();
 
@@ -48,10 +45,8 @@ const stillSize = (box: Size, page: Size | null) =>
 /**
  * The last picture of the page `tab` is on, null while there is none: what
  * a view of it in this page showed last, or a still of it. A still is taken
- * while `shown` (on screen, in a page in view) as it appears, as the tab
- * navigates, finishes loading or its `activity` changes, and every few
- * seconds while `refresh` holds; one due while another is under way is taken
- * once that one ends. Each goes among the tabs' last pictures, with the
+ * while `shown` as it appears, as the tab navigates and as it finishes
+ * loading; one due while another is under way is taken once that one ends. Each goes among the tabs' last pictures, with the
  * address the tab had as it was taken, so every card of the tab shows it.
  *
  * The card crops the picture to fill its box, so a still is asked for at the
@@ -62,11 +57,9 @@ const stillSize = (box: Size, page: Size | null) =>
 export function useStill(
   tab: StillTab | null,
   box: Size | null,
-  options: { readonly shown: boolean; readonly refresh: boolean; readonly activity: string },
+  shown: boolean,
 ): LastPicture | null {
-  const { shown, refresh, activity } = options;
   const { source } = useBrowser();
-  const [tick, setTick] = useState(0);
   const [taken, setTaken] = useState<Taken | null>(null);
   const last = taken !== null && tab !== null && taken.ref === tab.ref ? taken : null;
   const busy = useRef(false);
@@ -82,12 +75,6 @@ export function useStill(
       running.current?.abort();
     };
   }, []);
-  useEffect(() => {
-    if (!refresh || !shown) return;
-    const timer = window.setInterval(() => setTick((value) => value + 1), STILL_EVERY);
-    return () => window.clearInterval(timer);
-  }, [refresh, shown]);
-
   // The tab as it is when a still's turn comes.
   const now = useEffectEvent(() =>
     tab === null || box === null || !shown || tab.heldHere
@@ -128,11 +115,9 @@ export function useStill(
       }
     }
   });
-  // What calls for a new still: another tab, another page, the end of a load, the bots' turn, and each tick.
+  // What calls for a new still: another tab, another page, the end of a load.
   const due =
-    tab === null || box === null || !shown
-      ? null
-      : `${tab.ref} ${tab.url} ${tab.loading} ${activity} ${tick}`;
+    tab === null || box === null || !shown ? null : `${tab.ref} ${tab.url} ${tab.loading}`;
   useEffect(() => {
     if (due !== null) void take();
   }, [due]);

@@ -121,6 +121,8 @@ function AppLayout() {
           setBrowser: (target) =>
             navigate({ to: ".", search: target === null ? {} : { browser: target } }),
           keepBrowser: (tab) => navigate({ to: ".", search: { browser: tab }, replace: true }),
+          openBrowserOf: (botId, tab) =>
+            navigate({ to: "/bots/$botId", params: { botId }, search: { browser: tab } }),
           rowLink,
           pair,
           openPair: ([a, b], entryId) =>

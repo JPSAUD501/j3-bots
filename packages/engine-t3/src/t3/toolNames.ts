@@ -1,5 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Label, SkillName, type StepSkill, type WorkStep, type WorkTool } from "@j3-bots/contracts";
+import {
+  BrowserActInput,
+  type BrowserStepAction,
+  Label,
+  MAX_SITE_LENGTH,
+  SkillName,
+  type StepBrowser,
+  type StepSkill,
+  type WorkStep,
+  type WorkTool,
+} from "@j3-bots/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { ENGINE_TOOL_SERVER, TOOL_SERVER } from "./Provision.ts";
@@ -244,6 +254,62 @@ const skillOf = (input: unknown): StepSkill | undefined => {
     : undefined;
 };
 
+const BrowserCall = Schema.Struct({
+  url: Schema.optional(Schema.String),
+  go: Schema.optional(Schema.String),
+  action: Schema.optional(Schema.String),
+});
+const decodeBrowserCall = Schema.decodeUnknownOption(BrowserCall);
+const isActAction = Schema.is(BrowserActInput.fields.action);
+
+/** What each of J3 Bots' browser tools does, those whose input says no more. */
+const browserToolAction: ReadonlyMap<string, BrowserStepAction> = new Map([
+  ["browser_tabs", "tabs"],
+  ["browser_open", "open"],
+  ["browser_navigate", "navigate"],
+  ["browser_snapshot", "look"],
+  ["browser_evaluate", "evaluate"],
+  ["browser_wait_for", "wait"],
+  ["browser_dialog", "dialog"],
+  ["browser_close", "close"],
+]);
+
+/**
+ * The site of an address a bot gave its browser, as a person names it: its
+ * host without `www.`. A bare host opens as `https:`, as the browser opens it.
+ * None for an address that is not a web page's.
+ */
+const siteOf = (address: string): string | undefined => {
+  const given = address.trim();
+  const url = URL.parse(given) ?? URL.parse(`https://${given}`);
+  if (url === null || (url.protocol !== "http:" && url.protocol !== "https:")) return undefined;
+  const host = url.hostname.startsWith("www.") ? url.hostname.slice(4) : url.hostname;
+  return host === "" || host.length > MAX_SITE_LENGTH ? undefined : host;
+};
+
+/**
+ * What a call to one of J3 Bots' browser tools did, from its name and its
+ * input: the action, and the site when it went to an address. None when the
+ * input does not say which action it was, as for a call still being written.
+ */
+const browserOf = (tool: string, input: unknown): StepBrowser | undefined => {
+  const call = Option.getOrUndefined(decodeBrowserCall(input));
+  const site = call?.url === undefined ? undefined : siteOf(call.url);
+  const withSite = (action: BrowserStepAction): StepBrowser =>
+    site === undefined ? { action } : { action, site };
+  if (tool === "browser_act") {
+    return call?.action !== undefined && isActAction(call.action)
+      ? { action: call.action }
+      : undefined;
+  }
+  if (tool === "browser_navigate" && call?.url === undefined) {
+    const go = call?.go;
+    return go === "back" || go === "forward" || go === "reload" ? { action: go } : undefined;
+  }
+  const action = browserToolAction.get(tool);
+  return action === undefined ? undefined : withSite(action);
+};
+
 /** A tool call as the engine reports it. */
 export interface ToolCall {
   /** The tool's name; a harness may give only a title, which then carries it. */
@@ -271,6 +337,7 @@ export const toolStep = (
       readonly tool: NamedTool | null;
       readonly label: string | null;
       readonly skill?: StepSkill;
+      readonly browser?: StepBrowser;
     }
   | undefined => {
   if (call.viewsImage) return { kind: "tool", tool: "image", label: englishLabel.image };
@@ -290,6 +357,15 @@ export const toolStep = (
       tool: own,
       label: englishLabel[own],
       ...(skill === undefined ? {} : { skill }),
+    };
+  }
+  if (own === "browser") {
+    const browser = browserOf(tool, call.input);
+    return {
+      kind: "tool",
+      tool: own,
+      label: englishLabel[own],
+      ...(browser === undefined ? {} : { browser }),
     };
   }
   if (own !== undefined) return { kind: "tool", tool: own, label: englishLabel[own] };

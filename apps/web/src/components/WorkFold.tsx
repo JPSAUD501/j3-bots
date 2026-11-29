@@ -16,6 +16,7 @@ import {
   FileTextIcon,
   GlobeIcon,
   ImageOffIcon,
+  MessageCircleIcon,
   PencilIcon,
   SearchIcon,
   TerminalIcon,
@@ -28,10 +29,14 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type ReactNode,
   type RefObject,
 } from "react";
-import { shownPlan } from "@j3-bots/client-runtime/presentation";
+import {
+  shownPlan,
+  type WorkRow,
+  type WorkRunRow,
+  workRows,
+} from "@j3-bots/client-runtime/presentation";
 import { useTurnRow } from "@j3-bots/client-runtime/react";
 import { resolveAvatar, springs } from "@j3-bots/design-tokens";
 import { useBots, usePresentation } from "../app/context";
@@ -41,6 +46,8 @@ import { touchTarget } from "../lib/touchTarget";
 import {
   fillDetail,
   fillText,
+  runFailedText,
+  runText,
   type StatusLine,
   stepDetail,
   stepMark,
@@ -69,6 +76,8 @@ const stepIcon: Record<WorkStep["kind"], typeof TerminalIcon> = {
   other: EllipsisIcon,
 };
 
+const NOTHING_SAID: ReadonlyArray<number> = [];
+
 /** The bot of a turn under way, as its row shows it. */
 export interface TurnBot {
   readonly bot: Bot;
@@ -89,8 +98,11 @@ interface WorkFoldProps {
    */
   readonly onOpenChange: (open: boolean) => void;
   readonly defaultOpen?: boolean;
-  /** While the turn runs, what shows under its line, as the bot's browser. */
-  readonly extra?: ReactNode;
+  /**
+   * When the bot said something during the turn, in epoch milliseconds: a
+   * run of steps alike ends there (`workRows`). Nothing, by default.
+   */
+  readonly saidAt?: ReadonlyArray<number>;
   /** Shows large an image a step looked at. */
   readonly onOpenImage: (id: WorkImageId) => void;
 }
@@ -149,7 +161,7 @@ export function WorkFold({
   steps,
   onOpenChange,
   defaultOpen = false,
-  extra,
+  saidAt = NOTHING_SAID,
   onOpenImage,
 }: WorkFoldProps) {
   const ctx = usePresentation();
@@ -196,6 +208,7 @@ export function WorkFold({
           lastEntry={live?.lastEntry ?? null}
           running={live !== null}
           hasSteps={hasSteps}
+          run={fold?.run ?? null}
           face={face}
           anchor={anchor}
         />
@@ -245,39 +258,153 @@ export function WorkFold({
       {live !== null && plan !== null && (
         <PlanCard plan={plan} tint={resolveAvatar(live.bot.profile.avatar).color} />
       )}
-      {live !== null && extra}
       {hasSteps && (
         <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-(--duration-slide) ease-slide data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0">
           {steps === null ? (
             <p className="py-2 ps-5 text-xs text-muted-foreground">{t("work.loading")}</p>
           ) : (
             <ol className="mt-1.5 flex flex-col border-s border-border ps-3 ms-1.5">
-              {steps.map((step) => {
-                const Icon = stepIcon[step.kind];
-                return (
-                  <li key={step.id} className="flex min-h-7 items-start gap-2 py-1 text-xs">
-                    <Icon aria-hidden className="mt-px size-3.5 shrink-0 text-muted-foreground" />
-                    {step.fill !== undefined ? (
-                      <FillLine fill={step.fill} />
-                    ) : (
-                      <span className="flex min-w-0 flex-1 flex-col items-start gap-1 wrap-break-word">
-                        <span>{stepText(step, working, ctx.i18n)}</span>
-                        <StepDetail step={step} />
-                        {step.image !== undefined && (
-                          <StepImage id={step.image.id} onOpen={onOpenImage} />
-                        )}
-                      </span>
-                    )}
-                    <StepStatus step={step} working={working} />
-                  </li>
-                );
-              })}
+              {workRows(steps, saidAt, working).map((row) => (
+                <Row key={rowKey(row)} row={row} working={working} onOpenImage={onOpenImage} />
+              ))}
             </ol>
           )}
         </Collapsible.Panel>
       )}
       {live === null && plan !== null && <PlanLine plan={plan} folding={turnEnded} />}
     </Collapsible.Root>
+  );
+}
+
+const rowKey = (row: WorkRow): string => {
+  switch (row._tag) {
+    case "step":
+      return row.step.id;
+    case "run":
+      return `run-${row.id}`;
+    case "said":
+      return row.key;
+  }
+};
+
+/** A line of the turn's work: a step, a run of steps alike, or where the bot said something. */
+function Row({
+  row,
+  working,
+  onOpenImage,
+}: {
+  readonly row: WorkRow;
+  readonly working: boolean;
+  readonly onOpenImage: (id: WorkImageId) => void;
+}) {
+  const { t } = usePresentation().i18n;
+  switch (row._tag) {
+    case "step":
+      return <StepRow step={row.step} working={working} onOpenImage={onOpenImage} />;
+    case "run":
+      return <RunRow run={row} working={working} onOpenImage={onOpenImage} />;
+    case "said":
+      return (
+        <li className="flex min-h-7 items-start gap-2 py-1 text-xs text-muted-foreground">
+          <MessageCircleIcon aria-hidden className="mt-px size-3.5 shrink-0" />
+          <span>{t("work.said")}</span>
+        </li>
+      );
+  }
+}
+
+/** One step: its plain words, what it worked on, and how it stands. */
+function StepRow({
+  step,
+  working,
+  quiet = false,
+  onOpenImage,
+}: {
+  readonly step: WorkStep;
+  readonly working: boolean;
+  /** Listed inside a run it does not count in, as an update of the plan: dimmed. */
+  readonly quiet?: boolean;
+  readonly onOpenImage: (id: WorkImageId) => void;
+}) {
+  const { i18n } = usePresentation();
+  const Icon = stepIcon[step.kind];
+  return (
+    <li className={cn("flex min-h-7 items-start gap-2 py-1 text-xs", quiet && "opacity-60")}>
+      <Icon aria-hidden className="mt-px size-3.5 shrink-0 text-muted-foreground" />
+      {step.fill !== undefined ? (
+        <FillLine fill={step.fill} />
+      ) : (
+        <span className="flex min-w-0 flex-1 flex-col items-start gap-1 wrap-break-word">
+          <span>{stepText(step, working, i18n)}</span>
+          <StepDetail step={step} />
+          {step.image !== undefined && <StepImage id={step.image.id} onOpen={onOpenImage} />}
+        </span>
+      )}
+      <StepStatus step={step} working={working} />
+    </li>
+  );
+}
+
+/**
+ * Steps alike in a row as one line, "Used the browser 10 times · 1 failed",
+ * which opens to each of them, an update of the plan among them dimmed.
+ * Its failures show on the line, so they need no opening to be seen.
+ */
+function RunRow({
+  run,
+  working,
+  onOpenImage,
+}: {
+  readonly run: WorkRunRow;
+  readonly working: boolean;
+  readonly onOpenImage: (id: WorkImageId) => void;
+}) {
+  const { i18n } = usePresentation();
+  const first = run.counted[0];
+  const Icon = stepIcon[first?.kind ?? "tool"];
+  const failed = runFailedText(run, i18n);
+  return (
+    <li className="py-0.5 text-xs">
+      <Collapsible.Root>
+        <Collapsible.Trigger
+          className={cn(
+            "pressable group -ms-1 flex min-h-7 w-full items-start gap-2 rounded-md px-1 py-1 text-start hover:bg-muted",
+            touchTarget,
+          )}
+        >
+          <Icon aria-hidden className="mt-px size-3.5 shrink-0 text-muted-foreground" />
+          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 wrap-break-word">
+            <span>{runText(run, i18n)}</span>
+            {run.site !== null && (
+              <span className="font-mono text-2xs text-muted-foreground">{run.site}</span>
+            )}
+            {failed !== null && <span className="text-blocked">· {failed}</span>}
+          </span>
+          {run.running && (
+            <span className="mt-1 flex">
+              <LiveMark />
+            </span>
+          )}
+          <ChevronRightIcon
+            aria-hidden
+            className="mt-px size-3.5 shrink-0 text-muted-foreground transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90"
+          />
+        </Collapsible.Trigger>
+        <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-(--duration-slide) ease-slide data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0">
+          <ol className="ms-1.5 flex flex-col border-s border-border ps-3">
+            {run.steps.map((step) => (
+              <StepRow
+                key={step.id}
+                step={step}
+                working={working}
+                quiet={!run.counted.includes(step)}
+                onOpenImage={onOpenImage}
+              />
+            ))}
+          </ol>
+        </Collapsible.Panel>
+      </Collapsible.Root>
+    </li>
   );
 }
 
@@ -382,6 +509,7 @@ function FaceLine({
   lastEntry,
   running,
   hasSteps,
+  run,
   face,
   anchor,
 }: {
@@ -391,6 +519,8 @@ function FaceLine({
   /** Whether its turn runs, so the line says what the bot does now. */
   readonly running: boolean;
   readonly hasSteps: boolean;
+  /** The run of steps alike the turn is on, which the line counts. */
+  readonly run: WorkFoldEntry["run"];
   /** The bot's face, for its little ones to make it answer. */
   readonly face: RefObject<AvatarHandle | null>;
   /** What frames that face: its little ones come out from under it. */
@@ -400,7 +530,7 @@ function FaceLine({
   const { t } = ctx.i18n;
   const offline = useOffline();
   const line: StatusLine = running
-    ? turnLine(bot, offline, ctx)
+    ? turnLine(bot, offline, ctx, run)
     : { text: t("presence.working"), tone: "default" };
   const card = useBotCard(bot.id);
   return (

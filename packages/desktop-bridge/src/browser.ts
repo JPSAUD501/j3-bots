@@ -220,9 +220,10 @@ export type DesktopDownload = typeof DesktopDownload.Type;
 
 /**
  * The browser now. `front` is the tab each place shows; `windowOpen`
- * whether the browser's own window is open. `canReopen`: a closed tab can
- * be opened again. `downloadsUnseen`: a download began or ended since the
- * person last had the downloads list open.
+ * whether the browser's own window is open, `windowFocused` whether it is
+ * the window the person is using. `canReopen`: a closed tab can be opened
+ * again. `downloadsUnseen`: a download began or ended since the person last
+ * had the downloads list open.
  */
 export const DesktopBrowserState = Schema.Struct({
   tabs: Schema.Array(DesktopBrowserTab),
@@ -231,6 +232,7 @@ export const DesktopBrowserState = Schema.Struct({
     window: Schema.NullOr(BrowserTabRef),
   }),
   windowOpen: Schema.Boolean,
+  windowFocused: Schema.Boolean,
   canReopen: Schema.Boolean,
   downloads: Schema.Array(DesktopDownload),
   downloadsUnseen: Schema.Boolean,

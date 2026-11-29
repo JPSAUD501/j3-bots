@@ -163,6 +163,14 @@ export {
   viewLiveness,
 } from "./browserTabs.ts";
 export {
+  type BotBrowsing,
+  botBrowsing,
+  browsingBots,
+  browsingTabs,
+  type TabInView,
+  turnUnderWay,
+} from "./browsing.ts";
+export {
   dragged,
   draggedView,
   drawnRect,
@@ -526,6 +534,7 @@ export {
   shownLittleOnes,
   shownPlan,
 } from "./turnWork.ts";
+export { saidDuring, type WorkRow, type WorkRunRow, workRows } from "./workRuns.ts";
 export {
   type BotSpend,
   coverage,
