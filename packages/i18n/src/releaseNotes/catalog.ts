@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { ReleaseNotes } from "./types.ts";
 import { v0_18_0 } from "./v0.18.0.ts";
+import { v0_19_0 } from "./v0.19.0.ts";
 
 // Every release's notes, which a client loads only to show them
 // (`loadReleaseNotes` in index.ts): each release adds its text in every
 // language, and a client's first load needs only the numbers in index.ts.
 
 /** Every release's notes, from 0.18.0 on. */
-export const RELEASE_NOTES: ReadonlyArray<ReleaseNotes> = [v0_18_0];
+export const RELEASE_NOTES: ReadonlyArray<ReleaseNotes> = [v0_18_0, v0_19_0];

@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Feature, ReleaseNotes } from "./types.ts";
+
+// The notes of 0.19.0, while it is prepared. docs/operations/releasing.md
+// says how notes are written, and docs/operations/release-media.md how their
+// media is made.
+
+const charcoal: Feature = {
+  title: {
+    en: "Dark mode is a soft charcoal",
+    "pt-BR": "O modo escuro é um carvão suave",
+  },
+  body: [
+    {
+      en: "Dark mode is easier on the eyes than pure black now. Bubbles, cards, menus and the composer sit a step lighter than the ground, on the web, the desktop app, Android, and the browser’s and the system’s bars. Every device on the stock theme, Palco, moves to it, whether you picked Palco or never chose.",
+      "pt-BR":
+        "O modo escuro agora cansa menos os olhos que o preto puro. Balões, cartões, menus e o campo de mensagem ficam um tom mais claros que o fundo, na web, no app para computador, no Android e nas barras do navegador e do sistema. Todo aparelho no tema padrão, o Palco, passa para ele, tenha você escolhido o Palco ou nunca escolhido nada.",
+    },
+    {
+      en: "Want pure black back? Pick the new Black theme. Any other theme you picked stays as it is.",
+      "pt-BR":
+        "Quer o preto puro de volta? Escolha o novo tema Preto. Qualquer outro tema que você escolheu continua como está.",
+    },
+  ],
+  media: {
+    kind: "image",
+    file: "charcoal.webp",
+    width: 1440,
+    height: 854,
+    alt: {
+      en: "The app in dark mode: the list of bots, a conversation and a bot’s details, in soft charcoal greys, with the cards a step lighter than the ground.",
+      "pt-BR":
+        "O app no modo escuro: a lista de bots, uma conversa e os detalhes de um bot, em cinzas carvão suaves, com os cartões um tom mais claros que o fundo.",
+    },
+  },
+  where: {
+    en: "Settings → Appearance.",
+    "pt-BR": "Configurações → Aparência.",
+  },
+  pulls: [474],
+};
+
+const releaseNotes: Feature = {
+  title: {
+    en: "What’s new, with pictures, after an update",
+    "pt-BR": "Novidades, com imagens, depois de uma atualização",
+  },
+  body: [
+    {
+      en: "Each release is a page now: what it is for, its highlights, then every feature by area, with a picture or a short clip. It opens by itself once, the first time you open the app after your server updates, with every release you skipped, newest first.",
+      "pt-BR":
+        "Cada versão agora é uma página: para que ela serve, os destaques e depois cada novidade por área, com uma imagem ou um vídeo curto. Ela abre sozinha uma vez, na primeira vez que você abre o app depois que o seu servidor atualiza, com todas as versões que você pulou, da mais nova para a mais antiga.",
+    },
+    {
+      en: "Rather it didn’t? Turn off Show what’s new after an update, at the page’s foot. The page stays in Settings → About and updates.",
+      "pt-BR":
+        "Prefere que não abra? Desligue Mostrar as novidades depois de uma atualização, no fim da página. A página continua em Configurações → Sobre e atualizações.",
+    },
+  ],
+  media: {
+    kind: "image",
+    file: "whats-new.webp",
+    width: 1152,
+    height: 1350,
+    alt: {
+      en: "What’s new open on a release: its number and summary, its highlights, then the browser’s features, one with a picture.",
+      "pt-BR":
+        "As novidades abertas numa versão: o número e o resumo, os destaques e depois as novidades do navegador, uma com imagem.",
+    },
+  },
+  where: {
+    en: "Settings → About and updates → What’s new.",
+    "pt-BR": "Configurações → Sobre e atualizações → Novidades.",
+  },
+};
+
+export const v0_19_0: ReleaseNotes = {
+  version: "0.19.0",
+  summary: {
+    en: "Dark mode is a soft charcoal, with pure black kept as a theme of its own, and each release now opens as a page of what it brought, with pictures, the first time you open the app after an update. It pins T3 Code 0.1.13.",
+    "pt-BR":
+      "O modo escuro é um carvão suave, com o preto puro guardado como um tema próprio, e cada versão agora abre como uma página do que ela trouxe, com imagens, na primeira vez que você abre o app depois de uma atualização. Ela fixa o T3 Code 0.1.13.",
+  },
+  highlights: [
+    {
+      text: {
+        en: "Dark mode is a soft charcoal; pure black is the Black theme.",
+        "pt-BR": "O modo escuro é um carvão suave; o preto puro é o tema Preto.",
+      },
+      feature: charcoal,
+    },
+    {
+      text: {
+        en: "What’s new opens after an update, with pictures and clips.",
+        "pt-BR": "As novidades abrem depois de uma atualização, com imagens e vídeos.",
+      },
+      feature: releaseNotes,
+    },
+  ],
+  areas: [
+    {
+      title: { en: "Appearance", "pt-BR": "Aparência" },
+      features: [charcoal],
+    },
+    {
+      title: { en: "Updates", "pt-BR": "Atualizações" },
+      features: [releaseNotes],
+    },
+  ],
+  updating: [
+    {
+      text: {
+        en: "This release speaks protocol 11, as 0.9.0 to 0.18.0 do, so an app and a server on any of them keep talking in either order. Update the server first anyway, then the apps: Update now in the update prompt does this in that order.",
+        "pt-BR":
+          "Esta versão fala o protocolo 11, como da 0.9.0 à 0.18.0, então um app e um servidor em qualquer uma delas continuam se falando em qualquer ordem. Mesmo assim, atualize o servidor primeiro, depois os apps: Atualizar agora, no aviso de atualização, faz isso nessa ordem.",
+      },
+    },
+    {
+      list: [
+        {
+          text: {
+            en: "The server: from the update prompt on any device, or `j3-bots update` on its machine. Either copies the databases into a snapshot first, then runs this release’s migration:",
+            "pt-BR":
+              "O servidor: pelo aviso de atualização em qualquer aparelho, ou `j3-bots update` na máquina dele. Os dois copiam os bancos de dados num snapshot antes, depois rodam a migração desta versão:",
+          },
+          items: [
+            {
+              en: "0078 makes room for the new built-in Black theme: a theme you or a bot saved under the id `preto`, if there is one, moves to `preto-2` (or the next free id), with its image, and stays your default if it was. A device that showed it shows the built-in Black instead: pick it again in Settings → Appearance.",
+              "pt-BR":
+                "0078 abre espaço para o novo tema Preto embutido: um tema que você ou um bot salvou com o id `preto`, se houver, passa para `preto-2` (ou o próximo id livre), com a imagem, e continua o padrão se era. Um aparelho que o mostrava passa a mostrar o Preto embutido: escolha-o de novo em Configurações → Aparência.",
+            },
+          ],
+        },
+        {
+          text: {
+            en: "The desktop app and the Android app follow the server from the prompt. With Update automatically on, they also update themselves as they open. The deb and the Mac build link to this release.",
+            "pt-BR":
+              "O app para computador e o app Android seguem o servidor pelo aviso. Com Atualizar automaticamente ligado, eles também se atualizam ao abrir. O deb e a versão para Mac levam a esta versão.",
+          },
+        },
+        {
+          text: {
+            en: "The web client comes with the server.",
+            "pt-BR": "O cliente web vem com o servidor.",
+          },
+        },
+      ],
+    },
+    {
+      text: {
+        en: "A 0.18.0 app does not know the Black theme: where the default for new devices is Black, it shows Palco as it was, in pure black, and a bot’s offer of Black shows as a theme that was deleted. A 0.19.0 app on a 0.18.0 server can’t make Black the default for new devices.",
+        "pt-BR":
+          "Um app 0.18.0 não conhece o tema Preto: onde o padrão para aparelhos novos é o Preto, ele mostra o Palco como era, em preto puro, e a oferta do Preto por um bot aparece como um tema que foi apagado. Um app 0.19.0 num servidor 0.18.0 não consegue tornar o Preto o padrão para aparelhos novos.",
+      },
+    },
+    { heading: { en: "Rolling back", "pt-BR": "Voltando atrás" } },
+    {
+      text: {
+        en: "`j3-bots update --rollback` to 0.18.0 puts back the databases from the snapshot, so a theme 0078 moved goes back to `preto`. An app put back to 0.18.0 shows Palco in pure black again, and a device that picked Black shows the server’s default.",
+        "pt-BR":
+          "`j3-bots update --rollback` para a 0.18.0 devolve os bancos de dados do snapshot, então um tema que a 0078 moveu volta para `preto`. Um app de volta à 0.18.0 mostra o Palco em preto puro de novo, e um aparelho que escolheu o Preto mostra o padrão do servidor.",
+      },
+    },
+  ],
+  limits: [
+    { heading: { en: "Not tried for real yet", "pt-BR": "Ainda não testado de verdade" } },
+    {
+      list: [
+        {
+          text: {
+            en: "The charcoal palette on Android, its system bars and its splash screen, checked only by the generated theme and its tests.",
+            "pt-BR":
+              "A paleta carvão no Android, as barras do sistema e a tela de abertura, conferidas só pelo tema gerado e pelos testes dele.",
+          },
+        },
+        {
+          text: {
+            en: "What’s new on Android, its pictures and clips and its opening after an update, checked only by its types and tests.",
+            "pt-BR":
+              "As novidades no Android, as imagens e vídeos e a abertura depois de uma atualização, conferidas só pelos tipos e testes delas.",
+          },
+        },
+      ],
+    },
+    { heading: { en: "Limits of this version", "pt-BR": "Limites desta versão" } },
+    {
+      list: [
+        {
+          text: {
+            en: "On Android, the splash screen and the home-screen widget are drawn in the stock charcoal, so a phone on Black shows charcoal until the app paints.",
+            "pt-BR":
+              "No Android, a tela de abertura e o widget da tela inicial são desenhados no carvão padrão, então um celular no Preto mostra carvão até o app desenhar.",
+          },
+        },
+        {
+          text: {
+            en: "What’s new loads its pictures and clips from GitHub: a device that can’t reach it reads each one’s description in its place.",
+            "pt-BR":
+              "As novidades carregam as imagens e vídeos do GitHub: um aparelho que não o alcança lê a descrição de cada um no lugar.",
+          },
+        },
+      ],
+    },
+  ],
+};
