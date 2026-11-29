@@ -4,7 +4,7 @@ What keeps J3 Bots fast and light, and the two budgets CI holds every change to.
 
 ## The web budget
 
-What a browser loads before each window of the web client can show anything, in gzipped bytes, as the server sends it. A window's first load is its page, its route's code, every chunk and stylesheet those import statically, and the catalog of one language: the larger one, Brazilian Portuguese, stands for either.
+What a browser loads before each window of the web client can show anything, in gzipped bytes, as the server sends it. A window's first load is its page, its route's code, every chunk and stylesheet those import statically, and the window's sentences in one language: the longer one, Brazilian Portuguese, stands for either.
 
 | Window | What it is |
 | --- | --- |
@@ -24,6 +24,8 @@ The report lists each window's first load raw and gzipped against its budget, an
 **Over budget.** First ask whether the window needs the new code before it shows anything. A dialog, a page of Settings, a viewer or anything else opened from the app once it is up is a `deferred` component (`apps/web/src/lib/deferred.tsx`), which keeps it out of the first load. If the window does need it, run `--update` and say in the pull request what grew and why.
 
 **Only what a window uses.** `contracts`, `client-runtime` and `design-tokens` declare in their `package.json` that importing them does nothing but define (`"sideEffects"`; design-tokens' stylesheets are the exception). So a window that imports one name through a package's index loads the module that defines it, not every module the index lists. Without it, everything an index reaches went into the code all three windows share: the recorder's first load carried the conversations' store and the themes the app draws, 56 KiB it never ran. Keep it true: a module in those packages declares at its top level and runs nothing there that another module counts on, as the bundler drops a module none of whose names a window uses.
+
+**Only the sentences a window shows.** The build gives each window the sentences whose keys its code names, the code it loads later included (`apps/web/i18n/plugin.ts`): the recorder carries about a hundred sentences, not three thousand. A key is named by its string, by a template whose words before the first value begin it (`` `avatar.shape.${shape}` ``), by a string ending in a dot that begins it, or, for a plural pair, by the name the two share. A key built from a value at its start (`` `${group}.title` ``, `group + ".title"`) fails the build, which could not find it. One hidden any other way is missing from the built window, which throws `Missing message` where it reads it; the development server and the tests have every sentence, so only a built window shows that.
 
 ## The wire budget
 

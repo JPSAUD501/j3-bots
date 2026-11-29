@@ -2,7 +2,7 @@
 import { Outlet, createRootRoute } from "@tanstack/react-router";
 import { Suspense } from "react";
 import { ClockProvider } from "../app/clock";
-import { I18nProvider } from "../app/context";
+import { I18nProvider } from "../app/messages";
 
 export const Route = createRootRoute({
   component: () => (

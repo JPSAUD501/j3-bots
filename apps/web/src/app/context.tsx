@@ -1,57 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type {
-  Bot,
-  BotId,
-  EngineStatus,
-  Language,
-  Room,
-  RoomId,
-  RosterItem,
-} from "@j3-bots/contracts";
+import type { Bot, BotId, EngineStatus, Room, RoomId, RosterItem } from "@j3-bots/contracts";
 import { aiNameOf } from "@j3-bots/client-runtime/presentation";
-import { createContext, use, useDeferredValue, useEffect, useMemo, type ReactNode } from "react";
-import { resolveLocale, type I18n } from "@j3-bots/i18n";
-import { loadI18n } from "@j3-bots/i18n/load";
-import { usePreferences } from "../preferences/preferences";
+import { createContext, use, useMemo, type ReactNode } from "react";
+import type { I18n } from "@j3-bots/i18n";
 import type { PresentationContext } from "@j3-bots/client-runtime/wording";
 import { useClock } from "./clock";
 
 const I18nContext = createContext<I18n | null>(null);
 
 /**
- * Each language's sentences, loaded once it is first read: the page fetches
- * only the catalog of the language it shows.
- */
-const loaded = new Map<Language, Promise<I18n>>();
-const i18nFor = (locale: Language): Promise<I18n> => {
-  const known = loaded.get(locale);
-  if (known !== undefined) return known;
-  const loading = loadI18n(locale);
-  loaded.set(locale, loading);
-  // One that failed is fetched again the next time it is read.
-  loading.catch(() => loaded.delete(locale));
-  return loading;
-};
-
-/**
- * Interface text in the operator's language: their choice, or the browser's.
- * Nothing shows before its sentences have loaded; when the operator picks
- * another language, the page stays in the one it shows until the new one has.
- */
-export function I18nProvider({ locale, children }: { locale?: Language; children: ReactNode }) {
-  const { language } = usePreferences();
-  const resolved =
-    locale ?? (language === "system" ? resolveLocale(navigator.languages) : language);
-  const i18n = use(i18nFor(useDeferredValue(resolved)));
-  useEffect(() => {
-    document.documentElement.lang = i18n.locale;
-  }, [i18n.locale]);
-  return <I18nContext value={i18n}>{children}</I18nContext>;
-}
-
-/**
- * The sentences of a language already in hand, for a tree that cannot wait
- * for one to load, such as a test's.
+ * The sentences of a language already in hand: what `I18nProvider`
+ * (./messages) gives its tree once they have loaded, or a test's at once.
  */
 export function I18nValue({ i18n, children }: { i18n: I18n; children: ReactNode }) {
   return <I18nContext value={i18n}>{children}</I18nContext>;
@@ -59,7 +18,7 @@ export function I18nValue({ i18n, children }: { i18n: I18n; children: ReactNode 
 
 export const useI18n = (): I18n => {
   const i18n = use(I18nContext);
-  if (i18n === null) throw new Error("The interface's text is read outside an I18nProvider.");
+  if (i18n === null) throw new Error("The interface's text is read outside an I18nValue.");
   return i18n;
 };
 

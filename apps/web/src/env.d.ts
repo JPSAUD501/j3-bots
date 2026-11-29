@@ -8,3 +8,9 @@ interface ImportMetaEnv {
    */
   readonly VITE_J3_SERVER?: string;
 }
+
+/** One window's sentences in one language (i18n/plugin.ts): `virtual:j3-bots/messages/<window>/<language>`. */
+declare module "virtual:j3-bots/messages/*" {
+  const messages: import("@j3-bots/i18n").Messages;
+  export default messages;
+}
