@@ -148,9 +148,7 @@ export const serve = Effect.fn("desktop.menus")(function* ({
           // On macOS a menu always takes its keys, which would take `/` from
           // what is typed, and ⌘B from every page of the browser panel and
           // window, where it makes text bold: those are named, not bound.
-          MAC && UNBOUND_ON_MAC.has(accelerator)
-            ? {}
-            : { accelerator, registerAccelerator: false };
+          MAC && UNBOUND_ON_MAC.has(accelerator) ? {} : { accelerator, registerAccelerator: false };
         const go: MenuItemConstructorOptions[] = [
           {
             id: "quickAccess",

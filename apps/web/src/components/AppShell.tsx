@@ -118,11 +118,26 @@ export function AppShell({
     "--browser-width": browserWidth,
   };
   const folded = rail !== null;
-  // The room the roster takes beside the conversation, which the browser's widths leave it.
-  const frameStyle: CSSProperties & Record<"--sidebar-width", string> = {
-    "--sidebar-width": folded ? "var(--layout-rail-width)" : "var(--layout-roster-width)",
-  };
+  // The room the roster takes beside the conversation, which the browser's widths leave it, and
+  // what of the window's controls at its side reaches past it, over the conversation: none past
+  // the roster, but wider controls than the rail, as a right-to-left window's on Windows are.
+  const frameStyle: CSSProperties & Record<"--sidebar-width" | "--controls-past-sidebar", string> =
+    {
+      "--sidebar-width": folded ? "var(--layout-rail-width)" : "var(--layout-roster-width)",
+      "--controls-past-sidebar": "max(0px, calc(var(--controls-start) - var(--sidebar-width)))",
+    };
   const railShown = folded && !peeking;
+  // The roster's box moves as it folds or unfolds in front of the person, not as the shell first
+  // finds its layout, which folds it beside a browser already open. Its width moves from the
+  // second frame drawn at that layout on, so a change starts from the width already drawn.
+  const [drawn, setDrawn] = useState(false);
+  useEffect(() => {
+    if (layout === null || drawn) return;
+    let next = requestAnimationFrame(() => {
+      next = requestAnimationFrame(() => setDrawn(true));
+    });
+    return () => cancelAnimationFrame(next);
+  }, [layout, drawn]);
   // Pressing or focusing anything else in the shell puts the roster over the conversation away.
   // What it opens outside the shell, as a row's menu, is still its own.
   const peekEnd = useEffectEvent(() => onPeekEnd(false));
@@ -168,7 +183,9 @@ export function AppShell({
             }}
             className={cn(
               // Over the conversation while it shrinks, under the details' scrim.
-              "flex w-full overflow-hidden border-border bg-sidebar @tablet:absolute @tablet:inset-y-0 @tablet:start-0 @tablet:z-10 @tablet:border-e @tablet:transition-[width,box-shadow] @tablet:duration-(--duration-slide) @tablet:ease-slide motion-reduce:transition-none",
+              "flex w-full overflow-hidden border-border bg-sidebar @tablet:absolute @tablet:inset-y-0 @tablet:start-0 @tablet:z-10 @tablet:border-e",
+              drawn &&
+                "@tablet:transition-[width,box-shadow] @tablet:duration-(--duration-slide) @tablet:ease-slide motion-reduce:transition-none",
               railShown ? "@tablet:w-(--layout-rail-width)" : "@tablet:w-(--layout-roster-width)",
               peeking && "z-30 shadow-overlay",
             )}
@@ -192,7 +209,7 @@ export function AppShell({
           data-active={active === "conversation" ? "" : undefined}
           inert={covered}
           className={cn(
-            "isolate hidden min-w-0 flex-1 flex-col pt-(--inset-top) pr-[env(safe-area-inset-right)] data-active:flex @max-tablet:pl-[env(safe-area-inset-left)] @tablet:flex @tablet:[--controls-start:0px]",
+            "isolate hidden min-w-0 flex-1 flex-col pt-(--inset-top) pr-[env(safe-area-inset-right)] data-active:flex @max-tablet:pl-[env(safe-area-inset-left)] @tablet:flex @tablet:[--controls-start:var(--controls-past-sidebar)]",
             // The pane beside it has the window's end, and its controls.
             beside && "[--controls-end:0px]",
           )}

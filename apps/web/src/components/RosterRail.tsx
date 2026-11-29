@@ -209,7 +209,12 @@ export function RosterRail({
       className="flex min-h-0 flex-1 flex-col items-center outline-none"
       onKeyDown={moveFocus}
     >
-      <div className="flex flex-col items-center gap-1 pt-3 pb-2">
+      {/*
+       * The window's top row, where its controls may sit at the rail's side: narrower than they
+       * are wide, the rail leaves them the row's height (any room at its side times 1000 is past
+       * it), and its empty space moves the window.
+       */}
+      <div className="window-row flex flex-col items-center gap-1 pt-[max(--spacing(3),clamp(0px,var(--controls-start)*1000,var(--controls-height)))] pb-2">
         {expand}
         <Hint label={t("roster.search")}>
           <Button
