@@ -4,7 +4,7 @@ import { createContext, type ReactNode, use } from "react";
 import { useBots, useI18n, useRooms } from "../app/context";
 import { tintOf } from "../lib/botTint";
 import { cn } from "../lib/cn";
-import { useBotCard } from "./BotCard";
+import { cardFace, useBotCard } from "./BotCard";
 import {
   AvatarsAsleep,
   BotAvatar,
@@ -45,13 +45,16 @@ export function MentionChip({
         className,
       )}
     >
-      <BotAvatar
-        avatar={avatar}
-        seed={seed}
-        state={asleep ? "offline" : "idle"}
-        size={MENTION_FACE}
-        still
-      />
+      {/* What its card, where it opens one, grows from. */}
+      <span {...cardFace} className="flex shrink-0">
+        <BotAvatar
+          avatar={avatar}
+          seed={seed}
+          state={asleep ? "offline" : "idle"}
+          size={MENTION_FACE}
+          still
+        />
+      </span>
       {/* The text stands in the chip itself, not in an element of its own: a flex item is a
           block, which a browser copies or drags with a line break on either side of it. */}
       {`@${name}`}

@@ -21,6 +21,7 @@ import { cn } from "../lib/cn";
 import type { DataAttributes } from "../lib/dataAttributes";
 import { LiveBotAvatar } from "./avatar/mood";
 import { PrimaryBadge } from "./avatar/PrimaryBadge";
+import { cardFace, cardRegion, useBotCard } from "./BotCard";
 import { type RosterMenuContext, RosterItemRows, SectionRowsOf, WithMenu } from "./RosterMenu";
 import { RosterRow } from "./RosterRow";
 import { Button } from "./ui/button";
@@ -94,6 +95,8 @@ interface PinnedTileProps extends useRender.ComponentProps<"button"> {
 function PinnedTile({ item, selected, render, ...props }: PinnedTileProps) {
   const { t } = useI18n();
   const { bot } = item;
+  // Its face and name open its card, over its face, as a roster row's do (decision 0102).
+  const card = useBotCard(bot.id);
   const own: ComponentProps<"button"> & DataAttributes = {
     className:
       "group/row pressable flex w-full flex-col items-center gap-1.5 rounded-lg px-1 pt-2.5 pb-2 hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent data-selected:bg-muted",
@@ -101,15 +104,24 @@ function PinnedTile({ item, selected, render, ...props }: PinnedTileProps) {
     "data-selected": selected ? "" : undefined,
     "aria-current": selected ? "page" : undefined,
     "data-roster-row": rosterKeyText(rosterKeyOf(item)),
+    ...cardRegion,
+    ...card.focus,
     children: (
       <>
-        <span className="[--avatar-cutout:var(--sidebar)] group-hover/row:[--avatar-cutout:var(--row-hover)] group-data-selected/row:[--avatar-cutout:var(--muted)]">
+        <span
+          {...card.hover}
+          {...cardFace}
+          className="[--avatar-cutout:var(--sidebar)] group-hover/row:[--avatar-cutout:var(--row-hover)] group-data-selected/row:[--avatar-cutout:var(--muted)]"
+        >
           <PrimaryBadge primary={bot.primary} size={52}>
             <LiveBotAvatar bot={bot} unread={item.unread} lastEntry={item.lastEntry} size={52} />
           </PrimaryBadge>
         </span>
         <span className="flex max-w-full items-center gap-1">
-          <span className={cn("truncate text-xs", item.unread ? "font-semibold" : "font-medium")}>
+          <span
+            {...card.hover}
+            className={cn("truncate text-xs", item.unread ? "font-semibold" : "font-medium")}
+          >
             {bot.profile.name}
           </span>
           {/* The tile has room for the name alone; its title is still heard. */}

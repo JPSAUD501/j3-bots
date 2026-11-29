@@ -74,7 +74,7 @@ import { LiveBotAvatar } from "./avatar/mood";
 import { FaceOf } from "./avatar/TeamAvatars";
 import { DocsLink } from "./DocsLink";
 import { FileCard } from "./FileCard";
-import { useBotCard } from "./BotCard";
+import { cardFace, cardRegion, useBotCard } from "./BotCard";
 import { RoutineSentence } from "./RoutineTrack";
 import { Button } from "./ui/button";
 import { SkeletonRows } from "./ui/skeleton";
@@ -704,10 +704,10 @@ function RoutineCast({ steps }: { steps: ReadonlyArray<RoutineStep> }) {
 
 /** A room's member: its face, its name over its title, which open its card under a resting pointer. */
 function MemberRow({ bot }: { bot: Bot }) {
-  const card = useBotCard(bot.id, "left");
+  const card = useBotCard(bot.id);
   return (
-    <li data-card-anchor="" className="flex min-h-12 items-center gap-3 py-1.5">
-      <span {...card.hover} className="flex">
+    <li {...cardRegion} className="flex min-h-12 items-center gap-3 py-1.5">
+      <span {...card.hover} {...cardFace} className="flex">
         <LiveBotAvatar bot={bot} size={32} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
@@ -731,17 +731,17 @@ function TeammateRow({ teammate, onOpen }: { teammate: Teammate; onOpen: () => v
   const peer = useBots().get(teammate.peer);
   const { pair } = teammate;
   // A teammate deleted since has no card.
-  const card = useBotCard(peer === undefined ? null : peer.id, "left");
+  const card = useBotCard(peer === undefined ? null : peer.id);
   return (
     <li>
       <button
         {...card.focus}
         type="button"
-        data-card-anchor=""
+        {...cardRegion}
         onClick={onOpen}
         className={cn(rowButton, "items-center")}
       >
-        <span {...card.hover} className="flex">
+        <span {...card.hover} {...cardFace} className="flex">
           <FaceOf botId={teammate.peer} size={32} />
         </span>
         <span className="flex min-w-0 flex-1 flex-col">

@@ -19,7 +19,7 @@ import {
 } from "@j3-bots/client-runtime/wording";
 import { RosterProvider, useI18n, usePresentation } from "../app/context";
 import { AvatarConnection, LiveBotAvatar } from "../components/avatar/mood";
-import { type BotCardIntents, BotCardProvider, useBotCard } from "../components/BotCard";
+import { type BotCardIntents, BotCardProvider, cardFace, useBotCard } from "../components/BotCard";
 import { focusAtEnd } from "../components/Composer";
 import { DraftComposer } from "../components/DraftComposer";
 import { addressingOf, mentionChoicesOf } from "../components/mentionChoices";
@@ -537,7 +537,7 @@ function QuickFace({
   return (
     <span
       ref={faceRef}
-      data-card-anchor=""
+      {...cardFace}
       {...card.hover}
       className="inline-flex [-webkit-app-region:no-drag]"
     >

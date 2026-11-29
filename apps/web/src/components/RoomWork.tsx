@@ -11,6 +11,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useBots } from "../app/context";
 import type { AvatarHandle } from "./avatar/BotAvatar";
 import { LiveBotAvatar } from "./avatar/mood";
+import { cardFace, cardRegion, useBotCard } from "./BotCard";
 import { LittleOnes } from "./LittleOnes";
 import { PlanCard } from "./PlanCard";
 
@@ -93,13 +94,19 @@ function MemberWork({
   const face = useRef<AvatarHandle>(null);
   const anchor = useRef<HTMLSpanElement>(null);
   const plan = shownPlan(work);
+  // Its face and name open its card under a resting pointer (decision 0102).
+  const card = useBotCard(bot.id);
   return (
     <div className="arrive mt-3 max-w-(--layout-card-width) origin-bottom-left">
-      <div className="flex min-h-8 items-center gap-2.5 text-xs">
-        <span ref={anchor} className="relative z-2 flex shrink-0">
+      <div {...cardRegion} className="flex min-h-8 items-center gap-2.5 text-xs">
+        <span ref={anchor} {...card.hover} {...cardFace} className="relative z-2 flex shrink-0">
           <LiveBotAvatar bot={bot} size={24} ref={face} />
         </span>
-        <span className="min-w-0 flex-1 truncate font-medium">{bot.profile.name}</span>
+        <span className="min-w-0 flex-1 truncate">
+          <span {...card.hover} className="font-medium">
+            {bot.profile.name}
+          </span>
+        </span>
       </div>
       <LittleOnes
         littleOnes={work?.littleOnes ?? null}
