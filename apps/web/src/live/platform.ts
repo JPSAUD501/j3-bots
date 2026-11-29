@@ -37,7 +37,7 @@ import { type CredentialCell, type CredentialCodec, makeCredentialStore } from "
 import { type Desktop, desktop } from "./desktop";
 import { identityLayer } from "./identity";
 import * as Idb from "./idb";
-import { sealedCredential, storedProtection } from "./sealedCredential";
+import { sealedCredential, storedProtection, type TokenSealer } from "./sealedCredential";
 import { credentialRecord, plainCredential } from "./storedCredential";
 
 const CREDENTIAL_KEY = "device";
@@ -75,6 +75,30 @@ const credentialCell = (observe: (stored: unknown) => void): CredentialCell => (
  * read here as the client follows it.
  */
 export const signInUnencrypted = new Cell(false);
+
+/**
+ * In the desktop app, whether this page waits for the app to open the
+ * sign-in it keeps: the system's keyring answers that, which on Linux can
+ * take a while (`tokenSeal.ts`), so the starting screen says what it waits
+ * for once the wait is long enough to notice.
+ */
+export const signInOpening = new Cell(false);
+
+/** `sealer`, with each open it is asked for counted in `signInOpening` until it answers. */
+const counted = (sealer: TokenSealer): TokenSealer => {
+  let pending = 0;
+  return {
+    sealToken: sealer.sealToken,
+    openToken: (sealed) => {
+      pending += 1;
+      signInOpening.set(true);
+      return sealer.openToken(sealed).finally(() => {
+        pending -= 1;
+        if (pending === 0) signInOpening.set(false);
+      });
+    },
+  };
+};
 
 const credentials = (codec: CredentialCodec, cell: CredentialCell, linked: BrowserLinking) =>
   Layer.effect(
@@ -355,7 +379,7 @@ export const makePlatform = (server: URL): Layer.Layer<Platform> => {
   const codec =
     desktop === null
       ? plainCredential(credentialRecord(server, window.location.origin))
-      : sealedCredential(server, desktop);
+      : sealedCredential(server, counted(desktop));
   const cell = credentialCell((stored) =>
     signInUnencrypted.set(
       desktop !== null && Option.contains(storedProtection(server, stored), "unencrypted"),

@@ -2,6 +2,7 @@
 import {
   type AppRelease,
   type ClientSide,
+  followServerChannel,
   type J3Client,
   makeUpdatePrompt,
   type Readable,
@@ -22,7 +23,12 @@ import { useEffect, useState } from "react";
 import { useI18n } from "../app/context";
 import { useUpdateLine } from "../components/AppUpdate";
 import type { UpdatePromptView } from "../components/UpdatePrompt";
-import { desktopUpdateStatus, installDesktopUpdate, useDesktopUpdate } from "./appUpdate";
+import {
+  desktopAppChannel,
+  desktopUpdateStatus,
+  installDesktopUpdate,
+  useDesktopUpdate,
+} from "./appUpdate";
 import { desktop } from "./desktop";
 
 // The update prompt on the web and in the desktop app: what this client
@@ -122,6 +128,8 @@ const updatePromptOf = (j3: J3Client): UpdatePrompt => {
     }),
     now: Date.now,
   });
+  // The app updates on the channel its server is on, kept for as long as the runner.
+  if (desktopAppChannel !== null) followServerChannel(j3.serverUpdate.view, desktopAppChannel);
   prompts.set(j3, prompt);
   return prompt;
 };

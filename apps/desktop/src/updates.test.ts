@@ -227,119 +227,46 @@ describe("updating the app when the operator asks", () => {
 });
 
 describe("updating the app by itself", () => {
-  it("installs what the launch's check finds, and restarts into it with no click", () => {
-    const { state, actions } = run(automatic("install"), found);
-    expect(state.phase).toEqual({ _tag: "installing", version: "0.0.2" });
-    expect(actions.at(-1)).toEqual({ _tag: "install" });
+  it("never restarts the app by itself, whenever a check finds a version", () => {
+    // The first check, as the app opens, and a later one while it runs, alike.
+    for (const from of [
+      automatic("install"),
+      run(automatic("install"), [{ _tag: "check-started" }, { _tag: "not-available" }]).state,
+    ]) {
+      const { state, installs } = run(from, found);
+      expect(installs).toBe(0);
+      expect(state.phase).toEqual({ _tag: "downloaded", version: "0.0.2", restart: "offered" });
+    }
   });
 
-  it("says the launch is updating from the moment a version is found until it restarts", () => {
-    const launches = (events: ReadonlyArray<UpdateEvent>) =>
-      run(automatic("install"), events).state.launch;
-    expect(automatic("install").launch).toBe("checking");
-    expect(launches(found.slice(0, 1))).toBe("checking");
-    expect(launches(found.slice(0, 2))).toBe("updating");
-    expect(launches(found.slice(0, 4))).toBe("updating");
-  });
-
-  it("opens as usual when the launch's check finds nothing, fails, or takes too long", () => {
-    expect(
-      run(automatic("install"), [{ _tag: "check-started" }, { _tag: "not-available" }]).state
-        .launch,
-    ).toBe("over");
-    expect(
-      run(automatic("install"), [{ _tag: "check-started" }, { _tag: "failed" }]).state.launch,
-    ).toBe("over");
-    const waited = run(automatic("install"), [
-      { _tag: "check-started" },
-      { _tag: "launch-wait-over" },
-    ]).state;
-    expect(waited.launch).toBe("over");
-    // The check goes on, and what it finds late installs as the app quits, not now.
-    const late = run(waited, found.slice(1));
-    expect(late.installs).toBe(0);
-    expect(late.state.phase).toEqual({ _tag: "downloaded", version: "0.0.2", restart: "offered" });
-    expect(run(late.state, [{ _tag: "quitting" }]).actions).toEqual([{ _tag: "install-on-quit" }]);
-  });
-
-  it("takes no time limit on a version already found at launch", () => {
-    const { state, installs } = run(automatic("install"), [
-      ...found.slice(0, 3),
-      { _tag: "launch-wait-over" },
-      ...found.slice(3),
-    ]);
-    expect(state.launch).toBe("updating");
-    expect(installs).toBe(1);
-  });
-
-  it("installs a version found while the app runs only as it quits", () => {
-    const running = run(automatic("install"), [
-      { _tag: "check-started" },
-      { _tag: "not-available" },
-      ...found,
-    ]);
-    expect(running.installs).toBe(0);
-    expect(running.state.phase).toEqual({
-      _tag: "downloaded",
-      version: "0.0.2",
-      restart: "offered",
-    });
-    const quit = run(running.state, [{ _tag: "quitting" }]);
+  it("installs a verified version as the app quits, unless the operator restarts into it sooner", () => {
+    const ready = run(automatic("install"), found).state;
+    const quit = run(ready, [{ _tag: "quitting" }]);
     expect(quit.actions).toEqual([{ _tag: "install-on-quit" }]);
     expect(quit.state.phase).toEqual({ _tag: "installing", version: "0.0.2" });
-    // The restart stays the operator's to ask for sooner.
-    expect(run(running.state, [{ _tag: "restart-requested" }]).installs).toBe(1);
+    expect(run(ready, [{ _tag: "restart-requested" }]).installs).toBe(1);
   });
 
   it("installs nothing as it quits before a download has matched", () => {
-    const opened = run(automatic("install"), [
-      { _tag: "check-started" },
-      { _tag: "not-available" },
-    ]).state;
     for (const events of [found.slice(0, 3), found.slice(0, 4)]) {
-      const { actions } = run(run(opened, events).state, [{ _tag: "quitting" }]);
+      const { actions } = run(run(automatic("install"), events).state, [{ _tag: "quitting" }]);
       expect(actions).toEqual([null]);
     }
   });
 
-  it("waits for a save under way before it restarts at launch", () => {
-    const saving = run(automatic("install"), [{ _tag: "saving", saving: true }, ...found]);
-    expect(saving.installs).toBe(0);
-    expect(saving.state.phase).toEqual({
-      _tag: "downloaded",
-      version: "0.0.2",
-      restart: "waiting-for-save",
-    });
-    expect(run(saving.state, [{ _tag: "saving", saving: false }]).installs).toBe(1);
-    // Called off, the page opens, and the version installs as the app quits.
-    const cancelled = run(saving.state, [{ _tag: "restart-cancelled" }, { _tag: "quitting" }]);
-    expect(cancelled.state.launch).toBe("over");
-    expect(cancelled.actions).toEqual([null, { _tag: "install-on-quit" }]);
-  });
-
-  it("never installs a launch's download that did not match, and opens as usual", () => {
-    const { state, installs } = run(automatic("install"), [
+  it("never installs a download that did not match", () => {
+    const { state, installs, actions } = run(automatic("install"), [
       ...found.slice(0, 4),
       { _tag: "verified", version: "0.0.2", matched: false },
       { _tag: "quitting" },
     ]);
     expect(installs).toBe(0);
+    expect(actions.at(-1)).toBeNull();
     expect(state.phase).toEqual({ _tag: "failed", stage: "verify" });
-    expect(state.launch).toBe("over");
-  });
-
-  it("opens as usual when the install at launch fails, and keeps it from repeating", () => {
-    const { state } = run(automatic("install"), [...found, { _tag: "failed" }]);
-    expect(state.phase).toEqual({ _tag: "failed", stage: "install", version: "0.0.2" });
-    expect(state.launch).toBe("over");
-    // The next check offers it again, and leaves the install to the quit.
-    expect(run(state, found).installs).toBe(0);
   });
 
   it("stops installing by itself once the operator turns it off", () => {
     const running = run(automatic("install"), [
-      { _tag: "check-started" },
-      { _tag: "not-available" },
       ...found,
       { _tag: "automatic-chosen", on: false },
       { _tag: "quitting" },
@@ -349,9 +276,7 @@ describe("updating the app by itself", () => {
   });
 
   it("only says a newer version is out in a build that cannot install it", () => {
-    const notify = automatic("notify");
-    expect(notify.launch).toBe("over");
-    const { state, installs } = run(notify, [
+    const { state, installs } = run(automatic("notify"), [
       { _tag: "check-started" },
       { _tag: "available", version: "0.0.2" },
       { _tag: "quitting" },
@@ -361,40 +286,15 @@ describe("updating the app by itself", () => {
   });
 
   it("restarts into a version that waits to install when the page asks for a restart", () => {
-    const opened = run(automatic("install"), [
-      { _tag: "check-started" },
-      { _tag: "not-available" },
-    ]).state;
-    const ready = run(opened, [...found, { _tag: "relaunch-requested" }]);
+    const ready = run(automatic("install"), [...found, { _tag: "relaunch-requested" }]);
     expect(ready.actions.at(-1)).toEqual({ _tag: "install" });
     // Without one, it restarts as it is, and installs nothing found while it quits.
-    const plain = run(opened, [
+    const plain = run(automatic("install"), [
       ...found.slice(0, 4),
       { _tag: "relaunch-requested" },
       { _tag: "verified", version: "0.0.2", matched: true },
       { _tag: "quitting" },
     ]);
     expect(plain.actions.slice(-3)).toEqual([{ _tag: "relaunch" }, null, null]);
-  });
-
-  it("opens as usual when the launch's download stalls, and installs it as it quits", () => {
-    const slow = run(automatic("install"), [
-      ...found.slice(0, 3),
-      { _tag: "launch-download-slow" },
-    ]);
-    expect(slow.state.launch).toBe("over");
-    expect(slow.state.phase._tag).toBe("downloading");
-    const done = run(slow.state, [...found.slice(3), { _tag: "quitting" }]);
-    expect(done.actions).toEqual([
-      { _tag: "verify", version: "0.0.2" },
-      null,
-      { _tag: "install-on-quit" },
-    ]);
-    // Once its download is in, the launch's update no longer gives way.
-    const verifying = run(automatic("install"), [
-      ...found.slice(0, 4),
-      { _tag: "launch-download-slow" },
-    ]).state;
-    expect(verifying.launch).toBe("updating");
   });
 });

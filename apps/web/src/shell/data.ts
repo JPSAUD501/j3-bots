@@ -464,6 +464,11 @@ export interface ShellIntents extends TimelineIntents {
    * where updating the app updates the server it runs.
    */
   readonly serverUpdate?: RemoteServerUpdate;
+  /**
+   * The release channel the server and the apps paired with it follow, one
+   * setting for all of them. Absent while the server has not said its own.
+   */
+  readonly updateChannel?: UpdateChannelSetting;
   /** The way back to the update prompt: what waits behind it, and opening it again. */
   readonly updatePrompt?: UpdatePromptIntents;
   /** The server's diagnostics zip. Absent from a server that makes none. */
@@ -619,6 +624,17 @@ export interface DesktopShortcut {
  * Updating a server this device connects to but does not run, through its
  * update routes outside the protocol, as the shared client follows it.
  */
+/** The one release channel, as Settings shows it: the server's, which its apps follow. */
+export interface UpdateChannelSetting {
+  readonly channel: UpdateChannel;
+  /** Sets the server's channel; the apps follow it. */
+  readonly setChannel: (channel: UpdateChannel) => void;
+  /** While the server updates, or before it answered, the channel stays as it is. */
+  readonly disabled: boolean;
+  /** A nightly version the server or this app runs while it waits for a newer stable one, or null. */
+  readonly waitingForStable: string | null;
+}
+
 export interface RemoteServerUpdate {
   readonly view: ServerUpdateView;
   /** How an update this device saw under way ended, until `dismissEnded`. */

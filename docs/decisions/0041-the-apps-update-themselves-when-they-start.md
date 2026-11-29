@@ -1,6 +1,6 @@
 # 0041: The apps update themselves when they start
 
-**Status:** Accepted; what happens to a version found while the app runs is [0051](0051-an-update-asks-in-front-and-goes-server-first.md)'s
+**Status:** Replaced for the desktop app by [0121](0121-an-update-waits-for-the-persons-restart-on-one-channel.md) in 0.18: it no longer installs at launch, and installs by itself only as it quits. What happens to a version found while the app runs is [0051](0051-an-update-asks-in-front-and-goes-server-first.md)'s
 
 Supersedes the part of [0034](0034-the-desktop-app-installs-only-a-signed-download.md) that left installing to the operator's "Restart to update".
 

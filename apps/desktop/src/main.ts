@@ -666,7 +666,7 @@ const program = Effect.gen(function* () {
   // A restart the page asks for, as once a keyring is unlocked (Chromium
   // keeps the encryption it set up for the process, so only a new one sees
   // the unlocked keyring), is the updater's: it may be into an update.
-  const updates = yield* Updater.serve(window, fromApp, {
+  yield* Updater.serve(window, fromApp, {
     // A move under way ends first: its export holds the data, and once it is
     // kept the server does not start again.
     beforeInstall: choice.settled.pipe(Effect.andThen(supervisor.stop)),
@@ -875,16 +875,11 @@ const program = Effect.gen(function* () {
   // macOS: a click on the dock's icon brings back a window that was hidden.
   app.on("activate", forward);
 
-  // The server this computer runs starts once the launch's update is over:
-  // at once, before the page loads, where the launch installs nothing first;
-  // not at all when the app restarts into a newer version, nor while the
-  // bots moved away from this computer.
-  const startLocal = Effect.gen(function* () {
-    const { mode, moved } = yield* settings.get;
-    if (mode === "local" && moved === null && localHost.available) yield* supervisor.start;
-  });
-  if (updates.updatesFirst) yield* Effect.forkScoped(Effect.andThen(updates.launched, startLocal));
-  else yield* startLocal;
+  // The server this computer runs starts at once, before the page loads,
+  // unless the bots moved away from this computer. An update the app finds
+  // meanwhile downloads beside it and waits for the operator's restart.
+  const { mode, moved } = yield* settings.get;
+  if (mode === "local" && moved === null && localHost.available) yield* supervisor.start;
 
   // A load that fails (the page navigating away first, or a build that will
   // not load) leaves the window open on what it shows: the app keeps running.

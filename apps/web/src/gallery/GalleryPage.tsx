@@ -224,7 +224,6 @@ import { MessageBubble } from "../components/MessageBubble";
 import { OpenQuote, QuoteCommentEditor } from "../components/Quotes";
 import { NeedsUpdateLine, NoticeLine } from "../components/NoticeLine";
 import { Incompatible, Pairing, StorageFailed } from "../components/Pairing";
-import { LaunchUpdate } from "../components/LaunchUpdate";
 import { UpdatePromptPanel, type UpdatePromptView } from "../components/UpdatePrompt";
 import { VisualTheme } from "../components/VisualCard";
 import { QuestionCard } from "../components/QuestionCard";
@@ -289,6 +288,7 @@ import type {
   DesktopUpdate,
   DiagnosticsIntents,
   RemoteServerUpdate,
+  UpdateChannelSetting,
 } from "../shell/data";
 import { PrivacySection } from "../components/Privacy";
 import { DiagnosticsSheet, type DiagnosticsSheetState } from "../components/Diagnostics";
@@ -7163,9 +7163,22 @@ function UpdatesFrame({
   local?: DesktopLocal;
   height?: number;
 }) {
+  // The one channel, on the server's word: stable in these samples, as by default.
+  const channel: UpdateChannelSetting = {
+    channel: "stable",
+    setChannel: nothing,
+    disabled: false,
+    waitingForStable: null,
+  };
   return (
     <Frame label={label} width={390} height={height} padded>
-      <UpdatesSection server={server} app={app} local={local} onUpdate={nothing} />
+      <UpdatesSection
+        server={server}
+        app={app}
+        local={local}
+        channel={channel}
+        onUpdate={nothing}
+      />
     </Frame>
   );
 }
@@ -7379,17 +7392,6 @@ function UpdatesGallerySection() {
           app={appUpdate(appPhases.ready, { automatic: false })}
           height={340}
         />
-      </div>
-      <div className="flex flex-wrap gap-4">
-        <Frame label="Updating as it starts: checking" width={390} height={360}>
-          <LaunchUpdate update={appUpdate({ _tag: "checking" }, { launch: "checking" })} />
-        </Frame>
-        <Frame label="Updating as it starts: downloading" width={390} height={360}>
-          <LaunchUpdate update={appUpdate(appPhases.downloading, { launch: "updating" })} />
-        </Frame>
-        <Frame label="Updating as it starts: restarting" width={390} height={360}>
-          <LaunchUpdate update={appUpdate(appPhases.installing, { launch: "updating" })} />
-        </Frame>
       </div>
       <div className="flex flex-wrap gap-4">
         <Frame label="Mismatch: the server is behind, one tap updates it" width={390} height={560}>

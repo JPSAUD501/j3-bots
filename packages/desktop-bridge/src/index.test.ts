@@ -139,7 +139,6 @@ describe("the desktop bridge", () => {
       channel: "stable",
       phase,
       automatic: true,
-      launch: "over",
     });
     assert.isTrue(decodes(UpdateStatus, status({ _tag: "idle", checked: false })));
     assert.isTrue(
@@ -165,9 +164,6 @@ describe("the desktop bridge", () => {
     assert.isFalse(decodes(UpdateStatus, { ...status({ _tag: "unavailable" }), current: "dev" }));
     assert.isFalse(
       decodes(UpdateStatus, { ...status({ _tag: "idle", checked: false }), channel: "beta" }),
-    );
-    assert.isFalse(
-      decodes(UpdateStatus, { ...status({ _tag: "idle", checked: false }), launch: "later" }),
     );
   });
 

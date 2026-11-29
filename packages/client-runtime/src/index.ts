@@ -224,6 +224,7 @@ export {
   SNOOZE_MS,
   type Snooze,
 } from "./update/prompt.ts";
+export { type AppChannel, followServerChannel, serverChannel } from "./update/channel.ts";
 export {
   makeUpdatePrompt,
   type PromptClient,

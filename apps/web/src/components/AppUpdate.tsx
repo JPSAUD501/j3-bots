@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { releasePage } from "@j3-bots/desktop-bridge";
-import { channelOf } from "@j3-bots/release";
-import * as Option from "effect/Option";
 import { useId } from "react";
 import { useI18n } from "../app/context";
 import { cn } from "../lib/cn";
 import type { DesktopUpdate } from "../shell/data";
-import { UpdateChannelChoice } from "./UpdateChannelChoice";
 import { Button } from "./ui/button";
 import { Switch } from "./ui/switch";
 
@@ -72,29 +69,23 @@ export function useUpdateLine(update: DesktopUpdate | undefined): string | null 
  * otherwise. Where updates install by themselves, a version that is ready
  * installs as the app quits, and the restart only brings it sooner. A build
  * that does not install updates says a newer version is out and links to its
- * release, as an install that failed does. With `channel`, the releases it
- * follows and whether it updates by itself, which the operator can change.
+ * release, as an install that failed does. With `automatic`, whether it
+ * updates by itself, which the operator can change. The channel it follows
+ * is its server's, which Settings shows once for both.
  */
 export function AppUpdate({
   update,
-  channel = false,
+  automatic = false,
   className,
 }: {
   update: DesktopUpdate;
-  /** Shows the channel the app follows and whether it updates by itself, and lets the operator choose. */
-  channel?: boolean;
+  /** Shows whether the app updates by itself, and lets the operator choose. */
+  automatic?: boolean;
   className?: string;
 }) {
   const { t } = useI18n();
   const { current, phase } = update.status;
   const line = useUpdateLine(update);
-  const changing =
-    phase._tag === "checking" ||
-    phase._tag === "available" ||
-    phase._tag === "downloading" ||
-    phase._tag === "verifying" ||
-    phase._tag === "installing";
-  const onNightly = Option.getOrNull(channelOf(current)) === "nightly";
   return (
     <div className={cn("flex flex-col gap-3", className)}>
       <div className="flex flex-col gap-1.5">
@@ -127,23 +118,14 @@ export function AppUpdate({
           </Button>
         )}
       </div>
-      {channel && update.status.automatic !== null && (
+      {automatic && update.status.automatic !== null && (
         <AutomaticUpdates on={update.status.automatic} onChange={update.setAutomatic} />
-      )}
-      {channel && phase._tag !== "unavailable" && (
-        <UpdateChannelChoice
-          label={t("updateChannel.app")}
-          channel={update.status.channel}
-          onChange={update.setChannel}
-          disabled={changing}
-          waitingForStable={update.status.channel === "stable" && onNightly ? current : null}
-        />
       )}
     </div>
   );
 }
 
-/** "Update automatically": whether a verified version installs at launch or as the app quits. */
+/** "Update automatically": whether a verified version installs as the app quits. */
 function AutomaticUpdates({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
   const { t } = useI18n();
   const switchId = useId();

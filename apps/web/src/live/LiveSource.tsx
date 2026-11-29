@@ -39,6 +39,7 @@ import { TEMPLATE_FILE_EXTENSION, TEMPLATE_MEDIA_TYPE, templateFileText } from "
 import { Dialog } from "@base-ui/react/dialog";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import {
+  Suspense,
   use,
   useEffect,
   useEffectEvent,
@@ -90,7 +91,6 @@ import * as Redacted from "effect/Redacted";
 import { memoryFileName, updateResultLine } from "@j3-bots/client-runtime/wording";
 import { notificationText } from "@j3-bots/i18n";
 import { useI18n } from "../app/context";
-import { LaunchUpdate } from "../components/LaunchUpdate";
 import { ConnectionBanner, updateHasDetails } from "../components/ConnectionBanner";
 import { restartingTo } from "../components/ServerUpdate";
 import { UpdatePromptDialog } from "../components/UpdatePrompt";
@@ -112,6 +112,7 @@ import { deferred, preloadWhenIdle } from "../lib/deferred";
 import type { ConnectorsIntents } from "../components/connectors/screen";
 import type { ProviderSetupIntents } from "../components/ProviderSetup";
 import type { TemplateShare } from "../components/TemplateDialogs";
+import { Starting } from "../components/EmptyStates";
 import { guessDeviceName, Incompatible, Pairing, StorageFailed } from "../components/Pairing";
 import { ServerAddress } from "../components/ServerAddress";
 import { useHeldWhileClosing } from "../lib/useHeldWhileClosing";
@@ -148,9 +149,9 @@ import { Notices, useSay } from "./notices";
 import { saveText } from "./openFile";
 import { useWorkFolds } from "./workFolds";
 import { readTemplate, useTemplateDrop } from "./templateFiles";
-import { updatable, useDesktopUpdate, useLaunchUpdate, useReportSaving } from "./appUpdate";
+import { updatable, useDesktopUpdate, useReportSaving } from "./appUpdate";
 import { useDiagnostics } from "./diagnostics";
-import { useRemoteServerUpdate } from "./serverUpdate";
+import { channelSetting, useRemoteServerUpdate } from "./serverUpdate";
 import { useUpdatePrompt } from "./updatePrompt";
 import { useWhatsNew } from "./whatsNew";
 import {
@@ -175,7 +176,7 @@ import {
 } from "./localGate";
 import { askLocalDevice, localMode, useLocalServer } from "./localServer";
 import { LinkedPairingCode } from "./pairingLink";
-import { signInUnencrypted } from "./platform";
+import { signInOpening, signInUnencrypted } from "./platform";
 import { useSavesUnderWay } from "./savesUnderWay";
 
 /** In the desktop app, opens its browser's Site settings in the browser's window. */
@@ -261,25 +262,13 @@ const desktopServer: DesktopServer | undefined =
 /**
  * The shell's source in a build: the client runtime, connected to the server.
  * Before the shell, it answers whatever stands between the operator and their
- * bots: the desktop app updating itself as it starts, choosing where they
- * live and naming the server (in the desktop app), pairing, a server of
- * another version, storage the browser refuses.
+ * bots: choosing where they live and naming the server (in the desktop
+ * app), pairing, a server of another version, storage the browser refuses.
  */
 export function LiveSourceProvider({ children }: { children: ReactNode }) {
   useReportLanguage();
   useReportAppearance();
   useReportWindowControls(desktop, CONTROLS_ROW.main);
-  const launchUpdate = useLaunchUpdate();
-  // Nothing opens before the app says whether it is updating first, which it
-  // answers at once, nor while it is: what would open goes with the restart.
-  if (launchUpdate === "unread") return null;
-  if (launchUpdate !== null) {
-    return (
-      <Screen>
-        <LaunchUpdate update={launchUpdate} />
-      </Screen>
-    );
-  }
   // The bots moved away: their server here stays stopped, so nothing connects to it.
   if (localMode !== null && localMode.moved !== null) {
     return (
@@ -289,7 +278,24 @@ export function LiveSourceProvider({ children }: { children: ReactNode }) {
     );
   }
   if (server === null) return <FirstScreens />;
-  return <Connected origin={server}>{children}</Connected>;
+  // The client's start reads the stored sign-in, which in the desktop app
+  // waits on the system's keyring: the window shows that it is starting
+  // from its first paint.
+  return (
+    <Suspense fallback={<StartingScreen />}>
+      <Connected origin={server}>{children}</Connected>
+    </Suspense>
+  );
+}
+
+/** The screen while the client starts, saying so when it waits on the system's keyring. */
+function StartingScreen() {
+  const waitingForKeyring = useReadable(signInOpening);
+  return (
+    <Screen>
+      <Starting waitingForKeyring={waitingForKeyring} />
+    </Screen>
+  );
 }
 
 /**
@@ -461,7 +467,7 @@ function Gate({ origin, children }: { origin: URL; children: ReactNode }) {
 
   switch (connection._tag) {
     case "starting":
-      return null;
+      return <StartingScreen />;
     case "unpaired":
       return (
         <Screen>
@@ -1010,6 +1016,8 @@ function LiveShell({
   const update = useDesktopUpdate();
   // The server's own update, for a server this device does not run: in local mode the app updates it.
   const serverUpdate = useRemoteServerUpdate();
+  // One channel for the server and this app, which follows it.
+  const updateChannel = channelSetting(serverUpdate, update);
   // The way back to the update prompt after "Later", in the roster's footer.
   const updatePrompt = useUpdatePrompt(false);
   const diagnostics = useDiagnostics();
@@ -1753,6 +1761,7 @@ function LiveShell({
     ...(desktopServer === undefined ? {} : { server: desktopServer }),
     ...(local === undefined ? { serverUpdate } : { local }),
     ...(update === undefined ? {} : { update }),
+    ...(updateChannel === undefined ? {} : { updateChannel }),
     updatePrompt: { entry: updatePrompt.entry, reopen: updatePrompt.reopen },
     ...(diagnostics === undefined ? {} : { diagnostics }),
     whatsNew,

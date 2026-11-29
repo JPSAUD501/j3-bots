@@ -2228,6 +2228,9 @@ const sentences = {
     "O servidor em {address} roda o J3 Bots {version}, mais novo que este app.",
   "gate.incompatible.serverBehindNoRelease":
     "Ainda não há uma versão mais nova para ele no canal dele. Troque de servidor ou use um app que combine com ele.",
+  "gate.opening.title": "Aguardando o chaveiro do sistema",
+  "gate.opening.body":
+    "O J3 Bots guarda o acesso deste dispositivo nele, e ele ainda não respondeu. Se ele pedir sua senha, desbloqueie-o. O J3 Bots para de esperar depois de um minuto e diz o que fazer.",
   "gate.storage.title": "Este navegador não guarda o acesso",
   "gate.storage.body":
     "O J3 Bots guarda o acesso deste dispositivo nos dados de site do navegador, e o navegador recusou. Permita dados de site para esta página e tente de novo.",
@@ -2859,7 +2862,6 @@ const sentences = {
   "serverUpdate.stopWork.confirm": "Parar e atualizar",
   "serverUpdate.stopWork.cancel": "Agora não",
 
-  "updateChannel.label": "Atualizações",
   "updateChannel.stable": "Estável",
   "updateChannel.nightly": "Nightly",
   "updateChannel.nightly.hint":
@@ -2984,9 +2986,7 @@ const sentences = {
     "A versão {version} está pronta. Ela é instalada quando você sair do J3 Bots.",
   "update.automatic": "Atualizar automaticamente",
   "update.automatic.hint":
-    "Uma nova versão é instalada quando o J3 Bots abre ou quando você sai dele. Desligado, ela espera por Reiniciar para atualizar.",
-  "launchUpdate.title": "Atualizando para a versão {version}",
-  "launchUpdate.body": "O J3 Bots abre de novo sozinho quando terminar.",
+    "Uma nova versão é baixada enquanto você trabalha e instalada quando você sai do J3 Bots. Desligado, ela espera por Reiniciar para atualizar.",
   "update.waiting": "Reiniciando assim que suas alterações forem salvas…",
   "update.installing": "Reiniciando…",
   "update.failed": "Não deu para obter a versão mais recente. O J3 Bots tenta de novo mais tarde.",
@@ -3003,8 +3003,7 @@ const sentences = {
   "updates.app.local": "Atualizar o app também atualiza os bots deste computador.",
   "updates.copyCommand": "Copiar o comando",
   "updates.server.reading": "Lendo a versão do servidor…",
-  "updateChannel.app": "Atualizações deste app",
-  "updateChannel.server": "Atualizações do servidor",
+  "updateChannel.shared": "Atualizações do servidor e dos apps",
   "updateChannel.stable.hint": "Versões testadas e publicadas.",
   "updateChannel.waitingForStable":
     "Roda uma versão nightly ({version}). Passa para a estável quando sair uma estável mais nova.",
