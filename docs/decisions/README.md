@@ -120,5 +120,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0123](0123-a-page-asked-about-stands-where-it-was-put.md) | A page asked about stands where it was put in the message | Accepted for 0.18 |
 | [0124](0124-a-releases-notes-are-one-typed-file-that-opens-after-an-update.md) | A release's notes are one typed file, with pictures and clips, that opens after an update | Accepted for 0.19 |
 | [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md) | The browser is its own window, and its way in is in the sidebar | Accepted for 0.19 |
+| [0126](0126-j3-browsers-icon-is-the-mark-with-a-bots-pointer.md) | J3 Browser's icon is the mark with a bot's pointer over it | Accepted for 0.19 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

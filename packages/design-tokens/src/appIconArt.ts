@@ -3,7 +3,9 @@
  * The art of the app's icons, the tray's and the favicon's: the brand mark,
  * "j3" as a lettermark in one weight, where the dot of the j is the status
  * light a bot carries on its antenna. Every platform's icon is drawn from it
- * (`raster/appIcon.ts`), so the icon changes here and nowhere else.
+ * (`raster/appIcon.ts`), so the icon changes here and nowhere else. J3
+ * Browser's icon is the same mark with a bot's pointer over it
+ * (`browserIconArt.ts`).
  */
 import { botPalette } from "./botPalette.ts";
 import { colors, type Themed } from "./tokens.ts";
@@ -22,6 +24,8 @@ export interface MarkDrawing {
   readonly fit: number;
   /** How far below the plate's middle the letters' own middle sits, in the plate's units. */
   readonly drop: number;
+  /** How far right of the plate's middle the letters' own middle sits, in the plate's units. */
+  readonly across: number;
   /** The light's radius, in the letters' units. */
   readonly light: number;
   /** The light a step brighter, so that at a few px it stays a dot of color and not a gray one. */
@@ -30,6 +34,34 @@ export interface MarkDrawing {
   readonly glow: boolean;
   /** The plate shaded from top to bottom, or in one color. */
   readonly plate: "shaded" | "flat";
+  /** A bot's pointer over the mark, or none. */
+  readonly pointer?: PointerDrawing;
+}
+
+/** An arrow's outline, as SVG path data in a square box, and where its point is in that box. */
+export interface PointerArrow {
+  readonly path: string;
+  /** The box's side, in the path's units. */
+  readonly box: number;
+  readonly point: { readonly x: number; readonly y: number };
+}
+
+/**
+ * Where a drawing puts a bot's pointer, in the plate's units: it is drawn on
+ * a plate only. It takes the light's color, with a white edge, and a cut in
+ * the plate's paint around it, as far as the plate goes, keeps it apart from
+ * the letters under it.
+ */
+export interface PointerDrawing {
+  readonly arrow: PointerArrow;
+  /** Where its point is on the plate. */
+  readonly tip: { readonly x: number; readonly y: number };
+  /** How many of the plate's units the arrow's box spans. */
+  readonly span: number;
+  /** How wide its white edge is, in the plate's units. */
+  readonly edge: number;
+  /** How far the cut reaches past the edge, in the plate's units. */
+  readonly cut: number;
 }
 
 export interface IconArt {
@@ -92,6 +124,7 @@ export const iconArt: IconArt = {
       weight: 14.5,
       fit: 1,
       drop: 0.6,
+      across: 0,
       light: 9.6,
       bright: true,
       glow: false,
@@ -102,6 +135,7 @@ export const iconArt: IconArt = {
       weight: 13,
       fit: 0.97,
       drop: 0.5,
+      across: 0,
       light: 8.6,
       bright: true,
       glow: false,
@@ -112,6 +146,7 @@ export const iconArt: IconArt = {
       weight: 12,
       fit: 0.94,
       drop: 0,
+      across: 0,
       light: 8,
       bright: true,
       glow: false,
@@ -122,6 +157,7 @@ export const iconArt: IconArt = {
       weight: 11,
       fit: 0.9,
       drop: 0,
+      across: 0,
       light: 7.2,
       bright: false,
       glow: false,
@@ -132,6 +168,7 @@ export const iconArt: IconArt = {
       weight: 10.5,
       fit: 0.86,
       drop: 0,
+      across: 0,
       light: 7.2,
       bright: false,
       glow: true,

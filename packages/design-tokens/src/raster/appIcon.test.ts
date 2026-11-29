@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vite-plus/test";
-import { iconArt } from "../appIconArt.ts";
+import { iconArt, type IconArt, type MarkDrawing } from "../appIconArt.ts";
+import { browserIconArt } from "../browserIconArt.ts";
 import { parseColor, toSrgb8 } from "../color.ts";
 import { colors } from "../tokens.ts";
 import { desktopIcon, renderAppIcon, renderTrayIcon, type AppIcon } from "./appIcon.ts";
@@ -200,4 +201,42 @@ describe("renderTrayIcon", () => {
       lettered(renderTrayIcon(false, "dark", 32)) * 1.05,
     );
   });
+});
+
+describe("J3 Browser's icon", () => {
+  /** The same art with no pointer: each drawing as it is, but for that. */
+  const bare = ({ from, weight, fit, drop, across, light, bright, glow, plate }: MarkDrawing) => ({
+    from,
+    weight,
+    fit,
+    drop,
+    across,
+    light,
+    bright,
+    glow,
+    plate,
+  });
+  const [first, ...rest] = browserIconArt.drawings;
+  const withoutPointer: IconArt = { ...browserIconArt, drawings: [bare(first), ...rest.map(bare)] };
+  const ink = rgb(iconArt.ink.dark);
+
+  // A size of each drawing, and one a dock draws.
+  it.each([16, 24, 32, 48, 64, 256])(
+    "at %i px, draws its pointer clear of every letter and inside its plate",
+    (size) => {
+      const withIt = pixelsOf(renderAppIcon(desktopIcon(size), browserIconArt));
+      const without = pixelsOf(renderAppIcon(desktopIcon(size), withoutPointer));
+      const drawn = withIt.filter((p, i) => !near(p.rgba, without[i]?.rgba ?? []));
+      // The arrow is a few px even at 16 px.
+      expect(drawn.length).toBeGreaterThan(size * size * 0.02);
+      // No letter loses a pixel to the arrow or its cut.
+      const letters = without.filter((p) => (p.rgba[3] ?? 0) === 255 && near(p.rgba, ink));
+      expect(letters.length).toBeGreaterThan(0);
+      expect(letters.filter((p) => !near(withIt[p.y * size + p.x]?.rgba ?? [], ink))).toEqual([]);
+      // Nothing is drawn past the plate's edge, where the image is clear.
+      expect(
+        withIt.filter((p, i) => Math.abs((p.rgba[3] ?? 0) - (without[i]?.rgba[3] ?? 0)) > 8),
+      ).toEqual([]);
+    },
+  );
 });

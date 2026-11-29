@@ -3,11 +3,12 @@
  * The icons that native builds read as files, which `scripts/generate.ts`
  * writes under `generated/icons`: electron-builder's for the desktop
  * packages (a set of PNGs for Linux, an icon file for Windows, a plate for
- * macOS), and Expo's for the phone's launcher icon, splash screen and
- * notification icon. The web app draws its own as it builds, with the same
- * `renderAppIcon`.
+ * macOS, and J3 Browser's for Windows and Linux), and Expo's for the phone's
+ * launcher icon, splash screen and notification icon. The web app draws its
+ * own as it builds, with the same `renderAppIcon`.
  */
 import { iconArt } from "../appIconArt.ts";
+import { browserIconArt } from "../browserIconArt.ts";
 import { hexColor } from "../color.ts";
 import { colors } from "../tokens.ts";
 import { desktopIcon, macIcon, renderAppIcon, type AppIcon } from "./appIcon.ts";
@@ -47,6 +48,12 @@ const DESKTOP_SIZES = [16, 24, 32, 48, 64, 128, 256, 512, 1024] as const;
 /** The sizes in the Windows icon file: those Windows draws, up to the largest it holds. */
 const WINDOWS_SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256] as const;
 
+/**
+ * J3 Browser's icon for Linux: its desktop entry's action names it by path,
+ * and a launcher scales it down.
+ */
+const BROWSER_LINUX_SIZE = 256;
+
 const png = (icon: AppIcon) => () => renderAppIcon(icon);
 
 /** Each file by its path under `generated/icons`, with what writes it. */
@@ -59,6 +66,21 @@ export const nativeIconFiles: ReadonlyArray<
     () => icoFile(WINDOWS_SIZES.map((size) => ({ size, png: renderAppIcon(desktopIcon(size)) }))),
   ],
   ["mac.png", png(macIcon(SOURCE))],
+  // J3 Browser, the app's browser started from the system on its own: Windows
+  // reads its icon file for the Start menu entry, the taskbar's pin and the
+  // jump list, and Linux its PNG for the desktop entry's action. macOS has
+  // no place for it, and the phone no J3 Browser.
+  [
+    "browser.ico",
+    () =>
+      icoFile(
+        WINDOWS_SIZES.map((size) => ({
+          size,
+          png: renderAppIcon(desktopIcon(size), browserIconArt),
+        })),
+      ),
+  ],
+  ["browser.png", () => renderAppIcon(desktopIcon(BROWSER_LINUX_SIZE), browserIconArt)],
   // iOS, and Android's launcher before adaptive icons, cut a square's corners themselves.
   ["square.png", png({ size: SOURCE, plate: { kind: "square" }, framing: "plate", width: 1 })],
   // iOS draws its dark icon's background itself: the mark alone, in its colors.

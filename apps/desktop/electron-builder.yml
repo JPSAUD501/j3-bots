@@ -57,6 +57,9 @@ afterPack: ./scripts/afterPack.ts
 # The app's icons, which the design tokens draw (packages/design-tokens,
 # `generate`): a set of sizes for Linux, an icon file holding each size
 # Windows draws, and one plate for macOS. Each platform names its own below.
+# J3 Browser's icon goes among the resources of Windows and Linux, where the
+# Start menu's entry, the taskbar's pin, the jump list and the deb's desktop
+# action read it by path (src/browserLaunch.ts).
 
 # Links to the app (`j3bots://bot/<id>`, `room/<id>`, `pair?…`): declared in
 # the macOS app's Info.plist and the Linux packages' desktop entries. The app
@@ -94,6 +97,8 @@ linux:
   extraResources:
     - from: ../../dist/release/server-runtime/linux-${arch}
       to: server-runtime
+    - from: ../../packages/design-tokens/generated/icons/browser.png
+      to: browser.png
 # electron-updater replaces an AppImage in place only when its name has no
 # x.y.z version; with one, it leaves a second file beside the first.
 appImage:
@@ -103,7 +108,8 @@ deb:
   # J3 Browser, an action of the deb's desktop entry: the dock's and the app
   # grid's menu on the app start the app's browser in its own window, or
   # bring it forward (`--browser`, src/browserLaunch.ts). Exec names the
-  # program as the entry's own Exec does, under /opt/<productName>. An
+  # program as the entry's own Exec does, under /opt/<productName>, and Icon
+  # J3 Browser's icon among its resources, for a menu that shows one. An
   # AppImage installs no entry of its own, so it carries none.
   desktop:
     entry:
@@ -112,6 +118,7 @@ deb:
       browser:
         Name: J3 Browser
         Exec: '"/opt/J3 Bots/j3-bots" --browser'
+        Icon: /opt/J3 Bots/resources/browser.png
 
 mac:
   target: [dmg, zip]
@@ -148,3 +155,5 @@ win:
   extraResources:
     - from: ../../dist/release/server-runtime/win32-${arch}
       to: server-runtime
+    - from: ../../packages/design-tokens/generated/icons/browser.ico
+      to: browser.ico

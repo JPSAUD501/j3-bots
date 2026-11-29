@@ -495,6 +495,29 @@ export class Canvas {
     }
   }
 
+  /**
+   * Lays `layer`, a canvas of the same sides, over the image, as if what was
+   * painted on it had been painted here. A `RangeError` says when its sides differ.
+   */
+  draw(layer: Canvas) {
+    if (layer.width !== this.width || layer.height !== this.height) {
+      throw new RangeError(
+        `A layer of ${layer.width} × ${layer.height} does not fit a canvas of ${this.width} × ${this.height}.`,
+      );
+    }
+    for (let i = 0; i < this.width * this.height; i++) {
+      const a = (layer.pixels[i * 4 + 3] ?? 0) / 255;
+      if (a === 0) continue;
+      this.blend(
+        i,
+        layer.pixels[i * 4] ?? 0,
+        layer.pixels[i * 4 + 1] ?? 0,
+        layer.pixels[i * 4 + 2] ?? 0,
+        a,
+      );
+    }
+  }
+
   /** Lays `paint` over the image, as much at each pixel as `covered` says, times `opacity`. */
   private paint(covered: Float32Array, paint: Paint, opacity: number) {
     const shade = shader(paint);
@@ -507,17 +530,20 @@ export class Canvas {
       );
       const a = share * cover;
       if (a === 0) continue;
-      const below = (this.pixels[i * 4 + 3] ?? 0) / 255;
-      // Source over, in straight alpha: over an opaque pixel the total is 1.
-      const total = a + below * (1 - a);
-      [red, green, blue].forEach((value, channel) => {
-        const at = i * 4 + channel;
-        this.pixels[at] = Math.round(
-          (value * a + (this.pixels[at] ?? 0) * below * (1 - a)) / total,
-        );
-      });
-      this.pixels[i * 4 + 3] = Math.round(total * 255);
+      this.blend(i, red, green, blue, a);
     }
+  }
+
+  /** Lays a color over pixel `i`, `a` of the way opaque. */
+  private blend(i: number, red: number, green: number, blue: number, a: number) {
+    const below = (this.pixels[i * 4 + 3] ?? 0) / 255;
+    // Source over, in straight alpha: over an opaque pixel the total is 1.
+    const total = a + below * (1 - a);
+    [red, green, blue].forEach((value, channel) => {
+      const at = i * 4 + channel;
+      this.pixels[at] = Math.round((value * a + (this.pixels[at] ?? 0) * below * (1 - a)) / total);
+    });
+    this.pixels[i * 4 + 3] = Math.round(total * 255);
   }
 
   /** The image as a PNG file: 8-bit RGBA, no interlacing. */
