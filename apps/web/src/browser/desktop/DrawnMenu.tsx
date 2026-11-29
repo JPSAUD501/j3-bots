@@ -1,18 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
-import type { BrowserTabRef } from "@j3-bots/contracts";
-import type { BrowserContextMenu, DesktopBrowserCommand } from "@j3-bots/desktop-bridge";
+import type {
+  BrowserContextMenu,
+  DesktopBrowserCommand,
+  DesktopBrowserTab,
+} from "@j3-bots/desktop-bridge";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { MenuItem, MenuSeparator } from "../../components/ui/menu";
 import { cn } from "../../lib/cn";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import { popup } from "./controls";
+import { useStillOf } from "./state";
 
 // The menus the app opens over a tab, drawn here in the app's own look: a
 // page's menu, for the person's right-click or their menu key, and a tab's
 // own. The app says what each row is; the person's pick, or their closing
 // it, goes back to the app, which does what the row says. The tab is a still
-// picture while one is open, as under any of the browser's menus.
+// picture while one is open, as under any of the browser's menus; a page in
+// full screen, which the window's page lies under, has its still drawn across
+// the window under the menu, so it stays as large as it was.
 
 export function DrawnMenu({
   bridge,
@@ -22,7 +28,7 @@ export function DrawnMenu({
 }: {
   readonly bridge: DesktopBrowserBridge;
   /** The tabs of this place: a menu over another place's tab is not this window's. */
-  readonly tabs: ReadonlyArray<BrowserTabRef>;
+  readonly tabs: ReadonlyArray<DesktopBrowserTab>;
   readonly command: (command: DesktopBrowserCommand) => void;
   /** The menu opens or closes, over the page. */
   readonly onCover: (what: string, covers: boolean) => void;
@@ -41,7 +47,7 @@ export function DrawnMenu({
   // A newer menu takes the place of one still open, which the app has let go of already. One
   // over a tab not of this place is answered as closed, so the app gives the page its keys back.
   const opened = useEffectEvent((next: BrowserContextMenu) => {
-    if (!tabs.includes(next.tab)) {
+    if (!tabs.some((each) => each.ref === next.tab)) {
       answer(next.id, null);
       return;
     }
@@ -58,6 +64,9 @@ export function DrawnMenu({
     onCover("contextMenu", open);
   }, [onCover, open]);
   useEffect(() => () => onCover("contextMenu", false), [onCover]);
+
+  const filled = menu?.fills === true ? (tabs.find((each) => each.ref === menu.tab) ?? null) : null;
+  const still = useStillOf(bridge, filled);
 
   if (menu === null) return null;
   const { x, y } = menu.at;
@@ -76,6 +85,14 @@ export function DrawnMenu({
       }}
     >
       <MenuPrimitive.Portal>
+        {menu.fills && open && (
+          // Black until the still comes: the page itself covers the window until then.
+          <div aria-hidden data-slot="filled-still" className="fixed inset-0 z-50 bg-black">
+            {still !== null && (
+              <img src={still} alt="" draggable={false} className="size-full object-contain" />
+            )}
+          </div>
+        )}
         <MenuPrimitive.Positioner
           anchor={anchor}
           side="bottom"

@@ -406,12 +406,14 @@ export type BrowserMenuRow = typeof BrowserMenuRow.Type;
  * own look, over the tab: the menu of the page in `tab`, for the person's
  * right-click or their menu key, or the tab's own. It opens `at`, in the
  * page's CSS pixels, and the page answers with a `contextMenu` command. A
- * newer one takes its place.
+ * newer one takes its place. `fills`: the tab's page fills the window, in
+ * full screen, so the menu comes over the page's still across the window.
  */
 export const BrowserContextMenu = Schema.Struct({
   id: MenuId,
   tab: BrowserTabRef,
   at: Point,
+  fills: Schema.Boolean,
   rows: Schema.Array(BrowserMenuRow).check(Schema.isMinLength(1), Schema.isMaxLength(64)),
 });
 export type BrowserContextMenu = typeof BrowserContextMenu.Type;

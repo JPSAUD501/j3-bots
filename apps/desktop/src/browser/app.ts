@@ -1293,6 +1293,7 @@ export const serveBrowser = (options: {
         id,
         tab: ref,
         at: { x: Math.round(at.x), y: Math.round(at.y) },
+        fills: pane.filling === ref && pane.window.isFullScreen(),
         rows: entries.map((entry): BrowserMenuRow =>
           entry._tag === "item"
             ? { _tag: "item", label: entry.label, enabled: entry.enabled }

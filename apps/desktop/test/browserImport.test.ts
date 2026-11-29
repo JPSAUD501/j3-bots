@@ -226,6 +226,19 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           await page.getByText("Added 3 pages to the history.").waitFor({ timeout: STEP });
           await page.getByText("Signed in to 1 site.").waitFor({ timeout: STEP });
           await page.getByText("Added 2 bookmarks.").waitFor({ timeout: STEP });
+          // Nothing is left to bring: Bring in went, and focus, which was on it, is on what came.
+          assert.strictEqual(
+            await page.getByRole("button", { name: "Bring in", exact: true }).count(),
+            0,
+          );
+          await page.waitForFunction(
+            () =>
+              document.activeElement?.getAttribute("role") === "status" &&
+              document.activeElement.textContent?.includes("Added 3 pages to the history.") ===
+                true,
+            undefined,
+            { timeout: STEP },
+          );
         });
 
         // Only the site picked joined the shared sign-ins.

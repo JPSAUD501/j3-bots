@@ -234,6 +234,26 @@ const fillingOf = (app: ElectronApplication, site: string) =>
     }, site),
   ).pipe(Effect.map(decodeFilling));
 
+/** The text in the field `#notes` of the tab at `site`. */
+const notesOf = (app: ElectronApplication, site: string) =>
+  Effect.promise(() =>
+    app.evaluate(
+      ({ webContents }, site) =>
+        webContents
+          .getAllWebContents()
+          .find((each) => each.getURL().startsWith(site) && !each.isDestroyed())
+          ?.executeJavaScript(`document.getElementById("notes").value`),
+      site,
+    ),
+  ).pipe(Effect.map(decodeText));
+
+/** Waits until `#notes` in the tab at `site` holds `text`. */
+const notesBecome = (app: ElectronApplication, site: string, text: string) =>
+  notesOf(app, site).pipe(
+    Effect.repeat({ until: (now) => now === text, schedule: Schedule.spaced("100 millis") }),
+    Effect.timeout(STEP),
+  );
+
 /** Picks the row labelled `label` of the menu open over the tab. */
 const choose = (page: Page, label: string) =>
   Effect.promise(() =>
@@ -364,6 +384,29 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
                 Effect.timeout(STEP),
               );
             yield* until(true);
+            // Its menu comes over the page's still across the window, which stays in full screen.
+            assert.include(yield* rightClick(app, page, site, "body", 320), "Reload");
+            const across = yield* Effect.promise(() =>
+              page.evaluate(() => {
+                const still = document.querySelector('[data-slot="filled-still"] img');
+                if (still === null) return false;
+                const box = still.getBoundingClientRect();
+                return box.width === window.innerWidth && box.height === window.innerHeight;
+              }),
+            ).pipe(
+              Effect.repeat({ until: (shown) => shown, schedule: Schedule.spaced("100 millis") }),
+              Effect.timeout(STEP),
+            );
+            assert.isTrue(across);
+            assert.isTrue(
+              yield* Effect.promise(() =>
+                app.evaluate(({ BaseWindow }) =>
+                  BaseWindow.getAllWindows().some((window) => window.isFullScreen()),
+                ),
+              ),
+            );
+            yield* closeMenu(app, page, site);
+            yield* until(true);
             yield* Effect.promise(() =>
               app.evaluate(({ webContents }, site) => {
                 void webContents
@@ -428,7 +471,33 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             assert.strictEqual(suggested[0], "garden");
             assert.include(suggested, "Add to dictionary");
             assert.isTrue(dictionaries.some((name) => name.startsWith("pt-br")));
-            yield* closeMenu(app, page, site);
+            // The suggestion picked takes the misspelled word's place.
+            yield* choose(page, "garden");
+            yield* notesBecome(app, site, "garden ");
+
+            // Cut and Paste, from the menu, go through the clipboard and back into the field.
+            yield* Effect.promise(() =>
+              app.evaluate(async ({ webContents }, site) => {
+                await webContents
+                  .getAllWebContents()
+                  .find((each) => each.getURL().startsWith(site))
+                  ?.executeJavaScript(
+                    `(() => { const notes = document.getElementById("notes"); notes.value = "bake the bread"; notes.focus(); notes.select(); })()`,
+                  );
+              }, site),
+            );
+            assert.include(yield* rightClick(app, page, site, "#notes", 24), "Cut");
+            yield* choose(page, "Cut");
+            yield* notesBecome(app, site, "");
+            assert.strictEqual(
+              yield* Effect.promise(() =>
+                app.evaluate(({ clipboard }) => clipboard.readText()),
+              ).pipe(Effect.map(decodeText)),
+              "bake the bread",
+            );
+            assert.include(yield* rightClick(app, page, site, "#notes", 24), "Paste");
+            yield* choose(page, "Paste");
+            yield* notesBecome(app, site, "bake the bread");
 
             // Zoomed to 125%, two steps in from the bar's menu.
             yield* Effect.promise(async () => {

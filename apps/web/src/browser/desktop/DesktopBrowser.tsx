@@ -417,12 +417,7 @@ export function DesktopBrowser({
           onSignIns={onSignIns}
         />
       </div>
-      <DrawnMenu
-        bridge={bridge}
-        tabs={tabs.map((each) => each.ref)}
-        command={command}
-        onCover={onCover}
-      />
+      <DrawnMenu bridge={bridge} tabs={tabs} command={command} onCover={onCover} />
     </div>
   );
 }

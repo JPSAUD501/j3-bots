@@ -9,7 +9,8 @@ import type {
   ImportSource,
 } from "@j3-bots/desktop-bridge/browserImport";
 import { CheckIcon } from "lucide-react";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useI18n } from "../../app/context";
 import type { DesktopBrowserImport } from "../../live/desktopImport";
 import { cn } from "../../lib/cn";
@@ -150,6 +151,7 @@ function SourceImport({
   const [sites, setSites] = useState<ReadonlySet<string>>(new Set());
   const [run, setRun] = useState<Run>({ _tag: "idle" });
   const [brought, setBrought] = useState<Brought | null>(null);
+  const resultLine = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let current = true;
     void bridge.preview(source.id).then((read) => {
@@ -197,22 +199,29 @@ function SourceImport({
                 },
                 untitled: t("desktopBrowser.import.folder.untitled"),
               });
-        setBrought((before) => ({
-          history: chosenHistory
-            ? (before?.history ?? 0) + result.history
-            : (before?.history ?? null),
-          bookmarks:
-            added === null
-              ? (before?.bookmarks ?? null)
-              : {
-                  added: (before?.bookmarks?.added ?? 0) + added.added,
-                  complete: added.complete && (before?.bookmarks?.complete ?? true),
-                },
-          sites: (before?.sites ?? 0) + result.sites,
-        }));
-        // The sign-ins read were brought in or dropped: picking more sites reads them again.
-        setSignIns({ _tag: "idle" });
-        setSites(new Set());
+        // What was not ticked keeps Bring in; with nothing of it, the button goes, and focus,
+        // which was on it, goes to what came, in the same step, before the dialog takes it back.
+        const buttonGoes =
+          !(offersHistory && !chosenHistory) && !(offersBookmarks && !chosenBookmarks);
+        flushSync(() => {
+          setBrought((before) => ({
+            history: chosenHistory
+              ? (before?.history ?? 0) + result.history
+              : (before?.history ?? null),
+            bookmarks:
+              added === null
+                ? (before?.bookmarks ?? null)
+                : {
+                    added: (before?.bookmarks?.added ?? 0) + added.added,
+                    complete: added.complete && (before?.bookmarks?.complete ?? true),
+                  },
+            sites: (before?.sites ?? 0) + result.sites,
+          }));
+          // The sign-ins read were brought in or dropped: picking more sites reads them again.
+          setSignIns({ _tag: "idle" });
+          setSites(new Set());
+        });
+        if (buttonGoes) resultLine.current?.focus();
         return { _tag: "idle" };
       })
       .then(setRun, () => setRun({ _tag: "failed" }));
@@ -232,7 +241,10 @@ function SourceImport({
 
   return (
     <div className="flex flex-col gap-3 rounded-md border border-border p-3">
-      {brought !== null && <BroughtLines brought={brought} />}
+      {/* Always there, so what is brought in is announced as it comes, and focus can rest on it. */}
+      <div ref={resultLine} role="status" tabIndex={-1} className="outline-none empty:sr-only">
+        {brought !== null && <BroughtLines brought={brought} />}
+      </div>
       {offersHistory && (
         <CheckLine checked={history} onChange={setHistory}>
           {i18n.plural("desktopBrowser.import.history", preview.history)}
@@ -425,7 +437,7 @@ function BroughtLines({ brought }: { readonly brought: Brought }) {
     brought.sites > 0 ? i18n.plural("desktopBrowser.import.done.sites", brought.sites) : null,
   ].filter((line) => line !== null);
   return (
-    <div role="status" className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1">
       {said.length === 0 && brought.bookmarks?.complete !== false ? (
         <span className="text-xs text-muted-foreground">
           {t("desktopBrowser.import.done.nothing")}

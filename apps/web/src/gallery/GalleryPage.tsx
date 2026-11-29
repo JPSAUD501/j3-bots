@@ -7667,6 +7667,7 @@ function PageMenuFrame() {
         id: "menu-gallery",
         tab: sampleTabRef("orders"),
         at: { x: 220, y: 230 },
+        fills: false,
         rows: [
           item(t("desktopBrowser.inPage.openLink")),
           item(t("desktopBrowser.inPage.openLinkPrivate")),
