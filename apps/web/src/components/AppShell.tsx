@@ -230,8 +230,14 @@ export function AppShell({
           <aside
             aria-labelledby={detailsHeadingId}
             inert={pane.leaving}
+            // A click on what in it takes no focus leaves the focus here, not on the page's body, so
+            // the keys typed next are the pane's, not the conversation's (`slashIsTheComposers`).
+            tabIndex={-1}
             style={browser ? browserStyle : undefined}
-            className={cn("flex shrink-0 overflow-hidden [--controls-start:0px]", paneWidth)}
+            className={cn(
+              "flex shrink-0 overflow-hidden outline-none [--controls-start:0px]",
+              paneWidth,
+            )}
           >
             {/*
              * The pane takes its room at once, so the conversation is laid out

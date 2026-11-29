@@ -39,18 +39,25 @@ export const pointer = {
   clickAnswer: 900,
   /** How long the face is surprised once the person takes the tab, before it waits, in ms. */
   surprise: 700,
-  /** How long the ring of a click spreads and fades, in ms. */
-  ring: 450,
+  /**
+   * How long the ring of a click lasts, in ms: it spreads and keeps its full
+   * strength for `ringHold`, then fades over the rest, so it reads for a
+   * moment rather than a frame or two.
+   */
+  ring: 340,
+  ringHold: 230,
   /** A click squashes the arrow to this scale, from its point, and it springs back on `pop`. */
   pressScale: 0.82,
   /** A click's ring spreads to this scale, over a soft disc of the bot's color at `bloomOpacity`. */
   ringTo: 1.7,
   /**
-   * The ring's white edges, outside and in, as the arrow's: it reads on a page
-   * of the bot's own color, as on an orange button for a tangerine bot. A CSS
-   * `box-shadow`, as Android's `boxShadow` takes it too.
+   * The ring's white edges, outside and in, and a dark line beyond the outer
+   * one, as the arrow has its white edge and shadow: it reads on a page of the
+   * bot's own color, as on an orange button for a tangerine bot, and on a
+   * white one. A CSS `box-shadow`, as Android's `boxShadow` takes it too.
    */
-  ringEdge: "0px 0px 0px 1px #ffffff, inset 0px 0px 0px 1px #ffffff",
+  ringEdge:
+    "0px 0px 0px 1.5px #ffffff, 0px 0px 0px 2.5px rgba(0, 0, 0, 0.35), inset 0px 0px 0px 1.5px #ffffff",
   bloomOpacity: 0.28,
   /** While the person holds the tab, the pointer moves this far aside, in px, to where the page has room, and fades to `heldOpacity`. */
   aside: { x: 80, y: 36 },

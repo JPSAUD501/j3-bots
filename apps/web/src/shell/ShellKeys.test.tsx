@@ -22,7 +22,13 @@ vi.mock("../lib/motion", () => ({ reducedMotion: () => true, play: () => null })
 const rowButton = <button type="button" />;
 
 /** The app on Scout's conversation, its keys on. */
-function Harness({ select }: { select: (key: RosterItemKey | null) => void }) {
+function Harness({
+  select,
+  detailsOpen = false,
+}: {
+  select: (key: RosterItemKey | null) => void;
+  detailsOpen?: boolean;
+}) {
   const source = useSampleSource();
   return (
     <AiSessionProvider>
@@ -33,7 +39,7 @@ function Harness({ select }: { select: (key: RosterItemKey | null) => void }) {
         keyboard
         navigation={{
           selected: { _tag: "bot", botId: ids.scout },
-          detailsOpen: false,
+          detailsOpen,
           select,
           setDetailsOpen: () => {},
           browser: null,
@@ -96,5 +102,47 @@ describe("the shell's shortcuts under a modal", () => {
     }
     expect(document.activeElement).not.toBe(composer());
     expect(select).not.toHaveBeenCalled();
+  });
+});
+
+/** Every element observed is as wide as a desktop window: the shell lays the details beside the conversation. */
+class WideObserver implements ResizeObserver {
+  readonly #callback: ResizeObserverCallback;
+  constructor(callback: ResizeObserverCallback) {
+    this.#callback = callback;
+  }
+  observe(target: Element) {
+    const size = { inlineSize: 1600, blockSize: 900 };
+    const entry: ResizeObserverEntry = {
+      target,
+      contentRect: DOMRectReadOnly.fromRect({ width: 1600, height: 900 }),
+      borderBoxSize: [size],
+      contentBoxSize: [size],
+      devicePixelContentBoxSize: [size],
+    };
+    queueMicrotask(() => this.#callback([entry], this));
+  }
+  unobserve() {}
+  disconnect() {}
+}
+
+describe("`/`", () => {
+  beforeEach(() => vi.stubGlobal("ResizeObserver", WideObserver));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("puts the cursor in the composer from the roster, and is for what has the focus beside the conversation", async () => {
+    const select = vi.fn<(key: RosterItemKey | null) => void>();
+    await act(async () => root.render(<Harness select={select} detailsOpen />));
+    const row = container.querySelector("[data-roster-row]");
+    if (row === null) throw new Error("The roster has no rows.");
+    press(row, { key: "/" });
+    expect(document.activeElement).toBe(composer());
+    composer().blur();
+
+    // A button in the panel beside the conversation, as a tab of the browser there is.
+    const beside = container.querySelector("main[data-slot=conversation] ~ aside button");
+    if (beside === null) throw new Error("The details are not beside the conversation.");
+    press(beside, { key: "/" });
+    expect(document.activeElement).not.toBe(composer());
   });
 });

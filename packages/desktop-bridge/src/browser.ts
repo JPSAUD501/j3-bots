@@ -485,6 +485,58 @@ export const BrowserShortcut = Schema.Literals([
 export type BrowserShortcut = typeof BrowserShortcut.Type;
 
 /**
+ * Whether a shortcut opens a part of the browser's own controls that takes
+ * the keys as it opens: the address, the find bar, the downloads list, the
+ * star's editor, the search of the tabs, and a new tab's address. Pressed
+ * while a page has the keys, the window's page takes them for it, or that
+ * part's keys (Escape, the arrows, typing) stay with the page. The history
+ * and bookmarks pages take no focus as they open, so the keys there would go
+ * to whatever of the window had them last, as the composer.
+ */
+const TAKES_THE_KEYS: Readonly<Record<BrowserShortcut, boolean>> = {
+  newTab: true,
+  newPrivateTab: true,
+  closeTab: false,
+  reopenTab: false,
+  nextTab: false,
+  previousTab: false,
+  tab1: false,
+  tab2: false,
+  tab3: false,
+  tab4: false,
+  tab5: false,
+  tab6: false,
+  tab7: false,
+  tab8: false,
+  lastTab: false,
+  address: true,
+  back: false,
+  forward: false,
+  reload: false,
+  stop: false,
+  find: true,
+  zoomIn: false,
+  zoomOut: false,
+  zoomReset: false,
+  downloads: true,
+  history: false,
+  print: false,
+  togglePlace: false,
+  botConversation: false,
+  bookmark: true,
+  bookmarksBar: false,
+  bookmarks: false,
+  moveTabEarlier: false,
+  moveTabLater: false,
+  searchTabs: true,
+  fullscreen: false,
+};
+
+/** Whether `shortcut` opens browser controls that need the window's page to have the keys. */
+export const shortcutTakesTheKeys = (shortcut: BrowserShortcut): boolean =>
+  TAKES_THE_KEYS[shortcut];
+
+/**
  * Who went to a page: the person, or a bot. A bot is named as it was on the
  * tab then; `bot` is null for one the browser could not tell, as when no
  * window of the app had said who was on the tab.

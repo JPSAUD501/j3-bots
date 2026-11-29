@@ -60,9 +60,24 @@ export function shellShortcuts() {
 }
 
 /** Whether typing in the event's target would be stolen by a single-key shortcut. */
-export function isEditable(target: EventTarget | null): boolean {
+function isEditable(target: EventTarget | null): boolean {
   return (
     target instanceof HTMLElement &&
     (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
+  );
+}
+
+/**
+ * Whether `/` at the event's target is for the composer: with the focus on
+ * nothing, in the conversation or in the roster. Anywhere else, as in the
+ * browser beside the conversation and its tabs and toolbar, the details, the
+ * browsing bar or a menu or dialog, the key is for what has the focus.
+ */
+export function slashIsTheComposers(target: EventTarget | null): boolean {
+  if (!(target instanceof Element) || target === document.body) return true;
+  if (isEditable(target)) return false;
+  return (
+    target.closest("[data-slot=conversation], [data-slot=roster]") !== null &&
+    target.closest("[data-slot=browsing-bar], [role=dialog], [role=menu], [role=listbox]") === null
   );
 }

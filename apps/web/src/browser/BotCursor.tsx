@@ -146,23 +146,31 @@ export function BotCursor({
   const playClick = useEffectEvent((click: number) => {
     onAnswered?.(click);
     face.current?.poke("smile");
+    // Each keeps its full strength until `ringHold`, then fades; the ring spreads on `out` throughout.
+    const hold = pointer.ringHold / pointer.ring;
     ring.current?.animate(
       reduced
-        ? [{ opacity: 1 }, { opacity: 0 }]
+        ? [{ opacity: 1 }, { opacity: 1, offset: hold }, { opacity: 0 }]
         : [
-            { transform: "scale(0.3)", opacity: 1 },
+            { transform: "scale(0.3)", opacity: 1, easing: eases.out },
+            { opacity: 1, offset: hold },
             { transform: `scale(${pointer.ringTo})`, opacity: 0 },
           ],
-      { duration: pointer.ring, easing: eases.out },
+      { duration: pointer.ring },
     );
     bloom.current?.animate(
       reduced
-        ? [{ opacity: pointer.bloomOpacity }, { opacity: 0 }]
+        ? [
+            { opacity: pointer.bloomOpacity },
+            { opacity: pointer.bloomOpacity, offset: hold },
+            { opacity: 0 },
+          ]
         : [
-            { transform: "scale(0.6)", opacity: pointer.bloomOpacity },
+            { transform: "scale(0.6)", opacity: pointer.bloomOpacity, easing: eases.out },
+            { opacity: pointer.bloomOpacity, offset: hold },
             { transform: "scale(1.4)", opacity: 0 },
           ],
-      { duration: pointer.ring, easing: eases.out },
+      { duration: pointer.ring },
     );
     if (reduced) return;
     const total = press.duration + springs.pop.duration;
