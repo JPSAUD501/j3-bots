@@ -5,10 +5,11 @@
 ; J3 Browser: a second entry in the Start menu, beside J3 Bots, that starts
 ; the app's browser in its own window, or brings it forward (`--browser`,
 ; src/browserLaunch.ts). It carries the browser window's own taskbar id, so
-; the window it opens groups under it, and pins as J3 Browser. Made again by
-; every install and update.
+; the window it opens groups under it, and pins as J3 Browser, with J3
+; Browser's own icon from the app's resources (electron-builder.yml). Made
+; again by every install and update.
 !macro customInstall
-  CreateShortCut "$SMPROGRAMS\J3 Browser.lnk" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "--browser" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" 0 "" "" "The web, beside your bots"
+  CreateShortCut "$SMPROGRAMS\J3 Browser.lnk" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "--browser" "$INSTDIR\resources\browser.ico" 0 "" "" "The web, beside your bots"
   ClearErrors
   WinShell::SetLnkAUMI "$SMPROGRAMS\J3 Browser.lnk" "${APP_ID}.browser"
 !macroend

@@ -5,7 +5,7 @@
  * platform's icon is one of the forms below; which one, at what size, is the
  * caller's.
  */
-import { iconArt, type IconArt, type MarkDrawing } from "../appIconArt.ts";
+import { iconArt, type IconArt, type MarkDrawing, type PointerDrawing } from "../appIconArt.ts";
 import { parseColor, toSrgb8 } from "../color.ts";
 import { colors, type Themed } from "../tokens.ts";
 import {
@@ -135,7 +135,7 @@ function onPlate(art: IconArt, drawing: MarkDrawing, box: Square): Placement {
   const unit = box.size / 100;
   return {
     scale: unit * drawing.fit,
-    x: box.x + (50 - art.middle.x * drawing.fit) * unit,
+    x: box.x + (50 + drawing.across - art.middle.x * drawing.fit) * unit,
     y: box.y + (50 + drawing.drop - art.middle.y * drawing.fit) * unit,
   };
 }
@@ -222,6 +222,42 @@ function drawMark(
   canvas.fill(circle(center, light.radius * place.scale), ink.light);
 }
 
+/** A bot's pointer's outline where `place` puts it on the plate's square, `box`. */
+function pointerOutline(place: PointerDrawing, box: Square): ReadonlyArray<Subpath> {
+  const unit = box.size / 100;
+  const { path, point } = place.arrow;
+  const scale = (place.span / place.arrow.box) * unit;
+  return mapSubpaths(flattenPath(path), (p) => ({
+    x: box.x + place.tip.x * unit + (p.x - point.x) * scale,
+    y: box.y + place.tip.y * unit + (p.y - point.y) * scale,
+  }));
+}
+
+/**
+ * Draws the mark with a bot's pointer over it, where `place` puts it on the
+ * plate's square, `box`. The mark is drawn on a layer of its own, which the
+ * pointer and its cut are cleared from, so the cut takes the letters away and
+ * leaves the plate under them as it was. The pointer's white edge and the
+ * arrow, in the light's color, go over all of it.
+ */
+function drawMarkWithPointer(
+  canvas: Canvas,
+  pointer: PointerDrawing,
+  box: Square,
+  mark: (layer: Canvas) => void,
+  color: Rgb,
+) {
+  const unit = box.size / 100;
+  const arrow = pointerOutline(pointer, box);
+  const edged = 2 * pointer.edge * unit;
+  const letters = new Canvas(canvas.width, canvas.height);
+  mark(letters);
+  letters.clear(arrow, edged + 2 * pointer.cut * unit);
+  canvas.draw(letters);
+  if (pointer.edge > 0) canvas.stroke(arrow, edged, WHITE);
+  canvas.fill(arrow, color);
+}
+
 /** The plate's paint for `drawing`: shaded down the plate's square, `box`, or flat. */
 const platePaint = (art: IconArt, drawing: MarkDrawing, box: Square): Paint =>
   drawing.plate === "flat"
@@ -244,8 +280,9 @@ const sized = (size: number) => {
 };
 
 /**
- * The icon as a PNG, in the drawing its size takes. A `size` that is not a
- * whole number of px, at least 1, throws a `RangeError`.
+ * The icon as a PNG, in the drawing its size takes, with that drawing's
+ * pointer when it has one and the icon is framed on the plate's square. A
+ * `size` that is not a whole number of px, at least 1, throws a `RangeError`.
  */
 export function renderAppIcon(icon: AppIcon, art: IconArt = iconArt): Uint8Array<ArrayBuffer> {
   const size = sized(icon.size);
@@ -267,13 +304,17 @@ export function renderAppIcon(icon: AppIcon, art: IconArt = iconArt): Uint8Array
       ? onPlate(art, drawing, box)
       : framed(markBounds(art, drawing, drawing.light), box);
   const theme = plate.kind === "none" ? (icon.theme ?? "dark") : "dark";
-  drawMark(
-    canvas,
-    art,
-    drawing,
-    place,
-    mark === "silhouette" ? SILHOUETTE : inkOf(art, drawing, theme),
-  );
+  const ink = mark === "silhouette" ? SILHOUETTE : inkOf(art, drawing, theme);
+  // A pointer stands on the plate's square, which an icon framed on the mark alone does not have.
+  if (drawing.pointer !== undefined && framing === "plate") {
+    drawMarkWithPointer(
+      canvas,
+      drawing.pointer,
+      box,
+      (layer) => drawMark(layer, art, drawing, place, ink),
+      ink.light,
+    );
+  } else drawMark(canvas, art, drawing, place, ink);
   return canvas.png();
 }
 

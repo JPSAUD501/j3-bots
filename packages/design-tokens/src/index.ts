@@ -3,6 +3,7 @@ export * from "./appIconArt.ts";
 export * from "./avatar.ts";
 export * from "./avatarShapes.ts";
 export * from "./botPalette.ts";
+export * from "./browserIconArt.ts";
 export * from "./builtInThemes.ts";
 export * from "./connectorGlyphs.ts";
 export * from "./names.ts";

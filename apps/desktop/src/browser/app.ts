@@ -72,7 +72,7 @@ import { electronFetch } from "../electronFetch.ts";
 import { onWayland } from "../displayServer.ts";
 import type { Language } from "../language.ts";
 import { DesktopSettings } from "../settings.ts";
-import { BROWSER_NAME, markBrowserWindow } from "../browserLaunch.ts";
+import { BROWSER_NAME, browserIconFile, markBrowserWindow } from "../browserLaunch.ts";
 import { commandSender } from "../commands.ts";
 import { opensMenuFromKeys, windowWithControls } from "../windowControls.ts";
 import { BROWSER_WINDOW_SIZE, openingBounds } from "../window.ts";
@@ -321,6 +321,7 @@ export const serveBrowser = (options: {
     const fs = yield* FileSystem.FileSystem;
     const settings = yield* DesktopSettings;
     const path = yield* Path.Path;
+    const browserIcon = yield* browserIconFile;
     const userData = app.getPath("userData");
     const scratch = path.join(userData, "browser-files");
     // What a run before left: a bot's files the server never took.
@@ -871,7 +872,7 @@ export const serveBrowser = (options: {
         maximizes: placed.maximized,
       };
       pane = opened;
-      markBrowserWindow(window);
+      markBrowserWindow(window, browserIcon);
       // Shown once its page lays out its tab in front (`laidOut`); a page that cannot, as it is,
       // and one that has not in a while all the same, so the window is never kept from sight.
       window.webContents.once("did-fail-load", () => reveal(opened));

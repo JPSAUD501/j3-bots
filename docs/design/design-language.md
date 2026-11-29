@@ -261,6 +261,14 @@ Every platform's icon is one brand mark: "j3" as a lettermark in one weight, whi
 - **iOS:** the mark on a square plate, which iOS rounds; the mark alone in its colors on no background for the dark icon, and as a silhouette for the tinted one.
 - **Web:** the same icons, drawn as the web client builds. The favicon is an icon file with each size from 16 to 64 px, each in the drawing of its size on its rounded plate, so it reads on a light tab strip and a dark one alike. The maskable icon and the one iOS adds to the Home Screen are the plate over the whole image, the mark inside the middle 80% circle a maskable icon is sure of.
 
+**J3 Browser**, the desktop app's browser started from the system in its own window, has an icon of its own beside J3 Bots', so the two are told apart on a taskbar where both are pinned ([decision 0126](../decisions/0126-j3-browsers-icon-is-the-mark-with-a-bots-pointer.md)). It is the same mark on the same plate with a bot's pointer over it: the rounded arrow every bot drives a page with (`pointer.ts`, [decision 0111](../decisions/0111-the-bots-pointer-moves-on-a-model-taken-from-cursor-motion.md)), in the light's iris, standing in the plate's lower right where the 3's lower bowl rounds off. A cut in the plate's paint around the arrow, as far as the plate goes, keeps it apart from the letters. Each drawing puts the arrow as far into the plate's corner as it goes. The letters are as large as they can be while staying clear of its cut, and move up and to the left as little as they can. The arrow and its cut never touch a letter, and nothing is drawn past the plate's edge. `packages/design-tokens/src/browserIconArt.ts` holds it, with one drawing for each range of sizes as the mark has:
+
+- **16 px:** the letters at 0.86 of J3 Bots' 16 px drawing, and an arrow of its own in whole px, 4 wide and 5 tall, with no white edge, which at that size would eat its color. The rounded arrow would blur into a triangle there. This one keeps a pointer's straight left edge, its slant and the step under it.
+- **24 px:** the letters at J3 Bots' own size. The arrow is a px larger for its size than from 32 px up, again with no white edge.
+- **From 32 px up:** the letters at J3 Bots' size, and the arrow with the white edge a bot's pointer has on a page.
+
+`generate` writes J3 Browser's icon file for Windows, with each size it draws, and a 256 px PNG for Linux. The Start menu's entry, the taskbar's pin and the jump list read the file, and the deb's desktop action and the browser's window on Linux read the PNG. macOS gives the app one dock tile, and J3 Browser is an item of its menu, so it needs no icon there. The phone has no J3 Browser.
+
 A notification about a bot shows that bot's still avatar, not the mark: it says who wrote. The mark stands in where there is no avatar to draw, and on Android's status bar, which takes one icon for the app.
 
 ## Typography

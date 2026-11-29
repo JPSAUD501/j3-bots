@@ -106,6 +106,37 @@ const browserWindow: Feature = {
   pulls: [475],
 };
 
+const browserIcon: Feature = {
+  title: {
+    en: "J3 Browser has an icon of its own",
+    "pt-BR": "O J3 Browser tem um ícone próprio",
+  },
+  body: [
+    {
+      en: "J3 Browser’s icon is J3 Bots’ mark with a bot’s pointer over it, so the two side by side on the taskbar are told apart at a glance.",
+      "pt-BR":
+        "O ícone do J3 Browser é a marca do J3 Bots com o ponteiro de um bot por cima, então os dois lado a lado na barra de tarefas se distinguem num relance.",
+    },
+    {
+      en: "On Windows it is on the Start menu’s J3 Browser, a pinned J3 Browser, the jump list and the browser’s window. On Linux, the J3 Browser action of the deb and the browser’s window show it.",
+      "pt-BR":
+        "No Windows ele aparece no J3 Browser do menu Iniciar, no J3 Browser fixado, na lista de atalhos e na janela do navegador. No Linux, a ação J3 Browser do deb e a janela do navegador o mostram.",
+    },
+  ],
+  media: {
+    kind: "image",
+    file: "j3-browser-icon.webp",
+    width: 560,
+    height: 192,
+    alt: {
+      en: "J3 Bots and J3 Browser pinned side by side on a light and a dark taskbar: the same white j3 on near-black, J3 Browser’s with a purple pointer in its lower corner.",
+      "pt-BR":
+        "J3 Bots e J3 Browser fixados lado a lado numa barra de tarefas clara e numa escura: o mesmo j3 branco sobre quase preto, o do J3 Browser com um ponteiro roxo no canto de baixo.",
+    },
+  },
+  pulls: [477],
+};
+
 export const v0_19_0: ReleaseNotes = {
   version: "0.19.0",
   summary: {
@@ -140,7 +171,7 @@ export const v0_19_0: ReleaseNotes = {
   areas: [
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
-      features: [browserWindow],
+      features: [browserWindow, browserIcon],
     },
     {
       title: { en: "Appearance", "pt-BR": "Aparência" },
@@ -238,6 +269,13 @@ export const v0_19_0: ReleaseNotes = {
               "As novidades no Android, as imagens e vídeos e a abertura depois de uma atualização, conferidas só pelos tipos e testes delas.",
           },
         },
+        {
+          text: {
+            en: "J3 Browser’s icon in Windows’ Start menu, taskbar and jump list, checked only as the files the app ships.",
+            "pt-BR":
+              "O ícone do J3 Browser no menu Iniciar, na barra de tarefas e na lista de atalhos do Windows, conferido só como os arquivos que o app leva.",
+          },
+        },
       ],
     },
     { heading: { en: "Limits of this version", "pt-BR": "Limites desta versão" } },
@@ -248,6 +286,13 @@ export const v0_19_0: ReleaseNotes = {
             en: "On Android, the splash screen and the home-screen widget are drawn in the stock charcoal, so a phone on Black shows charcoal until the app paints.",
             "pt-BR":
               "No Android, a tela de abertura e o widget da tela inicial são desenhados no carvão padrão, então um celular no Preto mostra carvão até o app desenhar.",
+          },
+        },
+        {
+          text: {
+            en: "On a Mac, J3 Browser stays an item of the dock’s menu, with no icon there. On Linux, whether the app’s menu shows the J3 Browser action’s icon depends on the desktop.",
+            "pt-BR":
+              "No Mac, o J3 Browser continua um item do menu do Dock, sem ícone ali. No Linux, se o menu do app mostra o ícone da ação J3 Browser depende do ambiente de trabalho.",
           },
         },
         {
