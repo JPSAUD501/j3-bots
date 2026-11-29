@@ -26,6 +26,7 @@ import {
 } from "@j3-bots/contracts";
 import type * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
 import * as Option from "effect/Option";
@@ -47,6 +48,7 @@ import {
   viewportSize,
 } from "./pageScripts.ts";
 import { hostErrorOf } from "./errors.ts";
+import { pointerArrival } from "./pointerPace.ts";
 import { handleTarget, locatorTarget, type Target } from "./target.ts";
 import { FramesChanged, openReaders, type FrameReader } from "./frames.ts";
 import { type FillRequest, makeFill } from "./fill.ts";
@@ -60,13 +62,22 @@ import {
 } from "./redact.ts";
 import { imageSize, jsonBytes } from "./bytes.ts";
 
-/** Where an action points while it runs, so a viewer can draw the acting bot's cursor. */
-export type PointerReporter = (
-  point: { readonly x: number; readonly y: number },
-  action: "move" | "click",
-) => Effect.Effect<void>;
+/** What a host does with where a bot's action points. */
+export interface PointerReporter {
+  /** Tells where the action points while it runs, so whoever watches can draw the acting bot's pointer. */
+  readonly point: (
+    point: { readonly x: number; readonly y: number },
+    action: "move" | "click",
+  ) => Effect.Effect<void>;
+  /**
+   * Whether the bot's pointer is drawn for someone now: the tab on the
+   * person's screen, or watched. A click, a hover or typing into a field then
+   * waits for the drawn pointer to get there, so the page answers where it is.
+   */
+  readonly drawn: Effect.Effect<boolean>;
+}
 
-const noPointer: PointerReporter = () => Effect.void;
+const noPointer: PointerReporter = { point: () => Effect.void, drawn: Effect.succeed(false) };
 
 /**
  * One tab's page, driven by J3 Bots: the same on the desktop's browser and
@@ -200,6 +211,9 @@ const parseNetError = (errorText: string) => {
 const NATIVE_REF = /\[ref=((?:f\d+)?e\d+)\]/g;
 
 const isDocumentState = Schema.is(Schema.Struct({ title: Schema.String, loading: Schema.Boolean }));
+/** The viewport assumed where the page does not say: the server's browser's own. */
+const DEFAULT_VIEWPORT = { width: 1280, height: 800, ratio: 1 };
+
 const isViewport = Schema.is(
   Schema.Struct({ width: Schema.Finite, height: Schema.Finite, ratio: Schema.Finite }),
 );
@@ -248,9 +262,12 @@ export const makeDriverPage = (options: {
     let loadError: BrowserLoadError | null = null;
     const frameSessions = new Map<Frame, Promise<CDPSession>>();
 
+    /** Where the bot's pointer was last sent in this document: a new one draws it anew. */
+    let pointed: { readonly x: number; readonly y: number } | null = null;
     const onFrameNavigated = (frame: Frame) => {
       if (frame !== page.mainFrame()) return;
       forget();
+      pointed = null;
       // A new document has no dialog: one left open went with the page.
       dialog = undefined;
     };
@@ -426,7 +443,7 @@ export const makeDriverPage = (options: {
 
     const viewport = Effect.gen(function* () {
       const read: unknown = yield* attempt(() => page.evaluate(viewportSize));
-      return isViewport(read) ? read : { width: 1280, height: 800, ratio: 1 };
+      return isViewport(read) ? read : DEFAULT_VIEWPORT;
     });
 
     const targetPoint = Effect.fn("targetPoint")(function* (
@@ -440,6 +457,41 @@ export const makeDriverPage = (options: {
       if (box !== null) return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
       const size = yield* viewport;
       return { x: size.width / 2, y: size.height / 2 };
+    });
+
+    /**
+     * Tells `pointer` where the action points, and when its pointer is drawn
+     * for someone, waits for it to arrive there, at most half the action's
+     * time left: what the page does then is seen where the pointer is. With
+     * no one to draw it for, nothing waits. The wait is the drawing's own
+     * tempo, never an answer from a viewer, so a slow viewer holds nothing up.
+     */
+    const pointTo = Effect.fn("pointTo")(function* (
+      point: { readonly x: number; readonly y: number },
+      action: "move" | "click",
+      deadline: number,
+      pointer: PointerReporter,
+    ) {
+      const from = pointed;
+      pointed = point;
+      yield* pointer.point(point, action);
+      if (!(yield* pointer.drawn)) return;
+      const size = yield* viewport.pipe(Effect.orElseSucceed(() => DEFAULT_VIEWPORT));
+      const arrives = pointerArrival(from, point, size) * 1000;
+      const left = deadline - (yield* Clock.currentTimeMillis);
+      const wait = Math.min(arrives, left / 2);
+      if (wait > 0) yield* Effect.sleep(Duration.millis(wait));
+    });
+
+    /** Before typing into `target`, a pointer drawn for someone goes to it, unless focus is there already, as after a click. */
+    const pointToField = Effect.fn("pointToField")(function* (
+      target: Target,
+      deadline: number,
+      pointer: PointerReporter,
+    ) {
+      if (!(yield* pointer.drawn)) return;
+      if (yield* attempt(() => target.focused()).pipe(Effect.orElseSucceed(() => false))) return;
+      yield* pointTo(yield* targetPoint(target, {}), "move", deadline, pointer);
     });
 
     /** The page's dialog opening: an action that opens one ends there, for the bot to answer it. */
@@ -529,7 +581,7 @@ export const makeDriverPage = (options: {
           case "click": {
             const target = action.locator === undefined ? undefined : yield* locate(action.locator);
             const point = yield* targetPoint(target, action);
-            yield* pointer(point, "click");
+            yield* pointTo(point, "click", deadline, pointer);
             const options = { button: action.button ?? "left", clickCount: action.clickCount ?? 1 };
             const timeout = yield* remaining(deadline);
             const clicked = attempt(() =>
@@ -545,7 +597,7 @@ export const makeDriverPage = (options: {
           case "hover": {
             const target = action.locator === undefined ? undefined : yield* locate(action.locator);
             const point = yield* targetPoint(target, action);
-            yield* pointer(point, "move");
+            yield* pointTo(point, "move", deadline, pointer);
             const timeout = yield* remaining(deadline);
             yield* attempt(() =>
               target === undefined ? page.mouse.move(point.x, point.y) : target.hover(timeout),
@@ -554,6 +606,7 @@ export const makeDriverPage = (options: {
           }
           case "type": {
             const target = action.locator === undefined ? undefined : yield* locate(action.locator);
+            if (target !== undefined) yield* pointToField(target, deadline, pointer);
             if (target !== undefined && action.clear === true) {
               const timeout = yield* remaining(deadline);
               if (yield* attempt(() => target.valueOnly())) {
@@ -601,14 +654,15 @@ export const makeDriverPage = (options: {
             const source = yield* locate(action.source);
             const target = yield* locate(action.target);
             const start = yield* targetPoint(source, {});
-            yield* pointer(start, "move");
+            yield* pointTo(start, "move", deadline, pointer);
             const timeout = yield* remaining(deadline);
             yield* attempt(() => source.hover(timeout));
             yield* attempt(() => page.mouse.down());
             const end = yield* targetPoint(target, {});
             yield* attempt(() => page.mouse.move(end.x, end.y, { steps: 5 }));
             yield* attempt(() => page.mouse.up());
-            yield* pointer(end, "move");
+            pointed = end;
+            yield* pointer.point(end, "move");
             return {};
           }
           case "upload": {

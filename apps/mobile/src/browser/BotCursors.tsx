@@ -3,7 +3,6 @@ import type { BrowserCursor } from "@j3-bots/client-runtime";
 import {
   arrivingAt,
   type DrawnRect,
-  moveResponse,
   type OtherTag,
   type PageSize,
   pointerAside,
@@ -22,6 +21,7 @@ import type { Bot, BotId, BrowserTabRef } from "@j3-bots/contracts";
 import {
   easeOutCurve,
   motion as durations,
+  moveResponse,
   pointer,
   press,
   reanimatedSpring,
@@ -355,16 +355,14 @@ function Pointer({
     const bounds = pointerBounds(page);
     const now = motion.get();
     pending.current = to.action === "click" && to.sequence !== answered ? to.sequence : null;
-    // A click to answer is on the page as the bot makes it: the pointer is there by then.
-    const due = pending.current === null ? Number.POSITIVE_INFINITY : pointer.clickDue;
     clearTimeout(closing.current);
     if (now === null) {
-      go(reduced ? startMove(restingAt(at), at, 0, bounds) : arrivingAt(at, bounds, due));
+      go(reduced ? startMove(restingAt(at), at, 0, bounds) : arrivingAt(at, bounds));
       return;
     }
     const share =
       Math.hypot(at.x - now.x, at.y - now.y) / Math.max(1, Math.hypot(page.width, page.height));
-    go(startMove(now, at, moveResponse(share), bounds, due));
+    go(startMove(now, at, moveResponse(share), bounds));
   });
   useEffect(() => pointed(cursor), [cursor]);
 
@@ -449,12 +447,9 @@ function Pointer({
     ],
   }));
 
-  // A pointer fades in where it first shows, but one whose first point is a click is there at
-  // once: it lands as the page answers, and its press and ring play in full.
-  const [fades] = useState(() => !(cursor.action === "click" && cursor.sequence !== answered));
   return (
     <Animated.View
-      {...(fades ? { entering: FadeIn.duration(durations.state) } : {})}
+      entering={FadeIn.duration(durations.state)}
       style={[{ position: "absolute", zIndex: layer }, placedStyle]}
     >
       <Animated.View

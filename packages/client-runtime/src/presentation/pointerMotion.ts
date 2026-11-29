@@ -12,7 +12,7 @@
 // heading, progress on a spring, and a soft filter on the drawn tip. The
 // families, the weights and the springs here are J3 Bots' own; none of those
 // projects' tables are used.
-import { pointer, springStep } from "@j3-bots/design-tokens";
+import { moveArrival, pointer, springStep } from "@j3-bots/design-tokens";
 import type { PageSize, Point } from "./browser.ts";
 
 /** A cubic Bézier path: from `x0, y0`, through its two controls, to `x1, y1`. */
@@ -292,48 +292,16 @@ export const pointerPath = (
 };
 
 /**
- * How long a move answers in, in seconds: `share` is its length as a share
- * of the page's diagonal. Short moves answer sooner, so the pointer keeps up
- * with a bot working in one place; half the diagonal and more take the longest.
- */
-export const moveResponse = (share: number): number => {
-  "worklet";
-  const { shortest, longest } = pointer.response;
-  return shortest + (longest - shortest) * Math.sqrt(Math.min(1, Math.max(0, share) / 0.5));
-};
-
-/**
- * How long a move on a progress spring answering in `response` seconds takes
- * from rest to first reach its end, in seconds: as a share of `response`,
- * which the spring's damping sets.
- */
-const REACHES = (() => {
-  const damping = pointer.progressDamping;
-  const swing = Math.sqrt(1 - damping * damping);
-  // The spring from rest first reaches 1 when its swing has turned this far.
-  return (Math.PI - Math.atan(swing / damping)) / (2 * Math.PI * swing);
-})();
-
-/**
  * How far a move is `seconds` after it set off from rest on a progress spring
  * answering in `response` seconds, from 0 to exactly 1 once it first reaches
  * the end. What follows a pointer and travels in a straight line, as the view
- * that follows a bot, arrives with a pointer moving at its tempo.
+ * that follows a bot, arrives with it.
  */
 export const progressAt = (seconds: number, response: number): number => {
   "worklet";
   if (response <= 0 || !(seconds > 0)) return response <= 0 ? 1 : 0;
-  if (seconds >= REACHES * response) return 1;
+  if (seconds >= moveArrival(response)) return 1;
   return springStep({ x: 0, v: 0 }, 1, 1 / response, pointer.progressDamping, seconds).x;
-};
-
-/**
- * The response of a move that has `due` seconds to arrive: `response`, or
- * quicker, so that its spring reaches the point by then.
- */
-const responseWithin = (response: number, due: number): number => {
-  "worklet";
-  return Math.min(response, Math.max(0, due) / REACHES);
 };
 
 /**
@@ -367,12 +335,6 @@ export interface PointerMotion {
   /** How long the drift has run since the last point, and how far it is eased in, 0 to 1. */
   readonly driftTime: number;
   readonly driftEnvelope: number;
-  /**
-   * How long the move has left to arrive, in seconds, as a click lands on the
-   * page when the bot makes it: the tip is on its path then, and lands by this
-   * time. Infinite for a move that may take its own time.
-   */
-  readonly due: number;
 }
 
 /** A pointer at rest at `at`, upright, heading the way the arrow points. */
@@ -397,7 +359,6 @@ export const restingAt = (at: Point): PointerMotion => {
     leanSpeed: 0,
     driftTime: 0,
     driftEnvelope: 0,
-    due: Number.POSITIVE_INFINITY,
   };
 };
 
@@ -406,68 +367,36 @@ export const restingAt = (at: Point): PointerMotion => {
  * on a new path from where it is on its path and the way it heads, mid-move
  * too: the tip keeps its speed, so the move bends instead of starting again.
  * A point it is already on arrives on the next step. The drift starts again.
- *
- * With `due`, the move must arrive within that many seconds, as a click's
- * does: the page answers the click as the bot makes it, so the pointer has to
- * be there by then, and the bot does not wait for it. It answers quicker if
- * its spring would take longer, sets off from where the arrow is drawn, and
- * its tip keeps to the path, since the filter has no time to follow. A move
- * that cuts such a dart short sets off from where the arrow is drawn, at rest.
  */
 export const startMove = (
   motion: PointerMotion,
   to: Point,
   response: number,
   bounds: PointerBounds,
-  due: number = Number.POSITIVE_INFINITY,
 ): PointerMotion => {
   "worklet";
-  const hurried = Number.isFinite(due);
-  // A dart cut short leaves the tip at a speed no filter could follow from: the tip stops where
-  // it is drawn, and the new move sets off from there.
-  const cut = motion.moving && Number.isFinite(motion.due);
-  // In a hurry, or cutting a dart, from the tip as drawn, heading the way it goes, so nothing jumps.
-  const fromTip = hurried || cut;
-  const tipSpeed = Math.hypot(motion.tipSpeedX, motion.tipSpeedY);
-  const tipHeads = fromTip && tipSpeed > 1e-6;
-  const from = fromTip ? { x: motion.tipX, y: motion.tipY } : { x: motion.x, y: motion.y };
-  const heading = tipHeads
-    ? { x: motion.tipSpeedX / tipSpeed, y: motion.tipSpeedY / tipSpeed }
-    : { x: motion.headingX, y: motion.headingY };
+  const from = { x: motion.x, y: motion.y };
   const none = Math.hypot(to.x - from.x, to.y - from.y) < NO_MOVE;
   const path = none
     ? { x0: to.x, y0: to.y, c1x: to.x, c1y: to.y, c2x: to.x, c2y: to.y, x1: to.x, y1: to.y }
-    : pointerPath(from, to, heading, motion.moving, bounds);
+    : pointerPath(from, to, { x: motion.headingX, y: motion.headingY }, motion.moving, bounds);
   return {
     ...motion,
     path,
     moving: true,
     progress: none ? 1 : 0,
     progressSpeed: 0,
-    response: responseWithin(response, due),
-    x: from.x,
-    y: from.y,
-    headingX: heading.x,
-    headingY: heading.y,
-    tipSpeedX: cut ? 0 : motion.tipSpeedX,
-    tipSpeedY: cut ? 0 : motion.tipSpeedY,
+    response,
     driftTime: 0,
-    // The drift is in where the tip is drawn, which the move sets off from: it ends there.
-    driftEnvelope: hurried ? 0 : motion.driftEnvelope,
-    due: Math.max(0, due),
   };
 };
 
 /**
  * A pointer new to the page, or shown again: it comes in to `at` from behind
  * its arrow (`pointer.arriveFrom` below and to the right), along the arrow's
- * own axis, so it arrives upright; within `due` seconds, as `startMove` has it.
+ * own axis, so it arrives upright.
  */
-export const arrivingAt = (
-  at: Point,
-  bounds: PointerBounds,
-  due: number = Number.POSITIVE_INFINITY,
-): PointerMotion => {
+export const arrivingAt = (at: Point, bounds: PointerBounds): PointerMotion => {
   "worklet";
   const { x, y } = pointer.arriveFrom;
   const length = Math.hypot(x, y);
@@ -477,7 +406,6 @@ export const arrivingAt = (
     at,
     pointer.arriveResponse,
     bounds,
-    due,
   );
 };
 
@@ -508,8 +436,6 @@ const LONGEST_STEP = 1;
 const CLOSE_ENOUGH = 0.01;
 /** The tip is where it goes when this close, in px, and this slow, in px a second. */
 const TIP_REST = { distance: 0.02, speed: 0.5 } as const;
-/** A move with a deadline lands once this little of its time is left, in seconds: a float's dust. */
-const DUE_SLACK = 1e-6;
 /** The lean is where it goes when this close, in degrees, and this slow, in degrees a second. */
 const LEAN_REST = { distance: 0.03, speed: 0.3 } as const;
 
@@ -531,23 +457,16 @@ export const leanFor = (vx: number, vy: number): number => {
 const advance = (motion: PointerMotion, dt: number, options: PointerStepOptions): PointerStep => {
   "worklet";
   // Progress on its spring, along the path.
-  let { moving, progress, progressSpeed, x, y, headingX, headingY, due } = motion;
+  let { moving, progress, progressSpeed, x, y, headingX, headingY } = motion;
   let arrived = false;
-  // A move with somewhere to be by a time: its tip keeps to the path, and it lands by then.
-  const hurried = moving && Number.isFinite(due);
   if (moving) {
-    due = Math.max(0, due - dt);
-    // A move with no time at all is there at once.
-    const next =
-      motion.response > 0
-        ? springStep(
-            { x: progress, v: progressSpeed },
-            1,
-            1 / motion.response,
-            pointer.progressDamping,
-            dt,
-          )
-        : { x: 1, v: 0 };
+    const next = springStep(
+      { x: progress, v: progressSpeed },
+      1,
+      1 / motion.response,
+      pointer.progressDamping,
+      dt,
+    );
     progress = next.x;
     progressSpeed = next.v;
     const ran = motion.progress >= 1 || progress >= 1;
@@ -558,14 +477,13 @@ const advance = (motion: PointerMotion, dt: number, options: PointerStepOptions)
     y = at.y;
     headingX = heading.x;
     headingY = heading.y;
-    if ((ran && Math.abs(1 - progress) <= CLOSE_ENOUGH) || (hurried && due <= DUE_SLACK)) {
+    if (ran && Math.abs(1 - progress) <= CLOSE_ENOUGH) {
       moving = false;
       progress = 1;
       progressSpeed = 0;
       x = motion.path.x1;
       y = motion.path.y1;
       arrived = true;
-      due = Number.POSITIVE_INFINITY;
     }
   }
 
@@ -600,24 +518,10 @@ const advance = (motion: PointerMotion, dt: number, options: PointerStepOptions)
     Math.abs(tx.x - targetX) < TIP_REST.distance &&
     Math.abs(ty.x - targetY) < TIP_REST.distance &&
     Math.abs(tx.v) + Math.abs(ty.v) < TIP_REST.speed;
-  // In a hurry the tip is on the path, at the path's speed, and stops dead where it lands, as a
-  // hand does to click.
-  const tipX = hurried ? x : tipRests ? targetX : tx.x;
-  const tipY = hurried ? y : tipRests ? targetY : ty.x;
-  const tipSpeedX = hurried
-    ? arrived || dt <= 0
-      ? 0
-      : (x - motion.tipX) / dt
-    : tipRests
-      ? 0
-      : tx.v;
-  const tipSpeedY = hurried
-    ? arrived || dt <= 0
-      ? 0
-      : (y - motion.tipY) / dt
-    : tipRests
-      ? 0
-      : ty.v;
+  const tipX = tipRests ? targetX : tx.x;
+  const tipY = tipRests ? targetY : ty.x;
+  const tipSpeedX = tipRests ? 0 : tx.v;
+  const tipSpeedY = tipRests ? 0 : ty.v;
 
   // The lean, from the tip's own speed, so it follows what is drawn and settles as it does.
   let lean = 0;
@@ -655,16 +559,9 @@ const advance = (motion: PointerMotion, dt: number, options: PointerStepOptions)
       leanSpeed,
       driftTime,
       driftEnvelope,
-      due,
     },
     arrived,
-    resting:
-      !moving &&
-      !drifts &&
-      driftEnvelope === 0 &&
-      (hurried || tipRests) &&
-      lean === 0 &&
-      leanSpeed === 0,
+    resting: !moving && !drifts && driftEnvelope === 0 && tipRests && lean === 0 && leanSpeed === 0,
   };
 };
 
@@ -702,7 +599,6 @@ export const stepPointer = (
       lean: 0,
       leanSpeed: 0,
       driftEnvelope: 0,
-      due: Number.POSITIVE_INFINITY,
     };
     const drifts = !options.reduced && options.thinking && settled.driftTime < options.driftBudget;
     return { motion: settled, arrived: motion.moving, resting: !drifts };

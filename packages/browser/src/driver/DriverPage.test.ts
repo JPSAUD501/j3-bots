@@ -6,14 +6,16 @@ import {
   BrowserTabRef,
   MAX_BROWSER_SNAPSHOT_LENGTH,
 } from "@j3-bots/contracts";
+import { moveArrival, moveResponse, pointer } from "@j3-bots/design-tokens";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { chromium } from "playwright-core";
 import type { OwnViewport } from "./emulation.ts";
 import { MASKED_VALUE } from "./redact.ts";
-import { makeDriverPage } from "./DriverPage.ts";
+import { makeDriverPage, type PointerReporter } from "./DriverPage.ts";
 
 /** A Chromium to drive; CI and the checks set it, and without one these tests are skipped. */
 const executablePath = process.env["J3_TEST_CHROMIUM"];
@@ -120,6 +122,63 @@ describe.skipIf(executablePath === undefined)("makeDriverPage", () => {
           reason(yield* Effect.flip(driver.act({ action: "click", locator: send }))),
           "stale-ref",
         );
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "waits for a pointer drawn for someone to get there before it clicks or types, and for none otherwise",
+    () =>
+      Effect.gen(function* () {
+        const driver = yield* driven;
+        yield* driver.navigate({ kind: "url", url: `${SITE}/form` }, {});
+        const { tree } = yield* driver.snapshot({ includeImage: false });
+        yield* driver.evaluate({
+          expression: `window.pressed = [];
+            for (const kind of ["mousedown", "keydown"]) addEventListener(kind, () => pressed.push(Date.now()), true);`,
+          awaitPromise: false,
+        });
+        const pressed = Effect.map(
+          driver.evaluate({ expression: "pressed", awaitPromise: false }),
+          ({ value }) => Schema.decodeUnknownSync(Schema.Array(Schema.Number))(value),
+        );
+        const points: Array<{ readonly action: "move" | "click"; readonly at: number }> = [];
+        let drawn = true;
+        const reporter: PointerReporter = {
+          point: (_, action) => Effect.sync(() => void points.push({ action, at: Date.now() })),
+          drawn: Effect.sync(() => drawn),
+        };
+        const send = refOf(tree, "Send");
+        const name = refOf(tree, "Name");
+
+        // New to the page, the pointer comes in from behind its arrow before the click lands.
+        yield* driver.act({ action: "click", locator: send }, reporter);
+        // Typing into a field the pointer is not on: it goes there first.
+        yield* driver.act({ action: "type", locator: name, text: "a" }, reporter);
+        // The field has the focus now, so the pointer stays where it is.
+        yield* driver.act({ action: "type", locator: name, text: "d" }, reporter);
+        // With no one to draw the pointer for, nothing waits.
+        drawn = false;
+        yield* driver.act({ action: "click", locator: send }, reporter);
+
+        const [clicked, typed, , unwatched] = yield* pressed;
+        const [first, toName, last] = points;
+        assert.deepStrictEqual(
+          points.map((point) => point.action),
+          ["click", "move", "click"],
+        );
+        if (
+          clicked === undefined ||
+          typed === undefined ||
+          unwatched === undefined ||
+          first === undefined ||
+          toName === undefined ||
+          last === undefined
+        )
+          throw new Error("an action or a point is missing");
+        assert.isAtLeast(clicked - first.at, moveArrival(pointer.arriveResponse) * 1000 - 20);
+        assert.isAtLeast(typed - toName.at, moveArrival(moveResponse(0)) * 1000 - 20);
+        assert.isBelow(unwatched - last.at, 400);
       }).pipe(Effect.scoped),
     60_000,
   );

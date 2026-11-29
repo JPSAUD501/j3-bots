@@ -146,11 +146,14 @@ const noTab = Effect.fail(new BrowserHostError({ reason: "no-tab" }));
  * The page work of a host whose tabs are `DriverPage`s, which both hosts'
  * are: each call finds the tab's driver in `tabs` and runs there. A host
  * adds the calls it answers in its own way: hello, events, opening and
- * closing tabs, and sign-ins. `pointer` hears where a bot's action points.
+ * closing tabs, and sign-ins. `pointer` hears where a bot's action points,
+ * and `drawn` says whether a tab's pointer is drawn for someone now, the tab
+ * on a screen or watched: an action there waits for its pointer to arrive.
  */
 export const driverTabCalls = (
   tabs: ReadonlyMap<BrowserTabRef, DriverPage>,
   pointer: (event: Extract<BrowserHostEvent, { readonly type: "pointer" }>) => Effect.Effect<void>,
+  drawn: (tab: BrowserTabRef) => Effect.Effect<boolean>,
 ): PageHostTabCalls => {
   const on = <A>(
     tab: BrowserTabRef,
@@ -166,9 +169,10 @@ export const driverTabCalls = (
     snapshot: ({ tab, includeImage }) => on(tab, (driver) => driver.snapshot({ includeImage })),
     act: ({ tab, action }) =>
       on(tab, (driver) =>
-        driver.act(action, (point, kind) =>
-          pointer({ type: "pointer", tab, action: kind, ...point }),
-        ),
+        driver.act(action, {
+          point: (point, kind) => pointer({ type: "pointer", tab, action: kind, ...point }),
+          drawn: drawn(tab),
+        }),
       ),
     evaluate: ({ tab, expression, awaitPromise, timeoutMs }) =>
       on(tab, (driver) => driver.evaluate({ expression, awaitPromise, timeoutMs })),

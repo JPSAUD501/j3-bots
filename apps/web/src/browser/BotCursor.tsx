@@ -2,7 +2,6 @@
 import type { BrowserCursor } from "@j3-bots/client-runtime";
 import {
   arrivingAt,
-  moveResponse,
   pointerAside,
   pointerBounds,
   type PointerMotion,
@@ -14,7 +13,14 @@ import {
   type TagSide,
 } from "@j3-bots/client-runtime/presentation";
 import type { Bot } from "@j3-bots/contracts";
-import { eases, pointer, press, resolveAvatar, springs } from "@j3-bots/design-tokens";
+import {
+  eases,
+  moveResponse,
+  pointer,
+  press,
+  resolveAvatar,
+  springs,
+} from "@j3-bots/design-tokens";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { type AvatarHandle, BotAvatar } from "../components/avatar/BotAvatar";
 import { drive, reducedMotion } from "../components/avatar/ticker";
@@ -47,9 +53,8 @@ const DRIFT_PERIOD = pointer.drift.period / 1000;
  * path that suits the way it already heads, and leans into the move on its
  * tip, never more than `pointer.lean.most`; the tag and the ring never turn.
  * A click (`clicked`, the click's sequence, while it is still to answer)
- * plays as the pointer arrives, which it does within `pointer.clickDue`, as
- * the page answers the click: the arrow presses, a ring spreads and the face
- * smiles; `onAnswered` says so, for the click to be answered once. The
+ * plays as the pointer arrives: the arrow presses, a ring spreads and the
+ * face smiles; `onAnswered` says so, for the click to be answered once. The
  * tag opens on each point and closes a moment after it arrives, on `side`,
  * sliding there. Thinking before it acts, the tip drifts in a small figure
  * eight. While the person holds the tab (`held`) it moves aside and fades,
@@ -226,23 +231,19 @@ export function BotCursor({
   }, [width, height]);
 
   // Each point: from where it is on its path, mid-move too, or in from behind its arrow where it first points.
-  // A click to answer is on the page as the bot makes it: the pointer is there by then.
   const pointed = useEffectEvent((to: PointerPoint) => {
     const at = { x: to.x, y: to.y };
     const bounds = pointerBounds(page);
     const now = motion.current;
-    pending.current = to.action === "click" && clicked === to.sequence ? to.sequence : null;
-    const due = pending.current === null ? Number.POSITIVE_INFINITY : pointer.clickDue;
     if (now === null) {
-      motion.current = reduced
-        ? startMove(restingAt(at), at, 0, bounds)
-        : arrivingAt(at, bounds, due);
+      motion.current = reduced ? startMove(restingAt(at), at, 0, bounds) : arrivingAt(at, bounds);
       draw(motion.current, page);
     } else {
       const share =
         Math.hypot(at.x - now.x, at.y - now.y) / Math.max(1, Math.hypot(page.width, page.height));
-      motion.current = startMove(now, at, moveResponse(share), bounds, due);
+      motion.current = startMove(now, at, moveResponse(share), bounds);
     }
+    pending.current = to.action === "click" && clicked === to.sequence ? to.sequence : null;
     window.clearTimeout(closing.current);
     run();
   });
@@ -315,15 +316,12 @@ export function BotCursor({
   }, [side, tagWidth]);
   useEffect(() => () => sliding.current?.stop(), []);
 
-  // A pointer fades in where it first shows, but one whose first point is a click is there at
-  // once: it lands as the page answers, and its press and ring play in full.
-  const [fades] = useState(() => !(point.action === "click" && clicked === point.sequence));
   const open = tagged || held;
   return (
     <span
       ref={placed}
       aria-hidden
-      className={`${fades ? "fade-in " : ""}pointer-events-none absolute inset-0 block`}
+      className="fade-in pointer-events-none absolute inset-0 block"
       style={{
         zIndex: layer,
         opacity: held ? pointer.heldOpacity : 1,

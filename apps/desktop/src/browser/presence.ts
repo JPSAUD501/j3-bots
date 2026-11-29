@@ -55,6 +55,8 @@ export interface TabDrawing {
   /** Drawn for as long as the scope lives, shown or not: a viewer watches the page's pictures. */
   readonly watched: Effect.Effect<void, never, Scope.Scope>;
   readonly point: (pointer: PagePointer) => Effect.Effect<void>;
+  /** Whether the page draws the bots' pointers now, for the person or a viewer: a bot's action then waits for its pointer. */
+  readonly drawn: Effect.Effect<boolean>;
   /** Nothing drawn for as long as the scope lives: a bot reads the page, never its own pointer. */
   readonly hidden: Effect.Effect<void, never, Scope.Scope>;
   /** The tab went to a new document: its world is new, with nothing drawn. */
@@ -191,6 +193,7 @@ export const makeTabDrawing = Effect.fn("makeTabDrawing")(function* (
           if (drawing() && !(yield* send(now))) drawn = null;
         }),
       ),
+    drawn: Effect.sync(drawing),
     watched: Effect.acquireRelease(
       inTurn(() => {
         watchers += 1;

@@ -163,6 +163,15 @@ export const focusTextTarget = (target: unknown): boolean => {
   return active !== null && (active === element || element.contains(active));
 };
 
+/** Whether the focus is in the target already, or in the control it labels. */
+export const holdsFocus = (target: unknown): boolean => {
+  if (!(target instanceof Element)) return false;
+  const element = target instanceof HTMLLabelElement ? (target.control ?? target) : target;
+  const root = element.getRootNode();
+  const active = root instanceof ShadowRoot || root instanceof Document ? root.activeElement : null;
+  return active !== null && (active === element || element.contains(active));
+};
+
 /** Whether the target is, or labels, a picker or slider, which takes its value only from fill. */
 export const isValueOnlyInput = (target: unknown): boolean => {
   if (!(target instanceof Element)) return false;

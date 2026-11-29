@@ -71,12 +71,6 @@ export const pointer = {
   arriveResponse: 0.5,
   /** Its move aside answers in this many seconds. */
   asideResponse: 0.5,
-  /**
-   * A click lands on the page about this many seconds after its point is told,
-   * since the bot never waits for its pointer: a move to a click arrives within
-   * it, however far, so the press and the ring play as the page answers.
-   */
-  clickDue: 0.05,
   /** Thinking before it acts, the tip drifts in a figure eight this many px across each way, 0.55 of it up and down, once in `period` ms, easing in and out over `ease` ms. */
   drift: { size: 6, period: 2400, ease: 400 },
   /** The tag keeps this far from the page's edges, in px. */
@@ -84,3 +78,33 @@ export const pointer = {
   /** A tag flipped to the left of the point or above it sits this far from it, in px. */
   tagGap: 8,
 } as const;
+
+/**
+ * How long a move answers in, in seconds: `share` is its length as a share
+ * of the page's diagonal. Short moves answer sooner, so the pointer keeps up
+ * with a bot working in one place; half the diagonal and more take the longest.
+ */
+export const moveResponse = (share: number): number => {
+  "worklet";
+  const { shortest, longest } = pointer.response;
+  return shortest + (longest - shortest) * Math.sqrt(Math.min(1, Math.max(0, share) / 0.5));
+};
+
+/** How long a move on the progress spring takes from rest to first reach its end, as a share of its response. */
+const REACHES = (() => {
+  const damping = pointer.progressDamping;
+  const swing = Math.sqrt(1 - damping * damping);
+  // The spring from rest first reaches 1 when its swing has turned this far.
+  return (Math.PI - Math.atan(swing / damping)) / (2 * Math.PI * swing);
+})();
+
+/**
+ * How long a move answering in `response` seconds takes to arrive, in
+ * seconds: the moment it first reaches its point, lands there and plays its
+ * click. A bot's action on a page someone watches waits this long for its
+ * pointer (docs/architecture/browser.md, "The driver").
+ */
+export const moveArrival = (response: number): number => {
+  "worklet";
+  return REACHES * Math.max(0, response);
+};

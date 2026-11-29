@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { DrawnRect, PageSize, Point } from "./browser.ts";
-import { moveResponse, progressAt } from "./pointerMotion.ts";
+import { moveResponse } from "@j3-bots/design-tokens";
+import { progressAt } from "./pointerMotion.ts";
 
 // How a live view draws a picture of the page: resting so it covers the
 // view, then zoomed and moved by the person's fingers, or following the bot
@@ -214,8 +215,7 @@ export const viewResponseFor = (from: Zoom, to: Zoom, view: Size): number => {
 /**
  * The view `elapsed` ms into its move from `from` to `to`, answering in
  * `response` seconds on the spring a bot's pointer moves on: a followed view
- * moves as the pointer it follows does, in a straight line, and arrives with it
- * when it moves at its tempo; to a click the pointer darts ahead.
+ * moves as the pointer it follows does, in a straight line, and arrives with it.
  */
 export const movedBetween = (from: Zoom, to: Zoom, elapsed: number, response: number): Zoom => {
   const share = progressAt(elapsed / 1000, response);

@@ -983,7 +983,7 @@ export const makeDesktopBrowser = (options: {
     // The page host the server drives
 
     const reported = () => [...entries.values()].filter((entry) => entry.reported && !entry.ended);
-    // The page draws where the bot points too, without holding up what it does.
+    // The page draws where the bot points too; while it draws, the driver waits for the pointer (`drawn`).
     const pointer = (event: Extract<BrowserHostEvent, { readonly type: "pointer" }>) =>
       Effect.andThen(
         Effect.sync(() => {
@@ -992,7 +992,10 @@ export const makeDesktopBrowser = (options: {
         }),
         tell(event),
       );
-    const tabCalls = driverTabCalls(drivers, pointer);
+    const tabCalls = driverTabCalls(drivers, pointer, (tab) => {
+      const drawing = entries.get(tab)?.drawing;
+      return drawing === undefined ? Effect.succeed(false) : drawing.drawn;
+    });
     const paintingWhile = <A>(ref: BrowserTabRef, effect: Effect.Effect<A, BrowserHostError>) =>
       Effect.suspend(() => {
         const entry = entries.get(ref);

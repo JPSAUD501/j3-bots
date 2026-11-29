@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { pointer } from "@j3-bots/design-tokens";
+import { moveArrival, moveResponse, pointer } from "@j3-bots/design-tokens";
 import { describe, expect, it } from "vite-plus/test";
 import type { Point } from "./browser.ts";
 import {
   arrivingAt,
   leanFor,
-  moveResponse,
   pathAt,
   pointerBounds,
   type PointerMotion,
@@ -141,6 +140,21 @@ describe("a bot pointer's move", () => {
     expect(moveResponse(1)).toBe(pointer.response.longest);
   });
 
+  it("arrives when `moveArrival` says, near or far, which a watched bot's action waits for", () => {
+    for (const share of [0, 0.1, 0.5]) {
+      const response = moveResponse(share);
+      const arrivals: Array<number> = [];
+      const to = { x: 140 + 1500 * share, y: 400 };
+      run(far({ x: 100, y: 100 }, to, response), 2, 240, moving, (step, time) => {
+        if (step.arrived) arrivals.push(time);
+      });
+      expect(arrivals).toHaveLength(1);
+      expect(Math.abs((arrivals[0] ?? Number.NaN) - moveArrival(response))).toBeLessThanOrEqual(
+        1 / 240,
+      );
+    }
+  });
+
   it("comes in to a new page from behind its arrow, and arrives upright", () => {
     const at = { x: 400, y: 300 };
     const arriving = arrivingAt(at, bounds);
@@ -154,79 +168,6 @@ describe("a bot pointer's move", () => {
     });
     expect({ x: end.tipX, y: end.tipY }).toEqual(at);
     expect(most).toBeLessThan(3);
-  });
-});
-
-describe("a bot pointer's click", () => {
-  const due = pointer.clickDue;
-
-  it("is at its point by the time the page answers, however far, at 30, 60 and 120 Hz", () => {
-    for (const hz of [30, 60, 120]) {
-      for (const to of [
-        { x: 110, y: 105 },
-        { x: 640, y: 400 },
-        { x: 1260, y: 780 },
-      ]) {
-        const landings: Array<{ readonly time: number; readonly x: number; readonly y: number }> =
-          [];
-        run(
-          startMove(restingAt({ x: 100, y: 100 }), to, moveResponse(0.6), bounds, due),
-          1,
-          hz,
-          moving,
-          (step, time) => {
-            if (step.arrived) landings.push({ time, x: step.motion.tipX, y: step.motion.tipY });
-          },
-        );
-        const [landed, ...again] = landings;
-        if (landed === undefined) throw new Error("it never arrived");
-        expect(again).toEqual([]);
-        const { time, x, y } = landed;
-        // On the frame that takes it past its time, never on a later one.
-        expect(time).toBeLessThanOrEqual(Math.ceil(due * hz - 1e-6) / hz + 1e-9);
-        expect({ x, y }).toEqual(to);
-      }
-    }
-  });
-
-  it("sets off from where the arrow is drawn mid-move, and stays where it clicked", () => {
-    const hz = 60;
-    let motion = run(far({ x: 100, y: 400 }, { x: 1100, y: 400 }), 0.2, hz);
-    const drawn = { x: motion.tipX, y: motion.tipY };
-    motion = startMove(motion, { x: 600, y: 100 }, moveResponse(0.3), bounds, due);
-    // Where its path sets off is where the arrow was drawn, not where its path was.
-    expect({ x: motion.path.x0, y: motion.path.y0 }).toEqual(drawn);
-    const end = run(motion, 2, hz);
-    expect({ x: end.tipX, y: end.tipY, lean: end.lean }).toEqual({ x: 600, y: 100, lean: 0 });
-  });
-
-  it("cut short by a new point, goes there without flying past it or off the page", () => {
-    const hz = 60;
-    const darting = run(
-      startMove(restingAt({ x: 100, y: 100 }), { x: 1200, y: 700 }, moveResponse(0.6), bounds, due),
-      1 / hz,
-      hz,
-    );
-    const to = { x: darting.tipX + 20, y: darting.tipY + 20 };
-    let past = 0;
-    run(startMove(darting, to, moveResponse(0.02), bounds), 2, hz, moving, (step) => {
-      const { tipX, tipY } = step.motion;
-      expect(tipX >= 0 && tipX <= page.width && tipY >= 0 && tipY <= page.height).toBe(true);
-      past = Math.max(past, Math.hypot(tipX - to.x, tipY - to.y));
-    });
-    expect(past).toBeLessThan(40);
-  });
-
-  it("from a thinking drift, lands on its point and does not drift away after", () => {
-    const at = { x: 400, y: 300 };
-    const thinking = { ...moving, thinking: true, driftBudget: Number.POSITIVE_INFINITY };
-    const drifting = run(startMove(restingAt(at), at, 0.45, bounds), 0.9, 60, thinking);
-    expect(Math.hypot(drifting.tipX - at.x, drifting.tipY - at.y)).toBeGreaterThan(1);
-    const to = { x: 700, y: 500 };
-    const clicked = startMove(drifting, to, moveResponse(0.2), bounds, due);
-    run(clicked, 1, 60, moving, (step, time) => {
-      if (time > due + 1 / 60) expect({ x: step.motion.tipX, y: step.motion.tipY }).toEqual(to);
-    });
   });
 });
 
