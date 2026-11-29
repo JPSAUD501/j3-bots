@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { UrlRefused } from "@j3-bots/connectors";
 import { DEFAULT_GUARD, makeGuardedFetch, type UrlPolicy } from "@j3-bots/connectors/guard";
-import type { PageVia } from "@j3-bots/contracts";
+import type { BrowserCookie, PageVia } from "@j3-bots/contracts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import packageJson from "../../package.json" with { type: "json" };
 import { Browser } from "../browser/Browser.ts";
+import { cookieSetBy, sameCookie } from "../browser/signins/sent.ts";
 import { SignIns } from "../browser/signins/SignIns.ts";
 import { htmlLines, jsonLines, type PageLines, renderedLines } from "./pageText.ts";
 
@@ -111,14 +112,23 @@ const linesOf = (text: string, contentType: string): PageLines => {
   return /text\/plain/i.test(contentType) ? renderedLines(text, false) : htmlLines(text);
 };
 
-/** The cookies a redirect's answer set, by name, for the rest of the read. */
-const cookiesSet = (response: Response, into: Map<string, string>) => {
-  for (const line of response.headers.getSetCookie()) {
-    const [pair = ""] = line.split(";");
-    const at = pair.indexOf("=");
-    if (at > 0) into.set(pair.slice(0, at).trim(), pair.slice(at + 1).trim());
-  }
-};
+/**
+ * The cookies `response`, an answer from `url`, set, with those set earlier
+ * in the read: each keeps the domain and path it was set for, so a later hop
+ * gets it only where a browser would send it.
+ */
+const withCookiesSet = (
+  set: ReadonlyArray<BrowserCookie>,
+  response: Response,
+  url: URL,
+  nowSeconds: number,
+): ReadonlyArray<BrowserCookie> =>
+  response.headers.getSetCookie().reduce<ReadonlyArray<BrowserCookie>>((kept, line) => {
+    const cookie = cookieSetBy(line, url, nowSeconds);
+    return cookie === undefined
+      ? kept
+      : [...kept.filter((earlier) => !sameCookie(earlier, cookie)), cookie];
+  }, set);
 
 export const layer = Layer.effect(
   PageReader,
@@ -134,22 +144,21 @@ export const layer = Layer.effect(
     });
 
     /**
-     * One `GET`, following redirects, each hop with the jar's cookies for
-     * its address and those the chain set. Nothing goes back into the jar.
+     * One `GET`, following redirects, each hop with the cookies a browser
+     * sends to its address: the jar's, and those the chain set, each for the
+     * site that set it. Nothing goes back into the jar.
      */
     const plain = (url: string) =>
       Effect.gen(function* () {
-        const set = new Map<string, string>();
+        let set: ReadonlyArray<BrowserCookie> = [];
         let target = new URL(url);
         for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-          const jar = yield* signIns.cookieHeaderFor(target);
-          const chain = [...set].map(([name, value]) => `${name}=${value}`).join("; ");
-          const cookie = [jar, chain].filter((part) => part !== undefined && part !== "").join("; ");
+          const cookie = yield* signIns.cookieHeaderFor(target, set);
           const headers: Record<string, string> = {
             "user-agent": USER_AGENT,
             accept: "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
           };
-          if (cookie !== "") headers["cookie"] = cookie;
+          if (cookie !== undefined) headers["cookie"] = cookie;
           const requested = target;
           const response = yield* Effect.tryPromise({
             try: (signal) => fetch(requested, { headers, signal }),
@@ -157,7 +166,12 @@ export const layer = Layer.effect(
           });
           const location = response.headers.get("location");
           if (response.status >= 300 && response.status < 400 && location !== null) {
-            cookiesSet(response, set);
+            set = withCookiesSet(
+              set,
+              response,
+              requested,
+              Math.floor((yield* Clock.currentTimeMillis) / 1000),
+            );
             yield* Effect.promise(() => response.body?.cancel() ?? Promise.resolve());
             target = new URL(location, target);
             continue;
