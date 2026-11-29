@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  type AskedPage,
   BotId,
+  BrowserTabRef,
   CommandId,
   DeviceId,
   DIAGNOSTICS_API_VERSION,
@@ -1813,6 +1815,40 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
       }).pipe(Effect.provide(client())),
   );
 
+  it.effect(
+    "sends the pages a draft asks about where their chips stood, and the next draft asks about none",
+    () =>
+      Effect.gen(function* () {
+        yield* pairAndConnect;
+        const { sends } = yield* Taps;
+        const target: EntryTarget = { _tag: "conversation", botId: yield* createBot("Wren") };
+        const conversation = yield* (yield* Conversations).open(target);
+        const drafts = yield* Drafts;
+        const page: AskedPage = {
+          tab: BrowserTabRef.make("tab-search"),
+          url: "https://example.com/search?q=hello",
+          title: "Search",
+          asked: { _tag: "selection", text: "What are you thinking?" },
+        };
+        yield* drafts.setText(target, "  What is this?");
+        assert.strictEqual(yield* drafts.askAbout(target, page, "  What is this".length), "added");
+        // Asked about again, it stays where it is.
+        assert.strictEqual(yield* drafts.askAbout(target, page, 0), "added");
+        assert.strictEqual(yield* drafts.send(target), "sent");
+        yield* Queue.take(sends);
+        const sent = yield* waitFor(conversation.state, (state) =>
+          state.items.some((item) => item._tag === "message" && item.text === "What is this?"),
+        );
+        const message = sent.items.find(
+          (item) => item._tag === "message" && item.text === "What is this?",
+        );
+        assert.deepStrictEqual(message?._tag === "message" ? message.pages : undefined, [
+          { ...page, at: "What is this".length },
+        ]);
+        assert.isUndefined(drafts.state.get().get(targetKey(target)));
+      }).pipe(Effect.provide(client())),
+  );
+
   it.effect("goes offline when the platform loses the network, though the socket still works", () =>
     Effect.gen(function* () {
       yield* pairAndConnect;
@@ -2590,6 +2626,7 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
           text: "as written",
           mentions: [],
           quotes: [],
+          pages: [],
           files: [],
           sending: true,
         });
@@ -3538,6 +3575,7 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
         text: "do not lose me",
         mentions: [],
         quotes: [],
+        pages: [],
         files: [],
         sending: false,
       });

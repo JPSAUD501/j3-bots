@@ -66,6 +66,7 @@ export type QuickAccessIntents = TimelineIntents &
     | "detachFile"
     | "quoteInDraft"
     | "unquoteInDraft"
+    | "unaskInDraft"
     | "sendDraft"
     | "retryDrafts"
     | "restoreDraft"

@@ -84,6 +84,7 @@ import {
   LookingAt,
   MAX_SECRET_ASK_VALUES,
   ConversationMentions,
+  MessagePages,
   QuoteRequests,
   Mentions,
   MessageText,
@@ -244,6 +245,12 @@ export const RosterRpcs = RpcGroup.make(
          * then.
          */
         quoteComments: Schema.optionalKey(Schema.Literal(true)),
+        /**
+         * Always `true` from a server that takes `message.send`'s `pages`
+         * (decision 0119); a client puts a page the operator asks about in
+         * the draft as a chip only then, and as its address otherwise.
+         */
+        pages: Schema.optionalKey(Schema.Literal(true)),
         /**
          * Always `true` from a server that takes screen recordings at
          * `HTTP_PATHS.recordingUploads`; a client offers to record the
@@ -426,6 +433,14 @@ export const EntryRpcs = RpcGroup.make(
        * ignores it.
        */
       quotes: Schema.optionalKey(QuoteRequests),
+      /**
+       * The pages of J3 Bots' browser it asks its bot about, each placed in
+       * `text` (decision 0119). Only in a bot's conversation: in a room, or
+       * with places that do not fit the text, it fails with
+       * `Invalid("pages")`. Offered only once the roster snapshot carries
+       * `pages`: a server that predates them ignores it.
+       */
+      pages: Schema.optionalKey(MessagePages),
     },
     success: EntryId,
     error: CommandError,

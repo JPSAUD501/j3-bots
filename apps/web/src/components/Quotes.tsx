@@ -128,9 +128,10 @@ function SentQuote({ quote }: { readonly quote: MessageQuote }) {
   );
 }
 
-// A passage in a message's text (decision 0118): a small token of the bubble's own ink, so it
-// reads in the operator's bubble and a bot's alike, its words cut short with an ellipsis.
-const inlineQuote =
+// A passage in a message's text (decision 0118), or a page it asks about (decision 0119): a small
+// token of the bubble's own ink, so it reads in the operator's bubble and a bot's alike, its words
+// cut short with an ellipsis.
+export const inlineSentChip =
   "mx-0.5 inline-flex h-[1.5em] max-w-[min(16em,100%)] min-w-0 items-center gap-1 rounded-md bg-[color-mix(in_oklab,currentColor_11%,transparent)] px-1.5 align-[-0.3em] text-[0.875em] leading-none select-none";
 
 /** The passage's words in an inline chip: its quote mark, then the words, on one line. */
@@ -160,7 +161,7 @@ export function InlineSentQuote({ quote }: { readonly quote: MessageQuote }) {
   const title = quote.comment === undefined ? shown : `${shown}\n\n${quote.comment}`;
   if (go === null) {
     return (
-      <span title={title} className={inlineQuote}>
+      <span title={title} className={inlineSentChip}>
         <span className="sr-only">{t("quote.quoting", { name: author.name })}:</span>
         <InlineQuoteFace words={shown} lost={lost} />
       </span>
@@ -175,7 +176,7 @@ export function InlineSentQuote({ quote }: { readonly quote: MessageQuote }) {
       aria-disabled={settled}
       onClick={go}
       className={cn(
-        inlineQuote,
+        inlineSentChip,
         "cursor-pointer transition-colors duration-(--duration-fast) ease-out hover:bg-[color-mix(in_oklab,currentColor_17%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-disabled:cursor-default aria-disabled:hover:bg-[color-mix(in_oklab,currentColor_11%,transparent)]",
       )}
     >
@@ -311,6 +312,38 @@ function QuoteChip({
   );
 }
 
+/** A chip in the composer's text: a passage the draft places, or a page it asks about. */
+export const inlineDraftChip =
+  "arrive mx-0.5 inline-flex h-6 max-w-56 items-center gap-0.5 rounded-md border border-border bg-muted ps-1.5 align-middle text-xs leading-none text-foreground select-none";
+
+/** An inline chip's way out in the composer: it leaves the field its focus and caret. */
+export function InlineChipRemove({
+  label,
+  unavailable,
+  onRemove,
+}: {
+  readonly label: string;
+  readonly unavailable: boolean;
+  readonly onRemove: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-label={label}
+      aria-disabled={unavailable}
+      // The field keeps the focus and its caret.
+      onPointerDown={(event) => event.preventDefault()}
+      onClick={() => {
+        if (!unavailable) onRemove();
+      }}
+      className="flex h-full shrink-0 cursor-pointer items-center px-1 text-muted-foreground hover:text-foreground aria-disabled:cursor-default aria-disabled:opacity-50"
+    >
+      <XIcon aria-hidden className="size-3.5" />
+    </button>
+  );
+}
+
 /**
  * A passage the draft places in its text (decision 0118), where its mark
  * stands: an inline chip with its quote mark and its words, cut short, a
@@ -335,7 +368,7 @@ export function InlineDraftQuote({
   return (
     <span
       title={quote.comment === undefined ? words : `${words}\n\n${quote.comment}`}
-      className="arrive mx-0.5 inline-flex h-6 max-w-56 items-center gap-0.5 rounded-md border border-border bg-muted ps-1.5 align-middle text-xs leading-none text-foreground select-none"
+      className={inlineDraftChip}
     >
       <span className="sr-only">{t("quote.quoting", { name: author.name })}:</span>
       <QuoteIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
@@ -349,20 +382,7 @@ export function InlineDraftQuote({
           inline
         />
       )}
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label={t("quote.remove")}
-        aria-disabled={unavailable}
-        // The field keeps the focus and its caret.
-        onPointerDown={(event) => event.preventDefault()}
-        onClick={() => {
-          if (!unavailable) onRemove();
-        }}
-        className="flex h-full shrink-0 cursor-pointer items-center px-1 text-muted-foreground hover:text-foreground aria-disabled:cursor-default aria-disabled:opacity-50"
-      >
-        <XIcon aria-hidden className="size-3.5" />
-      </button>
+      <InlineChipRemove label={t("quote.remove")} unavailable={unavailable} onRemove={onRemove} />
     </span>
   );
 }

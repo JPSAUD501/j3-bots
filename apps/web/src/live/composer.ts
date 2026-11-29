@@ -15,7 +15,14 @@ import { desktop } from "./desktop";
 import { useDictationSource } from "./dictation";
 import { openMicrophone } from "./microphone";
 
-const blankDraft: Draft = { text: "", mentions: [], quotes: [], files: [], sending: false };
+const blankDraft: Draft = {
+  text: "",
+  mentions: [],
+  quotes: [],
+  pages: [],
+  files: [],
+  sending: false,
+};
 
 /** What a conversation's composer shows and asks for, the same wherever the conversation shows. */
 export interface ComposerSource {
@@ -37,6 +44,7 @@ export interface ComposerSource {
     | "detachFile"
     | "quoteInDraft"
     | "unquoteInDraft"
+    | "unaskInDraft"
     | "sendDraft"
     | "retryDrafts"
     | "restoreDraft"
@@ -113,6 +121,7 @@ export function useComposerSource(
       detachFile: j3.detachFile,
       quoteInDraft: j3.quoteInDraft,
       unquoteInDraft: j3.unquoteInDraft,
+      unaskInDraft: j3.unaskInDraft,
       restoreDraft: j3.restoreDraft,
       retryDrafts: j3.retryDrafts,
       dismissDraftOffer: j3.dismissDraftOffer,

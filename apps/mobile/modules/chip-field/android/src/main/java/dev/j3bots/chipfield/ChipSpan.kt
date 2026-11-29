@@ -19,13 +19,17 @@ import kotlin.math.roundToInt
 internal interface ChipSource {
   fun lookOf(key: String): ChipLook?
   fun imageOf(look: ChipLook): Bitmap?
+  /** A page's site icon, decoded. */
+  fun iconOf(look: ChipLook): Bitmap?
   val fieldLook: FieldLook
   val density: Float
 }
 
 /**
- * A file's chip, drawn over the one mark that stands for it: its image or a
- * page, its name, and a way out. It keeps where it was last drawn, in the
+ * A chip, drawn over the one mark that stands for it: for a file, its image
+ * or a page, and its name; for a quoted passage, a quote mark and its words;
+ * for a page of the browser, the site's icon or a globe, and what was asked
+ * about on it; then a way out. It keeps where it was last drawn, in the
  * text's own coordinates, so a tap can be told to land on it.
  */
 internal class ChipSpan(val key: String, private val source: ChipSource) : ReplacementSpan() {
@@ -41,8 +45,14 @@ internal class ChipSpan(val key: String, private val source: ChipSource) : Repla
       isFakeBoldText = false
     }
 
+  // A file's name is cut in its middle, which keeps its kind; words are cut at their end.
   private fun label(paint: Paint, look: ChipLook?): CharSequence =
-    TextUtils.ellipsize(look?.label ?: "", labelPaint(paint), 150 * dp, TextUtils.TruncateAt.MIDDLE)
+    TextUtils.ellipsize(
+      look?.label ?: "",
+      labelPaint(paint),
+      150 * dp,
+      if (look == null || look.kind == "file") TextUtils.TruncateAt.MIDDLE else TextUtils.TruncateAt.END,
+    )
 
   private fun width(paint: Paint, look: ChipLook?): Float {
     val h = height(paint)
@@ -111,11 +121,21 @@ internal class ChipSpan(val key: String, private val source: ChipSource) : Repla
     val muted = argb(if (failed) field.failedText else field.mutedColor)
     val thumb = h - 6 * dp
     val box = RectF(left + 3 * dp, center - thumb / 2, left + 3 * dp + thumb, center + thumb / 2)
-    val image = look?.let(source::imageOf)
-    if (image != null) {
-      drawImage(canvas, image, box, 4 * dp, if (uploading) 150 else 255)
-    } else {
-      drawPage(canvas, box, muted)
+    when (look?.kind) {
+      "quote" -> drawQuoteMark(canvas, box, muted)
+      "page" -> {
+        val icon = look?.let(source::iconOf)
+        if (icon != null) drawImage(canvas, icon, box.insetBy(dp), 3 * dp, 255)
+        else drawGlobe(canvas, box, muted)
+      }
+      else -> {
+        val image = look?.let(source::imageOf)
+        if (image != null) {
+          drawImage(canvas, image, box, 4 * dp, if (uploading) 150 else 255)
+        } else {
+          drawPage(canvas, box, muted)
+        }
+      }
     }
 
     val labelPaint = labelPaint(paint).apply {
@@ -162,6 +182,42 @@ internal class ChipSpan(val key: String, private val source: ChipSource) : Repla
     canvas.drawRoundRect(box, radius, radius, paint)
   }
 
+  /** An opening quote mark, for a quoted passage: two filled drops. */
+  private fun drawQuoteMark(canvas: Canvas, box: RectF, color: Int) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      this.color = color
+      style = Paint.Style.FILL
+    }
+    val r = box.width() * 0.13f
+    val cy = box.centerY() + r * 0.4f
+    for (cx in listOf(box.centerX() - r * 1.4f, box.centerX() + r * 1.4f)) {
+      canvas.drawCircle(cx, cy, r, paint)
+      val tail = Path().apply {
+        moveTo(cx - r, cy)
+        quadTo(cx - r, cy - r * 2.4f, cx + r * 0.6f, cy - r * 2.8f)
+        lineTo(cx + r * 0.2f, cy - r * 2.1f)
+        quadTo(cx - r * 0.2f, cy - r * 1.2f, cx, cy - r)
+        close()
+      }
+      canvas.drawPath(tail, paint)
+    }
+  }
+
+  /** A globe, for a page of the browser whose site gave no icon. */
+  private fun drawGlobe(canvas: Canvas, box: RectF, color: Int) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      this.color = color
+      style = Paint.Style.STROKE
+      strokeWidth = 1.3f * dp
+    }
+    val r = box.width() * 0.36f
+    val cx = box.centerX()
+    val cy = box.centerY()
+    canvas.drawCircle(cx, cy, r, paint)
+    canvas.drawOval(RectF(cx - r * 0.45f, cy - r, cx + r * 0.45f, cy + r), paint)
+    canvas.drawLine(cx - r, cy, cx + r, cy, paint)
+  }
+
   /** A page with a folded corner, for a file with no image. */
   private fun drawPage(canvas: Canvas, box: RectF, color: Int) {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -189,6 +245,9 @@ internal class ChipSpan(val key: String, private val source: ChipSource) : Repla
     canvas.drawPath(page, paint)
   }
 }
+
+/** `this`, smaller by `by` on every side. */
+private fun RectF.insetBy(by: Float) = RectF(left + by, top + by, right - by, bottom - by)
 
 /** A color React Native's `processColor` gave, as Android's ARGB. */
 internal fun argb(value: Double): Int = (value.toLong() and 0xFFFFFFFFL).toInt()

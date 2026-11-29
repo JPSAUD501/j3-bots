@@ -36,6 +36,8 @@ export type RosterFrame =
       readonly quotes: true;
       /** `message.send` takes a comment on a quoted passage, so clients offer one. */
       readonly quoteComments: true;
+      /** `message.send` takes `pages` (decision 0119), so clients put a page asked about as a chip. */
+      readonly pages: true;
       /** The server takes screen recordings (`HTTP_PATHS.recordingUploads`), so clients offer one. */
       readonly screenRecordings: true;
       /** The voice socket takes `start`'s `transcript`, so the desktop app writes down a recording's voice. */
@@ -267,6 +269,7 @@ export const layer = Layer.effect(
             conversationMentions: true,
             quotes: true,
             quoteComments: true,
+            pages: true,
             screenRecordings: true,
             recordingTranscripts: true,
             themes: true,

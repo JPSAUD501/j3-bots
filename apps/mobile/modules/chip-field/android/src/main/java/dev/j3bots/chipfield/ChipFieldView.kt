@@ -29,16 +29,17 @@ import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private const val MARK = '￼'
+/** The marks a chip stands on: a file's, a quoted passage's, and a page's. */
+private val MARKS = setOf('\uFFFC', '\uFFF9', '\uFFFA')
 
 /** Decodes chip images away from the main thread: one at a time, as they are few and small. */
 private val decoder = Executors.newSingleThreadExecutor()
 
 /**
- * The field. Its text is the draft's, each file's mark covered by the file's
- * chip and each picked mention's text by the mention's chip; the operator
- * edits it as any Android text, and a file's chip deletes as the one
- * character it stands on. It tells each edit with the whole text, the chips'
+ * The field. Its text is the draft's, each mark covered by its chip (a
+ * file's, a quoted passage's or a page's) and each picked mention's text by
+ * the mention's chip; the operator edits it as any Android text, and a chip
+ * deletes as the one character it stands on. It tells each edit with the whole text, the chips'
  * order and an event count; a value from React that answers an older edit
  * than the field has made is not shown over it. While dictation places words,
  * the ones it may still change are drawn in the placeholder's color.
@@ -188,6 +189,8 @@ class ChipFieldView(context: Context, appContext: AppContext) :
     return null
   }
 
+  override fun iconOf(look: ChipLook): Bitmap? = look.icon?.let(::faceOf)
+
   override fun faceOf(face: String): Bitmap? {
     faces.get(face)?.let { return it }
     // A face is a small PNG, read once: decoding it here is quicker than a frame.
@@ -199,7 +202,7 @@ class ChipFieldView(context: Context, appContext: AppContext) :
 
   /**
    * Takes out what the operator's edit left that no chip covers: a mark typed
-   * or pasted, which is no file's, and a chip whose mark was deleted; and a
+   * or pasted, which is no chip's, and a chip whose mark was deleted; and a
    * mention's chip whose text was edited, which no longer mentions anyone.
    */
   private fun tidy(text: Editable) {
@@ -213,11 +216,11 @@ class ChipFieldView(context: Context, appContext: AppContext) :
       for (span in text.getSpans(0, text.length, ChipSpan::class.java)) {
         val start = text.getSpanStart(span)
         val end = text.getSpanEnd(span)
-        if (end - start != 1 || text[start] != MARK) text.removeSpan(span)
+        if (end - start != 1 || text[start] !in MARKS) text.removeSpan(span)
       }
       var index = text.length - 1
       while (index >= 0) {
-        if (text[index] == MARK && text.getSpans(index, index + 1, ChipSpan::class.java).isEmpty()) {
+        if (text[index] in MARKS && text.getSpans(index, index + 1, ChipSpan::class.java).isEmpty()) {
           text.delete(index, index + 1)
         }
         index -= 1
@@ -315,7 +318,7 @@ class ChipFieldView(context: Context, appContext: AppContext) :
     val next = SpannableStringBuilder(value.text)
     var chip = 0
     for (index in value.text.indices) {
-      if (value.text[index] != MARK) continue
+      if (value.text[index] !in MARKS) continue
       val key = value.keys.getOrNull(chip) ?: break
       chip += 1
       next.setSpan(ChipSpan(key, this), index, index + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)

@@ -342,11 +342,12 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             ).pipe(Effect.map(decodeText));
             assert.strictEqual(copied, `${site}/next`);
             yield* rightClick(app, page, site, "#link");
+            // The link as a chip in the draft: its words and the page's title, not its address.
             yield* choose(page, "Ask Garden Bot about this link");
             yield* Effect.promise(() =>
               page
                 .getByRole("combobox", { name: `Message ${bot.profile.name}` })
-                .getByText(`${site}/next`)
+                .getByText("The next page", { exact: true })
                 .waitFor({ timeout: STEP }),
             );
 
@@ -354,7 +355,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             assert.include(yield* rightClick(app, page, site, "#picture"), "Copy image address");
             assert.includeMembers(
               [...(yield* rightClick(app, page, site, "body", 320))],
-              ["Back", "Reload", "Save as PDF…"],
+              ["Back", "Reload", "Save as PDF…", "Ask Garden Bot about this page"],
             );
             yield* closeMenu(app, page, site);
 

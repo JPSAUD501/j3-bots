@@ -13,6 +13,7 @@ const i18n = createI18n("en");
 
 const NOTHING: PageMenuParams = {
   linkURL: "",
+  linkText: "",
   srcURL: "",
   mediaType: "none",
   isEditable: false,
@@ -84,7 +85,7 @@ describe("the page's menu", () => {
     );
   });
 
-  it("offers nothing for a link the browser would not open", () => {
+  it("offers the page's own actions for a link the browser would not open, and asking about the page", () => {
     const items = pageMenu({ ...NOTHING, linkURL: "file:///etc/hosts" }, SHARED, i18n);
     assert.deepStrictEqual(labels(items), [
       "Back",
@@ -93,7 +94,17 @@ describe("the page's menu", () => {
       "—",
       "Save as PDF…",
       "Print…",
+      "—",
+      "Ask Scout about this page",
     ]);
+    assert.deepStrictEqual(items.at(-1)?._tag === "item" ? items.at(-1) : null, {
+      _tag: "item",
+      label: "Ask Scout about this page",
+      action: { _tag: "ask", bot: SCOUT, about: { _tag: "page" } },
+      enabled: true,
+    });
+    const inPrivate = pageMenu(NOTHING, { ...SHARED, private: true }, i18n);
+    assert.notInclude(labels(inPrivate).join(" "), "Ask");
   });
 
   it("puts the spelling suggestions first in a field, then its edits as it allows them", () => {

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type {
+  AskedPage,
   BrowserSite,
   ClientTelemetryEvent,
   SentTelemetryEvent,
@@ -530,6 +531,8 @@ export interface J3Client {
   readonly quotes: Readable<boolean>;
   /** See `Roster.quoteComments`: whether a quoted passage takes a comment. */
   readonly quoteComments: Readable<boolean>;
+  /** See `Roster.pages`: whether a message takes the pages of the browser it asks about. */
+  readonly takesPages: Readable<boolean>;
   /** See `Roster.screenRecordings`: whether recording the screen is offered. */
   readonly screenRecordings: Readable<boolean>;
   readonly engine: Readable<Synced<EngineStatusValue>>;
@@ -641,6 +644,18 @@ export interface J3Client {
   ) => "added" | "full" | "not-now";
   /** Takes the draft's quote at `index` out. */
   readonly unquoteInDraft: (target: EntryTarget, index: number) => void;
+  /**
+   * Adds a page of the browser the operator asks about to the draft
+   * (`Drafts.askAbout`), its mark at `at` in the text or after it: `full`
+   * when it asks about all the pages a message can, and nothing changed.
+   */
+  readonly askInDraft: (
+    target: EntryTarget,
+    page: AskedPage,
+    at?: number,
+  ) => "added" | "full" | "not-now";
+  /** Takes the draft's page at `index` out, and its chip. */
+  readonly unaskInDraft: (target: EntryTarget, index: number) => void;
   /**
    * Sends the draft once and clears it. `addressing` is whom a room message
    * wakes, or what a message in a bot's conversation mentions; leaving it out
@@ -1106,6 +1121,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
     conversationMentions: services.roster.conversationMentions,
     quotes: services.roster.quotes,
     quoteComments: services.roster.quoteComments,
+    takesPages: services.roster.pages,
     screenRecordings: services.roster.screenRecordings,
     pairs: services.pairs.state,
     engine: services.engine.state,
@@ -1236,6 +1252,8 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
     detachFile: (target, key) => fire(services.drafts.detach(target, key)),
     quoteInDraft: (target, quote, at) => run.sync(services.drafts.quote(target, quote, at)),
     unquoteInDraft: (target, index) => run.sync(services.drafts.unquote(target, index)),
+    askInDraft: (target, page, at) => run.sync(services.drafts.askAbout(target, page, at)),
+    unaskInDraft: (target, index) => run.sync(services.drafts.unask(target, index)),
     sendDraft: (target, addressing, context) =>
       run.promise(
         services.drafts.send(

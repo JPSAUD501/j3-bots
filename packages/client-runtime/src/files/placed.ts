@@ -20,11 +20,20 @@ export const FILE_MARK = "￼";
  */
 export const QUOTE_MARK = "\uFFF9";
 
-/** A mark that places something in a draft's text: a file's, or a quoted passage's. */
-export type Mark = typeof FILE_MARK | typeof QUOTE_MARK;
+/**
+ * The character that stands for a page of the browser the draft asks about
+ * (decision 0119): Unicode's interlinear annotation separator, which a field
+ * draws the page's chip over. A draft's text holds one for each of its pages,
+ * in their order. As with `FILE_MARK`, text typed or pasted never brings one.
+ */
+export const PAGE_MARK = "\uFFFA";
+
+/** A mark that places something in a draft's text: a file's, a quoted passage's or a page's. */
+export type Mark = typeof FILE_MARK | typeof QUOTE_MARK | typeof PAGE_MARK;
 
 /** Whether `char` is a mark that places something. */
-export const isMark = (char: string): char is Mark => char === FILE_MARK || char === QUOTE_MARK;
+export const isMark = (char: string): char is Mark =>
+  char === FILE_MARK || char === QUOTE_MARK || char === PAGE_MARK;
 
 /** How many of `mark` `text` holds: by default, how many files it places. */
 export const markCount = (text: string, mark: Mark = FILE_MARK): number =>
@@ -72,14 +81,14 @@ export function withoutMarks(
 }
 
 /**
- * `writing` placing exactly `count` files: marks past `count` go, from the
- * last, and missing ones are added at the end, for files a draft holds that
- * its text does not place.
+ * `writing` placing exactly `count` files (or of what `mark` places): marks
+ * past `count` go, from the last, and missing ones are added at the end, for
+ * files a draft holds that its text does not place.
  */
-export function fittedMarks(writing: Writing, count: number): Writing {
-  const marks = markCount(writing.text);
-  if (marks > count) return withoutMarks(writing, (index) => index >= count);
-  if (marks < count) return { ...writing, text: writing.text + FILE_MARK.repeat(count - marks) };
+export function fittedMarks(writing: Writing, count: number, mark: Mark = FILE_MARK): Writing {
+  const marks = markCount(writing.text, mark);
+  if (marks > count) return withoutMarks(writing, (index) => index >= count, mark);
+  if (marks < count) return { ...writing, text: writing.text + mark.repeat(count - marks) };
   return writing;
 }
 
@@ -121,19 +130,21 @@ const isLow = (unit: number) => unit >= 0xdc00 && unit <= 0xdfff;
 /**
  * What a draft sends: its text without marks, trimmed as a message is, and
  * where each of its files stands in that text, by its mark, as
- * `message.send`'s `attachmentOffsets` take them, and each passage it places,
- * as a quote's `at` takes it (`quotePlaces`). Something placed in the space
- * trimmed away stands at the edge of the text.
+ * `message.send`'s `attachmentOffsets` take them, each passage it places, as
+ * a quote's `at` takes it (`quotePlaces`), and each page, as a page's `at`
+ * takes it (`pagePlaces`). Something placed in the space trimmed away stands
+ * at the edge of the text.
  */
 export function placedMessage(draftText: string): {
   readonly text: string;
   readonly offsets: ReadonlyArray<number>;
   readonly quotePlaces: ReadonlyArray<number>;
+  readonly pagePlaces: ReadonlyArray<number>;
 } {
   let stripped = "";
   const places: Array<{ readonly mark: Mark; readonly at: number }> = [];
   let cursor = 0;
-  // Both marks are one UTF-16 code unit each.
+  // Every mark is one UTF-16 code unit.
   for (let at = 0; at < draftText.length; at += 1) {
     const char = draftText.charAt(at);
     if (!isMark(char)) continue;
@@ -156,5 +167,10 @@ export function placedMessage(draftText: string): {
   };
   const of = (mark: Mark) =>
     places.flatMap((place) => (place.mark === mark ? [offsetOf(place.at)] : []));
-  return { text, offsets: of(FILE_MARK), quotePlaces: of(QUOTE_MARK) };
+  return {
+    text,
+    offsets: of(FILE_MARK),
+    quotePlaces: of(QUOTE_MARK),
+    pagePlaces: of(PAGE_MARK),
+  };
 }

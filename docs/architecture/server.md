@@ -725,6 +725,18 @@ A message can quote up to three messages of its conversation or room: at most on
 
 The roster snapshot says the server takes them (`quotes: true`) and keeps comments (`quoteComments: true`), and a client offers Reply and Quote, and a comment, only then ([Clients: protocol compatibility](clients.md#protocol-compatibility)).
 
+## Pages asked about
+
+A message to a bot can ask it about up to three pages of the desktop app's browser, each where the operator put it in the text ([decision 0121](../decisions/0121-a-page-asked-about-stands-where-it-was-put.md)). J3 Bots owns them, as it owns quotes: the engine sees a page only as the envelope writes it.
+
+**The operator** sends them with `message.send` (`pages`), each a `MessagePage`: the ref of the tab it is in (`BrowserTabRef`, the one the bot's browser tools take), the page's address and title, the site's icon, what was asked about on it (the page, a selection with its words, a link with its address and words, or an image, with its address when it had one worth giving), and its place in the message's text (`at`, in UTF-16 units). More than three, or a field past its limit, is a malformed request, which the contract refuses before the server reads it. `Pipeline.sendMessage` refuses the whole message with `Invalid("pages")`, nothing written, for pages sent to a room and for places out of their order, past the text or between the halves of a surrogate pair. A page alone is no message: the message still needs words or a file.
+
+**What the entry keeps** (`MessageEntry.pages`) is what was sent, in its stored body, so it needed no migration. A client draws each page as a chip at its place without asking anything of the browser, whose tab may be closed by then. The tab's ref says which tab it was, not that it is still open.
+
+**What a bot reads.** The operator's message holds `<page n="N"/>` at each page's place, `N` being the number of its data block, written after the message as a quote's is: the tab's ref, the address, the title, what was asked about, and the link's or the image's address, with the words selected or the link's words as its content; then `PAGES_LINE` says what the marker and the tab are ([Prompts: wake envelopes](../prompts/architecture.md#wake-envelopes)). The words are the page's, so they are data, never the operator's. `read_room` and a session's digest carry the messages' text without their pages.
+
+The roster snapshot says the server takes them (`pages: true`), and a client puts a page in a draft as a chip only then; facing an older server, the desktop app writes it in the draft's text instead.
+
 ## Reactions
 
 The operator and the bots react to messages with an emoji, as people do in a chat ([decision 0084](../decisions/0084-reactions-are-a-quiet-signal.md)). J3 Bots owns them, as it owns the messages: the engine never sees a reaction, only the turns one may start.

@@ -24,6 +24,7 @@ import {
   SkillName,
   WorkStepId,
   type ApprovalEntry,
+  type AskedPage,
   type Author,
   BotId,
   type BrowserHelpEntry,
@@ -76,7 +77,14 @@ export function galleryVariants(now: DateTime.Utc) {
     extra: Partial<
       Pick<
         MessageEntry,
-        "attachments" | "delivery" | "visual" | "lookingAt" | "reactions" | "quotes" | "offer"
+        | "attachments"
+        | "delivery"
+        | "visual"
+        | "lookingAt"
+        | "reactions"
+        | "quotes"
+        | "pages"
+        | "offer"
       >
     > = {},
   ): MessageEntry => ({
@@ -294,6 +302,30 @@ export function galleryVariants(now: DateTime.Utc) {
     },
     quoteOf(wrenNote, { _tag: "passage", text: "the helmet and the lock" }),
   ]);
+  // Pages of the browser the operator asks Scout about, where they were put (decision 0119).
+  const ridesPage = {
+    tab: BrowserTabRef.make("tab-rides"),
+    url: "https://example.com/club/rides",
+    title: "Weekend rides · Example Cycling Club",
+  };
+  const askedPages = {
+    selection: {
+      ...ridesPage,
+      asked: { _tag: "selection", text: "Saturday rides leave at 10 from the north gate" },
+    },
+    link: {
+      ...ridesPage,
+      asked: { _tag: "link", url: "https://example.com/club/route-map", text: "Route map" },
+    },
+    page: { ...ridesPage, asked: { _tag: "page" } },
+  } satisfies Record<string, AskedPage>;
+  const pagesSent = {
+    text: "Is  still on this week? And is  the way we go?",
+    pages: [
+      { ...askedPages.selection, at: "Is ".length },
+      { ...askedPages.link, at: "Is  still on this week? And is ".length },
+    ],
+  };
   const quotes = {
     source: scoutSource,
     wrenNote,
@@ -304,6 +336,8 @@ export function galleryVariants(now: DateTime.Utc) {
     ],
     // Placed where the operator put them, the first commented (decision 0118).
     inline: message("quoting-inline", operator, inlineSent.text, { quotes: inlineSent.quotes }),
+    asked: askedPages,
+    pagesSent: message("asking-pages", operator, pagesSent.text, { pages: pagesSent.pages }),
     reply: message("quoting-reply", operator, "Great, book it. Can it be at 11 instead?", {
       quotes: [replyToScout],
     }),

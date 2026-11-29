@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { ConnectorPrompt, PromptArguments } from "@j3-bots/contracts";
-import { FILE_MARK, QUOTE_MARK } from "../files/placed.ts";
+import { FILE_MARK, PAGE_MARK, QUOTE_MARK } from "../files/placed.ts";
 
 /** A prompt the `/` menu offers, with the name of the connector whose server writes it. */
 export interface PromptOption extends ConnectorPrompt {
   readonly connector: string;
 }
 
-const SLASH = new RegExp(`^/([^\\s${FILE_MARK}${QUOTE_MARK}]*)$`, "u");
+const SLASH = new RegExp(`^/([^\\s${FILE_MARK}${QUOTE_MARK}${PAGE_MARK}]*)$`, "u");
 
 /**
  * What the operator typed after `/` when the whole draft is a `/` and one

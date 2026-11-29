@@ -4,11 +4,17 @@ import {
   type MentionName,
   parseMessageText,
 } from "@j3-bots/client-runtime/presentation";
-import type { Attachment, ConversationMention } from "@j3-bots/contracts";
+import type {
+  Attachment,
+  ConversationMention,
+  MessagePage,
+  MessageQuote,
+} from "@j3-bots/contracts";
 import { Linking, View } from "react-native";
 import { useBots, useRooms } from "../presentation.tsx";
 import { Text } from "../text.tsx";
 import { InlineFile } from "./FileCard.tsx";
+import { type ChipInk, InlinePage, InlineQuote } from "./InlineChips.tsx";
 import { INLINE_LINE_HEIGHT } from "./inlineChip.ts";
 import { TextMention } from "./MentionChip.tsx";
 
@@ -21,10 +27,18 @@ interface PlacedFiles {
   readonly color: string;
 }
 
+/** The passages a message quotes and the pages it asks about, each where it stands in its text. */
+interface PlacedChips {
+  readonly quoted: ReadonlyArray<MessageQuote & { readonly at: number }>;
+  readonly paged: ReadonlyArray<MessagePage>;
+  readonly color: ChipInk;
+}
+
 /**
  * Message text with paragraphs, code and links, each bot and room it
  * mentions as its chip, which opens what it names (`OpenMention`), and each
- * of its files where it was placed, in the bubble's own text color
+ * of its files, the passages it quotes and the pages it asks about where
+ * they were placed (decisions 0118 and 0119), in the bubble's own text color
  * (`className`). Links open in the browser. Its text can be selected unless a
  * long press on the message does something else (`selectable`).
  */
@@ -33,12 +47,14 @@ export function MessageText({
   mentionable,
   className,
   placed,
+  chips,
   selectable = true,
 }: {
   readonly text: string;
   readonly mentionable: ReadonlyArray<MentionName>;
   readonly className: string;
   readonly placed?: PlacedFiles;
+  readonly chips?: PlacedChips;
   readonly selectable?: boolean;
 }) {
   const bots = useBots();
@@ -47,10 +63,19 @@ export function MessageText({
   const there = (of: ConversationMention | null) =>
     of !== null && (of._tag === "bot" ? bots.has(of.botId) : rooms.has(of.roomId));
   const chipped = (inline: Inline) =>
-    inline.kind === "file" || (inline.kind === "mention" && there(inline.of));
+    inline.kind === "file" ||
+    inline.kind === "quote" ||
+    inline.kind === "page" ||
+    (inline.kind === "mention" && there(inline.of));
   return (
     <View className="gap-2">
-      {parseMessageText(text, mentionable, placed?.offsets).map((block, i) =>
+      {parseMessageText(
+        text,
+        mentionable,
+        placed?.offsets,
+        chips?.quoted.map((quote) => quote.at),
+        chips?.paged.map((page) => page.at),
+      ).map((block, i) =>
         block.kind === "code" ? (
           // Blocks have no identity besides their order, which never changes for a given text.
           // oxlint-disable-next-line react/no-array-index-key -- see above
@@ -70,7 +95,7 @@ export function MessageText({
           >
             {block.inlines.map((inline, j) => (
               // oxlint-disable-next-line react/no-array-index-key -- inlines are positional
-              <InlinePart key={j} inline={inline} placed={placed} />
+              <InlinePart key={j} inline={inline} placed={placed} chips={chips} />
             ))}
           </Text>
         ),
@@ -82,9 +107,11 @@ export function MessageText({
 function InlinePart({
   inline,
   placed,
+  chips,
 }: {
   readonly inline: Inline;
   readonly placed: PlacedFiles | undefined;
+  readonly chips: PlacedChips | undefined;
 }) {
   switch (inline.kind) {
     case "text":
@@ -111,6 +138,18 @@ function InlinePart({
       const attachment = placed?.files[inline.index];
       return attachment === undefined ? null : (
         <InlineFile attachment={attachment} color={placed?.color ?? "accent-foreground"} />
+      );
+    }
+    case "quote": {
+      const quote = chips?.quoted[inline.index];
+      return quote === undefined || chips === undefined ? null : (
+        <InlineQuote quote={quote} color={chips.color} />
+      );
+    }
+    case "page": {
+      const page = chips?.paged[inline.index];
+      return page === undefined || chips === undefined ? null : (
+        <InlinePage page={page} color={chips.color} />
       );
     }
   }

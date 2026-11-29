@@ -15,6 +15,7 @@ import {
   type LookingAt,
   type Mentions,
   type MessageEntry,
+  type MessagePage,
   type MessageQuote,
   NotFound,
   ProviderId,
@@ -81,6 +82,7 @@ import {
   roomName,
   widestMention,
   widestQuote,
+  pageRef,
   widestRoomHeader,
   widestTeammate,
 } from "./envelopes.ts";
@@ -354,6 +356,8 @@ export class Pipeline extends Context.Service<
         readonly lookingAt?: LookingAt;
         /** The messages it quotes, whole or a passage (decision 0094). */
         readonly quotes?: ReadonlyArray<QuoteRequest>;
+        /** The pages of the browser it asks about, each placed in `text` (decision 0119). */
+        readonly pages?: ReadonlyArray<MessagePage>;
       },
       /** The client whose socket sent it, for its usage data. */ client?: TelemetryClient,
     ) => Effect.Effect<EntryId, NotFound | Conflict | Invalid>;
@@ -609,6 +613,7 @@ export const layer = Layer.effect(
         readonly conversationMentions?: ReadonlyArray<ConversationMention>;
         readonly lookingAt?: LookingAt;
         readonly quotes?: ReadonlyArray<QuoteRequest>;
+        readonly pages?: ReadonlyArray<MessagePage>;
       },
       client?: TelemetryClient,
     ) {
@@ -632,6 +637,19 @@ export const layer = Layer.effect(
             input.quotes ?? [],
             input.text,
           );
+          // A page is its bot's to read in the bot's own conversation; in a room it is no one's.
+          const pages = input.pages ?? [];
+          if (
+            pages.length > 0 &&
+            (input.target._tag !== "conversation" ||
+              !attachmentOffsetsFit(
+                input.text,
+                pages.length,
+                pages.map((page) => page.at),
+              ))
+          ) {
+            return yield* new Invalid({ reason: "pages" });
+          }
           const files = yield* filesOf(input.attachments);
           const offsets = input.attachmentOffsets;
           if (offsets !== undefined && !attachmentOffsetsFit(input.text, files.length, offsets)) {
@@ -658,6 +676,7 @@ export const layer = Layer.effect(
                         ...message,
                         mentions: named.map(widestMention),
                         quotes: quotes.map(widestQuote),
+                        pages: pages.map(pageRef),
                       },
                     },
                   ],
@@ -710,6 +729,7 @@ export const layer = Layer.effect(
               mentions: input.mentions ?? { _tag: "bots", ids: [] },
               ...(named.length === 0 ? {} : { conversationMentions: named }),
               ...(quotes.length === 0 ? {} : { quotes }),
+              ...(pages.length === 0 ? {} : { pages }),
               delivery:
                 behind?.unsent === true
                   ? { _tag: "pending", behindOpening: true }
@@ -1297,6 +1317,9 @@ export const layer = Layer.effect(
         ),
         ...(mentions.length === 0 ? {} : { mentions }),
         ...(quotes.length === 0 ? {} : { quotes }),
+        ...(message.pages === undefined || message.pages.length === 0
+          ? {}
+          : { pages: message.pages.map(pageRef) }),
       } satisfies OperatorMessage;
     });
 

@@ -30,6 +30,7 @@ interface DraftComposerProps {
     | "detachFile"
     | "quoteInDraft"
     | "unquoteInDraft"
+    | "unaskInDraft"
     | "openAttachment"
     | "sendDraft"
     | "retryDrafts"
@@ -92,6 +93,8 @@ export function DraftComposer({
       files={draft.files}
       quotes={draft.quotes}
       onUnquote={(index) => intents.unquoteInDraft(target, index)}
+      pages={draft.pages}
+      onUnask={(index) => intents.unaskInDraft(target, index)}
       {...(data.quoteComments
         ? {
             onCommentQuote: (index: number, comment: string) => {

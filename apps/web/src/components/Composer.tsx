@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { Attachment, Avatar, MessageQuote, SuggestedReply } from "@j3-bots/contracts";
+import type {
+  AskedPage,
+  Attachment,
+  Avatar,
+  MessageQuote,
+  SuggestedReply,
+} from "@j3-bots/contracts";
 import {
   ArrowUpIcon,
   AudioLinesIcon,
@@ -35,6 +41,10 @@ import {
   mentionQuery,
   movedOption,
   namedMentions,
+  PAGE_MARK,
+  pageKey,
+  pageOpens,
+  QUOTE_MARK,
   quoteKey,
   standingMentions,
   type DraggedText,
@@ -68,6 +78,7 @@ import {
 import { FileKindIcon } from "./FileCard";
 import { MentionChip, RoomMentionChip } from "./MentionChip";
 import { type PromptMenu, PromptForm, PromptList, usePromptPicker } from "./PromptPicker";
+import { InlineDraftPage } from "./PageChips";
 import { DraftQuoteChips, InlineDraftQuote } from "./Quotes";
 import { Button } from "./ui/button";
 import { Kbd } from "./ui/kbd";
@@ -149,6 +160,10 @@ interface ComposerProps {
    * takes no comments, a passage offers none.
    */
   readonly onCommentQuote?: (index: number, comment: string) => void;
+  /** The pages of the browser the draft asks about (decision 0119), in the order of their marks. */
+  readonly pages?: ReadonlyArray<AskedPage>;
+  /** Takes the page at `index` out of the draft. */
+  readonly onUnask?: (index: number) => void;
   /** The draft is on its way to the outbox, for a few milliseconds: it takes no change. */
   readonly sending?: boolean;
   /**
@@ -227,7 +242,7 @@ function focusAtEnd(field: HTMLElement | null) {
   selectInField(field, fieldText(field).length);
 }
 
-/** How many marks `text` holds, files' and passages' together. */
+/** How many marks `text` holds, files', passages' and pages' together. */
 const allMarks = (text: string) => Array.from(text).filter(isMark).length;
 
 // Where the caret last stood in each composer's field, and in which draft, which Quote puts a
@@ -235,6 +250,48 @@ const allMarks = (text: string) => Array.from(text).filter(isMark).length;
 const carets = new WeakMap<HTMLElement, { readonly draftKey: string; readonly at: number }>();
 // Where the caret goes in a field once its draft holds this many marks: after what just went in.
 const caretsAfter = new WeakMap<HTMLElement, { readonly marks: number; readonly at: number }>();
+// Where the caret last stood in each draft's text, whichever field showed it, where a page the
+// operator asks about from the browser goes; and where the caret goes in that draft's field once
+// its text holds the page's chip.
+const draftCarets = new Map<string, number>();
+const askedCarets = new Map<string, { readonly marks: number; readonly at: number }>();
+
+const keepCaret = (field: HTMLElement, draftKey: string, at: number) => {
+  carets.set(field, { draftKey, at });
+  draftCarets.set(draftKey, at);
+};
+
+/**
+ * Adds `page`, which the operator asks about from a page of the browser, to
+ * the draft `draftKey` (decision 0119): where the caret last stood in its
+ * text, or after it, as an inline chip, and the caret stands after it once
+ * that draft's composer shows it. A page the draft already asks about stays
+ * where it is. `add` adds it at `at` in the text and says whether it did.
+ * `attach`, when given, puts `files` files right after the chip, at `at`,
+ * and the caret stands after them too.
+ */
+export function askInComposer(
+  draftKey: string,
+  draft: { readonly text: string; readonly pages: ReadonlyArray<AskedPage> },
+  page: AskedPage,
+  add: (at: number) => "added" | "full" | "not-now",
+  files?: { readonly count: number; readonly attach: (at: number) => void },
+): "added" | "full" | "not-now" {
+  const { text } = draft;
+  const at = Math.min(draftCarets.get(draftKey) ?? text.length, text.length);
+  const known = draft.pages.some((each) => pageKey(each) === pageKey(page));
+  const chip = known ? 0 : 1;
+  const marks = chip + (files?.count ?? 0);
+  // Set first: the draft may show before `add` returns.
+  if (marks > 0) askedCarets.set(draftKey, { marks: allMarks(text) + marks, at: at + marks });
+  const added = add(at);
+  if (added !== "added") {
+    askedCarets.delete(draftKey);
+    return added;
+  }
+  files?.attach(at + chip);
+  return added;
+}
 
 /**
  * Adds `quote` to the draft of the composer whose field is `field`, and takes
@@ -323,6 +380,8 @@ export function Composer({
   quotes = [],
   onUnquote,
   onCommentQuote,
+  pages = [],
+  onUnask,
   sending = false,
   loading = false,
   unread,
@@ -405,7 +464,7 @@ export function Composer({
   }, [draftKey, fieldRef]);
   const remember = (element: HTMLElement) => {
     selection.current = fieldSelection(element) ?? selection.current;
-    if (selection.current !== null) carets.set(element, { draftKey, at: selection.current[1] });
+    if (selection.current !== null) keepCaret(element, draftKey, selection.current[1]);
   };
   const detach = (key: string) => {
     if (!frozen) onDetachFile?.(key);
@@ -418,6 +477,7 @@ export function Composer({
     const drawn: Array<FieldChip> = [];
     let file = 0;
     let passage = 0;
+    let paged = 0;
     for (const char of value) {
       if (char === FILE_MARK) {
         const each = files[file];
@@ -435,7 +495,27 @@ export function Composer({
             />
           ),
         });
-      } else if (isMark(char)) {
+      } else if (char === PAGE_MARK) {
+        const index = paged;
+        paged += 1;
+        const page = pages[index];
+        if (page === undefined) continue;
+        drawn.push({
+          key: pageKey(page),
+          mark: char,
+          copy: pageOpens(page),
+          content: (
+            <InlineDraftPage
+              page={page}
+              unavailable={frozen}
+              onRemove={() => {
+                onUnask?.(index);
+                focusField();
+              }}
+            />
+          ),
+        });
+      } else if (char === QUOTE_MARK) {
         const placed = shownQuotes.placed[passage];
         passage += 1;
         if (placed === undefined) continue;
@@ -519,7 +599,7 @@ export function Composer({
     );
     selection.current = change.selection;
     if (fieldRef.current !== null) {
-      carets.set(fieldRef.current, { draftKey, at: change.selection[1] });
+      keepCaret(fieldRef.current, draftKey, change.selection[1]);
     }
     mention.follow(change.text, change.selection);
     prompt.edited();
@@ -529,6 +609,17 @@ export function Composer({
   useLayoutEffect(() => {
     const field = fieldRef.current;
     if (field === null) return;
+    // A page asked about from the browser, put where the caret was in this draft: the operator is
+    // taken there, also to a composer that opened for it.
+    const asked = askedCarets.get(draftKey);
+    if (asked !== undefined && allMarks(value) === asked.marks) {
+      askedCarets.delete(draftKey);
+      field.focus();
+      selectInField(field, asked.at);
+      selection.current = [asked.at, asked.at];
+      keepCaret(field, draftKey, asked.at);
+      return;
+    }
     // A passage Quote put at the caret.
     const quoted = caretsAfter.get(field);
     if (quoted !== undefined && allMarks(value) === quoted.marks) {
@@ -536,7 +627,7 @@ export function Composer({
       if (field.ownerDocument.activeElement !== field) return;
       selectInField(field, quoted.at);
       selection.current = [quoted.at, quoted.at];
-      carets.set(field, { draftKey, at: quoted.at });
+      keepCaret(field, draftKey, quoted.at);
       return;
     }
     const pending = caretAfter.current;

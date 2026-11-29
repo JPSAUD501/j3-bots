@@ -33,6 +33,7 @@ import {
   PairingCode,
   ProviderId,
   type ProviderStatus,
+  type AskedPage,
   type Bot,
   BrowserTabRef,
   type MessageEntry,
@@ -139,10 +140,14 @@ import {
   type ThemeChoice,
   themeChoices,
   themePalettes,
+  PAGE_MARK,
+  type PagedWriting,
   QUOTE_MARK,
   quotedAt,
   type QuotedWriting,
+  rewrittenPages,
   rewrittenQuotes,
+  unpagedAt,
   unquotedAt,
   withComment,
 } from "@j3-bots/client-runtime/presentation";
@@ -2091,6 +2096,25 @@ function QuotesSection() {
           />
         </div>
       </Labeled>
+      <Labeled label="Composer asking about pages of the browser, each a chip where the caret was when the page's menu asked: the site's icon (a globe without one), what was asked about, and the page's title; Backspace takes a chip whole">
+        <div className="max-w-(--layout-text-column)">
+          <ComposerDemo
+            initial={`Is ${PAGE_MARK} still on? See ${PAGE_MARK} and ${PAGE_MARK}`}
+            recipient={scoutName}
+            pages={[quotes.asked.selection, quotes.asked.link, quotes.asked.page]}
+          />
+        </div>
+      </Labeled>
+      <Labeled label="Sent: a passage of a page and a link on it, each a chip in the text that opens its page">
+        <div className="flex max-w-(--layout-text-column) flex-col gap-2">
+          <MessageBubble
+            message={quotes.pagesSent}
+            position="single"
+            onOpenAttachment={nothing}
+            onRetry={nothing}
+          />
+        </div>
+      </Labeled>
       <Labeled label="In a room: Wren replies to Juniper's draft">
         <div className="flex max-w-(--layout-text-column) flex-col gap-2">
           <MessageBubble
@@ -2193,25 +2217,29 @@ function QuotingDemo() {
 }
 
 /**
- * A gallery composer's draft: its text, the mentions picked in it and what it
- * quotes, which follow its edits as the device's drafts do (decision 0118).
+ * A gallery composer's draft: its text, the mentions picked in it, what it
+ * quotes and the pages it asks about, which follow its edits as the device's
+ * drafts do (decisions 0118 and 0119).
  */
 function useDemoDraft(
   initial: string,
   initialMentions: ReadonlyArray<DraftMention> = [],
   initialQuotes: ReadonlyArray<MessageQuote> = [],
+  initialPages: ReadonlyArray<AskedPage> = [],
 ) {
-  const [writing, setWriting] = useState<QuotedWriting>({
+  const [writing, setWriting] = useState<QuotedWriting & PagedWriting>({
     text: initial,
     mentions: initialMentions,
     quotes: initialQuotes,
+    pages: initialPages,
   });
   return {
     writing,
     setText: (text: string, mentions: ReadonlyArray<DraftMention>, order?: ReadonlyArray<string>) =>
       setWriting((current) => {
-        const next = rewrittenQuotes(current.quotes, current.text, { text, mentions }, order);
-        return { ...next.writing, quotes: next.quotes };
+        const quoted = rewrittenQuotes(current.quotes, current.text, { text, mentions }, order);
+        const paged = rewrittenPages(current.pages, quoted.writing, order);
+        return { ...paged.writing, quotes: quoted.quotes, pages: paged.pages };
       }),
     quote: (quote: MessageQuote, at?: number): "added" | "full" => {
       const next = quotedAt(writing, quote, at);
@@ -2219,6 +2247,7 @@ function useDemoDraft(
       return next === "full" ? "full" : "added";
     },
     unquote: (index: number) => setWriting((current) => unquotedAt(current, index)),
+    unask: (index: number) => setWriting((current) => unpagedAt(current, index)),
     comment: (index: number, comment: string) =>
       setWriting((current) => {
         const quote = current.quotes[index];
@@ -2226,8 +2255,8 @@ function useDemoDraft(
           ? current
           : { ...current, quotes: current.quotes.with(index, withComment(quote, comment)) };
       }),
-    /** Starts the draft over as `text`, quoting nothing. */
-    reset: (text: string) => setWriting({ text, mentions: [], quotes: [] }),
+    /** Starts the draft over as `text`, quoting and asking about nothing. */
+    reset: (text: string) => setWriting({ text, mentions: [], quotes: [], pages: [] }),
   };
 }
 
@@ -3249,6 +3278,7 @@ function ComposerDemo({
   mentions: initialMentions = [],
   suggestion = null,
   quotes: initialQuotes = [],
+  pages: initialPages = [],
   dictation,
   dictating = false,
 }: {
@@ -3256,6 +3286,8 @@ function ComposerDemo({
   recipient: string;
   /** What the draft quotes. */
   quotes?: ReadonlyArray<MessageQuote>;
+  /** The pages of the browser it asks about. */
+  pages?: ReadonlyArray<AskedPage>;
   files?: ReadonlyArray<DraftFile>;
   sending?: boolean;
   /** The device could not keep the draft yet. */
@@ -3278,7 +3310,7 @@ function ComposerDemo({
   useEffect(() => {
     if (dictating) frame.current?.querySelector<HTMLElement>("[data-dictation]")?.click();
   }, [dictating]);
-  const draft = useDemoDraft(initial, initialMentions, initialQuotes);
+  const draft = useDemoDraft(initial, initialMentions, initialQuotes, initialPages);
   const [files, setFiles] = useState(initialFiles);
   const [replaced, setReplaced] = useState(initialReplaced);
   return (
@@ -3293,6 +3325,8 @@ function ComposerDemo({
         quotes={draft.writing.quotes}
         onUnquote={draft.unquote}
         onCommentQuote={draft.comment}
+        pages={draft.writing.pages}
+        onUnask={draft.unask}
         sending={sending}
         notSaved={notSaved}
         onAttachFiles={nothing}

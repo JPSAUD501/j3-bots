@@ -1,19 +1,30 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { BotId, BrowserTabRef, Language, MAX_ATTACHMENT_SIZE, Profile } from "@j3-bots/contracts";
+import {
+  BotId,
+  BrowserTabIcon,
+  BrowserTabRef,
+  Language,
+  MAX_ATTACHMENT_SIZE,
+  MAX_PAGE_ADDRESS_LENGTH,
+  MAX_PAGE_SELECTION_LENGTH,
+  MAX_PAGE_TITLE_LENGTH,
+  Profile,
+} from "@j3-bots/contracts";
 import * as Schema from "effect/Schema";
 import { BrowserPlace } from "./browser.ts";
 
 // What happens inside a page of the desktop app's browser that reaches the
-// rest of the app: a link, an image or a selection the person asks a bot
-// about from the page's menu, and the languages its spelling is checked in.
+// rest of the app: the page, a link, an image or a selection the person asks
+// a bot about from the page's menu, and the languages its spelling is checked
+// in.
 
 const Text = (max: number) => Schema.String.check(Schema.isMaxLength(max));
-/** The longest address an ask carries. */
-export const MAX_ASKED_ADDRESS = 8192;
+/** The longest address an ask carries: the most a message's page takes. */
+export const MAX_ASKED_ADDRESS = MAX_PAGE_ADDRESS_LENGTH;
 const Address = Text(MAX_ASKED_ADDRESS);
 
-/** The most a selection the person asks a bot about carries. */
-export const MAX_ASKED_SELECTION = 20_000;
+/** The most a selection the person asks a bot about carries: the most a message's page takes. */
+export const MAX_ASKED_SELECTION = MAX_PAGE_SELECTION_LENGTH;
 
 /** A bot the page's menu offers to ask, by its name. */
 export const BrowserAskable = Schema.Struct({ id: BotId, name: Profile.fields.name });
@@ -36,12 +47,16 @@ export const AskedImage = Schema.Struct({
 export type AskedImage = typeof AskedImage.Type;
 
 /**
- * What the person asks a bot about, from the menu of a page: a link, an
- * image, with its file when the page's own session could fetch it, or the
- * text they selected.
+ * What the person asks a bot about, from the menu of a page: the page
+ * itself, a link, with its words when it has any, an image, with its file
+ * when the page's own session could fetch it, or the text they selected.
  */
 export const AskedAbout = Schema.Union([
-  Schema.TaggedStruct("link", { url: Address }),
+  Schema.TaggedStruct("page", {}),
+  Schema.TaggedStruct("link", {
+    url: Address,
+    text: Schema.optionalKey(Text(MAX_PAGE_TITLE_LENGTH)),
+  }),
   Schema.TaggedStruct("image", { url: Address, file: Schema.NullOr(AskedImage) }),
   Schema.TaggedStruct("selection", { text: Text(MAX_ASKED_SELECTION) }),
 ]);
@@ -56,7 +71,12 @@ export const BrowserAsk = Schema.Struct({
   bot: BotId,
   tab: BrowserTabRef,
   place: BrowserPlace,
-  page: Schema.Struct({ url: Address, title: Text(1024) }),
+  page: Schema.Struct({
+    url: Address,
+    title: Text(MAX_PAGE_TITLE_LENGTH),
+    /** The site's icon, once the tab has one. */
+    icon: Schema.optionalKey(BrowserTabIcon),
+  }),
   about: AskedAbout,
 });
 export type BrowserAsk = typeof BrowserAsk.Type;

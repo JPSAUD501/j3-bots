@@ -292,10 +292,24 @@ export {
   type Mark,
   markCount,
   markPositions,
+  PAGE_MARK,
   placedMessage,
   QUOTE_MARK,
   withoutMarks,
 } from "../files/placed.ts";
+export {
+  pagedAt,
+  type PagedWriting,
+  pageKey,
+  pageOpens,
+  pageSite,
+  pageTitle,
+  pageWords,
+  rewrittenPages,
+  samePages,
+  sentPages,
+  unpagedAt,
+} from "./pages.ts";
 export { type FileIcon, fileIcon, fileKind, showsImage } from "./files.ts";
 export { webAddress } from "./links.ts";
 export { lookingAtLine } from "./lookingAt.ts";
