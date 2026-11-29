@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   BotId,
-  currentRun,
   EntryId,
   EntryOrder,
   SiteOrigin,
   type WorkFoldEntry,
   type WorkStep,
   WorkStepId,
+  nextRun,
 } from "@j3-bots/contracts";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
@@ -156,14 +156,20 @@ describe("saidDuring", () => {
   });
 });
 
-describe("currentRun", () => {
-  it("counts the last steps alike since the bot last spoke, past an update of the plan", () => {
-    const opening = [command(), browse(), plan()];
-    const fourth = browse();
-    const steps = [...opening, fourth, browse()];
-    expect(currentRun(steps, null)).toEqual({ kind: "tool", tool: "browser", count: 3 });
-    const said = millis(fourth) - 500;
-    expect(currentRun(steps, said)?.count).toBe(2);
-    expect(currentRun([browse(), fill()], null)).toBeNull();
+describe("nextRun", () => {
+  it("grows the run a step at a time, past an update of the plan, until the bot speaks", () => {
+    const first = browse();
+    const one = nextRun(null, null, first, false);
+    expect(one).toEqual({ kind: "tool", tool: "browser", count: 1 });
+    expect(nextRun(one, first, plan(), false)).toBe(one);
+    const two = nextRun(one, first, browse(), false);
+    expect(two?.count).toBe(2);
+    expect(nextRun(two, first, browse(), true)?.count).toBe(1);
+    expect(nextRun(two, first, command(), false)).toEqual({
+      kind: "command",
+      tool: null,
+      count: 1,
+    });
+    expect(nextRun(two, first, fill(), false)).toBeNull();
   });
 });

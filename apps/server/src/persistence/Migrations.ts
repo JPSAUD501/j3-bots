@@ -77,6 +77,7 @@ import Migration0071 from "./migrations/0071_provider_accounts.ts";
 import Migration0072 from "./migrations/0072_browser_tabs.ts";
 import Migration0073 from "./migrations/0073_bookmarks.ts";
 import Migration0074 from "./migrations/0074_t3_code.ts";
+import Migration0075 from "./migrations/0075_work_step_positions.ts";
 
 /**
  * Migrations go forward only. Add one by appending an entry with the next id;
@@ -155,6 +156,7 @@ const migrations = SqliteMigrator.fromRecord({
   "72_browser_tabs": Migration0072,
   "73_bookmarks": Migration0073,
   "74_t3_code": Migration0074,
+  "75_work_step_positions": Migration0075,
 });
 
 const Recorded = Schema.Struct({ migration_id: Schema.Int, name: Schema.String });

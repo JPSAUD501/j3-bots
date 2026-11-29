@@ -281,7 +281,7 @@ it.effect("counts the steps alike the fold's work is on, until the bot says some
     const session = yield* engineSession(bot.id);
     yield* sendToBot(bot.id, "Find me a mouse.");
     const turnId = yield* nextTurn(bot.id);
-    const browse = (n: number) =>
+    const browse = (n: number, status: "running" | "completed" = "completed") =>
       Effect.gen(function* () {
         const at = yield* DateTime.now;
         yield* control.step({
@@ -293,13 +293,29 @@ it.effect("counts the steps alike the fold's work is on, until the bot says some
             tool: "browser",
             browser: { action: "look" },
             label: "Used the browser",
-            status: "completed",
+            status,
             startedAt: at,
-            finishedAt: at,
+            finishedAt: status === "running" ? null : at,
           },
         });
         yield* TestClock.adjust("1 second");
       });
+    const planned = Effect.gen(function* () {
+      const at = yield* DateTime.now;
+      yield* control.step({
+        sessionId: session,
+        turnId,
+        step: {
+          id: WorkStepId.make("plan"),
+          kind: "tool",
+          tool: "plan",
+          label: "Updated the plan",
+          status: "completed",
+          startedAt: at,
+          finishedAt: at,
+        },
+      });
+    });
     const runIs = (count: number) =>
       until(
         awaitEntry(bot.id, "work-fold").pipe(
@@ -307,9 +323,14 @@ it.effect("counts the steps alike the fold's work is on, until the bot says some
         ),
       );
     yield* browse(1);
+    // An update of the plan neither breaks the run nor counts in it.
+    yield* planned;
+    // A step written again as it ends is the same step: it counts once.
+    yield* browse(2, "running");
     yield* browse(2);
     yield* browse(3);
     yield* runIs(3);
+    yield* until(awaitEntry(bot.id, "work-fold").pipe(Effect.map((fold) => fold.stepCount === 4)));
 
     // What the bot says ends the run: the next step starts one of its own.
     yield* control.hostSpeech({ sessionId: session, turnId, text: "Found three." });

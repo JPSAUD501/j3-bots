@@ -38,10 +38,15 @@ import {
 } from "react";
 import { useBot, useI18n, usePresentation, useRooms } from "../app/context";
 import { cn } from "../lib/cn";
-import { CardBrowsing } from "../browser/CardBrowsing";
+import { deferred } from "../lib/deferred";
 import { LiveBotAvatar } from "./avatar/mood";
 import { type Box, type Point, placeCard, type Size } from "./cardPlacement";
 import { Button } from "./ui/button";
+
+/** The card's line of the tab its bot is on: only where a browser can be seen, and not in the first load. */
+const CardBrowsing = deferred(() =>
+  import("../browser/CardBrowsing").then((browsing) => browsing.CardBrowsing),
+).Component;
 
 /** What a bot's card does, and the routines it shows, from the shell. */
 export interface BotCardIntents {

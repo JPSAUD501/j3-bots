@@ -32,6 +32,7 @@ const fold = (status: WorkFoldEntry["status"]): WorkFoldEntry => ({
   stepCount: 1,
   apps: [],
   work: null,
+  run: null,
   status,
 });
 
