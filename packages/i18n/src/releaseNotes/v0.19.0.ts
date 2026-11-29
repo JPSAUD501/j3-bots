@@ -230,6 +230,7 @@ const botApps: Feature = {
     en: "Apps, at the foot of the list beside Settings, or in a bot’s reply.",
     "pt-BR": "Apps, no pé da lista ao lado de Configurações, ou na resposta de um bot.",
   },
+  pulls: [483],
 };
 
 const pinned: Feature = {
@@ -253,6 +254,7 @@ const pinned: Feature = {
     en: "Pinned, at the top of the list.",
     "pt-BR": "Fixados, no topo da lista.",
   },
+  pulls: [483],
 };
 
 export const v0_19_0: ReleaseNotes = {
