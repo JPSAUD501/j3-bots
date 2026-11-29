@@ -23,6 +23,7 @@ const STATE = {
   windowOpen: false,
   canReopen: false,
   downloads: [],
+  downloadsUnseen: false,
   history: 0,
   sites: [],
 };

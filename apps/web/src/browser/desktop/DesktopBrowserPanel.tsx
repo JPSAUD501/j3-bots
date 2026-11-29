@@ -16,7 +16,8 @@ const STILL_WAIT_MS = 300;
 
 /**
  * The desktop app's own browser beside the conversation: the tab `target`
- * names in front, or whichever was. Over the conversation, in a window too
+ * names in front, or whichever was, or a new tab when it holds none, as a
+ * browser's new window opens with one. Over the conversation, in a window too
  * narrow for both, it leads back to it. As it closes, its page becomes a
  * still first, which slides away with the panel: the page itself is the
  * app's view, which cannot move with it.
@@ -59,6 +60,7 @@ export function DesktopBrowserPanel({
   useEffect(() => {
     // A tab named from the conversation comes in front beside it, wherever it was.
     if (target !== "front") bridge.command({ _tag: "show", tab: target, place: "panel" });
+    else bridge.command({ _tag: "openFirstTab", place: "panel" });
   }, [bridge, target]);
   useEffect(() => () => stopWaiting.current?.(), []);
 

@@ -444,6 +444,7 @@ export const en = {
   "desktopBrowser.toWindow": "Open in a window",
   "desktopBrowser.toPanel": "Put beside the conversation",
   "desktopBrowser.close": "Close the browser",
+  "desktopBrowser.raiseWindow": "Show the browser’s window",
   "desktopBrowser.toConversation": "Conversation",
   "desktopBrowser.menu": "Menu",
   "desktopBrowser.menu.reopen": "Reopen closed tab",
