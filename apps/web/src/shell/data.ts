@@ -464,6 +464,11 @@ export interface ShellIntents extends TimelineIntents {
    * where updating the app updates the server it runs.
    */
   readonly serverUpdate?: RemoteServerUpdate;
+  /**
+   * The release channel the server and the apps paired with it follow, one
+   * setting for all of them. Absent while the server has not said its own.
+   */
+  readonly updateChannel?: UpdateChannelSetting;
   /** The way back to the update prompt: what waits behind it, and opening it again. */
   readonly updatePrompt?: UpdatePromptIntents;
   /** The server's diagnostics zip. Absent from a server that makes none. */
@@ -615,6 +620,17 @@ export interface DesktopShortcut {
   readonly change: (accelerator: Accelerator) => Promise<ShortcutChange | null>;
 }
 
+/** The one release channel, as Settings shows it: the server's, which its apps follow. */
+export interface UpdateChannelSetting {
+  readonly channel: UpdateChannel;
+  /** Sets the server's channel; the apps follow it. */
+  readonly setChannel: (channel: UpdateChannel) => void;
+  /** While the server updates, or before it answered, the channel stays as it is. */
+  readonly disabled: boolean;
+  /** A nightly version the server or this app runs while it waits for a newer stable one, or null. */
+  readonly waitingForStable: string | null;
+}
+
 /**
  * Updating a server this device connects to but does not run, through its
  * update routes outside the protocol, as the shared client follows it.
@@ -645,13 +661,13 @@ interface UpdatePromptIntents {
   readonly reopen: () => void;
 }
 
-/** Updating the desktop app, which carries its own page. */
 /** Getting the server's diagnostics zip to the operator (Settings → About). */
 export interface DiagnosticsIntents {
   /** Gets the zip from the server and saves it: whether it was saved. */
   readonly save: () => Promise<boolean>;
 }
 
+/** Updating the desktop app, which carries its own page, on its server's channel. */
 export interface DesktopUpdate {
   readonly status: UpdateStatus;
   /** Checks for an update now, unless one is on its way or ready. */
@@ -660,8 +676,6 @@ export interface DesktopUpdate {
   readonly restart: () => void;
   /** Calls off a restart that waits for a save; the update stays ready. */
   readonly cancelRestart: () => void;
-  /** Chooses the releases the app follows, unless a version is on its way or installing. */
-  readonly setChannel: (channel: UpdateChannel) => void;
   /** Turns "Update automatically" on or off. */
   readonly setAutomatic: (on: boolean) => void;
 }

@@ -533,29 +533,16 @@ export const releaseFile = (version: AppVersion, name: string): string =>
   `${releaseFolder(version)}${encodeURIComponent(name)}`;
 
 /**
- * Where the update the app makes as it starts stands, in a build that
- * installs updates by itself. `checking`: the check at launch is under way,
- * for at most a few seconds. `updating`: it found a newer version, which the
- * app downloads, checks and restarts into, and the page shows only that.
- * `over`: the app opened as usual, nothing newer found in time, the check
- * failed, or the update did; anything found from now on installs as the app
- * quits.
- */
-export const LaunchUpdate = Schema.Literals(["checking", "updating", "over"]);
-export type LaunchUpdate = typeof LaunchUpdate.Type;
-
-/**
- * The app's own version, the releases it follows (`channel`), where updating
- * it stands, whether a verified version installs by itself (`automatic`, the
- * operator's "Update automatically"; `null` in a build that does not install
- * updates), and the update it makes as it starts (`launch`).
+ * The app's own version, the releases it follows (`channel`, its server's),
+ * where updating it stands, and whether a verified version installs by
+ * itself as the app quits (`automatic`, the operator's "Update
+ * automatically"; `null` in a build that does not install updates).
  */
 export const UpdateStatus = Schema.Struct({
   current: AppVersion,
   channel: UpdateChannel,
   phase: UpdatePhase,
   automatic: Schema.NullOr(Schema.Boolean),
-  launch: LaunchUpdate,
 });
 export type UpdateStatus = typeof UpdateStatus.Type;
 

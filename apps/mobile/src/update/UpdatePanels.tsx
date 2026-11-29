@@ -29,8 +29,9 @@ import { type PhoneUpdateAction, phoneBehindLine, phoneUpdateLine } from "./phon
 import { updatePromptOf } from "./updatePrompt.ts";
 
 // How updates read on the phone: the server's, which the phone can start, and
-// the app's own. Settings shows both with their channels; the screen for a
-// server on another protocol shows the one that brings the two together.
+// the app's own. Settings shows both, and one channel for the two, the
+// server's, which the app follows; the screen for a server on another
+// protocol shows the one that brings the two together.
 
 const TONE: Record<UpdateTone, string> = {
   quiet: "text-foreground",
@@ -140,11 +141,12 @@ function useStartServerUpdate() {
 /**
  * The server's updates: what it runs, what it is offered and the one tap
  * that takes it, how an update under way goes, and how the last one ended.
- * Opening it reads the status again. In Settings it also has the server's
- * channel and a check of its feed now. On the screen that says the server
- * is behind this app, it has the server check its feed once instead: the
- * server looks only every few hours, so it may not have seen the release
- * this app came from, and the screen says there is none only after that.
+ * Opening it reads the status again. In Settings it also has the channel the
+ * server and this app follow, and a check of its feed now. On the screen
+ * that says the server is behind this app, it has the server check its feed
+ * once instead: the server looks only every few hours, so it may not have
+ * seen the release this app came from, and the screen says there is none
+ * only after that.
  */
 export function ServerUpdatePanel(props: { readonly place: "settings" | "behind" }) {
   const i18n = useI18n();
@@ -253,7 +255,10 @@ export function ServerUpdatePanel(props: { readonly place: "settings" | "behind"
   );
 }
 
-/** Stable or nightly, and what nightly means once it is chosen. */
+/**
+ * Stable or nightly for the server and every app paired with it, this one
+ * included (`followServerChannel`), and what nightly means once it is chosen.
+ */
 function ChannelChoice(props: {
   readonly value: UpdateChannel;
   readonly onChange: (channel: UpdateChannel) => void;
@@ -261,9 +266,9 @@ function ChannelChoice(props: {
   const { t } = useI18n();
   return (
     <View className="gap-2">
-      <Text className="text-sm text-foreground">{t("updateChannel.label")}</Text>
+      <Text className="text-sm text-foreground">{t("updateChannel.shared")}</Text>
       <Segmented
-        label={t("updateChannel.label")}
+        label={t("updateChannel.shared")}
         value={props.value}
         options={[
           { value: "stable", label: t("updateChannel.stable") },
@@ -338,10 +343,9 @@ const ACTION_LABEL = {
 
 /**
  * The app's own update: the version it runs, where its update stands, the
- * one thing to do about it, the phone's channel and a check now. On the
- * screen that says the app is behind its server, it checks the feed as it
- * opens, since the automatic check may be hours old, and never says the app
- * is up to date.
+ * one thing to do about it and a check now. On the screen that says the app
+ * is behind its server, it checks the feed as it opens, since the automatic
+ * check may be hours old, and never says the app is up to date.
  */
 export function PhoneUpdatePanel(props: { readonly place: "settings" | "behind" }) {
   const i18n = useI18n();
@@ -404,7 +408,6 @@ export function PhoneUpdatePanel(props: { readonly place: "settings" | "behind" 
               onChange={update.setAutomatic}
             />
           )}
-          <ChannelChoice value={channel} onChange={update.setChannel} />
           <View className="items-start">
             <Button
               label={t("update.check")}

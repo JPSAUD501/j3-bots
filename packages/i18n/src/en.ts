@@ -2199,6 +2199,9 @@ export const en = {
     "The server at {address} runs J3 Bots {version}, which is newer than this app.",
   "gate.incompatible.serverBehindNoRelease":
     "There’s no newer release for it on its channel yet. Change to another server, or use an app that matches it.",
+  "gate.opening.title": "Waiting for your system’s keychain or keyring",
+  "gate.opening.body":
+    "J3 Bots keeps this device’s sign-in there, and it hasn’t answered yet. If it asks for your password, unlock it. J3 Bots stops waiting after a minute and says what to do.",
   "gate.storage.title": "This browser won’t keep the sign-in",
   "gate.storage.body":
     "J3 Bots keeps this device’s sign-in in the browser’s site data, and the browser refused. Allow site data for this page, then try again.",
@@ -2815,7 +2818,6 @@ export const en = {
   "serverUpdate.stopWork.confirm": "Stop and update",
   "serverUpdate.stopWork.cancel": "Not now",
 
-  "updateChannel.label": "Updates",
   "updateChannel.stable": "Stable",
   "updateChannel.nightly": "Nightly",
   "updateChannel.nightly.hint":
@@ -2936,9 +2938,7 @@ export const en = {
   "update.readyOnQuit": "Version {version} is ready. It installs when you quit J3 Bots.",
   "update.automatic": "Update automatically",
   "update.automatic.hint":
-    "A new version installs when J3 Bots opens, or when you quit it. Off, it waits for Restart to update.",
-  "launchUpdate.title": "Updating to version {version}",
-  "launchUpdate.body": "J3 Bots opens again by itself once it’s done.",
+    "A new version downloads while you work and installs when you quit J3 Bots. Off, it waits for Restart to update.",
   "update.waiting": "Restarting once your changes are saved…",
   "update.installing": "Restarting…",
   "update.failed": "Couldn’t get the latest version. J3 Bots tries again later.",
@@ -2955,8 +2955,7 @@ export const en = {
   "updates.app.local": "Updating the app also updates the bots on this computer.",
   "updates.copyCommand": "Copy the command",
   "updates.server.reading": "Reading the server’s version…",
-  "updateChannel.app": "Updates for this app",
-  "updateChannel.server": "Updates for the server",
+  "updateChannel.shared": "Updates for the server and its apps",
   "updateChannel.stable.hint": "Releases that were tested and published.",
   "updateChannel.waitingForStable":
     "Runs a nightly build ({version}). It moves to stable once a stable release is newer.",

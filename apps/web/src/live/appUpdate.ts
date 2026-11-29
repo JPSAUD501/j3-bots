@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { AppChannel } from "@j3-bots/client-runtime";
 import type { UpdateChannel } from "@j3-bots/contracts";
 import type { UpdateStatus } from "@j3-bots/desktop-bridge";
 import { useEffect, useSyncExternalStore } from "react";
@@ -125,6 +126,30 @@ const setAutomatic = (on: boolean) => {
   answered(desktop?.setAutomaticUpdates(on) ?? Promise.resolve(null));
 };
 
+/**
+ * The channel the app follows, while it would take another: where a check
+ * may start or a version waits for its restart (`mayChooseChannel` in the
+ * app's `updates.ts`). A build that does not update itself has none.
+ */
+const choosableChannel = (status: UpdateStatus | null | undefined): UpdateChannel | null => {
+  if (status === null || status === undefined) return null;
+  switch (status.phase._tag) {
+    case "idle":
+    case "failed":
+    case "released":
+    case "downloaded":
+      return status.channel;
+    default:
+      return null;
+  }
+};
+
+/** The desktop app's own channel, which follows its server's (`followServerChannel`); null in a browser. */
+export const desktopAppChannel: AppChannel | null =
+  desktop === null
+    ? null
+    : { channel: { get: () => choosableChannel(latest), subscribe }, setChannel };
+
 const updateOf = (status: UpdateStatus | null | undefined): DesktopUpdate | undefined =>
   desktop === null || status === null || status === undefined
     ? undefined
@@ -133,26 +158,12 @@ const updateOf = (status: UpdateStatus | null | undefined): DesktopUpdate | unde
         check: desktop.checkForUpdates,
         restart: desktop.restartToUpdate,
         cancelRestart: desktop.cancelRestartToUpdate,
-        setChannel,
         setAutomatic,
       };
 
 /** Updating the desktop app, with its status as it changes; absent in a browser. */
 export function useDesktopUpdate(): DesktopUpdate | undefined {
   return updateOf(useSyncExternalStore(subscribe, current, current));
-}
-
-/**
- * The update the desktop app makes as it starts, while it does: `unread`
- * until the app first says where updating stands, which it answers at once;
- * then the update while its launch checks or installs one; `null` once the
- * page may open as usual, and always in a browser.
- */
-export function useLaunchUpdate(): DesktopUpdate | "unread" | null {
-  const status = useSyncExternalStore(subscribe, current, current);
-  if (status === undefined) return "unread";
-  const update = updateOf(status);
-  return update === undefined || update.status.launch === "over" ? null : update;
 }
 
 /** `update` when the app can update itself, or nothing. */

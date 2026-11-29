@@ -13,8 +13,7 @@ import {
 } from "@j3-bots/desktop-bridge";
 import type { Candidate } from "@j3-bots/release";
 import { sha256File, signatureCheck } from "@j3-bots/release/node";
-import * as Deferred from "effect/Deferred";
-import * as Duration from "effect/Duration";
+import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
@@ -62,10 +61,13 @@ import {
 // picks the newest release its channel offers (`releaseChoice.ts`),
 // electron-updater reads that release's feed file and downloads it in the
 // background, and each download is checked against the release's signed
-// checksums (`downloadCheck.ts`). Where "Update automatically" is on, what
-// the launch's check finds is installed before the page opens, and what a
-// later check finds installs as the app quits; the operator may also restart
-// into it from the page (`updates.ts` decides when).
+// checksums (`downloadCheck.ts`). The download, the check of it and the
+// wait for the restart all happen while the app stays in use: electron-updater
+// streams the download to disk, and the checksum of the file is read as a
+// stream, so neither holds the main process, nor any window with it. The
+// operator restarts into the new version from the page; where "Update
+// automatically" is on, it also installs as the app quits (`updates.ts`
+// decides when).
 
 const CHECK_EVERY = "6 hours";
 
@@ -76,24 +78,6 @@ const CHECK_EVERY = "6 hours";
  * The system waking from sleep tries it again at once.
  */
 const RETRY_AFTER: ReadonlyArray<Duration.Input> = ["1 minute", "5 minutes", "30 minutes"];
-
-/**
- * How long a launch waits for its check to find a newer version before the
- * page opens as usual. A release is read from GitHub in well under a second
- * on a working network; a network that answers slower than this is left
- * alone, and what the check finds later installs as the app quits.
- */
-const LAUNCH_WAIT = "5 seconds";
-
-/**
- * How long the download of a version the launch found may go without
- * progress, and how long it may take in all, before the page opens as usual
- * and the download goes on in the background. electron-updater sets no
- * timeout of its own that Electron's requests honour, so a connection that
- * stays open and sends nothing would otherwise hold the updating screen.
- */
-const LAUNCH_STALL = "30 seconds";
-const LAUNCH_DOWNLOAD_LIMIT = "5 minutes";
 
 /** The feed a development build reads, beside its package.json, as electron-updater names it. */
 const DEV_FEED = "dev-app-update.yml";
@@ -208,18 +192,6 @@ export interface InstallSteps {
   readonly installFailed: Effect.Effect<void>;
 }
 
-/** What serving the update gives the app. */
-interface Served {
-  /** Whether this launch checks for a version to install before the app opens. */
-  readonly updatesFirst: boolean;
-  /**
-   * Ends once the launch's update is over and the app opens as usual: at
-   * once where nothing installs by itself, and never when the app restarts
-   * into the version its launch found.
-   */
-  readonly launched: Effect.Effect<void>;
-}
-
 /**
  * Serves the update's status to `window`'s page and keeps it current, for as
  * long as the scope lasts, and restarts the app when the page asks. `fromApp`
@@ -236,12 +208,9 @@ export const serve = Effect.fn("desktop.updates")(function* (
   const runFork = Effect.runForkWith(context);
   const settings = yield* DesktopSettings;
   const { updateChannel, automaticUpdates } = yield* settings.get;
-  const launched = yield* Deferred.make<void>();
-  const { check, dispatch, updatesFirst } = yield* Effect.acquireRelease(
+  const { check } = yield* Effect.acquireRelease(
     Effect.sync(() => {
       let state: Updates = initial(updateMode(), updateChannel, automaticUpdates);
-      const updatesFirst = state.launch !== "over";
-      if (!updatesFirst) Deferred.doneUnsafe(launched, Effect.void);
       autoUpdater.allowDowngrade = false;
       // Where the build installs, downloaded in the background once its feed
       // is shown to be the release's own, and installed only once it matched
@@ -255,34 +224,6 @@ export const serve = Effect.fn("desktop.updates")(function* (
 
       // The file electron-updater downloaded last, which a verdict is about.
       let downloadedFile: string | null = null;
-
-      // While the launch's download runs: its timers, armed and cleared as each step leaves it.
-      let stalled: Fiber.Fiber<void> | null = null;
-      let overLimit: Fiber.Fiber<void> | null = null;
-      const slowAfter = (wait: Duration.Input) =>
-        runFork(
-          Effect.sleep(wait).pipe(
-            Effect.andThen(Effect.sync(() => dispatch({ _tag: "launch-download-slow" }))),
-          ),
-        );
-      const clearLaunchTimers = () => {
-        if (stalled !== null) stalled.interruptUnsafe();
-        if (overLimit !== null) overLimit.interruptUnsafe();
-        stalled = null;
-        overLimit = null;
-      };
-      /** Gives the launch's download time again after `previous`, and none once it is not running. */
-      const watchLaunchDownload = (previous: Updates) => {
-        const downloading =
-          state.launch === "updating" &&
-          (state.phase._tag === "available" || state.phase._tag === "downloading");
-        if (!downloading) return clearLaunchTimers();
-        overLimit ??= slowAfter(LAUNCH_DOWNLOAD_LIMIT);
-        if (stalled === null || state.phase !== previous.phase) {
-          if (stalled !== null) stalled.interruptUnsafe();
-          stalled = slowAfter(LAUNCH_STALL);
-        }
-      };
 
       // A check that failed to reach the release: how many retries it has had, and the next.
       let retries = 0;
@@ -321,20 +262,16 @@ export const serve = Effect.fn("desktop.updates")(function* (
           channel: state.channel,
           phase: state.phase,
           automatic: state.installs ? state.automatic : null,
-          launch: state.launch,
         });
       const dispatch = (event: UpdateEvent) => {
         const taken = step(state, event);
         const changed =
           taken.next.phase !== state.phase ||
           taken.next.channel !== state.channel ||
-          taken.next.automatic !== state.automatic ||
-          taken.next.launch !== state.launch;
+          taken.next.automatic !== state.automatic;
         const previous = state;
         state = taken.next;
-        watchLaunchDownload(previous);
         watchFailedCheck(previous);
-        if (state.launch === "over") Deferred.doneUnsafe(launched, Effect.void);
         if (changed && !window.isDestroyed()) {
           window.webContents.send(IPC_CHANNELS.updateChanged, status());
         }
@@ -568,15 +505,11 @@ export const serve = Effect.fn("desktop.updates")(function* (
         pagesWatched,
         resumed,
         check,
-        dispatch,
-        updatesFirst,
-        clearLaunchTimers,
         cancelRetry,
       };
     }),
-    ({ updater, quit, pagesWatched, resumed, clearLaunchTimers, cancelRetry }) =>
+    ({ updater, quit, pagesWatched, resumed, cancelRetry }) =>
       Effect.sync(() => {
-        clearLaunchTimers();
         cancelRetry();
         powerMonitor.off("resume", resumed);
         app.off("quit", quit);
@@ -603,11 +536,4 @@ export const serve = Effect.fn("desktop.updates")(function* (
   );
   // At launch, then every six hours, for as long as the app runs.
   yield* Effect.forkScoped(Effect.sync(check).pipe(Effect.repeat(Schedule.spaced(CHECK_EVERY))));
-  // A launch waits this long for its check, and then opens as usual.
-  yield* Effect.forkScoped(
-    Effect.sleep(LAUNCH_WAIT).pipe(
-      Effect.andThen(Effect.sync(() => dispatch({ _tag: "launch-wait-over" }))),
-    ),
-  );
-  return { updatesFirst, launched: Deferred.await(launched) } satisfies Served;
 });

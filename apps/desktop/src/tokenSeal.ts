@@ -17,9 +17,6 @@ const Payload = Schema.fromJsonString(
 const encodePayload = Schema.encodeSync(Payload);
 const decodePayload = Schema.decodeUnknownOption(Payload);
 
-/** Whether the system's encryption, the one the calls below use, can be used now. */
-const available = () => safeStorage.isAsyncEncryptionAvailable().catch(() => false);
-
 /**
  * Seals and opens the device token with Electron's `safeStorage`, which
  * encrypts with a key the system keeps: the Keychain on macOS, DPAPI on
@@ -31,8 +28,18 @@ const available = () => safeStorage.isAsyncEncryptionAvailable().catch(() => fal
  * still pairs there rather than refuse, and says so: what it sealed that way
  * is `unencrypted`. Where the system will not encrypt at all, sealing fails,
  * and so does the save.
+ *
+ * Whether the system's encryption can be used is asked once, as the seal is
+ * made, before the window opens: on Linux it waits on the secret service,
+ * which may prompt to unlock a keyring or, where the service never answers
+ * on the session bus, take D-Bus's 25 s reply timeout before Chromium falls
+ * back to its built-in key. Asked early, that wait runs beside the window's
+ * first paint rather than after it. Chromium keeps the encryption it set up
+ * for the process, so the answer holds until the app restarts.
  */
 export const makeTokenSeal = () => {
+  const availability = safeStorage.isAsyncEncryptionAvailable().catch(() => false);
+  const available = () => availability;
   const seal = (token: string): Effect.Effect<SealResult> =>
     Effect.promise(async (): Promise<SealResult> => {
       if (!(await available())) return { _tag: "failed" };

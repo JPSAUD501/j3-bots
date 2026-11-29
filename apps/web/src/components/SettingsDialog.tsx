@@ -77,6 +77,7 @@ import type {
   RemoteServerUpdate,
   ShellData,
   ShellIntents,
+  UpdateChannelSetting,
 } from "../shell/data";
 import { cn } from "../lib/cn";
 import { systemTimeZone } from "../lib/timeZone";
@@ -91,6 +92,7 @@ import { AppUpdate, appUpdateWaiting } from "./AppUpdate";
 import { BrowserSection } from "./BrowserSettings";
 import { updateHasDetails } from "./ConnectionBanner";
 import { ServerUpdateRow, serverUpdateOffered } from "./ServerUpdate";
+import { UpdateChannelChoice } from "./UpdateChannelChoice";
 import { WhatsNewSection } from "./WhatsNew";
 import { ShortcutSetting } from "./ShortcutSetting";
 import {
@@ -152,6 +154,7 @@ export type SettingsIntents = Pick<
   | "local"
   | "update"
   | "serverUpdate"
+  | "updateChannel"
   | "updatePrompt"
   | "diagnostics"
   | "whatsNew"
@@ -603,6 +606,7 @@ function PageBody({
             server={intents.serverUpdate}
             app={intents.update}
             local={intents.local}
+            channel={intents.updateChannel}
             onUpdate={intents.updatePrompt?.reopen}
           />
           <PrivacySection
@@ -1350,10 +1354,13 @@ export function UpdatesSection({
   server,
   app,
   local,
+  channel,
   onUpdate,
 }: {
   server: RemoteServerUpdate | undefined;
   app: DesktopUpdate | undefined;
+  /** The one release channel the server and its apps follow, once the server said it. */
+  channel: UpdateChannelSetting | undefined;
   /** Opens the update prompt, which updates the server first and this app after it. */
   onUpdate: (() => void) | undefined;
   /** The bots on this computer, in local mode. */
@@ -1374,9 +1381,18 @@ export function UpdatesSection({
           {local !== undefined && (
             <p className="text-2xs text-muted-foreground">{t("updates.app.local")}</p>
           )}
-          <AppUpdate update={app} channel className="items-start" />
+          <AppUpdate update={app} automatic className="items-start" />
           {local?.serverUpdate !== undefined && <LocalServerUpdateLine local={local} />}
         </div>
+      )}
+      {channel !== undefined && (
+        <UpdateChannelChoice
+          label={t("updateChannel.shared")}
+          channel={channel.channel}
+          onChange={channel.setChannel}
+          disabled={channel.disabled}
+          waitingForStable={channel.waitingForStable}
+        />
       )}
     </Section>
   );

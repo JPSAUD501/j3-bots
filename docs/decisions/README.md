@@ -46,7 +46,7 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0038](0038-a-teammate-conversation-is-a-view-of-teammate-messages.md) | A teammate conversation is a view of the teammate messages that already exist | Accepted |
 | [0039](0039-a-room-has-no-host.md) | A room has no host, and a message for nobody wakes everyone | Accepted; its loop guard superseded by [0042](0042-a-room-counts-rounds.md) |
 | [0040](0040-the-members-of-a-room-run-in-parallel.md) | The members of a room run in parallel | Accepted |
-| [0041](0041-the-apps-update-themselves-when-they-start.md) | The apps update themselves when they start | Accepted; a version found while the app runs follows [0051](0051-an-update-asks-in-front-and-goes-server-first.md) |
+| [0041](0041-the-apps-update-themselves-when-they-start.md) | The apps update themselves when they start | Replaced for the desktop app by [0121](0121-an-update-waits-for-the-persons-restart-on-one-channel.md); a version found while the app runs follows [0051](0051-an-update-asks-in-front-and-goes-server-first.md) |
 | [0042](0042-a-room-counts-rounds.md) | A room counts rounds, not messages | Accepted |
 | [0043](0043-a-bot-reads-its-rooms-from-anywhere-and-posts-there-only-on-what-it-has-seen.md) | A bot reads its rooms from anywhere, and posts there only on what it has seen | Accepted |
 | [0044](0044-j3-bots-installs-and-updates-the-harnesses.md) | J3 Bots installs and updates the harnesses | Accepted |
@@ -115,5 +115,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0118](0118-a-quoted-passage-stands-where-it-was-put.md) | A quoted passage stands where it was put in the message | Accepted for 0.17 |
 | [0119](0119-a-teammate-carries-the-operators-request.md) | A teammate carries the operator's request, and any bot changes a teammate's look | Accepted for 0.18 |
 | [0120](0120-conversations-the-operator-is-not-in-wait-behind-the-scenes.md) | Conversations the operator is not in wait behind the scenes | Accepted for 0.18 |
+| [0121](0121-an-update-waits-for-the-persons-restart-on-one-channel.md) | A desktop update waits for the operator's restart, and the apps follow their server's channel | Accepted for 0.18 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

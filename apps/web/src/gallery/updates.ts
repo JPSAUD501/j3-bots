@@ -202,7 +202,6 @@ export const appUpdate = (
     readonly current?: string;
     readonly channel?: UpdateStatus["channel"];
     readonly automatic?: boolean | null;
-    readonly launch?: UpdateStatus["launch"];
   } = {},
 ): DesktopUpdate => ({
   status: {
@@ -215,12 +214,10 @@ export const appUpdate = (
           ? null
           : true
         : options.automatic,
-    launch: options.launch ?? "over",
   },
   check: nothing,
   restart: nothing,
   cancelRestart: nothing,
-  setChannel: nothing,
   setAutomatic: nothing,
 });
 

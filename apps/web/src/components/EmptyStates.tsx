@@ -7,7 +7,7 @@ import {
   providerFix,
 } from "@j3-bots/client-runtime/presentation";
 import { avatarEnsemble, springs } from "@j3-bots/design-tokens";
-import { type LucideIcon, SearchXIcon } from "lucide-react";
+import { KeyRoundIcon, type LucideIcon, SearchXIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useBots, useI18n, usePresentation } from "../app/context";
 import { AiConnect, type ConnectPlace, useWebAiConnect } from "./AiConnect";
@@ -84,6 +84,39 @@ export function Heading({ title, body }: { title: string; body: ReactNode }) {
       <h1 className="display-type text-2xl">{title}</h1>
       <p className="text-sm text-muted-foreground">{body}</p>
     </div>
+  );
+}
+
+/** How long a start may wait on the system's keyring before the screen says so. */
+const KEYRING_NOTICE_AFTER_MS = 3000;
+
+/**
+ * While the client starts, before it knows whether this device is paired:
+ * a calm screen from the first paint, never a blank window. Where the start
+ * waits on the system's keyring to open the sign-in (`waitingForKeyring`),
+ * it says so once that wait is long enough to notice.
+ */
+export function Starting({ waitingForKeyring }: { waitingForKeyring: boolean }) {
+  const { t } = useI18n();
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    if (!waitingForKeyring) return;
+    const timer = setTimeout(() => setLong(true), KEYRING_NOTICE_AFTER_MS);
+    return () => {
+      clearTimeout(timer);
+      setLong(false);
+    };
+  }, [waitingForKeyring]);
+  return (
+    <Centered>
+      {waitingForKeyring && long ? (
+        <>
+          <StateMark icon={KeyRoundIcon} />
+          <Heading title={t("gate.opening.title")} body={t("gate.opening.body")} />
+        </>
+      ) : null}
+      <Working />
+    </Centered>
   );
 }
 

@@ -15,7 +15,6 @@ import { useI18n } from "../app/context";
 import { cn } from "../lib/cn";
 import type { RemoteServerUpdate } from "../shell/data";
 import { CommandLine } from "./CommandLine";
-import { UpdateChannelChoice } from "./UpdateChannelChoice";
 import { Button } from "./ui/button";
 import { ConfirmDialog } from "./ui/confirm";
 
@@ -250,8 +249,8 @@ function Result({ result }: { result: UpdateResult }) {
 
 /**
  * The server's row in Settings: its version, how its last update ended
- * while that still matters, how its update stands now, a check, and its
- * channel.
+ * while that still matters, how its update stands now, and a check. Its
+ * channel is the one Settings shows for the server and its apps.
  */
 export function ServerUpdateRow({
   update,
@@ -300,15 +299,6 @@ export function ServerUpdateRow({
           </Button>
         )}
       </div>
-      {status !== null && status.channel !== "unknown" && (
-        <UpdateChannelChoice
-          label={t("updateChannel.server")}
-          channel={status.channel}
-          onChange={update.setChannel}
-          disabled={running || update.view._tag !== "status"}
-          waitingForStable={null}
-        />
-      )}
     </div>
   );
 }
