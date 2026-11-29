@@ -16,9 +16,9 @@ import { WINDOW_ROUTES, WINDOWS, type WebWindow } from "../src/app/windows.ts";
  * when that code names its key: as a string, as a template whose words
  * before the first value begin it (`avatar.shape.${shape}`), as a string
  * ending in a dot that begins it, or, for a plural pair, by the name the two
- * share. A template that starts with a value and ends as keys do
- * (`${group}.title`) fails the build: its key cannot be found. The
- * development server serves every sentence, so it never waits on this.
+ * share. A key built from a value at its start (`${group}.title`, or
+ * `group + ".title"`) fails the build: it cannot be found. The development
+ * server serves every sentence, so it never waits on this.
  */
 export function windowMessages(): Plugin {
   const keys = Object.keys(CATALOGS.en);
@@ -50,20 +50,17 @@ export function windowMessages(): Plugin {
       if (building) return `export default JSON.parse(${JSON.stringify(placeholder(part))});`;
       return `import { CATALOGS } from "@j3-bots/i18n/catalogs";\nexport default CATALOGS[${JSON.stringify(part.locale)}];`;
     },
-    renderChunk(code, chunk) {
-      const id = chunk.facadeModuleId;
-      if (id === null || !id.startsWith("\0")) return null;
-      const part = parse(id.slice(1));
-      if (part === null) return null;
-      const marker = JSON.stringify(placeholder(part));
-      if (!code.includes(marker))
-        throw new Error(`The chunk of ${id.slice(1)} lost its placeholder.`);
-
+    renderChunk(code) {
+      if (!code.includes(PLACEHOLDER)) return null;
       const namedIn = (moduleId: string): ReadonlySet<string> => {
         const known = named.get(moduleId);
         if (known !== undefined) return known;
         const source = this.getModuleInfo(moduleId)?.code ?? null;
-        if (source === null) return new Set();
+        if (source === null) {
+          // A helper the bundler adds has no source and no sentences; any other module has both.
+          if (moduleId.startsWith("\0")) return new Set();
+          this.error(`The build kept no code of ${moduleId}, so its sentences cannot be found.`);
+        }
         const found = keysNamed(this.parse(source), keys);
         const [hidden] = found.hidden;
         if (hidden !== undefined)
@@ -100,15 +97,28 @@ export function windowMessages(): Plugin {
         return found;
       };
 
-      const catalog = CATALOGS[part.locale];
-      const messages = Object.fromEntries(
-        keys.flatMap((key) => {
-          if (!shownIn(part.window).has(key) || !isKeyOf(catalog, key)) return [];
-          return [[key, catalog[key]]];
-        }),
-      );
-      // The chunk is its sentences alone: nothing in it maps back to code.
-      return { code: code.replace(marker, JSON.stringify(JSON.stringify(messages))), map: null };
+      const messagesOf = (part: Part) => {
+        const catalog = CATALOGS[part.locale];
+        const shownKeys = shownIn(part.window);
+        return Object.fromEntries(
+          keys.flatMap((key) =>
+            shownKeys.has(key) && isKeyOf(catalog, key) ? [[key, catalog[key]]] : [],
+          ),
+        );
+      };
+      let rendered = code;
+      for (const part of PARTS) {
+        const marker = JSON.stringify(placeholder(part));
+        if (rendered.includes(marker))
+          rendered = rendered.replace(marker, JSON.stringify(JSON.stringify(messagesOf(part))));
+      }
+      // Each placeholder becomes its sentences in place, on its line: no mapping worth keeping moves.
+      return { code: rendered, map: null };
+    },
+    generateBundle(_, bundle) {
+      for (const output of Object.values(bundle))
+        if (output.type === "chunk" && output.code.includes(PLACEHOLDER))
+          this.error(`${output.fileName} still reads a window's sentences as a placeholder.`);
     },
   };
 }
@@ -130,7 +140,13 @@ const parse = (id: string): Part | null => {
   return { window: knownWindow, locale: knownLocale };
 };
 
-const placeholder = (part: Part) => `j3-bots:messages:${part.window}:${part.locale}`;
+const PARTS: ReadonlyArray<Part> = WINDOWS.flatMap((each) =>
+  LANGUAGES.map((locale) => ({ window: each, locale })),
+);
+
+/** What a window's sentences are, built, until the build knows its code. */
+const PLACEHOLDER = "j3-bots:messages:";
+const placeholder = (part: Part) => `${PLACEHOLDER}${part.window}:${part.locale}`;
 
 const isKeyOf = <C extends object>(catalog: C, key: string): key is Extract<keyof C, string> =>
   key in catalog;
@@ -188,8 +204,14 @@ export function keysNamed(program: unknown, keys: ReadonlyArray<string>): Named 
     }
     if (value.endsWith(".")) beginning(value);
   };
+  /** Whether `value`, added after a value, would end some key: `.title`, not `.one`. */
+  const ending = (value: string) =>
+    /^[\w.-]*\.[\w-]+$/.test(value) &&
+    !PLURAL_ENDINGS.includes(value) &&
+    keys.some((key) => key.endsWith(value));
   const pending: Array<unknown> = [program];
-  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+  while (pending.length > 0) {
+    const next = pending.pop();
     if (Array.isArray(next)) {
       pending.push(...next);
       continue;
@@ -202,15 +224,19 @@ export function keysNamed(program: unknown, keys: ReadonlyArray<string>): Named 
       const last = parts.at(-1);
       if (parts.length === 1 && first !== null && first !== undefined) text(first);
       else if (first !== null && first !== undefined && first !== "") beginning(first);
-      else if (
-        last !== null &&
-        last !== undefined &&
-        /^[\w.-]*\.[\w-]+$/.test(last) &&
-        !PLURAL_ENDINGS.includes(last) &&
-        keys.some((key) => key.endsWith(last))
-      )
+      else if (last !== null && last !== undefined && ending(last))
         hidden.push(parts.map((part) => part ?? "").join("${…}"));
     }
+    if (
+      next.type === "BinaryExpression" &&
+      next.operator === "+" &&
+      isNode(next.right) &&
+      next.right.type === "Literal" &&
+      typeof next.right.value === "string" &&
+      ending(next.right.value) &&
+      !(isNode(next.left) && next.left.type === "Literal")
+    )
+      hidden.push(`… + ${JSON.stringify(next.right.value)}`);
     for (const value of Object.values(next)) if (typeof value === "object") pending.push(value);
   }
   return { keys: found, hidden };

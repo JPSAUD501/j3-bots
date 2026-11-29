@@ -44,7 +44,11 @@ describe("keysNamed", () => {
   });
 
   it("tells of a key built from a value at its start, which it cannot find", () => {
-    const code = "t(`${group}.title`); t(`${key}.other`); `${depth}.`; `${a}.${b}.json`;";
-    expect(keysNamed(parseAst(code), KEYS).hidden).toEqual(["${…}.title"]);
+    const code =
+      't(`${group}.title`); t(group + ".title"); t(`${key}.other`); `${depth}.`; name + ".json";';
+    expect([...keysNamed(parseAst(code), KEYS).hidden].sort()).toEqual([
+      "${…}.title",
+      '… + ".title"',
+    ]);
   });
 });
