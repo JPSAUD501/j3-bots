@@ -36,6 +36,7 @@ import Animated, {
   useAnimatedStyle,
   useFrameCallback,
   useSharedValue,
+  withDelay,
   withSequence,
   withSpring,
   withTiming,
@@ -256,6 +257,8 @@ function Pointer({
   const pending = useRef<number | null>(null);
   const squash = useSharedValue(1);
   const ring = useSharedValue(1);
+  // The ring's strength: full as it spreads, until `ringHold`, then fading.
+  const ringShown = useSharedValue(0);
 
   // The tag opens on each point and as the person takes the tab, and closes on a timer after.
   const [tagged, setTagged] = useState(true);
@@ -282,6 +285,13 @@ function Pointer({
       face.current?.poke("smile");
       ring.set(0);
       ring.set(withTiming(1, { duration: pointer.ring, easing: easeOut }));
+      ringShown.set(1);
+      ringShown.set(
+        withDelay(
+          pointer.ringHold,
+          withTiming(0, { duration: pointer.ring - pointer.ringHold, easing: Easing.linear }),
+        ),
+      );
       if (!reduced) {
         squash.set(
           withSequence(
@@ -427,11 +437,11 @@ function Pointer({
     transform: [{ rotate: `${motion.get()?.lean ?? 0}deg` }, { scale: squash.get() }],
   }));
   const ringing = useAnimatedStyle(() => ({
-    opacity: 1 - ring.get(),
+    opacity: ringShown.get(),
     transform: [{ scale: reduced ? 1 : interpolate(ring.get(), [0, 1], [0.3, pointer.ringTo]) }],
   }));
   const blooming = useAnimatedStyle(() => ({
-    opacity: pointer.bloomOpacity * (1 - ring.get()),
+    opacity: pointer.bloomOpacity * ringShown.get(),
     transform: [{ scale: reduced ? 1 : interpolate(ring.get(), [0, 1], [0.6, 1.4]) }],
   }));
 

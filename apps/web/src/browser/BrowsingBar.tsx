@@ -109,6 +109,7 @@ export function BrowsingBarView({
   return (
     <div
       role="group"
+      data-slot="browsing-bar"
       aria-label={browsingLabel(parts)}
       className="pop-in mb-2 flex min-h-11 items-center gap-2 rounded-lg border border-border bg-surface ps-3 pe-1 text-sm shadow-raised"
     >

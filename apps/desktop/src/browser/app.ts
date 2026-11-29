@@ -32,6 +32,7 @@ import {
   BrowserHistoryPage,
   BrowserHistoryRequest,
   browserShortcutOf,
+  shortcutTakesTheKeys,
   DesktopBrowserCommand,
   type DesktopBrowserTab,
   DesktopBrowserState,
@@ -1198,7 +1199,8 @@ export const serveBrowser = (options: {
         const pane = paneOf(ref);
         if (shortcut === null || pane === undefined || pane.window.isDestroyed()) return;
         event.preventDefault();
-        if (shortcut === "address" || shortcut === "find") pane.window.webContents.focus();
+        // What it opens has the keys: Escape closes the downloads list, not the page.
+        if (shortcutTakesTheKeys(shortcut)) pane.window.webContents.focus();
         pane.window.webContents.send(IPC_CHANNELS.browserShortcut, encodeShortcut(shortcut));
       });
       // As in the window's own page: its window has no menu bar for Alt to show.

@@ -101,7 +101,7 @@ import { useFirstMessage } from "./firstMessage";
 import { useShellLayout } from "./layout";
 import { onShellAction, type ShellAction } from "./commands";
 import { rosterIntents } from "./rosterIntents";
-import { isEditable, shellShortcuts } from "./shortcuts";
+import { shellShortcuts, slashIsTheComposers } from "./shortcuts";
 import {
   type BesideChoice,
   setSidebarCollapsed,
@@ -547,7 +547,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
       ? "next"
       : shortcuts.previousBot.matches(event)
         ? "previous"
-        : shortcuts.focusComposer.matches(event) && !isEditable(event.target)
+        : shortcuts.focusComposer.matches(event) && slashIsTheComposers(event.target)
           ? "composer"
           : shortcuts.stop.matches(event)
             ? "stop"

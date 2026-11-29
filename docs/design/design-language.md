@@ -64,7 +64,7 @@ Three regions, the same on every surface.
 | Action | Keys |
 | --- | --- |
 | Next and previous bot or room, in the order the roster draws them (pinned bots, the list, then each section; bots and rooms behind the scenes and those in a folded section are skipped); with none open, the first or the last | `Alt+↓`, `Alt+↑` (`⌥↓`, `⌥↑` on macOS) |
-| Put the cursor in the composer | `/` |
+| Put the cursor in the composer, from the conversation, the roster or with nothing focused | `/` |
 | Stop the bot that is working, or whose background work holds a change of its settings | `Ctrl+.` (`⌘.` on macOS) |
 | Put away the roster opened over the conversation from the rail's search, the menu, the dialog, or the details or the bot's browser where they lie over the conversation | `Escape` |
 | Open Settings, which no theme's CSS can hide | `Ctrl+,` (`⌘,` on macOS) |
@@ -74,6 +74,7 @@ Three regions, the same on every surface.
 
 - Shortcut hints are shown where the action is: on the Stop row in the bot's details, and on the empty screen for the next-bot shortcut. Touch screens show neither. Only a coarse pointer hides anything: with no pointer at all, as with a keyboard alone or a TV remote, every hint and the inline "Waiting for you" stay.
 - The roster's arrow keys are unmodified ones; `Alt+↑` and `Alt+↓` pass through it to the shell.
+- `/` is the composer's only from the conversation's side of the shell. With the focus in the browser beside the conversation (its tabs, toolbar, bookmarks bar and menus), the details, the browsing bar or any menu or dialog, it is for what has the focus, as `/` in a browser's own controls is the browser's.
 - Opening the details pane moves focus to its heading; closing it on the same conversation, by any route, returns focus to the conversation title. Choosing another conversation with a mouse or keyboard puts the cursor in its composer; on touch screens it does not, so the keyboard does not cover the conversation. Focus never moves under a dialog: one left open over a conversation a notification opened keeps it. When the details close because another conversation was chosen, the move wins and focus follows it. Loading a page moves focus nowhere.
 - Each conversation opens at its own newest entry, never where the previous one was scrolled to.
 - While the operator holds the bot's page, every key typed with the page focused goes to the page, `Escape` and the app's shortcuts included, and nothing else answers it. `F6` takes the focus back to Done, from where `Tab` and `Escape` work as anywhere; a fine pointer shows that hint beside Done. Taking control puts the focus on the page; Done moves it nowhere.

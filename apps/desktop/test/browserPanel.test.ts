@@ -245,7 +245,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   );
 
   it.effect(
-    "opens on a new tab, closes once its last tab leaves for the window or the person or a bot closes it, brings that window forward, and shows the downloads button only while it matters",
+    "opens on a new tab, closes once its last tab leaves for the window or the person or a bot closes it, brings that window forward, shows the downloads button only while it matters, and gives what a shortcut opens from the page the keys",
     () =>
       Effect.gen(function* () {
         const origin = yield* Server.origin;
@@ -333,6 +333,58 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           await page.mouse.move(8, 8);
           await page.keyboard.press("Control+l");
           await downloads.waitFor({ state: "detached", timeout: STEP });
+        });
+
+        // Opened from the page with its shortcut, the downloads list and the star's editor take
+        // the keys from the page, so Escape closes them.
+        const keysIn = Effect.promise(() =>
+          app.evaluate(({ webContents }) => webContents.getFocusedWebContents()?.getURL() ?? ""),
+        );
+        const inWindow = (url: string) => URL.parse(url)?.origin === new URL(page.url()).origin;
+        /** Gives the page the keys, as a click in it does, and presses Ctrl and `key` there. */
+        const fromPage = (key: string) =>
+          Effect.gen(function* () {
+            yield* Effect.promise(() =>
+              app.evaluate(({ webContents }, site) => {
+                webContents
+                  .getAllWebContents()
+                  .find((each) => each.getURL().startsWith(site))
+                  ?.focus();
+              }, site),
+            );
+            yield* until(keysIn, (url) => url.startsWith(site));
+            // As the person's own keys come: through the input the browser's shortcuts are read from.
+            yield* Effect.promise(() =>
+              app.evaluate(
+                ({ webContents }, { site, key }) => {
+                  const contents = webContents
+                    .getAllWebContents()
+                    .find((each) => each.getURL().startsWith(site));
+                  for (const type of ["keyDown", "keyUp"] as const) {
+                    contents?.sendInputEvent({ type, keyCode: key, modifiers: ["control"] });
+                  }
+                },
+                { site, key },
+              ),
+            );
+          });
+        yield* fromPage("J");
+        yield* Effect.promise(() =>
+          page.getByRole("button", { name: "Open", exact: true }).waitFor({ timeout: STEP }),
+        );
+        yield* until(keysIn, inWindow);
+        yield* Effect.promise(async () => {
+          await page.keyboard.press("Escape");
+          await page
+            .getByRole("button", { name: "Open", exact: true })
+            .waitFor({ state: "detached", timeout: STEP });
+        });
+        yield* fromPage("D");
+        yield* Effect.promise(() => page.getByText("Bookmark added").waitFor({ timeout: STEP }));
+        yield* until(keysIn, inWindow);
+        yield* Effect.promise(async () => {
+          await page.keyboard.press("Escape");
+          await page.getByText("Bookmark added").waitFor({ state: "detached", timeout: STEP });
         });
 
         // Its last tab sent to the browser's window, the panel closes, and the globe brings that
