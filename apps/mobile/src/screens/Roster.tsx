@@ -15,8 +15,7 @@ import {
   rosterKeyText,
 } from "@j3-bots/client-runtime/presentation";
 import { useJ3Client, usePairs, useReadable } from "@j3-bots/client-runtime/react";
-import { pairTitle } from "@j3-bots/client-runtime/wording";
-import type { PairBotIds, RosterItem, RosterItemKey, Section } from "@j3-bots/contracts";
+import type { RosterItem, RosterItemKey, Section } from "@j3-bots/contracts";
 import { layout, stage } from "@j3-bots/design-tokens";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -42,6 +41,7 @@ import { Connecting, ConnectionLine } from "../components/ConnectionLine.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { StateMark } from "../components/States.tsx";
 import { BotMenu, type PressedBot } from "../components/BotMenu.tsx";
+import { PairMenu, type PressedPair } from "../components/PairMenu.tsx";
 import { type PressedRoom, RoomMenu } from "../components/RoomMenu.tsx";
 import { Menu, type MenuAnchor, type MenuEntry } from "../components/Menu.tsx";
 import { PinnedBots } from "../components/PinnedBots.tsx";
@@ -67,7 +67,7 @@ import { Onboarding } from "../onboarding/Onboarding.tsx";
 import { useSideBySide } from "../layout.ts";
 import { asItWas, type Navigation, type Screens, useOpenConversation } from "../navigation.tsx";
 import { pickTemplate } from "../template/opened.ts";
-import { useBots, usePresentation } from "../presentation.tsx";
+import { useBots } from "../presentation.tsx";
 import { PressScale } from "../press.tsx";
 import { useColor } from "../theme.ts";
 import { useNotificationTaps } from "../notificationTaps.ts";
@@ -77,7 +77,6 @@ import { useTextLines } from "../lines.tsx";
 import { toggleFolded, useFolded } from "./folded.ts";
 import { useSectionActions } from "./placing.ts";
 import { useRosterItem } from "./rosterItem.ts";
-import { usePairMenu } from "./pairMenu.ts";
 import { foundEntries, type RosterEntry, rosterEntries, rosterSizes } from "./rosterEntries.ts";
 
 type Props = NativeStackScreenProps<Screens, "roster">;
@@ -179,20 +178,13 @@ interface PressedSection {
   readonly anchor: MenuAnchor;
 }
 
-/** A pair whose row the operator long-pressed, and where that row is. */
-interface PressedPair {
-  readonly botIds: PairBotIds;
-  readonly anchor: MenuAnchor;
-}
-
 /**
  * The roster's own header, with its search and New, and under it, under the
  * status bar, what the operator arranged: the pinned bots as a band of large
- * avatars, then the rows in no section, then each section, then the pairs of
- * bots that wrote each other under "Between bots", then the way to the bots
- * and rooms behind the scenes. A search lists only what matches, those
- * behind the scenes too, as rows,
- * then the pairs either of whose bots matches. A long press on a bot, a
+ * avatars, then the rows in no section, then each section, then the way
+ * behind the scenes, to the bots and rooms there and the pairs of bots that
+ * wrote each other. A search lists only what matches, those behind the scenes
+ * too, as rows, then the pairs either of whose bots matches. A long press on a bot, a
  * room, a pair or a section's header opens its menu.
  */
 function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
@@ -553,6 +545,7 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
                   return (
                     <BackstageRow
                       items={entry.items}
+                      pairs={entry.pairs}
                       height={entry.height}
                       onOpen={() => navigation.navigate("backstage")}
                     />
@@ -579,46 +572,23 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
 }
 
 /**
- * A pair's menu, over the row the operator long-pressed. It keeps showing the
- * last pair pressed while it closes.
- */
-function PairMenu({
-  pressed,
-  onClose,
-}: {
-  readonly pressed: PressedPair | null;
-  readonly onClose: () => void;
-}) {
-  const ctx = usePresentation();
-  const [shown, setShown] = useState(pressed?.botIds ?? null);
-  if (pressed !== null && pressed.botIds !== shown) setShown(pressed.botIds);
-  const entries = usePairMenu(shown);
-  return (
-    <Menu
-      anchor={pressed?.anchor ?? null}
-      onClose={onClose}
-      label={shown === null ? "" : ctx.i18n.t("roster.menu", { name: pairTitle(shown, ctx) })}
-      entries={entries}
-      edge="start"
-    />
-  );
-}
-
-/**
- * The way to the bots and rooms behind the scenes, at the end of the list:
- * how many there are, and a chevron to the screen that lists them.
+ * The way behind the scenes, at the end of the list: how many conversations
+ * are there, the bots and rooms and the pairs of bots, and a chevron to the
+ * screen that lists them.
  */
 function BackstageRow({
   items,
+  pairs,
   height,
   onOpen,
 }: {
   readonly items: ReadonlyArray<RosterItem>;
+  readonly pairs: number;
   readonly height: number;
   readonly onOpen: () => void;
 }) {
   const { t, plural } = useI18n();
-  const count = items.length;
+  const count = items.length + pairs;
   const unread = items.some((item) => item.unread);
   return (
     <PressScale

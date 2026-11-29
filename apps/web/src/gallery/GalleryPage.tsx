@@ -1498,6 +1498,7 @@ function RosterOrganizeSection() {
         <div className="h-full bg-sidebar p-2">
           <Backstage
             items={hiddenConversations}
+            between={null}
             selected={null}
             rowLink={() => rowButton(nothing)}
             onBack={nothing}

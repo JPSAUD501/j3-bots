@@ -1,6 +1,6 @@
 # 0038: A teammate conversation is a view of the teammate messages that already exist
 
-**Status:** Accepted
+**Status:** Accepted, amended by [0120](0120-conversations-the-operator-is-not-in-wait-behind-the-scenes.md): the "Between bots" rows are behind the scenes.
 
 ## Context
 
@@ -16,7 +16,7 @@ Delivery already works from those cards: an urgent message's wake names the rece
 - **A small index of its own, `pair_messages`** (migration 31): one row per message, with the pair (the two bot ids, sorted), the sender and recipient, both cards, and `seq`, its place among all teammate messages, given as it is sent and never given again. `message_bot` writes it in the transaction that writes the cards. The migration fills it from every earlier message, in the order their cards were written.
 - **It outlives one bot, not both.** A `handoffs` row goes with the received card by design, so the index names the cards directly, each set to null when its bot's deletion takes its conversation: the other bot's card still says what was sent, and where it stands. A message with neither card left goes too, and a pair with no messages is no pair.
 - **Addressed by its two bots.** A pair has no id: the two bot ids, sorted, name it everywhere, and a message is upserted by its `seq`. No engine id is involved.
-- **Beside the roster, not in it.** `pairs.subscribe` lists every pair with its latest message for the roster's "Between bots" rows; `pairs.messages.subscribe` and `pairs.history` read one. A pair has no read mark, pin or section, so it is not a `RosterItem`. Protocol version 9.
+- **Beside the roster, not in it.** `pairs.subscribe` lists every pair with its latest message for the "Between bots" rows behind the scenes; `pairs.messages.subscribe` and `pairs.history` read one. A pair has no read mark, pin or section, so it is not a `RosterItem`. Protocol version 9.
 - **Teammate messages stop calling for the operator.** A `handoff` card no longer makes its conversation unread, is no longer a bot's roster preview or its latest activity, and no longer notifies, urgent or not. A bot that needs the operator says so.
 
 ## What it costs

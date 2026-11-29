@@ -186,10 +186,10 @@ interface RosterProps {
 /**
  * Answers: who do I have, who needs me, what is each of them doing. Without
  * a search it draws the pinned bots apart, then the rooms and the bots in no
- * section, then each section, then the pairs of bots that wrote each other
- * ("Between bots"), then a row that opens the hidden bots and rooms; a
- * search lists every match, hidden ones included, as one list, then the
- * pairs either of whose bots matches.
+ * section, then each section, then a row that opens what is behind the
+ * scenes: the hidden bots and rooms, and the pairs of bots that wrote each
+ * other ("Between bots"). A search lists every match, hidden ones included,
+ * as one list, then the pairs either of whose bots matches.
  */
 export function Roster({
   items,
@@ -222,6 +222,7 @@ export function Roster({
   const searching = query.trim() !== "";
   const ordered = orderRoster(items);
   const arranged = arrangeRoster(ordered, sections ?? []);
+  const backstagePairs = betweenBots(pairs, items);
   const menu: RosterMenuContext = {
     intents,
     sections,
@@ -272,6 +273,16 @@ export function Roster({
     body = (
       <Backstage
         items={arranged.hidden}
+        between={
+          backstagePairs.length === 0 ? null : (
+            <BetweenBots
+              pairs={backstagePairs}
+              selected={selectedPair}
+              pairLink={pairLink}
+              intents={pairIntents}
+            />
+          )
+        }
         selected={selected}
         rowLink={rowLink}
         onBack={() => setShowBackstage(false)}
@@ -330,14 +341,12 @@ export function Roster({
             {rows.length > 0 ? list(rows, `section:${section.id}`) : null}
           </SectionBlock>
         ))}
-        <BetweenBots
-          pairs={betweenBots(pairs, items)}
-          selected={selectedPair}
-          pairLink={pairLink}
-          intents={pairIntents}
-        />
-        {arranged.hidden.length > 0 && (
-          <BackstageRow items={arranged.hidden} onOpen={() => setShowBackstage(true)} />
+        {arranged.hidden.length + backstagePairs.length > 0 && (
+          <BackstageRow
+            items={arranged.hidden}
+            pairs={backstagePairs.length}
+            onOpen={() => setShowBackstage(true)}
+          />
         )}
       </>
     );

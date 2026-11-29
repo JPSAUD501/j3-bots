@@ -291,12 +291,19 @@ export function SectionBlock({
   );
 }
 
-/** The last row of the roster: how many bots and rooms are behind the scenes, and the way to them. */
+/**
+ * The last row of the roster: how many conversations are behind the scenes,
+ * the bots and rooms there and the pairs of bots that wrote each other, and
+ * the way to them.
+ */
 export function BackstageRow({
   items,
+  pairs,
   onOpen,
 }: {
   items: ReadonlyArray<RosterItem>;
+  /** How many pairs of bots wrote each other, which are never unread. */
+  pairs: number;
   onOpen: () => void;
 }) {
   const { t } = useI18n();
@@ -309,7 +316,7 @@ export function BackstageRow({
     >
       <TheaterIcon aria-hidden className="size-4 shrink-0" />
       <span className="min-w-0 flex-1 truncate tabular-nums">
-        {t("backstage.row", { count: items.length })}
+        {t("backstage.row", { count: items.length + pairs })}
       </span>
       {unread && (
         <span className="size-2 shrink-0 rounded-pill bg-accent">
@@ -323,16 +330,20 @@ export function BackstageRow({
 
 /**
  * The bots and rooms behind the scenes, each still a way into its
- * conversation, and each with Bring back to the list.
+ * conversation, and each with Bring back to the list, then the pairs of bots
+ * that wrote each other ("Between bots"), which live here.
  */
 export function Backstage({
   items,
+  between,
   selected,
   rowLink,
   onBack,
   onBringBack,
 }: {
   items: ReadonlyArray<RosterItem>;
+  /** The "Between bots" section, or null while no pair of bots wrote each other. */
+  between: ReactNode;
   selected: RosterItemKey | null;
   rowLink: (item: RosterItem) => ReactElement;
   onBack: () => void;
@@ -355,7 +366,7 @@ export function Backstage({
           {t("backstage.title")}
         </h2>
       </div>
-      {items.length === 0 ? (
+      {items.length === 0 && between === null ? (
         <p className="px-2.5 py-6 text-center text-sm text-muted-foreground">
           {t("backstage.empty")}
         </p>
@@ -383,6 +394,7 @@ export function Backstage({
           </div>
         ))
       )}
+      {between}
     </section>
   );
 }

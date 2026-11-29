@@ -173,7 +173,7 @@ function PairRow({
 /**
  * One teammate message: the bot's name over the first bubble of its group,
  * its face beside the last, the bubble in its color, and under it whether it
- * was urgent or never reached the teammate. A screen reader hears it as one
+ * never reached the teammate. A screen reader hears it as one
  * sentence: who, what, and its marks.
  */
 function PairMessage({

@@ -49,6 +49,7 @@ export type RoutineChanges = readonly [RoutineChange, ...RoutineChange[]];
  *   routine on an event changed in a way this client does not know; the
  *   line opens the routine.
  * - `operator-named`: a bot saved the name the operator asked to be called by.
+ * - `look-changed`: a bot changed this teammate's name, title or avatar.
  * - `team`: a bot started a room on the operator's word (`room-started`), or
  *   made this bot for one (`made-for-room`); the line opens the room.
  */
@@ -58,6 +59,7 @@ export type EventLine =
   | { readonly _tag: "routine-paused"; readonly entry: NoticeOf<"routine-paused"> }
   | { readonly _tag: "event-routine"; readonly entry: EventRoutineChangeEntry }
   | { readonly _tag: "operator-named"; readonly entry: NoticeOf<"operator-named"> }
+  | { readonly _tag: "look-changed"; readonly entry: NoticeOf<"look-changed"> }
   | {
       readonly _tag: "team";
       readonly entry: NoticeOf<"room-started" | "made-for-room" | "room-paused">;
@@ -180,6 +182,8 @@ export function placeOf(entry: NonMessageEntry): EntryPlace {
         return { _tag: "line", line: { _tag: "routine-paused", entry: { ...entry, notice } } };
       if (notice._tag === "operator-named")
         return { _tag: "line", line: { _tag: "operator-named", entry: { ...entry, notice } } };
+      if (notice._tag === "look-changed")
+        return { _tag: "line", line: { _tag: "look-changed", entry: { ...entry, notice } } };
       if (
         notice._tag === "room-started" ||
         notice._tag === "made-for-room" ||
@@ -258,6 +262,7 @@ export function latestOfLine(line: EventLine): NonMessageEntry {
     case "routine-paused":
     case "event-routine":
     case "operator-named":
+    case "look-changed":
     case "team":
       return line.entry;
   }
@@ -304,6 +309,7 @@ export function eventLineOpens(line: EventLine, setting: LineSetting): EventLine
     case "event-routine":
       return { _tag: "routine", routineId: line.entry.routineId };
     case "operator-named":
+    case "look-changed":
       return null;
     case "team": {
       // A deleted room has nothing to open, and the room's own line is already there.

@@ -1492,3 +1492,34 @@ it.effect("moves dictation off the server's own model, keeping a provider chosen
     assert.deepStrictEqual(yield* after("device"), ["device", null]);
   }).pipe(Effect.provide(NodeServices.layer)),
 );
+
+it.effect("moves a room of bots only behind the scenes, unless the operator placed it", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const config = TestDatabase.configFor(path, yield* fs.makeTempDirectoryScoped());
+    const hidden = yield* Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* migrate(migrationsThrough(75));
+      const room = (id: string, botsOnly: number, hidden: number, byOperator: number) => sql`
+        INSERT INTO rooms (id, name, hidden, bots_only, visibility_by_operator, created_at, updated_at)
+        VALUES (${id}, ${id}, ${hidden}, ${botsOnly}, ${byOperator}, ${now}, ${now})
+      `;
+      yield* room("room_bots_listed", 1, 0, 0);
+      yield* room("room_bots_shown_by_operator", 1, 0, 1);
+      yield* room("room_with_operator", 0, 0, 0);
+      yield* migrate(migrationsThrough(76));
+      return yield* sql<{ readonly id: string; readonly hidden: number }>`
+        SELECT id, hidden FROM rooms ORDER BY id
+      `;
+    }).pipe(Effect.provide(SqliteClient.layer({ filename: config.databasePath })));
+    assert.deepStrictEqual(
+      hidden.map((row) => [row.id, row.hidden]),
+      [
+        ["room_bots_listed", 1],
+        ["room_bots_shown_by_operator", 0],
+        ["room_with_operator", 0],
+      ],
+    );
+  }).pipe(Effect.provide(NodeServices.layer)),
+);

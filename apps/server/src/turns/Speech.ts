@@ -1952,6 +1952,8 @@ export const layer = Layer.effect(
       input: ToolInput<"start_room">,
     ) {
       const refuse = (reason: string) => new TurnToolRefused({ reason });
+      // A room the operator is not in goes behind the scenes unless the bot lists it.
+      const listed = input.listed ?? input.with_user;
       if (!(yield* operatorSpokeIn(found))) {
         return yield* refuse(
           `Nothing was started: only your user can ask for a room, in a message of theirs that this turn answers. ${LATE_WORD} If teammates should work on something together, tell your user.`,
@@ -2005,7 +2007,7 @@ export const layer = Layer.effect(
             .open({
               name: input.name,
               members: [found.botId, ...members],
-              hidden: !input.listed,
+              hidden: !listed,
               botsOnly: !input.with_user,
               madeBy: found.botId,
             })
@@ -2057,7 +2059,7 @@ export const layer = Layer.effect(
             note:
               posted?.note ??
               [
-                input.listed
+                listed
                   ? "The room is in your user's list, and the members the kickoff wakes answer it there."
                   : "The room is behind the scenes, out of your user's list, and the members the kickoff wakes answer it there.",
                 ...(input.with_user

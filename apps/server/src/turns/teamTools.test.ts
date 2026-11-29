@@ -332,6 +332,37 @@ it.effect(
     }).pipe(Effect.provide(TestDomain.layer)),
 );
 
+it.effect("changes a teammate's look, and the teammate's conversation says who did", () =>
+  Effect.gen(function* () {
+    const davi = yield* createBot("Davi");
+    const pedro = yield* createBot("Pedro");
+    const { session, turnId } = yield* operatorAsks(davi, "Make Pedro's avatar teal.");
+    const store = yield* BotStore;
+    const avatarOf = (id: BotId) =>
+      Effect.map(store.find(id), (found) => Option.getOrThrow(found).bot.profile.avatar);
+    yield* (yield* Bots).update({
+      commandId: command(),
+      botId: pedro.id,
+      changes: { profile: { avatar: { shape: "ears", color: "tomato" } } },
+    });
+
+    // Only the color is asked for: the shape stays as it was.
+    yield* call(session, turnId, "update_profile", { bot: pedro.id, avatar: { color: "teal" } });
+    assert.deepStrictEqual(yield* avatarOf(pedro.id), { shape: "ears", color: "teal" });
+    assert.deepStrictEqual(yield* noticesOf(pedro.id), [
+      { _tag: "look-changed", botId: davi.id, targetId: pedro.id },
+    ]);
+
+    // The same look again changes nothing, and a bot's own change is no news.
+    yield* call(session, turnId, "update_profile", { bot: pedro.id, avatar: { color: "teal" } });
+    yield* call(session, turnId, "update_profile", { title: "Support" });
+    assert.strictEqual((yield* noticesOf(pedro.id)).length, 1);
+    assert.deepStrictEqual(yield* noticesOf(davi.id), []);
+
+    refusalOf(yield* call(session, turnId, "update_profile", { bot: "bot_gone", name: "Ana" }));
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
 it.effect("creates no bot in a turn the operator did not speak in", () =>
   Effect.gen(function* () {
     const scout = yield* primaryBot("Scout");

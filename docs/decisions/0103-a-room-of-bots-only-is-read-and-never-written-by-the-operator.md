@@ -1,6 +1,6 @@
 # 0103: A room of bots only is read, never written, by the operator
 
-**Status:** Accepted
+**Status:** Accepted, amended by [0120](0120-conversations-the-operator-is-not-in-wait-behind-the-scenes.md): such a room starts behind the scenes unless the bot lists it.
 
 Amends [0042](0042-a-room-counts-rounds.md) (where a room's rounds start). Everything else in it stands.
 

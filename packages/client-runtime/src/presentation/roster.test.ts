@@ -278,14 +278,14 @@ describe("the roster's pairs", () => {
   const pairs = [scoutAndWren, scoutAndPip, wrenAndGone];
   const items = [row(bot("Scout")), row(bot("Wren")), row(bot("Pip", undefined, { hidden: true }))];
 
-  it("lists only pairs whose two bots the roster shows, latest first", () => {
-    expect(betweenBots(pairs, items)).toEqual([scoutAndWren]);
+  it("lists the pairs whose two bots exist, behind the scenes or not, latest first", () => {
+    expect(betweenBots(pairs, items)).toEqual([scoutAndWren, scoutAndPip]);
   });
 
   it("finds a pair by either name, a hidden bot's too, never a deleted bot's", () => {
     expect(filterPairs(pairs, items, "pip")).toEqual([scoutAndPip]);
     expect(filterPairs(pairs, items, "wre")).toEqual([scoutAndWren]);
-    expect(filterPairs(pairs, items, " ")).toEqual([scoutAndWren]);
+    expect(filterPairs(pairs, items, " ")).toEqual([scoutAndWren, scoutAndPip]);
   });
 });
 

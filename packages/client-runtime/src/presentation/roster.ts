@@ -222,21 +222,18 @@ const botsOf = (items: ReadonlyArray<RosterItem>): ReadonlyMap<BotId, Bot> =>
   new Map(items.flatMap((item) => (item._tag === "bot" ? [[item.bot.id, item.bot] as const] : [])));
 
 /**
- * The pairs the roster's "Between bots" section lists, after the bots and
- * rooms, latest first as `pairs` are: those whose two bots the roster still
- * shows. A pair with a hidden or deleted bot leaves it; the other bot's
- * details still reach it (`teammatesOf`).
+ * The pairs the "Between bots" section lists behind the scenes, where every
+ * conversation the operator is not in lives, latest first as `pairs` are:
+ * those whose two bots still exist, behind the scenes or not. A deleted
+ * bot's pair leaves it; the other bot's details still reach it
+ * (`teammatesOf`).
  */
 export function betweenBots(
   pairs: ReadonlyArray<TeammatePair>,
   items: ReadonlyArray<RosterItem>,
 ): ReadonlyArray<TeammatePair> {
   const bots = botsOf(items);
-  const shown = (id: BotId) => {
-    const bot = bots.get(id);
-    return bot !== undefined && !bot.hidden;
-  };
-  return pairs.filter(({ botIds: [low, high] }) => shown(low) && shown(high));
+  return pairs.filter(({ botIds: [low, high] }) => bots.has(low) && bots.has(high));
 }
 
 /**

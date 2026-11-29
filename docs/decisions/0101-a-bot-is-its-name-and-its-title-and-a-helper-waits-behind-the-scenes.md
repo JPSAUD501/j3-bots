@@ -1,6 +1,6 @@
 # 0101: A bot is its name and its title, and a helper waits behind the scenes
 
-**Status:** Accepted. Amends [0050](0050-bots-and-rooms-are-visible-or-hidden-and-the-operators-choice-wins.md) and the naming rule of the bots' tools.
+**Status:** Accepted, amended by [0119](0119-a-teammate-carries-the-operators-request.md): a teammate's name and title change with `update_profile`. Amends [0050](0050-bots-and-rooms-are-visible-or-hidden-and-the-operators-choice-wins.md) and the naming rule of the bots' tools.
 
 ## Context
 
@@ -12,7 +12,7 @@ Hiding, from 0050, worked as designed, but its words did not fit what it was for
 
 **Wherever the apps name a bot as a person, they show its name over its title, as a team chat shows a colleague's name over their job title.** The roster row has the name with its time, the title in muted text (two lines at most, then an ellipsis), then the status line; the header has the title under the name; a room's sender reads "Name · Title"; the mentions list, teammate lists, room member lists, quick access, a bot's card ([0102](0102-a-bots-card-opens-from-its-face-and-name.md), the title two lines at most there too) and notifications carry the same pair. A bot with no title shows its name alone, and its menu offers "Give a title", which opens its edit form at the title.
 
-**A title is required and short.** `create_bot` takes `title`, two to four words in the operator's language with no tool, model or AI word, and refuses one that is missing or blank. The apps' New bot form requires it, a template whose bot had none asks for one, and an edit cannot empty a title once set. The primary bot the apps create is titled "Main assistant" ("Assistente principal"). `update_bot` and `update_profile` take a title, so the primary bot can title bots made before this. The tools' naming rule gains the title: the name makes the bot a person, the title says why it exists, and the titles of bots made together say how their work differs.
+**A title is required and short.** `create_bot` takes `title`, two to four words in the operator's language with no tool, model or AI word, and refuses one that is missing or blank. The apps' New bot form requires it, a template whose bot had none asks for one, and an edit cannot empty a title once set. The primary bot the apps create is titled "Main assistant" ("Assistente principal"). `update_profile` takes a title, for the bot itself or a teammate, so a bot made before this gets one when asked. The tools' naming rule gains the title: the name makes the bot a person, the title says why it exists, and the titles of bots made together say how their work differs.
 
 **"Behind the scenes" replaces "hidden" in everything the operator reads,** and in the bots' tools. `create_bot` and `start_room` take a required `listed: boolean`, and `set_visibility` is now `set_listed` with `{ id, listed }`, so a bot decides each time where what it makes goes instead of forgetting an optional flag. The roster's last row reads "Behind the scenes · N" ("Nos bastidores · N"); the actions are "Move behind the scenes" and "Bring back to the list". Everything else 0050 decided stands: out of the list, not out of reach or out of the notifications, and the operator's choice wins.
 

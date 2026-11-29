@@ -38,7 +38,7 @@ These are the words J3 Bots uses in its interface, its prompts, its code and its
 
 **Pinned.** A bot or room the operator keeps at the top of the roster.
 
-**Behind the scenes** ("nos bastidores"). Where a bot or room goes to keep the operator's conversation list to the ones they talk to: out of the roster's list, under its "Behind the scenes" row. It keeps running and notifying, and search, that row and everything that refers to it still reach it. The operator moves anything there or back; a bot decides it for each bot and room it makes, and may move what it made, and the primary bot anything but itself, unless the operator chose otherwise: the operator's choice stands. The server and the protocol still call it `hidden`.
+**Behind the scenes** ("nos bastidores"). Where a conversation goes to keep the operator's conversation list to the ones they talk to: out of the roster's list, under its "Behind the scenes" row. Every conversation the operator is not in lives there by default: the teammate conversations, always, and a room of bots only unless a bot lists it because the operator asked to watch it. It keeps running and notifying, and search, that row and everything that refers to it still reach it. The operator moves any bot or room there or back; a bot decides it for each bot and room it makes, and may move what it made, and the primary bot anything but itself, unless the operator chose otherwise: the operator's choice stands. The server and the protocol still call it `hidden`.
 
 **Section.** A named group of bots in the roster, which the operator creates, names, orders and folds away. A bot is in at most one section. Deleting a section never deletes its bots: they go back to the roster's main list.
 
