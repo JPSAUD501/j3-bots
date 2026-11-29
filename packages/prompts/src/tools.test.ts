@@ -2,6 +2,7 @@
 import { MAX_LABEL_LENGTH } from "@j3-bots/contracts";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
+import { browserTools } from "./browserTools.ts";
 import {
   DECODE_OPTIONS,
   isConnectorTool,
@@ -19,7 +20,7 @@ const accepts = (name: ToolName, input: unknown) => decode(name, input)._tag ===
 describe("j3 tools", () => {
   it("lists every tool with an object schema that needs no definitions", () => {
     expect(toolList.map((tool) => tool.name)).toEqual(Object.keys(tools));
-    for (const tool of Object.values(tools)) {
+    for (const tool of [...Object.values(tools), ...Object.values(browserTools)]) {
       const document = Schema.toJsonSchemaDocument(tool.input, DECODE_OPTIONS);
       expect(document.schema).toMatchObject({ type: "object", additionalProperties: false });
       expect(document.definitions).toEqual({});

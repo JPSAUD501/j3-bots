@@ -8,6 +8,7 @@ import {
   browserToolList,
   toolList,
 } from "@j3-bots/prompts";
+import { specTypeSchemas } from "@modelcontextprotocol/client";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -108,6 +109,13 @@ it.effect(
           .map((tool) => tool.name),
         own,
       );
+      // A harness that checks the list against MCP's spec drops every tool of
+      // the server for one that does not fit, and a bot can no longer speak.
+      for (const session of [ana.session, ben.session]) {
+        const served = { tools: (yield* (yield* ToolLists).list(session)).tools };
+        const checked = specTypeSchemas.ListToolsResult["~standard"].validate(served);
+        assert.deepStrictEqual(checked.issues, undefined, JSON.stringify(checked.issues));
+      }
     }).pipe(Effect.scoped, Effect.provide(domain)),
   SLOW,
 );
