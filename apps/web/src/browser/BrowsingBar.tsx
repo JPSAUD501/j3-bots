@@ -38,7 +38,7 @@ export interface BrowsingBarProps {
 
 /**
  * Over the composer while a bot of the conversation is on a tab and its
- * turn is under way, unless the person sees that tab already: which bot,
+ * turn is under way, unless the person sees one of its tabs already: which bot,
  * the site, its tabs' icons, which open the tabs, and See, which opens the
  * tab. Closing it turns it off for every conversation on this device, with
  * no question; Settings turns it on again. Without it, the conversation's

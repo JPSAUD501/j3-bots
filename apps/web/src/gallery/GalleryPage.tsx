@@ -2379,7 +2379,7 @@ function BrowsingBarSamples() {
   ];
   return (
     <>
-      <Labeled label="The browsing bar over the composer while a bot of the conversation is on a tab and its turn is under way, unless the person sees that tab already. The icons open the tabs, See opens the bot's tab, and × turns the bar off for every conversation on this device, with no question; Settings turns it on again">
+      <Labeled label="The browsing bar over the composer while a bot of the conversation is on a tab and its turn is under way, unless the person sees one of its tabs already. The icons open the tabs, See opens the bot's tab, and × turns the bar off for every conversation on this device, with no question; Settings turns it on again">
         <div className="flex max-w-(--layout-text-column) flex-col gap-3">
           {bars.map(({ label, browsing, short }) => (
             <Only key={label} label={label}>

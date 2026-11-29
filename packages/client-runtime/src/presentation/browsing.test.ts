@@ -70,5 +70,9 @@ describe("browsingBots", () => {
     expect(browsingBots([asked], [shop], nothingInView)).toEqual([]);
     const seen = browsingBots([ana, lia], [shop], (botId) => botId === ana.id);
     expect(seen.map(({ botId }) => botId)).toEqual([lia.id]);
+    // The tab in view need not be the one the bar would name: watching any of a bot's tabs is enough.
+    const prices = tab("prices", { acting: ana.id });
+    const watched = browsingBots([ana], [prices, shop], (_, ref) => ref === shop.ref);
+    expect(watched).toEqual([]);
   });
 });

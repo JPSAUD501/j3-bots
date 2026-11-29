@@ -44,8 +44,9 @@ export type TabInView = (botId: BotId, tab: BrowserTabRef) => boolean;
 
 /**
  * The bots a conversation's bar names, in the order given: each of `bots`
- * on a tab while its turn is under way, but one whose tab the person sees
- * already (`inView`).
+ * on a tab while its turn is under way, but one the person watches already,
+ * with one of its tabs in view (`inView`): a viewer shows the bot's front
+ * tab and follows it, which need not be the tab the bar would name.
  */
 export function browsingBots(
   bots: ReadonlyArray<Bot>,
@@ -55,7 +56,9 @@ export function browsingBots(
   return bots.flatMap((bot) => {
     if (!turnUnderWay(bot.state)) return [];
     const browsing = botBrowsing(tabs, bot.id);
-    return browsing === null || inView(bot.id, browsing.tab.ref) ? [] : [browsing];
+    return browsing === null || browsing.tabs.some((tab) => inView(bot.id, tab.ref))
+      ? []
+      : [browsing];
   });
 }
 
