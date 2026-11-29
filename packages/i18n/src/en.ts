@@ -323,7 +323,6 @@ export const en = {
   "page.asking": "Asking about a page",
   "page.image": "Image",
   "page.remove": "Remove page",
-  "page.open": "Open {title}",
   "page.full": "A message can ask about up to 3 pages.",
   "quote.sheet.title": "Select what to quote",
   "quote.sheet.hint": "Press and hold the text, then drag to select.",

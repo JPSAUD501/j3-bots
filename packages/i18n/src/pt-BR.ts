@@ -321,7 +321,6 @@ const sentences = {
   "page.asking": "Perguntando sobre uma página",
   "page.image": "Imagem",
   "page.remove": "Remover página",
-  "page.open": "Abrir {title}",
   "page.full": "Uma mensagem pode perguntar sobre até 3 páginas.",
   "quote.sheet.title": "Selecione o que citar",
   "quote.sheet.hint": "Toque e segure o texto, depois arraste para selecionar.",

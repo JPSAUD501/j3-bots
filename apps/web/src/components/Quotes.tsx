@@ -134,6 +134,10 @@ function SentQuote({ quote }: { readonly quote: MessageQuote }) {
 export const inlineSentChip =
   "mx-0.5 inline-flex h-[1.5em] max-w-[min(16em,100%)] min-w-0 items-center gap-1 rounded-md bg-[color-mix(in_oklab,currentColor_11%,transparent)] px-1.5 align-[-0.3em] text-[0.875em] leading-none select-none";
 
+/** An inline chip in a sent message that does something when pressed. */
+export const inlineSentChipPress =
+  "cursor-pointer transition-colors duration-(--duration-fast) ease-out hover:bg-[color-mix(in_oklab,currentColor_17%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent";
+
 /** The passage's words in an inline chip: its quote mark, then the words, on one line. */
 function InlineQuoteFace({
   words,
@@ -177,7 +181,8 @@ export function InlineSentQuote({ quote }: { readonly quote: MessageQuote }) {
       onClick={go}
       className={cn(
         inlineSentChip,
-        "cursor-pointer transition-colors duration-(--duration-fast) ease-out hover:bg-[color-mix(in_oklab,currentColor_17%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-disabled:cursor-default aria-disabled:hover:bg-[color-mix(in_oklab,currentColor_11%,transparent)]",
+        inlineSentChipPress,
+        "aria-disabled:cursor-default aria-disabled:hover:bg-[color-mix(in_oklab,currentColor_11%,transparent)]",
       )}
     >
       <InlineQuoteFace words={shown} lost={lost} />

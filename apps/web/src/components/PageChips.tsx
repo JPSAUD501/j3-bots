@@ -2,47 +2,45 @@
 import { pageOpens, pageTitle, pageWords } from "@j3-bots/client-runtime/presentation";
 import type { AskedPage } from "@j3-bots/contracts";
 import { GlobeIcon } from "lucide-react";
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { useI18n } from "../app/context";
 import { cn } from "../lib/cn";
 import { useLinkOpener } from "./linkOpener";
-import { InlineChipRemove, inlineDraftChip, inlineSentChip } from "./Quotes";
+import { InlineChipRemove, inlineDraftChip, inlineSentChip, inlineSentChipPress } from "./Quotes";
 
 /**
  * A page of the browser a message asks its bot about (decision 0121), as a
  * chip in its text: the site's icon, then what on the page was asked about
  * (the words selected, a link's words, or that it is an image), then the
- * page's title, both cut short. For the page itself, its title alone.
+ * page's title, both cut short. For the page itself, its title alone. In
+ * full, as a tooltip and to a screen reader: what, where from, and the
+ * address.
  */
-
-/** What a page's chip says of it: its words before the title, if any, and the title. */
-function usePageFace(page: AskedPage) {
+function usePageFace(
+  page: AskedPage,
+  size: string,
+): { readonly face: ReactNode; readonly tip: string } {
   const { t } = useI18n();
   const title = pageTitle(page);
-  const words = page.asked._tag === "image" ? t("page.image") : pageWords(page);
-  const quoted = page.asked._tag === "selection" && words !== null ? `“${words}”` : words;
-  // In full, as a tooltip and to a screen reader: what, where from, and the address.
-  const full = [quoted, title, pageOpens(page)].filter((part) => part !== null).join("\n");
-  return { title, words: quoted, full };
-}
-
-function PageFace({ page, size }: { readonly page: AskedPage; readonly size: string }) {
-  const { title, words } = usePageFace(page);
-  return (
-    <>
-      {page.icon === undefined ? (
-        <GlobeIcon aria-hidden className={cn(size, "shrink-0 opacity-70")} />
-      ) : (
-        <img alt="" src={page.icon} className={cn(size, "shrink-0 rounded-[3px]")} />
-      )}
-      {words !== null && <span className="min-w-0 shrink truncate">{words}</span>}
-      <span
-        className={cn("min-w-0 truncate", words !== null && "max-w-[8em] shrink-[2] opacity-70")}
-      >
-        {title}
-      </span>
-    </>
-  );
+  const asked = page.asked._tag === "image" ? t("page.image") : pageWords(page);
+  const words = page.asked._tag === "selection" && asked !== null ? `“${asked}”` : asked;
+  return {
+    tip: [words, title, pageOpens(page)].filter((part) => part !== null).join("\n"),
+    face: (
+      <>
+        <span className="sr-only">{t("page.asking")}:</span>
+        {page.icon === undefined ? (
+          <GlobeIcon aria-hidden className={cn(size, "shrink-0 opacity-70")} />
+        ) : (
+          <img alt="" src={page.icon} className={cn(size, "shrink-0 rounded-sm")} />
+        )}
+        {words !== null && <span className="min-w-0 truncate">{words}</span>}
+        <span className={cn("min-w-0 truncate", words !== null && "max-w-[8em] opacity-70")}>
+          {title}
+        </span>
+      </>
+    ),
+  };
 }
 
 /**
@@ -59,34 +57,27 @@ export function InlineDraftPage({
   readonly unavailable: boolean;
 }) {
   const { t } = useI18n();
-  const { full } = usePageFace(page);
+  const { face, tip } = usePageFace(page, "size-3.5");
   return (
-    <span title={full} className={cn(inlineDraftChip, "max-w-64 gap-1")}>
-      <span className="sr-only">{t("page.asking")}:</span>
-      <PageFace page={page} size="size-3.5" />
+    <span title={tip} className={cn(inlineDraftChip, "max-w-64 gap-1")}>
+      {face}
       <InlineChipRemove label={t("page.remove")} unavailable={unavailable} onRemove={onRemove} />
     </span>
   );
 }
 
-/** Whether a tap may open `url`: a web page, as a link in a message is. */
-const opensOnTap = (url: string) => /^https?:\/\//iu.test(url);
-
 /**
- * A page a sent message asks about, where the operator put it in its text: its
- * chip, which opens the page (or the link it asks about) as a link in a
- * message does.
+ * A page a sent message asks about, where the operator put it in its text:
+ * its chip, which opens a web page (the link it asks about, or else the
+ * page) as a link in a message does.
  */
 export function InlineSentPage({ page }: { readonly page: AskedPage }) {
-  const { t } = useI18n();
   const opener = useLinkOpener();
-  const { full } = usePageFace(page);
   const href = pageOpens(page);
-  const face = <PageFace page={page} size="size-[1.05em]" />;
-  if (!opensOnTap(href)) {
+  const { face, tip } = usePageFace(page, "size-[1.05em]");
+  if (!/^https?:\/\//iu.test(href)) {
     return (
-      <span title={full} className={cn(inlineSentChip, "max-w-[min(20em,100%)]")}>
-        <span className="sr-only">{t("page.asking")}:</span>
+      <span title={tip} className={inlineSentChip}>
         {face}
       </span>
     );
@@ -101,16 +92,9 @@ export function InlineSentPage({ page }: { readonly page: AskedPage }) {
       href={href}
       target="_blank"
       rel="noreferrer noopener"
-      title={full}
-      aria-label={t("page.open", {
-        title: page.asked._tag === "link" ? (pageWords(page) ?? href) : pageTitle(page),
-      })}
-      aria-description={full}
+      title={tip}
       onClick={open}
-      className={cn(
-        inlineSentChip,
-        "max-w-[min(20em,100%)] cursor-pointer transition-colors duration-(--duration-fast) ease-out hover:bg-[color-mix(in_oklab,currentColor_17%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent",
-      )}
+      className={cn(inlineSentChip, inlineSentChipPress)}
     >
       {face}
     </a>
