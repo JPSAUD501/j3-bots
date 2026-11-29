@@ -9,7 +9,7 @@ import { Cast } from "./Stage";
  * The dark stage every screen before the first bot stands on, in either
  * appearance. It reaches up under the room the screen keeps for the device's
  * status bar or the desktop app's window controls, so what shows there, and
- * behind the controls' symbols, is the stage's black, never the page's
+ * behind the controls' symbols, is the stage's dark, never the page's
  * canvas; what it holds starts below that room, as the screen's would.
  */
 export function DarkStage({

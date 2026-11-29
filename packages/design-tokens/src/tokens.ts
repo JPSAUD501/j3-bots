@@ -40,19 +40,21 @@ const stateSurface = (role: keyof typeof STATE_SURFACE_TONES, canvas: Themed): T
   );
 };
 
-const background = themed("#ffffff", "#000000");
-const sidebar = themed("#f6f6f7", "#09090a");
-const muted = themed("#f0f0f2", "#19191c");
+const background = themed("#ffffff", "#121214");
+const sidebar = themed("#f6f6f7", "#0e0e10");
+const muted = themed("#f0f0f2", "#28282c");
 
 /**
- * Interface colors: near-monochrome chrome on a true-black dark canvas. Color
+ * Interface colors: near-monochrome chrome on a soft charcoal dark canvas,
+ * whose cards, bubbles and composer sit a step lighter than the ground. Color
  * on screen belongs to the bots and to state; the focus ring, links and the
- * primary action are the text color.
+ * primary action are the text color. The true-black look is the built-in
+ * Black theme (builtInThemes.ts).
  */
 export const colors = {
   background,
   /** Cards, popovers, dialogs, sheets, the composer. */
-  surface: themed("#ffffff", "#101012"),
+  surface: themed("#ffffff", "#212124"),
   sidebar,
   /** A quiet filled control, a field, and the selection fill of a row. */
   muted,
@@ -62,15 +64,15 @@ export const colors = {
     mixOklab(muted.dark, sidebar.dark, 0.55),
   ),
   /** The hover fill of a control that is already `muted`. */
-  "muted-strong": themed("#e5e5e9", "#242428"),
+  "muted-strong": themed("#e5e5e9", "#323237"),
   border: themed("#e8e8ec", "oklch(1 0 0 / 0.09)"),
   /** Borders of outline controls and fields, a step stronger than `border`. */
   input: themed("#d4d4da", "oklch(1 0 0 / 0.15)"),
   foreground: themed("#101012", "#f5f5f6"),
   "muted-foreground": themed("#5f5f69", "#a3a3ad"),
-  "bubble-operator": themed("#101012", "#2a2a30"),
+  "bubble-operator": themed("#101012", "#2f2f35"),
   "bubble-operator-foreground": themed("#ffffff", "#f5f5f6"),
-  "bubble-bot": themed("#f0f0f2", "#19191c"),
+  "bubble-bot": themed("#f0f0f2", "#1c1c1f"),
   "bubble-bot-foreground": themed("#101012", "#f5f5f6"),
   /** Inline code and code blocks, laid over whatever they sit on. */
   "code-background": themed("oklch(0 0 0 / 0.055)", "oklch(1 0 0 / 0.07)"),
@@ -81,7 +83,7 @@ export const colors = {
   waiting: themed("oklch(0.52 0.12 65)", "oklch(0.82 0.15 80)"),
   "waiting-surface": stateSurface("waiting-surface", background),
   /** A turn cannot continue, and destructive actions. */
-  blocked: themed("oklch(0.53 0.2 27)", "oklch(0.71 0.17 25)"),
+  blocked: themed("oklch(0.53 0.2 27)", "oklch(0.72 0.17 25)"),
   "blocked-surface": stateSurface("blocked-surface", background),
   success: themed("oklch(0.52 0.12 160)", "oklch(0.78 0.14 160)"),
   /**
@@ -90,7 +92,7 @@ export const colors = {
    */
   "control-on": themed("oklch(0.52 0.12 160)", "oklch(0.6 0.13 160)"),
   /** The track of a switch that is off: a boundary of 3:1 against every canvas. */
-  "control-off": themed("#82828a", "#6b6b73"),
+  "control-off": themed("#82828a", "#7a7a82"),
   /** The thumb of a switch, light in both themes, drawn inside its track. */
   "control-thumb": themed("#ffffff", "#f5f5f6"),
   /** Marks drawn over a bot's color, such as the composer's send arrow on the conversation's tint. */
@@ -116,8 +118,8 @@ export const colors = {
 
 /**
  * Elevation, for what lies over other content: popovers, dialogs, sheets. On
- * the black canvas a shadow cannot show, so the dark theme draws a faint
- * outline instead.
+ * a dark canvas a shadow barely shows, so the dark theme adds a faint outline
+ * to it.
  */
 export const shadows = {
   /** A card or a field that sits a little above the page. */

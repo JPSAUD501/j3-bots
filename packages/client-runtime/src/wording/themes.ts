@@ -6,6 +6,7 @@ import type { ThemeChoice } from "../presentation/themes.ts";
 
 const BUILT_IN_WORDS = {
   palco: { name: "theme.palco.name", description: "theme.palco.description" },
+  preto: { name: "theme.preto.name", description: "theme.preto.description" },
   grafite: { name: "theme.grafite.name", description: "theme.grafite.description" },
   oceano: { name: "theme.oceano.name", description: "theme.oceano.description" },
   floresta: { name: "theme.floresta.name", description: "theme.floresta.description" },

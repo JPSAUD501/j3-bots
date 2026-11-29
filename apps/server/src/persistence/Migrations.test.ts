@@ -1523,3 +1523,37 @@ it.effect("moves a room of bots only behind the scenes, unless the operator plac
     );
   }).pipe(Effect.provide(NodeServices.layer)),
 );
+
+it.effect("moves a theme saved as preto out of the built-in Black's way, with its image", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const config = TestDatabase.configFor(path, yield* fs.makeTempDirectoryScoped());
+    const after = yield* Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* migrate(migrationsThrough(77));
+      yield* sql`
+        INSERT INTO themes (id, definition, made_by, created_at, updated_at)
+        VALUES ('preto', '{}', 'operator', ${now}, ${now})
+      `;
+      yield* sql`
+        INSERT INTO theme_backgrounds (theme_id, revision, media_type, bytes)
+        VALUES ('preto', 'r1', 'image/png', X'00')
+      `;
+      // A deleted theme's id is never a theme's again.
+      yield* sql`INSERT INTO retired_theme_ids (id) VALUES ('preto-2')`;
+      yield* sql`UPDATE settings SET default_theme = 'preto'`;
+      yield* migrate(migrationsThrough(78));
+      return {
+        themes: yield* sql`SELECT id FROM themes`,
+        backgrounds: yield* sql`SELECT theme_id FROM theme_backgrounds`,
+        settings: yield* sql`SELECT default_theme FROM settings`,
+      };
+    }).pipe(Effect.provide(SqliteClient.layer({ filename: config.databasePath })));
+    assert.deepStrictEqual(after, {
+      themes: [{ id: "preto-3" }],
+      backgrounds: [{ theme_id: "preto-3" }],
+      settings: [{ default_theme: "preto-3" }],
+    });
+  }).pipe(Effect.provide(NodeServices.layer)),
+);

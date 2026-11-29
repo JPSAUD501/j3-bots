@@ -2,18 +2,39 @@
 /**
  * The themes J3 Bots ships, written in the format a bot writes one in
  * (`ThemeDefinition`), so each doubles as an example. Palco is the stock
- * tokens, every role given; the others give a canvas and an accent for each
- * appearance and let the derivation do the rest, overriding a role only
- * where the look asks for it.
+ * tokens, every role given, and Black is Palco with a true-black dark
+ * appearance; the others give a canvas and an accent for each appearance and
+ * let the derivation do the rest, overriding a role only where the look asks
+ * for it.
  */
+import { mixOklab } from "./color.ts";
 import { THEME_ROLES, type ThemeColors, type ThemeDefinition } from "./theme.ts";
 import { colors, type Themed } from "./tokens.ts";
 
 const stockRoles = (appearance: keyof Themed): ThemeColors =>
   Object.fromEntries(THEME_ROLES.map((role) => [role, colors[role][appearance]]));
 
+const black = { sidebar: "#09090a", muted: "#19191c" } as const;
+
+/**
+ * The dark roles where Black parts from Palco: the canvases, bubbles and
+ * switch track of the true-black look Palco had until 0.19.0, every other
+ * role as the stock tokens give it.
+ */
+const BLACK_DARK: ThemeColors = {
+  background: "#000000",
+  surface: "#101012",
+  ...black,
+  "row-hover": mixOklab(black.muted, black.sidebar, 0.55),
+  "muted-strong": "#242428",
+  "bubble-operator": "#2a2a30",
+  "bubble-bot": "#19191c",
+  "control-off": "#6b6b73",
+};
+
 export const BUILT_IN_THEME_IDS = [
   "palco",
+  "preto",
   "grafite",
   "oceano",
   "floresta",
@@ -31,14 +52,21 @@ export const BUILT_IN_THEMES: Readonly<Record<BuiltInThemeId, ThemeDefinition>> 
   palco: {
     name: "Palco",
     description:
-      "Monochrome, pure black in the dark. Color belongs to the bots and to what needs you.",
-    canvas: { light: "#ffffff", dark: "#000000" },
-    accent: { light: "#101012", dark: "#f5f5f6" },
+      "Monochrome, soft charcoal in the dark. Color belongs to the bots and to what needs you.",
+    canvas: { light: colors.background.light, dark: colors.background.dark },
+    accent: { light: colors.accent.light, dark: colors.accent.dark },
     variants: { light: stockRoles("light"), dark: stockRoles("dark") },
+  },
+  preto: {
+    name: "Black",
+    description: "Monochrome like Palco, pure black in the dark.",
+    canvas: { light: colors.background.light, dark: "#000000" },
+    accent: { light: colors.accent.light, dark: colors.accent.dark },
+    variants: { light: stockRoles("light"), dark: { ...stockRoles("dark"), ...BLACK_DARK } },
   },
   grafite: {
     name: "Graphite",
-    description: "Bluish gray instead of pure black. Softer for long hours with the app open.",
+    description: "Bluish gray with a soft blue accent. Calm for long hours with the app open.",
     canvas: { light: "#f4f6f9", dark: "#15171c" },
     accent: { light: "#3d6fd9", dark: "#8fb4ff" },
   },
