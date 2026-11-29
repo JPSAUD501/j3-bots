@@ -113,5 +113,7 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0116](0116-settings-connects-the-persons-own-t3-code.md) | Settings connects the person's own T3 Code | Accepted for 0.17 |
 | [0117](0117-reach-from-anywhere-through-tailscale-serve.md) | Reaching the bots from anywhere goes through the operator's own Tailscale Serve | Accepted for 0.17 |
 | [0118](0118-a-quoted-passage-stands-where-it-was-put.md) | A quoted passage stands where it was put in the message | Accepted for 0.17 |
+| [0119](0119-a-teammate-carries-the-operators-request.md) | A teammate carries the operator's request, and any bot changes a teammate's look | Accepted for 0.18 |
+| [0120](0120-conversations-the-operator-is-not-in-wait-behind-the-scenes.md) | Conversations the operator is not in wait behind the scenes | Accepted for 0.18 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

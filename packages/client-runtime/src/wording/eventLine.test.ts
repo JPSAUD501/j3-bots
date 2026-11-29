@@ -271,11 +271,10 @@ describe("eventLineOpens", () => {
 });
 
 describe("handoffMarks", () => {
-  it("marks a teammate message urgent, then says where it stands", () => {
-    expect(handoffMarks({ urgent: true, state: "unconfirmed" }, en.i18n)).toEqual([
-      { text: "Urgent", tone: "waiting" },
+  it("says where a teammate message stands", () => {
+    expect(handoffMarks({ state: "unconfirmed" }, en.i18n)).toEqual([
       { text: "Not confirmed", tone: "quiet" },
     ]);
-    expect(handoffMarks({ urgent: false, state: "sent" }, en.i18n)).toEqual([]);
+    expect(handoffMarks({ state: "sent" }, en.i18n)).toEqual([]);
   });
 });

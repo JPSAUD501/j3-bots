@@ -1335,6 +1335,7 @@ export function galleryVariants(now: DateTime.Utc) {
       name: "Morning digest",
     }),
     notice("notice-operator-named", { _tag: "operator-named", botId: ids.juniper, name: "Sam" }),
+    notice("notice-look-changed", { _tag: "look-changed", botId: ids.scout, targetId: ids.wren }),
     notice("notice-room-started", {
       _tag: "room-started",
       botId: ids.scout,
@@ -1371,19 +1372,13 @@ export function galleryVariants(now: DateTime.Utc) {
       urgent: false,
       state: "sent",
     }),
-    handoff("handoff-urgent", ids.scout, ids.atlas, {
-      direction: "sent",
-      text: "The billing API on staging is still read-only ten minutes after the migration. Please look now.",
-      urgent: true,
-      state: "sent",
-    }),
     handoff("handoff-received", ids.wren, ids.scout, {
       direction: "received",
       text: "Which of the three bikes should the test ride be on? The shop has the gravel bike in a medium, the city bike in a large, and the folding one only on Saturday afternoon, so if the ride has to be in the morning the folding one is out.",
       urgent: false,
       state: "sent",
     }),
-    handoff("handoff-received-urgent", ids.atlas, ids.scout, {
+    handoff("handoff-received-not-delivered", ids.atlas, ids.scout, {
       direction: "received",
       text: "Staging is read-only again. Can you hold the newsletter send until I say it’s back?",
       urgent: true,

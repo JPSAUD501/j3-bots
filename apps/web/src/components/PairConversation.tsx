@@ -171,7 +171,7 @@ const markTone: Record<EventMark["tone"], string> = {
 
 /**
  * One message between the two, in its sender's tint. Read aloud whole: who
- * wrote it, what it says, and whether it was urgent or never arrived.
+ * wrote it, what it says, and whether it never arrived.
  */
 function PairMessage({
   rowKey,

@@ -58,7 +58,7 @@ describe("j3 tools", () => {
     expect(accepts("list_teammates", { all: true })).toBe(false);
   });
 
-  it("makes a bot only with a title and a place, in the list or behind the scenes", () => {
+  it("makes a bot only with a title and a place, and a room in its default place", () => {
     const bot = { name: "Lia", title: "Bakery competitors", listed: true };
     expect(accepts("create_bot", bot)).toBe(true);
     expect(accepts("create_bot", { name: "Lia", listed: true })).toBe(false);
@@ -66,7 +66,7 @@ describe("j3 tools", () => {
     expect(accepts("create_bot", { name: "Lia", title: "Bakery competitors" })).toBe(false);
     const room = { name: "Launch", members: ["bot_1"], kickoff: "Let's start.", with_user: true };
     expect(accepts("start_room", { ...room, listed: false })).toBe(true);
-    expect(accepts("start_room", room)).toBe(false);
+    expect(accepts("start_room", room)).toBe(true);
   });
 
   it("fills memory defaults on decode", () => {

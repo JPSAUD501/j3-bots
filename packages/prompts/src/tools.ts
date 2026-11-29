@@ -298,7 +298,7 @@ const MessageBotInput = toolInput({
   ),
 });
 
-/** Whether what a bot makes goes in its user's conversation list, for `create_bot` and `start_room`. */
+/** Whether a bot `create_bot` makes goes in its user's conversation list. */
 const Listed = described(
   Schema.Boolean,
   "true puts it in your user's conversation list. false puts it behind the scenes: out of their list, where it still works, still notifies them and stays one tap away. true when your user asked for it, by name or role, or will talk to it; false for a helper you coordinate yourself.",
@@ -324,7 +324,12 @@ const StartRoomInput = toolInput({
     Schema.Boolean,
     "Whether your user takes part. true: they read along and write too, as in any room. false: a room of bots only, which they read as they read two bots' messages and never write in; it pauses after a few rounds of the bots answering each other.",
   ),
-  listed: Listed,
+  listed: Schema.optionalKey(
+    described(
+      Schema.Boolean,
+      "true puts the room in your user's conversation list. false puts it behind the scenes: out of their list, where it still works, still notifies them and stays one tap away. Left out, a room your user is in is listed and a room of bots only is behind the scenes.",
+    ),
+  ),
 });
 
 /** How many messages `read_room` shows when the bot names no `count`, and the most it may. */
@@ -658,7 +663,7 @@ const TeammateModel = Schema.Struct({
 const TeammateModelField = Schema.optionalKey(
   described(
     TeammateModel,
-    "The AI the teammate runs on. Only when your user asked for a particular account, model, effort or fast mode in this turn's message; otherwise leave it out and keep the default.",
+    "The AI the teammate runs on. Only when your user asked for a particular account, model, effort or fast mode for it; otherwise leave it out and keep the default.",
   ),
 );
 
@@ -694,19 +699,23 @@ const SetListedInput = toolInput({
 
 const UpdateBotInput = toolInput({
   id: described(Id, "The teammate's bot id."),
-  name: Schema.optionalKey(BotName),
-  title: Schema.optionalKey(BotTitle),
   job: Schema.optionalKey(Profile.fields.job),
   model: TeammateModelField,
 });
 
 const UpdateProfileInput = toolInput({
+  bot: Schema.optionalKey(
+    described(
+      Id,
+      "A teammate's bot id, from `list_teammates`, to change its profile. Leave it out to change your own.",
+    ),
+  ),
   name: Schema.optionalKey(BotName),
   title: Schema.optionalKey(BotTitle),
   avatar: Schema.optionalKey(
     described(
       AvatarChoice,
-      `The shape and color your user chose, as the names that match their words. Shapes: ${AvatarChoice.fields.shape.literals.join(", ")}. Colors: ${AvatarChoice.fields.color.literals.join(", ")}.`,
+      `The shape and color asked for, as the names that match the words. Shapes: ${AvatarChoice.fields.shape.literals.join(", ")}. Colors: ${AvatarChoice.fields.color.literals.join(", ")}. Give both: keep the one not asked to change as it is.`,
     ),
   ),
 });
@@ -1348,7 +1357,7 @@ export const tools = {
       "You join as its first member. Your `kickoff` is the room's first message: what the room is for and what your user needs, who owns which part, the rules (each speaks only for themselves, short messages, nobody sends anything on your user's behalf), and what each member should answer first.",
       "The kickoff wakes the members in `mention`, every other member by default, and each answers in the room what it asks of them; none waits for you or your user to speak first. A bot you created in this turn opens in the room instead of greeting your user in its own conversation.",
       "A room holds two to six bots, you included. Your user's limit on how many rounds bots may answer each other in a room since they last wrote holds here too, and starts with your kickoff. A room of bots only counts from the kickoff for good: at the limit it pauses, and you are told in your own conversation. To go on after that, start a new room on your user's word, whose kickoff picks up where the last one stopped.",
-      "`listed` is false only when the room is for you and the teammates to coordinate and your user did not ask to see it; a room your user asked for is listed. A room of bots only is usually behind the scenes: list it when your user asked to watch it.",
+      "Leave `listed` out unless your user asked otherwise: a room of bots only goes behind the scenes, and is listed when your user asked to watch it; a room your user is in is listed, unless it is for you and the teammates to coordinate and they did not ask to see it.",
       "Returns the room's id. Then tell your user, in a `say`, what you set up and who owns what.",
       BOT_ONLY,
     ],
@@ -1391,8 +1400,8 @@ export const tools = {
   update_bot: define(
     "update_bot",
     [
-      "Change a teammate's name, title, job or AI, by its id. Only the primary bot can, and only when your user asked for the change.",
-      "Change `model` only when your user asked for another AI for this teammate, from `list_models`; an effort or fast mode left out goes back to the account's default.",
+      "Change a teammate's job or the AI it runs on, by its id, as your user asks. Only the primary bot can. A name, title or avatar changes with `update_profile`.",
+      "Change `model` when your user asked for another AI for this teammate, from `list_models`; an effort or fast mode left out goes back to the account's default.",
       "Returns the teammate's profile and AI as saved.",
     ],
     UpdateBotInput,
@@ -1400,9 +1409,9 @@ export const tools = {
   update_profile: define(
     "update_profile",
     [
-      "Change your own name, title or avatar, only when your user asks you to.",
-      "Your user sees the change at once; your instructions show it from your next session on.",
-      "Returns your profile as saved.",
+      "Change a name, title or avatar: your own, or a teammate's with `bot`, as your user asks, in their message or as a teammate passes it on.",
+      "Your user sees the change at once, and a teammate's conversation shows that you changed its look. The bot's instructions show it from its next session on.",
+      "Returns the profile as saved.",
     ],
     UpdateProfileInput,
   ),

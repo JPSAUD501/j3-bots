@@ -205,7 +205,7 @@ describe("rosterEntries", () => {
     expect(entries.at(-1)).toMatchObject({ kind: "section", count: 1, folded: true, unread: true });
   });
 
-  it("lists the pairs under their own header after every section, and before the way behind the scenes", () => {
+  it("counts the pairs of bots behind the scenes, on the way there after every section", () => {
     const work = { id: SectionId.make("work"), name: "Work" };
     const entries = rosterEntries(
       arranged({
@@ -224,15 +224,18 @@ describe("rosterEntries", () => {
       "row",
       "section",
       "row",
-      "between",
-      "pair",
-      "pair",
       "backstage",
     ]);
-    expect(entries.filter((entry) => entry.kind === "pair").map((entry) => entry.height)).toEqual([
-      sizes.row,
-      sizes.row,
-    ]);
+    expect(entries.at(-1)).toMatchObject({ kind: "backstage", pairs: 2 });
+    const onlyPairs = rosterEntries(
+      arranged({ main: [bot("Bo")] }),
+      [pair("Bo", "Cy")],
+      412,
+      new Set(),
+      sizes,
+      oneLine,
+    );
+    expect(onlyPairs.at(-1)).toMatchObject({ kind: "backstage", items: [], pairs: 1 });
   });
 });
 

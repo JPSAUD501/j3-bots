@@ -49,6 +49,7 @@ interface Slot<K extends string> {
 }
 const NAME: Slot<"name"> = { key: "name" };
 const BOT: Slot<"bot"> = { key: "bot" };
+const TARGET: Slot<"target"> = { key: "target" };
 
 /** A sentence split around its values, each value a strong run. */
 const runsOf = <K extends string>(
@@ -68,10 +69,6 @@ const runsOf = <K extends string>(
 const textOf = (runs: ReadonlyArray<EventRun>) => runs.map((run) => run.text).join("");
 
 /** A teammate message's urgency and where it stands: a card in a bot's conversation, or a message between two. */
-interface TeammateMessageMarks {
-  readonly urgent: boolean;
-  readonly state: HandoffState;
-}
 
 /** Where a teammate message stands, when that is anything but sent. */
 function stateMark(state: HandoffState, i18n: I18n): EventMark | null {
@@ -87,20 +84,18 @@ function stateMark(state: HandoffState, i18n: I18n): EventMark | null {
   }
 }
 
-/** The marks a teammate message carries: urgent, and where it stands (`stateMark`). */
-export function handoffMarks(message: TeammateMessageMarks, i18n: I18n): ReadonlyArray<EventMark> {
+/**
+ * The marks a teammate message carries: where it stands (`stateMark`). An
+ * urgent message carries none: `urgent` only says it woke the teammate.
+ */
+export function handoffMarks(
+  message: { readonly state: HandoffState },
+  i18n: I18n,
+): ReadonlyArray<EventMark> {
   const state = stateMark(message.state, i18n);
-  return [
-    ...(message.urgent ? [{ text: i18n.t("handoff.urgent"), tone: "waiting" } as const] : []),
-    ...(state === null ? [] : [state]),
-  ];
+  return state === null ? [] : [state];
 }
 
-/**
- * A routine of a line that tells several, as their list says it under its
- * name: when it runs, as the change saved it, in words, or the expression
- * itself when there are none. Null for one deleted, which runs no more.
- */
 export function routineChangeDetail(
   change: RoutineChange,
   ctx: PresentationContext,
@@ -282,6 +277,25 @@ function linePieces(line: EventLine, ctx: PresentationContext): Omit<EventLineWo
       return {
         lead: bot === null ? { _tag: "icon", icon: "message" } : { _tag: "bot", botId },
         runs: runsOf(parts, { name, bot: bot ?? i18n.t("bot.unknown") }),
+        status: null,
+      };
+    }
+    case "look-changed": {
+      // "Davi changed Pedro's look": the new look leads, both names strong.
+      const { botId, targetId } = line.entry.notice;
+      const parts = i18n.parts<"eventLine.lookChanged", Slot<"bot" | "target">>(
+        "eventLine.lookChanged",
+        { bot: BOT, target: TARGET },
+      );
+      return {
+        lead:
+          ctx.botName(targetId) === null
+            ? { _tag: "icon", icon: "message" }
+            : { _tag: "bot", botId: targetId },
+        runs: runsOf(parts, {
+          bot: ctx.botName(botId) ?? i18n.t("bot.unknown"),
+          target: ctx.botName(targetId) ?? i18n.t("bot.unknown"),
+        }),
         status: null,
       };
     }

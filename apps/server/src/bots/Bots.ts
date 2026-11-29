@@ -41,6 +41,7 @@ import { Bookmarks } from "../bookmarks/Bookmarks.ts";
 import { Browser } from "../browser/Browser.ts";
 import { CommandReceipts } from "../commands/CommandReceipts.ts";
 import { defaultModelIn, EngineState, providerReady } from "../engine/EngineState.ts";
+import { Entries } from "../entries/Entries.ts";
 import { Ids } from "../Ids.ts";
 import { WORKSPACE_ENTRIES } from "../home/entries.ts";
 import { Layout } from "../Layout.ts";
@@ -50,6 +51,7 @@ import { Sections } from "../sections/Sections.ts";
 import { Routines } from "../routines/Routines.ts";
 import { SettingsStore } from "../settings/SettingsStore.ts";
 import { Ledger } from "../turns/Ledger.ts";
+import { notices } from "../turns/notices.ts";
 import { rotationRequests } from "../turns/rotationRequests.ts";
 import { Signals } from "../turns/Signals.ts";
 import { Stops } from "../turns/Stops.ts";
@@ -206,6 +208,12 @@ export class Bots extends Context.Service<
       readonly commandId: CommandId;
       readonly botId: BotId;
       readonly changes: BotChanges;
+      /**
+       * The bot that asks for the change, with `update_profile`. One that
+       * changes another bot's name, title or avatar leaves a `look-changed`
+       * notice in that bot's conversation, with the change.
+       */
+      readonly by?: BotId;
     }) => Effect.Effect<Bot, CommandError>;
     /**
      * A bot's `set_listed` for a bot: shows or hides it as `caller` asks,
@@ -280,6 +288,7 @@ export const layer = Layer.effect(
     const ledger = yield* Ledger;
     const browser = yield* Browser;
     const bookmarks = yield* Bookmarks;
+    const { notify } = notices(sql, yield* Entries);
     const { requestBotRotation, providerRestored, forgetConversation } = rotationRequests(
       sql,
       signals,
@@ -425,6 +434,23 @@ export const layer = Layer.effect(
      * applies saves nothing. A new model or permission mode is recorded as
      * `chooser`'s choice.
      */
+    /**
+     * The notice that bot `by` changed another bot's look, in that bot's own
+     * conversation, when its name, title or avatar now differs.
+     */
+    const lookChanged = (by: BotId) => (before: Bot, after: Bot) =>
+      before.profile.name === after.profile.name &&
+      before.profile.title === after.profile.title &&
+      before.profile.avatar.shape === after.profile.avatar.shape &&
+      before.profile.avatar.color === after.profile.avatar.color
+        ? Effect.void
+        : notify(
+            after.id,
+            conversation,
+            { _tag: "look-changed", botId: by, targetId: after.id },
+            null,
+          );
+
     const applyChange = Effect.fn("Bots.change")(function* (input: {
       readonly commandId: CommandId;
       readonly botId: BotId;
@@ -439,6 +465,8 @@ export const layer = Layer.effect(
         before: StoredBot,
         status: EngineStatus,
       ) => Effect.Effect<Option.Option<BotChanges>>;
+      /** What else the change records once saved, under its receipt. */
+      readonly saved?: (before: Bot, after: Bot) => Effect.Effect<void>;
     }) {
       /** Saves the change; `settingsChanged` records a new model, effort, permission mode or browser. */
       const save = <F>(settingsChanged: Effect.Effect<void, F>) =>
@@ -485,7 +513,9 @@ export const layer = Layer.effect(
               }
             }
             yield* changes.touch({ _tag: "bot", botId: input.botId });
-            return (yield* require(input.botId).pipe(Effect.orDie)).bot;
+            const after = (yield* require(input.botId).pipe(Effect.orDie)).bot;
+            if (input.saved !== undefined) yield* input.saved(before.bot, after);
+            return after;
           }),
         });
       // A new model, permission mode or browser is saved in the gate of the
@@ -504,6 +534,7 @@ export const layer = Layer.effect(
       readonly commandId: CommandId;
       readonly botId: BotId;
       readonly changes: BotChanges;
+      readonly by?: BotId;
     }) =>
       applyChange({
         commandId: input.commandId,
@@ -522,6 +553,9 @@ export const layer = Layer.effect(
           input.changes.browser !== undefined,
         chooser: "operator",
         decide: () => Effect.succeedSome(input.changes),
+        ...(input.by === undefined || input.by === input.botId
+          ? {}
+          : { saved: lookChanged(input.by) }),
       });
 
     /**

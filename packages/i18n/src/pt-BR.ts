@@ -1157,6 +1157,7 @@ const sentences = {
   "notice.tooLong": "Algo destinado a este bot era longo demais para repassar e ficou de fora.",
   "notice.routinePaused":
     "A rotina {name} foi pausada: não deu para ler a programação dela. Edite a rotina para ligá-la de novo.",
+  "notice.lookChanged": "{bot} mudou o visual de {target}.",
   "notice.operatorNamed": "{bot} salvou seu nome: seus bots agora te chamam de {name}.",
   "notice.retry": "Tentar de novo",
   "notice.openConversation": "Abrir",
@@ -1174,6 +1175,7 @@ const sentences = {
   "eventLine.routinesResumed.other": "{count} rotinas retomadas",
   "eventLine.routinesDeleted.other": "{count} rotinas excluídas",
   "eventLine.routineUnreadable": "Rotina {name} pausada: não deu para ler a programação",
+  "eventLine.lookChanged": "{bot} mudou o visual de {target}",
   "eventLine.operatorNamed": "{bot} salvou seu nome: {name}",
   "eventLine.withStatus": "{line}, {status}",
   "eventLine.opensPair": "Abre a conversa deles",
@@ -1182,7 +1184,6 @@ const sentences = {
   "eventLine.opensRoutine": "Abre a rotina",
   "eventLine.opensRoom": "Abre a sala",
 
-  "handoff.urgent": "Urgente",
   "handoff.notDelivered": "Não entregue",
   "handoff.stopped": "Interrompida",
   "handoff.unconfirmed": "Não confirmada",

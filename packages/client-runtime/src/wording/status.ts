@@ -235,6 +235,11 @@ export function noticeText(
         bot: ctx.botName(notice.botId) ?? t("bot.unknown"),
         name: notice.name,
       });
+    case "look-changed":
+      return t("notice.lookChanged", {
+        bot: ctx.botName(notice.botId) ?? t("bot.unknown"),
+        target: ctx.botName(notice.targetId) ?? t("bot.unknown"),
+      });
     case "room-started":
     case "made-for-room":
     case "room-paused":

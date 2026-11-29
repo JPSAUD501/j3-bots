@@ -16,8 +16,7 @@ What this skill does not name may still exist, or may not. Say you are not sure 
 - One row per bot and per room: a bot's name, its title under it, then the last message or what it is doing. Rows that need your user (a question, an approval, an unread result) come first.
 - "New bot or room" makes a bot, a bot from a template file (`.j3bot`), or a room of two to six bots.
 - Each row has a menu (right-click, the "…" button, or a long press). A bot's: "Mark as read" or "Mark as unread", "Pin", "Move to section", "Make primary bot" (or "Replace primary bot…" when there is one, which asks first), "Move behind the scenes" or "Bring back to the list", and under "More", "Details" and "Delete {name}". A bot with no title also has "Give a title". A room's: "Pin", "Move behind the scenes" or "Bring back to the list", and "Details". Sections are named groups your user makes; deleting one keeps its bots.
-- Search finds bots, rooms and messages, those behind the scenes too. Bots and rooms behind the scenes keep working and notifying, and are listed under "Behind the scenes" at the list's end.
-- "Between bots" lists what pairs of bots said to each other. Your user can read those conversations, never write in them.
+- Search finds bots, rooms and messages, those behind the scenes too. What is behind the scenes keeps working and notifying, and is listed under "Behind the scenes" at the list's end: the bots and rooms moved there, a room of bots only unless it was listed, and "Between bots", what pairs of bots said to each other. Your user can read those conversations, never write in them.
 
 ## A conversation
 

@@ -103,8 +103,8 @@ export type RosterEntry =
       readonly height: number;
     }
   /**
-   * The header of the "Between bots" section, listed while any pair is: the
-   * bots' own, which the operator does not arrange.
+   * The header of the "Between bots" section in a search, listed while any
+   * pair matches: the bots' own, which the operator does not arrange.
    */
   | {
       readonly kind: "between";
@@ -118,12 +118,17 @@ export type RosterEntry =
       readonly height: number;
       readonly pair: TeammatePair;
     }
-  /** The way to the bots and rooms behind the scenes, listed while any is. */
+  /**
+   * The way to what is behind the scenes, listed while anything is: the bots
+   * and rooms there, and the pairs of bots that wrote each other.
+   */
   | {
       readonly kind: "backstage";
       readonly key: "backstage";
       readonly height: number;
       readonly items: ReadonlyArray<RosterItem>;
+      /** How many pairs of bots wrote each other, which are never unread. */
+      readonly pairs: number;
     };
 
 /** How many pinned bots stand side by side in a list `width` px wide. */
@@ -165,7 +170,7 @@ const row =
     item,
   });
 
-/** The "Between bots" section: its header, then each pair, as `pairs` are ordered, or nothing. */
+/** The "Between bots" section of a search: its header, then each pair, as `pairs` are ordered, or nothing. */
 const betweenEntries = (
   pairs: ReadonlyArray<TeammatePair>,
   sizes: RosterSizes,
@@ -211,10 +216,10 @@ const sectionEntries = (
 
 /**
  * What the roster lists in a list `width` px wide: the pinned bots' band,
- * the rows in no section, each section in the operator's order, the pairs
- * of bots that wrote each other (`betweenBots`), and the way to the bots
- * and rooms behind the scenes last. `folded` are the sections folded on this
- * phone.
+ * the rows in no section, each section in the operator's order, and the way
+ * behind the scenes last, to the bots and rooms there and the pairs of bots
+ * that wrote each other (`betweenBots`). `folded` are the sections folded on
+ * this phone.
  */
 export const rosterEntries = (
   arranged: ArrangedRoster,
@@ -234,16 +239,23 @@ export const rosterEntries = (
     cell: sizes.pinCell,
   };
   const backstage: ReadonlyArray<RosterEntry> =
-    arranged.hidden.length === 0
+    arranged.hidden.length + pairs.length === 0
       ? []
-      : [{ kind: "backstage", key: "backstage", height: sizes.backstage, items: arranged.hidden }];
+      : [
+          {
+            kind: "backstage",
+            key: "backstage",
+            height: sizes.backstage,
+            items: arranged.hidden,
+            pairs: pairs.length,
+          },
+        ];
   return [
     pinned,
     ...arranged.main.map(row(sizes, titleLines)),
     ...arranged.sections.flatMap((each) =>
       sectionEntries(each, folded.has(each.section.id), sizes, titleLines),
     ),
-    ...betweenEntries(pairs, sizes),
     ...backstage,
   ];
 };

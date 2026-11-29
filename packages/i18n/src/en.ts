@@ -1154,6 +1154,7 @@ export const en = {
   "notice.tooLong": "Something meant for this bot was too long to pass on, so it was left out.",
   "notice.routinePaused":
     "{name} was paused: its schedule couldn’t be read. Edit it to turn it back on.",
+  "notice.lookChanged": "{bot} changed {target}’s look.",
   "notice.operatorNamed": "{bot} saved your name: your bots now call you {name}.",
   "notice.retry": "Try again",
   "notice.openConversation": "Open",
@@ -1171,6 +1172,7 @@ export const en = {
   "eventLine.routinesResumed.other": "{count} routines resumed",
   "eventLine.routinesDeleted.other": "{count} routines deleted",
   "eventLine.routineUnreadable": "Routine {name} paused: its schedule couldn’t be read",
+  "eventLine.lookChanged": "{bot} changed {target}’s look",
   "eventLine.operatorNamed": "{bot} saved your name: {name}",
   "eventLine.withStatus": "{line}, {status}",
   "eventLine.opensPair": "Opens their conversation",
@@ -1179,7 +1181,6 @@ export const en = {
   "eventLine.opensRoutine": "Opens the routine",
   "eventLine.opensRoom": "Opens the room",
 
-  "handoff.urgent": "Urgent",
   "handoff.notDelivered": "Not delivered",
   "handoff.stopped": "Stopped",
   "handoff.unconfirmed": "Not confirmed",

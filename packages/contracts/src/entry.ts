@@ -1204,6 +1204,12 @@ const notices = <Failure extends Schema.Top>(failure: Failure) =>
      */
     Schema.TaggedStruct("operator-named", { botId: BotId, name: Label }),
     /**
+     * Bot `botId` changed the name, title or avatar of teammate `targetId`
+     * (`update_profile`). Shown in the teammate's own conversation, so the
+     * operator sees who changed its look.
+     */
+    Schema.TaggedStruct("look-changed", { botId: BotId, targetId: BotId }),
+    /**
      * Bot `botId` started room `roomId` on the operator's word, with the
      * room's first message. Shown in the room, at its start, and in the
      * bot's own conversation.

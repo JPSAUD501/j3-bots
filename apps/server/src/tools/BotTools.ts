@@ -35,6 +35,7 @@ import {
   FILL_NOTES,
   inputCapRefusal,
   isConnectorTool,
+  MANAGEMENT_REFUSED,
   THEME_GUIDE,
   THEME_NOTES,
   type ToolInput,
@@ -850,15 +851,26 @@ export const layer = Layer.effect(
           return { id: shown.id, listed: !shown.hidden } satisfies Schema.Json;
         }),
       ),
+      // Any bot may change its own profile or a teammate's: the one it asks for
+      // is the bot's to judge, and a teammate's conversation says who did it.
       update_profile: handler(tools.update_profile.input, (input, call) =>
         Effect.gen(function* () {
+          const { bot: target, ...profile } = input;
+          const botId =
+            target === undefined
+              ? call.caller.botId
+              : Option.getOrNull(Schema.decodeOption(BotId)(target));
+          const unknown = () =>
+            new Refused({ reason: MANAGEMENT_REFUSED.unknownBot(target ?? call.caller.botId) });
+          if (botId === null) return yield* unknown();
           const bot = yield* bots
             .update({
               commandId: commandIdOf(call.requestId),
-              botId: call.caller.botId,
-              changes: { profile: input },
+              botId,
+              changes: { profile },
+              by: call.caller.botId,
             })
-            .pipe(refuseFailure);
+            .pipe(Effect.catchTag("NotFound", unknown), refuseFailure);
           return yield* encodeJson(Profile)(bot.profile).pipe(Effect.orDie);
         }),
       ),

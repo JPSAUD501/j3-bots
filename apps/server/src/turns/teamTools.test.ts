@@ -332,6 +332,30 @@ it.effect(
     }).pipe(Effect.provide(TestDomain.layer)),
 );
 
+it.effect("changes a teammate's look, and the teammate's conversation says who did", () =>
+  Effect.gen(function* () {
+    const davi = yield* createBot("Davi");
+    const pedro = yield* createBot("Pedro");
+    const { session, turnId } = yield* operatorAsks(davi, "Make Pedro's avatar teal.");
+    const avatar = { shape: "ears", color: "teal" } as const;
+
+    yield* call(session, turnId, "update_profile", { bot: pedro.id, avatar });
+    const saved = Option.getOrThrow(yield* (yield* BotStore).find(pedro.id)).bot.profile;
+    assert.deepStrictEqual(saved.avatar, avatar);
+    assert.deepStrictEqual(yield* noticesOf(pedro.id), [
+      { _tag: "look-changed", botId: davi.id, targetId: pedro.id },
+    ]);
+
+    // The same look again changes nothing, and a bot's own change is no news.
+    yield* call(session, turnId, "update_profile", { bot: pedro.id, avatar });
+    yield* call(session, turnId, "update_profile", { title: "Support" });
+    assert.strictEqual((yield* noticesOf(pedro.id)).length, 1);
+    assert.deepStrictEqual(yield* noticesOf(davi.id), []);
+
+    refusalOf(yield* call(session, turnId, "update_profile", { bot: "bot_gone", name: "Ana" }));
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
 it.effect("creates no bot in a turn the operator did not speak in", () =>
   Effect.gen(function* () {
     const scout = yield* primaryBot("Scout");
