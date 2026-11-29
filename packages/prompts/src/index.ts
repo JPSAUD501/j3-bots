@@ -132,6 +132,13 @@ export {
   type SkillRefusal,
 } from "./connectorResult.ts";
 export {
+  APP_DATA_LIMIT,
+  type AppDataAuthor,
+  type AppDataRead,
+  type AppDataRecord,
+  renderAppData,
+} from "./appData.ts";
+export {
   renderRoomMovedOn,
   renderRoomRead,
   ROOM_READ_LIMIT,

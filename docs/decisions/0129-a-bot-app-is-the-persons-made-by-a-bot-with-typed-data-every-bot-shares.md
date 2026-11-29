@@ -1,0 +1,41 @@
+# 0129: A bot app is the person's, made by a bot, with typed data every bot shares
+
+**Status:** Accepted for 0.19. Builds on [0048](0048-a-servers-interface-runs-isolated-in-j3-bots-clients.md) and [0093](0093-a-connectors-app-is-part-of-the-bots-reply.md): a bot app is drawn in the same isolated frame as a connector's app, in the same display modes.
+
+## Context
+
+The owner wanted bots to make small apps for the person, a shopping list, a trip plan, a scoreboard, that the person opens in J3 Bots on any device and uses with the bots: the person ticks an item, a bot adds three, and both see it at once. A connector's app shows what one tool call returned, and goes with the turn; this needs a page that stays, with data that outlives every turn and that many people and bots write.
+
+Three questions decide the rest. Whose an app is: the owner was clear that an app is the person's, as a bot is, and that deleting the bot that made one must not take it. What its data is: free-form storage would let any page write anything, and a bot changing its page would break the data the person already has. Who may touch it: the owner wanted every bot to work in every app, a bot to archive one, and only the person's yes to delete one.
+
+## Decision
+
+**A bot app is the person's: a page a bot writes in its workspace and publishes, which the server keeps as immutable versions, with records in typed collections the manifest declares. The person and every bot read and write those records, each change marked with who made it. Only the bot that made an app publishes it again, from its own folder; any bot may archive one; a bot deletes one only on the person's yes on a card.**
+
+- **Whose it is.** An app belongs to the operator. It names the bot that made it (`made_by`, `BotAppSummary.madeBy`), only to say "made by", and to know whose workspace its versions come from. That name is not a reference: deleting the bot leaves the app, its data and its pin as they were, and clients name its maker as they name any deleted bot.
+- **What a bot writes.** A folder of its workspace, `apps/<slug>/`, with `app.json` and `index.html`. `publish_app` reads the folder and puts its scripts, styles, images and fonts into the one document, as data URIs or inline, so the page is a single file within a connector app's 2 MiB. A reference to any other address, `@import`, `srcset`, or a path outside the folder is refused with the file to fix: an app has no network.
+- **The manifest.** `app.json` is format 1: a name, an optional description, one of 48 icons, and up to 16 collections of up to 32 typed fields each (`text`, `number`, `boolean`, `date`, `datetime`, `choice`, `money` in whole minor units, `ref` to another collection's record), each with what it takes (required, bounds, options, a default), an order and who writes it (`everyone`, `operator` or `bots`). The server checks every value against its field, so what a page shows is what its fields say.
+- **Versions.** Each publication is a version: its document, kept by digest, its manifest, the bot's note, and whether it migrated the data. The server keeps the 20 newest. Publishing a folder as the newest version has it publishes nothing. The first version shows as the app's card in the bot's reply, and each later one as a line with its note; a routine's turn, which speaks to no one, shows neither.
+- **Migrations.** A version whose collections differ from the app's must say how the records move, in `migrations`: the version the steps are written from, and typed steps (add, rename, remove or change a field; add, rename or remove a collection). A step that loses data says `drop: true`; no step runs code. A change that only relaxes a field needs none. The server checks every record against the new collections before it writes any, refuses the whole publication when one does not fit, and keeps the records as they were before as a snapshot. Steps written from an older version than the records' collections are ignored, so steps left in the file never run twice.
+- **Restore.** The person restores an earlier version from the Apps page. Restoring one whose collections differ from the app's brings back the data kept from before the change, after keeping the current records as a snapshot in turn; the restored version is published again as a new one, "Version N again".
+- **The data.** Records are kept by the server, per app, each with its fields, a revision, when it was made and changed, and by whom: the operator, or a bot. A write is up to 50 operations, `create`, `patch`, `increment` and `remove`, applied together or not at all, once under its command id; `ifRev` applies one only to the record as it was read. Limits: 5,000 records, 16 KiB each, 10 MiB per app; 20 writes a second per app; 50 apps per bot that made them.
+- **Who works in it.** The person, from the app's page; any bot, with `read_app_data` and `write_app_data`, on any app, with no approval, in its own name. What a bot reads of an app is framed as data, since the person and other bots wrote it.
+- **Archive and delete.** The person or any bot (`archive_app`) archives an app: it keeps its data, takes no writes, and leaves the Pinned strip ([0130](0130-the-pinned-strip-is-the-persons-and-their-bots-arrange-it.md)). The person deletes an app directly. A bot asks with `delete_app`, which shows a `bot-app-delete` card in its reply naming the app; only the person's yes deletes it, with its versions, data and pin, and either answer wakes the bot. A bot's folder stays in its workspace either way.
+- **One way to the data.** `AppData.snapshot` and `AppData.write` on the server are how anything reads and writes an app's records: the RPCs, the bots' tools, and a channel such as Telegram, which writes as the operator. A channel adds no second path with its own rules.
+- **On the person's devices.** The web, desktop and Android clients show the app in the frame of a connector's app, with the same isolation, from `botAppHost` in `client-runtime`, which builds on the connector app host. The page gets `window.j3`: its records by collection, kept live; writes that show at once and are undone if refused; who the person is; the theme and its CSS variables; and whether it is live, offline or read-only. The app opens inline in the reply, full screen or in a window, from the Pinned strip, and from the Apps page, which lists every app, archived ones too.
+- **Protocol 11 holds.** The server says it has apps with `apps: true` in the roster snapshot, and a client calls their RPCs only then. A client that predates them shows the new entries as ones it does not know.
+
+## What it costs
+
+- **An app whose maker is deleted is frozen.** It works, and the person and the other bots keep using it, but no bot can publish a new version of it: versions come from the maker's workspace, which went with it.
+- **The data is the server's to check.** Every write is checked against the collections in the server's transaction, so a page can never store what its fields do not say, but a page cannot keep data of a shape the manifest did not declare.
+- **A migration keeps a copy of the data.** The snapshot before each migration is kept while a version that needs it is, up to the 20 newest.
+- **Bots can change each other's apps.** One bot can overwrite what another keeps in an app. Each change is marked with who made it, and an app's page shows it.
+
+## What was rejected
+
+- **An app as the bot's.** It would go with the bot, which the owner ruled out, and would make every other bot a guest in it.
+- **Free-form storage for the page.** A page could write anything, and a bot changing its page could not tell what the data it inherits looks like. Typed collections let the server check every write and every migration.
+- **Migrations as code.** A script that runs on the person's data is code the server would have to sandbox, and its mistakes are hard to undo. Typed steps cover renames, fills and changed choices, and the snapshot makes each one reversible.
+- **Asking before a bot writes to another bot's app.** The owner wanted every bot to work in every app; a card per write would make shared apps unusable.
+- **Guest links.** Sharing an app with people outside J3 Bots needs its own principal and its own limits, and is out of scope.

@@ -265,6 +265,8 @@ const systemEventOf = (
         server: payload.server,
         note: payload.note,
       });
+    case "bot-app-delete":
+      return Effect.succeed({ name: "bot-app-delete", outcome: payload.outcome, app: payload.app });
     case "reaction":
       return Effect.map(newsOf(payload.entryId), (news) =>
         news === null ? null : { name: "reaction", news },

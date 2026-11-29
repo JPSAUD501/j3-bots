@@ -71,7 +71,10 @@ import { PersonLogins } from "../secrets/PersonLogins.ts";
 import { Voice } from "../voice/Voice.ts";
 import { Skills } from "../skills/Skills.ts";
 import { Themes } from "../themes/Themes.ts";
+import { AppData } from "../apps/AppData.ts";
+import { BotApps } from "../apps/BotApps.ts";
 import { Bookmarks } from "../bookmarks/Bookmarks.ts";
+import { Pins } from "../pins/Pins.ts";
 import { ConnectorInputs } from "../connectors/ConnectorInputs.ts";
 import { Management } from "../tools/Management.ts";
 import { TelemetryClients } from "../telemetry/Clients.ts";
@@ -103,6 +106,9 @@ export const handlers = J3Rpcs.toLayer(
     const skills = yield* Skills;
     const themes = yield* Themes;
     const bookmarks = yield* Bookmarks;
+    const botApps = yield* BotApps;
+    const appData = yield* AppData;
+    const pins = yield* Pins;
     const pipeline = yield* Pipeline;
     const reactions = yield* Reactions;
     const cards = yield* Cards;
@@ -260,6 +266,9 @@ export const handlers = J3Rpcs.toLayer(
           // secret goes to the server's secrets alone, never to a receipt.
           case "connector-ask":
             return management.answerAsk({ entryId: card.entryId, client: answer.client });
+          // The operator's yes to a bot's ask to delete an app deletes it.
+          case "bot-app-delete":
+            return botApps.confirmDelete(card);
           default:
             return cards.answer({ ...card, answer });
         }
@@ -466,6 +475,16 @@ export const handlers = J3Rpcs.toLayer(
       "theme.save": (input) => themes.save(input),
       "theme.delete": (input) => themes.remove(input),
       "theme.setDefault": (input) => themes.setDefault(input),
+      "apps.subscribe": () => botApps.subscribe,
+      "app.open": ({ appId, version }) => botApps.open(appId, version),
+      "app.versions": ({ appId }) => botApps.versions(appId),
+      "app.data.subscribe": ({ appId, after }) => appData.subscribe(appId, after),
+      "app.data.write": (input) => appData.write({ ...input, author: operator }),
+      "app.update": (input) => botApps.update(input).pipe(Effect.asVoid),
+      "app.delete": (input) => botApps.remove(input),
+      "app.restore": (input) => botApps.restore(input),
+      "pins.arrange": ({ commandId, pins: strip }) =>
+        pins.arrange({ commandId, pins: strip, by: operator }).pipe(Effect.asVoid),
       "bookmarks.subscribe": () => bookmarks.changes,
       "bookmark.add": (input) => bookmarks.add(input),
       "bookmark.edit": (input) => bookmarks.edit(input),

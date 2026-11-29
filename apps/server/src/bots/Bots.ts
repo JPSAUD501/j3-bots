@@ -60,6 +60,7 @@ import { openingUnsentSql } from "../turns/openings.ts";
 import { Wakes } from "../turns/Wakes.ts";
 import { freeAvatar } from "@j3-bots/design-tokens/names";
 import { type BotChanges, BotStore, type Chooser, type StoredBot } from "./BotStore.ts";
+import { PinStore } from "../pins/PinStore.ts";
 import { EngineSessions } from "./EngineSessions.ts";
 import { SKILL_FILE } from "./Templates.ts";
 import { Workspaces } from "./Workspaces.ts";
@@ -267,6 +268,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const store = yield* BotStore;
+    const pins = yield* PinStore;
     const rooms = yield* Rooms;
     const sections = yield* Sections;
     const attachments = yield* Attachments;
@@ -492,6 +494,9 @@ export const layer = Layer.effect(
             const at = yield* DateTime.now;
             if (change.primary === true && !before.bot.primary) yield* makePrimary(at);
             yield* store.update(input.botId, change, at, input.chooser);
+            if (change.pinned !== undefined) {
+              yield* pins.set({ _tag: "bot", botId: input.botId }, change.pinned);
+            }
             yield* settingsChanged;
             // Off, its browser takes it out of every tab once the change is saved.
             if (change.browser === false && before.bot.browser) {

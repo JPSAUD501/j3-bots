@@ -23,6 +23,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { Flag, Time, timeText } from "../persistence/columns.ts";
+import { pinnedColumn } from "../pins/PinStore.ts";
 import { BotStates, type OpeningStage } from "../turns/BotStates.ts";
 import { SuggestedReplies } from "../turns/SuggestedReplies.ts";
 
@@ -154,6 +155,10 @@ export interface BotChanges {
   readonly fast?: boolean;
   readonly permissionMode?: PermissionMode;
   readonly primary?: boolean;
+  /**
+   * In the Pinned strip, which `PinStore` keeps: `Bots.update` saves it
+   * there, and `update` here leaves it alone.
+   */
   readonly pinned?: boolean;
   /** Recorded as the operator's choice when they make the change (decision 0050). */
   readonly hidden?: boolean;
@@ -164,7 +169,8 @@ export interface BotChanges {
 
 const SELECT = `
   SELECT id, name, title, avatar_shape, avatar_color, job, provider_id, model_id, effort, fast,
-    permission_mode, is_primary, pinned, hidden, made_by_bot_id, made_by, visibility_by_operator,
+    permission_mode, is_primary, ${pinnedColumn("bot", "bots")}, hidden, made_by_bot_id, made_by,
+    visibility_by_operator,
     browser,
     section_id, workspace_path, workspace_root, engine_project_id, created_at
   FROM bots
@@ -286,7 +292,6 @@ export const layer = Layer.effect(
         columns["permission_mode_by_server"] = chooser === "server" ? 1 : 0;
       }
       if (changes.primary !== undefined) columns["is_primary"] = changes.primary ? 1 : 0;
-      if (changes.pinned !== undefined) columns["pinned"] = changes.pinned ? 1 : 0;
       if (changes.hidden !== undefined) {
         columns["hidden"] = changes.hidden ? 1 : 0;
         if (chooser === "operator") columns["visibility_by_operator"] = 1;

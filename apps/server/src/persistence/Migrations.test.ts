@@ -1013,25 +1013,17 @@ it.effect(
         const sql = yield* SqlClient.SqlClient;
         assert.deepStrictEqual(
           yield* sql`
-            SELECT id, name, status, pinned, archived_at FROM rooms ORDER BY id
+            SELECT id, name, status, archived_at FROM rooms ORDER BY id
           `,
           [
-            {
-              id: "launch",
-              name: "Launch",
-              status: "active",
-              pinned: 1,
-              archived_at: null,
-            },
-            {
-              id: "old",
-              name: "Old",
-              status: "archived",
-              pinned: 0,
-              archived_at: now,
-            },
+            { id: "launch", name: "Launch", status: "active", archived_at: null },
+            { id: "old", name: "Old", status: "archived", archived_at: now },
           ],
         );
+        // The pinned room is still pinned, in the Pinned strip (migration 0082).
+        assert.deepStrictEqual(yield* sql`SELECT key, position FROM pins`, [
+          { key: "room:launch", position: 0 },
+        ]);
         assert.deepStrictEqual(
           yield* sql`SELECT room_id, bot_id, position FROM room_members ORDER BY room_id, position`,
           [

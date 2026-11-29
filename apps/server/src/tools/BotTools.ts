@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  type AppAuthor,
   BOOKMARKS_BAR,
+  BotAppId,
+  BotAppManifest,
+  type BotAppSummary,
   BotId,
   BrowserAction,
   BrowserActResult,
@@ -12,6 +16,7 @@ import {
   type BrowserToolName,
   CommandId,
   type FillOutcome,
+  type PinKey,
   MAX_BOOKMARKS,
   OTHER_BOOKMARKS,
   MAX_PHONE_STEP_ABOUT,
@@ -54,6 +59,8 @@ import {
   renderPhoneAnswer,
   THEME_GUIDE,
   THEME_NOTES,
+  type AppDataAuthor,
+  renderAppData,
   type ToolInput,
   type ToolName,
   tools,
@@ -70,6 +77,9 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import { AppData } from "../apps/AppData.ts";
+import { BotApps } from "../apps/BotApps.ts";
 import { Bookmarks } from "../bookmarks/Bookmarks.ts";
 import { BOOKMARKS_FOUND, BOOKMARKS_LISTED, readingFor } from "../bookmarks/reading.ts";
 import { BotStore } from "../bots/BotStore.ts";
@@ -91,6 +101,7 @@ import { PhoneSteps } from "../turns/PhoneSteps.ts";
 import { Memory } from "../memory/Memory.ts";
 import { type AbilityPhone, PhoneAbilities } from "../phone/PhoneAbilities.ts";
 import { type PhoneCallFailed, PhoneLinks } from "../phone/PhoneLinks.ts";
+import { Pins } from "../pins/Pins.ts";
 import { Rooms } from "../rooms/Rooms.ts";
 import { Routines } from "../routines/Routines.ts";
 import { CredentialFills } from "../secrets/Fill.ts";
@@ -318,6 +329,9 @@ export const layer = Layer.effect(
     const random = yield* SecureRandom.SecureRandom;
     const phoneLinks = yield* PhoneLinks;
     const readWorkspaceFile = yield* workspaceReader;
+    const botApps = yield* BotApps;
+    const appData = yield* AppData;
+    const pins = yield* Pins;
 
     /** What a bot's read of a connector reaches: the operator, when the connector's server asks for something. */
     const askFor = (botId: BotId): Pick<ConnectorCallHooks, "ask"> => ({
@@ -484,6 +498,88 @@ export const layer = Layer.effect(
           Conflict: (error) => new Refused({ reason: error.message }),
         }),
       );
+
+    // ---- Apps and the Pinned strip ---------------------------------------------------
+
+    const noApp = (id: string) =>
+      new Refused({
+        reason: `No app has the id ${id}; it may have been deleted. \`list_apps\` shows the apps now.`,
+      });
+
+    /** The app a bot named, by an id from `list_apps`. */
+    const appNamed = Effect.fn("BotTools.appNamed")(function* (id: string) {
+      const appId = Option.getOrNull(Schema.decodeOption(BotAppId)(id));
+      const found = appId === null ? Option.none<BotAppSummary>() : yield* botApps.find(appId);
+      if (Option.isNone(found)) return yield* noApp(id);
+      return found.value;
+    });
+
+    /** Who an app's maker or a record's writer is to the bot that reads: itself, or a teammate's id. */
+    const botAs = (caller: BotId, botId: BotId): AppDataAuthor =>
+      botId === caller ? "you" : { teammate: botId };
+    const authorAs = (caller: BotId, author: AppAuthor): AppDataAuthor =>
+      author._tag === "operator" ? "user" : botAs(caller, author.botId);
+
+    const appListed = (caller: BotId, app: BotAppSummary) => {
+      const madeBy = botAs(caller, app.madeBy);
+      return {
+        id: app.id,
+        name: app.name,
+        description: app.description,
+        madeBy: typeof madeBy === "string" ? madeBy : madeBy.teammate,
+        version: app.version,
+        pinned: app.pinned,
+        archived: app.archived,
+      } satisfies Schema.Json;
+    };
+
+    const ARCHIVED_APP =
+      "That app is archived: bring it back with `archive_app` (archived: false) first.";
+
+    /** The key of the strip a bot's id names: a bot, a room or an app, looked up in that order. */
+    const pinKeyNamed = Effect.fn("BotTools.pinKeyNamed")(function* (id: string) {
+      const botId = Option.getOrNull(Schema.decodeOption(BotId)(id));
+      if (botId !== null && Option.isSome(yield* store.find(botId))) {
+        return { _tag: "bot", botId } satisfies PinKey;
+      }
+      const appId = Option.getOrNull(Schema.decodeOption(BotAppId)(id));
+      if (appId !== null && Option.isSome(yield* botApps.find(appId))) {
+        return { _tag: "app", appId } satisfies PinKey;
+      }
+      const roomId = Option.getOrNull(Schema.decodeOption(RoomId)(id));
+      if (roomId !== null && Option.isSome(yield* rooms.find(roomId))) {
+        return { _tag: "room", roomId } satisfies PinKey;
+      }
+      return yield* new Refused({
+        reason: `Nothing changed: no bot, room or app has the id ${id}. \`list_teammates\` and \`list_apps\` show them now.`,
+      });
+    });
+
+    /** The strip as the bot reads it, first to last. */
+    const stripAs = Effect.fn("BotTools.stripAs")(function* (
+      caller: BotId,
+      strip: ReadonlyArray<PinKey>,
+    ) {
+      const named = (found: Option.Option<{ readonly name: string }>) =>
+        Option.match(found, { onNone: () => null, onSome: ({ name }) => name });
+      const listed: Array<{ kind: PinKey["_tag"]; id: string; name: string | null }> = [];
+      for (const key of strip) {
+        switch (key._tag) {
+          case "bot": {
+            const found = Option.map(yield* store.find(key.botId), ({ bot }) => bot.profile);
+            listed.push({ kind: "bot", id: key.botId, name: key.botId === caller ? "you" : named(found) });
+            break;
+          }
+          case "room":
+            listed.push({ kind: "room", id: key.roomId, name: named(yield* rooms.find(key.roomId)) });
+            break;
+          case "app":
+            listed.push({ kind: "app", id: key.appId, name: named(yield* botApps.find(key.appId)) });
+            break;
+        }
+      }
+      return listed;
+    });
 
     const handlers: {
       readonly [N in ToolName]: (call: Call) => Effect.Effect<Answered, Refused | TurnToolRetry>;
@@ -908,6 +1004,173 @@ export const layer = Layer.effect(
             adjustments: saved.adjustments.map((a) => ({ ...a })),
             note: THEME_NOTES.saved,
           } satisfies Schema.Json;
+        }),
+      ),
+      list_apps: handler(tools.list_apps.input, (_input, { caller }) =>
+        Effect.map(botApps.library, ({ apps: library }): Schema.Json => ({
+          apps: library.map((app) => appListed(caller.botId, app)),
+        })),
+      ),
+      read_app: handler(tools.read_app.input, (input, { caller }) =>
+        Effect.gen(function* () {
+          const app = yield* appNamed(input.app);
+          const state = yield* botApps.state(app.id);
+          if (Option.isNone(state)) return yield* noApp(input.app);
+          const manifest = yield* encodeJson(BotAppManifest)(state.value.manifest).pipe(Effect.orDie);
+          return { ...appListed(caller.botId, app), manifest } satisfies Schema.Json;
+        }),
+      ),
+      // Published from the caller's own workspace, so only its maker can publish an app again.
+      publish_app: handler(tools.publish_app.input, (input, call) =>
+        Effect.gen(function* () {
+          const place = yield* claim("publish_app", call);
+          const published = yield* botApps
+            .publish({
+              commandId: commandIdOf(call.requestId),
+              botId: call.caller.botId,
+              slug: input.slug,
+              note: input.note ?? null,
+              place,
+            })
+            .pipe(refuseFailure);
+          switch (published._tag) {
+            case "refused":
+              return yield* new Refused({ reason: `Nothing was published: ${published.problem}` });
+            case "unchanged":
+              return {
+                status: "unchanged",
+                app: published.appId,
+                version: published.version,
+                note: "The folder is as this version already has it.",
+              } satisfies Schema.Json;
+            case "published":
+              return {
+                status: "published",
+                app: published.appId,
+                version: published.version,
+                migrated: published.migrated,
+                ...(published.shown
+                  ? {}
+                  : { note: "Your user sees it on the Apps page; this turn's reply shows nothing of it." }),
+              } satisfies Schema.Json;
+          }
+        }),
+      ),
+      // Framed as data: the operator and every bot wrote what the records hold.
+      read_app_data: framedHandler(tools.read_app_data.input, (input, { caller }) =>
+        Effect.gen(function* () {
+          const app = yield* appNamed(input.app);
+          const snapshot = yield* appData
+            .snapshot(app.id, {
+              ...(input.collection === undefined ? {} : { collection: input.collection }),
+              ...(input.where === undefined ? {} : { where: input.where }),
+              ...(input.limit === undefined ? {} : { limit: input.limit }),
+            })
+            .pipe(Effect.catchTag("NotFound", () => noApp(input.app)));
+          const text = yield* renderAppData({
+            app: { id: app.id, name: app.name, version: snapshot.version },
+            records: snapshot.records.map((record) => ({
+              id: record.id,
+              collection: record.collection,
+              rev: record.rev,
+              fields: record.fields,
+              createdBy: authorAs(caller.botId, record.createdBy),
+              updatedBy: authorAs(caller.botId, record.updatedBy),
+              updatedAt: DateTime.formatIso(record.updatedAt),
+            })),
+          }).pipe(Effect.provide(SecureRandom.layerWebCrypto));
+          return { _tag: "text", text, isError: false } satisfies Answered;
+        }),
+      ),
+      // Any app, whoever made it: an app is the operator's, and every bot works in it alike.
+      write_app_data: handler(tools.write_app_data.input, (input, call) =>
+        Effect.gen(function* () {
+          yield* claim("write_app_data", call);
+          const app = yield* appNamed(input.app);
+          const outcome = yield* appData
+            .write({
+              commandId: commandIdOf(call.requestId),
+              appId: app.id,
+              version: null,
+              author: { _tag: "bot", botId: call.caller.botId },
+              ops: input.ops,
+            })
+            .pipe(Effect.catchTag("NotFound", () => noApp(input.app)), refuseFailure);
+          if (outcome._tag === "refused") {
+            return yield* new Refused({
+              reason: `Nothing changed (${outcome.reason}): ${outcome.detail}`,
+            });
+          }
+          return {
+            status: "applied",
+            records: outcome.records.map((record) => ({ id: record.id, rev: record.rev })),
+            removed: [...outcome.removed],
+          } satisfies Schema.Json;
+        }),
+      ),
+      archive_app: handler(tools.archive_app.input, (input, call) =>
+        Effect.gen(function* () {
+          yield* claim("archive_app", call);
+          const app = yield* appNamed(input.app);
+          const updated = yield* botApps
+            .update({
+              commandId: commandIdOf(call.requestId),
+              appId: app.id,
+              archived: input.archived ?? true,
+            })
+            .pipe(Effect.catchTag("NotFound", () => noApp(input.app)), refuseFailure);
+          return { app: updated.id, archived: updated.archived } satisfies Schema.Json;
+        }),
+      ),
+      // Only the operator's yes on the card deletes it, which wakes the bot.
+      delete_app: handler(tools.delete_app.input, (input, call) =>
+        Effect.gen(function* () {
+          const place = yield* claim("delete_app", call);
+          const app = yield* appNamed(input.app);
+          const card = yield* botApps
+            .askDelete({
+              commandId: commandIdOf(call.requestId),
+              botId: call.caller.botId,
+              appId: app.id,
+              place,
+            })
+            .pipe(Effect.catchTag("NotFound", () => noApp(input.app)), refuseFailure);
+          if (card === null) {
+            return yield* new Refused({
+              reason:
+                "Nothing was asked: this turn speaks to no one, so no card can ask your user. Ask in a turn that answers them.",
+            });
+          }
+          return {
+            status: "asked",
+            note: "A card in your reply asks your user. Nothing is deleted until they say yes; you are woken when they answer.",
+          } satisfies Schema.Json;
+        }),
+      ),
+      arrange_pinned: handler(tools.arrange_pinned.input, (input, call) =>
+        Effect.gen(function* () {
+          const { botId } = call.caller;
+          if (input.pinned === undefined) {
+            return { pinned: yield* stripAs(botId, yield* pins.list) } satisfies Schema.Json;
+          }
+          if (new Set(input.pinned).size !== input.pinned.length) {
+            return yield* new Refused({ reason: "Nothing changed: the strip names something twice." });
+          }
+          const place = yield* claim("arrange_pinned", call);
+          const strip = yield* Effect.forEach(input.pinned, pinKeyNamed);
+          yield* pins
+            .arrange({ commandId: commandIdOf(call.requestId), pins: strip, by: { _tag: "bot", botId, place } })
+            .pipe(
+              Effect.catchTags({
+                Invalid: () =>
+                  new Refused({
+                    reason:
+                      "Nothing changed: something in the strip was deleted meanwhile. `list_teammates` and `list_apps` show what there is now.",
+                  }),
+                Conflict: (conflict) => new Refused({ reason: conflict.reason === "app-archived" ? ARCHIVED_APP : conflict.message }),
+              }),
+            );
+          return { pinned: yield* stripAs(botId, yield* pins.list) } satisfies Schema.Json;
         }),
       ),
       // A bot or a room, by its id: bots are looked up first, as ids of both

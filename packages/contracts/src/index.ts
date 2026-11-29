@@ -3,6 +3,8 @@ export * from "./attachment.ts";
 export * from "./base.ts";
 export * from "./bookmark.ts";
 export * from "./bot.ts";
+export * from "./botApp.ts";
+export * from "./pin.ts";
 export * from "./browser.ts";
 export * from "./browserHost.ts";
 export * from "./browserTools.ts";

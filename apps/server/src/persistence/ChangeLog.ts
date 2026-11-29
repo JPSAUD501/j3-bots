@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { type BotId, type RoomId, Sequence } from "@j3-bots/contracts";
+import { type BotAppId, type BotId, type RoomId, Sequence } from "@j3-bots/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -13,28 +13,40 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import { Flag, timeText } from "./columns.ts";
 
 /**
- * What a change belongs to. `conversation`, `room` and `routines` are recorded
- * in the `changes` table, which their subscriptions resume from; `bot` and
- * `sections` only tell live subscribers that a bot itself, or the roster's
- * sections, changed (the roster does not resume).
+ * What a change belongs to. `conversation`, `room`, `routines` and `app` (a
+ * bot app's records) are recorded in the `changes` table, which their
+ * subscriptions resume from; `bot`, `sections`, `pins` and `apps` only tell
+ * live subscribers that a bot itself, the roster's sections, the Pinned strip
+ * or the library of bot apps changed (neither the roster nor the library
+ * resumes).
  */
 export type ChangeScope =
   | { readonly _tag: "conversation"; readonly botId: BotId }
   | { readonly _tag: "room"; readonly roomId: RoomId }
   | { readonly _tag: "routines"; readonly botId: BotId }
+  | { readonly _tag: "app"; readonly appId: BotAppId }
   | { readonly _tag: "bot"; readonly botId: BotId }
-  | { readonly _tag: "sections" };
+  | { readonly _tag: "sections" }
+  | { readonly _tag: "pins" }
+  | { readonly _tag: "apps" };
 
 /** The scopes the `changes` table records. */
-type RecordedScope = Exclude<ChangeScope, { readonly _tag: "bot" | "sections" }>;
+type RecordedScope = Exclude<
+  ChangeScope,
+  { readonly _tag: "bot" | "sections" | "pins" | "apps" }
+>;
 
 /** The `scope` column's value, and what a subscriber compares scopes by. */
 export const scopeKey = (scope: ChangeScope): string => {
   switch (scope._tag) {
     case "room":
       return `room:${scope.roomId}`;
+    case "app":
+      return `app:${scope.appId}`;
     case "sections":
-      return "sections";
+    case "pins":
+    case "apps":
+      return scope._tag;
     default:
       return `${scope._tag}:${scope.botId}`;
   }

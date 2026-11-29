@@ -35,6 +35,7 @@ export type EnvelopeTag =
   | "browser-tab"
   | "secret"
   | "server"
+  | "app"
   | "reactions"
   | "reaction"
   | "mention"
@@ -63,6 +64,7 @@ const ENVELOPE_TAGS: ReadonlyArray<EnvelopeTag> = [
   "browser-tab",
   "secret",
   "server",
+  "app",
   "reactions",
   "reaction",
   "mention",
