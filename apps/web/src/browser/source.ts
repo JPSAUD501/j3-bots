@@ -29,7 +29,7 @@ export type BrowserSource = Pick<
 >;
 
 /** Whether a view is, or soon will be, showing the page. */
-export const opening = (state: BrowserViewState): boolean => {
+const opening = (state: BrowserViewState): boolean => {
   switch (state.status._tag) {
     case "connecting":
     case "live":

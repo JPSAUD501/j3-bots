@@ -20,7 +20,7 @@ import type {
   WorkImageId,
   WorkStep,
 } from "@j3-bots/contracts";
-import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import type {
   IntentResult,
   MentionLabel,
@@ -44,6 +44,7 @@ import {
   type OpeningHold,
   type OwnAppClient,
   type OwnAppSetup,
+  saidDuring,
   type SecretRequestValues,
   type TimelineItem,
   trackTrigger,
@@ -181,8 +182,6 @@ interface TimelineProps {
    * what it is doing (`withLiveTurn`). Null in a room.
    */
   readonly turnBot?: TurnBot | null;
-  /** What shows under the line of the bot's turn under way, as its browser. */
-  readonly turnExtra?: ReactNode;
   /** Opens the teammate conversation a line of teammate messages leads to, at that message. */
   readonly onOpenPair: OpenPair;
   /** Opens the room a line of a bot's team, or a mention, names. */
@@ -212,7 +211,6 @@ export function Timeline({
   arrived,
   flyFrom,
   turnBot = null,
-  turnExtra,
   onOpenPair,
   onOpenRoom,
   onOpenBot,
@@ -286,7 +284,7 @@ export function Timeline({
     <OpenMention value={openMention}>
       <OpenQuote value={goToQuote}>
         <div ref={own} data-slot="timeline" className="flex flex-col">
-          {rows.map((item) => {
+          {rows.map((item, index) => {
             const arriving = arrived?.has(item.key) === true;
             // What is not a message settles in as it mounts; a message moves itself.
             const settles = cn(arriving && "arrive origin-bottom-left");
@@ -308,7 +306,7 @@ export function Timeline({
                   <WorkFold
                     fold={fold}
                     live={item.live ? turnBot : null}
-                    {...(item.live && turnExtra !== undefined ? { extra: turnExtra } : {})}
+                    saidAt={saidDuring(rows, index)}
                     steps={fold === null ? null : workSteps(fold.id)}
                     onOpenImage={intents.openWorkImage}
                     onOpenChange={(open) => {

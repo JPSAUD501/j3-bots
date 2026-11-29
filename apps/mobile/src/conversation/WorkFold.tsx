@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { shownPlan } from "@j3-bots/client-runtime/presentation";
+import {
+  shownPlan,
+  type WorkRow,
+  type WorkRunRow,
+  workRows,
+} from "@j3-bots/client-runtime/presentation";
 import { useJ3Client, useTurnRow, useWorkSteps } from "@j3-bots/client-runtime/react";
 import {
   fillDetail,
   fillText,
+  runFailedText,
+  runText,
   type StatusLine,
   stepDetail,
   stepMark,
@@ -28,6 +35,7 @@ import {
   Globe,
   ImageOff,
   type LucideIcon,
+  MessageCircle,
   Pencil,
   Search,
   Terminal,
@@ -91,11 +99,17 @@ export interface TurnBot {
 export function WorkFold({
   fold,
   live,
+  saidAt,
 }: {
   /** The turn's fold; null for a turn under way that has done no work yet. */
   readonly fold: WorkFoldEntry | null;
   /** While the turn runs, its bot: the row says what it is doing, and for how long. */
   readonly live: TurnBot | null;
+  /**
+   * When the bot said something during the turn, in epoch milliseconds: a
+   * run of steps alike ends there (`workRows`).
+   */
+  readonly saidAt: ReadonlyArray<number>;
 }) {
   const [open, setOpen] = useState(false);
   // The plan folds into its line once the turn it showed ends; one that was over when it mounted is just there.
@@ -121,6 +135,7 @@ export function WorkFold({
           lastEntry={live?.lastEntry ?? null}
           running={live !== null}
           hasSteps={fold !== null && fold.stepCount > 0}
+          run={fold?.run ?? null}
           open={open}
           onToggle={toggle}
           face={face}
@@ -149,7 +164,7 @@ export function WorkFold({
       )}
       {open && fold !== null && fold.stepCount > 0 && (
         <AnimatedView entering={opening} exiting={closing}>
-          <Steps foldId={fold.id} working={fold.status._tag === "running"} />
+          <Steps foldId={fold.id} working={fold.status._tag === "running"} saidAt={saidAt} />
         </AnimatedView>
       )}
       {live === null && plan !== null && <PlanLine plan={plan} folding={turnEnded} />}
@@ -236,6 +251,7 @@ function FaceLine({
   lastEntry,
   running,
   hasSteps,
+  run,
   open,
   onToggle,
   face,
@@ -246,6 +262,8 @@ function FaceLine({
   /** Whether its turn runs, so the line says what the bot does now. */
   readonly running: boolean;
   readonly hasSteps: boolean;
+  /** The run of steps alike the turn is on, which the line counts. */
+  readonly run: WorkFoldEntry["run"];
   readonly open: boolean;
   readonly onToggle: () => void;
   /** The bot's face, for its little ones to make it answer. */
@@ -255,7 +273,7 @@ function FaceLine({
   const { t } = ctx.i18n;
   const offline = useOffline();
   const line: StatusLine = running
-    ? turnLine(bot, offline, ctx)
+    ? turnLine(bot, offline, ctx, run)
     : { text: t("presence.working"), tone: "default" };
   const chevron = useChevron(open);
   return (
@@ -291,6 +309,7 @@ function FaceLine({
 
 const styles = StyleSheet.create({
   above: { zIndex: 1 },
+  quiet: { opacity: 0.6 },
 });
 
 /** The steps fade in as the fold opens and out as it closes; at once under reduced motion. */
@@ -301,37 +320,149 @@ const closing = FadeOut.duration(140);
 function Steps({
   foldId,
   working,
+  saidAt,
 }: {
   readonly foldId: WorkFoldEntry["id"];
   readonly working: boolean;
+  readonly saidAt: ReadonlyArray<number>;
 }) {
-  const { i18n } = usePresentation();
-  const { t } = i18n;
+  const { t } = usePresentation().i18n;
   const state = useWorkSteps(foldId);
   if (state === null || state.phase === "loading") {
     return <Text className="py-2 ps-5 text-xs text-muted-foreground">{t("work.loading")}</Text>;
   }
   return (
     <View className="ms-1.5 border-s border-border ps-3">
-      {state.steps.map((step) => (
-        <View key={step.id} className="min-h-7 flex-row items-start gap-2 py-1">
-          <View className="mt-px">
-            <Icon icon={stepIcon[step.kind]} size={14} color="accent-muted-foreground" />
-          </View>
-          {step.fill !== undefined ? (
-            <FillLine fill={step.fill} />
-          ) : (
-            <View className="flex-1 items-start gap-1">
-              <Text selectable className="text-xs text-foreground">
-                {stepText(step, working, i18n)}
-              </Text>
-              <StepDetail step={step} />
-              {step.image !== undefined && <StepImage id={step.image.id} />}
-            </View>
-          )}
-          <StepStatus step={step} working={working} />
-        </View>
+      {workRows(state.steps, saidAt, working).map((row) => (
+        <Row key={rowKey(row)} row={row} working={working} />
       ))}
+    </View>
+  );
+}
+
+const rowKey = (row: WorkRow): string => {
+  switch (row._tag) {
+    case "step":
+      return row.step.id;
+    case "run":
+      return `run-${row.id}`;
+    case "said":
+      return row.key;
+  }
+};
+
+/** A line of the turn's work: a step, a run of steps alike, or where the bot said something. */
+function Row({ row, working }: { readonly row: WorkRow; readonly working: boolean }) {
+  const { t } = usePresentation().i18n;
+  switch (row._tag) {
+    case "step":
+      return <StepRow step={row.step} working={working} />;
+    case "run":
+      return <RunRow run={row} working={working} />;
+    case "said":
+      return (
+        <View className="min-h-7 flex-row items-start gap-2 py-1">
+          <View className="mt-px">
+            <Icon icon={MessageCircle} size={14} color="accent-muted-foreground" />
+          </View>
+          <Text className="text-xs text-muted-foreground">{t("work.said")}</Text>
+        </View>
+      );
+  }
+}
+
+/** One step: its plain words, what it worked on, and how it stands; dimmed when `quiet`. */
+function StepRow({
+  step,
+  working,
+  quiet = false,
+}: {
+  readonly step: WorkStep;
+  readonly working: boolean;
+  /** Listed inside a run it does not count in, as an update of the plan. */
+  readonly quiet?: boolean;
+}) {
+  const { i18n } = usePresentation();
+  return (
+    <View
+      className="min-h-7 flex-row items-start gap-2 py-1"
+      style={quiet ? styles.quiet : undefined}
+    >
+      <View className="mt-px">
+        <Icon icon={stepIcon[step.kind]} size={14} color="accent-muted-foreground" />
+      </View>
+      {step.fill !== undefined ? (
+        <FillLine fill={step.fill} />
+      ) : (
+        <View className="flex-1 items-start gap-1">
+          <Text selectable className="text-xs text-foreground">
+            {stepText(step, working, i18n)}
+          </Text>
+          <StepDetail step={step} />
+          {step.image !== undefined && <StepImage id={step.image.id} />}
+        </View>
+      )}
+      <StepStatus step={step} working={working} />
+    </View>
+  );
+}
+
+/**
+ * Steps alike in a row as one line, "Used the browser 10 times · 1 failed",
+ * which opens to each of them, an update of the plan among them dimmed. Its
+ * failures show on the line, so they need no opening to be seen.
+ */
+function RunRow({ run, working }: { readonly run: WorkRunRow; readonly working: boolean }) {
+  const { i18n } = usePresentation();
+  const [open, setOpen] = useState(false);
+  const chevron = useChevron(open);
+  const first = run.counted[0];
+  const text = runText(run, i18n);
+  const failed = runFailedText(run, i18n);
+  return (
+    <View>
+      <PressScale
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={[text, run.site, failed].filter((part) => part !== null).join(", ")}
+        onPress={() => setOpen((was) => !was)}
+        className="min-h-11 flex-row items-start gap-2 py-1"
+      >
+        <View className="mt-px">
+          <Icon icon={stepIcon[first?.kind ?? "tool"]} size={14} color="accent-muted-foreground" />
+        </View>
+        <View className="flex-1 flex-row flex-wrap items-baseline gap-x-1.5">
+          <Text className="text-xs text-foreground">{text}</Text>
+          {run.site !== null && (
+            <Text className="font-mono text-2xs text-muted-foreground">{run.site}</Text>
+          )}
+          {failed !== null && <Text className="text-xs text-blocked">· {failed}</Text>}
+        </View>
+        {run.running && (
+          <View className="mt-1.5">
+            <LiveMark />
+          </View>
+        )}
+        <AnimatedView style={chevron}>
+          <Icon icon={ChevronRight} size={14} color="accent-muted-foreground" />
+        </AnimatedView>
+      </PressScale>
+      {open && (
+        <AnimatedView
+          entering={opening}
+          exiting={closing}
+          className="ms-1.5 border-s border-border ps-3"
+        >
+          {run.steps.map((step) => (
+            <StepRow
+              key={step.id}
+              step={step}
+              working={working}
+              quiet={!run.counted.includes(step)}
+            />
+          ))}
+        </AnimatedView>
+      )}
     </View>
   );
 }

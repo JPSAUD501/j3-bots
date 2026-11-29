@@ -21,6 +21,7 @@ const STATE = {
   tabs: [TAB],
   front: { panel: TAB.ref, window: null },
   windowOpen: false,
+  windowFocused: false,
   canReopen: false,
   downloads: [],
   downloadsUnseen: false,

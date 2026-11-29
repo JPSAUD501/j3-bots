@@ -50,6 +50,7 @@ import {
   type ReactNode,
   type RefObject,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
 } from "react";
@@ -132,6 +133,8 @@ export function LiveScreen({ navigation, route }: Props) {
     }));
   // Showing the page again, after another window took it or it failed to open, is a view of its own.
   const [attempt, setAttempt] = useState(0);
+  // The tabs, asked for as the view opens, show once: not again over the tab picked from them.
+  const [showTabs, setShowTabs] = useState(route.params.tabs === true);
 
   const openTab = (url: string | null) => {
     void client.openBrowserTab(url).then((result) => {
@@ -151,6 +154,8 @@ export function LiveScreen({ navigation, route }: Props) {
       tabs={listed ?? []}
       shared={shared}
       closing={closing}
+      showTabs={showTabs}
+      onTabsShown={() => setShowTabs(false)}
       onShow={show}
       onRetry={() => setAttempt((n) => n + 1)}
       onOpenTab={openTab}
@@ -208,6 +213,8 @@ function TabLive({
   tabs,
   shared,
   closing,
+  showTabs,
+  onTabsShown,
   onShow,
   onRetry,
   onOpenTab,
@@ -220,6 +227,9 @@ function TabLive({
   readonly tabs: ReadonlyArray<ViewerTab>;
   readonly shared: boolean;
   readonly closing: ReturnType<typeof useClosingTabs>;
+  /** Shows the tabs over the tab, as the view was asked to as it opened. */
+  readonly showTabs: boolean;
+  readonly onTabsShown: () => void;
   readonly onShow: (ref: BrowserTabRef) => void;
   /** Opens the tab's view again. */
   readonly onRetry: () => void;
@@ -274,7 +284,11 @@ function TabLive({
   const followed = tab === null ? null : followedBot(tab);
   const follow = following ? followed : null;
 
-  const [opened, setOpened] = useState<Opened>(null);
+  const [opened, setOpened] = useState<Opened>(showTabs ? "tabs" : null);
+  const tabsShown = useEffectEvent(onTabsShown);
+  useEffect(() => {
+    if (showTabs) tabsShown();
+  }, [showTabs]);
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
   const more = useRef<ComponentRef<typeof View>>(null);
 

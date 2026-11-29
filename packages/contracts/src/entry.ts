@@ -34,7 +34,7 @@ import {
 } from "./routine.ts";
 import { CredentialFill, SiteOrigin } from "./secrets.ts";
 import { Visual } from "./visual.ts";
-import { StepSkill, StepTool, TurnWork, WorkStepKind } from "./work.ts";
+import { StepBrowser, StepSkill, StepTool, TurnWork, WorkRun, WorkStepKind } from "./work.ts";
 
 /** Where entries live: a bot's conversation with the operator, or a room. */
 export const EntryTarget = Schema.Union([
@@ -1016,6 +1016,12 @@ export const WorkFoldEntry = Schema.TaggedStruct("work-fold", {
    * room (`Room.memberWork`), and from a server, or a fold, that predates it.
    */
   work: Schema.NullOr(TurnWork).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+  /**
+   * The steps the turn's work is on now, as one (`WorkRun`): the last of its
+   * steps alike in a row since the bot last said something. Null before its
+   * first step, and from a server, or a fold, that predates it.
+   */
+  run: Schema.NullOr(WorkRun).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   status: Schema.Union([
     Schema.TaggedStruct("running", {}),
     Schema.TaggedStruct("finished", {
@@ -1051,6 +1057,12 @@ export const WorkStep = Schema.Struct({
   fill: Schema.optionalKey(CredentialFill),
   /** For a `connector-skill` step, the skill it loads; absent when it could not be named. */
   skill: Schema.optionalKey(StepSkill),
+  /**
+   * For a `browser` step, what it did and the site it went to, as far as the
+   * tool it called says; absent from a server, or a step, that predates it,
+   * and for a browser J3 Bots does not drive.
+   */
+  browser: Schema.optionalKey(StepBrowser),
   /**
    * For a call to a connector's tool: the connector, and the tool's `_meta.ui`
    * as its server listed it (MCP Apps), null when it has none.

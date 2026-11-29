@@ -104,9 +104,9 @@ export type Screens = {
   routineRuns: { readonly botId: BotId; readonly routineId: RoutineId };
   /**
    * The live view of the browser, opened from `botId`'s conversation, on the
-   * tab `ref` names or else that bot's tab.
+   * tab `ref` names or else that bot's tab; with `tabs`, the tabs shown over it.
    */
-  browser: { readonly botId: BotId; readonly ref?: BrowserTabRef };
+  browser: { readonly botId: BotId; readonly ref?: BrowserTabRef; readonly tabs?: true };
   roomForm: { readonly form: RoomFormFor };
   newBot: undefined;
   settings: undefined;

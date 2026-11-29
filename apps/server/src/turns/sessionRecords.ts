@@ -157,6 +157,7 @@ export const sessionRecords = (
         stepCount: 0,
         apps: [],
         work: null,
+        run: null,
         status,
       },
     });

@@ -3,16 +3,19 @@ import type { Bot } from "@j3-bots/contracts";
 import { GlobeIcon } from "lucide-react";
 import { useI18n } from "../app/context";
 import { Button } from "../components/ui/button";
-import { cn } from "../lib/cn";
-import { actsInBrowser } from "./BrowserPanel";
 import { useBrowserTabs } from "./context";
 import { frontTab } from "@j3-bots/client-runtime/presentation";
+import { TabDot } from "./TabDot";
+
+/** Whether the bot's turn is using its browser right now, as its state says. */
+const actsInBrowser = (bot: Bot): boolean =>
+  bot.state._tag === "working" && bot.state.tool === "browser" && !bot.state.stalled;
 
 /**
  * In the conversation's header while the bot has a tab: a globe that opens
- * the viewer. Its mark breathes while the bot acts in the browser, and holds
- * still in the waiting color while the bot waits for this device's use of
- * its tab.
+ * the viewer, with a dot that says the bot is on a tab. The dot breathes
+ * while the bot acts in the browser, and holds still in the waiting color
+ * while the bot waits for this device's use of its tab.
  */
 export function BrowserIndicator({
   bot,
@@ -38,26 +41,19 @@ export function BrowserIndicator({
       size="icon"
       onClick={onOpen}
       aria-pressed={open}
-      aria-label={t("browser.header.open", { name: bot.profile.name })}
+      aria-label={t("browser.header.open", { name })}
       aria-description={
         yours
           ? t("browser.line.waitsForYou.one", { names: name })
           : acting
             ? t("browser.line.acting", { name })
-            : undefined
+            : t("browser.header.onTab", { name })
       }
+      title={t("browser.header.onTab", { name })}
       className="pop-in relative"
     >
       <GlobeIcon />
-      {(acting || yours) && (
-        <span
-          aria-hidden
-          className={cn(
-            "absolute end-1.5 top-1.5 size-2 rounded-pill ring-2 ring-background",
-            yours ? "bg-waiting" : "live-mark bg-foreground",
-          )}
-        />
-      )}
+      <TabDot mark={yours ? "waits" : acting ? "acting" : "on"} />
     </Button>
   );
 }

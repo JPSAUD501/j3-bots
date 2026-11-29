@@ -29,6 +29,30 @@ describe("toolStep", () => {
     expect(isStepTool("browser_snapshot")).toBe(true);
   });
 
+  it("says what a browser step did, and where, only as far as its call says", () => {
+    const browser = (name: string, input: unknown) =>
+      toolStep(call(`mcp__j3__${name}`, { input }))?.browser;
+    expect(browser("browser_act", { tab: "t1", action: "click", locator: "#buy" })).toEqual({
+      action: "click",
+    });
+    expect(browser("browser_open", { url: "https://www.shop.example/p/1" })).toEqual({
+      action: "open",
+      site: "shop.example",
+    });
+    // A bare host opens as https, as the browser opens it.
+    expect(browser("browser_navigate", { tab: "t1", url: "shop.example/cart" })).toEqual({
+      action: "navigate",
+      site: "shop.example",
+    });
+    expect(browser("browser_navigate", { tab: "t1", go: "back" })).toEqual({ action: "back" });
+    expect(browser("browser_open", { url: "file:///etc/passwd" })).toEqual({ action: "open" });
+    expect(browser("browser_snapshot", { tab: "t1" })).toEqual({ action: "look" });
+    // A call whose input does not say the action yet says only that it used the browser.
+    expect(browser("browser_act", {})).toBeUndefined();
+    expect(browser("browser_act", { action: "tabs" })).toBeUndefined();
+    expect(toolStep(call("mcp__t3-code__preview_navigate"))?.browser).toBeUndefined();
+  });
+
   it("keeps a pasted secret out of the step a `request_secret` call becomes", () => {
     const pasted = "ghp_FictionalPastedSecret";
     for (const name of ["t3-code.request_secret", "mcp__t3-code__request_secret"]) {

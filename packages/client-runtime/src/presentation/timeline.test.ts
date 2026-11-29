@@ -90,6 +90,7 @@ describe("buildTimeline", () => {
         stepCount: 2,
         apps: [app(2), app(3)],
         work: null,
+        run: null,
         status: { _tag: "running" },
       },
       message("2026-11-20T10:01:10Z", scout),

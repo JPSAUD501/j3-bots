@@ -2,7 +2,7 @@
 import { BotId, Conflict, NotFound } from "@j3-bots/contracts";
 import { createI18n } from "@j3-bots/i18n";
 import { describe, expect, it } from "vite-plus/test";
-import { liveLine, tabLineWords, tabOpenFailed } from "./browser.ts";
+import { browsingLabel, browsingWords, liveLine, tabLineWords, tabOpenFailed } from "./browser.ts";
 
 const ana = BotId.make("ana");
 const lia = BotId.make("lia");
@@ -95,5 +95,20 @@ describe("liveLine", () => {
         en,
       ),
     ).toBe("No connection");
+  });
+});
+
+describe("browsingWords", () => {
+  const pt = createI18n("pt-BR");
+
+  it("names the bots in the browser, a face only where two share a name", () => {
+    const one = browsingWords([ana], nameOf, false, pt);
+    expect(browsingLabel(one)).toBe("Ana está no navegador");
+    const two = browsingWords([ana, lia], nameOf, false, pt);
+    expect(browsingLabel(two)).toBe("Ana e Lia estão no navegador");
+    expect(two.some((part) => part._tag === "bot" && part.face)).toBe(false);
+    const twins = browsingWords([ana, lia], () => "Ana", false, pt);
+    expect(twins.filter((part) => part._tag === "bot" && part.face)).toHaveLength(2);
+    expect(browsingLabel(browsingWords([ana, lia], nameOf, true, pt))).toBe("No navegador");
   });
 });

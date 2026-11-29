@@ -109,7 +109,7 @@ function TabCard({
       heldHere: tab.holder._tag === "you" || tab.holder._tag === "taken",
     },
     useBoxOf(frame),
-    { shown: open, refresh: false, activity: "" },
+    open,
   );
   const name = tab.title === "" ? siteOf(tab.url) || t("browser.panel.newTab") : tab.title;
   const [offset, setOffset] = useState(0);

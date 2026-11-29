@@ -9,7 +9,8 @@ import { useSyncExternalStore } from "react";
 import { Uniwind } from "uniwind";
 import { keepNightMode } from "./platform/nightMode.ts";
 
-// The operator's appearance, theme and language for this phone. The appearance
+// The operator's appearance, theme and language for this phone, and whether
+// a conversation shows its browsing bar. The appearance
 // and the language default to following the system, and the theme to the one
 // the server starts new devices with. They are the phone's, not a pairing's:
 // signing out keeps them. They are read synchronously, before the first
@@ -21,13 +22,23 @@ export type Appearance = typeof Appearance.Type;
 const LanguageChoice = Schema.Literals(["system", ...LANGUAGES]);
 export type LanguageChoice = typeof LanguageChoice.Type;
 
-const KEYS = { appearance: "j3:appearance", language: "j3:language", theme: "j3:theme" } as const;
+const KEYS = {
+  appearance: "j3:appearance",
+  language: "j3:language",
+  theme: "j3:theme",
+  browsingBar: "j3:browsing-bar",
+} as const;
 
 interface Preferences {
   readonly appearance: Appearance;
   readonly language: LanguageChoice;
   /** The theme this phone shows, as its person picked it; null to show the server's default. */
   readonly themeId: ThemeId | null;
+  /**
+   * A conversation shows its browsing bar while a bot is on a tab: on until
+   * the person closes the bar, or turns it off in Settings, which turns it on again.
+   */
+  readonly browsingBar: boolean;
 }
 
 function readRaw(key: string): string | null {
@@ -57,6 +68,7 @@ let current: Preferences = {
   appearance: readStored(KEYS.appearance, Appearance, "system"),
   language: readStored(KEYS.language, LanguageChoice, "system"),
   themeId: Option.getOrNull(Schema.decodeUnknownOption(ThemeId)(readRaw(KEYS.theme))),
+  browsingBar: readRaw(KEYS.browsingBar) !== "off",
 };
 const listeners = new Set<() => void>();
 
@@ -94,6 +106,12 @@ export function setLanguage(language: LanguageChoice): void {
 export function setThemeId(themeId: ThemeId | null): void {
   writeStored(KEYS.theme, themeId);
   update({ ...current, themeId });
+}
+
+/** Shows the browsing bar in every conversation, or no longer in any. */
+export function setBrowsingBarShown(shown: boolean): void {
+  writeStored(KEYS.browsingBar, shown ? null : "off");
+  update({ ...current, browsingBar: shown });
 }
 
 /** Calls `listener` after each change of a preference. Returns the function that stops it. */

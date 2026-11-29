@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { Label, OpenLiterals, SkillName } from "./base.ts";
+import { Label, OpenLiterals, PositiveInt, SkillName } from "./base.ts";
 
 /**
  * A tool J3 Bots names in its own words, wherever the operator meets it: a
@@ -110,6 +110,65 @@ export type ActivityKind = typeof ActivityKind.Type;
  */
 export const StepSkill = Schema.Struct({ name: SkillName, connector: Label });
 export type StepSkill = typeof StepSkill.Type;
+
+/**
+ * What a `browser` step did on its page, from the browser tool the bot
+ * called and what it gave the tool: `tabs` listed the tabs, `open` opened
+ * one, `navigate` went to an address, `back`, `forward` and `reload` moved
+ * the page, `look` read it, the actions of `browser_act` by their own names,
+ * `evaluate` ran a script there, `wait` waited for it, `dialog` answered one
+ * of its dialogs and `close` closed a tab.
+ */
+export const BrowserStepAction = Schema.Literals([
+  "tabs",
+  "open",
+  "navigate",
+  "back",
+  "forward",
+  "reload",
+  "look",
+  "click",
+  "type",
+  "hover",
+  "select",
+  "drag",
+  "upload",
+  "press",
+  "scroll",
+  "evaluate",
+  "wait",
+  "dialog",
+  "close",
+]);
+export type BrowserStepAction = typeof BrowserStepAction.Type;
+
+/** The longest a site's name is: a host name's limit. */
+export const MAX_SITE_LENGTH = 253;
+
+/**
+ * A `browser` step's action, and the site it went to when the step named an
+ * address: its host without `www.`. An action added after this build decodes
+ * as `unknown`, which a client words as using the browser.
+ */
+export const StepBrowser = Schema.Struct({
+  action: OpenLiterals(BrowserStepAction.literals),
+  site: Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(MAX_SITE_LENGTH)),
+  ),
+});
+export type StepBrowser = typeof StepBrowser.Type;
+
+/**
+ * The steps a running turn's work is on now, as one: what they are and how
+ * many in a row, by the rules of `stepRunKey` (`workRun.ts`). A bot's line
+ * says it: "Using the browser · 7 times".
+ */
+export const WorkRun = Schema.Struct({
+  kind: OpenLiterals(WorkStepKind.literals),
+  tool: StepTool,
+  count: PositiveInt,
+});
+export type WorkRun = typeof WorkRun.Type;
 
 /** The most steps a plan carries: a longer one keeps its first steps (decision 0070). */
 export const MAX_PLAN_STEPS = 100;

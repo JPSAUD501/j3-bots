@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type {
   ActivityKind,
+  BrowserStepAction,
   CredentialFill,
   FillField,
+  StepBrowser,
   StepSkill,
   StepSummary,
   StepTool,
@@ -10,10 +12,12 @@ import type {
   WorkFoldEntry,
   WorkStep,
   WorkStepKind,
+  WorkRun,
   WorkTool,
 } from "@j3-bots/contracts";
 import type { I18n, KeyWith } from "@j3-bots/i18n";
 import { firstLine } from "../presentation/roster.ts";
+import type { WorkRunRow } from "../presentation/workRuns.ts";
 import type { PresentationContext } from "./status.ts";
 
 type Phrase = KeyWith<never>;
@@ -53,6 +57,29 @@ const toolWords: Record<WorkTool, { readonly did: Phrase; readonly doing: Phrase
   "skill-removed": { did: "tool.skillRemoved.did", doing: "tool.skillRemoved.doing" },
   "skills-read": { did: "tool.skillsRead.did", doing: "tool.skillsRead.doing" },
   "built-in": { did: "tool.builtIn.did", doing: "tool.builtIn.doing" },
+};
+
+/** What a browser step did on its page, in plain words. */
+const browserWords: Record<BrowserStepAction, { readonly did: Phrase; readonly doing: Phrase }> = {
+  tabs: { did: "browser.step.tabs.did", doing: "browser.step.tabs.doing" },
+  open: { did: "browser.step.open.did", doing: "browser.step.open.doing" },
+  navigate: { did: "browser.step.navigate.did", doing: "browser.step.navigate.doing" },
+  back: { did: "browser.step.back.did", doing: "browser.step.back.doing" },
+  forward: { did: "browser.step.forward.did", doing: "browser.step.forward.doing" },
+  reload: { did: "browser.step.reload.did", doing: "browser.step.reload.doing" },
+  look: { did: "browser.step.look.did", doing: "browser.step.look.doing" },
+  click: { did: "browser.step.click.did", doing: "browser.step.click.doing" },
+  type: { did: "browser.step.type.did", doing: "browser.step.type.doing" },
+  hover: { did: "browser.step.hover.did", doing: "browser.step.hover.doing" },
+  select: { did: "browser.step.select.did", doing: "browser.step.select.doing" },
+  drag: { did: "browser.step.drag.did", doing: "browser.step.drag.doing" },
+  upload: { did: "browser.step.upload.did", doing: "browser.step.upload.doing" },
+  press: { did: "browser.step.press.did", doing: "browser.step.press.doing" },
+  scroll: { did: "browser.step.scroll.did", doing: "browser.step.scroll.doing" },
+  evaluate: { did: "browser.step.evaluate.did", doing: "browser.step.evaluate.doing" },
+  wait: { did: "browser.step.wait.did", doing: "browser.step.wait.doing" },
+  dialog: { did: "browser.step.dialog.did", doing: "browser.step.dialog.doing" },
+  close: { did: "browser.step.close.did", doing: "browser.step.close.doing" },
 };
 
 /** The tool's words, or none for a tool this build cannot name. */
@@ -125,8 +152,14 @@ function stepWords(
   label: string | null,
   running: boolean,
   i18n: I18n,
+  browser?: StepBrowser,
 ): string {
   const { t } = i18n;
+  // A browser step that says what it did; one that does not says only that it used the browser.
+  if (tool === "browser" && browser !== undefined && browser.action !== "unknown") {
+    const words = browserWords[browser.action];
+    return t(running ? words.doing : words.did);
+  }
   const said = toolText(tool, skill, running, i18n);
   if (said !== null) return said;
   if (kind === "tool") {
@@ -160,6 +193,7 @@ export function stepText(step: WorkStep, turnRuns: boolean, i18n: I18n): string 
     step.label,
     stepMark(step, turnRuns) === "running",
     i18n,
+    step.browser,
   );
 }
 
@@ -178,11 +212,13 @@ export function stepMark(
 
 /**
  * What a step worked on, as it was given: the command, the path, the search
- * or the address, for whoever opens the step to see it. None for a tool,
- * whose words already say it, and for a login's fill, which says its own.
+ * or the address, for whoever opens the step to see it; for a browser step,
+ * the site it went to. None for any other tool, whose words already say it,
+ * and for a login's fill, which says its own.
  */
 export function stepDetail(step: WorkStep): string | null {
-  if (step.fill !== undefined || step.kind === "tool") return null;
+  if (step.fill !== undefined) return null;
+  if (step.kind === "tool") return step.browser?.site ?? null;
   return step.label;
 }
 
@@ -289,4 +325,54 @@ export function workFoldTitle(entry: WorkFoldEntry, ctx: PresentationContext): s
     case "failed":
       return t("work.failed");
   }
+}
+
+/** How many different things a run's steps worked on: the files its reads or edits touched. */
+const distinctLabels = (steps: ReadonlyArray<WorkStep>): number =>
+  new Set(steps.map((step) => step.label ?? step.id)).size;
+
+/**
+ * A run's line (`workRows`): its steps' words and how many times, "Used the
+ * browser 10 times", "Using the browser · 4 times" while one of them runs; in
+ * a count of their own where that is plainer, "Ran 3 commands", "Read 6
+ * files", files counted once however often they were read.
+ */
+export function runText(run: WorkRunRow, i18n: I18n): string {
+  const { t } = i18n;
+  const first = run.counted[0];
+  const count = run.counted.length;
+  if (first === undefined) return t("summary.workFold");
+  const words = (running: boolean) =>
+    stepWords(first.kind, first.tool, first.skill, first.label, running, i18n);
+  if (run.running) return t("run.doing", { doing: words(true), count });
+  if (first.kind === "command") return t("run.commands", { count });
+  const files = distinctLabels(run.counted);
+  if (first.kind === "read" && files > 1) return t("run.reads", { count: files });
+  if (first.kind === "edit" && files > 1) return t("run.edits", { count: files });
+  return t("run.did", { did: words(false), count });
+}
+
+/** How many of a run's steps failed, "2 failed", or null when none did. */
+export function runFailedText(run: WorkRunRow, i18n: I18n): string | null {
+  return run.failed === 0 ? null : i18n.plural("run.failed", run.failed);
+}
+
+/**
+ * A working bot's line with the run its turn is on (`WorkFoldEntry.run`):
+ * "Using the browser · 7 times", when the step it is on is of that run and
+ * the run has more than one; else null, and the line says the step alone.
+ */
+export function runningLine(
+  working: {
+    readonly activity: string | null;
+    readonly activityKind: ActivityKind;
+    readonly tool: StepTool;
+    readonly skill?: StepSkill;
+  },
+  run: WorkRun | null,
+  i18n: I18n,
+): string | null {
+  if (run === null || run.count < 2) return null;
+  if (run.kind !== working.activityKind || run.tool !== working.tool) return null;
+  return i18n.t("run.doing", { doing: activityText(working, i18n), count: run.count });
 }

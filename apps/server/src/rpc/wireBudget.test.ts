@@ -155,6 +155,7 @@ const fold = (botId: BotId, at: DateTime.Utc, steps: number): EntryDraft => ({
   stepCount: steps,
   apps: [],
   work: null,
+  run: null,
   status: { _tag: "finished", finishedAt: at, ending: "completed" },
 });
 

@@ -27,6 +27,7 @@ import {
   type Author,
   BotId,
   type BrowserHelpEntry,
+  type BrowserStepAction,
   type CredentialFill,
   type ConnectorAskEntry,
   type EventRoutineChangeEntry,
@@ -1031,6 +1032,7 @@ export function galleryVariants(now: DateTime.Utc) {
     stepCount,
     apps: [],
     work: null,
+    run: null,
     status,
   });
   const step = (
@@ -1047,6 +1049,20 @@ export function galleryVariants(now: DateTime.Utc) {
     startedAt: ago(4),
     finishedAt: status === "running" ? null : ago(3),
   });
+  /** A step in the bot's browser that did `action`, at `site` where its call named one. */
+  let browsed = 0;
+  const browse = (
+    action: BrowserStepAction,
+    site?: string,
+    status: WorkStep["status"] = "completed",
+  ): WorkStep => {
+    browsed++;
+    return {
+      ...step("tool", "Used the browser", status, "browser"),
+      id: WorkStepId.make(`variant-browse-${browsed}`),
+      browser: site === undefined ? { action } : { action, site },
+    };
+  };
   /** A fill of the sample login "GitHub (work)", as its work step shows it. */
   const fillStep = (
     field: CredentialFill["field"],
@@ -1108,6 +1124,38 @@ export function galleryVariants(now: DateTime.Utc) {
         step("delegation", "Check the March totals against the bank statement"),
         step("edit", "memory/log/2026-11.md"),
         step("other", "Wrote the summary"),
+      ],
+      open: true,
+    },
+    {
+      // Steps alike in a row fold into one line, which opens to each; a fill stands alone,
+      // what the bot said ends a run, and an update of the plan inside one is listed dimmed.
+      entry: fold(
+        "fold-runs",
+        {
+          _tag: "finished",
+          finishedAt: ago(1),
+          ending: "completed",
+        },
+        13,
+      ),
+      steps: [
+        browse("open", "shop.example"),
+        browse("navigate", "shop.example"),
+        browse("look"),
+        {
+          ...step("tool", "Updated the plan", "completed", "plan"),
+          id: WorkStepId.make("variant-run-plan"),
+        },
+        browse("click", undefined, "failed"),
+        browse("type"),
+        fillStep("password", "https://shop.example", { _tag: "filled", submitted: true }),
+        browse("navigate", "prices.example"),
+        browse("look"),
+        { ...step("command", "pnpm test"), id: WorkStepId.make("variant-run-test") },
+        { ...step("command", "pnpm lint"), id: WorkStepId.make("variant-run-lint") },
+        { ...step("read", "src/cart.ts"), id: WorkStepId.make("variant-run-cart") },
+        { ...step("read", "src/prices.ts"), id: WorkStepId.make("variant-run-prices") },
       ],
       open: true,
     },

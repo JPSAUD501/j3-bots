@@ -5,7 +5,16 @@
  * Built from the catalog in `@j3-bots/i18n`, free of any interface library.
  */
 export { resendLabel } from "./addressee.ts";
-export { botNames, liveLine, tabLineWords, type TabLineWords, tabOpenFailed } from "./browser.ts";
+export {
+  botNames,
+  browsingLabel,
+  type BrowsingPart,
+  browsingWords,
+  liveLine,
+  tabLineWords,
+  type TabLineWords,
+  tabOpenFailed,
+} from "./browser.ts";
 export {
   CARD_ROOMS,
   type CardLines,
@@ -127,7 +136,16 @@ export { activityTime, dividerTime, type TimeContext, timeInSentence } from "./t
 export { windowText, type WindowText } from "./usage.ts";
 export { type Announcement, turnAnnouncement, turnLine } from "./turn.ts";
 export { littleOneText, planStepText, planTitle } from "./plan.ts";
-export { fillDetail, fillText, stepDetail, stepMark, stepText, workFoldTitle } from "./work.ts";
+export {
+  fillDetail,
+  fillText,
+  runFailedText,
+  runText,
+  stepDetail,
+  stepMark,
+  stepText,
+  workFoldTitle,
+} from "./work.ts";
 export {
   type ServerUpdateLine,
   serverUpdateLine,

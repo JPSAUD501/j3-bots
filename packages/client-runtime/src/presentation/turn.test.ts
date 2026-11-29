@@ -29,6 +29,7 @@ const fold = (
   stepCount: 2,
   apps: [],
   work: null,
+  run: null,
   status,
 });
 

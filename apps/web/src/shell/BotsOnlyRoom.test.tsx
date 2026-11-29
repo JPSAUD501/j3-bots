@@ -40,6 +40,7 @@ function Harness({ selected }: { selected: RosterItemKey }) {
           browser: null,
           setBrowser: () => {},
           keepBrowser: () => {},
+          openBrowserOf: () => {},
           rowLink: () => rowButton,
           pair: null,
           openPair: () => {},
