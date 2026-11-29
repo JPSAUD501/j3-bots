@@ -291,7 +291,7 @@ export function sampleDesktopBrowser(
       return () => {};
     },
     onShortcut: () => () => {},
-    suggest: (text) =>
+    suggest: ({ text }) =>
       Promise.resolve(
         text === ""
           ? SITES

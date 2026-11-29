@@ -336,7 +336,7 @@ export function BotCursor({
       <span
         ref={ring}
         className="absolute -top-3 -left-3 size-6 rounded-pill border-2 opacity-0"
-        style={{ borderColor: ink }}
+        style={{ borderColor: ink, boxShadow: pointer.ringEdge }}
       />
       {/* The arrow turns and presses on its tip, at the box's corner: the tip stays on the point. */}
       <span ref={leaning} className="absolute top-0 left-0 block origin-top-left">

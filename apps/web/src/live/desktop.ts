@@ -24,6 +24,7 @@ import {
   BrowserHistoryPage,
   type BrowserHistoryRequest,
   BrowserSuggestion,
+  type BrowserSuggestRequest,
   DesktopBrowserCommand,
   DesktopBrowserState,
   type ThemeWindowColors,
@@ -107,11 +108,8 @@ export interface DesktopBrowserBridge {
   /** Calls `listener` with each menu the app asks this window to draw over a tab. */
   readonly onContextMenu: (listener: (menu: BrowserContextMenu) => void) => () => void;
   readonly onShortcut: (listener: (shortcut: BrowserShortcut) => void) => () => void;
-  /**
-   * What the address bar suggests for `text`, the one Enter takes first;
-   * `complete`: whether a page visited may complete it (`BrowserSuggestRequest`).
-   */
-  readonly suggest: (text: string, complete: boolean) => Promise<ReadonlyArray<BrowserSuggestion>>;
+  /** What the address bar suggests for what is typed, the one Enter takes first. */
+  readonly suggest: (request: BrowserSuggestRequest) => Promise<ReadonlyArray<BrowserSuggestion>>;
   /** The history page's visits; `null` when the app gave no answer the page understands. */
   readonly history: (request: BrowserHistoryRequest) => Promise<BrowserHistoryPage | null>;
   /** Tells the app who is on its tabs, for their pages to show the bots' pointers. */
@@ -517,10 +515,8 @@ export const desktop: Desktop | null = Option.match(Option.fromNullOr(hostedBrid
         (listener) => bridge.onBrowserShortcut(listener),
         decodeBrowserShortcut,
       ),
-      suggest: (text, complete) =>
-        ask(() => bridge.browserSuggest({ text, complete }), decodeSuggestions).then(
-          (answer) => answer ?? [],
-        ),
+      suggest: (request) =>
+        ask(() => bridge.browserSuggest(request), decodeSuggestions).then((answer) => answer ?? []),
       history: (request) => ask(() => bridge.browserHistory(request), decodeHistoryPage),
       presence: (presence) => {
         bridge.browserPresence(encodePresence(presence));

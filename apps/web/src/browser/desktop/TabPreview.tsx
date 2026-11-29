@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { siteOf } from "@j3-bots/client-runtime/presentation";
-import type { DesktopBrowserTab } from "@j3-bots/desktop-bridge";
-import { EyeOffIcon } from "lucide-react";
+import type { BrowserInternalPage, DesktopBrowserTab } from "@j3-bots/desktop-bridge";
+import {
+  EyeOffIcon,
+  HistoryIcon,
+  type LucideIcon,
+  PlusIcon,
+  SlidersHorizontalIcon,
+  StarIcon,
+} from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { DesktopBrowserBridge } from "../../live/desktop";
@@ -12,8 +19,18 @@ import { tabName } from "./state";
 // What a tab holds, shown as the pointer rests on it: its whole title, its
 // site with the port, who is on it and what they do, and the page as it
 // last looked. The tab in front shows no picture: its page is right there.
+// The app's own pages, and a new tab, are drawn by the window, not by a
+// page: their mark stands for the picture.
 
 const WIDTH = 240;
+
+/** The mark of each of the app's own pages, and of a new tab, in place of a picture. */
+const PAGE_MARKS: Readonly<Record<BrowserInternalPage | "newTab", LucideIcon>> = {
+  bookmarks: StarIcon,
+  history: HistoryIcon,
+  sites: SlidersHorizontalIcon,
+  newTab: PlusIcon,
+};
 /** The space kept between the card and the window's edges. */
 const EDGE = 8;
 
@@ -43,8 +60,10 @@ export function TabPreview({
   const [picture, setPicture] = useState<{ readonly tab: string; readonly image: string } | null>(
     null,
   );
+  // The app draws the page: no picture of a site's is ever of it.
+  const drawnByApp = tab.url === "";
   useEffect(() => {
-    if (inFront) return;
+    if (inFront || drawnByApp) return;
     let live = true;
     void bridge.preview(tab.ref).then((image) => {
       if (live && image !== null) setPicture({ tab: tab.ref, image });
@@ -52,8 +71,9 @@ export function TabPreview({
     return () => {
       live = false;
     };
-  }, [bridge, tab.ref, inFront]);
-  const image = !inFront && picture?.tab === tab.ref ? picture.image : null;
+  }, [bridge, tab.ref, inFront, drawnByApp]);
+  const image = !inFront && !drawnByApp && picture?.tab === tab.ref ? picture.image : null;
+  const Mark = drawnByApp ? PAGE_MARKS[tab.internal ?? "newTab"] : null;
   const site = hostOf(tab.url);
   const left = Math.min(Math.max(EDGE, anchor.left), window.innerWidth - WIDTH - EDGE);
   return createPortal(
@@ -80,6 +100,11 @@ export function TabPreview({
           draggable={false}
           className="aspect-[16/10] w-full border-t border-border object-cover object-top"
         />
+      )}
+      {Mark !== null && !inFront && (
+        <div className="flex aspect-[16/10] w-full items-center justify-center border-t border-border bg-muted text-muted-foreground">
+          <Mark aria-hidden className="size-8" strokeWidth={1.5} />
+        </div>
       )}
     </div>,
     document.body,

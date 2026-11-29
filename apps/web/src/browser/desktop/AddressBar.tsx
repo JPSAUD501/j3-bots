@@ -8,10 +8,19 @@ import type {
 } from "@j3-bots/desktop-bridge";
 import { siteOf } from "@j3-bots/client-runtime/presentation";
 import { EyeOffIcon, GlobeIcon, SearchIcon, TriangleAlertIcon } from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
 import type { DesktopBrowserBridge } from "../../live/desktop";
+import { completionKept, completionOf } from "./completion";
 import { popup } from "./controls";
 import { hostOf, notSecure } from "./loading";
 import { SiteTile } from "./SiteTile";
@@ -121,10 +130,22 @@ export function AddressBar({
   } | null>(null);
   const suggestions = suggested?.list ?? [];
   const [chosen, setChosen] = useState(0);
+  // The completion shown after what is typed, selected, for the text it follows: on the first
+  // row only, as Chromium's field shows the row chosen.
+  const [inline, setInline] = useState<{ readonly text: string; readonly rest: string } | null>(
+    null,
+  );
   const listId = useId();
   const asked = useRef(0);
   const listed = typing !== null && typing.trim() !== "" && suggestions.length > 0;
   const current = listed && suggested?.text === typing;
+  const rest = inline !== null && inline.text === typing && chosen === 0 ? inline.rest : "";
+  // The completion shown is selected, so typing replaces it and deleting takes it away first.
+  useLayoutEffect(() => {
+    if (typing !== null && rest !== "") {
+      addressRef.current?.setSelectionRange(typing.length, typing.length + rest.length, "backward");
+    }
+  }, [typing, rest, addressRef]);
   useEffect(() => {
     onCover("suggestions", listed);
   }, [listed, onCover]);
@@ -136,15 +157,20 @@ export function AddressBar({
     if (blankTab !== null) addressRef.current?.focus();
   }, [blankTab, addressRef]);
 
-  /** `text` is typed now; `deleted`, by deleting some of it, which leaves what the person meant. */
-  const type = (text: string, deleted: boolean) => {
+  /**
+   * `text` is typed now, and `complete` says whether a page visited may complete it: not after
+   * a deletion, which leaves what the person meant, nor with the caret short of its end, as in
+   * Chromium. `kept`: what is left of the completion shown, while the one for `text` is on its way.
+   */
+  const type = (text: string, complete: boolean, kept: string) => {
     setTyping(text);
+    setInline(kept === "" ? null : { text, rest: kept });
     const mine = ++asked.current;
-    // After a deletion no page visited completes it, as in Chromium.
-    void bridge.suggest(text, !deleted).then((found) => {
+    void bridge.suggest({ text, complete, on: ref }).then((found) => {
       if (mine !== asked.current) return;
       setSuggested({ text, list: found });
       setChosen(0);
+      setInline(complete ? { text, rest: completionOf(text, found[0]) } : null);
     });
   };
   const done = () => {
@@ -152,6 +178,7 @@ export function AddressBar({
     asked.current += 1;
     setTyping(null);
     setSuggested(null);
+    setInline(null);
     addressRef.current?.blur();
   };
   const take = (suggestion: BrowserSuggestion | undefined, text: string) => {
@@ -193,7 +220,7 @@ export function AddressBar({
             placeholder={t("desktopBrowser.address")}
             spellCheck={false}
             // Away from it, the address is still its value, drawn by the shown address over it.
-            value={typing ?? address}
+            value={typing === null ? address : typing + rest}
             onFocus={(event) => {
               setTyping(address);
               // Clicking the address takes all of it.
@@ -203,14 +230,39 @@ export function AddressBar({
               asked.current += 1;
               setTyping(null);
               setSuggested(null);
+              setInline(null);
             }}
-            onChange={(event) =>
-              type(
-                event.currentTarget.value,
+            onChange={(event) => {
+              const field = event.currentTarget;
+              const deleted =
                 event.nativeEvent instanceof InputEvent &&
-                  event.nativeEvent.inputType.startsWith("delete"),
-              )
-            }
+                event.nativeEvent.inputType.startsWith("delete");
+              const atEnd =
+                field.selectionStart === field.value.length &&
+                field.selectionEnd === field.value.length;
+              type(
+                field.value,
+                !deleted && atEnd,
+                deleted || typing === null ? "" : completionKept(typing, rest, field.value),
+              );
+            }}
+            onSelect={(event) => {
+              // Moving the caret, or selecting other than the completion, takes what the field
+              // shows as typed, as Chromium does: Enter goes to it, and the caret stays put.
+              const field = event.currentTarget;
+              if (
+                typing === null ||
+                rest === "" ||
+                (field.selectionStart === typing.length &&
+                  field.selectionEnd === field.value.length)
+              ) {
+                return;
+              }
+              const atEnd =
+                field.selectionStart === field.value.length &&
+                field.selectionEnd === field.value.length;
+              type(field.value, atEnd, "");
+            }}
             onKeyDown={(event) => {
               // The rows move only in the list for what is typed now, which Enter takes from.
               if (event.key === "ArrowDown" && current) {

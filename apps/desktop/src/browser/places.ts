@@ -39,7 +39,20 @@ interface PlacedTab {
   readonly internal: BrowserInternalPage | null;
 }
 
-type Placed = { -readonly [K in keyof PlacedTab]: PlacedTab[K] };
+/**
+ * Where a tab was in the place it left: after the tab it followed, `null` for
+ * the first, and at what index among that place's tabs.
+ */
+interface Left {
+  readonly place: BrowserPlace;
+  readonly after: BrowserTabRef | null;
+  readonly index: number;
+}
+
+type Placed = { -readonly [K in keyof PlacedTab]: PlacedTab[K] } & {
+  /** Where the tab was in the place it last left, to go back there as it returns. */
+  left: Left | null;
+};
 
 export interface Places {
   /** Every tab, in the order the strips show them. */
@@ -64,7 +77,11 @@ export interface Places {
     place: BrowserPlace,
     opener: BrowserTabRef | null,
   ) => void;
-  /** Puts `ref` in `place`, in front there when `inFront`; one from the other place goes last there. */
+  /**
+   * Puts `ref` in `place`, in front there when `inFront`. One from the other
+   * place goes back where it was there, after the tab it followed if that is
+   * still there, else at its index; or last, the first time it goes there.
+   */
   readonly put: (ref: BrowserTabRef, place: BrowserPlace, inFront: boolean) => void;
   /**
    * Puts `ref` at `index` among `place`'s tabs, kept among the pinned tabs
@@ -88,7 +105,7 @@ export interface Places {
    * place it was in front of, where another tab now is, or null.
    */
   readonly closed: (ref: BrowserTabRef) => BrowserPlace | null;
-  /** Every tab in the browser's window goes beside the conversation, as the window closes. */
+  /** Every tab in the browser's window goes beside the conversation, as the window closes, as `put` puts it. */
   readonly windowClosed: () => void;
   /** The last closed tab, taken from those to open again. */
   readonly reopen: () => { readonly url: string; readonly place: BrowserPlace } | undefined;
@@ -142,12 +159,32 @@ export const makePlaces = (changed: () => void): Places => {
     if (index !== -1) order.splice(index, 1);
   };
 
-  /** Leaves `ref`'s place for `place`; the place it leaves shows another in front. */
+  /**
+   * Leaves `ref`'s place for `place`, remembering where it was there; the
+   * place it leaves shows another in front.
+   */
   const relocate = (ref: BrowserTabRef, at: Placed, place: BrowserPlace) => {
     const was = at.place;
     if (was === place) return;
+    const here = inPlace(was);
+    const index = here.indexOf(ref);
+    at.left = { place: was, after: here[index - 1] ?? null, index };
     if (front[was] === ref) front[was] = nextInFront(was, ref);
     at.place = place;
+  };
+
+  /**
+   * Moves `ref` to `place`, back where it was when it `left` there, as near
+   * as the tabs there now allow; last when it never was there.
+   */
+  const comeBack = (ref: BrowserTabRef, at: Placed, place: BrowserPlace) => {
+    const { left } = at;
+    relocate(ref, at, place);
+    take(ref);
+    const here = inPlace(place);
+    const back = left !== null && left.place === place ? left : null;
+    const after = back === null || back.after === null ? -1 : here.indexOf(back.after);
+    insert(ref, place, back === null ? here.length : after === -1 ? back.index : after + 1);
   };
 
   const add = (ref: BrowserTabRef, isPrivate: boolean, place: BrowserPlace) => {
@@ -160,6 +197,7 @@ export const makePlaces = (changed: () => void): Places => {
       url: "",
       finding: "",
       internal: null,
+      left: null,
     };
     placed.set(ref, at);
     return at;
@@ -208,11 +246,7 @@ export const makePlaces = (changed: () => void): Places => {
     put: (ref, place, inFront) => {
       const at = placed.get(ref);
       if (at === undefined) return;
-      if (at.place !== place) {
-        relocate(ref, at, place);
-        take(ref);
-        insert(ref, place, inPlace(place).length);
-      }
+      if (at.place !== place) comeBack(ref, at, place);
       if (inFront || front[place] === null) front[place] = ref;
       changed();
     },
@@ -280,9 +314,9 @@ export const makePlaces = (changed: () => void): Places => {
       return leftFront;
     },
     windowClosed: () => {
-      for (const ref of order) {
+      for (const ref of inPlace("window")) {
         const at = placed.get(ref);
-        if (at?.place === "window") at.place = "panel";
+        if (at !== undefined) comeBack(ref, at, "panel");
       }
       front.window = null;
       front.panel ??= order.find((ref) => placeOf(ref) === "panel") ?? null;

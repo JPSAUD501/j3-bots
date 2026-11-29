@@ -511,9 +511,14 @@ export type BrowserSuggestion = typeof BrowserSuggestion.Type;
 /**
  * What is typed in the address bar. `complete`: whether a page visited may
  * stand for it as its completion; not after the person deleted some of it,
- * as in Chromium, so what is left is what they meant.
+ * or typed short of its end, as in Chromium, so what is left is what they
+ * meant. `on`: the tab it is typed on, which no "go to the tab" names.
  */
-export const BrowserSuggestRequest = Schema.Struct({ text: Text(1024), complete: Schema.Boolean });
+export const BrowserSuggestRequest = Schema.Struct({
+  text: Text(1024),
+  complete: Schema.Boolean,
+  on: Schema.NullOr(BrowserTabRef),
+});
 export type BrowserSuggestRequest = typeof BrowserSuggestRequest.Type;
 
 /** A visit of a shared tab to a page, with the page's title. */

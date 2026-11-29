@@ -37,7 +37,7 @@ const historyOf = (
   }>
 ) =>
   visits.reduce(
-    (history, visit) => withVisit(history, { title: "", by: PERSON, ...visit }),
+    (history, visit) => withVisit(history, { title: "", by: PERSON, ...visit }, false),
     EMPTY_HISTORY,
   );
 
@@ -207,7 +207,11 @@ describe("who visited a page", () => {
       "https://shop.example/",
       "Shop",
     );
-    const again = withVisit(history, { url: "https://shop.example/", title: "", at: 2, by: ROSA });
+    const again = withVisit(
+      history,
+      { url: "https://shop.example/", title: "", at: 2, by: ROSA },
+      false,
+    );
     assert.deepStrictEqual(
       historyPage(again, "shop", undefined).visits.map((visit) => visit.title),
       ["Shop", "Shop"],
@@ -230,12 +234,43 @@ describe("who visited a page", () => {
         visits: [...bots.toReversed(), ...person.visits],
       },
       { url: "https://status.example/new", title: "", at: 20_000, by: ROSA },
+      false,
     );
     const mine = flooded.visits.filter((visit) => visit.by._tag === "person");
     assert.strictEqual(mine.length, 50);
     assert.isTrue(flooded.pages.some((page) => page.url === "https://read.example/0"));
     // The bots keep their own 2,000 pages beside the person's.
     assert.strictEqual(flooded.pages.length, 50 + HISTORY_SIZE);
+  });
+
+  it("lists a reload at its time, but counts it for no visit, as Chromium", () => {
+    const history = withVisit(
+      historyOf(
+        { url: "https://shop.example/a", at: ON_A_DAY },
+        { url: "https://shop.example/a", at: ON_A_DAY + 1 },
+        { url: "https://shop.example/b", at: ON_A_DAY + 2 },
+      ),
+      { url: "https://shop.example/b", title: "", at: ON_A_DAY + 3, by: PERSON },
+      true,
+    );
+    assert.deepStrictEqual(
+      historyPage(history, "", undefined).visits.map((visit) => [visit.url, visit.at]),
+      [
+        ["https://shop.example/b", ON_A_DAY + 3],
+        ["https://shop.example/a", ON_A_DAY + 1],
+      ],
+    );
+    // Reloading b, visited once, does not make it visited as often as a.
+    assert.strictEqual(suggest("shop.example/", history)[0], "visited:https://shop.example/a");
+  });
+
+  it("counts the reload of a page its visitor has no visit to kept", () => {
+    const history = withVisit(
+      historyOf({ url: "https://shop.example/", at: 1, by: ROSA }),
+      { url: "https://shop.example/", title: "", at: 2, by: PERSON },
+      true,
+    );
+    assert.strictEqual(suggest("shop", history)[0], "visited:https://shop.example/");
   });
 
   it("forgets a page with its visits", () => {

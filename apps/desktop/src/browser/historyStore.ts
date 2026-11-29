@@ -21,8 +21,8 @@ import { makeKept } from "./kept.ts";
 export interface HistoryStore {
   /** The pages and their visits, the latest first. */
   readonly history: () => History;
-  /** Keeps `visit`, written to the file a moment later. */
-  readonly visited: (visit: BrowserVisit) => void;
+  /** Keeps `visit`, a reload of the page or not, written to the file a moment later. */
+  readonly visited: (visit: BrowserVisit, reload: boolean) => void;
   /** The page at `url` settled on `title`, if the history has it. */
   readonly retitled: (url: string, title: string) => void;
   /** Drops every visit `forgotten` names, and the pages left with none, written a moment later. */
@@ -54,7 +54,7 @@ export const makeHistoryStore = (
     };
     return {
       history: kept.get,
-      visited: (visit) => set(withVisit(kept.get(), visit)),
+      visited: (visit, reload) => set(withVisit(kept.get(), visit, reload)),
       retitled: (url, title) => set(withTitle(kept.get(), url, title)),
       forget: (forgotten) => {
         const history = kept.get();

@@ -45,6 +45,12 @@ export const pointer = {
   pressScale: 0.82,
   /** A click's ring spreads to this scale, over a soft disc of the bot's color at `bloomOpacity`. */
   ringTo: 1.7,
+  /**
+   * The ring's white edges, outside and in, as the arrow's: it reads on a page
+   * of the bot's own color, as on an orange button for a tangerine bot. A CSS
+   * `box-shadow`, as Android's `boxShadow` takes it too.
+   */
+  ringEdge: "0px 0px 0px 1px #ffffff, inset 0px 0px 0px 1px #ffffff",
   bloomOpacity: 0.28,
   /** While the person holds the tab, the pointer moves this far aside, in px, to where the page has room, and fades to `heldOpacity`. */
   aside: { x: 80, y: 36 },

@@ -60,6 +60,32 @@ describe("the tabs' order", () => {
     assert.deepStrictEqual(names(places), ["one", "three", "two"]);
   });
 
+  it("brings a tab back from the other place where it was, as near as the tabs there allow", () => {
+    const places = withTabs("one", "two", "three", "four");
+    places.put(one, "window", true);
+    assert.deepStrictEqual(names(places, "window"), ["one"]);
+    places.put(one, "panel", true);
+    assert.deepStrictEqual(names(places), ["one", "two", "three", "four"]);
+    // After the tab it followed, wherever that went since.
+    places.put(three, "window", true);
+    places.move(two, "panel", 2);
+    places.put(three, "panel", true);
+    assert.deepStrictEqual(names(places), ["one", "four", "two", "three"]);
+    // That tab gone, at the index it had.
+    places.put(four, "window", true);
+    places.closed(one);
+    places.put(four, "panel", true);
+    assert.deepStrictEqual(names(places), ["two", "four", "three"]);
+  });
+
+  it("brings the window's tabs back where they were as the window closes", () => {
+    const places = withTabs("one", "two", "three");
+    places.put(one, "window", true);
+    places.openedInPlace(four, false, "window", null);
+    places.windowClosed();
+    assert.deepStrictEqual(names(places), ["one", "two", "three", "four"]);
+  });
+
   it("keeps the pinned tabs of the window first as they come beside the conversation", () => {
     const places = withTabs("one", "two");
     const pinned = ref("pinned");
