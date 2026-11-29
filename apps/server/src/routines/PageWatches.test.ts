@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, describe, it } from "@effect/vitest";
 import { type BotId, type PageTrigger, type Routine, RoutineId } from "@j3-bots/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import * as TestClock from "effect/testing/TestClock";
 import type { RenderedPage } from "../browser/server/ServerHost.ts";
-import { json } from "../persistence/columns.ts";
+import { json, Time } from "../persistence/columns.ts";
 import { TestServerBrowser } from "../testing/browser.ts";
 import * as TestDomain from "../testing/domain.ts";
 import { command, conversation, createBot, until } from "../testing/turns.ts";
@@ -94,25 +95,28 @@ const notesOf = (botId: BotId) =>
     })(botId).pipe(Effect.orDie);
   });
 
-const watchUpdatedAt = (routineId: RoutineId) =>
+/** When the watch reads next, and when it last changed. */
+const watchTimes = (routineId: RoutineId) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     return yield* SqlSchema.findOne({
       Request: RoutineId,
-      Result: Schema.Struct({ updated_at: Schema.String }),
-      execute: (id) => sql`SELECT updated_at FROM routine_page_watches WHERE routine_id = ${id}`,
+      Result: Schema.Struct({ next_at: Time, updated_at: Schema.String }),
+      execute: (id) =>
+        sql`SELECT next_at, updated_at FROM routine_page_watches WHERE routine_id = ${id}`,
     })(routineId).pipe(Effect.orDie);
   });
 
-/** Moves the clock on by `by`, and waits for the watch's read that comes due. */
-const readAfter = (routine: Routine, by: "1 minute" | "interval") =>
+/**
+ * Sets the clock to when the watch reads next, and waits for that read: one
+ * read each time, whatever the interval's jitter drew, as the clock wakes
+ * nothing past the read that is due.
+ */
+const nextRead = (routine: Routine) =>
   Effect.gen(function* () {
-    const before = yield* watchUpdatedAt(routine.id);
-    // The next read comes an interval away, give or take a tenth.
-    yield* TestClock.adjust(by === "interval" ? "17 minutes" : by);
-    yield* until(
-      Effect.map(watchUpdatedAt(routine.id), (now) => now.updated_at !== before.updated_at),
-    );
+    const before = yield* watchTimes(routine.id);
+    yield* TestClock.setTime(DateTime.toEpochMillis(before.next_at));
+    yield* until(Effect.map(watchTimes(routine.id), (now) => now.updated_at !== before.updated_at));
   });
 
 describe("a page watch", () => {
@@ -125,16 +129,16 @@ describe("a page watch", () => {
 
       // A price seen once, and gone at the read that would confirm it, runs nothing.
       yield* shows(pricePage("R$ 2.980"));
-      yield* readAfter(routine, "interval");
+      yield* nextRead(routine);
       yield* shows(pricePage("R$ 3.420"));
-      yield* readAfter(routine, "1 minute");
-      yield* readAfter(routine, "interval");
+      yield* nextRead(routine);
+      yield* nextRead(routine);
       assert.deepStrictEqual(yield* runsOf(routine.id), []);
 
       yield* shows(pricePage("R$ 2.980"));
-      yield* readAfter(routine, "interval");
+      yield* nextRead(routine);
       assert.deepStrictEqual(yield* runsOf(routine.id), []);
-      yield* readAfter(routine, "1 minute");
+      yield* nextRead(routine);
       yield* until(Effect.map(runsOf(routine.id), (runs) => runs.length === 1));
 
       const [run] = yield* runsOf(routine.id);
@@ -162,7 +166,7 @@ describe("a page watch", () => {
         password: true,
         markup: "<html><body><form>",
       });
-      yield* readAfter(routine, "interval");
+      yield* nextRead(routine);
       const stopped = yield* current(routine);
       assert.strictEqual(stopped.enabled, false);
       assert.strictEqual(
@@ -193,6 +197,8 @@ describe("a page watch", () => {
         changes: { enabled: true },
         author: { _tag: "operator" },
       });
+      // Its site was read a moment ago: the next read of it keeps a minute apart.
+      yield* TestClock.adjust("1 minute");
       yield* until(Effect.map(seenBy(routine), (seen) => seen === "Price per adult\nR$ 3.100"));
       assert.deepStrictEqual(yield* runsOf(routine.id), []);
     }).pipe(Effect.provide(TestDomain.layer)),
