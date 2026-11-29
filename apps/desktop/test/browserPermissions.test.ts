@@ -240,9 +240,13 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         });
         yield* until(states(), (now) => now === "granted granted granted granted");
 
-        // A bot on the tab: none of it while it is there, and nothing is asked.
+        // A bot on the tab: none of it while it is there, and nothing is asked. The
+        // address the person typed held the tab for them until the server published
+        // that their hold ended, 10 s on (`BROWSER_PERSON_HOLD_MS`).
         const tab = yield* browser.all.pipe(
-          Stream.map(({ tabs }) => tabs.find((tab) => tab.url.startsWith(site))),
+          Stream.map(({ tabs }) =>
+            tabs.find((tab) => tab.url.startsWith(site) && tab.heldBy === null),
+          ),
           Stream.filter((tab): tab is SharedBrowserTab => tab !== undefined),
           Stream.runHead,
           Effect.flatMap(Effect.fromOption),

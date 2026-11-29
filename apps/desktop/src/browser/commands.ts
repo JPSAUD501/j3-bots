@@ -128,7 +128,21 @@ export const makeCommand = (options: {
     },
     Effect.catch((error) => Effect.logWarning("Opening a tab failed", error)),
   );
-  const open = (...args: Parameters<typeof opening>) => runFork(opening(...args));
+  /**
+   * The person's tabs on their way to each place: counted as they are asked for, as a tab
+   * has its place only once its page is ready, so a first tab is not opened beside them.
+   */
+  const underWay = new Map<BrowserPlace, number>();
+  const forkOpening = (place: BrowserPlace, effect: Effect.Effect<void>) => {
+    underWay.set(place, (underWay.get(place) ?? 0) + 1);
+    runFork(
+      Effect.ensuring(
+        effect,
+        Effect.sync(() => underWay.set(place, (underWay.get(place) ?? 1) - 1)),
+      ),
+    );
+  };
+  const open = (...args: Parameters<typeof opening>) => forkOpening(args[1], opening(...args));
   /** The places a first tab is opening in now: asked again meanwhile, one is enough. */
   const firstTabs = new Set<BrowserPlace>();
   /** Closes the tabs of `ref`'s place that `which` picks, but the pinned ones. */
@@ -159,7 +173,7 @@ export const makeCommand = (options: {
           options.restored.pipe(
             Effect.andThen(
               Effect.suspend(() =>
-                places.inPlace(place).length > 0
+                places.inPlace(place).length > 0 || (underWay.get(place) ?? 0) > 0
                   ? Effect.void
                   : opening({ url: null, private: false }, place, null, from),
               ),
@@ -195,7 +209,8 @@ export const makeCommand = (options: {
           places.showPage(inFront, page);
           return;
         }
-        runFork(
+        forkOpening(
+          place,
           Effect.gen(function* () {
             const tab = yield* browser.openForPerson({ private: false });
             places.openedInPlace(tab.ref, false, place, null);

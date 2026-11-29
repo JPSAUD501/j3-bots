@@ -85,8 +85,8 @@ export const livesInWindow = (state: Pick<DesktopBrowserState, "tabs" | "windowO
 /**
  * Whether the bar shows its downloads button, as Chrome's does: while a
  * download comes in, while one that began or ended is unseen, and while the
- * person `holds` the list (open, closing, or the pointer on its button), so it
- * never goes from under them. Elsewhere the menu and its shortcut reach it.
+ * person `holds` the list (open, closing, the pointer or the keys on its
+ * button), so it never goes from under them. Elsewhere the menu and its shortcut reach it.
  */
 export const downloadsShown = (
   state: Pick<DesktopBrowserState, "downloads" | "downloadsUnseen">,

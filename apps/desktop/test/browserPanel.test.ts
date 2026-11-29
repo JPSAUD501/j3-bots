@@ -7,6 +7,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { ElectronApplication, Page } from "playwright-core";
 import { fakeSite, launch, linkTo, mainWindow, pairFromLink, STEP } from "./electron.ts";
@@ -244,7 +245,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   );
 
   it.effect(
-    "opens on a new tab, closes once its last tab leaves for the window or closes, brings that window forward, and shows the downloads button only while it matters",
+    "opens on a new tab, closes once its last tab leaves for the window or the person or a bot closes it, brings that window forward, and shows the downloads button only while it matters",
     () =>
       Effect.gen(function* () {
         const origin = yield* Server.origin;
@@ -327,9 +328,10 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           await downloads.click({ timeout: STEP });
           await page.getByRole("button", { name: "Open", exact: true }).waitFor({ timeout: STEP });
           await page.keyboard.press("Escape");
-          // It stays while the pointer is on it, then goes.
+          // It stays while the pointer and the keys are on it, then goes.
           assert.strictEqual(await downloads.count(), 1);
           await page.mouse.move(8, 8);
+          await page.keyboard.press("Control+l");
           await downloads.waitFor({ state: "detached", timeout: STEP });
         });
 
@@ -379,7 +381,24 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           await address.waitFor({ state: "detached", timeout: STEP });
           await page.getByRole("button", { name: "Open browser" }).click({ timeout: STEP });
           await page.getByRole("tab", { name: "New tab" }).waitFor({ timeout: STEP });
+          await page.keyboard.insertText(`${site}/`);
+          await page.keyboard.press("Enter");
+          await page.getByRole("tab", { name: "Fake Shop" }).waitFor({ timeout: STEP });
         });
+        // A bot closing it closes the panel too. The address the person typed holds the tab for
+        // them until the server publishes that their hold ended, 10 s on (`BROWSER_PERSON_HOLD_MS`).
+        const browser = yield* Server.Browser;
+        const shop = yield* browser.all.pipe(
+          Stream.map(({ tabs }) =>
+            tabs.find((tab) => tab.url.startsWith(site) && tab.heldBy === null),
+          ),
+          Stream.filter((tab) => tab !== undefined),
+          Stream.runHead,
+          Effect.flatMap(Effect.fromOption),
+          Effect.timeout(STEP),
+        );
+        yield* browser.tools.close(bot.id, { tab: shop.ref });
+        yield* Effect.promise(() => address.waitFor({ state: "detached", timeout: STEP }));
       }),
     180_000,
   );

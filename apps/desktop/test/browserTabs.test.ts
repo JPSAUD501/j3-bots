@@ -175,11 +175,18 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* Effect.promise(async () => {
           await page.getByText(bot.profile.name).first().click({ timeout: STEP });
           await page.getByRole("button", { name: "Open browser" }).click({ timeout: STEP });
-          await page.getByRole("button", { name: "New tab" }).first().waitFor({ timeout: STEP });
+          // It opens on a new tab, its address waiting for what is typed.
+          await page.getByRole("tab", { name: "New tab" }).waitFor({ timeout: STEP });
+          await page.waitForFunction(
+            () => document.activeElement?.getAttribute("role") === "combobox",
+            null,
+            { timeout: STEP },
+          );
+          await page.keyboard.insertText(`${site}/one`);
+          await page.keyboard.press("Enter");
         });
-        // Three of the site's pages.
-        yield* open("one");
-        yield* until(state(), (now) => tabNamed(now, "one") !== undefined);
+        // Three of the site's pages, the first in that new tab.
+        yield* until(state(), (now) => namesIn(now, "panel").join() === "one");
         yield* open("two");
         yield* until(state(), (now) => tabNamed(now, "two") !== undefined);
         yield* open("three");

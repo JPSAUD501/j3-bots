@@ -1203,7 +1203,7 @@ A bot browses with J3 Bots' own browser, through its `browser_*` tools, never th
 
 **Private tabs.** A tab the operator opens as private in the app is never stored, never listed to a bot, never resolved for a bot's call (it is `noTab` to a bot that names it), never the tab a call without one falls back on, and forgotten when it would be parked. Only the desktop app opens one: the server's browser refuses it. The app's browser lists its private tabs apart in its hello (`privateTabs`), so one still open stays the operator's through a reconnect and a restart of the server.
 
-**The operator's new tabs.** A tab the operator opened that is at no address yet, as a new tab waiting for what they type, or one showing a page of the app's own (the history, the bookmarks), is kept from the bots the same way until it has an address: not in `browser_tabs`, `noTab` to a bot that names it, and never the tab a call without one falls back on, even while the operator looks at it. A bot's own blank tab is listed as any other.
+**The operator's new tabs.** A tab the operator opened that is at no address yet, as a new tab waiting for what they type, or one showing a page of the app's own (the history, the bookmarks), is kept from the bots the same way until it has an address: not in `browser_tabs`, `noTab` to a bot that names it, and never the tab a call without one falls back on, even while the operator looks at it. Nor is one parked: it is forgotten when its host lets it go, as nothing would open it again. A bot's own blank tab is listed as any other.
 
 ### Tab control
 

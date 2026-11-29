@@ -199,9 +199,8 @@ export function AddressBar({
     else {
       const input =
         suggestion?._tag === "visited" || suggestion?._tag === "go" ? suggestion.url : text;
-      if (input.trim() === "") return;
-      if (tab === null) command({ _tag: "open", input, private: false, place });
-      else command({ _tag: "go", tab: tab.ref, input });
+      if (input.trim() === "" || tab === null) return;
+      command({ _tag: "go", tab: tab.ref, input });
     }
     done();
   };
@@ -232,6 +231,9 @@ export function AddressBar({
             aria-label={t("desktopBrowser.address")}
             placeholder={t("desktopBrowser.address")}
             spellCheck={false}
+            // A place has a tab in front while it is open: none only as its first one comes,
+            // and what was typed then would be lost as it comes in front.
+            disabled={tab === null}
             // Away from it, the address is still its value, drawn by the shown address over it.
             value={typing === null ? address : typing + rest}
             onFocus={(event) => {

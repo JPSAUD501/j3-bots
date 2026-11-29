@@ -31,10 +31,15 @@ export function DownloadsButton({
   readonly onOpen: (open: boolean) => void;
 }) {
   const { t, locale } = useI18n();
-  // The list still on screen as it closes, and the pointer on the button: it stays for both.
+  // The list still on screen as it closes, the pointer on the button, and the keys on it, as
+  // the list gives them back as it closes: it stays for each.
   const [closing, setClosing] = useState(false);
   const [pointed, setPointed] = useState(false);
-  const shown = downloadsShown({ downloads, downloadsUnseen: unseen }, open || closing || pointed);
+  const [focused, setFocused] = useState(false);
+  const shown = downloadsShown(
+    { downloads, downloadsUnseen: unseen },
+    open || closing || pointed || focused,
+  );
   // Every download the list shows is seen: as it opens, and as it closes, which takes in
   // one that ended while it was open.
   useEffect(() => {
@@ -64,6 +69,8 @@ export function DownloadsButton({
         )}
         onPointerEnter={() => setPointed(true)}
         onPointerLeave={() => setPointed(false)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
       >
         <div className="min-w-0 overflow-hidden">
           <Popover.Trigger

@@ -928,6 +928,11 @@ export const serveBrowser = (options: {
       if (pane.revealed || pane.window.isDestroyed()) return;
       pane.revealed = true;
       moveArriving();
+      // Every tab sent to it closed on its way: there is nothing to show it for.
+      if (places.inPlace("window").length === 0) {
+        pane.window.close();
+        return;
+      }
       pane.window.show();
     };
 
@@ -939,7 +944,7 @@ export const serveBrowser = (options: {
     const laidOut = (pane: Pane) => {
       if (pane.revealed || pane.placement.bounds === null) return;
       moveArriving();
-      // With no tab left to show, as one closed on its way, it shows as it is.
+      // With no tab left to show, as one closed on its way, it closes as it would show.
       if (pane.placement.tab === front.window) reveal(pane);
     };
 

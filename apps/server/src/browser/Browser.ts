@@ -641,9 +641,20 @@ export const layer = Layer.effect(
       yield* bump;
     });
 
-    /** Parks a tab: its host lost it or let it go. It keeps its ref, address and title. */
+    /**
+     * Whether a bot may see and use `tab`: no private tab, and no new tab of the
+     * person's that has no page yet, which waits for the address they type.
+     */
+    const forBots = (tab: Tab) =>
+      !tab.private && !(tab.openedBy.kind === "person" && tab.url === "");
+
+    /**
+     * Parks a tab: its host lost it or let it go. It keeps its ref, address and title. One no
+     * bot may use is forgotten instead: a private tab leaves nothing behind, and a new tab of
+     * the person's that never went anywhere has nothing to open again.
+     */
     const park = Effect.fnUntraced(function* (tab: Tab) {
-      if (tab.private) return yield* forget(tab);
+      if (!forBots(tab)) return yield* forget(tab);
       yield* moveTo(tab, { kind: "parked" });
       tab.loading = false;
       tab.dialog = null;
@@ -1219,13 +1230,6 @@ export const layer = Layer.effect(
         onNone: () => value,
         onSome: (text) => ({ ...value, notice: text }),
       });
-
-    /**
-     * Whether a bot may see and use `tab`: no private tab, and no new tab of the
-     * person's that has no page yet, which waits for the address they type.
-     */
-    const forBots = (tab: Tab) =>
-      !tab.private && !(tab.openedBy.kind === "person" && tab.url === "");
 
     /** The person's tab in front of them now: the latest focused tab of any desktop. */
     const lookingTab = (): Tab | undefined => {

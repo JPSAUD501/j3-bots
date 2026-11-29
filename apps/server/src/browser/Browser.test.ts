@@ -414,6 +414,14 @@ it.effect("keeps a new tab of the person's from the bots until it has a page", (
     const named = yield* browser.tools.snapshot(bot.id, { tab: ref }).pipe(Effect.flip);
     assert.strictEqual(named.text, BROWSER_NOTES.noTab(ref));
 
+    // Gone with its app, it leaves nothing to park: nothing would ever open it again.
+    const blank = BrowserTabRef.make("tab-blank");
+    const blankPage = yield* host.open({ tab: blank, private: false, background: false });
+    yield* host.emit({ type: "tab.opened", page: blankPage, opener: null, private: false });
+    yield* tabsWhen((tabs) => tabs.some((tab) => tab.ref === blank));
+    yield* host.emit({ type: "tab.closed", tab: blank, crashed: true });
+    yield* tabsWhen((tabs) => !tabs.some((tab) => tab.ref === blank));
+
     // The person types an address: the tab is a page like any other, in front of them.
     const url = "https://news.example.test/";
     yield* host.emit({ type: "tab.changed", page: { ...page, url } });
