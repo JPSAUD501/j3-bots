@@ -73,7 +73,14 @@ export function TabPreview({
     };
   }, [bridge, tab.ref, inFront, drawnByApp]);
   const image = !inFront && !drawnByApp && picture?.tab === tab.ref ? picture.image : null;
-  const Mark = drawnByApp ? PAGE_MARKS[tab.internal ?? "newTab"] : null;
+  // A tab on its way to its first page, or that failed to reach it, is no new tab: it has neither.
+  const Mark = !drawnByApp
+    ? null
+    : tab.internal !== null
+      ? PAGE_MARKS[tab.internal]
+      : tab.pending === null && tab.failed === null
+        ? PAGE_MARKS.newTab
+        : null;
   const site = hostOf(tab.url);
   const left = Math.min(Math.max(EDGE, anchor.left), window.innerWidth - WIDTH - EDGE);
   return createPortal(

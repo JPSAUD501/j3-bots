@@ -236,10 +236,12 @@ const stillOf = (image: NativeImage) =>
   `data:image/jpeg;base64,${image.toJPEG(90).toString("base64")}`;
 
 /**
- * The longest a covered page's view stays drawn while its picture is taken:
- * a few frames, which a page already drawn gives its picture in.
+ * The longest a covered page's view stays drawn while its picture is taken,
+ * as its page loads: a page already drawn gives its picture in about 20 ms
+ * at 1920x1080 and 45 ms at 2560x1440 (Linux, Electron 44, software
+ * rendering).
  */
-const STILL_WAIT_MS = 100;
+const STILL_WAIT_MS = 150;
 
 /** The longest the browser's window waits for its page to lay out its tab before it shows anyway. */
 const REVEAL_WAIT = "5 seconds";
@@ -357,6 +359,11 @@ export const serveBrowser = (options: {
     const { order, front } = places;
     /** The last picture of each tab, made small, for its preview in the strip. */
     const previews = new Map<BrowserTabRef, string>();
+    /**
+     * The tabs whose page arrived while their view was hidden, until it is drawn: a hidden
+     * view's capture gives what it drew last, which is not that page, or none.
+     */
+    const unseen = new Set<BrowserTabRef>();
     /** The tabs whose picture is taken once their page settles. */
     const settling = yield* FiberMap.make<BrowserTabRef>();
     /**
@@ -720,10 +727,10 @@ export const serveBrowser = (options: {
           if (pane.still !== ref) {
             pane.still = ref;
             const covering = ++pane.coverings;
-            // A view hidden until now, as a new tab's whose page came while something lay over
-            // it, has no picture of that page: a capture gives what it drew last, or none. The
-            // window draws nothing of the page until it is uncovered.
-            if (!tab.view.getVisible()) continue;
+            // A view that has not drawn its page, as a new tab's whose page came while something
+            // lay over it, has no picture of it: the window draws nothing of the page until it is
+            // uncovered.
+            if (unseen.has(ref)) continue;
             // The picture first, then the view goes: the page never shows a hole.
             // Either way, only while it is still to be covered: what covered it may be gone by then.
             const stillCovered = () =>
@@ -732,9 +739,12 @@ export const serveBrowser = (options: {
               if (stillCovered()) browser.cover(ref);
             };
             // A page that arrived but has not painted yet gives its picture only once it paints,
-            // which a slow page takes seconds to (verified on Linux, Electron 44): its view, with
-            // nothing drawn, waits no longer than that over the window, and the picture follows.
-            runFork(Effect.andThen(Effect.sleep(STILL_WAIT_MS), Effect.sync(cover)));
+            // which a slow page takes seconds to (verified on Linux, Electron 44): while it loads,
+            // its view, with nothing drawn, waits no longer than that over the window, and the
+            // picture follows.
+            if (tab.contents.isLoading()) {
+              runFork(Effect.andThen(Effect.sleep(STILL_WAIT_MS), Effect.sync(cover)));
+            }
             void tab.contents.capturePage().then((image) => {
               keepPreview(ref, image);
               if (!stillCovered()) return;
@@ -758,6 +768,7 @@ export const serveBrowser = (options: {
         // The page's CSS pixels, in the window's own: the page may be zoomed.
         const scale = pane.window.webContents.getZoomFactor();
         const { width, height } = pane.window.getContentBounds();
+        unseen.delete(ref);
         browser.show(
           ref,
           pane.window,
@@ -961,6 +972,7 @@ export const serveBrowser = (options: {
             permissions.closed(event.tab);
             const leftFront = places.closed(event.tab);
             previews.delete(event.tab);
+            unseen.delete(event.tab);
             returning.delete(event.tab);
             runFork(FiberMap.remove(settling, event.tab));
             stopFilling(event.tab);
@@ -1005,6 +1017,7 @@ export const serveBrowser = (options: {
         );
         // Whatever was on its way arrived, failed or turned into a download.
         places.pending(ref, null);
+        returning.delete(ref);
         changed();
       });
       contents.on("audio-state-changed", changed);
@@ -1055,6 +1068,8 @@ export const serveBrowser = (options: {
         }
         const before = standing;
         standing = standingNow(url);
+        if (browser.tab(ref)?.view.getVisible() === false) unseen.add(ref);
+        else unseen.delete(ref);
         const reload =
           before !== null &&
           before.url === url &&
@@ -1075,6 +1090,8 @@ export const serveBrowser = (options: {
       contents.on("did-fail-load", (_event, code, error, url, isMainFrame) => {
         if (!isMainFrame) return;
         returning.delete(ref);
+        // Its error page commits with no `did-navigate`: the page that commits next is no reload.
+        standing = null;
         // Another navigation that cut this one short is still on its way.
         if (places.at(ref)?.pending === url) places.pending(ref, null);
         // -3: cut short by another navigation, or stopped; not a failure to show.

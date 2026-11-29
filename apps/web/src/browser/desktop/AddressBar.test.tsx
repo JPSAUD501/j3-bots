@@ -191,8 +191,9 @@ describe("the address bar", () => {
     await typeIn(input, "shop.ex");
     expect(input.value).toBe("shop.example/cart");
     expect([input.selectionStart, input.selectionEnd]).toEqual([7, 17]);
+    // Enter goes to the page the completion stands for, not to the text as an address.
     pressEnter(input);
-    expect(commands).toEqual([{ _tag: "go", tab: TAB.ref, input: "shop.example/cart" }]);
+    expect(commands).toEqual([{ _tag: "go", tab: TAB.ref, input: "https://shop.example/cart" }]);
   });
 
   it("takes the completion away first on Backspace, and brings it back only on typing", async () => {

@@ -130,11 +130,13 @@ export function AddressBar({
   } | null>(null);
   const suggestions = suggested?.list ?? [];
   const [chosen, setChosen] = useState(0);
-  // The completion shown after what is typed, selected, for the text it follows: on the first
-  // row only, as Chromium's field shows the row chosen.
-  const [inline, setInline] = useState<{ readonly text: string; readonly rest: string } | null>(
-    null,
-  );
+  // The completion shown after what is typed, selected, for the text it follows, and the row it
+  // stands for: on the first row only, as Chromium's field shows the row chosen.
+  const [inline, setInline] = useState<{
+    readonly text: string;
+    readonly rest: string;
+    readonly first: BrowserSuggestion;
+  } | null>(null);
   const listId = useId();
   const asked = useRef(0);
   const listed = typing !== null && typing.trim() !== "" && suggestions.length > 0;
@@ -164,13 +166,24 @@ export function AddressBar({
    */
   const type = (text: string, complete: boolean, kept: string) => {
     setTyping(text);
-    setInline(kept === "" ? null : { text, rest: kept });
+    setInline(kept === "" || inline === null ? null : { text, rest: kept, first: inline.first });
     const mine = ++asked.current;
     void bridge.suggest({ text, complete, on: ref }).then((found) => {
       if (mine !== asked.current) return;
       setSuggested({ text, list: found });
       setChosen(0);
-      setInline(complete ? { text, rest: completionOf(text, found[0]) } : null);
+      // Not once the person moved the caret off the end while the list was on its way.
+      const field = addressRef.current;
+      const atEnd =
+        field !== null &&
+        field.selectionStart === text.length &&
+        field.selectionEnd === field.value.length;
+      const first = found[0];
+      setInline(
+        complete && atEnd && first !== undefined
+          ? { text, rest: completionOf(text, first), first }
+          : null,
+      );
     });
   };
   const done = () => {
@@ -274,8 +287,12 @@ export function AddressBar({
               } else if (event.key === "Enter") {
                 event.preventDefault();
                 // The row chosen, the first unless the person moved, in the list for what is typed
-                // now; before that list arrives, what is typed.
-                take(current ? suggestions[chosen] : undefined, event.currentTarget.value);
+                // now; before that list arrives, the page the completion shown stands for, or what
+                // is typed.
+                take(
+                  current ? suggestions[chosen] : rest !== "" ? inline?.first : undefined,
+                  event.currentTarget.value,
+                );
               } else if (event.key === "Escape") {
                 event.preventDefault();
                 done();
@@ -324,9 +341,9 @@ export function AddressBar({
               key={suggestion._tag === "search" ? "search" : `${suggestion._tag}:${suggestion.url}`}
               role="option"
               aria-selected={index === chosen}
-              onMouseEnter={() => setChosen(index)}
               onClick={() => take(suggestion, typing)}
-              className="flex h-10 cursor-default items-center gap-2.5 rounded-md px-2.5 aria-selected:bg-muted"
+              // Resting on a row only marks it, as in Chromium: the row chosen, and the field, stay.
+              className="flex h-10 cursor-default items-center gap-2.5 rounded-md px-2.5 hover:bg-muted/60 aria-selected:bg-muted"
             >
               <Suggestion suggestion={suggestion} />
             </li>

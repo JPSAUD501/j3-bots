@@ -10,6 +10,10 @@ import type { BrowserInternalPage, BrowserPlace } from "@j3-bots/desktop-bridge"
 // The order holds one rule: in every place, the pinned tabs come first. It is
 // kept for the whole order at once, the pinned tabs of both places before
 // every other, so a tab that changes place keeps it with nothing to mend.
+//
+// Each place also remembers where the tabs that left it were, among its own:
+// one that comes back goes there, after the tab before it then that is there
+// now, as near as the tabs there allow.
 
 /** How many closed tabs can be opened again. */
 const CLOSED_KEPT = 25;
@@ -39,20 +43,7 @@ interface PlacedTab {
   readonly internal: BrowserInternalPage | null;
 }
 
-/**
- * Where a tab was in the place it left: after the tab it followed, `null` for
- * the first, and at what index among that place's tabs.
- */
-interface Left {
-  readonly place: BrowserPlace;
-  readonly after: BrowserTabRef | null;
-  readonly index: number;
-}
-
-type Placed = { -readonly [K in keyof PlacedTab]: PlacedTab[K] } & {
-  /** Where the tab was in the place it last left, to go back there as it returns. */
-  left: Left | null;
-};
+type Placed = { -readonly [K in keyof PlacedTab]: PlacedTab[K] };
 
 export interface Places {
   /** Every tab, in the order the strips show them. */
@@ -79,8 +70,7 @@ export interface Places {
   ) => void;
   /**
    * Puts `ref` in `place`, in front there when `inFront`. One from the other
-   * place goes back where it was there, after the tab it followed if that is
-   * still there, else at its index; or last, the first time it goes there.
+   * place goes back where it was there, or last, the first time it goes there.
    */
   readonly put: (ref: BrowserTabRef, place: BrowserPlace, inFront: boolean) => void;
   /**
@@ -118,6 +108,8 @@ export const makePlaces = (changed: () => void): Places => {
   const order: Array<BrowserTabRef> = [];
   const front: Record<BrowserPlace, BrowserTabRef | null> = { panel: null, window: null };
   const reopenable: Array<{ readonly url: string; readonly place: BrowserPlace }> = [];
+  /** Each place's tabs, in order, with the ones that left it still where they were. */
+  const remembered: Record<BrowserPlace, Array<BrowserTabRef>> = { panel: [], window: [] };
 
   const placeOf = (ref: BrowserTabRef) => placed.get(ref)?.place ?? "panel";
   const pinned = (ref: BrowserTabRef) => placed.get(ref)?.pinned === true;
@@ -130,10 +122,33 @@ export const makePlaces = (changed: () => void): Places => {
     return here.find((ref) => order.indexOf(ref) > index) ?? here.findLast(() => true) ?? null;
   };
 
+  /**
+   * Brings what each place remembers up to its tabs now: those there in their
+   * order, each that left after the tab before it when it was last there, and
+   * none that closed.
+   */
+  const remember = () => {
+    for (const place of ["panel", "window"] as const) {
+      const here = inPlace(place);
+      const there = new Set(here);
+      const away = new Map<BrowserTabRef | null, Array<BrowserTabRef>>();
+      let before: BrowserTabRef | null = null;
+      for (const ref of remembered[place]) {
+        if (there.has(ref)) before = ref;
+        else if (placed.has(ref)) away.set(before, [...(away.get(before) ?? []), ref]);
+      }
+      remembered[place] = [
+        ...(away.get(null) ?? []),
+        ...here.flatMap((ref) => [ref, ...(away.get(ref) ?? [])]),
+      ];
+    }
+  };
+
   /** The pinned tabs first, each side in the order it had. */
   const settle = () => {
     const sorted = [...order.filter(pinned), ...order.filter((ref) => !pinned(ref))];
     order.splice(0, order.length, ...sorted);
+    remember();
   };
 
   /**
@@ -160,31 +175,30 @@ export const makePlaces = (changed: () => void): Places => {
   };
 
   /**
-   * Leaves `ref`'s place for `place`, remembering where it was there; the
-   * place it leaves shows another in front.
-   */
-  const relocate = (ref: BrowserTabRef, at: Placed, place: BrowserPlace) => {
-    const was = at.place;
-    if (was === place) return;
-    const here = inPlace(was);
-    const index = here.indexOf(ref);
-    at.left = { place: was, after: here[index - 1] ?? null, index };
-    if (front[was] === ref) front[was] = nextInFront(was, ref);
-    at.place = place;
-  };
-
-  /**
-   * Moves `ref` to `place`, back where it was when it `left` there, as near
-   * as the tabs there now allow; last when it never was there.
+   * Moves `ref` to `place`: where it was there, just after the tab before it
+   * then that is there now, or first; last when it never was there.
    */
   const comeBack = (ref: BrowserTabRef, at: Placed, place: BrowserPlace) => {
-    const { left } = at;
     relocate(ref, at, place);
     take(ref);
     const here = inPlace(place);
-    const back = left !== null && left.place === place ? left : null;
-    const after = back === null || back.after === null ? -1 : here.indexOf(back.after);
-    insert(ref, place, back === null ? here.length : after === -1 ? back.index : after + 1);
+    const there = new Set(here);
+    const kept = remembered[place];
+    const was = kept.indexOf(ref);
+    const before = kept.slice(0, Math.max(0, was)).findLast((each) => there.has(each));
+    insert(
+      ref,
+      place,
+      was === -1 ? here.length : before === undefined ? 0 : here.indexOf(before) + 1,
+    );
+  };
+
+  /** Leaves `ref`'s place for `place`; the place it leaves shows another in front. */
+  const relocate = (ref: BrowserTabRef, at: Placed, place: BrowserPlace) => {
+    const was = at.place;
+    if (was === place) return;
+    if (front[was] === ref) front[was] = nextInFront(was, ref);
+    at.place = place;
   };
 
   const add = (ref: BrowserTabRef, isPrivate: boolean, place: BrowserPlace) => {
@@ -197,7 +211,6 @@ export const makePlaces = (changed: () => void): Places => {
       url: "",
       finding: "",
       internal: null,
-      left: null,
     };
     placed.set(ref, at);
     return at;
@@ -307,6 +320,7 @@ export const makePlaces = (changed: () => void): Places => {
         leftFront = at.place;
       }
       take(ref);
+      remember();
       if (at !== undefined && !at.private && at.url !== "") {
         reopenable.push({ url: at.url, place: at.place });
         reopenable.splice(0, Math.max(0, reopenable.length - CLOSED_KEPT));

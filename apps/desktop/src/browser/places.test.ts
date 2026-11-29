@@ -71,16 +71,28 @@ describe("the tabs' order", () => {
     places.move(two, "panel", 2);
     places.put(three, "panel", true);
     assert.deepStrictEqual(names(places), ["one", "four", "two", "three"]);
-    // That tab gone, at the index it had.
-    places.put(four, "window", true);
-    places.closed(one);
-    places.put(four, "panel", true);
-    assert.deepStrictEqual(names(places), ["two", "four", "three"]);
+    // That tab gone, after the one before it.
+    places.put(two, "window", true);
+    places.closed(four);
+    places.put(two, "panel", true);
+    assert.deepStrictEqual(names(places), ["one", "two", "three"]);
+  });
+
+  it("brings neighbouring tabs back in their order, whichever comes back first", () => {
+    for (const first of [two, three]) {
+      const places = withTabs("one", "two", "three", "four");
+      places.put(two, "window", true);
+      places.put(three, "window", true);
+      places.put(first, "panel", true);
+      places.put(first === two ? three : two, "panel", true);
+      assert.deepStrictEqual(names(places), ["one", "two", "three", "four"]);
+    }
   });
 
   it("brings the window's tabs back where they were as the window closes", () => {
     const places = withTabs("one", "two", "three");
-    places.put(one, "window", true);
+    places.put(two, "window", true);
+    places.put(three, "window", true);
     places.openedInPlace(four, false, "window", null);
     places.windowClosed();
     assert.deepStrictEqual(names(places), ["one", "two", "three", "four"]);

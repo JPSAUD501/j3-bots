@@ -39,8 +39,8 @@ const writings = (typed: string, url: string): ReadonlyArray<string> => {
  * page's address that completes it: "" when there is none, or it adds
  * nothing to what was typed.
  */
-export const completionOf = (typed: string, first: BrowserSuggestion | undefined): string => {
-  if (first === undefined || first._tag === "search" || first._tag === "tab") return "";
+export const completionOf = (typed: string, first: BrowserSuggestion): string => {
+  if (first._tag === "search" || first._tag === "tab") return "";
   const start = pastScheme(typed);
   const typedScheme = SCHEME.exec(typed)?.[0] ?? "";
   const matched = typedScheme.toLowerCase() + start;

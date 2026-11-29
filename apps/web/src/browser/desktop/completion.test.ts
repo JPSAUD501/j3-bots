@@ -35,7 +35,6 @@ describe("the completion shown in the address", () => {
     expect(completionOf("http://sh", visited("https://shop.example/"))).toBe("");
     expect(completionOf("shop ", visited("https://shop.example/"))).toBe("");
     expect(completionOf("shop", { _tag: "search", text: "shop" })).toBe("");
-    expect(completionOf("shop", undefined)).toBe("");
   });
 
   it("completes a host typed alone to the site the first row goes to", () => {
