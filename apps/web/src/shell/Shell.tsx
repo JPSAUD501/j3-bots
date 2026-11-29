@@ -300,11 +300,11 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
     (desktopBrowser?.windowFocused === true && desktopBrowser.front.window === tab);
   /** Opens the tab a bot is on, beside the conversation shown where it can show there. */
   const seeTab = (botId: BotId, tab: BrowserTabRef, opensOn: "tabs" | null) => {
-    setBrowserOpensOn(opensOn);
+    const onThisComputer = desktopBrowser?.tabs.some((each) => each.ref === tab) === true;
+    // The desktop's own browser has its tab strip in sight: it opens at the tab.
+    setBrowserOpensOn(onThisComputer ? null : opensOn);
     const here =
-      item?._tag === "bot"
-        ? item.bot.id === botId
-        : desktopBrowser?.tabs.some((each) => each.ref === tab) === true;
+      item === null ? false : item._tag === "bot" ? item.bot.id === botId : onThisComputer;
     if (here) navigation.setBrowser(tab);
     else navigation.openBrowserOf(botId, tab);
   };
@@ -936,7 +936,8 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
             inView={tabsInView}
             short={layout === "phone"}
             onSee={(botId, tab) => seeTab(botId, tab, null)}
-            onTabs={(botId, tab) => seeTab(botId, tab, "tabs")}
+            // The viewer beside the conversation shows one tab, with no list of them to open at.
+            onTabs={layout === "wide" ? null : (botId, tab) => seeTab(botId, tab, "tabs")}
             preload={layout === "wide" ? preloadBrowserViewer : preloadLiveView}
           />
           {item._tag === "bot" && (
@@ -1009,6 +1010,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
             key={browserBot.id}
             bot={browserBot}
             target={browserTarget}
+            onShown={navigation.keepBrowser}
             onClose={() => navigation.setBrowser(null)}
             headingRef={detailsHeadingRef}
             headingId={detailsHeadingId}
@@ -1020,6 +1022,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
             bot={browserBot}
             target={browserTarget}
             opensOn={browserOpensOn}
+            onOpened={() => setBrowserOpensOn(null)}
             beside={layout === "tablet"}
             onShown={navigation.keepBrowser}
             onClose={() => navigation.setBrowser(null)}

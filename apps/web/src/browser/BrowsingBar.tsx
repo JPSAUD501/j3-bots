@@ -30,8 +30,8 @@ export interface BrowsingBarProps {
   readonly short: boolean;
   /** Opens the tab a bot is on. */
   readonly onSee: (botId: BotId, tab: BrowserTabRef) => void;
-  /** Opens the browser at its tabs, from the tab a bot is on. */
-  readonly onTabs: (botId: BotId, tab: BrowserTabRef) => void;
+  /** Opens the browser at its tabs, from the tab a bot is on; null where it has no list of them. */
+  readonly onTabs: ((botId: BotId, tab: BrowserTabRef) => void) | null;
   /** Fetches the browser's code ahead, once a bot is on a tab. */
   readonly preload: () => void;
 }
@@ -64,7 +64,7 @@ function Bar({ bots, inView, short, onSee, onTabs, preload }: BrowsingBarProps) 
       browsing={browsing}
       short={short}
       onSee={() => onSee(first.botId, first.tab.ref)}
-      onTabs={() => onTabs(first.botId, first.tab.ref)}
+      onTabs={onTabs === null ? null : () => onTabs(first.botId, first.tab.ref)}
       onDismiss={() => setBrowsingBarShown(false)}
     />
   );
@@ -81,7 +81,7 @@ export function BrowsingBarView({
   readonly browsing: ReadonlyArray<BotBrowsing>;
   readonly short: boolean;
   readonly onSee: () => void;
-  readonly onTabs: () => void;
+  readonly onTabs: (() => void) | null;
   readonly onDismiss: () => void;
 }) {
   const i18n = useI18n();
@@ -98,6 +98,14 @@ export function BrowsingBarView({
   );
   const tabs = browsingTabs(browsing);
   const site = siteOf(first.tab.url) || t("browser.panel.newTab");
+  const where = (
+    <>
+      <TabIcons tabs={tabs} />
+      <span className="min-w-0 truncate">
+        {tabs.length > 1 ? `${site} · ${plural("browser.bar.tabs", tabs.length)}` : site}
+      </span>
+    </>
+  );
   return (
     <div
       role="group"
@@ -109,18 +117,21 @@ export function BrowsingBarView({
           <Part key={part.at} part={part} />
         ))}
       </p>
-      <button
-        type="button"
-        onClick={onTabs}
-        aria-label={t("browser.bar.allTabs")}
-        title={t("browser.bar.allTabs")}
-        className="pressable flex min-h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
-      >
-        <TabIcons tabs={tabs} />
-        <span className="min-w-0 truncate">
-          {tabs.length > 1 ? `${site} · ${plural("browser.bar.tabs", tabs.length)}` : site}
+      {onTabs === null ? (
+        <span className="flex min-h-8 min-w-0 flex-1 items-center gap-1.5 px-1 text-muted-foreground">
+          {where}
         </span>
-      </button>
+      ) : (
+        <button
+          type="button"
+          onClick={onTabs}
+          aria-label={t("browser.bar.allTabs")}
+          title={t("browser.bar.allTabs")}
+          className="pressable flex min-h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          {where}
+        </button>
+      )}
       <Button
         size="sm"
         variant="secondary"

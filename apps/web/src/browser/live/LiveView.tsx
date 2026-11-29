@@ -84,6 +84,8 @@ interface LiveViewProps {
   readonly target: BrowserTabRef | "front";
   /** Opens at the tabs, over the tab, as the browsing bar's icons ask. */
   readonly opensOn: "tabs" | null;
+  /** The view took `opensOn`: a view that opens later, as the window narrows again, opens at the tab. */
+  readonly onOpened: () => void;
   /** Over the conversation beside the roster, with a way back to it; on a phone's width, the whole screen. */
   readonly beside: boolean;
   /** The tab shown changed, as by a swipe or a closed tab's neighbor: the address keeps it. */
@@ -117,6 +119,7 @@ export function LiveView({
   bot,
   target,
   opensOn,
+  onOpened,
   beside,
   onShown,
   onClose,
@@ -185,6 +188,10 @@ export function LiveView({
     setAskedOn(opensOn);
     if (opensOn === "tabs") setShowTabs(true);
   }
+  const opened = useEffectEvent(onOpened);
+  useEffect(() => {
+    if (opensOn !== null) opened();
+  }, [opensOn]);
   const close = (next: () => void = onClose) => {
     pane.current?.leave();
     next();

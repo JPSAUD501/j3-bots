@@ -54,6 +54,8 @@ interface BrowserViewerProps {
   readonly bot: Bot;
   /** The tab asked for, or the bot's front tab. */
   readonly target: BrowserTabRef | "front";
+  /** The tab shown changed, as the bot's front tab moved: the address keeps it. */
+  readonly onShown: (tab: BrowserTabRef) => void;
   readonly onClose: () => void;
   readonly headingRef: RefObject<HTMLHeadingElement | null>;
   readonly headingId: string;
@@ -72,6 +74,7 @@ interface BrowserViewerProps {
 export function BrowserViewer({
   bot,
   target,
+  onShown,
   onClose,
   headingRef,
   headingId,
@@ -98,6 +101,14 @@ export function BrowserViewer({
   }
   const tab: BrowserTab | null =
     (asked === null ? null : tabs?.find((each) => each.ref === asked)) ?? front;
+  // The address follows the tab shown, so a reload shows it again and the browsing bar knows it is in view.
+  const shownRef = tab?.ref ?? null;
+  const keepShown = useEffectEvent((shown: BrowserTabRef) => {
+    if (shown !== target) onShown(shown);
+  });
+  useEffect(() => {
+    if (shownRef !== null) keepShown(shownRef);
+  }, [shownRef]);
 
   const pane = useRef<TabPaneHandle>(null);
   const requestClose = useEffectEvent((next: () => void = onClose) => {

@@ -1,9 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { currentRun, SiteOrigin, type WorkStep, WorkStepId } from "@j3-bots/contracts";
+import {
+  BotId,
+  currentRun,
+  EntryId,
+  EntryOrder,
+  SiteOrigin,
+  type WorkFoldEntry,
+  type WorkStep,
+  WorkStepId,
+} from "@j3-bots/contracts";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
-import { at } from "../../test/fixtures.ts";
-import { workRows, type WorkRow } from "./workRuns.ts";
+import { at, message } from "../../test/fixtures.ts";
+import type { TimelineItem } from "./timeline.ts";
+import { saidDuring, workRows, type WorkRow } from "./workRuns.ts";
 
 let made = 0;
 /** A finished step starting a second after the one made before it. */
@@ -106,6 +116,43 @@ describe("workRows", () => {
       false,
     );
     expect(rows[0]?._tag === "run" && rows[0].site).toBe("prices.example");
+  });
+});
+
+describe("saidDuring", () => {
+  const ana = BotId.make("ana");
+  const lia = BotId.make("lia");
+  const work = (botId: BotId, createdAt: string): TimelineItem => {
+    const fold: WorkFoldEntry = {
+      _tag: "work-fold",
+      id: EntryId.make(`fold-${botId}-${createdAt}`),
+      order: EntryOrder.make(1),
+      author: { _tag: "bot", botId },
+      createdAt: at(createdAt),
+      turnStartedAt: at(createdAt),
+      stepCount: 1,
+      apps: [],
+      work: null,
+      run: null,
+      status: { _tag: "running" },
+    };
+    return { kind: "work", key: fold.id, fold, live: true };
+  };
+  const said = (botId: BotId, createdAt: string): TimelineItem => {
+    const entry = message(createdAt, { _tag: "bot", botId });
+    return { kind: "message", key: entry.id, message: entry, position: "single" };
+  };
+
+  it("takes the bot's messages past other bots' work in a room, up to its own next turn", () => {
+    const items = [
+      work(ana, "2026-11-20T14:00:00Z"),
+      work(lia, "2026-11-20T14:00:05Z"),
+      said(lia, "2026-11-20T14:00:08Z"),
+      said(ana, "2026-11-20T14:00:10Z"),
+      work(ana, "2026-11-20T14:01:00Z"),
+      said(ana, "2026-11-20T14:01:10Z"),
+    ];
+    expect(saidDuring(items, 0)).toEqual([DateTime.toEpochMillis(at("2026-11-20T14:00:10Z"))]);
   });
 });
 

@@ -124,8 +124,9 @@ function runOf(first: WorkStep, steps: ReadonlyArray<WorkStep>, turnRuns: boolea
 
 /**
  * When the bot of the work at `index` said something during its turn, in
- * epoch milliseconds: its messages after the work's row, up to the next
- * turn's work, which `workRows` breaks runs at.
+ * epoch milliseconds: its messages after the work's row, up to its next
+ * turn's work, which `workRows` breaks runs at. In a room other bots' work
+ * comes between, and is passed over.
  */
 export function saidDuring(
   items: ReadonlyArray<TimelineItem>,
@@ -137,7 +138,11 @@ export function saidDuring(
   if (author._tag !== "bot") return [];
   const said: Array<number> = [];
   for (const item of items.slice(index + 1)) {
-    if (item.kind === "work") break;
+    if (item.kind === "work") {
+      const next = item.fold?.author;
+      if (next === undefined || (next._tag === "bot" && next.botId === author.botId)) break;
+      continue;
+    }
     if (item.kind !== "message" || item.message._tag !== "message") continue;
     const by = item.message.author;
     if (by._tag === "bot" && by.botId === author.botId) {
