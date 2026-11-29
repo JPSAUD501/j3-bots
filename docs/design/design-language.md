@@ -52,8 +52,10 @@ Three regions, the same on every surface.
 - The layout follows the width of the interface's own container, not the window's, so the same component lays out correctly in a narrow frame on a wide screen.
 - The conversation text column has a maximum width; on a wide window the space goes to margins and the details pane, not to longer lines.
 - The details pane opens from the bot's name in the conversation header, or from the pane button beside it. On a phone the name carries a chevron, because there is no pane button. At the wide layout the conversation gives up the pane's width at once and the pane slides in from the end edge into it; closing, the pane slides out and the conversation takes the width back once it has gone. As a dialog it slides in from the end edge over its scrim, the left edge in a right-to-left language. Either way the details keep their own width while they move, so nothing in them reflows.
-- Below the wide layout the details pane is a modal dialog: the roster and the conversation behind it are inert, focus is trapped inside it, the dialog handles `Escape`, and the conversation's shortcuts wait until it closes. At the wide layout it sits beside the conversation, nothing else is blocked, and `Escape` closes it from anywhere in the shell.
-- The bot's browser and the details take the same place: opening one closes the other. Leaving the browser while the operator holds the page, by any of its ways out (its close button, `Escape`, the scrim, the details' button), asks first whether to give it back.
+- Below the wide layout the details pane is a modal dialog: the roster and the conversation behind it are inert, focus is trapped inside it, the dialog handles `Escape`, and the conversation's shortcuts wait until it closes. At the wide layout it sits beside the conversation, nothing else is blocked, and it stays until it is closed from its own button, the conversation header's pane button or, in the desktop app, the Go menu.
+- **`Escape` closes what lies over something**: a menu, a popover, a dialog, and the details or the browser where they are a dialog or a sheet over the conversation. A pane beside the conversation lies over nothing, so `Escape` leaves it: pressed once more after a menu closed, it would otherwise take the pane away with it.
+- **No shell shortcut acts under a modal.** While a modal dialog covers the shell, as Settings, a confirmation or a bot's editor does, its keys are its own, wherever in it they are typed or wherever the focus was left, and no shortcut or menu command of the shell acts until it closes.
+- The bot's browser and the details take the same place: opening one closes the other. Leaving the browser while the operator holds the page, by any of its ways out (its close button, `Escape` where it is a dialog or a sheet, the scrim, the details' button), asks first whether to give it back.
 - On phones every region keeps clear of the screen's safe areas (the notch, rounded corners and home indicator) on the edges it touches, in portrait and landscape.
 
 ### Keyboard and focus
@@ -63,7 +65,7 @@ Three regions, the same on every surface.
 | Next and previous bot or room, in the order the roster draws them (pinned bots, the list, then each section; bots and rooms behind the scenes and those in a folded section are skipped); with none open, the first or the last | `Alt+↓`, `Alt+↑` (`⌥↓`, `⌥↑` on macOS) |
 | Put the cursor in the composer | `/` |
 | Stop the bot that is working, or whose background work holds a change of its settings | `Ctrl+.` (`⌘.` on macOS) |
-| Close the details pane, or the bot's browser, before anything else | `Escape` |
+| Close the menu, the dialog, or the details or the bot's browser where they lie over the conversation | `Escape` |
 | Open Settings, which no theme's CSS can hide | `Ctrl+,` (`⌘,` on macOS) |
 | Take the keyboard off the bot's page, to Done | `F6` |
 | Move through the roster | `↓` from the search field, then `↑`, `↓`, `Home`, `End` |

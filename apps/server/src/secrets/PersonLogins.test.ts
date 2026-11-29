@@ -283,3 +283,58 @@ it.effect("fills no login into a tab while a bot the login does not allow is on 
     assert.lengthOf(yield* host.loginFills, 1);
   }).pipe(Effect.provide(TestDomain.layer)),
 );
+
+it.effect(
+  "names the person's logins on a tab's page by their user names, and no other site's, nor one only for bots",
+  () =>
+    Effect.gen(function* () {
+      const logins = yield* PersonLogins;
+      const secrets = yield* Secrets;
+      const { tabs } = yield* desktopWith([
+        [`${SHOP}/login`, "both"],
+        ["https://account.shop.example.test/login", "both"],
+      ]);
+      const [login, subdomain] = tabs;
+      if (login === undefined || subdomain === undefined) return assert.fail("no tabs");
+      const add = (id: string, name: string, origin: string, username: string, forYou: boolean) =>
+        Effect.gen(function* () {
+          yield* secrets.add({
+            id: SecretId.make(id),
+            name: SecretName.make(name),
+            draft: {
+              _tag: "login",
+              origins: [SiteOrigin.make(origin)],
+              username: Redacted.make(username),
+              password: Redacted.make(`${name}-password`),
+              totp: null,
+            },
+            access: { _tag: "every-bot" },
+          });
+          if (forYou) yield* secrets.setForYou(SecretId.make(id), true);
+        }).pipe(Effect.orDie);
+      yield* add("sec_accountsaaaaaaaa", "shop-work", SHOP, "ana@work.example.test", true);
+      yield* add("sec_accountsbbbbbbbb", "shop-code", SHOP, "", true);
+      yield* add("sec_accountscccccccc", "shop-bots", SHOP, "bots@example.test", false);
+      yield* add(
+        "sec_accountsdddddddd",
+        "account-shop",
+        "https://account.shop.example.test",
+        "ana@example.test",
+        false,
+      );
+      const accounts = (tab: BrowserTabRef) =>
+        logins.accountsForTab({ tab, device: laptop }).pipe(Effect.orDie);
+
+      assert.deepStrictEqual(yield* accounts(login), [
+        { id: SecretId.make("sec_accountsbbbbbbbb"), username: "" },
+        { id: SecretId.make("sec_accountsaaaaaaaa"), username: "ana@work.example.test" },
+      ]);
+      assert.deepStrictEqual(yield* accounts(subdomain), []);
+
+      // Only for the person on the desktop that runs the tab.
+      const elsewhere = yield* logins
+        .accountsForTab({ tab: login, device: phone })
+        .pipe(Effect.flip);
+      assert.strictEqual(elsewhere._tag, "NotFound");
+    }).pipe(Effect.provide(TestDomain.layer)),
+);

@@ -7,6 +7,7 @@ import {
   type EntryId,
   type FillField,
   Invalid,
+  type LoginAccount,
   type LoginCandidate,
   type LoginMatch,
   LoginOrigins,
@@ -306,6 +307,14 @@ export class Secrets extends Context.Service<
       },
       Conflict | NotFound
     >;
+    /**
+     * The logins for the person (decision 0114) whose origins include
+     * `origin`, in their names' order, each with its user name: empty for
+     * one with none. Opens no password and records nothing.
+     */
+    readonly personAccounts: (
+      origin: SiteOrigin,
+    ) => Effect.Effect<ReadonlyArray<LoginAccount>, Conflict>;
     /**
      * A login's value for the server to type into `botId`'s browser tab on
      * a page of `origin` (`Fill.ts`): its user name, its password, or its
@@ -1159,6 +1168,30 @@ export const layer = Layer.effect(
         }),
       );
 
+    const personAccounts = (origin: SiteOrigin) =>
+      serialKnowing((known) =>
+        Effect.gen(function* () {
+          const { sql, key } = yield* ready;
+          const logins = (yield* readSecrets(sql, key, Option.none(), known)).filter(
+            (secret) =>
+              secret.forYou && secret.kind._tag === "login" && secret.kind.origins.includes(origin),
+          );
+          const rows = yield* fieldsOf(
+            sql,
+            logins.map(({ id }) => id),
+            ["username"],
+          );
+          const accounts: Array<LoginAccount> = [];
+          for (const login of logins) {
+            // A login with no user name keeps no row for it.
+            const row = rows.find((each) => each.record_id === login.id);
+            const username = row === undefined ? "" : text(yield* openRow(key, row));
+            accounts.push({ id: login.id, username });
+          }
+          return accounts;
+        }),
+      );
+
     /** One sealed field of a secret, opened; `NotFound` for a secret without it. */
     const openedField = Effect.fn("Secrets.openedField")(function* (
       sql: SqlClient.SqlClient,
@@ -1565,6 +1598,7 @@ export const layer = Layer.effect(
       totpPreview,
       keepForPerson,
       forPerson,
+      personAccounts,
       fillValue,
       filled,
       referenceValues,

@@ -379,7 +379,8 @@ function Rail({
         <p className="plan-count ps-10">{plural("routine.window.after", view.after)}</p>
       )}
       {/* Each step that starts, said once, politely. */}
-      <p aria-live="polite" className="sr-only">
+      {/* A status, not `aria-live`: a modal keeps out every `[aria-live]` and what holds it (`covered.ts`). */}
+      <p role="status" className="sr-only">
         {at?._tag === "bot" && at.state === "doing" ? botStationTitle(at, ctx) : ""}
       </p>
     </div>

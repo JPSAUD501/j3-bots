@@ -142,11 +142,9 @@ export const serve = Effect.fn("desktop.menus")(function* ({
         const { t } = language.i18n();
         /** A shortcut the page handles: shown in the menu, its keys left to the page. */
         const pageKey = (accelerator: string): Partial<MenuItemConstructorOptions> =>
-          // On macOS a menu always takes its keys, which would take `/` and
-          // Escape from what is typed: those two are named, not bound.
-          MAC && (accelerator === "/" || accelerator === "Escape")
-            ? {}
-            : { accelerator, registerAccelerator: false };
+          // On macOS a menu always takes its keys, which would take `/` from
+          // what is typed: it is named, not bound.
+          MAC && accelerator === "/" ? {} : { accelerator, registerAccelerator: false };
         const go: MenuItemConstructorOptions[] = [
           {
             id: "quickAccess",
@@ -187,7 +185,7 @@ export const serve = Effect.fn("desktop.menus")(function* ({
           {
             id: "closeDetails",
             label: t("desktop.menu.closeDetails"),
-            ...pageKey("Escape"),
+            // No key: Escape closes what lies over something, and the panel lies beside.
             click: () => send({ _tag: "closeDetails" }),
           },
           { type: "separator" },

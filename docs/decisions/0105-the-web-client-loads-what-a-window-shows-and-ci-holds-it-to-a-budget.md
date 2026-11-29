@@ -25,7 +25,7 @@ What was open:
 
 ### What a window loads
 
-- **The first load** is the window's route chunk, the shell, the timeline, the details and the browser beside a conversation, and the catalog of the operator's language. The shell moves focus into the details and the browser, and hands them Escape, in the same render that opens them, so they cannot arrive later. Only that language's catalog is fetched (`loadI18n`). A change of language keeps the old words on screen until the new catalog arrives.
+- **The first load** is the window's route chunk, the shell, the timeline, the details and the browser beside a conversation, and the catalog of the operator's language. The shell moves focus into the details and the browser in the same render that opens them, and as a dialog or a sheet below the wide layout they take Escape then, so they cannot arrive later. Only that language's catalog is fetched (`loadI18n`). A change of language keeps the old words on screen until the new catalog arrives.
 - **Deferred components.** What most sessions never open is a `deferred` component (`apps/web/src/lib/deferred.tsx`). Its code is fetched the first time it is wanted, and it renders nothing until then. Once fetched, it renders at once.
   - This covers Settings' pages, the first run, the document viewer, the screen recording sheet, and the dialogs for bots, memory, connectors, rooms and templates.
   - A dialog the app keeps mounted while closed fetches nothing until it first opens, then stays mounted, so it closes as it opens.

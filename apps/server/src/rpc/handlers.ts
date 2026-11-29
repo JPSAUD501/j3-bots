@@ -401,6 +401,8 @@ export const handlers = J3Rpcs.toLayer(
         personLogins.matchOffer({ tab, offer, device: device.id }),
       "secrets.saveFromTab": ({ id, tab, offer }) =>
         personLogins.saveFromTab({ id, tab, offer, device: device.id }),
+      "secrets.accountsForTab": ({ tab }) =>
+        personLogins.accountsForTab({ tab, device: device.id }),
       "secrets.fillTab": ({ id, tab }) => personLogins.fillTab({ id, tab, device: device.id }),
       "secrets.totpPreview": ({ id }) => secrets.totpPreview(id),
       "voice.subscribe": () => voice.status,

@@ -6,6 +6,7 @@ import {
   type EntryId,
   type LoginCandidate,
   type LoginMatch,
+  type LoginAccount,
   type LoginOfferMatch,
   type LoginSaveOutcome,
   type PersonFillOutcome,
@@ -154,6 +155,13 @@ export class Secrets extends Context.Service<
     ) => Effect.Effect<
       SecretsResult<{ readonly outcome: LoginSaveOutcome; readonly secret: Secret }>
     >;
+    /**
+     * The person's logins on the page of a tab of this desktop's browser, by
+     * their user names (decision 0114): never a password.
+     */
+    readonly accountsForTab: (
+      tab: BrowserTabRef,
+    ) => Effect.Effect<SecretsResult<ReadonlyArray<LoginAccount>>>;
     /** Fills a login for the person into a tab of this desktop's browser (decision 0114). */
     readonly fillTab: (
       tab: BrowserTabRef,
@@ -332,6 +340,9 @@ export const layer = Layer.effect(
       ) {
         const id = yield* newId;
         return yield* request((client) => client["secrets.saveFromTab"]({ id, tab, offer }));
+      }),
+      accountsForTab: Effect.fn("Secrets.accountsForTab")(function* (tab: BrowserTabRef) {
+        return yield* request((client) => client["secrets.accountsForTab"]({ tab }));
       }),
       fillTab: Effect.fn("Secrets.fillTab")(function* (tab: BrowserTabRef, id: SecretId) {
         return yield* request((client) => client["secrets.fillTab"]({ id, tab }));

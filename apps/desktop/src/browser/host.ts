@@ -82,7 +82,9 @@ export type LocalBrowserEvent =
   /** A bot is typing a saved login into the tab: the person's input there waits until it ends. */
   | { readonly type: "held"; readonly tab: BrowserTabRef; readonly held: boolean }
   /** The tab's offer to save a login the person sent came or went (decision 0114). */
-  | { readonly type: "offered"; readonly tab: BrowserTabRef };
+  | { readonly type: "offered"; readonly tab: BrowserTabRef }
+  /** A login the person picked was put into the tab's page: the keys go there, to its field. */
+  | { readonly type: "filled"; readonly tab: BrowserTabRef };
 
 /** The desktop's browser, for the server's link and for the app's own view of it. */
 export interface DesktopBrowser {
@@ -1165,7 +1167,13 @@ export const makeDesktopBrowser = (options: {
             const logins = entries.get(tab)?.logins;
             return logins === null || logins === undefined
               ? Effect.fail(new BrowserHostError({ reason: "no-tab" }))
-              : logins.fill(login);
+              : logins
+                  .fill(login)
+                  .pipe(
+                    Effect.tap((result) =>
+                      result._tag === "filled" ? tellApp({ type: "filled", tab }) : Effect.void,
+                    ),
+                  );
           }),
         takeLogin: ({ tab, offer }) =>
           Effect.suspend(() => {

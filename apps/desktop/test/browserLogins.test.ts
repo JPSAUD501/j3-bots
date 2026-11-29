@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { CommandId, ServerOrigin, SiteOrigin } from "@j3-bots/contracts";
+import { CommandId, SecretId, SecretName, ServerOrigin, SiteOrigin } from "@j3-bots/contracts";
 import { BRIDGE_KEY } from "@j3-bots/desktop-bridge";
 import * as Server from "@j3-bots/server/testing";
 import { assert, it } from "@effect/vitest";
@@ -183,7 +183,10 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* Effect.promise(async () => {
           await again.locator("#pass").waitFor({ timeout: STEP });
           await main.getByRole("button", { name: "Fill a login" }).click({ timeout: STEP });
-          await main.getByRole("menuitem", { name: login.name }).click({ timeout: STEP });
+          // Named by its account, not by the secret's name.
+          await main
+            .getByRole("menuitem", { name: USERNAME, exact: true })
+            .click({ timeout: STEP });
           await again.waitForFunction(
             ([username, password]) => {
               const field = (id: string) => {
@@ -218,6 +221,33 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           assert.notInclude(heard, PASSWORD);
           assert.notInclude(heard, NEW_PASSWORD);
         }
+
+        // A second login of the same account there: each row also says which login it is.
+        const other = SecretName.make("shop-other");
+        yield* secrets
+          .add({
+            id: SecretId.make("sec_logintestother00"),
+            name: other,
+            draft: {
+              _tag: "login",
+              origins: [SiteOrigin.make(site)],
+              username: Redacted.make(USERNAME),
+              password: Redacted.make("fake-pass-other-login"),
+              totp: null,
+            },
+            access: { _tag: "bots", botIds: [] },
+            forYou: true,
+          })
+          .pipe(Effect.orDie);
+        yield* go(`${site}/login`);
+        yield* Effect.promise(async () => {
+          await again.locator("#pass").waitFor({ timeout: STEP });
+          await main.getByRole("button", { name: "Fill a login" }).click({ timeout: STEP });
+          const rows = main.getByRole("menuitem").filter({ hasText: USERNAME });
+          await rows.filter({ hasText: login.name }).waitFor({ timeout: STEP });
+          await rows.filter({ hasText: other }).waitFor({ timeout: STEP });
+          assert.strictEqual(await rows.count(), 2);
+        });
       }),
     240_000,
   );

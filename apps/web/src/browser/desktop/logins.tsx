@@ -11,9 +11,10 @@ import {
   siteOriginOf,
 } from "@j3-bots/contracts";
 import type { DesktopBrowserCommand, DesktopBrowserTab } from "@j3-bots/desktop-bridge";
+import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { KeyRoundIcon } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../../app/context";
 import type { SecretsIntents } from "../../components/secrets/parts";
 import { useSecretsFailureText } from "../../components/secrets/parts";
@@ -36,6 +37,8 @@ export interface BrowserLogins {
   readonly saved: ReadonlyArray<Secret>;
   readonly match: SecretsIntents["matchOffer"];
   readonly save: SecretsIntents["saveFromTab"];
+  /** The person's logins on a tab's page, by their user names. */
+  readonly accounts: SecretsIntents["accountsForTab"];
   readonly fill: SecretsIntents["fillTab"];
 }
 
@@ -46,7 +49,10 @@ export interface BrowserLogins {
  */
 export function useBrowserLogins(secrets: {
   readonly view: SecretsView;
-  readonly intents: Pick<SecretsIntents, "matchOffer" | "saveFromTab" | "fillTab">;
+  readonly intents: Pick<
+    SecretsIntents,
+    "matchOffer" | "saveFromTab" | "accountsForTab" | "fillTab"
+  >;
 }): BrowserLogins | undefined {
   const on = usePersonLogins();
   const { view, intents } = secrets;
@@ -59,6 +65,7 @@ export function useBrowserLogins(secrets: {
             saved: list.filter((secret) => secret.forYou && secret.kind._tag === "login"),
             match: intents.matchOffer,
             save: intents.saveFromTab,
+            accounts: intents.accountsForTab,
             fill: intents.fillTab,
           },
     [on, list, intents],
@@ -240,7 +247,9 @@ export function LoginNoticeStrip({
 
 /**
  * The key in the address bar, on a page of a site the person saved a login
- * for: it lists them by name, and the one chosen is filled into the page.
+ * for: it lists them by account, as the person knows them, and the one
+ * chosen is filled into the page, which then has the keys, in the filled
+ * field, as a browser's autofill leaves them.
  */
 export function LoginKey({
   tab,
@@ -259,17 +268,33 @@ export function LoginKey({
 }) {
   const { t } = useI18n();
   const failureText = useSecretsFailureText();
+  const accounts = useAccounts(logins.accounts, tab, fitting);
+  const trigger = useRef<HTMLButtonElement>(null);
+  // A login picked from the list: the host hands the page the keys once it is filled, so the
+  // list gives none back to the key, which would take them from the field.
+  const picked = useRef(false);
   const fill = (id: SecretId) => {
+    picked.current = true;
     const at = { tab: tab.ref, url: tab.url };
     void logins.fill(tab.ref, id).then((result: SecretsResult<PersonFillOutcome>) => {
       const text =
         result._tag === "done" ? filledText(result.value, t) : failureText(result.failure);
-      if (text !== null) onNotice({ ...at, text });
+      if (text === null) return;
+      // Nothing was filled: the keys go back where the person was.
+      trigger.current?.focus();
+      onNotice({ ...at, text });
     });
   };
+  const rows = loginRows(fitting, accounts);
   return (
-    <MenuPrimitive.Root onOpenChange={onOpen}>
+    <MenuPrimitive.Root
+      onOpenChange={(open) => {
+        if (open) picked.current = false;
+        onOpen(open);
+      }}
+    >
       <MenuPrimitive.Trigger
+        ref={trigger}
         className={cn(control, "-me-2 size-7")}
         aria-label={t("desktopBrowser.logins.key")}
         title={t("desktopBrowser.logins.key")}
@@ -278,14 +303,19 @@ export function LoginKey({
       </MenuPrimitive.Trigger>
       <MenuPrimitive.Portal>
         <MenuPrimitive.Positioner side="bottom" align="end" sideOffset={10} className="z-50">
-          <MenuPrimitive.Popup className={cn(popup, "min-w-56")}>
+          <MenuPrimitive.Popup finalFocus={() => !picked.current} className={cn(popup, "min-w-56")}>
             <MenuPrimitive.Group>
               <MenuPrimitive.GroupLabel className="px-2.5 pt-1 pb-1.5 text-xs text-muted-foreground">
                 {t("desktopBrowser.logins.key.heading", { site: hostOf(tab.url) })}
               </MenuPrimitive.GroupLabel>
-              {fitting.map((secret) => (
-                <MenuItem key={secret.id} onClick={() => fill(secret.id)}>
-                  <span className="truncate">{secret.name}</span>
+              {rows.map(({ id, label, aside }) => (
+                <MenuItem key={id} onClick={() => fill(id)}>
+                  <span className="truncate">{label}</span>
+                  {aside !== null && (
+                    <span className="ms-auto truncate ps-3 text-xs text-muted-foreground">
+                      {aside}
+                    </span>
+                  )}
                 </MenuItem>
               ))}
             </MenuPrimitive.Group>
@@ -294,4 +324,72 @@ export function LoginKey({
       </MenuPrimitive.Portal>
     </MenuPrimitive.Root>
   );
+}
+
+/** A row of the key's list: a login by its account, or by its name when it has none. */
+export interface LoginRow {
+  readonly id: SecretId;
+  readonly label: string;
+  /** Its name, beside a label another row has too, to tell the two apart. */
+  readonly aside: string | null;
+}
+
+/** The key's rows for `fitting`, by the accounts read for them (`null`: none read yet). */
+export function loginRows(
+  fitting: ReadonlyArray<Secret>,
+  accounts: ReadonlyMap<SecretId, string> | null,
+): ReadonlyArray<LoginRow> {
+  const labelled = fitting.map((secret) => {
+    const account = accounts?.get(secret.id) ?? "";
+    return { secret, label: account === "" ? secret.name : account };
+  });
+  return labelled.map(({ secret, label }) => ({
+    id: secret.id,
+    label,
+    aside:
+      label !== secret.name &&
+      labelled.some((other) => other.secret !== secret && other.label === label)
+        ? secret.name
+        : null,
+  }));
+}
+
+/**
+ * The user names of the person's logins on the tab's page, by login, read
+ * as the key shows and again as its page or the logins change; null until
+ * read, or when they cannot be, and the list names the logins by name.
+ */
+function useAccounts(
+  read: BrowserLogins["accounts"],
+  tab: DesktopBrowserTab,
+  fitting: ReadonlyArray<Secret>,
+): ReadonlyMap<SecretId, string> | null {
+  // What the answer is for: the page, and the logins as they are, so one renamed or given
+  // another user name is read again.
+  // The server answers for the page's origin: another address on it is the same answer.
+  const origin = URL.parse(tab.url)?.origin ?? tab.url;
+  const asked = [
+    tab.ref,
+    origin,
+    ...fitting.map((secret) => `${secret.id}@${DateTime.toEpochMillis(secret.updatedAt)}`),
+  ].join("\n");
+  const [accounts, setAccounts] = useState<{
+    readonly asked: string;
+    readonly names: ReadonlyMap<SecretId, string>;
+  } | null>(null);
+  const { ref } = tab;
+  useEffect(() => {
+    let current = true;
+    void read(ref).then((result) => {
+      if (!current || result._tag !== "done") return;
+      setAccounts({
+        asked,
+        names: new Map(result.value.map((account) => [account.id, account.username])),
+      });
+    });
+    return () => {
+      current = false;
+    };
+  }, [read, ref, asked]);
+  return accounts !== null && accounts.asked === asked ? accounts.names : null;
 }
