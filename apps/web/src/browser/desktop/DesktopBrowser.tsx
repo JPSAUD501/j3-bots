@@ -2,14 +2,11 @@
 import type { BookmarksClient } from "@j3-bots/client-runtime";
 import { BOOKMARKS_BAR, type BrowserTabRef, OTHER_BOOKMARKS } from "@j3-bots/contracts";
 import {
-  type BrowserPlace,
   type BrowserShortcut,
   browserShortcutOf,
   type DesktopBrowserCommand,
 } from "@j3-bots/desktop-bridge";
-import { ChevronLeftIcon } from "lucide-react";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
-import { useI18n } from "../../app/context";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import { toggleBarShown, useBarShown } from "./bookmarks/barShown";
 import { BookmarksBar } from "./bookmarks/BookmarksBar";
@@ -36,15 +33,13 @@ import {
 import { PageArea } from "./PageArea";
 import type { BarPresence } from "./presence/bar";
 import { SitePrompt, SitePromptStatus } from "./permissions/SitePrompt";
-import { frontOf, tabsIn, useDesktopBrowser } from "./state";
+import { frontOf, useDesktopBrowser } from "./state";
 import { TabStrip } from "./TabStrip";
 import { Toolbar } from "./Toolbar";
 
-// The desktop app's own browser in one of its places: beside the
-// conversation in the main window (`panel`), or filling the browser's own
-// window (`window`). Nothing in it is there only for bots but the faces and
-// the line of who is on a tab: someone who never used a bot sees an
-// ordinary browser.
+// The desktop app's own browser, filling its own window. Nothing in it is
+// there only for bots but the faces and the line of who is on a tab: someone
+// who never used a bot sees an ordinary browser.
 
 const mac = onMac;
 
@@ -61,12 +56,9 @@ const TAB_SHORTCUTS: Partial<Record<BrowserShortcut, number>> = {
 
 export function DesktopBrowser({
   bridge,
-  place,
   held = false,
   presence,
   logins,
-  onClose,
-  onToConversation,
   onSignIns,
   onBotConversation,
   bookmarks: bookmarksClient,
@@ -74,24 +66,17 @@ export function DesktopBrowser({
   readonly bridge: DesktopBrowserBridge;
   /** The person's bookmarks, which the server keeps. */
   readonly bookmarks: BookmarksClient;
-  readonly place: BrowserPlace;
-  /** Something of the window moves over the page's place, as a divider being dragged: a still stands in for it. */
+  /** The page shows as its still, never as the app's view: the gallery's, which has none. */
   readonly held?: boolean | undefined;
   /** Who is on a tab, from the server: the faces on its tab, and the line in the bar. */
   readonly presence?: BarPresence | undefined;
   /** The person's logins: the offer to save one after they sign in, and the key that fills one. */
   readonly logins?: BrowserLogins | undefined;
-  /** Closes the panel beside the conversation. */
-  readonly onClose?: (() => void) | undefined;
-  /** Over the conversation, in a narrow window: back to it. */
-  readonly onToConversation?: (() => void) | undefined;
   readonly onSignIns?: (() => void) | undefined;
   /** Goes to the conversation of the bot on the tab. */
   readonly onBotConversation?: ((tab: BrowserTabRef) => void) | undefined;
 }) {
-  const { t } = useI18n();
   const state = useDesktopBrowser(bridge);
-  const root = useRef<HTMLDivElement>(null);
   const addressRef = useRef<HTMLInputElement>(null);
   const [covering, setCovering] = useState<ReadonlySet<string>>(new Set());
   // The tab being searched; another in front, and finding ends.
@@ -127,8 +112,8 @@ export function DesktopBrowser({
   );
   const command = useCallback((asked: DesktopBrowserCommand) => bridge.command(asked), [bridge]);
 
-  const tabs = state === null ? [] : tabsIn(state, place);
-  const tab = state === null ? null : frontOf(state, place);
+  const tabs = state?.tabs ?? [];
+  const tab = state === null ? null : frontOf(state);
   const ref = tab?.ref ?? null;
   const finding = ref !== null && findingIn === ref;
   const newTab = tab === null || (tab.url === "" && tab.internal === null);
@@ -156,10 +141,10 @@ export function DesktopBrowser({
     setStarred(null);
   }
   const editingStar = starred !== null && starred.on === ref ? starred : null;
-  const openPage = (page: "bookmarks" | "history") => command({ _tag: "openPage", page, place });
+  const openPage = (page: "bookmarks" | "history") => command({ _tag: "openPage", page });
   /** Opens a bookmark here, or in a new tab. */
   const openUrl = (url: string, inNewTab: boolean) => {
-    if (inNewTab || ref === null) command({ _tag: "open", input: url, private: false, place });
+    if (inNewTab || ref === null) command({ _tag: "open", input: url, private: false });
     else command({ _tag: "go", tab: ref, input: url });
   };
   // An empty bar would only take room: it shows once there is a bookmark on it, or among the others.
@@ -180,23 +165,23 @@ export function DesktopBrowser({
     const index = TAB_SHORTCUTS[pressed];
     if (index !== undefined || pressed === "lastTab") {
       const to = pressed === "lastTab" ? tabs.at(-1) : tabs[index ?? 0];
-      if (to !== undefined) command({ _tag: "show", tab: to.ref, place });
+      if (to !== undefined) command({ _tag: "show", tab: to.ref });
       return;
     }
     const at = tabs.findIndex((each) => each.ref === ref);
     switch (pressed) {
       case "newTab":
-        return command({ _tag: "open", private: false, place });
+        return command({ _tag: "open", private: false });
       case "newPrivateTab":
-        return command({ _tag: "open", private: true, place });
+        return command({ _tag: "open", private: true });
       case "reopenTab":
-        return command({ _tag: "reopen", place });
+        return command({ _tag: "reopen" });
       case "nextTab":
       case "previousTab": {
         if (tabs.length === 0) return;
         const step = pressed === "nextTab" ? 1 : -1;
         const to = tabs[(at + step + tabs.length) % tabs.length];
-        if (to !== undefined) command({ _tag: "show", tab: to.ref, place });
+        if (to !== undefined) command({ _tag: "show", tab: to.ref });
         return;
       }
       case "address":
@@ -230,7 +215,7 @@ export function DesktopBrowser({
       case "moveTabLater": {
         const index = at + (pressed === "moveTabEarlier" ? -1 : 1);
         if (index < 0 || index >= tabs.length) return;
-        return command({ _tag: "move", tab: ref, place, index });
+        return command({ _tag: "move", tab: ref, index });
       }
       case "back":
         return command({ _tag: "back", tab: ref });
@@ -251,9 +236,7 @@ export function DesktopBrowser({
       case "print":
         return command({ _tag: "print", tab: ref });
       case "fullscreen":
-        return command({ _tag: "fullscreen", place });
-      case "togglePlace":
-        return command({ _tag: "show", tab: ref, place: place === "panel" ? "window" : "panel" });
+        return command({ _tag: "fullscreen" });
       case "botConversation":
         return onBotConversation?.(ref);
       default:
@@ -264,14 +247,7 @@ export function DesktopBrowser({
   useEffect(() => bridge.onShortcut(shortcut), [bridge]);
   useEffect(() => {
     const pressed = (event: KeyboardEvent) => {
-      // In the main window, only while the browser has the keys; its own window is all browser.
-      const target = event.target;
-      if (
-        place === "panel" &&
-        !(target instanceof Node && root.current?.contains(target) === true)
-      ) {
-        return;
-      }
+      // The window is all browser: its keys are the browser's wherever the focus is.
       const found = browserShortcutOf(
         {
           key: event.key,
@@ -288,28 +264,16 @@ export function DesktopBrowser({
     };
     window.addEventListener("keydown", pressed);
     return () => window.removeEventListener("keydown", pressed);
-  }, [place]);
+  }, []);
 
   return (
-    <div ref={root} className="flex h-full min-h-0 w-full flex-col bg-sidebar">
+    <div className="flex h-full min-h-0 w-full flex-col bg-sidebar">
       {/* The top row, which the window's controls may share. */}
       <div className="window-row flex items-end window-px-0">
-        {onToConversation !== undefined && (
-          <button
-            type="button"
-            onClick={onToConversation}
-            className="pressable mb-1 ms-1.5 inline-flex h-7 shrink-0 items-center gap-0.5 rounded-full ps-1 pe-2.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground [&_svg]:size-4"
-          >
-            <ChevronLeftIcon className="rtl:-scale-x-100" />
-            {t("desktopBrowser.toConversation")}
-          </button>
-        )}
         <div className="min-w-0 flex-1">
           <TabStrip
             bridge={bridge}
-            place={place}
             tabs={tabs}
-            everyTab={state?.tabs ?? []}
             front={ref}
             presence={presence}
             command={command}
@@ -322,7 +286,6 @@ export function DesktopBrowser({
       <div className="flex min-h-0 flex-1 flex-col bg-background">
         <Toolbar
           bridge={bridge}
-          place={place}
           tab={tab}
           downloads={state?.downloads ?? []}
           downloadsUnseen={state?.downloadsUnseen ?? false}
@@ -372,7 +335,6 @@ export function DesktopBrowser({
           onHistory={() => openPage("history")}
           onFind={() => setFindingIn(ref)}
           onSignIns={onSignIns}
-          onClose={onClose}
           command={command}
         />
         {bar && bookmarks !== null && (
@@ -381,7 +343,6 @@ export function DesktopBrowser({
         <PageArea
           bridge={bridge}
           tab={tab}
-          place={place}
           covered={held || covering.size > 0 || editingStar !== null}
           strip={
             tab !== null && (

@@ -2,11 +2,7 @@
 import { Popover } from "@base-ui/react/popover";
 import { siteOf } from "@j3-bots/client-runtime/presentation";
 import type { BrowserTabRef } from "@j3-bots/contracts";
-import type {
-  BrowserPlace,
-  DesktopBrowserCommand,
-  DesktopBrowserTab,
-} from "@j3-bots/desktop-bridge";
+import type { DesktopBrowserCommand, DesktopBrowserTab } from "@j3-bots/desktop-bridge";
 import { ChevronDownIcon, EyeOffIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { useI18n } from "../../app/context";
@@ -17,11 +13,9 @@ import { SiteTile } from "./SiteTile";
 import { usePageNamer } from "./internal/InternalPage";
 import { tabName } from "./state";
 
-// Every tab, of both places, in a list to find one by its title, its site or
-// the bots on it: the strip's button opens it, and so does Ctrl+Shift+A. The
-// tab picked comes in front where it is.
-
-const PLACES: ReadonlyArray<BrowserPlace> = ["panel", "window"];
+// Every tab, in a list to find one by its title, its site or the bots on
+// it: the strip's button opens it, and so does Ctrl+Shift+A. The tab picked
+// comes in front.
 
 /** Whether `tab` is one `words` finds: each word in its title, its address or a bot's name. */
 const finds = (
@@ -34,7 +28,6 @@ const finds = (
 };
 
 export function TabSearch({
-  place,
   tabs,
   front,
   presence,
@@ -42,9 +35,6 @@ export function TabSearch({
   onOpen,
   command,
 }: {
-  /** The place whose strip has the button. */
-  readonly place: BrowserPlace;
-  /** Every tab, of both places. */
   readonly tabs: ReadonlyArray<DesktopBrowserTab>;
   readonly front: BrowserTabRef | null;
   readonly presence?: BarPresence | undefined;
@@ -71,17 +61,11 @@ export function TabSearch({
     .toLocaleLowerCase()
     .split(/\s+/)
     .filter((word) => word !== "");
-  const found = tabs.filter((tab) => finds(tab, presence?.names(tab.ref) ?? [], words));
-  // This place's tabs first, then the other's, each under its own heading when both have some.
-  const groups = PLACES.toSorted((a, b) => (a === place ? -1 : b === place ? 1 : 0))
-    .map((each) => ({ place: each, tabs: found.filter((tab) => tab.place === each) }))
-    .filter((group) => group.tabs.length > 0);
-  const headed = groups.length > 1;
-  const listed = groups.flatMap((group) => group.tabs);
+  const listed = tabs.filter((tab) => finds(tab, presence?.names(tab.ref) ?? [], words));
   const shown = Math.min(active, Math.max(0, listed.length - 1));
 
   const pick = (tab: DesktopBrowserTab) => {
-    command({ _tag: "show", tab: tab.ref, place: tab.place });
+    command({ _tag: "show", tab: tab.ref });
     onOpen(false);
   };
 
@@ -142,61 +126,35 @@ export function TabSearch({
                 aria-label={t("desktopBrowser.tabs")}
                 className="flex max-h-96 flex-col overflow-y-auto"
               >
-                {groups.map((group) => (
+                {listed.map((tab, index) => (
                   <div
-                    key={group.place}
-                    role="group"
-                    aria-label={
-                      headed ? t(`desktopBrowser.tabStrip.search.${group.place}`) : undefined
-                    }
-                  >
-                    {headed && (
-                      <p
-                        aria-hidden
-                        className="px-2.5 pt-2 pb-1 text-xs font-medium text-muted-foreground"
-                      >
-                        {t(`desktopBrowser.tabStrip.search.${group.place}`)}
-                      </p>
+                    key={tab.ref}
+                    id={`${list}-${index}`}
+                    role="option"
+                    aria-selected={index === shown}
+                    onPointerMove={() => setActive(index)}
+                    onClick={() => pick(tab)}
+                    className={cn(
+                      "flex h-11 cursor-default items-center gap-2.5 rounded-md px-2.5",
+                      index === shown && "bg-muted",
                     )}
-                    {group.tabs.map((tab) => {
-                      const index = listed.indexOf(tab);
-                      return (
-                        <div
-                          key={tab.ref}
-                          id={`${list}-${index}`}
-                          role="option"
-                          aria-selected={index === shown}
-                          onPointerMove={() => setActive(index)}
-                          onClick={() => pick(tab)}
-                          className={cn(
-                            "flex h-11 cursor-default items-center gap-2.5 rounded-md px-2.5",
-                            index === shown && "bg-muted",
-                          )}
-                        >
-                          <SiteTile url={tab.url} title={tab.title} icon={tab.icon} />
-                          <span className="flex min-w-0 flex-1 flex-col">
-                            <span
-                              className={cn(
-                                "truncate",
-                                tab.ref === front && tab.place === place && "font-medium",
-                              )}
-                            >
-                              {tabName(tab, named)}
-                            </span>
-                            <span className="truncate text-xs text-muted-foreground">
-                              {siteOf(tab.url)}
-                            </span>
-                          </span>
-                          {tab.private && (
-                            <EyeOffIcon
-                              aria-label={t("desktopBrowser.private")}
-                              className="size-3.5 shrink-0"
-                            />
-                          )}
-                          {presence?.faces(tab.ref)}
-                        </div>
-                      );
-                    })}
+                  >
+                    <SiteTile url={tab.url} title={tab.title} icon={tab.icon} />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className={cn("truncate", tab.ref === front && "font-medium")}>
+                        {tabName(tab, named)}
+                      </span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {siteOf(tab.url)}
+                      </span>
+                    </span>
+                    {tab.private && (
+                      <EyeOffIcon
+                        aria-label={t("desktopBrowser.private")}
+                        className="size-3.5 shrink-0"
+                      />
+                    )}
+                    {presence?.faces(tab.ref)}
                   </div>
                 ))}
               </div>

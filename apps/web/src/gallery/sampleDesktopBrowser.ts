@@ -37,7 +37,6 @@ export const sampleDesktopTab = (
   zoom: 100,
   private: false,
   held: false,
-  place: "panel",
   pending: null,
   failed: null,
   internal: null,
@@ -158,11 +157,9 @@ export function sampleDesktopBrowser(
   const changed = new Set<(state: DesktopBrowserState) => void>();
   const found = new Set<(found: BrowserFound) => void>();
   const stills = new Set<(still: BrowserStill) => void>();
-  // The page in front of every place, drawn.
+  // The page in front, drawn.
   const draw = (listener: (still: BrowserStill) => void) => {
-    for (const ref of [state.front.panel, state.front.window]) {
-      if (ref !== null) listener({ tab: ref, image: PAGE_DRAWING });
-    }
+    if (state.front !== null) listener({ tab: state.front, image: PAGE_DRAWING });
   };
   const set = (next: DesktopBrowserState) => {
     state = next;
@@ -181,30 +178,18 @@ export function sampleDesktopBrowser(
           title: "",
           canGoBack: false,
           private: asked.private,
-          place: asked.place,
         });
-        set({
-          ...state,
-          tabs: [...state.tabs, tab],
-          front: { ...state.front, [asked.place]: tab.ref },
-        });
+        set({ ...state, tabs: [...state.tabs, tab], front: tab.ref });
         return;
       }
       case "close": {
         const tabs = state.tabs.filter((tab) => tab.ref !== asked.tab);
-        const frontOf = (ref: BrowserTabRef | null) =>
-          ref === asked.tab ? (tabs.at(-1)?.ref ?? null) : ref;
-        set({
-          ...state,
-          tabs,
-          front: { panel: frontOf(state.front.panel), window: frontOf(state.front.window) },
-          canReopen: true,
-        });
+        const front = state.front === asked.tab ? (tabs.at(-1)?.ref ?? null) : state.front;
+        set({ ...state, tabs, front, canReopen: true });
         return;
       }
       case "show":
-        onTab(asked.tab, (tab) => ({ ...tab, place: asked.place }));
-        set({ ...state, front: { ...state.front, [asked.place]: asked.tab } });
+        set({ ...state, front: asked.tab });
         return;
       case "zoom":
         onTab(asked.tab, (tab) => ({
@@ -228,10 +213,7 @@ export function sampleDesktopBrowser(
         const moved = state.tabs.find((tab) => tab.ref === asked.tab);
         if (moved === undefined) return;
         const others = state.tabs.filter((tab) => tab.ref !== asked.tab);
-        const here = others.filter((tab) => tab.place === asked.place);
-        const before = here[asked.index];
-        const at = before === undefined ? others.length : others.indexOf(before);
-        others.splice(at, 0, { ...moved, place: asked.place });
+        others.splice(Math.min(asked.index, others.length), 0, moved);
         set({ ...state, tabs: others });
         return;
       }
@@ -244,9 +226,8 @@ export function sampleDesktopBrowser(
         }));
         return;
       case "openPage": {
-        const front = state.front[asked.place];
-        if (front !== null) {
-          onTab(front, (tab) => ({ ...tab, url: "", title: "", internal: asked.page }));
+        if (state.front !== null) {
+          onTab(state.front, (tab) => ({ ...tab, url: "", title: "", internal: asked.page }));
         }
         return;
       }
@@ -319,7 +300,6 @@ export function sampleDesktopBrowser(
     // The gallery draws no page: who is on a tab shows only around it.
     presence: () => {},
     preview: () => Promise.resolve(PAGE_DRAWING),
-    onDragOver: () => () => {},
     // Nor a page's menu, from which a bot is asked.
     lastBot: () => {},
     onAsk: () => () => {},

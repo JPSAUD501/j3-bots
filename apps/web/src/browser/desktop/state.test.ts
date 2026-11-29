@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { DesktopDownload } from "@j3-bots/desktop-bridge";
 import { describe, expect, it } from "vite-plus/test";
-import { sampleDesktopTab } from "../../gallery/sampleDesktopBrowser";
-import { downloadsShown, livesInWindow } from "./state";
+import { downloadsShown } from "./state";
 
 const download = (state: DesktopDownload["state"]): DesktopDownload => ({
   id: `download-${state}`,
@@ -31,18 +30,5 @@ describe("the downloads button", () => {
 
   it("stays while the person holds the list, with nothing to show", () => {
     expect(downloadsShown({ downloads: [], downloadsUnseen: false }, true)).toBe(true);
-  });
-});
-
-describe("where the browser lives", () => {
-  const state = (places: ReadonlyArray<"panel" | "window">, windowOpen: boolean) => ({
-    tabs: places.map((place, index) => sampleDesktopTab(`tab-${index}`, { place })),
-    windowOpen,
-  });
-
-  it("lives in its window alone once the window holds every tab", () => {
-    expect(livesInWindow(state(["window", "window"], true))).toBe(true);
-    expect(livesInWindow(state(["window", "panel"], true))).toBe(false);
-    expect(livesInWindow(state([], false))).toBe(false);
   });
 });

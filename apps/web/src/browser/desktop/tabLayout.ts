@@ -36,8 +36,6 @@ export interface Room {
 export interface StripLayout {
   /** Every tab drawn, in order. */
   readonly slots: ReadonlyArray<Slot>;
-  /** The room left open for a tab dragged in, when one is. */
-  readonly gap: Room | null;
   /** From the first tab's start to the last tab's end. */
   readonly width: number;
   /** The tabs are wider together than the room: the strip scrolls. */
@@ -47,19 +45,16 @@ export interface StripLayout {
 /**
  * The tabs laid out in `room` px. `frozen`, the width the tabs had as one
  * closed under the pointer, holds them at that width at most, so the next
- * one's close button comes under the pointer. `gap`: one more tab's room,
- * left open before the tab at that index, for one dragged in from the other window.
+ * one's close button comes under the pointer.
  */
 export const layoutStrip = (
   tabs: ReadonlyArray<StripTab>,
   room: number,
-  options: { readonly frozen?: number | null; readonly gap?: number | null } = {},
+  options: { readonly frozen?: number | null } = {},
 ): StripLayout => {
-  const gap = options.gap ?? null;
   const pinned = tabs.filter((tab) => tab.pinned).length;
-  const others = tabs.length - pinned + (gap === null ? 0 : 1);
-  const count = tabs.length + (gap === null ? 0 : 1);
-  const spare = room - pinned * ICON_WIDTH - Math.max(0, count - 1) * GAP;
+  const others = tabs.length - pinned;
+  const spare = room - pinned * ICON_WIDTH - Math.max(0, tabs.length - 1) * GAP;
   const fair = Math.min(
     WIDEST,
     Math.max(ICON_WIDTH, Math.floor(others === 0 ? WIDEST : spare / others)),
@@ -67,21 +62,14 @@ export const layoutStrip = (
   const frozen = options.frozen ?? null;
   const width = frozen === null ? fair : Math.max(ICON_WIDTH, Math.min(fair, frozen));
   const slots: Array<Slot> = [];
-  let gapAt: Room | null = null;
   let x = 0;
-  for (let index = 0; index <= tabs.length; index += 1) {
-    if (index === gap) {
-      gapAt = { x, width };
-      x += width + GAP;
-    }
-    const tab = tabs[index];
-    if (tab === undefined) continue;
+  for (const tab of tabs) {
     const each = tab.pinned ? ICON_WIDTH : width;
     slots.push({ ref: tab.ref, x, width: each });
     x += each + GAP;
   }
   const total = Math.max(0, x - GAP);
-  return { slots, width: total, scrolls: total > room + 0.5, gap: gapAt };
+  return { slots, width: total, scrolls: total > room + 0.5 };
 };
 
 /** Whether `room` is too narrow to show the tabs as a strip, even as icons. */

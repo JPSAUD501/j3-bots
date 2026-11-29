@@ -36,12 +36,8 @@ describe("the browser's shortcuts", () => {
     );
   });
 
-  it("bookmarks with Ctrl+D, and moves the tab to the other place with Ctrl+Shift+D", () => {
+  it("bookmarks with Ctrl+D, and shows the bookmarks bar with Shift", () => {
     assert.strictEqual(browserShortcutOf(press("d", { ctrl: true }), pc), "bookmark");
-    assert.strictEqual(
-      browserShortcutOf(press("D", { ctrl: true, shift: true }), pc),
-      "togglePlace",
-    );
     assert.strictEqual(
       browserShortcutOf(press("B", { meta: true, shift: true }), mac),
       "bookmarksBar",

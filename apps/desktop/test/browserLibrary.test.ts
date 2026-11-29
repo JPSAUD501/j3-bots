@@ -8,7 +8,15 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { Page } from "playwright-core";
-import { fakeSite, launch, linkTo, mainWindow, pairFromLink, STEP } from "./electron.ts";
+import {
+  fakeSite,
+  launch,
+  linkTo,
+  mainWindow,
+  openBrowser as openWindow,
+  pairFromLink,
+  STEP,
+} from "./electron.ts";
 
 // The development build's bookmarks and history, as the person uses them:
 // Ctrl+D on a page fills the star and keeps the page on the bookmarks bar,
@@ -22,28 +30,20 @@ const page = (title: string) =>
 
 const ADDRESS = "Search or type an address";
 
-/** Pairs the app on `profile` with the test server, and opens the browser from the bot's conversation. */
+/**
+ * Pairs the app on `profile` with the test server, and opens the browser's
+ * window from the bot's conversation; answers that window.
+ */
 const openBrowser = (profile: string, botName: string) =>
   Effect.gen(function* () {
     const origin = yield* Server.origin;
     const server = yield* Schema.decodeEffect(ServerOrigin)(origin.origin);
     const { code } = yield* (yield* Server.Devices).startPairing;
     const app = yield* launch(profile, [linkTo({ _tag: "pair", server, code })]);
-    const window = yield* mainWindow(app);
-    // Wide enough for the browser beside the conversation.
-    yield* Effect.promise(() =>
-      app.evaluate(({ BrowserWindow }) => {
-        for (const each of BrowserWindow.getAllWindows()) {
-          if (each.isVisible()) each.setSize(1440, 900);
-        }
-      }),
-    );
-    yield* pairFromLink(window);
-    yield* Effect.promise(async () => {
-      await window.getByText(botName).first().click({ timeout: STEP });
-      await window.getByRole("button", { name: "Open browser" }).click({ timeout: STEP });
-    });
-    return window;
+    const main = yield* mainWindow(app);
+    yield* pairFromLink(main);
+    yield* Effect.promise(() => main.getByText(botName).first().click({ timeout: STEP }));
+    return yield* openWindow(app, main);
   });
 
 /** Types `address` into the bar of the tab in front, and waits for its page, `title`. */

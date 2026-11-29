@@ -1,6 +1,6 @@
 # 0110: J3 Bots runs its own browsers, and the engine's is off
 
-**Status:** Accepted for 0.16. Its hosts' identity is amended by [0112](0112-j3s-browsers-say-what-they-are.md). Amends [0109](0109-a-new-bot-can-browse-the-web-and-the-operator-turns-it-off.md): the switch it describes now gives a bot J3 Bots' browser, not the engine's. Amends [0037](0037-the-server-types-a-saved-login-into-the-bots-tab.md): the fill moves into J3 Bots' own driver. Withdraws [Proposal: a typed secret in the engine's browser](../proposals/engine-browser-secret-input.md).
+**Status:** Accepted for 0.16. Its hosts' identity is amended by [0112](0112-j3s-browsers-say-what-they-are.md), and where the desktop's browser shows by [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md). Amends [0109](0109-a-new-bot-can-browse-the-web-and-the-operator-turns-it-off.md): the switch it describes now gives a bot J3 Bots' browser, not the engine's. Amends [0037](0037-the-server-types-a-saved-login-into-the-bots-tab.md): the fill moves into J3 Bots' own driver. Withdraws [Proposal: a typed secret in the engine's browser](../proposals/engine-browser-secret-input.md).
 
 ## Context
 
@@ -38,7 +38,7 @@ The owner wants a browser that is well made and works with real sites, for bots 
 
 ### The person's browser
 
-- **The desktop app is a browser the person uses**, beside the conversation or in a window of its own, with what they expect of one: tabs, history, downloads, find, zoom, print and a browser's shortcuts. Typed text that is no address searches with Google.
+- **The desktop app is a browser the person uses**, always in a window of its own ([0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md)), with what they expect of one: tabs, history, downloads, find, zoom, print and a browser's shortcuts. Typed text that is no address searches with Google.
 - **Its history stays on the computer.** It is never sent to the server.
 
 ### Private tabs

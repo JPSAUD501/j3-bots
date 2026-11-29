@@ -86,8 +86,8 @@ interface LiveViewProps {
   readonly opensOn: "tabs" | null;
   /** The view took `opensOn`: a view that opens later, as the window narrows again, opens at the tab. */
   readonly onOpened: () => void;
-  /** Over the conversation beside the roster, with a way back to it; on a phone's width, the whole screen. */
-  readonly beside: boolean;
+  /** Wider than a phone: it leads with a way back to the conversation, which a phone pulls it down to. */
+  readonly wayBack: boolean;
   /** The tab shown changed, as by a swipe or a closed tab's neighbor: the address keeps it. */
   readonly onShown: (tab: BrowserTabRef) => void;
   readonly onClose: () => void;
@@ -120,7 +120,7 @@ export function LiveView({
   target,
   opensOn,
   onOpened,
-  beside,
+  wayBack,
   onShown,
   onClose,
   send,
@@ -214,7 +214,7 @@ export function LiveView({
       shared={shared}
       closing={closing}
       problem={problem}
-      beside={beside}
+      wayBack={wayBack}
       send={send}
       headingRef={headingRef}
       headingId={headingId}
@@ -274,7 +274,7 @@ function TabLive({
   shared,
   closing,
   problem,
-  beside,
+  wayBack,
   send,
   headingRef,
   headingId,
@@ -296,7 +296,7 @@ function TabLive({
   readonly closing: ReturnType<typeof useClosingTabs>;
   /** What did not work, said in place of Undo. */
   readonly problem: string | null;
-  readonly beside: boolean;
+  readonly wayBack: boolean;
   readonly send: QuickSend;
   readonly headingRef: RefObject<HTMLHeadingElement | null>;
   readonly headingId: string;
@@ -403,7 +403,7 @@ function TabLive({
     <section aria-labelledby={headingId} className="flex h-full min-h-0 flex-col bg-background">
       <SiteLine
         where={where}
-        beside={beside}
+        wayBack={wayBack}
         headingRef={headingRef}
         headingId={headingId}
         onClose={onClose}
@@ -579,18 +579,18 @@ const SITE_LINE = 44;
 
 /**
  * The site, alone above the page, which only informs, and is the view's
- * heading. Pulled down, it closes the live view, as a sheet does. Over the
- * conversation beside the roster, it leads with the way back to it.
+ * heading. Pulled down, it closes the live view, as a sheet does. Wider
+ * than a phone, it leads with the way back to the conversation.
  */
 function SiteLine({
   where,
-  beside,
+  wayBack,
   headingRef,
   headingId,
   onClose,
 }: {
   readonly where: string;
-  readonly beside: boolean;
+  readonly wayBack: boolean;
   readonly headingRef: RefObject<HTMLHeadingElement | null>;
   readonly headingId: string;
   readonly onClose: () => void;
@@ -615,7 +615,7 @@ function SiteLine({
         from.current = null;
       }}
     >
-      {beside && (
+      {wayBack && (
         <Button variant="ghost-muted" size="sm" className="shrink-0" onClick={onClose}>
           <ChevronLeftIcon />
           {t("browser.live.toConversation")}
@@ -629,7 +629,7 @@ function SiteLine({
       >
         {where === "" ? t("browser.viewer.title") : where}
       </h2>
-      {beside && <span aria-hidden className="w-24 shrink-0" />}
+      {wayBack && <span aria-hidden className="w-24 shrink-0" />}
     </header>
   );
 }

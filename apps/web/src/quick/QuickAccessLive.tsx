@@ -235,13 +235,12 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
     openWorkImage: attachments.openWorkImage,
     // A bot's browser, a routine's runs, another bot's conversation and a
     // connector's sign-in need the whole window, which opens on each.
-    // A sign-in opens in a tab of the person's own, in front of the browser there.
-    openBrowserHelp: (card) =>
-      openInMain({
-        _tag: "browser",
-        botId: card.author.botId,
-        tab: openSignInTab(app.browser, card, desktopBrowser?.tabs ?? []) ? "front" : card.tab,
-      }),
+    // A sign-in opens in a tab of the person's own, in the browser's window, which comes
+    // forward with it: the main window has nothing to show for it.
+    openBrowserHelp: (card) => {
+      if (openSignInTab(app.browser, card, desktopBrowser?.tabs ?? [])) return;
+      openInMain({ _tag: "browser", botId: card.author.botId, tab: card.tab });
+    },
     openRoutine: (routineId) => openInMain({ _tag: "routine", botId: primary.bot.id, routineId }),
     openConversation: (bot) => openInMain({ _tag: "conversation", botId: bot }),
     signInConnector: (entry) => openInMain({ _tag: "connector", connectorId: entry.connectorId }),

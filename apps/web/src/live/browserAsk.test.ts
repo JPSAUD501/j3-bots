@@ -8,7 +8,6 @@ import { appended, askedPage, askedText } from "./browserAsk";
 const asked = (about: BrowserAsk["about"]): BrowserAsk => ({
   bot: BotId.make("bot-scout"),
   tab: BrowserTabRef.make("tab-1"),
-  place: "panel",
   page: { url: "https://example.com/garden", title: "A garden" },
   about,
 });

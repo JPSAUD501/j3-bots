@@ -5,7 +5,6 @@ import type { RosterItem, WorkFoldEntry } from "@j3-bots/contracts";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { useState } from "react";
 import { AccessibilityInfo, Pressable, View } from "react-native";
-import { BrowserButton } from "../browser/BrowserButton.tsx";
 import { Text } from "../text.tsx";
 import { AvatarStack, roomAvatarMembers } from "../components/avatar/BotAvatar.tsx";
 import { LiveBotAvatar, useOffline } from "../components/avatar/mood.tsx";
@@ -21,8 +20,7 @@ import { itemName } from "../screens/rosterItem.ts";
  * way and its cards; the header only says it to screen readers, once at each
  * change of state and each new line, then how the turn ended
  * (`useTurnAnnouncement`). The block with the name opens the details, where
- * Stop is while there is work to stop; while the bot is on a tab, a globe
- * beside it opens that tab. Mount one per conversation, so moving
+ * Stop is while there is work to stop. Mount one per conversation, so moving
  * to another announces nothing.
  */
 const announce = (text: string) => AccessibilityInfo.announceForAccessibility(text);
@@ -112,7 +110,6 @@ export function ConversationHeader({
           )}
         </View>
       </Pressable>
-      {item._tag === "bot" && <BrowserButton bot={item.bot} />}
     </View>
   );
 }

@@ -205,7 +205,7 @@ export const IPC_CHANNELS = {
   browserChanged: "j3bots:browser-changed",
   /** `DesktopBrowserCommand`. Not answered: the browser's state follows. */
   browserCommand: "j3bots:browser-command",
-  /** `BrowserPlacement`: where the window's page draws its place's front tab. Not answered. */
+  /** `BrowserPlacement`: where the browser window's page draws the front tab. Not answered. */
   browserPlace: "j3bots:browser-place",
   /** From the main process: `BrowserStill`, while the page covers the tab. */
   browserStill: "j3bots:browser-still",
@@ -223,8 +223,6 @@ export const IPC_CHANNELS = {
   browserPresence: "j3bots:browser-presence",
   /** A `BrowserTabRef`, answered with the last `BrowserStill` the app kept of it, or `null`. */
   browserPreview: "j3bots:browser-preview",
-  /** From the main process: `BrowserDragOver`, a tab dragged from the other window's strip. */
-  browserDragOver: "j3bots:browser-drag-over",
   /** `BrowserLastBot`, from the main window's page: the bot a page's menu offers to ask. Not answered. */
   browserLastBot: "j3bots:browser-last-bot",
   /** From the main process, to the main window's page: `BrowserAsk`, from a page's menu. */
@@ -415,8 +413,6 @@ export interface DesktopBridge {
   readonly browserPresence: (presence: unknown) => void;
   /** The last picture of a tab (a `BrowserTabRef`) the app kept, for its preview. */
   readonly browserPreview: (tab: unknown) => Promise<unknown>;
-  /** Calls `listener` with each `BrowserDragOver`; answers a function that stops it. */
-  readonly onBrowserDragOver: (listener: (over: unknown) => void) => () => void;
   /** Tells the app the bot a page's menu offers to ask on a tab no bot is on (a `BrowserLastBot`). */
   readonly browserLastBot: (bot: unknown) => void;
   /** Calls `listener` with each `BrowserAsk`; answers a function that stops it. */

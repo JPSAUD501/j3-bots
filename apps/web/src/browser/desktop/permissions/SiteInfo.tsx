@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Popover } from "@base-ui/react/popover";
 import type {
-  BrowserPlace,
   DesktopBrowserCommand,
   DesktopBrowserTab,
   SiteSettings,
@@ -22,14 +21,12 @@ import { hostOf, PERMISSIONS, usePermissionWords } from "./words";
 export function SiteInfo({
   tab,
   site,
-  place,
   command,
   open,
   onOpen,
 }: {
   readonly tab: DesktopBrowserTab;
   readonly site: SiteSettings;
-  readonly place: BrowserPlace;
   readonly command: (command: DesktopBrowserCommand) => void;
   readonly open: boolean;
   /** It opens or closes, over the page. */
@@ -156,7 +153,7 @@ export function SiteInfo({
               className="pressable flex h-8 w-full items-center rounded-md px-2.5 text-start hover:bg-muted"
               onClick={() => {
                 onOpen(false);
-                command({ _tag: "openPage", page: "sites", place });
+                command({ _tag: "openPage", page: "sites" });
               }}
             >
               {t("desktopBrowser.permissions.settings")}

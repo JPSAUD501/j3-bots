@@ -11,14 +11,22 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { ElectronApplication, Page } from "playwright-core";
-import { fakeSite, launch, linkTo, mainWindow, pairFromLink, STEP } from "./electron.ts";
+import {
+  fakeSite,
+  launch,
+  linkTo,
+  mainWindow,
+  openBrowser,
+  pairFromLink,
+  STEP,
+} from "./electron.ts";
 
 // The person's own logins in the desktop's browser: they sign in on a fake
 // site on this computer, at a name under `localhost`, the strip offers to save the login, and it is saved in Secrets under
 // the page's exact origin, for them and no bot; back on the sign-in page, the
 // key in the address bar fills it. The password reaches the tab's page and
-// the server, never the main window's page: neither what the app sends it nor
-// what it hears from the server holds it. Needs the web client built and a
+// the server, never the app's own pages: neither what the app sends them nor
+// what they hear from the server holds it. Needs the web client built and a
 // display (`xvfb-run`), as the smoke does. No real site is touched.
 
 const USERNAME = "ana@example.test";
@@ -109,28 +117,31 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
 
         const app = yield* launch(profile, [linkTo({ _tag: "pair", server, code })]);
         const main = yield* mainWindow(app);
-        // What the main window's page hears from the server, and says to it.
+        // What the app's pages hear from the server, and say to it.
         const frames: Array<string> = [];
-        main.on("websocket", (socket) => {
-          const keep = ({ payload }: { readonly payload: string | Buffer }) => {
-            frames.push(typeof payload === "string" ? payload : payload.toString("utf8"));
-          };
-          socket.on("framereceived", keep);
-          socket.on("framesent", keep);
-        });
-        yield* recordSentToWindows(app);
+        const listen = (shown: Page) =>
+          shown.on("websocket", (socket) => {
+            const keep = ({ payload }: { readonly payload: string | Buffer }) => {
+              frames.push(typeof payload === "string" ? payload : payload.toString("utf8"));
+            };
+            socket.on("framereceived", keep);
+            socket.on("framesent", keep);
+          });
+        listen(main);
         yield* pairFromLink(main);
-        const address = main.getByRole("combobox", { name: "Search or type an address" });
+        yield* Effect.promise(() =>
+          main.getByText(bot.profile.name).first().click({ timeout: STEP }),
+        );
+        const window = yield* openBrowser(app, main);
+        listen(window);
+        yield* recordSentToWindows(app);
+        const address = window.getByRole("combobox", { name: "Search or type an address" });
         const go = (url: string) =>
           Effect.promise(async () => {
             await address.first().click({ timeout: STEP });
-            await main.keyboard.insertText(url);
-            await main.keyboard.press("Enter");
+            await window.keyboard.insertText(url);
+            await window.keyboard.press("Enter");
           });
-        yield* Effect.promise(async () => {
-          await main.getByText(bot.profile.name).first().click({ timeout: STEP });
-          await main.getByRole("button", { name: "Open browser" }).click({ timeout: STEP });
-        });
 
         // The person signs in, and the page moves on: the strip offers to save the login.
         yield* go(`${site}/login`);
@@ -149,11 +160,11 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           await signIn.click("button", { timeout: STEP });
         });
         const host = new URL(site).host;
-        const offer = main.getByRole("region", { name: "Save login" });
+        const offer = window.getByRole("region", { name: "Save login" });
         yield* Effect.promise(async () => {
           await offer.getByText(`${USERNAME} · ${host}`).waitFor({ timeout: STEP });
           await offer.getByRole("button", { name: "Save" }).click();
-          await main.getByText("Login saved.", { exact: false }).waitFor({ timeout: STEP });
+          await window.getByText("Login saved.", { exact: false }).waitFor({ timeout: STEP });
         });
 
         // Kept for the person alone, under the exact origin.
@@ -182,9 +193,9 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const again = yield* tabAt(app, `${site}/login`);
         yield* Effect.promise(async () => {
           await again.locator("#pass").waitFor({ timeout: STEP });
-          await main.getByRole("button", { name: "Fill a login" }).click({ timeout: STEP });
+          await window.getByRole("button", { name: "Fill a login" }).click({ timeout: STEP });
           // Named by its account, not by the secret's name.
-          await main
+          await window
             .getByRole("menuitem", { name: USERNAME, exact: true })
             .click({ timeout: STEP });
           await again.waitForFunction(
@@ -206,12 +217,12 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           await again.click("button", { timeout: STEP });
           await offer.getByText("Update the saved password?").waitFor({ timeout: STEP });
           await offer.getByRole("button", { name: "Update" }).click();
-          await main.getByText("Password updated.").waitFor({ timeout: STEP });
+          await window.getByText("Password updated.").waitFor({ timeout: STEP });
         });
         const updated = yield* secrets.forPerson(login.id).pipe(Effect.orDie);
         assert.strictEqual(Redacted.value(updated.password), NEW_PASSWORD);
 
-        // The window heard of the offer, by its username, and never of the password.
+        // The windows heard of the offer, by its username, and never of the password.
         const sent = yield* sentToWindows(app);
         assert.isTrue(sent.some((message) => message.includes(USERNAME)));
         const state = yield* stateRead(main);
@@ -242,8 +253,8 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* go(`${site}/login`);
         yield* Effect.promise(async () => {
           await again.locator("#pass").waitFor({ timeout: STEP });
-          await main.getByRole("button", { name: "Fill a login" }).click({ timeout: STEP });
-          const rows = main.getByRole("menuitem").filter({ hasText: USERNAME });
+          await window.getByRole("button", { name: "Fill a login" }).click({ timeout: STEP });
+          const rows = window.getByRole("menuitem").filter({ hasText: USERNAME });
           await rows.filter({ hasText: login.name }).waitFor({ timeout: STEP });
           await rows.filter({ hasText: other }).waitFor({ timeout: STEP });
           assert.strictEqual(await rows.count(), 2);

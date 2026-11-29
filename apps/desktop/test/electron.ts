@@ -84,6 +84,29 @@ export const mainWindow = (app: ElectronApplication) =>
     Effect.orDie,
   );
 
+/** The browser's own window's page, once it has one. */
+const browserWindowOf = (app: ElectronApplication) =>
+  Effect.sync(() =>
+    app.windows().find((page) => URL.parse(page.url())?.pathname === "/browser"),
+  ).pipe(
+    Effect.filterOrFail(
+      (page): page is Page => page !== undefined,
+      () => "not yet",
+    ),
+    Effect.retry(Schedule.spaced("100 millis")),
+    Effect.timeout(STEP),
+    Effect.orDie,
+  );
+
+/**
+ * Opens the browser from the globe in the main window's sidebar, as the
+ * person does, and answers the page of the browser's own window.
+ */
+export const openBrowser = (app: ElectronApplication, main: Page) =>
+  Effect.promise(() =>
+    main.getByRole("button", { name: "Open browser" }).click({ timeout: STEP }),
+  ).pipe(Effect.andThen(browserWindowOf(app)));
+
 /** A link to the development build, which takes `j3bots-dev:` links. */
 export const linkTo = Schema.encodeSync(AppLinkUrl("j3bots-dev"));
 

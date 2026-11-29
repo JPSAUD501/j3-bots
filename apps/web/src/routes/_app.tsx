@@ -105,7 +105,7 @@ function AppLayout() {
               : key._tag === "bot"
                 ? navigate({ to: "/bots/$botId", params: { botId: key.botId } })
                 : navigate({ to: "/rooms/$roomId", params: { roomId: key.roomId } }),
-          // The details and the browser take the same place: opening one closes the other.
+          // The details and the browser's viewer are never open together: opening one closes the other.
           setDetailsOpen: (open) =>
             navigate({
               to: ".",

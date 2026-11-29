@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
-import type {
-  BrowserPlace,
-  DesktopBrowserCommand,
-  DesktopBrowserTab,
-} from "@j3-bots/desktop-bridge";
+import type { DesktopBrowserCommand, DesktopBrowserTab } from "@j3-bots/desktop-bridge";
 import { EllipsisVerticalIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { useI18n } from "../../app/context";
@@ -50,7 +46,6 @@ function Labelled({ label, keys: shown }: { readonly label: string; readonly key
 
 export function BrowserMenu({
   tab,
-  place,
   command,
   canReopen,
   mac,
@@ -62,7 +57,6 @@ export function BrowserMenu({
   onSignIns,
 }: {
   readonly tab: DesktopBrowserTab | null;
-  readonly place: BrowserPlace;
   readonly command: (command: DesktopBrowserCommand) => void;
   readonly canReopen: boolean;
   readonly mac: boolean;
@@ -76,7 +70,6 @@ export function BrowserMenu({
   readonly onSignIns?: (() => void) | undefined;
 }) {
   const { t } = useI18n();
-  const other: BrowserPlace = place === "panel" ? "window" : "panel";
   const groups: ReadonlyArray<ReadonlyArray<MenuEntry>> = [
     [
       {
@@ -84,14 +77,14 @@ export function BrowserMenu({
         key: "newTab",
         label: t("desktopBrowser.newTab"),
         shortcut: ["Ctrl", "T"],
-        onClick: () => command({ _tag: "open", private: false, place }),
+        onClick: () => command({ _tag: "open", private: false }),
       },
       {
         _tag: "item",
         key: "newPrivateTab",
         label: t("desktopBrowser.newPrivateTab"),
         shortcut: ["Ctrl", "Shift", "N"],
-        onClick: () => command({ _tag: "open", private: true, place }),
+        onClick: () => command({ _tag: "open", private: true }),
       },
       ...(canReopen
         ? [
@@ -100,7 +93,7 @@ export function BrowserMenu({
               key: "reopen",
               label: t("desktopBrowser.menu.reopen"),
               shortcut: ["Ctrl", "Shift", "T"],
-              onClick: () => command({ _tag: "reopen", place }),
+              onClick: () => command({ _tag: "reopen" }),
             } satisfies MenuEntry,
           ]
         : []),
@@ -159,7 +152,7 @@ export function BrowserMenu({
             key: "fullscreen",
             label: t("desktopBrowser.inPage.fullscreen"),
             shortcut: mac ? ["⌃", "Ctrl", "F"] : ["F11"],
-            onClick: () => command({ _tag: "fullscreen", place }),
+            onClick: () => command({ _tag: "fullscreen" }),
           },
         ],
     [
@@ -213,7 +206,7 @@ export function BrowserMenu({
         _tag: "item",
         key: "sites",
         label: t("desktopBrowser.permissions.settings"),
-        onClick: () => command({ _tag: "openPage", page: "sites", place }),
+        onClick: () => command({ _tag: "openPage", page: "sites" }),
       },
       ...(onSignIns === undefined
         ? []
@@ -226,17 +219,6 @@ export function BrowserMenu({
             } satisfies MenuEntry,
           ]),
     ],
-    tab === null
-      ? []
-      : [
-          {
-            _tag: "item",
-            key: "otherPlace",
-            label: t(place === "panel" ? "desktopBrowser.toWindow" : "desktopBrowser.toPanel"),
-            shortcut: ["Ctrl", "Shift", "D"],
-            onClick: () => command({ _tag: "show", tab: tab.ref, place: other }),
-          },
-        ],
   ];
   const shown = groups.filter((group) => group.length > 0);
   return (

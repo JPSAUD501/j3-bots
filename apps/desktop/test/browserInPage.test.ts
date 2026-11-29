@@ -12,7 +12,7 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { ElectronApplication, Page } from "playwright-core";
-import { launch, linkTo, mainWindow, pairFromLink, STEP } from "./electron.ts";
+import { launch, linkTo, mainWindow, openBrowser, pairFromLink, STEP } from "./electron.ts";
 import { makeDictionary, makePdf } from "./pageFiles.ts";
 
 // Inside a page of the development build's browser, as the person uses it: a
@@ -105,7 +105,7 @@ const decodeBox = Schema.decodeUnknownSync(
 );
 const decodeCount = Schema.decodeUnknownSync(Schema.Int);
 
-/** The menu the window's page draws over a tab. */
+/** The menu the browser's window draws over a tab. */
 const menuOf = (page: Page) => page.getByRole("menu");
 /** That menu while it is open, not on its way out once a row was picked. */
 const openMenuOf = (page: Page) => page.locator('[role="menu"][data-open]');
@@ -114,7 +114,7 @@ const openMenuOf = (page: Page) => page.locator('[role="menu"][data-open]');
  * Closes the menu open over the tab of `site`, if one is, as the person does
  * with Escape, and waits for the page, a still picture under it, to show
  * again. One on its way out, its row picked, is let go: an Escape past the
- * menu would close the browser beside the conversation.
+ * menu would go to the page.
  */
 const closeMenu = (app: ElectronApplication, page: Page, site: string) =>
   Effect.gen(function* () {
@@ -271,18 +271,30 @@ const zoomOf = (app: ElectronApplication, url: string) =>
     }, url),
   ).pipe(Effect.map(decodeZoom));
 
-/** Opens the browser beside `bot`'s conversation and goes to `address` in its bar. */
-const browseTo = (page: Page, bot: string, address: string, title: string) =>
-  Effect.promise(async () => {
-    await page.getByText(bot).first().click({ timeout: STEP });
-    await page.getByRole("button", { name: "Open browser" }).click({ timeout: STEP });
-    await page
-      .getByRole("combobox", { name: "Search or type an address" })
-      .first()
-      .click({ timeout: STEP });
-    await page.keyboard.insertText(address);
-    await page.keyboard.press("Enter");
-    await page.getByRole("tab", { name: title }).first().waitFor({ timeout: STEP });
+/**
+ * From `bot`'s conversation in `main`, opens the browser's window and goes to
+ * `address` in its bar; answers the window.
+ */
+const browseTo = (
+  app: ElectronApplication,
+  main: Page,
+  bot: string,
+  address: string,
+  title: string,
+) =>
+  Effect.gen(function* () {
+    yield* Effect.promise(() => main.getByText(bot).first().click({ timeout: STEP }));
+    const page = yield* openBrowser(app, main);
+    yield* Effect.promise(async () => {
+      await page
+        .getByRole("combobox", { name: "Search or type an address" })
+        .first()
+        .click({ timeout: STEP });
+      await page.keyboard.insertText(address);
+      await page.keyboard.press("Enter");
+      await page.getByRole("tab", { name: title }).first().waitFor({ timeout: STEP });
+    });
+    return page;
   });
 
 it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
@@ -313,19 +325,16 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* Effect.scoped(
           Effect.gen(function* () {
             const app = yield* launch(profile, [linkTo({ _tag: "pair", server, code })]);
-            const page = yield* mainWindow(app);
+            const main = yield* mainWindow(app);
             yield* Effect.promise(() =>
-              app.evaluate(({ BrowserWindow, session }, dictionaries) => {
-                for (const window of BrowserWindow.getAllWindows()) {
-                  if (window.isVisible()) window.setSize(1440, 900);
-                }
+              app.evaluate(({ session }, dictionaries) => {
                 session
                   .fromPartition("persist:j3-browser")
                   .setSpellCheckerDictionaryDownloadURL(dictionaries);
               }, `${site}/dictionaries/`),
             );
-            yield* pairFromLink(page);
-            yield* browseTo(page, bot.profile.name, `${site}/`, "Garden");
+            yield* pairFromLink(main);
+            const page = yield* browseTo(app, main, bot.profile.name, `${site}/`, "Garden");
 
             // A link's menu: opening and copying it, and asking the bot about it.
             const linkMenu = yield* rightClick(app, page, site, "#link");
@@ -345,7 +354,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             // The link as a chip in the draft: its words and the page's title, not its address.
             yield* choose(page, "Ask Garden Bot about this link");
             yield* Effect.promise(() =>
-              page
+              main
                 .getByRole("combobox", { name: `Message ${bot.profile.name}` })
                 .getByText("The next page", { exact: true })
                 .waitFor({ timeout: STEP }),
@@ -360,7 +369,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             yield* closeMenu(app, page, site);
 
             // The page's full screen, from the person's click on its button, fills the window;
-            // leaving it, the page goes back beside the conversation.
+            // leaving it, the page goes back into the window.
             yield* Effect.promise(() =>
               app.evaluate(async ({ webContents }, site) => {
                 const contents = webContents
@@ -421,18 +430,18 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             yield* until(false);
 
             // Spelling, turned on in Settings, in Portuguese alone: its dictionary is the fake
-            // site's (English's may already have come from Chromium's own, for the window's page),
+            // site's (English's may already have come from Chromium's own, for the app's pages),
             // and the field's misspelled word has its suggestions.
             yield* Effect.promise(async () => {
-              await page.getByRole("button", { name: "Settings" }).click({ timeout: STEP });
-              await page
+              await main.getByRole("button", { name: "Settings" }).click({ timeout: STEP });
+              await main
                 .getByRole("navigation", { name: "Settings sections" })
                 .getByRole("button", { name: "Browser" })
                 .click({ timeout: STEP });
-              await page.getByRole("switch", { name: "Check spelling" }).click({ timeout: STEP });
-              const language = (name: string) => page.getByRole("checkbox", { name });
+              await main.getByRole("switch", { name: "Check spelling" }).click({ timeout: STEP });
+              const language = (name: string) => main.getByRole("checkbox", { name });
               await language("Português (Brasil)").click({ timeout: STEP });
-              await page.waitForFunction(
+              await main.waitForFunction(
                 () =>
                   document.querySelector(
                     '[role="checkbox"][aria-checked="true"][aria-disabled="true"]',
@@ -442,13 +451,13 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
                 { timeout: STEP },
               );
               await language("English").click({ timeout: STEP });
-              await page.waitForFunction(
+              await main.waitForFunction(
                 () =>
                   document.querySelectorAll('[role="checkbox"][aria-checked="true"]').length === 1,
                 undefined,
                 { timeout: STEP },
               );
-              await page.keyboard.press("Escape");
+              await main.keyboard.press("Escape");
             });
             // Typed again until the dictionary has come: what was typed before is not checked again.
             const typeMisspelled = Effect.promise(() =>
@@ -636,15 +645,8 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* Effect.scoped(
           Effect.gen(function* () {
             const app = yield* launch(profile);
-            const page = yield* mainWindow(app);
-            yield* Effect.promise(() =>
-              app.evaluate(({ BrowserWindow }) => {
-                for (const window of BrowserWindow.getAllWindows()) {
-                  if (window.isVisible()) window.setSize(1440, 900);
-                }
-              }),
-            );
-            yield* browseTo(page, bot.profile.name, `${site}/`, "Garden");
+            const main = yield* mainWindow(app);
+            yield* browseTo(app, main, bot.profile.name, `${site}/`, "Garden");
             const zoom = yield* zoomOf(app, `${site}/`).pipe(
               Effect.repeat({
                 until: (now) => now === 125,

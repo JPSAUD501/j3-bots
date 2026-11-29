@@ -10,7 +10,15 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { ElectronApplication } from "playwright-core";
-import { fakeSite, launch, linkTo, mainWindow, pairFromLink, STEP } from "./electron.ts";
+import {
+  fakeSite,
+  launch,
+  linkTo,
+  mainWindow,
+  openBrowser,
+  pairFromLink,
+  STEP,
+} from "./electron.ts";
 
 // What a site may use in the desktop app's browser (decision 0115), as the
 // person meets it: a page of a fake site asks for the camera and the
@@ -112,7 +120,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           // A camera and a microphone that exist on any machine; the permission is still asked.
           "--use-fake-device-for-media-stream",
         ]);
-        const page = yield* mainWindow(app);
+        const main = yield* mainWindow(app);
         const until = <A>(read: Effect.Effect<A>, done: (value: A) => boolean) => {
           let last: A | undefined;
           return read.pipe(
@@ -121,7 +129,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             Effect.timeout(STEP),
             Effect.tapError(() =>
               Effect.promise(() =>
-                page
+                main
                   .screenshot({ path: `${import.meta.dirname}/../smoke-failure.png` })
                   .catch(() => undefined),
               ),
@@ -132,13 +140,9 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         };
         const result = (name: string) => inPage(app, site, `results.${name} ?? ""`);
         const states = () => inPage(app, site, "states()");
-        const prompt = page.getByRole("region", { name: new RegExp(`^${host} wants to `) });
 
         yield* Effect.promise(() =>
-          app.evaluate(({ BrowserWindow, Notification }) => {
-            for (const window of BrowserWindow.getAllWindows()) {
-              if (window.isVisible()) window.setSize(1440, 900);
-            }
+          app.evaluate(({ Notification }) => {
             // What the app shows the person, kept for the check instead of the system's tray.
             const shown: Array<{ readonly title: string; readonly body: string }> = [];
             Reflect.set(globalThis, "shownNotifications", shown);
@@ -148,10 +152,13 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             };
           }),
         );
-        yield* pairFromLink(page);
+        yield* pairFromLink(main);
+        yield* Effect.promise(() =>
+          main.getByText(bot.profile.name).first().click({ timeout: STEP }),
+        );
+        const page = yield* openBrowser(app, main);
+        const prompt = page.getByRole("region", { name: new RegExp(`^${host} wants to `) });
         yield* Effect.promise(async () => {
-          await page.getByText(bot.profile.name).first().click({ timeout: STEP });
-          await page.getByRole("button", { name: "Open browser" }).click({ timeout: STEP });
           const address = page.getByRole("combobox", { name: "Search or type an address" });
           await address.first().click({ timeout: STEP });
           await page.keyboard.insertText(`${site}/`);

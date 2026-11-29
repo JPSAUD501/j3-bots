@@ -19,7 +19,7 @@ const browserViewer = deferred(() =>
   import("../BrowserViewer").then((module) => module.BrowserViewer),
 );
 
-/** The browser beside the conversation, in the wide layout. */
+/** The bot's browser over the shell, in the wide layout. */
 export const BrowserViewer = browserViewer.Component;
 
 /** Fetches the wide layout's viewer ahead, once the bot has a tab to open in it. */

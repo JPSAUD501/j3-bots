@@ -1,6 +1,6 @@
 # 0112: J3's browsers say what they are
 
-**Status:** Accepted for 0.17. Amends [0110](0110-j3-bots-runs-its-own-browsers-and-the-engines-is-off.md): its hosts no longer present themselves as Google Chrome.
+**Status:** Accepted for 0.17. Amends [0110](0110-j3-bots-runs-its-own-browsers-and-the-engines-is-off.md): its hosts no longer present themselves as Google Chrome. Where its sign-in tab opens is amended by [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md).
 
 ## Context
 
@@ -32,7 +32,7 @@ The W3C WebDriver spec sets `navigator.webdriver` "when the user agent is under 
   - It ends once no bot was on the tab for 30 minutes, as the server counts "on".
   - A tab only the person uses says false. That is what it is: no automation drives it.
   - **Verified** on Electron 44.10.1: the override changes `navigator.webdriver` in the page at once, survives a navigation to another site, and turns off again. A frame of another site runs in a process of its own, so it needs the override sent to its own debugger session.
-- **Signing in for a bot happens in a tab of the person's own.** When a bot asks for a sign-in (`request_browser_help`, reason `login`), the desktop opens the bot's page, or the card's site, in a new tab beside the conversation. No bot is on that tab, so it truthfully says no automation drives it while the person signs in. The shared sign-ins then carry the session to the bot's tab. Every other step (a code, a check that a person is there, a passkey) is done in the bot's own tab, as before.
+- **Signing in for a bot happens in a tab of the person's own.** When a bot asks for a sign-in (`request_browser_help`, reason `login`), the desktop opens the bot's page, or the card's site, in a new tab of the browser's window ([0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md)). No bot is on that tab, so it truthfully says no automation drives it while the person signs in. The shared sign-ins then carry the session to the bot's tab. Every other step (a code, a check that a person is there, a passkey) is done in the bot's own tab, as before.
 
 ### The server's browser
 

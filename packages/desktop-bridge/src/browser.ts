@@ -12,9 +12,9 @@ import {
 } from "@j3-bots/contracts";
 import * as Schema from "effect/Schema";
 
-// The desktop app's own browser (decision 0110), as its windows show it: the
+// The desktop app's own browser (decision 0110), as its window shows it: the
 // tabs the main process runs in views of the app, the person's commands on
-// them, and where each window draws the tab in front. The server drives the
+// them, and where the window draws the tab in front. The server drives the
 // same tabs over the page host link the main process keeps; what the bots
 // are doing on a tab comes to the page from the server, not from here.
 
@@ -22,10 +22,6 @@ const Text = (max: number) => Schema.String.check(Schema.isMaxLength(max));
 const Address = Text(8192);
 const Percent = Schema.Int.check(Schema.isBetween({ minimum: 25, maximum: 500 }));
 const Pixels = Schema.Finite.check(Schema.isBetween({ minimum: -100_000, maximum: 100_000 }));
-
-/** Where a tab is shown: beside the conversation, or in the browser's own window. */
-export const BrowserPlace = Schema.Literals(["panel", "window"]);
-export type BrowserPlace = typeof BrowserPlace.Type;
 
 /**
  * The server the main window's page is signed in to, which the browser
@@ -158,7 +154,6 @@ export const DesktopBrowserTab = Schema.Struct({
   private: Schema.Boolean,
   /** A bot is typing a saved login into it: the page shows as a still, and takes no input. */
   held: Schema.Boolean,
-  place: BrowserPlace,
   /**
    * The address the tab is opening, until its page arrives or the opening
    * fails: one the person typed or a bot asked for. A page's own link keeps
@@ -173,7 +168,7 @@ export const DesktopBrowserTab = Schema.Struct({
   failed: Schema.NullOr(Schema.Struct({ url: Address, code: Schema.Int, error: Text(256) })),
   /** The app's own page the tab shows, while it is on its blank page; `null` for a site or a new tab. */
   internal: Schema.NullOr(BrowserInternalPage),
-  /** Kept first in its place, drawn as its icon alone; closing it takes its menu, never a key. */
+  /** Kept first in the strip, drawn as its icon alone; closing it takes its menu, never a key. */
   pinned: Schema.Boolean,
   /** The page is playing sound now, muted or not. */
   audible: Schema.Boolean,
@@ -219,18 +214,15 @@ export const DesktopDownload = Schema.Struct({
 export type DesktopDownload = typeof DesktopDownload.Type;
 
 /**
- * The browser now. `front` is the tab each place shows; `windowOpen`
- * whether the browser's own window is open, `windowFocused` whether it is
- * the window the person is using. `canReopen`: a closed tab can be opened
- * again. `downloadsUnseen`: a download began or ended since the person last
- * had the downloads list open.
+ * The browser now. `front` is the tab in front, which the browser's window
+ * shows while it is open; `windowOpen` whether that window is open,
+ * `windowFocused` whether it is the window the person is using. `canReopen`:
+ * a closed tab can be opened again. `downloadsUnseen`: a download began or
+ * ended since the person last had the downloads list open.
  */
 export const DesktopBrowserState = Schema.Struct({
   tabs: Schema.Array(DesktopBrowserTab),
-  front: Schema.Struct({
-    panel: Schema.NullOr(BrowserTabRef),
-    window: Schema.NullOr(BrowserTabRef),
-  }),
+  front: Schema.NullOr(BrowserTabRef),
   windowOpen: Schema.Boolean,
   windowFocused: Schema.Boolean,
   canReopen: Schema.Boolean,
@@ -252,29 +244,26 @@ const Point = Schema.Struct({ x: Pixels, y: Pixels });
 /** The menu a window's page draws for the main process (`BrowserContextMenu`). */
 const MenuId = Text(64);
 
-/** What the person asks of the browser from a window's controls. */
+/**
+ * What the person asks of the browser: from its window's controls, and from
+ * the main window's page, as its globe and a bot's tab do. Every command
+ * that shows a tab opens the browser's window, or brings it forward.
+ */
 export const DesktopBrowserCommand = Schema.Union([
-  /** A new tab in `place`, at what was typed (an address or words to search), or blank. */
+  /** A new tab in front, at what was typed (an address or words to search), or blank. */
   Schema.TaggedStruct("open", {
     input: Schema.optionalKey(Text(8192)),
     private: Schema.Boolean,
-    place: BrowserPlace,
   }),
-  /**
-   * `place` opens in front of the person: with no tab there once the last
-   * run's tabs are open again, a new tab opens in it, as a browser's new
-   * window opens with one.
-   */
-  Schema.TaggedStruct("openFirstTab", { place: BrowserPlace }),
   Schema.TaggedStruct("close", OnTab),
-  Schema.TaggedStruct("reopen", { place: BrowserPlace }),
+  Schema.TaggedStruct("reopen", {}),
   /**
-   * Shows one of the app's own pages in `place`: the tab there that already
-   * shows it, the new tab in front, or a new tab.
+   * Shows one of the app's own pages: the tab that already shows it, the new
+   * tab in front, or a new tab.
    */
-  Schema.TaggedStruct("openPage", { page: BrowserInternalPage, place: BrowserPlace }),
-  /** Puts the tab in front of `place`, moving it there if it was in the other. */
-  Schema.TaggedStruct("show", { ...OnTab, place: BrowserPlace }),
+  Schema.TaggedStruct("openPage", { page: BrowserInternalPage }),
+  /** Puts the tab in front, in the browser's window. */
+  Schema.TaggedStruct("show", OnTab),
   /** What the person typed in the address bar: an address, or words to search. */
   Schema.TaggedStruct("go", { ...OnTab, input: Text(8192) }),
   Schema.TaggedStruct("back", OnTab),
@@ -288,8 +277,8 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("print", OnTab),
   /** Asks where to save the page as a PDF, and saves it there. */
   Schema.TaggedStruct("savePdf", OnTab),
-  /** The window of `place` fills the screen, or stops filling it. */
-  Schema.TaggedStruct("fullscreen", { place: BrowserPlace }),
+  /** The browser's window fills the screen, or stops filling it. */
+  Schema.TaggedStruct("fullscreen", {}),
   Schema.TaggedStruct("openDownload", { id: Text(64) }),
   Schema.TaggedStruct("showDownload", { id: Text(64) }),
   Schema.TaggedStruct("cancelDownload", { id: Text(64) }),
@@ -314,47 +303,30 @@ export const DesktopBrowserCommand = Schema.Union([
   }),
   /** The person turned down the tab's offer to save a login. */
   Schema.TaggedStruct("dismissLoginOffer", { ...OnTab, offer: BrowserLoginOffer }),
-  /** Closes the browser's own window; its tabs go beside the conversation. */
-  Schema.TaggedStruct("closeWindow", {}),
-  /** Brings the browser's own window in front of the person, restored if it was minimized. */
-  Schema.TaggedStruct("raiseWindow", {}),
   /**
-   * The browser in its own window, as J3 Browser opens it: the window comes
-   * forward when it is open; otherwise it opens with every tab beside the
-   * conversation, the one in front still in front, or with a new tab.
+   * The browser's window, as J3 Browser opens it: it comes forward, restored
+   * if it was minimized, when it is open; otherwise it opens with its tabs,
+   * the one in front still in front, or with a new tab when there is none.
    */
   Schema.TaggedStruct("openWindow", {}),
+  /** The person asks for the browser's sign-ins: Settings opens in the main window, at its list. */
+  Schema.TaggedStruct("signIns", {}),
   // The tab strip's.
-  /**
-   * Puts the tab at `index` among `place`'s tabs, in front there if it came
-   * from the other place. A pinned tab stays among the pinned, any other after them.
-   */
-  Schema.TaggedStruct("move", { ...OnTab, place: BrowserPlace, index: Index }),
+  /** Puts the tab at `index` in the strip. A pinned tab stays among the pinned, any other after them. */
+  Schema.TaggedStruct("move", { ...OnTab, index: Index }),
   Schema.TaggedStruct("pin", { ...OnTab, pinned: Schema.Boolean }),
   Schema.TaggedStruct("mute", { ...OnTab, muted: Schema.Boolean }),
   /** A new tab beside it, in front, at the same address. */
   Schema.TaggedStruct("duplicate", OnTab),
-  /** Closes the other tabs of its place, but the pinned ones. */
+  /** Closes the other tabs, but the pinned ones. */
   Schema.TaggedStruct("closeOthers", OnTab),
-  /** Closes the tabs after it in its place, but the pinned ones. */
+  /** Closes the tabs after it, but the pinned ones. */
   Schema.TaggedStruct("closeToRight", OnTab),
   /**
-   * Opens the tab's own menu in the window that asks, at `at`: where the
+   * Opens the tab's own menu in the browser's window, at `at`: where the
    * pointer is, or under the tab for one opened from the keyboard.
    */
   Schema.TaggedStruct("tabMenu", { ...OnTab, at: Point }),
-  /**
-   * The tab is dragged out of the sending window's strip, the pointer `at`
-   * there; `dropped` once it is let go, which moves it to the other place
-   * when that is the window under the pointer. `at: null`: the drag ended
-   * back in its strip, or was given up.
-   */
-  Schema.TaggedStruct("drag", { ...OnTab, at: Schema.NullOr(Point), dropped: Schema.Boolean }),
-  /**
-   * Where the sending window's strip would put a tab dragged over it from the
-   * other place (`BrowserDragOver`), or `null` while the pointer is not over its strip.
-   */
-  Schema.TaggedStruct("dragTarget", { ...OnTab, index: Schema.NullOr(Index) }),
   /**
    * The person is done with the menu `menu` (`BrowserContextMenu`): `chosen`
    * is the row they picked, or `null` when they closed it.
@@ -381,12 +353,11 @@ export type DesktopBrowserCommand = typeof DesktopBrowserCommand.Type;
 const Bounds = Schema.Struct({ x: Pixels, y: Pixels, width: Pixels, height: Pixels });
 
 /**
- * Where a window's page wants its place's front tab drawn, in the page's CSS
- * pixels, or `null` when it shows none. `covered`: something of the page lies
- * over that area (a menu, the suggestions), or the area is still on its way
- * (a pane sliding in), so the tab is drawn as a still picture until it is
- * not. `tab`: the tab the page lays out there, which the browser's window
- * waits for before it shows.
+ * Where the browser window's page wants the front tab drawn, in the page's
+ * CSS pixels, or `null` when it shows none. `covered`: something of the page
+ * lies over that area (a menu, the suggestions), so the tab is drawn as a
+ * still picture until it is not. `tab`: the tab the page lays out there,
+ * which the window waits for before it shows.
  */
 export const BrowserPlacement = Schema.Struct({
   bounds: Schema.NullOr(Bounds),
@@ -401,17 +372,6 @@ export const BrowserStill = Schema.Struct({
   image: Schema.String.check(Schema.isStartingWith("data:image/"), Schema.isMaxLength(20_000_000)),
 });
 export type BrowserStill = typeof BrowserStill.Type;
-
-/**
- * A tab dragged from the other place's strip, as the window under the
- * pointer hears of it: the pointer `at`, in this page's CSS pixels, or
- * `null` once it left this window or the drag ended.
- */
-export const BrowserDragOver = Schema.Struct({
-  tab: BrowserTabRef,
-  at: Schema.NullOr(Point),
-});
-export type BrowserDragOver = typeof BrowserDragOver.Type;
 
 /** A row of a `BrowserContextMenu`. A note does nothing, as "No spelling suggestions". */
 export const BrowserMenuRow = Schema.Union([
@@ -478,7 +438,6 @@ export const BrowserShortcut = Schema.Literals([
   "downloads",
   "history",
   "print",
-  "togglePlace",
   "botConversation",
   "bookmark",
   "bookmarksBar",
@@ -527,7 +486,6 @@ const TAKES_THE_KEYS: Readonly<Record<BrowserShortcut, boolean>> = {
   downloads: true,
   history: false,
   print: false,
-  togglePlace: false,
   botConversation: false,
   bookmark: true,
   bookmarksBar: false,
@@ -676,8 +634,6 @@ export const browserShortcutOf = (
         return "newPrivateTab";
       case "t":
         return "reopenTab";
-      case "d":
-        return "togglePlace";
       case "k":
         return "botConversation";
       case "b":

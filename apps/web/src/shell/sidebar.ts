@@ -5,21 +5,15 @@ import { useSyncExternalStore } from "react";
 
 /**
  * Whether the roster beside the conversation is folded to a rail of faces,
- * as the person left it, and whether it folds by itself while a browser is
- * open beside the conversation. Both are this browser's, remembered across
- * restarts; a phone, which shows the roster alone, has no rail.
+ * as the person left it: this browser's, remembered across restarts. A
+ * phone, which shows the roster alone, has no rail.
  */
 export interface SidebarChoice {
   /** The person folded the roster to its faces. */
   readonly collapsed: boolean;
-  /** The roster folds while a browser is beside the conversation. On unless turned off. */
-  readonly autoCollapse: boolean;
 }
 
-const KEYS = {
-  collapsed: "j3:sidebar:collapsed",
-  autoCollapse: "j3:sidebar:auto-collapse",
-} as const;
+const KEY = "j3:sidebar:collapsed";
 
 const Flag = Schema.Literals(["true", "false"]);
 
@@ -44,10 +38,7 @@ function writeFlag(key: string, value: boolean) {
   }
 }
 
-const read = (): SidebarChoice => ({
-  collapsed: readFlag(KEYS.collapsed, false),
-  autoCollapse: readFlag(KEYS.autoCollapse, true),
-});
+const read = (): SidebarChoice => ({ collapsed: readFlag(KEY, false) });
 
 let snapshot = read();
 const listeners = new Set<() => void>();
@@ -59,16 +50,11 @@ function refresh() {
 
 // Another page of this app, such as a second tab, folded or unfolded it.
 window.addEventListener("storage", (event) => {
-  if (event.key === KEYS.collapsed || event.key === KEYS.autoCollapse) refresh();
+  if (event.key === KEY) refresh();
 });
 
 export function setSidebarCollapsed(collapsed: boolean) {
-  writeFlag(KEYS.collapsed, collapsed);
-  refresh();
-}
-
-export function setSidebarAutoCollapse(autoCollapse: boolean) {
-  writeFlag(KEYS.autoCollapse, autoCollapse);
+  writeFlag(KEY, collapsed);
   refresh();
 }
 
@@ -79,31 +65,4 @@ function subscribe(listener: () => void) {
 
 export function useSidebarChoice(): SidebarChoice {
   return useSyncExternalStore(subscribe, () => snapshot);
-}
-
-/**
- * What the person chose for the roster while one opening of the browser
- * stands beside the conversation: it holds for that opening only.
- */
-export interface BesideChoice {
-  /** Which opening of the browser it was made in (`Shell`'s count of them). */
-  readonly opening: number;
-  readonly collapsed: boolean;
-}
-
-/**
- * Whether the roster shows as a rail. With a browser beside the conversation
- * and the setting on, it folds, unless the person unfolded it during this
- * opening; once the browser closes, it is as the person left it.
- */
-export function sidebarCollapsed(
-  choice: SidebarChoice,
-  beside: { readonly opening: number } | null,
-  besideChoice: BesideChoice | null,
-): boolean {
-  if (beside === null || !choice.autoCollapse) return choice.collapsed;
-  if (besideChoice !== null && besideChoice.opening === beside.opening) {
-    return besideChoice.collapsed;
-  }
-  return true;
 }

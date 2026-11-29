@@ -51,12 +51,6 @@ describe("the tab strip's layout", () => {
     expect(after.slots[2]?.x).toBe(before.slots[2]?.x);
   });
 
-  it("leaves room for a tab dragged in from the other window", () => {
-    const layout = layoutStrip(tabs(3), 1000, { gap: 1 });
-    expect(layout.gap).toStrictEqual({ x: WIDEST + GAP, width: WIDEST });
-    expect(layout.slots[1]?.x).toBe(2 * (WIDEST + GAP));
-  });
-
   it("lists the tabs only where not even a handful of icons fits", () => {
     expect(listsTabs(12, 400)).toBe(false);
     expect(listsTabs(12, 120)).toBe(true);
