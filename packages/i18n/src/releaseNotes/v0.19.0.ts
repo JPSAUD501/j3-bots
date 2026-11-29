@@ -183,6 +183,7 @@ const folderWatch: Feature = {
     "pt-BR":
       "Configurações → Pastas, depois peça na conversa com um bot; a rotina fica nos detalhes do bot, em Rotinas.",
   },
+  pulls: [482],
 };
 
 export const v0_19_0: ReleaseNotes = {
