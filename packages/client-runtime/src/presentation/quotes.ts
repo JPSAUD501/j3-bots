@@ -89,7 +89,9 @@ export const quoteRequestOf = (quote: MessageQuote): QuoteRequest =>
  * it (decision 0118).
  */
 export const quoteKey = (quote: MessageQuote): string =>
-  `quote:${quote.entryId}:${quote.quoted._tag === "passage" ? quote.quoted.text : ""}`;
+  `${QUOTE_KEY}${quote.entryId}:${quote.quoted._tag === "passage" ? quote.quoted.text : ""}`;
+
+const QUOTE_KEY = "quote:";
 
 /**
  * `quote` with the operator's comment on it (decision 0106), trimmed; none
@@ -304,9 +306,24 @@ export const rewrittenQuotes = (
   writing: Writing,
   order?: ReadonlyArray<string>,
 ): { readonly writing: Writing; readonly quotes: ReadonlyArray<MessageQuote> } => {
-  const next =
-    order === undefined ? quotes : reorderedQuotes(quotes, markCount(before, QUOTE_MARK), order);
-  return { writing: fittedQuoteMarks(writing, passageCount(next)), quotes: next };
+  if (order === undefined) {
+    return { writing: fittedQuoteMarks(writing, passageCount(quotes)), quotes };
+  }
+  const placed = markCount(before, QUOTE_MARK);
+  const standing = new Set(
+    quotes
+      .filter((quote) => quote.quoted._tag === "passage")
+      .slice(0, placed)
+      .map(quoteKey),
+  );
+  // The passages' chips, in the order of the text's quote marks; the rest of `order` is files'.
+  const marked = order.filter((key) => key.startsWith(QUOTE_KEY));
+  // A chip of a passage the draft no longer quotes, as an undo draws back, goes with its mark.
+  const gone = new Set(marked.flatMap((key, index) => (standing.has(key) ? [] : [index])));
+  const kept =
+    gone.size === 0 ? writing : withoutMarks(writing, (index) => gone.has(index), QUOTE_MARK);
+  const next = reorderedQuotes(quotes, placed, marked);
+  return { writing: fittedQuoteMarks(kept, passageCount(next)), quotes: next };
 };
 
 /**

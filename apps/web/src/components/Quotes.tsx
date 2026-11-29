@@ -379,7 +379,7 @@ function CommentButton({
   readonly words: string;
   readonly unavailable: boolean;
   readonly onComment: (comment: string) => void;
-  /** In the field's text: out of its tab order, as its other buttons are. */
+  /** In the field's text: drawn small, and reached by Tab from the field. */
   readonly inline?: boolean;
 }) {
   const { t } = useI18n();
@@ -394,7 +394,6 @@ function CommentButton({
       <Popover.Trigger
         aria-label={comment === undefined ? t("quote.comment.add") : t("quote.comment.edit")}
         aria-disabled={unavailable}
-        {...(inline ? { tabIndex: -1 } : {})}
         className={
           inline
             ? cn(

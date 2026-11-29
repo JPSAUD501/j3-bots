@@ -290,6 +290,7 @@ export function ChipField({
   className,
   onPaste,
   onDrop,
+  onDragStart,
   onCompositionStart,
   onCompositionEnd,
   onCopy,
@@ -444,6 +445,16 @@ export function ChipField({
         onPaste={(event: ClipboardEvent<HTMLDivElement>) => {
           onPaste?.(event);
           if (readOnly && !event.defaultPrevented) event.preventDefault();
+        }}
+        onDragStart={(event: DragEvent<HTMLDivElement>) => {
+          // A selection holding a chip is not dragged: the browser would drop it as its drawn
+          // text, and take the file or the passage out of the draft.
+          const selection = fieldSelection(event.currentTarget);
+          if (selection !== null && holdsMark(value.slice(selection[0], selection[1]))) {
+            event.preventDefault();
+            return;
+          }
+          onDragStart?.(event);
         }}
         onDrop={(event: DragEvent<HTMLDivElement>) => {
           onDrop?.(event);

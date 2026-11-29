@@ -186,6 +186,16 @@ describe("quotes", () => {
         [quoteKey(careful), quoteKey(quick)],
       );
       expect(swapped.quotes).toEqual([careful, quick]);
+      // Undo after Backspace draws the first chip back, though the draft no longer quotes it:
+      // its mark goes, and the second passage stays at its own.
+      const undone = rewrittenQuotes(
+        deleted.quotes,
+        deleted.writing.text,
+        { text: `a${Q} b${Q}`, mentions: [] },
+        [quoteKey(quick), quoteKey(careful)],
+      );
+      expect(undone.quotes).toEqual([careful]);
+      expect(undone.writing.text).toBe(`a b${Q}`);
       // Text that holds no marks any more, as a prompt's that replaces the draft, places none.
       const replaced = rewrittenQuotes(draft.quotes, draft.text, { text: "new", mentions: [] });
       expect(replaced.quotes).toEqual(draft.quotes);

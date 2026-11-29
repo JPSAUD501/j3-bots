@@ -172,8 +172,8 @@ export const QuoteComment = Schema.String.check(
 
 /**
  * The most characters (UTF-16 code units) of a quoted message's text kept on
- * each side of a passage (`Quoted` `passage`), as T3 Code keeps around a
- * citation.
+ * each side of a passage (`Quoted` `passage`), for the bot to read where it
+ * was said (decision 0118).
  */
 export const QUOTE_CONTEXT_LENGTH = 32;
 

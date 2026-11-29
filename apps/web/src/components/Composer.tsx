@@ -224,9 +224,9 @@ function focusAtEnd(field: HTMLElement | null) {
 /** How many marks `text` holds, files' and passages' together. */
 const allMarks = (text: string) => Array.from(text).filter(isMark).length;
 
-// Where the caret last stood in each composer's field, which Quote puts a passage at once the
-// focus has gone to the message it is taken from.
-const carets = new WeakMap<HTMLElement, number>();
+// Where the caret last stood in each composer's field, and in which draft, which Quote puts a
+// passage at once the focus has gone to the message it is taken from.
+const carets = new WeakMap<HTMLElement, { readonly draftKey: string; readonly at: number }>();
 // Where the caret goes in a field once its draft holds this many marks: after what just went in.
 const caretsAfter = new WeakMap<HTMLElement, { readonly marks: number; readonly at: number }>();
 
@@ -249,7 +249,7 @@ export function quoteInComposer(
     return;
   }
   const text = fieldText(field);
-  const at = Math.min(carets.get(field) ?? text.length, text.length);
+  const at = Math.min(carets.get(field)?.at ?? text.length, text.length);
   // Set first: the draft may show before `add` returns.
   caretsAfter.set(field, { marks: allMarks(text) + 1, at: at + 1 });
   if (add(at) !== "added") {
@@ -386,9 +386,15 @@ export function Composer({
       play(boxRef.current, [{ transform: "scale(0.97)" }, { transform: "none" }], springs.pop);
     }
   }, [sending]);
+  // A caret remembered in another draft's text is no place in this one's: the field stays as
+  // the composer moves to another conversation.
+  useEffect(() => {
+    const field = fieldRef.current;
+    if (field !== null && carets.get(field)?.draftKey !== draftKey) carets.delete(field);
+  }, [draftKey, fieldRef]);
   const remember = (element: HTMLElement) => {
     selection.current = fieldSelection(element) ?? selection.current;
-    if (selection.current !== null) carets.set(element, selection.current[1]);
+    if (selection.current !== null) carets.set(element, { draftKey, at: selection.current[1] });
   };
   const detach = (key: string) => {
     if (!frozen) onDetachFile?.(key);
@@ -501,7 +507,9 @@ export function Composer({
       reordered ? change.order : undefined,
     );
     selection.current = change.selection;
-    if (fieldRef.current !== null) carets.set(fieldRef.current, change.selection[1]);
+    if (fieldRef.current !== null) {
+      carets.set(fieldRef.current, { draftKey, at: change.selection[1] });
+    }
     mention.follow(change.text, change.selection);
     prompt.edited();
   };
@@ -517,7 +525,7 @@ export function Composer({
       if (field.ownerDocument.activeElement !== field) return;
       selectInField(field, quoted.at);
       selection.current = [quoted.at, quoted.at];
-      carets.set(field, quoted.at);
+      carets.set(field, { draftKey, at: quoted.at });
       return;
     }
     const pending = caretAfter.current;
@@ -526,7 +534,7 @@ export function Composer({
     if (field.ownerDocument.activeElement !== field) return;
     selectInField(field, pending.at);
     selection.current = [pending.at, pending.at];
-  }, [fieldRef, value]);
+  }, [draftKey, fieldRef, value]);
   const attach = (list: FileList | null, at?: number) => {
     if (!onAttachFiles || list === null || list.length === 0) return;
     setNotTaken(frozen);
