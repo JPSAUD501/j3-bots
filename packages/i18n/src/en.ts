@@ -2414,6 +2414,41 @@ export const en = {
     "Its sign-in is deleted from your server. Bots on it stop until you choose another AI for them.",
   "accounts.remove.confirm": "Remove",
   "accounts.remove.failed": "The account wasn’t removed. Try again.",
+  "accounts.variables": "Environment variables",
+  "accounts.variables.name": "Name",
+  "accounts.variables.value": "Value of {name}",
+  "accounts.variables.saved": "Saved",
+  "accounts.variables.remove": "Remove {name}",
+  "accounts.variables.add": "Add variable",
+  "accounts.variables.hint":
+    "Set each time the program starts, as an API key or a base URL. Values stay on your server and aren’t shown again. J3 Bots sets HOME, CLAUDE_CONFIG_DIR, CODEX_HOME and names starting with J3_ itself.",
+  "accounts.variables.invalid": "Give each variable a name like API_KEY, once, and a value.",
+  "accounts.customModels": "Models added by id",
+  "accounts.customModels.placeholder": "One model id per line",
+  "accounts.customModels.hint":
+    "For a model the program runs that isn’t in its own list. Bots can then pick it like any other.",
+  "accounts.customModels.invalid": "Write one model id per line, without spaces.",
+  "accounts.checked": "Checked {when}",
+  "accounts.checking": "Checking your accounts…",
+  "accounts.checkFailed": "Couldn’t check every account. Try again.",
+  "accounts.checkAgain": "Check again",
+  "accounts.checks": "Check your accounts",
+  "accounts.checks.minute": "Every minute",
+  "accounts.checks.minutes": "Every {count} minutes",
+  "accounts.checks.hour": "Every hour",
+  "accounts.checks.onStart": "Only when J3 Bots starts",
+  "accounts.checks.hint":
+    "So a sign-in made elsewhere, or a limit that reset, shows here on its own. Each check runs each program once.",
+  "accounts.compaction": "Compact a waiting bot’s context",
+  "accounts.compaction.before-cache-expires": "Before the cache expires",
+  "accounts.compaction.before-cache-expires.hint":
+    "A short request while the bot waits, so its next turn doesn’t send everything again. Usually the cheapest on your plan.",
+  "accounts.compaction.on-return": "When the bot is next woken",
+  "accounts.compaction.on-return.hint":
+    "Compacted as its next turn starts, which then takes a little longer.",
+  "accounts.compaction.off": "Never",
+  "accounts.compaction.off.hint":
+    "Only when the context is full. A turn after a long wait resends all of it.",
   "newBot.model": "Runs on",
   "editBot.permissionMode": "Permission mode",
   "editBot.nextTurn": "{name} uses the new settings from its next task.",
@@ -3152,6 +3187,7 @@ export const en = {
   "settings.t3code.unapproved.detail": "Approve J3 Bots in T3 Code, and your bots can use it.",
   "settings.t3code.approve": "Approve",
   "settings.t3code.bots": "Choose bots",
+  "settings.t3code.openAccess": "Open Sharing & access in T3 Code",
   "settings.t3code.disconnect.body":
     "Your bots stop using it, and J3 Bots forgets its approval. To end the approval in T3 Code too, revoke it there: Settings → Sharing & access.",
 

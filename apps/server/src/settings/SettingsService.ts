@@ -2,6 +2,7 @@
 import {
   type CommandError,
   type CommandId,
+  DEFAULT_PROVIDER_CHECK_MINUTES,
   Invalid,
   keepsUtcClock,
   Settings,
@@ -22,6 +23,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import { Workspaces } from "../bots/Workspaces.ts";
 import { CommandReceipts } from "../commands/CommandReceipts.ts";
 import { BasePrompt } from "./BasePrompt.ts";
+import { AccountPreferences } from "./AccountPreferences.ts";
 import { SuggestReplies } from "./SuggestReplies.ts";
 import { DEFAULT_VOICE_SETTINGS, SettingsStore } from "./SettingsStore.ts";
 import { TelemetrySwitch } from "../telemetry/TelemetrySwitch.ts";
@@ -108,6 +110,7 @@ export const layer = Layer.effect(
     const workspaces = yield* Workspaces;
     const basePrompt = yield* BasePrompt;
     const suggestReplies = yield* SuggestReplies;
+    const accountPreferences = yield* AccountPreferences;
     const telemetry = yield* TelemetrySwitch;
     const current = yield* SubscriptionRef.make(yield* store.get);
     const channel = yield* Semaphore.make(1);
@@ -148,6 +151,11 @@ export const layer = Layer.effect(
         voice: voiceAfter(saved.voice ?? DEFAULT_VOICE_SETTINGS, changes.voice ?? {}),
         // The whole list, as the client that starred one last saw it.
         favoriteModels: changes.favoriteModels ?? saved.favoriteModels ?? [],
+        providerCheckMinutes:
+          changes.providerCheckMinutes ??
+          saved.providerCheckMinutes ??
+          DEFAULT_PROVIDER_CHECK_MINUTES,
+        idleCompaction: changes.idleCompaction ?? saved.idleCompaction ?? "before-cache-expires",
         ...(saved.telemetry === undefined
           ? {}
           : {
@@ -164,6 +172,9 @@ export const layer = Layer.effect(
     const applied = Effect.fn("SettingsService.applied")(function* (changes: SettingsChanges) {
       if (changes.operatorName !== undefined) yield* basePrompt.refresh;
       if (changes.suggestReplies !== undefined) yield* suggestReplies.refresh;
+      if (changes.providerCheckMinutes !== undefined || changes.idleCompaction !== undefined) {
+        yield* accountPreferences.refresh;
+      }
       // At once: what waits to be sent is dropped as it turns off.
       if (changes.telemetry !== undefined) yield* telemetry.refresh;
       if (changes.operatorName !== undefined || changes.timeZone !== undefined) {

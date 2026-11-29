@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import {
   BotId,
@@ -145,6 +146,49 @@ export const LaunchArguments = Schema.String.check(
   ),
 );
 
+/** The most variables an account runs with, and the most models the operator adds to one. */
+export const MAX_PROVIDER_VARIABLES = 50;
+export const MAX_CUSTOM_MODELS = 50;
+
+/**
+ * The name of an environment variable an account's harness runs with, as a
+ * shell writes one: a letter or `_`, then letters, digits and `_`.
+ */
+export const ProviderVariableName = Schema.String.check(
+  Schema.isPattern(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/),
+);
+export type ProviderVariableName = typeof ProviderVariableName.Type;
+
+/** The longest value of an account's variable. */
+export const MAX_PROVIDER_VARIABLE_VALUE = 8192;
+
+/**
+ * A variable's value, as the operator typed it: kept in the engine's secret
+ * store on the server's machine, never logged or sent back, and taken out of
+ * what the harness says (decision 0122).
+ * Redacted as soon as it is decoded, and checked only then.
+ */
+export const ProviderVariableValue = Schema.Redacted(Schema.String).check(
+  Schema.makeFilter(
+    (value: Redacted.Redacted<string>) => {
+      const text = Redacted.value(value);
+      return text.length >= 1 && text.length <= MAX_PROVIDER_VARIABLE_VALUE && !/\0/.test(text);
+    },
+    { expected: `a value of 1 to ${MAX_PROVIDER_VARIABLE_VALUE} characters` },
+  ),
+);
+
+/**
+ * What saving an account's variables sends, the whole list in order: each
+ * name with its new value, or with null to keep the value the server has
+ * for that name. A name left out is removed.
+ */
+export const ProviderVariableChange = Schema.Struct({
+  name: ProviderVariableName,
+  value: Schema.NullOr(ProviderVariableValue),
+});
+export type ProviderVariableChange = typeof ProviderVariableChange.Type;
+
 /**
  * What the operator can change of a provider, from a server that lets them
  * set providers up (decision 0108): Claude Code and Codex, each instance an
@@ -157,11 +201,18 @@ export const LaunchArguments = Schema.String.check(
  * - `launchArguments`: what the harness starts with after J3 Bots' own;
  * - `home`: the folder J3 Bots keeps the account's sign-in and settings in,
  *   on the server's machine. J3 Bots chooses it, since it writes the bots'
- *   tools there, so it is only shown.
+ *   tools there, so it is only shown;
+ * - `variables`: the names of the environment variables the harness runs
+ *   with, in order, which the operator set (decision 0122); their values
+ *   never leave the server;
+ * - `customModels`: the ids of models the operator added, which the harness
+ *   runs though they are not in its own catalog, listed with `custom`.
  * Absent from a server older than it, at the same protocol version, which
  * then takes none of `engine.addProvider`, `engine.setUpProvider` and
  * `engine.removeProvider`, nor a sign-in for any provider but the first of
- * each harness; an older client ignores it.
+ * each harness; an older client ignores it. `variables` and `customModels`
+ * are absent from a server of 0.17 or older, which takes neither in
+ * `engine.setUpProvider`; a client then offers neither.
  */
 export const ProviderSetup = Schema.Struct({
   enabled: Schema.Boolean,
@@ -169,6 +220,8 @@ export const ProviderSetup = Schema.Struct({
   binaryPath: Schema.NullOr(ProviderPath),
   launchArguments: LaunchArguments,
   home: ProviderPath,
+  variables: Schema.optionalKey(Schema.Array(ProviderVariableName)),
+  customModels: Schema.optionalKey(Schema.Array(ModelId)),
 });
 export type ProviderSetup = typeof ProviderSetup.Type;
 
@@ -240,6 +293,14 @@ export const ProviderStatus = Schema.Struct({
   copy: Schema.optionalKey(HarnessCopy),
   /** What the operator can change of it (`ProviderSetup`); absent as that says. */
   setup: Schema.optionalKey(ProviderSetup),
+  /**
+   * When the engine last checked it, which the engine does as it starts,
+   * every so often after (`Settings.providerCheckMinutes`), and when a
+   * client asks (`engine.recheckProvider`). Absent before a first check, and
+   * from a server of 0.17 or older, at the same protocol version, which a
+   * client then asks to check again only a provider it cannot run.
+   */
+  checkedAt: Schema.optionalKey(Schema.DateTimeUtc),
 });
 export type ProviderStatus = typeof ProviderStatus.Type;
 

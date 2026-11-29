@@ -156,6 +156,20 @@ function AccountSettings({ account }: { readonly account: SetUpAccount }) {
             onChange={(value) => edit({ launchArguments: value })}
             error={fieldError("launchArguments", t("accounts.launchArguments.invalid"))}
           />
+          {setup.customModels !== undefined && (
+            <TextField
+              label={t("accounts.customModels")}
+              value={(edits.customModels ?? setup.customModels).join("\n")}
+              placeholder={t("accounts.customModels.placeholder")}
+              hint={t("accounts.customModels.hint")}
+              readOnly={readOnly}
+              multiline
+              autoCapitalize="none"
+              autoCorrect={false}
+              onChange={(value) => edit({ customModels: value.split("\n") })}
+              error={fieldError("customModels", t("accounts.customModels.invalid"))}
+            />
+          )}
           <View className="gap-1">
             <Text className="text-sm text-foreground">{t("accounts.home")}</Text>
             <Text selectable className="text-sm text-muted-foreground">

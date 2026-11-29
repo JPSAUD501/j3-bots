@@ -20,6 +20,7 @@ import {
   EntryOrder,
   Label,
   Language,
+  ModelId,
   NonNegativeInt,
   ProviderId,
   RoomId,
@@ -68,8 +69,11 @@ import { ElicitationAnswer } from "./elicitation.ts";
 import {
   EngineStatus,
   LaunchArguments,
+  MAX_CUSTOM_MODELS,
+  MAX_PROVIDER_VARIABLES,
   MAX_USAGE_TURNS,
   ProviderPath,
+  ProviderVariableChange,
   UsageTurn,
 } from "./engineStatus.ts";
 import {
@@ -1029,6 +1033,12 @@ export const EngineRpcs = RpcGroup.make(
    * run there, so a client asks only once the operator saved. Bots on a
    * provider turned off wait for it, and say so. `NotFound("provider")` for
    * a provider the server does not have, or that cannot be set up.
+   * `variables` (`ProviderVariableChange`) and `customModels` replace the
+   * whole list, and are sent only to a server whose `ProviderSetup` carries
+   * them: an older one would take the rest of the change and drop them.
+   * `Invalid("provider-variable")` for a variable named twice, one J3 Bots
+   * sets itself for the harness, or one kept (`value: null`) the account
+   * does not have.
    */
   Rpc.make("engine.setUpProvider", {
     payload: {
@@ -1038,6 +1048,12 @@ export const EngineRpcs = RpcGroup.make(
       enabled: Schema.optionalKey(Schema.Boolean),
       binaryPath: Schema.optionalKey(Schema.NullOr(ProviderPath)),
       launchArguments: Schema.optionalKey(LaunchArguments),
+      variables: Schema.optionalKey(
+        Schema.Array(ProviderVariableChange).check(Schema.isMaxLength(MAX_PROVIDER_VARIABLES)),
+      ),
+      customModels: Schema.optionalKey(
+        Schema.Array(ModelId).check(Schema.isMaxLength(MAX_CUSTOM_MODELS)),
+      ),
     },
     error: CommandError,
   }),

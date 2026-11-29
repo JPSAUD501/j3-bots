@@ -106,6 +106,28 @@ export const NotificationSettingsChange = Schema.Struct({
 });
 export type NotificationSettingsChange = typeof NotificationSettingsChange.Type;
 
+/** The longest time between two checks of the AI accounts the operator can choose: a day. */
+export const MAX_PROVIDER_CHECK_MINUTES = 1440;
+
+/** How often the AI accounts are checked when the operator has not chosen. */
+export const DEFAULT_PROVIDER_CHECK_MINUTES = 5;
+
+/** Minutes between the engine's own checks of the AI accounts; 0 for none between starts. */
+export const ProviderCheckMinutes = Schema.Int.check(
+  Schema.isBetween({ minimum: 0, maximum: MAX_PROVIDER_CHECK_MINUTES }),
+);
+
+/**
+ * When a Claude Code session nobody is in compacts its context, so the
+ * next turn does not resend all of it:
+ * - `before-cache-expires`: just before the harness's prompt cache would
+ *   expire, which costs one short request and saves the next turn's full one;
+ * - `on-return`: as the next turn starts;
+ * - `off`: only when the context is full, as the harness does by itself.
+ */
+export const IdleCompaction = Schema.Literals(["before-cache-expires", "on-return", "off"]);
+export type IdleCompaction = typeof IdleCompaction.Type;
+
 /** The operator's preferences. One per server; every field always has a value. */
 export const Settings = Schema.Struct({
   /**
@@ -158,6 +180,18 @@ export const Settings = Schema.Struct({
    * that predates it, which keeps none: a client then offers no star.
    */
   favoriteModels: Schema.optionalKey(Schema.Array(ModelChoice)),
+  /**
+   * How often the server has the engine check every AI account, in minutes:
+   * 0 for only when the engine starts and when the operator asks. 5 by default.
+   * Absent from a server of 0.17 or older, which offers no choice.
+   */
+  providerCheckMinutes: Schema.optionalKey(ProviderCheckMinutes),
+  /**
+   * When a Claude Code session nobody is in compacts its context
+   * (`IdleCompaction`). Absent from a server of 0.17 or older, which always
+   * compacted before the cache expires.
+   */
+  idleCompaction: Schema.optionalKey(IdleCompaction),
 });
 export type Settings = typeof Settings.Type;
 
@@ -199,5 +233,12 @@ export const SettingsChange = Schema.Struct({
   favoriteModels: Schema.optionalKey(
     Schema.Array(ModelChoice).check(Schema.isMaxLength(MAX_FAVORITE_MODELS)),
   ),
+  /**
+   * Sent only to a server whose settings carry `providerCheckMinutes` or
+   * `idleCompaction`: an older one would take the rest of the change and
+   * drop them.
+   */
+  providerCheckMinutes: Schema.optionalKey(ProviderCheckMinutes),
+  idleCompaction: Schema.optionalKey(IdleCompaction),
 });
 export type SettingsChange = typeof SettingsChange.Type;

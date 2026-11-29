@@ -14,7 +14,8 @@ import type { ProviderAccount } from "../providers/Accounts.ts";
  * operator's personal setup. They reach their models through the provider
  * connection the operator sets with `j3-bots provider connect`, or through a
  * sign-in made into their home (`docs/architecture/engine.md#provisioning`).
- * Each runs the executable the operator chose for it, and else J3 Bots' own
+ * Each runs with the variables and the models the operator added to it
+ * (decision 0122), and the executable the operator chose for it, and else J3 Bots' own
  * copy of its harness when J3 Bots installed one (`EngineOptions.harnessExecutables`),
  * and else the one the engine finds on `PATH`.
  *
@@ -49,10 +50,11 @@ export const engineProviders = (
       name: account.name,
       harness: account.harness,
       home: providerHome(account.id),
-      environment: [],
+      variables: account.variables,
       enabled: account.enabled,
       binaryPath: account.binaryPath ?? undefined,
       launchArguments: account.launchArguments,
+      customModels: account.customModels,
     })),
   ];
 };

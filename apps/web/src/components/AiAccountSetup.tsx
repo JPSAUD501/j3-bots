@@ -4,29 +4,34 @@ import {
   type AccountEdits,
   type AccountField,
   accountPatch,
+  addedVariable,
+  keptVariables,
+  typedVariableValue,
   newAccountName,
   noAccountEdits,
   type SetUpAccount,
   setUpAccounts,
+  type VariableEdit,
 } from "@j3-bots/client-runtime/presentation";
 import { useAiAccountModel } from "@j3-bots/client-runtime/react";
 import { type EngineStatus, type SignInHarness } from "@j3-bots/contracts";
-import { ChevronRightIcon, PlusIcon } from "lucide-react";
+import { ChevronRightIcon, PlusIcon, XIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { useI18n } from "../app/context";
 import { AiAccountRow, type WebAiConnect } from "./AiConnect";
 import type { ProviderActions } from "./ProviderFix";
 import { Button } from "./ui/button";
 import { ConfirmDialog } from "./ui/confirm";
-import { lineField } from "./ui/field";
+import { lineField, textField } from "./ui/field";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "./ui/menu";
 import { Switch } from "./ui/switch";
 
 // Settings → Providers on a server that lets the operator set each AI account up
-// (decision 0108): every Claude Code and Codex account, one row each, with
-// the sign-in that row has always had, its switch, and under Advanced its
-// name, the program it runs, its launch options and where it keeps its
-// sign-in; Remove for an account the operator added; and Add account.
+// (decisions 0108 and 0122): every Claude Code and Codex account, one row
+// each, with the sign-in that row has always had, its switch, and under
+// Advanced its name, the program it runs, its launch options, where it keeps
+// its sign-in, the environment variables it runs with and the models added
+// to it by id; Remove for an account the operator added; and Add account.
 
 type Asking = "idle" | "asking" | "failed";
 
@@ -189,7 +194,16 @@ function AccountForm({
     launchArguments: useId(),
     launchArgumentsHint: useId(),
     home: useId(),
-    errors: { name: useId(), binaryPath: useId(), launchArguments: useId() },
+    variablesHint: useId(),
+    customModels: useId(),
+    customModelsHint: useId(),
+    errors: {
+      name: useId(),
+      binaryPath: useId(),
+      launchArguments: useId(),
+      variables: useId(),
+      customModels: useId(),
+    },
   };
   const [edits, setEdits] = useState(defaultEdits);
   const [saving, setSaving] = useState<Asking>("idle");
@@ -293,6 +307,38 @@ function AccountForm({
         </p>
         <p className="text-xs text-muted-foreground">{t("accounts.home.hint")}</p>
       </div>
+      {setup.variables !== undefined && (
+        <VariablesField
+          variables={edits.variables ?? keptVariables(setup)}
+          readOnly={saving === "asking"}
+          hintId={ids.variablesHint}
+          error={errorText("variables", t("accounts.variables.invalid"))}
+          errorId={invalid("variables") ? ids.errors.variables : null}
+          onChange={(variables) => edit({ variables })}
+        />
+      )}
+      {setup.customModels !== undefined && (
+        <div className="flex flex-col gap-1">
+          <label htmlFor={ids.customModels} className="text-xs">
+            {t("accounts.customModels")}
+          </label>
+          <textarea
+            id={ids.customModels}
+            rows={3}
+            value={(edits.customModels ?? setup.customModels).join("\n")}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={t("accounts.customModels.placeholder")}
+            onChange={(event) => edit({ customModels: event.currentTarget.value.split("\n") })}
+            className={`${textField} min-h-20 py-2 font-mono`}
+            {...fieldProps("customModels", ids.customModelsHint)}
+          />
+          <p id={ids.customModelsHint} className="text-xs text-muted-foreground">
+            {t("accounts.customModels.hint")}
+          </p>
+          {errorText("customModels", t("accounts.customModels.invalid"))}
+        </div>
+      )}
       {patch._tag === "changes" && patch.rebuild && (
         <p role="status" className="text-xs text-pretty text-waiting">
           {t("accounts.restarts")}
@@ -344,6 +390,97 @@ function AccountForm({
         }}
       />
     </form>
+  );
+}
+
+/**
+ * The environment variables an account runs with, one row each: its name,
+ * and its value, which the server never sends back, so a saved one shows
+ * empty with "Saved" in it until the operator types a new one. Add and
+ * remove change the list; Save sends it whole.
+ */
+function VariablesField({
+  variables,
+  readOnly,
+  hintId,
+  error,
+  errorId,
+  onChange,
+}: {
+  readonly variables: ReadonlyArray<VariableEdit>;
+  readonly readOnly: boolean;
+  readonly hintId: string;
+  readonly error: ReactNode;
+  readonly errorId: string | null;
+  readonly onChange: (variables: ReadonlyArray<VariableEdit>) => void;
+}) {
+  const { t } = useI18n();
+  const labelId = useId();
+  const describedBy = [hintId, errorId].filter((id) => id !== null).join(" ");
+  const change = (next: VariableEdit) =>
+    onChange(variables.map((variable) => (variable.row === next.row ? next : variable)));
+  return (
+    <div role="group" aria-labelledby={labelId} className="flex flex-col gap-1.5">
+      <p id={labelId} className="text-xs">
+        {t("accounts.variables")}
+      </p>
+      {variables.length > 0 && (
+        <ul className="flex flex-col gap-1.5">
+          {variables.map((variable) => (
+            <li key={variable.row} className="flex items-center gap-1.5">
+              <input
+                value={variable.name}
+                aria-label={t("accounts.variables.name")}
+                aria-describedby={describedBy}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="API_BASE_URL"
+                readOnly={readOnly}
+                onChange={(event) => change({ ...variable, name: event.currentTarget.value })}
+                className={`${lineField} min-w-0 flex-1 font-mono`}
+              />
+              <input
+                type="password"
+                value={variable.value ?? ""}
+                aria-label={t("accounts.variables.value", { name: variable.name })}
+                aria-describedby={describedBy}
+                autoComplete="new-password"
+                spellCheck={false}
+                placeholder={variable.value === null ? t("accounts.variables.saved") : ""}
+                readOnly={readOnly}
+                onChange={(event) =>
+                  change(typedVariableValue(variable, event.currentTarget.value))
+                }
+                className={`${lineField} min-w-0 flex-1 font-mono`}
+              />
+              <Button
+                variant="ghost-muted"
+                size="icon-sm"
+                aria-label={t("accounts.variables.remove", { name: variable.name })}
+                disabled={readOnly}
+                onClick={() => onChange(variables.filter(({ row }) => row !== variable.row))}
+              >
+                <XIcon aria-hidden />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Button
+        variant="outline"
+        size="sm"
+        className="self-start"
+        disabled={readOnly}
+        onClick={() => onChange([...variables, addedVariable(variables)])}
+      >
+        <PlusIcon aria-hidden />
+        {t("accounts.variables.add")}
+      </Button>
+      <p id={hintId} className="text-xs text-pretty text-muted-foreground">
+        {t("accounts.variables.hint")}
+      </p>
+      {error}
+    </div>
   );
 }
 

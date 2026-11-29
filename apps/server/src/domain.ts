@@ -36,6 +36,7 @@ import * as MemoryFiles from "./memory/MemoryFiles.ts";
 import * as ChangeLog from "./persistence/ChangeLog.ts";
 import * as Presence from "./presence/Presence.ts";
 import * as ProviderAccounts from "./providers/Accounts.ts";
+import * as ProviderChecks from "./providers/Checks.ts";
 import * as SignIns from "./providers/SignIns.ts";
 import * as PushDeliveries from "./push/PushDeliveries.ts";
 import * as PushWorker from "./push/PushWorker.ts";
@@ -131,6 +132,7 @@ export const layer = Layer.mergeAll(
       // The machine as the sign-ins see it: the `PATH` the server runs harnesses with.
       SignIns.layer.pipe(Layer.provide(Host.layer.pipe(Layer.provide(FetchHttpClient.layer)))),
       Voice.layer,
+      ProviderChecks.layer,
     ),
   ),
   Layer.provideMerge(

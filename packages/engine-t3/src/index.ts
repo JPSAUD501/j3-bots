@@ -12,3 +12,4 @@ export {
   oldEngineBrowser,
   removeOldEngineBrowser,
 } from "./t3/OldBrowser.ts";
+export { reservedVariable } from "./t3/Provision.ts";

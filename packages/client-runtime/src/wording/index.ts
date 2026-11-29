@@ -122,7 +122,7 @@ export {
   triggerInWords,
 } from "./schedule.ts";
 export { secretsFailureText, secretsStateText } from "./secrets.ts";
-export { settingsPageWords } from "./settings.ts";
+export { providerCheckChoices, providerCheckText, settingsPageWords } from "./settings.ts";
 export {
   CLOUD_PROVIDER_KEY_PAGES,
   CLOUD_PROVIDER_NAMES,

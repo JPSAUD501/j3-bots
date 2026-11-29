@@ -125,6 +125,7 @@ const options = Effect.map(paths, ({ home, agent, sharedSkills }): EngineOptions
   // Only Codex reads it, and the bench runs no Codex instance.
   basePrompt: Stream.make(""),
   suggestReplies: Stream.make(false),
+  idleCompaction: Stream.make("before-cache-expires"),
   // Only Claude Code and Codex list skills, and the bench runs neither.
   sharedSkills,
   botSkills: "skills",

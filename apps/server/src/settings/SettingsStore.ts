@@ -2,9 +2,12 @@
 import {
   CloudVoiceModelId,
   CloudVoiceProvider,
+  DEFAULT_PROVIDER_CHECK_MINUTES,
+  IdleCompaction,
   Label,
   ModelChoice,
   PositiveInt,
+  ProviderCheckMinutes,
   type Settings,
   TimeZone,
   UpdateChannel,
@@ -42,6 +45,8 @@ const SettingsRow = Schema.Struct({
   voice_openrouter_model: Schema.NullOr(CloudVoiceModelId),
   telemetry: Flag,
   favorite_models_json: json(Schema.Array(ModelChoice)),
+  provider_check_minutes: ProviderCheckMinutes,
+  idle_compaction: IdleCompaction,
 });
 
 const encodeWords = Schema.encodeSync(json(VoiceWords));
@@ -90,7 +95,8 @@ export const layer = Layer.effect(
         SELECT operator_name, time_zone, hop_limit, fan_out_limit, concurrent_turns,
           notifications_enabled, notification_previews, update_channel, auto_update_harnesses,
           suggest_replies, voice_place, voice_provider, voice_language, voice_words_json,
-          voice_remove_fillers, voice_openrouter_model, telemetry, favorite_models_json
+          voice_remove_fillers, voice_openrouter_model, telemetry, favorite_models_json,
+          provider_check_minutes, idle_compaction
         FROM settings WHERE id = 1
       `,
     });
@@ -125,6 +131,8 @@ export const layer = Layer.effect(
           },
           telemetry: { enabled: row.telemetry, heldOff },
           favoriteModels: row.favorite_models_json,
+          providerCheckMinutes: row.provider_check_minutes,
+          idleCompaction: row.idle_compaction,
         })),
       ),
       save: Effect.fn("SettingsStore.save")(function* (
@@ -154,6 +162,8 @@ export const layer = Layer.effect(
             voice_openrouter_model = ${voice.openRouterModel},
             telemetry = ${settings.telemetry?.enabled === false ? 0 : 1},
             favorite_models_json = ${encodeFavorites(settings.favoriteModels ?? [])},
+            provider_check_minutes = ${settings.providerCheckMinutes ?? DEFAULT_PROVIDER_CHECK_MINUTES},
+            idle_compaction = ${settings.idleCompaction ?? "before-cache-expires"},
             updated_at = ${timeText(at)}
           WHERE id = 1
         `;

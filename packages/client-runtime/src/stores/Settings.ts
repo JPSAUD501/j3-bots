@@ -2,6 +2,7 @@
 import {
   type BrowserSignIns,
   type BrowserSite,
+  type IdleCompaction,
   type ModelChoice,
   type NotificationSettingsChange,
   type Settings as SettingsValue,
@@ -60,11 +61,14 @@ export interface UsageDataChanges {
  * What the harnesses do on their own: whether the server updates the copies it
  * installed, and whether they guess the operator's next message after a turn.
  * Fields left out keep their value; `suggestReplies` goes only to a server
- * whose settings carry it.
+ * whose settings carry it, and `providerCheckMinutes` and `idleCompaction`
+ * only to one whose settings carry them.
  */
 export interface HarnessSettingsChanges {
   readonly autoUpdateHarnesses?: boolean;
   readonly suggestReplies?: boolean;
+  readonly providerCheckMinutes?: number;
+  readonly idleCompaction?: IdleCompaction;
 }
 
 /**

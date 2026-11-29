@@ -196,7 +196,7 @@ const progressOf = (account: AiAccountModel): number | null | undefined => {
 };
 
 /** A quiet link out of the app, to a page in the system's browser. */
-function PageLink({ href, children }: { href: string; children: ReactNode }) {
+export function PageLink({ href, children }: { href: string; children: ReactNode }) {
   return (
     <a
       href={href}
@@ -392,7 +392,7 @@ export function AiAccountList({
  * do about an error: what a layperson does next is always their account's
  * own button.
  */
-export function AdvancedEndpoint({ ai }: { ai: WebAiConnect }) {
+function AdvancedEndpoint({ ai }: { ai: WebAiConnect }) {
   const { t } = useI18n();
   if (ai.setup === undefined) return null;
   return (

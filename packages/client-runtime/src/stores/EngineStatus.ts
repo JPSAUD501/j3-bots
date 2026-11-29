@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type {
   EngineStatus as EngineStatusValue,
+  ModelId,
   ProviderId,
   ProviderSetup,
+  ProviderVariableChange,
   SignInHarness,
 } from "@j3-bots/contracts";
 import * as Context from "effect/Context";
@@ -20,6 +22,10 @@ export interface AccountChanges {
   readonly enabled?: ProviderSetup["enabled"];
   readonly binaryPath?: ProviderSetup["binaryPath"];
   readonly launchArguments?: ProviderSetup["launchArguments"];
+  /** The whole list; sent only to a server whose `ProviderSetup` carries `customModels`. */
+  readonly customModels?: ReadonlyArray<ModelId>;
+  /** The whole list; sent only to a server whose `ProviderSetup` carries `variables`. */
+  readonly variables?: ReadonlyArray<ProviderVariableChange>;
 }
 
 /** The engine and its providers, as the server reports them. */
