@@ -21,12 +21,12 @@ import {
 import { DesktopSettings } from "./settings.ts";
 
 // Light and dark. The page keeps the operator's appearance and reports it;
-// the app keeps the last one reported, so the next launch's window, its title
-// bar and its menus take it before the page paints. Electron's `themeSource`
-// is what reaches the title bar, and it makes `nativeTheme` answer with the
-// app's theme. The page does not rely on it: it applies the appearance it
-// keeps before it paints, and on Linux `themeSource` does not reach its
-// `prefers-color-scheme` at all. The page reports its theme's window colors
+// the app keeps the last one reported, so the next launch's window, its
+// controls and its menus take it before the page paints. Electron's
+// `themeSource` is what reaches the menus and macOS's window buttons, and it
+// makes `nativeTheme` answer with the app's theme. The page does not rely on
+// it: it applies the appearance it keeps before it paints, and on Linux
+// `themeSource` does not reach its `prefers-color-scheme` at all. The page reports its theme's window colors
 // with it (decision 0104), kept the same way, so a window fills with the
 // theme's canvas, not the stock one, before the page paints. What the system
 // draws itself, its notifications and its tray or menu bar, stays in the

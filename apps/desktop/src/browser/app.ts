@@ -72,7 +72,7 @@ import { electronFetch } from "../electronFetch.ts";
 import { onWayland } from "../displayServer.ts";
 import type { Language } from "../language.ts";
 import { DesktopSettings } from "../settings.ts";
-import { windowWithControls } from "../windowControls.ts";
+import { opensMenuFromKeys, windowWithControls } from "../windowControls.ts";
 import { searchFor } from "./address.ts";
 import { type Download, makeCommand, zoomPage } from "./commands.ts";
 import { type MenuAsked, type PageAction, type PageMenuItem, pageMenu } from "./contextMenu.ts";
@@ -1193,6 +1193,11 @@ export const serveBrowser = (options: {
         event.preventDefault();
         if (shortcut === "address" || shortcut === "find") pane.window.webContents.focus();
         pane.window.webContents.send(IPC_CHANNELS.browserShortcut, encodeShortcut(shortcut));
+      });
+      // As in the window's own page: its window has no menu bar for Alt to show.
+      opensMenuFromKeys(contents, () => {
+        const pane = paneOf(ref);
+        return pane === undefined || pane.window.isDestroyed() ? null : pane.window;
       });
     };
 

@@ -163,8 +163,8 @@ export function ConnectionBanner({
         )}
       >
         <div className="min-h-0 overflow-hidden">
-          {/* At the top of the window, whose controls share it. */}
-          <div className="window-row flex min-h-8 flex-wrap items-center justify-center gap-x-2 bg-muted window-px-3 pt-[calc(var(--inset-top)+--spacing(1))] pb-1 text-center text-xs text-muted-foreground">
+          {/* The window's top row while it shows: its controls share it, and it is as tall as they are. */}
+          <div className="window-row flex min-h-[max(--spacing(8),var(--controls-height))] flex-wrap items-center justify-center gap-x-2 bg-muted window-px-3 pt-[calc(var(--inset-top)+--spacing(1))] pb-1 text-center text-xs text-muted-foreground">
             <span role="status" className="sr-only">
               {text}
             </span>
@@ -235,7 +235,13 @@ export function ConnectionBanner({
           </div>
         </div>
       </div>
-      <div className={cn("min-h-0 flex-1", text !== null && "[--inset-top:0px]")}>
+      <div
+        className={cn(
+          "min-h-0 flex-1",
+          text !== null &&
+            "[--controls-end:0px] [--controls-height:0px] [--controls-start:0px] [--inset-top:0px]",
+        )}
+      >
         <Speaking value={text !== null}>{children}</Speaking>
       </div>
     </div>

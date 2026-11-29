@@ -27,7 +27,7 @@ export function Toast({ notice, onDone }: { notice: Notice | null; onDone: () =>
       role="status"
       aria-live="polite"
       aria-atomic="true"
-      className="pointer-events-none fixed inset-x-4 top-[calc(var(--inset-top)+--spacing(3))] z-50 flex justify-center"
+      className="pointer-events-none fixed inset-x-4 top-[calc(max(var(--inset-top),var(--controls-height))+--spacing(3))] z-50 flex justify-center"
     >
       {notice && <Shown key={notice.id} notice={notice} onDone={onDone} />}
     </div>

@@ -86,7 +86,14 @@ function watchDrawing(redrawn: () => void): () => void {
     attributes: true,
     attributeFilter: ["class", "data-theme"],
   });
-  drawn.observe(document.head, { childList: true, subtree: true, characterData: true });
+  // A theme's own sheet is held back, while Settings shows it, through its `media`.
+  drawn.observe(document.head, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: ["media"],
+  });
   const atZoom = () => window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
   let zoom = atZoom();
   const zoomed = () => {
@@ -114,6 +121,9 @@ export function useReportWindowControls(app: Desktop | null, own: number): void 
     if (app === null) return;
     const row = lying.findLast((each) => each.row !== undefined)?.row ?? own;
     const text = lying.findLast((each) => each.text !== undefined)?.text ?? "var(--foreground)";
+    // The drag band below the controls follows the row, which macOS's overlay does not.
+    const root = document.documentElement.style;
+    root.setProperty("--controls-row", `${row}px`);
     let told: string | null = null;
     const report = () => {
       const symbols = hexOf(text);
@@ -125,6 +135,10 @@ export function useReportWindowControls(app: Desktop | null, own: number): void 
       app.reportWindowControls({ row, symbols });
     };
     report();
-    return watchDrawing(report);
+    const stop = watchDrawing(report);
+    return () => {
+      stop();
+      root.removeProperty("--controls-row");
+    };
   }, [app, lying, own]);
 }

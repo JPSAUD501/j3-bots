@@ -43,7 +43,8 @@
     position: fixed;
     inset-inline: 0;
     top: 0;
-    height: var(--controls-height);
+    /* As tall as the row under the controls, which macOS's overlay does not follow. */
+    height: min(var(--controls-height), var(--controls-row, var(--controls-height)));
     pointer-events: none;
     -webkit-app-region: drag;
   }
