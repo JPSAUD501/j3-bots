@@ -4,6 +4,7 @@ import {
   type BotId,
   EntryId,
   EventStopReason,
+  PageStopReason,
   type EntryTarget,
   QuestionAnswers,
   RoomId,
@@ -231,6 +232,13 @@ export const CatchUpNote = Schema.Union([
     connector: Schema.String,
     at: Schema.DateTimeUtc,
     reason: EventStopReason,
+  }),
+  /** The server stopped the page watch a routine runs on, and paused the routine. */
+  Schema.TaggedStruct("watch-stopped", {
+    routine: Schema.String,
+    routineId: RoutineId,
+    at: Schema.DateTimeUtc,
+    reason: PageStopReason,
   }),
   /**
    * Reactions on a message of the bot's conversation or of a room it is in

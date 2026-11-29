@@ -63,6 +63,7 @@ import { isIdle, sessionWork } from "../turns/sessionWork.ts";
 import { Signals } from "../turns/Signals.ts";
 import { WorkSteps } from "../turns/WorkSteps.ts";
 import { eventsOf } from "./eventRuns.ts";
+import { pageChangeOf } from "./pageRuns.ts";
 import { dueToTell, RoutineRuns } from "./RoutineRuns.ts";
 import { recordRunFailure } from "./runFailure.ts";
 import { StepReport } from "./runSteps.ts";
@@ -156,6 +157,8 @@ const envelopeTrigger = (trigger: RoutineTrigger, connector: string | null): Env
       return { type: "webhook" };
     case "event":
       return { type: "event", connector: connector ?? "a removed connector", event: trigger.name };
+    case "page":
+      return { type: "page", url: trigger.url };
   }
 };
 
@@ -454,11 +457,24 @@ export const layer = Layer.effect(
         },
         ...(Option.isSome(step) ? { step: step.value } : {}),
         runId: attempt.run_id,
-        // A run on an event carries the events, framed each on its own, in
-        // place of a webhook's body. One the operator started carries none.
+        // A run on an event carries the events, framed each on its own, and
+        // one on a page watch what changed, in place of a webhook's body.
+        // One the operator started carries none.
         ...(attempt.trigger_json._tag === "event" && attempt.trigger_data !== null
           ? { triggerData: null, events: eventsOf(attempt.trigger_data) }
-          : { triggerData: attempt.trigger_data, events: null }),
+          : attempt.trigger_json._tag === "page" && attempt.trigger_data !== null
+            ? {
+                triggerData: null,
+                events: null,
+                // What another version wrote in a form this one cannot read
+                // still says the condition came to hold.
+                change: Option.getOrElse(pageChangeOf(attempt.trigger_data), () => ({
+                  condition: attempt.trigger_json.condition,
+                  before: null,
+                  after: null,
+                })),
+              }
+            : { triggerData: attempt.trigger_data, events: null }),
         dueAt: dueToTell(due, now, timeZone),
       } as const;
       for (let count = recent.length; count > 0; count--) {

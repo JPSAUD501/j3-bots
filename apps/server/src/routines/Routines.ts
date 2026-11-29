@@ -5,6 +5,8 @@ import {
   type CommandError,
   type EventTrigger,
   type CommandId,
+  type PageTrigger,
+  type ReadTrigger,
   Conflict,
   hasSeveralSteps,
   NonNegativeInt,
@@ -45,6 +47,7 @@ import { Ledger } from "../turns/Ledger.ts";
 import { conversation, DispatchRowId } from "../turns/model.ts";
 import { Signals } from "../turns/Signals.ts";
 import { Stops } from "../turns/Stops.ts";
+import { pageTriggerKey, WATCH_LIMITS } from "./PageWatches.ts";
 import { RoutineRuns } from "./RoutineRuns.ts";
 import { runCards, runStops, type StepTurn } from "./runSteps.ts";
 import { RUN_COLUMNS, RunRow, runView } from "./runView.ts";
@@ -80,6 +83,12 @@ const RoutineRow = Schema.Struct({
   listen_state: Schema.NullOr(Schema.Literals(["listening", "waiting", "stopped"])),
   listen_reason: Schema.NullOr(Schema.String),
   listen_since: Schema.NullOr(Time),
+  /** Where a page watch stands (`routine_page_watches`); null for any other routine. */
+  watch_state: Schema.NullOr(Schema.Literals(["watching", "waiting", "stopped"])),
+  watch_reason: Schema.NullOr(Schema.String),
+  watch_since: Schema.NullOr(Time),
+  watch_checked_at: Schema.NullOr(Time),
+  watch_seen: Schema.NullOr(Schema.String),
   /** An event routine's connector's name; null for any other routine, or once it is removed. */
   connector_name: Schema.NullOr(Schema.String),
   steps_json: Schema.NullOr(json(Schema.Array(RoutineStep))),
@@ -136,7 +145,7 @@ const canonicalJson = (value: Schema.Json): string =>
 const eventTriggerKey = (trigger: EventTrigger): string =>
   canonicalJson([trigger.connectorId, trigger.name, trigger.arguments]);
 
-/** Whether two triggers are the same: the same schedule, time, webhook or event, in the same words. */
+/** Whether two triggers are the same: the same schedule, time, webhook, event or page watch, in the same words. */
 const sameTrigger = (a: RoutineTrigger, b: RoutineTrigger): boolean => {
   switch (a._tag) {
     case "schedule":
@@ -149,6 +158,8 @@ const sameTrigger = (a: RoutineTrigger, b: RoutineTrigger): boolean => {
       return (
         b._tag === "event" && eventTriggerKey(a) === eventTriggerKey(b) && a.summary === b.summary
       );
+    case "page":
+      return b._tag === "page" && pageTriggerKey(a) === pageTriggerKey(b) && a.summary === b.summary;
   }
 };
 
@@ -253,14 +264,15 @@ export class Routines extends Context.Service<
       readonly runId: RoutineRunId;
     }) => Effect.Effect<void, CommandError>;
     /**
-     * Resumes with `after` as `Entries.subscribe` does. Without `withEvents`,
-     * for a client built before routines ran on a connector's event, such
-     * routines are left out, and one that becomes one is sent as removed.
+     * Resumes with `after` as `Entries.subscribe` does. A routine whose
+     * trigger is not J3 Bots' own is sent only when `reads` names it, for a
+     * client built before such routines: one left out that becomes one is
+     * sent as removed.
      */
     readonly subscribe: (
       botId: BotId,
       after: Sequence | null,
-      withEvents: boolean,
+      reads: ReadonlySet<ReadTrigger>,
     ) => Stream.Stream<RoutineFrame, NotFound>;
   }
 >()("@j3-bots/server/routines/Routines") {}
@@ -352,8 +364,10 @@ export const layer = Layer.effect(
         (SELECT state_since FROM routine_event_listeners WHERE routine_id = routines.id)
           AS listen_since,
         (SELECT c.name FROM connectors c
-          WHERE c.id = json_extract(routines.trigger_json, '$.connectorId')) AS connector_name
-      FROM routines
+          WHERE c.id = json_extract(routines.trigger_json, '$.connectorId')) AS connector_name,
+        w.state AS watch_state, COALESCE(w.wait_reason, w.stop_reason) AS watch_reason,
+        w.state_since AS watch_since, w.checked_at AS watch_checked_at, w.seen AS watch_seen
+      FROM routines LEFT JOIN routine_page_watches w ON w.routine_id = routines.id
     `);
     const RUNS = sql.literal(`SELECT ${RUN_COLUMNS} FROM routine_runs`);
 
@@ -432,6 +446,28 @@ export const layer = Layer.effect(
       }
     };
 
+    /**
+     * Where a page watch stands: on, or stopped, which paused its routine.
+     * None for a page watch its bot or the operator paused, and any other.
+     */
+    const watchOf = (row: typeof RoutineRow.Type) => {
+      const { watch_state: state, watch_since: since, watch_reason: reason } = row;
+      if (row.trigger_json._tag !== "page" || state === null || since === null) return {};
+      switch (state) {
+        case "watching":
+          return row.enabled
+            ? { watch: { _tag: "watching", checkedAt: row.watch_checked_at, seen: row.watch_seen } }
+            : {};
+        case "waiting":
+          return row.enabled && reason !== null
+            ? { watch: { _tag: "waiting", reason, since } }
+            : {};
+        case "stopped":
+          // The table holds a reason for every stop.
+          return reason === null ? {} : { watch: { _tag: "stopped", reason, since } };
+      }
+    };
+
     const toRoutine = Effect.fn("Routines.toRoutine")(function* (row: typeof RoutineRow.Type) {
       const [last] = yield* runRows({ routineId: row.id, before: null, limit: 1 });
       return yield* decodeRoutine({
@@ -453,6 +489,7 @@ export const layer = Layer.effect(
         // cannot read are left out.
         missed: row.missed_json === null ? null : Option.getOrNull(decodeMissed(row.missed_json)),
         ...listeningOf(row),
+        ...watchOf(row),
         ...(row.trigger_json._tag === "event" ? { connectorName: row.connector_name } : {}),
       });
     }, Effect.orDie);
@@ -478,8 +515,8 @@ export const layer = Layer.effect(
 
     /**
      * Records the change and shows it in the bot's conversation: a routine on
-     * a connector's event as an entry of its own kind, which a client built
-     * before such routines passes over.
+     * a connector's event, or on a page watch, as an entry of its own kind,
+     * which a client built before such routines passes over.
      */
     const announce = Effect.fn("Routines.announce")(function* (
       routine: Routine,
@@ -506,7 +543,9 @@ export const layer = Layer.effect(
                 ...steps,
                 connector: routine.connectorName ?? null,
               }
-            : { _tag: "routine-change", ...common, trigger, ...steps },
+            : trigger._tag === "page"
+              ? { _tag: "watch-routine-change", ...common, trigger, ...steps }
+              : { _tag: "routine-change", ...common, trigger, ...steps },
       });
     });
 
@@ -544,6 +583,56 @@ export const layer = Layer.effect(
       `;
     });
 
+    /**
+     * Sets the routine's page watch anew: it reads the page as soon as the
+     * loop looks, with nothing of an earlier watch kept, a change waiting to
+     * run included. A routine with another trigger has none.
+     */
+    const watchAnew = Effect.fn("Routines.watchAnew")(function* (
+      routineId: RoutineId,
+      trigger: RoutineTrigger,
+      now: DateTime.Utc,
+    ) {
+      if (trigger._tag !== "page") {
+        yield* sql`DELETE FROM routine_page_watches WHERE routine_id = ${routineId}`;
+        return;
+      }
+      const at = timeText(now);
+      yield* sql`
+        INSERT INTO routine_page_watches (
+          routine_id, trigger_key, state, wait_reason, stop_reason, state_since, checked_at,
+          seen, part, holds, misses, failures, next_at, confirm_json, pending_json, updated_at
+        ) VALUES (
+          ${routineId}, ${pageTriggerKey(trigger)}, 'watching', NULL, NULL, ${at}, NULL,
+          NULL, NULL, NULL, 0, 0, ${at}, NULL, NULL, ${at}
+        )
+        ON CONFLICT (routine_id) DO UPDATE SET
+          trigger_key = excluded.trigger_key, state = 'watching', wait_reason = NULL,
+          stop_reason = NULL, state_since = excluded.state_since, checked_at = NULL, seen = NULL,
+          part = NULL, holds = NULL, misses = 0, failures = 0, next_at = excluded.next_at,
+          confirm_json = NULL, pending_json = NULL, updated_at = excluded.updated_at
+      `;
+    });
+
+    /**
+     * Refuses to turn on a page watch past what the server holds of its kind
+     * (`WATCH_LIMITS`), the routine's own left out.
+     */
+    const withinWatchLimit = Effect.fn("Routines.withinWatchLimit")(function* (
+      routineId: RoutineId,
+      trigger: PageTrigger,
+    ) {
+      const [row] = yield* sql<{ readonly count: number }>`
+        SELECT COUNT(*) AS count FROM routines
+        WHERE enabled = 1 AND id <> ${routineId}
+          AND json_extract(trigger_json, '$._tag') = 'page'
+          AND json_extract(trigger_json, '$.via') = ${trigger.via}
+      `.pipe(Effect.orDie);
+      if ((row?.count ?? 0) >= WATCH_LIMITS[trigger.via]) {
+        return yield* new Conflict({ reason: "watches-full" });
+      }
+    });
+
     /** Ends what a Stop of a run leaves running: its step's turn, in that bot's side session. */
     const endTurns = Effect.fn("Routines.endTurns")(function* (turns: ReadonlyArray<StepTurn>) {
       for (const turn of turns) {
@@ -574,6 +663,9 @@ export const layer = Layer.effect(
           const enabled = input.draft.enabled ?? true;
           const next = enabled ? planned : Option.none();
           const id = RoutineId.make(yield* ids.make("routine"));
+          if (enabled && input.draft.trigger._tag === "page") {
+            yield* withinWatchLimit(id, input.draft.trigger);
+          }
           const secret = input.draft.trigger._tag === "webhook" ? yield* newSecret : null;
           const at = timeText(now);
           const shape =
@@ -592,6 +684,7 @@ export const layer = Layer.effect(
             )
           `;
           yield* listenAnew(id, input.draft.trigger, now);
+          yield* watchAnew(id, input.draft.trigger, now);
           const routine = yield* find(id);
           yield* announce(routine, "created", input.author);
           yield* scheduler.nudge;
@@ -640,6 +733,7 @@ export const layer = Layer.effect(
               : enabled !== before.enabled
                 ? yield* plannedRun(trigger, now)
                 : Option.fromNullishOr(row.next_run_at);
+          if (enabled && trigger._tag === "page") yield* withinWatchLimit(before.id, trigger);
           // A webhook keeps its address while it stays a webhook.
           const secret =
             trigger._tag === "webhook" ? (row.webhook_secret ?? (yield* newSecret)) : null;
@@ -684,6 +778,26 @@ export const layer = Layer.effect(
           } else if (!enabled) {
             // What arrived before the pause runs nothing once it is lifted.
             yield* sql`DELETE FROM routine_event_pending WHERE routine_id = ${before.id}`;
+          }
+          // A page watch reads its page anew when it is turned back on, and
+          // when it is given one it does not watch already: new words for the
+          // same watch keep where it stands. A paused one forgets what it
+          // found, and a check under way when it paused keeps nothing.
+          const watchesAnew =
+            trigger._tag === "page"
+              ? before.trigger._tag !== "page" ||
+                pageTriggerKey(trigger) !== pageTriggerKey(before.trigger) ||
+                (change.trigger !== undefined && before.watch?._tag === "stopped") ||
+                (enabled && !before.enabled)
+              : retriggered;
+          if (watchesAnew) {
+            yield* watchAnew(before.id, trigger, now);
+          } else if (!enabled && trigger._tag === "page") {
+            yield* sql`
+              UPDATE routine_page_watches
+              SET confirm_json = NULL, pending_json = NULL, updated_at = ${timeText(now)}
+              WHERE routine_id = ${before.id}
+            `;
           }
           const routine = yield* find(before.id);
           const kind =
@@ -867,9 +981,12 @@ export const layer = Layer.effect(
       );
     });
 
-    /** A frame as a client that reads no event routines is sent it. */
-    const withoutEvents = (frame: RoutineFrame): RoutineFrame => {
-      const own = (routine: Routine) => routine.trigger._tag !== "event";
+    /** A frame as a client that reads only `reads` of the triggers that are not J3 Bots' own is sent it. */
+    const readBy = (frame: RoutineFrame, reads: ReadonlySet<ReadTrigger>): RoutineFrame => {
+      const own = (routine: Routine) => {
+        const { _tag: kind } = routine.trigger;
+        return kind === "event" || kind === "page" ? reads.has(kind) : true;
+      };
       if (frame._tag === "snapshot") return { ...frame, routines: frame.routines.filter(own) };
       return {
         ...frame,
@@ -881,7 +998,7 @@ export const layer = Layer.effect(
       };
     };
 
-    const subscribe = (botId: BotId, after: Sequence | null, withEvents: boolean) =>
+    const subscribe = (botId: BotId, after: Sequence | null, reads: ReadonlySet<ReadTrigger>) =>
       Stream.unwrap(
         Effect.gen(function* () {
           const signals = yield* changes.subscribe;
@@ -911,7 +1028,7 @@ export const layer = Layer.effect(
                 }),
               ),
             ),
-          ).pipe(Stream.map((frame) => (withEvents ? frame : withoutEvents(frame))));
+          ).pipe(Stream.map((frame) => readBy(frame, reads)));
         }),
       );
 

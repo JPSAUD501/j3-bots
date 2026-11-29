@@ -110,6 +110,7 @@ import { PairBotIds, PairSeq, TeammateMessage, TeammatePair } from "./pair.ts";
 import { Room, RoomMembers, RoomName } from "./room.ts";
 import {
   OwnTrigger,
+  ReadTrigger,
   Routine,
   RoutineAnswer,
   RoutineNotice,
@@ -870,14 +871,21 @@ export const TeammatePairRpcs = RpcGroup.make(
 
 export const RoutineRpcs = RpcGroup.make(
   /**
-   * Resumes with `after` like `entries.subscribe`. `withEvents` says the
-   * client reads a routine whose trigger is a connector's event: without it,
-   * as from a client built before 0.13.0, whose triggers are a closed set,
-   * the server leaves such routines out, and sends one that becomes one as
-   * removed. A server built before ignores the field, and has none.
+   * Resumes with `after` like `entries.subscribe`. `triggers` names the
+   * triggers the client reads beyond J3 Bots' own (`READ_TRIGGERS`), and
+   * `withEvents`, from a client of 0.13.0 to 0.18.0, a connector's event
+   * alone. A routine whose trigger the client does not name, as none from a
+   * client built before 0.13.0, whose triggers are a closed set, is left out,
+   * and one that becomes one is sent as removed. A server built before
+   * ignores a field it does not know, and has no such routine.
    */
   Rpc.make("routines.subscribe", {
-    payload: { botId: BotId, ...after, withEvents: Schema.optionalKey(Schema.Boolean) },
+    payload: {
+      botId: BotId,
+      ...after,
+      withEvents: Schema.optionalKey(Schema.Boolean),
+      triggers: Schema.optionalKey(Schema.Array(ReadTrigger)),
+    },
     success: Schema.Union([
       Schema.TaggedStruct("snapshot", { sequence: Sequence, routines: Schema.Array(Routine) }),
       Schema.TaggedStruct("changed", {

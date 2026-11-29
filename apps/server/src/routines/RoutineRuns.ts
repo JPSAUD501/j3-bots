@@ -183,11 +183,11 @@ export interface RunReceipt {
 }
 
 /**
- * Whether a run of an event routine started for the events it was given:
- * `busy` while its previous run is still going, which the events wait for;
+ * Whether a run of a routine its server watches for started for what it was
+ * given: `busy` while its previous run is still going, which it waits for;
  * `limited` past its runs per minute, until `until`.
  */
-export type EventRunStart =
+export type TriggeredRunStart =
   | { readonly _tag: "started"; readonly runId: RoutineRunId }
   | { readonly _tag: "busy" }
   | { readonly _tag: "limited"; readonly until: DateTime.Utc };
@@ -257,15 +257,16 @@ export class RoutineRuns extends Context.Service<
       readonly requestKey: string | null;
     }) => Effect.Effect<RunReceipt, WebhookRefused | RateLimited>;
     /**
-     * Starts a run of an event routine for the events that arrived, `body`
-     * its trigger data, in the caller's transaction: never a skipped one, as
-     * events that arrive while a run goes on wait to run together after it;
-     * and within the routine's runs per minute, as a webhook's are.
+     * Starts a run of a routine its server watches for, `body` its trigger
+     * data: the events that arrived on a connector, or the change a page
+     * watch saw. In the caller's transaction; never a skipped one, as what
+     * arrives while a run goes on waits to run after it; and within the
+     * routine's runs per minute, as a webhook's are.
      */
-    readonly events: (
+    readonly triggered: (
       routine: { readonly id: RoutineId; readonly botId: BotId },
       body: string,
-    ) => Effect.Effect<EventRunStart>;
+    ) => Effect.Effect<TriggeredRunStart>;
     /**
      * Settles every run whose attempt ended, or records its next attempt, in
      * the caller's transaction.
@@ -667,7 +668,7 @@ export const layer = Layer.effect(
         : Option.some(DateTime.addDuration(tenthNewest.started_at, Duration.minutes(1)));
     });
 
-    const events = Effect.fn("RoutineRuns.events")(function* (
+    const triggered = Effect.fn("RoutineRuns.triggered")(function* (
       routine: { readonly id: RoutineId; readonly botId: BotId },
       body: string,
     ) {
@@ -675,13 +676,13 @@ export const layer = Layer.effect(
       const going = yield* sql`
         SELECT 1 FROM routine_runs WHERE routine_id = ${routine.id} AND status = 'running'
       `.pipe(Effect.orDie);
-      if (going.length > 0) return { _tag: "busy" } satisfies EventRunStart;
+      if (going.length > 0) return { _tag: "busy" } satisfies TriggeredRunStart;
       const limited = yield* limitedUntil(routine.id);
       if (Option.isSome(limited)) {
-        return { _tag: "limited", until: limited.value } satisfies EventRunStart;
+        return { _tag: "limited", until: limited.value } satisfies TriggeredRunStart;
       }
       const receipt = yield* begin(routine, { body, key: null, dueAt: null });
-      return { _tag: "started", runId: receipt.runId } satisfies EventRunStart;
+      return { _tag: "started", runId: receipt.runId } satisfies TriggeredRunStart;
     });
 
     /**
@@ -771,7 +772,7 @@ export const layer = Layer.effect(
       runNow,
       admitWebhook,
       webhook,
-      events,
+      triggered,
       settle: settleEnded(null),
       expire: Effect.flatMap(DateTime.now, (now) => steps.expire(now)),
       report: Effect.fn("RoutineRuns.report")((input) =>

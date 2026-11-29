@@ -867,7 +867,7 @@ export const layer = Layer.effect(
               // An event this server cannot read counts as one missed.
               missed: routine.missed === 1 || items.length < taken.length,
             });
-            const started = yield* runs.events(
+            const started = yield* runs.triggered(
               { id: routineId, botId: BotId.make(routine.bot_id) },
               body,
             );

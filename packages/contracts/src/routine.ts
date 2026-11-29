@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as Schema from "effect/Schema";
+import * as SchemaGetter from "effect/SchemaGetter";
 import {
   BotId,
   ConnectorId,
@@ -10,6 +11,7 @@ import {
   PositiveInt,
   RoutineId,
   RoutineRunId,
+  UnknownLiteral,
 } from "./base.ts";
 import { PermissionMode } from "./bot.ts";
 
@@ -54,6 +56,96 @@ export const EventTrigger = Schema.TaggedStruct("event", {
 });
 export type EventTrigger = typeof EventTrigger.Type;
 
+/** The longest address a page watch reads. */
+export const MAX_PAGE_URL_LENGTH = 2048;
+
+/** The most labels a page watch's part is found by, tried in order. */
+export const MAX_PAGE_LABELS = 3;
+
+/** The most lines after its label a page watch's part takes. */
+export const MAX_PAGE_LINES = 10;
+
+/** The most texts a page watch leaves out of its part. */
+export const MAX_PAGE_IGNORED = 10;
+
+/** How often a page watch reads at most, in minutes, by how it reads (decision 0127). */
+export const PAGE_WATCH_FLOOR_MINUTES = { read: 5, browser: 15 } as const;
+
+/** How seldom a page watch reads at least: once a day. */
+export const PAGE_WATCH_CEILING_MINUTES = 1440;
+
+/** A page's address a watch reads: `https:`, as a request that carries sign-ins must be. */
+export const PageUrl = Schema.String.check(
+  Schema.isMaxLength(MAX_PAGE_URL_LENGTH),
+  Schema.makeFilter((value: string) => {
+    try {
+      return new URL(value).protocol === "https:" || "an https address";
+    } catch {
+      return "an https address";
+    }
+  }),
+);
+
+/** A text a watch's part is found by, or compared with: as a person reads it on the page. */
+export const PageText = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200));
+
+/**
+ * Which part of the page a watch reads (decision 0127): the line where the
+ * first of `labels` found appears and the `lines` after it, or, with no
+ * label, the page's whole text.
+ */
+export const PageTarget = Schema.Struct({
+  labels: Schema.Array(PageText).check(Schema.isMaxLength(MAX_PAGE_LABELS)),
+  lines: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: MAX_PAGE_LINES })),
+});
+export type PageTarget = typeof PageTarget.Type;
+
+/** The decimal mark a watch's number is read with: "1.234" is a thousand with `,`. */
+export const DecimalMark = Schema.Literals([",", "."]);
+export type DecimalMark = typeof DecimalMark.Type;
+
+/**
+ * What runs a page watch's routine, when it comes to hold: the part
+ * changed, came to contain a text or to lack it, or its first number went
+ * above or below `value`.
+ */
+export const PageCondition = Schema.Union([
+  Schema.TaggedStruct("changes", {}),
+  Schema.TaggedStruct("contains", { text: PageText }),
+  Schema.TaggedStruct("lacks", { text: PageText }),
+  Schema.TaggedStruct("above", { value: Schema.Finite, decimal: DecimalMark }),
+  Schema.TaggedStruct("below", { value: Schema.Finite, decimal: DecimalMark }),
+]);
+export type PageCondition = typeof PageCondition.Type;
+
+/** How a page watch reads its page: one request from the server, or in the server's browser. */
+export const PageVia = Schema.Literals(["read", "browser"]);
+export type PageVia = typeof PageVia.Type;
+
+/**
+ * A part of a page the server reads every `everyMinutes` (decision 0127),
+ * running the routine when `condition` comes to hold. Only a bot sets one
+ * (`set_routine`). `ignore` are texts left out of the part before it is
+ * compared, `#` standing for any digits. `summary` is the bot's words, in
+ * the operator's language, as a sentence reads after "When": "the price of
+ * the flight to Lisbon drops below R$ 3,000".
+ */
+export const PageTrigger = Schema.TaggedStruct("page", {
+  url: PageUrl,
+  target: PageTarget,
+  condition: PageCondition,
+  ignore: Schema.Array(PageText).check(Schema.isMaxLength(MAX_PAGE_IGNORED)),
+  everyMinutes: Schema.Int.check(
+    Schema.isBetween({
+      minimum: PAGE_WATCH_FLOOR_MINUTES.read,
+      maximum: PAGE_WATCH_CEILING_MINUTES,
+    }),
+  ),
+  via: PageVia,
+  summary: Label,
+});
+export type PageTrigger = typeof PageTrigger.Type;
+
 /**
  * A trigger J3 Bots' server fires on its own: by its clock, or when its
  * webhook is called. Every client of protocol 11 reads these.
@@ -69,15 +161,96 @@ export const OwnTrigger = Schema.Union([
 export type OwnTrigger = typeof OwnTrigger.Type;
 
 /**
- * What runs a routine: one of J3 Bots' own triggers, or a connector's event.
- * The event is new in 0.13.0 within protocol 11: a server sends a routine
- * with it only to a client that says it reads one (`routines.subscribe`'s
- * `withEvents`), and its changes as an entry of their own kind
- * (`EventRoutineChangeEntry`), which an older client passes over as one it
+ * What runs a routine: one of J3 Bots' own triggers, a connector's event, or
+ * a page watch. The event is new in 0.13.0 within protocol 11 and the page
+ * watch in 0.19.0: a server sends a routine with either only to a client
+ * that says it reads it (`routines.subscribe`'s `triggers`), and its changes
+ * as an entry of their own kind (`EventRoutineChangeEntry`,
+ * `WatchRoutineChangeEntry`), which an older client passes over as one it
  * does not know.
  */
-export const RoutineTrigger = Schema.Union([...OwnTrigger.members, EventTrigger]);
+export const RoutineTrigger = Schema.Union([...OwnTrigger.members, EventTrigger, PageTrigger]);
 export type RoutineTrigger = typeof RoutineTrigger.Type;
+
+/**
+ * The triggers a client may read beyond J3 Bots' own (`routines.subscribe`'s
+ * `triggers`), each new within protocol 11: a connector's event (0.13.0), a
+ * page watch (0.19.0). Open, as a client may name one its server does not
+ * know yet.
+ */
+export const READ_TRIGGERS = ["event", "page"] as const;
+export const ReadTrigger = OpenLiterals(READ_TRIGGERS);
+export type ReadTrigger = typeof ReadTrigger.Type;
+
+/** A trigger the server watches something for: a page's part (decision 0127). */
+export const WatchTrigger = Schema.Union([PageTrigger]);
+export type WatchTrigger = typeof WatchTrigger.Type;
+
+const watchKinds = WatchTrigger.members.map((member) => member.fields._tag.schema.literal);
+
+/**
+ * A watch trigger of a kind added after this build, as a client receives it
+ * in an entry: its kind only, which a client words as a trigger it cannot
+ * name. A routine is never sent with one: `triggers` keeps it out.
+ */
+const UnknownWatchTrigger = Schema.Struct({ _tag: UnknownLiteral(watchKinds) }).pipe(
+  Schema.decodeTo(Schema.toType(Schema.TaggedStruct("unknown", { kind: Schema.String })), {
+    decode: SchemaGetter.transform(({ _tag }: { readonly _tag: string }) => ({
+      _tag: "unknown" as const,
+      kind: _tag,
+    })),
+    encode: SchemaGetter.transform(({ kind }: { readonly kind: string }) => ({ _tag: kind })),
+  }),
+);
+
+/** A watch trigger as a client receives it in an entry: open to kinds added later. */
+export const ReceivedWatchTrigger = Schema.Union([...WatchTrigger.members, UnknownWatchTrigger]);
+export type ReceivedWatchTrigger = typeof ReceivedWatchTrigger.Type;
+
+/**
+ * Why a page watch stopped (decision 0127): the page asks for a sign-in,
+ * the site refused J3 Bots or showed a check a person must pass, the page is
+ * no more, its part was missing three checks in a row, or it reads with the
+ * browser and the server's cannot run. Open: one a client does not know
+ * decodes as `unknown`.
+ */
+export const PAGE_STOP_REASONS = [
+  "sign-in",
+  "blocked",
+  "gone",
+  "target-gone",
+  "no-browser",
+] as const;
+export const PageStopReason = Schema.Literals(PAGE_STOP_REASONS);
+export type PageStopReason = typeof PageStopReason.Type;
+
+/**
+ * Why a page watch cannot read its page for now, and keeps trying: it
+ * cannot be reached, or the site asked J3 Bots to slow down.
+ */
+export const PAGE_WAIT_REASONS = ["unreachable", "slowed"] as const;
+
+/**
+ * Where a page watch that is on stands: `watching`, with when it last read
+ * the page and what its part said then (null before its first read);
+ * `waiting` since its page could not be read, which it tries again; or
+ * `stopped`, which only turning the routine back on or a new trigger undoes.
+ */
+export const RoutineWatch = Schema.Union([
+  Schema.TaggedStruct("watching", {
+    checkedAt: Schema.NullOr(Schema.DateTimeUtc),
+    seen: Schema.NullOr(Schema.String.check(Schema.isMaxLength(4_000))),
+  }),
+  Schema.TaggedStruct("waiting", {
+    reason: OpenLiterals(PAGE_WAIT_REASONS),
+    since: Schema.DateTimeUtc,
+  }),
+  Schema.TaggedStruct("stopped", {
+    reason: OpenLiterals(PAGE_STOP_REASONS),
+    since: Schema.DateTimeUtc,
+  }),
+]);
+export type RoutineWatch = typeof RoutineWatch.Type;
 
 /**
  * Why J3 Bots stopped listening for a routine's event, in words a client
@@ -413,5 +586,10 @@ export const Routine = Schema.Struct({
    * connector is removed. Absent for every other routine.
    */
   connectorName: Schema.optionalKey(Schema.NullOr(Label)),
+  /**
+   * For a page watch that is on, where it stands. Absent for every other
+   * routine, for a paused one, and from a server that predates watches.
+   */
+  watch: Schema.optionalKey(RoutineWatch),
 });
 export type Routine = typeof Routine.Type;

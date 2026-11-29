@@ -58,6 +58,7 @@ import { Devices } from "../devices/Devices.ts";
 import { Ids } from "../Ids.ts";
 import { makeRegistryStore, type StoredTab } from "./registry.ts";
 import { ServerBrowser, ServerBrowserUnavailable } from "./server/ServerBrowser.ts";
+import type { RenderedPage, ServerHost } from "./server/ServerHost.ts";
 import { SignIns, type SignInsAttachment } from "./signins/SignIns.ts";
 import { FillHoldRefused, type PersonTab, TabAccess } from "./TabAccess.ts";
 import { type ActRefused, makeTabControl, QUEUE_WAIT, type TabControl } from "./TabControl.ts";
@@ -293,6 +294,15 @@ export class Browser extends Context.Service<
     ) => Effect.Effect<Option.Option<SharedBrowserTab>>;
     /** A tab's control and live host. */
     readonly handsOf: (ref: BrowserTabRef) => Effect.Effect<Option.Option<TabHands>>;
+    /**
+     * Reads `url` for a page watch (decision 0127) in the server's browser,
+     * started if it is not running, in a page that is no tab, with the
+     * jar's sign-ins for it put there first. The browser closes once idle,
+     * as it does after its last tab.
+     */
+    readonly readPage: (
+      url: string,
+    ) => Effect.Effect<RenderedPage, ServerBrowserUnavailable | BrowserHostError>;
     readonly tools: BrowserTools;
   }
 >()("@j3-bots/server/browser/Browser") {}
@@ -437,6 +447,10 @@ export const layer = Layer.effect(
     /** Server tabs placed and not registered there yet, counted against the cap. */
     let serverPending = 0;
     let server: Scope.Closeable | null = null;
+    /** How many watches' pages the server's browser is reading now: it does not close meanwhile. */
+    let serverReads = 0;
+    /** The server's browser's reader of a watch's page, while it runs. */
+    let serverReader: ServerHost["readPage"] | null = null;
     /** When the server's browser last started or had a tab used, so an empty one closes only once idle. */
     let serverUsedAt = 0;
 
@@ -934,6 +948,7 @@ export const layer = Layer.effect(
       const running = server;
       if (running === null) return Effect.void;
       server = null;
+      serverReader = null;
       return Scope.close(running, Exit.void);
     });
 
@@ -1036,6 +1051,11 @@ export const layer = Layer.effect(
         if (running !== undefined) return running;
         const scope = yield* Scope.make();
         yield* serverBrowser.launch.pipe(
+          Effect.tap((launched) =>
+            Effect.sync(() => {
+              serverReader = launched.readPage;
+            }),
+          ),
           Effect.flatMap((launched) =>
             launched.hello.pipe(
               Effect.flatMap((hello) => attach(launched, hello)),
@@ -1045,7 +1065,16 @@ export const layer = Layer.effect(
           Scope.provide(scope),
           Effect.tapError((error) => SubscriptionRef.set(serverProblem, Option.some(error.reason))),
           // A start that failed or was interrupted leaves nothing running.
-          Effect.onExit((exit) => (Exit.isSuccess(exit) ? Effect.void : Scope.close(scope, exit))),
+          Effect.onExit((exit) =>
+            Exit.isSuccess(exit)
+              ? Effect.void
+              : Effect.andThen(
+                  Effect.sync(() => {
+                    serverReader = null;
+                  }),
+                  Scope.close(scope, exit),
+                ),
+          ),
         );
         yield* SubscriptionRef.set(serverProblem, Option.none());
         server = scope;
@@ -1838,6 +1867,7 @@ export const layer = Layer.effect(
           const idle =
             server !== null &&
             serverPending === 0 &&
+            serverReads === 0 &&
             [...tabs.values()].every((tab) => tab.where.kind !== "server") &&
             (yield* now) - serverUsedAt >= Duration.toMillis(SWEEP_EVERY);
           if (idle) yield* closeServerBrowser;
@@ -1852,7 +1882,29 @@ export const layer = Layer.effect(
     );
     yield* Effect.addFinalizer(() => serverLock.withPermits(1)(closeServerBrowser));
 
+    const readPage = (url: string) =>
+      Effect.acquireUseRelease(
+        Effect.sync(() => {
+          serverReads++;
+        }),
+        () =>
+          Effect.gen(function* () {
+            const host = yield* serverHost;
+            const reader = serverReader;
+            if (reader === null) return yield* new ServerBrowserUnavailable({ reason: "failed" });
+            yield* host.signIns.prepare(url);
+            return yield* reader(url);
+          }),
+        () =>
+          Effect.gen(function* () {
+            serverReads--;
+            // The idle time before it closes counts from the end of the read.
+            serverUsedAt = yield* now;
+          }),
+      );
+
     return Browser.of({
+      readPage,
       all,
       ofBot,
       openForPerson,

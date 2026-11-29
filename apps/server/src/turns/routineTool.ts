@@ -6,6 +6,11 @@ import {
   type Invalid,
   MAX_EVENT_ARGUMENTS_BYTES,
   type NotFound,
+  PAGE_WATCH_FLOOR_MINUTES,
+  type PageCondition,
+  type PageStopReason,
+  type PageTrigger,
+  PageUrl,
   Routine,
   RoutineId,
   type RoutineStep,
@@ -21,6 +26,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { Connectors } from "../connectors/Connectors.ts";
 import { Flag, json } from "../persistence/columns.ts";
+import { PageWatches, type Probe, WATCH_LIMITS } from "../routines/PageWatches.ts";
 import { Routines } from "../routines/Routines.ts";
 import { DEFAULT_YES_HOURS } from "../routines/runSteps.ts";
 import { localInstant } from "../routines/schedule.ts";
@@ -89,6 +95,64 @@ export const eventArgumentsProblem = (
   return undefined;
 };
 
+/** Why a page watch cannot be set, or was stopped, in words for the bot. */
+const PAGE_REFUSED: { readonly [K in PageStopReason]: string } = {
+  "sign-in":
+    "The page asks for a sign-in. Your user signs in to the site in your browser first, then you set the watch again.",
+  blocked:
+    "The site refused the server's read, or showed a check that a person is there. J3 Bots does not get past such checks: check the page on a schedule with your browser instead.",
+  gone: "The page is not there: the site answered that it does not exist.",
+  "target-gone": "The part is no longer on the page.",
+  "no-browser":
+    "The server's browser cannot run here, so a watch cannot read with it. Use via read if the page shows the part without scripts, or check it on a schedule with your browser.",
+};
+
+/** What a call's `page` asks for, as the trigger keeps it. */
+const conditionOf = (page: NonNullable<SetRoutineInput["page"]>): PageCondition | undefined => {
+  switch (page.when) {
+    case "changes":
+      return { _tag: "changes" };
+    case "contains":
+    case "lacks":
+      return page.text === undefined ? undefined : { _tag: page.when, text: page.text };
+    case "above":
+    case "below":
+      return page.value === undefined || page.decimal === undefined
+        ? undefined
+        : { _tag: page.when, value: page.value, decimal: page.decimal };
+  }
+};
+
+/** What `set_routine` tells the bot of its watch's first read, beside the routine as saved. */
+const readOf = (probe: Probe, trigger: PageTrigger): Schema.Json => {
+  switch (probe._tag) {
+    case "found":
+      return {
+        part: probe.text,
+        conditionHoldsNow: trigger.condition._tag === "changes" ? null : probe.state.holds,
+        note:
+          trigger.condition._tag === "changes"
+            ? `The routine runs when this part changes. It is checked every ${trigger.everyMinutes} minutes.`
+            : probe.state.holds
+              ? `The condition holds already, so the routine runs only once it stops holding and holds again. It is checked every ${trigger.everyMinutes} minutes.`
+              : `The routine runs when the condition comes to hold. It is checked every ${trigger.everyMinutes} minutes.`,
+      };
+    case "wait":
+      return {
+        part: null,
+        conditionHoldsNow: null,
+        note:
+          probe.reason === "slowed"
+            ? "The site asked the server to slow down, so the page was not read now. The watch is saved and reads it once the site allows."
+            : "The page could not be reached now. The watch is saved and tries again, waiting longer each time.",
+      };
+    case "missing":
+    case "stop":
+    case "refused":
+      return null;
+  }
+};
+
 const notYours = (id: string | undefined) =>
   refuse(`You have no routine ${id}. list_routines shows your routines' ids.`);
 
@@ -110,6 +174,7 @@ export const routineTool = Effect.gen(function* () {
   const routines = yield* Routines;
   const settings = yield* SettingsStore;
   const connectors = yield* Connectors;
+  const watches = yield* PageWatches;
 
   const sessionOf = SqlSchema.findOneOption({
     Request: SessionRowId,
@@ -215,12 +280,68 @@ export const routineTool = Effect.gen(function* () {
     }
   });
 
+  /** The page watch the call gives, checked as far as the call alone can tell. */
+  const pageTriggerOf = Effect.fn("RoutineTool.pageTriggerOf")(function* (
+    page: NonNullable<SetRoutineInput["page"]>,
+  ) {
+    if (!Schema.is(PageUrl)(page.url)) {
+      return yield* refuse(`${page.url} is not an https address. A watch reads https pages only.`);
+    }
+    const via = page.via ?? "read";
+    if (page.every < PAGE_WATCH_FLOOR_MINUTES[via]) {
+      return yield* refuse(
+        `A watch that reads with the ${via === "browser" ? "browser" : "server's request"} checks every ${PAGE_WATCH_FLOOR_MINUTES[via]} minutes at most often.`,
+      );
+    }
+    const condition = conditionOf(page);
+    if (condition === undefined) {
+      return yield* Effect.die("The tool's schema lets no page through without what `when` needs");
+    }
+    return {
+      _tag: "page",
+      url: page.url,
+      target: { labels: page.find ?? [], lines: page.lines ?? 1 },
+      condition,
+      ignore: page.ignore ?? [],
+      everyMinutes: page.every,
+      via,
+      summary: page.summary,
+    } satisfies RoutineTrigger;
+  });
+
+  /**
+   * Reads the watch's page once, now: what it found, or a refusal that says
+   * why the watch cannot read it. A page that cannot be reached now is no
+   * refusal: the watch tries again.
+   */
+  const probed = Effect.fn("RoutineTool.probed")(function* (trigger: PageTrigger) {
+    const probe = yield* watches.probe(trigger);
+    switch (probe._tag) {
+      case "found":
+      case "wait":
+        return probe;
+      case "stop":
+        return yield* refuse(`Nothing was saved. ${PAGE_REFUSED[probe.reason]}`);
+      case "refused":
+        return yield* refuse(
+          "Nothing was saved. The server does not read this address: it leads to this computer, or to an address no request of the server goes to.",
+        );
+      case "missing":
+        return yield* refuse(
+          probe.lines < 5
+            ? `Nothing was saved. The server's read of the page found ${probe.lines} lines of text: its text is built by scripts${trigger.via === "read" ? ". Set the watch with via browser, which runs them" : ", or shown only to a person"}.`
+            : `Nothing was saved. None of the labels ${trigger.target.labels.map((label) => `"${label}"`).join(", ")} is on the page as the server ${trigger.via === "read" ? "read it, without running its scripts" : "showed it in its browser"} (${probe.lines} lines of text). Open the page and give the labels as it writes them${trigger.via === "read" ? ", or set the watch with via browser if scripts build that part" : ""}.`,
+        );
+    }
+  });
+
   /** The trigger the call gives, with its times in the operator's zone. */
   const triggerOf = Effect.fn("RoutineTool.triggerOf")(function* (
     request: Request,
     input: SetRoutineInput,
   ) {
     if (input.webhook === true) return { _tag: "webhook" } satisfies RoutineTrigger;
+    if (input.page !== undefined) return yield* pageTriggerOf(input.page);
     if (input.event !== undefined) return yield* eventTriggerOf(request.botId, input.event);
     if (input.schedule !== undefined) {
       const { name } = yield* operatorZone();
@@ -283,7 +404,10 @@ export const routineTool = Effect.gen(function* () {
           );
         case "webhook":
         case "event":
-          return Effect.die("A webhook or event trigger is never refused: it has no time to check");
+        case "page":
+          return Effect.die(
+            "A webhook, event or page trigger is never refused: it has no time to check",
+          );
       }
     };
 
@@ -335,6 +459,33 @@ export const routineTool = Effect.gen(function* () {
       Effect.map((json): Schema.Json => json),
     );
 
+  /** Refuses a watch past what the server holds of its kind, in words for the bot. */
+  const watchesFull =
+    (trigger: RoutineTrigger) =>
+    (error: Conflict): Effect.Effect<never, Conflict | TurnToolRefused> =>
+      error.reason === "watches-full" && trigger._tag === "page"
+        ? Effect.fail(
+            refuse(
+              `Nothing was saved. The server holds ${WATCH_LIMITS[trigger.via]} page watches that read ${trigger.via === "browser" ? "with the browser" : "with a request"} and are on, its most. Offer your user to pause one they need less (list_routines), or to check this page on a schedule.`,
+            ),
+          )
+        : Effect.fail(error);
+
+  /**
+   * The routine as saved, with what its page watch read when it was set,
+   * which starts the watch from there.
+   */
+  const savedWatch = Effect.fn("RoutineTool.savedWatch")(function* (
+    routine: Routine,
+    probe: Probe | undefined,
+  ) {
+    const json = yield* saved(routine);
+    const { trigger } = routine;
+    if (probe === undefined || trigger._tag !== "page") return json;
+    if (probe._tag === "found") yield* watches.begin(routine.id, trigger, probe);
+    return isObject(json) ? { ...json, read: readOf(probe, trigger) } : json;
+  });
+
   /** Applies the call, pinned to it through `once`. */
   const setRoutine = Effect.fn("RoutineTool.setRoutine")(function* (
     request: Request,
@@ -357,6 +508,7 @@ export const routineTool = Effect.gen(function* () {
         return yield* Effect.die("The tool's schema lets no create through without these");
       }
       const explain = explained(input.id, { trigger, given: true });
+      const probe = trigger._tag === "page" ? yield* probed(trigger) : undefined;
       return yield* once(
         routines
           .create({
@@ -365,7 +517,10 @@ export const routineTool = Effect.gen(function* () {
             draft: { name, instruction, trigger, ...(steps === undefined ? {} : { steps }) },
             author,
           })
-          .pipe(Effect.catchTags({ NotFound: explain, Invalid: explain }), Effect.flatMap(saved)),
+          .pipe(
+            Effect.catchTags({ NotFound: explain, Invalid: explain, Conflict: watchesFull(trigger) }),
+            Effect.flatMap((routine) => savedWatch(routine, probe)),
+          ),
       );
     }
     if (input.id === undefined) {
@@ -393,6 +548,17 @@ export const routineTool = Effect.gen(function* () {
             ...(trigger === undefined ? {} : { trigger }),
           }
         : { enabled: input.action === "resume" };
+    // A watch given anew, or one turned back on, reads its page first, so
+    // the bot learns now whether it can be read, outside the pin's
+    // transaction, which a read of seconds would hold.
+    const stored = yield* requireOwn(request, routineId);
+    const watched =
+      trigger?._tag === "page"
+        ? trigger
+        : trigger === undefined && input.action === "resume" && stored._tag === "page"
+          ? stored
+          : undefined;
+    const probe = watched === undefined ? undefined : yield* probed(watched);
     return yield* once(
       Effect.gen(function* () {
         const current = yield* requireOwn(request, routineId);
@@ -400,10 +566,14 @@ export const routineTool = Effect.gen(function* () {
           input.id,
           trigger === undefined ? { trigger: current, given: false } : { trigger, given: true },
         );
-        const routine = yield* routines
-          .update({ commandId, routineId, changes, author })
-          .pipe(Effect.catchTags({ NotFound: explain, Invalid: explain }));
-        return yield* saved(routine);
+        const routine = yield* routines.update({ commandId, routineId, changes, author }).pipe(
+          Effect.catchTags({
+            NotFound: explain,
+            Invalid: explain,
+            Conflict: watchesFull(trigger ?? current),
+          }),
+        );
+        return yield* savedWatch(routine, probe);
       }),
     );
   });

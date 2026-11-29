@@ -44,9 +44,11 @@ export function Card({
       return <ConnectorAskCard entry={entry} />;
     case "routine-change":
     case "event-routine-change":
+    case "watch-routine-change":
       return <RoutineChangeCard entry={entry} />;
     case "routine-run":
     case "event-routine-run":
+    case "watch-routine-run":
       return <RoutineRunCard entry={entry} />;
   }
 }

@@ -115,6 +115,12 @@ export class Conflict extends Schema.TaggedError<Conflict>()("Conflict", {
      * Only bookmark requests, new in 0.17.0, answer it.
      */
     "bookmarks-full",
+    /**
+     * The server holds as many page watches of that kind that are on as it
+     * takes (decision 0127). Only a page routine's resume answers it, which
+     * only a client of 0.19.0 or later sends.
+     */
+    "watches-full",
     /** The connector's server did not answer as asked, or cannot be reached now. */
     "connector-unavailable",
     /**

@@ -39,6 +39,7 @@ import type {
   RoutineRun,
   RoutineRunEntry,
   RoutineStep,
+  WatchRoutineRunEntry,
 } from "@j3-bots/contracts";
 import { reanimatedSpring, springs } from "@j3-bots/design-tokens";
 import {
@@ -47,6 +48,7 @@ import {
   ChevronRight,
   type LucideIcon,
   Minus,
+  Eye,
   PlugZap,
   User,
   Webhook,
@@ -102,13 +104,15 @@ const routineFailed = {
   stop: "routine.track.stopFailed",
 } as const satisfies Record<RoutineCardCommand["_tag"], string>;
 
-/** The icon of a trigger's station and of its card: the connector's for an event. */
+/** The icon of a trigger's station and of its card: the connector's for an event, an eye for a page watch. */
 const triggerIcon = (trigger: TrackTrigger): LucideIcon => {
   switch (trigger._tag) {
     case "webhook":
       return Webhook;
     case "event":
       return PlugZap;
+    case "page":
+      return Eye;
     case "once":
     case "schedule":
       return CalendarClock;
@@ -145,7 +149,7 @@ export function RoutineChangeCard({ entry }: { readonly entry: TrackChangeEntry 
 export function RoutineRunCard({
   entry,
 }: {
-  readonly entry: RoutineRunEntry | EventRoutineRunEntry;
+  readonly entry: RoutineRunEntry | EventRoutineRunEntry | WatchRoutineRunEntry;
 }) {
   const { t } = useI18n();
   const client = useJ3Client();

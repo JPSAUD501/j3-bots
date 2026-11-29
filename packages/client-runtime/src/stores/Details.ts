@@ -15,6 +15,7 @@ import type {
   PermissionMode,
   Profile,
   ProfileChanges,
+  READ_TRIGGERS,
   Room,
   RoomId,
   Routine,
@@ -303,7 +304,13 @@ export const layer = Layer.effect(
       connection,
       keyOf: (botId) => botId,
       follow: (botId, client, set) =>
-        client["routines.subscribe"]({ botId, after: null, withEvents: true }).pipe(
+        // `withEvents` for a server of 0.13.0 to 0.18.0, which knows no `triggers`.
+        client["routines.subscribe"]({
+          botId,
+          after: null,
+          withEvents: true,
+          triggers: READ_TRIGGERS,
+        }).pipe(
           Stream.runForEach((frame) => {
             // Every routine the frame changed, deleted ones too, so their
             // runs are read again and a deleted one's read finds it gone. A

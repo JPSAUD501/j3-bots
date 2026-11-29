@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { loadedList } from "@j3-bots/client-runtime";
+import { loadedList, refusedWith } from "@j3-bots/client-runtime";
 import {
   asksYou,
   BROWSER_SETUP_DOCS,
@@ -45,6 +45,7 @@ import {
   FileText,
   Globe,
   NotebookText,
+  Eye,
   PlugZap,
   ShieldCheck,
   Webhook,
@@ -359,7 +360,9 @@ function RoutineRow({
       ? Webhook
       : routine.trigger._tag === "event"
         ? PlugZap
-        : CalendarClock;
+        : routine.trigger._tag === "page"
+          ? Eye
+          : CalendarClock;
   const last = lines.lastRun;
   return (
     <View className="flex-row items-start gap-3">
@@ -435,7 +438,14 @@ function RoutineRow({
           void client.setRoutineEnabled(routine.id, enabled).then((result) => {
             if (result._tag === "failed") {
               say(
-                t(enabled ? "routine.resumeFailed" : "routine.pauseFailed", { name: routine.name }),
+                t(
+                  refusedWith(result, "watches-full")
+                    ? "routine.resumeWatchesFull"
+                    : enabled
+                      ? "routine.resumeFailed"
+                      : "routine.pauseFailed",
+                  { name: routine.name },
+                ),
               );
             }
           })

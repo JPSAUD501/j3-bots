@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { type FakePageHost, makeFakePageHost } from "@j3-bots/browser/testing";
-import type { BotId, BrowserTabRef, DeviceId } from "@j3-bots/contracts";
+import { type BotId, BrowserHostError, type BrowserTabRef, type DeviceId } from "@j3-bots/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -8,6 +8,7 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import { Browser } from "../browser/Browser.ts";
+import type { RenderedPage } from "../browser/server/ServerHost.ts";
 import { ServerBrowser, ServerBrowserUnavailable } from "../browser/server/ServerBrowser.ts";
 import { Devices } from "../devices/Devices.ts";
 
@@ -21,6 +22,11 @@ export class TestServerBrowser extends Context.Service<
     readonly running: Effect.Effect<FakePageHost>;
     /** From now on the browser does not start, as `reason` says; null starts it again. */
     readonly refuse: (reason: ServerBrowserUnavailable["reason"] | null) => Effect.Effect<void>;
+    /**
+     * What the browser shows a page watch at `url` from now on: `page`, or
+     * no page at all, as one that does not load.
+     */
+    readonly show: (url: string, page: RenderedPage | null) => Effect.Effect<void>;
   }
 >()("@j3-bots/server/testing/browser/TestServerBrowser") {}
 
@@ -29,6 +35,7 @@ export const testServerBrowserLayer = Layer.effectContext(
   Effect.gen(function* () {
     const current = yield* Ref.make(Option.none<FakePageHost>());
     const refused = yield* Ref.make<ServerBrowserUnavailable["reason"] | null>(null);
+    const shown = yield* Ref.make(new Map<string, RenderedPage>());
     const control = TestServerBrowser.of({
       current: Ref.get(current),
       running: Ref.get(current).pipe(
@@ -40,6 +47,13 @@ export const testServerBrowserLayer = Layer.effectContext(
         ),
       ),
       refuse: (reason) => Ref.set(refused, reason),
+      show: (url, page) =>
+        Ref.update(shown, (pages) => {
+          const next = new Map(pages);
+          if (page === null) next.delete(url);
+          else next.set(url, page);
+          return next;
+        }),
     });
     const server = ServerBrowser.of({
       hostStatus: Stream.make(Option.some({ _tag: "ready" as const })),
@@ -49,7 +63,19 @@ export const testServerBrowserLayer = Layer.effectContext(
         const host = yield* makeFakePageHost({ host: { kind: "server" } });
         yield* Ref.set(current, Option.some(host));
         yield* Effect.addFinalizer(() => Ref.set(current, Option.none()));
-        return { ...host, tabCount: Effect.map(host.tabs, (tabs) => tabs.length) };
+        return {
+          ...host,
+          tabCount: Effect.map(host.tabs, (tabs) => tabs.length),
+          readPage: (url: string) =>
+            Effect.flatMap(Ref.get(shown), (pages) => {
+              const page = pages.get(url);
+              return page === undefined
+                ? Effect.fail(
+                    new BrowserHostError({ reason: "page", detail: "The page did not load." }),
+                  )
+                : Effect.succeed(page);
+            }),
+        };
       }),
     });
     return Context.make(TestServerBrowser, control).pipe(Context.add(ServerBrowser, server));

@@ -218,6 +218,7 @@ export const nextRun = (
   switch (trigger._tag) {
     case "webhook":
     case "event":
+    case "page":
       return Result.succeed(Option.none());
     case "once":
       return Result.succeed(

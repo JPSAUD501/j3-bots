@@ -30,6 +30,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import { Layout } from "../../Layout.ts";
 import { Secrets } from "../../secrets/Secrets.ts";
+import { cookieHeader } from "./sent.ts";
 import {
   ALL_SITES,
   type Digest,
@@ -164,6 +165,13 @@ export class SignIns extends Context.Service<
       /** The sites the old browser showed as pages. */
       readonly sites: ReadonlyArray<BrowserSite>;
     }) => Effect.Effect<void>;
+    /**
+     * The `Cookie` header a browser on any host would send with a page's own
+     * request to `url` now, from the jar: a page watch's read (decision
+     * 0127), which takes nothing back into the jar. None when the jar is not
+     * open or holds no cookie for it.
+     */
+    readonly cookieHeaderFor: (url: URL) => Effect.Effect<string | undefined>;
   }
 >()("@j3-bots/server/browser/signins/SignIns") {}
 
@@ -1290,7 +1298,16 @@ export const makeSignIns = Effect.fn("SignIns.make")(function* (
       }),
     );
 
+  const cookieHeaderFor = (url: URL) =>
+    Effect.map(Clock.currentTimeMillis, (now) => {
+      const open = openJar();
+      return open === undefined
+        ? undefined
+        : cookieHeader([...open.contents.cookies.values()], url, Math.floor(now / 1000));
+    });
+
   return SignIns.of({
+    cookieHeaderFor,
     attach,
     view: SubscriptionRef.changes(view),
     signOutSite,
