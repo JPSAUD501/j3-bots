@@ -39,6 +39,7 @@ import {
 import { useBot, useI18n, usePresentation, useRooms } from "../app/context";
 import { cn } from "../lib/cn";
 import { deferred } from "../lib/deferred";
+import { AvatarMarks } from "./avatar/AvatarMarks";
 import { LiveBotAvatar } from "./avatar/mood";
 import { type Box, type Point, placeCard, type Size } from "./cardPlacement";
 import { Button } from "./ui/button";
@@ -78,6 +79,7 @@ interface Shown {
 
 interface CardControl {
   readonly hoverEnter: (botId: BotId, event: PointerEvent<HTMLElement>) => void;
+  readonly hoverMove: (botId: BotId, event: PointerEvent<HTMLElement>) => void;
   readonly hoverLeave: () => void;
   readonly focus: (botId: BotId, event: FocusEvent<HTMLElement>) => void;
   readonly blur: (event: FocusEvent<HTMLElement>) => void;
@@ -145,10 +147,16 @@ const clear = (timer: { current: number | null }) => {
 
 const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Tab"]);
 
+/** How far, in px, the pointer may drift and still count as resting: a hand on a mouse is never quite still. */
+const REST_SLOP = 4;
+
 /**
- * One bot's card at a time, for the window (decision 0102): it opens after the
- * pointer rests on a bot's face or name, or keyboard focus rests on it, for
- * `cardTiming.open`, and goes when the pointer leaves both it and the card,
+ * One bot's card at a time, for the window (decision 0102): it opens once the
+ * pointer has stayed still on a bot's face or name for `cardTiming.rest`,
+ * counted from when it stops, so sweeping across faces opens none, or once
+ * keyboard focus has rested on it for `cardTiming.focus`. With a card open,
+ * another bot's takes its place after `cardTiming.switch`. It goes when the
+ * pointer leaves both it and the card,
  * or when focus leaves them, or on Escape. Opening never moves focus, and a
  * card the pointer opened goes as soon as the operator types elsewhere, so it
  * never stands in the way of typing. From a focused bot, Tab enters the card.
@@ -178,6 +186,8 @@ export function BotCardProvider({
   const returning = useRef<HTMLElement | null>(null);
   // A face clicked through the card opens nothing more until the pointer leaves it.
   const clicked = useRef<HTMLElement | null>(null);
+  // Where the pointer last stopped on a bot: moving on from there starts its rest again.
+  const rest = useRef<{ readonly x: number; readonly y: number } | null>(null);
 
   const focusInside = () => popup.current?.contains(document.activeElement) === true;
   const close = () => {
@@ -190,13 +200,16 @@ export function BotCardProvider({
     clear(closeTimer);
     const current = shownRef.current;
     if (current !== null && current.botId === next.botId && current.anchor === next.anchor) return;
-    openTimer.current = window.setTimeout(
-      () => {
-        openTimer.current = null;
-        setShown(next);
-      },
-      current === null ? cardTiming.open : cardTiming.switch,
-    );
+    const wait =
+      current !== null
+        ? cardTiming.switch
+        : next.via === "hover"
+          ? cardTiming.rest
+          : cardTiming.focus;
+    openTimer.current = window.setTimeout(() => {
+      openTimer.current = null;
+      setShown(next);
+    }, wait);
   };
   const closeLater = () => {
     clear(openTimer);
@@ -215,17 +228,28 @@ export function BotCardProvider({
     }
   };
 
+  /** The pointer stopped, or came, on `botId`'s face or name: its card opens once it stays still there. */
+  const restOn = (botId: BotId, event: PointerEvent<HTMLElement>) => {
+    // A card the operator is working in, as typing its quick message, stays until they leave it.
+    if (event.pointerType !== "mouse" || focusInside()) return;
+    const trigger = event.currentTarget;
+    const anchor = faceOf(trigger);
+    if (clicked.current === anchor) return;
+    rest.current = { x: event.clientX, y: event.clientY };
+    openLater({ botId, anchor, trigger: homeOf(trigger), via: "hover" });
+  };
+
   const control: CardControl = {
-    hoverEnter: (botId, event) => {
-      // A card the operator is working in, as typing its quick message, stays until they leave it.
-      if (event.pointerType !== "mouse" || focusInside()) return;
-      const trigger = event.currentTarget;
-      const anchor = faceOf(trigger);
-      if (clicked.current === anchor) return;
-      openLater({ botId, anchor, trigger: homeOf(trigger), via: "hover" });
+    hoverEnter: restOn,
+    hoverMove: (botId, event) => {
+      const from = rest.current;
+      if (from !== null && Math.hypot(event.clientX - from.x, event.clientY - from.y) <= REST_SLOP)
+        return;
+      restOn(botId, event);
     },
     hoverLeave: () => {
       clicked.current = null;
+      rest.current = null;
       clear(openTimer);
       if (shownRef.current?.via === "hover") closeLater();
     },
@@ -461,6 +485,7 @@ export function useBotCard(botId: BotId | null) {
   return {
     hover: {
       onPointerEnter: (event: PointerEvent<HTMLElement>) => control.hoverEnter(botId, event),
+      onPointerMove: (event: PointerEvent<HTMLElement>) => control.hoverMove(botId, event),
       onPointerLeave: () => control.hoverLeave(),
     },
     focus: {
@@ -522,14 +547,6 @@ function ShownCard({
 }
 
 /** The dot that says a bot's status, by its face: on its card, and on the rail's faces. */
-export const statusDot: Record<CardStatus, string> = {
-  working: "bg-success",
-  waiting: "bg-waiting",
-  free: "bg-muted-foreground/50",
-  paused: "bg-blocked",
-  stuck: "bg-blocked",
-};
-
 const STATUS_TEXT: Record<CardStatus, string> = {
   working: "text-muted-foreground",
   waiting: "text-waiting",
@@ -586,14 +603,9 @@ export function BotCard({
           onClick={onFace}
           className="relative shrink-0 [--avatar-cutout:var(--surface)]"
         >
-          <LiveBotAvatar bot={bot} size={64} />
-          <span
-            aria-hidden
-            className={cn(
-              "absolute -end-0.5 -bottom-0.5 size-4 rounded-pill border-[3px] border-surface",
-              statusDot[lines.status],
-            )}
-          />
+          <AvatarMarks status={lines.status} size={64}>
+            <LiveBotAvatar bot={bot} size={64} />
+          </AvatarMarks>
         </span>
         <div className="flex min-w-0 flex-1 flex-col">
           <h2 className="truncate text-base font-semibold">{name}</h2>

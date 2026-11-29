@@ -78,41 +78,30 @@ export function BookmarksBar({
       aria-label={t("desktopBrowser.library.bar")}
       role="toolbar"
     >
-      {items.length === 0 ? (
-        <p className="min-w-0 flex-1 truncate px-2 text-muted-foreground">
-          {t("desktopBrowser.library.barEmpty")}
-        </p>
-      ) : (
-        <ul ref={list} className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden">
-          {items.map((item, index) => (
-            // What does not fit stays in place unseen, to be measured, and is reached through ».
-            <li
-              key={item.id}
-              className="shrink-0"
-              inert={index >= fits}
-              aria-hidden={index >= fits}
-            >
-              {item._tag === "link" ? (
-                <BarLink link={item} onOpen={onOpen} />
-              ) : (
-                <ItemsMenu
-                  bookmarks={bookmarks}
-                  items={childrenOf(library, item.id)}
-                  what={item.id}
-                  onOpen={onOpen}
-                  onCover={onCover}
-                  trigger={
-                    <>
-                      <FolderIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-                      <span className="max-w-40 truncate">{item.title}</span>
-                    </>
-                  }
-                />
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      <ul ref={list} className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden">
+        {items.map((item, index) => (
+          // What does not fit stays in place unseen, to be measured, and is reached through ».
+          <li key={item.id} className="shrink-0" inert={index >= fits} aria-hidden={index >= fits}>
+            {item._tag === "link" ? (
+              <BarLink link={item} onOpen={onOpen} />
+            ) : (
+              <ItemsMenu
+                bookmarks={bookmarks}
+                items={childrenOf(library, item.id)}
+                what={item.id}
+                onOpen={onOpen}
+                onCover={onCover}
+                trigger={
+                  <>
+                    <FolderIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                    <span className="max-w-40 truncate">{item.title}</span>
+                  </>
+                }
+              />
+            )}
+          </li>
+        ))}
+      </ul>
       {hidden.length > 0 && (
         <ItemsMenu
           bookmarks={bookmarks}

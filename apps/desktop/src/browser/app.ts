@@ -73,6 +73,7 @@ import { electronFetch } from "../electronFetch.ts";
 import { onWayland } from "../displayServer.ts";
 import type { Language } from "../language.ts";
 import { DesktopSettings } from "../settings.ts";
+import { BROWSER_NAME, markBrowserWindow } from "../browserLaunch.ts";
 import { opensMenuFromKeys, windowWithControls } from "../windowControls.ts";
 import { searchFor } from "./address.ts";
 import { type Download, makeCommand, zoomPage } from "./commands.ts";
@@ -265,6 +266,12 @@ export interface BrowserApp {
   readonly browser: DesktopBrowser;
   /** Opens `url`, a web link the system handed the app, in a tab of the person's own, in front. */
   readonly openFromSystem: (url: string) => void;
+  /** The browser in its own window, as J3 Browser opens it (`openWindow` among the commands). */
+  readonly openWindow: () => void;
+  /** Whether the browser's own window is open, or on its way. */
+  readonly windowOpen: () => boolean;
+  /** Calls `listener` each time the browser's own window has closed. */
+  readonly onWindowClosed: (listener: () => void) => void;
 }
 
 interface Pane {
@@ -384,6 +391,8 @@ export const serveBrowser = (options: {
      * page until then.
      */
     let arriving: Array<BrowserTabRef> = [];
+    /** What hears that the browser's own window has closed. */
+    const windowClosed = new Set<() => void>();
 
     /** Whether `window` is on the person's screen: shown, and not minimized. */
     const onScreen = (window: BrowserWindow) =>
@@ -864,7 +873,7 @@ export const serveBrowser = (options: {
         minWidth: 480,
         minHeight: 360,
         show: false,
-        title: "J3 Bots",
+        title: BROWSER_NAME,
         backgroundColor: options.backgroundColor(),
         autoHideMenuBar: true,
         webPreferences: {
@@ -886,6 +895,7 @@ export const serveBrowser = (options: {
         revealed: false,
       };
       panes.set("window", pane);
+      markBrowserWindow(window);
       // Shown once its page lays out its tab in front (`laidOut`); a page that cannot, as it is,
       // and one that has not in a while all the same, so the window is never kept from sight.
       window.webContents.once("did-fail-load", () => reveal(pane));
@@ -902,6 +912,9 @@ export const serveBrowser = (options: {
         places.windowClosed();
         runFork(browser.focus(lookedAt("panel")));
         changed();
+      });
+      window.on("closed", () => {
+        for (const listener of windowClosed) listener();
       });
       window
         .loadURL(`${options.appOrigin}/browser`)
@@ -1675,6 +1688,36 @@ export const serveBrowser = (options: {
       }
     };
 
+    /**
+     * The browser in its own window, as J3 Browser opens it, once the last
+     * run's tabs are open again: the window comes forward when it is open (one
+     * on its way shows by itself); otherwise every tab beside the conversation
+     * goes to it, the one in front there still in front, or it opens with a
+     * new tab when there is none.
+     */
+    const openOwnWindow = () =>
+      runFork(
+        Deferred.await(restored).pipe(
+          Effect.andThen(
+            Effect.sync(() => {
+              const open = panes.get("window");
+              if (open !== undefined) {
+                if (open.revealed) bringForward(open.window);
+                return;
+              }
+              const beside = places.inPlace("panel");
+              if (beside.length === 0) {
+                command({ _tag: "openFirstTab", place: "window" }, "window");
+                return;
+              }
+              const inFront = front.panel;
+              for (const ref of beside) if (ref !== inFront) show(ref, "window", "window");
+              if (inFront !== null) show(inFront, "window", "window");
+            }),
+          ),
+        ),
+      );
+
     const command = makeCommand({
       browser,
       permissions,
@@ -1705,6 +1748,7 @@ export const serveBrowser = (options: {
       },
       closeWindow: () => panes.get("window")?.window.close(),
       raiseWindow: () => bringForward(panes.get("window")?.window),
+      openWindow: openOwnWindow,
       restored: Deferred.await(restored),
       zoomed,
       savePdf,
@@ -1948,6 +1992,11 @@ export const serveBrowser = (options: {
         command({ _tag: "open", input: url, private: false, place: "window" }, "window");
         // A window already open comes forward; a new one does as it shows.
         bringForward(panes.get("window")?.window);
+      },
+      openWindow: openOwnWindow,
+      windowOpen: () => panes.has("window"),
+      onWindowClosed: (listener) => {
+        windowClosed.add(listener);
       },
     };
   });

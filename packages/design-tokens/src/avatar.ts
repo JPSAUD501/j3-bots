@@ -353,6 +353,33 @@ export function avatarFrame(
   };
 }
 
+/** One of an avatar's corner marks: a disc `disc` px across, its center `inset` px in from the corner both ways, cut out of the body by a band `band` px wide. */
+export interface AvatarMark {
+  readonly disc: number;
+  readonly band: number;
+  readonly inset: number;
+}
+
+/**
+ * The two marks an avatar `size` px across can carry, each at a lower corner
+ * of its own so both read at once: the primary bot's star at the end corner
+ * (never under 14 px, so the star reads), the status dot at the start corner
+ * (never under 10 px). Each sits 16% of the avatar in from its corner, over
+ * the body's edge, in a band of what the avatar is on: 2 px, 3 px from a
+ * 56 px avatar up.
+ */
+export function avatarMarks(size: number): {
+  readonly primary: AvatarMark;
+  readonly status: AvatarMark;
+} {
+  const band = size >= 56 ? 3 : 2;
+  const inset = fixed(size * 0.16);
+  return {
+    primary: { disc: Math.max(14, Math.round(size * 0.34)), band, inset },
+    status: { disc: Math.max(10, Math.round(size * 0.2)), band, inset },
+  };
+}
+
 /**
  * Where the roster's dots stand by an avatar `size` px wide while its bot is
  * split: one for each little one at work, `most` at most, along the avatar's

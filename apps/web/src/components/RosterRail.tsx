@@ -8,7 +8,12 @@ import {
   rosterKeyOf,
   rosterKeyText,
 } from "@j3-bots/client-runtime/presentation";
-import { cardStatus, type LineTone, rosterLine } from "@j3-bots/client-runtime/wording";
+import {
+  type CardStatus,
+  cardStatus,
+  type LineTone,
+  rosterLine,
+} from "@j3-bots/client-runtime/wording";
 import { SearchIcon } from "lucide-react";
 import {
   type ComponentProps,
@@ -19,12 +24,11 @@ import {
   type Ref,
 } from "react";
 import { useBots, useI18n, usePresentation } from "../app/context";
-import { cn } from "../lib/cn";
 import type { DataAttributes } from "../lib/dataAttributes";
 import { RoomAvatar } from "./avatar/BotAvatar";
 import { LiveBotAvatar } from "./avatar/mood";
-import { PrimaryBadge } from "./avatar/PrimaryBadge";
-import { cardFace, cardRegion, statusDot, useBotCard } from "./BotCard";
+import { AvatarMarks } from "./avatar/AvatarMarks";
+import { cardFace, cardRegion, useBotCard } from "./BotCard";
 import { NewMenu } from "./Roster";
 import { type FoldedSections, memberAvatarsOf } from "./RosterGroups";
 import { Button } from "./ui/button";
@@ -37,13 +41,13 @@ const sameKey = (item: RosterItem, key: RosterItemKey | null) =>
     : key._tag === "room" && key.roomId === item.room.id);
 
 /** The status dot a face carries: a bot's, as its card shows it, or a room that waits or is stuck. */
-function dotOf(item: RosterItem, tone: LineTone): string | null {
+function dotOf(item: RosterItem, tone: LineTone): CardStatus | null {
   if (item._tag === "bot") {
     const status = cardStatus(item.bot);
     // A free bot needs no dot: its face at rest says so.
-    return status === "free" ? null : statusDot[status];
+    return status === "free" ? null : status;
   }
-  return tone === "waiting" ? "bg-waiting" : tone === "blocked" ? "bg-blocked" : null;
+  return tone === "waiting" ? "waiting" : tone === "blocked" ? "stuck" : null;
 }
 
 interface RailFaceProps extends useRender.ComponentProps<"button"> {
@@ -86,31 +90,24 @@ function RailFace({ item, selected, render, ref, ...props }: RailFaceProps) {
           {item._tag === "bot" ? (
             // The card opens over the face, growing from it.
             <span {...cardFace} className="block">
-              <PrimaryBadge primary={item.bot.primary} size={40}>
+              <AvatarMarks primary={item.bot.primary} status={dot} size={40}>
                 <LiveBotAvatar
                   bot={item.bot}
                   unread={item.unread}
                   lastEntry={item.lastEntry}
                   size={40}
                 />
-              </PrimaryBadge>
+              </AvatarMarks>
             </span>
           ) : (
-            <RoomAvatar members={memberAvatarsOf(item, bots)} size={40} />
+            <AvatarMarks status={dot} size={40}>
+              <RoomAvatar members={memberAvatarsOf(item, bots)} size={40} />
+            </AvatarMarks>
           )}
           {unreadDot && (
             <span
               aria-hidden
               className="absolute -end-0.5 -top-0.5 size-2.5 rounded-pill bg-accent ring-2 ring-(--avatar-cutout)"
-            />
-          )}
-          {dot !== null && (
-            <span
-              aria-hidden
-              className={cn(
-                "absolute -end-0.5 -bottom-0.5 size-2.5 rounded-pill ring-2 ring-(--avatar-cutout)",
-                dot,
-              )}
             />
           )}
         </span>

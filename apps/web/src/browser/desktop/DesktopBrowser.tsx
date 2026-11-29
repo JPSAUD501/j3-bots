@@ -162,12 +162,12 @@ export function DesktopBrowser({
     if (inNewTab || ref === null) command({ _tag: "open", input: url, private: false, place });
     else command({ _tag: "go", tab: ref, input: url });
   };
+  // An empty bar would only take room: it shows once there is a bookmark on it, or among the others.
   const bar =
     bookmarks !== null &&
-    (newTab ||
-      (barShown &&
-        (childrenOf(bookmarks.library, BOOKMARKS_BAR).length > 0 ||
-          childrenOf(bookmarks.library, OTHER_BOOKMARKS).length > 0)));
+    (newTab || barShown) &&
+    (childrenOf(bookmarks.library, BOOKMARKS_BAR).length > 0 ||
+      childrenOf(bookmarks.library, OTHER_BOOKMARKS).length > 0);
   // A line about a login on the page in front, until the tab moves on.
   const [loginNotice, setLoginNotice] = useState<LoginNotice | null>(null);
   const notice =

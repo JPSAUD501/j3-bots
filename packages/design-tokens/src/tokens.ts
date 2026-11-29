@@ -276,14 +276,16 @@ export const motion = {
 } as const;
 
 /**
- * When a bot's card comes and goes under a pointer (decision 0102), in ms.
- * `open`: how long the pointer rests on a bot's face or name, or the focus on
- * it, before the card opens, so passing over a list opens nothing. `close`:
- * how long after the pointer leaves both, so it can cross the gap to the
- * card. `switch`: another bot's card, while one is open.
+ * When a bot's card comes and goes (decision 0102), in ms. `rest`: how long
+ * the pointer stays still on a bot's face or name before the card opens,
+ * counted again each time it moves, so passing over a list opens nothing.
+ * `focus`: how long keyboard focus rests on it. `close`: how long after the
+ * pointer leaves both, so it can cross the gap to the card. `switch`: another
+ * bot's card, while one is open, counted from when the pointer stops too.
  */
 export const cardTiming = {
-  open: 500,
+  rest: 700,
+  focus: 500,
   close: 250,
   switch: 150,
 } as const;

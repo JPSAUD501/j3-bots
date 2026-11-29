@@ -77,6 +77,10 @@ export const launchCommand = (): ReadonlyArray<string> => {
   return [process.execPath, app.getAppPath(), ...unsandboxed];
 };
 
+/** `words`, a command such as `launchCommand()`'s, as a line Windows reads: each quoted. */
+export const windowsCommandLine = (words: ReadonlyArray<string>): string =>
+  words.map((word) => `"${word.replaceAll('"', '\\"')}"`).join(" ");
+
 /**
  * Closes every descriptor above standard error, waits until the process `$1`
  * is gone, then runs the rest of the arguments in its place.

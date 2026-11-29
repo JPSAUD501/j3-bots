@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useAsleep, useAvatarMood, useConnection } from "@j3-bots/client-runtime/react";
+import type { CardStatus } from "@j3-bots/client-runtime/wording";
 import type { Bot, EntryPreview } from "@j3-bots/contracts";
 import { type ReactNode, type Ref, useContext } from "react";
 import {
@@ -9,7 +10,7 @@ import {
   AvatarsAsleep,
   BotAvatar,
 } from "./BotAvatar.tsx";
-import { PrimaryMark } from "./PrimaryMark.tsx";
+import { AvatarMarks } from "./AvatarMarks.tsx";
 
 /** Whether the app has lost sight of the server long enough that what it shows may be out of date. */
 export const useOffline = (): boolean => useContext(AvatarsAsleep);
@@ -29,7 +30,9 @@ export function AvatarConnection({ children }: { readonly children: ReactNode })
  * A bot's avatar as it is now: its state, what is unread and what is
  * arriving, live. Where the bot is named by its avatar (a roster row, a
  * pinned bot, the conversation header, the details) `markPrimary` adds the
- * primary bot's mark; small inline avatars go without.
+ * primary bot's mark; small inline avatars go without. `status` adds the
+ * status dot, in the other lower corner, where a face stands for the bot
+ * without the line of what it does, as its card's.
  */
 export function LiveBotAvatar({
   bot,
@@ -39,6 +42,7 @@ export function LiveBotAvatar({
   ground,
   label,
   markPrimary = false,
+  status = null,
   entrance = false,
   ref,
 }: {
@@ -49,6 +53,7 @@ export function LiveBotAvatar({
   readonly ground?: AvatarGround;
   readonly label?: string;
   readonly markPrimary?: boolean;
+  readonly status?: CardStatus | null;
   /** Comes in from above as it first shows (`BotAvatar`). */
   readonly entrance?: boolean | AvatarEntrance;
   readonly ref?: Ref<AvatarHandle>;
@@ -68,11 +73,9 @@ export function LiveBotAvatar({
       {...(ref === undefined ? {} : { ref })}
     />
   );
-  return markPrimary && bot.primary ? (
-    <PrimaryMark size={size} ground={ground}>
+  return (
+    <AvatarMarks size={size} ground={ground} primary={markPrimary && bot.primary} status={status}>
       {avatar}
-    </PrimaryMark>
-  ) : (
-    avatar
+    </AvatarMarks>
   );
 }

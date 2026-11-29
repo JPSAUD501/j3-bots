@@ -8,7 +8,7 @@ import { useLanding } from "../onboarding/handoff";
 import { memberList } from "@j3-bots/client-runtime/wording";
 import { MemberStack } from "./avatar/TeamAvatars";
 import { LiveBotAvatar, useOffline } from "./avatar/mood";
-import { PrimaryBadge } from "./avatar/PrimaryBadge";
+import { AvatarMarks } from "./avatar/AvatarMarks";
 import { cardFace, cardRegion, useBotCard } from "./BotCard";
 import { Button } from "./ui/button";
 
@@ -86,11 +86,11 @@ export function ConversationHeader({
         className="relative flex min-w-0 items-center @max-tablet:min-h-(--layout-touch-target) gap-2.5 rounded-md px-1.5 py-1 has-[[data-title]:hover]:bg-muted has-[[data-title]:hover]:[--avatar-cutout:var(--muted)] has-[[data-title]:focus-visible]:outline-2 has-[[data-title]:focus-visible]:outline-accent"
       >
         {subject._tag === "bot" ? (
-          <PrimaryBadge primary={subject.bot.primary} size={32}>
+          <AvatarMarks primary={subject.bot.primary} size={32}>
             <span {...cardFace} className="inline-flex" style={{ viewTransitionName: landing }}>
               <LiveBotAvatar bot={subject.bot} size={32} />
             </span>
-          </PrimaryBadge>
+          </AvatarMarks>
         ) : (
           <MemberStack members={subject.room.members} size={28} />
         )}

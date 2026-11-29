@@ -1,9 +1,40 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Button } from "../components/ui/button";
 import { textField } from "../components/ui/field";
 import { cn } from "../lib/cn";
 import { Cast } from "./Stage";
+
+/**
+ * The dark stage every screen before the first bot stands on, in either
+ * appearance. It reaches up under the room the screen keeps for the device's
+ * status bar or the desktop app's window controls, so what shows there, and
+ * behind the controls' symbols, is the stage's black, never the page's
+ * canvas; what it holds starts below that room, as the screen's would.
+ */
+export function DarkStage({
+  className,
+  style,
+  children,
+}: {
+  readonly className?: string;
+  readonly style?: CSSProperties;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        "onboarding dark flex min-h-0 flex-1 flex-col bg-background text-foreground",
+        // The room the screen keeps at its top (`Screen`, the shell's first run), taken back.
+        "-mt-[max(var(--inset-top),var(--controls-height))] pt-[max(var(--inset-top),var(--controls-height))]",
+        className,
+      )}
+      style={style}
+    >
+      {children}
+    </div>
+  );
+}
 
 /** The app's text field, in the larger type of the screens before the first bot. */
 export const bigFieldClass = cn(textField, "h-12 px-4 text-lg pointer-coarse:h-13");
@@ -66,16 +97,18 @@ export function FirstScreen({
   readonly children: ReactNode;
 }) {
   return (
-    <div className="onboarding dark flex h-full min-h-0 flex-1 flex-col items-center overflow-x-hidden overflow-y-auto bg-background px-6 py-10 text-foreground">
-      <div className="my-auto flex w-full max-w-sm flex-col items-center gap-5 text-center">
-        <Cast />
-        <div className="flex flex-col gap-2">
-          <StepTitle>{title}</StepTitle>
-          {body !== null && <p className="text-lg text-muted-foreground">{body}</p>}
+    <DarkStage>
+      <div className="flex min-h-0 flex-1 flex-col items-center overflow-x-hidden overflow-y-auto px-6 py-10">
+        <div className="my-auto flex w-full max-w-sm flex-col items-center gap-5 text-center">
+          <Cast />
+          <div className="flex flex-col gap-2">
+            <StepTitle>{title}</StepTitle>
+            {body !== null && <p className="text-lg text-muted-foreground">{body}</p>}
+          </div>
+          {children}
         </div>
-        {children}
       </div>
-    </div>
+    </DarkStage>
   );
 }
 

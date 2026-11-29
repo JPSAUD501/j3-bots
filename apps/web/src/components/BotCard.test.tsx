@@ -110,9 +110,13 @@ const elsewhere = () => {
 const popup = () => document.querySelector<HTMLElement>("[data-bot-card]");
 const isOpen = () => popup()?.hasAttribute("data-open") === true;
 const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
-const pointer = (type: "pointerover" | "pointerout", target: Element) =>
+const pointer = (
+  type: "pointerover" | "pointerout" | "pointermove",
+  target: Element,
+  at: { readonly clientX: number; readonly clientY: number } = { clientX: 0, clientY: 0 },
+) =>
   act(() => {
-    target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "mouse" }));
+    target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "mouse", ...at }));
   });
 const key = (target: Element, init: KeyboardEventInit) =>
   act(() => {
@@ -122,13 +126,13 @@ const key = (target: Element, init: KeyboardEventInit) =>
   });
 const openByHover = () => {
   pointer("pointerover", faceIn(wren()));
-  wait(cardTiming.open);
+  wait(cardTiming.rest);
 };
 
 describe("a bot's card", () => {
   it("opens once the pointer rests on the bot, and goes once it has left both", () => {
     pointer("pointerover", faceIn(wren()));
-    wait(cardTiming.open - 1);
+    wait(cardTiming.rest - 1);
     expect(isOpen()).toBe(false);
     wait(1);
     expect(isOpen()).toBe(true);
@@ -149,9 +153,41 @@ describe("a bot's card", () => {
     expect(isOpen()).toBe(false);
   });
 
+  it("counts the rest from when the pointer stops, not from when it came", () => {
+    pointer("pointerover", faceIn(wren()));
+    wait(cardTiming.rest - 100);
+    // Still moving: the rest starts again.
+    pointer("pointermove", faceIn(wren()), { clientX: 20, clientY: 0 });
+    wait(cardTiming.rest - 100);
+    expect(isOpen()).toBe(false);
+    // A hand's drift is no move.
+    pointer("pointermove", faceIn(wren()), { clientX: 22, clientY: 1 });
+    wait(100);
+    expect(isOpen()).toBe(true);
+  });
+
+  it("opens nothing as the pointer sweeps across faces; with a card open, a neighbour's comes sooner", () => {
+    pointer("pointerover", faceIn(wren()));
+    wait(cardTiming.rest / 2);
+    pointer("pointerout", faceIn(wren()));
+    pointer("pointerover", faceIn(named("Atlas")));
+    wait(cardTiming.rest / 2);
+    pointer("pointerout", faceIn(named("Atlas")));
+    wait(cardTiming.rest);
+    expect(isOpen()).toBe(false);
+
+    openByHover();
+    expect(popup()?.textContent).toContain("Wren");
+    pointer("pointerout", faceIn(wren()));
+    pointer("pointerover", faceIn(named("Atlas")));
+    wait(cardTiming.switch);
+    expect(isOpen()).toBe(true);
+    expect(popup()?.textContent).toContain("Atlas");
+  });
+
   it("opens on keyboard focus without taking it; Tab enters it, Escape closes it and gives focus back", () => {
     act(() => wren().focus());
-    wait(cardTiming.open);
+    wait(cardTiming.focus);
     expect(isOpen()).toBe(true);
     expect(document.activeElement).toBe(wren());
 
@@ -164,7 +200,7 @@ describe("a bot's card", () => {
     expect(isOpen()).toBe(false);
     expect(document.activeElement).toBe(wren());
     // Focus that came back from the card opens it no more.
-    wait(cardTiming.open * 2);
+    wait(cardTiming.focus * 2);
     expect(isOpen()).toBe(false);
   });
 
@@ -180,9 +216,9 @@ describe("a bot's card", () => {
 
   it("makes way for typing elsewhere: a card on its way does not come, one the pointer opened goes", () => {
     pointer("pointerover", faceIn(wren()));
-    wait(cardTiming.open / 2);
+    wait(cardTiming.rest / 2);
     key(elsewhere(), { key: "a" });
-    wait(cardTiming.open);
+    wait(cardTiming.rest);
     expect(isOpen()).toBe(false);
 
     pointer("pointerout", faceIn(wren()));
@@ -228,7 +264,7 @@ describe("a bot's card", () => {
     act(() => field.focus());
     pointer("pointerout", faceIn(wren()));
     pointer("pointerover", faceIn(named("Atlas")));
-    wait(cardTiming.open);
+    wait(cardTiming.rest);
     expect(popup()?.textContent).toContain("Wren");
     expect(popup()?.textContent).not.toContain("Atlas");
     expect(document.activeElement).toBe(field);

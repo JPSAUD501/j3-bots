@@ -380,7 +380,7 @@ function Connected({ origin, children }: { origin: URL; children: ReactNode }) {
 function Screen({ children }: { children: ReactNode }) {
   return (
     // Below the desktop app's window controls, whose band moves the window.
-    <div className="flex h-full flex-col pt-[max(env(safe-area-inset-top),var(--controls-height))] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
+    <div className="flex h-full flex-col pt-[max(var(--inset-top),var(--controls-height))] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
       {children}
     </div>
   );

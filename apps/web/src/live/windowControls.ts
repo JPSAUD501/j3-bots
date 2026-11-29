@@ -4,20 +4,13 @@ import type { Desktop } from "./desktop";
 
 // The desktop app draws its window's controls over the page's top row, on no
 // fill of their own (docs/architecture/clients.md). The page tells it how tall
-// that row is, so they fill it, and the theme's text color, for their
-// symbols: as the window opens, and whenever either changes. Their room at the
-// row's sides is kept free in CSS (`--controls-*`, `window-px-*`).
+// that row is, so they fill it, and the color of the text of whatever surface
+// lies under them, for their symbols: as the window opens, and whenever
+// either changes. Their room at the row's sides is kept free in CSS
+// (`--controls-*`, `window-px-*`).
 
-/** What lies under the window's controls in place of the window's own top row. */
-interface Lying {
-  /** Its height in CSS pixels; the window's own row's when absent. */
-  readonly row?: number;
-  /** The CSS color of its text, which their symbols take; the page's text's when absent. */
-  readonly text?: string;
-}
-
-/** What lies under the controls now, the latest last. */
-let under: ReadonlyArray<Lying> = [];
+/** The rows that lie under the controls in place of the window's own top row, the latest last. */
+let rows: ReadonlyArray<{ readonly row: number }> = [];
 const listeners = new Set<() => void>();
 
 const changed = () => {
@@ -29,45 +22,30 @@ const subscribe = (listener: () => void) => {
     listeners.delete(listener);
   };
 };
-const current = () => under;
+const current = () => rows;
 
 /**
- * While the calling component shows, it lies under the window's controls
- * rather than the window's own top row: a row `row` CSS pixels tall, such as
- * the browser's tab strip beside the conversation, or text in `text`, such
- * as the image viewer's white on its black.
+ * While the calling component shows, a row `row` CSS pixels tall lies under
+ * the window's controls rather than the window's own top row, such as the
+ * browser's tab strip beside the conversation.
  */
-export function useUnderControls(row: number | undefined, text?: string): void {
+export function useUnderControls(row: number): void {
   useEffect(() => {
-    const lying: Lying = {
-      ...(row === undefined ? {} : { row }),
-      ...(text === undefined ? {} : { text }),
-    };
-    under = [...under, lying];
+    const lying = { row };
+    rows = [...rows, lying];
     changed();
     return () => {
-      under = under.filter((each) => each !== lying);
+      rows = rows.filter((each) => each !== lying);
       changed();
     };
-  }, [row, text]);
-}
-
-/** `useUnderControls`, for what shows only inside another component, as a dialog's popup does. */
-export function UnderControls({ row, text }: { readonly row?: number; readonly text?: string }) {
-  useUnderControls(row, text);
-  return null;
+  }, [row]);
 }
 
 /** `css`, a CSS color, as `#rrggbb` as the page draws it now: the browser resolves and converts it. */
 function hexOf(css: string): string | null {
-  const probe = document.createElement("span");
-  probe.style.color = css;
-  document.body.append(probe);
-  const drawn = getComputedStyle(probe).color;
-  probe.remove();
   const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
   if (context === null) return null;
-  context.fillStyle = drawn;
+  context.fillStyle = css;
   context.fillRect(0, 0, 1, 1);
   const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
   if (red === undefined || green === undefined || blue === undefined) return null;
@@ -75,13 +53,53 @@ function hexOf(css: string): string | null {
 }
 
 /**
- * Calls `redrawn` each time the page may draw its colors or its size anew:
- * the appearance and the theme, which change its root's classes and the
- * theme's sheets in its head, and the zoom, which changes how many of the
- * screen's pixels a CSS pixel takes. Answers a function that stops it.
+ * A box the page keeps out of sight over the part of its top row the
+ * controls leave it (`env(titlebar-area-*)`): the controls lie beside it.
+ */
+function titleBarArea(): HTMLElement {
+  const probe = document.createElement("div");
+  probe.setAttribute("aria-hidden", "true");
+  probe.style.cssText =
+    "position:fixed;top:0;visibility:hidden;pointer-events:none;left:env(titlebar-area-x,0px);width:env(titlebar-area-width,100vw);height:env(titlebar-area-height,0px)";
+  document.body.append(probe);
+  return probe;
+}
+
+/**
+ * The color of the text of what the page draws under the window's controls,
+ * a `row` CSS pixels tall top row: whatever lies there, a row, a screen that
+ * starts below them, a dialog's scrim or the image viewer. `null` where the
+ * window has no controls over its page, as in full screen.
+ */
+function textUnderControls(area: HTMLElement, row: number): string | null {
+  const free = area.getBoundingClientRect();
+  if (free.height === 0) return null;
+  const width = document.documentElement.clientWidth;
+  // The controls take the row's start (macOS, or a right-to-left Windows) or its end.
+  const x = free.left > 0 ? free.left / 2 : (free.right + width) / 2;
+  const y = Math.min(free.height, row) / 2;
+  const under = document.elementFromPoint(x, y) ?? document.body;
+  return getComputedStyle(under).color;
+}
+
+/**
+ * Calls `redrawn` each time the page may draw what lies under the controls
+ * anew: the appearance and the theme, which change its root's classes and the
+ * theme's sheets in its head; what the page shows, a screen, a dialog or a
+ * viewer coming or going; the window's size; and the zoom, which changes how
+ * many of the screen's pixels a CSS pixel takes. Once a frame at most.
+ * Answers a function that stops it.
  */
 function watchDrawing(redrawn: () => void): () => void {
-  const drawn = new MutationObserver(redrawn);
+  let frame: number | null = null;
+  const soon = () => {
+    if (frame !== null) return;
+    frame = requestAnimationFrame(() => {
+      frame = null;
+      redrawn();
+    });
+  };
+  const drawn = new MutationObserver(soon);
   drawn.observe(document.documentElement, {
     attributes: true,
     attributeFilter: ["class", "data-theme"],
@@ -94,41 +112,49 @@ function watchDrawing(redrawn: () => void): () => void {
     attributes: true,
     attributeFilter: ["media"],
   });
+  drawn.observe(document.body, { childList: true, subtree: true });
+  window.addEventListener("resize", soon);
   const atZoom = () => window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
   let zoom = atZoom();
   const zoomed = () => {
     zoom.removeEventListener("change", zoomed);
     zoom = atZoom();
     zoom.addEventListener("change", zoomed);
-    redrawn();
+    soon();
   };
   zoom.addEventListener("change", zoomed);
   return () => {
     drawn.disconnect();
+    window.removeEventListener("resize", soon);
     zoom.removeEventListener("change", zoomed);
+    if (frame !== null) cancelAnimationFrame(frame);
   };
 }
 
 /**
  * Tells `app`, the desktop app, the row under its window's controls, `own` CSS
- * pixels tall, and the color of the page's text, unless something of
- * `useUnderControls` lies there; again as either changes, and as the theme,
- * the appearance or the zoom changes.
+ * pixels tall unless a row of `useUnderControls` lies there, and the color of
+ * the text of what lies under them; again as either changes.
  */
 export function useReportWindowControls(app: Desktop | null, own: number): void {
   const lying = useSyncExternalStore(subscribe, current);
   useEffect(() => {
     if (app === null) return;
-    const row = lying.findLast((each) => each.row !== undefined)?.row ?? own;
-    const text = lying.findLast((each) => each.text !== undefined)?.text ?? "var(--foreground)";
+    const row = lying.at(-1)?.row ?? own;
     // The drag band below the controls follows the row, which macOS's overlay does not.
     const root = document.documentElement.style;
     root.setProperty("--controls-row", `${row}px`);
+    const area = titleBarArea();
+    let read: string | null = null;
     let told: string | null = null;
     const report = () => {
-      const symbols = hexOf(text);
-      // The head changes for more than the theme, the window's title among them: only a change is told.
+      // Out of full screen, or with nothing drawn under the controls, the page's own text.
+      const text = textUnderControls(area, row) ?? getComputedStyle(document.body).color;
       const zoom = window.devicePixelRatio;
+      // Only a change is converted and told: the page changes often, what lies under the controls seldom.
+      if (`${text}@${zoom}` === read) return;
+      read = `${text}@${zoom}`;
+      const symbols = hexOf(text);
       const now = `${symbols}@${zoom}`;
       if (symbols === null || now === told) return;
       told = now;
@@ -138,6 +164,7 @@ export function useReportWindowControls(app: Desktop | null, own: number): void 
     const stop = watchDrawing(report);
     return () => {
       stop();
+      area.remove();
       root.removeProperty("--controls-row");
     };
   }, [app, lying, own]);

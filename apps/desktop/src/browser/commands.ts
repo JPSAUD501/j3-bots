@@ -85,6 +85,8 @@ export const makeCommand = (options: {
   readonly closeWindow: () => void;
   /** Brings the browser's own window in front of the person, if it is open. */
   readonly raiseWindow: () => void;
+  /** Opens the browser in its own window, or brings that window forward. */
+  readonly openWindow: () => void;
   /** Done once the last run's tabs are open again, or at once when none were kept. */
   readonly restored: Effect.Effect<void>;
   /** Keeps the zoom the person gave `ref`'s page for its site. */
@@ -222,6 +224,9 @@ export const makeCommand = (options: {
       }
       case "closeWindow":
         options.closeWindow();
+        return;
+      case "openWindow":
+        options.openWindow();
         return;
       case "raiseWindow":
         options.raiseWindow();

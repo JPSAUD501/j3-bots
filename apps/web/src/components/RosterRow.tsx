@@ -26,7 +26,7 @@ import { reducedMotion } from "../lib/motion";
 import { activityTime, type LineTone, rosterLine } from "@j3-bots/client-runtime/wording";
 import { type AvatarHandle, RoomAvatar } from "./avatar/BotAvatar";
 import { LiveBotAvatar } from "./avatar/mood";
-import { PrimaryBadge } from "./avatar/PrimaryBadge";
+import { AvatarMarks } from "./avatar/AvatarMarks";
 import { cardFace, cardRegion, useBotCard } from "./BotCard";
 import { SwapText } from "./SwapText";
 
@@ -189,7 +189,7 @@ export function RosterRow({
         )}
         <span {...(item._tag === "bot" ? cardFace : {})} className="row-body block">
           {item._tag === "bot" ? (
-            <PrimaryBadge primary={item.bot.primary} size={40}>
+            <AvatarMarks primary={item.bot.primary} size={40}>
               <LiveBotAvatar
                 bot={item.bot}
                 unread={item.unread}
@@ -198,7 +198,7 @@ export function RosterRow({
                 entrance={avatarEntrance}
                 {...(avatarRef === undefined ? {} : { ref: avatarRef })}
               />
-            </PrimaryBadge>
+            </AvatarMarks>
           ) : (
             <RoomAvatar members={memberAvatars} size={40} entrance={avatarEntrance} />
           )}

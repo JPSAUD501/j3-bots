@@ -20,7 +20,7 @@ import { useBots, useI18n } from "../app/context";
 import { cn } from "../lib/cn";
 import type { DataAttributes } from "../lib/dataAttributes";
 import { LiveBotAvatar } from "./avatar/mood";
-import { PrimaryBadge } from "./avatar/PrimaryBadge";
+import { AvatarMarks } from "./avatar/AvatarMarks";
 import { cardFace, cardRegion, useBotCard } from "./BotCard";
 import { type RosterMenuContext, RosterItemRows, SectionRowsOf, WithMenu } from "./RosterMenu";
 import { RosterRow } from "./RosterRow";
@@ -113,9 +113,9 @@ function PinnedTile({ item, selected, render, ...props }: PinnedTileProps) {
           {...cardFace}
           className="[--avatar-cutout:var(--sidebar)] group-hover/row:[--avatar-cutout:var(--row-hover)] group-data-selected/row:[--avatar-cutout:var(--muted)]"
         >
-          <PrimaryBadge primary={bot.primary} size={52}>
+          <AvatarMarks primary={bot.primary} size={52}>
             <LiveBotAvatar bot={bot} unread={item.unread} lastEntry={item.lastEntry} size={52} />
-          </PrimaryBadge>
+          </AvatarMarks>
         </span>
         <span className="flex max-w-full items-center gap-1">
           <span
