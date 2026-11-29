@@ -518,7 +518,11 @@ export const routineTool = Effect.gen(function* () {
             author,
           })
           .pipe(
-            Effect.catchTags({ NotFound: explain, Invalid: explain, Conflict: watchesFull(trigger) }),
+            Effect.catchTags({
+              NotFound: explain,
+              Invalid: explain,
+              Conflict: watchesFull(trigger),
+            }),
             Effect.flatMap((routine) => savedWatch(routine, probe)),
           ),
       );

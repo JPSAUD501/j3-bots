@@ -159,7 +159,9 @@ const sameTrigger = (a: RoutineTrigger, b: RoutineTrigger): boolean => {
         b._tag === "event" && eventTriggerKey(a) === eventTriggerKey(b) && a.summary === b.summary
       );
     case "page":
-      return b._tag === "page" && pageTriggerKey(a) === pageTriggerKey(b) && a.summary === b.summary;
+      return (
+        b._tag === "page" && pageTriggerKey(a) === pageTriggerKey(b) && a.summary === b.summary
+      );
   }
 };
 

@@ -43,7 +43,6 @@ export const cookieHeader = (
     : sent.map((cookie) => `${cookie.name}=${cookie.value}`).join("; ");
 };
 
-
 /** The path a cookie set by `url` without one gets: its directory, as RFC 6265 defaults it. */
 const defaultPath = (url: URL): string => {
   const path = url.pathname;

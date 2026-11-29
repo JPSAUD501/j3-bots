@@ -683,16 +683,19 @@ export const layer = Layer.effect(
           (soonest, at) =>
             Duration.min(
               soonest,
-              Duration.millis(Math.max(0, DateTime.toEpochMillis(at) - DateTime.toEpochMillis(now))),
+              Duration.millis(
+                Math.max(0, DateTime.toEpochMillis(at) - DateTime.toEpochMillis(now)),
+              ),
             ),
           LOOK_EVERY,
         );
       yield* Queue.take(nudges).pipe(Effect.timeout(until), Effect.ignore);
     }).pipe(
       Effect.catchCause((cause) =>
-        Effect.logError("Page watches could not be looked at; they are looked at again", cause).pipe(
-          Effect.andThen(Effect.sleep(AFTER_FAILURE)),
-        ),
+        Effect.logError(
+          "Page watches could not be looked at; they are looked at again",
+          cause,
+        ).pipe(Effect.andThen(Effect.sleep(AFTER_FAILURE))),
       ),
       Effect.forever,
       Effect.forkScoped,

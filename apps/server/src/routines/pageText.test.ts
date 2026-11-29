@@ -36,8 +36,9 @@ describe("htmlLines", () => {
   });
 
   it("keeps a closing tag's text out of a script that writes one", () => {
-    expect(htmlLines(`<p>A</p><script>document.write("</div><p>B</p>")</script><p>C</p>`).lines)
-      .toEqual(["A", "C"]);
+    expect(
+      htmlLines(`<p>A</p><script>document.write("</div><p>B</p>")</script><p>C</p>`).lines,
+    ).toEqual(["A", "C"]);
   });
 });
 

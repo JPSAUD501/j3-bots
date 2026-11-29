@@ -257,7 +257,9 @@ const foldChar = (character: string): string =>
  * `text` folded, and where each of its characters ends in `text`: so a
  * label found in the folded text is found on the line as written too.
  */
-const foldWithEnds = (text: string): { readonly text: string; readonly ends: ReadonlyArray<number> } => {
+const foldWithEnds = (
+  text: string,
+): { readonly text: string; readonly ends: ReadonlyArray<number> } => {
   let out = "";
   const ends: Array<number> = [];
   let index = 0;

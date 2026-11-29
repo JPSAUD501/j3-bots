@@ -684,7 +684,8 @@ const routineCallProblem = (input: SetRoutineFields): string | undefined => {
     ) {
       return "create needs a name and an instruction or steps";
     }
-    if (triggerCount(input) === 0) return "create needs one of schedule, at, webhook, event and page";
+    if (triggerCount(input) === 0)
+      return "create needs one of schedule, at, webhook, event and page";
     return undefined;
   }
   if (input.id === undefined) return `${input.action} needs the routine's id`;

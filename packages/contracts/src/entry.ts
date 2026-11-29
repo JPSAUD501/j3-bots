@@ -1530,7 +1530,13 @@ export const ReceivedWatchRoutineChangeEntry = Schema.TaggedStruct("watch-routin
 });
 export type ReceivedWatchRoutineChangeEntry = typeof ReceivedWatchRoutineChangeEntry.Type;
 
-const watchRoutineRun = { ...entry, author: BotAuthor, routineId: RoutineId, name: Label, run: RoutineRun };
+const watchRoutineRun = {
+  ...entry,
+  author: BotAuthor,
+  routineId: RoutineId,
+  name: Label,
+  run: RoutineRun,
+};
 
 /** A run of a watch routine with several steps: a `routine-run` whose trigger is a watch. */
 export const WatchRoutineRunEntry = Schema.TaggedStruct("watch-routine-run", {

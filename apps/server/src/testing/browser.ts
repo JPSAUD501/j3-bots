@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { type FakePageHost, makeFakePageHost } from "@j3-bots/browser/testing";
-import { type BotId, BrowserHostError, type BrowserTabRef, type DeviceId } from "@j3-bots/contracts";
+import {
+  type BotId,
+  BrowserHostError,
+  type BrowserTabRef,
+  type DeviceId,
+} from "@j3-bots/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

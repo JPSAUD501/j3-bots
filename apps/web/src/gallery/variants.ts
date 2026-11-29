@@ -1544,12 +1544,10 @@ export function galleryVariants(now: DateTime.Utc) {
       ...eventRoutineChanges,
       ...watchRoutineChanges,
       ...noticeEvents,
-    ].flatMap(
-      (entry) => {
-        const place = placeOf(entry);
-        return place._tag === "line" ? [place.line] : [];
-      },
-    ),
+    ].flatMap((entry) => {
+      const place = placeOf(entry);
+      return place._tag === "line" ? [place.line] : [];
+    }),
     {
       _tag: "routines",
       changes: [
