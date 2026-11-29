@@ -1567,10 +1567,12 @@ const sentences = {
 
   "theme.palco.name": "Palco",
   "theme.palco.description":
-    "Monocromático, preto puro no escuro. A cor fica só para os bots e o que precisa de você.",
+    "Monocromático, carvão suave no escuro. A cor fica só para os bots e o que precisa de você.",
+  "theme.preto.name": "Preto",
+  "theme.preto.description": "Monocromático como o Palco, preto puro no escuro.",
   "theme.grafite.name": "Grafite",
   "theme.grafite.description":
-    "Cinza azulado em vez de preto puro. Mais macio para quem fica horas com o app aberto.",
+    "Cinza azulado com um destaque azul suave. Calmo para quem fica horas com o app aberto.",
   "theme.oceano.name": "Oceano",
   "theme.oceano.description":
     "Azul-petróleo profundo com destaque ciano. Calmo, com cara de mar à noite.",

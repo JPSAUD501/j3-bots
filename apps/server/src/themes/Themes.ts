@@ -108,7 +108,7 @@ const idStem = (name: string): string => {
  * until its person picks one (decision 0104). A theme is its definition;
  * every client derives its palettes with `@j3-bots/design-tokens`, as the
  * server checks them here, so a theme saved is one every client can show.
- * The seven built-ins live in the clients and are never stored.
+ * The eight built-ins live in the clients and are never stored.
  */
 export class Themes extends Context.Service<
   Themes,

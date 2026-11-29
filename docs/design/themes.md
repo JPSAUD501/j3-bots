@@ -1,6 +1,6 @@
 # Themes
 
-A theme restyles J3 Bots for the operator: its canvases, lines, text, bubbles and accent, in a light and a dark appearance ([decision 0104](../decisions/0104-a-theme-is-data-two-colors-and-the-person-applies-it.md)). This page says how a theme is made, how it is held to the same contrast as the stock tokens, and how each client draws one. The code is `packages/design-tokens/src/theme.ts` (derivation and checks), `builtInThemes.ts` (the seven built-ins) and `themeCss.ts` (custom CSS).
+A theme restyles J3 Bots for the operator: its canvases, lines, text, bubbles and accent, in a light and a dark appearance ([decision 0104](../decisions/0104-a-theme-is-data-two-colors-and-the-person-applies-it.md)). This page says how a theme is made, how it is held to the same contrast as the stock tokens, and how each client draws one. The code is `packages/design-tokens/src/theme.ts` (derivation and checks), `builtInThemes.ts` (the eight built-ins) and `themeCss.ts` (custom CSS).
 
 ## A theme is data
 
@@ -52,7 +52,7 @@ A role that falls short is moved in lightness, by bisection, until it reaches th
 
 ## The built-ins
 
-Palco (the stock look, monochrome and pure black in the dark), Grafite, Oceano, Floresta, Brasa, Lavanda and Papel. Each is a `ThemeDefinition` in `builtInThemes.ts`, in the same format as a saved one. Each keeps every rule in both appearances, its canvas exactly and its accent's hue, and its state colors apart from its accent within 12° of their own hue (`theme.test.ts`). Their names and descriptions are in the interface's language.
+Palco (the stock look, monochrome and a soft charcoal in the dark), Preto (shown as Black in English: Palco with the true-black dark it had until 0.19.0, every theme role as it was), Grafite, Oceano, Floresta, Brasa, Lavanda and Papel. Each is a `ThemeDefinition` in `builtInThemes.ts`, in the same format as a saved one. Each keeps every rule in both appearances, its canvas exactly and its accent's hue, and its state colors apart from its accent within 12° of their own hue (`theme.test.ts`). Their names and descriptions are in the interface's language.
 
 ## Custom CSS
 

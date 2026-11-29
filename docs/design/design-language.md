@@ -18,7 +18,7 @@ J3 Bots' interface is a deliberate mix of two existing designs. Both are describ
 
 **From T3 Code:** the precision and density of a developer tool.
 
-- A true-black dark canvas and near-white light canvas, zinc neutrals, hairline borders, small radii.
+- A near-white light canvas, zinc neutrals, hairline borders, small radii.
 - A compact type scale where a mouse leads: 15 px messages, 12 px metadata.
 - A finished turn's work folds into one line ("Worked · 6 steps") that opens to show each step, steps alike in a row as one line of their own ("Used the browser 10 times").
 - A command palette that reaches every action, and a shortcut for everything.
@@ -82,39 +82,39 @@ Three regions, the same on every surface.
 
 ## Color
 
-Near-monochrome neutrals carry the interface, on a true-black dark canvas. The focus ring, links, unread and the primary action are the text color, so the chrome adds no hue of its own. Semantic colors mark state. A separate palette belongs to bots.
+Near-monochrome neutrals carry the interface. The dark canvas is a soft charcoal, not black: pure black against white text tires the eye over a long conversation, so the ground sits a little above it and what lies on it (bubbles, cards, menus, dialogs, the composer) a step lighter again, each with a trace of the same cool hue. The true-black look stays as the built-in Black theme ([Themes](themes.md#the-built-ins)). The focus ring, links, unread and the primary action are the text color, so the chrome adds no hue of its own. Semantic colors mark state. A separate palette belongs to bots.
 
 ### Interface tokens
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `background` | `#ffffff` | `#000000` | The canvas |
-| `surface` | `#ffffff` | `#101012` | Cards, popovers, dialogs, sheets, the composer |
-| `sidebar` | `#f6f6f7` | `#09090a` | The roster |
-| `muted` | `#f0f0f2` | `#19191c` | Fields, quiet filled buttons, the selection fill of a row |
+| `background` | `#ffffff` | `#121214` | The canvas |
+| `surface` | `#ffffff` | `#212124` | Cards, popovers, dialogs, sheets, the composer |
+| `sidebar` | `#f6f6f7` | `#0e0e10` | The roster |
+| `muted` | `#f0f0f2` | `#28282c` | Fields, quiet filled buttons, the selection fill of a row |
 | `row-hover` | `muted` 55% into `sidebar` | the same | The hover fill of a roster row, a step short of its selection |
-| `muted-strong` | `#e5e5e9` | `#242428` | The hover fill of something already `muted` |
+| `muted-strong` | `#e5e5e9` | `#323237` | The hover fill of something already `muted` |
 | `border` | `#e8e8ec` | white at 9% | Hairlines |
 | `input` | `#d4d4da` | white at 15% | Borders of outline buttons and choice rows |
 | `foreground` | `#101012` | `#f5f5f6` | Text |
 | `muted-foreground` | `#5f5f69` | `#a3a3ad` | Metadata, secondary text, placeholders |
-| `bubble-operator` | `#101012`, text `#ffffff` | `#2a2a30`, text `#f5f5f6` | The operator's bubbles |
-| `bubble-bot` | `#f0f0f2`, text `#101012` | `#19191c`, text `#f5f5f6` | A bot's bubbles where it has no color to give them |
+| `bubble-operator` | `#101012`, text `#ffffff` | `#2f2f35`, text `#f5f5f6` | The operator's bubbles |
+| `bubble-bot` | `#f0f0f2`, text `#101012` | `#1c1c1f`, text `#f5f5f6` | A bot's bubbles where it has no color to give them |
 | `code-background` | black at 5.5% | white at 7% | Inline code and code blocks, over any fill |
 | `accent` | `#101012`, text `#ffffff` | `#f5f5f6`, text `#0a0a0b` | Focus rings, links, unread, the primary action |
 | `waiting` | `oklch(0.52 0.12 65)` | `oklch(0.82 0.15 80)` | A bot needs the operator |
-| `waiting-surface` | `oklch(0.975 0.03 85)` | `oklch(0.21 0.045 70)` | The icon tile and tag of a card awaiting the operator |
-| `blocked` | `oklch(0.53 0.2 27)` | `oklch(0.71 0.17 25)` | A turn cannot continue; destructive actions |
-| `blocked-surface` | `oklch(0.975 0.015 20)` | `oklch(0.2 0.05 25)` | |
+| `waiting-surface` | `oklch(0.975 0.03 85)` | `oklch(0.338 0.043 67.8)` | The icon tile and tag of a card awaiting the operator |
+| `blocked` | `oklch(0.53 0.2 27)` | `oklch(0.72 0.17 25)` | A turn cannot continue; destructive actions |
+| `blocked-surface` | `oklch(0.975 0.015 20)` | `oklch(0.337 0.05 21.5)` | |
 | `success` | `oklch(0.52 0.12 160)` | `oklch(0.78 0.14 160)` | A routine that is on; a delivered run |
 | `control-on` | `oklch(0.52 0.12 160)` | `oklch(0.6 0.13 160)` | A switch that is on: `success`, darker in dark, so the light thumb stands out from it |
-| `control-off` | `#82828a` | `#6b6b73` | A switch that is off; the boundary of an empty checkbox or radio |
+| `control-off` | `#82828a` | `#7a7a82` | A switch that is off; the boundary of an empty checkbox or radio |
 | `control-thumb` | `#ffffff` | `#f5f5f6` | A switch's thumb, light in both themes |
 | `avatar-ink` | `#ffffff` | `#0b0b0c` | Marks drawn over a bot's color, such as the composer's send arrow |
 | `scrollbar` | black at 22% | white at 22% | The thumb of every scroll bar on the web: the app draws them all thin, with no track or arrows, so the desktop app and every browser show the same quiet bar |
 | `scrim` | black at 30% | black at 62% | Behind a dialog or sheet that lies over content |
 
-Elevation is for what lies over other content. `raised` is a faint shadow under a card in light and none in dark; `overlay`, under popovers, menus, dialogs and sheets, is a soft drop shadow in light and, since no shadow shows on black, a darker one with a hairline of white at 7% in dark; `thumb` lifts a switch's thumb off its track; `lift` is under a roster row while it travels to a new place, a drop shadow in light and, in dark, a deeper one of black at 90% with a hairline of white at 9%, written in `rgba()` so Android's `boxShadow` draws the same. Tailwind's own shadow scale is removed, so only these exist, and a web test fails on a shadow class outside them.
+Elevation is for what lies over other content. `raised` is a faint shadow under a card in light and none in dark; `overlay`, under popovers, menus, dialogs and sheets, is a soft drop shadow in light and, since a shadow barely shows on a dark canvas, a darker one with a hairline of white at 7% in dark; `thumb` lifts a switch's thumb off its track; `lift` is under a roster row while it travels to a new place, a drop shadow in light and, in dark, a deeper one of black at 90% with a hairline of white at 9%, written in `rgba()` so Android's `boxShadow` draws the same. Tailwind's own shadow scale is removed, so only these exist, and a web test fails on a shadow class outside them.
 
 Destructive actions use `blocked`: there is no separate destructive red. Text is never drawn with a text token at reduced opacity, since that would put it below the measured contrast; the one exception is a disabled control (see [Accessibility](#accessibility)).
 
@@ -122,16 +122,16 @@ Destructive actions use `blocked`: there is no separate destructive red. Text is
 
 | Pair | Target | Light, lowest | Dark, lowest |
 | --- | --- | --- | --- |
-| `foreground` and `muted-foreground` on `background`, `surface`, `sidebar`, `muted` and `muted-strong` | 4.5 | 5.02 (`muted-foreground` on `muted-strong`) | 6.19 (the same) |
-| `waiting`, `blocked` and `success` as text on the canvases and `muted` | 4.5 | 4.54 (`success` on `muted`) | 6.32 (`blocked` on `muted`) |
-| `waiting` on `waiting-surface`, `blocked` on `blocked-surface` | 4.5 | 5.28 | 6.60 |
-| Text in both bubbles, and code inside them | 4.5 | 16.70 | 13.09 |
-| Text in a bot's tinted bubble, and code inside it | 4.5 | 15.34 (slate) | 7.34 (honey) |
+| `foreground` and `muted-foreground` on `background`, `surface`, `sidebar`, `muted` and `muted-strong` | 4.5 | 5.02 (`muted-foreground` on `muted-strong`) | 5.10 (the same) |
+| `waiting`, `blocked` and `success` as text on the canvases and `muted` | 4.5 | 4.54 (`success` on `muted`) | 5.50 (`blocked` on `muted`) |
+| `waiting` on `waiting-surface`, `blocked` on `blocked-surface` | 4.5 | 5.28 | 4.55 |
+| Text in both bubbles, and code inside them | 4.5 | 15.83 (code in the operator's) | 6.56 (the same) |
+| Text in a bot's tinted bubble, and code inside it | 4.5 | 15.34 (slate) | 5.87 (honey) |
 | `accent-foreground` on `accent` | 4.5 | 19.01 | 18.16 |
-| `accent` (focus rings), state marks, `control-on` and `control-off` on the canvases and `muted` | 3 | 3.35 (`control-off` on `muted`) | 3.32 (the same) |
+| `accent` (focus rings), state marks, `control-on` and `control-off` on the canvases and `muted` | 3 | 3.35 (`control-off` on `muted`) | 3.45 (the same) |
 | `control-thumb` on `control-on` and `control-off` | 3 | 3.81 (on `control-off`) | 3.40 (on `control-on`) |
-| `border` on the canvases and `muted` | none | 1.07 | 2.49 |
-| `input` on the canvases and `muted` | none | 1.30 | 3.48 |
+| `border` on the canvases and `muted` | none | 1.07 | 2.23 |
+| `input` on the canvases and `muted` | none | 1.30 | 3.05 |
 
 Hairlines and the outlines of outline buttons have no target: they separate, and what they hold says what it is. A text field has no outline at all until it has focus: it is filled with `muted`, and its label and its placeholder or value, both at the text contrast, say it is a field; with focus it takes the `accent` ring, at 3:1 or more.
 
@@ -141,7 +141,7 @@ Each bot has one color, chosen by the operator from twelve: tomato, tangerine, h
 
 The light values sit darker than the dark ones so that a body reads as a shape on every canvas. What the palette guarantees, and what the tests check:
 
-- every body reaches 3:1 against `background`, `surface`, `sidebar` and `muted` in its theme (measured minimum 3.19 in light, mint on `muted`, and 3.86 in dark, cobalt on `muted`), and against `avatar-ink`, white in light and near-black in dark, which the interface draws over a bot's color (minimum 3.63, mint, and 4.33, cobalt);
+- every body reaches 3:1 against `background`, `surface`, `sidebar` and `muted` in its theme (measured minimum 3.19 in light, mint on `muted`, and 3.23 in dark, cobalt on `muted`), and against `avatar-ink`, white in light and near-black in dark, which the interface draws over a bot's color (minimum 3.63, mint, and 4.33, cobalt);
 - every pair of bodies stays at least 0.085 apart in OKLab for typical vision (measured minimum 0.092 in both themes, honey and lime in light, teal and sky in dark).
 
 Twelve saturated hues cannot all stay apart under a color vision deficiency: simulated after Machado, Oliveira and Fernandes (2009) at full severity, protanopia and deuteranopia bring the warm hues together, and cobalt and iris, to within 0.02. The silhouette carries the difference instead: the cast gives the first twelve bots twelve different shapes, and color is never the only thing that tells two bots apart.
@@ -163,7 +163,7 @@ Twelve saturated hues cannot all stay apart under a color vision deficiency: sim
 
 The eye is the same in both themes: a white lens and a near-black pupil (`#141418`), 18.4:1 apart. On the palest bodies in dark (honey, lime) the lens stands only 1.7:1 from the body, so the eye reads by its pupil. An offline bot's body keeps 12% of its saturation, the web's `saturate(0.12)`, and is drawn at half opacity.
 
-A bot's bubbles take a tint of its color: its palette value mixed over the canvas in OKLab, 11% in light and 28% in dark, where a lighter tint would vanish, with its chroma reduced where the mix leaves sRGB, as light tomato's does (`botBubble`, beside the palette in `botPalette.ts`, emitted as `bot-bubble-{color}`); the tests hold the text and code in them to 4.5:1 for every color in both themes. A bot's mention is a chip of the same tint with the bubble's bot text over it, so it reads at that contrast wherever it stands: in the operator's bubble, in another bot's, or in the composer. The composer's focus border and its ready send button take the bot's color itself, which reaches 3:1 on `surface` like every fill of the palette (3.63 in light and 4.18 in dark at the lowest), and the send arrow on it is `avatar-ink`. Each client reads a bot's tint and color through one helper (`botTint`), so where a bot's color comes from can change in one place.
+A bot's bubbles take a tint of its color: its palette value mixed over the canvas in OKLab, 11% in light and 28% in dark, where a lighter tint would vanish, with its chroma reduced where the mix leaves sRGB, as light tomato's does (`botBubble`, beside the palette in `botPalette.ts`, emitted as `bot-bubble-{color}`); the tests hold the text and code in them to 4.5:1 for every color in both themes. A bot's mention is a chip of the same tint with the bubble's bot text over it, so it reads at that contrast wherever it stands: in the operator's bubble, in another bot's, or in the composer. The composer's focus border and its ready send button take the bot's color itself, which reaches 3:1 on `surface` like every fill of the palette (3.63 in light and 3.53 in dark at the lowest), and the send arrow on it is `avatar-ink`. Each client reads a bot's tint and color through one helper (`botTint`), so where a bot's color comes from can change in one place.
 
 ## Avatars
 

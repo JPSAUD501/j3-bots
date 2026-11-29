@@ -1562,10 +1562,12 @@ export const en = {
 
   "theme.palco.name": "Palco",
   "theme.palco.description":
-    "Monochrome, pure black in the dark. Color belongs to the bots and to what needs you.",
+    "Monochrome, soft charcoal in the dark. Color belongs to the bots and to what needs you.",
+  "theme.preto.name": "Black",
+  "theme.preto.description": "Monochrome like Palco, pure black in the dark.",
   "theme.grafite.name": "Graphite",
   "theme.grafite.description":
-    "Bluish gray instead of pure black. Softer for long hours with the app open.",
+    "Bluish gray with a soft blue accent. Calm for long hours with the app open.",
   "theme.oceano.name": "Ocean",
   "theme.oceano.description": "Deep petrol blue with a cyan accent. Calm, like the sea at night.",
   "theme.floresta.name": "Forest",

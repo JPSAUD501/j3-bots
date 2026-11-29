@@ -446,7 +446,7 @@ The server keeps the themes the operator and the bots saved, and the theme a dev
 - **The default.** `theme.setDefault` sets the theme a device shows until its person picks one, built-in or saved (`NotFound("theme")` otherwise); it starts as Palco, and goes back to Palco when its theme is deleted.
 - **What clients read.** `themes.subscribe` streams the library (the saved themes, the most recently changed first, and the default) on every change; the server says it has it with `themes: true` in the roster snapshot.
 
-The data is migration 0070: the `themes`, `theme_backgrounds` and `retired_theme_ids` tables, and the settings' `default_theme`.
+The data is migration 0070: the `themes`, `theme_backgrounds` and `retired_theme_ids` tables, and the settings' `default_theme`. Migration 0078 moves a theme saved as `preto` before the built-in Black took that id to the first free `preto-N`, with its image and a default that named it.
 
 ## Bookmarks
 

@@ -4,7 +4,7 @@
  * an accent derive every interface color of both appearances, and `colors`,
  * `variants` and `css` refine it. `@j3-bots/design-tokens` derives and checks
  * the palettes; this file is only the shape that travels. The server keeps
- * the themes the operator and the bots made; the seven built-ins live in
+ * the themes the operator and the bots made; the eight built-ins live in
  * every client and are never sent. Which theme a device shows is that
  * device's choice, as its appearance is, over a default the server keeps.
  */
