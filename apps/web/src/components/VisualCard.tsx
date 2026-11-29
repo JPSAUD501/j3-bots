@@ -184,7 +184,7 @@ export function VisualCard({ visual }: { readonly visual: Visual }) {
           <Dialog.Portal>
             <Dialog.Backdrop className={dialogBackdrop} />
             <Dialog.Popup
-              className={`${screenDialog} tablet:top-8 tablet:bottom-8 tablet:max-w-5xl tablet:overflow-hidden`}
+              className={`${screenDialog} tablet:[--dialog-top:--spacing(8)] tablet:bottom-8 tablet:max-w-5xl tablet:overflow-hidden`}
             >
               <header className="flex h-14 shrink-0 items-center gap-1 border-b border-border ps-4 pe-2">
                 <Dialog.Title className="display-type min-w-0 flex-1 truncate text-lg">

@@ -80,6 +80,8 @@ export function AppShell({
   const [keptKind, setKeptKind] = useState(asideKind);
   if (details !== null && keptKind !== asideKind) setKeptKind(asideKind);
   const browser = (details === null ? keptKind : asideKind) === "browser";
+  // The details or the browser as a region beside the conversation, until it has slid away.
+  const beside = pane.shown !== null && layout === "wide";
   const rosterRef = useRef<HTMLElement>(null);
   // Beside the conversation the browser takes what room the conversation can spare, or as wide
   // as the person left it.
@@ -99,7 +101,7 @@ export function AppShell({
           ref={rosterRef}
           data-active={active === "roster" ? "" : undefined}
           inert={covered}
-          className="hidden w-full shrink-0 flex-col border-border bg-sidebar pt-(--inset-top) pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] data-active:flex @max-tablet:pr-[env(safe-area-inset-right)] @tablet:flex @tablet:w-(--layout-roster-width) @tablet:border-e"
+          className="hidden w-full shrink-0 flex-col border-border bg-sidebar pt-(--inset-top) pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] data-active:flex @max-tablet:pr-[env(safe-area-inset-right)] @tablet:flex @tablet:w-(--layout-roster-width) @tablet:border-e @tablet:[--controls-end:0px]"
         >
           {roster}
         </aside>
@@ -108,11 +110,15 @@ export function AppShell({
           data-slot="conversation"
           data-active={active === "conversation" ? "" : undefined}
           inert={covered}
-          className="hidden min-w-0 flex-1 flex-col pt-(--inset-top) pr-[env(safe-area-inset-right)] data-active:flex @max-tablet:pl-[env(safe-area-inset-left)] @tablet:flex"
+          className={cn(
+            "hidden min-w-0 flex-1 flex-col pt-(--inset-top) pr-[env(safe-area-inset-right)] data-active:flex @max-tablet:pl-[env(safe-area-inset-left)] @tablet:flex @tablet:[--controls-start:0px]",
+            // The pane beside it has the window's end, and its controls.
+            beside && "[--controls-end:0px]",
+          )}
         >
           {conversation}
         </main>
-        {pane.shown !== null && layout === "wide" && browser && frame !== null && (
+        {beside && browser && frame !== null && (
           <Divider
             frame={frame}
             roster={rosterRef}
@@ -122,12 +128,12 @@ export function AppShell({
             onClose={onCloseDetails}
           />
         )}
-        {pane.shown !== null && layout === "wide" && (
+        {beside && (
           <aside
             aria-labelledby={detailsHeadingId}
             inert={pane.leaving}
             style={browser ? browserStyle : undefined}
-            className={cn("flex shrink-0 overflow-hidden", paneWidth)}
+            className={cn("flex shrink-0 overflow-hidden [--controls-start:0px]", paneWidth)}
           >
             {/*
              * The pane takes its room at once, so the conversation is laid out
@@ -180,7 +186,7 @@ export function AppShell({
               initialFocus={detailsHeadingRef}
               finalFocus={returnFocusRef}
               className={cn(
-                "absolute inset-0 z-20 flex flex-col bg-background pr-[env(safe-area-inset-right)] outline-none transition-transform duration-(--duration-slide) ease-slide data-ending-style:duration-(--duration-state) data-ending-style:ease-out @max-tablet:pl-[env(safe-area-inset-left)] @tablet:start-auto @tablet:border-s @tablet:border-border @tablet:shadow-overlay @tablet:pt-(--inset-top) @tablet:data-ending-style:translate-x-full @tablet:data-starting-style:translate-x-full @tablet:rtl:data-ending-style:-translate-x-full @tablet:rtl:data-starting-style:-translate-x-full",
+                "absolute inset-0 z-20 flex flex-col bg-background pr-[env(safe-area-inset-right)] outline-none transition-transform duration-(--duration-slide) ease-slide data-ending-style:duration-(--duration-state) data-ending-style:ease-out @max-tablet:pl-[env(safe-area-inset-left)] @tablet:start-auto @tablet:border-s @tablet:border-border @tablet:shadow-overlay @tablet:pt-(--inset-top) @tablet:[--controls-start:0px] @tablet:data-ending-style:translate-x-full @tablet:data-starting-style:translate-x-full @tablet:rtl:data-ending-style:-translate-x-full @tablet:rtl:data-starting-style:-translate-x-full",
                 browser
                   ? // The live view: the whole screen on a phone, rising from the bottom; over the conversation from the tablet up.
                     "@max-tablet:pt-(--inset-top) @max-tablet:data-ending-style:translate-y-full @max-tablet:data-starting-style:translate-y-full @tablet:w-[calc(100%_-_var(--layout-roster-width))]"

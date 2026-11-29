@@ -28,6 +28,7 @@ import {
   DesktopBrowserCommand,
   DesktopBrowserState,
   type ThemeWindowColors,
+  type WindowControlsReport,
   AppLink,
   BRIDGE_KEY,
   ConnectResult,
@@ -210,6 +211,8 @@ export interface Desktop {
    * fill with, from the next launch's first paint.
    */
   readonly reportAppearance: (appearance: Appearance, colors: ThemeWindowColors | null) => void;
+  /** Tells the app the row its window's controls share, and the color of their symbols. */
+  readonly reportWindowControls: (report: WindowControlsReport) => void;
   /**
    * The theme the system draws its notifications in, apart from the app's own,
    * which `prefers-color-scheme` answers with here; `null` when the app gave
@@ -601,6 +604,9 @@ export const desktop: Desktop | null = Option.match(Option.fromNullOr(hostedBrid
     },
     reportAppearance: (appearance, colors) => {
       bridge.reportAppearance({ appearance, colors });
+    },
+    reportWindowControls: (report) => {
+      bridge.reportWindowControls(report);
     },
     systemTheme: () => ask(() => bridge.systemTheme(), decodeTheme),
     reportTray: (report) => {

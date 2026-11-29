@@ -163,7 +163,8 @@ export function ConnectionBanner({
         )}
       >
         <div className="min-h-0 overflow-hidden">
-          <div className="flex min-h-8 flex-wrap items-center justify-center gap-x-2 bg-muted px-3 pt-[calc(var(--inset-top)+--spacing(1))] pb-1 text-center text-xs text-muted-foreground">
+          {/* At the top of the window, whose controls share it. */}
+          <div className="window-row flex min-h-8 flex-wrap items-center justify-center gap-x-2 bg-muted window-px-3 pt-[calc(var(--inset-top)+--spacing(1))] pb-1 text-center text-xs text-muted-foreground">
             <span role="status" className="sr-only">
               {text}
             </span>

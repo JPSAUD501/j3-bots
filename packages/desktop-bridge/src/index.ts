@@ -654,6 +654,28 @@ export const ThemeWindowColors = Schema.Struct({ light: WindowColors, dark: Wind
 export type ThemeWindowColors = typeof ThemeWindowColors.Type;
 
 /**
+ * The heights of the top rows the windows' own controls share, in the page's
+ * CSS pixels: the main window's headers and the browser's tab strip.
+ */
+export const CONTROLS_ROW = { main: 56, browserStrip: 40 } as const;
+
+/** The tallest top row the window's controls are drawn to fit, in the page's CSS pixels. */
+const MAX_CONTROLS_ROW = 160;
+
+/**
+ * Where a window's own controls sit, as its page reports it when it starts
+ * and each time it changes: the height of the row they share (the page's top
+ * row, in its CSS pixels, before its zoom), and the color their symbols are
+ * drawn in, the theme's text. The app draws them over that row, on no fill of
+ * their own, so the row shows through them.
+ */
+export const WindowControlsReport = Schema.Struct({
+  row: Schema.Int.check(Schema.isBetween({ minimum: 16, maximum: MAX_CONTROLS_ROW })),
+  symbols: WindowColor,
+});
+export type WindowControlsReport = typeof WindowControlsReport.Type;
+
+/**
  * The appearance the operator chose, as the page reports it when it starts
  * and each time it changes: the app's window, its title bar and its menus
  * follow it, from the first paint of the next launch. `colors` are the
@@ -1002,6 +1024,7 @@ export const HostedBridge = Schema.Struct({
   onAppLink: Callable,
   reportLanguage: Callable,
   reportAppearance: Callable,
+  reportWindowControls: Callable,
   systemTheme: Callable,
   reportTray: Callable,
   onCommand: Callable,

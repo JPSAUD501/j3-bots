@@ -60,6 +60,8 @@ export const IPC_CHANNELS = {
   language: "j3bots:language",
   /** `AppearanceReport`: the appearance the operator chose, for the window. Not answered. */
   appearance: "j3bots:appearance",
+  /** `WindowControlsReport`: the row the window's own controls share, from its page. Not answered. */
+  windowControls: "j3bots:window-controls",
   /** Answers `Theme`: the one the system draws its notifications and tray in. */
   systemTheme: "j3bots:system-theme",
   /** `TrayReport`: what the tray lists, each time it changes. Not answered. */
@@ -293,6 +295,8 @@ export interface DesktopBridge {
   readonly reportLanguage: (report: unknown) => void;
   /** Tells the app the appearance the operator chose (an `AppearanceReport`). */
   readonly reportAppearance: (report: unknown) => void;
+  /** Tells the app the row its window's controls share, and their color (a `WindowControlsReport`). */
+  readonly reportWindowControls: (report: unknown) => void;
   /** The theme the system is in (a `Theme`), whatever the app's window is set to. */
   readonly systemTheme: () => Promise<unknown>;
   /** Tells the app what the tray lists (a `TrayReport`). */

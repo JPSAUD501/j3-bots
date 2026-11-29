@@ -67,6 +67,7 @@ import { useWaitingBots } from "../waiting";
 import { AddressSheet } from "./AddressSheet";
 import { type Closed, useClosingTabs } from "./closing";
 import { useKeyboardInset } from "./keyboardInset";
+import { useUnderControls } from "../../live/windowControls";
 import { LivePage, type LivePageHandle } from "./LivePage";
 import { useLastPicture } from "../pictures";
 import { useSideSwipe } from "./swipe";
@@ -538,6 +539,9 @@ function TabLive({
   );
 }
 
+/** The site line's height, `min-h-11`, which its one line of text keeps. */
+const SITE_LINE = 44;
+
 /**
  * The site, alone above the page, which only informs, and is the view's
  * heading. Pulled down, it closes the live view, as a sheet does. Over the
@@ -557,11 +561,13 @@ function SiteLine({
   readonly onClose: () => void;
 }) {
   const { t } = useI18n();
+  // In the desktop app it has the window's end: the window's controls share it.
+  useUnderControls(SITE_LINE);
   // Pulled down by a finger, from where it touched.
   const from = useRef<{ readonly id: number; readonly y: number } | null>(null);
   return (
     <header
-      className="flex min-h-11 shrink-0 touch-pan-x items-center gap-1 border-b border-border px-2"
+      className="window-row flex min-h-11 shrink-0 touch-pan-x items-center gap-1 border-b border-border window-px-2"
       onPointerDown={(event) => {
         if (event.pointerType !== "mouse") from.current = { id: event.pointerId, y: event.clientY };
       }}

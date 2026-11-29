@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BrowserTabRef } from "@j3-bots/contracts";
+import { CONTROLS_ROW } from "@j3-bots/desktop-bridge";
 import { type Ref, type RefObject, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { useI18n } from "../../app/context";
 import type { DesktopBrowserBridge } from "../../live/desktop";
@@ -10,6 +11,7 @@ import type { SecretsAccess } from "../../components/secrets/parts";
 import { useBrowserLogins } from "./logins";
 import { useBarPresence } from "./presence/bar";
 import { frontOf, useDesktopBrowser } from "./state";
+import { useUnderControls } from "../../live/windowControls";
 
 /** The longest the panel waits for a still of its page before it slides away all the same. */
 const STILL_WAIT_MS = 300;
@@ -57,6 +59,8 @@ export function DesktopBrowserPanel({
   const [closing, setClosing] = useState(false);
   const stopWaiting = useRef<(() => void) | null>(null);
   const logins = useBrowserLogins(secrets);
+  // Beside the conversation or over it, it has the window's end: its tab strip lies under the controls.
+  useUnderControls(CONTROLS_ROW.browserStrip);
   useEffect(() => {
     // A tab named from the conversation comes in front beside it, wherever it was.
     if (target !== "front") bridge.command({ _tag: "show", tab: target, place: "panel" });

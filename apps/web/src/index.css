@@ -20,6 +20,37 @@
     --inset-top: env(safe-area-inset-top);
   }
 
+  /* The desktop app's own window controls, in the window's top row
+     (docs/architecture/clients.md): the room they take at each side of it,
+     and the row's height. Elsewhere, and in full screen, there are none, and
+     each is 0. A region of the shell that does not touch a side zeroes that
+     side for what is in it (`AppShell`). */
+  :root {
+    --controls-left: env(titlebar-area-x, 0px);
+    --controls-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+    --controls-height: env(titlebar-area-height, 0px);
+    --controls-start: var(--controls-left);
+    --controls-end: var(--controls-right);
+  }
+  :root:dir(rtl) {
+    --controls-start: var(--controls-right);
+    --controls-end: var(--controls-left);
+  }
+
+  /* The band the controls sit in moves the window wherever no row lies
+     (index.html), and what floats over it, a menu or a list, never does. */
+  #window-band {
+    position: fixed;
+    inset-inline: 0;
+    top: 0;
+    height: var(--controls-height);
+    pointer-events: none;
+    -webkit-app-region: drag;
+  }
+  :is([role="menu"], [role="listbox"]) {
+    -webkit-app-region: no-drag;
+  }
+
   body {
     background: var(--background);
     color: var(--foreground);
@@ -361,6 +392,34 @@
   font-family: var(--font-display);
   font-weight: 700;
   letter-spacing: var(--display-tracking);
+}
+
+/* A row the window's controls may share: its empty parts move the window, a
+   double-click maximizes it, and whatever in it is pressed, typed in or
+   dragged stays the page's. */
+@utility window-row {
+  -webkit-app-region: drag;
+  &
+    :is(
+      a[href],
+      button,
+      input,
+      label,
+      select,
+      summary,
+      textarea,
+      [role="button"],
+      [role="tab"],
+      [tabindex]:not([tabindex="-1"])
+    ) {
+    -webkit-app-region: no-drag;
+  }
+}
+
+/* A row's inline padding, `px-*`, plus the room the window's controls take at its sides. */
+@utility window-px-* {
+  padding-inline-start: calc(var(--spacing) * --value(integer) + var(--controls-start));
+  padding-inline-end: calc(var(--spacing) * --value(integer) + var(--controls-end));
 }
 
 /*

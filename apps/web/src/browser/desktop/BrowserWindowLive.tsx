@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { SecretsHandle } from "@j3-bots/client-runtime";
+import { CONTROLS_ROW } from "@j3-bots/desktop-bridge";
 import { J3ClientProvider, useJ3Client, useReadable } from "@j3-bots/client-runtime/react";
 import { use, useEffect, useMemo } from "react";
 import { RosterProvider } from "../../app/context";
@@ -7,6 +8,7 @@ import { client, server } from "../../live/client";
 import type { Desktop } from "../../live/desktop";
 import { themesIntents, useThemesView } from "../../live/themes";
 import { ThemeRuntime } from "../../themes/ThemeRuntime";
+import { useReportWindowControls } from "../../live/windowControls";
 import { BrowserProvider, useBrowser } from "../context";
 import { DesktopBrowser } from "./DesktopBrowser";
 import { useBrowserLogins } from "./logins";
@@ -29,6 +31,8 @@ function Themed({ app }: { readonly app: Desktop }) {
   const themes = useThemesView(j3);
   const intents = useMemo(() => themesIntents(j3), [j3]);
   const named = usePageNamer();
+  // Its tab strip is its top row, which its controls share.
+  useReportWindowControls(app, CONTROLS_ROW.browserStrip);
   const state = useDesktopBrowser(app.browser);
   // The window is named by its tab in front, as a browser's is.
   const front = state === null ? null : frontOf(state, "window");

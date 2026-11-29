@@ -213,7 +213,7 @@ export function MemoryViewer({
         <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup
           aria-labelledby={titleId}
-          className={`${screenDialog} tablet:top-12 tablet:bottom-12 tablet:max-w-2xl`}
+          className={`${screenDialog} tablet:bottom-12 tablet:max-w-2xl`}
         >
           {/* Mounted afresh with each opening, so it starts from the file as read. */}
           {held !== null && (

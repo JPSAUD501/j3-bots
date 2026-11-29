@@ -505,7 +505,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
       </div>
     );
     return (
-      <div className="flex h-full flex-col pt-(--inset-top) pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
+      <div className="flex h-full flex-col pt-[max(var(--inset-top),var(--controls-height))] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
         {data.roster === null ? (
           <>
             <Connecting />

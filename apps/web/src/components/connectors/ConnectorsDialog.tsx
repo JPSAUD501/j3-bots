@@ -59,7 +59,7 @@ export function ConnectorsDialog({ opening, aside, onClose, ...rest }: Connector
         <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup
           aria-labelledby={titleId}
-          className={`${screenDialog} tablet:top-12 tablet:bottom-12 tablet:max-w-lg`}
+          className={`${screenDialog} tablet:bottom-12 tablet:max-w-lg`}
         >
           {shown.held !== null && (
             <ConnectorsScreen

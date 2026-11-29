@@ -302,7 +302,7 @@ export function RoomDialog({ mode, onClose, unsaved, onUnsavedChange, ...form }:
         <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup
           aria-labelledby={titleId}
-          className={`${screenDialog} tablet:top-12 tablet:bottom-12 tablet:max-w-lg`}
+          className={`${screenDialog} tablet:bottom-12 tablet:max-w-lg`}
         >
           {/* Mounted afresh with each opening and each other target, so it starts from the room as saved. */}
           {held !== null && (

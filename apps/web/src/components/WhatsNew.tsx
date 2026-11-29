@@ -68,7 +68,7 @@ export function WhatsNewButton({
         <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup
           aria-labelledby={titleId}
-          className={`${screenDialog} tablet:top-12 tablet:bottom-12 tablet:max-w-xl`}
+          className={`${screenDialog} tablet:bottom-12 tablet:max-w-xl`}
         >
           <header className="flex h-14 shrink-0 items-center gap-1 border-b border-border ps-4 pe-2">
             <Dialog.Title id={titleId} className="display-type text-lg">

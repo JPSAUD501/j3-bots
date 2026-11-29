@@ -78,12 +78,13 @@ import {
   templateFileName,
   type TemplateRead,
 } from "@j3-bots/client-runtime/presentation";
-import type {
-  AppLink,
-  BrowserAsk,
-  BrowserAskable,
-  Destination,
-  MovedAway,
+import {
+  type AppLink,
+  type BrowserAsk,
+  type BrowserAskable,
+  CONTROLS_ROW,
+  type Destination,
+  type MovedAway,
 } from "@j3-bots/desktop-bridge";
 import * as Redacted from "effect/Redacted";
 import { memoryFileName, updateResultLine } from "@j3-bots/client-runtime/wording";
@@ -161,6 +162,7 @@ import {
   useReportTray,
 } from "./desktopMenus";
 import { type Desktop, desktop, systemOf } from "./desktop";
+import { useReportWindowControls } from "./windowControls";
 import { desktopBrowserImport, desktopDefaultBrowser } from "./desktopImport";
 import { useDefaultBrowser } from "../browser/desktop/defaultBrowser";
 import { writeImportedBookmarks } from "../components/browserImport/bookmarks";
@@ -266,6 +268,7 @@ const desktopServer: DesktopServer | undefined =
 export function LiveSourceProvider({ children }: { children: ReactNode }) {
   useReportLanguage();
   useReportAppearance();
+  useReportWindowControls(desktop, CONTROLS_ROW.main);
   const launchUpdate = useLaunchUpdate();
   // Nothing opens before the app says whether it is updating first, which it
   // answers at once, nor while it is: what would open goes with the restart.
@@ -376,7 +379,8 @@ function Connected({ origin, children }: { origin: URL; children: ReactNode }) {
 
 function Screen({ children }: { children: ReactNode }) {
   return (
-    <div className="flex h-full flex-col pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
+    // Below the desktop app's window controls, whose band moves the window.
+    <div className="flex h-full flex-col pt-[max(env(safe-area-inset-top),var(--controls-height))] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
       {children}
     </div>
   );
