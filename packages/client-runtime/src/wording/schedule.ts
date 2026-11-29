@@ -4,6 +4,8 @@ import {
   type EventTrigger,
   keepsUtcClock,
   type OwnTrigger,
+  type PageStopReason,
+  type PageTrigger,
 } from "@j3-bots/contracts";
 import type { I18n } from "@j3-bots/i18n";
 import type { TrackTrigger } from "../presentation/routineTrack.ts";
@@ -52,11 +54,52 @@ export function eventInWords(trigger: EventTrigger, connector: string | null, i1
     : i18n.t("schedule.event", { connector, summary: trigger.summary });
 }
 
-/** A trigger the Track shows in words, as `scheduleInWords` and `eventInWords` say it. */
-export const triggerInWords = (trigger: TrackTrigger, ctx: TimeContext): string | null =>
-  trigger._tag === "event"
-    ? eventInWords(trigger, trigger.connector, ctx.i18n)
-    : scheduleInWords(trigger, ctx);
+/** The site a page watch reads, as a person names it: its host, without `www.`. */
+const pageSite = (trigger: PageTrigger): string =>
+  new URL(trigger.url).hostname.replace(/^www\./, "");
+
+/**
+ * A page watch as a routine's trigger, in words: "When the price of the
+ * flight drops below R$ 3,000 · example.com", the bot's own words for what
+ * it waits for, and the site.
+ */
+export function pageInWords(trigger: PageTrigger, i18n: I18n): string {
+  return i18n.t("schedule.page", { summary: trigger.summary, site: pageSite(trigger) });
+}
+
+/** A trigger the Track shows in words, as `scheduleInWords`, `eventInWords` and `pageInWords` say it. */
+export const triggerInWords = (trigger: TrackTrigger, ctx: TimeContext): string | null => {
+  switch (trigger._tag) {
+    case "event":
+      return eventInWords(trigger, trigger.connector, ctx.i18n);
+    case "page":
+      return pageInWords(trigger, ctx.i18n);
+    default:
+      return scheduleInWords(trigger, ctx);
+  }
+};
+
+/**
+ * Why the server stopped a page watch, as a phrase that follows "Stopped ·":
+ * "the page asks you to sign in". Null for a reason this client does not
+ * know.
+ */
+export function pageStopText(reason: PageStopReason | "unknown", i18n: I18n): string | null {
+  switch (reason) {
+    case "sign-in":
+      return i18n.t("routine.watch.stopped.signIn");
+    case "blocked":
+      return i18n.t("routine.watch.stopped.blocked");
+    case "gone":
+      return i18n.t("routine.watch.stopped.gone");
+    case "target-gone":
+      return i18n.t("routine.watch.stopped.targetGone");
+    case "no-browser":
+      return i18n.t("routine.watch.stopped.noBrowser");
+    case "unknown":
+      return null;
+  }
+}
 
 /**
  * Why J3 Bots stopped listening for a routine's event, as a phrase that

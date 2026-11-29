@@ -79,8 +79,9 @@ const StepTurnRow = Schema.Struct({
 
 /**
  * A run's card as its routine stands: an `event-routine-run` for a routine on
- * a connector's event, which a client built before event routines passes
- * over, and a `routine-run` for any other.
+ * a connector's event and a `watch-routine-run` for one on a page watch,
+ * which a client built before such routines passes over, and a `routine-run`
+ * for any other.
  */
 const cardOf = (
   placed: Pick<RoutineRunEntry, "author" | "routineId">,
@@ -90,18 +91,26 @@ const cardOf = (
     readonly connector_name: string | null;
   },
   run: RoutineRun,
-): Extract<EntryDraft, { readonly _tag: "routine-run" | "event-routine-run" }> => {
+): Extract<
+  EntryDraft,
+  { readonly _tag: "routine-run" | "event-routine-run" | "watch-routine-run" }
+> => {
   const trigger = row.trigger_json;
-  return trigger._tag === "event"
-    ? {
+  switch (trigger._tag) {
+    case "event":
+      return {
         _tag: "event-routine-run",
         ...placed,
         name: row.name,
         trigger,
         connector: row.connector_name,
         run,
-      }
-    : { _tag: "routine-run", ...placed, name: row.name, trigger, run };
+      };
+    case "page":
+      return { _tag: "watch-routine-run", ...placed, name: row.name, trigger, run };
+    default:
+      return { _tag: "routine-run", ...placed, name: row.name, trigger, run };
+  }
 };
 
 /**
@@ -122,20 +131,29 @@ export const runCards = (
     const found = yield* entries.find(row.value.entry_id);
     if (Option.isNone(found)) return;
     const shown = found.value.entry;
-    if (shown._tag !== "routine-run" && shown._tag !== "event-routine-run") return;
+    if (
+      shown._tag !== "routine-run" &&
+      shown._tag !== "event-routine-run" &&
+      shown._tag !== "watch-routine-run"
+    ) {
+      return;
+    }
     const card = cardOf(
       { author: shown.author, routineId: shown.routineId },
       row.value,
       yield* view.toRun(row.value),
     );
-    // A card keeps its kind: one whose routine moved to or from an event
-    // meanwhile keeps the trigger it was posted with, and shows the run.
+    // A card keeps its kind: one whose routine moved to or from an event or
+    // a page watch meanwhile keeps the trigger it was posted with, and shows
+    // the run.
     const updated: Entry =
       shown._tag === "routine-run" && card._tag === "routine-run"
         ? { ...shown, ...card }
         : shown._tag === "event-routine-run" && card._tag === "event-routine-run"
           ? { ...shown, ...card }
-          : { ...shown, name: card.name, run: card.run };
+          : shown._tag === "watch-routine-run" && card._tag === "watch-routine-run"
+            ? { ...shown, ...card }
+            : { ...shown, name: card.name, run: card.run };
     yield* entries.update(updated, { notify });
     // A yes that opens or closes changes whether its owner waits on the operator.
     yield* changes.touch({ _tag: "bot", botId: row.value.owner_id });

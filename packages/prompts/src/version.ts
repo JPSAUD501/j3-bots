@@ -86,6 +86,15 @@ const SAMPLE_WAKES: ReadonlyArray<Wake> = [
           reason,
         }),
       ),
+      ...(["sign-in", "blocked", "gone", "target-gone", "no-browser"] as const).map(
+        (reason): CatchUpItem => ({
+          type: "watch-stopped",
+          routine: "Routine",
+          routineId: Schema.decodeSync(RoutineId)("routine"),
+          at,
+          reason,
+        }),
+      ),
       { type: "reactions", news: { ...news, room: null } },
       {
         type: "app-context",
@@ -263,6 +272,32 @@ const SAMPLE_WAKES: ReadonlyArray<Wake> = [
     recentRunsLeftOut: false,
     triggerData: null,
     events: { occurrences: [{ name: "event", at, data: "{}" }], missed },
+    dueAt: null,
+  })),
+  // A run on a page watch: its part before and now, for each condition.
+  ...(
+    [
+      { _tag: "changes" },
+      { _tag: "contains", text: "text" },
+      { _tag: "lacks", text: "text" },
+      { _tag: "above", value: 1, decimal: "," },
+      { _tag: "below", value: 1, decimal: "." },
+    ] as const
+  ).map((condition): Wake => ({
+    ...base,
+    kind: "routine",
+    routine: {
+      id: Schema.decodeSync(RoutineId)("routine"),
+      name: "Routine",
+      trigger: { type: "page", url: "https://example.com/" },
+      instruction: "text",
+    },
+    runId: Schema.decodeSync(RoutineRunId)("run"),
+    recentRuns: [],
+    recentRunsLeftOut: false,
+    triggerData: null,
+    events: null,
+    change: { condition, before: { text: "text", at }, after: { text: "text", at } },
     dueAt: null,
   })),
   // A step of a routine with several steps: the first, and a later one after a yes, with every report it asks for.

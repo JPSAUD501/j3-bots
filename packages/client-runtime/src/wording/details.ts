@@ -12,16 +12,30 @@ import {
   type RoutineRun,
   type RoutineMissed,
   type RoutineRunFailure,
+  type RoutineWatch,
   type TemplatePart,
   type TemplateTooLarge,
 } from "@j3-bots/contracts";
 import type { AvatarShapeName, BotColor } from "@j3-bots/design-tokens/names";
+import type * as DateTime from "effect/DateTime";
 import type { I18n, KeyWith } from "@j3-bots/i18n";
 import type { MemoryEditProblem } from "../presentation/saves.ts";
 import type { TemplateRead } from "../presentation/template.ts";
-import { millisBetween, shortDuration } from "../presentation/time.ts";
+import {
+  calendarDaysAgo,
+  clockTime,
+  fullTime,
+  millisBetween,
+  shortDuration,
+} from "../presentation/time.ts";
 import { fileSize } from "./message.ts";
-import { eventInWords, eventStopText, scheduleInWords } from "./schedule.ts";
+import {
+  eventInWords,
+  eventStopText,
+  pageInWords,
+  pageStopText,
+  scheduleInWords,
+} from "./schedule.ts";
 import { dividerTime, timeInSentence, type TimeContext } from "./time.ts";
 
 const PERMISSION_TEXT: Record<PermissionMode, readonly [KeyWith, KeyWith]> = {
@@ -199,10 +213,79 @@ function missedText(missed: RoutineMissed, { i18n }: TimeContext): string {
     : i18n.plural("routine.missed", missed.count);
 }
 
-/** That it is paused, how it listens for its event, or the runs it missed and when it runs next. */
+/** The most characters of what a page watch's part says now that its status shows. */
+const SEEN_SHOWN = 80;
+
+/** What a page watch's part says now, as its status line ends: its first line, cut. */
+const seenLine = (seen: string): string => {
+  const [first = ""] = seen.trim().split("\n");
+  return first.length <= SEEN_SHOWN ? first : `${first.slice(0, SEEN_SHOWN - 1).trimEnd()}…`;
+};
+
+/** A moment a state began, after "since": the time today, else the date and time. */
+const sinceTime = (at: DateTime.Utc, ctx: TimeContext): string =>
+  calendarDaysAgo(at, ctx) === 0 ? clockTime(at, ctx) : fullTime(at, ctx);
+
+/** Why a page watch cannot read its page now, and that it tries again. */
+const waitingText = (
+  reason: Extract<RoutineWatch, { readonly _tag: "waiting" }>["reason"],
+  since: DateTime.Utc,
+  ctx: TimeContext,
+): string => {
+  const { t } = ctx.i18n;
+  switch (reason) {
+    case "unreachable":
+      return t("routine.watch.unreachable", { since: sinceTime(since, ctx) });
+    case "slowed":
+      return t("routine.watch.slowed");
+    case "unknown":
+      return t("routine.watch.waiting");
+  }
+};
+
+/**
+ * Where a page watch stands: "Watching · checked at 10:42 AM · R$ 3,420",
+ * "Can't reach the page since 10:42 AM · trying again", "Stopped · the page
+ * asks you to sign in". A stopped one paused its routine; null for one that
+ * is paused otherwise.
+ */
+function watchStatus(watch: RoutineWatch, ctx: TimeContext): RoutineLines["status"] {
+  const { t } = ctx.i18n;
+  switch (watch._tag) {
+    case "watching": {
+      if (watch.checkedAt === null) return { text: t("routine.watch.watching"), blocked: false };
+      const when = timeInSentence(watch.checkedAt, ctx);
+      const seen = watch.seen === null ? "" : seenLine(watch.seen);
+      return {
+        text:
+          seen === ""
+            ? t("routine.watch.checked", { when })
+            : t("routine.watch.checkedSeen", { when, seen }),
+        blocked: false,
+      };
+    }
+    case "waiting":
+      return { text: waitingText(watch.reason, watch.since, ctx), blocked: false };
+    case "stopped": {
+      const reason = pageStopText(watch.reason, ctx.i18n);
+      return {
+        text:
+          reason === null
+            ? t("routine.watch.stoppedUnknown")
+            : t("routine.watch.stopped", { reason }),
+        blocked: true,
+      };
+    }
+  }
+}
+
+/** That it is paused, how it listens for its event or watches its page, or the runs it missed and when it runs next. */
 function routineStatus(routine: Routine, ctx: TimeContext): RoutineLines["status"] {
   const { t } = ctx.i18n;
+  // A watch the server stopped paused its routine, and says why.
+  if (routine.watch?._tag === "stopped") return watchStatus(routine.watch, ctx);
   if (!routine.enabled) return { text: t("routine.paused"), blocked: false };
+  if (routine.watch !== undefined) return watchStatus(routine.watch, ctx);
   const listening = routine.listening;
   if (listening !== undefined) {
     const connector = routine.connectorName ?? null;
@@ -244,7 +327,9 @@ export function routineLines(routine: Routine, ctx: TimeContext): RoutineLines {
   const words =
     trigger._tag === "event"
       ? eventInWords(trigger, routine.connectorName ?? null, ctx.i18n)
-      : scheduleInWords(trigger, ctx);
+      : trigger._tag === "page"
+        ? pageInWords(trigger, ctx.i18n)
+        : scheduleInWords(trigger, ctx);
   const expression = words === null && trigger._tag === "schedule";
   const last = routine.lastRun;
   return {

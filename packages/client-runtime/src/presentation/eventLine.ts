@@ -13,6 +13,7 @@ import {
   type RoomId,
   type RoutineChangeEntry,
   type RoutineId,
+  type WatchRoutineChangeEntry,
   type WorkFoldEntry,
 } from "@j3-bots/contracts";
 
@@ -22,12 +23,20 @@ type NoticeOf<Tag extends NoticeEntry["notice"]["_tag"]> = NoticeEntry & {
 };
 
 /**
+ * A routine whose trigger is a connector's event or a watch: changed in a
+ * way only such routines are, the trigger stopped, or in a way this client
+ * does not know.
+ */
+type OutsideRoutineChange = EventRoutineChangeEntry | WatchRoutineChangeEntry;
+
+/**
  * A routine created or changed, as the routine lines tell it: one of J3
- * Bots' own triggers, or a connector's event, with a change both kinds share.
+ * Bots' own triggers, a connector's event or a page watch, with a change
+ * every kind shares.
  */
 export type RoutineChange =
   | RoutineChangeEntry
-  | (EventRoutineChangeEntry & { readonly change: RoutineChangeEntry["change"] });
+  | (OutsideRoutineChange & { readonly change: RoutineChangeEntry["change"] });
 
 /** Routine changes of one kind by one author, one per routine, oldest first. */
 export type RoutineChanges = readonly [RoutineChange, ...RoutineChange[]];
@@ -45,9 +54,9 @@ export type RoutineChanges = readonly [RoutineChange, ...RoutineChange[]];
  *   the line opens the routine, or lists them (`joinEventLines`).
  * - `routine-paused`: J3 Bots paused a routine it could not read; the line
  *   opens it, to be edited.
- * - `event-routine`: J3 Bots stopped listening for a routine's event, or a
- *   routine on an event changed in a way this client does not know; the
- *   line opens the routine.
+ * - `event-routine`: J3 Bots stopped listening for a routine's event or
+ *   watching its page, or such a routine changed in a way this client does
+ *   not know; the line opens the routine.
  * - `operator-named`: a bot saved the name the operator asked to be called by.
  * - `look-changed`: a bot changed this teammate's name, title or avatar.
  * - `team`: a bot started a room on the operator's word (`room-started`), or
@@ -57,7 +66,7 @@ export type EventLine =
   | { readonly _tag: "teammates"; readonly run: TeammateRun }
   | { readonly _tag: "routines"; readonly changes: RoutineChanges }
   | { readonly _tag: "routine-paused"; readonly entry: NoticeOf<"routine-paused"> }
-  | { readonly _tag: "event-routine"; readonly entry: EventRoutineChangeEntry }
+  | { readonly _tag: "event-routine"; readonly entry: OutsideRoutineChange }
   | { readonly _tag: "operator-named"; readonly entry: NoticeOf<"operator-named"> }
   | { readonly _tag: "look-changed"; readonly entry: NoticeOf<"look-changed"> }
   | {
@@ -71,11 +80,11 @@ export type NonMessageEntry = Exclude<Entry, MessageEntry | WorkFoldEntry | Conn
 /**
  * A routine with several steps that a bot made or changed (decision 0080):
  * drawn as its track at rest, which reads it back, rather than as a line.
- * Its trigger is one of J3 Bots' own, or a connector's event.
+ * Its trigger is one of J3 Bots' own, a connector's event or a page watch.
  */
 export type TrackChangeEntry = (
   | RoutineChangeEntry
-  | (EventRoutineChangeEntry & { readonly change: RoutineChangeEntry["change"] })
+  | (OutsideRoutineChange & { readonly change: RoutineChangeEntry["change"] })
 ) & {
   readonly change: "created" | "updated";
   readonly steps: NonNullable<RoutineChangeEntry["steps"]>;
@@ -86,7 +95,7 @@ export type TrackChangeEntry = (
  * a routine's track: drawn as a card.
  */
 export type CardEntry =
-  | Exclude<NonMessageEntry, HandoffEntry | RoutineChangeEntry | EventRoutineChangeEntry>
+  | Exclude<NonMessageEntry, HandoffEntry | RoutineChangeEntry | OutsideRoutineChange>
   | TrackChangeEntry;
 
 const isTrackChange = (entry: RoutineChange): entry is TrackChangeEntry =>
@@ -166,7 +175,8 @@ export function placeOf(entry: NonMessageEntry): EntryPlace {
       return isTrackChange(entry)
         ? { _tag: "card", entry }
         : { _tag: "line", line: { _tag: "routines", changes: [entry] } };
-    case "event-routine-change": {
+    case "event-routine-change":
+    case "watch-routine-change": {
       const { change } = entry;
       if (change === "stopped" || change === "unknown") {
         return { _tag: "line", line: { _tag: "event-routine", entry } };

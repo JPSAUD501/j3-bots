@@ -139,7 +139,44 @@ const failureOf = (cause: unknown): ServerBrowserFailed => {
 /** The server's browser while it runs: a page host, and how many tabs it has. */
 export interface ServerHost extends PageHost {
   readonly tabCount: Effect.Effect<number>;
+  /**
+   * Reads `url` for a page watch (decision 0127), in a page of the context
+   * that is no tab: no list shows it, nothing drives it, and it is closed
+   * once read. It has the context's sign-ins, as every page there does.
+   */
+  readonly readPage: (url: string) => Effect.Effect<RenderedPage, BrowserHostError>;
 }
+
+/** A page as the server's browser read it for a watch. */
+export interface RenderedPage {
+  /** The main document's status; null when the browser had none to give, as from its cache. */
+  readonly status: number | null;
+  readonly finalUrl: string;
+  /** Its rendered text, as the page lays it out. */
+  readonly text: string;
+  /** Whether it shows a password field. */
+  readonly password: boolean;
+  /** The start of its markup, where a challenge or a captcha says what it is. */
+  readonly markup: string;
+}
+
+/** How long a watch's page may take to load, and then to settle. */
+const WATCH_LOAD_MS = 30_000;
+const WATCH_SETTLE_MS = 5_000;
+
+/** How much of a watch's page's markup is kept, to tell a challenge from the page. */
+const WATCH_MARKUP_CHARACTERS = 65_536;
+
+/** What a watch's page shows, read in the page: its laid-out text, and whether a password field is visible. */
+const SHOWN_SCRIPT = `({
+  text: document.body?.innerText ?? "",
+  password: [...document.querySelectorAll("input[type=password]")].some(
+    (input) => input instanceof HTMLElement && input.offsetParent !== null,
+  ),
+})`;
+const decodeShown = Schema.decodeUnknownSync(
+  Schema.Struct({ text: Schema.String, password: Schema.Boolean }),
+);
 
 interface Tab {
   readonly driver: DriverPage;
@@ -766,6 +803,29 @@ export const launchServerHost = (input: {
         );
       });
 
+    const readPage = (url: string) =>
+      send(async (): Promise<RenderedPage> => {
+        const page = await context.newPage();
+        try {
+          const response = await page.goto(url, { waitUntil: "load", timeout: WATCH_LOAD_MS });
+          // A page that builds its text with scripts gets a few seconds of quiet to do it.
+          await page
+            .waitForLoadState("networkidle", { timeout: WATCH_SETTLE_MS })
+            .catch(() => undefined);
+          const shown = decodeShown(await page.evaluate(SHOWN_SCRIPT));
+          const markup = (await page.content()).slice(0, WATCH_MARKUP_CHARACTERS);
+          return {
+            status: response?.status() ?? null,
+            finalUrl: page.url(),
+            text: shown.text,
+            password: shown.password,
+            markup,
+          };
+        } finally {
+          await page.close().catch(() => undefined);
+        }
+      });
+
     const hello: Effect.Effect<BrowserHostHello, BrowserHostError> = Effect.gen(function* () {
       const states = yield* Effect.forEach([...tabs.values()], (tab) => tab.driver.state);
       return {
@@ -819,5 +879,6 @@ export const launchServerHost = (input: {
       putFile,
       takeDownload,
       tabCount: Effect.sync(() => tabs.size),
+      readPage,
     } satisfies ServerHost;
   });

@@ -47,6 +47,8 @@ import * as Roster from "./roster/Roster.ts";
 import * as Sections from "./sections/Sections.ts";
 import * as Themes from "./themes/Themes.ts";
 import * as Bookmarks from "./bookmarks/Bookmarks.ts";
+import * as PageReader from "./routines/PageReader.ts";
+import * as PageWatches from "./routines/PageWatches.ts";
 import * as RoutineEvents from "./routines/RoutineEvents.ts";
 import * as RoutineRunner from "./routines/RoutineRunner.ts";
 import * as RoutineRuns from "./routines/RoutineRuns.ts";
@@ -145,6 +147,7 @@ export const layer = Layer.mergeAll(
       EngineSessions.layer,
       SettingsService.layer,
       Routines.layer,
+      PageWatches.layer.pipe(Layer.provide(PageReader.layer)),
       Connectors.layer,
       Skills.layer,
       SecretAsks.layer,

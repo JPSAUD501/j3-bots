@@ -855,6 +855,18 @@ export function sampleTeam(now: DateTime.Utc) {
       summary,
     }) as const;
 
+  const flightPrice = (summary: string) =>
+    ({
+      _tag: "page",
+      url: "https://www.example.com/flights/gru-lis",
+      target: { labels: ["Total"], lines: 1 },
+      condition: { _tag: "below", value: 3000, decimal: "," },
+      ignore: [],
+      everyMinutes: 30,
+      via: "read",
+      summary,
+    }) as const;
+
   // Run times match the schedules at SAMPLE_NOW: a Friday, 14:40 in São Paulo and 17:40 in Lisbon.
   const routines: Record<string, Routine[]> = {
     [ids.scout]: [
@@ -895,6 +907,38 @@ export function sampleTeam(now: DateTime.Utc) {
         nextRunAt: null,
         lastRun: run(7 * 24 * 60 - 110, "failed"),
         runCount: 4,
+      },
+      // On a page watch: watching, and stopped because the page asks for a sign-in.
+      {
+        id: RoutineId.make("lisbon-flight-price"),
+        botId: ids.scout,
+        name: "Lisbon flight price",
+        instruction: "When the flight to Lisbon drops below R$ 3,000, tell me the new price.",
+        trigger: flightPrice("the price of the flight to Lisbon drops below R$ 3,000"),
+        enabled: true,
+        webhookUrl: null,
+        nextRunAt: null,
+        lastRun: null,
+        runCount: 0,
+        watch: { _tag: "watching", checkedAt: ago(12), seen: "Total\nR$ 3.420,00" },
+      },
+      {
+        id: RoutineId.make("order-status"),
+        botId: ids.scout,
+        name: "Order status",
+        instruction: "Tell me when the order's status changes, with the new one.",
+        trigger: {
+          ...flightPrice("the order's status changes"),
+          url: "https://shop.example.com/orders/1042",
+          target: { labels: ["Order status"], lines: 1 },
+          condition: { _tag: "changes" },
+        },
+        enabled: false,
+        webhookUrl: null,
+        nextRunAt: null,
+        lastRun: run(3 * 24 * 60, "delivered"),
+        runCount: 2,
+        watch: { _tag: "stopped", reason: "sign-in", since: ago(95) },
       },
       // On a connector's event: listening, waiting for the connector, and stopped.
       {

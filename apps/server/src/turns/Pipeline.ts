@@ -305,6 +305,14 @@ const catchUpItem = (note: Exclude<CatchUpNote, { readonly _tag: "reactions" }>)
         at: note.at,
         reason: note.reason,
       };
+    case "watch-stopped":
+      return {
+        type: "watch-stopped",
+        routine: note.routine,
+        routineId: note.routineId,
+        at: note.at,
+        reason: note.reason,
+      };
     case "session-rotated":
       return {
         type: "session-rotated",

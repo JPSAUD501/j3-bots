@@ -291,7 +291,7 @@ describe("RoutineEvents", () => {
         // A client that does not ask for event routines, as one built before them, is never sent one.
         const routines = yield* Routines;
         const idsOf = (withEvents: boolean) =>
-          routines.subscribe(ana, null, withEvents).pipe(
+          routines.subscribe(ana, null, new Set(withEvents ? (["event"] as const) : [])).pipe(
             Stream.runHead,
             Effect.map((frame) =>
               Option.isSome(frame) && frame.value._tag === "snapshot"

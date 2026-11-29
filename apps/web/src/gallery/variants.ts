@@ -32,6 +32,7 @@ import {
   type CredentialFill,
   type ConnectorAskEntry,
   type EventRoutineChangeEntry,
+  type WatchRoutineChangeEntry,
   type ConnectorAuthEntry,
   type ConnectorInputEntry,
   CuratedKey,
@@ -1502,14 +1503,51 @@ export function galleryVariants(now: DateTime.Utc) {
     eventChange("erc-refused", "stopped", "refused"),
   ];
 
+  // A routine on a page watch: set by the bot, then stopped by the server, for each reason.
+  const watchChange = (
+    name: string,
+    kind: WatchRoutineChangeEntry["change"],
+    stopped?: WatchRoutineChangeEntry["stopped"],
+  ): WatchRoutineChangeEntry => ({
+    _tag: "watch-routine-change",
+    ...base(name),
+    ...(kind === "stopped" ? { author: { _tag: "system" } } : {}),
+    routineId: RoutineId.make(`variant-${name}`),
+    name: "Lisbon flight price",
+    change: kind,
+    trigger: {
+      _tag: "page",
+      url: "https://www.example.com/flights/gru-lis",
+      target: { labels: ["Total"], lines: 1 },
+      condition: { _tag: "below", value: 3000, decimal: "," },
+      ignore: [],
+      everyMinutes: 30,
+      via: "read",
+      summary: "the price of the flight to Lisbon drops below R$ 3,000",
+    },
+    ...(stopped === undefined ? {} : { stopped }),
+  });
+  const watchRoutineChanges: ReadonlyArray<WatchRoutineChangeEntry> = [
+    watchChange("wrc-created", "created"),
+    watchChange("wrc-sign-in", "stopped", "sign-in"),
+    watchChange("wrc-blocked", "stopped", "blocked"),
+    watchChange("wrc-gone", "stopped", "gone"),
+    watchChange("wrc-target-gone", "stopped", "target-gone"),
+    watchChange("wrc-no-browser", "stopped", "no-browser"),
+  ];
+
   // Each entry's own line, as the timeline places it, then a line that tells several routines.
   const eventLines: ReadonlyArray<EventLine> = [
-    ...[...handoffs, ...routineChanges, ...eventRoutineChanges, ...noticeEvents].flatMap(
-      (entry) => {
-        const place = placeOf(entry);
-        return place._tag === "line" ? [place.line] : [];
-      },
-    ),
+    ...[
+      ...handoffs,
+      ...routineChanges,
+      ...eventRoutineChanges,
+      ...watchRoutineChanges,
+      ...noticeEvents,
+    ].flatMap((entry) => {
+      const place = placeOf(entry);
+      return place._tag === "line" ? [place.line] : [];
+    }),
     {
       _tag: "routines",
       changes: [

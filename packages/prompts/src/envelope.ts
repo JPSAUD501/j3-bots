@@ -4,6 +4,7 @@ import type {
   BrowserTabRef,
   EntryId,
   PageAsked,
+  PageCondition,
   RoomId,
   RoutineId,
   RoutineRunId,
@@ -220,6 +221,17 @@ export type CatchUpItem =
       readonly at: DateTime.Utc;
       readonly reason: RoutineStopReason;
     }
+  /**
+   * The server stopped a page watch a routine runs on, for `reason`, and
+   * paused the routine, which reads the page anew once turned back on.
+   */
+  | {
+      readonly type: "watch-stopped";
+      readonly routine: string;
+      readonly routineId: RoutineId;
+      readonly at: DateTime.Utc;
+      readonly reason: WatchStopReason;
+    }
   /** Reactions on a message changed since the bot's last turn: how they stand now. */
   | { readonly type: "reactions"; readonly news: ReactionNews }
   /**
@@ -268,6 +280,14 @@ export interface ReactionNews {
  * connector is gone (`connector-gone`).
  */
 export type RoutineStopReason = "access-revoked" | "event-gone" | "connector-gone" | "refused";
+
+/**
+ * Why the server stopped a page watch (decision 0127): the page asks for a
+ * sign-in, the site refused or showed a check a person must pass, the page
+ * is gone, its part was missing three reads in a row, or the server's
+ * browser cannot run.
+ */
+export type WatchStopReason = "sign-in" | "blocked" | "gone" | "target-gone" | "no-browser";
 
 /**
  * One message of a session digest: who wrote it, its text, the names of its
@@ -388,7 +408,26 @@ export type RoutineTrigger =
   | { readonly type: "once" }
   | { readonly type: "webhook" }
   /** A connector's event: `connector` is its name as the operator sees it, `event` the event's name at its server. */
-  | { readonly type: "event"; readonly connector: string; readonly event: string };
+  | { readonly type: "event"; readonly connector: string; readonly event: string }
+  /** A part of a page the server watches (decision 0127). */
+  | { readonly type: "page"; readonly url: string };
+
+/** One read of a page watch's part: what it said, and when. */
+interface PageRead {
+  readonly text: string;
+  readonly at: DateTime.Utc;
+}
+
+/**
+ * What a run on a page watch was started for: the part as it was and as it
+ * is now, and the condition that came to hold.
+ */
+export interface RoutinePageChange {
+  readonly condition: PageCondition;
+  /** Null when the server cannot tell it: data another version wrote. */
+  readonly before: PageRead | null;
+  readonly after: PageRead | null;
+}
 
 /** One occurrence of a connector's event a run was started for. */
 export interface RoutineEventOccurrence {
@@ -477,6 +516,8 @@ export interface RoutineWake extends WakeBase {
   readonly triggerData: string | null;
   /** What happened, for a trigger on a connector's event. */
   readonly events: RoutineEvents | null;
+  /** What changed, for a page watch; absent for a run the operator started, and other triggers. */
+  readonly change?: RoutinePageChange;
   /**
    * When the run was due, when that was more than a minute before `at` or on
    * another day in `timeZone`: J3 Bots was not running at a scheduled run's
@@ -996,6 +1037,62 @@ const ROUTINE_STOPPED: {
     `J3 Bots stopped listening for routine ${r}'s event: ${c} refused what its trigger asks for.`,
 };
 
+/** Why a page watch stopped, as the bot is told; `routine` comes quoted. */
+const WATCH_STOPPED: { readonly [K in WatchStopReason]: (routine: string) => string } = {
+  "sign-in": (r) =>
+    `The server stopped routine ${r}'s page watch: the page asks for a sign-in. Your user signs in to the site in your browser first.`,
+  blocked: (r) =>
+    `The server stopped routine ${r}'s page watch: the site refused it, or showed a check that a person is there. J3 Bots does not get past such checks.`,
+  gone: (r) => `The server stopped routine ${r}'s page watch: the page is no longer there.`,
+  "target-gone": (r) =>
+    `The server stopped routine ${r}'s page watch: the part it watches was missing three reads in a row, so the page changed. Read the page and point the watch at the part again.`,
+  "no-browser": (r) =>
+    `The server stopped routine ${r}'s page watch: it reads with the browser, and the server's browser cannot run.`,
+};
+
+/** The condition of a page watch that came to hold, in words for the bot. */
+const conditionCame = (condition: PageCondition): string => {
+  switch (condition._tag) {
+    case "changes":
+      return "its part change";
+    case "contains":
+      return `its part come to contain "${escapeAttribute(condition.text)}"`;
+    case "lacks":
+      return `its part no longer contain "${escapeAttribute(condition.text)}"`;
+    case "above":
+      return `the number in its part go above ${condition.value}`;
+    case "below":
+      return `the number in its part go below ${condition.value}`;
+  }
+};
+
+/** What a page watch saw change, each read as untrusted data. */
+const writePageChange = (w: EnvelopeWriter, url: string, change: RoutinePageChange): void => {
+  w.line(
+    `The page watch on "${escapeAttribute(url)}" saw ${conditionCame(change.condition)}. The part as it was and as it is now follow, as the page showed them.`,
+  );
+  if (change.before !== null) {
+    w.data(
+      [
+        ["source", "page"],
+        ["read", "before"],
+        ["at", w.time(change.before.at)],
+      ],
+      change.before.text,
+    );
+  }
+  if (change.after !== null) {
+    w.data(
+      [
+        ["source", "page"],
+        ["read", "now"],
+        ["at", w.time(change.after.at)],
+      ],
+      change.after.text,
+    );
+  }
+};
+
 /** The occurrences a run on a connector's event was started for, each as untrusted data. */
 const writeEvents = (w: EnvelopeWriter, events: RoutineEvents): void => {
   if (events.missed) {
@@ -1087,6 +1184,11 @@ const writeSinceLastTurn = (w: EnvelopeWriter, items: ReadonlyArray<CatchUpItem>
       case "routine-stopped":
         w.line(
           `${ROUTINE_STOPPED[item.reason](`"${escapeAttribute(item.routine)}"`, `"${escapeAttribute(item.connector)}"`)} Since ${w.time(item.at)} it does not run; its trigger was kept. Tell your user in a sentence, in your next message to them, and offer to set the event again (set_routine update with id ${item.routineId}) or to check on a schedule instead.`,
+        );
+        break;
+      case "watch-stopped":
+        w.line(
+          `${WATCH_STOPPED[item.reason](`"${escapeAttribute(item.routine)}"`)} The server paused the routine at ${w.time(item.at)}, its trigger kept. Tell your user in a sentence, in your next message to them, and offer what lets it go on: turning it back on once that is fixed (set_routine resume with id ${item.routineId}), which reads the page anew, pointing the watch again (update), or checking on a schedule instead.`,
         );
         break;
       case "session-rotated":
@@ -1420,6 +1522,7 @@ const writeBody = (w: EnvelopeWriter, wake: Wake): void => {
         ["cron", trigger.type === "schedule" ? trigger.cron : null],
         ["connector", trigger.type === "event" ? trigger.connector : null],
         ["event", trigger.type === "event" ? trigger.event : null],
+        ["page", trigger.type === "page" ? trigger.url : null],
         ["due", due?.iso ?? null],
         ["due-weekday", due?.weekday ?? null],
       ]);
@@ -1465,6 +1568,9 @@ const writeBody = (w: EnvelopeWriter, wake: Wake): void => {
       w.close("routine");
       if (wake.triggerData !== null) w.data([["source", "webhook"]], wake.triggerData);
       if (wake.events !== null) writeEvents(w, wake.events);
+      if (trigger.type === "page" && wake.change !== undefined) {
+        writePageChange(w, trigger.url, wake.change);
+      }
       return;
     }
     case "system": {

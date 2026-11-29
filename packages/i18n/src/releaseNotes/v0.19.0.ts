@@ -137,12 +137,36 @@ const browserIcon: Feature = {
   pulls: [477],
 };
 
+const pageWatch: Feature = {
+  title: {
+    en: "A bot can watch a part of a page for you",
+    "pt-BR": "Um bot pode vigiar uma parte de uma página para você",
+  },
+  body: [
+    {
+      en: "Ask a bot to tell you when something on a page changes, such as a price, an open slot or an order’s status. Your server checks just that part of the page every so often, and the bot is woken only when it changes or reaches what you asked for, so quiet checks cost nothing of your plan.",
+      "pt-BR":
+        "Peça a um bot para avisar quando algo numa página mudar, como um preço, uma vaga que abre ou o status de um pedido. O seu servidor confere só essa parte da página de tempos em tempos, e o bot só é acordado quando ela muda ou chega ao que você pediu, então as conferências sem novidade não gastam nada do seu plano.",
+    },
+    {
+      en: "The routine shows what the part says now and when it was checked. If the page asks you to sign in, or the site refuses, the watch stops, the routine is paused and says why; it never tries to get past a site’s checks.",
+      "pt-BR":
+        "A rotina mostra o que a parte diz agora e quando foi conferida. Se a página pedir para você entrar, ou o site recusar, a vigia para, a rotina é pausada e diz por quê; ela nunca tenta passar pelas verificações de um site.",
+    },
+  ],
+  where: {
+    en: "Ask in a bot’s conversation; the watch is in the bot’s details, under Routines.",
+    "pt-BR": "Peça na conversa com um bot; a vigia fica nos detalhes do bot, em Rotinas.",
+  },
+  pulls: [478],
+};
+
 export const v0_19_0: ReleaseNotes = {
   version: "0.19.0",
   summary: {
-    en: "Dark mode is a soft charcoal, with pure black kept as a theme of its own, the browser always opens in its own window, and each release now opens as a page of what it brought, with pictures, the first time you open the app after an update. It pins T3 Code 0.1.13.",
+    en: "Dark mode is a soft charcoal, with pure black kept as a theme of its own, the browser always opens in its own window, a bot can watch a part of a page for you, and each release now opens as a page of what it brought, with pictures, the first time you open the app after an update. It pins T3 Code 0.1.13.",
     "pt-BR":
-      "O modo escuro é um carvão suave, com o preto puro guardado como um tema próprio, o navegador sempre abre numa janela própria, e cada versão agora abre como uma página do que ela trouxe, com imagens, na primeira vez que você abre o app depois de uma atualização. Ela fixa o T3 Code 0.1.13.",
+      "O modo escuro é um carvão suave, com o preto puro guardado como um tema próprio, o navegador sempre abre numa janela própria, um bot pode vigiar uma parte de uma página para você, e cada versão agora abre como uma página do que ela trouxe, com imagens, na primeira vez que você abre o app depois de uma atualização. Ela fixa o T3 Code 0.1.13.",
   },
   highlights: [
     {
@@ -151,6 +175,13 @@ export const v0_19_0: ReleaseNotes = {
         "pt-BR": "O modo escuro é um carvão suave; o preto puro é o tema Preto.",
       },
       feature: charcoal,
+    },
+    {
+      text: {
+        en: "A bot can watch a part of a page and tell you when it changes.",
+        "pt-BR": "Um bot pode vigiar uma parte de uma página e avisar quando ela mudar.",
+      },
+      feature: pageWatch,
     },
     {
       text: {
@@ -176,6 +207,10 @@ export const v0_19_0: ReleaseNotes = {
     {
       title: { en: "Appearance", "pt-BR": "Aparência" },
       features: [charcoal],
+    },
+    {
+      title: { en: "Routines", "pt-BR": "Rotinas" },
+      features: [pageWatch],
     },
     {
       title: { en: "Updates", "pt-BR": "Atualizações" },
@@ -204,6 +239,11 @@ export const v0_19_0: ReleaseNotes = {
               "pt-BR":
                 "0078 abre espaço para o novo tema Preto embutido: um tema que você ou um bot salvou com o id `preto`, se houver, passa para `preto-2` (ou o próximo id livre), com a imagem, e continua o padrão se era. Um aparelho que o mostrava passa a mostrar o Preto embutido: escolha-o de novo em Configurações → Aparência.",
             },
+            {
+              en: "0079 adds where each page watch stands, and lets a conversation hold a watch routine’s changes and runs. It rewrites the conversations’ entries in place, which takes a moment on a large history.",
+              "pt-BR":
+                "0079 guarda onde cada vigia de página está e deixa uma conversa registrar as mudanças e execuções de uma rotina de vigia. Ela reescreve as entradas das conversas no lugar, o que leva um instante num histórico grande.",
+            },
           ],
         },
         {
@@ -226,6 +266,13 @@ export const v0_19_0: ReleaseNotes = {
         en: "A 0.18.0 app does not know the Black theme: where the default for new devices is Black, it shows Palco as it was, in pure black, and a bot’s offer of Black shows as a theme that was deleted. A 0.19.0 app on a 0.18.0 server can’t make Black the default for new devices.",
         "pt-BR":
           "Um app 0.18.0 não conhece o tema Preto: onde o padrão para aparelhos novos é o Preto, ele mostra o Palco como era, em preto puro, e a oferta do Preto por um bot aparece como um tema que foi apagado. Um app 0.19.0 num servidor 0.18.0 não consegue tornar o Preto o padrão para aparelhos novos.",
+      },
+    },
+    {
+      text: {
+        en: "A 0.18.0 app does not show a routine that watches a page, nor its changes in the conversation: update the app to see them. The bot is told of every change either way.",
+        "pt-BR":
+          "Um app 0.18.0 não mostra uma rotina que vigia uma página, nem as mudanças dela na conversa: atualize o app para vê-las. O bot fica sabendo de toda mudança de qualquer jeito.",
       },
     },
     { heading: { en: "Rolling back", "pt-BR": "Voltando atrás" } },
@@ -264,6 +311,13 @@ export const v0_19_0: ReleaseNotes = {
         },
         {
           text: {
+            en: "Page watches against real sites over days, and a watch that reads with the server’s browser on a Raspberry Pi, checked only by tests and one measured read.",
+            "pt-BR":
+              "Vigias de página em sites de verdade ao longo de dias, e uma vigia que lê com o navegador do servidor num Raspberry Pi, conferidas só por testes e uma leitura medida.",
+          },
+        },
+        {
+          text: {
             en: "What’s new on Android, its pictures and clips and its opening after an update, checked only by its types and tests.",
             "pt-BR":
               "As novidades no Android, as imagens e vídeos e a abertura depois de uma atualização, conferidas só pelos tipos e testes delas.",
@@ -293,6 +347,13 @@ export const v0_19_0: ReleaseNotes = {
             en: "On a Mac, J3 Browser stays an item of the dock’s menu, with no icon there. On Linux, whether the app’s menu shows the J3 Browser action’s icon depends on the desktop.",
             "pt-BR":
               "No Mac, o J3 Browser continua um item do menu do Dock, sem ícone ali. No Linux, se o menu do app mostra o ícone da ação J3 Browser depende do ambiente de trabalho.",
+          },
+        },
+        {
+          text: {
+            en: "A page watch reads words: a value only in a picture or a chart can’t be watched, and a site that shows its page only to a person refuses it. The server on your own computer, started by the desktop app, watches only pages that arrive with their text.",
+            "pt-BR":
+              "Uma vigia de página lê palavras: um valor só numa imagem ou num gráfico não pode ser vigiado, e um site que mostra a página só para uma pessoa recusa a vigia. O servidor no seu próprio computador, iniciado pelo app para computador, só vigia páginas que já chegam com o texto.",
           },
         },
         {

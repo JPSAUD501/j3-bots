@@ -29,8 +29,11 @@ import {
   EVENT_STOP_REASONS,
   EventTrigger,
   OwnTrigger,
+  PAGE_STOP_REASONS,
+  ReceivedWatchTrigger,
   RoutineRun,
   RoutineStep,
+  WatchTrigger,
 } from "./routine.ts";
 import { CredentialFill, SiteOrigin } from "./secrets.ts";
 import { Visual } from "./visual.ts";
@@ -1408,7 +1411,10 @@ export const RoutineChangeEntry = Schema.TaggedStruct("routine-change", {
 });
 export type RoutineChangeEntry = typeof RoutineChangeEntry.Type;
 
-/** What can happen to a routine whose trigger is a connector's event, as its conversation shows it. */
+/**
+ * What can happen to a routine whose trigger is not J3 Bots' own (a
+ * connector's event, a watch), as its conversation shows it.
+ */
 export const EVENT_ROUTINE_CHANGES = [
   "created",
   "updated",
@@ -1483,6 +1489,69 @@ export const EventRoutineRunEntry = Schema.TaggedStruct("event-routine-run", {
 });
 export type EventRoutineRunEntry = typeof EventRoutineRunEntry.Type;
 
+const watchRoutineChange = {
+  ...entry,
+  routineId: RoutineId,
+  name: Label,
+  /**
+   * As `routine-change`'s, and `stopped`: the server stopped watching, for
+   * `stopped`'s reason. Open: a change a client does not know decodes as
+   * `unknown`.
+   */
+  change: OpenLiterals(EVENT_ROUTINE_CHANGES),
+  /** As `routine-change`'s: the steps as saved by this change, for a routine with several. */
+  steps: Schema.optionalKey(Schema.Array(RoutineStep)),
+  /** On a `stopped` change, why. */
+  stopped: Schema.optionalKey(OpenLiterals(PAGE_STOP_REASONS)),
+};
+
+/**
+ * A routine whose trigger is a watch, such as a page's part (decision
+ * 0127), was created or changed, by the bot or by the operator, or the
+ * server stopped watching. A kind of its own, not `routine-change`, for the
+ * reason `event-routine-change` is one: a client built before watches would
+ * refuse the conversation for a trigger it does not know, while it passes
+ * over a kind it does not know.
+ */
+export const WatchRoutineChangeEntry = Schema.TaggedStruct("watch-routine-change", {
+  ...watchRoutineChange,
+  /** The trigger as saved by this change. */
+  trigger: WatchTrigger,
+});
+export type WatchRoutineChangeEntry = typeof WatchRoutineChangeEntry.Type;
+
+/**
+ * `watch-routine-change` as a client receives it: its trigger open to kinds
+ * of watch added after this build, which decode as `unknown`.
+ */
+export const ReceivedWatchRoutineChangeEntry = Schema.TaggedStruct("watch-routine-change", {
+  ...watchRoutineChange,
+  trigger: ReceivedWatchTrigger,
+});
+export type ReceivedWatchRoutineChangeEntry = typeof ReceivedWatchRoutineChangeEntry.Type;
+
+const watchRoutineRun = {
+  ...entry,
+  author: BotAuthor,
+  routineId: RoutineId,
+  name: Label,
+  run: RoutineRun,
+};
+
+/** A run of a watch routine with several steps: a `routine-run` whose trigger is a watch. */
+export const WatchRoutineRunEntry = Schema.TaggedStruct("watch-routine-run", {
+  ...watchRoutineRun,
+  trigger: WatchTrigger,
+});
+export type WatchRoutineRunEntry = typeof WatchRoutineRunEntry.Type;
+
+/** `watch-routine-run` as a client receives it, its trigger open as `watch-routine-change`'s. */
+export const ReceivedWatchRoutineRunEntry = Schema.TaggedStruct("watch-routine-run", {
+  ...watchRoutineRun,
+  trigger: ReceivedWatchTrigger,
+});
+export type ReceivedWatchRoutineRunEntry = typeof ReceivedWatchRoutineRunEntry.Type;
+
 export const Entry = Schema.Union([
   MessageEntry,
   QuestionEntry,
@@ -1501,6 +1570,8 @@ export const Entry = Schema.Union([
   EventRoutineChangeEntry,
   RoutineRunEntry,
   EventRoutineRunEntry,
+  WatchRoutineChangeEntry,
+  WatchRoutineRunEntry,
 ]);
 export type Entry = typeof Entry.Type;
 
@@ -1561,6 +1632,8 @@ export const ReceivedEntry = Schema.Union([
   EventRoutineChangeEntry,
   RoutineRunEntry,
   EventRoutineRunEntry,
+  ReceivedWatchRoutineChangeEntry,
+  ReceivedWatchRoutineRunEntry,
   UnknownEntry,
 ]);
 export type ReceivedEntry = typeof ReceivedEntry.Type;
@@ -1600,6 +1673,8 @@ export const entryText = (entry: Entry): string => {
     case "event-routine-change":
     case "routine-run":
     case "event-routine-run":
+    case "watch-routine-change":
+    case "watch-routine-run":
       return entry.name;
     case "work-fold":
     case "notice":

@@ -123,6 +123,15 @@ const known = (
       const { notice } = entry;
       return notice._tag === "unknown" ? null : { ...entry, notice };
     }
+    // A kind of watch added after this build reads as an entry it does not know.
+    case "watch-routine-change": {
+      const { trigger } = entry;
+      return trigger._tag === "unknown" ? null : { ...entry, trigger };
+    }
+    case "watch-routine-run": {
+      const { trigger } = entry;
+      return trigger._tag === "unknown" ? null : { ...entry, trigger };
+    }
     default:
       return entry;
   }

@@ -8,7 +8,13 @@ import type {
   TeammateRun,
 } from "../presentation/eventLine.ts";
 import { teamNoticeLine } from "./pairs.ts";
-import { eventInWords, eventStopText, scheduleInWords } from "./schedule.ts";
+import {
+  eventInWords,
+  eventStopText,
+  pageInWords,
+  pageStopText,
+  scheduleInWords,
+} from "./schedule.ts";
 import type { PresentationContext } from "./status.ts";
 
 /** The glyph a line leads with when no bot's face does. */
@@ -107,6 +113,7 @@ export function routineChangeDetail(
   if (change._tag === "event-routine-change") {
     return eventInWords(change.trigger, change.connector, ctx.i18n);
   }
+  if (change._tag === "watch-routine-change") return pageInWords(change.trigger, ctx.i18n);
   const { trigger } = change;
   return scheduleInWords(trigger, ctx) ?? (trigger._tag === "schedule" ? trigger.cron : null);
 }
@@ -263,7 +270,10 @@ function linePieces(line: EventLine, ctx: PresentationContext): Omit<EventLineWo
         "eventLine.routineStopped",
         { name: NAME },
       );
-      const reason = eventStopText(entry.stopped ?? "unknown", entry.connector, i18n);
+      const reason =
+        entry._tag === "event-routine-change"
+          ? eventStopText(entry.stopped ?? "unknown", entry.connector, i18n)
+          : pageStopText(entry.stopped ?? "unknown", i18n);
       return {
         lead: { _tag: "icon", icon: "paused" },
         runs: runsOf(parts, { name: entry.name }),

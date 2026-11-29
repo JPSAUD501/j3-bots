@@ -556,6 +556,7 @@ function Card({
       );
     case "routine-change":
     case "event-routine-change":
+    case "watch-routine-change":
       return (
         <RoutineTrack
           entryId={entry.id}
@@ -571,7 +572,8 @@ function Card({
         />
       );
     case "routine-run":
-    case "event-routine-run": {
+    case "event-routine-run":
+    case "watch-routine-run": {
       const { run } = entry;
       return (
         <RoutineTrack

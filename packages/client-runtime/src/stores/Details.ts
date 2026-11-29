@@ -1,26 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type {
-  AvatarChoice,
-  Bot,
-  BotFile,
-  BotId,
-  BotTemplate,
-  EffortLevel,
-  MemoryDocument,
-  MemoryFile,
-  MemoryPath,
-  MemoryRevision,
-  MemoryScope,
-  ModelChoice,
-  PermissionMode,
-  Profile,
-  ProfileChanges,
-  Room,
-  RoomId,
-  Routine,
-  RoutineId,
-  RoutineRun,
-  TemplateTooLarge,
+import {
+  type AvatarChoice,
+  type Bot,
+  type BotFile,
+  type BotId,
+  type BotTemplate,
+  type EffortLevel,
+  type MemoryDocument,
+  type MemoryFile,
+  type MemoryPath,
+  type MemoryRevision,
+  type MemoryScope,
+  type ModelChoice,
+  type PermissionMode,
+  type Profile,
+  type ProfileChanges,
+  READ_TRIGGERS,
+  type Room,
+  type RoomId,
+  type Routine,
+  type RoutineId,
+  type RoutineRun,
+  type TemplateTooLarge,
 } from "@j3-bots/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -303,7 +304,13 @@ export const layer = Layer.effect(
       connection,
       keyOf: (botId) => botId,
       follow: (botId, client, set) =>
-        client["routines.subscribe"]({ botId, after: null, withEvents: true }).pipe(
+        // `withEvents` for a server of 0.13.0 to 0.18.0, which knows no `triggers`.
+        client["routines.subscribe"]({
+          botId,
+          after: null,
+          withEvents: true,
+          triggers: READ_TRIGGERS,
+        }).pipe(
           Stream.runForEach((frame) => {
             // Every routine the frame changed, deleted ones too, so their
             // runs are read again and a deleted one's read finds it gone. A

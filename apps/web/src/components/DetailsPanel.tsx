@@ -27,6 +27,7 @@ import {
   GlobeIcon,
   NotebookTextIcon,
   PencilIcon,
+  EyeIcon,
   PlugZapIcon,
   RotateCcwIcon,
   Share2Icon,
@@ -621,7 +622,9 @@ function RoutineRow({
       ? WebhookIcon
       : routine.trigger._tag === "event"
         ? PlugZapIcon
-        : CalendarClockIcon;
+        : routine.trigger._tag === "page"
+          ? EyeIcon
+          : CalendarClockIcon;
   return (
     <li className="flex items-center gap-1">
       <button type="button" onClick={onOpen} title={t("routine.runs.hint")} className={rowButton}>

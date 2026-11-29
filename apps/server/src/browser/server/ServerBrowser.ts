@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { PageHost } from "@j3-bots/browser";
 import type { BrowserHostStatus, EngineStatus } from "@j3-bots/contracts";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
@@ -19,7 +18,7 @@ import { Layout } from "../../Layout.ts";
 import { Host } from "../../system/Host.ts";
 import { chromePlatformOf, ensureChrome } from "./chrome.ts";
 import type { BrowserHostNeeds } from "./hostNeeds.ts";
-import { launchServerHost } from "./ServerHost.ts";
+import { launchServerHost, type ServerHost } from "./ServerHost.ts";
 
 /**
  * Why the server's own browser cannot run:
@@ -48,11 +47,7 @@ export class ServerBrowser extends Context.Service<
      * Starts the browser, downloading it first on its first use, for as long
      * as the scope lives. It runs a page host with no tab yet.
      */
-    readonly launch: Effect.Effect<
-      PageHost & { readonly tabCount: Effect.Effect<number> },
-      ServerBrowserUnavailable,
-      Scope.Scope
-    >;
+    readonly launch: Effect.Effect<ServerHost, ServerBrowserUnavailable, Scope.Scope>;
     /**
      * Whether the browser can run on this host, now and on every change:
      * checked as the server starts and after each start of the browser,
