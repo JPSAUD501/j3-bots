@@ -18,7 +18,7 @@ import { fakeSite, launch, linkTo, mainWindow, pairFromLink, STEP } from "./elec
 // again, under the refs the server knows them by, in their order, a pinned
 // one pinned, a muted one muted, the history page as itself, and the server
 // takes them back where they were, none parked; a private tab does not come
-// back. Needs the web client built and a display (`xvfb-run`), as
+// back, nor a new tab that never went anywhere. Needs the web client built and a display (`xvfb-run`), as
 // the smoke does. No real site is touched.
 
 const page = (path: string) =>
@@ -64,7 +64,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   excludeTestServices: true,
 })("desktop app's browser across a restart", (it) => {
   it.effect(
-    "opens the shared tabs again under their refs, in order, pinned and muted as they were, the history page as itself, where the server takes them back, and not the private one",
+    "opens the shared tabs again under their refs, in order, pinned and muted as they were, the history page as itself, where the server takes them back, and not the private one or a new tab",
     () =>
       Effect.gen(function* () {
         const origin = yield* Server.origin;
@@ -122,14 +122,23 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         assert.isDefined(three);
         yield* ask(main, { _tag: "mute", tab: three.ref, muted: true });
         yield* ask(main, { _tag: "openPage", page: "history", place: "panel" });
+        yield* until(
+          stateOf(main),
+          (state) => state?.tabs.some((tab) => tab.internal === "history") === true,
+        );
+        yield* ask(main, { _tag: "open", private: false, place: "panel" });
         const before = yield* until(
           stateOf(main),
           (state) =>
             state?.tabs[0]?.pinned === true &&
             state.tabs.some((tab) => tab.muted) &&
-            state.tabs.some((tab) => tab.internal === "history"),
+            state.tabs.some((tab) => tab.url === "" && tab.internal === null),
         );
-        const shared = (before?.tabs ?? []).filter((tab) => !tab.private);
+        const blank = (before?.tabs ?? []).filter(
+          (tab) => !tab.private && tab.url === "" && tab.internal === null,
+        );
+        assert.lengthOf(blank, 1);
+        const shared = (before?.tabs ?? []).filter((tab) => !tab.private && !blank.includes(tab));
         assert.deepStrictEqual(
           shared.map((tab) => [tab.url, tab.pinned, tab.muted, tab.internal]),
           [

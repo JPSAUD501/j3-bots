@@ -324,6 +324,7 @@ export function DesktopBrowser({
           place={place}
           tab={tab}
           downloads={state?.downloads ?? []}
+          downloadsUnseen={state?.downloadsUnseen ?? false}
           canReopen={state?.canReopen ?? false}
           mac={mac}
           addressRef={addressRef}

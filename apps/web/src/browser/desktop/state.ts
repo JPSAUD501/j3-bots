@@ -75,6 +75,27 @@ export function useDragOver(bridge: DesktopBrowserBridge): BrowserDragOver | nul
 export const tabsIn = (state: DesktopBrowserState, place: BrowserPlace) =>
   state.tabs.filter((tab) => tab.place === place);
 
+/**
+ * Whether the browser lives in its own window alone: the window is open and
+ * holds every tab, so nothing waits beside the conversation.
+ */
+export const livesInWindow = (state: Pick<DesktopBrowserState, "tabs" | "windowOpen">) =>
+  state.windowOpen && !state.tabs.some((tab) => tab.place === "panel");
+
+/**
+ * Whether the bar shows its downloads button, as Chrome's does: while a
+ * download comes in, while one that began or ended is unseen, and while the
+ * person `holds` the list (open, closing, the pointer or the keys on its
+ * button), so it never goes from under them. Elsewhere the menu and its shortcut reach it.
+ */
+export const downloadsShown = (
+  state: Pick<DesktopBrowserState, "downloads" | "downloadsUnseen">,
+  holds: boolean,
+) =>
+  holds ||
+  state.downloadsUnseen ||
+  state.downloads.some((download) => download.state === "progressing");
+
 /** The tab in front of `place`, if any. */
 export const frontOf = (state: DesktopBrowserState, place: BrowserPlace) =>
   state.tabs.find((tab) => tab.ref === state.front[place]) ?? null;

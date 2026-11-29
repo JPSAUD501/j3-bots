@@ -270,7 +270,7 @@ export const browserTools = {
   browser_tabs: define(
     "browser_tabs",
     [
-      "List the tabs of J3 Bots' browser that you can use: every open tab but your user's private ones, wherever it runs.",
+      "List the tabs of J3 Bots' browser that you can use: every open tab but your user's private ones and their new tabs that have no page yet, wherever it runs.",
       "Tabs are shared. Your user's tabs and other bots' are listed too, and you may use any for the work your user asked for, but prefer a tab of your own and leave others' as you found them.",
       "Each tab says where it runs (`app` on your user's computer, `server`, or `parked`, which opens again when you use it), whether your user is looking at it, whether it is your current tab, who opened it, which bots are on it, who is using it now, and any dialog it waits on.",
     ],

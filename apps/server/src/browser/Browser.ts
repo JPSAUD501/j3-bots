@@ -64,7 +64,8 @@ import { type ActRefused, makeTabControl, QUEUE_WAIT, type TabControl } from "./
 
 // J3 Bots' browser (decision 0110): every tab, wherever it runs, as one
 // shared list. Tabs belong to nobody: each bot that may browse sees every
-// tab but the person's private ones, and may act on any. A tab runs in one
+// tab but the person's private ones and their new tabs with no page yet, and
+// may act on any. A tab runs in one
 // page host at a time, a desktop app's own browser or the server's, and
 // keeps its ref when it moves. This service decides where a new tab opens
 // (the desktop the person used last, else the server), parks a tab whose
@@ -640,9 +641,20 @@ export const layer = Layer.effect(
       yield* bump;
     });
 
-    /** Parks a tab: its host lost it or let it go. It keeps its ref, address and title. */
+    /**
+     * Whether a bot may see and use `tab`: no private tab, and no new tab of the
+     * person's that has no page yet, which waits for the address they type.
+     */
+    const forBots = (tab: Tab) =>
+      !tab.private && !(tab.openedBy.kind === "person" && tab.url === "");
+
+    /**
+     * Parks a tab: its host lost it or let it go. It keeps its ref, address and title. One no
+     * bot may use is forgotten instead: a private tab leaves nothing behind, and a new tab of
+     * the person's that never went anywhere has nothing to open again.
+     */
     const park = Effect.fnUntraced(function* (tab: Tab) {
-      if (tab.private) return yield* forget(tab);
+      if (!forBots(tab)) return yield* forget(tab);
       yield* moveTo(tab, { kind: "parked" });
       tab.loading = false;
       tab.dialog = null;
@@ -1227,7 +1239,7 @@ export const layer = Layer.effect(
           best = host;
       const ref = best?.focused ?? null;
       const tab = ref === null ? undefined : tabs.get(ref);
-      return tab === undefined || tab.private ? undefined : tab;
+      return tab === undefined || !forBots(tab) ? undefined : tab;
     };
 
     /** The tab a call works on: the one it names, else the bot's current tab, else the person's. */
@@ -1235,14 +1247,14 @@ export const layer = Layer.effect(
       Effect.suspend(() => {
         if (ref !== undefined) {
           const named = tabs.get(ref);
-          return named === undefined || named.private
+          return named === undefined || !forBots(named)
             ? Effect.fail(refusal(BROWSER_NOTES.noTab(ref)))
             : Effect.succeed(named);
         }
         const mine = current.get(botId);
         const tab = (mine === undefined ? undefined : tabs.get(mine)) ?? lookingTab();
         // A private tab is never a bot's, whichever way the call came to it.
-        return tab === undefined || tab.private
+        return tab === undefined || !forBots(tab)
           ? Effect.fail(refusal(BROWSER_NOTES.noCurrent))
           : Effect.succeed(tab);
       });
@@ -1468,7 +1480,7 @@ export const layer = Layer.effect(
     const tools: BrowserTools = {
       tabs: Effect.fn("Browser.tools.tabs")(function* (botId: BotId) {
         const at = yield* now;
-        const listed = [...tabs.values()].filter((tab) => !tab.private);
+        const listed = [...tabs.values()].filter(forBots);
         return yield* Effect.forEach(listed, (tab) => toolTabOf(botId, tab, at));
       }),
       open: Effect.fn("Browser.tools.open")(function* (

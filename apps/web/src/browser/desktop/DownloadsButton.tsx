@@ -2,55 +2,91 @@
 import { Popover } from "@base-ui/react/popover";
 import type { DesktopBrowserCommand, DesktopDownload } from "@j3-bots/desktop-bridge";
 import { DownloadIcon, FolderOpenIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
 import { control, popup } from "./controls";
-import { sizeText } from "./state";
+import { downloadsShown, sizeText } from "./state";
 
 // The downloads, the person's and the bots', from the bar's button, its
 // shortcut or the menu: each with how far it came, what can be done with
 // it, and the list cleared of what is done. The app keeps the list between
-// launches.
+// launches. The button is there only while it matters, as Chrome's is
+// (`downloadsShown`): its place in the bar opens and closes smoothly, and
+// the address beside it gives way.
 
 export function DownloadsButton({
   downloads,
+  unseen,
   command,
   open,
   onOpen,
 }: {
   readonly downloads: ReadonlyArray<DesktopDownload>;
+  /** A download began or ended since the person last had the list open: a dot says so. */
+  readonly unseen: boolean;
   readonly command: (command: DesktopBrowserCommand) => void;
   readonly open: boolean;
   /** The list opens or closes, over the page. */
   readonly onOpen: (open: boolean) => void;
 }) {
   const { t, locale } = useI18n();
-  // A dot until the person looks at what came in.
-  const [seen, setSeen] = useState<ReadonlySet<string>>(
-    () => new Set(downloads.map((download) => download.id)),
+  // The list still on screen as it closes, the pointer on the button, and the keys on it, as
+  // the list gives them back as it closes: it stays for each.
+  const [closing, setClosing] = useState(false);
+  const [pointed, setPointed] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const shown = downloadsShown(
+    { downloads, downloadsUnseen: unseen },
+    open || closing || pointed || focused,
   );
-  const fresh = downloads.some((download) => !seen.has(download.id));
+  // Every download the list shows is seen: as it opens, and as it closes, which takes in
+  // one that ended while it was open.
+  useEffect(() => {
+    if (open) command({ _tag: "seeDownloads" });
+  }, [open, command]);
   return (
     <Popover.Root
       open={open}
       onOpenChange={(next) => {
         onOpen(next);
-        if (next) setSeen(new Set(downloads.map((download) => download.id)));
+        if (!next) {
+          setClosing(true);
+          command({ _tag: "seeDownloads" });
+        }
+      }}
+      onOpenChangeComplete={(next) => {
+        if (!next) setClosing(false);
       }}
     >
-      <Popover.Trigger
-        className={cn(control, "relative")}
-        aria-label={t("desktopBrowser.downloads")}
-      >
-        <DownloadIcon />
-        {fresh && (
-          <span
-            aria-hidden
-            className="absolute end-1.5 top-1.5 size-1.5 rounded-full bg-foreground"
-          />
+      <div
+        // Hidden, it takes no room, and the keys and the pointer pass it by.
+        inert={!shown}
+        className={cn(
+          // Hiding, it turns invisible only once it has closed; showing, at once.
+          "grid shrink-0 transition-[grid-template-columns,opacity,margin,visibility] duration-(--duration-state) ease-out motion-reduce:transition-none",
+          shown ? "grid-cols-[1fr] opacity-100" : "invisible -ms-0.5 grid-cols-[0fr] opacity-0",
         )}
-      </Popover.Trigger>
+        onPointerEnter={() => setPointed(true)}
+        onPointerLeave={() => setPointed(false)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+      >
+        <div className="min-w-0 overflow-hidden">
+          <Popover.Trigger
+            className={cn(control, "relative")}
+            aria-label={t("desktopBrowser.downloads")}
+          >
+            <DownloadIcon />
+            {unseen && (
+              <span
+                aria-hidden
+                className="absolute end-1.5 top-1.5 size-1.5 rounded-full bg-foreground"
+              />
+            )}
+          </Popover.Trigger>
+        </div>
+      </div>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="end" sideOffset={6} className="z-50">
           <Popover.Popup className={cn(popup, "w-80")}>

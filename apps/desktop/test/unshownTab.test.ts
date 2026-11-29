@@ -124,7 +124,17 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         // The person's own tab, shown in the main window, keeps sending its
         // pictures once the window hides and its page moves to another site,
         // whose page begins anew while no window of it is on screen.
-        const mine = yield* hosted(`${site}/mine`);
+        // The address the person typed holds their tab for them, until the server
+        // publishes that their hold ended, 10 s on (`BROWSER_PERSON_HOLD_MS`).
+        const mine = yield* browser.all.pipe(
+          Stream.map(({ tabs }) =>
+            tabs.find((tab) => tab.url === `${site}/mine` && tab.heldBy === null),
+          ),
+          Stream.filter((tab) => tab !== undefined),
+          Stream.runHead,
+          Effect.flatMap(Effect.fromOption),
+          Effect.timeout(STEP),
+        );
         const hidden = yield* Effect.promise(() =>
           app.evaluate(({ BrowserWindow }) =>
             BrowserWindow.getAllWindows()

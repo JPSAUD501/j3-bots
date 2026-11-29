@@ -7,6 +7,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { ElectronApplication, Page } from "playwright-core";
 import { fakeSite, launch, linkTo, mainWindow, pairFromLink, STEP } from "./electron.ts";
@@ -239,6 +240,165 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             () => "the app did not end after quitting with its browser's window open",
           ),
         );
+      }),
+    180_000,
+  );
+
+  it.effect(
+    "opens on a new tab, closes once its last tab leaves for the window or the person or a bot closes it, brings that window forward, and shows the downloads button only while it matters",
+    () =>
+      Effect.gen(function* () {
+        const origin = yield* Server.origin;
+        const bot = yield* (yield* Server.Bots).create({
+          commandId: CommandId.make("browser-places-bot"),
+          draft: { name: "Places Bot", job: "" },
+        });
+        const { code } = yield* (yield* Server.Devices).startPairing;
+        const fs = yield* FileSystem.FileSystem;
+        const profile = yield* fs.makeTempDirectoryScoped({ prefix: "j3-desktop-places-" });
+        const server = yield* Schema.decodeEffect(ServerOrigin)(origin.origin);
+        const site = yield* fakeSite(
+          `<!doctype html><html><head><title>Fake Shop</title></head><body><a href="/receipt.txt" download>Receipt</a></body></html>`,
+        );
+        const app = yield* launch(profile, [linkTo({ _tag: "pair", server, code })]);
+        const page = yield* mainWindow(app);
+        yield* Effect.promise(() =>
+          app.evaluate(({ app, BrowserWindow }, folder) => {
+            // The person's downloads stay in the check's own profile.
+            app.setPath("downloads", folder);
+            for (const window of BrowserWindow.getAllWindows()) {
+              if (window.isVisible()) window.setSize(1440, 900);
+            }
+          }, `${profile}/downloads`),
+        );
+        /** The browser's own window, as the main process has it: open, shown, minimized. */
+        const browserWindow = () =>
+          Effect.promise(() =>
+            app.evaluate(({ BrowserWindow }) => {
+              const window = BrowserWindow.getAllWindows().find(
+                (each) => URL.parse(each.webContents.getURL())?.pathname === "/browser",
+              );
+              return window === undefined
+                ? null
+                : { visible: window.isVisible(), minimized: window.isMinimized() };
+            }),
+          );
+        const until = <A>(read: Effect.Effect<A>, done: (value: A) => boolean) =>
+          read.pipe(
+            Effect.repeat({ until: done, schedule: Schedule.spaced("100 millis") }),
+            Effect.timeout(STEP),
+            // What the window showed, for the CI run's artifacts.
+            Effect.tapError(() =>
+              Effect.promise(() =>
+                page
+                  .screenshot({ path: `${import.meta.dirname}/../smoke-failure.png` })
+                  .catch(() => undefined),
+              ),
+            ),
+          );
+        const address = page.getByRole("combobox", { name: "Search or type an address" });
+        const downloads = page.getByRole("button", { name: "Downloads" });
+
+        yield* pairFromLink(page);
+        yield* Effect.promise(async () => {
+          await page.getByText(bot.profile.name).first().click({ timeout: STEP });
+          // The globe opens the browser on a new tab, waiting for an address in its bar.
+          await page.getByRole("button", { name: "Open browser" }).click({ timeout: STEP });
+          await page.getByRole("tab", { name: "New tab" }).waitFor({ timeout: STEP });
+          await page.waitForFunction(
+            () => document.activeElement?.getAttribute("role") === "combobox",
+            null,
+            { timeout: STEP },
+          );
+          // Nothing was downloaded: the bar has no downloads button.
+          assert.strictEqual(await downloads.count(), 0);
+          await page.keyboard.insertText(`${site}/`);
+          await page.keyboard.press("Enter");
+          // The new tab went there: it is the only one.
+          await page.getByRole("tab", { name: "Fake Shop" }).waitFor({ timeout: STEP });
+          assert.strictEqual(await page.getByRole("tab").count(), 1);
+        });
+
+        // A download brings the button; once the list has shown it, the button goes as the list closes.
+        yield* Effect.promise(async () => {
+          const tab = app.windows().find((window) => window.url().startsWith(site));
+          if (tab === undefined) throw new Error("the tab's page was not found");
+          await tab.getByRole("link", { name: "Receipt" }).click({ timeout: STEP });
+          await downloads.waitFor({ timeout: STEP });
+          await downloads.click({ timeout: STEP });
+          await page.getByRole("button", { name: "Open", exact: true }).waitFor({ timeout: STEP });
+          await page.keyboard.press("Escape");
+          // It stays while the pointer and the keys are on it, then goes.
+          assert.strictEqual(await downloads.count(), 1);
+          await page.mouse.move(8, 8);
+          await page.keyboard.press("Control+l");
+          await downloads.waitFor({ state: "detached", timeout: STEP });
+        });
+
+        // Its last tab sent to the browser's window, the panel closes, and the globe brings that
+        // window forward.
+        yield* Effect.promise(() =>
+          page.getByRole("button", { name: "Open in a window" }).click({ timeout: STEP }),
+        );
+        yield* until(browserWindow(), (window) => window?.visible === true);
+        yield* Effect.promise(async () => {
+          await address.waitFor({ state: "detached", timeout: STEP });
+          await page
+            .getByRole("button", { name: "Show the browser’s window" })
+            .waitFor({ timeout: STEP });
+        });
+        yield* Effect.promise(() =>
+          app.evaluate(({ BrowserWindow }) => {
+            for (const window of BrowserWindow.getAllWindows()) {
+              if (URL.parse(window.webContents.getURL())?.pathname === "/browser") window.hide();
+            }
+          }),
+        );
+        // Hidden, as xvfb has no window manager to minimize it.
+        yield* until(browserWindow(), (window) => window?.visible === false);
+        yield* Effect.promise(() =>
+          page.getByRole("button", { name: "Show the browser’s window" }).click({ timeout: STEP }),
+        );
+        yield* until(browserWindow(), (window) => window?.visible === true && !window.minimized);
+
+        // Sent back, the tab opens the panel again, and the emptied window closes.
+        yield* Effect.promise(async () => {
+          const popOut = app
+            .windows()
+            .find((window) => new URL(window.url()).pathname === "/browser");
+          if (popOut === undefined) throw new Error("the browser's window has no page");
+          await popOut
+            .getByRole("button", { name: "Put beside the conversation" })
+            .first()
+            .click({ timeout: STEP });
+          await page.getByRole("tab", { name: "Fake Shop" }).waitFor({ timeout: STEP });
+        });
+        yield* until(browserWindow(), (window) => window === null);
+
+        // Closing its last tab closes the panel; opened again, it is on a new tab.
+        yield* Effect.promise(async () => {
+          await page.getByRole("button", { name: "Close tab" }).first().click({ timeout: STEP });
+          await address.waitFor({ state: "detached", timeout: STEP });
+          await page.getByRole("button", { name: "Open browser" }).click({ timeout: STEP });
+          await page.getByRole("tab", { name: "New tab" }).waitFor({ timeout: STEP });
+          await page.keyboard.insertText(`${site}/`);
+          await page.keyboard.press("Enter");
+          await page.getByRole("tab", { name: "Fake Shop" }).waitFor({ timeout: STEP });
+        });
+        // A bot closing it closes the panel too. The address the person typed holds the tab for
+        // them until the server publishes that their hold ended, 10 s on (`BROWSER_PERSON_HOLD_MS`).
+        const browser = yield* Server.Browser;
+        const shop = yield* browser.all.pipe(
+          Stream.map(({ tabs }) =>
+            tabs.find((tab) => tab.url.startsWith(site) && tab.heldBy === null),
+          ),
+          Stream.filter((tab) => tab !== undefined),
+          Stream.runHead,
+          Effect.flatMap(Effect.fromOption),
+          Effect.timeout(STEP),
+        );
+        yield* browser.tools.close(bot.id, { tab: shop.ref });
+        yield* Effect.promise(() => address.waitFor({ state: "detached", timeout: STEP }));
       }),
     180_000,
   );

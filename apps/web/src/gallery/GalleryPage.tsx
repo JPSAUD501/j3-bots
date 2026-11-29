@@ -7719,6 +7719,7 @@ const desktopBrowserAt = (
   windowOpen: tabs.some((tab) => tab.place === "window"),
   canReopen: false,
   downloads: [],
+  downloadsUnseen: false,
   history: 0,
   sites: [],
   ...change,

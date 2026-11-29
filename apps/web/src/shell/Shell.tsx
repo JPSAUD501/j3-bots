@@ -243,6 +243,11 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   const sentBeside = useEffectEvent((tab: BrowserTabRef) => {
     if (item !== null && !inDesktopBrowser) navigation.setBrowser(tab);
   });
+  // Its last tab gone, closed or sent to the browser's window, the panel closes, as a
+  // browser's window would.
+  const emptiedBeside = useEffectEvent(() => {
+    if (inDesktopBrowser) navigation.setBrowser(null);
+  });
   useEffect(() => {
     const bridge = desktop?.browser;
     if (bridge === undefined) return;
@@ -253,6 +258,11 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
       // Closing the window brings every tab back too; only a tab sent while it stays open is shown.
       const sent = state.tabs.find((tab) => tab.place === "panel" && was.get(tab.ref) === "window");
       if (state.windowOpen && sent !== undefined) sentBeside(sent.ref);
+      else if (
+        [...was.values()].includes("panel") &&
+        !state.tabs.some((tab) => tab.place === "panel")
+      )
+        emptiedBeside();
     });
   }, []);
   // With the setting on, a link in a conversation opens in a tab of the person's own, in front
@@ -631,6 +641,8 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
                 actions: (
                   <BrowserToggle
                     open={browserTarget !== null}
+                    bridge={desktop.browser}
+                    state={desktopBrowser}
                     onToggle={() =>
                       browserTarget === null ? navigation.setBrowser("front") : closeAside()
                     }

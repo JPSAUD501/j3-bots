@@ -221,7 +221,8 @@ export type DesktopDownload = typeof DesktopDownload.Type;
 /**
  * The browser now. `front` is the tab each place shows; `windowOpen`
  * whether the browser's own window is open. `canReopen`: a closed tab can
- * be opened again.
+ * be opened again. `downloadsUnseen`: a download began or ended since the
+ * person last had the downloads list open.
  */
 export const DesktopBrowserState = Schema.Struct({
   tabs: Schema.Array(DesktopBrowserTab),
@@ -232,6 +233,7 @@ export const DesktopBrowserState = Schema.Struct({
   windowOpen: Schema.Boolean,
   canReopen: Schema.Boolean,
   downloads: Schema.Array(DesktopDownload),
+  downloadsUnseen: Schema.Boolean,
   /** Moves whenever the history changes, so a page that lists it reads it again. */
   history: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   /** The sites the person decided something for, in the shared tabs: what the site settings list. */
@@ -256,6 +258,12 @@ export const DesktopBrowserCommand = Schema.Union([
     private: Schema.Boolean,
     place: BrowserPlace,
   }),
+  /**
+   * `place` opens in front of the person: with no tab there once the last
+   * run's tabs are open again, a new tab opens in it, as a browser's new
+   * window opens with one.
+   */
+  Schema.TaggedStruct("openFirstTab", { place: BrowserPlace }),
   Schema.TaggedStruct("close", OnTab),
   Schema.TaggedStruct("reopen", { place: BrowserPlace }),
   /**
@@ -283,6 +291,8 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("openDownload", { id: Text(64) }),
   Schema.TaggedStruct("showDownload", { id: Text(64) }),
   Schema.TaggedStruct("cancelDownload", { id: Text(64) }),
+  /** The person has the downloads list open, or just closed it: every download in it is seen. */
+  Schema.TaggedStruct("seeDownloads", {}),
   /** Takes every download that is no longer coming in off the list; the files stay. */
   Schema.TaggedStruct("clearDownloads", {}),
   /** Forgets the visit to `url`. */
@@ -304,6 +314,8 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("dismissLoginOffer", { ...OnTab, offer: BrowserLoginOffer }),
   /** Closes the browser's own window; its tabs go beside the conversation. */
   Schema.TaggedStruct("closeWindow", {}),
+  /** Brings the browser's own window in front of the person, restored if it was minimized. */
+  Schema.TaggedStruct("raiseWindow", {}),
   // The tab strip's.
   /**
    * Puts the tab at `index` among `place`'s tabs, in front there if it came

@@ -34,6 +34,8 @@ interface ToolbarProps {
   readonly place: BrowserPlace;
   readonly tab: DesktopBrowserTab | null;
   readonly downloads: ReadonlyArray<DesktopDownload>;
+  /** A download began or ended since the person last had the list open. */
+  readonly downloadsUnseen: boolean;
   readonly canReopen: boolean;
   readonly mac: boolean;
   readonly addressRef: RefObject<HTMLInputElement | null>;
@@ -163,6 +165,7 @@ export function Toolbar(props: ToolbarProps) {
       />
       <DownloadsButton
         downloads={props.downloads}
+        unseen={props.downloadsUnseen}
         command={command}
         open={props.downloadsOpen}
         onOpen={props.onDownloads}

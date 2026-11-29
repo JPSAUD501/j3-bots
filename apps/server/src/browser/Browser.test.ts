@@ -398,6 +398,41 @@ it.effect("keeps a private pop-up from the bot whose tab opened it", () =>
   }).pipe(Effect.provide(TestDomain.layer)),
 );
 
+it.effect("keeps a new tab of the person's from the bots until it has a page", () =>
+  Effect.gen(function* () {
+    const browser = yield* Browser;
+    const bot = yield* createBot("Ana");
+    const { host } = yield* desktop(laptop);
+    const ref = BrowserTabRef.make("tab-new");
+    const page = yield* host.open({ tab: ref, private: false, background: false });
+    yield* host.emit({ type: "tab.opened", page, opener: null, private: false });
+    yield* host.emit({ type: "tab.focused", tab: ref });
+    yield* tabsWhen((tabs) => tabs.some((tab) => tab.ref === ref));
+    assert.deepStrictEqual(yield* browser.tools.tabs(bot.id), []);
+    const unnamed = yield* browser.tools.snapshot(bot.id, {}).pipe(Effect.flip);
+    assert.strictEqual(unnamed.text, BROWSER_NOTES.noCurrent);
+    const named = yield* browser.tools.snapshot(bot.id, { tab: ref }).pipe(Effect.flip);
+    assert.strictEqual(named.text, BROWSER_NOTES.noTab(ref));
+
+    // Gone with its app, it leaves nothing to park: nothing would ever open it again.
+    const blank = BrowserTabRef.make("tab-blank");
+    const blankPage = yield* host.open({ tab: blank, private: false, background: false });
+    yield* host.emit({ type: "tab.opened", page: blankPage, opener: null, private: false });
+    yield* tabsWhen((tabs) => tabs.some((tab) => tab.ref === blank));
+    yield* host.emit({ type: "tab.closed", tab: blank, crashed: true });
+    yield* tabsWhen((tabs) => !tabs.some((tab) => tab.ref === blank));
+
+    // The person types an address: the tab is a page like any other, in front of them.
+    const url = "https://news.example.test/";
+    yield* host.emit({ type: "tab.changed", page: { ...page, url } });
+    yield* tabsWhen((tabs) => tabs.some((tab) => tab.ref === ref && tab.url === url));
+    assert.deepStrictEqual(
+      (yield* browser.tools.tabs(bot.id)).map((tab) => [tab.tab, tab.looking]),
+      [[ref, true]],
+    );
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
 it.effect("acts on nothing a desktop's replaced connection still says", () =>
   Effect.gen(function* () {
     const bot = yield* createBot("Ana");

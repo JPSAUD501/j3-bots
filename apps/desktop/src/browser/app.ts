@@ -39,6 +39,7 @@ import {
   IPC_CHANNELS,
 } from "@j3-bots/desktop-bridge";
 import * as Clock from "effect/Clock";
+import * as Deferred from "effect/Deferred";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FiberHandle from "effect/FiberHandle";
@@ -215,10 +216,17 @@ const inside = (box: Rectangle, point: { readonly x: number; readonly y: number 
   point.x < box.x + box.width &&
   point.y < box.y + box.height;
 
-/** The downloads list as it is kept between launches, with where each file is. */
+/**
+ * The downloads list as it is kept between launches, with where each file is
+ * and whether the person saw it end; one kept before that was known was seen.
+ */
 const KeptDownloads = Schema.Struct({
   downloads: Schema.Array(
-    Schema.Struct({ entry: DesktopDownload, file: Schema.NullOr(Schema.String) }),
+    Schema.Struct({
+      entry: DesktopDownload,
+      file: Schema.NullOr(Schema.String),
+      seen: Schema.optionalKey(Schema.Boolean),
+    }),
   ),
 });
 
@@ -321,19 +329,20 @@ export const serveBrowser = (options: {
       KeptDownloads,
       { downloads: [] },
     );
-    for (const { entry, file } of keptDownloads.get().downloads) {
+    for (const { entry, file, seen } of keptDownloads.get().downloads) {
       downloads.set(entry.id, {
         item: null,
         file,
         entry: entry.state === "progressing" ? { ...entry, state: "interrupted" } : entry,
         private: false,
+        seen: seen ?? true,
       });
     }
     const keepDownloads = () =>
       keptDownloads.set({
         downloads: [...downloads.values()]
           .filter((download) => !download.private)
-          .map(({ entry, file }) => ({ entry, file })),
+          .map(({ entry, file, seen }) => ({ entry, file, seen })),
       });
     const panes = new Map<BrowserPlace, Pane>([
       [
@@ -377,6 +386,14 @@ export const serveBrowser = (options: {
     const onScreen = (window: BrowserWindow) =>
       !window.isDestroyed() && window.isVisible() && !window.isMinimized();
 
+    /** Puts `window` in front of the person, restored if it was minimized. */
+    const bringForward = (window: BrowserWindow | undefined) => {
+      if (window === undefined || window.isDestroyed()) return;
+      if (window.isMinimized()) window.restore();
+      window.show();
+      window.focus();
+    };
+
     /** Whether the person has `ref` in front of them: in front of its place, on their screen. */
     const inSight = (ref: BrowserTabRef) => {
       const at = places.at(ref);
@@ -397,11 +414,7 @@ export const serveBrowser = (options: {
       toTab: (ref) => {
         const place = places.placeOf(ref);
         show(ref, place, place);
-        const window = panes.get(place)?.window;
-        if (window === undefined || window.isDestroyed()) return;
-        if (window.isMinimized()) window.restore();
-        window.show();
-        window.focus();
+        bringForward(panes.get(place)?.window);
       },
       appIcon: options.appIcon,
     });
@@ -421,6 +434,7 @@ export const serveBrowser = (options: {
           item,
           file: null,
           private: privately,
+          seen: false,
           entry: {
             id,
             name: item.getFilename().slice(0, 1024),
@@ -451,6 +465,8 @@ export const serveBrowser = (options: {
         item.once("done", (_event, state) => {
           // The person's file is in their downloads folder; a bot's is the server's until handed over.
           if (state === "completed" && by === "person") download.file = item.getSavePath();
+          // How it ended is news, unless the list is open to see it, which says so as it closes.
+          download.seen = false;
           update(state);
         });
         keepDownloads();
@@ -540,47 +556,47 @@ export const serveBrowser = (options: {
      * The shared tabs open now, as the next launch opens them again; null while the last run's
      * still open again, when what is open is not all of them yet.
      */
-    const sessionNow = (): BrowserSession | null =>
-      restoring
-        ? null
-        : {
-            tabs: order
-              .flatMap((ref) => {
-                const tab = browser.tab(ref);
-                const at = places.at(ref);
-                if (
-                  tab === undefined ||
-                  at === undefined ||
-                  tab.private ||
-                  tab.contents.isDestroyed()
-                )
-                  return [];
-                const url = shownUrl(tab.contents).slice(0, 8192);
-                return [
-                  {
-                    ref,
-                    url,
-                    // The app's own page the tab shows, as the tab shows it: on its blank page alone.
-                    internal: url === "" ? at.internal : null,
-                    automated: tab.automated(),
-                    pinned: at.pinned,
-                    muted: tab.contents.isAudioMuted(),
-                    device: browser.heardBy(ref),
-                  },
-                ];
-              })
-              .slice(0, SESSION_TABS_KEPT),
-            front:
-              [front.panel, front.window].find(
-                (ref) => ref !== null && !browser.tab(ref)?.private,
-              ) ?? null,
-          };
+    const sessionNow = (): BrowserSession | null => {
+      if (restoring) return null;
+      const tabs = order
+        .flatMap((ref) => {
+          const tab = browser.tab(ref);
+          const at = places.at(ref);
+          if (tab === undefined || at === undefined || tab.private || tab.contents.isDestroyed())
+            return [];
+          const url = shownUrl(tab.contents).slice(0, 8192);
+          // The app's own page the tab shows, as the tab shows it: on its blank page alone.
+          const internal = url === "" ? at.internal : null;
+          // A new tab that never went anywhere leaves nothing to open again, as in Chrome.
+          if (url === "" && internal === null) return [];
+          return [
+            {
+              ref,
+              url,
+              internal,
+              automated: tab.automated(),
+              pinned: at.pinned,
+              muted: tab.contents.isAudioMuted(),
+              device: browser.heardBy(ref),
+            },
+          ];
+        })
+        .slice(0, SESSION_TABS_KEPT);
+      const kept = new Set(tabs.map((tab) => tab.ref));
+      return {
+        tabs,
+        front: [front.panel, front.window].find((ref) => ref !== null && kept.has(ref)) ?? null,
+      };
+    };
     const tabsKept = yield* makeSessionStore(
       path.join(userData, "browser-session.json"),
       sessionNow,
     );
     /** Whether the last run's tabs are still being opened again: what is open meanwhile is not all. */
     let restoring = tabsKept.saved !== null && tabsKept.saved.tabs.length > 0;
+    /** Done once they are, or at once when none were kept. */
+    const restored = yield* Deferred.make<void>();
+    if (!restoring) Deferred.doneUnsafe(restored, Effect.void);
 
     // -----------------------------------------------------------------------
     // What the windows show
@@ -671,6 +687,7 @@ export const serveBrowser = (options: {
       windowOpen: panes.has("window"),
       canReopen: places.canReopen(),
       downloads: [...downloads.values()].map((download) => download.entry).toReversed(),
+      downloadsUnseen: [...downloads.values()].some((download) => !download.seen),
       history: history.revision(),
       sites: [...permissions.sites()],
     });
@@ -797,6 +814,7 @@ export const serveBrowser = (options: {
       }
       draw();
       if (!restoring) tabsKept.changed();
+      closeIfEmpty();
     };
     /** Tells the windows the browser changed, once for everything that changes together. */
     const changed = () => {
@@ -807,6 +825,23 @@ export const serveBrowser = (options: {
       });
     };
     shelveWhileAway(options.main);
+
+    /**
+     * The browser's own window closes once its last tab has left it, closed
+     * or sent beside the conversation, as a browser's window does. Its pages
+     * have already heard where that tab went, with the window still open.
+     */
+    const closeIfEmpty = () => {
+      const pane = panes.get("window");
+      if (
+        pane === undefined ||
+        !pane.revealed ||
+        arriving.length > 0 ||
+        places.inPlace("window").length > 0
+      )
+        return;
+      pane.window.close();
+    };
 
     /** The tab the person looks at in `place`: none while it is not on screen. */
     const lookedAt = (place: BrowserPlace) =>
@@ -893,6 +928,11 @@ export const serveBrowser = (options: {
       if (pane.revealed || pane.window.isDestroyed()) return;
       pane.revealed = true;
       moveArriving();
+      // Every tab sent to it closed on its way: there is nothing to show it for.
+      if (places.inPlace("window").length === 0) {
+        pane.window.close();
+        return;
+      }
       pane.window.show();
     };
 
@@ -904,7 +944,7 @@ export const serveBrowser = (options: {
     const laidOut = (pane: Pane) => {
       if (pane.revealed || pane.placement.bounds === null) return;
       moveArriving();
-      // With no tab left to show, as one closed on its way, it shows as it is.
+      // With no tab left to show, as one closed on its way, it closes as it would show.
       if (pane.placement.tab === front.window) reveal(pane);
     };
 
@@ -1502,10 +1542,13 @@ export const serveBrowser = (options: {
           places.put(saved.front, "panel", true);
       }).pipe(
         Effect.ensuring(
-          Effect.sync(() => {
-            restoring = false;
-            changed();
-          }),
+          Effect.andThen(
+            Effect.sync(() => {
+              restoring = false;
+              changed();
+            }),
+            Deferred.succeed(restored, undefined),
+          ),
         ),
         Effect.forkScoped,
       );
@@ -1627,6 +1670,12 @@ export const serveBrowser = (options: {
         keepDownloads();
         changed();
       },
+      seeDownloads: () => {
+        if ([...downloads.values()].every((download) => download.seen)) return;
+        for (const download of downloads.values()) download.seen = true;
+        keepDownloads();
+        changed();
+      },
       history,
       clearCache: () => electronSession.fromPartition(BROWSER_PARTITION).clearCache(),
       show,
@@ -1638,6 +1687,8 @@ export const serveBrowser = (options: {
         if (dragging?.tab === ref && dragging.from !== from) dragging.index = index;
       },
       closeWindow: () => panes.get("window")?.window.close(),
+      raiseWindow: () => bringForward(panes.get("window")?.window),
+      restored: Deferred.await(restored),
       zoomed,
       savePdf,
       fullscreen,
@@ -1879,11 +1930,7 @@ export const serveBrowser = (options: {
       openFromSystem: (url) => {
         command({ _tag: "open", input: url, private: false, place: "window" }, "window");
         // A window already open comes forward; a new one does as it shows.
-        const pane = panes.get("window");
-        if (pane === undefined || pane.window.isDestroyed()) return;
-        if (pane.window.isMinimized()) pane.window.restore();
-        pane.window.show();
-        pane.window.focus();
+        bringForward(panes.get("window")?.window);
       },
     };
   });

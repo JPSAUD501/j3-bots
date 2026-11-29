@@ -439,6 +439,7 @@ const sentences = {
   "desktopBrowser.toWindow": "Abrir em janela",
   "desktopBrowser.toPanel": "Pôr ao lado da conversa",
   "desktopBrowser.close": "Fechar o navegador",
+  "desktopBrowser.raiseWindow": "Mostrar a janela do navegador",
   "desktopBrowser.toConversation": "Conversa",
   "desktopBrowser.menu": "Menu",
   "desktopBrowser.menu.reopen": "Reabrir aba fechada",
