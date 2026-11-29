@@ -254,7 +254,7 @@ const pagesFor = (
               intents.update !== undefined ||
               intents.diagnostics !== undefined ||
               data.settings?.telemetry !== undefined ||
-              intents.whatsNew.view.releases.length > 0
+              intents.whatsNew.view.versions.length > 0
             );
           default:
             return true;

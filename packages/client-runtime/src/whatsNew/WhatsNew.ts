@@ -61,11 +61,24 @@ export const whatsNewStore = (storage: {
   },
 });
 
+/**
+ * The entries of the releases to show, which load apart from the client's
+ * first load: `waiting` until they are needed and while they load, `read`
+ * once loaded, `unread` when they could not be, until What's new is opened
+ * again.
+ */
+export type WhatsNewEntries =
+  | { readonly _tag: "waiting" }
+  | { readonly _tag: "read"; readonly releases: ReadonlyArray<WhatsNewRelease> }
+  | { readonly _tag: "unread" };
+
 export interface WhatsNewView {
   /** The releases up to the server's, newest first. Empty: there is nothing to show, and no place for it. */
-  readonly releases: ReadonlyArray<WhatsNewRelease>;
+  readonly versions: ReadonlyArray<ReleaseNumber>;
   /** The release the mark names until What's new is opened; null for no mark. */
   readonly mark: ReleaseNumber | null;
+  /** The entries of `versions`' releases, in their order. */
+  readonly entries: WhatsNewEntries;
 }
 
 /** `x.y.z` of a version, whatever its pre-release: a candidate or a nightly leads to it. */
@@ -80,32 +93,57 @@ const compare = (
   b: readonly [number, number, number],
 ): number => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
 
+/** Where the entries are: not asked for, loading, loaded, or failed to load. */
+type Loaded =
+  | { readonly _tag: "idle" | "loading" | "failed" }
+  | { readonly _tag: "loaded"; readonly catalog: ReadonlyArray<WhatsNewRelease> };
+
 /**
  * What a device shows: the releases no newer than the server it last saw,
  * and a mark for the newest of them unless it was opened. A device that
  * never opened What's new has the mark too, the first time there is anything.
  */
 const whatsNewView = (
-  catalog: ReadonlyArray<WhatsNewRelease>,
+  versions: ReadonlyArray<ReleaseNumber>,
   seen: WhatsNewSeen,
+  loaded: Loaded,
 ): WhatsNewView => {
   const server = seen.server === null ? null : numbersOf(seen.server);
-  if (server === null) return { releases: [], mark: null };
-  const releases = catalog
-    .flatMap((release) => {
-      const numbers = numbersOf(release.version);
-      return numbers !== null && compare(numbers, server) <= 0 ? [{ release, numbers }] : [];
+  if (server === null) return { versions: [], mark: null, entries: { _tag: "waiting" } };
+  const shown = versions
+    .flatMap((version) => {
+      const numbers = numbersOf(version);
+      return numbers !== null && compare(numbers, server) <= 0 ? [{ version, numbers }] : [];
     })
     .sort((a, b) => compare(b.numbers, a.numbers));
-  const newest = releases[0];
+  const newest = shown[0];
   const opened = seen.opened === null ? null : numbersOf(seen.opened);
+  const shownVersions = shown.map(({ version }) => version);
   return {
-    releases: releases.map(({ release }) => release),
+    versions: shownVersions,
     mark:
       newest !== undefined && (opened === null || compare(newest.numbers, opened) > 0)
-        ? newest.release.version
+        ? newest.version
         : null,
+    entries: entriesOf(shownVersions, loaded),
   };
+};
+
+const entriesOf = (versions: ReadonlyArray<ReleaseNumber>, loaded: Loaded): WhatsNewEntries => {
+  switch (loaded._tag) {
+    case "idle":
+    case "loading":
+      return { _tag: "waiting" };
+    case "failed":
+      return { _tag: "unread" };
+    case "loaded":
+      return {
+        _tag: "read",
+        releases: versions.flatMap(
+          (version) => loaded.catalog.find((release) => release.version === version) ?? [],
+        ),
+      };
+  }
 };
 
 /** A release as the mark names it: `0.14` for `0.14.0`, `0.14.1` as it is. */
@@ -128,7 +166,10 @@ const runningVersion = (view: ServerUpdateView): string | null => {
 
 export interface WhatsNew {
   readonly view: Readable<WhatsNewView>;
-  /** The operator opened What's new: the mark goes until a newer release with entries reaches them. */
+  /**
+   * The operator opened What's new: the mark goes until a newer release with
+   * entries reaches them, and the entries load if they have not.
+   */
   readonly open: () => void;
 }
 
@@ -136,26 +177,48 @@ export interface WhatsNewDeps {
   /** The server's updates as this client reads them, which say the version it runs. */
   readonly server: Readable<ServerUpdateView>;
   readonly store: WhatsNewStore;
-  readonly catalog: ReadonlyArray<WhatsNewRelease>;
+  /** Every release with entries. */
+  readonly versions: ReadonlyArray<ReleaseNumber>;
+  /** Their entries, loaded once a mark is up or What's new is opened. */
+  readonly load: () => Promise<ReadonlyArray<WhatsNewRelease>>;
 }
 
 export const makeWhatsNew = (deps: WhatsNewDeps): WhatsNew => {
   let seen = deps.store.read();
-  const view = new Cell(whatsNewView(deps.catalog, seen));
+  let loaded: Loaded = { _tag: "idle" };
+  const view = new Cell(whatsNewView(deps.versions, seen, loaded));
+  const show = (): void => view.set(whatsNewView(deps.versions, seen, loaded));
+  const load = (): void => {
+    if (loaded._tag === "loading" || loaded._tag === "loaded") return;
+    loaded = { _tag: "loading" };
+    show();
+    deps.load().then(
+      (catalog) => {
+        loaded = { _tag: "loaded", catalog };
+        show();
+      },
+      () => {
+        loaded = { _tag: "failed" };
+        show();
+      },
+    );
+  };
   const keep = (next: WhatsNewSeen): void => {
     seen = next;
     deps.store.write(next);
-    view.set(whatsNewView(deps.catalog, next));
+    show();
   };
   const follow = (): void => {
     const server = runningVersion(deps.server.get());
     if (server !== null && server !== seen.server) keep({ ...seen, server });
+    if (view.get().mark !== null) load();
   };
   deps.server.subscribe(follow);
   follow();
   return {
     view,
     open: () => {
+      if (view.get().versions.length > 0) load();
       const mark = view.get().mark;
       if (mark !== null) keep({ ...seen, opened: mark });
     },

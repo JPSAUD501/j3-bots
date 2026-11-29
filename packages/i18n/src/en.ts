@@ -2915,6 +2915,7 @@ export const en = {
   "whatsNew.open": "Opens what’s new.",
   "whatsNew.close": "Close",
   "whatsNew.see": "See what’s new",
+  "whatsNew.unread": "Couldn’t load what’s new. Close it and open it again to try once more.",
   "updatePrompt.title": "J3 Bots {version} is here",
   "updatePrompt.titleApp": "J3 Bots {version} is ready for this app",
   "updatePrompt.plan.serverThenApp":

@@ -7,7 +7,7 @@ import {
   whatsNewStore,
 } from "@j3-bots/client-runtime";
 import { useJ3Client, useReadable } from "@j3-bots/client-runtime/react";
-import { WHATS_NEW } from "@j3-bots/i18n/whats-new";
+import { loadWhatsNew, WHATS_NEW_VERSIONS } from "@j3-bots/i18n/whats-new";
 import { Storage } from "expo-sqlite/kv-store";
 
 // "What's new" on the phone: one per client, kept in the app's storage, as
@@ -22,7 +22,8 @@ const whatsNewOf = (client: J3Client): WhatsNew => {
   if (found !== undefined) return found;
   const whatsNew = makeWhatsNew({
     server: client.serverUpdate.view,
-    catalog: WHATS_NEW,
+    versions: WHATS_NEW_VERSIONS,
+    load: loadWhatsNew,
     store: whatsNewStore({
       get: () => Storage.getItemSync(SEEN_KEY),
       set: (value) => Storage.setItemSync(SEEN_KEY, value),

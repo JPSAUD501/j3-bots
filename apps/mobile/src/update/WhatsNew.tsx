@@ -26,6 +26,10 @@ export function WhatsNewScreen() {
   const insets = useSafeAreaInsets();
   const client = useJ3Client();
   const { view, open } = useWhatsNew();
+  // Seeing it loads its entries and drops the mark, and drops a newer one that comes while it is open.
+  useEffect(() => {
+    open();
+  }, [open]);
   useEffect(() => {
     if (view.mark !== null) open();
   }, [view.mark, open]);
@@ -46,22 +50,28 @@ export function WhatsNewScreen() {
       }}
     >
       <Text className="text-sm text-muted-foreground">{t("whatsNew.description")}</Text>
-      {view.releases.map((release) => (
-        <View key={release.version} className="gap-4">
-          <Text accessibilityRole="header" className="text-xs font-medium text-muted-foreground">
-            {t("whatsNew.release", { version: releaseName(release.version) })}
-          </Text>
-          {release.entries.map((entry) => (
-            <View key={entry.title.en} className="gap-1">
-              <Text className="text-base font-medium text-foreground">{entry.title[locale]}</Text>
-              <Text className="text-sm text-foreground">{entry.body[locale]}</Text>
-              {entry.where !== undefined && (
-                <Text className="text-sm text-muted-foreground">{entry.where[locale]}</Text>
-              )}
-            </View>
-          ))}
-        </View>
-      ))}
+      {view.entries._tag === "unread" && (
+        <Text accessibilityRole="alert" className="text-sm text-muted-foreground">
+          {t("whatsNew.unread")}
+        </Text>
+      )}
+      {view.entries._tag === "read" &&
+        view.entries.releases.map((release) => (
+          <View key={release.version} className="gap-4">
+            <Text accessibilityRole="header" className="text-xs font-medium text-muted-foreground">
+              {t("whatsNew.release", { version: releaseName(release.version) })}
+            </Text>
+            {release.entries.map((entry) => (
+              <View key={entry.title.en} className="gap-1">
+                <Text className="text-base font-medium text-foreground">{entry.title[locale]}</Text>
+                <Text className="text-sm text-foreground">{entry.body[locale]}</Text>
+                {entry.where !== undefined && (
+                  <Text className="text-sm text-muted-foreground">{entry.where[locale]}</Text>
+                )}
+              </View>
+            ))}
+          </View>
+        ))}
     </ScrollView>
   );
 }
@@ -85,8 +95,8 @@ export function WhatsNewNotice() {
 export function WhatsNewRow() {
   const { t } = useI18n();
   const navigation = useNavigation<Navigation>();
-  const { releases, mark } = useWhatsNew().view;
-  if (releases.length === 0) return null;
+  const { versions, mark } = useWhatsNew().view;
+  if (versions.length === 0) return null;
   const title = t("whatsNew.title");
   const marked = mark === null ? null : t("whatsNew.mark", { version: releaseName(mark) });
   return (

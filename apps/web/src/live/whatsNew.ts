@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { type J3Client, makeWhatsNew, type WhatsNew, whatsNewStore } from "@j3-bots/client-runtime";
 import { useJ3Client, useReadable } from "@j3-bots/client-runtime/react";
-import { WHATS_NEW } from "@j3-bots/i18n/whats-new";
+import { loadWhatsNew, WHATS_NEW_VERSIONS } from "@j3-bots/i18n/whats-new";
 import type { WhatsNewIntents } from "../components/WhatsNew";
 
 // "What's new" on the web and in the desktop app: one per client, kept in
@@ -16,7 +16,8 @@ const whatsNewOf = (j3: J3Client): WhatsNew => {
   if (found !== undefined) return found;
   const whatsNew = makeWhatsNew({
     server: j3.serverUpdate.view,
-    catalog: WHATS_NEW,
+    versions: WHATS_NEW_VERSIONS,
+    load: loadWhatsNew,
     store: whatsNewStore({
       get: () => window.localStorage.getItem(SEEN_KEY),
       set: (value) => window.localStorage.setItem(SEEN_KEY, value),

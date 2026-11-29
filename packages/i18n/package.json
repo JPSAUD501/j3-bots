@@ -16,6 +16,10 @@
     "./whats-new": {
       "types": "./src/whatsNew/index.ts",
       "import": "./src/whatsNew/index.ts"
+    },
+    "./whats-new/catalog": {
+      "types": "./src/whatsNew/catalog.ts",
+      "import": "./src/whatsNew/catalog.ts"
     }
   },
   "scripts": {
