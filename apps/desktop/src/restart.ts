@@ -3,6 +3,7 @@
 import * as NodeChildProcess from "node:child_process";
 import * as NodePath from "node:path";
 import { app } from "electron";
+import { BROWSER_SWITCH } from "./browserSwitch.ts";
 import { appOrigin, schemeOf } from "./identity.ts";
 import { webLinksIn } from "./webLinkArgs.ts";
 
@@ -77,6 +78,10 @@ export const launchCommand = (): ReadonlyArray<string> => {
   return [process.execPath, app.getAppPath(), ...unsandboxed];
 };
 
+/** `words`, a command such as `launchCommand()`'s, as a line Windows reads: each quoted. */
+export const windowsCommandLine = (words: ReadonlyArray<string>): string =>
+  words.map((word) => `"${word.replaceAll('"', '\\"')}"`).join(" ");
+
 /**
  * Closes every descriptor above standard error, waits until the process `$1`
  * is gone, then runs the rest of the arguments in its place.
@@ -90,14 +95,21 @@ const START_ONCE_GONE = [
 
 /**
  * The arguments the app was started with, such as `--no-sandbox`, without a
- * link to the app it was started to follow (`appLinks.ts`) or a web link the
- * system handed it (`webLinks.ts`): a restart opens nothing by itself.
+ * link to the app it was started to follow (`appLinks.ts`), a web link the
+ * system handed it (`webLinks.ts`) or J3 Browser's switch: a restart opens
+ * nothing by itself, and shows the main window, with the browser's tabs
+ * where they were.
  */
 const restartArgs = (): Array<string> => {
   const scheme = schemeOf(appOrigin(app.isPackaged));
   return process.argv
     .slice(1)
-    .filter((arg) => !arg.toLowerCase().startsWith(`${scheme}:`) && webLinksIn([arg]).length === 0);
+    .filter(
+      (arg) =>
+        arg !== BROWSER_SWITCH &&
+        !arg.toLowerCase().startsWith(`${scheme}:`) &&
+        webLinksIn([arg]).length === 0,
+    );
 };
 
 /**

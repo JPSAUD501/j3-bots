@@ -318,6 +318,12 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("closeWindow", {}),
   /** Brings the browser's own window in front of the person, restored if it was minimized. */
   Schema.TaggedStruct("raiseWindow", {}),
+  /**
+   * The browser in its own window, as J3 Browser opens it: the window comes
+   * forward when it is open; otherwise it opens with every tab beside the
+   * conversation, the one in front still in front, or with a new tab.
+   */
+  Schema.TaggedStruct("openWindow", {}),
   // The tab strip's.
   /**
    * Puts the tab at `index` among `place`'s tabs, in front there if it came

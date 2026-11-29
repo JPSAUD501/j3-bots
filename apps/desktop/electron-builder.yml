@@ -100,6 +100,18 @@ appImage:
   artifactName: J3-Bots-${arch}.${ext}
 deb:
   artifactName: j3-bots_${version}_${arch}.${ext}
+  # J3 Browser, an action of the deb's desktop entry: the dock's and the app
+  # grid's menu on the app start the app's browser in its own window, or
+  # bring it forward (`--browser`, src/browserLaunch.ts). Exec names the
+  # program as the entry's own Exec does, under /opt/<productName>. An
+  # AppImage installs no entry of its own, so it carries none.
+  desktop:
+    entry:
+      Actions: browser;
+    desktopActions:
+      browser:
+        Name: J3 Browser
+        Exec: '"/opt/J3 Bots/j3-bots" --browser'
 
 mac:
   target: [dmg, zip]
@@ -122,8 +134,10 @@ mac:
     - from: ../../dist/release/server-runtime/darwin-${arch}
       to: server-runtime
 
-# Uninstalling removes the app from Windows' list of web browsers, which it
-# adds itself to when the person makes it the default (src/defaultBrowser.ts).
+# The installer adds J3 Browser to the Start menu beside J3 Bots, and
+# uninstalling removes it, and the app from Windows' list of web browsers,
+# which it adds itself to when the person makes it the default
+# (src/defaultBrowser.ts).
 nsis:
   include: installer.nsh
 

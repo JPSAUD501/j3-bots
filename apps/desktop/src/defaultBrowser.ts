@@ -22,7 +22,8 @@ import {
 } from "./defaultBrowserLinux.ts";
 import { renderBrowserEntry, WEB_SCHEMES } from "./desktopEntry.ts";
 import { appOrigin, schemeOf } from "./identity.ts";
-import { launchCommand, runningAppImage } from "./restart.ts";
+import { BROWSER_SWITCH } from "./browserSwitch.ts";
+import { launchCommand, runningAppImage, windowsCommandLine } from "./restart.ts";
 import { DesktopSettings } from "./settings.ts";
 
 // The app as the system's web browser, which the person makes it from
@@ -63,7 +64,9 @@ const linuxEntry = Effect.fn("DefaultBrowser.linuxEntry")(function* () {
   return {
     applications,
     name: packaged ? PACKAGE_ENTRY : `${IDENTITY}-browser.desktop`,
-    text: packaged ? null : renderBrowserEntry({ name: NAME, command: launchCommand() }),
+    text: packaged
+      ? null
+      : renderBrowserEntry({ name: NAME, command: [...launchCommand(), BROWSER_SWITCH] }),
   } satisfies LinuxBrowserEntry;
 });
 
@@ -122,11 +125,8 @@ const regValue = (key: string, name: string | null, value: string) =>
     "/f",
   ]);
 
-/** A word of a command line Windows reads, quoted. */
-const quoted = (word: string) => `"${word.replaceAll('"', '\\"')}"`;
-
 const registerOnWindows = Effect.fn("DefaultBrowser.registerOnWindows")(function* () {
-  const command = launchCommand().map(quoted).join(" ");
+  const command = windowsCommandLine(launchCommand());
   const classKey = `Software\\Classes\\${WINDOWS_CLASS}`;
   const values: ReadonlyArray<readonly [string, string | null, string]> = [
     [classKey, null, `${NAME} web page`],
@@ -143,7 +143,12 @@ const registerOnWindows = Effect.fn("DefaultBrowser.registerOnWindows")(function
       (scheme) =>
         [`${WINDOWS_CLIENT}\\Capabilities\\URLAssociations`, scheme, WINDOWS_CLASS] as const,
     ),
-    [`${WINDOWS_CLIENT}\\shell\\open\\command`, null, command],
+    // Started as the system's browser without a link, the app opens J3 Browser.
+    [
+      `${WINDOWS_CLIENT}\\shell\\open\\command`,
+      null,
+      windowsCommandLine([...launchCommand(), BROWSER_SWITCH]),
+    ],
     ["Software\\RegisteredApplications", NAME, `${WINDOWS_CLIENT}\\Capabilities`],
   ];
   for (const [key, name, value] of values) {

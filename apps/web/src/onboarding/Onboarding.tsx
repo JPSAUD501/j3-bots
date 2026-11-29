@@ -44,7 +44,7 @@ import { Button } from "../components/ui/button";
 import { cn } from "../lib/cn";
 import { openArrived } from "./handoff";
 import { useReducedMotion } from "./motion";
-import { BigButton, bigFieldClass, StepTitle } from "./parts";
+import { BigButton, bigFieldClass, DarkStage, StepTitle } from "./parts";
 import { clearProgress, readProgress, writeProgress } from "./progress";
 import { Stage, type StageHandle } from "./Stage";
 
@@ -328,10 +328,7 @@ export function Onboarding({
   };
 
   return (
-    <div
-      className="onboarding dark @container relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background text-foreground"
-      style={style}
-    >
+    <DarkStage className="@container relative overflow-hidden" style={style}>
       <div className="relative mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col @3xl:my-auto @3xl:max-h-180">
         <header className="relative z-10 flex h-14 shrink-0 items-center px-3">
           <span className="w-10">
@@ -376,7 +373,7 @@ export function Onboarding({
           quiet={step === "arrival" || (step === "connect" && connectStepSaysProgress(engine))}
         />
       </div>
-    </div>
+    </DarkStage>
   );
 }
 

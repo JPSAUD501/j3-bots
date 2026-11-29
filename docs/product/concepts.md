@@ -129,4 +129,4 @@ From the bot's side, a connector is a set of tools named after it (`notion__sear
 
 ## Names
 
-The product is called **J3 Bots**. Its command is `j3-bots`, its data directory is `~/.j3-bots`, its environment variables start with `J3_`, the desktop and mobile apps' link scheme is `j3bots://`, and its packages are in the `@j3-bots/*` scope. J3 Bots is not affiliated with T3 Code or its authors: it runs their server as its engine, unmodified.
+The product is called **J3 Bots**. Its command is `j3-bots`, its data directory is `~/.j3-bots`, its environment variables start with `J3_`, the desktop and mobile apps' link scheme is `j3bots://`, and its packages are in the `@j3-bots/*` scope. On a computer, the desktop app's browser opened from the system in its own window is **J3 Browser**: the same app and the same browser, not another product. J3 Bots is not affiliated with T3 Code or its authors: it runs their server as its engine, unmodified.

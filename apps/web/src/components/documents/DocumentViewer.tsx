@@ -5,7 +5,6 @@ import type { Attachment } from "@j3-bots/contracts";
 import { DownloadIcon, FileWarningIcon, XIcon } from "lucide-react";
 import { useI18n } from "../../app/context";
 import { useHeldWhileClosing } from "../../lib/useHeldWhileClosing";
-import { UnderControls } from "../../live/windowControls";
 import { Button } from "../ui/button";
 import { DocumentContentView } from "./DocumentContentView";
 import { type DocumentState, factsOfState, shownPages, useDocument } from "./documents";
@@ -41,8 +40,6 @@ export function DocumentViewer({
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-40 bg-viewer transition-opacity duration-(--duration-state) ease-out data-ending-style:opacity-0 data-starting-style:opacity-0" />
         <Dialog.Popup className="fixed inset-0 z-40 flex flex-col pt-[max(env(safe-area-inset-top),var(--controls-height))] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-viewer-foreground outline-none transition-opacity duration-(--duration-state) ease-out data-ending-style:opacity-0 data-starting-style:opacity-0">
-          {/* White on black under the window's controls, in either theme. */}
-          <UnderControls text="var(--viewer-foreground)" />
           {held !== null && (
             <DocumentPane
               key={held.opening}

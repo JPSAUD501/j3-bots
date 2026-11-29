@@ -58,10 +58,12 @@ import {
 } from "electron";
 import { secretClipboard } from "@j3-bots/client-runtime/presentation";
 import { desktopIcon, renderAppIcon } from "@j3-bots/design-tokens/raster";
+import { opensBrowser } from "./browserSwitch.ts";
 import * as Appearance from "./appearance.ts";
 import * as AppLinks from "./appLinks.ts";
 import * as DefaultBrowser from "./defaultBrowser.ts";
 import * as Autostart from "./autostart.ts";
+import * as BrowserLaunch from "./browserLaunch.ts";
 import { inlineScriptSources, policyFor, resolveAsset } from "./assets.ts";
 import { serveBrowser } from "./browser/app.ts";
 import { isBrowserSession, setBrowserSwitches } from "./browser/host.ts";
@@ -203,6 +205,12 @@ const pageOf = (event: IpcMainInvokeEvent): ServerChoice.Page => ({
  */
 let bringForward: (() => void) | null = null;
 let launchedWhileStarting = false;
+/**
+ * Opens the browser's own window, once the browser is there (J3 Browser,
+ * `browserLaunch.ts`). Until then, a launch that asked for it is remembered.
+ */
+let openBrowserWindow: (() => void) | null = null;
+let browserWhileStarting = false;
 
 /** Keeps every web contents on the app's pages, and sends links out to the system. */
 const lockNavigation = (contents: WebContents) => {
@@ -231,6 +239,9 @@ const program = Effect.gen(function* () {
   // Started by the system as the operator signed in: the app opens in the
   // tray, its window shown only when they ask for it.
   const hidden = Autostart.launchedHidden();
+  // Started as J3 Browser, or with a web link: the browser's window opens, and the main one stays away.
+  const startedWithLinks = webLinks.waiting();
+  const asBrowser = opensBrowser(process.argv) || startedWithLinks;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const settings = yield* Settings.DesktopSettings;
@@ -641,7 +652,15 @@ const program = Effect.gen(function* () {
     },
   });
   mainContents = window.webContents;
-  if (placed.maximized) window.maximize();
+  // Maximizing shows a window: one that opens out of sight does so as it first shows, and
+  // stays maximized in the settings until then.
+  let maximizesOnShow = placed.maximized && (hidden || asBrowser);
+  if (maximizesOnShow) {
+    window.once("show", () => {
+      maximizesOnShow = false;
+      window.maximize();
+    });
+  } else if (placed.maximized) window.maximize();
   yield* Appearance.serve({ window, appearance, fromApp });
   yield* WindowControls.serve({ fromApp });
   // A restart the page asks for, as once a keyring is unlocked (Chromium
@@ -691,7 +710,7 @@ const program = Effect.gen(function* () {
 
   const saveBounds = () => {
     const bounds = window.getNormalBounds();
-    const state = { ...bounds, maximized: window.isMaximized() };
+    const state = { ...bounds, maximized: maximizesOnShow || window.isMaximized() };
     return runPromise(
       settings
         .update((current) => ({ ...current, window: state }))
@@ -703,13 +722,18 @@ const program = Effect.gen(function* () {
 
   // The window's place is saved as it closes, before it goes. While the bots
   // run on this computer, closing the window only hides it: the app stays in
-  // the tray, and the bots keep working, until the operator quits.
+  // the tray, and the bots keep working, until the operator quits. While the
+  // browser's own window is open it only hides too, as the browser needs its
+  // page; the app closes with the browser's window once neither shows.
+  const staysInTray = () => {
+    const { mode, moved } = runSync(settings.get);
+    return mode === "local" && moved === null;
+  };
   let saved = false;
   window.on("close", (event) => {
     if (saved) return;
     event.preventDefault();
-    const { mode, moved } = runSync(settings.get);
-    if (!quitting && mode === "local" && moved === null) {
+    if (!quitting && (staysInTray() || browserApp.windowOpen())) {
       void saveBounds();
       window.hide();
       return;
@@ -718,6 +742,10 @@ const program = Effect.gen(function* () {
       saved = true;
       window.close();
     });
+  });
+  browserApp.onWindowClosed(() => {
+    if (quitting || window.isDestroyed() || window.isVisible() || staysInTray()) return;
+    window.close();
   });
 
   const forward = () => {
@@ -736,6 +764,12 @@ const program = Effect.gen(function* () {
   yield* links.serve({ window, fromApp, bringForward: forward });
   yield* DefaultBrowser.serve(fromApp);
   webLinks.serve(browserApp.openFromSystem);
+  yield* BrowserLaunch.serve(browserApp.openWindow);
+  openBrowserWindow = browserApp.openWindow;
+  // A web link opens the browser's window by itself.
+  if ((asBrowser && !startedWithLinks) || browserWhileStarting) {
+    browserApp.openWindow();
+  }
   yield* SignInRelay.serve({ window, fromApp, bringForward: forward });
   yield* LinkHandler.register(SCHEME).pipe(Effect.forkScoped);
   const sendCommand = commandSender(window);
@@ -787,6 +821,7 @@ const program = Effect.gen(function* () {
     fromApp,
     bringForward: forward,
     toggleQuickAccess: quickAccess.toggle,
+    openBrowserWindow: browserApp.openWindow,
     localServer: localServerChanges,
     phoneAccess: phone.changes,
   });
@@ -830,7 +865,7 @@ const program = Effect.gen(function* () {
   );
 
   window.once("ready-to-show", () => {
-    if (hidden && !launchedWhileStarting) return;
+    if ((hidden || asBrowser) && !launchedWhileStarting) return;
     window.show();
     if (launchedWhileStarting) window.focus();
   });
@@ -873,6 +908,12 @@ if (app.requestSingleInstanceLock()) {
     // The system starting the app again as the operator signs in shows nothing,
     // and a web link shows the browser's window, in front of this one.
     if (Autostart.startsHidden(argv) || webLinksIn(argv).length > 0) return;
+    // J3 Browser opens the browser's window, or brings it forward, and leaves the main one where it is.
+    if (opensBrowser(argv)) {
+      if (openBrowserWindow === null) browserWhileStarting = true;
+      else openBrowserWindow();
+      return;
+    }
     if (bringForward === null) launchedWhileStarting = true;
     else bringForward();
   });

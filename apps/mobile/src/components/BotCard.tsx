@@ -87,14 +87,6 @@ export function useBotCardPress(botId: BotId | null, name: string) {
   };
 }
 
-const DOT: Record<CardStatus, string> = {
-  working: "bg-success",
-  waiting: "bg-waiting",
-  free: "bg-muted-foreground/50",
-  paused: "bg-blocked",
-  stuck: "bg-blocked",
-};
-
 const STATUS_TEXT: Record<CardStatus, string> = {
   working: "text-muted-foreground",
   waiting: "text-waiting",
@@ -107,14 +99,7 @@ const STATUS_TEXT: Record<CardStatus, string> = {
 function CardFace({ bot }: { readonly bot: Bot }) {
   const ctx = usePresentation();
   const { status } = cardLines(bot, [], null, ctx);
-  return (
-    <View>
-      <LiveBotAvatar bot={bot} size={48} ground="surface" />
-      <View
-        className={`absolute -end-0.5 -bottom-0.5 size-3.5 rounded-pill border-[3px] border-surface ${DOT[status]}`}
-      />
-    </View>
-  );
+  return <LiveBotAvatar bot={bot} size={48} ground="surface" status={status} />;
 }
 
 /** Everything under the card's title: as the web's card, top to bottom. */

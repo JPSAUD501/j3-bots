@@ -12,6 +12,8 @@ interface WebLinks {
   readonly receive: (args: ReadonlyArray<string>) => void;
   /** Opens each link with `open` from now on, those that waited first. */
   readonly serve: (open: (url: string) => void) => void;
+  /** Whether a link waits for the browser, as one the launch was given, or macOS handed over as it started. */
+  readonly waiting: () => boolean;
 }
 
 /**
@@ -36,5 +38,6 @@ export const start = (): WebLinks => {
       open = opener;
       for (const url of waiting.splice(0)) opener(url);
     },
+    waiting: () => waiting.length > 0,
   };
 };

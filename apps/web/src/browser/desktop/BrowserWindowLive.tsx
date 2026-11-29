@@ -36,7 +36,7 @@ function Themed({ app }: { readonly app: Desktop }) {
   const state = useDesktopBrowser(app.browser);
   // The window is named by its tab in front, as a browser's is.
   const front = state === null ? null : frontOf(state, "window");
-  const title = front === null ? "J3 Bots" : tabName(front, named);
+  const title = front === null ? "J3 Browser" : tabName(front, named);
   useEffect(() => {
     document.title = title;
   }, [title]);

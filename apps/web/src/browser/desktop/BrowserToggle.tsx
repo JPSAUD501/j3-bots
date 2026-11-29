@@ -2,9 +2,15 @@
 import { botBrowsing } from "@j3-bots/client-runtime/presentation";
 import type { Bot } from "@j3-bots/contracts";
 import type { DesktopBrowserState } from "@j3-bots/desktop-bridge";
-import { GlobeIcon } from "lucide-react";
+import { AppWindowIcon, GlobeIcon, PanelRightIcon, XIcon } from "lucide-react";
 import { useI18n } from "../../app/context";
 import { Button } from "../../components/ui/button";
+import {
+  ContextMenu,
+  ContextMenuPopup,
+  ContextMenuTrigger,
+  MenuItem,
+} from "../../components/ui/menu";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import { useViewerTabs } from "../context";
 import { TabDot, type TabMark } from "../TabDot";
@@ -16,7 +22,8 @@ import { livesInWindow } from "./state";
  * alone, the globe brings that window forward instead: the browser is there,
  * and a tab comes back beside the conversation from its strip or its menu.
  * A dot says one of the conversation's `bots` is on a tab, as the header's
- * globe has elsewhere.
+ * globe has elsewhere. Its menu, on a right-click, also opens the browser in
+ * its own window, as J3 Browser does.
  */
 export function BrowserToggle({
   bots,
@@ -47,21 +54,43 @@ export function BrowserToggle({
   const onIt = first === undefined ? undefined : bots.find((bot) => bot.id === first.botId);
   const onTab =
     onIt === undefined ? undefined : t("browser.header.onTab", { name: onIt.profile.name });
+  const label = t(
+    open ? "desktopBrowser.close" : inWindow ? "desktopBrowser.raiseWindow" : "browser.open",
+  );
+  const act = inWindow ? () => bridge.command({ _tag: "raiseWindow" }) : onToggle;
   return (
-    <Button
-      variant="ghost-muted"
-      size="icon"
-      onClick={inWindow ? () => bridge.command({ _tag: "raiseWindow" }) : onToggle}
-      aria-pressed={open}
-      aria-label={t(
-        open ? "desktopBrowser.close" : inWindow ? "desktopBrowser.raiseWindow" : "browser.open",
-      )}
-      aria-description={onTab}
-      title={onTab}
-      className="relative"
-    >
-      <GlobeIcon />
-      {mark !== null && <TabDot mark={mark} />}
-    </Button>
+    <ContextMenu>
+      <ContextMenuTrigger
+        render={
+          <Button
+            variant="ghost-muted"
+            size="icon"
+            onClick={act}
+            aria-pressed={open}
+            aria-label={label}
+            aria-description={onTab}
+            title={onTab}
+            className="relative"
+          >
+            <GlobeIcon />
+            {mark !== null && <TabDot mark={mark} />}
+          </Button>
+        }
+      />
+      <ContextMenuPopup>
+        <MenuItem
+          onClick={act}
+          icon={open ? <XIcon /> : inWindow ? <AppWindowIcon /> : <PanelRightIcon />}
+        >
+          {label}
+        </MenuItem>
+        {/* With every tab in its window already, the row above brings it forward. */}
+        {!inWindow && (
+          <MenuItem onClick={() => bridge.command({ _tag: "openWindow" })} icon={<AppWindowIcon />}>
+            {t("desktopBrowser.openWindow")}
+          </MenuItem>
+        )}
+      </ContextMenuPopup>
+    </ContextMenu>
   );
 }

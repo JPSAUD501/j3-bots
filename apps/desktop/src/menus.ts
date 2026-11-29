@@ -78,6 +78,8 @@ interface Options {
   readonly bringForward: () => void;
   /** What the global shortcut does: opens quick access, or closes it. */
   readonly toggleQuickAccess: (from: Opener) => void;
+  /** Opens the browser in its own window, or brings it forward, as J3 Browser does. */
+  readonly openBrowserWindow: () => void;
   /** The server this computer runs, in local mode, now and as it changes; `null` in any other. */
   readonly localServer: Stream.Stream<LocalServerState | null>;
   /** Phone access to that server, now and as it changes. */
@@ -97,6 +99,7 @@ export const serve = Effect.fn("desktop.menus")(function* ({
   fromApp,
   bringForward,
   toggleQuickAccess,
+  openBrowserWindow,
   localServer,
   phoneAccess,
 }: Options) {
@@ -250,6 +253,12 @@ export const serve = Effect.fn("desktop.menus")(function* ({
           {
             label: t("desktop.menu.window"),
             submenu: [
+              {
+                id: "browserWindow",
+                label: t("desktop.menu.browserWindow"),
+                click: openBrowserWindow,
+              },
+              { type: "separator" },
               { role: "minimize", label: t("desktop.menu.minimize") },
               { role: "close", label: t("desktop.menu.close") },
               ...(MAC ? [{ role: "front", label: t("desktop.menu.front") } as const] : []),

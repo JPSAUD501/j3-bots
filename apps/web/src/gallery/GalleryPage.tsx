@@ -237,7 +237,7 @@ import type { RosterIntents, RosterMenuContext } from "../components/RosterMenu"
 import { AnsweringLine } from "../components/AnsweringLine";
 import { RoomWork } from "../components/RoomWork";
 import { RosterRow } from "../components/RosterRow";
-import { PrimaryBadge } from "../components/avatar/PrimaryBadge";
+import { AvatarMarks } from "../components/avatar/AvatarMarks";
 import { RoutineRunList } from "../components/RoutineRuns";
 import { RoutineTrack, RoutineTrackWindow } from "../components/RoutineTrack";
 import {
@@ -1073,17 +1073,17 @@ function AvatarsSection() {
           ))}
         </div>
       </Labeled>
-      <Labeled label="The primary bot's mark at 24, 32, 40 and 52 px: it names a role, so the light still says what the bot is doing">
+      <Labeled label="The primary bot's mark at 24, 32, 40, 52 and 64 px, and beside each the status dot a face carries in the rail and the card, in the other lower corner: the star names a role, so the light still says what the bot is doing">
         <div className="flex flex-wrap items-end gap-4">
-          {([24, 32, 40, 52] as const).map((size) => (
-            <PrimaryBadge key={size} primary size={size}>
+          {([24, 32, 40, 52, 64] as const).map((size) => (
+            <AvatarMarks key={size} primary status="working" size={size}>
               <BotAvatar
                 avatar={team.bots.scout.profile.avatar}
                 seed={team.bots.scout.id}
                 state="working"
                 size={size}
               />
-            </PrimaryBadge>
+            </AvatarMarks>
           ))}
         </div>
       </Labeled>
