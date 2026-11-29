@@ -128,6 +128,12 @@ export interface DesktopBrowser {
   readonly show: (ref: BrowserTabRef, window: BaseWindow, bounds: Rectangle) => void;
   /** Hides the tab's view where it is: a hidden view keeps its page, and paints when watched. */
   readonly hide: (ref: BrowserTabRef) => void;
+  /**
+   * Hides the tab's view under something of its window, a still of it in its
+   * place: the tab stays on the person's screen, so a bot's action there
+   * still waits for its pointer, and the page keeps drawing it.
+   */
+  readonly cover: (ref: BrowserTabRef) => void;
   /** Moves every tab `window` holds aside, hidden, before the window goes or hides. */
   readonly evacuate: (window: BaseWindow) => void;
   /** Takes the tabs the shelf keeps into `window`, back on the person's screen, where the shelf stays hidden. */
@@ -1420,6 +1426,9 @@ export const makeDesktopBrowser = (options: {
         if (entry === undefined) return;
         entry.tab.view.setVisible(false);
         run(entry.drawing.shown(false));
+      },
+      cover: (ref) => {
+        entries.get(ref)?.tab.view.setVisible(false);
       },
       evacuate: (window) => {
         for (const [view, home] of homes) {
