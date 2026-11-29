@@ -39,6 +39,7 @@ import {
   IPC_CHANNELS,
   CONTROLS_ROW,
 } from "@j3-bots/desktop-bridge";
+import { DesktopExtensions } from "@j3-bots/desktop-bridge/extensions";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -112,6 +113,7 @@ const decodeHistoryRequest = Schema.decodeUnknownOption(BrowserHistoryRequest);
 const encodeHistoryPage = Schema.encodeSync(BrowserHistoryPage);
 const decodePresence = Schema.decodeUnknownOption(BrowserPresence);
 const encodeState = Schema.encodeSync(DesktopBrowserState);
+const encodeExtensions = Schema.encodeSync(DesktopExtensions);
 const encodeStill = Schema.encodeSync(BrowserStill);
 const encodeFound = Schema.encodeSync(BrowserFound);
 /** A menu as the window's page takes it, checked first: one it would refuse is drawn nowhere. */
@@ -418,7 +420,7 @@ export const serveBrowser = (options: {
         if (tab !== undefined) runFork(browser.close(tab.ref));
       },
       browserWindow: () => pane?.window,
-      changed: () => changed(),
+      changed: () => extensionsChanged(),
     });
 
     const browser = yield* makeDesktopBrowser({
@@ -697,8 +699,26 @@ export const serveBrowser = (options: {
       downloadsUnseen: [...downloads.values()].some((download) => !download.seen),
       history: history.revision(),
       sites: [...permissions.sites()],
-      extensions: extensions.state(),
     });
+
+    let extensionsScheduled = false;
+    /**
+     * Tells the windows the extensions now, once for everything that changes
+     * together: on a channel of their own, so a tab that changes does not
+     * send them again.
+     */
+    const extensionsChanged = () => {
+      if (extensionsScheduled) return;
+      extensionsScheduled = true;
+      queueMicrotask(() => {
+        extensionsScheduled = false;
+        const state = encodeExtensions(extensions.state());
+        for (const window of pane === null ? [options.main] : [options.main, pane.window]) {
+          if (!window.isDestroyed())
+            window.webContents.send(IPC_CHANNELS.browserExtensionsChanged, state);
+        }
+      });
+    };
 
     /**
      * Moves `window`'s tabs aside while it is off the screen, hidden or
@@ -1822,6 +1842,9 @@ export const serveBrowser = (options: {
         ipcMain.handle(IPC_CHANNELS.browserState, (event) =>
           senderOf(event) === null ? null : encodeState(stateNow()),
         );
+        ipcMain.handle(IPC_CHANNELS.browserExtensions, (event) =>
+          senderOf(event) === null ? null : encodeExtensions(extensions.state()),
+        );
         ipcMain.on(IPC_CHANNELS.browserCommand, (event, raw: unknown) => {
           const decoded = decodeCommand(raw);
           const from = senderOf(event);
@@ -1903,6 +1926,7 @@ export const serveBrowser = (options: {
         Effect.sync(() => {
           ipcMain.removeAllListeners(IPC_CHANNELS.browserLink);
           ipcMain.removeHandler(IPC_CHANNELS.browserState);
+          ipcMain.removeHandler(IPC_CHANNELS.browserExtensions);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserPresence);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserLastBot);
           ipcMain.removeHandler(IPC_CHANNELS.browserSpelling);

@@ -314,7 +314,12 @@ import { shellShortcuts } from "../shell/shortcuts";
 import { SAMPLE_NOW, ids, sampleEfforts, sampleTeam } from "./sample";
 import { sampleBookmarks } from "./sampleBookmarks";
 import { sampleBrowser } from "./sampleBrowser";
-import { sampleDesktopBrowser, sampleDesktopTab, sampleTabRef } from "./sampleDesktopBrowser";
+import {
+  sampleDesktopBrowser,
+  sampleDesktopExtensions,
+  sampleDesktopTab,
+  sampleTabRef,
+} from "./sampleDesktopBrowser";
 import {
   longPlan,
   playedHandOff,
@@ -8114,6 +8119,7 @@ function DesktopBrowserFrame({
   readonly logins?: BrowserLogins;
 }) {
   const [bridge] = useState(() => sampleDesktopBrowser(state, menu));
+  const [extensions] = useState(() => sampleDesktopExtensions());
   const [bookmarks] = useState(() => sampleBookmarks(ids.scout));
   // Clearing a site's data from its info or the site settings, answered at once.
   const [source] = useState(() => sampleBrowser([]));
@@ -8121,6 +8127,7 @@ function DesktopBrowserFrame({
     <BrowserProvider source={source}>
       <DesktopBrowser
         bridge={bridge}
+        extensions={extensions}
         bookmarks={bookmarks}
         presence={onTabs === undefined ? undefined : samplePresence(onTabs)}
         logins={logins}
@@ -8195,7 +8202,6 @@ const desktopBrowserAt = (
   downloadsUnseen: false,
   history: 0,
   sites: [],
-  extensions: { unavailable: null, extensions: [] },
   ...change,
 });
 

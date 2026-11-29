@@ -11,6 +11,7 @@ import { useState } from "react";
 import { useI18n } from "../app/context";
 import { setBrowsingBarShown, useBrowsingBarShown } from "../browser/browsingBarShown";
 import { cn } from "../lib/cn";
+import { useDesktopExtensions } from "../live/desktopExtensions";
 import type {
   DesktopBrowserExtensions,
   DesktopBrowserImportIntents,
@@ -67,7 +68,7 @@ export function BrowserSection({
       {desktop !== null && <DefaultBrowserSection handle={desktop.defaultBrowser} />}
       {spelling !== undefined && <SpellingSection spelling={spelling} />}
       {openSiteSettings !== undefined && <SiteSettingsSection open={openSiteSettings} />}
-      {extensions !== undefined && <ExtensionsSection extensions={extensions} />}
+      {extensions !== undefined && <ExtensionsSection {...extensions} />}
       {signIns?._tag !== "unsupported" && (
         <SitesSection
           signIns={signIns?._tag === "ready" ? signIns.value : null}
@@ -121,12 +122,12 @@ function SiteSettingsSection({ open }: { open: () => void }) {
  * The extensions that come with the browser, each on until the person turns
  * it off here or on the extensions page, and the way to that page.
  */
-function ExtensionsSection({ extensions }: { extensions: DesktopBrowserExtensions }) {
+function ExtensionsSection({ extensions, browser }: DesktopBrowserExtensions) {
   const { t } = useI18n();
-  const { unavailable } = extensions.extensions;
-  const bundled = extensions.extensions.extensions.filter(
-    (extension) => extension.source._tag === "bundled",
-  );
+  const state = useDesktopExtensions(extensions);
+  if (state === null) return null;
+  const { unavailable } = state;
+  const bundled = state.extensions.filter((extension) => extension.source._tag === "bundled");
   return (
     <Section title={t("desktopBrowser.extensions")}>
       {unavailable === "no-sandbox" ? (
@@ -139,12 +140,14 @@ function ExtensionsSection({ extensions }: { extensions: DesktopBrowserExtension
             hint={extension.description}
             checked={extension.on}
             readOnly={false}
-            onChange={(on) => extensions.setOn(extension.id, on)}
+            onChange={(on) =>
+              browser.command({ _tag: "setExtension", extension: extension.id, on })
+            }
           />
         ))
       )}
       <div>
-        <Button size="sm" onClick={extensions.manage}>
+        <Button size="sm" onClick={() => browser.command({ _tag: "openPage", page: "extensions" })}>
           {t("desktopBrowser.extensions.manage")}
         </Button>
       </div>

@@ -1,23 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { DesktopExtension } from "@j3-bots/desktop-bridge";
+import type { DesktopExtension } from "@j3-bots/desktop-bridge/extensions";
 import { PuzzleIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { useI18n } from "../../../app/context";
 import { Button } from "../../../components/ui/button";
 import { ConfirmDialog } from "../../../components/ui/confirm";
 import { Switch } from "../../../components/ui/switch";
+import { useDesktopExtensions } from "../../../live/desktopExtensions";
 import type { InternalPageProps } from "../internal/InternalPage";
-import { useDesktopBrowser } from "../state";
 import { useExtensionWords } from "./words";
 
 // The extensions of the shared tabs, each with what it can reach, to turn
 // on or off, show in the toolbar, or open the options of. One the person
 // loaded from a folder can be read again from it, or removed.
 
-export function ExtensionsPage({ bridge, command }: InternalPageProps) {
+export function ExtensionsPage({ extensions: bridge, command }: InternalPageProps) {
   const { t } = useI18n();
-  const state = useDesktopBrowser(bridge);
-  const extensions = state?.extensions;
+  const extensions = useDesktopExtensions(bridge);
   const runs = extensions?.unavailable === null;
   return (
     <div className="h-full overflow-y-auto">

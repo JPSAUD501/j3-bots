@@ -9,6 +9,7 @@ import { ArrowLeftIcon, ArrowRightIcon, RotateCwIcon, XIcon } from "lucide-react
 import { type ReactNode, type RefObject, useEffect, useState } from "react";
 import { useI18n } from "../../app/context";
 import type { DesktopBrowserBridge } from "../../live/desktop";
+import type { DesktopExtensionsBridge } from "../../live/desktopExtensions";
 import { AddressBar } from "./AddressBar";
 import { type BookmarkRows, BrowserMenu } from "./BrowserMenu";
 import { control } from "./controls";
@@ -25,6 +26,8 @@ import { SiteInfo } from "./permissions/SiteInfo";
 
 interface ToolbarProps {
   readonly bridge: DesktopBrowserBridge;
+  /** The browser's extensions, whose buttons sit beside the address. */
+  readonly extensions: DesktopExtensionsBridge;
   readonly tab: DesktopBrowserTab | null;
   readonly downloads: ReadonlyArray<DesktopDownload>;
   /** A download began or ended since the person last had the list open. */
@@ -152,7 +155,7 @@ export function Toolbar(props: ToolbarProps) {
         }
       />
       <ExtensionButtons
-        bridge={props.bridge}
+        extensions={props.extensions}
         tab={tab}
         command={command}
         onOpen={(open) => props.onCover("extensions", open)}

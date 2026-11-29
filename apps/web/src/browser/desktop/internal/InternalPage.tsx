@@ -7,6 +7,7 @@ import type {
 import type { KeyWith } from "@j3-bots/i18n";
 import { useI18n } from "../../../app/context";
 import type { DesktopBrowserBridge } from "../../../live/desktop";
+import type { DesktopExtensionsBridge } from "../../../live/desktopExtensions";
 import type { DesktopBookmarks } from "../bookmarks/library";
 import { BookmarksPage } from "./BookmarksPage";
 import { HistoryPage } from "./HistoryPage";
@@ -27,6 +28,8 @@ const PAGE_NAMES: Readonly<Record<BrowserInternalPage, KeyWith>> = {
 /** What an app's page is given: the tab it is drawn in, and the browser's commands. */
 export interface InternalPageProps {
   readonly bridge: DesktopBrowserBridge;
+  /** The browser's extensions, which the extensions page shows. */
+  readonly extensions: DesktopExtensionsBridge;
   readonly tab: DesktopBrowserTab;
   readonly command: (command: DesktopBrowserCommand) => void;
   /** The person's bookmarks; `null` while they load, and from a server that keeps none. */

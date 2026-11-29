@@ -27,7 +27,6 @@ const STATE = {
   downloadsUnseen: false,
   history: 0,
   sites: [],
-  extensions: { unavailable: null, extensions: [] },
 };
 
 let container: HTMLDivElement;

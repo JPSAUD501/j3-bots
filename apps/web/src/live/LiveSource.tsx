@@ -159,7 +159,6 @@ import { useWhatsNew } from "./whatsNew";
 import {
   useDesktopLookingAt,
   useDesktopSpelling,
-  useDesktopExtensions,
   useDesktopShortcut,
   useReportAppearance,
   useReportLanguage,
@@ -167,6 +166,7 @@ import {
 } from "./desktopMenus";
 import { type Desktop, desktop, systemOf } from "./desktop";
 import { useReportWindowControls } from "./windowControls";
+import { desktopExtensions } from "./desktopExtensions";
 import { desktopBrowserImport, desktopDefaultBrowser } from "./desktopImport";
 import { useDefaultBrowser } from "../browser/desktop/defaultBrowser";
 import { writeImportedBookmarks } from "../components/browserImport/bookmarks";
@@ -186,6 +186,11 @@ import { useSavesUnderWay } from "./savesUnderWay";
 const siteSettingsOf = (browser: Desktop["browser"]) => () =>
   browser.command({ _tag: "openPage", page: "sites" });
 const openSiteSettings = desktop === null ? null : siteSettingsOf(desktop.browser);
+/** In the desktop app, its browser's extensions, for Settings → Browser. */
+const browserExtensions =
+  desktop === null || desktopExtensions === null
+    ? null
+    : { extensions: desktopExtensions, browser: desktop.browser };
 
 // Not part of the app's first load: the first run, and dialogs that open only
 // when the operator asks, whose code is fetched the first time one opens; the
@@ -1033,7 +1038,6 @@ function LiveShell({
   const bookmarksKept = useReadable(j3.bookmarks.supported);
   const lookingAt = useDesktopLookingAt();
   const spelling = useDesktopSpelling();
-  const browserExtensions = useDesktopExtensions();
   useReportSaving(useSavesUnderWay(j3));
   const openMemoryKey =
     memoryView === null ? null : memorySaveKey(memoryScopeOf(memoryView), memoryView.path);
@@ -1821,7 +1825,7 @@ function LiveShell({
     ...(shortcut === undefined ? {} : { shortcut }),
     ...(lookingAt === undefined ? {} : { lookingAt }),
     ...(spelling === undefined ? {} : { spelling }),
-    ...(browserExtensions === undefined ? {} : { browserExtensions }),
+    ...(browserExtensions === null ? {} : { browserExtensions }),
     ...(openSiteSettings === null ? {} : { openSiteSettings }),
     ...(providerSetup === undefined ? {} : { providerSetup }),
   };

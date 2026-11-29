@@ -27,7 +27,6 @@ import type {
 import type { ConnectorsPlace, SettingsPage } from "@j3-bots/client-runtime/presentation";
 import type {
   BotAppSummary,
-  BrowserExtensionId,
   BrowserSite,
   ClientTelemetryEvent,
   SentTelemetryEvent,
@@ -71,7 +70,6 @@ import type {
 import type {
   Accelerator,
   BrowserSpelling,
-  DesktopExtensions,
   LocalExportResult,
   LocalPairingLink,
   LookingAtChange,
@@ -97,6 +95,8 @@ import type { WhatsNewIntents } from "../components/WhatsNew";
 import type { SecretsIntents } from "../components/secrets/parts";
 import type { BookmarksWriter } from "../components/browserImport/ImportSection";
 import type { DefaultBrowserHandle } from "../browser/desktop/defaultBrowser";
+import type { DesktopBrowserBridge } from "../live/desktop";
+import type { DesktopExtensionsBridge } from "../live/desktopExtensions";
 import type { DesktopBrowserImport } from "../live/desktopImport";
 import type { ConnectorsIntents } from "../components/connectors/screen";
 import type { BotAppServer } from "../components/apps/access";
@@ -614,13 +614,13 @@ export interface DesktopPhone {
   readonly pairingLink: (unlock: boolean) => Promise<LocalPairingLink | null>;
 }
 
-/** The desktop app's browser's extensions, as Settings shows them. */
+/**
+ * The desktop app's browser's extensions, as Settings shows them: read apart
+ * from the browser's state, and turned on or off by its commands.
+ */
 export interface DesktopBrowserExtensions {
-  readonly extensions: DesktopExtensions;
-  /** Turns an extension on or off, in every shared tab. */
-  readonly setOn: (extension: BrowserExtensionId, on: boolean) => void;
-  /** Opens the extensions page in the browser's window. */
-  readonly manage: () => void;
+  readonly extensions: DesktopExtensionsBridge;
+  readonly browser: DesktopBrowserBridge;
 }
 
 /** The languages the desktop app's browser checks spelling in, as the person types in a page. */

@@ -4,13 +4,7 @@ import type { LookingAtSettings, ShortcutStatus } from "@j3-bots/desktop-bridge"
 import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "../app/context";
 import { usePreferences } from "../preferences/preferences";
-import { useDesktopBrowserHere } from "../browser/desktop/state";
-import type {
-  DesktopBrowserExtensions,
-  DesktopLookingAt,
-  DesktopShortcut,
-  DesktopSpelling,
-} from "../shell/data";
+import type { DesktopLookingAt, DesktopShortcut, DesktopSpelling } from "../shell/data";
 import { desktop } from "./desktop";
 import { trayReport } from "./tray";
 
@@ -98,18 +92,6 @@ export function useDesktopSpelling(): DesktopSpelling | undefined {
         if (kept !== null) setChosen(kept.chosen);
         return kept;
       }),
-  };
-}
-
-/** The browser's extensions, as the app tells them; absent in a browser, and until the app answers. */
-export function useDesktopExtensions(): DesktopBrowserExtensions | undefined {
-  const browser = desktop?.browser ?? null;
-  const state = useDesktopBrowserHere(browser);
-  if (browser === null || state === null) return undefined;
-  return {
-    extensions: state.extensions,
-    setOn: (extension, on) => browser.command({ _tag: "setExtension", extension, on }),
-    manage: () => browser.command({ _tag: "openPage", page: "extensions" }),
   };
 }
 

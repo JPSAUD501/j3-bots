@@ -203,6 +203,10 @@ export const IPC_CHANNELS = {
   browserState: "j3bots:browser-state",
   /** From the main process, each time the browser changes: `DesktopBrowserState`. */
   browserChanged: "j3bots:browser-changed",
+  /** Answers `DesktopExtensions` (`./extensions`). */
+  browserExtensions: "j3bots:browser-extensions",
+  /** From the main process, each time the extensions change: `DesktopExtensions`. */
+  browserExtensionsChanged: "j3bots:browser-extensions-changed",
   /** `DesktopBrowserCommand`. Not answered: the browser's state follows. */
   browserCommand: "j3bots:browser-command",
   /** `BrowserPlacement`: where the browser window's page draws the front tab. Not answered. */
@@ -424,6 +428,10 @@ export interface DesktopBridge {
   readonly onBrowserAsk: (listener: (ask: unknown) => void) => () => void;
   /** The languages the browser checks spelling in (a `BrowserSpelling`). */
   readonly browserSpelling: () => Promise<unknown>;
+  /** The extensions of the shared tabs (a `DesktopExtensions`), apart from the browser's state. */
+  readonly browserExtensions: () => Promise<unknown>;
+  /** Calls `listener` with each `DesktopExtensions`; answers a function that stops it. */
+  readonly onBrowserExtensions: (listener: (extensions: unknown) => void) => () => void;
   /**
    * The extensions' toolbar buttons (an `ExtensionActions`), which
    * electron-chrome-extensions answers for the shared tabs itself, as its

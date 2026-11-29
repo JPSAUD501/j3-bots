@@ -26,8 +26,6 @@ import {
   type BrowserSuggestRequest,
   DesktopBrowserCommand,
   DesktopBrowserState,
-  ExtensionActions,
-  ExtensionPress,
   type ThemeWindowColors,
   type WindowControlsReport,
   AppLink,
@@ -125,12 +123,6 @@ export interface DesktopBrowserBridge {
   readonly onAsk: (listener: (ask: BrowserAsk) => void) => () => void;
   /** The languages the browser checks spelling in; `null` when the app gave no answer. */
   readonly spelling: () => Promise<BrowserSpelling | null>;
-  /** The extensions' toolbar buttons now; `null` when the app gave no answer the page understands. */
-  readonly extensionActions: () => Promise<ExtensionActions | null>;
-  /** Calls `listener` each time an extension's button changes; answers a function that stops it. */
-  readonly onExtensionActions: (listener: () => void) => () => void;
-  /** Presses the button of an extension that shows no popup. */
-  readonly pressExtension: (press: ExtensionPress) => void;
   /** Chooses them, answering the ones kept. */
   readonly setSpelling: (spelling: BrowserSpelling) => Promise<BrowserSpelling | null>;
 }
@@ -467,14 +459,13 @@ const encodePresence = Schema.encodeSync(BrowserPresence);
 const encodeLastBot = Schema.encodeSync(BrowserLastBot);
 const decodeAsk = Schema.decodeUnknownOption(BrowserAsk);
 const decodeSpelling = Schema.decodeUnknownOption(BrowserSpelling);
-const decodeExtensionActions = Schema.decodeUnknownOption(ExtensionActions);
-const encodeExtensionPress = Schema.encodeSync(ExtensionPress);
 const encodeSpelling = Schema.encodeSync(BrowserSpelling);
 const encodeAppWindow = Schema.encodeSync(AppWindowTarget);
 const hosted: unknown = Reflect.get(window, BRIDGE_KEY);
 
 /** Listens through `subscribe` to what `decode` takes; answers a function that stops it. */
-const following =
+/** `subscribe`'s values that decode, to `listener`; answers a function that stops it. */
+export const following =
   <A>(
     subscribe: (listener: (value: unknown) => void) => unknown,
     decode: (value: unknown) => Option.Option<A>,
@@ -543,16 +534,6 @@ export const desktop: Desktop | null = Option.match(Option.fromNullOr(hostedBrid
       },
       onAsk: following((listener) => bridge.onBrowserAsk(listener), decodeAsk),
       spelling: () => ask(() => bridge.browserSpelling(), decodeSpelling),
-      extensionActions: () => ask(() => bridge.extensionActions(), decodeExtensionActions),
-      onExtensionActions: (listener) => {
-        const stop = bridge.onExtensionActions(listener);
-        return () => {
-          if (typeof stop === "function") stop();
-        };
-      },
-      pressExtension: (press) => {
-        bridge.pressExtension(encodeExtensionPress(press));
-      },
       setSpelling: (spelling) =>
         ask(() => bridge.setBrowserSpelling(encodeSpelling(spelling)), decodeSpelling),
     },

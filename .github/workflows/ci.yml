@@ -248,6 +248,14 @@ jobs:
           vp run --filter @j3-bots/web build
           vp run --filter @j3-bots/desktop build
 
+      # The extensions that come with the app's browser (decision 0129), each
+      # downloaded at its pinned version and checked against its pinned
+      # SHA-256, into apps/desktop/bundled-extensions, which electron-builder
+      # takes into every package (`extraResources`).
+      - name: Ready the bundled extensions
+        working-directory: apps/desktop
+        run: node scripts/bundleExtensions.ts
+
       # Signed as a tag signs it: electron-builder skips signing for a pull
       # request unless told to, and the macOS build is signed ad hoc, with no
       # certificate and so no secret, as the runtime it carries is too.

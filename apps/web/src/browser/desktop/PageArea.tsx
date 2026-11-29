@@ -10,6 +10,7 @@ import { useI18n } from "../../app/context";
 import { Button } from "../../components/ui/button";
 import { useCovered } from "../../lib/covered";
 import type { DesktopBrowserBridge } from "../../live/desktop";
+import type { DesktopExtensionsBridge } from "../../live/desktopExtensions";
 import { BOOKMARKS_BAR } from "@j3-bots/contracts";
 import { childrenOf, type DesktopBookmarks } from "./bookmarks/library";
 import { InternalPage } from "./internal/InternalPage";
@@ -47,6 +48,7 @@ function useLingering(hidden: boolean, ms: number): boolean {
 
 export function PageArea({
   bridge,
+  extensions,
   tab,
   covered,
   strip,
@@ -55,6 +57,7 @@ export function PageArea({
   onSignIns,
 }: {
   readonly bridge: DesktopBrowserBridge;
+  readonly extensions: DesktopExtensionsBridge;
   readonly tab: DesktopBrowserTab | null;
   readonly covered: boolean;
   /** Above the page, which moves down for it: finding in the page, and the prompts about it. */
@@ -107,6 +110,7 @@ export function PageArea({
           <InternalPage
             page={tab.internal}
             bridge={bridge}
+            extensions={extensions}
             tab={tab}
             command={command}
             bookmarks={bookmarks}

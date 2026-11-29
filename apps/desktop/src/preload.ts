@@ -24,7 +24,9 @@ const listen = (channel: string, listener: (value: unknown) => void) => {
 // sends it.
 const EXTENSIONS_REMOTE = "crx-msg-remote";
 const EXTENSIONS_UPDATE = "browserAction.update";
-let watchingExtensions = false;
+// The library watches this page once it has asked to be told: an update
+// before then is not sent, so each listener hears once more as it starts.
+let watchingExtensions: Promise<void> | null = null;
 
 const bridge: DesktopBridge = {
   // Read once, before any script of the page runs, so the page knows its server as it starts.
@@ -189,20 +191,29 @@ const bridge: DesktopBridge = {
   browserLastBot: (bot) => ipcRenderer.send(IPC_CHANNELS.browserLastBot, bot),
   onBrowserAsk: (listener) => listen(IPC_CHANNELS.browserAsk, listener),
   browserSpelling: () => ipcRenderer.invoke(IPC_CHANNELS.browserSpelling),
+  browserExtensions: () => ipcRenderer.invoke(IPC_CHANNELS.browserExtensions),
+  onBrowserExtensions: (listener) => listen(IPC_CHANNELS.browserExtensionsChanged, listener),
   extensionActions: () =>
     ipcRenderer.invoke(EXTENSIONS_REMOTE, BROWSER_PARTITION, "browserAction.getState"),
   onExtensionActions: (listener) => {
-    if (!watchingExtensions) {
-      watchingExtensions = true;
-      ipcRenderer
-        .invoke(EXTENSIONS_REMOTE, BROWSER_PARTITION, "browserAction.addObserver")
-        .catch(() => {
-          watchingExtensions = false;
-        });
-    }
+    watchingExtensions ??= ipcRenderer
+      .invoke(EXTENSIONS_REMOTE, BROWSER_PARTITION, "browserAction.addObserver")
+      .then(
+        () => undefined,
+        (cause: unknown) => {
+          watchingExtensions = null;
+          throw cause;
+        },
+      );
+    let live = true;
     const forward = () => listener();
     ipcRenderer.on(EXTENSIONS_UPDATE, forward);
+    watchingExtensions.then(
+      () => live && listener(),
+      () => undefined,
+    );
     return () => {
+      live = false;
       ipcRenderer.removeListener(EXTENSIONS_UPDATE, forward);
     };
   },

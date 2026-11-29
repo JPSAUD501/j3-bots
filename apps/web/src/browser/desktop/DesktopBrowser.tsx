@@ -8,6 +8,7 @@ import {
 } from "@j3-bots/desktop-bridge";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { DesktopBrowserBridge } from "../../live/desktop";
+import type { DesktopExtensionsBridge } from "../../live/desktopExtensions";
 import { toggleBarShown, useBarShown } from "./bookmarks/barShown";
 import { BookmarksBar } from "./bookmarks/BookmarksBar";
 import { BookmarkStar } from "./bookmarks/BookmarkStar";
@@ -56,6 +57,7 @@ const TAB_SHORTCUTS: Partial<Record<BrowserShortcut, number>> = {
 
 export function DesktopBrowser({
   bridge,
+  extensions,
   held = false,
   presence,
   logins,
@@ -64,6 +66,8 @@ export function DesktopBrowser({
   bookmarks: bookmarksClient,
 }: {
   readonly bridge: DesktopBrowserBridge;
+  /** The browser's extensions, apart from its state: only the views that show them read them. */
+  readonly extensions: DesktopExtensionsBridge;
   /** The person's bookmarks, which the server keeps. */
   readonly bookmarks: BookmarksClient;
   /** The page shows as its still, never as the app's view: the gallery's, which has none. */
@@ -286,6 +290,7 @@ export function DesktopBrowser({
       <div className="flex min-h-0 flex-1 flex-col bg-background">
         <Toolbar
           bridge={bridge}
+          extensions={extensions}
           tab={tab}
           downloads={state?.downloads ?? []}
           downloadsUnseen={state?.downloadsUnseen ?? false}
@@ -342,6 +347,7 @@ export function DesktopBrowser({
         )}
         <PageArea
           bridge={bridge}
+          extensions={extensions}
           tab={tab}
           covered={held || covering.size > 0 || editingStar !== null}
           strip={

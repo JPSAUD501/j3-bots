@@ -12,11 +12,8 @@ import {
   type ExtensionManifest,
 } from "@j3-bots/browser/extensions";
 import { BrowserExtensionId } from "@j3-bots/contracts";
-import type {
-  DesktopBrowserCommand,
-  DesktopExtension,
-  DesktopExtensions,
-} from "@j3-bots/desktop-bridge";
+import type { DesktopBrowserCommand } from "@j3-bots/desktop-bridge";
+import type { DesktopExtension, DesktopExtensions } from "@j3-bots/desktop-bridge/extensions";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

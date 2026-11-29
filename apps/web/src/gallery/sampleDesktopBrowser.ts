@@ -12,6 +12,8 @@ import type {
   DesktopBrowserTab,
 } from "@j3-bots/desktop-bridge";
 import type { DesktopBrowserBridge } from "../live/desktop";
+import type { DesktopExtensionsBridge } from "../live/desktopExtensions";
+import type { DesktopExtensions } from "@j3-bots/desktop-bridge/extensions";
 
 // The desktop app's own browser, played in memory for the gallery: tabs,
 // downloads and finding answer as the app would, and the page in front is a
@@ -306,9 +308,16 @@ export function sampleDesktopBrowser(
     onAsk: () => () => {},
     spelling: () => Promise.resolve({ chosen: null }),
     setSpelling: (spelling) => Promise.resolve(spelling),
-    // The gallery runs no extension: its buttons draw what the state says, with no icon of their own.
-    extensionActions: () => Promise.resolve({ actions: [] }),
-    onExtensionActions: () => () => {},
-    pressExtension: () => {},
   };
 }
+
+/** The browser's extensions in the gallery: none runs, so its buttons draw nothing of their own. */
+export const sampleDesktopExtensions = (
+  extensions: DesktopExtensions = { unavailable: null, extensions: [] },
+): DesktopExtensionsBridge => ({
+  state: () => Promise.resolve(extensions),
+  onChange: () => () => {},
+  actions: () => Promise.resolve({ actions: [] }),
+  onActions: () => () => {},
+  press: () => {},
+});

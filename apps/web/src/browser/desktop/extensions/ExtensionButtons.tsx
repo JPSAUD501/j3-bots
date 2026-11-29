@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
-import type {
-  DesktopBrowserCommand,
-  DesktopBrowserTab,
-  DesktopExtension,
-  ExtensionActions,
-} from "@j3-bots/desktop-bridge";
+import type { DesktopBrowserCommand, DesktopBrowserTab } from "@j3-bots/desktop-bridge";
+import type { DesktopExtension, ExtensionActions } from "@j3-bots/desktop-bridge/extensions";
 import { PuzzleIcon } from "lucide-react";
 import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { useI18n } from "../../../app/context";
 import { MenuItem, MenuSeparator } from "../../../components/ui/menu";
 import { cn } from "../../../lib/cn";
-import type { DesktopBrowserBridge } from "../../../live/desktop";
+import {
+  type DesktopExtensionsBridge,
+  useDesktopExtensions,
+} from "../../../live/desktopExtensions";
 import { control, popup } from "../controls";
-import { useDesktopBrowser } from "../state";
 
 // The extensions' buttons in the browser's bar, as Chrome has them: those
 // the person pinned, each with what its extension shows on the tab in front
@@ -51,55 +49,52 @@ const iconFor = (extension: DesktopExtension, tab: number, modified: number | un
   return url.href;
 };
 
-/** The extensions' buttons now, asked again each time one changes and as extensions come and go. */
-function useExtensionActions(bridge: DesktopBrowserBridge, running: string) {
+/** The extensions' buttons now, asked again each time one changes, or an extension comes or goes. */
+function useExtensionActions(bridge: DesktopExtensionsBridge) {
   const [actions, setActions] = useState<ExtensionActions | null>(null);
   useEffect(() => {
     let live = true;
     const ask = () => {
-      void bridge.extensionActions().then((now) => {
+      void bridge.actions().then((now) => {
         if (live && now !== null) setActions(now);
       });
     };
     ask();
-    const stop = bridge.onExtensionActions(ask);
+    const stop = bridge.onActions(ask);
     return () => {
       live = false;
       stop();
     };
-  }, [bridge, running]);
+  }, [bridge]);
   return actions;
 }
 
 export function ExtensionButtons({
-  bridge,
+  extensions,
   tab,
   command,
   onOpen,
 }: {
-  readonly bridge: DesktopBrowserBridge;
+  readonly extensions: DesktopExtensionsBridge;
   readonly tab: DesktopBrowserTab | null;
   readonly command: (command: DesktopBrowserCommand) => void;
   /** The extensions menu opens or closes, over the page. */
   readonly onOpen: (open: boolean) => void;
 }) {
   const { t } = useI18n();
-  const state = useDesktopBrowser(bridge);
-  const all = state?.extensions.extensions ?? [];
+  const state = useDesktopExtensions(extensions);
+  const all = state?.extensions ?? [];
   const withButton = all.filter((extension) => extension.buttonIcon !== null);
-  const actions = useExtensionActions(
-    bridge,
-    withButton.map((extension) => extension.id).join(" "),
-  );
+  const actions = useExtensionActions(extensions);
   const trigger = useRef<HTMLButtonElement>(null);
-  if (state === null || state.extensions.unavailable !== null || all.length === 0) return null;
+  if (state === null || state.unavailable !== null || all.length === 0) return null;
   const tabId = tab?.extensionTab ?? null;
 
   const press = (extension: DesktopExtension, under: HTMLElement | null) => {
     if (tabId === null) return;
     const popupPage = shownOn(actions, extension, tabId)?.popup ?? "";
     if (popupPage === "") {
-      bridge.pressExtension({ eventType: "click", extensionId: extension.id, tabId });
+      extensions.press({ eventType: "click", extensionId: extension.id, tabId });
       return;
     }
     const box = under?.getBoundingClientRect();

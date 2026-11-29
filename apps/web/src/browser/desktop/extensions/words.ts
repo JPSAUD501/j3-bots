@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { DesktopExtension } from "@j3-bots/desktop-bridge";
+import type { DesktopExtension } from "@j3-bots/desktop-bridge/extensions";
 import type { KeyWith } from "@j3-bots/i18n";
 import { useI18n } from "../../../app/context";
 
