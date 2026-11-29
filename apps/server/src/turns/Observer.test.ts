@@ -922,30 +922,35 @@ const openingWake = (botId: BotId) =>
 const opening = (botId: BotId) =>
   Effect.gen(function* () {
     const found = yield* (yield* BotStore).find(botId);
-    return Option.getOrThrow(found).bot.opening;
+    const { opening, openingStarted } = Option.getOrThrow(found).bot;
+    return { opening, openingStarted };
   });
 
-it.effect("says a bot is opening from its first wake's wait until its first turn ends", () =>
-  Effect.gen(function* () {
-    const control = yield* TestEngineControl;
-    // Created while the engine is down, so its opening waits for it.
-    yield* control.setReachable(false);
-    const bot = yield* createNewBot("Ana");
-    assert.deepStrictEqual(yield* openingWake(bot.id), ["pending"]);
-    assert.isTrue(yield* opening(bot.id));
+it.effect(
+  "says a bot is opening from its first wake's wait until its first turn ends, started once its turn goes to the engine",
+  () =>
+    Effect.gen(function* () {
+      const control = yield* TestEngineControl;
+      // Created while the engine is down, so its opening waits for it.
+      yield* control.setReachable(false);
+      const bot = yield* createNewBot("Ana");
+      assert.deepStrictEqual(yield* openingWake(bot.id), ["pending"]);
+      assert.deepStrictEqual(yield* opening(bot.id), { opening: true, openingStarted: false });
 
-    yield* control.setReachable(true);
-    yield* (yield* EngineSessions).provision(bot.id);
-    const session = yield* engineSession(bot.id);
-    yield* flushed(bot.id);
-    const turnId = yield* nextTurn(bot.id);
-    assert.deepStrictEqual(yield* openingWake(bot.id), ["dispatched"]);
-    assert.isTrue(yield* opening(bot.id));
+      yield* control.setReachable(true);
+      yield* (yield* EngineSessions).provision(bot.id);
+      const session = yield* engineSession(bot.id);
+      yield* flushed(bot.id);
+      const turnId = yield* nextTurn(bot.id);
+      assert.deepStrictEqual(yield* openingWake(bot.id), ["dispatched"]);
+      assert.deepStrictEqual(yield* opening(bot.id), { opening: true, openingStarted: true });
 
-    yield* control.finishTurn({ sessionId: session, turnId, outcome: { _tag: "completed" } });
-    yield* turnEnded(bot.id);
-    yield* until(opening(bot.id).pipe(Effect.map((still) => !still)));
-  }).pipe(Effect.provide(TestDomain.layer)),
+      yield* control.finishTurn({ sessionId: session, turnId, outcome: { _tag: "completed" } });
+      yield* turnEnded(bot.id);
+      yield* until(
+        opening(bot.id).pipe(Effect.map((still) => !still.opening && !still.openingStarted)),
+      );
+    }).pipe(Effect.provide(TestDomain.layer)),
 );
 
 // The work a turn handed off is part of its finished fold, not shown live.

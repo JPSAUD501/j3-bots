@@ -12,11 +12,7 @@ import {
 } from "react";
 import { targetKey } from "@j3-bots/client-runtime";
 import { botStop, offeredReply, openingHeld } from "@j3-bots/client-runtime/presentation";
-import {
-  heldHelloText,
-  presenceLine,
-  quietConversationText,
-} from "@j3-bots/client-runtime/wording";
+import { heldHelloText, presenceLine } from "@j3-bots/client-runtime/wording";
 import { RosterProvider, useI18n, usePresentation } from "../app/context";
 import { AvatarConnection, LiveBotAvatar } from "../components/avatar/mood";
 import { type BotCardIntents, BotCardProvider, cardFace, useBotCard } from "../components/BotCard";
@@ -35,6 +31,7 @@ import { useCovered } from "../lib/covered";
 import { reducedMotion } from "../lib/motion";
 import { sprung, type Sprung } from "../lib/sprung";
 import { useConversationView } from "../shell/conversationView";
+import { useFirstMessage } from "../shell/firstMessage";
 import type { ShellData, ShellIntents } from "../shell/data";
 import { shellShortcuts } from "../shell/shortcuts";
 import { WindowChips, type WindowChipsIntents, type WindowChipsView } from "./WindowChips";
@@ -194,6 +191,8 @@ export function QuickAccess({
     },
   });
   const toCard = waitingPlace === "above" || waitingPlace === "below";
+  // A new bot's first message: the card shows the bot writing it, and the composer waits.
+  const firstMessage = useFirstMessage(bot, view);
 
   // The conversation is on screen here while the card shows with nothing over it, as an
   // image opened from it would be: only then is what arrives read, and kept quiet.
@@ -405,10 +404,10 @@ export function QuickAccess({
                 </span>
               </header>
               <div ref={setConversation} className="flex min-h-0 flex-1 flex-col">
-                {view.phase === "ready" && view.items.length === 0 ? (
+                {view.phase === "ready" && view.items.length === 0 && !firstMessage.writing ? (
                   <p className="flex flex-1 items-center justify-center px-6 text-center text-sm text-pretty text-muted-foreground">
                     {held === null
-                      ? quietConversationText(bot, ctx)
+                      ? t("empty.quiet.body", { name })
                       : heldHelloText(name, held, ctx)}
                   </p>
                 ) : (
@@ -507,6 +506,7 @@ export function QuickAccess({
                     addressing={addressing}
                     mentionable={mentionable}
                     suggestion={offeredReply(bot.suggestedReply, view.items)}
+                    paused={firstMessage.paused}
                     inputRef={composerRef}
                   />
                 </div>

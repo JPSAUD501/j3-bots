@@ -5700,6 +5700,7 @@ const speakingFirst = {
     retrying: false,
   },
   opening: true,
+  openingStarted: true,
 } as const;
 
 /** A bot just created on a provider not connected yet: its hello waits for it. */
@@ -6248,14 +6249,6 @@ function EmptyStatesSection() {
         <Frame label="A quiet conversation" width={340} height={360}>
           <QuietConversation
             bot={team.bots.moss}
-            engine={team.engine}
-            connect={{ _tag: "server" }}
-            actions={providerActions}
-          />
-        </Frame>
-        <Frame label="A new bot, about to speak first" width={340} height={360}>
-          <QuietConversation
-            bot={speakingFirst}
             engine={team.engine}
             connect={{ _tag: "server" }}
             actions={providerActions}
@@ -7352,12 +7345,15 @@ function useGalleryWindow(initial: WindowChipsView | null) {
 function QuickAccessFrame({
   label,
   botId,
+  bot,
   solid = false,
   window: seen = null,
   preview,
 }: {
   label: string;
   botId: BotId;
+  /** The bot as the frame shows it, in place of the sample's. */
+  bot?: Bot;
   solid?: boolean;
   /** The window the shortcut was pressed over, as its chips start. */
   window?: WindowChipsView | null;
@@ -7382,7 +7378,7 @@ function QuickAccessFrame({
         )}
         {row !== undefined && (
           <QuickAccess
-            bot={row.bot}
+            bot={bot ?? row.bot}
             lastEntry={row.lastEntry}
             data={source.data}
             intents={source.intents}
@@ -7453,6 +7449,11 @@ function QuickAccessSection() {
           botId={ids.atlas}
         />
         <QuickAccessFrame label="A bot at rest, with nothing said yet" botId={ids.moss} />
+        <QuickAccessFrame
+          label="A new bot writing its first message: the composer waits for it"
+          botId={ids.moss}
+          bot={speakingFirst}
+        />
         <QuickAccessFrame
           label="Opened over another app: its name and window title above the composer, the picture off"
           botId={ids.moss}

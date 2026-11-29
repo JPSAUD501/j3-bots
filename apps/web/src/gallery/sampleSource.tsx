@@ -118,8 +118,12 @@ export const sampleProviderActions: ProviderActions = {
 
 const blankDraft: Draft = { text: "", mentions: [], quotes: [], files: [], sending: false };
 
-/** How long a new bot takes to say hello, from its creation. */
-const OPENING_DELAY = 3200;
+/**
+ * How long a new bot takes to say hello, from its creation: the first run's
+ * arrival plays for about three seconds, and the hello takes a few more, as a
+ * model's first turn does, so its conversation shows the bot writing it.
+ */
+const OPENING_DELAY = 7000;
 
 /** How long each message of the hello takes after the one before: the server's pause, about. */
 const HELLO_PAUSE = 1800;
@@ -711,6 +715,7 @@ function sampleIntents(
           settingsHeld: false,
           forceStop: false,
           opening: true,
+          openingStarted: canSpeak,
           suggestedReply: null,
           createdAt: now(),
         };
@@ -752,7 +757,7 @@ function sampleIntents(
                       ...spoken,
                       roster: spoken.roster.map((item) =>
                         item._tag === "bot" && item.bot.id === botId
-                          ? { ...item, bot: { ...item.bot, opening: false } }
+                          ? { ...item, bot: { ...item.bot, opening: false, openingStarted: false } }
                           : item,
                       ),
                     }

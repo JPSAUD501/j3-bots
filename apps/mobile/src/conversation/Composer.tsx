@@ -109,7 +109,10 @@ export interface ComposerHandle {
  * empty and nothing is offered above it, with Use beside it, which puts it in
  * the draft, with the caret after it, to send or change; typing hides it.
  * What the draft quotes stands over the field (`DraftQuotes`), each with an ×
- * that takes it out. Mount one per conversation.
+ * that takes it out. While paused, as while a new bot writes its first
+ * message, the composer shows muted and takes nothing; why stands in place of
+ * the placeholder, or inside it over a draft written before, which it keeps.
+ * Mount one per conversation.
  */
 export function Composer({
   target,
@@ -119,6 +122,7 @@ export function Composer({
   inView,
   tint: tintOf = null,
   suggestion = null,
+  paused = null,
   ref,
   onSetUpVoice,
 }: {
@@ -134,6 +138,11 @@ export function Composer({
   readonly tint?: Avatar | null;
   /** In a bot's conversation, the reply the AI guessed the operator may send next, or null. */
   readonly suggestion?: SuggestedReply | null;
+  /**
+   * The composer takes nothing for now, and says why in these words, as while
+   * a new bot writes its first message; it takes the draft again once gone.
+   */
+  readonly paused?: string | null;
   readonly ref?: Ref<ComposerHandle>;
   /** Opens Settings → Voice, where dictation is set up. */
   readonly onSetUpVoice: () => void;
@@ -155,8 +164,8 @@ export function Composer({
   const label = t("composer.label", { name: recipient });
   const { uploading, sendable, problem } = draftReadiness(text, files);
   const comments = useReadable(client.quoteComments);
-  // The draft takes no change while it is handed over, loads, or could not be read.
-  const frozen = draft.sending || switching || readFailed;
+  // The draft takes no change while it is handed over, loads, could not be read, or is paused.
+  const frozen = draft.sending || switching || readFailed || paused !== null;
   const uploaded = useMemo(
     () =>
       files.flatMap((file): ReadonlyArray<Attachment> =>
@@ -372,6 +381,10 @@ export function Composer({
       ? [{ key: "failures", text: failuresText, tone: "blocked" } as const]
       : []),
     ...(cut ? [{ key: "cut", text: t("prompt.cut"), tone: "muted" } as const] : []),
+    // Over a draft written before, which hides the placeholder that says it.
+    ...(paused !== null && text !== ""
+      ? [{ key: "paused", text: paused, tone: "muted" } as const]
+      : []),
     // Quiet: it clears by itself once the device keeps the draft.
     ...(notSaved
       ? [{ key: "notSaved", text: t("composer.notSaved"), tone: "muted" } as const]
@@ -423,8 +436,12 @@ export function Composer({
       )}
       <AnimatedView
         // Focused, the border takes the bot's color, which reaches 3:1 on the surface.
-        style={[settled, focused ? { borderColor: tint.color } : undefined]}
-        className="rounded-composer border border-input bg-surface"
+        style={[settled, focused && paused === null ? { borderColor: tint.color } : undefined]}
+        className={
+          paused === null
+            ? "rounded-composer border border-input bg-surface"
+            : "rounded-composer border border-transparent bg-muted"
+        }
       >
         {/* What the composer says about the draft: inside it, over the text, never under it. */}
         {notes.length > 0 && (
@@ -475,9 +492,9 @@ export function Composer({
             files={files}
             images={images}
             mentions={fieldMentions(text, mentions, mentionable)}
-            placeholder={offered ?? label}
+            placeholder={paused ?? offered ?? label}
             editable={!busy}
-            label={label}
+            label={paused ?? label}
             onEdit={edit}
             onSelection={(next) => {
               selection.current = next;

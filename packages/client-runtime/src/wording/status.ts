@@ -295,26 +295,6 @@ export function rosterLine(item: RosterItem, ctx: PresentationContext): StatusLi
     : { text: t("roster.noMessages"), tone: "empty" };
 }
 
-/**
- * Whether a bot whose conversation is empty is about to speak first: a turn
- * runs, or it is idle with its opening still to come. A new bot's state
- * passes through idle while its first turn is set up, so the state alone
- * would say "nothing yet" and then "getting ready" again. A blocked bot is
- * not getting ready, whatever its opening: it waits on what blocks it.
- */
-const speaksFirst = (bot: Bot) =>
-  bot.state._tag === "thinking" ||
-  bot.state._tag === "working" ||
-  (bot.state._tag === "idle" && bot.opening);
-
-/** What a bot's conversation says before anything is said in it. */
-export function quietConversationText(bot: Bot, ctx: PresentationContext): string {
-  const name = bot.profile.name;
-  return speaksFirst(bot)
-    ? ctx.i18n.t("empty.quiet.speaksFirst", { name })
-    : ctx.i18n.t("empty.quiet.body", { name });
-}
-
 /** A quiet conversation's line while the bot's hello waits (`openingHeld`). */
 export function heldHelloText(name: string, hold: OpeningHold, ctx: TimeContext): string {
   const { t } = ctx.i18n;

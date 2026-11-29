@@ -26,6 +26,7 @@ import {
   type TeammateRunPair,
   type TimelineItem,
   withLiveTurn,
+  writingFirstMessage,
   unarchivable,
 } from "@j3-bots/client-runtime/presentation";
 import {
@@ -34,16 +35,12 @@ import {
   useConversationEnd,
   useDraft,
   useEngineStatus,
+  useFirstMessageWait,
   useJ3Client,
   useReadable,
   useSelected,
 } from "@j3-bots/client-runtime/react";
-import {
-  dividerTime,
-  heldHelloText,
-  quietConversationText,
-  resendLabel,
-} from "@j3-bots/client-runtime/wording";
+import { dividerTime, heldHelloText, resendLabel } from "@j3-bots/client-runtime/wording";
 import type {
   Bot,
   BotId,
@@ -51,6 +48,7 @@ import type {
   ConversationMention,
   EntryId,
   EntryOrder,
+  EntryPreview,
   EntryTarget,
   EngineStatus,
   MessageEntry,
@@ -394,6 +392,10 @@ export function ConversationView({
     () => (item._tag === "bot" ? openingHeld(item.bot, engineNow) : null),
     [item, engineNow],
   );
+  // A new bot's first message: the conversation shows the bot writing it, and the composer waits.
+  const writingFirst =
+    bot !== null && state?.phase === "ready" && writingFirstMessage(bot, state.items);
+  const firstWait = useFirstMessageWait(bot, writingFirst);
 
   const draft = useDraft(target);
   const rooms = useRooms();
@@ -483,7 +485,7 @@ export function ConversationView({
     void list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: !reduced });
     lit.flash(jump.entryId);
   }, [jump, rows, reduced, lit]);
-  const quiet = state?.phase === "ready" && state.items.length === 0;
+  const quiet = state?.phase === "ready" && state.items.length === 0 && !writingFirst;
 
   return (
     <View className="flex-1 bg-background">
@@ -609,6 +611,11 @@ export function ConversationView({
                               <Text className="py-3 text-center text-xs text-muted-foreground">
                                 {t("timeline.loadingOlder")}
                               </Text>
+                            ) : bot !== null && state?.phase === "ready" && !state.hasOlder ? (
+                              // Where the conversation begins, the bot it is with, as before anything was said.
+                              <View className="items-center gap-4 px-6 pt-10 pb-6">
+                                <BotHead bot={bot} lastEntry={lastEntry} />
+                              </View>
                             ) : null
                           }
                           viewabilityConfigCallbackPairs={pairs}
@@ -686,6 +693,11 @@ export function ConversationView({
                         ? offeredReply(item.bot.suggestedReply, state?.items ?? [])
                         : null
                     }
+                    paused={
+                      firstWait && bot !== null
+                        ? t("composer.firstMessage", { name: bot.profile.name })
+                        : null
+                    }
                   />
                 )}
               </View>
@@ -732,8 +744,36 @@ export function Gone({ onBack }: { readonly onBack: () => void }) {
 }
 
 /**
- * A bot's conversation before anything is said in it. A first hello waiting
- * for its AI says so, with the same way to connect one as the first run.
+ * Whom a bot's conversation is with, where it begins: its face, its name and
+ * its role, when it has one.
+ */
+function BotHead({
+  bot,
+  lastEntry = null,
+}: {
+  readonly bot: Bot;
+  /** The bot's latest entry, so its face speaks while a message of its own arrives. */
+  readonly lastEntry?: EntryPreview | null;
+}) {
+  const { title } = bot.profile;
+  return (
+    <>
+      <Animated.View entering={popIn()}>
+        <LiveBotAvatar bot={bot} lastEntry={lastEntry} size={96} />
+      </Animated.View>
+      <View className="items-center gap-0.5">
+        <Title>{bot.profile.name}</Title>
+        {title !== "" && <Body>{title}</Body>}
+      </View>
+    </>
+  );
+}
+
+/**
+ * A bot's conversation with nothing in it yet, whose bot does not speak
+ * first: it waits for the operator. One whose hello waits for its AI says so,
+ * with a way to connect one. While the bot writes its first message, the
+ * conversation shows its timeline instead, which begins with the bot.
  */
 function Quiet({ bot, bottom }: { readonly bot: Bot; readonly bottom: number }) {
   const ctx = usePresentation();
@@ -746,12 +786,9 @@ function Quiet({ bot, bottom }: { readonly bot: Bot; readonly bottom: number }) 
       className="flex-1 items-center justify-center gap-4 px-6"
       style={{ paddingBottom: bottom }}
     >
-      <Animated.View entering={popIn()}>
-        <LiveBotAvatar bot={bot} size={96} />
-      </Animated.View>
-      <Title>{name}</Title>
+      <BotHead bot={bot} />
       <Body>
-        {held === null ? quietConversationText(bot, ctx) : heldHelloText(name, held, ctx)}
+        {held === null ? ctx.i18n.t("empty.quiet.body", { name }) : heldHelloText(name, held, ctx)}
       </Body>
       {held !== null && held._tag !== "limit" && <WaitingForAi engine={engine} />}
     </View>

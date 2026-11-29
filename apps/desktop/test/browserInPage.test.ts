@@ -297,6 +297,8 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           commandId: CommandId.make("in-page-bot"),
           draft: { name: "Garden Bot", job: "" },
         });
+        // The bot's first turn ends without a word, so the composer does not wait for its hello.
+        yield* Server.turnFinishes(bot.id);
         const { code } = yield* (yield* Server.Devices).startPairing;
         const fs = yield* FileSystem.FileSystem;
         const profile = yield* fs.makeTempDirectoryScoped({ prefix: "j3-desktop-in-page-" });
