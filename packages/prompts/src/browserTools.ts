@@ -19,6 +19,7 @@ import {
   define,
   described,
   type McpTool,
+  NoInput,
   preApprovedOwnTools,
   type ToolDefinition,
   toMcpTool,
@@ -68,8 +69,6 @@ const coordinate = (axis: string) =>
 
 const delta = (axis: string) =>
   Schema.optionalKey(described(BrowserCoordinate, `How far to scroll ${axis}, in CSS pixels.`));
-
-const BrowserTabsToolInput = toolInput({});
 
 const BrowserOpenToolInput = toolInput({
   url: Schema.optionalKey(
@@ -274,7 +273,7 @@ export const browserTools = {
       "Tabs are shared. Your user's tabs and other bots' are listed too, and you may use any for the work your user asked for, but prefer a tab of your own and leave others' as you found them.",
       "Each tab says where it runs (`app` on your user's computer, `server`, or `parked`, which opens again when you use it), whether your user is looking at it, whether it is your current tab, who opened it, which bots are on it, who is using it now, and any dialog it waits on.",
     ],
-    BrowserTabsToolInput,
+    NoInput,
   ),
   browser_open: define(
     "browser_open",
