@@ -11,6 +11,7 @@ import {
   lookingAtLine,
   type MentionName,
   type OpeningHold,
+  sentQuotesShown,
   type TimelineMessage,
 } from "@j3-bots/client-runtime/presentation";
 import { useBots, usePresentation } from "../app/context";
@@ -22,7 +23,7 @@ import { useFocusAfterActions } from "../lib/useFocusAfterActions";
 import { FaceOf } from "./avatar/TeamAvatars";
 import { MessageFile } from "./FileCard";
 import { MessageText } from "./MessageText";
-import { ReplyButton, SentQuotes } from "./Quotes";
+import { ReplyButton, SentQuoteComments, SentQuotes } from "./Quotes";
 import { type OnReact, ReactButton, ReactionPills, type ReactionView } from "./Reactions";
 import { ApplyThemeOffer } from "./ApplyThemeOffer";
 import { RecordOffer, type RecordScreen } from "./RecordOffer";
@@ -163,6 +164,9 @@ export function MessageBubble({
     message._tag === "message" && canReact(message) ? (message.reactions ?? []) : null;
   const reacting = reactions !== null && onReact !== undefined ? { reactions, onReact } : null;
   const quotes = message.quotes ?? [];
+  // Passages placed in the text stand there (decision 0118); the reply, and quotes kept before
+  // places were, above it. A message without text places none.
+  const shownQuotes = message.text === "" ? { placed: [], above: quotes } : sentQuotesShown(quotes);
   // Only a bot offers, and only what this version knows.
   const recording =
     message._tag === "message" &&
@@ -231,13 +235,17 @@ export function MessageBubble({
     }
   }, [target, fromOperator, flyFrom, message.text]);
   return (
+    // A reply or a quote that went to it lights the whole row (`lightSource`). Its focus ring
+    // shows only to a keyboard: a click or a tap that brought it here leaves the tint alone.
     <div
       ref={target}
       tabIndex={-1}
       data-slot="message"
       data-author={fromOperator ? "operator" : "bot"}
+      data-quote-target=""
+      {...(sourceLit ? { "data-quote-source": "still" } : {})}
       className={cn(
-        "group/message flex flex-col gap-1 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+        "group/message relative flex flex-col gap-1 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
         fromOperator ? "origin-bottom-right items-end" : "origin-bottom-left items-start",
         startsGroup ? "mt-3" : "mt-1",
         speaker !== null && speakerGutter,
@@ -260,11 +268,8 @@ export function MessageBubble({
         <VisualCard visual={message.visual} />
       )}
       {/* The bubble's width is set here, so Reply and React can stand just outside it, in room it
-          leaves them: a narrow column, as quick access is, scrolls no wider for them. A quote's
-          card lights it as the message it went to. */}
+          leaves them: a narrow column, as quick access is, scrolls no wider for them. */}
       <div
-        data-quote-target=""
-        {...(sourceLit ? { "data-quote-source": "still" } : {})}
         className={cn(
           "relative flex flex-col gap-1 empty:hidden",
           reacting !== null || reply !== undefined
@@ -294,11 +299,12 @@ export function MessageBubble({
           >
             {/* One child, so a bot's text reveals with what it quotes. */}
             <div className="flex flex-col gap-1.5">
-              {quotes.length > 0 && <SentQuotes quotes={quotes} />}
+              {shownQuotes.above.length > 0 && <SentQuotes quotes={shownQuotes.above} />}
               {message.text !== "" && (
                 <MessageText
                   text={message.text}
                   mentionable={mentionable ?? []}
+                  quoted={shownQuotes.placed}
                   {...(message._tag === "message" ? { quoteId: message.id } : {})}
                   {...(placed === null
                     ? {}
@@ -311,6 +317,7 @@ export function MessageBubble({
                       })}
                 />
               )}
+              <SentQuoteComments quotes={shownQuotes.placed} />
             </div>
           </div>
         )}

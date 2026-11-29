@@ -5,7 +5,7 @@ import { type Block, type Inline, type MentionName, parseMessageText } from "./m
 
 /** What a part shows, without where it stands in the text: the subject of most tests here. */
 const shown = (inline: Inline) => {
-  if (inline.kind === "file") return inline;
+  if (inline.kind === "file" || inline.kind === "quote") return inline;
   const { at: _at, ...rest } = inline;
   return rest;
 };
@@ -154,7 +154,7 @@ describe("parseMessageText with files placed in the text", () => {
         continue;
       }
       for (const inline of block.inlines) {
-        if (inline.kind === "file") continue;
+        if (inline.kind === "file" || inline.kind === "quote") continue;
         const written = inline.kind === "mention" ? `@${inline.name}` : inline.text;
         expect(text.slice(inline.at, inline.at + written.length)).toBe(written);
       }

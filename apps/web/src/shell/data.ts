@@ -291,10 +291,15 @@ export interface ShellIntents extends TimelineIntents {
   readonly attachFiles: (target: EntryTarget, files: ReadonlyArray<File>, at?: number) => void;
   readonly detachFile: (target: EntryTarget, key: string) => void;
   /**
-   * Adds a reply or a passage to the draft's quotes: `full` when it quotes
-   * all a message can, and nothing changed; `not-now` while it is sent.
+   * Adds a reply or a passage to the draft's quotes, a passage with its mark
+   * at `at` in the text where one is given: `full` when it quotes all a
+   * message can, and nothing changed; `not-now` while it is sent.
    */
-  readonly quoteInDraft: (target: EntryTarget, quote: MessageQuote) => "added" | "full" | "not-now";
+  readonly quoteInDraft: (
+    target: EntryTarget,
+    quote: MessageQuote,
+    at?: number,
+  ) => "added" | "full" | "not-now";
   /** Takes the draft's quote at `index` out. */
   readonly unquoteInDraft: (target: EntryTarget, index: number) => void;
   /**

@@ -107,6 +107,9 @@ export const quotedRef = (quote: MessageQuote): QuoteRef["quoted"] =>
         kind: "passage",
         text: quote.quoted.text,
         ...(quote.comment === undefined ? {} : { comment: quote.comment }),
+        ...(quote.quoted.before === undefined ? {} : { before: quote.quoted.before }),
+        ...(quote.quoted.after === undefined ? {} : { after: quote.quoted.after }),
+        ...(quote.at === undefined ? {} : { place: quote.at }),
       }
     : { kind: "message", opening: quote.quoted.opening, more: quote.quoted.more };
 

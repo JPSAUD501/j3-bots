@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Popover } from "@base-ui/react/popover";
 import type { Revealed } from "@j3-bots/client-runtime";
-import { quoteText } from "@j3-bots/client-runtime/presentation";
+import { type IndexedQuote, quoteKey, quoteText } from "@j3-bots/client-runtime/presentation";
 import { type EntryId, MAX_QUOTE_COMMENT_LENGTH, type MessageQuote } from "@j3-bots/contracts";
 import { PencilIcon, QuoteIcon, ReplyIcon, XIcon } from "lucide-react";
 import { createContext, type ReactNode, use, useState } from "react";
@@ -36,9 +36,6 @@ function useWords(quote: MessageQuote) {
   return quoteText(quote) || t("quote.files");
 }
 
-const keyOf = (quote: MessageQuote) =>
-  `${quote.entryId}:${quote.quoted._tag === "passage" ? quote.quoted.text : ""}`;
-
 // A quote sits in its bubble as a quiet block of the bubble's own ink, so it reads in the
 // operator's dark bubble and in a bot's tinted one alike, in either theme.
 const quoteBlock =
@@ -55,7 +52,7 @@ export function SentQuotes({ quotes }: { readonly quotes: ReadonlyArray<MessageQ
   return (
     <div className="flex flex-col gap-1.5">
       {quotes.map((quote) => (
-        <div key={keyOf(quote)} className="flex flex-col gap-1">
+        <div key={quoteKey(quote)} className="flex flex-col gap-1">
           <SentQuote quote={quote} />
           {quote.comment !== undefined && (
             <p className="break-words whitespace-pre-wrap">{quote.comment}</p>
@@ -66,7 +63,13 @@ export function SentQuotes({ quotes }: { readonly quotes: ReadonlyArray<MessageQ
   );
 }
 
-function SentQuote({ quote }: { readonly quote: MessageQuote }) {
+/**
+ * Going to a quote's message: what its card or chip says it goes to, what it
+ * shows (its words, or that the message is gone or out of reach), and the
+ * way there, which reads back to it when it is not held yet. `null` where
+ * nothing goes anywhere, as in the gallery's still frames.
+ */
+function useGoToQuote(quote: MessageQuote) {
   const { t } = useI18n();
   const goTo = use(OpenQuote);
   const author = useAuthor(quote.author);
@@ -84,6 +87,20 @@ function SentQuote({ quote }: { readonly quote: MessageQuote }) {
       : going === "unreachable"
         ? t("quote.unreachable")
         : words;
+  const settled = going === "looking" || going === "missing";
+  const go =
+    goTo === null
+      ? null
+      : () => {
+          if (settled) return;
+          setGoing("looking");
+          void goTo(quote.entryId).then(setGoing);
+        };
+  return { author, words, label, shown, lost, settled, go };
+}
+
+function SentQuote({ quote }: { readonly quote: MessageQuote }) {
+  const { author, label, shown, lost, settled, go } = useGoToQuote(quote);
   const content: ReactNode = (
     <>
       <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium">
@@ -93,19 +110,14 @@ function SentQuote({ quote }: { readonly quote: MessageQuote }) {
       <span className={cn("line-clamp-2 break-words opacity-75", lost && "italic")}>{shown}</span>
     </>
   );
-  if (goTo === null) return <div className={quoteBlock}>{content}</div>;
-  const settled = going === "looking" || going === "missing";
+  if (go === null) return <div className={quoteBlock}>{content}</div>;
   return (
     <button
       type="button"
       aria-label={label}
       aria-description={shown}
       aria-disabled={settled}
-      onClick={() => {
-        if (settled) return;
-        setGoing("looking");
-        void goTo(quote.entryId).then(setGoing);
-      }}
+      onClick={go}
       className={cn(
         quoteBlock,
         "cursor-pointer transition-colors duration-(--duration-fast) ease-out hover:bg-[color-mix(in_oklab,currentColor_14%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-disabled:cursor-default aria-disabled:hover:bg-[color-mix(in_oklab,currentColor_9%,transparent)]",
@@ -116,17 +128,93 @@ function SentQuote({ quote }: { readonly quote: MessageQuote }) {
   );
 }
 
+// A passage in a message's text (decision 0118): a small token of the bubble's own ink, so it
+// reads in the operator's bubble and a bot's alike, its words cut short with an ellipsis.
+const inlineQuote =
+  "mx-0.5 inline-flex h-[1.5em] max-w-[min(16em,100%)] min-w-0 items-center gap-1 rounded-md bg-[color-mix(in_oklab,currentColor_11%,transparent)] px-1.5 align-[-0.3em] text-[0.875em] leading-none select-none";
+
+/** The passage's words in an inline chip: its quote mark, then the words, on one line. */
+function InlineQuoteFace({
+  words,
+  lost = false,
+}: {
+  readonly words: string;
+  readonly lost?: boolean;
+}) {
+  return (
+    <>
+      <QuoteIcon aria-hidden className="size-[1.05em] shrink-0 opacity-70" />
+      <span className={cn("min-w-0 truncate", lost && "italic")}>{words}</span>
+    </>
+  );
+}
+
+/**
+ * A passage a sent message quotes, where the operator put it in the text
+ * (decision 0118): an inline chip with its words, cut short, that goes to
+ * the message they were said in, as a quote's block does.
+ */
+export function InlineSentQuote({ quote }: { readonly quote: MessageQuote }) {
+  const { t } = useI18n();
+  const { author, label, shown, lost, settled, go } = useGoToQuote(quote);
+  const title = quote.comment === undefined ? shown : `${shown}\n\n${quote.comment}`;
+  if (go === null) {
+    return (
+      <span title={title} className={inlineQuote}>
+        <span className="sr-only">{t("quote.quoting", { name: author.name })}:</span>
+        <InlineQuoteFace words={shown} lost={lost} />
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={label}
+      aria-description={shown}
+      aria-disabled={settled}
+      onClick={go}
+      className={cn(
+        inlineQuote,
+        "cursor-pointer transition-colors duration-(--duration-fast) ease-out hover:bg-[color-mix(in_oklab,currentColor_17%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-disabled:cursor-default aria-disabled:hover:bg-[color-mix(in_oklab,currentColor_11%,transparent)]",
+      )}
+    >
+      <InlineQuoteFace words={shown} lost={lost} />
+    </button>
+  );
+}
+
+/**
+ * The operator's comments on the passages placed in a sent message's text,
+ * after the text: each its passage's chip, then the comment, in the bubble's
+ * own text. None for a message whose passages carry none.
+ */
+export function SentQuoteComments({ quotes }: { readonly quotes: ReadonlyArray<MessageQuote> }) {
+  const commented = quotes.filter((quote) => quote.comment !== undefined);
+  if (commented.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1">
+      {commented.map((quote) => (
+        <p key={quoteKey(quote)} className="break-words whitespace-pre-wrap">
+          <InlineSentQuote quote={quote} /> {quote.comment}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 const chipButton = cn(
   "pressable pressable-round inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-muted-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent aria-disabled:cursor-default aria-disabled:opacity-50 data-popup-open:bg-muted-strong data-popup-open:text-foreground",
   touchTarget,
 );
 
 /**
- * What the draft quotes, inside the composer above its text: each a compact
- * chip, a reply's arrow or a passage's quote mark, its author's face (or
- * "You"), and the start of what it quotes on one line, with a way out. A
- * passage's pencil writes the operator's comment on it, where the server
- * takes one (`onComment`).
+ * What the draft quotes that its text does not place, inside the composer
+ * above its text: its reply, and a passage quoted where nothing placed it
+ * (decision 0118). Each is a compact chip, a reply's arrow or a passage's
+ * quote mark, its author's face (or "You"), and the start of what it quotes
+ * on one line, with a way out. A passage's pencil writes the operator's
+ * comment on it, where the server takes one (`onComment`).
  */
 export function DraftQuoteChips({
   quotes,
@@ -134,7 +222,8 @@ export function DraftQuoteChips({
   onComment,
   unavailable,
 }: {
-  readonly quotes: ReadonlyArray<MessageQuote>;
+  /** The quotes shown above the text, each with its index among the draft's. */
+  readonly quotes: ReadonlyArray<IndexedQuote>;
   /** Takes the quote at `index` out of the draft. */
   readonly onRemove: (index: number) => void;
   /** Sets the operator's comment on the passage at `index`; empty takes it off. */
@@ -146,9 +235,9 @@ export function DraftQuoteChips({
   if (quotes.length === 0) return null;
   return (
     <ul aria-label={t("quote.drafted")} className="flex min-w-0 flex-wrap gap-1 px-1 pt-1">
-      {quotes.map((quote, index) => (
+      {quotes.map(({ quote, index }) => (
         <QuoteChip
-          key={keyOf(quote)}
+          key={quoteKey(quote)}
           quote={quote}
           unavailable={unavailable}
           onRemove={() => {
@@ -222,17 +311,76 @@ function QuoteChip({
   );
 }
 
+/**
+ * A passage the draft places in its text (decision 0118), where its mark
+ * stands: an inline chip with its quote mark and its words, cut short, a
+ * pencil for the operator's comment where the server takes one, and a way
+ * out. The field deletes it whole, as one character; its buttons leave the
+ * field its focus and caret.
+ */
+export function InlineDraftQuote({
+  quote,
+  onRemove,
+  onComment,
+  unavailable,
+}: {
+  readonly quote: MessageQuote;
+  readonly onRemove: () => void;
+  readonly onComment: ((comment: string) => void) | undefined;
+  readonly unavailable: boolean;
+}) {
+  const { t } = useI18n();
+  const author = useAuthor(quote.author);
+  const words = useWords(quote);
+  return (
+    <span
+      title={quote.comment === undefined ? words : `${words}\n\n${quote.comment}`}
+      className="arrive mx-0.5 inline-flex h-6 max-w-56 items-center gap-0.5 rounded-md border border-border bg-muted ps-1.5 align-middle text-xs leading-none text-foreground select-none"
+    >
+      <span className="sr-only">{t("quote.quoting", { name: author.name })}:</span>
+      <QuoteIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+      <span className="ms-0.5 min-w-0 truncate">{words}</span>
+      {onComment !== undefined && (
+        <CommentButton
+          comment={quote.comment}
+          words={words}
+          unavailable={unavailable}
+          onComment={onComment}
+          inline
+        />
+      )}
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={t("quote.remove")}
+        aria-disabled={unavailable}
+        // The field keeps the focus and its caret.
+        onPointerDown={(event) => event.preventDefault()}
+        onClick={() => {
+          if (!unavailable) onRemove();
+        }}
+        className="flex h-full shrink-0 cursor-pointer items-center px-1 text-muted-foreground hover:text-foreground aria-disabled:cursor-default aria-disabled:opacity-50"
+      >
+        <XIcon aria-hidden className="size-3.5" />
+      </button>
+    </span>
+  );
+}
+
 /** A passage chip's pencil: the operator's comment on it, written in a small card over the chip. */
 function CommentButton({
   comment,
   words,
   unavailable,
   onComment,
+  inline = false,
 }: {
   readonly comment: string | undefined;
   readonly words: string;
   readonly unavailable: boolean;
   readonly onComment: (comment: string) => void;
+  /** In the field's text: out of its tab order, as its other buttons are. */
+  readonly inline?: boolean;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -246,9 +394,17 @@ function CommentButton({
       <Popover.Trigger
         aria-label={comment === undefined ? t("quote.comment.add") : t("quote.comment.edit")}
         aria-disabled={unavailable}
-        className={cn(chipButton, comment !== undefined && "text-foreground")}
+        {...(inline ? { tabIndex: -1 } : {})}
+        className={
+          inline
+            ? cn(
+                "flex h-full shrink-0 cursor-pointer items-center ps-1 text-muted-foreground hover:text-foreground aria-disabled:cursor-default aria-disabled:opacity-50 data-popup-open:text-foreground",
+                comment !== undefined && "text-foreground",
+              )
+            : cn(chipButton, comment !== undefined && "text-foreground")
+        }
       >
-        <PencilIcon aria-hidden className="size-3.5" />
+        <PencilIcon aria-hidden className={inline ? "size-3" : "size-3.5"} />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="top" align="start" sideOffset={6} className="z-50">
@@ -369,9 +525,10 @@ export function ReplyButton({
 }
 
 /**
- * Lights the message `row` holds (its `data-quote-target`) as the source of a
- * quote the operator went to: a ring that shows and fades, without moving
- * (`data-quote-source` in `index.css`). Lit again, it starts over.
+ * Lights the message `row` holds (its `data-quote-target`) as the one a reply
+ * or a quote the operator went to: a soft tint behind its row that settles in
+ * and fades, without moving (`data-quote-source` in `index.css`). Lit again,
+ * it starts over.
  */
 export function lightSource(row: Element) {
   const source = row.querySelector<HTMLElement>("[data-quote-target]");

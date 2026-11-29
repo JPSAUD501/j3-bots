@@ -9,6 +9,14 @@ import {
   quoteOpening,
   type QuoteRequest,
 } from "@j3-bots/contracts";
+import {
+  fittedQuoteMarks,
+  insertMarks,
+  markCount,
+  QUOTE_MARK,
+  withoutMarks,
+  type Writing,
+} from "../files/placed.ts";
 
 /**
  * Quotes (decision 0094): a reply quotes a whole message, a quote a passage
@@ -35,42 +43,67 @@ export const replyTo = (message: QuotableMessage): MessageQuote => ({
 
 /**
  * What a selection of `message`'s text, from `start` to `end`, quotes: the
- * passage, trimmed; `too-long` past `MAX_QUOTE_PASSAGE_LENGTH`; `null` when it
- * holds only spaces.
+ * passage, trimmed, and where it starts in the text; `too-long` past
+ * `MAX_QUOTE_PASSAGE_LENGTH`; `null` when it holds only spaces.
  */
 export const passageOf = (
   message: QuotableMessage,
   start: number,
   end: number,
 ): MessageQuote | "too-long" | null => {
-  const text = message.text.slice(Math.max(0, start), Math.max(start, end)).trim();
+  const from = Math.max(0, start);
+  const selected = message.text.slice(from, Math.max(from, end));
+  const text = selected.trim();
   if (text === "") return null;
   if (text.length > MAX_QUOTE_PASSAGE_LENGTH) return "too-long";
   return {
     entryId: message.id,
     author: message.author,
     saidAt: message.createdAt,
-    quoted: { _tag: "passage", text },
+    quoted: {
+      _tag: "passage",
+      text,
+      start: from + selected.length - selected.trimStart().length,
+    },
   };
 };
 
-/** What `message.send` names of a quote, with the operator's comment on a passage. */
+/**
+ * What `message.send` names of a quote, with the operator's comment on a
+ * passage, where it starts in its message and where it stands in the one sent.
+ */
 export const quoteRequestOf = (quote: MessageQuote): QuoteRequest =>
   quote.quoted._tag === "passage"
     ? {
         entryId: quote.entryId,
         passage: quote.quoted.text,
         ...(quote.comment === undefined ? {} : { comment: quote.comment }),
+        ...(quote.quoted.start === undefined ? {} : { start: quote.quoted.start }),
+        ...(quote.at === undefined ? {} : { at: quote.at }),
       }
     : { entryId: quote.entryId };
+
+/**
+ * What tells a quote apart from the others of a message or a draft: its
+ * message, and the passage it picks, if any. A field keys a passage's chip by
+ * it (decision 0118).
+ */
+export const quoteKey = (quote: MessageQuote): string =>
+  `quote:${quote.entryId}:${quote.quoted._tag === "passage" ? quote.quoted.text : ""}`;
 
 /**
  * `quote` with the operator's comment on it (decision 0106), trimmed; none
  * when it is only spaces, and none on a reply, whose message is its comment.
  */
 export const withComment = (quote: MessageQuote, comment: string): MessageQuote => {
-  const { entryId, author, saidAt, quoted } = quote;
-  const bare: MessageQuote = { entryId, author, saidAt, quoted };
+  const { entryId, author, saidAt, quoted, at } = quote;
+  const bare: MessageQuote = {
+    entryId,
+    author,
+    saidAt,
+    quoted,
+    ...(at === undefined ? {} : { at }),
+  };
   const trimmed = comment.trim().slice(0, MAX_QUOTE_COMMENT_LENGTH).trim();
   return trimmed === "" || quote.quoted._tag !== "passage" ? bare : { ...bare, comment: trimmed };
 };
@@ -90,16 +123,22 @@ export const sameQuotes = (one: ReadonlyArray<MessageQuote>, other: ReadonlyArra
     return twin !== undefined && sameQuote(quote, twin) && quote.comment === twin.comment;
   });
 
+/** Whether `quotes` already hold `quote`: the same message, whole or by the same passage. */
+export const holdsQuote = (quotes: ReadonlyArray<MessageQuote>, quote: MessageQuote) =>
+  quotes.some((one) => sameQuote(one, quote));
+
 /**
  * A draft's quotes with `quote` added: a reply replaces the draft's reply,
- * first; a passage goes last, or, quoted already, takes the place of its
- * twin with the comment it brings now, keeping the twin's when it brings
- * none, so quoting it again never loses what the operator wrote. `full` when the draft has
- * `MAX_QUOTES` and `quote` replaces none of them.
+ * first; a passage goes `among` the passages (by default last), or, quoted
+ * already, takes the place of its twin with the comment it brings now,
+ * keeping the twin's when it brings none, so quoting it again never loses
+ * what the operator wrote. `full` when the draft has `MAX_QUOTES` and
+ * `quote` replaces none of them.
  */
 export const withQuote = (
   quotes: ReadonlyArray<MessageQuote>,
   quote: MessageQuote,
+  among?: number,
 ): ReadonlyArray<MessageQuote> | "full" => {
   if (quote.quoted._tag === "message") {
     const others = quotes.filter((one) => one.quoted._tag !== "message");
@@ -116,7 +155,30 @@ export const withQuote = (
     );
   }
   if (quotes.length >= MAX_QUOTES) return "full";
-  return [...quotes, quote];
+  if (among === undefined) return [...quotes, quote];
+  // The reply, first, stays before every passage.
+  const first = replyIn(quotes) === null ? 0 : 1;
+  return quotes.toSpliced(Math.min(first + Math.max(among, 0), quotes.length), 0, quote);
+};
+
+/**
+ * A draft's quotes after an edit of its text (decision 0118): its first
+ * `placed` passages stood at the text's quote marks, in order, and the
+ * passages `order` names by `quoteKey` stand there now, in that order. One it
+ * no longer names was taken out with its chip. The reply, and the passages
+ * placed nowhere, stay as they were.
+ */
+export const reorderedQuotes = (
+  quotes: ReadonlyArray<MessageQuote>,
+  placed: number,
+  order: ReadonlyArray<string>,
+): ReadonlyArray<MessageQuote> => {
+  const reply = replyIn(quotes);
+  const passages = quotes.filter((quote) => quote.quoted._tag === "passage");
+  const standing = passages.slice(0, placed);
+  const moved = order.flatMap((key) => standing.filter((quote) => quoteKey(quote) === key));
+  const next = [...(reply === null ? [] : [reply]), ...moved, ...passages.slice(placed)];
+  return sameQuotes(next, quotes) ? quotes : next;
 };
 
 /** Whether a draft with `quotes` takes one more passage. */
@@ -141,4 +203,125 @@ export const quoteText = (quote: MessageQuote): string => {
   if (quote.quoted._tag === "passage") return line(quote.quoted.text);
   const shown = quote.quoted.opening.replace(/```[\w+-]*/g, " ").replace(/`([^`\n]+)`/g, "$1");
   return `${line(shown)}${quote.quoted.more ? "…" : ""}`;
+};
+
+/** A quote of a message or a draft, and its index among their quotes. */
+export interface IndexedQuote {
+  readonly quote: MessageQuote;
+  readonly index: number;
+}
+
+/**
+ * Where a draft's quotes show (decision 0118): the passages its text's quote
+ * marks place, in their order, each drawn at its mark, and the rest above
+ * the text, the reply first. Its first passages are the placed ones.
+ */
+export const draftQuotesShown = (
+  quotes: ReadonlyArray<MessageQuote>,
+  text: string,
+): {
+  readonly placed: ReadonlyArray<IndexedQuote>;
+  readonly above: ReadonlyArray<IndexedQuote>;
+} => {
+  const marks = markCount(text, QUOTE_MARK);
+  const placed: Array<IndexedQuote> = [];
+  const above: Array<IndexedQuote> = [];
+  for (const [index, quote] of quotes.entries()) {
+    if (quote.quoted._tag === "passage" && placed.length < marks) placed.push({ quote, index });
+    else above.push({ quote, index });
+  }
+  return { placed, above };
+};
+
+/**
+ * Where a sent message's quotes show (decision 0118): those placed in its
+ * text (`at`), each drawn there, in order, and the rest above the text, as
+ * every quote of a message sent before places were.
+ */
+export const sentQuotesShown = (
+  quotes: ReadonlyArray<MessageQuote>,
+): {
+  readonly placed: ReadonlyArray<MessageQuote & { readonly at: number }>;
+  readonly above: ReadonlyArray<MessageQuote>;
+} => ({
+  placed: quotes.flatMap((quote) => (quote.at === undefined ? [] : [{ ...quote, at: quote.at }])),
+  above: quotes.filter((quote) => quote.at === undefined),
+});
+
+/** A draft's writing with what it quotes, whose first passages its quote marks place. */
+export interface QuotedWriting extends Writing {
+  readonly quotes: ReadonlyArray<MessageQuote>;
+}
+
+/** How many passages `quotes` hold. */
+const passageCount = (quotes: ReadonlyArray<MessageQuote>) =>
+  quotes.filter((quote) => quote.quoted._tag === "passage").length;
+
+/**
+ * `writing` quoting `quote` too (`withQuote`): a new passage given a place
+ * gets its mark at `at` in the text, and goes among the passages its marks
+ * place, where that mark is (decision 0118). Without `at`, or for a reply or
+ * a passage quoted already, the text stays as it is.
+ */
+export const quotedAt = <W extends QuotedWriting>(
+  writing: W,
+  quote: MessageQuote,
+  at?: number,
+): W | "full" => {
+  if (quote.quoted._tag === "message" || at === undefined || holdsQuote(writing.quotes, quote)) {
+    const quotes = withQuote(writing.quotes, quote);
+    return quotes === "full" ? "full" : { ...writing, quotes };
+  }
+  const marked = insertMarks(writing, at, 1, QUOTE_MARK);
+  const quotes = withQuote(writing.quotes, quote, marked.index);
+  return quotes === "full"
+    ? "full"
+    : { ...writing, text: marked.text, mentions: marked.mentions, quotes };
+};
+
+/** `writing` without its quote at `index`, nor that passage's mark when the text placed it. */
+export const unquotedAt = <W extends QuotedWriting>(writing: W, index: number): W => {
+  const quote = writing.quotes[index];
+  if (quote === undefined) return writing;
+  const quotes = writing.quotes.toSpliced(index, 1);
+  // Its index among the passages, whose first ones the marks place.
+  const passage = passageCount(writing.quotes.slice(0, index));
+  return quote.quoted._tag === "passage" && passage < markCount(writing.text, QUOTE_MARK)
+    ? { ...writing, ...withoutMarks(writing, (mark) => mark === passage, QUOTE_MARK), quotes }
+    : { ...writing, quotes };
+};
+
+/**
+ * What a draft that quoted `quotes`, with its text `before`, quotes once its
+ * text is `writing`, and that text with no more quote marks than passages.
+ * `order` names, by key, what the new text's marks place as a field tells it
+ * (`reorderedQuotes`); without it the passages stay, and those the text no
+ * longer marks are placed nowhere.
+ */
+export const rewrittenQuotes = (
+  quotes: ReadonlyArray<MessageQuote>,
+  before: string,
+  writing: Writing,
+  order?: ReadonlyArray<string>,
+): { readonly writing: Writing; readonly quotes: ReadonlyArray<MessageQuote> } => {
+  const next =
+    order === undefined ? quotes : reorderedQuotes(quotes, markCount(before, QUOTE_MARK), order);
+  return { writing: fittedQuoteMarks(writing, passageCount(next)), quotes: next };
+};
+
+/**
+ * `quotes` as a draft sends them: its first passages each at the place of
+ * its mark in the message's text (`placedMessage`'s `quotePlaces`), in order.
+ */
+export const sentQuotes = (
+  quotes: ReadonlyArray<MessageQuote>,
+  places: ReadonlyArray<number>,
+): ReadonlyArray<MessageQuote> => {
+  let passage = 0;
+  return quotes.map((quote) => {
+    if (quote.quoted._tag !== "passage") return quote;
+    const at = places[passage];
+    passage += 1;
+    return at === undefined ? quote : { ...quote, at };
+  });
 };

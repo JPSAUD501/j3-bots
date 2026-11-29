@@ -39,7 +39,13 @@ import {
 import { fittedMarks, insertMarks, placedMessage, withoutMarks } from "../files/placed.ts";
 import { ClientStorage, type LocalRecord, type LocalStorageError } from "../ports.ts";
 import { Cell, type Readable, waitFor } from "../Store.ts";
-import { sameQuotes, withQuote } from "../presentation/quotes.ts";
+import {
+  quotedAt,
+  rewrittenQuotes,
+  sameQuotes,
+  sentQuotes,
+  unquotedAt,
+} from "../presentation/quotes.ts";
 import { Conversations, keyTarget, type MentionLabel, targetKey } from "./Conversations.ts";
 import { UsageData } from "./UsageData.ts";
 
@@ -107,14 +113,18 @@ export type DraftMention = typeof DraftMention.Type;
 export interface Draft {
   /**
    * The text, with a `FILE_MARK` where each file stands, one for each of
-   * `files`, in their order.
+   * `files`, in their order, and a `QUOTE_MARK` where each passage it places
+   * stands (decision 0118), one for each of its first passages, in their
+   * order.
    */
   readonly text: string;
   /** The mentions picked in `text`, in no particular order. */
   readonly mentions: ReadonlyArray<DraftMention>;
   /**
    * The messages it quotes, as the sent message will (decision 0094): a
-   * reply first, when there is one, then passages in the order added.
+   * reply first, when there is one, then passages: those the text's quote
+   * marks place, in their order, then any placed nowhere, which go above the
+   * message's text.
    */
   readonly quotes: ReadonlyArray<MessageQuote>;
   readonly files: ReadonlyArray<DraftFile>;
@@ -306,9 +316,12 @@ const keptIn = (record: string | undefined, pairing: DeviceId): Kept | undefined
   };
 };
 
-/** A draft as the device keeps it, as this window shows it, its text placing each of its files. */
+/**
+ * A draft as the device keeps it, as this window shows it, its text placing
+ * each of its files, and no more passages than it quotes.
+ */
 const shown = (kept: Kept): Draft => ({
-  ...fittedMarks(kept, kept.files.length),
+  ...rewrittenQuotes(kept.quotes, kept.text, fittedMarks(kept, kept.files.length)).writing,
   quotes: kept.quotes,
   files: kept.files.map((attachment) => ({ _tag: "ready", key: attachment.id, attachment })),
   sending: false,
@@ -374,10 +387,12 @@ export class Drafts extends Context.Service<
     readonly state: Readable<ReadonlyMap<string, Draft>>;
     /**
      * Changes the draft's text, with the mentions picked in it (none when left
-     * out), unless it is `sending`. `order` names, by key, the files the
-     * text's marks place, in order, as a field that draws them tells it: a
-     * file it leaves out is taken out, its upload stopped. Without it the
-     * files stay, and the text is made to place them all.
+     * out), unless it is `sending`. `order` names, by key, the files and
+     * passages (`quoteKey`) the text's marks place, in order, as a field
+     * that draws them tells it: a file it leaves out is taken out, its upload
+     * stopped, and so is a passage it placed. Without it the files stay, and
+     * the text is made to place them all; the passages stay, and those its
+     * text no longer marks are placed nowhere.
      */
     readonly setText: (
       target: EntryTarget,
@@ -415,15 +430,18 @@ export class Drafts extends Context.Service<
     readonly detach: (target: EntryTarget, key: string) => Effect.Effect<void>;
     /**
      * Adds a quote to the draft (decision 0094): a reply takes the place of
-     * the draft's reply, first; a passage goes last, once. Succeeds with
-     * `full` and changes nothing when the draft quotes all a message can,
-     * and with `not-now` while it is `sending`.
+     * the draft's reply, first; a passage goes once, with its mark at `at` in
+     * the text (decision 0118), or, without `at`, after the others, placed
+     * nowhere. A passage quoted again keeps its place. Succeeds with `full`
+     * and changes nothing when the draft quotes all a message can, and with
+     * `not-now` while it is `sending`.
      */
     readonly quote: (
       target: EntryTarget,
       quote: MessageQuote,
+      at?: number,
     ) => Effect.Effect<"added" | "full" | "not-now">;
-    /** Takes the quote at `index` out of the draft. */
+    /** Takes the quote at `index` out of the draft, and its mark when its passage had one. */
     readonly unquote: (target: EntryTarget, index: number) => Effect.Effect<void>;
     /**
      * Moves the draft to the outbox in one storage transaction, so a crash
@@ -973,10 +991,12 @@ export const layer = Layer.effect(
       Effect.sync(() => replaceFileNow(target, fileKey, file));
 
     /**
-     * The draft with `text` and its `mentions`, placing the files `order`
-     * names, by key, in that order: a file it leaves out is taken out. Without
-     * `order` the files stay as they are, and the text is made to place them
-     * all (`fittedMarks`).
+     * The draft with `text` and its `mentions`, placing the files and the
+     * passages `order` names, by key, in that order: a file it leaves out is
+     * taken out, and so is a passage the draft placed. Without `order` the
+     * files stay as they are, and the text is made to place them all
+     * (`fittedMarks`); the passages stay, each its text no longer marks
+     * placed nowhere.
      */
     const withText =
       (text: string, mentions: ReadonlyArray<DraftMention>, order?: ReadonlyArray<string>) =>
@@ -985,10 +1005,16 @@ export const layer = Layer.effect(
           order === undefined
             ? draft.files
             : order.flatMap((key) => draft.files.filter((file) => file.key === key));
-        const writing = fittedMarks({ text, mentions }, files.length);
-        const next = { ...draft, ...writing, files };
+        const { writing, quotes } = rewrittenQuotes(
+          draft.quotes,
+          draft.text,
+          fittedMarks({ text, mentions }, files.length),
+          order,
+        );
+        const next = { ...draft, ...writing, files, quotes };
         return draft.text === next.text &&
           sameWriting(draft, next) &&
+          draft.quotes === quotes &&
           draft.files.length === files.length &&
           draft.files.every((file, index) => file === files[index])
           ? draft
@@ -1240,22 +1266,20 @@ export const layer = Layer.effect(
         }).pipe(Effect.andThen(upload === undefined ? Effect.void : Fiber.interrupt(upload)));
       });
 
-    const quote = (target: EntryTarget, added: MessageQuote) =>
+    const quote = (target: EntryTarget, added: MessageQuote, at?: number) =>
       Effect.sync((): "added" | "full" | "not-now" => {
         const draft = state.get().get(targetKey(target)) ?? empty;
         if (draft.sending || closed()) return "not-now";
-        const quotes = withQuote(draft.quotes, added);
-        if (quotes === "full") return "full";
-        changeNow(target, (held) => (sameQuotes(held.quotes, quotes) ? held : { ...held, quotes }));
+        const next = quotedAt(draft, added, at);
+        if (next === "full") return "full";
+        changeNow(target, (held) =>
+          sameQuotes(held.quotes, next.quotes) && held.text === next.text ? held : next,
+        );
         return "added";
       });
 
     const unquote = (target: EntryTarget, index: number) =>
-      change(target, (draft) =>
-        index >= 0 && index < draft.quotes.length
-          ? { ...draft, quotes: draft.quotes.toSpliced(index, 1) }
-          : draft,
-      );
+      change(target, (draft) => unquotedAt(draft, index));
 
     const send = Effect.fn("Drafts.send")(function* (
       target: EntryTarget,
@@ -1271,7 +1295,9 @@ export const layer = Layer.effect(
       if (unread.get()) return "not-ready";
       if (draft.files.some((file) => file._tag !== "ready")) return "not-ready";
       // Every file is uploaded: each mark places one of `attachments`, in order.
-      const { text, offsets } = placedMessage(draft.text);
+      const { text, offsets, quotePlaces } = placedMessage(draft.text);
+      // Each quote mark places one of the passages, in order, from the first.
+      const quoted = sentQuotes(draft.quotes, quotePlaces);
       const { files: drafted } = keptOf(draft);
       if (context === undefined && text === "" && drafted.length === 0) return "empty";
       const pressed: Draft = { ...draft, sending: true };
@@ -1354,7 +1380,7 @@ export const layer = Layer.effect(
                 attachments,
                 ...(drafted.length === 0 ? {} : { attachmentOffsets: placedAt }),
                 ...(beside?.lookingAt === undefined ? {} : { lookingAt: beside.lookingAt }),
-                ...(draft.quotes.length === 0 ? {} : { quotes: draft.quotes }),
+                ...(quoted.length === 0 ? {} : { quotes: quoted }),
                 ...addressing,
               },
               {

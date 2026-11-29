@@ -603,8 +603,8 @@ export interface J3Client {
   readonly drafts: Readable<ReadonlyMap<string, Drafts.Draft>>;
   /**
    * The draft's new text, with the mentions picked in it, none when left out,
-   * and, from a field that draws the files, the keys of the files its marks
-   * place, in order (`Drafts.setText`).
+   * and, from a field that draws the files and passages, the keys of those
+   * its marks place, in order (`Drafts.setText`).
    */
   readonly setDraftText: (
     target: EntryTarget,
@@ -630,10 +630,15 @@ export interface J3Client {
   ) => Promise<boolean>;
   readonly detachFile: (target: EntryTarget, key: string) => void;
   /**
-   * Adds a reply or a passage to the draft's quotes (`Drafts.quote`): `full`
+   * Adds a reply or a passage to the draft's quotes (`Drafts.quote`), a
+   * passage with its mark at `at` in the text where one is given: `full`
    * when it quotes all a message can, and nothing changed.
    */
-  readonly quoteInDraft: (target: EntryTarget, quote: MessageQuote) => "added" | "full" | "not-now";
+  readonly quoteInDraft: (
+    target: EntryTarget,
+    quote: MessageQuote,
+    at?: number,
+  ) => "added" | "full" | "not-now";
   /** Takes the draft's quote at `index` out. */
   readonly unquoteInDraft: (target: EntryTarget, index: number) => void;
   /**
@@ -1229,7 +1234,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
         ),
       ),
     detachFile: (target, key) => fire(services.drafts.detach(target, key)),
-    quoteInDraft: (target, quote) => run.sync(services.drafts.quote(target, quote)),
+    quoteInDraft: (target, quote, at) => run.sync(services.drafts.quote(target, quote, at)),
     unquoteInDraft: (target, index) => run.sync(services.drafts.unquote(target, index)),
     sendDraft: (target, addressing, context) =>
       run.promise(

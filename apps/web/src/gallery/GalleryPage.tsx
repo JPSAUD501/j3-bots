@@ -138,8 +138,12 @@ import {
   type ThemeChoice,
   themeChoices,
   themePalettes,
+  QUOTE_MARK,
+  quotedAt,
+  type QuotedWriting,
+  rewrittenQuotes,
+  unquotedAt,
   withComment,
-  withQuote,
 } from "@j3-bots/client-runtime/presentation";
 import { themeName } from "@j3-bots/client-runtime/wording";
 import { Dialog } from "@base-ui/react/dialog";
@@ -169,10 +173,10 @@ import { AvatarPicker } from "../components/avatar/AvatarPicker";
 import { type AvatarHandle, BotAvatar, RoomAvatar } from "../components/avatar/BotAvatar";
 import {
   Composer,
-  focusAtEnd,
   type MentionCandidate,
   type MentionChoices,
   MentionList,
+  quoteInComposer,
 } from "../components/Composer";
 import { conversationChoicesOf } from "../components/mentionChoices";
 import { ConversationHeader } from "../components/ConversationHeader";
@@ -1988,7 +1992,16 @@ function QuotesSection() {
           <ComposerDemo initial="" recipient={scoutName} quotes={[quotes.replyToScout]} />
         </div>
       </Labeled>
-      <Labeled label="Composer with two passages quoted, each a chip inside the field with its quote mark, its author's face, the passage on one line, the pencil for a comment, and a way out; the first commented">
+      <Labeled label="Composer with two passages quoted where they were put, each a chip in the text: the quote mark, the words shortened, the pencil for a comment; Backspace takes a chip whole, and the first is commented">
+        <div className="max-w-(--layout-text-column)">
+          <ComposerDemo
+            initial={`Let’s keep ${QUOTE_MARK} as it is, and Wren brings ${QUOTE_MARK}.`}
+            recipient={scoutName}
+            quotes={quotes.commented}
+          />
+        </div>
+      </Labeled>
+      <Labeled label="A draft whose passages have no place, written on the phone or before places: chips above the text, each with its author's face and a way out">
         <div className="max-w-(--layout-text-column)">
           <ComposerDemo initial="Let’s do this" recipient={scoutName} quotes={quotes.commented} />
         </div>
@@ -2004,7 +2017,17 @@ function QuotesSection() {
           />
         </div>
       </Labeled>
-      <Labeled label="Sent: a reply to Scout's message, a message quoting two passages, and a passage with the operator's comment under it; each quote a quiet block at the top of its bubble, with no colored bar">
+      <Labeled label="Sent: two passages in the text where they were put, each a chip that goes to its source, the operator's comment under the text after its chip">
+        <div className="flex max-w-(--layout-text-column) flex-col gap-2">
+          <MessageBubble
+            message={quotes.inline}
+            position="single"
+            onOpenAttachment={nothing}
+            onRetry={nothing}
+          />
+        </div>
+      </Labeled>
+      <Labeled label="Sent: a reply to Scout's message, and passages sent before places, one with the operator's comment under it; each a quiet block at the top of its bubble, with no colored bar">
         <div className="flex max-w-(--layout-text-column) flex-col gap-2">
           <MessageBubble
             message={quotes.reply}
@@ -2038,7 +2061,7 @@ function QuotesSection() {
           />
         </div>
       </Labeled>
-      <Labeled label="The source a card went to, lit: a ring that shows and fades, without moving">
+      <Labeled label="The source a card or chip went to, lit: a soft tint behind its row that shows and fades, without moving">
         <div className="max-w-(--layout-text-column)">
           <MessageBubble
             message={quotes.source}
@@ -2089,16 +2112,11 @@ function QuotingDemo() {
   const entries = ordered([quotes.source, quotes.wrenNote, quotes.reply]);
   const draftKey = useId();
   const field = useRef<HTMLDivElement>(null);
-  const [value, setValue] = useState("");
-  const [drafted, setDrafted] = useState<ReadonlyArray<MessageQuote>>([]);
+  const draft = useDemoDraft("");
   const drafting: QuoteDrafting = {
-    drafted,
-    quote: (quote) => {
-      const next = withQuote(drafted, quote);
-      if (next === "full") return;
-      setDrafted(next);
-      focusAtEnd(field.current);
-    },
+    drafted: draft.writing.quotes,
+    quote: (quote) =>
+      quoteInComposer(field.current, quote, draft.writing.quotes, (at) => draft.quote(quote, at)),
     comments: true,
   };
   return (
@@ -2119,24 +2137,56 @@ function QuotingDemo() {
       <Composer
         draftKey={draftKey}
         recipient={team.bots.scout.profile.name}
-        value={value}
-        onValueChange={setValue}
-        quotes={drafted}
-        onUnquote={(index) => setDrafted((current) => current.toSpliced(index, 1))}
-        onCommentQuote={(index, comment) =>
-          setDrafted((current) => {
-            const quote = current[index];
-            return quote === undefined ? current : current.with(index, withComment(quote, comment));
-          })
-        }
-        onSend={() => {
-          setValue("");
-          setDrafted([]);
-        }}
+        value={draft.writing.text}
+        mentions={draft.writing.mentions}
+        onValueChange={draft.setText}
+        quotes={draft.writing.quotes}
+        onUnquote={draft.unquote}
+        onCommentQuote={draft.comment}
+        onSend={() => draft.reset("")}
         inputRef={field}
       />
     </div>
   );
+}
+
+/**
+ * A gallery composer's draft: its text, the mentions picked in it and what it
+ * quotes, which follow its edits as the device's drafts do (decision 0118).
+ */
+function useDemoDraft(
+  initial: string,
+  initialMentions: ReadonlyArray<DraftMention> = [],
+  initialQuotes: ReadonlyArray<MessageQuote> = [],
+) {
+  const [writing, setWriting] = useState<QuotedWriting>({
+    text: initial,
+    mentions: initialMentions,
+    quotes: initialQuotes,
+  });
+  return {
+    writing,
+    setText: (text: string, mentions: ReadonlyArray<DraftMention>, order?: ReadonlyArray<string>) =>
+      setWriting((current) => {
+        const next = rewrittenQuotes(current.quotes, current.text, { text, mentions }, order);
+        return { ...next.writing, quotes: next.quotes };
+      }),
+    quote: (quote: MessageQuote, at?: number): "added" | "full" => {
+      const next = quotedAt(writing, quote, at);
+      if (next !== "full") setWriting(next);
+      return next === "full" ? "full" : "added";
+    },
+    unquote: (index: number) => setWriting((current) => unquotedAt(current, index)),
+    comment: (index: number, comment: string) =>
+      setWriting((current) => {
+        const quote = current.quotes[index];
+        return quote === undefined
+          ? current
+          : { ...current, quotes: current.quotes.with(index, withComment(quote, comment)) };
+      }),
+    /** Starts the draft over as `text`, quoting nothing. */
+    reset: (text: string) => setWriting({ text, mentions: [], quotes: [] }),
+  };
 }
 
 /** A bot's message and the operator's, whose reactions change as the operator picks. */
@@ -3094,39 +3144,26 @@ function ComposerDemo({
   useEffect(() => {
     if (dictating) frame.current?.querySelector<HTMLElement>("[data-dictation]")?.click();
   }, [dictating]);
-  const [value, setValue] = useState(initial);
-  const [mentions, setMentions] = useState<ReadonlyArray<DraftMention>>(initialMentions);
+  const draft = useDemoDraft(initial, initialMentions, initialQuotes);
   const [files, setFiles] = useState(initialFiles);
   const [replaced, setReplaced] = useState(initialReplaced);
-  const [quotes, setQuotes] = useState(initialQuotes);
   return (
     <div ref={frame}>
       <Composer
         draftKey={draftKey}
         recipient={recipient}
-        value={value}
-        mentions={mentions}
-        onValueChange={(text, picked) => {
-          setValue(text);
-          setMentions(picked);
-        }}
+        value={draft.writing.text}
+        mentions={draft.writing.mentions}
+        onValueChange={draft.setText}
         files={files}
-        quotes={quotes}
-        onUnquote={(index) => setQuotes((current) => current.toSpliced(index, 1))}
-        onCommentQuote={(index, comment) =>
-          setQuotes((current) => {
-            const quote = current[index];
-            return quote === undefined ? current : current.with(index, withComment(quote, comment));
-          })
-        }
+        quotes={draft.writing.quotes}
+        onUnquote={draft.unquote}
+        onCommentQuote={draft.comment}
         sending={sending}
         notSaved={notSaved}
         onAttachFiles={nothing}
         onDetachFile={(key) => setFiles((current) => current.filter((file) => file.key !== key))}
-        onSend={() => {
-          setValue("");
-          setMentions([]);
-        }}
+        onSend={() => draft.reset("")}
         dictation={dictation}
         {...(mentionable === undefined ? {} : { mentionable })}
         suggestion={suggestion}
@@ -3136,8 +3173,7 @@ function ComposerDemo({
               replaced: {
                 revision: 1,
                 onRestore: () => {
-                  setValue(replaced);
-                  setMentions([]);
+                  draft.reset(replaced);
                   setReplaced(null);
                 },
                 onDismiss: () => setReplaced(null),

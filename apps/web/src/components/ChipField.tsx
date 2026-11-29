@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { FILE_MARK } from "@j3-bots/client-runtime/presentation";
+import { FILE_MARK, isMark, type Mark, QUOTE_MARK } from "@j3-bots/client-runtime/presentation";
 import {
   type ClipboardEvent,
   type CompositionEvent,
@@ -15,29 +15,40 @@ import { createPortal } from "react-dom";
 import { cn } from "../lib/cn";
 
 /*
- * A text field whose text holds files and picked mentions: an editable
- * element whose text is the draft's, each of its files' marks drawn as the
- * file's chip, and each run of text given as a chip, as a picked mention,
- * drawn as one in its place. The browser edits the element as it would any
+ * A text field whose text holds files, quoted passages and picked mentions:
+ * an editable element whose text is the draft's, each of its marks drawn as
+ * its chip (a file's `FILE_MARK`, a passage's `QUOTE_MARK`), and each run of
+ * text given as a chip, as a picked mention, drawn as one in its place. The browser edits the element as it would any
  * editable text, so typing, the caret, selection, the keyboard's composition
  * and undo are its own; the field reads the element back after each edit.
  * Only a change made elsewhere, as a file attached or a mention picked, draws
  * the element anew.
  *
  * The element holds text, the chips and line breaks. Chips are not editable:
- * the browser moves the caret over one and deletes one whole, a file's as the
- * one character of its mark, a run's as all of its text. Each file's chip is
- * an element the field keeps by its file's key, so its content stays the same
+ * the browser moves the caret over one and deletes one whole, a mark's as the
+ * one character of its mark, a run's as all of its text. Each mark's chip is
+ * an element the field keeps by its key, so its content stays the same
  * element while the text around it changes; a run's is kept by its order.
+ * Copied or cut, a chip is the text it gives (`copy`), and a run its text.
  */
 
 const CHIP = "data-chip";
+const MARK = "data-mark";
 const RUN = "data-run";
 // Elements a browser may wrap a line in while editing.
 const BLOCKS = new Set(["DIV", "P"]);
 
 const chipKey = (node: Node): string | null =>
   node instanceof HTMLElement ? node.getAttribute(CHIP) : null;
+
+/** The mark a chip's element stands for. */
+const markOf = (node: HTMLElement): Mark =>
+  node.getAttribute(MARK) === QUOTE_MARK ? QUOTE_MARK : FILE_MARK;
+
+/** `text` without the marks it holds as text, as pasted: they are no chip's. */
+const unmarked = (text: string) => Array.from(text, (char) => (isMark(char) ? "" : char)).join("");
+
+const holdsMark = (text: string) => Array.from(text).some(isMark);
 
 /** The text a run's chip stands for, or null when `node` is no run's chip. */
 const runText = (node: Node): string | null =>
@@ -64,14 +75,15 @@ interface DrawnRun {
 
 interface Reading {
   readonly text: string;
-  /** The chips' keys, in the order they stand. */
+  /** The chips' keys, in the order they stand, and their elements. */
   readonly keys: ReadonlyArray<string>;
+  readonly chipHosts: ReadonlyArray<HTMLElement>;
   /** The runs drawn as chips, in the order they stand, and their elements. */
   readonly runs: ReadonlyArray<DrawnRun>;
   readonly runHosts: ReadonlyArray<HTMLElement>;
   /** Where each point asked for stands in the text, or null when it is not in the field. */
   readonly at: ReadonlyArray<number | null>;
-  /** The element holds the mark as text, as pasted: it is no file's, and is read as nothing. */
+  /** The element holds a mark as text, as pasted: it is no chip's, and is read as nothing. */
   readonly stray: boolean;
 }
 
@@ -82,6 +94,7 @@ function read(
 ): Reading {
   let text = "";
   const keys: Array<string> = [];
+  const chipHosts: Array<HTMLElement> = [];
   const runs: Array<DrawnRun> = [];
   const runHosts: Array<HTMLElement> = [];
   const at: Array<number | null> = points.map(() => null);
@@ -97,12 +110,11 @@ function read(
     if (node instanceof Text) {
       for (const [index, point] of points.entries()) {
         if (point.node === node) {
-          at[index] =
-            text.length + node.data.slice(0, point.offset).replaceAll(FILE_MARK, "").length;
+          at[index] = text.length + unmarked(node.data.slice(0, point.offset)).length;
         }
       }
-      if (node.data.includes(FILE_MARK)) stray = true;
-      text += node.data.replaceAll(FILE_MARK, "");
+      if (holdsMark(node.data)) stray = true;
+      text += unmarked(node.data);
       return;
     }
     if (!(node instanceof HTMLElement)) return;
@@ -123,8 +135,9 @@ function read(
       for (const [index, point] of points.entries()) {
         if (node.contains(point.node)) at[index] = text.length + 1;
       }
-      text += FILE_MARK;
+      text += markOf(node);
       keys.push(key);
+      chipHosts.push(node);
       return;
     }
     if (node.tagName === "BR") {
@@ -141,7 +154,7 @@ function read(
     mark(node, node.childNodes.length);
   };
   visit(root);
-  return { text, keys, runs, runHosts, at, stray };
+  return { text, keys, chipHosts, runs, runHosts, at, stray };
 }
 
 /** The field's text, each chip as its mark. */
@@ -197,7 +210,7 @@ export function selectInField(element: HTMLElement, start: number, end: number =
 export interface FieldChange {
   /** The field's text after it, each chip as its mark. */
   readonly text: string;
-  /** The chips' keys, in the order they stand after it. */
+  /** The marks' chips' keys, in the order they stand after it. */
   readonly order: ReadonlyArray<string>;
   /** The field's selection after it. */
   readonly selection: readonly [number, number];
@@ -205,10 +218,15 @@ export interface FieldChange {
   readonly data: string | null;
 }
 
-/** A file's chip in the field: its key, and what it shows. */
-interface FieldChip {
+/**
+ * A mark's chip in the field: its key, the mark it stands for (a file's by
+ * default), what it shows, and the text it gives when copied (none by default).
+ */
+export interface FieldChip {
   readonly key: string;
+  readonly mark?: Mark;
   readonly content: ReactNode;
+  readonly copy?: string;
 }
 
 /** A run of the field's text drawn as a chip, as a picked mention: where it starts, its text, and what it shows. */
@@ -224,7 +242,7 @@ function fittingRuns(value: string, runs: ReadonlyArray<FieldRun>): ReadonlyArra
   let end = 0;
   for (const run of runs.toSorted((a, b) => a.at - b.at)) {
     if (run.text === "" || run.at < end || !value.startsWith(run.text, run.at)) continue;
-    if (run.text.includes(FILE_MARK)) continue;
+    if (holdsMark(run.text)) continue;
     fitting.push(run);
     end = run.at + run.text.length;
   }
@@ -245,7 +263,7 @@ type ChipFieldProps = Omit<
   readonly ref: RefObject<HTMLDivElement | null>;
   /** The text, with a mark where each chip stands. */
   readonly value: string;
-  /** The chips, in the order of their marks. */
+  /** The chips, in the order of their marks, whichever kind each is. */
   readonly chips: ReadonlyArray<FieldChip>;
   /** Runs of `value` drawn as chips, each deleted whole; one that no longer fits it is text. */
   readonly runs?: ReadonlyArray<FieldRun>;
@@ -257,9 +275,9 @@ type ChipFieldProps = Omit<
 };
 
 /**
- * A field of plain text, with each of a draft's files drawn as a chip where its
- * mark stands, and each of `runs` as a chip in its place. Pasted text arrives
- * as plain text; a new line is the text's own.
+ * A field of plain text, with each of a draft's files and passages drawn as a
+ * chip where its mark stands, and each of `runs` as a chip in its place.
+ * Pasted text arrives as plain text; a new line is the text's own.
  */
 export function ChipField({
   ref,
@@ -274,6 +292,8 @@ export function ChipField({
   onDrop,
   onCompositionStart,
   onCompositionEnd,
+  onCopy,
+  onCut,
   ...rest
 }: ChipFieldProps) {
   // Each chip's element, by its file's key, kept while the file is in the draft.
@@ -289,11 +309,12 @@ export function ChipField({
     const element = ref.current;
     if (element === null) return;
     const kept = new Map(
-      order.map((key) => {
-        const host = hosts.get(key) ?? element.ownerDocument.createElement("span");
-        host.setAttribute(CHIP, key);
+      chips.map((chip) => {
+        const host = hosts.get(chip.key) ?? element.ownerDocument.createElement("span");
+        host.setAttribute(CHIP, chip.key);
+        host.setAttribute(MARK, chip.mark ?? FILE_MARK);
         host.contentEditable = "false";
-        return [key, host] as const;
+        return [chip.key, host] as const;
       }),
     );
     if (kept.size !== hosts.size || order.some((key) => kept.get(key) !== hosts.get(key))) {
@@ -304,7 +325,10 @@ export function ChipField({
       !shown.stray &&
       shown.text === value &&
       shown.keys.length === order.length &&
-      shown.keys.every((key, index) => key === order[index]);
+      shown.keys.every((key, index) => key === order[index]) &&
+      // The chips drawn are the elements their content goes in: an effect run again with the
+      // hosts of a render before (as React's strict mode does) draws its own.
+      shown.chipHosts.every((host, index) => host === kept.get(order[index] ?? ""));
     // Only a run changed while the keyboard composes: drawn once it has.
     if (sameText && (composing || sameRuns(shown.runs, runs))) {
       // The browser may have deleted a run's chip, moving the next ones up.
@@ -323,17 +347,19 @@ export function ChipField({
       return host;
     });
     const nodes: Array<Node> = [];
-    let file = 0;
-    // The text of `[from, to)`, with each file's chip where its mark stands.
+    let chip = 0;
+    // The text of `[from, to)`, with each chip where its mark stands.
     const plain = (from: number, to: number) => {
-      for (const [index, part] of value.slice(from, to).split(FILE_MARK).entries()) {
-        if (index > 0) {
-          const host = kept.get(order[file] ?? "");
-          file += 1;
-          if (host !== undefined) nodes.push(host);
-        }
-        if (part !== "") nodes.push(doc.createTextNode(part));
+      let start = from;
+      for (let at = from; at < to; at += 1) {
+        if (!isMark(value.charAt(at))) continue;
+        if (at > start) nodes.push(doc.createTextNode(value.slice(start, at)));
+        const host = kept.get(order[chip] ?? "");
+        chip += 1;
+        if (host !== undefined) nodes.push(host);
+        start = at + 1;
       }
+      if (to > start) nodes.push(doc.createTextNode(value.slice(start, to)));
     };
     let cursor = 0;
     for (const [index, run] of runs.entries()) {
@@ -347,7 +373,7 @@ export function ChipField({
     const last = runs.at(-1);
     if (
       value.endsWith("\n") ||
-      value.endsWith(FILE_MARK) ||
+      isMark(value.charAt(value.length - 1)) ||
       (last !== undefined && last.at + last.text.length === value.length)
     ) {
       nodes.push(doc.createElement("br"));
@@ -372,6 +398,24 @@ export function ChipField({
       inputType: told?.inputType ?? null,
       data: told?.data ?? null,
     });
+  };
+
+  // What a copy or cut of the field takes: its text, each chip as the text it gives.
+  const copied = (element: HTMLElement): string | null => {
+    const selection = fieldSelection(element);
+    if (selection === null || selection[0] === selection[1]) return null;
+    const giving = new Map(chips.map((chip) => [chip.key, chip.copy ?? ""]));
+    let chipIndex = markCountBefore(value, selection[0]);
+    let text = "";
+    for (const char of value.slice(selection[0], selection[1])) {
+      if (!isMark(char)) {
+        text += char;
+        continue;
+      }
+      text += giving.get(order[chipIndex] ?? "") ?? "";
+      chipIndex += 1;
+    }
+    return text;
   };
 
   return (
@@ -404,6 +448,24 @@ export function ChipField({
         onDrop={(event: DragEvent<HTMLDivElement>) => {
           onDrop?.(event);
           if (readOnly && !event.defaultPrevented) event.preventDefault();
+        }}
+        onCopy={(event: ClipboardEvent<HTMLDivElement>) => {
+          onCopy?.(event);
+          if (event.defaultPrevented) return;
+          const text = copied(event.currentTarget);
+          if (text === null) return;
+          event.preventDefault();
+          event.clipboardData.setData("text/plain", text);
+        }}
+        onCut={(event: ClipboardEvent<HTMLDivElement>) => {
+          onCut?.(event);
+          if (event.defaultPrevented) return;
+          const text = copied(event.currentTarget);
+          if (text === null) return;
+          event.preventDefault();
+          event.clipboardData.setData("text/plain", text);
+          // Taken out as the browser's own cut would, so the field follows it, and undo brings it back.
+          if (!readOnly) event.currentTarget.ownerDocument.execCommand("delete");
         }}
         {...rest}
         className={cn("whitespace-pre-wrap break-words outline-none", className)}
@@ -439,3 +501,7 @@ export function dropOffset(element: HTMLElement, x: number, y: number): number |
   if (position === null || !element.contains(position.offsetNode)) return null;
   return read(element, [{ node: position.offsetNode, offset: position.offset }]).at[0] ?? null;
 }
+
+/** How many marks `text` holds before `end`: the index of the next chip. */
+const markCountBefore = (text: string, end: number) =>
+  Array.from(text.slice(0, end)).filter(isMark).length;

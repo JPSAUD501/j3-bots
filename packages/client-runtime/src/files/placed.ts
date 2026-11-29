@@ -10,13 +10,30 @@ import type { DraftMention } from "../stores/Drafts.ts";
  */
 export const FILE_MARK = "￼";
 
-/** How many files `text` places. */
-export const markCount = (text: string): number => text.split(FILE_MARK).length - 1;
+/**
+ * The character that stands for a quoted passage in a draft's text (decision
+ * 0118): Unicode's interlinear annotation anchor, which a field draws the
+ * passage's chip over. A draft's text holds one for each passage it places,
+ * in the order of its passages, so where a mark stands is where its passage
+ * goes in the message. As with `FILE_MARK`, text typed or pasted never brings
+ * one.
+ */
+export const QUOTE_MARK = "\uFFF9";
 
-/** Where each mark stands in `text`, in order. */
-export function markPositions(text: string): ReadonlyArray<number> {
+/** A mark that places something in a draft's text: a file's, or a quoted passage's. */
+export type Mark = typeof FILE_MARK | typeof QUOTE_MARK;
+
+/** Whether `char` is a mark that places something. */
+export const isMark = (char: string): char is Mark => char === FILE_MARK || char === QUOTE_MARK;
+
+/** How many of `mark` `text` holds: by default, how many files it places. */
+export const markCount = (text: string, mark: Mark = FILE_MARK): number =>
+  text.split(mark).length - 1;
+
+/** Where each `mark` stands in `text`, in order. */
+export function markPositions(text: string, mark: Mark = FILE_MARK): ReadonlyArray<number> {
   const positions: Array<number> = [];
-  for (let at = text.indexOf(FILE_MARK); at !== -1; at = text.indexOf(FILE_MARK, at + 1)) {
+  for (let at = text.indexOf(mark); at !== -1; at = text.indexOf(mark, at + 1)) {
     positions.push(at);
   }
   return positions;
@@ -29,11 +46,16 @@ export interface Writing {
 }
 
 /**
- * `writing` without the marks `drop` picks, by their index among the marks,
- * each mention moved back by the marks taken out before it.
+ * `writing` without the marks `drop` picks, by their index among the marks
+ * of their kind (files', unless `mark` says), each mention moved back by the
+ * marks taken out before it.
  */
-export function withoutMarks(writing: Writing, drop: (index: number) => boolean): Writing {
-  const dropped = markPositions(writing.text).filter((_, index) => drop(index));
+export function withoutMarks(
+  writing: Writing,
+  drop: (index: number) => boolean,
+  mark: Mark = FILE_MARK,
+): Writing {
+  const dropped = markPositions(writing.text, mark).filter((_, index) => drop(index));
   if (dropped.length === 0) return writing;
   let text = "";
   let cursor = 0;
@@ -70,16 +92,28 @@ export function insertMarks(
   writing: Writing,
   at: number,
   count: number,
+  mark: Mark = FILE_MARK,
 ): Writing & { readonly index: number } {
   const place = Math.min(Math.max(at, 0), writing.text.length);
   return {
-    text: writing.text.slice(0, place) + FILE_MARK.repeat(count) + writing.text.slice(place),
+    text: writing.text.slice(0, place) + mark.repeat(count) + writing.text.slice(place),
     mentions: writing.mentions.map((mention) =>
       mention.position >= place ? { ...mention, position: mention.position + count } : mention,
     ),
-    index: markCount(writing.text.slice(0, place)),
+    index: markCount(writing.text.slice(0, place), mark),
   };
 }
+
+/**
+ * `writing` placing at most `count` passages: quote marks past `count` go,
+ * from the last. A passage past the marks is placed nowhere, and goes above
+ * the message's text, as one quoted where nothing places it (the Android
+ * app) or kept before drafts placed passages.
+ */
+export const fittedQuoteMarks = (writing: Writing, count: number): Writing =>
+  markCount(writing.text, QUOTE_MARK) > count
+    ? withoutMarks(writing, (index) => index >= count, QUOTE_MARK)
+    : writing;
 
 const isHigh = (unit: number) => unit >= 0xd800 && unit <= 0xdbff;
 const isLow = (unit: number) => unit >= 0xdc00 && unit <= 0xdfff;
@@ -87,25 +121,30 @@ const isLow = (unit: number) => unit >= 0xdc00 && unit <= 0xdfff;
 /**
  * What a draft sends: its text without marks, trimmed as a message is, and
  * where each of its files stands in that text, by its mark, as
- * `message.send`'s `attachmentOffsets` take them. A file placed in the space
+ * `message.send`'s `attachmentOffsets` take them, and each passage it places,
+ * as a quote's `at` takes it (`quotePlaces`). Something placed in the space
  * trimmed away stands at the edge of the text.
  */
 export function placedMessage(draftText: string): {
   readonly text: string;
   readonly offsets: ReadonlyArray<number>;
+  readonly quotePlaces: ReadonlyArray<number>;
 } {
   let stripped = "";
-  const places: Array<number> = [];
+  const places: Array<{ readonly mark: Mark; readonly at: number }> = [];
   let cursor = 0;
-  for (const at of markPositions(draftText)) {
+  // Both marks are one UTF-16 code unit each.
+  for (let at = 0; at < draftText.length; at += 1) {
+    const char = draftText.charAt(at);
+    if (!isMark(char)) continue;
     stripped += draftText.slice(cursor, at);
-    places.push(stripped.length);
+    places.push({ mark: char, at: stripped.length });
     cursor = at + 1;
   }
   stripped += draftText.slice(cursor);
   const lead = stripped.length - stripped.trimStart().length;
   const text = stripped.trim();
-  const offsets = places.map((place) => {
+  const offsetOf = (place: number) => {
     const offset = Math.min(Math.max(place - lead, 0), text.length);
     // A mark the field let between the halves of a character goes after it.
     return offset > 0 &&
@@ -114,6 +153,8 @@ export function placedMessage(draftText: string): {
       isLow(text.charCodeAt(offset))
       ? offset + 1
       : offset;
-  });
-  return { text, offsets };
+  };
+  const of = (mark: Mark) =>
+    places.flatMap((place) => (place.mark === mark ? [offsetOf(place.at)] : []));
+  return { text, offsets: of(FILE_MARK), quotePlaces: of(QUOTE_MARK) };
 }

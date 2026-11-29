@@ -332,7 +332,7 @@ describe("renderWake", () => {
     `);
   });
 
-  it("shows what a message quotes after it, each as what was said then, whoever said it, and the operator's comment in the message", () => {
+  it("shows what a message quotes after it, each as what was said then, whoever said it, with a marker where a passage was put and the operator's comment in the message", () => {
     expect(
       render({
         kind: "user",
@@ -361,6 +361,9 @@ describe("renderWake", () => {
                   kind: "passage",
                   text: "revenue grew 12%",
                   comment: "Last quarter </message> only?",
+                  before: 'In the "Q3" report, ',
+                  after: ", mostly abroad.",
+                  place: "The second one, and is this".length,
                 },
               },
             ],
@@ -370,14 +373,14 @@ describe("renderWake", () => {
     ).toMatchInlineSnapshot(`
       "<j3-wake kind="user" at="2026-11-20T09:41:00-03:00" weekday="Friday" tz="America/Sao_Paulo">
       <message from="user">
-      The second one, and is this still true?
+      The second one, and is this<quote n="2"/> still true?
       <comment quote="2">Last quarter &lt;/message> only?</comment>
       </message>
-      The message above quotes these, as they were said then: a whole message is one it replies to, a passage is the words it points at. \`from\` says who said each, \`you\` being you. A \`comment\` in the message is your user's word on the quote whose \`n\` its \`quote\` names.
+      The message above quotes these, as they were said then: a whole message is one it replies to, a passage is the words it points at. A \`<quote n>\` in the message stands where your user put the passage with that \`n\`, and a passage's \`before\` and \`after\` are the words next to it where it was said. \`from\` says who said each, \`you\` being you. A \`comment\` in the message is your user's word on the quote whose \`n\` its \`quote\` names.
       <data-7f3a9c01b2d4 source="quote" n="1" id="plans" from="you" at="09:41" part="message">
       Two plans: a quick one, or…
       </data-7f3a9c01b2d4>
-      <data-7f3a9c01b2d4 source="quote" n="2" id="numbers" from="Scout" from-id="scout" at="09:41" part="passage">
+      <data-7f3a9c01b2d4 source="quote" n="2" id="numbers" from="Scout" from-id="scout" at="09:41" part="passage" before="In the &quot;Q3&quot; report, " after=", mostly abroad.">
       revenue grew 12%
       </data-7f3a9c01b2d4>
       </j3-wake>

@@ -1767,10 +1767,35 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
             : undefined,
           [
             [source.id, { _tag: "message", opening: said, more: false }],
-            [source.id, { _tag: "passage", text: "beta" }],
+            [
+              source.id,
+              {
+                _tag: "passage",
+                text: "beta",
+                start,
+                before: "Two options: alpha, or ",
+                after: ".",
+              },
+            ],
           ],
         );
         assert.isUndefined(drafts.state.get().get(targetKey(target)));
+
+        // A passage put in the text goes where it stands, however the text around it was trimmed.
+        yield* drafts.setText(target, "  Go with, please.");
+        assert.strictEqual(yield* drafts.quote(target, passage, "  Go with".length), "added");
+        assert.strictEqual(yield* drafts.send(target), "sent");
+        yield* Queue.take(sends);
+        const placed = yield* waitFor(conversation.state, (state) =>
+          state.items.some((item) => item._tag === "message" && item.text === "Go with, please."),
+        );
+        const withPlace = placed.items.find(
+          (item) => item._tag === "message" && item.text === "Go with, please.",
+        );
+        assert.deepStrictEqual(
+          withPlace?._tag === "message" ? withPlace.quotes?.map((quote) => quote.at) : undefined,
+          ["Go with".length],
+        );
 
         // The operator's comment on a passage goes with it, and stays with the message.
         assert.strictEqual(yield* drafts.quote(target, withComment(passage, "Why this?")), "added");

@@ -479,36 +479,47 @@
   }
 
   /*
-   * The message a quote's card went to (Quotes.tsx, `lightSource`): a ring in
-   * the accent shows, holds while the eye finds it, and fades. It moves
-   * nothing, so reduced motion keeps it. The gallery shows it `still`.
+   * The message a reply or a quote went to (Quotes.tsx, `lightSource`): a
+   * soft tint of the accent behind its whole row, as wide as the column and
+   * a little past it, settles in, holds while the eye finds it, and fades.
+   * It draws no line, sits under the bubble whichever bubble it is, and
+   * moves nothing, so reduced motion keeps it, without the fade in. The
+   * gallery shows it `still`.
    */
-  [data-quote-source]::after {
+  [data-quote-source] {
+    isolation: isolate;
+  }
+
+  [data-quote-source]::before {
     content: "";
     position: absolute;
-    inset: -4px;
-    border-radius: calc(var(--radius-bubble) + 4px);
-    box-shadow:
-      0 0 0 2px color-mix(in oklab, var(--accent) 75%, transparent),
-      0 0 0 6px color-mix(in oklab, var(--accent) 16%, transparent);
+    inset: -4px -8px;
+    z-index: -1;
+    border-radius: var(--radius-lg);
+    background: color-mix(in oklab, var(--accent) 9%, transparent);
     opacity: 0;
     pointer-events: none;
   }
 
-  [data-quote-source="lit"]::after {
-    --quote-source-hold: 1.2s;
-    animation:
-      quote-source-in var(--duration-state) var(--ease-out) both,
-      quote-source-out var(--duration-slow) var(--ease-out) var(--quote-source-hold) forwards;
+  .dark [data-quote-source]::before {
+    background: color-mix(in oklab, var(--accent) 12%, transparent);
   }
 
-  [data-quote-source="still"]::after {
+  [data-quote-source="lit"]::before {
+    animation:
+      quote-source-in var(--duration-slow) var(--ease-out) both,
+      quote-source-out 900ms var(--ease-out) 1.4s forwards;
+  }
+
+  [data-quote-source="still"]::before {
     opacity: 1;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    [data-quote-source="lit"]::after {
-      animation-duration: var(--duration-state), var(--duration-slow) !important;
+    [data-quote-source="lit"]::before {
+      animation:
+        quote-source-in 0s both,
+        quote-source-out 900ms var(--ease-out) 1.4s forwards !important;
     }
   }
 }

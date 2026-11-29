@@ -171,32 +171,57 @@ export const QuoteComment = Schema.String.check(
 );
 
 /**
+ * The most characters (UTF-16 code units) of a quoted message's text kept on
+ * each side of a passage (`Quoted` `passage`), as T3 Code keeps around a
+ * citation.
+ */
+export const QUOTE_CONTEXT_LENGTH = 32;
+
+/**
  * A message the operator's message quotes, as they send it: a message of the
  * same conversation or room, whole (a reply) or, with `passage`, a part of
- * its text, which can carry their `comment` on it. Offered only once the
+ * its text, which can carry their `comment` on it (offered only once the
  * roster snapshot carries `quoteComments`: a server that predates comments
- * ignores one.
+ * ignores one). A passage also says where it starts in its message's text
+ * (`start`), when the operator picked it there, and where it stands in the
+ * message being sent (`at`, decision 0118), as `attachmentOffsets` place
+ * files. A server that predates them ignores both, and keeps the quote
+ * where none was placed.
  */
 export const QuoteRequest = Schema.Struct({
   entryId: EntryId,
   passage: Schema.optionalKey(QuotePassage),
   comment: Schema.optionalKey(QuoteComment),
+  start: Schema.optionalKey(NonNegativeInt),
+  at: Schema.optionalKey(NonNegativeInt),
 });
 export type QuoteRequest = typeof QuoteRequest.Type;
 
 /** What a message quotes, in the order the operator added them, at most one whole. */
 export const QuoteRequests = Schema.Array(QuoteRequest).check(Schema.isMaxLength(MAX_QUOTES));
 
+/** Some of a quoted message's text around a passage: at most `QUOTE_CONTEXT_LENGTH` characters. */
+const QuoteContext = Schema.String.check(Schema.isMaxLength(QUOTE_CONTEXT_LENGTH));
+
 /**
  * What a quote shows of its message, kept when it was sent so it reads the
  * same if the message changes later:
- * - `passage`: the part of its text the operator picked;
+ * - `passage`: the part of its text the operator picked. `start` is where it
+ *   starts in that text, and `before` and `after` the words next to it there,
+ *   each at most `QUOTE_CONTEXT_LENGTH` characters with their spaces run
+ *   together, which tell a bot which of a passage's repeats is meant. A
+ *   server keeps all three from 0.17.0 on; a passage kept before has none.
  * - `message`: a reply to the whole message, with its start, at most
  *   `QUOTE_OPENING_LENGTH` characters (empty for one with only files), and
  *   whether it went on past that.
  */
 export const Quoted = Schema.Union([
-  Schema.TaggedStruct("passage", { text: QuotePassage }),
+  Schema.TaggedStruct("passage", {
+    text: QuotePassage,
+    start: Schema.optionalKey(NonNegativeInt),
+    before: Schema.optionalKey(QuoteContext),
+    after: Schema.optionalKey(QuoteContext),
+  }),
   Schema.TaggedStruct("message", {
     opening: Schema.String.check(Schema.isMaxLength(QUOTE_OPENING_LENGTH)),
     more: Schema.Boolean,
@@ -235,6 +260,15 @@ export const MessageQuote = Schema.Struct({
   quoted: Quoted,
   /** Only on a passage, and only from a server that takes comments; an older client shows the quote alone. */
   comment: Schema.optionalKey(QuoteComment),
+  /**
+   * Only on a passage: where the operator put it in the quoting message's
+   * `text` (decision 0118), in UTF-16 code units, never past its end, and
+   * never before the place of a passage ahead of it. A client draws it there,
+   * inline. Without it, as on a message sent before 0.17.0 or from the
+   * Android app, the quote stands above the text, as a reply does; a client
+   * that predates places drops it and does the same.
+   */
+  at: Schema.optionalKey(NonNegativeInt),
 });
 export type MessageQuote = typeof MessageQuote.Type;
 

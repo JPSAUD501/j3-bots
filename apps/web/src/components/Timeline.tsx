@@ -274,6 +274,8 @@ export function Timeline({
     const row = own.current?.querySelector(`[data-seen-id="${CSS.escape(goingToRow)}"]`);
     if (row === null || row === undefined) return;
     row.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
+    // Focus goes with the eye, for a keyboard and a screen reader; its ring shows only where the
+    // browser shows one for the keyboard (`:focus-visible`), never after a click or a tap.
     const bubble = row.firstElementChild;
     if (bubble instanceof HTMLElement) bubble.focus({ preventScroll: true });
     lightSource(row);

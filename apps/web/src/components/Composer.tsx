@@ -22,15 +22,20 @@ import type { DraftFile, DraftMention } from "@j3-bots/client-runtime";
 import { useRestored } from "@j3-bots/client-runtime/react";
 import {
   draftFileName,
+  draftQuotesShown,
   draftReadiness,
   draggedText,
   EVERYONE,
+  FILE_MARK,
+  holdsQuote,
   insertMention,
+  isMark,
   markCount,
   mentionOptions,
   mentionQuery,
   movedOption,
   namedMentions,
+  quoteKey,
   standingMentions,
   type DraggedText,
   type Mentionable,
@@ -54,6 +59,7 @@ import {
   ChipField,
   dropOffset,
   type FieldChange,
+  type FieldChip,
   type FieldRun,
   fieldSelection,
   fieldText,
@@ -62,7 +68,7 @@ import {
 import { FileKindIcon } from "./FileCard";
 import { MentionChip, RoomMentionChip } from "./MentionChip";
 import { type PromptMenu, PromptForm, PromptList, usePromptPicker } from "./PromptPicker";
-import { DraftQuoteChips } from "./Quotes";
+import { DraftQuoteChips, InlineDraftQuote } from "./Quotes";
 import { Button } from "./ui/button";
 import { Kbd } from "./ui/kbd";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "./ui/menu";
@@ -207,12 +213,50 @@ interface ComposerProps {
 
 /**
  * Puts the focus in a composer's field, `field`, with the caret after its
- * text, as after Reply or Quote, which add to the draft from elsewhere.
+ * text, as after Reply, which adds to the draft from elsewhere.
  */
-export function focusAtEnd(field: HTMLElement | null) {
+function focusAtEnd(field: HTMLElement | null) {
   if (field === null) return;
   field.focus();
   selectInField(field, fieldText(field).length);
+}
+
+/** How many marks `text` holds, files' and passages' together. */
+const allMarks = (text: string) => Array.from(text).filter(isMark).length;
+
+// Where the caret last stood in each composer's field, which Quote puts a passage at once the
+// focus has gone to the message it is taken from.
+const carets = new WeakMap<HTMLElement, number>();
+// Where the caret goes in a field once its draft holds this many marks: after what just went in.
+const caretsAfter = new WeakMap<HTMLElement, { readonly marks: number; readonly at: number }>();
+
+/**
+ * Adds `quote` to the draft of the composer whose field is `field`, and takes
+ * the operator there (decision 0118). A new passage goes where the caret last
+ * stood in the field, or after the text, as an inline chip, and the caret
+ * stands after it; a reply, or a passage the draft already quotes, goes as
+ * before, with the caret after the text. `add` adds it, at `at` in the text
+ * when that is given, and says whether it did.
+ */
+export function quoteInComposer(
+  field: HTMLElement | null,
+  quote: MessageQuote,
+  drafted: ReadonlyArray<MessageQuote>,
+  add: (at?: number) => "added" | "full" | "not-now",
+) {
+  if (field === null || quote.quoted._tag === "message" || holdsQuote(drafted, quote)) {
+    if (add() === "added") focusAtEnd(field);
+    return;
+  }
+  const text = fieldText(field);
+  const at = Math.min(carets.get(field) ?? text.length, text.length);
+  // Set first: the draft may show before `add` returns.
+  caretsAfter.set(field, { marks: allMarks(text) + 1, at: at + 1 });
+  if (add(at) !== "added") {
+    caretsAfter.delete(field);
+    return;
+  }
+  field.focus();
 }
 
 /**
@@ -344,7 +388,68 @@ export function Composer({
   }, [sending]);
   const remember = (element: HTMLElement) => {
     selection.current = fieldSelection(element) ?? selection.current;
+    if (selection.current !== null) carets.set(element, selection.current[1]);
   };
+  const detach = (key: string) => {
+    if (!frozen) onDetachFile?.(key);
+  };
+  const focusField = () => fieldRef.current?.focus();
+  // The passages the text places stand in it; the reply, and any placed nowhere, above it.
+  const shownQuotes = draftQuotesShown(quotes, value);
+  // The field's chips, in the order of the marks they stand for.
+  const chips: ReadonlyArray<FieldChip> = (() => {
+    const drawn: Array<FieldChip> = [];
+    let file = 0;
+    let passage = 0;
+    for (const char of value) {
+      if (char === FILE_MARK) {
+        const each = files[file];
+        file += 1;
+        if (each === undefined) continue;
+        drawn.push({
+          key: each.key,
+          content: (
+            <DraftFileChip
+              file={each}
+              arriving={!restored.has(each.key)}
+              onRemove={onDetachFile ? () => detach(each.key) : undefined}
+              onOpen={onOpenFile}
+              unavailable={frozen}
+            />
+          ),
+        });
+      } else if (isMark(char)) {
+        const placed = shownQuotes.placed[passage];
+        passage += 1;
+        if (placed === undefined) continue;
+        const { quote, index } = placed;
+        drawn.push({
+          key: quoteKey(quote),
+          mark: char,
+          copy: quote.quoted._tag === "passage" ? `“${quote.quoted.text}”` : "",
+          content: (
+            <InlineDraftQuote
+              quote={quote}
+              unavailable={frozen}
+              onRemove={() => {
+                onUnquote?.(index);
+                focusField();
+              }}
+              onComment={
+                onCommentQuote === undefined
+                  ? undefined
+                  : (comment) => {
+                      onCommentQuote(index, comment);
+                      focusField();
+                    }
+              }
+            />
+          ),
+        });
+      }
+    }
+    return drawn;
+  })();
   // Text being dragged out of the field, with the mentions in it, which a drop back in moves.
   const dragged = useRef<DraggedText | null>(null);
   const mention = useMentionPicker({
@@ -388,23 +493,35 @@ export function Composer({
       now: change.selection,
     };
     const reordered =
-      change.order.length !== files.length ||
-      change.order.some((key, index) => files[index]?.key !== key);
+      change.order.length !== chips.length ||
+      change.order.some((key, index) => chips[index]?.key !== key);
     onValueChange(
       change.text,
       followFieldInput(edit, mentions, dragged.current),
       reordered ? change.order : undefined,
     );
     selection.current = change.selection;
+    if (fieldRef.current !== null) carets.set(fieldRef.current, change.selection[1]);
     mention.follow(change.text, change.selection);
     prompt.edited();
   };
   // Where the caret goes once files attached at it are in the text: after them.
   const caretAfter = useRef<{ readonly marks: number; readonly at: number } | null>(null);
   useLayoutEffect(() => {
-    const pending = caretAfter.current;
     const field = fieldRef.current;
-    if (pending === null || field === null || markCount(value) !== pending.marks) return;
+    if (field === null) return;
+    // A passage Quote put at the caret.
+    const quoted = caretsAfter.get(field);
+    if (quoted !== undefined && allMarks(value) === quoted.marks) {
+      caretsAfter.delete(field);
+      if (field.ownerDocument.activeElement !== field) return;
+      selectInField(field, quoted.at);
+      selection.current = [quoted.at, quoted.at];
+      carets.set(field, quoted.at);
+      return;
+    }
+    const pending = caretAfter.current;
+    if (pending === null || markCount(value) !== pending.marks) return;
     caretAfter.current = null;
     if (field.ownerDocument.activeElement !== field) return;
     selectInField(field, pending.at);
@@ -420,10 +537,6 @@ export function Composer({
     }
     onAttachFiles([...list], place);
   };
-  const detach = (key: string) => {
-    if (!frozen) onDetachFile?.(key);
-  };
-  const focusField = () => fieldRef.current?.focus();
   // The suggestion becomes the draft, with the caret after it, to send or change.
   const takeSuggestion = (text: string) => {
     focusField();
@@ -596,7 +709,7 @@ export function Composer({
         {dictation.offered && <DictationNotice dictation={dictation} />}
         {onUnquote !== undefined && (
           <DraftQuoteChips
-            quotes={quotes}
+            quotes={shownQuotes.above}
             unavailable={frozen}
             onRemove={(index) => {
               onUnquote(index);
@@ -667,18 +780,7 @@ export function Composer({
           <ChipField
             ref={fieldRef}
             value={value}
-            chips={files.map((file) => ({
-              key: file.key,
-              content: (
-                <DraftFileChip
-                  file={file}
-                  arriving={!restored.has(file.key)}
-                  onRemove={onDetachFile ? () => detach(file.key) : undefined}
-                  onOpen={onOpenFile}
-                  unavailable={frozen}
-                />
-              ),
-            }))}
+            chips={chips}
             runs={mentionRuns(value, mentions, mentionable)}
             readOnly={frozen}
             onChange={follow}

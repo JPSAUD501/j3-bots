@@ -38,7 +38,8 @@ export type EnvelopeTag =
   | "reactions"
   | "reaction"
   | "mention"
-  | "comment";
+  | "comment"
+  | "quote";
 
 const ENVELOPE_TAGS: ReadonlyArray<EnvelopeTag> = [
   "j3-wake",
@@ -65,6 +66,7 @@ const ENVELOPE_TAGS: ReadonlyArray<EnvelopeTag> = [
   "reaction",
   "mention",
   "comment",
+  "quote",
 ];
 
 /** Characters that pass for one of the ASCII characters a tag is made of. */
