@@ -54,6 +54,8 @@ export const Resource = Schema.Literals([
   "browser-tab",
   /** A bookmark or a folder of them, which only bookmark requests, new in 0.17.0, name. */
   "bookmark",
+  /** A folder the person gave bots, which only folder requests, new in 0.19.0, name. */
+  "folder",
 ]);
 export type Resource = typeof Resource.Type;
 
@@ -116,11 +118,19 @@ export class Conflict extends Schema.TaggedError<Conflict>()("Conflict", {
      */
     "bookmarks-full",
     /**
-     * The server holds as many page watches of that kind that are on as it
-     * takes (decision 0127). Only a page routine's resume answers it, which
-     * only a client of 0.19.0 or later sends.
+     * The server holds as many watches of that kind that are on as it takes:
+     * page watches (decision 0127), folder watches (decision 0130). Only a
+     * watch routine's resume answers it, which only a client of 0.19.0 or
+     * later sends.
      */
     "watches-full",
+    /**
+     * The server holds as many folders as it gives bots (`MAX_FOLDERS`,
+     * decision 0130). Only `folder.add`, new in 0.19.0, answers it.
+     */
+    "folders-full",
+    /** The person gave bots that folder already. Only `folder.add`, new in 0.19.0, answers it. */
+    "folder-exists",
     /** The connector's server did not answer as asked, or cannot be reached now. */
     "connector-unavailable",
     /**
@@ -305,6 +315,12 @@ export class Invalid extends Schema.TaggedError<Invalid>()("Invalid", {
      * `engine.setUpProvider` with `variables`, new in 0.18.0, answers it.
      */
     "provider-variable",
+    /**
+     * A folder's path the server cannot give bots: not an absolute path, not
+     * a folder it can read, or J3 Bots' own data folder or one that holds it
+     * (decision 0130). Only `folder.add`, new in 0.19.0, answers it.
+     */
+    "folder-path",
   ]),
 }) {
   override get message(): string {

@@ -11,9 +11,10 @@ import { teamNoticeLine } from "./pairs.ts";
 import {
   eventInWords,
   eventStopText,
+  folderInWords,
   pageInWords,
-  pageStopText,
   scheduleInWords,
+  watchStopText,
 } from "./schedule.ts";
 import type { PresentationContext } from "./status.ts";
 
@@ -113,7 +114,11 @@ export function routineChangeDetail(
   if (change._tag === "event-routine-change") {
     return eventInWords(change.trigger, change.connector, ctx.i18n);
   }
-  if (change._tag === "watch-routine-change") return pageInWords(change.trigger, ctx.i18n);
+  if (change._tag === "watch-routine-change") {
+    return change.trigger._tag === "page"
+      ? pageInWords(change.trigger, ctx.i18n)
+      : folderInWords(change.trigger, ctx.i18n);
+  }
   const { trigger } = change;
   return scheduleInWords(trigger, ctx) ?? (trigger._tag === "schedule" ? trigger.cron : null);
 }
@@ -273,7 +278,7 @@ function linePieces(line: EventLine, ctx: PresentationContext): Omit<EventLineWo
       const reason =
         entry._tag === "event-routine-change"
           ? eventStopText(entry.stopped ?? "unknown", entry.connector, i18n)
-          : pageStopText(entry.stopped ?? "unknown", i18n);
+          : watchStopText(entry.stopped ?? "unknown", i18n);
       return {
         lead: { _tag: "icon", icon: "paused" },
         runs: runsOf(parts, { name: entry.name }),

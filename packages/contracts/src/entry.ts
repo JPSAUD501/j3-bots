@@ -29,7 +29,7 @@ import {
   EVENT_STOP_REASONS,
   EventTrigger,
   OwnTrigger,
-  PAGE_STOP_REASONS,
+  WATCH_STOP_REASONS,
   ReceivedWatchTrigger,
   RoutineRun,
   RoutineStep,
@@ -1502,7 +1502,7 @@ const watchRoutineChange = {
   /** As `routine-change`'s: the steps as saved by this change, for a routine with several. */
   steps: Schema.optionalKey(Schema.Array(RoutineStep)),
   /** On a `stopped` change, why. */
-  stopped: Schema.optionalKey(OpenLiterals(PAGE_STOP_REASONS)),
+  stopped: Schema.optionalKey(OpenLiterals(WATCH_STOP_REASONS)),
 };
 
 /**

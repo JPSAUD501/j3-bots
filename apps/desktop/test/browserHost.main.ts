@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { BotId, type BrowserTabRef, DeviceId } from "@j3-bots/contracts";
+import { serveHostOnSocket } from "@j3-bots/browser";
+import { BotId, type BrowserTabRef, DeviceId, HTTP_PATHS } from "@j3-bots/contracts";
 import type { DesktopTab } from "../src/browser/tab.ts";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
@@ -8,7 +9,7 @@ import { app, BaseWindow, net, WebContentsView } from "electron";
 import { makeDesktopBrowser, setBrowserSwitches } from "../src/browser/host.ts";
 import { makePagePermissions } from "../src/browser/pagePermissions.ts";
 import { makeMemoryBook } from "../src/browser/siteStore.ts";
-import { linkToServer } from "../src/browser/link.ts";
+import { linkToServer } from "../src/serverLink.ts";
 
 // The desktop's browser alone, as the host check runs it: Electron on this
 // file, with no window of the app, linked to the server the check plays at
@@ -172,8 +173,9 @@ const program = Effect.gen(function* () {
   yield* browser.openForPerson({ url: `${server}/`, private: true });
   yield* linkToServer({
     origin: server,
+    path: HTTP_PATHS.browserHost,
     token: Redacted.make("device-token-of-the-check"),
-    host: browser.hostFor(DeviceId.make("device-check")),
+    serve: (socket) => serveHostOnSocket(browser.hostFor(DeviceId.make("device-check")), socket),
     refused: Effect.succeed(false),
     onRefused: Effect.void,
   });

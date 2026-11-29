@@ -8,6 +8,7 @@ import {
   MAX_PAGE_TITLE_LENGTH,
   type ServerOrigin,
 } from "@j3-bots/contracts";
+import { serveHostOnSocket } from "@j3-bots/browser";
 import {
   type AskedImage,
   BrowserAsk,
@@ -68,7 +69,6 @@ import {
   session as electronSession,
   type WebContents,
 } from "electron";
-import { electronFetch } from "../electronFetch.ts";
 import { onWayland } from "../displayServer.ts";
 import type { Language } from "../language.ts";
 import { DesktopSettings } from "../settings.ts";
@@ -85,7 +85,7 @@ import { makeHistoryStore } from "./historyStore.ts";
 import { serveImport } from "./import/importer.ts";
 import { makeKept } from "./kept.ts";
 import { type DesktopBrowser, type LocalBrowserEvent, makeDesktopBrowser } from "./host.ts";
-import { linkToServer } from "./link.ts";
+import { linkToServer, refusesToken } from "../serverLink.ts";
 import { makePagePermissions } from "./pagePermissions.ts";
 import { BROWSER_PARTITION } from "./policy.ts";
 import { type BrowserSession, makeSessionStore, SESSION_TABS_KEPT } from "./sessionStore.ts";
@@ -1676,17 +1676,7 @@ export const serveBrowser = (options: {
       readonly key: string;
       readonly token: Redacted.Redacted<string>;
     } | null = null;
-    /** Whether `server` no longer takes `token`: its socket ticket says so. */
-    const refuses = (server: ServerOrigin, token: Redacted.Redacted<string>) =>
-      Effect.promise(() =>
-        electronFetch(new URL(HTTP_PATHS.socketTicket, server).href, {
-          method: "POST",
-          headers: { authorization: `Bearer ${Redacted.value(token)}` },
-        }).then(
-          (response) => response.status === 401,
-          () => false,
-        ),
-      );
+    const refuses = refusesToken;
     const unlink = Effect.suspend(() => {
       linkedAs = null;
       return FiberHandle.clear(link);
@@ -1749,8 +1739,9 @@ export const serveBrowser = (options: {
         link,
         linkToServer({
           origin: asked.server,
+          path: HTTP_PATHS.browserHost,
           token,
-          host: browser.hostFor(asked.deviceId),
+          serve: (socket) => serveHostOnSocket(browser.hostFor(asked.deviceId), socket),
           refused: refuses(asked.server, token),
           onRefused: Effect.andThen(
             forgetSignIns,
@@ -1777,14 +1768,16 @@ export const serveBrowser = (options: {
 
     const runPromise = Effect.runPromiseWith(yield* Effect.context<never>());
 
+    // The main window's page is the one signed in to the server. The folders hear the same link.
+    const onLink = (event: IpcMainEvent, raw: unknown) => {
+      const decoded = decodeLink(raw);
+      if (senderOf(event) !== "main" || Option.isNone(decoded)) return;
+      runFork(linkTo(decoded.value));
+    };
+
     yield* Effect.acquireRelease(
       Effect.sync(() => {
-        ipcMain.on(IPC_CHANNELS.browserLink, (event, raw: unknown) => {
-          const decoded = decodeLink(raw);
-          // The main window's page is the one signed in to the server.
-          if (senderOf(event) !== "main" || Option.isNone(decoded)) return;
-          runFork(linkTo(decoded.value));
-        });
+        ipcMain.on(IPC_CHANNELS.browserLink, onLink);
         ipcMain.handle(IPC_CHANNELS.browserState, (event) =>
           senderOf(event) === null ? null : encodeState(stateNow()),
         );
@@ -1867,7 +1860,7 @@ export const serveBrowser = (options: {
       }),
       () =>
         Effect.sync(() => {
-          ipcMain.removeAllListeners(IPC_CHANNELS.browserLink);
+          ipcMain.removeListener(IPC_CHANNELS.browserLink, onLink);
           ipcMain.removeHandler(IPC_CHANNELS.browserState);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserPresence);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserLastBot);

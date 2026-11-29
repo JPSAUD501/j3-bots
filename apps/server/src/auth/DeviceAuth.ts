@@ -13,7 +13,9 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Base64Url from "effect/encoding/Base64Url";
@@ -55,8 +57,9 @@ export class DeviceAuth extends Context.Service<
     /** A ticket for a client that cannot send an `Authorization` header on an upgrade. */
     readonly issueTicket: (deviceId: DeviceId) => Effect.Effect<SocketTicketGrant>;
     /**
-     * Refuses the device's token from now on, deletes its push registration in
-     * the same transaction, and closes its sockets. Succeeds if already revoked.
+     * Refuses the device's token from now on, deletes its push registration
+     * and the folders it gave bots (decision 0130) in the same transaction,
+     * and closes its sockets. Succeeds if already revoked.
      */
     readonly revoke: (deviceId: DeviceId) => Effect.Effect<void, NotFound>;
     /**
@@ -75,6 +78,8 @@ export class DeviceAuth extends Context.Service<
     ) => Effect.Effect<A, E, R>;
     /** Completes once the device is revoked: at once if it already is. */
     readonly revoked: (deviceId: DeviceId) => Effect.Effect<void>;
+    /** Each device revoked from now on, once its revocation has committed. */
+    readonly revokedDevices: Stream.Stream<DeviceId>;
   }
 >()("@j3-bots/server/auth/DeviceAuth") {}
 
@@ -90,6 +95,7 @@ export const layer = Layer.effect(
     const tickets = new Map<string, { readonly deviceId: DeviceId; readonly expiresAt: number }>();
     // One signal per device that something waits on, dropped when it fires or
     // when its last waiter leaves.
+    const revokedNow = yield* PubSub.unbounded<DeviceId>();
     const revocations = new Map<
       DeviceId,
       { readonly signal: Deferred.Deferred<void>; waiters: number }
@@ -187,9 +193,11 @@ export const layer = Layer.effect(
         const at = DateTime.formatIso(yield* DateTime.now);
         const [revoked, result] = yield* Effect.gen(function* () {
           const rows = yield* mark(at).pipe(Effect.orDie);
-          // A revoked device is never pushed to again: its registration goes with it.
+          // A revoked device is never pushed to again, and never lists a folder
+          // again: its registration and its folders go with it.
           for (const { id } of rows) {
             yield* sql`DELETE FROM push_registrations WHERE device_id = ${id}`.pipe(Effect.orDie);
+            yield* sql`DELETE FROM folders WHERE device_id = ${id}`.pipe(Effect.orDie);
           }
           return [rows, yield* effect] as const;
         }).pipe(transaction);
@@ -198,6 +206,7 @@ export const layer = Layer.effect(
           const revocation = revocations.get(id);
           revocations.delete(id);
           if (revocation !== undefined) yield* Deferred.succeed(revocation.signal, undefined);
+          yield* PubSub.publish(revokedNow, id);
         }
         return result;
       }).pipe(Effect.withSpan("DeviceAuth.revokingWith"));
@@ -238,6 +247,13 @@ export const layer = Layer.effect(
       );
     });
 
-    return DeviceAuth.of({ authenticate, issueTicket, revoke, replaceLocal, revoked });
+    return DeviceAuth.of({
+      authenticate,
+      issueTicket,
+      revoke,
+      replaceLocal,
+      revoked,
+      revokedDevices: Stream.fromPubSub(revokedNow),
+    });
   }),
 ).pipe(Layer.provide([Digest.layerWebCrypto, SecureRandom.layerWebCrypto]));

@@ -107,8 +107,11 @@ const cardOf = (
         run,
       };
     case "page":
+    case "folder":
       return { _tag: "watch-routine-run", ...placed, name: row.name, trigger, run };
-    default:
+    case "schedule":
+    case "once":
+    case "webhook":
       return { _tag: "routine-run", ...placed, name: row.name, trigger, run };
   }
 };

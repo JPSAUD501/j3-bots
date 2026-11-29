@@ -69,6 +69,7 @@ import { type CallPlace, ConnectorSteps } from "../turns/ConnectorSteps.ts";
 import { Memory } from "../memory/Memory.ts";
 import { Rooms } from "../rooms/Rooms.ts";
 import { Routines } from "../routines/Routines.ts";
+import { Folders } from "../folders/Folders.ts";
 import { CredentialFills } from "../secrets/Fill.ts";
 import { Secrets } from "../secrets/Secrets.ts";
 import { EngineState } from "../engine/EngineState.ts";
@@ -230,6 +231,7 @@ export const layer = Layer.effect(
     const memory = yield* Memory;
     const rooms = yield* Rooms;
     const routines = yield* Routines;
+    const folders = yield* Folders;
     const turnTools = yield* TurnTools;
     const logins = yield* CredentialFills;
     const secrets = yield* Secrets;
@@ -568,11 +570,17 @@ export const layer = Layer.effect(
           ),
       ),
       list_routines: handler(tools.list_routines.input, (_input, { caller }) =>
-        routines.list(caller.botId).pipe(
-          Effect.flatMap(encodeJson(Schema.Array(Routine))),
-          Effect.orDie,
-          Effect.map((list): Schema.Json => ({ routines: list })),
-        ),
+        Effect.gen(function* () {
+          const list = yield* routines
+            .list(caller.botId)
+            .pipe(Effect.flatMap(encodeJson(Schema.Array(Routine))), Effect.orDie);
+          // The folders a folder routine may name: by name and computer, never a path.
+          const given = (yield* folders.list).map((folder) => ({
+            name: folder.name,
+            computer: folder.computerName ?? "the server",
+          }));
+          return { routines: list, folders: given } satisfies Schema.Json;
+        }),
       ),
       list_teammates: handler(tools.list_teammates.input, (_input, { caller }) =>
         Effect.gen(function* () {

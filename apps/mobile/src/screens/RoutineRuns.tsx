@@ -62,6 +62,11 @@ function RunRow({ run }: { readonly run: RoutineRun }) {
             {lines.reason}
           </Text>
         )}
+        {lines.files !== null && (
+          <Text numberOfLines={2} className="text-sm text-muted-foreground">
+            {lines.files}
+          </Text>
+        )}
         {lines.attempts !== null && (
           <Text className="text-xs text-muted-foreground">{lines.attempts}</Text>
         )}

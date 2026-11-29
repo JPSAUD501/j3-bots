@@ -45,6 +45,7 @@ import {
   ChevronRightIcon,
   MinusIcon,
   EyeIcon,
+  FolderDownIcon,
   PlugZapIcon,
   UserIcon,
   WebhookIcon,
@@ -133,6 +134,8 @@ function TriggerIcon({ trigger }: { readonly trigger: TrackTrigger }) {
       return <PlugZapIcon />;
     case "page":
       return <EyeIcon />;
+    case "folder":
+      return <FolderDownIcon />;
     case "once":
     case "schedule":
       return <CalendarClockIcon />;

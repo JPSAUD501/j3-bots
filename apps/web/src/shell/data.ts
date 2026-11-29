@@ -36,6 +36,7 @@ import type {
   Connector,
   ConnectorPrompt,
   Device,
+  Folder,
   DeviceId,
   EffortLevel,
   EngineStatus,
@@ -91,6 +92,7 @@ import type { RoomPlacement } from "../components/RosterMenu";
 import type { TimelineIntents } from "../components/Timeline";
 import type { WhatsNewIntents } from "../components/WhatsNew";
 import type { SecretsIntents } from "../components/secrets/parts";
+import type { FoldersIntents } from "../components/FolderSettings";
 import type { BookmarksWriter } from "../components/browserImport/ImportSection";
 import type { DefaultBrowserHandle } from "../browser/desktop/defaultBrowser";
 import type { DesktopBrowserImport } from "../live/desktopImport";
@@ -213,6 +215,11 @@ export interface ShellData {
   readonly personLogins: boolean;
   /** Every paired device; null until they load. */
   readonly devices: ReadonlyArray<Device> | null;
+  /**
+   * The folders bots may watch (decision 0130): `list` null until they load.
+   * Null for a server that takes no folders, which shows no Folders page.
+   */
+  readonly folders: { readonly list: ReadonlyArray<Folder> | null } | null;
   /** The turns bots spent recently, read while Settings is open. */
   readonly recentTurns: RecentTurnsState;
   /**
@@ -440,6 +447,8 @@ export interface ShellIntents extends TimelineIntents {
   readonly providerActions: ProviderActions;
   /** Adds, changes, shows and deletes secrets, and opens a vault from before them. */
   readonly secrets: SecretsIntents;
+  /** Adds and removes the folders bots may watch. */
+  readonly folders: FoldersIntents;
   /** Reads the list of devices again, as when Settings opens. */
   readonly refreshDevices: () => void;
   /** Reads more of the recent turns, when `recentTurns` can take more. */

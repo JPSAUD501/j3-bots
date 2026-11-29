@@ -161,12 +161,36 @@ const pageWatch: Feature = {
   pulls: [478],
 };
 
+const folderWatch: Feature = {
+  title: {
+    en: "A routine can run when a file arrives in a folder",
+    "pt-BR": "Uma rotina pode rodar quando chega um arquivo numa pasta",
+  },
+  body: [
+    {
+      en: "Give your bots a folder in Settings → Folders, such as Downloads, then ask a bot to deal with what lands there: a statement to file, an invoice to log, scans to sort. The routine runs once a file has finished arriving, with a copy of it in the bot’s files, and files that arrive together run it once.",
+      "pt-BR":
+        "Dê uma pasta aos seus bots em Configurações → Pastas, como Downloads, e peça a um bot para cuidar do que chegar nela: um extrato para guardar, uma nota fiscal para lançar, digitalizações para organizar. A rotina roda quando o arquivo termina de chegar, com uma cópia dele nos arquivos do bot, e arquivos que chegam juntos rodam a rotina uma vez só.",
+    },
+    {
+      en: "A folder can be on the server or on the computer where the desktop app runs. Downloads still in progress and temporary files are passed over. What arrives while the server or the app is off runs the routine once it is back. Bots can watch only the folders you add.",
+      "pt-BR":
+        "A pasta pode estar no servidor ou no computador onde roda o app para computador. Downloads ainda em andamento e arquivos temporários são ignorados. O que chegar enquanto o servidor ou o app estiver desligado roda a rotina quando ele voltar. Os bots só podem vigiar as pastas que você adicionar.",
+    },
+  ],
+  where: {
+    en: "Settings → Folders, then ask in a bot’s conversation; the routine is in the bot’s details, under Routines.",
+    "pt-BR":
+      "Configurações → Pastas, depois peça na conversa com um bot; a rotina fica nos detalhes do bot, em Rotinas.",
+  },
+};
+
 export const v0_19_0: ReleaseNotes = {
   version: "0.19.0",
   summary: {
-    en: "Dark mode is a soft charcoal, with pure black kept as a theme of its own, the browser always opens in its own window, a bot can watch a part of a page for you, and each release now opens as a page of what it brought, with pictures, the first time you open the app after an update. It pins T3 Code 0.1.13.",
+    en: "Dark mode is a soft charcoal, with pure black kept as a theme of its own, the browser always opens in its own window, a bot can watch a part of a page for you, a routine can run when a file arrives in a folder, and each release now opens as a page of what it brought, with pictures, the first time you open the app after an update. It pins T3 Code 0.1.13.",
     "pt-BR":
-      "O modo escuro é um carvão suave, com o preto puro guardado como um tema próprio, o navegador sempre abre numa janela própria, um bot pode vigiar uma parte de uma página para você, e cada versão agora abre como uma página do que ela trouxe, com imagens, na primeira vez que você abre o app depois de uma atualização. Ela fixa o T3 Code 0.1.13.",
+      "O modo escuro é um carvão suave, com o preto puro guardado como um tema próprio, o navegador sempre abre numa janela própria, um bot pode vigiar uma parte de uma página para você, uma rotina pode rodar quando chega um arquivo numa pasta, e cada versão agora abre como uma página do que ela trouxe, com imagens, na primeira vez que você abre o app depois de uma atualização. Ela fixa o T3 Code 0.1.13.",
   },
   highlights: [
     {
@@ -182,6 +206,14 @@ export const v0_19_0: ReleaseNotes = {
         "pt-BR": "Um bot pode vigiar uma parte de uma página e avisar quando ela mudar.",
       },
       feature: pageWatch,
+    },
+    {
+      text: {
+        en: "A routine can run when a file arrives in Downloads, or another folder you give.",
+        "pt-BR":
+          "Uma rotina pode rodar quando chega um arquivo em Downloads, ou noutra pasta que você der.",
+      },
+      feature: folderWatch,
     },
     {
       text: {
@@ -210,7 +242,7 @@ export const v0_19_0: ReleaseNotes = {
     },
     {
       title: { en: "Routines", "pt-BR": "Rotinas" },
-      features: [pageWatch],
+      features: [pageWatch, folderWatch],
     },
     {
       title: { en: "Updates", "pt-BR": "Atualizações" },
@@ -244,6 +276,11 @@ export const v0_19_0: ReleaseNotes = {
               "pt-BR":
                 "0079 guarda onde cada vigia de página está e deixa uma conversa registrar as mudanças e execuções de uma rotina de vigia. Ela reescreve as entradas das conversas no lugar, o que leva um instante num histórico grande.",
             },
+            {
+              en: "0081 adds the folders you give bots and where each folder watch stands, and lets a routine’s runs keep the files they were for. No row you have changes.",
+              "pt-BR":
+                "0081 guarda as pastas que você dá aos bots e onde cada vigia de pasta está, e deixa as execuções de uma rotina guardarem os arquivos para os quais rodaram. Nenhuma linha que você tem muda.",
+            },
           ],
         },
         {
@@ -275,12 +312,26 @@ export const v0_19_0: ReleaseNotes = {
           "Um app 0.18.0 não mostra uma rotina que vigia uma página, nem as mudanças dela na conversa: atualize o app para vê-las. O bot fica sabendo de toda mudança de qualquer jeito.",
       },
     },
+    {
+      text: {
+        en: "Folders need both sides on 0.19.0: a 0.18.0 app has no Settings → Folders and does not show a folder routine, and a 0.18.0 desktop app gives the server none of its computer’s folders. A 0.19.0 app on a 0.18.0 server shows no Folders page.",
+        "pt-BR":
+          "As pastas precisam dos dois lados na 0.19.0: um app 0.18.0 não tem Configurações → Pastas e não mostra uma rotina de pasta, e um app para computador 0.18.0 não dá ao servidor nenhuma pasta do computador dele. Um app 0.19.0 num servidor 0.18.0 não mostra a página Pastas.",
+      },
+    },
     { heading: { en: "Rolling back", "pt-BR": "Voltando atrás" } },
     {
       text: {
         en: "`j3-bots update --rollback` to 0.18.0 puts back the databases from the snapshot, so a theme 0078 moved goes back to `preto`. An app put back to 0.18.0 shows Palco in pure black again, and a device that picked Black shows the server’s default.",
         "pt-BR":
           "`j3-bots update --rollback` para a 0.18.0 devolve os bancos de dados do snapshot, então um tema que a 0078 moveu volta para `preto`. Um app de volta à 0.18.0 mostra o Palco em preto puro de novo, e um aparelho que escolheu o Preto mostra o padrão do servidor.",
+      },
+    },
+    {
+      text: {
+        en: "The snapshot is from before the folders, so a rollback forgets the folders you gave and the routines that watch them. The copies a run already put in a bot’s files stay.",
+        "pt-BR":
+          "O snapshot é de antes das pastas, então voltar atrás esquece as pastas que você deu e as rotinas que vigiam elas. As cópias que uma execução já pôs nos arquivos de um bot ficam.",
       },
     },
     {
@@ -314,6 +365,13 @@ export const v0_19_0: ReleaseNotes = {
             en: "Page watches against real sites over days, and a watch that reads with the server’s browser on a Raspberry Pi, checked only by tests and one measured read.",
             "pt-BR":
               "Vigias de página em sites de verdade ao longo de dias, e uma vigia que lê com o navegador do servidor num Raspberry Pi, conferidas só por testes e uma leitura medida.",
+          },
+        },
+        {
+          text: {
+            en: "Folder watches on macOS and Windows, on network drives and with a copy that stalls, checked only by tests on Linux.",
+            "pt-BR":
+              "Vigias de pasta no macOS e no Windows, em unidades de rede e com uma cópia que trava, conferidas só por testes no Linux.",
           },
         },
         {

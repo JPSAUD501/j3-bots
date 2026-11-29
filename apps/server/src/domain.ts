@@ -49,6 +49,9 @@ import * as Themes from "./themes/Themes.ts";
 import * as Bookmarks from "./bookmarks/Bookmarks.ts";
 import * as PageReader from "./routines/PageReader.ts";
 import * as PageWatches from "./routines/PageWatches.ts";
+import * as FolderWatches from "./routines/FolderWatches.ts";
+import * as Folders from "./folders/Folders.ts";
+import * as FolderHosts from "./folders/FolderHosts.ts";
 import * as RoutineEvents from "./routines/RoutineEvents.ts";
 import * as RoutineRunner from "./routines/RoutineRunner.ts";
 import * as RoutineRuns from "./routines/RoutineRuns.ts";
@@ -131,6 +134,7 @@ export const layer = Layer.mergeAll(
       RunningWork.layer,
       RoutineRunner.layer,
       RoutineEvents.layer,
+      FolderWatches.layer,
       // The machine as the sign-ins see it: the `PATH` the server runs harnesses with.
       SignIns.layer.pipe(Layer.provide(Host.layer.pipe(Layer.provide(FetchHttpClient.layer)))),
       Voice.layer,
@@ -144,6 +148,7 @@ export const layer = Layer.mergeAll(
       Sections.layer,
       Themes.layer,
       Bookmarks.layer,
+      Folders.layer.pipe(Layer.provideMerge(FolderHosts.layer)),
       EngineSessions.layer,
       SettingsService.layer,
       Routines.layer,

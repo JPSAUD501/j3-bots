@@ -18,6 +18,8 @@ import { providerGate } from "./engine.ts";
  * - `secrets`: the logins and keys bots use;
  * - `browser`: the sites the person is signed in to in J3 Bots' browser,
  *   which the bots use too, and signing out of them;
+ * - `folders`: the folders bots may watch for new files, on the server or
+ *   on a computer whose desktop app gives them;
  * - `devices`: this device (signing it out, the desktop app's shortcut) and
  *   every paired one, with pairing another;
  * - `where`: where the bots live and moving them, in the desktop app and on
@@ -36,6 +38,7 @@ export type SettingsPage =
   | "t3code"
   | "secrets"
   | "browser"
+  | "folders"
   | "devices"
   | "where"
   | "updates";
@@ -44,11 +47,11 @@ export type SettingsPage =
  * Settings' pages in the order they are listed, in groups set apart by space:
  * the operator's own, then what the bots run on and use, then this setup. A
  * client leaves out a page it has nothing for, as a browser does `where`, and
- * `voice` facing a server older than dictation.
+ * `voice` and `folders` facing a server older than dictation or folders.
  */
 export const settingsGroups: ReadonlyArray<ReadonlyArray<SettingsPage>> = [
   ["you", "notifications", "appearance", "voice"],
-  ["providers", "usage", "connectors", "t3code", "secrets", "browser"],
+  ["providers", "usage", "connectors", "t3code", "secrets", "browser", "folders"],
   ["devices", "where", "updates"],
 ];
 

@@ -2,10 +2,11 @@
 import {
   type EventStopReason,
   type EventTrigger,
+  type FolderTrigger,
   keepsUtcClock,
   type OwnTrigger,
-  type PageStopReason,
   type PageTrigger,
+  type WatchStopReason,
 } from "@j3-bots/contracts";
 import type { I18n } from "@j3-bots/i18n";
 import type { TrackTrigger } from "../presentation/routineTrack.ts";
@@ -67,24 +68,42 @@ export function pageInWords(trigger: PageTrigger, i18n: I18n): string {
   return i18n.t("schedule.page", { summary: trigger.summary, site: pageSite(trigger) });
 }
 
-/** A trigger the Track shows in words, as `scheduleInWords`, `eventInWords` and `pageInWords` say it. */
+/**
+ * A folder watch as a routine's trigger, in words: "When a file arrives in
+ * Downloads", and the names it wants after it: "· *.pdf, fatura*". Made from
+ * the folder and the patterns, never from the bot's prose.
+ */
+export function folderInWords(trigger: FolderTrigger, i18n: I18n): string {
+  return trigger.patterns.length === 0
+    ? i18n.t("schedule.folder", { folder: trigger.folder })
+    : i18n.t("schedule.folderPatterns", {
+        folder: trigger.folder,
+        patterns: trigger.patterns.join(", "),
+      });
+}
+
+/** A trigger the Track shows in words, as `scheduleInWords` and the others say it. */
 export const triggerInWords = (trigger: TrackTrigger, ctx: TimeContext): string | null => {
   switch (trigger._tag) {
     case "event":
       return eventInWords(trigger, trigger.connector, ctx.i18n);
     case "page":
       return pageInWords(trigger, ctx.i18n);
-    default:
+    case "folder":
+      return folderInWords(trigger, ctx.i18n);
+    case "schedule":
+    case "once":
+    case "webhook":
       return scheduleInWords(trigger, ctx);
   }
 };
 
 /**
- * Why the server stopped a page watch, as a phrase that follows "Stopped ·":
- * "the page asks you to sign in". Null for a reason this client does not
- * know.
+ * Why the server stopped a page or folder watch, as a phrase that follows
+ * "Stopped ·": "the page asks you to sign in", "the folder is gone". Null
+ * for a reason this client does not know.
  */
-export function pageStopText(reason: PageStopReason | "unknown", i18n: I18n): string | null {
+export function watchStopText(reason: WatchStopReason | "unknown", i18n: I18n): string | null {
   switch (reason) {
     case "sign-in":
       return i18n.t("routine.watch.stopped.signIn");
@@ -96,6 +115,14 @@ export function pageStopText(reason: PageStopReason | "unknown", i18n: I18n): st
       return i18n.t("routine.watch.stopped.targetGone");
     case "no-browser":
       return i18n.t("routine.watch.stopped.noBrowser");
+    case "folder-gone":
+      return i18n.t("routine.watch.stopped.folderGone");
+    case "too-many-files":
+      return i18n.t("routine.watch.stopped.tooManyFiles");
+    case "not-given":
+      return i18n.t("routine.watch.stopped.notGiven");
+    case "folder-removed":
+      return i18n.t("routine.watch.stopped.folderRemoved");
     case "unknown":
       return null;
   }

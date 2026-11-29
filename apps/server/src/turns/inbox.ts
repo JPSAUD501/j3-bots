@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { AttachmentId } from "@j3-bots/contracts";
-
 /**
  * The most UTF-8 bytes of an inbox file's name: well inside the 255 a file
  * name takes on the file systems a workspace lives on.
@@ -25,13 +23,14 @@ const leading = (text: string, bytes: number): string => {
 };
 
 /**
- * Where an operator's file is copied in the bot's workspace, relative to it.
- * Each file has a folder of its own, named by its id, so two files never take
+ * Where an operator's file, or a file a folder watch found, is copied in the
+ * bot's workspace, relative to it. Each file has a folder of its own, named
+ * by its id (an attachment's, or one minted for it), so two files never take
  * one place. Its name is made one path segment that names no folder (`.`,
  * `..`), shortened to at most `INBOX_NAME_BYTES` bytes, keeping a short
  * extension; the envelope still gives the bot the name the operator gave.
  */
-export const inboxPath = (attachment: { readonly id: AttachmentId; readonly name: string }) => {
+export const inboxPath = (attachment: { readonly id: string; readonly name: string }) => {
   const segment = attachment.name.replaceAll(/[/\\]/g, "_");
   const name = /^\.+$/.test(segment) ? "_" : segment;
   if (utf8Length(name) <= INBOX_NAME_BYTES) return `files/inbox/${attachment.id}/${name}`;

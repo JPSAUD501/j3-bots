@@ -58,6 +58,7 @@ import {
   type Section,
   type TeammateMessage,
   type ThemeLibrary,
+  type Folder,
 } from "@j3-bots/contracts";
 import { freeAvatar } from "@j3-bots/design-tokens";
 import * as DateTime from "effect/DateTime";
@@ -92,6 +93,7 @@ import {
 import { sampleSkills, sampleSkillsIntents } from "./sampleSkills";
 import { sampleTrackCommand } from "./sampleRoutineTrack";
 import { sampleThemeLibrary, sampleThemesIntents } from "./sampleThemes";
+import { sampleFolders, sampleFoldersIntents } from "./sampleFolders";
 import { whatsNewViews } from "./updates";
 
 interface State extends Omit<SampleTeam, "bots" | "room" | "attachments"> {
@@ -107,6 +109,7 @@ interface State extends Omit<SampleTeam, "bots" | "room" | "attachments"> {
   /** The connectors screen, and what opened it; null while it is closed. */
   readonly connectorsOpening: ConnectorsPlace | null;
   readonly themes: ThemeLibrary;
+  readonly folders: ReadonlyArray<Folder>;
 }
 
 /** Provider actions as the gallery takes them: done at once, changing nothing. */
@@ -1031,6 +1034,10 @@ function sampleIntents(
       get: () => get().themes,
       set: (themes) => update((s) => ({ ...s, themes })),
     }),
+    folders: sampleFoldersIntents({
+      get: () => get().folders,
+      set: (folders) => update((s) => ({ ...s, folders })),
+    }),
     refreshDevices: nothing,
     loadMoreTurns: nothing,
     retryTurns: nothing,
@@ -1103,6 +1110,7 @@ function toData(state: State, secrets: SecretsView): ShellData {
     signInUnencrypted: false,
     secrets,
     personLogins: true,
+    folders: { list: state.folders },
   };
 }
 
@@ -1154,6 +1162,7 @@ export function useSampleSource({
       skills: sampleSkills,
       connectorsOpening: null,
       themes: sampleThemeLibrary,
+      folders: sampleFolders,
     };
     const started = firstRun ? withoutBots(team) : team;
     return createStore(engine === undefined ? started : { ...started, engine });

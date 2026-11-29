@@ -46,6 +46,7 @@ import {
   Globe,
   NotebookText,
   Eye,
+  FolderDown,
   PlugZap,
   ShieldCheck,
   Webhook,
@@ -362,7 +363,9 @@ function RoutineRow({
         ? PlugZap
         : routine.trigger._tag === "page"
           ? Eye
-          : CalendarClock;
+          : routine.trigger._tag === "folder"
+            ? FolderDown
+            : CalendarClock;
   const last = lines.lastRun;
   return (
     <View className="flex-row items-start gap-3">
@@ -440,7 +443,9 @@ function RoutineRow({
               say(
                 t(
                   refusedWith(result, "watches-full")
-                    ? "routine.resumeWatchesFull"
+                    ? routine.trigger._tag === "folder"
+                      ? "routine.resumeFoldersFull"
+                      : "routine.resumeWatchesFull"
                     : enabled
                       ? "routine.resumeFailed"
                       : "routine.pauseFailed",

@@ -49,6 +49,7 @@ import {
   type LucideIcon,
   Minus,
   Eye,
+  FolderDown,
   PlugZap,
   User,
   Webhook,
@@ -104,7 +105,7 @@ const routineFailed = {
   stop: "routine.track.stopFailed",
 } as const satisfies Record<RoutineCardCommand["_tag"], string>;
 
-/** The icon of a trigger's station and of its card: the connector's for an event, an eye for a page watch. */
+/** The icon of a trigger's station and of its card: the connector's for an event, an eye for a page watch, a folder for a folder watch. */
 const triggerIcon = (trigger: TrackTrigger): LucideIcon => {
   switch (trigger._tag) {
     case "webhook":
@@ -113,6 +114,8 @@ const triggerIcon = (trigger: TrackTrigger): LucideIcon => {
       return PlugZap;
     case "page":
       return Eye;
+    case "folder":
+      return FolderDown;
     case "once":
     case "schedule":
       return CalendarClock;

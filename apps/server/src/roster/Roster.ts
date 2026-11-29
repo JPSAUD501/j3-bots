@@ -54,6 +54,8 @@ export type RosterFrame =
       readonly t3Code: true;
       /** The server saves and fills the person's logins from a desktop's browser (decision 0114). */
       readonly personLogins: true;
+      /** The server keeps the folders the person gives bots (`FolderRpcs`, decision 0130). */
+      readonly folders: true;
     }
   | {
       readonly _tag: "changed";
@@ -278,6 +280,7 @@ export const layer = Layer.effect(
             loginMatches: true,
             t3Code: true,
             personLogins: true,
+            folders: true,
           }),
           Stream.fromSubscription(signals).pipe(
             Stream.filter(

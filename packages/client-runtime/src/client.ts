@@ -37,6 +37,9 @@ import type {
   BookmarkId,
   BookmarkLibrary,
   NewBookmark,
+  Folder,
+  FolderId,
+  NewFolder,
   BotFile,
   BotId,
   BrowserInput,
@@ -139,6 +142,7 @@ import * as Connectors from "./stores/Connectors.ts";
 import * as Skills from "./stores/Skills.ts";
 import * as Themes from "./stores/Themes.ts";
 import * as Bookmarks from "./stores/Bookmarks.ts";
+import * as Folders from "./stores/Folders.ts";
 import * as Conversations from "./stores/Conversations.ts";
 import * as Details from "./stores/Details.ts";
 import * as Devices from "./stores/Devices.ts";
@@ -176,9 +180,16 @@ export type Platform =
 /** Every service of the client runtime, for applications that use Effect directly. */
 export const layer = SignOut.layer.pipe(
   // Above the roster, whose snapshot says whether the server keeps themes, shares its tabs,
-  // keeps bookmarks, compares logins and connects the person's T3 Code.
+  // keeps bookmarks and folders, compares logins and connects the person's T3 Code.
   Layer.provideMerge(
-    Layer.mergeAll(Themes.layer, Browser.layer, Bookmarks.layer, Secrets.layer, Connectors.layer),
+    Layer.mergeAll(
+      Themes.layer,
+      Browser.layer,
+      Bookmarks.layer,
+      Folders.layer,
+      Secrets.layer,
+      Connectors.layer,
+    ),
   ),
   Layer.provideMerge(
     Layer.mergeAll(
@@ -391,6 +402,14 @@ export interface ThemesClient {
   readonly setDefault: (themeId: ThemeId) => Promise<Actions.IntentResult>;
   /** A saved theme's background image, at the revision the library names. */
   readonly background: (themeId: ThemeId, background: ThemeBackground) => Promise<DownloadResult>;
+}
+
+/** The folders the person gives bots; see `Folders`. */
+export interface FoldersClient {
+  readonly supported: Readable<boolean>;
+  readonly state: Readable<Synced<ReadonlyArray<Folder>>>;
+  readonly add: (folder: NewFolder) => Promise<Actions.IntentResult<Folder>>;
+  readonly remove: (folderId: FolderId) => Promise<Actions.IntentResult>;
 }
 
 /** The person's bookmarks, which the server keeps; see `Bookmarks`. */
@@ -871,6 +890,7 @@ export interface J3Client {
   readonly skills: SkillsClient;
   readonly themes: ThemesClient;
   readonly bookmarks: BookmarksClient;
+  readonly folders: FoldersClient;
   /** Connects the providers to an endpoint, restarting the engine. */
   readonly connectEndpoint: (
     request: ProviderConnectionRequest,
@@ -995,6 +1015,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
         skills: yield* Skills.Skills,
         themes: yield* Themes.Themes,
         bookmarks: yield* Bookmarks.Bookmarks,
+        folders: yield* Folders.Folders,
         voice: yield* Voice.Voice,
         drafts: yield* Drafts.Drafts,
         files: yield* Files.Files,
@@ -1439,6 +1460,12 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
       move: (bookmarkId, parent, index) =>
         run.promise(services.bookmarks.move(bookmarkId, parent, index)),
       remove: (bookmarkId) => run.promise(services.bookmarks.remove(bookmarkId)),
+    },
+    folders: {
+      supported: services.folders.supported,
+      state: services.folders.state,
+      add: (folder) => run.promise(services.folders.add(folder)),
+      remove: (folderId) => run.promise(services.folders.remove(folderId)),
     },
     skills: {
       state: services.skills.state,

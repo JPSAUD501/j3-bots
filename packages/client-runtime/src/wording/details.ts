@@ -12,6 +12,7 @@ import {
   type RoutineRun,
   type RoutineMissed,
   type RoutineRunFailure,
+  type RoutineTrigger,
   type RoutineWatch,
   type TemplatePart,
   type TemplateTooLarge,
@@ -32,9 +33,10 @@ import { fileSize } from "./message.ts";
 import {
   eventInWords,
   eventStopText,
+  folderInWords,
   pageInWords,
-  pageStopText,
   scheduleInWords,
+  watchStopText,
 } from "./schedule.ts";
 import { dividerTime, timeInSentence, type TimeContext } from "./time.ts";
 
@@ -226,14 +228,23 @@ const seenLine = (seen: string): string => {
 const sinceTime = (at: DateTime.Utc, ctx: TimeContext): string =>
   calendarDaysAgo(at, ctx) === 0 ? clockTime(at, ctx) : fullTime(at, ctx);
 
-/** Why a page watch cannot read its page now, and that it tries again. */
+/**
+ * Why a watch cannot look now: a page it cannot read, and that it tries
+ * again, or a folder's computer that is away, which it waits for.
+ * `computer` is a folder's computer's name, null for the server's own.
+ */
 const waitingText = (
   reason: Extract<RoutineWatch, { readonly _tag: "waiting" }>["reason"],
   since: DateTime.Utc,
+  computer: string | null,
   ctx: TimeContext,
 ): string => {
   const { t } = ctx.i18n;
   switch (reason) {
+    case "computer-away":
+      return t("routine.watch.computerAway", {
+        computer: computer ?? t("routine.watch.itsComputer"),
+      });
     case "unreachable":
       return t("routine.watch.unreachable", { since: sinceTime(since, ctx) });
     case "slowed":
@@ -244,15 +255,45 @@ const waitingText = (
 };
 
 /**
- * Where a page watch stands: "Watching · checked at 10:42 AM · R$ 3,420",
- * "Can't reach the page since 10:42 AM · trying again", "Stopped · the page
- * asks you to sign in". A stopped one paused its routine; null for one that
- * is paused otherwise.
+ * Where a folder watch that is on stands: "Watching · on Laptop · last file
+ * at 10:42 AM", without the computer for the server's own folder.
  */
-function watchStatus(watch: RoutineWatch, ctx: TimeContext): RoutineLines["status"] {
+const folderWatching = (
+  computer: string | null,
+  lastFile: DateTime.Utc | null,
+  ctx: TimeContext,
+): string => {
   const { t } = ctx.i18n;
+  if (lastFile === null) {
+    return computer === null
+      ? t("routine.watch.watching")
+      : t("routine.watch.folderOn", { computer });
+  }
+  const when = timeInSentence(lastFile, ctx);
+  return computer === null
+    ? t("routine.watch.folderLast", { when })
+    : t("routine.watch.folderOnLast", { computer, when });
+};
+
+/**
+ * Where a watch stands: "Watching · checked at 10:42 AM · R$ 3,420",
+ * "Watching · on Laptop · last file at 10:42 AM", "Can't reach the page
+ * since 10:42 AM · trying again", "Waiting for Laptop", "Stopped · the page
+ * asks you to sign in". A stopped one paused its routine; null for one that
+ * is paused otherwise. `trigger` says which kind of watch it is.
+ */
+function watchStatus(
+  watch: RoutineWatch,
+  trigger: RoutineTrigger,
+  ctx: TimeContext,
+): RoutineLines["status"] {
+  const { t } = ctx.i18n;
+  const computer = trigger._tag === "folder" ? trigger.computerName : null;
   switch (watch._tag) {
     case "watching": {
+      if (trigger._tag === "folder") {
+        return { text: folderWatching(computer, watch.checkedAt, ctx), blocked: false };
+      }
       if (watch.checkedAt === null) return { text: t("routine.watch.watching"), blocked: false };
       const when = timeInSentence(watch.checkedAt, ctx);
       const seen = watch.seen === null ? "" : seenLine(watch.seen);
@@ -265,9 +306,9 @@ function watchStatus(watch: RoutineWatch, ctx: TimeContext): RoutineLines["statu
       };
     }
     case "waiting":
-      return { text: waitingText(watch.reason, watch.since, ctx), blocked: false };
+      return { text: waitingText(watch.reason, watch.since, computer, ctx), blocked: false };
     case "stopped": {
-      const reason = pageStopText(watch.reason, ctx.i18n);
+      const reason = watchStopText(watch.reason, ctx.i18n);
       return {
         text:
           reason === null
@@ -283,9 +324,9 @@ function watchStatus(watch: RoutineWatch, ctx: TimeContext): RoutineLines["statu
 function routineStatus(routine: Routine, ctx: TimeContext): RoutineLines["status"] {
   const { t } = ctx.i18n;
   // A watch the server stopped paused its routine, and says why.
-  if (routine.watch?._tag === "stopped") return watchStatus(routine.watch, ctx);
+  if (routine.watch?._tag === "stopped") return watchStatus(routine.watch, routine.trigger, ctx);
   if (!routine.enabled) return { text: t("routine.paused"), blocked: false };
-  if (routine.watch !== undefined) return watchStatus(routine.watch, ctx);
+  if (routine.watch !== undefined) return watchStatus(routine.watch, routine.trigger, ctx);
   const listening = routine.listening;
   if (listening !== undefined) {
     const connector = routine.connectorName ?? null;
@@ -329,7 +370,9 @@ export function routineLines(routine: Routine, ctx: TimeContext): RoutineLines {
       ? eventInWords(trigger, routine.connectorName ?? null, ctx.i18n)
       : trigger._tag === "page"
         ? pageInWords(trigger, ctx.i18n)
-        : scheduleInWords(trigger, ctx);
+        : trigger._tag === "folder"
+          ? folderInWords(trigger, ctx.i18n)
+          : scheduleInWords(trigger, ctx);
   const expression = words === null && trigger._tag === "schedule";
   const last = routine.lastRun;
   return {
@@ -375,6 +418,8 @@ export interface RoutineRunLines {
   readonly reason: string | null;
   /** How many attempts it took, once it took more than one. */
   readonly attempts: string | null;
+  /** The files a folder routine's run was started for, by name; null for any other run. */
+  readonly files: string | null;
   /** `status` and `reason` are drawn in the blocked color. */
   readonly failed: boolean;
 }
@@ -398,6 +443,7 @@ export function routineRunLines(run: RoutineRun, ctx: TimeContext): RoutineRunLi
             })
           : null,
     attempts: run.attempts > 1 ? plural("routine.run.attempts", run.attempts) : null,
+    files: run.files === undefined || run.files.length === 0 ? null : run.files.join(", "),
     failed,
   };
 }

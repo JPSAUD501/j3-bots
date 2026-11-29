@@ -28,6 +28,7 @@ import {
   NotebookTextIcon,
   PencilIcon,
   EyeIcon,
+  FolderDownIcon,
   PlugZapIcon,
   RotateCcwIcon,
   Share2Icon,
@@ -624,7 +625,9 @@ function RoutineRow({
         ? PlugZapIcon
         : routine.trigger._tag === "page"
           ? EyeIcon
-          : CalendarClockIcon;
+          : routine.trigger._tag === "folder"
+            ? FolderDownIcon
+            : CalendarClockIcon;
   return (
     <li className="flex items-center gap-1">
       <button type="button" onClick={onOpen} title={t("routine.runs.hint")} className={rowButton}>

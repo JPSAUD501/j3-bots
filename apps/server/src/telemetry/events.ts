@@ -81,7 +81,7 @@ export const effortOf = (effort: string | null): TelemetryEffort =>
 /** A wake's kind, and for a routine's the kind of its trigger. */
 export interface WokenBy {
   readonly kind: WakeKind;
-  readonly trigger: "schedule" | "once" | "webhook" | "event" | "page" | null;
+  readonly trigger: "schedule" | "once" | "webhook" | "event" | "page" | "folder" | null;
 }
 
 /**

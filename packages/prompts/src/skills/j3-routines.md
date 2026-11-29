@@ -74,6 +74,15 @@ Never put it in a room, a teammate message, memory, or any other file. The reque
 - A run gets the part as it was and as it is now, as data. For "let me know when", write the instruction to tell your user and then pause the routine, as a watch until one event does, with no cutoff: nothing runs until the condition holds. For "every time it changes", it tells them each time.
 - If the server has to stop the watch (a sign-in, a block, the page or its part gone), you are told at your next turn; tell your user why, and what turns it back on.
 
+**`folder`: when a file arrives in a folder.** When your user wants something done with files as they land somewhere (a statement they download, a scan the printer saves, an invoice from an email), use a folder watch: the routine runs once a new file there is complete, with no turn of yours until then.
+
+- Name one of the folders your user gave bots, as `list_routines` lists them under `folders`, with the computer each is on. You cannot add a folder or name a path: when none fits, tell your user they add it in Settings, Folders, from the desktop app on the computer that has it.
+- `patterns` narrows it to the files your user means, by name, whatever the case: `*.pdf`, `fatura*`. Without them, every new file runs it.
+- A file arrives once: one already there, a finished file renamed, and one written over under the same name run nothing; a download that finishes, its temporary name becoming the final one, is an arrival. Files that arrive together are one run, with up to 50 of them named; beyond that, the run is told how many more.
+- Each file of up to 25 MB is copied into your workspace, and the run names each copy; a larger one is named with its size, and with its path when it is on the server's own computer. A file deleted before it could be copied is named as gone. The folder itself is never yours: work on the copies.
+- If the folder's computer is off or its app is closed, the routine waits and runs for what arrived once it is back, told that the files were found late. Write the instruction so it does not depend on when a file arrived.
+- If the server has to stop the watch (the folder gone, too large, no longer given or removed), you are told at your next turn; tell your user why, and what turns it back on.
+
 ## Writing the instruction
 
 The run will know only what the instruction says, plus your memory and files. Write it as a brief for a capable colleague who missed the conversation:

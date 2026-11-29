@@ -53,6 +53,9 @@ export type SectionId = typeof SectionId.Type;
 export const DeviceId = id.pipe(Schema.brand("DeviceId"));
 export type DeviceId = typeof DeviceId.Type;
 
+export const FolderId = id.pipe(Schema.brand("FolderId"));
+export type FolderId = typeof FolderId.Type;
+
 /** A provider the engine offers, such as one Claude Code sign-in. */
 export const ProviderId = id.pipe(Schema.brand("ProviderId"));
 export type ProviderId = typeof ProviderId.Type;

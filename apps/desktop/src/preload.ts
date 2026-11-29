@@ -186,6 +186,9 @@ const bridge: DesktopBridge = {
   defaultBrowser: () => ipcRenderer.invoke(IPC_CHANNELS.defaultBrowser),
   makeDefaultBrowser: () => ipcRenderer.invoke(IPC_CHANNELS.makeDefaultBrowser),
   setOpenLinks: (on) => ipcRenderer.invoke(IPC_CHANNELS.setOpenLinks, { on }),
+  downloadsFolder: () => ipcRenderer.invoke(IPC_CHANNELS.downloadsFolder),
+  giveFolder: (request) => ipcRenderer.invoke(IPC_CHANNELS.giveFolder, request),
+  forgetFolder: (path) => ipcRenderer.invoke(IPC_CHANNELS.forgetFolder, path),
 };
 
 contextBridge.exposeInMainWorld(BRIDGE_KEY, bridge);

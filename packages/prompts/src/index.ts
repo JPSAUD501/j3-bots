@@ -61,6 +61,8 @@ export {
   type RoomWake,
   type RoutineEventOccurrence,
   type RoutineEvents,
+  type RoutineFolderFile,
+  type RoutineFolderFiles,
   type RoutinePageChange,
   ROUTINE_STEP_CLOSING_LINE,
   type EarlierStep,

@@ -22,6 +22,7 @@ import {
   ChevronRightIcon,
   CpuIcon,
   GaugeIcon,
+  FolderIcon,
   GlobeIcon,
   KeyRoundIcon,
   type LucideIcon,
@@ -130,6 +131,7 @@ import { Button } from "./ui/button";
 import { Confirm } from "./ui/confirm";
 import { Segmented } from "./ui/segmented";
 import { ThemeSettings } from "./ThemeSettings";
+import { FoldersSection } from "./FolderSettings";
 import { PrivacySection } from "./Privacy";
 import { lineField } from "./ui/field";
 
@@ -168,6 +170,7 @@ export type SettingsIntents = Pick<
   | "providerSetup"
   | "secrets"
   | "voice"
+  | "folders"
 >;
 
 export type SettingsData = Pick<
@@ -188,6 +191,7 @@ export type SettingsData = Pick<
   | "secrets"
   | "personLogins"
   | "connectors"
+  | "folders"
 >;
 
 export interface SettingsButtonProps {
@@ -215,6 +219,7 @@ const pageIcons: Record<SettingsPage, LucideIcon> = {
   t3code: SquareTerminalIcon,
   secrets: KeyRoundIcon,
   browser: GlobeIcon,
+  folders: FolderIcon,
   devices: MonitorSmartphoneIcon,
   where: ServerIcon,
   updates: RefreshCwIcon,
@@ -247,6 +252,8 @@ const pagesFor = (
             return intents.voice !== undefined && data.settings?.voice?.provider !== undefined;
           case "where":
             return intents.server !== undefined || intents.local !== undefined;
+          case "folders":
+            return data.folders !== null;
           case "updates":
             return (
               intents.serverUpdate !== undefined ||
@@ -569,6 +576,16 @@ function PageBody({
           openSiteSettings={intents.openSiteSettings}
           secrets={{ view: data.secrets, intents: intents.secrets }}
           desktop={intents.browserImport ?? null}
+        />
+      );
+    case "folders":
+      return (
+        <FoldersSection
+          folders={data.folders?.list ?? null}
+          connected={data.connected}
+          thisDevice={data.devices?.find((device) => device.current)?.id ?? null}
+          serverHere={intents.local !== undefined}
+          intents={intents.folders}
         />
       );
     case "devices":

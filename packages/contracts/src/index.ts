@@ -14,6 +14,8 @@ export * from "./elicitation.ts";
 export * from "./engineStatus.ts";
 export * from "./entry.ts";
 export * from "./errors.ts";
+export * from "./folder.ts";
+export * from "./folderHost.ts";
 export * from "./harness.ts";
 export * from "./http.ts";
 export * from "./link.ts";

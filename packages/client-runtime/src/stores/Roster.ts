@@ -134,6 +134,14 @@ export class Roster extends Context.Service<
     readonly bookmarks: Readable<boolean>;
     /** `themesOn` for `bookmarks`: whether the server behind `client` keeps bookmarks. */
     readonly bookmarksOn: (client: J3RpcClient) => Effect.Effect<boolean>;
+    /**
+     * Whether the server takes folders bots may watch (`folders`, decision
+     * 0130), as its latest roster snapshot says. Only then does a client show
+     * Settings → Folders.
+     */
+    readonly folders: Readable<boolean>;
+    /** `themesOn` for `folders`: whether the server behind `client` takes folders. */
+    readonly foldersOn: (client: J3RpcClient) => Effect.Effect<boolean>;
     /** `themesOn` for `loginMatches`: whether the server behind `client` serves `secrets.matchLogins`. */
     readonly loginMatchesOn: (client: J3RpcClient) => Effect.Effect<boolean>;
     /**
@@ -209,6 +217,7 @@ export const layer = Layer.effect(
     const themes = new Cell(false);
     const sharedBrowser = new Cell(false);
     const bookmarks = new Cell(false);
+    const folders = new Cell(false);
     const personLogins = new Cell(false);
     // The session whose snapshot came last, with what it said of what the server serves.
     const snapshotOf = new Cell<{
@@ -216,6 +225,7 @@ export const layer = Layer.effect(
       readonly themes: boolean;
       readonly sharedBrowser: boolean;
       readonly bookmarks: boolean;
+      readonly folders: boolean;
       readonly loginMatches: boolean;
       readonly t3Code: boolean;
     } | null>(null);
@@ -248,12 +258,14 @@ export const layer = Layer.effect(
                     themes.set(frame.themes === true);
                     sharedBrowser.set(frame.sharedBrowser === true);
                     bookmarks.set(frame.bookmarks === true);
+                    folders.set(frame.folders === true);
                     personLogins.set(frame.personLogins === true);
                     snapshotOf.set({
                       client,
                       themes: frame.themes === true,
                       sharedBrowser: frame.sharedBrowser === true,
                       bookmarks: frame.bookmarks === true,
+                      folders: frame.folders === true,
                       loginMatches: frame.loginMatches === true,
                       t3Code: frame.t3Code === true,
                     });
@@ -384,6 +396,11 @@ export const layer = Layer.effect(
       bookmarksOn: Effect.fn("Roster.bookmarksOn")(function* (client: J3RpcClient) {
         const last = yield* waitFor(snapshotOf, (now) => now?.client === client);
         return last?.bookmarks === true;
+      }),
+      folders,
+      foldersOn: Effect.fn("Roster.foldersOn")(function* (client: J3RpcClient) {
+        const last = yield* waitFor(snapshotOf, (now) => now?.client === client);
+        return last?.folders === true;
       }),
       loginMatchesOn: Effect.fn("Roster.loginMatchesOn")(function* (client: J3RpcClient) {
         const last = yield* waitFor(snapshotOf, (now) => now?.client === client);

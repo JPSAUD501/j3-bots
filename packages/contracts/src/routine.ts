@@ -14,6 +14,13 @@ import {
   UnknownLiteral,
 } from "./base.ts";
 import { PermissionMode } from "./bot.ts";
+import {
+  FOLDER_STOP_REASONS,
+  FOLDER_WAIT_REASONS,
+  FolderFileName,
+  FolderTrigger,
+  MAX_FOLDER_RUN_FILES,
+} from "./folder.ts";
 
 /** The most an event's name takes, as a connector's server names it (`email.received`). */
 export const MAX_EVENT_NAME_LENGTH = 256;
@@ -161,29 +168,37 @@ export const OwnTrigger = Schema.Union([
 export type OwnTrigger = typeof OwnTrigger.Type;
 
 /**
- * What runs a routine: one of J3 Bots' own triggers, a connector's event, or
- * a page watch. The event is new in 0.13.0 within protocol 11 and the page
- * watch in 0.19.0: a server sends a routine with either only to a client
- * that says it reads it (`routines.subscribe`'s `triggers`), and its changes
- * as an entry of their own kind (`EventRoutineChangeEntry`,
+ * What runs a routine: one of J3 Bots' own triggers, a connector's event, a
+ * page watch or a folder watch. The event is new in 0.13.0 within protocol
+ * 11 and the watches in 0.19.0: a server sends a routine with one only to a
+ * client that says it reads it (`routines.subscribe`'s `triggers`), and its
+ * changes as an entry of their own kind (`EventRoutineChangeEntry`,
  * `WatchRoutineChangeEntry`), which an older client passes over as one it
  * does not know.
  */
-export const RoutineTrigger = Schema.Union([...OwnTrigger.members, EventTrigger, PageTrigger]);
+export const RoutineTrigger = Schema.Union([
+  ...OwnTrigger.members,
+  EventTrigger,
+  PageTrigger,
+  FolderTrigger,
+]);
 export type RoutineTrigger = typeof RoutineTrigger.Type;
 
 /**
  * The triggers a client may read beyond J3 Bots' own (`routines.subscribe`'s
  * `triggers`), each new within protocol 11: a connector's event (0.13.0), a
- * page watch (0.19.0). Open, as a client may name one its server does not
- * know yet.
+ * page watch and a folder watch (0.19.0). Open, as a client may name one its
+ * server does not know yet.
  */
-export const READ_TRIGGERS = ["event", "page"] as const;
+export const READ_TRIGGERS = ["event", "page", "folder"] as const;
 export const ReadTrigger = OpenLiterals(READ_TRIGGERS);
 export type ReadTrigger = typeof ReadTrigger.Type;
 
-/** A trigger the server watches something for: a page's part (decision 0127). */
-export const WatchTrigger = Schema.Union([PageTrigger]);
+/**
+ * A trigger the server watches something for: a page's part (decision 0127)
+ * or a folder (decision 0130).
+ */
+export const WatchTrigger = Schema.Union([PageTrigger, FolderTrigger]);
 export type WatchTrigger = typeof WatchTrigger.Type;
 
 const watchKinds = WatchTrigger.members.map((member) => member.fields._tag.schema.literal);
@@ -224,17 +239,27 @@ export const PAGE_STOP_REASONS = [
 export const PageStopReason = Schema.Literals(PAGE_STOP_REASONS);
 export type PageStopReason = typeof PageStopReason.Type;
 
+/** Why a watch stopped, of either kind: a page's (decision 0127) or a folder's (decision 0130). */
+export const WATCH_STOP_REASONS = [...PAGE_STOP_REASONS, ...FOLDER_STOP_REASONS] as const;
+export const WatchStopReason = Schema.Literals(WATCH_STOP_REASONS);
+export type WatchStopReason = typeof WatchStopReason.Type;
+
 /**
  * Why a page watch cannot read its page for now, and keeps trying: it
  * cannot be reached, or the site asked J3 Bots to slow down.
  */
 export const PAGE_WAIT_REASONS = ["unreachable", "slowed"] as const;
 
+/** Why a watch cannot look for now, of either kind. */
+export const WATCH_WAIT_REASONS = [...PAGE_WAIT_REASONS, ...FOLDER_WAIT_REASONS] as const;
+
 /**
- * Where a page watch that is on stands: `watching`, with when it last read
- * the page and what its part said then (null before its first read);
- * `waiting` since its page could not be read, which it tries again; or
- * `stopped`, which only turning the routine back on or a new trigger undoes.
+ * Where a watch that is on stands: `watching`, with what it saw last and
+ * when: for a page, when it last read the page and what its part said then;
+ * for a folder, when the last file arrived and its name (both null before
+ * the first read, or the first file); `waiting` since it could not look,
+ * which it tries again; or `stopped`, which only turning the routine back on
+ * or a new trigger undoes.
  */
 export const RoutineWatch = Schema.Union([
   Schema.TaggedStruct("watching", {
@@ -242,11 +267,11 @@ export const RoutineWatch = Schema.Union([
     seen: Schema.NullOr(Schema.String.check(Schema.isMaxLength(4_000))),
   }),
   Schema.TaggedStruct("waiting", {
-    reason: OpenLiterals(PAGE_WAIT_REASONS),
+    reason: OpenLiterals(WATCH_WAIT_REASONS),
     since: Schema.DateTimeUtc,
   }),
   Schema.TaggedStruct("stopped", {
-    reason: OpenLiterals(PAGE_STOP_REASONS),
+    reason: OpenLiterals(WATCH_STOP_REASONS),
     since: Schema.DateTimeUtc,
   }),
 ]);
@@ -526,6 +551,13 @@ export const RoutineRun = Schema.Struct({
   steps: Schema.optionalKey(Schema.Array(RoutineRunStep)),
   /** A failed run that Try again (`routine.retry`) resumes from the step it failed at. */
   retryable: Schema.optionalKey(Schema.Boolean),
+  /**
+   * The files a folder watch's run was started for (decision 0130), by
+   * name. Absent on any other run.
+   */
+  files: Schema.optionalKey(
+    Schema.Array(FolderFileName).check(Schema.isMaxLength(MAX_FOLDER_RUN_FILES)),
+  ),
 });
 export type RoutineRun = typeof RoutineRun.Type;
 

@@ -10,6 +10,7 @@ import {
   useConnectors,
   useEngineStatus,
   useJ3Client,
+  useReadable,
   useServerUpdate,
   useSettings,
 } from "@j3-bots/client-runtime/react";
@@ -20,6 +21,7 @@ import {
   Bell,
   ChevronRight,
   Cpu,
+  Folder,
   Gauge,
   Globe,
   KeyRound,
@@ -54,6 +56,7 @@ const pageIcons: Record<SettingsPage, LucideIcon> = {
   t3code: SquareTerminal,
   secrets: KeyRound,
   browser: Globe,
+  folders: Folder,
   devices: MonitorSmartphone,
   where: Server,
   updates: RefreshCw,
@@ -66,7 +69,7 @@ const pageIcons: Record<SettingsPage, LucideIcon> = {
  * a dot: the engine or no provider able to run a bot, a connector that needs
  * them, or a server update on offer. Voice is listed while the server keeps
  * dictation's settings, or, facing a server older than dictation through it,
- * while this phone dictates by itself. On a wide screen it keeps to the
+ * while this phone dictates by itself; Folders while the server gives bots folders. On a wide screen it keeps to the
  * conversation's text column.
  */
 export function SettingsScreen() {
@@ -78,9 +81,20 @@ export function SettingsScreen() {
   const settings = useSettings();
   const voice = settings._tag === "ready" ? settings.value.voice : null;
   const phone = usePhoneRecognizer(voice?.language ?? "auto");
-  // T3 Code is connected from the web and desktop apps; this app has no page for it yet.
-  const listed = (page: SettingsPage): boolean =>
-    page === "t3code" ? false : page !== "voice" || voice !== null || phone?.state === "ready";
+  const folders = useReadable(client.folders.supported);
+  const listed = (page: SettingsPage): boolean => {
+    switch (page) {
+      // T3 Code is connected from the web and desktop apps; this app has no page for it yet.
+      case "t3code":
+        return false;
+      case "voice":
+        return voice !== null || phone?.state === "ready";
+      case "folders":
+        return folders;
+      default:
+        return true;
+    }
+  };
   useFocusEffect(
     useCallback(() => {
       client.refreshSettings();

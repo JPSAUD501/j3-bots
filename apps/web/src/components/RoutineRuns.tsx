@@ -57,6 +57,9 @@ function RunRow({ run }: { readonly run: RoutineRun }) {
             {lines.reason}
           </p>
         )}
+        {lines.files !== null && (
+          <p className="line-clamp-2 text-xs wrap-anywhere text-muted-foreground">{lines.files}</p>
+        )}
         {lines.attempts !== null && (
           <p className="text-2xs text-muted-foreground">{lines.attempts}</p>
         )}

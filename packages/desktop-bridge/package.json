@@ -13,6 +13,10 @@
       "types": "./src/browserImport.ts",
       "import": "./src/browserImport.ts"
     },
+    "./folders": {
+      "types": "./src/folders.ts",
+      "import": "./src/folders.ts"
+    },
     "./channels": {
       "types": "./src/channels.ts",
       "import": "./src/channels.ts"

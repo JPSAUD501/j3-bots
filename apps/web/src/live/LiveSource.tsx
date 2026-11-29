@@ -167,6 +167,7 @@ import {
 import { type Desktop, desktop, systemOf } from "./desktop";
 import { useReportWindowControls } from "./windowControls";
 import { desktopBrowserImport, desktopDefaultBrowser } from "./desktopImport";
+import { desktopFolders } from "./desktopFolders";
 import { useDefaultBrowser } from "../browser/desktop/defaultBrowser";
 import { writeImportedBookmarks } from "../components/browserImport/bookmarks";
 import { useScreenRecordings } from "./recordings";
@@ -1343,6 +1344,8 @@ function LiveShell({
   const providerSetup = localProviderSetup(j3);
   const secrets = useReadable(j3.secrets.view);
   const personLogins = useReadable(j3.personLogins);
+  const foldersTaken = useReadable(j3.folders.supported);
+  const folderList = useReadable(j3.folders.state);
 
   // A connector's sign-in comes back to the desktop app through its loopback; to a
   // browser, through a server reached over https, else as an address the operator pastes.
@@ -1419,6 +1422,7 @@ function LiveShell({
     connected: connection._tag === "connected",
     signInUnencrypted: storedUnencrypted,
     personLogins,
+    folders: foldersTaken ? { list: folderList._tag === "ready" ? folderList.value : null } : null,
   };
 
   // The latest memory read owns the viewer: each read, opening and closing
@@ -1751,6 +1755,11 @@ function LiveShell({
     },
     providerActions: providerActionsOf(j3),
     secrets: { ...j3.secrets, copy: copySecret },
+    folders: {
+      add: j3.folders.add,
+      remove: j3.folders.remove,
+      ...(desktopFolders === null ? {} : { desktop: desktopFolders }),
+    },
     voice: {
       ...j3.voice,
       microphone: openMicrophone,

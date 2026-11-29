@@ -2,18 +2,20 @@
 // @effect-diagnostics nodeBuiltinImport:off -- the store of certificates Node's sockets trust is Node's own setting.
 import * as NodeTls from "node:tls";
 import * as NodeSocket from "@effect/platform-node/NodeSocket";
-import { type HostSocketEnd, type PageHost, serveHostOnSocket } from "@j3-bots/browser";
-import { HTTP_PATHS } from "@j3-bots/contracts";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Socket from "effect/socket/Socket";
+import { HTTP_PATHS } from "@j3-bots/contracts";
+import { electronFetch } from "./electronFetch.ts";
 
-// The desktop's browser on the server (decision 0110): the app dials the
-// server's page host socket with its device token and answers the server's
-// calls on it, for as long as the app is signed in there. A link that drops
-// is dialed again, waiting longer each time it fails at once.
+// What the desktop app serves a server elsewhere over a socket it dials:
+// its browser, on the page host socket (decision 0110), and the folders the
+// person picked in it, on the folder host socket (decision 0130). The app
+// dials with its device token and answers the server's calls on it, for as
+// long as the app is signed in there. A link that drops is dialed again,
+// waiting longer each time it fails at once.
 
 /** The first wait after a link that failed at once, doubled up to the longest. */
 const FIRST_WAIT = Duration.seconds(1);
@@ -22,9 +24,9 @@ const LONGEST_WAIT = Duration.seconds(30);
 const GOOD_LINK = Duration.seconds(30);
 const OPEN_TIMEOUT = Duration.seconds(10);
 
-/** The page host socket of the server at `origin` (`http(s)://host[:port]`). */
-const hostSocketUrl = (origin: string): string => {
-  const url = new URL(HTTP_PATHS.browserHost, origin);
+/** The socket at `path` of the server at `origin` (`http(s)://host[:port]`). */
+const socketUrl = (origin: string, path: string): string => {
+  const url = new URL(path, origin);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return url.href;
 };
@@ -34,6 +36,18 @@ const nextWait = (lasted: Duration.Duration, previous: Duration.Duration | null)
   previous === null || Duration.isGreaterThanOrEqualTo(lasted, GOOD_LINK)
     ? FIRST_WAIT
     : Duration.min(Duration.times(previous, 2), LONGEST_WAIT);
+
+/** Whether the server at `origin` no longer takes `token`: its socket ticket says so. */
+export const refusesToken = (origin: string, token: Redacted.Redacted<string>) =>
+  Effect.promise(() =>
+    electronFetch(new URL(HTTP_PATHS.socketTicket, origin).href, {
+      method: "POST",
+      headers: { authorization: `Bearer ${Redacted.value(token)}` },
+    }).then(
+      (response) => response.status === 401,
+      () => false,
+    ),
+  );
 
 /**
  * Makes Node's sockets, the link among them, trust what the system trusts
@@ -51,22 +65,25 @@ export const trustSystemCertificates = Effect.sync(() =>
 );
 
 /**
- * Serves `host` to the server at `origin`, signed in with `token`, until
- * interrupted. When a link ends, `refused` says whether the server no
- * longer takes the token; if so, `onRefused` runs and the link stops, since
- * dialing again would be refused too.
+ * Dials the socket at `path` of the server at `origin`, signed in with
+ * `token`, and `serve`s it until it ends, then again, until interrupted.
+ * When a link ends, `refused` says whether the server no longer takes the
+ * token; if so, `onRefused` runs and the link stops, since dialing again
+ * would be refused too.
  */
-export const linkToServer = (options: {
+export const linkToServer = <End>(options: {
   readonly origin: string;
+  readonly path: string;
   readonly token: Redacted.Redacted<string>;
-  readonly host: PageHost;
+  /** Answers the server's calls on one socket, until it ends, with why. */
+  readonly serve: (socket: Socket.Socket) => Effect.Effect<End>;
   readonly refused: Effect.Effect<boolean>;
   readonly onRefused: Effect.Effect<void>;
   /** Told how each link ended, for the app's log. */
-  readonly ended?: ((end: HostSocketEnd) => Effect.Effect<void>) | undefined;
+  readonly ended?: ((end: End) => Effect.Effect<void>) | undefined;
 }): Effect.Effect<void> =>
   Effect.gen(function* () {
-    const url = hostSocketUrl(options.origin);
+    const url = socketUrl(options.origin, options.path);
     let wait: Duration.Duration | null = null;
     while (true) {
       const began = yield* Clock.currentTimeMillis;
@@ -74,7 +91,7 @@ export const linkToServer = (options: {
         headers: { authorization: `Bearer ${Redacted.value(options.token)}` },
         openTimeout: OPEN_TIMEOUT,
       });
-      const end = yield* serveHostOnSocket(options.host, socket);
+      const end = yield* options.serve(socket);
       if (options.ended !== undefined) yield* options.ended(end);
       if (yield* options.refused) return yield* options.onRefused;
       const lasted = Duration.millis((yield* Clock.currentTimeMillis) - began);

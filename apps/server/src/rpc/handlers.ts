@@ -71,6 +71,7 @@ import { Voice } from "../voice/Voice.ts";
 import { Skills } from "../skills/Skills.ts";
 import { Themes } from "../themes/Themes.ts";
 import { Bookmarks } from "../bookmarks/Bookmarks.ts";
+import { Folders } from "../folders/Folders.ts";
 import { ConnectorInputs } from "../connectors/ConnectorInputs.ts";
 import { Management } from "../tools/Management.ts";
 import { TelemetryClients } from "../telemetry/Clients.ts";
@@ -101,6 +102,7 @@ export const handlers = J3Rpcs.toLayer(
     const skills = yield* Skills;
     const themes = yield* Themes;
     const bookmarks = yield* Bookmarks;
+    const folders = yield* Folders;
     const pipeline = yield* Pipeline;
     const reactions = yield* Reactions;
     const cards = yield* Cards;
@@ -470,6 +472,10 @@ export const handlers = J3Rpcs.toLayer(
       "bookmark.edit": (input) => bookmarks.edit(input),
       "bookmark.move": (input) => bookmarks.move(input),
       "bookmark.delete": (input) => bookmarks.remove(input),
+      "folders.subscribe": () => folders.changes,
+      "folder.add": (input) =>
+        folders.add({ commandId: input.commandId, device: device.id, folder: input.folder }),
+      "folder.remove": (input) => folders.remove(input),
       // Any paired device may: it holds the operator's authority, and only the server's own route changes.
       "tailscale.status": () => tailscale.status,
       "tailscale.turnOn": () => tailscale.turnOn,

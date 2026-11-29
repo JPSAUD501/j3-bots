@@ -2,6 +2,7 @@
 import {
   BotId,
   EntryId,
+  MAX_FOLDER_RUN_FILES,
   NonNegativeInt,
   RoutineAnswer,
   RoutineAsk,
@@ -49,13 +50,15 @@ export const RunRow = Schema.Struct({
   steps_json: Schema.NullOr(json(Schema.Array(RoutineStep))),
   stopped: Flag,
   retry_at: Schema.NullOr(Time),
+  /** The files a folder routine's run was started for, by name; null for any other run. */
+  files_json: Schema.NullOr(json(Schema.Array(Schema.String))),
 });
 export type RunRow = typeof RunRow.Type;
 
 /** The columns of `routine_runs` a {@link RunRow} reads. */
 export const RUN_COLUMNS = `
   id, routine_id, wake_id, status, attempts, note, started_at, finished_at, failure_json, due_at,
-  steps_json, stopped, retry_at
+  steps_json, stopped, retry_at, files_json
 `;
 
 /** A run of a routine with several steps, with what its card names. */
@@ -190,6 +193,7 @@ export const runView = (sql: SqlClient.SqlClient) => {
         : {}),
       ...(row.due_at !== null && isLate(row.due_at, row.started_at) ? { dueAt: row.due_at } : {}),
       ...(steps === null ? {} : { steps, retryable: yield* retryable(row, steps) }),
+      ...(row.files_json === null ? {} : { files: row.files_json.slice(0, MAX_FOLDER_RUN_FILES) }),
     } satisfies RoutineRun;
   }, Effect.orDie);
 
@@ -198,7 +202,7 @@ export const runView = (sql: SqlClient.SqlClient) => {
     Result: CardRow,
     execute: (runId) => sql`
       SELECT r.id, r.routine_id, r.wake_id, r.status, r.attempts, r.note, r.started_at,
-        r.finished_at, r.failure_json, r.due_at, r.steps_json, r.stopped, r.retry_at, r.entry_id,
+        r.finished_at, r.failure_json, r.due_at, r.steps_json, r.stopped, r.retry_at, r.files_json, r.entry_id,
         ro.bot_id AS owner_id, ro.name, ro.trigger_json,
         (
           SELECT c.name FROM connectors c

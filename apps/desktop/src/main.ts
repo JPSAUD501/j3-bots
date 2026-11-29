@@ -66,8 +66,9 @@ import * as Autostart from "./autostart.ts";
 import * as BrowserLaunch from "./browserLaunch.ts";
 import { inlineScriptSources, policyFor, resolveAsset } from "./assets.ts";
 import { serveBrowser } from "./browser/app.ts";
+import { serveFolders } from "./folders/app.ts";
 import { isBrowserSession, setBrowserSwitches } from "./browser/host.ts";
-import { trustSystemCertificates } from "./browser/link.ts";
+import { trustSystemCertificates } from "./serverLink.ts";
 import { commandSender } from "./commands.ts";
 import { transparencyHere } from "./compositing.ts";
 import { onWayland } from "./displayServer.ts";
@@ -686,6 +687,13 @@ const program = Effect.gen(function* () {
     backgroundColor: () => appearance.windowBackground(),
     language,
     appIcon: path.join(webRoot, "icon-192.png"),
+  });
+  yield* serveFolders({
+    main: window,
+    fromApp,
+    file: path.join(app.getPath("userData"), "folders.json"),
+    server: Effect.map(settings.get, ({ server }) => server),
+    local: Effect.map(settings.get, ({ mode }) => mode === "local"),
   });
 
   // Quit, from the tray, the menu or the system, waits for the server this

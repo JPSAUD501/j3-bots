@@ -854,8 +854,15 @@ const savedRunWake = (
   next: DateTime.Utc | null = routine.nextRunAt,
 ): RoutineWake | undefined => {
   const { trigger } = routine;
-  // An event or page routine runs when its connector or its watch says so, never at a time of its own.
-  if (next === null || trigger._tag === "event" || trigger._tag === "page") return undefined;
+  // An event, page or folder routine runs when its connector or its watch says so, never at a time of its own.
+  if (
+    next === null ||
+    trigger._tag === "event" ||
+    trigger._tag === "page" ||
+    trigger._tag === "folder"
+  ) {
+    return undefined;
+  }
   return {
     at: next,
     timeZone,

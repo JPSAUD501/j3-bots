@@ -63,6 +63,7 @@ import { isIdle, sessionWork } from "../turns/sessionWork.ts";
 import { Signals } from "../turns/Signals.ts";
 import { WorkSteps } from "../turns/WorkSteps.ts";
 import { eventsOf } from "./eventRuns.ts";
+import { folderFilesOf } from "./folderRuns.ts";
 import { pageChangeOf } from "./pageRuns.ts";
 import { dueToTell, RoutineRuns } from "./RoutineRuns.ts";
 import { recordRunFailure } from "./runFailure.ts";
@@ -159,6 +160,20 @@ const triggerFields = (trigger: RoutineTrigger, data: string | null) => {
           after: null,
         })),
       };
+    case "folder":
+      return {
+        triggerData: null,
+        events: null,
+        // What another version wrote in a form this one cannot read still
+        // says files arrived, with none it can name.
+        files: Option.getOrElse(folderFilesOf(data), () => ({
+          folder: trigger.folder,
+          computer: trigger.computerName,
+          files: [],
+          more: 0,
+          found: null,
+        })),
+      };
     case "schedule":
     case "once":
     case "webhook":
@@ -188,6 +203,8 @@ const envelopeTrigger = (trigger: RoutineTrigger, connector: string | null): Env
       return { type: "event", connector: connector ?? "a removed connector", event: trigger.name };
     case "page":
       return { type: "page", url: trigger.url };
+    case "folder":
+      return { type: "folder", folder: trigger.folder, computer: trigger.computerName };
   }
 };
 

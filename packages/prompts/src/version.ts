@@ -86,15 +86,25 @@ const SAMPLE_WAKES: ReadonlyArray<Wake> = [
           reason,
         }),
       ),
-      ...(["sign-in", "blocked", "gone", "target-gone", "no-browser"] as const).map(
-        (reason): CatchUpItem => ({
-          type: "watch-stopped",
-          routine: "Routine",
-          routineId: Schema.decodeSync(RoutineId)("routine"),
-          at,
-          reason,
-        }),
-      ),
+      ...(
+        [
+          "sign-in",
+          "blocked",
+          "gone",
+          "target-gone",
+          "no-browser",
+          "folder-gone",
+          "too-many-files",
+          "not-given",
+          "folder-removed",
+        ] as const
+      ).map((reason): CatchUpItem => ({
+        type: "watch-stopped",
+        routine: "Routine",
+        routineId: Schema.decodeSync(RoutineId)("routine"),
+        at,
+        reason,
+      })),
       { type: "reactions", news: { ...news, room: null } },
       {
         type: "app-context",
@@ -298,6 +308,40 @@ const SAMPLE_WAKES: ReadonlyArray<Wake> = [
     triggerData: null,
     events: null,
     change: { condition, before: { text: "text", at }, after: { text: "text", at } },
+    dueAt: null,
+  })),
+  // A run on a folder watch: on the server or another computer, every way a file can be, found later or not.
+  ...(
+    [
+      { computer: null, found: null, more: 0 },
+      { computer: "Laptop", found: "app-return", more: 1 },
+      { computer: null, found: "server-start", more: 0 },
+    ] as const
+  ).map(({ computer, found, more }): Wake => ({
+    ...base,
+    kind: "routine",
+    routine: {
+      id: Schema.decodeSync(RoutineId)("routine"),
+      name: "Routine",
+      trigger: { type: "folder", folder: "Downloads", computer },
+      instruction: "text",
+    },
+    runId: Schema.decodeSync(RoutineRunId)("run"),
+    recentRuns: [],
+    recentRunsLeftOut: false,
+    triggerData: null,
+    events: null,
+    files: {
+      folder: "Downloads",
+      computer,
+      files: [
+        { _tag: "copied", name: "a.pdf", size: 1, copy: "inbox/a.pdf" },
+        { _tag: "large", name: "b.iso", size: 1, path: computer === null ? "/b.iso" : null },
+        { _tag: "gone", name: "c.txt" },
+      ],
+      more,
+      found,
+    },
     dueAt: null,
   })),
   // A step of a routine with several steps: the first, and a later one after a yes, with every report it asks for.

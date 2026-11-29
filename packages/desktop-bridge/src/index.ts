@@ -1084,5 +1084,8 @@ export const HostedBridge = Schema.Struct({
   defaultBrowser: Callable,
   makeDefaultBrowser: Callable,
   setOpenLinks: Callable,
+  downloadsFolder: Callable,
+  giveFolder: Callable,
+  forgetFolder: Callable,
 });
 export type HostedBridge = typeof HostedBridge.Type;

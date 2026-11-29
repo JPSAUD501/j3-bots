@@ -5,6 +5,7 @@ export {
   type T3CodeClient,
   type SkillsClient,
   type ThemesClient,
+  type FoldersClient,
   type BookmarksClient,
   type ConversationHandle,
   createJ3Client,

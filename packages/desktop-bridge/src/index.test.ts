@@ -286,6 +286,9 @@ describe("the desktop bridge", () => {
       defaultBrowser: call,
       makeDefaultBrowser: call,
       setOpenLinks: call,
+      downloadsFolder: call,
+      giveFolder: call,
+      forgetFolder: call,
     };
     const state = { ...LOCAL_OFF, server: null, pairingCode: null };
     assert.isTrue(decodes(HostedBridge, { state, ...calls }));

@@ -8,6 +8,7 @@
 import type {
   BotId,
   EventTrigger,
+  FolderTrigger,
   OwnTrigger,
   PageTrigger,
   RoutineAnswer,
@@ -21,13 +22,14 @@ import type {
 import type * as DateTime from "effect/DateTime";
 
 /**
- * A routine's trigger as the Track shows it: one of J3 Bots' own, a page
- * watch, or a connector's event with that connector's name, which its words
+ * A routine's trigger as the Track shows it: one of J3 Bots' own, a page or
+ * folder watch, or a connector's event with that connector's name, which its words
  * need; null once the connector is removed.
  */
 export type TrackTrigger =
   | OwnTrigger
   | PageTrigger
+  | FolderTrigger
   | (EventTrigger & { readonly connector: string | null });
 
 /** `trigger` as the Track shows it, `connector` the name of an event trigger's connector. */

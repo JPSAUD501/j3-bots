@@ -122,5 +122,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md) | The browser is its own window, and its way in is in the sidebar | Accepted for 0.19 |
 | [0126](0126-j3-browsers-icon-is-the-mark-with-a-bots-pointer.md) | J3 Browser's icon is the mark with a bot's pointer over it | Accepted for 0.19 |
 | [0127](0127-a-routine-watches-a-part-of-a-page-and-runs-when-it-changes.md) | A routine watches a part of a page, and runs when it changes | Accepted for 0.19 |
+| [0130](0130-a-routine-runs-when-a-file-arrives-in-a-folder-the-person-gave.md) | A routine runs when a file arrives in a folder the person gave | Accepted for 0.19 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

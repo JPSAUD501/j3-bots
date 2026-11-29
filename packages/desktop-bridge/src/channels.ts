@@ -252,6 +252,12 @@ export const IPC_CHANNELS = {
   makeDefaultBrowser: "j3bots:make-default-browser",
   /** `OpenLinksRequest`, answered with the `DefaultBrowserState` after it. */
   setOpenLinks: "j3bots:set-open-links",
+  /** Answers the `DownloadsFolder`. */
+  downloadsFolder: "j3bots:downloads-folder",
+  /** A `GiveFolderRequest`, answered with a `GivenFolder`. */
+  giveFolder: "j3bots:give-folder",
+  /** A folder's path the app forgets: it no longer lists or reads it. Answers nothing. */
+  forgetFolder: "j3bots:forget-folder",
 } as const;
 
 /** What the preload script puts on `window[BRIDGE_KEY]`. Its answers are decoded by the page. */
@@ -433,4 +439,10 @@ export interface DesktopBridge {
   readonly makeDefaultBrowser: () => Promise<unknown>;
   /** Whether links in conversations open in the app's browser (an `OpenLinksRequest`). */
   readonly setOpenLinks: (on: boolean) => Promise<unknown>;
+  /** The person's Downloads folder (a `DownloadsFolder`). */
+  readonly downloadsFolder: () => Promise<unknown>;
+  /** Keeps a folder the person gives bots (a `GiveFolderRequest`), answering a `GivenFolder`. */
+  readonly giveFolder: (request: unknown) => Promise<unknown>;
+  /** Forgets a folder's path: the app no longer lists or reads it. */
+  readonly forgetFolder: (path: unknown) => Promise<unknown>;
 }

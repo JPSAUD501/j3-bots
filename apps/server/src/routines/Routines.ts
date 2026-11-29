@@ -5,9 +5,9 @@ import {
   type CommandError,
   type EventTrigger,
   type CommandId,
-  type PageTrigger,
   type ReadTrigger,
   Conflict,
+  MAX_FOLDER_ROUTINES,
   hasSeveralSteps,
   NonNegativeInt,
   NotFound,
@@ -47,6 +47,7 @@ import { Ledger } from "../turns/Ledger.ts";
 import { conversation, DispatchRowId } from "../turns/model.ts";
 import { Signals } from "../turns/Signals.ts";
 import { Stops } from "../turns/Stops.ts";
+import { folderTriggerKey } from "./FolderWatches.ts";
 import { pageTriggerKey, WATCH_LIMITS } from "./PageWatches.ts";
 import { RoutineRuns } from "./RoutineRuns.ts";
 import { runCards, runStops, type StepTurn } from "./runSteps.ts";
@@ -83,7 +84,11 @@ const RoutineRow = Schema.Struct({
   listen_state: Schema.NullOr(Schema.Literals(["listening", "waiting", "stopped"])),
   listen_reason: Schema.NullOr(Schema.String),
   listen_since: Schema.NullOr(Time),
-  /** Where a page watch stands (`routine_page_watches`); null for any other routine. */
+  /**
+   * Where a page or folder watch stands (`routine_page_watches`,
+   * `routine_folder_watches`); null for any other routine. A folder's
+   * `checked_at` and `seen` are when its last file arrived and its name.
+   */
   watch_state: Schema.NullOr(Schema.Literals(["watching", "waiting", "stopped"])),
   watch_reason: Schema.NullOr(Schema.String),
   watch_since: Schema.NullOr(Time),
@@ -145,7 +150,7 @@ const canonicalJson = (value: Schema.Json): string =>
 const eventTriggerKey = (trigger: EventTrigger): string =>
   canonicalJson([trigger.connectorId, trigger.name, trigger.arguments]);
 
-/** Whether two triggers are the same: the same schedule, time, webhook, event or page watch, in the same words. */
+/** Whether two triggers are the same: the same schedule, time, webhook, event, page or folder watch, in the same words. */
 const sameTrigger = (a: RoutineTrigger, b: RoutineTrigger): boolean => {
   switch (a._tag) {
     case "schedule":
@@ -162,8 +167,23 @@ const sameTrigger = (a: RoutineTrigger, b: RoutineTrigger): boolean => {
       return (
         b._tag === "page" && pageTriggerKey(a) === pageTriggerKey(b) && a.summary === b.summary
       );
+    case "folder":
+      return (
+        b._tag === "folder" &&
+        a.folderId === b.folderId &&
+        a.patterns.length === b.patterns.length &&
+        a.patterns.every((pattern, index) => pattern === b.patterns[index])
+      );
   }
 };
+
+/** The key a watch of either kind is kept for; none for a trigger that is no watch. */
+const watchKeyOf = (trigger: RoutineTrigger): string | undefined =>
+  trigger._tag === "page"
+    ? pageTriggerKey(trigger)
+    : trigger._tag === "folder"
+      ? folderTriggerKey(trigger)
+      : undefined;
 
 export type RoutineFrame =
   | {
@@ -367,9 +387,14 @@ export const layer = Layer.effect(
           AS listen_since,
         (SELECT c.name FROM connectors c
           WHERE c.id = json_extract(routines.trigger_json, '$.connectorId')) AS connector_name,
-        w.state AS watch_state, COALESCE(w.wait_reason, w.stop_reason) AS watch_reason,
-        w.state_since AS watch_since, w.checked_at AS watch_checked_at, w.seen AS watch_seen
-      FROM routines LEFT JOIN routine_page_watches w ON w.routine_id = routines.id
+        COALESCE(w.state, fw.state) AS watch_state,
+        COALESCE(w.wait_reason, w.stop_reason, fw.wait_reason, fw.stop_reason) AS watch_reason,
+        COALESCE(w.state_since, fw.state_since) AS watch_since,
+        COALESCE(w.checked_at, fw.last_file_at) AS watch_checked_at,
+        COALESCE(w.seen, fw.last_file) AS watch_seen
+      FROM routines
+        LEFT JOIN routine_page_watches w ON w.routine_id = routines.id
+        LEFT JOIN routine_folder_watches fw ON fw.routine_id = routines.id
     `);
     const RUNS = sql.literal(`SELECT ${RUN_COLUMNS} FROM routine_runs`);
 
@@ -449,12 +474,14 @@ export const layer = Layer.effect(
     };
 
     /**
-     * Where a page watch stands: on, or stopped, which paused its routine.
-     * None for a page watch its bot or the operator paused, and any other.
+     * Where a page or folder watch stands: on, waiting, or stopped, which
+     * paused its routine. None for a watch its bot or the operator paused,
+     * and any other routine.
      */
     const watchOf = (row: typeof RoutineRow.Type) => {
       const { watch_state: state, watch_since: since, watch_reason: reason } = row;
-      if (row.trigger_json._tag !== "page" || state === null || since === null) return {};
+      const { _tag: kind } = row.trigger_json;
+      if ((kind !== "page" && kind !== "folder") || state === null || since === null) return {};
       switch (state) {
         case "watching":
           return row.enabled
@@ -517,7 +544,7 @@ export const layer = Layer.effect(
 
     /**
      * Records the change and shows it in the bot's conversation: a routine on
-     * a connector's event, or on a page watch, as an entry of its own kind,
+     * a connector's event, or on a page or folder watch, as an entry of its own kind,
      * which a client built before such routines passes over.
      */
     const announce = Effect.fn("Routines.announce")(function* (
@@ -545,7 +572,7 @@ export const layer = Layer.effect(
                 ...steps,
                 connector: routine.connectorName ?? null,
               }
-            : trigger._tag === "page"
+            : trigger._tag === "page" || trigger._tag === "folder"
               ? { _tag: "watch-routine-change", ...common, trigger, ...steps }
               : { _tag: "routine-change", ...common, trigger, ...steps },
       });
@@ -586,9 +613,11 @@ export const layer = Layer.effect(
     });
 
     /**
-     * Sets the routine's page watch anew: it reads the page as soon as the
-     * loop looks, with nothing of an earlier watch kept, a change waiting to
-     * run included. A routine with another trigger has none.
+     * Sets the routine's watch anew: a page watch reads its page, and a
+     * folder watch takes what its folder holds as where it starts from, as
+     * soon as the loop looks, with nothing of an earlier watch kept, a
+     * change or files waiting to run included. A routine with another
+     * trigger has none.
      */
     const watchAnew = Effect.fn("Routines.watchAnew")(function* (
       routineId: RoutineId,
@@ -597,9 +626,31 @@ export const layer = Layer.effect(
     ) {
       if (trigger._tag !== "page") {
         yield* sql`DELETE FROM routine_page_watches WHERE routine_id = ${routineId}`;
-        return;
+      }
+      if (trigger._tag !== "folder") {
+        yield* sql`DELETE FROM routine_folder_watches WHERE routine_id = ${routineId}`;
       }
       const at = timeText(now);
+      if (trigger._tag === "folder") {
+        yield* sql`
+          INSERT INTO routine_folder_watches (
+            routine_id, trigger_key, state, wait_reason, stop_reason, state_since, last_file,
+            last_file_at, listing_json, digest, settling_json, batch_json, batch_at, next_at,
+            updated_at
+          ) VALUES (
+            ${routineId}, ${folderTriggerKey(trigger)}, 'watching', NULL, NULL, ${at}, NULL,
+            NULL, NULL, NULL, NULL, NULL, NULL, ${at}, ${at}
+          )
+          ON CONFLICT (routine_id) DO UPDATE SET
+            trigger_key = excluded.trigger_key, state = 'watching', wait_reason = NULL,
+            stop_reason = NULL, state_since = excluded.state_since, last_file = NULL,
+            last_file_at = NULL, listing_json = NULL, digest = NULL, settling_json = NULL,
+            batch_json = NULL, batch_at = NULL, next_at = excluded.next_at,
+            updated_at = excluded.updated_at
+        `;
+        return;
+      }
+      if (trigger._tag !== "page") return;
       yield* sql`
         INSERT INTO routine_page_watches (
           routine_id, trigger_key, state, wait_reason, stop_reason, state_since, checked_at,
@@ -617,22 +668,23 @@ export const layer = Layer.effect(
     });
 
     /**
-     * Refuses to turn on a page watch past what the server holds of its kind
-     * (`WATCH_LIMITS`), the routine's own left out.
+     * Refuses to turn on a watch past what the server holds of its kind
+     * (`WATCH_LIMITS` for pages, `MAX_FOLDER_ROUTINES` for folders), the
+     * routine's own left out. Any other trigger has no limit.
      */
     const withinWatchLimit = Effect.fn("Routines.withinWatchLimit")(function* (
       routineId: RoutineId,
-      trigger: PageTrigger,
+      trigger: RoutineTrigger,
     ) {
+      if (trigger._tag !== "page" && trigger._tag !== "folder") return;
       const [row] = yield* sql<{ readonly count: number }>`
         SELECT COUNT(*) AS count FROM routines
         WHERE enabled = 1 AND id <> ${routineId}
-          AND json_extract(trigger_json, '$._tag') = 'page'
-          AND json_extract(trigger_json, '$.via') = ${trigger.via}
+          AND json_extract(trigger_json, '$._tag') = ${trigger._tag}
+          ${trigger._tag === "page" ? sql`AND json_extract(trigger_json, '$.via') = ${trigger.via}` : sql``}
       `.pipe(Effect.orDie);
-      if ((row?.count ?? 0) >= WATCH_LIMITS[trigger.via]) {
-        return yield* new Conflict({ reason: "watches-full" });
-      }
+      const limit = trigger._tag === "page" ? WATCH_LIMITS[trigger.via] : MAX_FOLDER_ROUTINES;
+      if ((row?.count ?? 0) >= limit) return yield* new Conflict({ reason: "watches-full" });
     });
 
     /** Ends what a Stop of a run leaves running: its step's turn, in that bot's side session. */
@@ -665,9 +717,7 @@ export const layer = Layer.effect(
           const enabled = input.draft.enabled ?? true;
           const next = enabled ? planned : Option.none();
           const id = RoutineId.make(yield* ids.make("routine"));
-          if (enabled && input.draft.trigger._tag === "page") {
-            yield* withinWatchLimit(id, input.draft.trigger);
-          }
+          if (enabled) yield* withinWatchLimit(id, input.draft.trigger);
           const secret = input.draft.trigger._tag === "webhook" ? yield* newSecret : null;
           const at = timeText(now);
           const shape =
@@ -735,7 +785,7 @@ export const layer = Layer.effect(
               : enabled !== before.enabled
                 ? yield* plannedRun(trigger, now)
                 : Option.fromNullishOr(row.next_run_at);
-          if (enabled && trigger._tag === "page") yield* withinWatchLimit(before.id, trigger);
+          if (enabled) yield* withinWatchLimit(before.id, trigger);
           // A webhook keeps its address while it stays a webhook.
           const secret =
             trigger._tag === "webhook" ? (row.webhook_secret ?? (yield* newSecret)) : null;
@@ -781,14 +831,15 @@ export const layer = Layer.effect(
             // What arrived before the pause runs nothing once it is lifted.
             yield* sql`DELETE FROM routine_event_pending WHERE routine_id = ${before.id}`;
           }
-          // A page watch reads its page anew when it is turned back on, and
-          // when it is given one it does not watch already: new words for the
-          // same watch keep where it stands. A paused one forgets what it
-          // found, and a check under way when it paused keeps nothing.
+          // A watch looks anew when it is turned back on, and when it is
+          // given one it does not keep already: new words for the same watch
+          // keep where it stands. A paused one forgets what it found, and a
+          // check under way when it paused keeps nothing.
+          const key = watchKeyOf(trigger);
           const watchesAnew =
-            trigger._tag === "page"
-              ? before.trigger._tag !== "page" ||
-                pageTriggerKey(trigger) !== pageTriggerKey(before.trigger) ||
+            key !== undefined
+              ? before.trigger._tag !== trigger._tag ||
+                key !== watchKeyOf(before.trigger) ||
                 (change.trigger !== undefined && before.watch?._tag === "stopped") ||
                 (enabled && !before.enabled)
               : retriggered;
@@ -798,6 +849,13 @@ export const layer = Layer.effect(
             yield* sql`
               UPDATE routine_page_watches
               SET confirm_json = NULL, pending_json = NULL, updated_at = ${timeText(now)}
+              WHERE routine_id = ${before.id}
+            `;
+          } else if (!enabled && trigger._tag === "folder") {
+            yield* sql`
+              UPDATE routine_folder_watches
+              SET settling_json = NULL, batch_json = NULL, batch_at = NULL,
+                updated_at = ${timeText(now)}
               WHERE routine_id = ${before.id}
             `;
           }
@@ -987,7 +1045,7 @@ export const layer = Layer.effect(
     const readBy = (frame: RoutineFrame, reads: ReadonlySet<ReadTrigger>): RoutineFrame => {
       const own = (routine: Routine) => {
         const { _tag: kind } = routine.trigger;
-        return kind === "event" || kind === "page" ? reads.has(kind) : true;
+        return kind === "event" || kind === "page" || kind === "folder" ? reads.has(kind) : true;
       };
       if (frame._tag === "snapshot") return { ...frame, routines: frame.routines.filter(own) };
       return {

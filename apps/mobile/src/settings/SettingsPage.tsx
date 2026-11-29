@@ -20,6 +20,7 @@ import { Text } from "../text.tsx";
 import { AboutSection } from "./About.tsx";
 import { BrowserSection } from "./BrowserSettings.tsx";
 import { DevicesSection } from "./Devices.tsx";
+import { FoldersSection } from "./Folders.tsx";
 import { usePhoneNotifications } from "./phoneNotifications.ts";
 import { NotificationsSection, YouSection } from "./Profile.tsx";
 import { ProvidersSection } from "./Providers.tsx";
@@ -88,6 +89,8 @@ function PageBody({ page }: { readonly page: SettingsPage }) {
       return <SecretsSection />;
     case "browser":
       return <BrowserSection connected={connected} />;
+    case "folders":
+      return <FoldersSection connected={connected} />;
     case "devices":
       return (
         <>

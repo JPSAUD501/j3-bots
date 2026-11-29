@@ -126,6 +126,18 @@ export const HTTP_PATHS = {
    */
   browserHost: "/api/browser/host",
   /**
+   * The folder host socket (decision 0130): the desktop app dials it and
+   * answers `FolderHostRpcs` on it for the folders the person picked on
+   * its computer, with the server as the caller, in Effect RPC's JSON
+   * frames (`serveFolderHostOnSocket` and `folderHostOnSocket` in
+   * `@j3-bots/folders`). The upgrade carries the device token as a bearer;
+   * one without a valid token is answered 401 and never becomes a socket.
+   * The server pings every 15 s, and a host that hears nothing for 45 s
+   * dials again. A server without folders answers 404, and the desktop
+   * dials again later, waiting twice as long each time, up to 30 s.
+   */
+  folderHost: "/api/folders/host",
+  /**
    * The voice socket, for one dictation on the server (decision 0096):
    * `VoiceClientFrame` and `VoiceServerFrame` as JSON text, the audio as
    * binary frames. The upgrade carries the device token as a bearer or a

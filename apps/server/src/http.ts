@@ -52,6 +52,7 @@ import { readBody, readText } from "./body.ts";
 import { ServerConfig } from "./config.ts";
 import { Devices } from "./devices/Devices.ts";
 import * as HostSocket from "./browser/HostSocket.ts";
+import * as FolderHostSocket from "./folders/FolderHostSocket.ts";
 import * as MediaSocket from "./browser/MediaSocket.ts";
 import * as VoiceSocket from "./voice/VoiceSocket.ts";
 import * as OAuthCallback from "./connectors/oauth/callback.ts";
@@ -565,6 +566,7 @@ export const app = Layer.mergeAll(
   RpcSocket.layer(J3Rpcs, Rpc.handlers),
   MediaSocket.route,
   HostSocket.route,
+  FolderHostSocket.route,
   VoiceSocket.route,
   WebClient.layer,
 );

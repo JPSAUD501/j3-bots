@@ -104,6 +104,7 @@ const RoutineRow = Schema.Struct({
 const RunStatus = RoutineRun.fields.status;
 
 const encodeSteps = Schema.encodeEffect(json(Schema.Array(RoutineStep)));
+const encodeFiles = Schema.encodeEffect(json(Schema.Array(Schema.String)));
 
 /** What settling a run needs of its row, also when the rest of it cannot be read. */
 const Identified = Schema.Struct({
@@ -258,14 +259,16 @@ export class RoutineRuns extends Context.Service<
     }) => Effect.Effect<RunReceipt, WebhookRefused | RateLimited>;
     /**
      * Starts a run of a routine its server watches for, `body` its trigger
-     * data: the events that arrived on a connector, or the change a page
-     * watch saw. In the caller's transaction; never a skipped one, as what
+     * data: the events that arrived on a connector, the change a page watch
+     * saw, or the files that arrived in a folder, named in `files`. In the
+     * caller's transaction; never a skipped one, as what
      * arrives while a run goes on waits to run after it; and within the
      * routine's runs per minute, as a webhook's are.
      */
     readonly triggered: (
       routine: { readonly id: RoutineId; readonly botId: BotId },
       body: string,
+      files?: ReadonlyArray<string>,
     ) => Effect.Effect<TriggeredRunStart>;
     /**
      * Settles every run whose attempt ended, or records its next attempt, in
@@ -549,10 +552,13 @@ export const layer = Layer.effect(
         readonly body: string | null;
         readonly key: string | null;
         readonly dueAt: DateTime.Utc | null;
+        /** The files a folder routine's run is started for. */
+        readonly files?: ReadonlyArray<string>;
       },
     ) {
       yield* settleEnded(routine.id);
       const at = timeText(yield* DateTime.now);
+      const files = request.files === undefined ? null : yield* encodeFiles(request.files);
       const dueAt = request.dueAt === null ? null : timeText(request.dueAt);
       const runId = RoutineRunId.make(yield* ids.make("run"));
       const going = yield* sql`
@@ -580,10 +586,11 @@ export const layer = Layer.effect(
         `;
         yield* sql`
           INSERT INTO routine_runs (
-            id, routine_id, status, trigger_data, request_key, due_at, started_at, steps_json
+            id, routine_id, status, trigger_data, request_key, due_at, started_at, steps_json,
+            files_json
           ) VALUES (
             ${runId}, ${routine.id}, 'running', ${request.body}, ${request.key}, ${dueAt}, ${at},
-            ${yield* encodeSteps(stepped)}
+            ${yield* encodeSteps(stepped)}, ${files}
           )
         `;
         yield* sql`
@@ -612,10 +619,11 @@ export const layer = Layer.effect(
         }
         yield* sql`
           INSERT INTO routine_runs (
-            id, routine_id, wake_id, status, trigger_data, request_key, due_at, started_at
+            id, routine_id, wake_id, status, trigger_data, request_key, due_at, started_at,
+            files_json
           ) VALUES (
             ${runId}, ${routine.id}, ${wakeId}, 'running', ${request.body}, ${request.key},
-            ${dueAt}, ${at}
+            ${dueAt}, ${at}, ${files}
           )
         `;
         yield* sql`
@@ -671,6 +679,7 @@ export const layer = Layer.effect(
     const triggered = Effect.fn("RoutineRuns.triggered")(function* (
       routine: { readonly id: RoutineId; readonly botId: BotId },
       body: string,
+      files?: ReadonlyArray<string>,
     ) {
       yield* settleEnded(routine.id);
       const going = yield* sql`
@@ -681,7 +690,12 @@ export const layer = Layer.effect(
       if (Option.isSome(limited)) {
         return { _tag: "limited", until: limited.value } satisfies TriggeredRunStart;
       }
-      const receipt = yield* begin(routine, { body, key: null, dueAt: null });
+      const receipt = yield* begin(routine, {
+        body,
+        key: null,
+        dueAt: null,
+        ...(files === undefined ? {} : { files }),
+      });
       return { _tag: "started", runId: receipt.runId } satisfies TriggeredRunStart;
     });
 

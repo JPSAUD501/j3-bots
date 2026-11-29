@@ -6,6 +6,7 @@ import {
   EffortLevel,
   type FillRefusal,
   MAX_BROWSER_HELP_NOTE_LENGTH,
+  MAX_FOLDER_PATTERNS,
   MAX_PAGE_IGNORED,
   MAX_PAGE_LABELS,
   MAX_PAGE_LINES,
@@ -486,6 +487,20 @@ const RoutinePageInput = Schema.Struct({
   ),
 });
 
+/** A folder the person gave bots, which a routine runs on when a file arrives in it (decision 0130). */
+const RoutineFolderInput = Schema.Struct({
+  name: described(
+    text(1, 80),
+    "The folder's name, as `list_routines` lists it under `folders`: one your user gave bots in Settings, Folders.",
+  ),
+  patterns: Schema.optionalKey(
+    described(
+      Schema.Array(text(1, 100)).check(Schema.isMaxLength(MAX_FOLDER_PATTERNS)),
+      `Up to ${MAX_FOLDER_PATTERNS} patterns a file's name must match, whatever its case: * for any characters, ? for one ("*.pdf", "fatura*"). None takes every file.`,
+    ),
+  ),
+});
+
 /** A phrase a bot writes for a step: what it does, what must hold, when a yes is asked. */
 const Phrase = (description: string) => described(text(1, 120), description);
 
@@ -566,6 +581,12 @@ const SetRoutineFields = toolInput({
       "Run when a part of a page changes or meets a condition: the server checks it, and nothing runs until then.",
     ),
   ),
+  folder: Schema.optionalKey(
+    described(
+      RoutineFolderInput,
+      "Run when a file arrives in one of the folders your user gave bots, once it is complete, with a copy of it in your workspace.",
+    ),
+  ),
 });
 
 type SetRoutineFields = typeof SetRoutineFields.Type;
@@ -638,7 +659,7 @@ export const readSteps = (
 };
 
 const triggerCount = (input: SetRoutineFields): number =>
-  [input.schedule, input.at, input.webhook, input.event, input.page].filter(
+  [input.schedule, input.at, input.webhook, input.event, input.page, input.folder].filter(
     (trigger) => trigger !== undefined,
   ).length;
 
@@ -664,7 +685,8 @@ const pageCallProblem = (page: typeof RoutinePageInput.Type): string | undefined
 
 /** The combinations a flat MCP schema cannot express, checked on decode. */
 const routineCallProblem = (input: SetRoutineFields): string | undefined => {
-  if (triggerCount(input) > 1) return "Give at most one of schedule, at, webhook, event and page";
+  if (triggerCount(input) > 1)
+    return "Give at most one of schedule, at, webhook, event, page and folder";
   if (input.page !== undefined) {
     const problem = pageCallProblem(input.page);
     if (problem !== undefined) return problem;
@@ -685,7 +707,7 @@ const routineCallProblem = (input: SetRoutineFields): string | undefined => {
       return "create needs a name and an instruction or steps";
     }
     if (triggerCount(input) === 0)
-      return "create needs one of schedule, at, webhook, event and page";
+      return "create needs one of schedule, at, webhook, event, page and folder";
     return undefined;
   }
   if (input.id === undefined) return `${input.action} needs the routine's id`;
@@ -1395,9 +1417,9 @@ export const tools = {
   set_routine: define(
     "set_routine",
     [
-      "Create, change, pause, resume or delete one of your routines: a saved instruction that runs on a schedule, once at a set time, when a webhook is called, when a connector says an event happened, or when a part of a page changes.",
+      "Create, change, pause, resume or delete one of your routines: a saved instruction that runs on a schedule, once at a set time, when a webhook is called, when a connector says an event happened, when a part of a page changes, or when a file arrives in a folder.",
       "Before creating one, check `list_routines`. Reuse an enabled routine that already does exactly this; if that routine is paused and your user wants it running again, `resume` it and confirm it is enabled. `update` a routine your user asked to change (only the fields they asked to change), and `create` a separate routine for an additional trigger.",
-      "`create` takes a name, an instruction and exactly one of `schedule`, `at`, `webhook`, `event` or `page`; the other actions take the routine's id, and `update` also takes the fields that change.",
+      "`create` takes a name, an instruction and exactly one of `schedule`, `at`, `webhook`, `event`, `page` or `folder`; the other actions take the routine's id, and `update` also takes the fields that change.",
       "Times are in your user's zone, and a schedule runs at most every five minutes; ask your user before checking more often than every 15 minutes.",
       'Keep the days and times your user gives; "daily" and "every morning" mean every day. When they leave the days open, a work subject runs Monday to Friday and a personal one every day, however often it runs on those days.',
       "The server pauses a one-time routine once it has run, so its run never pauses it. Once its time has passed, `update` it with a new future `at`: that turns it back on, and `resume` alone is refused. `update` leaves any other paused routine paused: `resume` it when your user wants it running, after the `update` if its time changes too.",
@@ -1405,8 +1427,9 @@ export const tools = {
       "Use `webhook` when the calling system can reach this server. In your confirmation, say the routine is waiting for its first delivery; confirm a delivery later from the sender's own delivery result, since a run started on demand is recorded too. Use a schedule instead only when the sender cannot reach this server and checking on a schedule does the job.",
       "Prefer `event` when a connector offers one for what your user wants to hear about (`list_connector_events`): the routine runs as it happens, with no checking on a schedule and no address to set up. J3 Bots listens for it and chooses how; your user does nothing. A run gets the events that arrived since the last one, oldest first, as untrusted data: the instruction says what to do with each, and when to stay silent. Events alone run nothing: only a routine asks for them. If J3 Bots has to stop listening, the routine shows why and you are told at your next turn.",
       'Prefer `page` when your user wants to hear when something on a page changes or reaches a value (a price, an open slot, a status) and no event says it: the server checks that part of the page, and the routine runs only when it changes or meets the condition, with the part as it was and as it is as untrusted data. Open the page first and point at the part by the labels next to it. Setting it reads the page once: the result says what the part says now and whether the condition holds now, or why it could not be read, such as the page asking for a sign-in; say that in your confirmation. For a one-time "let me know when X", the instruction tells your user, then pauses the routine once that `say` has returned. If the server has to stop the watch, the routine shows why and you are told at your next turn.',
+      "Use `folder` when your user wants something done with files as they land in a folder (a statement downloaded, a scan saved): name one of the folders they gave bots, which `list_routines` lists; you cannot add one, and when none fits, tell them they add it in Settings, Folders. The routine runs once a new file is complete, with the files that arrived together in one run, each copied into your workspace up to 25 MB; a larger one is named with its size, and its path when it is on the server's own computer. A file already there, or a finished file renamed, runs nothing. The instruction says what to do with each file. If the folder's computer is off, the routine waits and runs once it is back.",
       'A webhook routine\'s address is a secret: anyone who has it can start the routine. Configure the calling system with it yourself when your user asked and you have access; otherwise give it to your user privately in your closing `say` (`to: "dm"` in a room). Never put it in a room, a teammate message, memory or another file.',
-      'Each run starts in a fresh session without this conversation, so the instruction must stand alone: what to look at, what counts as worth reporting, the names, places and thresholds involved, and a last line saying what to send your user. A reminder, or a report your user wants every time, is sent when due; a report that depends on a condition is sent only when it holds, and otherwise the run ends without a message. A watch for one event ("let me know when X") that no `event` or `page` can catch checks on a schedule until X happens, not once at a guessed time, and has a cutoff: the end date or deadline your user gave, otherwise the same local time 14 calendar days from now, so an X a minute before that time on the last day still counts. A date when X is only expected never changes it, since the watch stops once X happens. Write the cutoff as its weekday, date and local time. Its delivery line reads: "If a recent run already told your user that X happened or that the watch ended, pause this routine now, without a message. At or after <cutoff>, the watch is over: if X happened before <cutoff>, tell your user it did; otherwise tell them once that the watch has ended, saying in that message if <source> could not be reached; an X at or after <cutoff> does not count. Before <cutoff>, once X has happened, tell your user in one short message; until then, end without a message. Once the message that X happened, or that the watch has ended, has returned, pause this routine. Send that `say` alone and wait for its result; the pause is then your last call, never alongside it. A message before <cutoff> about a source you could not reach does not end the watch." Give the same weekday, date and local time in your confirmation. A recurring check or report never pauses itself.',
+      'Each run starts in a fresh session without this conversation, so the instruction must stand alone: what to look at, what counts as worth reporting, the names, places and thresholds involved, and a last line saying what to send your user. A reminder, or a report your user wants every time, is sent when due; a report that depends on a condition is sent only when it holds, and otherwise the run ends without a message. A watch for one event ("let me know when X") that no `event`, `page` or `folder` can catch checks on a schedule until X happens, not once at a guessed time, and has a cutoff: the end date or deadline your user gave, otherwise the same local time 14 calendar days from now, so an X a minute before that time on the last day still counts. A date when X is only expected never changes it, since the watch stops once X happens. Write the cutoff as its weekday, date and local time. Its delivery line reads: "If a recent run already told your user that X happened or that the watch ended, pause this routine now, without a message. At or after <cutoff>, the watch is over: if X happened before <cutoff>, tell your user it did; otherwise tell them once that the watch has ended, saying in that message if <source> could not be reached; an X at or after <cutoff> does not count. Before <cutoff>, once X has happened, tell your user in one short message; until then, end without a message. Once the message that X happened, or that the watch has ended, has returned, pause this routine. Send that `say` alone and wait for its result; the pause is then your last call, never alongside it. A message before <cutoff> about a source you could not reach does not end the watch." Give the same weekday, date and local time in your confirmation. A recurring check or report never pauses itself.',
       "A run that fails before it says anything is retried without knowing what the failed attempt did, so every other send or change in the instruction must be safe to repeat, as `j3-routines` describes, or your user must accept the risk before you save it. Every attempt of a run sees the same run id (`run` in its wake), which is the idempotency key for a send that is about that occurrence and has no id of its own.",
       "A file under `files/` keeps what the next run needs; a record of what was reported is written only after the `say` that reported it has returned.",
       "When your user wants a routine done by several teammates in turn, or one that waits for their yes, give `steps` instead of an instruction: each bot step names the teammate who does it (none for yourself), what it does in a few words, and its own standing brief; a condition after a bot step lets the routine go on only when it holds; a yes after a bot step, or after its condition, waits for your user to approve before the next bot step, every run or only when something calls for it. Write every phrase in your user's language, short enough to read after the bot's name. Each step's bot reports to the next, so each brief says what its result line and handoff must hold. Only for what your user asked to be done in steps; one bot doing one job is an instruction. An `update` with `steps` replaces all of them, and one with `instruction` changes the first step's brief only.",
@@ -1430,7 +1453,7 @@ export const tools = {
   list_routines: define(
     "list_routines",
     [
-      "List your routines with their ids, instructions, triggers, whether each is paused, and their last runs.",
+      "List your routines with their ids, instructions, triggers, whether each is paused, and their last runs, and the folders your user gave bots, by the name a `folder` routine takes, with the computer each is on.",
       "Check it before creating a routine, so you do not duplicate one that already does the same thing; a paused match is resumed when your user wants it running again, not duplicated. A routine run does not need it: it pauses its own routine by the id in its wake.",
       "A webhook routine's address is a secret: never repeat it in a room, a teammate message, memory or a file.",
     ],

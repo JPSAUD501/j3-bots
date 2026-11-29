@@ -206,8 +206,8 @@ const crowded = (compiled: Compiled, after: DateTime.Utc, until: DateTime.Utc) =
 
 /**
  * The first time the trigger fires strictly after `after`, or `None` when it
- * never will again, or not by the clock: a webhook, a connector's event, or a
- * one-time trigger whose time has come.
+ * never will again, or not by the clock: a webhook, a connector's event, a
+ * page or folder watch, or a one-time trigger whose time has come.
  * Fails with `Invalid` for a schedule that does not parse, names no date that
  * exists, or names a zone this runtime does not know.
  */
@@ -219,6 +219,7 @@ export const nextRun = (
     case "webhook":
     case "event":
     case "page":
+    case "folder":
       return Result.succeed(Option.none());
     case "once":
       return Result.succeed(

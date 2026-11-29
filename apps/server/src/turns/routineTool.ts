@@ -5,6 +5,7 @@ import {
   EventArguments,
   type Invalid,
   MAX_EVENT_ARGUMENTS_BYTES,
+  MAX_FOLDER_ROUTINES,
   type NotFound,
   PAGE_WATCH_FLOOR_MINUTES,
   type PageCondition,
@@ -25,6 +26,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { Connectors } from "../connectors/Connectors.ts";
+import { Folders } from "../folders/Folders.ts";
 import { Flag, json } from "../persistence/columns.ts";
 import { PageWatches, type Probe, WATCH_LIMITS } from "../routines/PageWatches.ts";
 import { Routines } from "../routines/Routines.ts";
@@ -175,6 +177,7 @@ export const routineTool = Effect.gen(function* () {
   const settings = yield* SettingsStore;
   const connectors = yield* Connectors;
   const watches = yield* PageWatches;
+  const folders = yield* Folders;
 
   const sessionOf = SqlSchema.findOneOption({
     Request: SessionRowId,
@@ -309,6 +312,28 @@ export const routineTool = Effect.gen(function* () {
     } satisfies RoutineTrigger;
   });
 
+  /** The folder watch the call gives: a folder the person gave bots, by its name. */
+  const folderTriggerOf = Effect.fn("RoutineTool.folderTriggerOf")(function* (
+    folder: NonNullable<SetRoutineInput["folder"]>,
+  ) {
+    const found = yield* folders.named(folder.name);
+    if (Option.isSome(found)) {
+      return {
+        _tag: "folder",
+        folderId: found.value.id,
+        folder: found.value.name,
+        computerName: found.value.computerName,
+        patterns: folder.patterns ?? [],
+      } satisfies RoutineTrigger;
+    }
+    const given = yield* folders.list;
+    return yield* refuse(
+      given.length === 0
+        ? "Nothing was saved. Your user has given bots no folder: they add one in Settings, Folders, from the desktop app on the computer that has it."
+        : `Nothing was saved. "${folder.name}" is not one of the folders your user gave bots: ${given.map((each) => `"${each.name}"`).join(", ")}. Name one of them, or ask your user to add the folder in Settings, Folders.`,
+    );
+  });
+
   /**
    * Reads the watch's page once, now: what it found, or a refusal that says
    * why the watch cannot read it. A page that cannot be reached now is no
@@ -342,6 +367,7 @@ export const routineTool = Effect.gen(function* () {
   ) {
     if (input.webhook === true) return { _tag: "webhook" } satisfies RoutineTrigger;
     if (input.page !== undefined) return yield* pageTriggerOf(input.page);
+    if (input.folder !== undefined) return yield* folderTriggerOf(input.folder);
     if (input.event !== undefined) return yield* eventTriggerOf(request.botId, input.event);
     if (input.schedule !== undefined) {
       const { name } = yield* operatorZone();
@@ -405,8 +431,9 @@ export const routineTool = Effect.gen(function* () {
         case "webhook":
         case "event":
         case "page":
+        case "folder":
           return Effect.die(
-            "A webhook, event or page trigger is never refused: it has no time to check",
+            "A webhook, event, page or folder trigger is never refused: it has no time to check",
           );
       }
     };
@@ -463,13 +490,21 @@ export const routineTool = Effect.gen(function* () {
   const watchesFull =
     (trigger: RoutineTrigger) =>
     (error: Conflict): Effect.Effect<never, Conflict | TurnToolRefused> =>
-      error.reason === "watches-full" && trigger._tag === "page"
-        ? Effect.fail(
-            refuse(
-              `Nothing was saved. The server holds ${WATCH_LIMITS[trigger.via]} page watches that read ${trigger.via === "browser" ? "with the browser" : "with a request"} and are on, its most. Offer your user to pause one they need less (list_routines), or to check this page on a schedule.`,
-            ),
-          )
-        : Effect.fail(error);
+      error.reason !== "watches-full"
+        ? Effect.fail(error)
+        : trigger._tag === "page"
+          ? Effect.fail(
+              refuse(
+                `Nothing was saved. The server holds ${WATCH_LIMITS[trigger.via]} page watches that read ${trigger.via === "browser" ? "with the browser" : "with a request"} and are on, its most. Offer your user to pause one they need less (list_routines), or to check this page on a schedule.`,
+              ),
+            )
+          : trigger._tag === "folder"
+            ? Effect.fail(
+                refuse(
+                  `Nothing was saved. The server holds ${MAX_FOLDER_ROUTINES} folder routines that are on, its most. Offer your user to pause one they need less (list_routines).`,
+                ),
+              )
+            : Effect.fail(error);
 
   /**
    * The routine as saved, with what its page watch read when it was set,

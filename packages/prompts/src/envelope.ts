@@ -222,8 +222,9 @@ export type CatchUpItem =
       readonly reason: RoutineStopReason;
     }
   /**
-   * The server stopped a page watch a routine runs on, for `reason`, and
-   * paused the routine, which reads the page anew once turned back on.
+   * The server stopped a watch a routine runs on, a page's or a folder's,
+   * for `reason`, and paused the routine, which reads the page or looks at
+   * the folder anew once turned back on.
    */
   | {
       readonly type: "watch-stopped";
@@ -287,7 +288,17 @@ export type RoutineStopReason = "access-revoked" | "event-gone" | "connector-gon
  * is gone, its part was missing three reads in a row, or the server's
  * browser cannot run.
  */
-export type WatchStopReason = "sign-in" | "blocked" | "gone" | "target-gone" | "no-browser";
+type PageStopReason = "sign-in" | "blocked" | "gone" | "target-gone" | "no-browser";
+
+/**
+ * Why the server stopped a folder watch (decision 0130): the folder is gone
+ * or cannot be read, it holds more entries than a watch lists, its computer
+ * does not give it, or your user removed it from their folders.
+ */
+type FolderStopReason = "folder-gone" | "too-many-files" | "not-given" | "folder-removed";
+
+/** Why the server stopped a watch, of either kind. */
+export type WatchStopReason = PageStopReason | FolderStopReason;
 
 /**
  * One message of a session digest: who wrote it, its text, the names of its
@@ -410,7 +421,12 @@ export type RoutineTrigger =
   /** A connector's event: `connector` is its name as the operator sees it, `event` the event's name at its server. */
   | { readonly type: "event"; readonly connector: string; readonly event: string }
   /** A part of a page the server watches (decision 0127). */
-  | { readonly type: "page"; readonly url: string };
+  | { readonly type: "page"; readonly url: string }
+  /**
+   * A folder your user gave bots (decision 0130): `folder` is its name,
+   * `computer` the name of the computer it is on, null for the server's own.
+   */
+  | { readonly type: "folder"; readonly folder: string; readonly computer: string | null };
 
 /** One read of a page watch's part: what it said, and when. */
 interface PageRead {
@@ -427,6 +443,39 @@ export interface RoutinePageChange {
   /** Null when the server cannot tell it: data another version wrote. */
   readonly before: PageRead | null;
   readonly after: PageRead | null;
+}
+
+/**
+ * One file a run on a folder watch was started for: copied into the bot's
+ * workspace at `copy`; too large to copy, at `path` on the server's own
+ * computer or left on another (`path` null); or gone before it was copied.
+ */
+export type RoutineFolderFile =
+  | {
+      readonly _tag: "copied";
+      readonly name: string;
+      readonly size: number;
+      readonly copy: string;
+    }
+  | {
+      readonly _tag: "large";
+      readonly name: string;
+      readonly size: number;
+      readonly path: string | null;
+    }
+  | { readonly _tag: "gone"; readonly name: string };
+
+/**
+ * The files a run on a folder watch was started for, and how many more
+ * arrived than it names. `found` when they arrived while nothing looked:
+ * the server was not running, or the computer's app was not connected.
+ */
+export interface RoutineFolderFiles {
+  readonly folder: string;
+  readonly computer: string | null;
+  readonly files: ReadonlyArray<RoutineFolderFile>;
+  readonly more: number;
+  readonly found: "server-start" | "app-return" | null;
 }
 
 /** One occurrence of a connector's event a run was started for. */
@@ -518,6 +567,8 @@ export interface RoutineWake extends WakeBase {
   readonly events: RoutineEvents | null;
   /** What changed, for a page watch; absent for a run the operator started, and other triggers. */
   readonly change?: RoutinePageChange;
+  /** What arrived, for a folder watch; absent for a run the operator started, and other triggers. */
+  readonly files?: RoutineFolderFiles;
   /**
    * When the run was due, when that was more than a minute before `at` or on
    * another day in `timeZone`: J3 Bots was not running at a scheduled run's
@@ -1038,7 +1089,7 @@ const ROUTINE_STOPPED: {
 };
 
 /** Why a page watch stopped, as the bot is told; `routine` comes quoted. */
-const WATCH_STOPPED: { readonly [K in WatchStopReason]: (routine: string) => string } = {
+const WATCH_STOPPED: { readonly [K in PageStopReason]: (routine: string) => string } = {
   "sign-in": (r) =>
     `The server stopped routine ${r}'s page watch: the page asks for a sign-in. Your user signs in to the site in your browser first.`,
   blocked: (r) =>
@@ -1048,6 +1099,79 @@ const WATCH_STOPPED: { readonly [K in WatchStopReason]: (routine: string) => str
     `The server stopped routine ${r}'s page watch: the part it watches was missing three reads in a row, so the page changed. Read the page and point the watch at the part again.`,
   "no-browser": (r) =>
     `The server stopped routine ${r}'s page watch: it reads with the browser, and the server's browser cannot run.`,
+};
+
+/** Why a folder watch stopped, as the bot is told; `routine` comes quoted. */
+const FOLDER_STOPPED: { readonly [K in FolderStopReason]: (routine: string) => string } = {
+  "folder-gone": (r) =>
+    `The server stopped routine ${r}'s folder watch: the folder is gone, or can no longer be read.`,
+  "too-many-files": (r) =>
+    `The server stopped routine ${r}'s folder watch: the folder holds more than 10,000 entries, more than a watch lists.`,
+  "not-given": (r) =>
+    `The server stopped routine ${r}'s folder watch: the computer the folder is on no longer gives it. Your user adds it again in Settings, Folders, from the desktop app on that computer.`,
+  "folder-removed": (r) =>
+    `The server stopped routine ${r}'s folder watch: your user removed the folder from the folders bots may watch.`,
+};
+
+const isFolderStop = (reason: WatchStopReason): reason is FolderStopReason =>
+  reason === "folder-gone" ||
+  reason === "too-many-files" ||
+  reason === "not-given" ||
+  reason === "folder-removed";
+
+/** A byte count as a person reads it: "12 KB", "3.4 MB". */
+const sizeText = (bytes: number): string => {
+  if (bytes < 1024) return `${bytes} bytes`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+};
+
+/** What a file in a folder watch's run became, as attributes of its name. */
+const folderFileAttributes = (file: RoutineFolderFile): Attributes => {
+  switch (file._tag) {
+    case "copied":
+      return [
+        ["copy", file.copy],
+        ["size", sizeText(file.size)],
+      ];
+    case "large":
+      return [
+        ["size", sizeText(file.size)],
+        ["copied", "no, larger than 25 MB"],
+        ["path", file.path],
+      ];
+    case "gone":
+      return [["copied", "no, deleted before it could be"]];
+  }
+};
+
+/** The files that arrived in a folder watch's folder, each name as untrusted data. */
+const writeFolderFiles = (w: EnvelopeWriter, files: RoutineFolderFiles): void => {
+  const folder = `"${escapeAttribute(files.folder)}"`;
+  const where =
+    files.computer === null ? folder : `${folder} on "${escapeAttribute(files.computer)}"`;
+  const count = files.files.length + files.more;
+  const found =
+    files.found === "server-start"
+      ? ", found as J3 Bots started again: they arrived while it was not running"
+      : files.found === "app-return"
+        ? ", found as the desktop app on that computer connected again: they arrived while it was away"
+        : "";
+  w.line(
+    `${count === 1 ? "A file" : `${count} files`} arrived in the folder ${where}${found}. Each name follows as the folder lists it, with what became of the file.`,
+  );
+  for (const file of files.files) {
+    w.data([["source", "folder"], ...folderFileAttributes(file)], file.name);
+  }
+  if (files.more > 0) {
+    w.line(`${files.more} more arrived with these and are not named here.`);
+  }
+  w.line(
+    files.computer === null
+      ? "Each file copied is in your workspace at its `copy`; the folder itself is not."
+      : "Each file copied is in your workspace at its `copy`. The folder stays on that computer, which you cannot reach.",
+  );
 };
 
 /** The condition of a page watch that came to hold, in words for the bot. */
@@ -1186,11 +1310,16 @@ const writeSinceLastTurn = (w: EnvelopeWriter, items: ReadonlyArray<CatchUpItem>
           `${ROUTINE_STOPPED[item.reason](`"${escapeAttribute(item.routine)}"`, `"${escapeAttribute(item.connector)}"`)} Since ${w.time(item.at)} it does not run; its trigger was kept. Tell your user in a sentence, in your next message to them, and offer to set the event again (set_routine update with id ${item.routineId}) or to check on a schedule instead.`,
         );
         break;
-      case "watch-stopped":
+      case "watch-stopped": {
+        const routine = `"${escapeAttribute(item.routine)}"`;
+        const reason = item.reason;
         w.line(
-          `${WATCH_STOPPED[item.reason](`"${escapeAttribute(item.routine)}"`)} The server paused the routine at ${w.time(item.at)}, its trigger kept. Tell your user in a sentence, in your next message to them, and offer what lets it go on: turning it back on once that is fixed (set_routine resume with id ${item.routineId}), which reads the page anew, pointing the watch again (update), or checking on a schedule instead.`,
+          isFolderStop(reason)
+            ? `${FOLDER_STOPPED[reason](routine)} The server paused the routine at ${w.time(item.at)}, its trigger kept. Tell your user in a sentence, in your next message to them, and offer what lets it go on: turning it back on once that is fixed (set_routine resume with id ${item.routineId}), which looks at the folder anew, or watching another of their folders (update).`
+            : `${WATCH_STOPPED[reason](routine)} The server paused the routine at ${w.time(item.at)}, its trigger kept. Tell your user in a sentence, in your next message to them, and offer what lets it go on: turning it back on once that is fixed (set_routine resume with id ${item.routineId}), which reads the page anew, pointing the watch again (update), or checking on a schedule instead.`,
         );
         break;
+      }
       case "session-rotated":
         if (item.digest.length === 0) {
           w.line("Your working session was replaced. No earlier messages are carried over to it.");
@@ -1523,6 +1652,8 @@ const writeBody = (w: EnvelopeWriter, wake: Wake): void => {
         ["connector", trigger.type === "event" ? trigger.connector : null],
         ["event", trigger.type === "event" ? trigger.event : null],
         ["page", trigger.type === "page" ? trigger.url : null],
+        ["folder", trigger.type === "folder" ? trigger.folder : null],
+        ["computer", trigger.type === "folder" ? trigger.computer : null],
         ["due", due?.iso ?? null],
         ["due-weekday", due?.weekday ?? null],
       ]);
@@ -1571,6 +1702,7 @@ const writeBody = (w: EnvelopeWriter, wake: Wake): void => {
       if (trigger.type === "page" && wake.change !== undefined) {
         writePageChange(w, trigger.url, wake.change);
       }
+      if (trigger.type === "folder" && wake.files !== undefined) writeFolderFiles(w, wake.files);
       return;
     }
     case "system": {

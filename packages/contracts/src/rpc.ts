@@ -7,6 +7,7 @@ import { AttachmentOffsets, BotFile, MessageAttachments } from "./attachment.ts"
 import { SkillRpcs } from "./skill.ts";
 import { TailscaleRpcs } from "./tailscale.ts";
 import { BookmarkRpcs } from "./bookmark.ts";
+import { FolderRpcs } from "./folder.ts";
 import { ThemeRpcs } from "./theme.ts";
 import { VoiceRpcs } from "./voice.ts";
 import {
@@ -185,8 +186,9 @@ import { BotTemplate, TemplateTooLarge } from "./template.ts";
 // `quoteComments`, to record the screen only once it carries
 // `screenRecordings`, writes down a recording's voice only once it carries
 // `recordingTranscripts`, offers saved themes only once it carries `themes`,
-// and bookmarks only once it carries `bookmarks` (docs/architecture/clients.md,
-// "Protocol compatibility").
+// bookmarks only once it carries `bookmarks`, and Settings → Folders only
+// once it carries `folders` (docs/architecture/clients.md, "Protocol
+// compatibility").
 // ---------------------------------------------------------------------------
 
 const after = { after: Schema.NullOr(Sequence) };
@@ -308,6 +310,12 @@ export const RosterRpcs = RpcGroup.make(
          * save and fill logins, and the "for you" switch, only then.
          */
         personLogins: Schema.optionalKey(Schema.Literal(true)),
+        /**
+         * Always `true` from a server that keeps the folders the person
+         * gives bots (decision 0130) and serves `FolderRpcs`; a client
+         * shows Settings → Folders only then.
+         */
+        folders: Schema.optionalKey(Schema.Literal(true)),
       }),
       Schema.TaggedStruct("changed", {
         upsert: Schema.Array(RosterItem),
@@ -1870,5 +1878,6 @@ export const J3Rpcs = RosterRpcs.merge(
   VoiceRpcs,
   ThemeRpcs,
   BookmarkRpcs,
+  FolderRpcs,
   TailscaleRpcs,
 );

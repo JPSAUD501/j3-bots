@@ -16,6 +16,7 @@ const words: Record<SettingsPage, { readonly title: KeyWith; readonly descriptio
   t3code: { title: "settings.t3code.title", description: "settings.t3code.description" },
   secrets: { title: "secrets.title", description: "settings.secrets.description" },
   browser: { title: "settings.siteSignIns", description: "settings.siteSignIns.description" },
+  folders: { title: "settings.folders", description: "settings.folders.description" },
   devices: { title: "settings.devices", description: "settings.devices.description" },
   where: { title: "settings.where", description: "settings.where.description" },
   updates: { title: "settings.about", description: "settings.about.description" },
