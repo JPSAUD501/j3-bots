@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // @vitest-environment happy-dom
-import type { BrowserSuggestion, DesktopBrowserCommand } from "@j3-bots/desktop-bridge";
+import type {
+  BrowserSuggestion,
+  BrowserSuggestRequest,
+  DesktopBrowserCommand,
+} from "@j3-bots/desktop-bridge";
 import { act, createRef } from "react";
 import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
@@ -44,13 +48,13 @@ afterEach(() => {
  * asked for and the commands it sent are kept.
  */
 function mount(answer: (text: string) => Promise<ReadonlyArray<BrowserSuggestion>>) {
-  const asked: Array<{ readonly text: string; readonly complete: boolean }> = [];
+  const asked: Array<BrowserSuggestRequest> = [];
   const commands: Array<DesktopBrowserCommand> = [];
   const bridge = {
     ...sampleDesktopBrowser(STATE),
-    suggest: (text: string, complete: boolean) => {
-      asked.push({ text, complete });
-      return answer(text);
+    suggest: (request: BrowserSuggestRequest) => {
+      asked.push(request);
+      return answer(request.text);
     },
   };
   const addressRef = createRef<HTMLInputElement>();
@@ -88,6 +92,15 @@ const pressEnter = (input: HTMLInputElement) =>
   act(() => {
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   });
+
+const SHOP_CART: BrowserSuggestion = {
+  _tag: "visited",
+  url: "https://shop.example/cart",
+  title: "Cart",
+  icon: null,
+  by: { _tag: "person" },
+  at: 1,
+};
 
 describe("the address bar", () => {
   it("goes to the first suggestion for what is typed now", async () => {
@@ -144,12 +157,57 @@ describe("the address bar", () => {
     await typeIn(input, "shop.example/c");
     // A deletion inside the text counts as well.
     await typeIn(input, "shp.example/c", "deleteContentBackward");
-    expect(asked).toEqual([
+    expect(asked.map(({ text, complete }) => ({ text, complete }))).toEqual([
       { text: "s", complete: true },
       { text: "shop.example/b", complete: true },
       { text: "shop.example/", complete: false },
       { text: "shop.example/c", complete: true },
       { text: "shp.example/c", complete: false },
     ]);
+  });
+
+  it("names the tab typed on, which no row offers to go to", async () => {
+    const { asked, input } = mount(() => Promise.resolve([]));
+    await typeIn(input, "s");
+    expect(asked).toEqual([{ text: "s", complete: true, on: TAB.ref }]);
+  });
+
+  it("shows the completion after what is typed, selected, and goes where it shows", async () => {
+    const { commands, input } = mount((text) =>
+      Promise.resolve(text.startsWith("shop") ? [SHOP_CART] : []),
+    );
+    await typeIn(input, "shop");
+    expect(input.value).toBe("shop.example/cart");
+    expect([input.selectionStart, input.selectionEnd]).toEqual([4, 17]);
+    pressEnter(input);
+    expect(commands).toEqual([{ _tag: "go", tab: TAB.ref, input: "https://shop.example/cart" }]);
+  });
+
+  it("keeps the completion while typing what it shows, before the new list arrives", async () => {
+    const { commands, input } = mount((text) =>
+      text === "shop" ? Promise.resolve([SHOP_CART]) : new Promise(() => {}),
+    );
+    await typeIn(input, "shop");
+    await typeIn(input, "shop.ex");
+    expect(input.value).toBe("shop.example/cart");
+    expect([input.selectionStart, input.selectionEnd]).toEqual([7, 17]);
+    // Enter goes to the page the completion stands for, not to the text as an address.
+    pressEnter(input);
+    expect(commands).toEqual([{ _tag: "go", tab: TAB.ref, input: "https://shop.example/cart" }]);
+  });
+
+  it("takes the completion away first on Backspace, and brings it back only on typing", async () => {
+    const { asked, input } = mount((text) =>
+      Promise.resolve(text.startsWith("shop") ? [SHOP_CART] : []),
+    );
+    await typeIn(input, "shop");
+    // Backspace deletes the selection: the completion, leaving what was typed.
+    await typeIn(input, "shop", "deleteContentBackward");
+    expect(input.value).toBe("shop");
+    await typeIn(input, "sho", "deleteContentBackward");
+    expect(input.value).toBe("sho");
+    await typeIn(input, "shop");
+    expect(input.value).toBe("shop.example/cart");
+    expect(asked.map(({ complete }) => complete)).toEqual([true, false, false, true]);
   });
 });

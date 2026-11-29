@@ -235,6 +235,14 @@ const shownUrl = (contents: WebContents) => shown(contents.getURL());
 const stillOf = (image: NativeImage) =>
   `data:image/jpeg;base64,${image.toJPEG(90).toString("base64")}`;
 
+/**
+ * The longest a covered page's view stays drawn while its picture is taken,
+ * as its page loads: a page already drawn gives its picture in about 20 ms
+ * at 1920x1080 and 45 ms at 2560x1440 (Linux, Electron 44, software
+ * rendering).
+ */
+const STILL_WAIT_MS = 150;
+
 /** The longest the browser's window waits for its page to lay out its tab before it shows anyway. */
 const REVEAL_WAIT = "5 seconds";
 
@@ -253,6 +261,8 @@ interface Pane {
   placement: BrowserPlacement;
   /** The tab drawn as a still picture while the page covers it. */
   still: BrowserTabRef | null;
+  /** How many times a tab was covered here: each covering's own count tells it from a later one. */
+  coverings: number;
   /** The tab whose page fills the window, as a video in full screen does. */
   filling: BrowserTabRef | null;
   /**
@@ -328,7 +338,14 @@ export const serveBrowser = (options: {
     const panes = new Map<BrowserPlace, Pane>([
       [
         "panel",
-        { window: options.main, placement: NOWHERE, still: null, filling: null, revealed: true },
+        {
+          window: options.main,
+          placement: NOWHERE,
+          still: null,
+          coverings: 0,
+          filling: null,
+          revealed: true,
+        },
       ],
     ]);
     /** The tabs a bot is typing a saved login into, by how many fills run there: each shows as a still. */
@@ -342,6 +359,11 @@ export const serveBrowser = (options: {
     const { order, front } = places;
     /** The last picture of each tab, made small, for its preview in the strip. */
     const previews = new Map<BrowserTabRef, string>();
+    /**
+     * The tabs whose page arrived while their view was hidden, until it is drawn: a hidden
+     * view's capture gives what it drew last, which is not that page, or none.
+     */
+    const unseen = new Set<BrowserTabRef>();
     /** The tabs whose picture is taken once their page settles. */
     const settling = yield* FiberMap.make<BrowserTabRef>();
     /**
@@ -573,17 +595,23 @@ export const serveBrowser = (options: {
       previews.set(ref, `data:image/jpeg;base64,${small.toJPEG(80).toString("base64")}`);
     };
 
-    /** Whether `ref`'s page is drawn as a view now, in front of a window on screen. */
+    /**
+     * Whether `ref`'s page is drawn as a view now, in front of a window on screen: not the app's
+     * own page, a new tab's or one that failed, drawn by the window in its place.
+     */
     const drawn = (ref: BrowserTabRef) => {
       const pane = paneOf(ref);
+      const tab = browser.tab(ref);
       return (
         pane !== undefined &&
+        tab !== undefined &&
         front[places.placeOf(ref)] === ref &&
         pane.still !== ref &&
         !pane.placement.covered &&
         pane.placement.bounds !== null &&
         onScreen(pane.window) &&
-        browser.tab(ref)?.contents.isDestroyed() === false
+        !tab.contents.isDestroyed() &&
+        tab.view.getVisible()
       );
     };
 
@@ -698,26 +726,37 @@ export const serveBrowser = (options: {
         if (shows && covered) {
           if (pane.still !== ref) {
             pane.still = ref;
+            const covering = ++pane.coverings;
+            // A view that has not drawn its page, as a new tab's whose page came while something
+            // lay over it, has no picture of it: the window draws nothing of the page until it is
+            // uncovered.
+            if (unseen.has(ref)) continue;
             // The picture first, then the view goes: the page never shows a hole.
             // Either way, only while it is still to be covered: what covered it may be gone by then.
-            const stillCovered = () => !pane.window.isDestroyed() && pane.still === ref;
-            void tab.contents.capturePage().then(
-              (image) => {
-                keepPreview(ref, image);
-                if (!stillCovered()) return;
-                // A view that has not painted yet gives an empty picture: the page keeps what it has.
-                if (!image.isEmpty()) {
-                  pane.window.webContents.send(
-                    IPC_CHANNELS.browserStill,
-                    encodeStill({ tab: ref, image: stillOf(image) }),
-                  );
-                }
-                browser.cover(ref);
-              },
-              () => {
-                if (stillCovered()) browser.cover(ref);
-              },
-            );
+            const stillCovered = () =>
+              !pane.window.isDestroyed() && pane.still === ref && pane.coverings === covering;
+            const cover = () => {
+              if (stillCovered()) browser.cover(ref);
+            };
+            // A page that arrived but has not painted yet gives its picture only once it paints,
+            // which a slow page takes seconds to (verified on Linux, Electron 44): while it loads,
+            // its view, with nothing drawn, waits no longer than that over the window, and the
+            // picture follows.
+            if (tab.contents.isLoading()) {
+              runFork(Effect.andThen(Effect.sleep(STILL_WAIT_MS), Effect.sync(cover)));
+            }
+            void tab.contents.capturePage().then((image) => {
+              keepPreview(ref, image);
+              if (!stillCovered()) return;
+              // A view that has not painted yet gives an empty picture: the page keeps what it has.
+              if (!image.isEmpty()) {
+                pane.window.webContents.send(
+                  IPC_CHANNELS.browserStill,
+                  encodeStill({ tab: ref, image: stillOf(image) }),
+                );
+              }
+              cover();
+            }, cover);
           }
           continue;
         }
@@ -729,6 +768,7 @@ export const serveBrowser = (options: {
         // The page's CSS pixels, in the window's own: the page may be zoomed.
         const scale = pane.window.webContents.getZoomFactor();
         const { width, height } = pane.window.getContentBounds();
+        unseen.delete(ref);
         browser.show(
           ref,
           pane.window,
@@ -801,6 +841,7 @@ export const serveBrowser = (options: {
         window,
         placement: NOWHERE,
         still: null,
+        coverings: 0,
         filling: null,
         revealed: false,
       };
@@ -891,6 +932,13 @@ export const serveBrowser = (options: {
     // -----------------------------------------------------------------------
     // Each tab, as the browser tells of it
 
+    /**
+     * The tabs of the last run on their way back to their page, by its address. A page coming
+     * back is no visit the person made, and the history keeps none; Chromium loads it as a
+     * reload, which it lists but counts for none.
+     */
+    const returning = new Map<BrowserTabRef, string>();
+
     const follow = (event: LocalBrowserEvent) =>
       Effect.sync(() => {
         switch (event.type) {
@@ -924,6 +972,8 @@ export const serveBrowser = (options: {
             permissions.closed(event.tab);
             const leftFront = places.closed(event.tab);
             previews.delete(event.tab);
+            unseen.delete(event.tab);
+            returning.delete(event.tab);
             runFork(FiberMap.remove(settling, event.tab));
             stopFilling(event.tab);
             arriving = arriving.filter((ref) => ref !== event.tab);
@@ -940,6 +990,18 @@ export const serveBrowser = (options: {
     /** Listens to what a tab's page does that the windows show. */
     const watch = (ref: BrowserTabRef, contents: WebContents) => {
       const isPrivate = browser.tab(ref)?.private ?? true;
+      // The entry the page last stood at in its tab's history: a page that commits at it again,
+      // with the history as it was, is the page loaded again, a reload in Chromium's terms.
+      let standing: {
+        readonly url: string;
+        readonly index: number;
+        readonly length: number;
+      } | null = null;
+      const standingNow = (url: string) => ({
+        url,
+        index: contents.navigationHistory.getActiveIndex(),
+        length: contents.navigationHistory.length(),
+      });
       contents.on("did-start-loading", changed);
       contents.on("did-stop-loading", () => {
         // A page that settles in front is kept as it looks, for its preview once it is not.
@@ -955,6 +1017,7 @@ export const serveBrowser = (options: {
         );
         // Whatever was on its way arrived, failed or turned into a download.
         places.pending(ref, null);
+        returning.delete(ref);
         changed();
       });
       contents.on("audio-state-changed", changed);
@@ -964,7 +1027,10 @@ export const serveBrowser = (options: {
         if (!isPrivate && url !== "") history.retitled(url, title);
         changed();
       });
-      contents.on("did-navigate-in-page", changed);
+      contents.on("did-navigate-in-page", (_event, url, isMainFrame) => {
+        if (isMainFrame) standing = standingNow(url);
+        changed();
+      });
       contents.on("did-start-navigation", (details) => {
         if (details.isMainFrame) {
           // The address shows at once when the person or a bot asked for it, as the browser
@@ -976,6 +1042,8 @@ export const serveBrowser = (options: {
           if (!details.isSameDocument) {
             places.failed(ref, null);
             places.pending(ref, asked ? details.url : null);
+            // Anything but the page coming back is a navigation of its own.
+            if (asked || returning.get(ref) !== details.url) returning.delete(ref);
           }
         }
         changed();
@@ -998,11 +1066,22 @@ export const serveBrowser = (options: {
             contents.setZoomFactor(kept / 100);
           }
         }
-        if (!isPrivate && /^https?:/.test(url)) {
+        const before = standing;
+        standing = standingNow(url);
+        if (browser.tab(ref)?.view.getVisible() === false) unseen.add(ref);
+        else unseen.delete(ref);
+        const reload =
+          before !== null &&
+          before.url === url &&
+          before.index === standing.index &&
+          before.length === standing.length;
+        const returned = returning.delete(ref);
+        // As Chromium's history: back and forward are visits, a reload one that counts for none.
+        if (!isPrivate && !returned && /^https?:/.test(url)) {
           const by = visitorOn(ref);
           runFork(
             Effect.map(Clock.currentTimeMillis, (at) =>
-              history.visited({ url, title: contents.getTitle(), at, by }),
+              history.visited({ url, title: contents.getTitle(), at, by }, reload),
             ),
           );
         }
@@ -1010,6 +1089,9 @@ export const serveBrowser = (options: {
       });
       contents.on("did-fail-load", (_event, code, error, url, isMainFrame) => {
         if (!isMainFrame) return;
+        returning.delete(ref);
+        // Its error page commits with no `did-navigate`: the page that commits next is no reload.
+        standing = null;
         // Another navigation that cut this one short is still on its way.
         if (places.at(ref)?.pending === url) places.pending(ref, null);
         // -3: cut short by another navigation, or stopped; not a failure to show.
@@ -1390,6 +1472,7 @@ export const serveBrowser = (options: {
       const saved = tabsKept.saved;
       yield* Effect.gen(function* () {
         for (const kept of saved.tabs) {
+          if (kept.url !== "") returning.set(kept.ref, kept.url);
           const tab = yield* browser
             .restore({
               ref: kept.ref,
@@ -1405,7 +1488,10 @@ export const serveBrowser = (options: {
                 ),
               ),
             );
-          if (tab === null) continue;
+          if (tab === null) {
+            returning.delete(kept.ref);
+            continue;
+          }
           places.opened(tab.ref, false, null);
           // Each goes last, so a pinned one is last of the pinned: the pinned come first, as kept.
           if (kept.pinned) places.pin(tab.ref, true);
@@ -1732,8 +1818,9 @@ export const serveBrowser = (options: {
         ipcMain.handle(IPC_CHANNELS.browserSuggest, (event, raw: unknown) => {
           const decoded = decodeSuggest(raw);
           if (senderPlace(event) === null || Option.isNone(decoded)) return null;
+          // The tab typed on is where the person already is: no row offers to go to it.
           const shared = order.flatMap((ref) => {
-            const tab = tabNow(ref);
+            const tab = ref === decoded.value.on ? null : tabNow(ref);
             return tab === null || tab.private ? [] : [tab];
           });
           return encodeSuggestions(

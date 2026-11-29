@@ -12,7 +12,8 @@ import { addressTyped } from "./address.ts";
 // the address bar's suggestions and the history page. A private tab's pages
 // are never kept. As in Chromium, a page has one row, with the title it had
 // last, and each visit to it is kept apart, with who made it: a bot's visit
-// never stands for the person's.
+// never stands for the person's. A reload is listed at its time but, as in
+// Chromium, adds nothing to how often the page was visited.
 
 const Url = Schema.String.check(Schema.isMaxLength(8192));
 const Title = Schema.String.check(Schema.isMaxLength(1024));
@@ -27,6 +28,8 @@ const Visit = Schema.Struct({
   /** In milliseconds since the epoch. */
   at: Schema.Int,
   by: BrowserVisitor,
+  /** The page loaded again: it counts for no visit, as Chromium's `PAGE_TRANSITION_RELOAD`. */
+  reload: Schema.optionalKey(Schema.Literal(true)),
 });
 export type Visit = typeof Visit.Type;
 
@@ -122,15 +125,27 @@ const kept = (pages: ReadonlyArray<Page>, visits: ReadonlyArray<Visit>): History
   return { pages: pages.filter((page) => urls.has(page.url)), visits: left };
 };
 
-/** `history` with `visit` kept, and its page titled as it was then, if it had a title yet. */
-export const withVisit = (history: History, visit: BrowserVisit): History => {
+/**
+ * `history` with `visit` kept, and its page titled as it was then, if it had
+ * a title yet. A `reload` is kept as one, to count for no visit, while the
+ * history has a visit to the page by the same visitor to count; Chromium
+ * counts one for a page it has no row of.
+ */
+export const withVisit = (history: History, visit: BrowserVisit, reload: boolean): History => {
   const page = history.pages.find((kept) => kept.url === visit.url);
+  const visitor = visitorKey(visit.by);
+  const counted =
+    !reload ||
+    !history.visits.some((kept) => kept.url === visit.url && visitorKey(kept.by) === visitor);
   return kept(
     [
       { url: visit.url, title: visit.title === "" ? (page?.title ?? "") : visit.title },
       ...history.pages.filter((kept) => kept !== page),
     ],
-    [{ url: visit.url, at: visit.at, by: visit.by }, ...history.visits],
+    [
+      { url: visit.url, at: visit.at, by: visit.by, ...(counted ? {} : { reload: true }) },
+      ...history.visits,
+    ],
   );
 };
 
@@ -201,10 +216,11 @@ const visitedPages = (history: History): ReadonlyArray<Visited> => {
   const pages = new Map<string, { at: number; byPerson: number; by: BrowserVisitor }>();
   for (const visit of history.visits) {
     const mine = visit.by._tag === "person" ? 1 : 0;
+    const counted = visit.reload === true ? 0 : mine;
     const page = pages.get(visit.url);
-    if (page === undefined) pages.set(visit.url, { at: visit.at, byPerson: mine, by: visit.by });
+    if (page === undefined) pages.set(visit.url, { at: visit.at, byPerson: counted, by: visit.by });
     else {
-      page.byPerson += mine;
+      page.byPerson += counted;
       // The person's own visit names the page as theirs, however many a bot made since.
       if (mine === 1) page.by = visit.by;
     }
@@ -360,8 +376,9 @@ const mostVisited = (history: History, iconOf: IconOf): ReadonlyArray<BrowserSug
     const page = pages.get(visit.url);
     if (origin === null || page === undefined) continue;
     const site = sites.get(origin);
-    if (site === undefined) sites.set(origin, { latest: page, count: 1 });
-    else site.count += 1;
+    const counted = visit.reload === true ? 0 : 1;
+    if (site === undefined) sites.set(origin, { latest: page, count: counted });
+    else site.count += counted;
   }
   return [...sites.values()]
     .toSorted((a, b) => b.count - a.count || b.latest.at - a.latest.at)
@@ -413,7 +430,8 @@ export const historyPage = (
     const key = `${day.start} ${visitorKey(visit.by)} ${visit.url}`;
     if (shown.has(key)) continue;
     shown.add(key);
-    if (before === undefined || visit.at < before) found.push({ ...visit, title });
+    if (before === undefined || visit.at < before)
+      found.push({ url: visit.url, at: visit.at, by: visit.by, title });
   }
   return { visits: found.slice(0, HISTORY_PAGE), more: found.length > HISTORY_PAGE };
 };

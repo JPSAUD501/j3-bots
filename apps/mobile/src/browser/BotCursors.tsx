@@ -477,6 +477,7 @@ function Pointer({
             borderRadius: 12,
             borderWidth: 2,
             borderColor: ink,
+            boxShadow: pointer.ringEdge,
           },
           ringing,
         ]}

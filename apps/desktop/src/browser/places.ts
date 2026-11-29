@@ -10,6 +10,10 @@ import type { BrowserInternalPage, BrowserPlace } from "@j3-bots/desktop-bridge"
 // The order holds one rule: in every place, the pinned tabs come first. It is
 // kept for the whole order at once, the pinned tabs of both places before
 // every other, so a tab that changes place keeps it with nothing to mend.
+//
+// Each place also remembers where the tabs that left it were, among its own:
+// one that comes back goes there, after the tab before it then that is there
+// now, as near as the tabs there allow.
 
 /** How many closed tabs can be opened again. */
 const CLOSED_KEPT = 25;
@@ -64,7 +68,10 @@ export interface Places {
     place: BrowserPlace,
     opener: BrowserTabRef | null,
   ) => void;
-  /** Puts `ref` in `place`, in front there when `inFront`; one from the other place goes last there. */
+  /**
+   * Puts `ref` in `place`, in front there when `inFront`. One from the other
+   * place goes back where it was there, or last, the first time it goes there.
+   */
   readonly put: (ref: BrowserTabRef, place: BrowserPlace, inFront: boolean) => void;
   /**
    * Puts `ref` at `index` among `place`'s tabs, kept among the pinned tabs
@@ -88,7 +95,7 @@ export interface Places {
    * place it was in front of, where another tab now is, or null.
    */
   readonly closed: (ref: BrowserTabRef) => BrowserPlace | null;
-  /** Every tab in the browser's window goes beside the conversation, as the window closes. */
+  /** Every tab in the browser's window goes beside the conversation, as the window closes, as `put` puts it. */
   readonly windowClosed: () => void;
   /** The last closed tab, taken from those to open again. */
   readonly reopen: () => { readonly url: string; readonly place: BrowserPlace } | undefined;
@@ -101,6 +108,8 @@ export const makePlaces = (changed: () => void): Places => {
   const order: Array<BrowserTabRef> = [];
   const front: Record<BrowserPlace, BrowserTabRef | null> = { panel: null, window: null };
   const reopenable: Array<{ readonly url: string; readonly place: BrowserPlace }> = [];
+  /** Each place's tabs, in order, with the ones that left it still where they were. */
+  const remembered: Record<BrowserPlace, Array<BrowserTabRef>> = { panel: [], window: [] };
 
   const placeOf = (ref: BrowserTabRef) => placed.get(ref)?.place ?? "panel";
   const pinned = (ref: BrowserTabRef) => placed.get(ref)?.pinned === true;
@@ -113,10 +122,33 @@ export const makePlaces = (changed: () => void): Places => {
     return here.find((ref) => order.indexOf(ref) > index) ?? here.findLast(() => true) ?? null;
   };
 
+  /**
+   * Brings what each place remembers up to its tabs now: those there in their
+   * order, each that left after the tab before it when it was last there, and
+   * none that closed.
+   */
+  const remember = () => {
+    for (const place of ["panel", "window"] as const) {
+      const here = inPlace(place);
+      const there = new Set(here);
+      const away = new Map<BrowserTabRef | null, Array<BrowserTabRef>>();
+      let before: BrowserTabRef | null = null;
+      for (const ref of remembered[place]) {
+        if (there.has(ref)) before = ref;
+        else if (placed.has(ref)) away.set(before, [...(away.get(before) ?? []), ref]);
+      }
+      remembered[place] = [
+        ...(away.get(null) ?? []),
+        ...here.flatMap((ref) => [ref, ...(away.get(ref) ?? [])]),
+      ];
+    }
+  };
+
   /** The pinned tabs first, each side in the order it had. */
   const settle = () => {
     const sorted = [...order.filter(pinned), ...order.filter((ref) => !pinned(ref))];
     order.splice(0, order.length, ...sorted);
+    remember();
   };
 
   /**
@@ -140,6 +172,25 @@ export const makePlaces = (changed: () => void): Places => {
   const take = (ref: BrowserTabRef) => {
     const index = order.indexOf(ref);
     if (index !== -1) order.splice(index, 1);
+  };
+
+  /**
+   * Moves `ref` to `place`: where it was there, just after the tab before it
+   * then that is there now, or first; last when it never was there.
+   */
+  const comeBack = (ref: BrowserTabRef, at: Placed, place: BrowserPlace) => {
+    relocate(ref, at, place);
+    take(ref);
+    const here = inPlace(place);
+    const there = new Set(here);
+    const kept = remembered[place];
+    const was = kept.indexOf(ref);
+    const before = kept.slice(0, Math.max(0, was)).findLast((each) => there.has(each));
+    insert(
+      ref,
+      place,
+      was === -1 ? here.length : before === undefined ? 0 : here.indexOf(before) + 1,
+    );
   };
 
   /** Leaves `ref`'s place for `place`; the place it leaves shows another in front. */
@@ -208,11 +259,7 @@ export const makePlaces = (changed: () => void): Places => {
     put: (ref, place, inFront) => {
       const at = placed.get(ref);
       if (at === undefined) return;
-      if (at.place !== place) {
-        relocate(ref, at, place);
-        take(ref);
-        insert(ref, place, inPlace(place).length);
-      }
+      if (at.place !== place) comeBack(ref, at, place);
       if (inFront || front[place] === null) front[place] = ref;
       changed();
     },
@@ -273,6 +320,7 @@ export const makePlaces = (changed: () => void): Places => {
         leftFront = at.place;
       }
       take(ref);
+      remember();
       if (at !== undefined && !at.private && at.url !== "") {
         reopenable.push({ url: at.url, place: at.place });
         reopenable.splice(0, Math.max(0, reopenable.length - CLOSED_KEPT));
@@ -280,9 +328,9 @@ export const makePlaces = (changed: () => void): Places => {
       return leftFront;
     },
     windowClosed: () => {
-      for (const ref of order) {
+      for (const ref of inPlace("window")) {
         const at = placed.get(ref);
-        if (at?.place === "window") at.place = "panel";
+        if (at !== undefined) comeBack(ref, at, "panel");
       }
       front.window = null;
       front.panel ??= order.find((ref) => placeOf(ref) === "panel") ?? null;
