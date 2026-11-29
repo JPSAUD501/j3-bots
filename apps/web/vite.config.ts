@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// @effect-diagnostics nodeBuiltinImport:off -- the development server reads the release notes' media from the repository's folder.
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
@@ -38,6 +41,45 @@ const visualFrame = (): Plugin => ({
   },
 });
 
+/** Where the development server serves the release notes' media from (`RELEASE_MEDIA_ROOT`). */
+const RELEASE_MEDIA_PATH = "/release-media/";
+const RELEASE_MEDIA_FOLDER = NodePath.resolve(import.meta.dirname, "../../docs/releases/media");
+const RELEASE_MEDIA_TYPES: Readonly<Record<string, string>> = {
+  ".webp": "image/webp",
+  ".webm": "video/webm",
+};
+
+/**
+ * The release notes' pictures and clips from the repository's folder, so
+ * What's new shows a release's media in development before it reaches `main`,
+ * where a build loads it from (docs/operations/release-media.md).
+ */
+const releaseMedia = (): Plugin => ({
+  name: "j3-release-media",
+  apply: "serve",
+  configureServer: (server) => {
+    server.middlewares.use((request, response, next) => {
+      const path = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname);
+      if (!path.startsWith(RELEASE_MEDIA_PATH)) return next();
+      const file = NodePath.resolve(
+        RELEASE_MEDIA_FOLDER,
+        `.${path.slice(RELEASE_MEDIA_PATH.length - 1)}`,
+      );
+      const type = RELEASE_MEDIA_TYPES[NodePath.extname(file)];
+      if (
+        !file.startsWith(RELEASE_MEDIA_FOLDER + NodePath.sep) ||
+        type === undefined ||
+        !NodeFS.existsSync(file)
+      ) {
+        response.statusCode = 404;
+        return response.end();
+      }
+      response.setHeader("content-type", type);
+      NodeFS.createReadStream(file).pipe(response);
+    });
+  },
+});
+
 // The same plugin set as T3 Code's web client: file routes with per-route code
 // splitting, the React Compiler (through oxc), and Tailwind CSS v4.
 export default defineConfig(({ mode }) => {
@@ -60,6 +102,7 @@ export default defineConfig(({ mode }) => {
       windowMessages(),
       pwa(),
       visualFrame(),
+      releaseMedia(),
       // What the release's third-party notices are made from (scripts/build-release.ts).
       bundleInputs("web"),
     ],

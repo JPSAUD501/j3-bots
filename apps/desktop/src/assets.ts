@@ -10,6 +10,7 @@ import type { ServerOrigin } from "@j3-bots/desktop-bridge";
 import * as Base64 from "effect/encoding/Base64";
 import * as Option from "effect/Option";
 import { isAppUrl } from "./navigation.ts";
+import { RELEASE_MEDIA_ORIGIN } from "@j3-bots/i18n/release-notes";
 
 // What the app's scheme answers. It serves the bundled web client and nothing
 // else: the page reaches the server at the server's own origin, so no request
@@ -91,7 +92,9 @@ export const inlineScriptSources = async (html: string): Promise<ReadonlyArray<s
  * the server the operator named, over HTTP and its WebSocket. WebAssembly may
  * be compiled, which no script can do with text (`'wasm-unsafe-eval'` allows
  * no `eval`): the PDF viewer's worker decodes JBIG2 and JPEG 2000 pictures
- * with the build's own WebAssembly.
+ * with the build's own WebAssembly. Pictures and clips come from the build,
+ * and from where the repository serves the release notes' media, which What's
+ * new loads as it shows them (decision 0124).
  */
 export const contentSecurityPolicy = (
   server: ServerOrigin | null,
@@ -108,8 +111,8 @@ export const contentSecurityPolicy = (
     `script-src 'self' 'wasm-unsafe-eval' ${scriptSources.join(" ")}`.trim(),
     // React and the UI kit set style attributes.
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' blob: data:",
-    "media-src 'self' blob:",
+    `img-src 'self' blob: data: ${RELEASE_MEDIA_ORIGIN}`,
+    `media-src 'self' blob: ${RELEASE_MEDIA_ORIGIN}`,
     "font-src 'self' data:",
     "manifest-src 'self'",
     `connect-src ${connect.join(" ")}`,

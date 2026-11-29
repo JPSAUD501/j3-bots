@@ -2956,7 +2956,7 @@ const sentences = {
   "updateNotice.openSettings": "Abre as atualizações nas Configurações.",
   "updateNotice.ok": "OK",
   "whatsNew.title": "Novidades",
-  "whatsNew.description": "O que você pode fazer agora, a cada atualização do J3 Bots.",
+  "whatsNew.description": "O que cada atualização do J3 Bots trouxe, com imagens e vídeos.",
   "whatsNew.mark": "Novo na {version}",
   "whatsNew.release": "J3 Bots {version}",
   "whatsNew.open": "Abre as novidades.",
@@ -2964,6 +2964,16 @@ const sentences = {
   "whatsNew.see": "Ver as novidades",
   "whatsNew.unread":
     "Não deu para carregar as novidades. Feche e abra de novo para tentar outra vez.",
+  "whatsNew.highlights": "Destaques",
+  "whatsNew.updating": "Como atualizar",
+  "whatsNew.limits": "Limites conhecidos",
+  "whatsNew.earlier": "Versões anteriores",
+  "whatsNew.play": "Reproduzir",
+  "whatsNew.pause": "Pausar",
+  "whatsNew.openAfterUpdate": "Mostrar as novidades depois de uma atualização",
+  "whatsNew.openAfterUpdateHint":
+    "Abre as novidades uma vez, na primeira vez que você abre o J3 Bots depois que ele atualiza, neste aparelho.",
+  "whatsNew.allReleases": "Todas as versões no GitHub",
   "updatePrompt.title": "O J3 Bots {version} chegou",
   "updatePrompt.titleApp": "O J3 Bots {version} está pronto para este app",
   "updatePrompt.plan.serverThenApp":

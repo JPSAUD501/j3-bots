@@ -1019,7 +1019,12 @@ function sampleIntents(
     signOutBrowser: () => Promise.resolve(true),
     usageData: { sent: () => Promise.resolve(sampleSentEvents), record: () => {} },
     providerActions: sampleProviderActions,
-    whatsNew: { view: whatsNewViews.opened, open: () => {} },
+    whatsNew: {
+      view: whatsNewViews.opened,
+      open: () => {},
+      openedItself: () => {},
+      setOpenAfterUpdate: () => {},
+    },
     secrets: { ...secrets, copy: copySample },
     voice: sampleVoice,
     themes: sampleThemesIntents({

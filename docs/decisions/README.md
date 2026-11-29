@@ -118,5 +118,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0121](0121-an-update-waits-for-the-persons-restart-on-one-channel.md) | A desktop update waits for the operator's restart, and the apps follow their server's channel | Accepted for 0.18 |
 | [0122](0122-an-ai-accounts-variables-and-models-are-the-operators-and-j3-bots-checks-the-accounts-itself.md) | An AI account's variables and models are the operator's, and J3 Bots checks the accounts itself | Accepted for 0.18 |
 | [0123](0123-a-page-asked-about-stands-where-it-was-put.md) | A page asked about stands where it was put in the message | Accepted for 0.18 |
+| [0124](0124-a-releases-notes-are-one-typed-file-that-opens-after-an-update.md) | A release's notes are one typed file, with pictures and clips, that opens after an update | Accepted for 0.19 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

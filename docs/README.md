@@ -47,7 +47,8 @@ Decisions marked **Proposed** are recommendations waiting for the project owner'
 - [A Google connector with your own app](operations/connector-google.md) and [a Slack one](operations/connector-slack.md) (drafts): registering the app, the addresses sign-ins return to, and giving J3 Bots its client.
 - [Performance](operations/performance.md): the budgets CI holds the web client's first load and a turn's traffic to, how to read and raise them, and checking a query's plan.
 - [Releasing](operations/releasing.md): cutting a release of the desktop app and the server, what the release workflow may do, signing, and trying an update or an install locally.
-- [The release notes template](releases/TEMPLATE.md): the sections every release's notes have, the order of updating, and the highlights the update prompt shows.
+- [Releases](releases/README.md): where each release's notes and media are, and the notes of the releases before 0.18.0.
+- [Release media](operations/release-media.md): making a release's pictures and clips, and how large they may be.
 - Release notes, each with what is new, what changes on updating and the known limits:
   - [0.1.0](releases/v0.1.0.md): the first release, what it contains and how to install it.
   - [0.3.0](releases/v0.3.0.md): the bots on your own computer, run by the desktop app.

@@ -112,10 +112,12 @@ jobs:
           fi
 
       # A release and its release candidates carry the notes committed on the
-      # tagged commit as docs/releases/v<x.y.z>.md: the server's build writes
-      # their "What's new" into the j3-app skill, and builds none without
-      # them. Read through the API, since this job runs nothing of the
-      # repository's. A nightly carries none.
+      # tagged commit as packages/i18n/src/releaseNotes/v<x.y.z>.ts, which CI's
+      # tests check are listed and whose media is in the repository: the apps
+      # show them as What's new, the server's build writes their text into the
+      # j3-app skill, and `publish` writes them on the draft. Read through
+      # the API, since this job runs nothing of the repository's. A nightly
+      # carries none.
       - name: Check the release notes
         if: inputs.nightly-version == ''
         shell: bash
@@ -124,26 +126,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          notes="docs/releases/v${VERSION%%-*}.md"
+          notes="packages/i18n/src/releaseNotes/v${VERSION%%-*}.ts"
           if ! gh api "repos/$GH_REPO/contents/$notes?ref=$GITHUB_SHA" --silent; then
             echo "::error::$notes is not on the tagged commit. Commit the release's notes there before tagging: docs/operations/releasing.md, Cutting a release."
-            exit 1
-          fi
-
-      # The apps show what a release lets people do, from entries that ship
-      # with them, one file per release, which CI's tests check are listed.
-      # A release candidate shows the entries of the release it leads to.
-      - name: Check the release's "What's new"
-        if: inputs.nightly-version == ''
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          entries="packages/i18n/src/whatsNew/v${VERSION%%-*}.ts"
-          if ! gh api "repos/$GH_REPO/contents/$entries?ref=$GITHUB_SHA" --silent; then
-            echo "::error::$entries is not on the tagged commit. Write the release's \"What's new\" there before tagging: docs/operations/releasing.md, Cutting a release."
             exit 1
           fi
 
@@ -350,6 +335,24 @@ jobs:
         run: |
           archive=$(ls "$GITHUB_WORKSPACE"/dist/release/j3-bots-*-"$PLATFORM".tar.gz)
           J3_RELEASE_ARCHIVE="$archive" vp run --filter @j3-bots/server smoke:release
+
+      # The draft's description, from the release's notes: run here, where
+      # the repository's code already runs without write access, and handed
+      # to `publish`, which writes it. Named apart from the release's files.
+      - name: Write the release's description
+        if: inputs.nightly-version == '' && matrix.platform == 'linux-x64'
+        env:
+          VERSION: ${{ needs.draft.outputs.version }}
+        run: node scripts/release-notes.ts "$VERSION" > "$RUNNER_TEMP/description.md"
+
+      - name: Hand the description to the publish job
+        if: inputs.nightly-version == '' && matrix.platform == 'linux-x64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: description
+          path: ${{ runner.temp }}/description.md
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Hand the archive to the publish job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -814,6 +817,32 @@ jobs:
             echo "::error::The draft for $TAG does not hold exactly SHA256SUMS, SHA256SUMS.sig and the files SHA256SUMS lists. A line marked + is a file nobody signed: delete it from the draft, then re-run this job."
             exit 1
           fi
+
+      # The notes go first in the description, then the install section the
+      # draft was made with. A re-run finds the notes written already and
+      # keeps the install section from under its mark.
+      - name: Download the description
+        if: inputs.nightly-version == ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: description
+          path: description
+
+      - name: Write the release's notes on the draft
+        if: inputs.nightly-version == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.draft.outputs.tag }}
+        run: |
+          mark='<!-- install -->'
+          install="$(gh release view "$TAG" --json body --jq .body)"
+          if [[ "$install" == *"$mark"* ]]; then install="${install#*"$mark"}"; fi
+          {
+            cat description/description.md
+            printf '\n## Install\n\n%s\n%s\n' "$mark" "${install#$'\n'}"
+          } > "$RUNNER_TEMP/body.md"
+          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/body.md"
 
       # A nightly is published as soon as its files are up, as a pre-release,
       # which makes its tag, the bare version, on the commit it was built

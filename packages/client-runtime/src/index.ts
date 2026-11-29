@@ -241,7 +241,7 @@ export {
   makeWhatsNew,
   releaseName,
   type WhatsNew,
-  type WhatsNewEntries,
+  type WhatsNewNotes,
   type WhatsNewView,
   whatsNewStore,
 } from "./whatsNew/WhatsNew.ts";

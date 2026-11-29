@@ -1783,7 +1783,11 @@ function LiveShell({
     ...(local === undefined ? { serverUpdate } : { local }),
     ...(update === undefined ? {} : { update }),
     ...(updateChannel === undefined ? {} : { updateChannel }),
-    updatePrompt: { entry: updatePrompt.entry, reopen: updatePrompt.reopen },
+    updatePrompt: {
+      entry: updatePrompt.entry,
+      reopen: updatePrompt.reopen,
+      open: updatePrompt.view.open,
+    },
     ...(diagnostics === undefined ? {} : { diagnostics }),
     whatsNew,
     ...(desktopBrowserImport === null || defaultBrowser === null

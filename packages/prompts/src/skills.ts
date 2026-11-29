@@ -26,8 +26,8 @@ const SKILL_NAMES = ["j3-app", "j3-mcp-and-skills", "j3-routines", "j3-sending"]
 
 /**
  * The release a build is, as the server's build writes it beside this module
- * (`apps/server/vite.config.ts`): its version, and the "What's new" section
- * of its notes, `docs/releases/v<version>.md`, as written there.
+ * (`apps/server/vite.config.ts`): its version, and what its notes say it
+ * brought, as text (`releaseText` in `@j3-bots/i18n/release-notes/markdown`).
  */
 const Release = Schema.Struct({ version: Schema.NonEmptyString, whatsNew: Schema.NonEmptyString });
 type Release = typeof Release.Type;

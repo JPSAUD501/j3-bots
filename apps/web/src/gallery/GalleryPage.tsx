@@ -93,7 +93,8 @@ import {
 } from "@j3-bots/design-tokens";
 import * as DateTime from "effect/DateTime";
 import { PlusIcon, SettingsIcon } from "lucide-react";
-import { WhatsNewPage, WhatsNewSection } from "../components/WhatsNew";
+import { ReleaseNotesPage } from "../components/ReleaseNotesPage";
+import { WhatsNewSection } from "../components/WhatsNew";
 import {
   type CSSProperties,
   useEffect,
@@ -7273,7 +7274,7 @@ function UpdatesGallerySection() {
             intents={{
               ...source.intents,
               serverUpdate: serverUpdate(said(s.available)),
-              updatePrompt: { entry: laterEntry, reopen: nothing },
+              updatePrompt: { entry: laterEntry, reopen: nothing, open: false },
             }}
           />
         </div>
@@ -7282,7 +7283,15 @@ function UpdatesGallerySection() {
         <div className="w-72 rounded-md border border-border">
           <SettingsButton
             data={source.data}
-            intents={{ ...source.intents, whatsNew: { view: whatsNewViews.marked, open: nothing } }}
+            intents={{
+              ...source.intents,
+              whatsNew: {
+                view: whatsNewViews.marked,
+                open: nothing,
+                openedItself: nothing,
+                setOpenAfterUpdate: nothing,
+              },
+            }}
           />
         </div>
       </Labeled>
@@ -7290,18 +7299,37 @@ function UpdatesGallerySection() {
         <div className="w-72 rounded-md border border-border">
           <SettingsButton
             data={source.data}
-            intents={{ ...source.intents, whatsNew: { view: whatsNewViews.opened, open: nothing } }}
+            intents={{
+              ...source.intents,
+              whatsNew: {
+                view: whatsNewViews.opened,
+                open: nothing,
+                openedItself: nothing,
+                setOpenAfterUpdate: nothing,
+              },
+            }}
           />
         </div>
       </Labeled>
-      <Labeled label="Settings → About and updates: What's new is always there">
+      <Labeled label="Settings → About and updates: What's new is always there, with whether it opens by itself after an update">
         <div className="max-w-xl">
-          <WhatsNewSection whatsNew={{ view: whatsNewViews.opened, open: nothing }} />
+          <WhatsNewSection
+            whatsNew={{
+              view: whatsNewViews.opened,
+              open: nothing,
+              openedItself: nothing,
+              setOpenAfterUpdate: nothing,
+            }}
+          />
         </div>
       </Labeled>
-      <Frame label="What's new, opened" width={576} height={640}>
-        <div className="h-full overflow-y-auto bg-surface">
-          <WhatsNewPage entries={whatsNewViews.opened.entries} />
+      <Frame
+        label="What's new, as it opens by itself after an update: the release, its highlights, each area's features with their pictures, then Updating and Known limits, closed"
+        width={768}
+        height={900}
+      >
+        <div className="flex h-full flex-col bg-surface">
+          <ReleaseNotesPage view={whatsNewViews.marked} onOpenAfterUpdate={nothing} />
         </div>
       </Frame>
       <Labeled label="The connection line while an update restarts the server">

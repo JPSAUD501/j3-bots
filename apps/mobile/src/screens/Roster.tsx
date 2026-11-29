@@ -60,7 +60,7 @@ import { useTitleLines } from "../components/titleLines.tsx";
 import { BetweenHeader, SectionEmpty, SectionHeader } from "../components/SectionHeader.tsx";
 import { SettingsEntry } from "../components/SettingsEntry.tsx";
 import { UpdateNotice } from "../update/UpdateNotice.tsx";
-import { WhatsNewNotice } from "../update/WhatsNew.tsx";
+import { WhatsNewAfterUpdate, WhatsNewNotice } from "../update/WhatsNew.tsx";
 import { ConversationView, Gone } from "../conversation/ConversationView.tsx";
 import { useI18n } from "../i18n.ts";
 import { Onboarding } from "../onboarding/Onboarding.tsx";
@@ -404,6 +404,7 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
       <ConnectionLine loaded />
       <UpdateNotice />
       <WhatsNewNotice />
+      <WhatsNewAfterUpdate />
       <BotMenu
         pressed={pressed}
         onClose={() => setPressed(null)}

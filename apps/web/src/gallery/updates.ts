@@ -14,7 +14,7 @@ import type {
 } from "@j3-bots/client-runtime";
 import { DeviceId, type ReceivedUpdateStatus } from "@j3-bots/contracts";
 import { releasePage, type UpdatePhase, type UpdateStatus } from "@j3-bots/desktop-bridge";
-import { WHATS_NEW } from "@j3-bots/i18n/whats-new/catalog";
+import { RELEASE_NOTES } from "@j3-bots/i18n/release-notes/catalog";
 import * as DateTime from "effect/DateTime";
 import type { UpdatePromptView } from "../components/UpdatePrompt";
 import type { DesktopUpdate, RemoteServerUpdate } from "../shell/data";
@@ -321,11 +321,13 @@ export const promptViews = {
 /** The prompt's quiet entry point after "Later". */
 export const laterEntry: UpdatePromptEntry = { _tag: "offer", version: NEXT };
 
-/** What's new after the server updated to 0.14.0, before it is opened, and after. */
-const shownReleases = [...WHATS_NEW].reverse();
+/** What's new after the server updated to 0.18.0, before it is opened, and after. */
+const shownReleases = [...RELEASE_NOTES].reverse();
+const versions = shownReleases.map(({ version }) => version);
 const read = { _tag: "read", releases: shownReleases } as const;
+const view = { versions, fresh: versions.slice(0, 1), notes: read, openAfterUpdate: true };
 
 export const whatsNewViews = {
-  marked: { versions: shownReleases.map(({ version }) => version), mark: "0.14.0", entries: read },
-  opened: { versions: shownReleases.map(({ version }) => version), mark: null, entries: read },
+  marked: { ...view, mark: "0.18.0", opensItself: true },
+  opened: { ...view, mark: null, opensItself: false },
 } satisfies Record<string, WhatsNewView>;
