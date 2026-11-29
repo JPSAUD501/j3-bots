@@ -291,6 +291,8 @@ export const cardTiming = {
 /** In px. */
 export const layout = {
   rosterWidth: 280,
+  /** The roster folded to its faces, beside the conversation. */
+  railWidth: 72,
   detailsWidth: 320,
   /** Maximum width of the conversation's text column. */
   textColumn: 720,

@@ -166,10 +166,11 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           ask(page, { _tag: "open", input: `${site}/${name}`, private: false, place: "panel" });
 
         yield* pairFromLink(page);
-        // Wide enough for the browser beside the conversation, about 700 pixels of it.
+        // Wide enough for the browser beside the conversation, about 700 pixels of it once the
+        // roster folds to its rail for it.
         yield* Effect.promise(async () =>
           (await app.browserWindow(page)).evaluate((window) =>
-            window.setBounds({ x: 0, y: 0, width: 1440, height: 900 }),
+            window.setBounds({ x: 0, y: 0, width: 1220, height: 900 }),
           ),
         );
         yield* Effect.promise(async () => {

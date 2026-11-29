@@ -15,6 +15,7 @@ export type ShellAction =
   | "previous"
   | "stop"
   | "closeDetails"
+  | "sidebar"
   | "settings";
 
 const handlers = new Set<(action: ShellAction) => void>();

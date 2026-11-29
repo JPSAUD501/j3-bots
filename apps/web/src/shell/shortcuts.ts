@@ -38,6 +38,12 @@ export function shellShortcuts() {
       aria: mac ? "Meta+," : "Control+,",
       matches: (e) => modifier(e) && !e.shiftKey && !e.altKey && e.key === ",",
     },
+    // Folds the roster to its faces and back, as most apps with a side list do.
+    sidebar: {
+      label: mac ? "⌘B" : "Ctrl+B",
+      aria: mac ? "Meta+B" : "Control+B",
+      matches: (e) => modifier(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "b",
+    },
     focusComposer: {
       label: "/",
       aria: "/",

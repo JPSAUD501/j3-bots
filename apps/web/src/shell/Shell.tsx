@@ -72,6 +72,8 @@ import { PairConversation } from "../components/PairConversation";
 import { ReadOnlyMark } from "../components/ReadOnlyMark";
 import type { PairIntents } from "../components/PairHeader";
 import { Roster } from "../components/Roster";
+import { RosterRail } from "../components/RosterRail";
+import { SidebarToggle } from "../components/SidebarToggle";
 import { useFoldedSections } from "../components/RosterGroups";
 import { StopUsingComputer } from "../components/LocalMode";
 import { ChangeServer } from "../components/ServerAddress";
@@ -94,6 +96,12 @@ import { useShellLayout } from "./layout";
 import { onShellAction, type ShellAction } from "./commands";
 import { rosterIntents } from "./rosterIntents";
 import { isEditable, shellShortcuts } from "./shortcuts";
+import {
+  type BesideChoice,
+  setSidebarCollapsed,
+  sidebarCollapsed,
+  useSidebarChoice,
+} from "./sidebar";
 
 /**
  * The desktop app's own browser beside the conversation: only the desktop app
@@ -314,6 +322,33 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
         ? pairKeyText(pair.botIds)
         : null;
 
+  // The roster beside the conversation folds to a rail of faces as the person left it, and while
+  // a browser is open beside the conversation, unless they unfold it then or turned that off. A
+  // phone shows the roster alone, whole.
+  const sidebarChoice = useSidebarChoice();
+  const [besideChoice, setBesideChoice] = useState<BesideChoice | null>(null);
+  const beside =
+    aside === "browser" && layout === "wide" ? { opening: browserOpening.count } : null;
+  const railed = layout !== "phone" && sidebarCollapsed(sidebarChoice, beside, besideChoice);
+  // The whole roster over the rail, from its search, while the same conversation shows.
+  // Choosing a conversation puts it away for good, as does the roster unfolding: coming back to
+  // the conversation, or to the rail, reopens nothing.
+  const [peek, setPeek] = useState<{ readonly selectionKey: string | null } | null>(null);
+  if (peek !== null && (peek.selectionKey !== selectionKey || !railed)) setPeek(null);
+  const peeking = railed && peek !== null;
+  // What takes focus as the rail or the roster comes in its place: the button the person pressed
+  // went with what it was in.
+  const [sidebarFocus, setSidebarFocus] = useState<"toggle" | "search" | null>(null);
+  const toggleSidebar = (from: "button" | "key") => {
+    if (beside !== null && sidebarChoice.autoCollapse) {
+      setBesideChoice({ opening: beside.opening, collapsed: !railed });
+    } else setSidebarCollapsed(!railed);
+    setPeek(null);
+    // Focus on what goes with the roster as it folds or unfolds stays in it, on the toggle.
+    const kept = rosterRef.current?.contains(document.activeElement) === true;
+    setSidebarFocus(from === "button" || kept ? "toggle" : null);
+  };
+
   // The conversation the operator can see: the one shown, with no sheet or
   // dialog over it, as read tracking also tells. Any other, and what is
   // covered, notifies when something arrives there.
@@ -400,6 +435,11 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
         if (data.settingsOpen) return false;
         openSettings(intents);
         return true;
+      case "sidebar":
+        // A phone shows the roster alone, with no rail.
+        if (layout === null || layout === "phone") return false;
+        toggleSidebar("key");
+        return true;
       case "next":
       case "previous": {
         // In the order the roster draws them, so the keys walk what the operator sees.
@@ -466,7 +506,9 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
             ? "stop"
             : shortcuts.settings.matches(event)
               ? "settings"
-              : null;
+              : shortcuts.sidebar.matches(event)
+                ? "sidebar"
+                : null;
     if (action !== null && act(action)) event.preventDefault();
   });
   // The same actions asked for from outside, as the desktop app's menus do, wait for the
@@ -585,10 +627,48 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
       sections={data.sections}
       intents={rosterIntents(intents, navigation)}
       folded={folded}
-      footer={<SettingsButton data={data} intents={intents} />}
+      collapse={
+        layout === "phone" ? undefined : (
+          // Over the conversation from the rail, it keeps the roster unfolded.
+          <SidebarToggle
+            collapsed={peeking}
+            onToggle={() => toggleSidebar("button")}
+            focused={sidebarFocus === "toggle"}
+            onFocused={() => setSidebarFocus(null)}
+          />
+        )
+      }
+      searchFirst={peeking}
       ref={rosterRef}
     />
   );
+  const rail = railed ? (
+    <RosterRail
+      items={data.roster}
+      sections={data.sections}
+      selected={selected}
+      rowLink={navigation.rowLink}
+      folded={folded}
+      onSearch={() => {
+        setPeek({ selectionKey });
+        setSidebarFocus(null);
+      }}
+      searchFocused={sidebarFocus === "search"}
+      onSearchFocused={() => setSidebarFocus(null)}
+      onNewBot={intents.newBot}
+      onNewFromTemplate={intents.newBotFromTemplate}
+      onNewRoom={intents.newRoom}
+      expand={
+        <SidebarToggle
+          collapsed
+          onToggle={() => toggleSidebar("button")}
+          focused={sidebarFocus === "toggle"}
+          onFocused={() => setSidebarFocus(null)}
+        />
+      }
+      ref={rosterRef}
+    />
+  ) : null;
 
   let conversation: ReactElement = <NoSelection nextShortcut={shortcuts.nextBot.label} />;
   let details: ReactElement | null = null;
@@ -1008,6 +1088,15 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
             <LinkOpenerContext value={openLink}>
               <AppShell
                 roster={roster}
+                rail={rail}
+                peeking={peeking}
+                onPeekEnd={(returnFocus) => {
+                  setPeek(null);
+                  setSidebarFocus(returnFocus ? "search" : null);
+                }}
+                rosterFooter={
+                  <SettingsButton data={data} intents={intents} compact={railed && !peeking} />
+                }
                 conversation={conversation}
                 details={details}
                 asideKind={aside === "browser" ? "browser" : "details"}

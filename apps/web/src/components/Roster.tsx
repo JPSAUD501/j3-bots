@@ -66,6 +66,7 @@ import {
 import { RosterRow } from "./RosterRow";
 import { Button } from "./ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "./ui/menu";
+import { Hint } from "./ui/tooltip";
 
 const sameKey = (item: RosterItem, key: RosterItemKey | null) =>
   key !== null &&
@@ -171,7 +172,10 @@ interface RosterProps {
   readonly intents: RosterIntents;
   /** The sections folded on this device: the shell's, since its keys skip what they hide. */
   readonly folded: FoldedSections;
-  readonly footer?: ReactNode;
+  /** The button that folds the roster to its faces, at the end of its top row; none on a phone. */
+  readonly collapse?: ReactNode;
+  /** The search takes focus as the roster shows: it opened from the rail's search. */
+  readonly searchFirst?: boolean;
   /**
    * The roster's landmark. It takes focus only from code, where neither a row
    * nor the search should: see `Shell`.
@@ -201,7 +205,8 @@ export function Roster({
   onNewRoom,
   intents,
   folded,
-  footer,
+  collapse,
+  searchFirst = false,
   ref,
 }: RosterProps) {
   const { t } = useI18n();
@@ -340,7 +345,6 @@ export function Roster({
 
   return (
     <nav
-      data-slot="roster"
       ref={ref}
       aria-label={t("roster.label")}
       tabIndex={-1}
@@ -358,6 +362,8 @@ export function Roster({
           <input
             type="search"
             data-roster-search=""
+            // Only when the person pressed the rail's search, which this field takes the place of.
+            autoFocus={searchFirst}
             value={query}
             onChange={(e) => setQuery(e.currentTarget.value)}
             placeholder={t("roster.search")}
@@ -375,33 +381,13 @@ export function Roster({
             </button>
           )}
         </label>
-        <Menu>
-          <MenuTrigger render={<Button variant="ghost" size="icon" aria-label={t("roster.new")} />}>
-            <PlusIcon />
-          </MenuTrigger>
-          <MenuPopup side="bottom" align="end">
-            <MenuItem onClick={onNewBot} icon={<BotIcon />}>
-              {t("roster.newBot")}
-            </MenuItem>
-            <MenuItem onClick={onNewFromTemplate} icon={<FileInputIcon />}>
-              {t("roster.newFromTemplate")}
-            </MenuItem>
-            {/* A room needs two bots: with fewer, the row says so and makes a bot instead. */}
-            {bots.size >= ROOM_MEMBERS.min ? (
-              <MenuItem onClick={onNewRoom} icon={<UsersIcon />}>
-                {t("roster.newRoom")}
-              </MenuItem>
-            ) : (
-              <MenuItem
-                onClick={onNewBot}
-                icon={<UsersIcon />}
-                hint={t("roster.newRoom.needsBots")}
-              >
-                {t("roster.newRoom")}
-              </MenuItem>
-            )}
-          </MenuPopup>
-        </Menu>
+        <NewMenu
+          onNewBot={onNewBot}
+          onNewFromTemplate={onNewFromTemplate}
+          onNewRoom={onNewRoom}
+          side="bottom"
+        />
+        {collapse}
       </div>
       {/* The lists keep their own place as rows move (`ReorderList`), so the browser's anchoring stays out. */}
       <div
@@ -410,7 +396,6 @@ export function Roster({
       >
         {body}
       </div>
-      {footer}
       <RosterQuestionDialog
         question={question}
         onClose={() => setQuestion(null)}
@@ -435,5 +420,53 @@ function RosterEmpty({ query }: { query: string }) {
         {query === "" ? t("roster.empty") : t("roster.noMatch", { query })}
       </p>
     </div>
+  );
+}
+
+/** New: a bot, a bot from a template, or a room, from the roster's top row or its rail. */
+export function NewMenu({
+  onNewBot,
+  onNewFromTemplate,
+  onNewRoom,
+  side,
+  hinted = false,
+}: {
+  readonly onNewBot: () => void;
+  readonly onNewFromTemplate: () => void;
+  readonly onNewRoom: () => void;
+  /** Under the button beside the search; beside the rail's. */
+  readonly side: "bottom" | "inline-end";
+  /** Its name shows by it, as on the rail, where no search field says what is around it. */
+  readonly hinted?: boolean;
+}) {
+  const { t } = useI18n();
+  const bots = useBots();
+  const trigger = (
+    <MenuTrigger render={<Button variant="ghost" size="icon" aria-label={t("roster.new")} />}>
+      <PlusIcon />
+    </MenuTrigger>
+  );
+  return (
+    <Menu>
+      {hinted ? <Hint label={t("roster.new")}>{trigger}</Hint> : trigger}
+      <MenuPopup side={side} align={side === "bottom" ? "end" : "start"}>
+        <MenuItem onClick={onNewBot} icon={<BotIcon />}>
+          {t("roster.newBot")}
+        </MenuItem>
+        <MenuItem onClick={onNewFromTemplate} icon={<FileInputIcon />}>
+          {t("roster.newFromTemplate")}
+        </MenuItem>
+        {/* A room needs two bots: with fewer, the row says so and makes a bot instead. */}
+        {bots.size >= ROOM_MEMBERS.min ? (
+          <MenuItem onClick={onNewRoom} icon={<UsersIcon />}>
+            {t("roster.newRoom")}
+          </MenuItem>
+        ) : (
+          <MenuItem onClick={onNewBot} icon={<UsersIcon />} hint={t("roster.newRoom.needsBots")}>
+            {t("roster.newRoom")}
+          </MenuItem>
+        )}
+      </MenuPopup>
+    </Menu>
   );
 }

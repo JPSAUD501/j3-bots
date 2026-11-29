@@ -116,6 +116,7 @@ import { PairingQr } from "./PairingQr";
 import { TailscaleReach } from "./TailscaleReach";
 import { PhoneAccessSetting } from "./PhoneAccess";
 import { Section, SwitchRow } from "./SettingsSection";
+import { setSidebarAutoCollapse, useSidebarChoice } from "../shell/sidebar";
 import { SignOutDevice } from "./SignOutDevice";
 import { SkeletonRows } from "./ui/skeleton";
 import { UsageSection } from "./UsageSection";
@@ -1425,10 +1426,11 @@ function LocalServerUpdateLine({ local }: { local: DesktopLocal }) {
   }
 }
 
-/** The theme and the language, kept on this device only. */
+/** The theme, the language and how the list beside the browser behaves, kept on this device only. */
 function AppearanceSection() {
   const { t } = useI18n();
   const { appearance, language } = usePreferences();
+  const { autoCollapse } = useSidebarChoice();
   const appearanceId = useId();
   const languageId = useId();
   const appearances: ReadonlyArray<{ value: Appearance; label: string }> = [
@@ -1475,6 +1477,13 @@ function AppearanceSection() {
           ))}
         </select>
       </div>
+      <SwitchRow
+        label={t("settings.sidebar.autoCollapse")}
+        hint={t("settings.sidebar.autoCollapse.hint")}
+        checked={autoCollapse}
+        readOnly={false}
+        onChange={setSidebarAutoCollapse}
+      />
     </Section>
   );
 }

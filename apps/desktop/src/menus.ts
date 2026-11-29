@@ -49,6 +49,9 @@ const decodeShortcut = Schema.decodeUnknownOption(ShortcutRequest);
 
 const MAC = process.platform === "darwin";
 
+/** The page's shortcuts a macOS menu would take from what is typed (`pageKey`). */
+const UNBOUND_ON_MAC: ReadonlySet<string> = new Set(["/", "CommandOrControl+B"]);
+
 /**
  * The tray's icon: the app icon's mark, its light in its waiting form while
  * something waits, in `theme`, the one the system draws its tray in.
@@ -143,8 +146,11 @@ export const serve = Effect.fn("desktop.menus")(function* ({
         /** A shortcut the page handles: shown in the menu, its keys left to the page. */
         const pageKey = (accelerator: string): Partial<MenuItemConstructorOptions> =>
           // On macOS a menu always takes its keys, which would take `/` from
-          // what is typed: it is named, not bound.
-          MAC && accelerator === "/" ? {} : { accelerator, registerAccelerator: false };
+          // what is typed, and ⌘B from every page of the browser panel and
+          // window, where it makes text bold: those are named, not bound.
+          MAC && UNBOUND_ON_MAC.has(accelerator)
+            ? {}
+            : { accelerator, registerAccelerator: false };
         const go: MenuItemConstructorOptions[] = [
           {
             id: "quickAccess",
@@ -187,6 +193,12 @@ export const serve = Effect.fn("desktop.menus")(function* ({
             label: t("desktop.menu.closeDetails"),
             // No key: Escape closes what lies over something, and the panel lies beside.
             click: () => send({ _tag: "closeDetails" }),
+          },
+          {
+            id: "sidebar",
+            label: t("desktop.menu.sidebar"),
+            ...pageKey("CommandOrControl+B"),
+            click: () => send({ _tag: "sidebar" }),
           },
           { type: "separator" },
           {
