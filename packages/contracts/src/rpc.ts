@@ -119,6 +119,7 @@ import {
   SignInHarness,
 } from "./provider.ts";
 import {
+  LoginAccount,
   LoginCandidate,
   LoginMatch,
   MAX_LOGIN_MATCHES,
@@ -289,7 +290,8 @@ export const RosterRpcs = RpcGroup.make(
         /**
          * Always `true` from a server that saves and fills the person's
          * logins from a desktop's browser (decision 0114): it serves
-         * `secrets.matchOffer`, `secrets.saveFromTab` and `secrets.fillTab`,
+         * `secrets.matchOffer`, `secrets.saveFromTab`, `secrets.accountsForTab`
+         * and `secrets.fillTab`,
          * and keeps whether a login is for the person. A client offers to
          * save and fill logins, and the "for you" switch, only then.
          */
@@ -1504,6 +1506,20 @@ export const SecretsRpcs = RpcGroup.make(
   Rpc.make("secrets.saveFromTab", {
     payload: { id: SecretId, tab: BrowserTabRef, offer: BrowserLoginOffer },
     success: Schema.Struct({ outcome: LoginSaveOutcome, secret: Secret }),
+    error: CommandError,
+  }),
+  /**
+   * The logins for the person on the page a tab of this desktop's browser
+   * has committed (decision 0114), each with its user name, for the key in
+   * the address bar to name them by their accounts. The server opens no
+   * password and records no reveal: the user name is the person's own, shown
+   * in their own browser, as the offer to save one shows it. Empty for a page
+   * no login is filled on. Fails with `NotFound("browser-tab")` for a tab not
+   * on the caller's desktop.
+   */
+  Rpc.make("secrets.accountsForTab", {
+    payload: { tab: BrowserTabRef },
+    success: Schema.Array(LoginAccount),
     error: CommandError,
   }),
   /**

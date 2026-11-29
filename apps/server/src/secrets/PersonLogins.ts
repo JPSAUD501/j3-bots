@@ -5,6 +5,7 @@ import {
   type BrowserTabRef,
   Conflict,
   type DeviceId,
+  type LoginAccount,
   type LoginOfferMatch,
   type LoginSaveOutcome,
   NotFound,
@@ -50,6 +51,11 @@ export class PersonLogins extends Context.Service<
       { readonly outcome: LoginSaveOutcome; readonly secret: Secret },
       Conflict | NotFound
     >;
+    /** `secrets.accountsForTab`, for the person on `device`. */
+    readonly accountsForTab: (input: {
+      readonly tab: BrowserTabRef;
+      readonly device: DeviceId;
+    }) => Effect.Effect<ReadonlyArray<LoginAccount>, Conflict | NotFound>;
     /** `secrets.fillTab`, for the person on `device`. */
     readonly fillTab: (input: {
       readonly id: SecretId;
@@ -139,6 +145,17 @@ export const layer = Layer.effect(
         .pipe(Effect.catchTag("Invalid", () => Effect.die("A kept login had a one-time code.")));
     });
 
+    const accountsForTab = Effect.fn("PersonLogins.accountsForTab")(function* (input: {
+      readonly tab: BrowserTabRef;
+      readonly device: DeviceId;
+    }) {
+      const { page } = yield* personTab(input.tab, input.device);
+      // The logins `secrets.fillTab` would fill on the committed page, and no other site's.
+      const at = pageOrigin(page.url);
+      if ("refused" in at || page.loadError !== null) return [];
+      return yield* secrets.personAccounts(at.origin);
+    });
+
     const fillTab = Effect.fn("PersonLogins.fillTab")(function* (input: {
       readonly id: SecretId;
       readonly tab: BrowserTabRef;
@@ -186,6 +203,6 @@ export const layer = Layer.effect(
       return result satisfies PersonFillOutcome;
     });
 
-    return PersonLogins.of({ matchOffer, saveFromTab, fillTab });
+    return PersonLogins.of({ matchOffer, saveFromTab, accountsForTab, fillTab });
   }),
 );

@@ -999,6 +999,10 @@ export const serveBrowser = (options: {
           case "offered":
             changed();
             return;
+          case "filled":
+            // As Chromium's autofill leaves the person in the filled field, not on the key.
+            focusPage(event.tab);
+            return;
           case "held": {
             const holds = (held.get(event.tab) ?? 0) + (event.held ? 1 : -1);
             if (holds > 0) held.set(event.tab, holds);

@@ -7688,6 +7688,7 @@ function LoginOfferFrame({ found }: { readonly found: "new" | "changed" }) {
     saved: [],
     match: () => Promise.resolve({ _tag: "done", value: found }),
     save: secrets.intents.saveFromTab,
+    accounts: secrets.intents.accountsForTab,
     fill: secrets.intents.fillTab,
   }));
   return (

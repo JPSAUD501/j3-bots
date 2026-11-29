@@ -9,6 +9,7 @@ import type {
   RosterItemKey,
 } from "@j3-bots/contracts";
 import {
+  useCallback,
   useEffect,
   useEffectEvent,
   useId,
@@ -102,8 +103,8 @@ const desktopBrowserPanel = deferred(() =>
 const DesktopBrowserPanel = desktopBrowserPanel.Component;
 
 // Not part of the app's first load: the first run. The details and the
-// browser beside a conversation are: the shell moves focus into them, and hands
-// them Escape, as they open.
+// browser beside a conversation are: the shell moves focus into them as they
+// open, and as a sheet they take Escape at once.
 const Onboarding = onboarding.Component;
 
 interface ShellNavigation {
@@ -163,7 +164,20 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   // Between the header and the composer: a connector's app full screen covers it.
   const [appArea, setAppArea] = useState<HTMLDivElement | null>(null);
   const rosterRef = useRef<HTMLElement>(null);
-  const [containerRef, layout] = useShellLayout();
+  const [layoutRef, layout] = useShellLayout();
+  // The shell's own element: a modal over all of it, as Settings is, leaves the shortcuts nothing.
+  const shellRef = useRef<HTMLElement | null>(null);
+  const containerRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      shellRef.current = element;
+      const stop = layoutRef(element);
+      return () => {
+        shellRef.current = null;
+        if (typeof stop === "function") stop();
+      };
+    },
+    [layoutRef],
+  );
   // What the operator opens most once the app is up, fetched when the page is idle: in the
   // desktop app, its browser too.
   useEffect(
@@ -368,8 +382,13 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
     }
   }, [selectionKey, aside, detailsModal]);
 
-  /** Does `action`; whether it did anything, so a key that did nothing is left to the page. */
+  /**
+   * Does `action`; whether it did anything, so a key that did nothing is left to the page. A
+   * modal over the whole shell, as Settings, a confirmation or the new bot's dialog is, covers
+   * everything an action acts on: none acts until it closes.
+   */
   const act = useEffectEvent((action: ShellAction): boolean => {
+    if (shellRef.current === null || isCovered(shellRef.current)) return false;
     switch (action) {
       case "closeDetails":
         if (aside === null) return false;
@@ -428,29 +447,33 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     // A key an input method composes with is the input method's.
     if (event.defaultPrevented || event.isComposing || detailsCover) return;
-    // Keys pressed in a dialog over the shell, such as a confirmation, are that dialog's.
-    if (event.target instanceof Element && event.target.closest("[role=alertdialog]")) return;
-    const action: ShellAction | null =
-      event.key === "Escape"
-        ? "closeDetails"
-        : shortcuts.nextBot.matches(event)
-          ? "next"
-          : shortcuts.previousBot.matches(event)
-            ? "previous"
-            : shortcuts.focusComposer.matches(event) && !isEditable(event.target)
-              ? "composer"
-              : shortcuts.stop.matches(event)
-                ? "stop"
-                : shortcuts.settings.matches(event)
-                  ? "settings"
-                  : null;
+    // Keys pressed in a dialog, modal or not, as the one a page in the browser waits on, are its.
+    if (
+      event.target instanceof Element &&
+      event.target.closest("[role=dialog], [role=alertdialog]")
+    )
+      return;
+    // Escape closes what lies over something: a menu, a dialog, the details or the browser as a
+    // sheet below `wide`, each by its own handling. A panel beside the conversation lies over
+    // nothing, and stays until closed from its button or the menu: a second Escape after a menu
+    // closed would lose it.
+    const action: ShellAction | null = shortcuts.nextBot.matches(event)
+      ? "next"
+      : shortcuts.previousBot.matches(event)
+        ? "previous"
+        : shortcuts.focusComposer.matches(event) && !isEditable(event.target)
+          ? "composer"
+          : shortcuts.stop.matches(event)
+            ? "stop"
+            : shortcuts.settings.matches(event)
+              ? "settings"
+              : null;
     if (action !== null && act(action)) event.preventDefault();
   });
-  // The same actions asked for from outside, as the desktop app's menus do,
-  // wait for the details' dialog and a confirmation as their keys do; the
-  // details' dialog closes as Escape closes it.
+  // The same actions asked for from outside, as the desktop app's menus do, wait for the
+  // details' dialog as their keys do, and for any modal over the shell (`act`); the details'
+  // dialog closes as Escape closes it.
   const onAction = useEffectEvent((action: ShellAction) => {
-    if (document.querySelector("[role=alertdialog]") !== null) return;
     // While the operator types into the bot's page, its keys are the page's, the menus' included.
     if (document.activeElement?.closest("[data-browser-page]")) return;
     if (detailsCover && action !== "closeDetails") return;

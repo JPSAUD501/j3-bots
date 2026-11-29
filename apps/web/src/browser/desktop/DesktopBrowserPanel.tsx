@@ -46,7 +46,10 @@ export function DesktopBrowserPanel({
   readonly held: boolean;
   /** The person's secrets, which keep the logins the browser saves and fills for them. */
   readonly secrets: Pick<SecretsAccess, "view"> & {
-    readonly intents: Pick<SecretsAccess["intents"], "matchOffer" | "saveFromTab" | "fillTab">;
+    readonly intents: Pick<
+      SecretsAccess["intents"],
+      "matchOffer" | "saveFromTab" | "accountsForTab" | "fillTab"
+    >;
   };
   readonly ref?: Ref<BrowserViewerHandle>;
 }) {

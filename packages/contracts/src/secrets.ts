@@ -408,6 +408,15 @@ export const PersonFillOutcome = Schema.Union([
 export type PersonFillOutcome = typeof PersonFillOutcome.Type;
 
 /**
+ * A login for the person on a tab's page, as the key in the desktop's
+ * address bar names it (`secrets.accountsForTab`): by its user name, as any
+ * browser's list of saved logins does, empty for a login with none. Never
+ * its password.
+ */
+export const LoginAccount = Schema.Struct({ id: SecretId, username: Schema.String });
+export type LoginAccount = typeof LoginAccount.Type;
+
+/**
  * How a login the person sent stands against the saved ones, for the offer
  * to save it (`secrets.matchOffer`): a login of the site with its user name
  * and password (`same`, so nothing is offered), with another password
