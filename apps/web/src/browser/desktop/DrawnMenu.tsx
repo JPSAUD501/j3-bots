@@ -36,13 +36,24 @@ export function DrawnMenu({
     answered.current = id;
     command({ _tag: "contextMenu", menu: id, chosen });
   };
-  // A newer menu takes the place of one still open, which the app has let go of already.
+  /** The menu open now, which the page answers as closed should it go while open. */
+  const shown = useRef<string | null>(null);
+  // A newer menu takes the place of one still open, which the app has let go of already. One
+  // over a tab not of this place is answered as closed, so the app gives the page its keys back.
   const opened = useEffectEvent((next: BrowserContextMenu) => {
-    if (!tabs.includes(next.tab)) return;
+    if (!tabs.includes(next.tab)) {
+      answer(next.id, null);
+      return;
+    }
+    shown.current = next.id;
     setMenu(next);
     setOpen(true);
   });
+  const dropped = useEffectEvent(() => {
+    if (shown.current !== null) answer(shown.current, null);
+  });
   useEffect(() => bridge.onContextMenu(opened), [bridge]);
+  useEffect(() => () => dropped(), []);
   useEffect(() => {
     onCover("contextMenu", open);
   }, [onCover, open]);
@@ -60,6 +71,7 @@ export function DrawnMenu({
       onOpenChange={(next) => {
         if (next) return;
         answer(menu.id, null);
+        shown.current = null;
         setOpen(false);
       }}
     >
@@ -72,7 +84,8 @@ export function DrawnMenu({
           collisionPadding={8}
           className="z-50"
         >
-          <MenuPrimitive.Popup className={cn(popup, "max-w-80 min-w-56")}>
+          {/* The app gives the keys back, to the page or wherever the row takes the person. */}
+          <MenuPrimitive.Popup finalFocus={false} className={cn(popup, "max-w-80 min-w-56")}>
             {menu.rows.map((row, index) =>
               row._tag === "separator" ? (
                 // oxlint-disable-next-line react/no-array-index-key -- rows are positional: the app is answered with a row's place
