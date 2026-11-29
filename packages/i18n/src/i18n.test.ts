@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vite-plus/test";
 import { createI18n } from "./catalogs.ts";
-import { resolveLocale } from "./i18n.ts";
+import { i18nOf, resolveLocale } from "./i18n.ts";
 
 describe("createI18n", () => {
   it("fills placeholders, formatting numbers for the language", () => {
@@ -36,6 +36,15 @@ describe("createI18n", () => {
   it("fills the other placeholders of a plural sentence", () => {
     expect(createI18n("en").plural("schedule.everyMinutes", 15)).toBe("Every 15 minutes");
     expect(createI18n("en").plural("schedule.everyMinutes", 1)).toBe("Every minute");
+  });
+});
+
+describe("i18nOf", () => {
+  it("names a sentence its part of a catalog lacks when it is read", () => {
+    const part = i18nOf("en", { "roster.empty": "No bots yet." });
+    expect(part.t("roster.empty")).toBe("No bots yet.");
+    expect(() => part.t("roster.label")).toThrow("Missing message: roster.label");
+    expect(() => part.plural("work.steps", 2)).toThrow("Missing message: work.steps.other");
   });
 });
 

@@ -10,6 +10,7 @@ import {
 } from "@j3-bots/contracts";
 import { defineConfig, loadEnv, type Plugin } from "vite-plus";
 import { bundleInputs } from "../../scripts/bundle-inputs.ts";
+import { windowMessages } from "./i18n/plugin.ts";
 import { pwa } from "./pwa/plugin.ts";
 
 /**
@@ -56,6 +57,7 @@ export default defineConfig(({ mode }) => {
       }),
       react({ compiler: true }),
       tailwindcss(),
+      windowMessages(),
       pwa(),
       visualFrame(),
       // What the release's third-party notices are made from (scripts/build-release.ts).

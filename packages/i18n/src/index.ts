@@ -6,5 +6,12 @@
  * server read the same catalog.
  */
 export { createI18n } from "./catalogs.ts";
-export { type I18n, type KeyWith, LANGUAGE_NAMES, resolveLocale } from "./i18n.ts";
+export {
+  type I18n,
+  type KeyWith,
+  LANGUAGE_NAMES,
+  type Messages,
+  i18nOf,
+  resolveLocale,
+} from "./i18n.ts";
 export { type NotificationNames, type NotificationText, notificationText } from "./notification.ts";

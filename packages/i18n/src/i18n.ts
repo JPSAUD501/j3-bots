@@ -33,6 +33,13 @@ type Keeping<P extends string> = [P] extends [never]
 export type Catalog = { readonly [K in MessageKey]: Keeping<Placeholders<Source[K]>> };
 
 /**
+ * Some of a language's sentences: a whole catalog, or the part of it a page
+ * needs, such as one window of the web client's (apps/web/i18n). Reading a
+ * sentence it lacks throws.
+ */
+export type Messages = { readonly [K in MessageKey]?: string };
+
+/**
  * `C` as it is when no sentence of it has a placeholder the source lacks;
  * otherwise each such sentence's type names what it adds, so `C` is refused.
  */
@@ -97,8 +104,8 @@ export interface I18n {
 
 const PLACEHOLDER = /\{(\w+)\}/g;
 
-/** The translation layer over `catalog`, the language `locale`'s sentences. */
-export function i18nOf(locale: Language, catalog: Catalog): I18n {
+/** The translation layer over `messages`, sentences in the language `locale`. */
+export function i18nOf(locale: Language, messages: Messages): I18n {
   const numbers = new Intl.NumberFormat(locale);
   const pluralRules = new Intl.PluralRules(locale);
   const fill = (text: string, params: Readonly<Record<string, string | number>> = {}) =>
@@ -107,10 +114,11 @@ export function i18nOf(locale: Language, catalog: Catalog): I18n {
       if (value === undefined) return whole;
       return typeof value === "number" ? numbers.format(value) : value;
     });
-  const isKey = (key: string): key is MessageKey => key in catalog;
+  const isKey = (key: string): key is MessageKey => key in messages;
   const lookup = (key: string): string => {
-    if (!isKey(key)) throw new Error(`Missing message: ${key}`);
-    return catalog[key];
+    const text = isKey(key) ? messages[key] : undefined;
+    if (text === undefined) throw new Error(`Missing message: ${key}`);
+    return text;
   };
   const split = <V extends object>(text: string, values: Readonly<Record<string, V>>) => {
     const parts: Array<string | V> = [];
@@ -126,13 +134,13 @@ export function i18nOf(locale: Language, catalog: Catalog): I18n {
   };
   const pluralText = (key: string, count: number) => {
     const one = `${key}.one`;
-    return lookup(pluralRules.select(count) === "one" && one in catalog ? one : `${key}.other`);
+    return lookup(pluralRules.select(count) === "one" && one in messages ? one : `${key}.other`);
   };
   return {
     locale,
-    t: (key, ...args) => fill(catalog[key], args[0]),
+    t: (key, ...args) => fill(lookup(key), args[0]),
     parts: <V extends object>(key: MessageKey, values: Readonly<Record<string, V>>) =>
-      split(catalog[key], values),
+      split(lookup(key), values),
     plural: (key, count, ...args) => fill(pluralText(key, count), { ...args[0], count }),
     pluralParts: <V extends object>(
       key: string,

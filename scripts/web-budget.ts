@@ -10,9 +10,10 @@
 //
 // A window's first load is its entry, its route's code, and every chunk and
 // stylesheet those import statically, followed through the build's manifest.
-// The budget counts those bytes gzipped, as the server sends them. Code a
-// window loads only once it is up (`deferred` components, documents, the
-// language catalog the operator does not read) is reported, not budgeted.
+// The budget counts those bytes gzipped, as the server sends them, with the
+// window's sentences in one language. Code a window loads only once it is up
+// (`deferred` components, documents, the languages the operator does not
+// read) is reported, not budgeted.
 // See docs/operations/performance.md.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
@@ -35,12 +36,11 @@ const SURFACES: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
   ["record", ["index.html", "src/routes/record.tsx?tsr-split=component"]],
 ]);
 /**
- * And the operator's language, which every window reads before it shows
- * anything: the larger catalog (packages/i18n/src/pt-BR.ts) stands for
- * either. It is a chunk of its own only while it loads apart; otherwise it is
- * in the chunks above, and counted there.
+ * And the window's sentences in the operator's language, which it reads
+ * before it shows anything (apps/web/i18n/plugin.ts): Brazilian Portuguese,
+ * the longer, stands for either.
  */
-const CATALOG = "pt-BR";
+const messagesOf = (surface: string) => `virtual:j3-bots/messages/${surface}/pt-BR`;
 
 /** Room above the measured size a new budget leaves, so small changes pass. */
 const HEADROOM = 1.02;
@@ -155,12 +155,10 @@ NodeChildProcess.execFileSync("vp", ["build", "--manifest"], {
 const manifest = readManifest();
 const budget = readBudget();
 
-const catalog = [...manifest].find(([, chunk]) => chunk.name === CATALOG)?.[0];
-
 const measured = new Map<string, Size>();
 const loadedFirst = new Set<string>();
 for (const [surface, keys] of SURFACES) {
-  const files = firstLoad(manifest, catalog === undefined ? keys : [...keys, catalog]);
+  const files = firstLoad(manifest, [...keys, messagesOf(surface)]);
   for (const file of files) loadedFirst.add(file);
   measured.set(surface, total(files));
 }
