@@ -429,12 +429,6 @@ export const layer = Layer.effect(
     };
 
     /**
-     * Saves a change, decided in its transaction (`decide`) from the bot as it
-     * is then and one engine status read there: a change that no longer
-     * applies saves nothing. A new model or permission mode is recorded as
-     * `chooser`'s choice.
-     */
-    /**
      * The notice that bot `by` changed another bot's look, in that bot's own
      * conversation, when its name, title or avatar now differs.
      */
@@ -451,6 +445,12 @@ export const layer = Layer.effect(
             null,
           );
 
+    /**
+     * Saves a change, decided in its transaction (`decide`) from the bot as it
+     * is then and one engine status read there: a change that no longer
+     * applies saves nothing. A new model or permission mode is recorded as
+     * `chooser`'s choice.
+     */
     const applyChange = Effect.fn("Bots.change")(function* (input: {
       readonly commandId: CommandId;
       readonly botId: BotId;

@@ -855,18 +855,27 @@ export const layer = Layer.effect(
       // is the bot's to judge, and a teammate's conversation says who did it.
       update_profile: handler(tools.update_profile.input, (input, call) =>
         Effect.gen(function* () {
-          const { bot: target, ...profile } = input;
+          const { bot: target, avatar, ...rest } = input;
+          if (Option.isNone(yield* store.find(call.caller.botId))) {
+            return yield* new Refused({ reason: "You no longer exist." });
+          }
+          const unknown = () =>
+            new Refused({ reason: MANAGEMENT_REFUSED.unknownBot(target ?? call.caller.botId) });
           const botId =
             target === undefined
               ? call.caller.botId
               : Option.getOrNull(Schema.decodeOption(BotId)(target));
-          const unknown = () =>
-            new Refused({ reason: MANAGEMENT_REFUSED.unknownBot(target ?? call.caller.botId) });
-          if (botId === null) return yield* unknown();
+          const found = botId === null ? Option.none() : yield* store.find(botId);
+          if (Option.isNone(found)) return yield* unknown();
+          // A part of the avatar left out stays as the bot has it.
+          const profile =
+            avatar === undefined
+              ? rest
+              : { ...rest, avatar: { ...found.value.bot.profile.avatar, ...avatar } };
           const bot = yield* bots
             .update({
               commandId: commandIdOf(call.requestId),
-              botId,
+              botId: found.value.bot.id,
               changes: { profile },
               by: call.caller.botId,
             })

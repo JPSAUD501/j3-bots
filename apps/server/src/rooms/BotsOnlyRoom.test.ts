@@ -93,8 +93,8 @@ const noticesOf = (botId: BotId) =>
 
 /**
  * The operator asks `starter` for a room of bots only with `others`; its turn
- * starts it, with a kickoff that wakes every other member, and goes on
- * running.
+ * starts it, leaving its place to the default, with a kickoff that wakes
+ * every other member, and goes on running.
  */
 const startBotsOnly = (starter: Member, others: ReadonlyArray<Member>) =>
   Effect.gen(function* () {
@@ -105,7 +105,6 @@ const startBotsOnly = (starter: Member, others: ReadonlyArray<Member>) =>
       members: others.map((one) => one.bot.id),
       kickoff: "Settle the launch plan: Pip the date, then me the checklist.",
       with_user: false,
-      listed: false,
     });
     return { roomId: decodeStarted(resultOf(started)).id, turnId };
   });
@@ -118,7 +117,7 @@ it.effect("starts a room of bots only on the operator's word, hidden, its member
 
     const room = Option.getOrThrow(yield* (yield* Rooms).find(roomId));
     assert.isTrue(room.botsOnly);
-    // Behind the scenes, as the bot asked.
+    // Behind the scenes: the bot did not say where, and the operator is not in it.
     assert.isTrue(room.hidden);
     yield* nextTurn(pip.bot.id);
     const envelope = yield* lastEnvelope(pip);

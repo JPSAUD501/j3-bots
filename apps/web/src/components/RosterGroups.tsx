@@ -343,7 +343,7 @@ export function Backstage({
 }: {
   items: ReadonlyArray<RosterItem>;
   /** The "Between bots" section, or null while no pair of bots wrote each other. */
-  between: ReactNode | null;
+  between: ReactNode;
   selected: RosterItemKey | null;
   rowLink: (item: RosterItem) => ReactElement;
   onBack: () => void;

@@ -63,10 +63,11 @@ export function BackstageScreen({ navigation }: NativeStackScreenProps<Screens, 
   useLayoutEffect(() => {
     navigation.setOptions({ title });
   }, [navigation, title]);
-  if (roster._tag === "loading" || lines === null) return <Connecting />;
+  if (roster._tag === "loading" || pairs._tag === "loading" || lines === null) {
+    return <Connecting />;
+  }
   const items = backstageItems(roster.value);
   const sizes = rosterSizes(lines);
-  // The pairs come with the roster's bots; until they are read there are none.
   const between = pairs._tag === "ready" ? betweenBots(pairs.value, roster.value) : [];
   return (
     <>

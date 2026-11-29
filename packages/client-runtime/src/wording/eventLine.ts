@@ -68,8 +68,6 @@ const runsOf = <K extends string>(
 
 const textOf = (runs: ReadonlyArray<EventRun>) => runs.map((run) => run.text).join("");
 
-/** A teammate message's urgency and where it stands: a card in a bot's conversation, or a message between two. */
-
 /** Where a teammate message stands, when that is anything but sent. */
 function stateMark(state: HandoffState, i18n: I18n): EventMark | null {
   switch (state) {
@@ -96,6 +94,11 @@ export function handoffMarks(
   return state === null ? [] : [state];
 }
 
+/**
+ * A routine of a line that tells several, as their list says it under its
+ * name: when it runs, as the change saved it, in words, or the expression
+ * itself when there are none. Null for one deleted, which runs no more.
+ */
 export function routineChangeDetail(
   change: RoutineChange,
   ctx: PresentationContext,

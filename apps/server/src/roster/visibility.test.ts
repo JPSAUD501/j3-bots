@@ -152,6 +152,25 @@ it.effect("makes a helper and a room behind the scenes, which still work", () =>
   }).pipe(Effect.provide(TestDomain.layer)),
 );
 
+it.effect("lists a room the operator is in when the bot does not say where", () =>
+  Effect.gen(function* () {
+    const scout = yield* createBot("Scout");
+    const pip = yield* member("Pip");
+    const { session, turnId } = yield* operatorAsks(scout, "Start a room with Pip and me.");
+    const started = decodeMade(
+      resultOf(
+        yield* call(session, turnId, "start_room", {
+          name: "Pairing",
+          members: [pip.bot.id],
+          kickoff: "Pip, let's pair on the parser.",
+          with_user: true,
+        }),
+      ),
+    );
+    assert.isFalse(yield* roomHidden(RoomId.make(started.id)));
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
 it.effect(
   "lets a bot change what it made and the primary bot anything but itself, never more",
   () =>

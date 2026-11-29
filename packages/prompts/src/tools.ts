@@ -714,8 +714,11 @@ const UpdateProfileInput = toolInput({
   title: Schema.optionalKey(BotTitle),
   avatar: Schema.optionalKey(
     described(
-      AvatarChoice,
-      `The shape and color asked for, as the names that match the words. Shapes: ${AvatarChoice.fields.shape.literals.join(", ")}. Colors: ${AvatarChoice.fields.color.literals.join(", ")}. Give both: keep the one not asked to change as it is.`,
+      Schema.Struct({
+        shape: Schema.optionalKey(AvatarChoice.fields.shape),
+        color: Schema.optionalKey(AvatarChoice.fields.color),
+      }),
+      `The shape, the color or both that were asked for, as the names that match the words; a part left out stays as it is. Shapes: ${AvatarChoice.fields.shape.literals.join(", ")}. Colors: ${AvatarChoice.fields.color.literals.join(", ")}.`,
     ),
   ),
 });
