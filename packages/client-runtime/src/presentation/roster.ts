@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type {
-  Bot,
-  BotId,
-  EntryTarget,
-  Room,
-  RosterItem,
-  RosterItemKey,
-  Section,
-  SectionId,
-  TeammatePair,
+import {
+  type Bot,
+  type BotAppSummary,
+  type BotId,
+  type EntryTarget,
+  type PinKey,
+  type Pins,
+  pinKeyText,
+  type Room,
+  type RosterItem,
+  type RosterItemKey,
+  type Section,
+  type SectionId,
+  type TeammatePair,
 } from "@j3-bots/contracts";
 import * as DateTime from "effect/DateTime";
 import { type IntentResult, refusedWith } from "../intents/Actions.ts";
@@ -120,17 +124,54 @@ export function orderRoster(items: ReadonlyArray<RosterItem>): RosterItem[] {
 /** A bot's roster item. */
 export type BotItem = Extract<RosterItem, { readonly _tag: "bot" }>;
 
+/** A room's roster item. */
+export type RoomItem = Extract<RosterItem, { readonly _tag: "room" }>;
+
 /** One section as the roster shows it: its bots, in the roster's order, maybe none. */
 export interface RosterSectionRows {
   readonly section: Section;
   readonly items: ReadonlyArray<BotItem>;
 }
 
+/** A tile of the Pinned strip: a bot, a room or a bot app (decision 0130). */
+export type PinnedTile =
+  | { readonly _tag: "bot"; readonly item: BotItem }
+  | { readonly _tag: "room"; readonly item: RoomItem }
+  | { readonly _tag: "app"; readonly app: BotAppSummary };
+
+/** Which pin a tile is. */
+export const pinKeyOf = (tile: PinnedTile): PinKey => {
+  switch (tile._tag) {
+    case "bot":
+      return { _tag: "bot", botId: tile.item.bot.id };
+    case "room":
+      return { _tag: "room", roomId: tile.item.room.id };
+    case "app":
+      return { _tag: "app", appId: tile.app.id };
+  }
+};
+
+/**
+ * The Pinned strip as a server that orders it says (`Roster.pins`), with the
+ * person's apps as far as they are known: null before the library loads.
+ */
+export interface PinStrip {
+  readonly pins: Pins;
+  readonly apps: ReadonlyArray<BotAppSummary> | null;
+}
+
 /** The roster arranged as every client draws it without a search. */
 export interface ArrangedRoster {
-  /** Pinned bots, drawn apart above the list. */
-  readonly pinned: ReadonlyArray<BotItem>;
-  /** Rooms, pinned ones first, and the bots in no section. */
+  /**
+   * The Pinned strip, drawn apart above the list. From a server that orders
+   * it, its bots, rooms and apps in that order; from one that does not, the
+   * pinned bots, in the roster's order.
+   */
+  readonly pinned: ReadonlyArray<PinnedTile>;
+  /**
+   * Rooms and the bots in no section. From a server that does not order the
+   * strip, rooms keep their own pin here, pinned ones first.
+   */
   readonly main: ReadonlyArray<RosterItem>;
   /** Every section, in the operator's order, also those with no bots. */
   readonly sections: ReadonlyArray<RosterSectionRows>;
@@ -140,26 +181,52 @@ export interface ArrangedRoster {
 
 /**
  * Arranges rows already in the roster's order (`orderRoster`). A hidden bot
- * or room is only among the hidden, whatever its pin or section; a pinned bot only
- * among the pinned; a bot whose section is not among `sections` (it was just
- * deleted) in the main list. Rooms keep their own pin, at the top of the list.
+ * or room is only among the hidden, whatever its pin or section; a pinned one
+ * only in the strip; a bot whose section is not among `sections` (it was just
+ * deleted) in the main list.
+ *
+ * With a `strip`, the strip is the server's, in its order: what it names that
+ * is hidden, archived, or not here yet (an app before the library loads, a
+ * bot the roster has not sent) is left out until it can be drawn. With null,
+ * from an older server, only bots are pinned in the strip, and rooms keep
+ * their pin at the top of the list.
  */
 export function arrangeRoster(
   items: ReadonlyArray<RosterItem>,
   sections: ReadonlyArray<Section>,
+  strip: PinStrip | null,
 ): ArrangedRoster {
-  const pinned: Array<BotItem> = [];
+  const pinned: Array<PinnedTile> = [];
   const main: Array<RosterItem> = [];
   const hidden: Array<RosterItem> = [];
   const bySection = new Map(sections.map((section) => [section.id, [] as Array<BotItem>]));
+  const inStrip = new Set(strip?.pins.map(pinKeyText));
+  const stripped = (item: RosterItem) =>
+    strip === null
+      ? item._tag === "bot" && item.bot.pinned
+      : inStrip.has(rosterKeyText(rosterKeyOf(item)));
+  const tiles = new Map<string, PinnedTile>();
   for (const item of items) {
     if (isHidden(item)) hidden.push(item);
-    else if (item._tag === "room") main.push(item);
-    else if (item.bot.pinned) pinned.push(item);
+    else if (stripped(item)) {
+      const tile: PinnedTile = item._tag === "bot" ? { _tag: "bot", item } : { _tag: "room", item };
+      if (strip === null) pinned.push(tile);
+      else tiles.set(rosterKeyText(rosterKeyOf(item)), tile);
+    } else if (item._tag === "room") main.push(item);
     else {
       const section = item.bot.sectionId === null ? undefined : bySection.get(item.bot.sectionId);
       if (section === undefined) main.push(item);
       else section.push(item);
+    }
+  }
+  if (strip !== null) {
+    for (const app of strip.apps ?? []) {
+      if (!app.archived)
+        tiles.set(pinKeyText({ _tag: "app", appId: app.id }), { _tag: "app", app });
+    }
+    for (const key of strip.pins) {
+      const tile = tiles.get(pinKeyText(key));
+      if (tile !== undefined) pinned.push(tile);
     }
   }
   return {
@@ -171,15 +238,31 @@ export function arrangeRoster(
 }
 
 /**
+ * The strip with the tile `key` moved to `to`, a place among the tiles drawn
+ * (`shown`, `ArrangedRoster.pinned`), as `pins.arrange` takes it. What the
+ * strip holds but does not draw (hidden, archived, not loaded) keeps its
+ * place: the drawn tiles take the places the drawn ones had, in their new order.
+ */
+export function movePin(pins: Pins, shown: ReadonlyArray<PinKey>, key: PinKey, to: number): Pins {
+  const text = pinKeyText(key);
+  const order = shown.filter((each) => pinKeyText(each) !== text);
+  if (order.length === shown.length) return pins;
+  order.splice(Math.max(0, Math.min(to, order.length)), 0, key);
+  const drawn = new Set(shown.map(pinKeyText));
+  let next = 0;
+  return pins.map((each) => (drawn.has(pinKeyText(each)) ? (order[next++] ?? each) : each));
+}
+
+/**
  * The rows of an arranged roster in the order they are drawn, as the keys
  * that move between conversations walk them: the hidden rows and the bots in a
- * section `folded` says is folded are not drawn.
+ * section `folded` says is folded are not drawn, and an app is no conversation.
  */
 export const arrangedOrder = (
   arranged: ArrangedRoster,
   folded: (sectionId: SectionId) => boolean,
 ): ReadonlyArray<RosterItem> => [
-  ...arranged.pinned,
+  ...arranged.pinned.flatMap((tile) => (tile._tag === "app" ? [] : [tile.item])),
   ...arranged.main,
   ...arranged.sections.flatMap(({ section, items }) => (folded(section.id) ? [] : items)),
 ];

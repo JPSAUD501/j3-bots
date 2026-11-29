@@ -35,6 +35,7 @@ import {
 import {
   type Attachment,
   AttachmentId,
+  type BotAppSummary,
   BotId,
   EntryId,
   Invalid,
@@ -52,6 +53,9 @@ import {
   type EntryTarget,
   type Mentions,
   type PairBotIds,
+  type PinKey,
+  pinKeyText,
+  type Pins,
   type Room,
   type RoomId,
   type RosterItem,
@@ -74,6 +78,7 @@ import { DocumentViewer } from "../components/documents/DocumentViewer";
 import { sampleDocumentBytes } from "./sampleDocuments";
 import type { ShellData, ShellIntents } from "../shell/data";
 import { sampleConnectorAppAccess } from "./sampleConnectorApps";
+import { sampleBotApps, sampleBotAppServer } from "./sampleBotApps";
 import { ShellSourceProvider, type ShellSource } from "../shell/source";
 import { ordered, previewOf, type DraftEntry, withOwnReaction } from "./entries";
 import { ids, SAMPLE_NOW, sampleTeam, type SampleTeam } from "./sample";
@@ -107,7 +112,30 @@ interface State extends Omit<SampleTeam, "bots" | "room" | "attachments"> {
   /** The connectors screen, and what opened it; null while it is closed. */
   readonly connectorsOpening: ConnectorsPlace | null;
   readonly themes: ThemeLibrary;
+  readonly apps: ReadonlyArray<BotAppSummary>;
+  /** The Pinned strip, as the server orders it. */
+  readonly pins: Pins;
 }
+
+/** The Pinned strip of a team that never arranged it: its pinned bots, rooms and apps, in that order. */
+const firstPins = (roster: ReadonlyArray<RosterItem>, apps: ReadonlyArray<BotAppSummary>): Pins => [
+  ...roster.flatMap((item): ReadonlyArray<PinKey> =>
+    item._tag === "bot" && item.bot.pinned ? [{ _tag: "bot", botId: item.bot.id }] : [],
+  ),
+  ...roster.flatMap((item): ReadonlyArray<PinKey> =>
+    item._tag === "room" && item.room.pinned ? [{ _tag: "room", roomId: item.room.id }] : [],
+  ),
+  ...apps.flatMap((app): ReadonlyArray<PinKey> =>
+    app.pinned ? [{ _tag: "app", appId: app.id }] : [],
+  ),
+];
+
+/** Pins `key` at the strip's end, or takes it out, as the server does. */
+const withPin = (state: State, key: PinKey, pinned: boolean): State => {
+  const text = pinKeyText(key);
+  const rest = state.pins.filter((each) => pinKeyText(each) !== text);
+  return { ...state, pins: pinned ? [...rest, key] : rest };
+};
 
 /** Provider actions as the gallery takes them: done at once, changing nothing. */
 export const sampleProviderActions: ProviderActions = {
@@ -457,6 +485,25 @@ function sampleIntents(
 
   return {
     connectorApp: sampleConnectorAppAccess,
+    botApps: sampleBotAppServer(
+      () => get().apps,
+      (appId, apply) =>
+        update((s) => {
+          const was = s.apps.find((app) => app.id === appId);
+          if (was === undefined) return s;
+          const next = apply(was);
+          const apps =
+            next === null
+              ? s.apps.filter((app) => app.id !== appId)
+              : s.apps.map((app) => (app.id === appId ? next : app));
+          return withPin({ ...s, apps }, { _tag: "app", appId }, next?.pinned === true);
+        }),
+    ),
+    arrangePins: (pins) => update((s) => ({ ...s, pins })),
+    answerAppDelete: (entryId, remove) =>
+      inFlight(entryId, (e) =>
+        e._tag === "bot-app-delete" ? { ...e, status: remove ? "deleted" : "declined" } : e,
+      ),
     openConnectors,
     signInConnector: (entry) =>
       openConnectors({ _tag: "connector", connectorId: entry.connectorId, signIn: true }),
@@ -911,20 +958,33 @@ function sampleIntents(
     markRosterRead: (target) => update((s) => withUnread(s, target, false)),
     markUnread: (target) => update((s) => withUnread(s, target, true)),
     placeBot: (botId, { primary, ...placement }) =>
-      update((s) => ({
-        ...s,
-        roster: s.roster.map((item) => {
-          if (item._tag !== "bot") return item;
-          if (item.bot.id === botId)
-            return { ...item, bot: { ...item.bot, ...placement, ...(primary ? { primary } : {}) } };
-          // One primary bot at a time: making another one primary replaces it.
-          return primary && item.bot.primary
-            ? { ...item, bot: { ...item.bot, primary: false } }
-            : item;
-        }),
-      })),
+      update((s) => {
+        const placed: State = {
+          ...s,
+          roster: s.roster.map((item) => {
+            if (item._tag !== "bot") return item;
+            if (item.bot.id === botId)
+              return {
+                ...item,
+                bot: { ...item.bot, ...placement, ...(primary ? { primary } : {}) },
+              };
+            // One primary bot at a time: making another one primary replaces it.
+            return primary && item.bot.primary
+              ? { ...item, bot: { ...item.bot, primary: false } }
+              : item;
+          }),
+        };
+        return placement.pinned === undefined
+          ? placed
+          : withPin(placed, { _tag: "bot", botId }, placement.pinned);
+      }),
     placeRoom: (roomId, placement) =>
-      update((s) => updateRoom(s, roomId, (room) => ({ ...room, ...placement }))),
+      update((s) => {
+        const placed = updateRoom(s, roomId, (room) => ({ ...room, ...placement }));
+        return placement.pinned === undefined
+          ? placed
+          : withPin(placed, { _tag: "room", roomId }, placement.pinned);
+      }),
     createSection: (name, botId) => {
       const id = SectionId.make(`local-section-${++created}`);
       update((s) => {
@@ -1052,6 +1112,8 @@ function toData(state: State, secrets: SecretsView): ShellData {
     signIns: new Map(),
     roster: state.roster,
     sections: state.sections,
+    pins: state.pins,
+    apps: state.apps,
     conversationMentions: true,
     quotes: true,
     quoteComments: true,
@@ -1136,8 +1198,9 @@ export function useSampleSource({
   readonly overlays: ReactNode;
 } {
   const [store] = useState(() => {
+    const base = sampleTeam(SAMPLE_NOW);
     const team: State = {
-      ...sampleTeam(SAMPLE_NOW),
+      ...base,
       inFlight: new Set(),
       drafts: {},
       settingsSaves: {
@@ -1154,6 +1217,8 @@ export function useSampleSource({
       skills: sampleSkills,
       connectorsOpening: null,
       themes: sampleThemeLibrary,
+      apps: sampleBotApps,
+      pins: firstPins(base.roster, sampleBotApps),
     };
     const started = firstRun ? withoutBots(team) : team;
     return createStore(engine === undefined ? started : { ...started, engine });

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type {
   Bot,
+  BotAppId,
   BotId,
   BrowserTabRef,
   EntryId,
@@ -60,6 +61,9 @@ import { quoteInComposer } from "../components/Composer";
 import { BotAccountNotice } from "../components/BotAccountNotice";
 import { DraftComposer } from "../components/DraftComposer";
 import { AppStageProvider } from "../components/AppStage";
+import type { AppsPlace, BotAppAccess } from "../components/apps/access";
+import { AppsEntry } from "../components/apps/AppsEntry";
+import { appsScreen } from "../components/apps/deferred";
 import { ConversationHeader } from "../components/ConversationHeader";
 import { type BotCardIntents, BotCardProvider } from "../components/BotCard";
 import { BotDetails, RoomDetails } from "../components/DetailsPanel";
@@ -86,7 +90,7 @@ import { WhatsNewAfterUpdate } from "../components/WhatsNew";
 import { SignOutDevice } from "../components/SignOutDevice";
 import { Button } from "../components/ui/button";
 import { recordScreenIn } from "../components/RecordOffer";
-import { Timeline } from "../components/Timeline";
+import { Timeline, type TimelineIntents } from "../components/Timeline";
 import { scrollToEnd, ToLatest } from "../components/ToLatest";
 import { tintOf } from "../lib/botTint";
 import { onboarding } from "../onboarding/deferred";
@@ -107,6 +111,7 @@ import { setSidebarCollapsed, useSidebarChoice } from "./sidebar";
 // browser's viewer are: the shell moves focus into them as they open, and as
 // a sheet they take Escape at once.
 const Onboarding = onboarding.Component;
+const AppsScreen = appsScreen.Component;
 
 interface ShellNavigation {
   readonly selected: RosterItemKey | null;
@@ -136,6 +141,14 @@ interface ShellNavigation {
   readonly openPair: (botIds: PairBotIds, at: EntryId | null) => void;
   /** The element a pair's roster row renders as, as `rowLink`. */
   readonly pairLink: (botIds: PairBotIds) => ReactElement;
+  /**
+   * The Apps screen shown in place of a conversation: the list of bot apps,
+   * or one on its own. `selected` and `pair` are null while it shows.
+   */
+  readonly apps: AppsPlace | null;
+  readonly showApps: (place: AppsPlace) => void;
+  /** The element a way into the Apps screen renders as, as `rowLink`. */
+  readonly appsLink: (place: AppsPlace) => ReactElement;
 }
 
 /** A touch screen, where a focused composer would raise the keyboard over the conversation. */
@@ -154,6 +167,7 @@ interface ShellProps {
 /** The whole interface: roster, conversation and details, from data and intents. */
 export function Shell({ data, intents, browser, navigation, keyboard = true }: ShellProps) {
   const { selected, pair } = navigation;
+  const appsPlace = navigation.apps;
   const { t } = useI18n();
   const shortcuts = shellShortcuts();
   const { editProfile } = intents;
@@ -185,6 +199,8 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   useEffect(() => preloadWhenIdle(settingsPanel.preload), []);
 
   const rosterItems = data.roster ?? [];
+  // The Pinned strip as the server orders it, with the apps it may show.
+  const strip = data.pins === null ? null : { pins: data.pins, apps: data.apps };
   const pairs = data.pairs ?? [];
   const folded = useFoldedSections(data.sections);
   const item =
@@ -240,7 +256,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   // On a phone the details take the screen; the browser's viewer covers the shell at any width.
   const active: Region =
     item === null
-      ? pair === null
+      ? pair === null && appsPlace === null
         ? "roster"
         : "conversation"
       : detailsOpen
@@ -308,8 +324,10 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
       : null;
   // A sign-in a bot asks for opens in a tab of the person's own, in front in the desktop
   // browser's window.
-  const timelineIntents: ShellIntents = {
+  const botApps: BotAppAccess = { ...intents.botApps, show: navigation.showApps };
+  const timelineIntents: TimelineIntents = {
     ...intents,
+    botApps,
     openBrowserHelp: (card) => {
       if (desktop === null || !openSignInTab(desktop.browser, card, desktopBrowser?.tabs ?? []))
         intents.openBrowserHelp(card);
@@ -442,7 +460,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
       case "previous": {
         // In the order the roster draws them, so the keys walk what the operator sees.
         const rows = arrangedOrder(
-          arrangeRoster(orderRoster(rosterItems), data.sections ?? []),
+          arrangeRoster(orderRoster(rosterItems), data.sections ?? [], strip),
           folded.has,
         );
         const forward = action === "next";
@@ -609,6 +627,8 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
     talkTo: intents.openConversation,
     startRoom: intents.startRoomWith,
   };
+  const selectedApp = appsPlace?._tag === "app" ? appsPlace.appId : null;
+  const appLink = (appId: BotAppId) => navigation.appsLink({ _tag: "app", appId, versions: false });
   const roster = (
     <Roster
       items={data.roster}
@@ -623,6 +643,13 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
       onNewRoom={intents.newRoom}
       sections={data.sections}
       intents={rosterIntents(intents, navigation)}
+      strip={strip}
+      pinned={{
+        appLink,
+        selectedApp,
+        unpinApp: (appId) => void botApps.update(appId, { pinned: false }),
+        arrange: intents.arrangePins,
+      }}
       folded={folded}
       collapse={
         layout === "phone" ? undefined : (
@@ -646,6 +673,9 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
       selected={selected}
       rowLink={navigation.rowLink}
       folded={folded}
+      strip={strip}
+      appLink={appLink}
+      selectedApp={selectedApp}
       onSearch={() => {
         setPeek({ selectionKey });
         setSidebarFocus(null);
@@ -669,6 +699,17 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
 
   let conversation: ReactElement = <NoSelection nextShortcut={shortcuts.nextBot.label} />;
   let details: ReactElement | null = null;
+  if (item === null && pair === null && appsPlace !== null) {
+    conversation = (
+      <AppsScreen
+        place={appsPlace}
+        apps={data.apps}
+        access={botApps}
+        appLink={appLink}
+        onBack={() => navigation.select(null)}
+      />
+    );
+  }
   if (item === null && pair !== null) {
     const { botIds } = pair;
     conversation = (
@@ -951,6 +992,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
             files={data.files(bot.id)}
             connectors={data.connectors}
             teammates={teammatesOf(bot.id, pairs)}
+            apps={(data.apps ?? []).filter((app) => app.madeBy === bot.id)}
             atRoutines={routinesFor === bot.id}
             onAtRoutines={() => setRoutinesFor(null)}
             modelName={botModelName(data.engine, bot)}
@@ -978,6 +1020,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
                     : { _tag: "connector", connectorId, signIn: false },
                 ),
               openPair: (botIds) => navigation.openPair(botIds, null),
+              openApp: (appId) => navigation.showApps({ _tag: "app", appId, versions: false }),
               ...(editProfile ? { editProfile: () => editProfile(bot.id) } : {}),
             }}
           />
@@ -1025,7 +1068,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   };
 
   return (
-    <RosterProvider roster={rosterItems} engine={data.engine}>
+    <RosterProvider roster={rosterItems} engine={data.engine} apps={data.apps}>
       <NeedsYouTitle />
       <BrowserProvider source={browser}>
         <BotCardProvider intents={cardIntents}>
@@ -1046,20 +1089,30 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
                     intents={intents}
                     compact={railed && !peeking}
                     browser={
-                      <BrowserEntry
-                        bots={rosterBots}
-                        selected={item?._tag === "bot" ? item.bot.id : null}
-                        desktop={
-                          desktop === null
-                            ? null
-                            : {
-                                bridge: desktop.browser,
-                                tabs: new Set(desktopBrowser?.tabs.map((tab) => tab.ref)),
-                              }
-                        }
-                        compact={railed && !peeking}
-                        onSee={(botId, tab) => seeTab(botId, tab, null)}
-                      />
+                      <>
+                        {data.apps !== null && (
+                          <AppsEntry
+                            apps={data.apps}
+                            selected={appsPlace?._tag === "list"}
+                            compact={railed && !peeking}
+                            render={navigation.appsLink({ _tag: "list" })}
+                          />
+                        )}
+                        <BrowserEntry
+                          bots={rosterBots}
+                          selected={item?._tag === "bot" ? item.bot.id : null}
+                          desktop={
+                            desktop === null
+                              ? null
+                              : {
+                                  bridge: desktop.browser,
+                                  tabs: new Set(desktopBrowser?.tabs.map((tab) => tab.ref)),
+                                }
+                          }
+                          compact={railed && !peeking}
+                          onSee={(botId, tab) => seeTab(botId, tab, null)}
+                        />
+                      </>
                     }
                   />
                 }

@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
-import type { RosterItem, RosterItemKey, Section } from "@j3-bots/contracts";
+import type {
+  BotAppId,
+  BotAppSummary,
+  RosterItem,
+  RosterItemKey,
+  Section,
+} from "@j3-bots/contracts";
 import {
   arrangeRoster,
+  type PinStrip,
   orderRoster,
   rosterKeyOf,
   rosterKeyText,
@@ -33,6 +40,7 @@ import { NewMenu } from "./Roster";
 import { type FoldedSections, memberAvatarsOf } from "./RosterGroups";
 import { Button } from "./ui/button";
 import { Hint } from "./ui/tooltip";
+import { AppTile } from "./apps/parts";
 
 const sameKey = (item: RosterItem, key: RosterItemKey | null) =>
   key !== null &&
@@ -147,12 +155,40 @@ function moveFocus(event: KeyboardEvent<HTMLElement>) {
   next.focus();
 }
 
+/** A face on the rail: a bot's or a room's, or a pinned app's mark. */
+type RailEntry =
+  | { readonly _tag: "item"; readonly item: RosterItem }
+  | { readonly _tag: "app"; readonly app: BotAppSummary };
+
+interface RailAppProps extends useRender.ComponentProps<"a"> {
+  readonly app: BotAppSummary;
+  readonly selected: boolean;
+}
+
+/** A pinned app on the rail: its mark with its maker's face, which opens it. */
+function RailApp({ app, selected, render, ...props }: RailAppProps) {
+  const own: ComponentProps<"a"> & DataAttributes = {
+    "aria-label": app.name,
+    "aria-current": selected ? "page" : undefined,
+    "data-selected": selected ? "" : undefined,
+    className:
+      "pressable flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent data-selected:bg-muted [--avatar-cutout:var(--sidebar)]",
+    children: <AppTile app={app} size={32} badge />,
+  };
+  return useRender({ defaultTagName: "a", render, props: mergeProps<"a">(own, props) });
+}
+
 interface RosterRailProps {
   readonly items: ReadonlyArray<RosterItem>;
   readonly sections: ReadonlyArray<Section> | null;
   readonly selected: RosterItemKey | null;
   readonly rowLink: (item: RosterItem) => ReactElement;
   readonly folded: FoldedSections;
+  /** The Pinned strip's order and its apps, as the roster's (`Roster`). */
+  readonly strip: PinStrip | null;
+  /** The element an app's face renders as, and the app open on its own screen. */
+  readonly appLink: (appId: BotAppId) => ReactElement;
+  readonly selectedApp: BotAppId | null;
   /** Opens the whole roster over the conversation, with its search. */
   readonly onSearch: () => void;
   /** The search takes focus as the rail shows: the search over the conversation was let go. */
@@ -179,6 +215,9 @@ export function RosterRail({
   selected,
   rowLink,
   folded,
+  strip,
+  appLink,
+  selectedApp,
   onSearch,
   searchFocused,
   onSearchFocused,
@@ -189,13 +228,20 @@ export function RosterRail({
   ref,
 }: RosterRailProps) {
   const { t } = useI18n();
-  const arranged = arrangeRoster(orderRoster(items), sections ?? []);
-  const groups: ReadonlyArray<{ readonly key: string; readonly items: ReadonlyArray<RosterItem> }> =
+  const arranged = arrangeRoster(orderRoster(items), sections ?? [], strip);
+  const rows = (list: ReadonlyArray<RosterItem>): ReadonlyArray<RailEntry> =>
+    list.map((item) => ({ _tag: "item", item }));
+  const groups: ReadonlyArray<{ readonly key: string; readonly items: ReadonlyArray<RailEntry> }> =
     [
-      { key: "pinned", items: arranged.pinned },
-      { key: "main", items: arranged.main },
-      ...arranged.sections.flatMap(({ section, items: rows }) =>
-        folded.has(section.id) ? [] : [{ key: `section:${section.id}`, items: rows }],
+      {
+        key: "pinned",
+        items: arranged.pinned.map((tile): RailEntry =>
+          tile._tag === "app" ? { _tag: "app", app: tile.app } : { _tag: "item", item: tile.item },
+        ),
+      },
+      { key: "main", items: rows(arranged.main) },
+      ...arranged.sections.flatMap(({ section, items: list }) =>
+        folded.has(section.id) ? [] : [{ key: `section:${section.id}`, items: rows(list) }],
       ),
     ].filter((group) => group.items.length > 0);
   return (
@@ -242,16 +288,32 @@ export function RosterRail({
         {groups.map((group, index) => (
           <Fragment key={group.key}>
             {index > 0 && <hr aria-hidden className="my-1 w-6 shrink-0 border-border" />}
-            {group.items.map((item) => (
-              // At once, so a bot's name shows before its card, which opens as the pointer rests.
-              <Hint
-                key={rosterKeyText(rosterKeyOf(item))}
-                label={item._tag === "bot" ? item.bot.profile.name : item.room.name}
-                instant
-              >
-                <RailFace item={item} selected={sameKey(item, selected)} render={rowLink(item)} />
-              </Hint>
-            ))}
+            {group.items.map((entry) =>
+              entry._tag === "app" ? (
+                <Hint key={entry.app.id} label={entry.app.name} instant>
+                  <RailApp
+                    app={entry.app}
+                    selected={entry.app.id === selectedApp}
+                    render={appLink(entry.app.id)}
+                  />
+                </Hint>
+              ) : (
+                // At once, so a bot's name shows before its card, which opens as the pointer rests.
+                <Hint
+                  key={rosterKeyText(rosterKeyOf(entry.item))}
+                  label={
+                    entry.item._tag === "bot" ? entry.item.bot.profile.name : entry.item.room.name
+                  }
+                  instant
+                >
+                  <RailFace
+                    item={entry.item}
+                    selected={sameKey(entry.item, selected)}
+                    render={rowLink(entry.item)}
+                  />
+                </Hint>
+              ),
+            )}
           </Fragment>
         ))}
       </div>

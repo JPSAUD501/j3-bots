@@ -11,11 +11,13 @@ import {
   Outlet,
   createFileRoute,
   useNavigate,
+  useMatches,
   useParams,
   useSearch,
 } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
 import { lazy } from "react";
+import type { AppsPlace } from "../components/apps/access";
 import { LiveSourceProvider } from "../live/LiveSource";
 import { Shell } from "../shell/Shell";
 import { useShellSource } from "../shell/source";
@@ -65,13 +67,26 @@ const rowLink = (item: RosterItem) =>
 /** A pair's row too: a link to the conversation between the two. */
 const pairLink = ([a, b]: PairBotIds) => <Link to="/pairs/$a/$b" params={{ a, b }} />;
 
+/** A way into the Apps screen: a link to the list, or to an app's own screen. */
+const appsLink = (place: AppsPlace) =>
+  place._tag === "list" ? (
+    <Link to="/apps" />
+  ) : (
+    <Link
+      to="/apps/$appId"
+      params={{ appId: place.appId }}
+      search={place.versions ? { versions: true } : {}}
+    />
+  );
+
 function AppLayout() {
   const { data, intents, browser: browserSource } = useShellSource();
   const navigate = useNavigate();
   const params = useParams({ strict: false });
   const { details, browser } = Route.useSearch();
-  // Where a teammate conversation opens, which only its own route reads.
-  const { at } = useSearch({ strict: false });
+  // Where a teammate conversation opens, and whether an app's versions show: each read by its own
+  // route only.
+  const { at, versions } = useSearch({ strict: false });
   const selected: RosterItemKey | null = params.botId
     ? { _tag: "bot", botId: params.botId }
     : params.roomId
@@ -81,6 +96,13 @@ function AppLayout() {
     params.a !== undefined && params.b !== undefined
       ? { botIds: [params.a, params.b] as const, at: at ?? null }
       : null;
+  const matches = useMatches();
+  const apps: AppsPlace | null =
+    params.appId !== undefined
+      ? { _tag: "app", appId: params.appId, versions: versions === true }
+      : matches.some((match) => match.routeId === "/_app/apps/")
+        ? { _tag: "list" }
+        : null;
   return (
     <>
       <Shell
@@ -132,6 +154,16 @@ function AppLayout() {
               search: entryId === null ? {} : { at: entryId },
             }),
           pairLink,
+          apps,
+          showApps: (place) =>
+            place._tag === "list"
+              ? navigate({ to: "/apps" })
+              : navigate({
+                  to: "/apps/$appId",
+                  params: { appId: place.appId },
+                  search: place.versions ? { versions: true } : {},
+                }),
+          appsLink,
         }}
       />
       <Outlet />

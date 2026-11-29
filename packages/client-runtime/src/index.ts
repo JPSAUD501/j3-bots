@@ -6,6 +6,8 @@ export {
   type SkillsClient,
   type ThemesClient,
   type BookmarksClient,
+  type BotAppDataHandle,
+  type BotAppsClient,
   type ConversationHandle,
   createJ3Client,
   type DictationHandle,
@@ -39,6 +41,26 @@ export {
 } from "./connection/Connection.ts";
 export { type ConnectorChanges, Connectors } from "./stores/Connectors.ts";
 export { Skills } from "./stores/Skills.ts";
+export {
+  type AppChanges,
+  type AppData,
+  type AppDataState,
+  type AppOpenResult,
+  type AppWriteResult,
+  BotApps,
+} from "./stores/BotApps.ts";
+export {
+  type AppChange,
+  type AppDataEvent,
+  type AppDataModel,
+  type AppViewRecord,
+  applyFrame,
+  applyOutcome,
+  diffViews,
+  emptyAppData,
+  type PendingWrite,
+  viewOf,
+} from "./stores/appData.ts";
 export { RECORD_WAIT, UsageData, usageDataOn } from "./stores/UsageData.ts";
 export { type Download } from "./files/Files.ts";
 export {

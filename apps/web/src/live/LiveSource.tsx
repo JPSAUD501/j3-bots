@@ -934,6 +934,9 @@ function LiveShell({
   const listedRoster = useReadable(j3.roster);
   const roster = listedRoster._tag === "ready" ? listedRoster.value : null;
   const sections = useReadable(j3.sections);
+  const pins = useReadable(j3.pins);
+  const appsKept = useReadable(j3.apps.supported);
+  const appLibrary = useReadable(j3.apps.library);
   const bots = (roster ?? []).flatMap((row) => (row._tag === "bot" ? [row.bot] : []));
   const engine = useEngineStatus();
   const settings = useSettings();
@@ -1128,6 +1131,14 @@ function LiveShell({
           _tag: "connector",
           connectorId: opened.connectorId,
           signIn: true,
+        });
+      case "apps":
+        return void navigate({ to: "/apps" });
+      case "app":
+        return void navigate({
+          to: "/apps/$appId",
+          params: { appId: opened.appId },
+          search: opened.versions ? { versions: true } : {},
         });
       // What a bot's card in quick access leads to.
       case "details":
@@ -1382,6 +1393,8 @@ function LiveShell({
     secrets,
     roster,
     sections,
+    pins,
+    apps: appsKept && appLibrary._tag === "ready" ? appLibrary.value.apps : null,
     conversation: (asked) =>
       viewKey !== null && targetKey(asked) === viewKey ? view : loadingView,
     pairs: listedPairs._tag === "ready" ? listedPairs.value : null,
@@ -1644,6 +1657,7 @@ function LiveShell({
     markUnread: (asked) => void j3.markUnread(asked).then(rosterChanged),
     placeBot: (botId, placement) => void j3.placeBot(botId, placement).then(rosterChanged),
     placeRoom: (roomId, placement) => void j3.updateRoom(roomId, placement).then(rosterChanged),
+    arrangePins: (order) => void j3.arrangePins(order).then(rosterChanged),
     createSection: (name, botId) =>
       j3.createSection(name, botId).then((result) => {
         rosterChanged(result);

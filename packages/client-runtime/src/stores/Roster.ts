@@ -4,6 +4,7 @@ import type {
   BotId,
   EntryOrder,
   EntryTarget,
+  Pins,
   RoomId,
   RosterItem,
   RosterItemKey,
@@ -149,6 +150,24 @@ export class Roster extends Context.Service<
      * login and show its key.
      */
     readonly personLogins: Readable<boolean>;
+    /**
+     * Whether the server keeps the person's bot apps (`apps`, decision 0129),
+     * as its latest roster snapshot says. Only then does a client show them.
+     */
+    readonly apps: Readable<boolean>;
+    /** `themesOn` for `apps`: whether the server behind `client` keeps bot apps. */
+    readonly appsOn: (client: J3RpcClient) => Effect.Effect<boolean>;
+    /**
+     * The Pinned strip, first to last, bots, rooms and apps together
+     * (decision 0130), or null from a server that does not order it: the
+     * client then pins as `Bot.pinned` and `Room.pinned` say.
+     */
+    readonly pins: Readable<Pins | null>;
+    /**
+     * Sets the Pinned strip to `pins`, first to last: what it leaves out is
+     * unpinned. Only while `pins` is not null.
+     */
+    readonly arrangePins: (pins: Pins) => Effect.Effect<IntentResult>;
     /** Pins, hides, makes primary or moves the bot between sections. */
     readonly placeBot: (botId: BotId, placement: BotPlacement) => Effect.Effect<IntentResult<Bot>>;
     /**
@@ -210,6 +229,8 @@ export const layer = Layer.effect(
     const sharedBrowser = new Cell(false);
     const bookmarks = new Cell(false);
     const personLogins = new Cell(false);
+    const apps = new Cell(false);
+    const pins = new Cell<Pins | null>(null);
     // The session whose snapshot came last, with what it said of what the server serves.
     const snapshotOf = new Cell<{
       readonly client: J3RpcClient;
@@ -218,6 +239,7 @@ export const layer = Layer.effect(
       readonly bookmarks: boolean;
       readonly loginMatches: boolean;
       readonly t3Code: boolean;
+      readonly apps: boolean;
     } | null>(null);
 
     yield* connection
@@ -249,6 +271,8 @@ export const layer = Layer.effect(
                     sharedBrowser.set(frame.sharedBrowser === true);
                     bookmarks.set(frame.bookmarks === true);
                     personLogins.set(frame.personLogins === true);
+                    apps.set(frame.apps === true);
+                    pins.set(frame.pins ?? null);
                     snapshotOf.set({
                       client,
                       themes: frame.themes === true,
@@ -256,10 +280,12 @@ export const layer = Layer.effect(
                       bookmarks: frame.bookmarks === true,
                       loginMatches: frame.loginMatches === true,
                       t3Code: frame.t3Code === true,
+                      apps: frame.apps === true,
                     });
                     return state.set(ready(frame.items));
                   }
                   if (frame.sections !== undefined) sections.set(frame.sections);
+                  if (frame.pins !== undefined) pins.set(frame.pins);
                   const current = state.get();
                   if (current._tag === "loading") return;
                   const byKey = new Map(current.value.map((item) => [keyOf(item), item]));
@@ -311,6 +337,13 @@ export const layer = Layer.effect(
       const commandId = yield* actions.commandId;
       return yield* connection
         .call((client) => client["bot.update"]({ commandId, botId, ...placement }))
+        .pipe(Effect.exit, Effect.map(intentResult));
+    });
+
+    const arrangePins = Effect.fn("Roster.arrangePins")(function* (arranged: Pins) {
+      const commandId = yield* actions.commandId;
+      return yield* connection
+        .call((client) => client["pins.arrange"]({ commandId, pins: arranged }))
         .pipe(Effect.exit, Effect.map(intentResult));
     });
 
@@ -394,6 +427,13 @@ export const layer = Layer.effect(
         return last?.t3Code === true;
       }),
       personLogins,
+      apps,
+      appsOn: Effect.fn("Roster.appsOn")(function* (client: J3RpcClient) {
+        const last = yield* waitFor(snapshotOf, (now) => now?.client === client);
+        return last?.apps === true;
+      }),
+      pins,
+      arrangePins,
       stop,
       stopRoom,
       forceStop,

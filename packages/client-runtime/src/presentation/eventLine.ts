@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  type BotAppEntry,
+  type BotAppId,
   type BotId,
   type ConnectorAppEntry,
   type Entry,
@@ -61,6 +63,10 @@ export type RoutineChanges = readonly [RoutineChange, ...RoutineChange[]];
  * - `look-changed`: a bot changed this teammate's name, title or avatar.
  * - `team`: a bot started a room on the operator's word (`room-started`), or
  *   made this bot for one (`made-for-room`); the line opens the room.
+ * - `app-version`: a bot published a later version of an app (decision
+ *   0129), with what changed; the line opens the app's versions. Version 1 is
+ *   the app itself, drawn where it was published (`EntryPlace` `app`).
+ * - `pins`: a bot changed the Pinned strip (decision 0130).
  */
 export type EventLine =
   | { readonly _tag: "teammates"; readonly run: TeammateRun }
@@ -72,7 +78,9 @@ export type EventLine =
   | {
       readonly _tag: "team";
       readonly entry: NoticeOf<"room-started" | "made-for-room" | "room-paused">;
-    };
+    }
+  | { readonly _tag: "app-version"; readonly entry: BotAppEntry }
+  | { readonly _tag: "pins"; readonly entry: NoticeOf<"pins-changed"> };
 
 /** Every entry that is neither a message nor a turn's work. */
 export type NonMessageEntry = Exclude<Entry, MessageEntry | WorkFoldEntry | ConnectorAppEntry>;
@@ -95,7 +103,10 @@ export type TrackChangeEntry = (
  * a routine's track: drawn as a card.
  */
 export type CardEntry =
-  | Exclude<NonMessageEntry, HandoffEntry | RoutineChangeEntry | OutsideRoutineChange>
+  | Exclude<
+      NonMessageEntry,
+      HandoffEntry | RoutineChangeEntry | OutsideRoutineChange | BotAppEntry
+    >
   | TrackChangeEntry;
 
 const isTrackChange = (entry: RoutineChange): entry is TrackChangeEntry =>
@@ -162,10 +173,14 @@ function teammateRun(entries: readonly [HandoffEntry, ...HandoffEntry[]]): Teamm
   };
 }
 
-/** How an entry that is neither a message nor a turn's work is shown: in a line, or as a card. */
+/**
+ * How an entry that is neither a message nor a turn's work is shown: in a
+ * line, as a card, or, for the first version of a bot's app, as the app.
+ */
 export type EntryPlace =
   | { readonly _tag: "line"; readonly line: EventLine }
-  | { readonly _tag: "card"; readonly entry: CardEntry };
+  | { readonly _tag: "card"; readonly entry: CardEntry }
+  | { readonly _tag: "app"; readonly entry: BotAppEntry };
 
 export function placeOf(entry: NonMessageEntry): EntryPlace {
   switch (entry._tag) {
@@ -200,8 +215,14 @@ export function placeOf(entry: NonMessageEntry): EntryPlace {
         notice._tag === "room-paused"
       )
         return { _tag: "line", line: { _tag: "team", entry: { ...entry, notice } } };
+      if (notice._tag === "pins-changed")
+        return { _tag: "line", line: { _tag: "pins", entry: { ...entry, notice } } };
       return { _tag: "card", entry };
     }
+    case "bot-app":
+      return entry.app.version === 1
+        ? { _tag: "app", entry }
+        : { _tag: "line", line: { _tag: "app-version", entry } };
     default:
       return { _tag: "card", entry };
   }
@@ -274,6 +295,8 @@ export function latestOfLine(line: EventLine): NonMessageEntry {
     case "operator-named":
     case "look-changed":
     case "team":
+    case "app-version":
+    case "pins":
       return line.entry;
   }
 }
@@ -282,7 +305,8 @@ export function latestOfLine(line: EventLine): NonMessageEntry {
  * What tapping a line opens: the teammate conversation, at the run's first
  * message with that teammate (`TeammatePairs` reveals it); the teammates of a
  * run with several, to pick one; the routine; the routines of a line that
- * tells several, to pick one; the room a team line names; or nothing, for a
+ * tells several, to pick one; the room a team line names; an app's versions,
+ * for a line that says one was published; or nothing, for a
  * line with nothing more to show, such as a deleted routine's.
  */
 export type EventLineOpens =
@@ -291,6 +315,7 @@ export type EventLineOpens =
   | { readonly _tag: "routine"; readonly routineId: RoutineId }
   | { readonly _tag: "routines"; readonly changes: RoutineChanges }
   | { readonly _tag: "room"; readonly roomId: RoomId }
+  | { readonly _tag: "app-versions"; readonly appId: BotAppId }
   | null;
 
 /** Where a line is read, which decides whether a team line opens its room. */
@@ -320,7 +345,10 @@ export function eventLineOpens(line: EventLine, setting: LineSetting): EventLine
       return { _tag: "routine", routineId: line.entry.routineId };
     case "operator-named":
     case "look-changed":
+    case "pins":
       return null;
+    case "app-version":
+      return { _tag: "app-versions", appId: line.entry.app.appId };
     case "team": {
       // A deleted room has nothing to open, and the room's own line is already there.
       const { roomId } = line.entry.notice;

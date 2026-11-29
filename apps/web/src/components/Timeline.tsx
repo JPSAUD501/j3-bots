@@ -72,11 +72,16 @@ import { BrowserHelpCard } from "./BrowserHelpCard";
 import { SecretAskCard } from "./SecretAskCard";
 import { SecretRequestCard } from "./SecretRequestCard";
 import { type ConnectorAppAccess, ConnectorAppBlock } from "./ConnectorAppCard";
+import type { BotAppAccess } from "./apps/access";
+import { AppDeleteCard } from "./apps/AppDeleteCard";
+import { botAppBlock } from "./apps/deferred";
 import type { SecretsAccess } from "./secrets/parts";
 import { TimeDivider } from "./TimeDivider";
 import { type TurnBot, WorkFold } from "./WorkFold";
 
 /** What the operator can do from a timeline. Each is an intent; the client runtime carries it out. */
+const BotAppBlock = botAppBlock.Component;
+
 export interface TimelineIntents {
   readonly answerQuestion: (entryId: EntryId, answers: QuestionAnswers) => void;
   readonly dismissQuestion: (entryId: EntryId) => void;
@@ -129,6 +134,10 @@ export interface TimelineIntents {
   readonly declineConnectorAsk: (entryId: EntryId) => void;
   /** The apps connectors' tools opened, which the bots' replies show. */
   readonly connectorApp: ConnectorAppAccess;
+  /** The apps bots made, which the bots' replies show, and their versions a line opens. */
+  readonly botApps: BotAppAccess;
+  /** The operator's answer to a bot's ask to delete an app: delete it, or keep it. */
+  readonly answerAppDelete: (entryId: EntryId, remove: boolean) => void;
 }
 
 /**
@@ -325,6 +334,18 @@ export function Timeline({
                 </div>
               );
             }
+            if (item.kind === "bot-app") {
+              const { entry } = item;
+              return (
+                <div key={item.key} data-seen-id={entry.id} className={settles}>
+                  <BotAppBlock
+                    app={entry.app}
+                    madeBy={entry.author.botId}
+                    access={intents.botApps}
+                  />
+                </div>
+              );
+            }
             if (item.kind === "event") {
               return (
                 <div key={item.key} data-seen-id={latestOfLine(item.line).id} className={settles}>
@@ -334,6 +355,9 @@ export function Timeline({
                     onOpenRoutine={intents.openRoutine}
                     onOpenPair={onOpenPair}
                     onOpenRoom={onOpenRoom}
+                    onOpenAppVersions={(appId) =>
+                      intents.botApps.show({ _tag: "app", appId, versions: true })
+                    }
                   />
                 </div>
               );
@@ -551,6 +575,15 @@ function Card({
           onAllow={(client) => intents.allowConnectorAsk(entry.id, client)}
           onDecline={() => intents.declineConnectorAsk(entry.id)}
           onOpenPage={intents.openConnectorPage}
+          submitting={submitting(entry.id)}
+        />
+      );
+    case "bot-app-delete":
+      return (
+        <AppDeleteCard
+          entry={entry}
+          onDelete={() => intents.answerAppDelete(entry.id, true)}
+          onKeep={() => intents.answerAppDelete(entry.id, false)}
           submitting={submitting(entry.id)}
         />
       );

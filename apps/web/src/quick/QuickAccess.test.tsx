@@ -70,6 +70,7 @@ function Harness({
         data={source.data}
         intents={{
           ...source.intents,
+          botApps: { ...source.intents.botApps, show: () => {} },
           attachFiles: (target, files) =>
             told.attached.push({ target, names: files.map((file) => file.name) }),
           setShown: (target) => told.onScreen.push(target),

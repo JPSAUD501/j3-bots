@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  BotAppId,
   BotId,
   BrowserTabRef,
   ConnectorId,
@@ -699,7 +700,8 @@ export type TrayReport = typeof TrayReport.Type;
  * A place in the main window: a bot's conversation or a room, as the tray
  * opens one, or what a conversation leads to and quick access hands over: a
  * bot's browser on a tab (`front`: the one it uses), a teammate conversation
- * at one of its messages, a routine's runs, a connector's sign-in; and what a
+ * at one of its messages, a routine's runs, a connector's sign-in, the Apps
+ * page or a bot app on its own screen, its versions open or not; and what a
  * bot's card there leads to: its details, or a new room with it.
  */
 export const Destination = Schema.Union([
@@ -712,6 +714,8 @@ export const Destination = Schema.Union([
   Schema.TaggedStruct("pair", { botIds: PairBotIds, at: Schema.NullOr(EntryId) }),
   Schema.TaggedStruct("routine", { botId: BotId, routineId: RoutineId }),
   Schema.TaggedStruct("connector", { connectorId: ConnectorId }),
+  Schema.TaggedStruct("apps", {}),
+  Schema.TaggedStruct("app", { appId: BotAppId, versions: Schema.Boolean }),
   Schema.TaggedStruct("details", { botId: BotId }),
   Schema.TaggedStruct("new-room", { members: Schema.Array(BotId) }),
 ]);

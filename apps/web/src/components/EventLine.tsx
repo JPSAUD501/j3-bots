@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Popover } from "@base-ui/react/popover";
-import type { BotId, EntryId, PairBotIds, RoomId, RoutineId } from "@j3-bots/contracts";
+import type { BotAppId, BotId, EntryId, PairBotIds, RoomId, RoutineId } from "@j3-bots/contracts";
 import {
   type EventLine as Line,
   eventLineOpens,
@@ -19,8 +19,10 @@ import {
   CalendarClockIcon,
   ChevronRightIcon,
   CirclePauseIcon,
+  LayoutGridIcon,
   type LucideIcon,
   MessagesSquareIcon,
+  PinIcon,
   Trash2Icon,
   UsersRoundIcon,
   WebhookIcon,
@@ -42,6 +44,8 @@ const icons: Record<EventIcon, LucideIcon> = {
   deleted: Trash2Icon,
   message: MessagesSquareIcon,
   room: UsersRoundIcon,
+  app: LayoutGridIcon,
+  pin: PinIcon,
 };
 
 const markTone: Record<EventMark["tone"], string> = {
@@ -72,7 +76,8 @@ const control = cn(
  * popover of the conversations when the run has several teammates; the
  * routines of a line that tells several, in a popover; a routine, in the
  * details panel; the room a bot started, or made this bot for, unless the
- * line is in that room. The rest only tell.
+ * line is in that room; an app's new version, the app's versions. The rest
+ * only tell. A new version's note shows under its line.
  */
 export function EventLine({
   line,
@@ -80,6 +85,7 @@ export function EventLine({
   onOpenRoutine,
   onOpenPair,
   onOpenRoom,
+  onOpenAppVersions,
 }: {
   line: Line;
   /** The room the line is in; null in a bot's conversation. */
@@ -87,6 +93,7 @@ export function EventLine({
   onOpenRoutine: (routineId: RoutineId) => void;
   onOpenPair: OpenPair;
   onOpenRoom: (roomId: RoomId) => void;
+  onOpenAppVersions: (appId: BotAppId) => void;
 }) {
   const ctx = usePresentation();
   const { t } = ctx.i18n;
@@ -109,7 +116,7 @@ export function EventLine({
     </Popover.Root>
   );
   return (
-    <div className="flex justify-center px-4 py-1.5 text-2xs text-muted-foreground pointer-coarse:p-0">
+    <div className="flex flex-col items-center px-4 py-1.5 text-2xs text-muted-foreground pointer-coarse:p-0">
       {opens === null ? (
         <p className={cn("inline-flex max-w-full items-center gap-1.5 text-center", coarseRow)}>
           {sentence}
@@ -136,6 +143,16 @@ export function EventLine({
         </button>
       ) : opens._tag === "pairs" ? (
         popover(t("eventLine.opensPairs"), <Pairs pairs={opens.pairs} onOpenPair={onOpenPair} />)
+      ) : opens._tag === "app-versions" ? (
+        <button
+          type="button"
+          aria-label={words.label}
+          aria-description={t("eventLine.opensAppVersions")}
+          onClick={() => onOpenAppVersions(opens.appId)}
+          className={control}
+        >
+          {sentence}
+        </button>
       ) : opens._tag === "routine" ? (
         <button
           type="button"
@@ -151,6 +168,11 @@ export function EventLine({
           t("eventLine.opensRoutines"),
           <Routines title={title} changes={opens.changes} onOpenRoutine={onOpenRoutine} />,
         )
+      )}
+      {words.detail !== null && (
+        <p aria-hidden className="line-clamp-2 max-w-md text-center wrap-break-word">
+          {words.detail}
+        </p>
       )}
     </div>
   );

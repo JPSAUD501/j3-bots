@@ -7,6 +7,9 @@
 import {
   AttachmentId,
   type AvatarChoice,
+  type BotAppDeleteEntry,
+  BotAppId,
+  type BotAppRef,
   BotId,
   type BotTemplate,
   BrowserLoginOffer,
@@ -266,7 +269,12 @@ import { BrowserHelpCard } from "../components/BrowserHelpCard";
 import { PointerStage } from "./PointerStage";
 import { Faces } from "../browser/Faces";
 import { QuietLine } from "../browser/QuietLine";
-import type { BotBrowsing, TabLine, ViewerTab } from "@j3-bots/client-runtime/presentation";
+import type {
+  BotBrowsing,
+  PinStrip,
+  TabLine,
+  ViewerTab,
+} from "@j3-bots/client-runtime/presentation";
 import { BrowsingBarView } from "../browser/BrowsingBar";
 import { CardBrowsingView } from "../browser/CardBrowsing";
 import { SecretRequestCard } from "../components/SecretRequestCard";
@@ -295,6 +303,7 @@ import type {
   DesktopUpdate,
   DiagnosticsIntents,
   RemoteServerUpdate,
+  ShellData,
   UpdateChannelSetting,
 } from "../shell/data";
 import { PrivacySection } from "../components/Privacy";
@@ -321,7 +330,9 @@ import {
   sampleConnectorAppAccess,
   sampleConnectorAppRef,
 } from "./sampleConnectorApps";
+import { sampleAppIds, sampleBotAppAccess, sampleBotApps } from "./sampleBotApps";
 import { AppStageProvider, type StagedFrom } from "../components/AppStage";
+import type { AppsPlace } from "../components/apps/access";
 import {
   connectorsHolder,
   sampleConnectors,
@@ -406,7 +417,7 @@ export default function GalleryPage() {
     <I18nProvider locale={locale}>
       <ClockProvider now={SAMPLE_NOW}>
         <OperatorTimeZone timeZone={team.settings.timeZone}>
-          <RosterProvider roster={team.roster} engine={team.engine}>
+          <RosterProvider roster={team.roster} engine={team.engine} apps={sampleBotApps}>
             <div className="min-h-full">
               <div className="mx-auto flex max-w-[90rem] flex-col gap-12 px-4 py-8 @container">
                 <header className="flex flex-wrap items-end justify-between gap-4">
@@ -455,6 +466,7 @@ export default function GalleryPage() {
                 <RoutineTracksSection />
                 <WorkSection />
                 <ConnectorAppsSection />
+                <BotAppsSection />
                 <PlanAndLittleOnesSection />
                 <NoticesSection />
                 <ComposerSection />
@@ -920,6 +932,8 @@ function PlainRoster({ items }: { items: ReadonlyArray<RosterItem> }) {
           onNewFromTemplate={nothing}
           onNewRoom={nothing}
           intents={quietIntents}
+          strip={null}
+          pinned={quietPinned}
           folded={folded}
         />
       </div>
@@ -1306,6 +1320,12 @@ function RosterFrame() {
           select: setSelected,
           setDetailsOpen: nothing,
         })}
+        strip={stripOf(source.data)}
+        pinned={{
+          ...quietPinned,
+          unpinApp: (appId) => void source.intents.botApps.update(appId, { pinned: false }),
+          arrange: source.intents.arrangePins,
+        }}
         folded={folded}
       />
     </div>
@@ -1328,6 +1348,9 @@ function RailFrame() {
         selected={selected}
         rowLink={(item) => rowButton(() => setSelected(rowKey(item)))}
         folded={folded}
+        strip={stripOf(source.data)}
+        appLink={() => rowButton(nothing)}
+        selectedApp={null}
         onSearch={nothing}
         searchFocused={false}
         onSearchFocused={nothing}
@@ -1341,6 +1364,18 @@ function RailFrame() {
 }
 
 const quietPairIntents = { talkTo: nothing, startRoom: nothing };
+
+/** The Pinned strip as the sample's server orders it. */
+const stripOf = (data: ShellData): PinStrip | null =>
+  data.pins === null ? null : { pins: data.pins, apps: data.apps };
+
+/** A Pinned strip whose apps lead nowhere and whose order stays. */
+const quietPinned = {
+  appLink: () => rowButton(nothing),
+  selectedApp: null,
+  unpinApp: nothing,
+  arrange: nothing,
+};
 
 const quietIntents: RosterIntents = {
   placeBot: nothing,
@@ -1542,6 +1577,8 @@ const timelineIntents: TimelineIntents = {
   allowConnectorAsk: nothing,
   declineConnectorAsk: nothing,
   connectorApp: sampleConnectorAppAccess,
+  botApps: sampleBotAppAccess,
+  answerAppDelete: nothing,
   resendMessage: nothing,
   discardMessage: nothing,
   closeWorkFold: nothing,
@@ -2807,12 +2844,12 @@ const appReplies = () => {
     // Full screen once the operator asked to hold it: Scout's answer shows over the app.
     withReply: buildTimeline([...shown, reply]),
     fullscreen: {
-      viewId: sampleConnectorAppRef.viewId,
+      key: sampleConnectorAppRef.viewId,
       mode: "fullscreen",
       since: readThrough(buildTimeline(shown).map(rowOrder)),
     } satisfies StagedFrom,
     scrolled: buildTimeline([...earlier, ...shown]),
-    pinned: { viewId: sampleConnectorAppRef.viewId, mode: "pip", since: null } satisfies StagedFrom,
+    pinned: { key: sampleConnectorAppRef.viewId, mode: "pip", since: null } satisfies StagedFrom,
   };
 };
 
@@ -2894,6 +2931,131 @@ function ConnectorAppsSection() {
       </Frame>
       <Frame label="Pinned at the top while the conversation scrolls" width={640} height={460}>
         <StagedConversation rows={appReply.scrolled} staged={appReply.pinned} />
+      </Frame>
+    </Section>
+  );
+}
+
+/**
+ * Bot apps in replies: the card a first version leaves, the same card once
+ * the app is archived or deleted, and a bot asking to delete one.
+ */
+const botAppReplies = () => {
+  const juniper = { _tag: "bot", botId: ids.juniper } as const;
+  let order = 0;
+  const next = (minutes: number) => ({
+    id: EntryId.make(`bot-app-${++order}`),
+    order: EntryOrder.make(order),
+    createdAt: minutesAgo(minutes),
+  });
+  const said = (author: Entry["author"], minutes: number, text: string): Entry => ({
+    _tag: "message",
+    ...next(minutes),
+    author,
+    text,
+    attachments: [],
+    mentions: { _tag: "bots", ids: [] },
+    delivery: { _tag: "delivered" },
+    commandId: null,
+    reactions: [],
+  });
+  const card = (madeBy: BotId, app: Pick<BotAppRef, "appId" | "name" | "icon">): Entry => ({
+    _tag: "bot-app",
+    ...next(10),
+    author: { _tag: "bot", botId: madeBy },
+    app: { ...app, version: 1, note: null },
+  });
+  const asking = (status: BotAppDeleteEntry["status"]): Entry => ({
+    _tag: "bot-app-delete",
+    ...next(2),
+    author: juniper,
+    app: { appId: sampleAppIds.scores, name: "Board games", icon: "trophy" },
+    status,
+  });
+  return {
+    made: buildTimeline([
+      said({ _tag: "operator" }, 12, "Can we keep the shopping list somewhere we both tick off?"),
+      card(ids.juniper, {
+        appId: sampleAppIds.shopping,
+        name: "Shopping list",
+        icon: "shopping-cart",
+      }),
+      said(juniper, 10, "Here it is. Add to it any time; I see what you change."),
+    ]),
+    archived: buildTimeline([
+      card(ids.scout, { appId: sampleAppIds.pantry, name: "Pantry", icon: "package" }),
+    ]),
+    // An app no longer in the library.
+    deleted: buildTimeline([
+      card(ids.scout, {
+        appId: BotAppId.make("bapp_gone000000000000000"),
+        name: "Trip budget",
+        icon: "wallet",
+      }),
+    ]),
+    asking: buildTimeline([
+      said({ _tag: "operator" }, 3, "We don't play board games anymore, you can drop that app."),
+      asking("pending"),
+    ]),
+    closed: buildTimeline([asking("deleted"), asking("declined")]),
+  };
+};
+
+function BotAppsSection() {
+  const [replies] = useState(botAppReplies);
+  const gallerySecrets = useSampleSecrets({ state: "ready", now: () => SAMPLE_NOW });
+  const timeline = (rows: ReturnType<typeof buildTimeline>) => (
+    <div className="max-w-(--layout-text-column)">
+      <Timeline
+        rows={rows}
+        room={null}
+        workSteps={workSteps}
+        submitting={notSubmitting}
+        intents={timelineIntents}
+        secrets={gallerySecrets}
+        onOpenPair={nothing}
+        onOpenRoom={nothing}
+        onOpenBot={nothing}
+        quotes={appSampleQuotes}
+        recordScreen={null}
+      />
+    </div>
+  );
+  return (
+    <Section title="Bot apps">
+      <Labeled label="In the bot's reply, where it published the app: the person's records, who changed each, and the pin and full screen in its header">
+        {timeline(replies.made)}
+      </Labeled>
+      <Labeled label="Archived: read-only, with Unarchive; deleted: a quiet line where it was">
+        <div className="flex flex-col gap-4">
+          {timeline(replies.archived)}
+          {timeline(replies.deleted)}
+        </div>
+      </Labeled>
+      <Labeled label="A bot asks before it deletes an app: pending, then deleted, then kept">
+        <div className="flex flex-col gap-4">
+          {timeline(replies.asking)}
+          {timeline(replies.closed)}
+        </div>
+      </Labeled>
+      <Frame
+        label="The Apps page: the apps by who made them, the archived ones folded, and the way in at the roster's foot; Shopping list pinned in the strip"
+        width={1280}
+        height={720}
+      >
+        <ShellFrame initial={null} initialApps={{ _tag: "list" }} />
+      </Frame>
+      <Frame label="One app on its own screen, with its menu" width={1280} height={720}>
+        <ShellFrame
+          initial={null}
+          initialApps={{ _tag: "app", appId: sampleAppIds.shopping, versions: false }}
+        />
+      </Frame>
+      <Frame label="Its versions: what each changed, and Restore" width={1280} height={720}>
+        <ShellFrame
+          initial={null}
+          initialApps={{ _tag: "app", appId: sampleAppIds.scores, versions: true }}
+        />
       </Frame>
     </Section>
   );
@@ -3199,6 +3361,7 @@ function NoticesSection() {
               onOpenRoutine={nothing}
               onOpenPair={nothing}
               onOpenRoom={nothing}
+              onOpenAppVersions={nothing}
             />
           ))}
         </div>
@@ -3589,7 +3752,11 @@ const detailsIntents = {
   setBrowser: nothing,
   openConnectors: nothing,
   openPair: nothing,
+  openApp: nothing,
 };
+
+/** The sample apps `botId` made. */
+const appsMadeBy = (botId: BotId) => sampleBotApps.filter((app) => app.madeBy === botId);
 
 const roomIntents = {
   editRoom: nothing,
@@ -3816,6 +3983,7 @@ function RoutineTracksSection() {
           <Pane>
             <BotDetails
               bot={scout}
+              apps={appsMadeBy(scout.id)}
               routines={[trackRoutine, ...(team.routines[scout.id] ?? [])]}
               memory={team.memory[scout.id] ?? []}
               files={team.files[scout.id] ?? []}
@@ -3859,6 +4027,7 @@ function DetailsSection() {
         <Pane>
           <BotDetails
             bot={scout}
+            apps={appsMadeBy(scout.id)}
             routines={team.routines[scout.id] ?? []}
             memory={team.memory[scout.id] ?? []}
             files={team.files[scout.id] ?? []}
@@ -3875,6 +4044,7 @@ function DetailsSection() {
           {/* The browser off: the operator turned it off. */}
           <BotDetails
             bot={{ ...atlas, browser: false }}
+            apps={appsMadeBy(atlas.id)}
             routines={team.routines[atlas.id] ?? []}
             memory={team.memory[atlas.id] ?? []}
             files={team.files[atlas.id] ?? []}
@@ -3891,6 +4061,7 @@ function DetailsSection() {
           {/* The browser on, and the server's machine still needs setting up for it. */}
           <BotDetails
             bot={atlas}
+            apps={appsMadeBy(atlas.id)}
             routines={team.routines[atlas.id] ?? []}
             memory={team.memory[atlas.id] ?? []}
             files={team.files[atlas.id] ?? []}
@@ -3907,6 +4078,7 @@ function DetailsSection() {
           {/* Behind the scenes, with nothing to stop: the line under its profile. No connector yet: the line that says to ask it. */}
           <BotDetails
             bot={{ ...moss, hidden: true }}
+            apps={appsMadeBy(moss.id)}
             routines={[]}
             memory={[]}
             files={[]}
@@ -3923,6 +4095,7 @@ function DetailsSection() {
           {/* Its AI ignores the Stop: Force stop, with why. */}
           <BotDetails
             bot={{ ...scout, forceStop: true }}
+            apps={appsMadeBy(scout.id)}
             routines={team.routines[scout.id] ?? []}
             memory={team.memory[scout.id] ?? []}
             files={team.files[scout.id] ?? []}
@@ -3948,6 +4121,7 @@ function DetailsSection() {
         <Pane>
           <BotDetails
             bot={scout}
+            apps={appsMadeBy(scout.id)}
             routines={null}
             memory={null}
             files={null}
@@ -7667,7 +7841,7 @@ function QuickAccessFrame({
             bot={bot ?? row.bot}
             lastEntry={row.lastEntry}
             data={source.data}
-            intents={source.intents}
+            intents={{ ...source.intents, botApps: { ...source.intents.botApps, show: nothing } }}
             card={sampleCardIntents(source)}
             solid={solid}
             shown={shown}
@@ -7805,6 +7979,7 @@ function QuickAccessSection() {
 function ShellFrame({
   initial,
   initialPair = null,
+  initialApps = null,
   details = false,
   browser = false,
   sharedBrowser = false,
@@ -7814,6 +7989,8 @@ function ShellFrame({
   initial: RosterItemKey | null;
   /** A teammate conversation shown in place of a conversation. */
   initialPair?: PairBotIds | null;
+  /** The Apps screen shown in place of a conversation. */
+  initialApps?: AppsPlace | null;
   details?: boolean;
   /** The bot's browser open on its front tab. */
   browser?: boolean;
@@ -7829,9 +8006,16 @@ function ShellFrame({
   const [pair, setPair] = useState<{ botIds: PairBotIds; at: EntryId | null } | null>(
     initialPair === null ? null : { botIds: initialPair, at: null },
   );
+  const [apps, setApps] = useState(initialApps);
   const openPair = (botIds: PairBotIds, at: EntryId | null) => {
     setSelected(null);
+    setApps(null);
     setPair({ botIds, at });
+  };
+  const showApps = (place: AppsPlace) => {
+    setSelected(null);
+    setPair(null);
+    setApps(place);
   };
   const [detailsOpen, setDetailsOpen] = useState(details);
   const [browserTarget, setBrowserTarget] = useState<BrowserTabRef | "front" | null>(
@@ -7851,6 +8035,7 @@ function ShellFrame({
           select: (key) => {
             setSelected(key);
             setPair(null);
+            setApps(null);
             setBrowserTarget(null);
           },
           setDetailsOpen: (open) => {
@@ -7866,6 +8051,7 @@ function ShellFrame({
           openBrowserOf: (botId, tab) => {
             setSelected({ _tag: "bot", botId });
             setPair(null);
+            setApps(null);
             setDetailsOpen(false);
             setBrowserTarget(tab);
           },
@@ -7873,10 +8059,14 @@ function ShellFrame({
             rowButton(() => {
               setSelected(rowKey(item));
               setPair(null);
+              setApps(null);
             }),
           pair,
           openPair,
           pairLink: (botIds) => rowButton(() => openPair(botIds, null)),
+          apps,
+          showApps,
+          appsLink: (place) => rowButton(() => showApps(place)),
         }}
       />
     </AiSessionProvider>

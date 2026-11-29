@@ -12,7 +12,7 @@ import {
   type RosterItem,
 } from "@j3-bots/contracts";
 import { describe, expect, it } from "vite-plus/test";
-import { at, bot, preview, teammateMessage, teammatePair } from "../../test/fixtures.ts";
+import { at, bot, botApp, preview, teammateMessage, teammatePair } from "../../test/fixtures.ts";
 import type { IntentResult } from "../intents/Actions.ts";
 import {
   arrangedOrder,
@@ -22,7 +22,10 @@ import {
   filterPairs,
   filterRoster,
   memberStack,
+  movePin,
   orderRoster,
+  pinKeyOf,
+  type PinnedTile,
   roomStop,
   roomStopFailed,
 } from "./roster.ts";
@@ -60,6 +63,9 @@ const room = (
 
 const names = (items: ReadonlyArray<RosterItem>) =>
   items.map((i) => (i._tag === "bot" ? i.bot.profile.name : i.room.name));
+
+const tileNames = (tiles: ReadonlyArray<PinnedTile>) =>
+  tiles.map((tile) => (tile._tag === "app" ? tile.app.name : names([tile.item])[0]));
 
 describe("orderRoster", () => {
   it("puts pinned rows first, then rows that need the operator, then the most recent, then the longest there", () => {
@@ -107,9 +113,10 @@ describe("arrangeRoster", () => {
         row(bot("Bia", { _tag: "idle" }, { sectionId: work.id })),
       ],
       [home, work],
+      null,
     );
 
-    expect(names(arranged.pinned)).toEqual(["Pinned"]);
+    expect(tileNames(arranged.pinned)).toEqual(["Pinned"]);
     expect(names(arranged.main)).toEqual(["Launch", "Loose", "Orphan"]);
     expect(arranged.sections.map(({ section, items }) => [section.name, names(items)])).toEqual([
       ["Home", []],
@@ -130,6 +137,70 @@ describe("arrangeRoster", () => {
       "Loose",
       "Orphan",
     ]);
+  });
+
+  describe("with the server's Pinned strip", () => {
+    const scoutBot = bot("Scout", { _tag: "idle" }, { pinned: true });
+    const wrenId = bot("Wren").id;
+    const awayId = bot("Away").id;
+    const launchId = RoomId.make("launch");
+    const scout = row(scoutBot);
+    const wren = row(bot("Wren", { _tag: "idle" }, { sectionId: work.id }));
+    const away = row(bot("Away", { _tag: "idle" }, { hidden: true }));
+    const launch = room(null);
+    const list = botApp("Shopping list", scoutBot.id);
+    const old = botApp("Old board", scoutBot.id, { archived: true });
+    const later = botApp("Pantry", scoutBot.id);
+    const pins = [
+      { _tag: "app", appId: list.id },
+      { _tag: "bot", botId: awayId },
+      { _tag: "room", roomId: launchId },
+      { _tag: "bot", botId: wrenId },
+      { _tag: "app", appId: old.id },
+      { _tag: "app", appId: later.id },
+    ] as const;
+
+    it("draws bots, rooms and apps in its order, leaving out what is hidden, archived or not here", () => {
+      const arranged = arrangeRoster([scout, wren, away, launch], [work], {
+        pins,
+        apps: [list, old],
+      });
+      expect(tileNames(arranged.pinned)).toEqual(["Shopping list", "Launch", "Wren"]);
+      // Its own pin no longer counts: the strip does not name it.
+      expect(names(arranged.main)).toEqual(["Scout"]);
+      expect(arranged.sections.map(({ items }) => names(items))).toEqual([[]]);
+      expect(names(arranged.hidden)).toEqual(["Away"]);
+      expect(names(arrangedOrder(arranged, () => false))).toEqual(["Launch", "Wren", "Scout"]);
+    });
+
+    it("leaves apps out until the library loads", () => {
+      const arranged = arrangeRoster([scout, wren, away, launch], [work], { pins, apps: null });
+      expect(tileNames(arranged.pinned)).toEqual(["Launch", "Wren"]);
+    });
+
+    it("moves a drawn tile among those drawn, and what is not drawn keeps its place", () => {
+      const arranged = arrangeRoster([scout, wren, away, launch], [work], {
+        pins,
+        apps: [list, old],
+      });
+      const shown = arranged.pinned.map(pinKeyOf);
+      expect(movePin(pins, shown, { _tag: "bot", botId: wrenId }, 0)).toEqual([
+        { _tag: "bot", botId: wrenId },
+        { _tag: "bot", botId: awayId },
+        { _tag: "app", appId: list.id },
+        { _tag: "room", roomId: launchId },
+        { _tag: "app", appId: old.id },
+        { _tag: "app", appId: later.id },
+      ]);
+      expect(movePin(pins, shown, { _tag: "app", appId: list.id }, 2)).toEqual([
+        { _tag: "room", roomId: launchId },
+        { _tag: "bot", botId: awayId },
+        { _tag: "bot", botId: wrenId },
+        { _tag: "app", appId: list.id },
+        { _tag: "app", appId: old.id },
+        { _tag: "app", appId: later.id },
+      ]);
+    });
   });
 });
 

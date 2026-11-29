@@ -221,6 +221,14 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
   };
   const intents: QuickAccessIntents = {
     ...cards,
+    // The Apps page and an app's own screen need the whole window.
+    botApps: {
+      ...cards.botApps,
+      show: (place) =>
+        place._tag === "app"
+          ? openInMain({ _tag: "app", appId: place.appId, versions: place.versions })
+          : openInMain({ _tag: "apps" }),
+    },
     ...composer.intents,
     // The window the operator was in goes with what they send from here.
     sendDraft: (asked, addressing) => {

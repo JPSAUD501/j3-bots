@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  type BotAppId,
+  type BotAppSummary,
   hasSeveralSteps,
   type Attachment,
   type Bot,
@@ -73,6 +75,7 @@ import {
 import { RoomAvatar } from "./avatar/BotAvatar";
 import { LiveBotAvatar } from "./avatar/mood";
 import { FaceOf } from "./avatar/TeamAvatars";
+import { AppTile } from "./apps/parts";
 import { DocsLink } from "./DocsLink";
 import { FileCard } from "./FileCard";
 import { cardFace, cardRegion, useBotCard } from "./BotCard";
@@ -262,6 +265,8 @@ export interface BotDetailsIntents {
   readonly openConnectors: (connectorId: ConnectorId | null) => void;
   /** Opens the conversation between this bot and a teammate. */
   readonly openPair: (botIds: PairBotIds) => void;
+  /** Opens one of the apps it made on its own screen. */
+  readonly openApp: (appId: BotAppId) => void;
 }
 
 interface BotDetailsProps {
@@ -275,6 +280,8 @@ interface BotDetailsProps {
   readonly connectors: ReadonlyArray<Connector> | null;
   /** The teammates it wrote or heard from, latest first (`teammatesOf`), deleted ones included. */
   readonly teammates: ReadonlyArray<Teammate>;
+  /** The apps it made, archived ones too; empty where the server keeps none. */
+  readonly apps: ReadonlyArray<BotAppSummary>;
   /**
    * Its card asked for its routines (decision 0102): they come into view,
    * and `onAtRoutines` says the request is met, so it is met once.
@@ -305,6 +312,7 @@ export function BotDetails({
   memory,
   connectors,
   teammates,
+  apps,
   atRoutines = false,
   onAtRoutines,
   modelName,
@@ -404,6 +412,33 @@ export function BotDetails({
           </ul>
         )}
       </DetailsSection>
+
+      {apps.length > 0 && (
+        <DetailsSection title={t("details.apps")}>
+          <ul className="appear -mx-2 flex flex-col">
+            {apps.map((app) => (
+              <li key={app.id}>
+                <button
+                  type="button"
+                  onClick={() => intents.openApp(app.id)}
+                  className={cn(rowButton, "items-center")}
+                >
+                  <AppTile app={app} size={32} />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-sm font-medium">{app.name}</span>
+                    <span className="truncate text-xs text-muted-foreground">
+                      {app.archived
+                        ? `${t("apps.version", { version: app.version })} · ${t("apps.archivedGroup")}`
+                        : t("apps.version", { version: app.version })}
+                    </span>
+                  </span>
+                  <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </DetailsSection>
+      )}
 
       {teammates.length > 0 && (
         <DetailsSection title={t("pairs.teammates")}>

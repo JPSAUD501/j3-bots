@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   type Bot,
+  type BotAppId,
   type BotId,
   type Entry,
   type EntryPreview,
@@ -14,6 +15,7 @@ import type { OpeningHold } from "../presentation/engine.ts";
 import { firstLine } from "../presentation/roster.ts";
 import { permissionModeText } from "./details.ts";
 import { teamNoticeLine } from "./pairs.ts";
+import { pinsLine } from "./pins.ts";
 import { timeInSentence, type TimeContext } from "./time.ts";
 import { activityText, workDoneText } from "./work.ts";
 
@@ -22,6 +24,8 @@ export interface PresentationContext extends TimeContext {
   readonly botName: (id: BotId) => string | null;
   /** A room's name as it is now, archived or not, or null if it no longer exists. */
   readonly roomName: (id: RoomId) => string | null;
+  /** A bot app's name as it is now, archived or not, or null if it is deleted or not known yet. */
+  readonly appName: (id: BotAppId) => string | null;
   /**
    * What the operator calls the AI the bot thinks with, such as Claude
    * (`aiNameOf`), or null when that is not known.
@@ -148,6 +152,10 @@ function previewSummary(
       return workDoneText(preview.step, preview.ending, ctx.i18n);
     case "connector-app":
       return t("summary.app", { name: text });
+    case "bot-app":
+      return t("summary.botApp", { name: text });
+    case "bot-app-delete":
+      return t(current ? "summary.asksDeleteApp" : "summary.askedDeleteApp", { name: text });
     case "notice":
       if (preview.notice === null) return t("summary.notice");
       return preview.notice._tag === "unknown"
@@ -246,6 +254,8 @@ export function noticeText(
     case "made-for-room":
     case "room-paused":
       return teamNoticeLine(notice, ctx).text;
+    case "pins-changed":
+      return pinsLine(notice, ctx).text;
     case "asks-before-acting": {
       const mode = permissionModeText(notice.permissionMode, ctx.i18n).name;
       return notice.permissionMode === "auto"

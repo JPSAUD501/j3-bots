@@ -9,10 +9,11 @@ import {
 } from "@j3-bots/client-runtime";
 import { ownAppSetup } from "@j3-bots/client-runtime/presentation";
 import { useActions } from "@j3-bots/client-runtime/react";
-import type { EntryId } from "@j3-bots/contracts";
-import { useMemo } from "react";
+import type { BotAppId, EntryId } from "@j3-bots/contracts";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { useI18n } from "../app/context";
 import type { ConnectorAppAccess } from "../components/ConnectorAppCard";
+import type { BotAppServer } from "../components/apps/access";
 import type { TimelineIntents } from "../components/Timeline";
 import { desktop } from "./desktop";
 import { saveBytes } from "./openFile";
@@ -20,12 +21,14 @@ import { saveBytes } from "./openFile";
 /**
  * What a timeline's cards and messages ask of the server, the same wherever
  * the conversation shows: an answer to a question or an approval, a secret,
- * a message sent again or taken out, a reaction, a connector's request. What opens
- * another screen is left to whoever shows the timeline.
+ * a message sent again or taken out, a reaction, a connector's request, a bot
+ * app's records. What opens another screen is left to whoever shows the
+ * timeline, as where a bot app opens (`BotAppAccess.show`).
  */
 export type CardIntents = Pick<
   TimelineIntents,
   | "connectorApp"
+  | "answerAppDelete"
   | "answerQuestion"
   | "dismissQuestion"
   | "decideApproval"
@@ -44,7 +47,7 @@ export type CardIntents = Pick<
   | "allowConnectorAsk"
   | "declineConnectorAsk"
   | "routineCard"
->;
+> & { readonly botApps: BotAppServer };
 
 /** What the operator is told when their command on a routine's run did not reach it. */
 const routineFailed = {
@@ -99,8 +102,61 @@ export function useCardIntents(
       },
     };
   }, [j3, origin]);
+  // The words of the moment a change fails: a new language does not make the apps' frames new.
+  const words = useRef({ say, t });
+  useLayoutEffect(() => {
+    words.current = { say, t };
+  }, [say, t]);
+  const botApps = useMemo<BotAppServer>(() => {
+    // A change that did not take is said, naming the app as the library does.
+    const told =
+      (appId: BotAppId, failed: "apps.changeFailed" | "apps.deleteFailed") =>
+      (result: { readonly _tag: string }) => {
+        if (result._tag === "done") return true;
+        const library = j3.apps.library.get();
+        const name =
+          library._tag === "ready"
+            ? (library.value.apps.find((app) => app.id === appId)?.name ?? null)
+            : null;
+        if (name !== null) words.current.say(words.current.t(failed, { name }));
+        return false;
+      };
+    return {
+      platform: desktop === null ? "web" : "desktop",
+      open: (appId, version) => j3.apps.open(appId, version),
+      data: (appId) => j3.apps.openData(appId),
+      operatorName: () => {
+        const settings = j3.settings.get();
+        return settings._tag === "ready" ? settings.value.operatorName : null;
+      },
+      sendMessage: (botId, text) =>
+        j3
+          .send({ target: { _tag: "conversation", botId }, text })
+          .then((result) => result._tag === "done"),
+      openLink: (url) => {
+        window.open(url.href, "_blank", "noopener,noreferrer");
+      },
+      update: (appId, changes) =>
+        j3.apps.update(appId, changes).then(told(appId, "apps.changeFailed")),
+      remove: (appId) => j3.apps.remove(appId).then(told(appId, "apps.deleteFailed")),
+      versions: (appId) =>
+        j3.apps.versions(appId).then((result) => (result._tag === "done" ? result.value : null)),
+      restore: (appId, version) =>
+        j3.apps.restore(appId, version).then((result) => {
+          if (result._tag !== "done") {
+            words.current.say(words.current.t("apps.versions.restoreFailed", { version }));
+          }
+          return result._tag === "done";
+        }),
+    };
+  }, [j3]);
   return {
     connectorApp,
+    botApps,
+    answerAppDelete: (entryId, remove) =>
+      void (remove
+        ? j3.answerCard(entryId, { _tag: "bot-app-delete" })
+        : j3.answerCard(entryId, { _tag: "dismiss" })),
     // An answer too long to reach the bot leaves the card open, with what was typed, to shorten.
     answerQuestion: (entryId, answers) =>
       void j3.answerCard(entryId, { _tag: "question", answers }).then((result) => {

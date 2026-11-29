@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  BotAppId,
   BotId,
   CommandId,
   type ConnectorAppRef,
@@ -111,6 +112,64 @@ describe("buildTimeline", () => {
       "app_2000000000000000",
       "app_3000000000000000",
     ]);
+  });
+
+  it("shows a bot's new app in its reply, a later version as a line, and its ask to delete one as a card", () => {
+    const appId = BotAppId.make("bapp_shoppinglist0000");
+    const published = (version: number, minute: number) =>
+      ({
+        _tag: "bot-app",
+        id: EntryId.make(`published-${version}`),
+        order: EntryOrder.make(version),
+        author: scout,
+        createdAt: at(`2026-11-20T10:0${minute}:00Z`),
+        app: { appId, name: "Shopping list", icon: "shopping-basket", version, note: null },
+      }) as const;
+    const items = buildTimeline([
+      message("2026-11-20T10:00:00Z"),
+      published(1, 0),
+      message("2026-11-20T10:01:00Z", scout),
+      published(2, 2),
+      {
+        _tag: "bot-app-delete",
+        id: EntryId.make("delete"),
+        order: EntryOrder.make(5),
+        author: scout,
+        createdAt: at("2026-11-20T10:03:00Z"),
+        app: { appId, name: "Shopping list", icon: "shopping-basket" },
+        status: "pending",
+      },
+      {
+        _tag: "notice",
+        id: EntryId.make("pins"),
+        order: EntryOrder.make(6),
+        author: scout,
+        createdAt: at("2026-11-20T10:04:00Z"),
+        retryable: false,
+        notice: {
+          _tag: "pins-changed",
+          botId: scout.botId,
+          pinned: [{ _tag: "app", appId }],
+          unpinned: [],
+          moved: false,
+        },
+      },
+    ]);
+    expect(shape(items)).toEqual([
+      "divider",
+      "single",
+      "bot-app",
+      "single",
+      "event",
+      "card",
+      "event",
+    ]);
+    expect(items.flatMap((item) => (item.kind === "event" ? [item.line._tag] : []))).toEqual([
+      "app-version",
+      "pins",
+    ]);
+    expect(items.slice(4).map(rowOrder)).toEqual([2, 5, 6]);
+    expect(items[2] === undefined ? null : rowOrder(items[2])).toBe(1);
   });
 
   it("does not join messages across a line", () => {

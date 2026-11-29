@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type {
+  AppWriteOp,
+  BotAppId,
+  BotAppLibrary,
+  BotAppSummary,
+  BotAppVersion,
+  Pins,
   AskedPage,
   BrowserSite,
   ClientTelemetryEvent,
@@ -141,6 +147,7 @@ import * as Connectors from "./stores/Connectors.ts";
 import * as Skills from "./stores/Skills.ts";
 import * as Themes from "./stores/Themes.ts";
 import * as Bookmarks from "./stores/Bookmarks.ts";
+import * as BotApps from "./stores/BotApps.ts";
 import * as Conversations from "./stores/Conversations.ts";
 import * as Details from "./stores/Details.ts";
 import * as Devices from "./stores/Devices.ts";
@@ -178,9 +185,16 @@ export type Platform =
 /** Every service of the client runtime, for applications that use Effect directly. */
 export const layer = SignOut.layer.pipe(
   // Above the roster, whose snapshot says whether the server keeps themes, shares its tabs,
-  // keeps bookmarks, compares logins and connects the person's T3 Code.
+  // keeps bookmarks and bot apps, compares logins and connects the person's T3 Code.
   Layer.provideMerge(
-    Layer.mergeAll(Themes.layer, Browser.layer, Bookmarks.layer, Secrets.layer, Connectors.layer),
+    Layer.mergeAll(
+      Themes.layer,
+      Browser.layer,
+      Bookmarks.layer,
+      BotApps.layer,
+      Secrets.layer,
+      Connectors.layer,
+    ),
   ),
   Layer.provideMerge(
     Layer.mergeAll(
@@ -417,6 +431,34 @@ export interface BookmarksClient {
   readonly remove: (bookmarkId: BookmarkId) => Promise<Actions.IntentResult>;
 }
 
+/** One bot app's records, live until `release`; see `BotApps.data`. */
+export interface BotAppDataHandle {
+  readonly state: Readable<BotApps.AppDataState>;
+  readonly onChange: BotApps.AppData["onChange"];
+  readonly write: (
+    version: number,
+    ops: ReadonlyArray<AppWriteOp>,
+  ) => Promise<BotApps.AppWriteResult>;
+  readonly release: () => void;
+}
+
+/** The person's bot apps, which the server keeps; see `BotApps`. */
+export interface BotAppsClient {
+  readonly supported: Readable<boolean>;
+  readonly library: Readable<Synced<BotAppLibrary>>;
+  readonly open: (appId: BotAppId, version?: number) => Promise<BotApps.AppOpenResult>;
+  readonly versions: (
+    appId: BotAppId,
+  ) => Promise<Actions.IntentResult<ReadonlyArray<BotAppVersion>>>;
+  readonly update: (appId: BotAppId, changes: BotApps.AppChanges) => Promise<Actions.IntentResult>;
+  readonly remove: (appId: BotAppId) => Promise<Actions.IntentResult>;
+  readonly restore: (
+    appId: BotAppId,
+    version: number,
+  ) => Promise<Actions.IntentResult<BotAppSummary>>;
+  readonly openData: (appId: BotAppId) => BotAppDataHandle;
+}
+
 /** Server state held open until `release`. */
 export interface LoadedHandle<A> {
   readonly state: Readable<Loaded<A>>;
@@ -527,6 +569,10 @@ export interface J3Client {
   readonly roster: Readable<Synced<ReadonlyArray<RosterItem>>>;
   /** See `Roster.sections`: null while the server has not said it has sections. */
   readonly sections: Readable<ReadonlyArray<RosterSection> | null>;
+  /** See `Roster.pins`: the Pinned strip in its order, or null from a server that does not order it. */
+  readonly pins: Readable<Pins | null>;
+  /** See `Roster.arrangePins`. */
+  readonly arrangePins: (pins: Pins) => Promise<Actions.IntentResult>;
   /** See `Roster.conversationMentions`: whether `@` is offered in a bot's conversation. */
   readonly conversationMentions: Readable<boolean>;
   /** See `Roster.quotes`: whether Reply and Quote are offered. */
@@ -885,6 +931,7 @@ export interface J3Client {
   readonly skills: SkillsClient;
   readonly themes: ThemesClient;
   readonly bookmarks: BookmarksClient;
+  readonly apps: BotAppsClient;
   /** Connects the providers to an endpoint, restarting the engine. */
   readonly connectEndpoint: (
     request: ProviderConnectionRequest,
@@ -1009,6 +1056,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
         skills: yield* Skills.Skills,
         themes: yield* Themes.Themes,
         bookmarks: yield* Bookmarks.Bookmarks,
+        apps: yield* BotApps.BotApps,
         voice: yield* Voice.Voice,
         drafts: yield* Drafts.Drafts,
         files: yield* Files.Files,
@@ -1132,6 +1180,8 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
 
     roster: services.roster.state,
     sections: services.roster.sections,
+    pins: services.roster.pins,
+    arrangePins: (pins) => run.promise(services.roster.arrangePins(pins)),
     conversationMentions: services.roster.conversationMentions,
     quotes: services.roster.quotes,
     quoteComments: services.roster.quoteComments,
@@ -1456,6 +1506,24 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
       setDefault: (themeId) => run.promise(services.themes.setDefault(themeId)),
       background: (themeId, background) =>
         run.promise(downloaded(services.files.themeBackground(themeId, background))),
+    },
+    apps: {
+      supported: services.apps.supported,
+      library: services.apps.library,
+      open: (appId, version) => run.promise(services.apps.open(appId, version)),
+      versions: (appId) => run.promise(services.apps.versions(appId)),
+      update: (appId, changes) => run.promise(services.apps.update(appId, changes)),
+      remove: (appId) => run.promise(services.apps.remove(appId)),
+      restore: (appId, version) => run.promise(services.apps.restore(appId, version)),
+      openData: (appId) => {
+        const { value, release } = hold(services.apps.data(appId));
+        return {
+          state: value.state,
+          onChange: value.onChange,
+          write: (version, ops) => run.promise(value.write(version, ops)),
+          release,
+        };
+      },
     },
     bookmarks: {
       supported: services.bookmarks.supported,
