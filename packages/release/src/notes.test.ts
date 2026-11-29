@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, describe, it } from "@effect/vitest";
 import { MAX_HIGHLIGHT_LENGTH, MAX_HIGHLIGHTS } from "@j3-bots/contracts";
-import { highlightsOf, whatsNewOf } from "./notes.ts";
+import { RELEASE_NOTES } from "@j3-bots/i18n/release-notes/catalog";
+import { releaseMarkdown } from "@j3-bots/i18n/release-notes/markdown";
+import { highlightsOf } from "./notes.ts";
 
 const notes = `# J3 Bots 9.1.0
 
@@ -56,17 +58,13 @@ describe("the highlights of a release", () => {
   });
 });
 
-describe("the What's new section of a release", () => {
-  it("is the section as written, from under its heading to the next section", () => {
-    const section = whatsNewOf(notes);
-    assert.isNotNull(section);
-    assert.isTrue(section?.startsWith("- **A bot keeps a garden** ([#901]"));
-    assert.include(section, "  A paragraph under an item.\n\n### Details\n");
-    assert.isTrue(section?.endsWith("- **A deeper heading stays in the section** (#903)."));
-  });
-
-  it("is none without the section, or when it holds nothing", () => {
-    assert.isNull(whatsNewOf("# J3 Bots 9.1.0\n\n## Updating\n\n- **The server**\n"));
-    assert.isNull(whatsNewOf("## What's new\n\n\n## Known limits\n\n- **A limit**\n"));
+// Every server reads a release's highlights from its GitHub description, the
+// ones from before 0.19.0 included, with this same reading.
+describe("a release's description, written from its notes", () => {
+  it.each(RELEASE_NOTES)("gives $version's highlights, in order", (release) => {
+    assert.deepStrictEqual(
+      highlightsOf(releaseMarkdown(release)),
+      release.highlights.map((highlight) => highlight.text.en.replace(/`/g, "")),
+    );
   });
 });

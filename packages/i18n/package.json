@@ -13,13 +13,17 @@
       "types": "./src/catalogs.ts",
       "import": "./src/catalogs.ts"
     },
-    "./whats-new": {
-      "types": "./src/whatsNew/index.ts",
-      "import": "./src/whatsNew/index.ts"
+    "./release-notes": {
+      "types": "./src/releaseNotes/index.ts",
+      "import": "./src/releaseNotes/index.ts"
     },
-    "./whats-new/catalog": {
-      "types": "./src/whatsNew/catalog.ts",
-      "import": "./src/whatsNew/catalog.ts"
+    "./release-notes/catalog": {
+      "types": "./src/releaseNotes/catalog.ts",
+      "import": "./src/releaseNotes/catalog.ts"
+    },
+    "./release-notes/markdown": {
+      "types": "./src/releaseNotes/markdown.ts",
+      "import": "./src/releaseNotes/markdown.ts"
     }
   },
   "scripts": {

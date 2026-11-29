@@ -352,6 +352,9 @@ function Step(props: {
   );
 }
 
+/** Whether the prompt is in front now, which What's new waits behind. */
+export const useUpdatePromptOpen = (): boolean => useUpdatePrompt(false).open;
+
 /** The quiet way back to the prompt: what waits behind it, for the line over the roster. */
 export const useUpdatePromptEntry = (): {
   readonly entry: UpdatePromptEntry | null;

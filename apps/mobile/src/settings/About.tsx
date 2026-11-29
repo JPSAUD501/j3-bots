@@ -5,7 +5,7 @@ import { useJ3Client, useReadable, useSettings } from "@j3-bots/client-runtime/r
 import { Section } from "../components/form.tsx";
 import { useI18n } from "../i18n.ts";
 import { PhoneUpdatePanel, ServerUpdatePanel } from "../update/UpdatePanels.tsx";
-import { WhatsNewRow } from "../update/WhatsNew.tsx";
+import { WhatsNewSection } from "../update/WhatsNew.tsx";
 import { DiagnosticsRow } from "./Diagnostics.tsx";
 import { UsageDataRow } from "./UsageData.tsx";
 
@@ -25,7 +25,7 @@ export function AboutSection({ connected }: { readonly connected: boolean }) {
         <PhoneUpdatePanel place="settings" />
       </Section>
       <PrivacySection connected={connected} />
-      <WhatsNewRow />
+      <WhatsNewSection />
     </>
   );
 }

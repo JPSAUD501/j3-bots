@@ -1,6 +1,6 @@
 # 0106: Quotes sit in the field, a passage takes a comment, and nothing sits under the field
 
-**Status:** Accepted. Amends [0094](0094-a-message-quotes-messages-a-reply-whole-a-quote-a-passage.md) (how a quote looks, and a comment on a passage) and [0097](0097-whats-new-ships-with-the-apps-and-follows-the-servers-version.md) (where What's new is). Amended by [0118](0118-a-quoted-passage-stands-where-it-was-put.md): on the web, the desktop and quick access a passage goes in the text, where the caret is, and a sent message shows it there.
+**Status:** Accepted. Amends [0094](0094-a-message-quotes-messages-a-reply-whole-a-quote-a-passage.md) (how a quote looks, and a comment on a passage) and [0097](0097-whats-new-ships-with-the-apps-and-follows-the-servers-version.md) (where What's new is). Amended by [0118](0118-a-quoted-passage-stands-where-it-was-put.md): on the web, the desktop and quick access a passage goes in the text, where the caret is, and a sent message shows it there. Amended by [0124](0124-a-releases-notes-are-one-typed-file-that-opens-after-an-update.md): Settings → About's What's new section also holds whether it opens by itself after an update.
 
 ## Context
 

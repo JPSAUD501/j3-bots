@@ -475,7 +475,7 @@ export interface ShellIntents extends TimelineIntents {
   readonly updatePrompt?: UpdatePromptIntents;
   /** The server's diagnostics zip. Absent from a server that makes none. */
   readonly diagnostics?: DiagnosticsIntents;
-  /** What each release lets people do, up to the server's, and its mark after an update. */
+  /** Each release's notes, up to the server's, opening once after an update, and its mark. */
   readonly whatsNew: WhatsNewIntents;
   /** The server's anonymous usage data: what it sent, and what only this window sees. */
   readonly usageData: UsageDataIntents;
@@ -661,6 +661,8 @@ export interface RemoteServerUpdate {
 interface UpdatePromptIntents {
   readonly entry: UpdatePromptEntry | null;
   readonly reopen: () => void;
+  /** The prompt is in front now, which What's new waits behind. */
+  readonly open: boolean;
 }
 
 /** Getting the server's diagnostics zip to the operator (Settings → About). */

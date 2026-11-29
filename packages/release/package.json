@@ -28,6 +28,7 @@
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
+    "@j3-bots/i18n": "workspace:*",
     "@types/node": "catalog:",
     "vite-plus": "catalog:"
   }

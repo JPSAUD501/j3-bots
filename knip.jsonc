@@ -5,9 +5,15 @@
   // other export, type or not, must be used.
   // T3 Code's contracts, vendored as is: typechecked here, not ours to prune.
   "ignoreWorkspaces": ["packages/engine-t3/vendor/t3-contracts"],
-  // A system tool a test runs: Node cannot make a FIFO itself.
-  "ignoreBinaries": ["mkfifo"],
+  // System tools: one a test runs, since Node cannot make a FIFO itself, and
+  // the encoder the release media recipe runs.
+  "ignoreBinaries": ["mkfifo", "ffmpeg", "ffprobe"],
   "workspaces": {
+    ".": {
+      // The release media recipe (docs/operations/release-media.md), which a
+      // lead runs by hand: no workflow or import reaches it.
+      "entry": ["scripts/release-media.ts"],
+    },
     "apps/desktop": {
       // The main process, and the preload script Electron loads by the path
       // the window names: built into dist, which knip does not map back. The

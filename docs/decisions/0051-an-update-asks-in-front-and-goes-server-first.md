@@ -1,6 +1,6 @@
 # 0051: An update asks in front of the app, and goes server first, then the client
 
-**Status:** Accepted
+**Status:** Accepted. Amended by [0124](0124-a-releases-notes-are-one-typed-file-that-opens-after-an-update.md): the highlights are written as such in each release's notes file, and the release workflow puts them first in the GitHub release.
 
 Supersedes the parts of [0041](0041-the-apps-update-themselves-when-they-start.md) about a version found while the app runs, and the shape rule of [0032](0032-updates-are-served-outside-the-protocol.md) for added fields.
 
@@ -17,7 +17,7 @@ T3 Code (**Read** at `59651c1`) opens nothing on its own: a sidebar icon leads t
 **When a newer release is ready for the server this client talks to, or for the app itself, one dialog opens in front of the app on every client. Its "Update now" updates the server first, waits for it to answer on the new version, and only then updates this client. A failure stops the sequence where it happened.**
 
 - **Who sees it.** Only a paired device, which holds the operator's credential. Nothing shows before pairing.
-- **What it shows.** It gives the version, one sentence on what "Update now" will do, a few highlights from the release notes, a link to the notes, "Update now" and "Later". The highlights are the bold lead of each item under "What's new" ([the notes template](../releases/TEMPLATE.md)). The server reads them from the release as it checks its feed, and sends them in the update status as `highlights`.
+- **What it shows.** It gives the version, one sentence on what "Update now" will do, a few highlights from the release notes, a link to the notes, "Update now" and "Later". The highlights are the bold lead of each item under "What's new" in the GitHub release, which the release workflow writes from the highlights of the release's notes ([decision 0124](0124-a-releases-notes-are-one-typed-file-that-opens-after-an-update.md)). The server reads them from the release as it checks its feed, and sends them in the update status as `highlights`.
 - **What is offered.** The server's release counts only when this client can start its update: a verified, newer release, on a server that can update itself and runs no update now. The app's version counts once it is ready: downloaded and verified in the desktop app, found in the Android app with "Update automatically" off. A deb or Mac build offers "Download" in place of "Update now". In local mode the server is the app's own, so only the app's part is offered. The app's version is offered alone only while the server is known to be current: with its status not read, not answering or updating, nothing starts on a guess.
 - **The order.** The server goes first, through its existing update with its snapshot, health check and rollback ([0016](0016-an-update-keeps-a-snapshot-to-roll-back-to.md)). The client waits until the server's status says the update ended `done` on the version it asked for, and that it runs that version, both in the same answer. Then the client updates:
   - the desktop app checks its feed, downloads, verifies against the signed checksums and restarts ([0034](0034-the-desktop-app-installs-only-a-signed-download.md));
@@ -40,7 +40,7 @@ The update routes answer whatever protocol either side speaks ([0032](0032-updat
 - A client updated first would sit on a server that may roll back. It would then be the newer side of a protocol mismatch, with no way back but the server's update, which just failed.
 - The server's update can fail and roll back, and the client's rarely does. Doing the uncertain part first means a failure leaves both sides as they were.
 
-The release notes template states the order. The mismatch screen stays for the cases the prompt does not cover: an update another device ran, or a client opened after the server moved.
+Each release's notes state the order under "Updating". The mismatch screen stays for the cases the prompt does not cover: an update another device ran, or a client opened after the server moved.
 
 ## What it costs
 

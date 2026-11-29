@@ -84,6 +84,7 @@ import { useFoldedSections } from "../components/RosterGroups";
 import { StopUsingComputer } from "../components/LocalMode";
 import { ChangeServer } from "../components/ServerAddress";
 import { openSettings, SettingsButton, settingsPanel } from "../components/SettingsButton";
+import { WhatsNewAfterUpdate } from "../components/WhatsNew";
 import { SignOutDevice } from "../components/SignOutDevice";
 import { Button } from "../components/ui/button";
 import { recordScreenIn } from "../components/RecordOffer";
@@ -1154,6 +1155,11 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
           </AvatarConnection>
         </BotCardProvider>
       </BrowserProvider>
+      {/* Here, past the first run, which returns before: the page never opens over it. */}
+      <WhatsNewAfterUpdate
+        whatsNew={intents.whatsNew}
+        waiting={intents.updatePrompt?.open === true}
+      />
       <span className="sr-only" aria-live="polite">
         {announcement !== null && <span key={announcement.id}>{announcement.text}</span>}
       </span>

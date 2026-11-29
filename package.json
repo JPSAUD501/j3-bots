@@ -20,6 +20,7 @@
     "@types/node": "catalog:",
     "happy-dom": "catalog:",
     "knip": "catalog:",
+    "playwright-core": "1.64.1",
     "vite-plus": "catalog:"
   },
   "engines": {
