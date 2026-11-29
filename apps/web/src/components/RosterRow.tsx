@@ -27,7 +27,7 @@ import { activityTime, type LineTone, rosterLine } from "@j3-bots/client-runtime
 import { type AvatarHandle, RoomAvatar } from "./avatar/BotAvatar";
 import { LiveBotAvatar } from "./avatar/mood";
 import { PrimaryBadge } from "./avatar/PrimaryBadge";
-import { useBotCard } from "./BotCard";
+import { cardFace, cardRegion, useBotCard } from "./BotCard";
 import { SwapText } from "./SwapText";
 
 export const toneClass: Record<LineTone, string> = {
@@ -172,8 +172,8 @@ export function RosterRow({
   const face = item._tag === "bot" ? item.bot.profile.avatar : memberAvatars[0]?.avatar;
   const spot = face === undefined ? "var(--foreground)" : `var(--bot-${resolveAvatar(face).color})`;
   const { arrival, avatarEntrance, onAnimationEnd } = useArrival(entrance);
-  // A bot's face and name open its card, beside the roster (decision 0102).
-  const card = useBotCard(item._tag === "bot" ? item.bot.id : null, "right");
+  // A bot's face and name open its card, over its face (decision 0102).
+  const card = useBotCard(item._tag === "bot" ? item.bot.id : null);
   const content = (
     <>
       <span
@@ -187,7 +187,7 @@ export function RosterRow({
             <span className="row-shadow" />
           </span>
         )}
-        <span className="row-body block">
+        <span {...(item._tag === "bot" ? cardFace : {})} className="row-body block">
           {item._tag === "bot" ? (
             <PrimaryBadge primary={item.bot.primary} size={40}>
               <LiveBotAvatar
@@ -255,7 +255,7 @@ export function RosterRow({
     "aria-current": selected ? "page" : undefined,
     // Which bot or room the row is, so focus can come back to it.
     "data-roster-row": rosterKeyText(rosterKeyOf(item)),
-    "data-card-anchor": "",
+    ...cardRegion,
     ...card.focus,
     ...(arrival === null
       ? {}

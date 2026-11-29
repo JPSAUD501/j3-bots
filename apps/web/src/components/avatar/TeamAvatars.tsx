@@ -5,6 +5,7 @@ import { pairOrder } from "@j3-bots/client-runtime/wording";
 import { roomAvatarShare } from "@j3-bots/design-tokens";
 import { use } from "react";
 import { useBots, usePresentation } from "../../app/context";
+import { CardFace } from "../BotCard";
 import { cn } from "../../lib/cn";
 import { AvatarsAsleep, BotAvatar } from "./BotAvatar";
 
@@ -49,7 +50,7 @@ export function FaceOf({
 
 /**
  * A teammate conversation's picture: its two bots overlapping, as a room's is
- * drawn, in the order its title names them.
+ * drawn, in the order its title names them. Each face opens its bot's card.
  */
 export function PairAvatar({ botIds, size }: { botIds: PairBotIds; size: number }) {
   const [back, front] = pairOrder(botIds, usePresentation());
@@ -60,12 +61,12 @@ export function PairAvatar({ botIds, size }: { botIds: PairBotIds; size: number 
       style={{ width: size, height: size }}
       aria-hidden
     >
-      <span className="absolute top-0 left-0 flex">
+      <CardFace botId={back} className="absolute top-0 left-0 flex">
         <FaceOf botId={back} size={part} />
-      </span>
-      <span className="absolute right-0 bottom-0 flex">
+      </CardFace>
+      <CardFace botId={front} className="absolute right-0 bottom-0 flex">
         <FaceOf botId={front} size={part} cutout />
-      </span>
+      </CardFace>
     </span>
   );
 }

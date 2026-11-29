@@ -9,6 +9,7 @@ import { memberList } from "@j3-bots/client-runtime/wording";
 import { MemberStack } from "./avatar/TeamAvatars";
 import { LiveBotAvatar, useOffline } from "./avatar/mood";
 import { PrimaryBadge } from "./avatar/PrimaryBadge";
+import { cardFace, cardRegion, useBotCard } from "./BotCard";
 import { Button } from "./ui/button";
 
 interface ConversationHeaderProps {
@@ -61,6 +62,8 @@ export function ConversationHeader({
   // A first bot arriving from the first run lands here.
   const landing = useLanding(subject._tag === "bot" ? subject.bot.id : null);
   useTurnAnnouncement(subject._tag === "bot" ? subject.bot : null, folds, offline, ctx, onAnnounce);
+  // A bot's face and name open its card (decision 0102); a room's faces open none.
+  const card = useBotCard(subject._tag === "bot" ? subject.bot.id : null);
 
   return (
     <header
@@ -78,10 +81,13 @@ export function ConversationHeader({
       </Button>
       {/* The title button stretches over the whole block, so a click anywhere opens the details. On a
           phone, where it is the only way to the details, the block is a full touch target. */}
-      <div className="relative flex min-w-0 items-center @max-tablet:min-h-(--layout-touch-target) gap-2.5 rounded-md px-1.5 py-1 has-[[data-title]:hover]:bg-muted has-[[data-title]:hover]:[--avatar-cutout:var(--muted)] has-[[data-title]:focus-visible]:outline-2 has-[[data-title]:focus-visible]:outline-accent">
+      <div
+        {...(subject._tag === "bot" ? cardRegion : {})}
+        className="relative flex min-w-0 items-center @max-tablet:min-h-(--layout-touch-target) gap-2.5 rounded-md px-1.5 py-1 has-[[data-title]:hover]:bg-muted has-[[data-title]:hover]:[--avatar-cutout:var(--muted)] has-[[data-title]:focus-visible]:outline-2 has-[[data-title]:focus-visible]:outline-accent"
+      >
         {subject._tag === "bot" ? (
           <PrimaryBadge primary={subject.bot.primary} size={32}>
-            <span className="inline-flex" style={{ viewTransitionName: landing }}>
+            <span {...cardFace} className="inline-flex" style={{ viewTransitionName: landing }}>
               <LiveBotAvatar bot={subject.bot} size={32} />
             </span>
           </PrimaryBadge>
@@ -89,7 +95,10 @@ export function ConversationHeader({
           <MemberStack members={subject.room.members} size={28} />
         )}
         <span className="flex min-w-0 flex-col items-start">
+          {/* Over the whole block, so the face is the title's too: under a resting pointer it opens
+              the card. Not under focus, which comes back here each time the details close. */}
           <button
+            {...card.hover}
             ref={titleRef}
             type="button"
             data-title=""

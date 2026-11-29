@@ -27,6 +27,7 @@ import {
   createContext,
   type FocusEvent,
   type KeyboardEvent,
+  type MouseEvent,
   type PointerEvent,
   type ReactNode,
   use,
@@ -38,6 +39,7 @@ import {
 import { useBot, useI18n, usePresentation, useRooms } from "../app/context";
 import { cn } from "../lib/cn";
 import { LiveBotAvatar } from "./avatar/mood";
+import { type Box, type Point, placeCard, type Size } from "./cardPlacement";
 import { Button } from "./ui/button";
 
 /** What a bot's card does, and the routines it shows, from the shell. */
@@ -53,21 +55,20 @@ export interface BotCardIntents {
   readonly showing: (botId: BotId | null) => void;
 }
 
-/** Where the card stands from what opened it: beside the roster or the details, under a name. */
-export type CardSide = "right" | "left" | "bottom";
-
 interface Shown {
   readonly botId: BotId;
+  /** The bot's face the card grows from, else what opened it. */
   readonly anchor: HTMLElement;
-  readonly side: CardSide;
+  /** What opened it, which focus comes back to. */
+  readonly trigger: HTMLElement;
   /** A card the pointer opened goes when it leaves; one focus opened, when focus does. */
   readonly via: "hover" | "focus";
 }
 
 interface CardControl {
-  readonly hoverEnter: (botId: BotId, event: PointerEvent<HTMLElement>, side: CardSide) => void;
+  readonly hoverEnter: (botId: BotId, event: PointerEvent<HTMLElement>) => void;
   readonly hoverLeave: () => void;
-  readonly focus: (botId: BotId, event: FocusEvent<HTMLElement>, side: CardSide) => void;
+  readonly focus: (botId: BotId, event: FocusEvent<HTMLElement>) => void;
   readonly blur: (event: FocusEvent<HTMLElement>) => void;
   readonly triggerKey: (event: KeyboardEvent<HTMLElement>) => void;
 }
@@ -83,9 +84,43 @@ const tabbables = (root: ParentNode): HTMLElement[] =>
     (element) => element.tabIndex >= 0 && element.getClientRects().length > 0,
   );
 
-/** The element a card anchors to: the nearest one that says it is a bot's place, else itself. */
-const anchorOf = (element: HTMLElement): HTMLElement =>
-  element.closest<HTMLElement>("[data-card-anchor]") ?? element;
+/**
+ * What a card belongs to: the nearest element that holds one bot's face and
+ * name together, as a roster row, else the element itself.
+ */
+const regionOf = (element: HTMLElement): HTMLElement =>
+  element.closest<HTMLElement>("[data-card-region]") ?? element;
+
+/** The face a card grows from: the one in what opened it, else that element itself. */
+const faceOf = (element: HTMLElement): HTMLElement => {
+  const region = regionOf(element);
+  if (region.matches("[data-card-face]")) return region;
+  return region.querySelector<HTMLElement>("[data-card-face]") ?? element;
+};
+
+const pageSize = () => ({
+  width: document.documentElement.clientWidth,
+  height: document.documentElement.clientHeight,
+});
+
+const boxOf = (element: Element): Box => {
+  const { x, y, width, height } = element.getBoundingClientRect();
+  return { x, y, width, height };
+};
+
+/** Where the card's own face's center is, from its top-left corner, as laid out: before it grows. */
+const ownFaceIn = (card: HTMLElement): Point => {
+  const face = card.querySelector<HTMLElement>("[data-card-own-face]");
+  if (face === null) return { x: 0, y: 0 };
+  let x = face.offsetWidth / 2;
+  let y = face.offsetHeight / 2;
+  for (let at: Element | null = face; at instanceof HTMLElement && card.contains(at);) {
+    x += at.offsetLeft;
+    y += at.offsetTop;
+    at = at.offsetParent;
+  }
+  return { x, y };
+};
 
 /** Stops a timer the card set, if it is still set. */
 const clear = (timer: { current: number | null }) => {
@@ -111,11 +146,14 @@ export function BotCardProvider({
   readonly children: ReactNode;
 }) {
   const [shown, setShownState] = useState<Shown | null>(null);
+  // The card last shown, which stays where it was and says what it said as it goes.
+  const [last, setLast] = useState<Shown | null>(null);
   // What the handlers read: the card as it is now, ahead of the next render.
   const shownRef = useRef<Shown | null>(null);
   const setShown = (next: Shown | null) => {
     shownRef.current = next;
     setShownState(next);
+    if (next !== null) setLast(next);
   };
   const popup = useRef<HTMLDivElement>(null);
   const openTimer = useRef<number | null>(null);
@@ -151,7 +189,7 @@ export function BotCardProvider({
   /** Closes the card, and puts focus back on its bot when it was in the card. */
   const dismiss = () => {
     const current = shownRef.current;
-    const back = current !== null && focusInside() ? current.anchor : null;
+    const back = current !== null && focusInside() ? current.trigger : null;
     close();
     if (back !== null && back.isConnected) {
       returning.current = back;
@@ -160,23 +198,24 @@ export function BotCardProvider({
   };
 
   const control: CardControl = {
-    hoverEnter: (botId, event, side) => {
+    hoverEnter: (botId, event) => {
       // A card the operator is working in, as typing its quick message, stays until they leave it.
       if (event.pointerType !== "mouse" || focusInside()) return;
-      openLater({ botId, anchor: anchorOf(event.currentTarget), side, via: "hover" });
+      const trigger = event.currentTarget;
+      openLater({ botId, anchor: faceOf(trigger), trigger, via: "hover" });
     },
     hoverLeave: () => {
       clear(openTimer);
       if (shownRef.current?.via === "hover") closeLater();
     },
-    focus: (botId, event, side) => {
+    focus: (botId, event) => {
       const element = event.currentTarget;
       if (returning.current === element) {
         returning.current = null;
         return;
       }
       if (!element.matches(":focus-visible")) return;
-      openLater({ botId, anchor: anchorOf(element), side, via: "focus" });
+      openLater({ botId, anchor: faceOf(element), trigger: element, via: "focus" });
     },
     blur: (event) => {
       clear(openTimer);
@@ -187,7 +226,8 @@ export function BotCardProvider({
     triggerKey: (event) => {
       const current = shownRef.current;
       if (event.key !== "Tab" || event.shiftKey || current === null) return;
-      if (current.anchor !== anchorOf(event.currentTarget) || popup.current === null) return;
+      if (regionOf(current.trigger) !== regionOf(event.currentTarget) || popup.current === null)
+        return;
       const first = tabbables(popup.current)[0];
       if (first === undefined) return;
       event.preventDefault();
@@ -236,20 +276,58 @@ export function BotCardProvider({
     const last = inside.at(-1);
     if (event.shiftKey && document.activeElement === first) {
       event.preventDefault();
-      returning.current = shown.anchor;
-      shown.anchor.focus();
+      returning.current = shown.trigger;
+      shown.trigger.focus();
     } else if (!event.shiftKey && document.activeElement === last) {
       event.preventDefault();
-      const { anchor } = shown;
+      const { trigger } = shown;
       const next = tabbables(document).find(
         (element) =>
           !event.currentTarget.contains(element) &&
-          !anchor.contains(element) &&
-          (anchor.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+          !trigger.contains(element) &&
+          (trigger.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
       );
       close();
       next?.focus();
     }
+  };
+
+  /**
+   * Where the card stands over its face (`placeCard`), as the offsets from the
+   * face's bottom-left corner, where the positioner puts it, and the point it
+   * grows from, which the positioner cannot know.
+   */
+  const place = (data: { readonly positioner: Size }) => {
+    const card = popup.current;
+    if (last === null || card === null) return { side: 0, align: 0 };
+    const face = boxOf(last.anchor);
+    const placed = placeCard(face, { ...data.positioner, face: ownFaceIn(card) }, pageSize());
+    card.style.setProperty("--card-origin", `${placed.origin.x}px ${placed.origin.y}px`);
+    return { side: placed.y - (face.y + face.height), align: placed.x - face.x };
+  };
+
+  /**
+   * The card's face lies over the bot's face that opened it: a click there is
+   * that face's, as it would have been without the card, which goes as an
+   * outside press closes it.
+   */
+  const pressFace = (event: MouseEvent<HTMLElement>) => {
+    const current = shownRef.current;
+    const card = popup.current;
+    if (current === null || card === null) return;
+    const beneath = document
+      .elementsFromPoint(event.clientX, event.clientY)
+      .find((element) => !card.contains(element));
+    if (beneath === undefined || !regionOf(current.trigger).contains(beneath)) return;
+    close();
+    beneath.dispatchEvent(
+      new globalThis.MouseEvent("click", {
+        bubbles: true,
+        cancelable: true,
+        clientX: event.clientX,
+        clientY: event.clientY,
+      }),
+    );
   };
 
   const open = shown !== null && shown.anchor.isConnected;
@@ -267,11 +345,13 @@ export function BotCardProvider({
       >
         <Popover.Portal>
           <Popover.Positioner
-            anchor={shown?.anchor ?? null}
-            side={shown?.side ?? "bottom"}
+            anchor={last?.anchor ?? null}
+            side="bottom"
             align="start"
-            sideOffset={8}
-            collisionPadding={12}
+            sideOffset={(data) => place(data).side}
+            alignOffset={(data) => place(data).align}
+            // The card keeps itself whole in the window (`placeCard`): nothing flips or shifts it.
+            collisionAvoidance={{ side: "none", align: "none", fallbackAxisSide: "none" }}
             className="z-50"
           >
             <Popover.Popup
@@ -287,21 +367,22 @@ export function BotCardProvider({
                 const to = event.relatedTarget;
                 if (
                   to instanceof Node &&
-                  (event.currentTarget.contains(to) || shown?.anchor === to)
+                  (event.currentTarget.contains(to) || shown?.trigger === to)
                 )
                   return;
                 if (to !== null) close();
               }}
               onKeyDown={onPopupKey}
-              className="origin-(--transform-origin) rounded-xl outline-none transition-[opacity,scale] duration-(--duration-pop) ease-pop data-starting-style:scale-95 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0 data-ending-style:duration-(--duration-fast) data-ending-style:ease-out motion-reduce:data-starting-style:scale-100 motion-reduce:data-ending-style:scale-100"
+              className="origin-(--card-origin) rounded-xl outline-none transition-[opacity,scale] duration-(--duration-pop) ease-pop data-starting-style:scale-90 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0 data-ending-style:duration-(--duration-fast) data-ending-style:ease-out motion-reduce:data-starting-style:scale-100 motion-reduce:data-ending-style:scale-100"
             >
-              {shown !== null && (
+              {last !== null && (
                 <ShownCard
                   // Each bot's card starts afresh: its field empty, its answer its own.
-                  key={shown.botId}
-                  botId={shown.botId}
+                  key={last.botId}
+                  botId={last.botId}
                   intents={intents}
                   onDone={close}
+                  onFace={pressFace}
                 />
               )}
             </Popover.Popup>
@@ -312,24 +393,48 @@ export function BotCardProvider({
   );
 }
 
+/** Marks the bot's face that its card grows from, in what opens the card (`useBotCard`). */
+export const cardFace = { "data-card-face": "" } as const;
+
+/** Marks an element holding one bot's face and name, as a row: either opens the card from the face. */
+export const cardRegion = { "data-card-region": "" } as const;
+
 const noCard = { hover: {}, focus: {} } as const;
+
+/** A bot's face, among others, that opens its card under a resting pointer and is what it grows from. */
+export function CardFace({
+  botId,
+  className,
+  children,
+}: {
+  readonly botId: BotId;
+  readonly className?: string;
+  readonly children: ReactNode;
+}) {
+  const card = useBotCard(botId);
+  return (
+    <span {...card.hover} {...cardFace} className={className}>
+      {children}
+    </span>
+  );
+}
 
 /**
  * What makes an element open `botId`'s card: `hover` on its face and name,
- * `focus` on the element keyboard focus reaches. The card stands beside the
- * nearest `[data-card-anchor]`, or the element itself. Nothing outside a
- * `BotCardProvider`, or for no bot.
+ * `focus` on the element keyboard focus reaches. The card grows from the
+ * face (`cardFace`) in that element or in the nearest `cardRegion` around it,
+ * else from the element itself. Nothing outside a `BotCardProvider`, or for no bot.
  */
-export function useBotCard(botId: BotId | null, side: CardSide = "bottom") {
+export function useBotCard(botId: BotId | null) {
   const control = use(CardContext);
   if (control === null || botId === null) return noCard;
   return {
     hover: {
-      onPointerEnter: (event: PointerEvent<HTMLElement>) => control.hoverEnter(botId, event, side),
+      onPointerEnter: (event: PointerEvent<HTMLElement>) => control.hoverEnter(botId, event),
       onPointerLeave: () => control.hoverLeave(),
     },
     focus: {
-      onFocus: (event: FocusEvent<HTMLElement>) => control.focus(botId, event, side),
+      onFocus: (event: FocusEvent<HTMLElement>) => control.focus(botId, event),
       onBlur: (event: FocusEvent<HTMLElement>) => control.blur(event),
       onKeyDown: (event: KeyboardEvent<HTMLElement>) => control.triggerKey(event),
     },
@@ -341,10 +446,12 @@ function ShownCard({
   botId,
   intents,
   onDone,
+  onFace,
 }: {
   readonly botId: BotId;
   readonly intents: BotCardIntents;
   readonly onDone: () => void;
+  readonly onFace: (event: MouseEvent<HTMLElement>) => void;
 }) {
   const bot = useBot(botId);
   const rooms = useRooms();
@@ -359,6 +466,7 @@ function ShownCard({
       rooms={[...rooms.values()]}
       routines={intents.routines(botId)}
       send={intents.send}
+      onFace={onFace}
       actions={{
         talk: act(intents.talk),
         startRoom: act(intents.startRoom),
@@ -404,12 +512,15 @@ export function BotCard({
   routines,
   send,
   actions,
+  onFace,
 }: {
   readonly bot: Bot;
   readonly rooms: ReadonlyArray<Room>;
   readonly routines: ReadonlyArray<Routine> | null;
   readonly send: QuickSend;
   readonly actions: CardActions;
+  /** A click on its face, which stands over the bot's face that opened it. */
+  readonly onFace?: (event: MouseEvent<HTMLElement>) => void;
 }) {
   const ctx = usePresentation();
   const { t } = ctx.i18n;
@@ -422,7 +533,11 @@ export function BotCard({
       className="flex w-[min(20.5rem,calc(100vw-2rem))] flex-col gap-3 rounded-xl border border-border bg-surface p-4 text-sm text-foreground shadow-overlay"
     >
       <header className="flex items-center gap-3.5">
-        <span className="relative shrink-0 [--avatar-cutout:var(--surface)]">
+        <span
+          data-card-own-face=""
+          onClick={onFace}
+          className="relative shrink-0 [--avatar-cutout:var(--surface)]"
+        >
           <LiveBotAvatar bot={bot} size={64} />
           <span
             aria-hidden

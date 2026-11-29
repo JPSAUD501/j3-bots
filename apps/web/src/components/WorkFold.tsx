@@ -51,6 +51,7 @@ import {
 import { useImage } from "./attachmentImages";
 import type { AvatarHandle } from "./avatar/BotAvatar";
 import { LiveBotAvatar, useOffline } from "./avatar/mood";
+import { cardFace, useBotCard } from "./BotCard";
 import { CodeLines } from "./CodeLines";
 import { LittleOnes } from "./LittleOnes";
 import { PlanCard, PlanLine } from "./PlanCard";
@@ -401,10 +402,11 @@ function FaceLine({
   const line: StatusLine = running
     ? turnLine(bot, offline, ctx)
     : { text: t("presence.working"), tone: "default" };
+  const card = useBotCard(bot.id);
   return (
     <div className="flex min-h-8 items-center gap-2.5 text-xs">
-      {/* Above its little ones, which come out from behind it. */}
-      <span ref={anchor} className="relative z-2 flex shrink-0">
+      {/* Above its little ones, which come out from behind it. Under a resting pointer, it opens its card. */}
+      <span ref={anchor} {...card.hover} {...cardFace} className="relative z-2 flex shrink-0">
         <LiveBotAvatar bot={bot} lastEntry={lastEntry} size={24} ref={face} />
       </span>
       <span className="min-w-0 flex-1">

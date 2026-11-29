@@ -44,7 +44,7 @@ function Page({ intents }: { intents: BotCardIntents }) {
 function Name({ botId, name }: { botId: BotId; name: string }) {
   const card = useBotCard(botId);
   return (
-    <button type="button" data-card-anchor="" {...card.hover} {...card.focus}>
+    <button type="button" {...card.hover} {...card.focus}>
       {name}
     </button>
   );

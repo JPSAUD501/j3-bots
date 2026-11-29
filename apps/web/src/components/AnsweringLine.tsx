@@ -4,6 +4,7 @@ import { answeringLine } from "@j3-bots/client-runtime/wording";
 import { useBots, useI18n } from "../app/context";
 import { cn } from "../lib/cn";
 import { FaceOf } from "./avatar/TeamAvatars";
+import { CardFace } from "./BotCard";
 import { SwapText } from "./SwapText";
 
 /**
@@ -22,9 +23,9 @@ export function AnsweringLine({ room }: { readonly room: Room }) {
         <div className="arrive flex min-h-8 origin-bottom-left items-center gap-2.5 text-xs">
           <span aria-hidden className="flex shrink-0 items-center">
             {line.faces.map((botId, index) => (
-              <span key={botId} className={cn("flex", index > 0 && "-ms-2")}>
+              <CardFace key={botId} botId={botId} className={cn("flex", index > 0 && "-ms-2")}>
                 <FaceOf botId={botId} size={20} cutout={index > 0} />
-              </span>
+              </CardFace>
             ))}
           </span>
           <SwapText text={line.text} className="min-w-0 flex-1 text-muted-foreground" />

@@ -2,7 +2,7 @@
 import type { GroupPosition } from "@j3-bots/client-runtime/presentation";
 import type { BotId } from "@j3-bots/contracts";
 import type { ReactNode } from "react";
-import { useBotCard } from "./BotCard";
+import { cardFace, useBotCard } from "./BotCard";
 
 /**
  * Where several bots speak, in a room or between two teammates, each run of
@@ -52,7 +52,7 @@ export function SpeakerFace({
   const card = useBotCard(botId);
   if (position !== "single" && position !== "last") return null;
   return (
-    <span {...card.hover} aria-hidden className="absolute start-0 bottom-0 flex">
+    <span {...card.hover} {...cardFace} aria-hidden className="absolute start-0 bottom-0 flex">
       {children}
     </span>
   );
