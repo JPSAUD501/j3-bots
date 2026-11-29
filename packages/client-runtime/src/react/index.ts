@@ -322,6 +322,7 @@ export {
   useRoomForm,
 } from "./roomForm.ts";
 export { useAsleep, useAvatarMood } from "./avatar.ts";
+export { useFirstMessageWait } from "./opening.ts";
 export {
   type LittleRows,
   type TurnRow,

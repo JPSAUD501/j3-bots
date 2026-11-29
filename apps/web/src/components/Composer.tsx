@@ -158,6 +158,12 @@ interface ComposerProps {
   /** The device could not keep the draft as it shows: it is in memory only, and is saved again. */
   readonly notSaved?: boolean;
   /**
+   * The composer takes nothing for now, and says why in these words, as while
+   * a new bot writes its first message: it shows muted, its draft kept as it
+   * is, and takes the draft again once this is gone.
+   */
+  readonly paused?: string | null;
+  /**
    * Files the operator picked, pasted or dropped, to place at `at` in the
    * text, or after it. Without it, the composer takes no files.
    */
@@ -254,6 +260,9 @@ export function focusAtEnd(field: HTMLElement | null) {
  * It leaves as soon as the operator types. What the draft quotes shows inside
  * the composer, above the text, each as a chip with a way out, after which
  * the focus returns to the field; a passage's pencil takes a comment on it.
+ * While paused, as while a new bot writes its first message, the composer
+ * shows muted and takes nothing, like a draft being read; why stands in place
+ * of the placeholder, or inside it over a draft written before, which it keeps.
  *
  * Nothing shows under the composer (decision 0106): what it has to say about
  * the draft (a file that cannot go, a limit, dictation, a draft not kept)
@@ -274,6 +283,7 @@ export function Composer({
   loading = false,
   unread,
   notSaved = false,
+  paused = null,
   onAttachFiles,
   onDetachFile,
   onOpenFile,
@@ -294,13 +304,14 @@ export function Composer({
   const fieldRef = inputRef ?? ownFieldRef;
   const waitingId = useId();
   const suggestionId = useId();
+  const pausedId = useId();
   const label = t("composer.label", { name: recipient });
   const { uploading, sendable, problem } = draftReadiness(value, files);
   // The field's selection as the operator last left it: what an edit replaces,
   // where files attached go, and where dictated words go.
   const selection = useRef<readonly [number, number] | null>(null);
   // Without a change the draft can take now, nothing starts dictating.
-  const settled = !sending && !loading && unread === undefined;
+  const settled = !sending && !loading && unread === undefined && paused === null;
   const dictation = useDictation({
     source: dictationSource,
     draftKey,
@@ -311,7 +322,7 @@ export function Composer({
     available: settled,
     onValueChange: (text, moved) => onValueChange(text, moved),
   });
-  // The draft takes no change while it is handed over, loads or could not be read.
+  // The draft takes no change while it is handed over, loads, could not be read or is paused.
   const frozen = !settled;
   // Files the draft already held when shown appear in place; only those attached since arrive.
   const restored = useRestored(
@@ -467,6 +478,10 @@ export function Composer({
     ...(alert === null ? [] : [{ key: "alert", text: alert, tone: "blocked" } as const]),
     ...failures.map((failure) => ({ ...failure, tone: "blocked" }) as const),
     ...(prompt.cut ? [{ key: "cut", text: t("prompt.cut"), tone: "muted" } as const] : []),
+    // Over a draft written before, which hides the placeholder that says it.
+    ...(paused !== null && value !== ""
+      ? [{ key: "paused", text: paused, tone: "muted" } as const]
+      : []),
     // Quiet: it clears by itself once the device keeps the draft.
     ...(notSaved
       ? [{ key: "notSaved", text: t("composer.notSaved"), tone: "muted" } as const]
@@ -574,7 +589,8 @@ export function Composer({
       )}
       <div
         ref={boxRef}
-        className="flex min-w-0 flex-col rounded-composer border border-input bg-surface p-1 shadow-raised transition-[border-color,box-shadow] duration-(--duration-state) focus-within:border-(--tint) focus-within:shadow-[0_0_0_3px_color-mix(in_oklab,var(--tint)_22%,transparent)]"
+        {...(paused === null ? {} : { "data-paused": "" })}
+        className="flex min-w-0 flex-col rounded-composer border border-input bg-surface p-1 shadow-raised transition-[border-color,box-shadow,background-color,color] duration-(--duration-state) focus-within:border-(--tint) focus-within:shadow-[0_0_0_3px_color-mix(in_oklab,var(--tint)_22%,transparent)] data-paused:border-transparent data-paused:bg-muted data-paused:text-muted-foreground data-paused:shadow-none"
       >
         {/* What the composer says about the draft: inside it, over the text, never under it. */}
         {notes.length > 0 && (
@@ -746,14 +762,20 @@ export function Composer({
               event.preventDefault();
               attach(event.clipboardData.files);
             }}
-            placeholder={offered ?? label}
+            placeholder={paused ?? offered ?? label}
             aria-label={label}
-            aria-describedby={offered === null ? undefined : suggestionId}
+            aria-describedby={
+              paused !== null ? pausedId : offered === null ? undefined : suggestionId
+            }
             {...mention.fieldProps}
             {...prompt.fieldProps}
             data-composer=""
             data-dictating={dictation.phase === "idle" ? undefined : ""}
-            className="max-h-(--layout-composer-max-height) min-h-8 flex-1 overflow-y-auto overscroll-contain px-1 py-1.5 text-base pointer-coarse:min-h-(--layout-touch-target) pointer-coarse:py-2.5 pointer-coarse:text-lg"
+            className={cn(
+              "max-h-(--layout-composer-max-height) min-h-8 flex-1 overflow-y-auto overscroll-contain px-1 py-1.5 text-base pointer-coarse:min-h-(--layout-touch-target) pointer-coarse:py-2.5 pointer-coarse:text-lg",
+              // No caret where nothing can be typed.
+              paused !== null && "caret-transparent",
+            )}
           />
           {offered !== null && (
             <Button
@@ -797,6 +819,9 @@ export function Composer({
       </span>
       <span id={suggestionId} hidden>
         {offered !== null && t("composer.suggestion", { text: offered })}
+      </span>
+      <span id={pausedId} hidden>
+        {paused}
       </span>
       {/* The notes' words, announced as they come: a problem at once, the rest politely. */}
       <p role="status" className="sr-only">

@@ -46,6 +46,8 @@ interface DraftComposerProps {
   readonly mentionable?: MentionChoices | undefined;
   /** In a bot's conversation, the reply the AI guesses comes next, while it is on offer. */
   readonly suggestion?: SuggestedReply | null;
+  /** Why the composer takes nothing for now, as while a new bot writes its first message. */
+  readonly paused?: string | null;
   readonly inputRef?: RefObject<HTMLDivElement | null>;
 }
 
@@ -63,6 +65,7 @@ export function DraftComposer({
   addressing,
   mentionable,
   suggestion = null,
+  paused = null,
   inputRef,
 }: DraftComposerProps) {
   const draft = data.draft(target);
@@ -101,6 +104,7 @@ export function DraftComposer({
       loading={data.draftsLoading}
       {...(data.draftsFailed ? { unread: { onRetry: intents.retryDrafts } } : {})}
       notSaved={data.draftNotSaved(target)}
+      paused={paused}
       onAttachFiles={(files, at) => intents.attachFiles(target, files, at)}
       onDetachFile={(fileKey) => intents.detachFile(target, fileKey)}
       onOpenFile={intents.openAttachment}

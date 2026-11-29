@@ -80,7 +80,6 @@ export {
   noticeText,
   type PresentationContext,
   presenceLine,
-  quietConversationText,
   rosterLine,
   type StatusLine,
   usageLimitText,

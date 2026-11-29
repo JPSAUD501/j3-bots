@@ -62,6 +62,7 @@ import { BotDetails, RoomDetails } from "../components/DetailsPanel";
 import { connectPlaceOf } from "../components/AiConnect";
 import {
   Connecting,
+  ConversationStart,
   ConversationGone,
   NoSelection,
   QuietConversation,
@@ -88,6 +89,7 @@ import { deferred, preloadWhenIdle } from "../lib/deferred";
 import { isCovered, useCovered } from "../lib/covered";
 import { botModelName } from "@j3-bots/client-runtime/wording";
 import { useConversationView } from "./conversationView";
+import { useFirstMessage } from "./firstMessage";
 import { useShellLayout } from "./layout";
 import { onShellAction, type ShellAction } from "./commands";
 import { rosterIntents } from "./rosterIntents";
@@ -500,6 +502,12 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   });
   // While it is out of view the pill stands over the end: the timeline keeps its last entry clear of it.
   const toCard = waitingPlace === "above" || waitingPlace === "below";
+  // A new bot's first message: its conversation shows the bot writing it, and the composer waits.
+  const firstMessage = useFirstMessage(
+    item?._tag === "bot" ? item.bot : null,
+    shownTarget === null ? null : data.conversation(shownTarget),
+    data.engine,
+  );
 
   if (data.roster === null || data.roster.length === 0 || openingFirstBot) {
     // Settings live in the roster's footer; before there is a roster, these are the way out: in
@@ -685,7 +693,10 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
         />
         {view.phase === "not-found" ? (
           <ConversationGone onBack={() => navigation.select(null)} />
-        ) : view.phase === "ready" && view.items.length === 0 && item._tag === "bot" ? (
+        ) : view.phase === "ready" &&
+          view.items.length === 0 &&
+          item._tag === "bot" &&
+          !firstMessage.writing ? (
           <QuietConversation
             bot={item.bot}
             engine={data.engine}
@@ -714,10 +725,16 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
             >
               <div
                 className={cn(
-                  "mx-auto w-full max-w-(--layout-text-column) px-3 py-4 @tablet:px-6",
+                  "mx-auto flex w-full max-w-(--layout-text-column) flex-col px-3 py-4 @tablet:px-6",
+                  // The bot fills what the entries leave of the view, over them.
+                  item._tag === "bot" && !view.hasOlder && "grow",
                   toCard && "pb-14",
                 )}
               >
+                {/* Where the conversation begins, the bot it is with, as before anything was said. */}
+                {item._tag === "bot" && view.phase === "ready" && !view.hasOlder && (
+                  <ConversationStart bot={item.bot} lastEntry={item.lastEntry} />
+                )}
                 {view.hasOlder && (
                   <div className="flex justify-center pb-2">
                     <Button
@@ -829,6 +846,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
               suggestion={
                 item._tag === "bot" ? offeredReply(item.bot.suggestedReply, view.items) : null
               }
+              paused={firstMessage.paused}
               inputRef={composerRef}
             />
           ) : (
