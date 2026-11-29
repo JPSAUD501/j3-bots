@@ -415,8 +415,7 @@ const sentences = {
   "secret.expired": "Este pedido expirou antes de ser respondido.",
 
   "browser.open": "Abrir navegador",
-  "browser.divider": "Arraste. Clique duplo: metade e metade.",
-  "browser.divider.name": "Largura do navegador",
+  "browser.entry": "Navegador",
   "desktopBrowser.tabs": "Abas",
   "desktopBrowser.newTab": "Nova aba",
   "desktopBrowser.newPrivateTab": "Nova aba privada",
@@ -442,12 +441,6 @@ const sentences = {
   "desktopBrowser.downloads.stop": "Parar",
   "desktopBrowser.downloads.cancelled": "Parado",
   "desktopBrowser.downloads.interrupted": "Não terminou",
-  "desktopBrowser.toWindow": "Abrir em janela",
-  "desktopBrowser.toPanel": "Pôr ao lado da conversa",
-  "desktopBrowser.close": "Fechar o navegador",
-  "desktopBrowser.raiseWindow": "Mostrar a janela do navegador",
-  "desktopBrowser.openWindow": "Abrir em janela própria",
-  "desktopBrowser.toConversation": "Conversa",
   "desktopBrowser.menu": "Menu",
   "desktopBrowser.menu.reopen": "Reabrir aba fechada",
   "desktopBrowser.menu.zoom": "Zoom",
@@ -509,8 +502,6 @@ const sentences = {
   "desktopBrowser.tabStrip.search": "Buscar abas",
   "desktopBrowser.tabStrip.search.field": "Buscar nas suas abas",
   "desktopBrowser.tabStrip.search.none": "Nenhuma aba encontrada",
-  "desktopBrowser.tabStrip.search.panel": "Ao lado da conversa",
-  "desktopBrowser.tabStrip.search.window": "Na janela",
 
   // The page as it loads, and a page that did not open: desktopBrowser.loading.*
   "desktopBrowser.loading.notSecure": "Não seguro",
@@ -716,7 +707,7 @@ const sentences = {
     "Ainda não. Se o sistema perguntou, responda; senão, escolha o J3 Bots nas configurações do sistema.",
   "desktopBrowser.import.links": "Abrir aqui os links das conversas",
   "desktopBrowser.import.links.hint":
-    "Um link numa conversa abre ao lado dela, numa aba nova que os seus bots veem, em vez de no navegador do sistema.",
+    "Um link numa conversa abre numa aba nova da janela do navegador, que os seus bots veem, em vez de no navegador do sistema.",
   "desktopBrowser.import.title": "Trazer de outro navegador",
   "desktopBrowser.import.intro":
     "Traga os favoritos, o histórico e os logins de outro navegador deste computador para o navegador do J3 Bots. O J3 Bots só lê os arquivos desse navegador quando você faz isso.",
@@ -1522,9 +1513,6 @@ const sentences = {
   "settings.needsYou": "Precisa de você",
   "settings.appearance": "Aparência",
   "settings.language": "Idioma",
-  "settings.sidebar.autoCollapse": "Recolher a lista ao lado do navegador",
-  "settings.sidebar.autoCollapse.hint":
-    "Com um navegador aberto ao lado de uma conversa, a lista de bots e salas mostra só os rostos, para dar espaço à página. Se você a expandir, ela fica aberta até o navegador fechar.",
   "settings.system": "Igual ao sistema",
   "settings.system.short": "Sistema",
   "settings.light": "Claro",

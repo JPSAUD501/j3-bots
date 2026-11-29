@@ -12,7 +12,15 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { Page } from "playwright-core";
-import { fakeSite, launch, linkTo, mainWindow, pairFromLink, STEP } from "./electron.ts";
+import {
+  fakeSite,
+  launch,
+  linkTo,
+  mainWindow,
+  openBrowser,
+  pairFromLink,
+  STEP,
+} from "./electron.ts";
 
 // The desktop's browser across a restart of the app: the shared tabs open
 // again, under the refs the server knows them by, in their order, a pinned
@@ -27,7 +35,7 @@ const page = (path: string) =>
 const decodeState = Schema.decodeUnknownOption(DesktopBrowserState);
 const encodeCommand = Schema.encodeSync(DesktopBrowserCommand);
 
-/** Sends `command` as the main window's page does: the tab's own menu is native, out of the page's reach. */
+/** Sends `command` as the main window's page does, as its links do. */
 const ask = (main: Page, command: DesktopBrowserCommand) =>
   Effect.promise(() =>
     main.evaluate(
@@ -86,13 +94,15 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const first = yield* launch(profile, [linkTo({ _tag: "pair", server, code })]);
         const main = yield* mainWindow(first);
         yield* pairFromLink(main);
+        yield* Effect.promise(() =>
+          main.getByText(bot.profile.name).first().click({ timeout: STEP }),
+        );
+        const window = yield* openBrowser(first, main);
         yield* Effect.promise(async () => {
-          await main.getByText(bot.profile.name).first().click({ timeout: STEP });
-          await main.getByRole("button", { name: "Open browser" }).click({ timeout: STEP });
-          const address = main.getByRole("combobox", { name: "Search or type an address" });
+          const address = window.getByRole("combobox", { name: "Search or type an address" });
           await address.first().click({ timeout: STEP });
-          await main.keyboard.insertText(`${site}/one`);
-          await main.keyboard.press("Enter");
+          await window.keyboard.insertText(`${site}/one`);
+          await window.keyboard.press("Enter");
         });
         /** The browser's state once `count` tabs show the fake site, each opened in its turn. */
         const showing = (count: number) =>
@@ -108,7 +118,6 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             _tag: "open",
             input: `${site}${path}`,
             private: path === "/private",
-            place: "panel",
           });
           yield* showing(index + 2);
         }
@@ -121,12 +130,12 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const three = (opened?.tabs ?? []).find((tab) => tab.url === `${site}/three`);
         assert.isDefined(three);
         yield* ask(main, { _tag: "mute", tab: three.ref, muted: true });
-        yield* ask(main, { _tag: "openPage", page: "history", place: "panel" });
+        yield* ask(main, { _tag: "openPage", page: "history" });
         yield* until(
           stateOf(main),
           (state) => state?.tabs.some((tab) => tab.internal === "history") === true,
         );
-        yield* ask(main, { _tag: "open", private: false, place: "panel" });
+        yield* ask(main, { _tag: "open", private: false });
         const before = yield* until(
           stateOf(main),
           (state) =>

@@ -18,7 +18,15 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { WebSocket } from "ws";
-import { fakeSite, launch, linkTo, mainWindow, pairFromLink, STEP } from "./electron.ts";
+import {
+  fakeSite,
+  launch,
+  linkTo,
+  mainWindow,
+  openBrowser,
+  pairFromLink,
+  STEP,
+} from "./electron.ts";
 
 // A tab a bot opens on the desktop, which the person never shows there,
 // still sends its pictures at once, through the server, to a card's
@@ -64,15 +72,17 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             Effect.flatMap(Effect.fromOption),
             Effect.timeout(STEP),
           );
-        // The person opens a page of their own in the browser beside the bot's
+        // The person opens a page of their own in the browser's window, from the bot's
         // conversation: the desktop now hosts the tabs.
+        yield* Effect.promise(() =>
+          page.getByText(bot.profile.name).first().click({ timeout: STEP }),
+        );
+        const window = yield* openBrowser(app, page);
         yield* Effect.promise(async () => {
-          await page.getByText(bot.profile.name).first().click({ timeout: STEP });
-          await page.getByRole("button", { name: "Open browser" }).click({ timeout: STEP });
-          const address = page.getByRole("combobox", { name: "Search or type an address" });
+          const address = window.getByRole("combobox", { name: "Search or type an address" });
           await address.first().click({ timeout: STEP });
-          await page.keyboard.insertText(`${site}/mine`);
-          await page.keyboard.press("Enter");
+          await window.keyboard.insertText(`${site}/mine`);
+          await window.keyboard.press("Enter");
         });
         yield* hosted(`${site}/mine`);
         // The bot opens its own; it stays behind the person's, never shown.
@@ -121,7 +131,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         // The card's still comes each time it is asked, and so does a live view's picture.
         for (const _asked of ["still", "still again", "live view"]) yield* firstPicture(tab.ref);
 
-        // The person's own tab, shown in the main window, keeps sending its
+        // The person's own tab, shown in the browser's window, keeps sending its
         // pictures once the window hides and its page moves to another site,
         // whose page begins anew while no window of it is on screen.
         // The address the person typed holds their tab for them, until the server

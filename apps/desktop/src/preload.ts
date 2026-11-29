@@ -175,7 +175,6 @@ const bridge: DesktopBridge = {
   browserHistory: (request) => ipcRenderer.invoke(IPC_CHANNELS.browserHistory, request),
   browserPresence: (presence) => ipcRenderer.send(IPC_CHANNELS.browserPresence, presence),
   browserPreview: (tab) => ipcRenderer.invoke(IPC_CHANNELS.browserPreview, tab),
-  onBrowserDragOver: (listener) => listen(IPC_CHANNELS.browserDragOver, listener),
   browserLastBot: (bot) => ipcRenderer.send(IPC_CHANNELS.browserLastBot, bot),
   onBrowserAsk: (listener) => listen(IPC_CHANNELS.browserAsk, listener),
   browserSpelling: () => ipcRenderer.invoke(IPC_CHANNELS.browserSpelling),

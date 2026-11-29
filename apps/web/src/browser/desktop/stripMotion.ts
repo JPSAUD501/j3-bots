@@ -35,8 +35,6 @@ interface Arrangement {
   readonly targets: ReadonlyMap<BrowserTabRef, Room>;
   /** The tabs closing: they shrink to nothing at their room's start. */
   readonly leaving: ReadonlySet<BrowserTabRef>;
-  /** The tab new to the strip that opens from a room it already had, as one dragged in from the other window. */
-  readonly seeded: ReadonlyMap<BrowserTabRef, Room>;
   /** The tab being dragged, and where its start is drawn. */
   readonly held: { readonly ref: BrowserTabRef; readonly x: number } | null;
   /** The tab whose background marks it as in front. */
@@ -175,7 +173,7 @@ export function stripMotion(gone: (ref: BrowserTabRef) => void): StripMotion {
       highlight = element;
     },
     drawnAt: drawnRoom,
-    arrange: ({ targets, leaving, seeded, held, front: inFront }) => {
+    arrange: ({ targets, leaving, held, front: inFront }) => {
       // Nothing plays as the strip first shows: its tabs are just there.
       const still = first || reducedMotion();
       first = false;
@@ -184,12 +182,9 @@ export function stripMotion(gone: (ref: BrowserTabRef) => void): StripMotion {
         const to = { x: room.x, w: closing ? 0 : room.width, o: closing ? 0 : 1 };
         const channel = channels.get(ref);
         if (channel === undefined) {
-          const seed = seeded.get(ref);
           const from = still
             ? { x: at(to.x), w: at(to.w), o: at(to.o) }
-            : seed !== undefined
-              ? { x: at(seed.x), w: at(seed.width), o: at(1) }
-              : { x: at(room.x), w: at(0), o: at(0) };
+            : { x: at(room.x), w: at(0), o: at(0) };
           channels.set(ref, { ...from, to, held: false, leaving: closing });
           continue;
         }

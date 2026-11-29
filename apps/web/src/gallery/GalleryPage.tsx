@@ -62,7 +62,6 @@ import {
 } from "@j3-bots/contracts";
 import type {
   BrowserContextMenu,
-  BrowserPlace,
   DesktopBrowserState,
   DesktopBrowserTab,
   LocalPairingLink,
@@ -260,6 +259,7 @@ import {
 } from "./sampleRoutineTrack";
 import { BotCard, QuickMessageField } from "../components/BotCard";
 import { BrowserProvider } from "../browser/context";
+import { BrowserEntry } from "../browser/BrowserEntry";
 import { DesktopBrowser } from "../browser/desktop/DesktopBrowser";
 import type { BrowserLogins } from "../browser/desktop/logins";
 import { BrowserHelpCard } from "../components/BrowserHelpCard";
@@ -2389,6 +2389,57 @@ const sampleBrowsing = (botId: BotId, url: string, ...more: ReadonlyArray<string
   return { botId, tab, tabs: [tab, ...others] };
 };
 
+/**
+ * The way into the browser in the roster's footer, above Settings, while Scout
+ * is on a tab: a row in the whole roster, the globe alone on the rail.
+ */
+function BrowserEntrySamples() {
+  const source = useSampleSource();
+  const bots = [...useBots().values()];
+  const [browser] = useState(() => sampleBrowser([ids.scout]));
+  return (
+    <BrowserProvider source={browser}>
+      <div className="flex flex-wrap items-end gap-4">
+        <Labeled label="The roster's footer: the browser's globe above Settings, its dot while Scout is on a tab; on the web it opens Scout's tab, in the desktop app the browser's own window">
+          <div className="w-72 rounded-md border border-border bg-sidebar">
+            <SettingsButton
+              data={source.data}
+              intents={source.intents}
+              browser={
+                <BrowserEntry
+                  bots={bots}
+                  selected={ids.scout}
+                  desktop={null}
+                  compact={false}
+                  onSee={nothing}
+                />
+              }
+            />
+          </div>
+        </Labeled>
+        <Labeled label="On the rail: the globe alone">
+          <div className="w-(--layout-rail-width) rounded-md border border-border bg-sidebar">
+            <SettingsButton
+              data={source.data}
+              intents={source.intents}
+              compact
+              browser={
+                <BrowserEntry
+                  bots={bots}
+                  selected={ids.scout}
+                  desktop={null}
+                  compact
+                  onSee={nothing}
+                />
+              }
+            />
+          </div>
+        </Labeled>
+      </div>
+    </BrowserProvider>
+  );
+}
+
 function BrowsingBarSamples() {
   const scout = sampleBrowsing(
     ids.scout,
@@ -2490,6 +2541,7 @@ function BrowserLineSection() {
         </Labeled>
       )}
       <BrowsingBarSamples />
+      <BrowserEntrySamples />
     </Section>
   );
 }
@@ -7861,15 +7913,11 @@ const samplePresence = (onTabs: ReadonlyMap<BrowserTabRef, BotsLine>) => ({
  */
 function DesktopBrowserFrame({
   state,
-  place,
-  over = false,
   onTabs,
   menu,
   logins,
 }: {
   readonly state: DesktopBrowserState;
-  readonly place: BrowserPlace;
-  readonly over?: boolean;
   /** Who is on each tab: its faces, and the line by the address while it is in front. */
   readonly onTabs?: ReadonlyMap<BrowserTabRef, BotsLine>;
   readonly menu?: BrowserContextMenu;
@@ -7884,12 +7932,9 @@ function DesktopBrowserFrame({
       <DesktopBrowser
         bridge={bridge}
         bookmarks={bookmarks}
-        place={place}
         presence={onTabs === undefined ? undefined : samplePresence(onTabs)}
         logins={logins}
         held
-        onClose={place === "panel" && !over ? nothing : undefined}
-        onToConversation={over ? nothing : undefined}
         onSignIns={nothing}
       />
     </BrowserProvider>
@@ -7902,7 +7947,6 @@ function PageMenuFrame() {
   const item = (label: string) => ({ _tag: "item", label, enabled: true }) as const;
   return (
     <DesktopBrowserFrame
-      place="panel"
       state={desktopBrowserAt([sampleDesktopTab("orders")])}
       menu={{
         id: "menu-gallery",
@@ -7934,7 +7978,6 @@ function LoginOfferFrame({ found }: { readonly found: "new" | "changed" }) {
   }));
   return (
     <DesktopBrowserFrame
-      place="panel"
       logins={logins}
       state={desktopBrowserAt([
         sampleDesktopTab("orders", {
@@ -7954,11 +7997,8 @@ const desktopBrowserAt = (
   change: Partial<DesktopBrowserState> = {},
 ): DesktopBrowserState => ({
   tabs,
-  front: {
-    panel: tabs.find((tab) => tab.place === "panel")?.ref ?? null,
-    window: tabs.find((tab) => tab.place === "window")?.ref ?? null,
-  },
-  windowOpen: tabs.some((tab) => tab.place === "window"),
+  front: tabs[0]?.ref ?? null,
+  windowOpen: true,
   windowFocused: false,
   canReopen: false,
   downloads: [],
@@ -7969,18 +8009,15 @@ const desktopBrowserAt = (
 });
 
 function DesktopBrowserSection() {
-  const window = (tabs: ReadonlyArray<DesktopBrowserTab>) =>
-    tabs.map((tab) => ({ ...tab, place: "window" as const }));
   return (
     <Section title="Desktop browser" stacked>
       <div className="flex flex-col gap-6">
         <Frame
-          label="Beside the conversation: two tabs, the page in front; the window button sends it to the browser's own window"
+          label="Two tabs, the page in front, and a download coming in"
           width={640}
           height={520}
         >
           <DesktopBrowserFrame
-            place="panel"
             state={desktopBrowserAt(
               [
                 sampleDesktopTab("orders"),
@@ -8024,7 +8061,6 @@ function DesktopBrowserSection() {
           height={520}
         >
           <DesktopBrowserFrame
-            place="panel"
             state={desktopBrowserAt([
               sampleDesktopTab("orders"),
               sampleDesktopTab("tickets", {
@@ -8044,14 +8080,13 @@ function DesktopBrowserSection() {
           />
         </Frame>
         <Frame
-          label="Its own window: tabs at the top, a private one among them, the page zoomed to 125 %"
+          label="Tabs at the top, a private one among them, the page zoomed to 125 %"
           width={1100}
           height={640}
         >
           <DesktopBrowserFrame
-            place="window"
             state={desktopBrowserAt(
-              window([
+              [
                 sampleDesktopTab("orders", { zoom: 125 }),
                 sampleDesktopTab("tickets", {
                   url: "https://tickets.example/",
@@ -8062,18 +8097,17 @@ function DesktopBrowserSection() {
                   title: "Inbox · Mail",
                   private: true,
                 }),
-              ]),
+              ],
               { canReopen: true },
             )}
           />
         </Frame>
         <Frame
-          label="Many tabs beside the conversation: the pinned first, as their icons; one plays sound and one is muted; the others share the width down to their icons, and then the strip scrolls"
+          label="Many tabs: the pinned first, as their icons; one plays sound and one is muted; the others share the width down to their icons, and then the strip scrolls"
           width={700}
           height={240}
         >
           <DesktopBrowserFrame
-            place="panel"
             state={desktopBrowserAt([
               sampleDesktopTab("mail", {
                 url: "https://mail.example/inbox",
@@ -8112,14 +8146,8 @@ function DesktopBrowserSection() {
           />
         </Frame>
         <div className="flex flex-wrap gap-6">
-          <Frame
-            label="Over the conversation, in a narrow window: a new tab, the sites used most"
-            width={480}
-            height={520}
-          >
+          <Frame label="A new tab, the sites used most" width={480} height={520}>
             <DesktopBrowserFrame
-              place="panel"
-              over
               state={desktopBrowserAt([
                 sampleDesktopTab("new", { url: "", title: "", canGoBack: false }),
               ])}
@@ -8127,7 +8155,6 @@ function DesktopBrowserSection() {
           </Frame>
           <Frame label="A new private tab" width={480} height={520}>
             <DesktopBrowserFrame
-              place="panel"
               state={desktopBrowserAt([
                 sampleDesktopTab("private", {
                   url: "",
@@ -8144,7 +8171,6 @@ function DesktopBrowserSection() {
             height={520}
           >
             <DesktopBrowserFrame
-              place="panel"
               state={desktopBrowserAt([
                 sampleDesktopTab("failed", {
                   url: "https://bakery.example/orders",
@@ -8163,7 +8189,6 @@ function DesktopBrowserSection() {
             height={520}
           >
             <DesktopBrowserFrame
-              place="panel"
               state={desktopBrowserAt([
                 sampleDesktopTab("untrusted", {
                   url: "https://tickets.example/",
@@ -8182,7 +8207,6 @@ function DesktopBrowserSection() {
             height={520}
           >
             <DesktopBrowserFrame
-              place="panel"
               state={desktopBrowserAt([
                 sampleDesktopTab("loading", {
                   loading: true,
@@ -8198,13 +8222,12 @@ function DesktopBrowserSection() {
           height={600}
         >
           <DesktopBrowserFrame
-            place="window"
             state={desktopBrowserAt(
-              window([
+              [
                 sampleDesktopTab("orders"),
                 sampleDesktopTab("bookmarks", { url: "", title: "", internal: "bookmarks" }),
-              ]),
-              { front: { panel: null, window: sampleTabRef("bookmarks") } },
+              ],
+              { front: sampleTabRef("bookmarks") },
             )}
           />
         </Frame>
@@ -8214,10 +8237,9 @@ function DesktopBrowserSection() {
           height={600}
         >
           <DesktopBrowserFrame
-            place="window"
-            state={desktopBrowserAt(
-              window([sampleDesktopTab("history", { url: "", title: "", internal: "history" })]),
-            )}
+            state={desktopBrowserAt([
+              sampleDesktopTab("history", { url: "", title: "", internal: "history" }),
+            ])}
           />
         </Frame>
         <Frame
@@ -8226,7 +8248,6 @@ function DesktopBrowserSection() {
           height={420}
         >
           <DesktopBrowserFrame
-            place="panel"
             state={desktopBrowserAt([
               sampleDesktopTab("call", {
                 url: "https://meet.example/room/saturday",
@@ -8272,7 +8293,6 @@ function DesktopBrowserSection() {
         <div className="flex flex-wrap gap-6">
           <Frame label="A site asks to see the screen: one to choose" width={640} height={460}>
             <DesktopBrowserFrame
-              place="panel"
               state={desktopBrowserAt([
                 sampleDesktopTab("share", {
                   url: "https://meet.example/room/saturday",
@@ -8300,7 +8320,6 @@ function DesktopBrowserSection() {
             height={300}
           >
             <DesktopBrowserFrame
-              place="panel"
               state={desktopBrowserAt([
                 sampleDesktopTab("usb", {
                   url: "https://keys.example/setup",
@@ -8328,7 +8347,6 @@ function DesktopBrowserSection() {
             height={300}
           >
             <DesktopBrowserFrame
-              place="panel"
               state={desktopBrowserAt([
                 sampleDesktopTab("hid", {
                   url: "https://keys.example/setup",
@@ -8353,7 +8371,6 @@ function DesktopBrowserSection() {
             height={460}
           >
             <DesktopBrowserFrame
-              place="panel"
               state={desktopBrowserAt(
                 [sampleDesktopTab("sites", { url: "", title: "", internal: "sites" })],
                 {
@@ -8398,14 +8415,14 @@ function ShellSection() {
           <ShellFrame initial={{ _tag: "room", roomId: ids.fairStands }} details />
         </Frame>
         <Frame
-          label="Desktop, 1440 px: Scout's browser beside the conversation; using the page makes Scout wait, and it carries on once the operator stops"
+          label="Desktop, 1440 px: Scout's browser over the whole window; using the page makes Scout wait, and it carries on once the operator stops"
           width={1440}
           height={800}
         >
           <ShellFrame initial={scout} browser sharedBrowser />
         </Frame>
         <Frame
-          label="Tablet, 900 px: Scout's browser covers the conversation, with the way back to it at the top; Back in the browser closes it too"
+          label="Tablet, 900 px: Scout's browser covers the window, with the way back to the conversation at the top; Back in the browser closes it too"
           width={900}
           height={640}
         >

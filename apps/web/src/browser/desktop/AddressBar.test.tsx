@@ -19,8 +19,8 @@ declare global {
 const TAB = sampleDesktopTab("front");
 const STATE = {
   tabs: [TAB],
-  front: { panel: TAB.ref, window: null },
-  windowOpen: false,
+  front: TAB.ref,
+  windowOpen: true,
   windowFocused: false,
   canReopen: false,
   downloads: [],
@@ -65,7 +65,6 @@ function mount(answer: (text: string) => Promise<ReadonlyArray<BrowserSuggestion
       <AddressBar
         bridge={bridge}
         tab={TAB}
-        place="panel"
         command={(command) => commands.push(command)}
         addressRef={addressRef}
         onCover={() => {}}

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type {
-  BrowserPlace,
   BrowserSuggestion,
   DesktopBrowserCommand,
   DesktopBrowserTab,
@@ -26,52 +25,9 @@ import { useStillOf } from "./state";
 // a still picture of the page while something of the window lies over it:
 // the browser's own menus and lists, which `covered` tells, or any of the
 // app's dialogs, which leave the area hidden from assistive technology.
-// The view also waits while the area is on its way, as what holds it slides
-// in. A view moves only as fast as the main process hears of each step, so
-// the still moves with the pane instead, and the view takes its place once
-// it settles.
 
 /** How long the still stays under the view once the view is back, while the view's first frame comes. */
 const STILL_LINGERS_MS = 250;
-
-/** The animations, of finite length, running on what holds `element`: a pane sliding in, a sheet rising. */
-const movingAround = (element: Element) =>
-  element.ownerDocument.getAnimations().filter((animation) => {
-    const { effect } = animation;
-    if (!(effect instanceof KeyframeEffect) || effect.target === null) return false;
-    const end = effect.getComputedTiming().endTime;
-    return (
-      (animation.playState === "running" || animation.pending) &&
-      typeof end === "number" &&
-      Number.isFinite(end) &&
-      effect.target.contains(element)
-    );
-  });
-
-/** Whether `element` is still on its way: what holds it moves as it first appears. */
-function useArriving(element: HTMLElement | null): boolean {
-  const [arrived, setArrived] = useState<HTMLElement | null>(null);
-  // Read as it appears: the first frame it is drawn in must already say whether the view waits.
-  const moving = element !== null && arrived !== element && movingAround(element).length > 0;
-  useLayoutEffect(() => {
-    if (element === null || arrived === element) return;
-    let live = true;
-    const settle = async () => {
-      // A pane that slides in, inside a sheet that rises: each in turn.
-      for (let running = movingAround(element); running.length > 0;) {
-        await Promise.allSettled(running.map((animation) => animation.finished));
-        if (!live) return;
-        running = movingAround(element);
-      }
-      setArrived(element);
-    };
-    void settle();
-    return () => {
-      live = false;
-    };
-  }, [element, arrived]);
-  return moving;
-}
 
 /** True while `hidden` is, and for a moment after it ends. */
 function useLingering(hidden: boolean, ms: number): boolean {
@@ -92,7 +48,6 @@ function useLingering(hidden: boolean, ms: number): boolean {
 export function PageArea({
   bridge,
   tab,
-  place,
   covered,
   strip,
   command,
@@ -101,7 +56,6 @@ export function PageArea({
 }: {
   readonly bridge: DesktopBrowserBridge;
   readonly tab: DesktopBrowserTab | null;
-  readonly place: BrowserPlace;
   readonly covered: boolean;
   /** Above the page, which moves down for it: finding in the page, and the prompts about it. */
   readonly strip?: ReactNode;
@@ -112,8 +66,7 @@ export function PageArea({
   const { t } = useI18n();
   const [area, setArea] = useState<HTMLDivElement | null>(null);
   const underDialog = useCovered(area);
-  const arriving = useArriving(area);
-  const hidden = covered || underDialog || arriving || tab?.held === true;
+  const hidden = covered || underDialog || tab?.held === true;
   const stillShown = useLingering(hidden, STILL_LINGERS_MS);
   const still = useStillOf(bridge, tab);
   const ref = tab?.ref ?? null;
@@ -155,13 +108,12 @@ export function PageArea({
             page={tab.internal}
             bridge={bridge}
             tab={tab}
-            place={place}
             command={command}
             bookmarks={bookmarks}
             onSignIns={onSignIns}
           />
         ) : tab === null || tab.url === "" ? (
-          <NewTab bridge={bridge} tab={tab} place={place} command={command} bookmarks={bookmarks} />
+          <NewTab bridge={bridge} tab={tab} command={command} bookmarks={bookmarks} />
         ) : tab.failed !== null ? (
           <Failed tab={tab} failed={tab.failed} command={command} />
         ) : (
@@ -198,13 +150,11 @@ const TILES = 8;
 function NewTab({
   bridge,
   tab,
-  place,
   command,
   bookmarks,
 }: {
   readonly bridge: DesktopBrowserBridge;
   readonly tab: DesktopBrowserTab | null;
-  readonly place: BrowserPlace;
   readonly command: (command: DesktopBrowserCommand) => void;
   readonly bookmarks: DesktopBookmarks | null;
 }) {
@@ -247,7 +197,7 @@ function NewTab({
   ].slice(0, TILES);
   const go = (url: string) =>
     tab === null
-      ? command({ _tag: "open", input: url, private: false, place })
+      ? command({ _tag: "open", input: url, private: false })
       : command({ _tag: "go", tab: tab.ref, input: url });
   return (
     <div className="flex h-full flex-col items-center justify-center p-6">

@@ -28,7 +28,7 @@ const current = () => rows;
 /**
  * While the calling component shows, a row `row` CSS pixels tall lies under
  * the window's controls rather than the window's own top row, such as the
- * browser's tab strip beside the conversation.
+ * browser's tab strip in its own window.
  */
 export function useUnderControls(row: number): void {
   useEffect(() => {

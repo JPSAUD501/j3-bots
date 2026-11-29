@@ -39,7 +39,6 @@ const tab = (ref: BrowserTabRef, url: string): DesktopBrowserTab => ({
   zoom: 100,
   private: false,
   held: false,
-  place: "panel",
   failed: null,
   internal: null,
   pinned: false,

@@ -64,11 +64,11 @@ While the J3 Bots app is open on a computer, its own browser runs a bot's tabs, 
 
 On the web and the desktop, in a wide window:
 
-- While the bot has a page open, a globe sits in its conversation's header, breathing while the bot acts.
+- While a bot has a page open, the globe in the sidebar, just above Settings, carries a dot, breathing while the bot acts.
 - Under the turn under way, a picture of the page, its site and the faces of the bots on it, taken again when the page changes and every few seconds while the bot works. It is a picture, not a live view.
-- Either one opens the **browser** beside the conversation. The page is live, with its address. At the bottom, the faces of the bots on the tab and one line say who is there and who is acting, and each bot's pointer on the page carries its face and name.
+- Either one opens the **browser**: on the web, over the whole window, and in the desktop app, in the browser's own window. The page is live, with its address. At the bottom, the faces of the bots on the tab and one line say who is there and who is acting, and each bot's pointer on the page carries its face and name.
 
-On Android, and on the web and the desktop in a narrower window, the end of the bot's conversation shows the page live, in small, while it browses; a press opens the **live view**, the page with a bar at the bottom: over the whole screen on a phone, over the conversation on a tablet. A wide page opens near the bot, at a size you can read, and follows its pointer; pinch to see all of it. The tabs button lists every tab, and a swipe on the bar goes to the next one.
+On Android, and on the web and the desktop in a narrower window, the end of the bot's conversation shows the page live, in small, while it browses; a press opens the **live view**, the page with a bar at the bottom: over the whole screen. On Android the globe in the roster's header opens it too. A wide page opens near the bot, at a size you can read, and follows its pointer; pinch to see all of it. The tabs button lists every tab, and a swipe on the bar goes to the next one.
 
 While a bot waits for you, the web page's title starts with "(needs you)", so the browser's tab says it.
 

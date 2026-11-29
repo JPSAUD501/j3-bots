@@ -5,7 +5,7 @@ import type { I18n } from "@j3-bots/i18n";
 
 // A tab's own menu, as the strip opens it on a right-click: what any browser
 // offers there, each entry a command the person could give otherwise. The
-// window's page draws it, over the tab's still, as it draws the page's menu.
+// browser window's page draws it, over the tab's still, as it draws the page's menu.
 
 export type TabMenuEntry =
   | {
@@ -17,7 +17,7 @@ export type TabMenuEntry =
   | { readonly kind: "separator" };
 
 /**
- * The menu of `tab`, with `here` the tabs of its place in order. `canReopen`:
+ * The menu of `tab`, with `here` every tab in order. `canReopen`:
  * a closed tab can be opened again.
  */
 export const tabMenuOf = (
@@ -47,10 +47,6 @@ export const tabMenuOf = (
       ? item(t("desktopBrowser.tabStrip.unmute"), { _tag: "mute", ...on, muted: false })
       : item(t("desktopBrowser.tabStrip.mute"), { _tag: "mute", ...on, muted: true }),
     separator,
-    tab.place === "panel"
-      ? item(t("desktopBrowser.toWindow"), { _tag: "show", ...on, place: "window" })
-      : item(t("desktopBrowser.toPanel"), { _tag: "show", ...on, place: "panel" }),
-    separator,
     item(t("desktopBrowser.closeTab"), { _tag: "close", ...on }),
     item(
       t("desktopBrowser.tabStrip.closeOthers"),
@@ -63,6 +59,6 @@ export const tabMenuOf = (
       here.slice(index + 1).some(closable),
     ),
     separator,
-    item(t("desktopBrowser.menu.reopen"), { _tag: "reopen", place: tab.place }, canReopen),
+    item(t("desktopBrowser.menu.reopen"), { _tag: "reopen" }, canReopen),
   ];
 };

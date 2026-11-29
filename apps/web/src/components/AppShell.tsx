@@ -11,17 +11,10 @@ import {
   useState,
 } from "react";
 import { cn } from "../lib/cn";
-import { deferred } from "../lib/deferred";
-import { BROWSER_MIN, CONVERSATION_MIN, storedBrowserWidth } from "../shell/browserWidth";
 import { useKeptWhileLeaving } from "../lib/useKeptWhileLeaving";
 import type { ShellLayout } from "../shell/layout";
 
 export type Region = "roster" | "conversation" | "details";
-
-/** Only once a browser is open beside the conversation: not part of the app's first load. */
-const Divider = deferred(() =>
-  import("./PaneDivider").then((divider) => divider.PaneDivider),
-).Component;
 
 interface AppShellProps {
   readonly roster: ReactNode;
@@ -39,7 +32,7 @@ interface AppShellProps {
   readonly conversation: ReactNode;
   /** Null when the details are closed. */
   readonly details: ReactNode | null;
-  /** What `details` holds: the details, or a bot's browser, which takes more room. */
+  /** What `details` holds: the details, or a bot's browser, which covers the whole shell. */
   readonly asideKind: "details" | "browser";
   /** The id of the details' heading, which names the pane. */
   readonly detailsHeadingId: string;
@@ -55,8 +48,6 @@ interface AppShellProps {
   /** The conversation's region, for what lies over it. */
   readonly conversationRef: Ref<HTMLElement>;
   readonly onCloseDetails: () => void;
-  /** The browser beside the conversation is being resized, and so moves under the pointer. */
-  readonly onBrowserResizing?: ((resizing: boolean) => void) | undefined;
 }
 
 /**
@@ -67,7 +58,9 @@ interface AppShellProps {
  * ordinary region. Each region keeps clear of the screen's safe-area insets
  * on the edges it touches. The details slide in from the end on `slide`, beside
  * the conversation or over it, and slide back out on the quicker `out` ease,
- * keeping what they showed until they are gone.
+ * keeping what they showed until they are gone. A bot's browser is a modal
+ * dialog over the whole shell at every width: it rises from the bottom on a
+ * phone and fades in from the tablet up.
  *
  * From `tablet` the roster can fold to a rail of faces. As with the details,
  * its room changes at once, so the conversation is laid out once, and the
@@ -92,35 +85,23 @@ export function AppShell({
   containerRef,
   conversationRef,
   onCloseDetails,
-  onBrowserResizing,
 }: AppShellProps) {
   // The dialog is drawn inside the shell, so it lies over the shell and not over the page around it.
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
-  const modal = layout === "phone" || layout === "tablet";
-  const covered = details !== null && modal;
   const pane = useKeptWhileLeaving(details);
   // The kind of what leaves stays with it, so it leaves as it came.
   const [keptKind, setKeptKind] = useState(asideKind);
   if (details !== null && keptKind !== asideKind) setKeptKind(asideKind);
   const browser = (details === null ? keptKind : asideKind) === "browser";
-  // The details or the browser as a region beside the conversation, until it has slid away.
-  const beside = pane.shown !== null && layout === "wide";
+  const modal = layout === "phone" || layout === "tablet" || browser;
+  const covered = details !== null && modal;
+  // The details as a region beside the conversation, until they have slid away.
+  const beside = pane.shown !== null && layout === "wide" && !browser;
   const rosterRef = useRef<HTMLDivElement>(null);
-  // Beside the conversation the browser takes what room the conversation can spare, or as wide
-  // as the person left it.
-  const [wanted, setWanted] = useState(storedBrowserWidth);
-  const paneWidth = browser ? "w-(--browser-width)" : "w-(--layout-details-width)";
-  const browserWidth =
-    wanted === null
-      ? "clamp(25rem, calc(100cqw - var(--sidebar-width) - 28rem), 60rem)"
-      : `clamp(${BROWSER_MIN}px, ${wanted}px, calc(100cqw - var(--sidebar-width) - ${CONVERSATION_MIN}px))`;
-  const browserStyle: CSSProperties & Record<"--browser-width", string> = {
-    "--browser-width": browserWidth,
-  };
   const folded = rail !== null;
-  // The room the roster takes beside the conversation, which the browser's widths leave it, and
-  // what of the window's controls at its side reaches past it, over the conversation: none past
-  // the roster, but wider controls than the rail, as a right-to-left window's on Windows are.
+  // The room the roster takes beside the conversation, and what of the window's controls at its
+  // side reaches past it, over the conversation: none past the roster, but wider controls than
+  // the rail, as a right-to-left window's on Windows are.
   const frameStyle: CSSProperties & Record<"--sidebar-width" | "--controls-past-sidebar", string> =
     {
       "--sidebar-width": folded ? "var(--layout-rail-width)" : "var(--layout-roster-width)",
@@ -128,8 +109,8 @@ export function AppShell({
     };
   const railShown = folded && !peeking;
   // The roster's box moves as it folds or unfolds in front of the person, not as the shell first
-  // finds its layout, which folds it beside a browser already open. Its width moves from the
-  // second frame drawn at that layout on, so a change starts from the width already drawn.
+  // finds its layout. Its width moves from the second frame drawn at that layout on, so a change
+  // starts from the width already drawn.
   const [drawn, setDrawn] = useState(false);
   useEffect(() => {
     if (layout === null || drawn) return;
@@ -149,7 +130,7 @@ export function AppShell({
       if (rosterRef.current?.contains(target) === true) return;
       peekEnd();
     };
-    // The desktop app's own browser is a view of its own: going into it leaves this page.
+    // Another window, as the desktop app's browser, coming in front leaves this page.
     const left = () => peekEnd();
     document.addEventListener("pointerdown", elsewhere, true);
     document.addEventListener("focusin", elsewhere);
@@ -210,22 +191,12 @@ export function AppShell({
           inert={covered}
           className={cn(
             "isolate hidden min-w-0 flex-1 flex-col pt-(--inset-top) pr-[env(safe-area-inset-right)] data-active:flex @max-tablet:pl-[env(safe-area-inset-left)] @tablet:flex @tablet:[--controls-start:var(--controls-past-sidebar)]",
-            // The pane beside it has the window's end, and its controls.
+            // The details beside it have the window's end, and its controls.
             beside && "[--controls-end:0px]",
           )}
         >
           {conversation}
         </main>
-        {beside && browser && frame !== null && (
-          <Divider
-            frame={frame}
-            roster={rosterRef}
-            wanted={wanted}
-            onWanted={setWanted}
-            onResizing={onBrowserResizing}
-            onClose={onCloseDetails}
-          />
-        )}
         {beside && (
           <aside
             aria-labelledby={detailsHeadingId}
@@ -233,11 +204,7 @@ export function AppShell({
             // A click on what in it takes no focus leaves the focus here, not on the page's body, so
             // the keys typed next are the pane's, not the conversation's (`slashIsTheComposers`).
             tabIndex={-1}
-            style={browser ? browserStyle : undefined}
-            className={cn(
-              "flex shrink-0 overflow-hidden outline-none [--controls-start:0px]",
-              paneWidth,
-            )}
+            className="flex w-(--layout-details-width) shrink-0 overflow-hidden outline-none [--controls-start:0px]"
           >
             {/*
              * The pane takes its room at once, so the conversation is laid out
@@ -250,8 +217,7 @@ export function AppShell({
                 if (event.target === event.currentTarget && pane.leaving) pane.gone();
               }}
               className={cn(
-                paneWidth,
-                "flex shrink-0 animate-[pane-in_var(--duration-slide)_var(--ease-slide)] flex-col border-s border-border bg-background pt-(--inset-top) pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] [--pane-from:100%] rtl:[--pane-from:-100%] data-leaving:animate-[pane-out_var(--duration-state)_var(--ease-out)_forwards]",
+                "flex w-(--layout-details-width) shrink-0 animate-[pane-in_var(--duration-slide)_var(--ease-slide)] flex-col border-s border-border bg-background pt-(--inset-top) pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] [--pane-from:100%] rtl:[--pane-from:-100%] data-leaving:animate-[pane-out_var(--duration-state)_var(--ease-out)_forwards]",
               )}
             >
               {pane.shown}
@@ -274,27 +240,21 @@ export function AppShell({
           }}
         >
           <Dialog.Portal container={frame}>
-            {/*
-             * Beside the pane, the scrim closes it; a phone's details and its browser's live view
-             * cover everything.
-             */}
-            <Dialog.Backdrop
-              className={cn(
-                "absolute inset-0 z-10 hidden bg-scrim transition-opacity duration-(--duration-slow) ease-out data-ending-style:opacity-0 data-starting-style:opacity-0 @tablet:block",
-                browser && "block",
-              )}
-            />
+            {/* Beside the details, the scrim closes them; a phone's details and a bot's browser cover everything. */}
+            {!browser && (
+              <Dialog.Backdrop className="absolute inset-0 z-10 hidden bg-scrim transition-opacity duration-(--duration-slow) ease-out data-ending-style:opacity-0 data-starting-style:opacity-0 @tablet:block" />
+            )}
             <Dialog.Popup
               aria-labelledby={detailsHeadingId}
               aria-modal
               initialFocus={detailsHeadingRef}
               finalFocus={returnFocusRef}
               className={cn(
-                "absolute inset-0 z-20 flex flex-col bg-background pr-[env(safe-area-inset-right)] outline-none transition-transform duration-(--duration-slide) ease-slide data-ending-style:duration-(--duration-state) data-ending-style:ease-out @max-tablet:pl-[env(safe-area-inset-left)] @tablet:start-auto @tablet:border-s @tablet:border-border @tablet:shadow-overlay @tablet:pt-(--inset-top) @tablet:[--controls-start:0px] @tablet:data-ending-style:translate-x-full @tablet:data-starting-style:translate-x-full @tablet:rtl:data-ending-style:-translate-x-full @tablet:rtl:data-starting-style:-translate-x-full",
+                "absolute inset-0 z-20 flex flex-col bg-background pt-(--inset-top) pr-[env(safe-area-inset-right)] outline-none duration-(--duration-slide) ease-slide data-ending-style:duration-(--duration-state) data-ending-style:ease-out",
                 browser
-                  ? // The live view: the whole screen on a phone, rising from the bottom; over the conversation from the tablet up.
-                    "@max-tablet:pt-(--inset-top) @max-tablet:data-ending-style:translate-y-full @max-tablet:data-starting-style:translate-y-full @tablet:w-[calc(100%_-_var(--sidebar-width))]"
-                  : "pt-(--inset-top) pb-[env(safe-area-inset-bottom)] data-ending-style:translate-x-full data-starting-style:translate-x-full rtl:data-ending-style:-translate-x-full rtl:data-starting-style:-translate-x-full @tablet:w-(--layout-details-width)",
+                  ? // A bot's browser: the whole shell, rising from the bottom on a phone and fading in from the tablet up.
+                    "pl-[env(safe-area-inset-left)] transition-[translate,opacity] motion-reduce:transition-none @max-tablet:data-ending-style:translate-y-full @max-tablet:data-starting-style:translate-y-full @tablet:data-ending-style:opacity-0 @tablet:data-starting-style:opacity-0"
+                  : "pb-[env(safe-area-inset-bottom)] transition-transform data-ending-style:translate-x-full data-starting-style:translate-x-full rtl:data-ending-style:-translate-x-full rtl:data-starting-style:-translate-x-full @max-tablet:pl-[env(safe-area-inset-left)] @tablet:start-auto @tablet:w-(--layout-details-width) @tablet:border-s @tablet:border-border @tablet:shadow-overlay @tablet:[--controls-start:0px]",
               )}
             >
               {pane.shown}

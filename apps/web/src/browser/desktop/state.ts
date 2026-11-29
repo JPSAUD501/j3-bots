@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type {
-  BrowserDragOver,
   BrowserFound,
   BrowserInternalPage,
-  BrowserPlace,
   BrowserStill,
   DesktopBrowserState,
   DesktopBrowserTab,
@@ -22,8 +20,8 @@ export const useDesktopBrowser = (bridge: DesktopBrowserBridge): DesktopBrowserS
 
 /**
  * The last still each window's page was sent, with the address its tab was
- * at, kept as its browser closes: a panel that opens again on the same tab,
- * still at that address, slides in with it.
+ * at, kept as its browser closes: a browser that opens again on the same tab,
+ * still at that address, starts from it.
  */
 const lastStill = new WeakMap<
   DesktopBrowserBridge,
@@ -64,24 +62,6 @@ export function useFoundIn(bridge: DesktopBrowserBridge, tab: BrowserTabRef | nu
   return found !== null && found.tab === tab ? found : null;
 }
 
-/** A tab dragged over this window from the other place's strip, while it is; `null` otherwise. */
-export function useDragOver(bridge: DesktopBrowserBridge): BrowserDragOver | null {
-  const [over, setOver] = useState<BrowserDragOver | null>(null);
-  useEffect(() => bridge.onDragOver((next) => setOver(next.at === null ? null : next)), [bridge]);
-  return over;
-}
-
-/** The tabs `place` holds, in order. */
-export const tabsIn = (state: DesktopBrowserState, place: BrowserPlace) =>
-  state.tabs.filter((tab) => tab.place === place);
-
-/**
- * Whether the browser lives in its own window alone: the window is open and
- * holds every tab, so nothing waits beside the conversation.
- */
-export const livesInWindow = (state: Pick<DesktopBrowserState, "tabs" | "windowOpen">) =>
-  state.windowOpen && !state.tabs.some((tab) => tab.place === "panel");
-
 /**
  * Whether the bar shows its downloads button, as Chrome's does: while a
  * download comes in, while one that began or ended is unseen, and while the
@@ -96,9 +76,9 @@ export const downloadsShown = (
   state.downloadsUnseen ||
   state.downloads.some((download) => download.state === "progressing");
 
-/** The tab in front of `place`, if any. */
-export const frontOf = (state: DesktopBrowserState, place: BrowserPlace) =>
-  state.tabs.find((tab) => tab.ref === state.front[place]) ?? null;
+/** The tab in front, if any. */
+export const frontOf = (state: DesktopBrowserState) =>
+  state.tabs.find((tab) => tab.ref === state.front) ?? null;
 
 /**
  * What a tab is called: its page's title, its site, or a new tab. `named`

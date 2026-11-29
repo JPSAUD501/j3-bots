@@ -35,7 +35,7 @@ function Themed({ app }: { readonly app: Desktop }) {
   useReportWindowControls(app, CONTROLS_ROW.browserStrip);
   const state = useDesktopBrowser(app.browser);
   // The window is named by its tab in front, as a browser's is.
-  const front = state === null ? null : frontOf(state, "window");
+  const front = state === null ? null : frontOf(state);
   const title = front === null ? "J3 Browser" : tabName(front, named);
   useEffect(() => {
     document.title = title;
@@ -69,9 +69,10 @@ function WindowBrowser({
     <DesktopBrowser
       bridge={app.browser}
       bookmarks={source.bookmarks}
-      place="window"
       presence={presence}
       logins={logins}
+      // The person's sign-ins are kept in the main window's settings.
+      onSignIns={() => app.browser.command({ _tag: "signIns" })}
     />
   );
 }

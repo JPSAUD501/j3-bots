@@ -75,12 +75,43 @@ const releaseNotes: Feature = {
   pulls: [476],
 };
 
+const browserWindow: Feature = {
+  title: {
+    en: "The browser always opens in its own window",
+    "pt-BR": "O navegador sempre abre numa janela própria",
+  },
+  body: [
+    {
+      en: "In the desktop app the browser is never squeezed beside the conversation any more. The globe, in the sidebar just above Settings and on the folded list too, opens the browser’s window or brings it forward, and so do See on a bot’s tab, a link from a conversation and the browser’s shortcuts. Closing the window keeps its tabs for your bots, and it comes back where you left it. Right-click the globe for a new tab or a private one.",
+      "pt-BR":
+        "No app para computador o navegador não fica mais espremido ao lado da conversa. O globo, na barra lateral logo acima de Configurações e também na lista recolhida, abre a janela do navegador ou a traz para a frente, e o mesmo fazem o Ver na aba de um bot, um link de uma conversa e os atalhos do navegador. Fechar a janela mantém as abas para os seus bots, e ela volta onde você a deixou. Clique com o botão direito no globo para uma aba nova ou uma aba privada.",
+    },
+    {
+      en: "On the web, a bot’s browser now fills the window, and on Android the globe sits in the list’s header beside Settings, no longer in a conversation’s.",
+      "pt-BR":
+        "Na web, o navegador de um bot agora ocupa a janela inteira, e no Android o globo fica no topo da lista, ao lado de Configurações, e não mais no topo de uma conversa.",
+    },
+  ],
+  media: {
+    kind: "image",
+    file: "browser-globe.webp",
+    width: 576,
+    height: 182,
+    alt: {
+      en: "The foot of the sidebar: Browser, its globe with a green dot because a bot is on a tab, above Settings.",
+      "pt-BR":
+        "O pé da barra lateral: Navegador, com um ponto verde no globo porque um bot está numa aba, acima de Configurações.",
+    },
+  },
+  pulls: [475],
+};
+
 export const v0_19_0: ReleaseNotes = {
   version: "0.19.0",
   summary: {
-    en: "Dark mode is a soft charcoal, with pure black kept as a theme of its own, and each release now opens as a page of what it brought, with pictures, the first time you open the app after an update. It pins T3 Code 0.1.13.",
+    en: "Dark mode is a soft charcoal, with pure black kept as a theme of its own, the browser always opens in its own window, and each release now opens as a page of what it brought, with pictures, the first time you open the app after an update. It pins T3 Code 0.1.13.",
     "pt-BR":
-      "O modo escuro é um carvão suave, com o preto puro guardado como um tema próprio, e cada versão agora abre como uma página do que ela trouxe, com imagens, na primeira vez que você abre o app depois de uma atualização. Ela fixa o T3 Code 0.1.13.",
+      "O modo escuro é um carvão suave, com o preto puro guardado como um tema próprio, o navegador sempre abre numa janela própria, e cada versão agora abre como uma página do que ela trouxe, com imagens, na primeira vez que você abre o app depois de uma atualização. Ela fixa o T3 Code 0.1.13.",
   },
   highlights: [
     {
@@ -97,8 +128,20 @@ export const v0_19_0: ReleaseNotes = {
       },
       feature: releaseNotes,
     },
+    {
+      text: {
+        en: "The browser always opens in its own window, from the globe by Settings.",
+        "pt-BR":
+          "O navegador sempre abre numa janela própria, pelo globo ao lado de Configurações.",
+      },
+      feature: browserWindow,
+    },
   ],
   areas: [
+    {
+      title: { en: "The browser", "pt-BR": "O navegador" },
+      features: [browserWindow],
+    },
     {
       title: { en: "Appearance", "pt-BR": "Aparência" },
       features: [charcoal],
@@ -162,6 +205,13 @@ export const v0_19_0: ReleaseNotes = {
           "`j3-bots update --rollback` para a 0.18.0 devolve os bancos de dados do snapshot, então um tema que a 0078 moveu volta para `preto`. Um app de volta à 0.18.0 mostra o Palco em preto puro de novo, e um aparelho que escolheu o Preto mostra o padrão do servidor.",
       },
     },
+    {
+      text: {
+        en: "The web client a 0.18.0 server serves opens a bot’s browser beside the conversation again, with the globe in the conversation’s header. A desktop app put back to 0.18.0 does too, forgets where the browser’s own window was, and folds the list while the browser is open.",
+        "pt-BR":
+          "O cliente web que um servidor 0.18.0 serve volta a abrir o navegador de um bot ao lado da conversa, com o globo no topo da conversa. Um app para computador de volta à 0.18.0 também, esquece onde estava a janela própria do navegador e recolhe a lista enquanto o navegador está aberto.",
+      },
+    },
   ],
   limits: [
     { heading: { en: "Not tried for real yet", "pt-BR": "Ainda não testado de verdade" } },
@@ -172,6 +222,13 @@ export const v0_19_0: ReleaseNotes = {
             en: "The charcoal palette on Android, its system bars and its splash screen, checked only by the generated theme and its tests.",
             "pt-BR":
               "A paleta carvão no Android, as barras do sistema e a tela de abertura, conferidas só pelo tema gerado e pelos testes dele.",
+          },
+        },
+        {
+          text: {
+            en: "The browser’s window coming back where it was after a restart, which no test covers.",
+            "pt-BR":
+              "A janela do navegador voltando para onde estava depois de reiniciar, o que nenhum teste cobre.",
           },
         },
         {

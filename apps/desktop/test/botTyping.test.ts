@@ -10,7 +10,15 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { ElectronApplication } from "playwright-core";
-import { fakeSite, launch, linkTo, mainWindow, pairFromLink, STEP } from "./electron.ts";
+import {
+  fakeSite,
+  launch,
+  linkTo,
+  mainWindow,
+  openBrowser,
+  pairFromLink,
+  STEP,
+} from "./electron.ts";
 
 // A bot at work in a tab the desktop app hosts, driven by the server as a
 // bot's tools drive it: its typing and clicking are the bot's, never the
@@ -95,20 +103,13 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           );
 
         const app = yield* launch(profile, [linkTo({ _tag: "pair", server, code })]);
-        const page = yield* mainWindow(app);
+        const main = yield* mainWindow(app);
+        // The person opens the fake site in the browser's own window.
+        yield* pairFromLink(main);
         yield* Effect.promise(() =>
-          app.evaluate(({ BrowserWindow }) => {
-            for (const window of BrowserWindow.getAllWindows()) {
-              if (window.isVisible()) window.setSize(1440, 900);
-            }
-          }),
+          main.getByText(bot.profile.name).first().click({ timeout: STEP }),
         );
-        // The person opens the fake site in the browser beside the bot's conversation.
-        yield* pairFromLink(page);
-        yield* Effect.promise(async () => {
-          await page.getByText(bot.profile.name).first().click({ timeout: STEP });
-          await page.getByRole("button", { name: "Open browser" }).click({ timeout: STEP });
-        });
+        const page = yield* openBrowser(app, main);
         const formUrl = `${site}/`;
         yield* goTo(formUrl);
         // The desktop hosts it, and the server lists it with nobody holding it.

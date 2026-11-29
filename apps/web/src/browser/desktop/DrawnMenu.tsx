@@ -27,7 +27,7 @@ export function DrawnMenu({
   onCover,
 }: {
   readonly bridge: DesktopBrowserBridge;
-  /** The tabs of this place: a menu over another place's tab is not this window's. */
+  /** The browser's tabs: a menu over a tab gone since is not drawn. */
   readonly tabs: ReadonlyArray<DesktopBrowserTab>;
   readonly command: (command: DesktopBrowserCommand) => void;
   /** The menu opens or closes, over the page. */
@@ -45,7 +45,7 @@ export function DrawnMenu({
   /** The menu open now, which the page answers as closed should it go while open. */
   const shown = useRef<string | null>(null);
   // A newer menu takes the place of one still open, which the app has let go of already. One
-  // over a tab not of this place is answered as closed, so the app gives the page its keys back.
+  // over a tab gone since is answered as closed, so the app gives the page its keys back.
   const opened = useEffectEvent((next: BrowserContextMenu) => {
     if (!tabs.some((each) => each.ref === next.tab)) {
       answer(next.id, null);

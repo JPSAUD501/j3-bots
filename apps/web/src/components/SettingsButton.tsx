@@ -2,7 +2,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useProfileEdits } from "@j3-bots/client-runtime/react";
 import { SettingsIcon } from "lucide-react";
-import { useEffect, useId } from "react";
+import { type ReactNode, useEffect, useId } from "react";
 import { useI18n } from "../app/context";
 import { deferred } from "../lib/deferred";
 import { useTabletUp } from "../lib/useTabletUp";
@@ -48,18 +48,24 @@ export function openSettings(
 
 /**
  * The roster's footer: the way back to the update prompt, What's new while it
- * has something unseen, and Settings, which opens everything that is not about
- * one bot at the list of its pages. Settings shows without a theme's own CSS,
+ * has something unseen, the way into the browser, and Settings, which opens
+ * everything that is not about one bot at the list of its pages. Settings shows without a theme's own CSS,
  * so no theme can hide or disguise the way to another one; ⌘, or Ctrl+, opens
  * it besides this button, which a theme's CSS could hide. On the rail it is
- * Settings' icon alone, and the other two wait in the whole roster; each stays
- * where it is as the roster folds and unfolds, so what it opened stays open.
+ * the browser's globe and Settings' icon alone, and the other two wait in the
+ * whole roster; each stays where it is as the roster folds and unfolds, so
+ * what it opened stays open.
  */
 export function SettingsButton({
   data,
   intents,
   compact = false,
-}: SettingsButtonProps & { readonly compact?: boolean }) {
+  browser,
+}: SettingsButtonProps & {
+  readonly compact?: boolean;
+  /** The way into the browser, just above Settings (`BrowserEntry`). */
+  readonly browser?: ReactNode;
+}) {
   const { t } = useI18n();
   const titleId = useId();
   const profile = useProfileEdits(data.settingsSaves.profile);
@@ -79,6 +85,7 @@ export function SettingsButton({
         )}
         <WhatsNewButton whatsNew={intents.whatsNew} place="footer" />
       </div>
+      {browser}
       <Dialog.Root
         open={open}
         onOpenChange={(opening) => {

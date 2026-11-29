@@ -34,9 +34,7 @@ import {
   unarchivable,
 } from "@j3-bots/client-runtime/presentation";
 import { RosterProvider, useI18n } from "../app/context";
-import { BrowserIndicator } from "../browser/BrowserIndicator";
-import { BrowserToggle } from "../browser/desktop/BrowserToggle";
-import type { BrowserPlace } from "@j3-bots/desktop-bridge";
+import { BrowserEntry } from "../browser/BrowserEntry";
 import { PagePresence } from "../browser/desktop/presence/onTabs";
 import { openSignInTab } from "../browser/desktop/signIn";
 import { useDefaultBrowser } from "../browser/desktop/defaultBrowser";
@@ -94,7 +92,7 @@ import { tintOf } from "../lib/botTint";
 import { onboarding } from "../onboarding/deferred";
 import type { ShellData, ShellIntents } from "./data";
 import { cn } from "../lib/cn";
-import { deferred, preloadWhenIdle } from "../lib/deferred";
+import { preloadWhenIdle } from "../lib/deferred";
 import { isCovered, useCovered } from "../lib/covered";
 import { botModelName } from "@j3-bots/client-runtime/wording";
 import { useConversationView } from "./conversationView";
@@ -103,25 +101,11 @@ import { useShellLayout } from "./layout";
 import { onShellAction, type ShellAction } from "./commands";
 import { rosterIntents } from "./rosterIntents";
 import { shellShortcuts, slashIsTheComposers } from "./shortcuts";
-import {
-  type BesideChoice,
-  setSidebarCollapsed,
-  sidebarCollapsed,
-  useSidebarChoice,
-} from "./sidebar";
-
-/**
- * The desktop app's own browser beside the conversation: only the desktop app
- * loads it, once it is up, so the panel's first frame already holds it.
- */
-const desktopBrowserPanel = deferred(() =>
-  import("../browser/desktop/DesktopBrowserPanel").then((panel) => panel.DesktopBrowserPanel),
-);
-const DesktopBrowserPanel = desktopBrowserPanel.Component;
+import { setSidebarCollapsed, useSidebarChoice } from "./sidebar";
 
 // Not part of the app's first load: the first run. The details and the
-// browser beside a conversation are: the shell moves focus into them as they
-// open, and as a sheet they take Escape at once.
+// browser's viewer are: the shell moves focus into them as they open, and as
+// a sheet they take Escape at once.
 const Onboarding = onboarding.Component;
 
 interface ShellNavigation {
@@ -197,15 +181,8 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
     },
     [layoutRef],
   );
-  // What the operator opens most once the app is up, fetched when the page is idle: in the
-  // desktop app, its browser too.
-  useEffect(
-    () =>
-      desktop === null
-        ? preloadWhenIdle(settingsPanel.preload)
-        : preloadWhenIdle(settingsPanel.preload, desktopBrowserPanel.preload),
-    [],
-  );
+  // What the operator opens most once the app is up, fetched when the page is idle.
+  useEffect(() => preloadWhenIdle(settingsPanel.preload), []);
 
   const rosterItems = data.roster ?? [];
   const pairs = data.pairs ?? [];
@@ -225,28 +202,42 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   // The bot whose card asked for its routines, until its details have brought them into view.
   const [routinesFor, setRoutinesFor] = useState<BotId | null>(null);
   if (openingFirstBot && item !== null) setOpeningFirstBot(false);
-  // Beside the conversation, or over it: a bot's browser, or else the details.
-  // A bot's browser beside its conversation; on the desktop, the app's own browser, which is
-  // the person's, beside any conversation, a room's included.
-  const browserTarget =
-    item?._tag === "bot" || (item !== null && desktop !== null) ? navigation.browser : null;
+  // In the desktop app, its own browser, which has a window of its own.
+  const desktopBrowser = useDesktopBrowserHere(desktop?.browser ?? null);
+  // A tab on this computer asked for by the address, as quick access or a notification opens
+  // one, shows in that window, in front; the address lets it go.
+  const asked = item?._tag === "bot" ? navigation.browser : null;
+  const askedHere =
+    asked !== null &&
+    asked !== "front" &&
+    desktopBrowser?.tabs.some((tab) => tab.ref === asked) === true
+      ? asked
+      : null;
+  const showHere = useEffectEvent((tab: BrowserTabRef) => {
+    desktop?.browser.command({ _tag: "show", tab });
+    navigation.setBrowser(null);
+  });
+  useEffect(() => {
+    if (askedHere !== null) showHere(askedHere);
+  }, [askedHere]);
+  // Until the desktop app has told its tabs, a tab asked for may be one of them: it waits, so
+  // the server's viewer never opens on it for a moment.
+  const askedBeforeHere =
+    desktop !== null && desktopBrowser === null && asked !== null && asked !== "front";
+  // Over the whole shell, a bot's browser on the server; beside the conversation, or over it,
+  // the details.
+  const browserTarget = askedHere === null && !askedBeforeHere ? asked : null;
   const detailsOpen = navigation.detailsOpen && browserTarget === null;
-  // Each time the person opens the browser is one of its own: opened again while it still
-  // slides away, it arrives afresh rather than staying the one that was closing. Counted from
-  // the person's own opening, not from what shows, which a conversation still loading hides.
-  const browserOpen = navigation.browser !== null;
-  const [browserOpening, setBrowserOpening] = useState({ open: browserOpen, count: 0 });
   // The browser opened at its tabs, from the browsing bar's icons, until it closes.
+  const browserOpen = navigation.browser !== null;
+  const [wasOpen, setWasOpen] = useState(browserOpen);
   const [browserOpensOn, setBrowserOpensOn] = useState<"tabs" | null>(null);
-  if (browserOpening.open !== browserOpen) {
+  if (wasOpen !== browserOpen) {
     if (!browserOpen) setBrowserOpensOn(null);
-    setBrowserOpening({
-      open: browserOpen,
-      count: browserOpening.count + (browserOpen ? 1 : 0),
-    });
+    setWasOpen(browserOpen);
   }
   const aside = browserTarget !== null ? "browser" : detailsOpen ? "details" : null;
-  // On a phone the details take the screen; the browser rises over the conversation as a sheet.
+  // On a phone the details take the screen; the browser's viewer covers the shell at any width.
   const active: Region =
     item === null
       ? pair === null
@@ -255,9 +246,9 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
       : detailsOpen
         ? "details"
         : "conversation";
-  // Below `wide` the details and the browser are a modal dialog: it owns focus and every key,
-  // Escape included, and the shell's shortcuts wait until it closes.
-  const detailsModal = layout === "phone" || layout === "tablet";
+  // Below `wide` the details, and the browser's viewer at any width, are a modal dialog: it owns
+  // focus and every key, Escape included, and the shell's shortcuts wait until it closes.
+  const detailsModal = layout === "phone" || layout === "tablet" || aside === "browser";
   const detailsCover = item !== null && aside !== null && detailsModal;
   const viewerRef = useRef<BrowserViewerHandle>(null);
   // The viewer winds down its tab before it closes; until its code is here it holds none.
@@ -265,16 +256,10 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
     if (viewerRef.current === null) next();
     else viewerRef.current.requestClose(next);
   };
-  // In the desktop app, its own browser: a tab on this computer opens there, beside the conversation.
-  const desktopBrowser = useDesktopBrowserHere(desktop?.browser ?? null);
-  const [resizingBrowser, setResizingBrowser] = useState(false);
-  const inDesktopBrowser =
-    desktop !== null &&
-    browserTarget !== null &&
-    (browserTarget === "front" ||
-      desktopBrowser?.tabs.some((tab) => tab.ref === browserTarget) === true);
-  // The bots of the conversation shown, whose tabs its browsing bar and its header's globe tell
-  // of: a room's, those answering in it now.
+  // Every bot, in the roster's order: the sidebar's globe tells of any on a tab.
+  const rosterBots = rosterItems.flatMap((each) => (each._tag === "bot" ? [each.bot] : []));
+  // The bots of the conversation shown, whose tabs its browsing bar tells of: a room's, those
+  // answering in it now.
   const conversationBots: ReadonlyArray<Bot> =
     item === null
       ? []
@@ -288,75 +273,46 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
               return member?._tag === "bot" ? [member.bot] : [];
             })
           : [];
-  // What the person sees of the browser already, which the browsing bar leaves out: the tab
-  // beside the conversation, and the one in front in the browser's own window while it is the
-  // window in use. The bot's own browser beside its conversation at its front follows the bot.
-  const besideFront =
-    browserTarget === "front" && !inDesktopBrowser && item?._tag === "bot" ? item.bot.id : null;
+  // What the person sees of the browser already, which the browsing bar leaves out: the tab the
+  // viewer shows, and the one in front in the desktop browser's window while it is the window in
+  // use. The viewer at the bot's front tab follows the bot.
+  const viewerFront = browserTarget === "front" && item?._tag === "bot" ? item.bot.id : null;
   const tabsInView = (botId: BotId, tab: BrowserTabRef) =>
-    botId === besideFront ||
-    (inDesktopBrowser
-      ? desktopBrowser?.front.panel === tab
-      : browserTarget !== null && browserTarget === tab) ||
-    (desktopBrowser?.windowFocused === true && desktopBrowser.front.window === tab);
-  /** Opens the tab a bot is on, beside the conversation shown where it can show there. */
+    botId === viewerFront ||
+    (browserTarget !== null && browserTarget === tab) ||
+    (desktopBrowser?.windowFocused === true && desktopBrowser.front === tab);
+  /**
+   * Opens the tab a bot is on: in the desktop browser's window, in front, when it runs there;
+   * otherwise in the viewer, over the bot's conversation.
+   */
   const seeTab = (botId: BotId, tab: BrowserTabRef, opensOn: "tabs" | null) => {
-    const onThisComputer = desktopBrowser?.tabs.some((each) => each.ref === tab) === true;
-    // The desktop's own browser has its tab strip in sight: it opens at the tab.
-    setBrowserOpensOn(onThisComputer ? null : opensOn);
-    const here =
-      item === null ? false : item._tag === "bot" ? item.bot.id === botId : onThisComputer;
-    if (here) navigation.setBrowser(tab);
+    if (desktop !== null && desktopBrowser?.tabs.some((each) => each.ref === tab) === true) {
+      desktop.browser.command({ _tag: "show", tab });
+      return;
+    }
+    setBrowserOpensOn(opensOn);
+    if (item?._tag === "bot" && item.bot.id === botId) navigation.setBrowser(tab);
     else navigation.openBrowserOf(botId, tab);
   };
-  // A tab the person sends here from the browser's window shows beside the open
-  // conversation, in place of what that side showed. With none open it waits in the
-  // panel, which any conversation opens.
-  const sentBeside = useEffectEvent((tab: BrowserTabRef) => {
-    if (item !== null && !inDesktopBrowser) navigation.setBrowser(tab);
-  });
-  // Its last tab gone, closed or sent to the browser's window, the panel closes, as a
-  // browser's window would.
-  const emptiedBeside = useEffectEvent(() => {
-    if (inDesktopBrowser) navigation.setBrowser(null);
-  });
-  useEffect(() => {
-    const bridge = desktop?.browser;
-    if (bridge === undefined) return;
-    let places = new Map<BrowserTabRef, BrowserPlace>();
-    return bridge.onChange((state) => {
-      const was = places;
-      places = new Map(state.tabs.map((tab) => [tab.ref, tab.place]));
-      // Closing the window brings every tab back too; only a tab sent while it stays open is shown.
-      const sent = state.tabs.find((tab) => tab.place === "panel" && was.get(tab.ref) === "window");
-      if (state.windowOpen && sent !== undefined) sentBeside(sent.ref);
-      else if (
-        [...was.values()].includes("panel") &&
-        !state.tabs.some((tab) => tab.place === "panel")
-      )
-        emptiedBeside();
-    });
-  }, []);
   // With the setting on, a link in a conversation opens in a tab of the person's own, in front
-  // beside it, rather than in the system's browser.
+  // in the desktop browser's window, rather than in the system's browser.
   const defaultBrowser = useDefaultBrowser(desktopDefaultBrowser);
   const app = desktop;
   const openLink: LinkOpener | null =
     app !== null && item !== null && defaultBrowser?.state?.openLinks === true
       ? (href) => {
           if (!/^https?:\/\//i.test(href)) return false;
-          app.browser.command({ _tag: "open", input: href, private: false, place: "panel" });
-          navigation.setBrowser("front");
+          app.browser.command({ _tag: "open", input: href, private: false });
           return true;
         }
       : null;
-  // A sign-in a bot asks for opens in a tab of the person's own, in front beside the conversation.
+  // A sign-in a bot asks for opens in a tab of the person's own, in front in the desktop
+  // browser's window.
   const timelineIntents: ShellIntents = {
     ...intents,
     openBrowserHelp: (card) => {
-      if (desktop !== null && openSignInTab(desktop.browser, card, desktopBrowser?.tabs ?? []))
-        navigation.setBrowser("front");
-      else intents.openBrowserHelp(card);
+      if (desktop === null || !openSignInTab(desktop.browser, card, desktopBrowser?.tabs ?? []))
+        intents.openBrowserHelp(card);
     },
   };
   const closeAside = () => {
@@ -370,14 +326,10 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
         ? pairKeyText(pair.botIds)
         : null;
 
-  // The roster beside the conversation folds to a rail of faces as the person left it, and while
-  // a browser is open beside the conversation, unless they unfold it then or turned that off. A
-  // phone shows the roster alone, whole.
+  // The roster beside the conversation folds to a rail of faces as the person left it. A phone
+  // shows the roster alone, whole.
   const sidebarChoice = useSidebarChoice();
-  const [besideChoice, setBesideChoice] = useState<BesideChoice | null>(null);
-  const beside =
-    aside === "browser" && layout === "wide" ? { opening: browserOpening.count } : null;
-  const railed = layout !== "phone" && sidebarCollapsed(sidebarChoice, beside, besideChoice);
+  const railed = layout !== "phone" && sidebarChoice.collapsed;
   // The whole roster over the rail, from its search, while the same conversation shows.
   // Choosing a conversation puts it away for good, as does the roster unfolding: coming back to
   // the conversation, or to the rail, reopens nothing.
@@ -388,9 +340,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   // went with what it was in.
   const [sidebarFocus, setSidebarFocus] = useState<"toggle" | "search" | null>(null);
   const toggleSidebar = (from: "button" | "key") => {
-    if (beside !== null && sidebarChoice.autoCollapse) {
-      setBesideChoice({ opening: beside.opening, collapsed: !railed });
-    } else setSidebarCollapsed(!railed);
+    setSidebarCollapsed(!railed);
     setPeek(null);
     // Focus on what goes with the roster as it folds or unfolds stays in it, on the toggle.
     const kept = rosterRef.current?.contains(document.activeElement) === true;
@@ -538,12 +488,11 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
     // A key an input method composes with is the input method's.
     if (event.defaultPrevented || event.isComposing || detailsCover) return;
     // Keys pressed in a dialog the operator must answer, as the one a page in the browser waits
-    // on beside the conversation, are its; a modal dialog covers the shell (`act`).
+    // on, are its; a modal dialog covers the shell (`act`).
     if (event.target instanceof Element && event.target.closest("[role=alertdialog]")) return;
-    // Escape closes what lies over something: a menu, a dialog, the details or the browser as a
-    // sheet below `wide`, each by its own handling. A panel beside the conversation lies over
-    // nothing, and stays until closed from its button or the menu: a second Escape after a menu
-    // closed would lose it.
+    // Escape closes what lies over something: a menu, a dialog, the details as a sheet below
+    // `wide` or the browser's viewer, each by its own handling. The details beside the
+    // conversation lie over nothing, and stay until closed from their button or the menu.
     const action: ShellAction | null = shortcuts.nextBot.matches(event)
       ? "next"
       : shortcuts.previousBot.matches(event)
@@ -792,33 +741,6 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
               text,
             }))
           }
-          {...(desktop !== null
-            ? {
-                actions: (
-                  <BrowserToggle
-                    bots={conversationBots}
-                    open={browserTarget !== null}
-                    bridge={desktop.browser}
-                    state={desktopBrowser}
-                    onToggle={() =>
-                      browserTarget === null ? navigation.setBrowser("front") : closeAside()
-                    }
-                  />
-                ),
-              }
-            : browserBot === null
-              ? {}
-              : {
-                  actions: (
-                    <BrowserIndicator
-                      bot={browserBot}
-                      open={browserTarget !== null}
-                      onOpen={() =>
-                        browserTarget === null ? navigation.setBrowser("front") : closeAside()
-                      }
-                    />
-                  ),
-                })}
         />
         {view.phase === "not-found" ? (
           <ConversationGone onBack={() => navigation.select(null)} />
@@ -937,7 +859,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
             inView={tabsInView}
             short={layout === "phone"}
             onSee={(botId, tab) => seeTab(botId, tab, null)}
-            // The viewer beside the conversation shows one tab, with no list of them to open at.
+            // The wide viewer shows one tab, with no list of them to open at.
             onTabs={layout === "wide" ? null : (botId, tab) => seeTab(botId, tab, "tabs")}
             preload={layout === "wide" ? preloadBrowserViewer : preloadLiveView}
           />
@@ -985,25 +907,8 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
         </div>
       </>
     );
-    // Beside a room, only the app's own browser: a bot's server tab has no place there.
-    if (desktop !== null && browserTarget !== null && (inDesktopBrowser || browserBot === null)) {
-      details = (
-        <DesktopBrowserPanel
-          key={browserOpening.count}
-          bridge={desktop.browser}
-          target={browserTarget}
-          over={detailsModal}
-          onClose={() => navigation.setBrowser(null)}
-          onSignIns={() => openSettings(intents)}
-          headingRef={detailsHeadingRef}
-          headingId={detailsHeadingId}
-          held={resizingBrowser}
-          secrets={{ view: data.secrets, intents: intents.secrets }}
-          ref={viewerRef}
-        />
-      );
-    } else if (browserBot !== null && browserTarget !== null) {
-      // Below the wide layout, the browser is the phone's live view; beside the conversation, the viewer.
+    if (browserBot !== null && browserTarget !== null) {
+      // Below the wide layout, the browser is the phone's live view; from it up, the viewer.
       details =
         layout === "wide" ? (
           <BrowserViewer
@@ -1024,7 +929,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
             target={browserTarget}
             opensOn={browserOpensOn}
             onOpened={() => setBrowserOpensOn(null)}
-            beside={layout === "tablet"}
+            wayBack={layout === "tablet"}
             onShown={navigation.keepBrowser}
             onClose={() => navigation.setBrowser(null)}
             send={intents.sendQuickMessage}
@@ -1136,7 +1041,27 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
                   setSidebarFocus(returnFocus ? "search" : null);
                 }}
                 rosterFooter={
-                  <SettingsButton data={data} intents={intents} compact={railed && !peeking} />
+                  <SettingsButton
+                    data={data}
+                    intents={intents}
+                    compact={railed && !peeking}
+                    browser={
+                      <BrowserEntry
+                        bots={rosterBots}
+                        selected={item?._tag === "bot" ? item.bot.id : null}
+                        desktop={
+                          desktop === null
+                            ? null
+                            : {
+                                bridge: desktop.browser,
+                                tabs: new Set(desktopBrowser?.tabs.map((tab) => tab.ref)),
+                              }
+                        }
+                        compact={railed && !peeking}
+                        onSee={(botId, tab) => seeTab(botId, tab, null)}
+                      />
+                    }
+                  />
                 }
                 conversation={conversation}
                 details={details}
@@ -1149,7 +1074,6 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
                 containerRef={containerRef}
                 conversationRef={setConversationRegion}
                 onCloseDetails={closeAside}
-                onBrowserResizing={setResizingBrowser}
               />
             </LinkOpenerContext>
           </AvatarConnection>

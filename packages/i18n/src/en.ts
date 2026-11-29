@@ -419,8 +419,7 @@ export const en = {
   "secret.expired": "This request expired before it was answered.",
 
   "browser.open": "Open browser",
-  "browser.divider": "Drag. Double-click: half and half.",
-  "browser.divider.name": "Browser width",
+  "browser.entry": "Browser",
   "desktopBrowser.tabs": "Tabs",
   "desktopBrowser.newTab": "New tab",
   "desktopBrowser.newPrivateTab": "New private tab",
@@ -447,12 +446,6 @@ export const en = {
   "desktopBrowser.downloads.stop": "Stop",
   "desktopBrowser.downloads.cancelled": "Stopped",
   "desktopBrowser.downloads.interrupted": "Didn’t finish",
-  "desktopBrowser.toWindow": "Open in a window",
-  "desktopBrowser.toPanel": "Put beside the conversation",
-  "desktopBrowser.close": "Close the browser",
-  "desktopBrowser.raiseWindow": "Show the browser’s window",
-  "desktopBrowser.openWindow": "Open in its own window",
-  "desktopBrowser.toConversation": "Conversation",
   "desktopBrowser.menu": "Menu",
   "desktopBrowser.menu.reopen": "Reopen closed tab",
   "desktopBrowser.menu.zoom": "Zoom",
@@ -512,8 +505,6 @@ export const en = {
   "desktopBrowser.tabStrip.search": "Search tabs",
   "desktopBrowser.tabStrip.search.field": "Search your tabs",
   "desktopBrowser.tabStrip.search.none": "No tab matches",
-  "desktopBrowser.tabStrip.search.panel": "Beside the conversation",
-  "desktopBrowser.tabStrip.search.window": "In the window",
 
   // The page as it loads, and a page that did not open: desktopBrowser.loading.*
   "desktopBrowser.loading.notSecure": "Not secure",
@@ -718,7 +709,7 @@ export const en = {
     "Not yet. If your system asked, answer it; otherwise choose J3 Bots in your system’s settings.",
   "desktopBrowser.import.links": "Open links from conversations here",
   "desktopBrowser.import.links.hint":
-    "A link in a conversation opens beside it, in a new tab your bots can see, instead of in your system’s browser.",
+    "A link in a conversation opens in a new tab of the browser’s window, which your bots can see, instead of in your system’s browser.",
   "desktopBrowser.import.title": "Bring in from another browser",
   "desktopBrowser.import.intro":
     "Bring the bookmarks, history and sign-ins of another browser on this computer into J3 Bots’ browser. J3 Bots reads that browser’s files only when you do this.",
@@ -1517,9 +1508,6 @@ export const en = {
   "settings.needsYou": "Needs you",
   "settings.appearance": "Appearance",
   "settings.language": "Language",
-  "settings.sidebar.autoCollapse": "Collapse the list beside the browser",
-  "settings.sidebar.autoCollapse.hint":
-    "While a browser is open beside a conversation, the list of bots and rooms shows only their faces, to give the page room. Expanding it keeps it open until the browser closes.",
   "settings.system": "Same as the system",
   "settings.system.short": "System",
   "settings.light": "Light",

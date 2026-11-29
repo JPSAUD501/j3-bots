@@ -183,7 +183,7 @@ import { useSavesUnderWay } from "./savesUnderWay";
 
 /** In the desktop app, opens its browser's Site settings in the browser's window. */
 const siteSettingsOf = (browser: Desktop["browser"]) => () =>
-  browser.command({ _tag: "openPage", page: "sites", place: "window" });
+  browser.command({ _tag: "openPage", page: "sites" });
 const openSiteSettings = desktop === null ? null : siteSettingsOf(desktop.browser);
 
 // Not part of the app's first load: the first run, and dialogs that open only
@@ -1279,16 +1279,12 @@ function LiveShell({
   );
 
   // What the person asks a bot about from a page of the desktop app's browser:
-  // the bot's conversation opens, beside the tab when the tab is beside the
-  // conversations, with it added to the draft and the cursor in the composer.
+  // the bot's conversation opens, with it added to the draft and the cursor in
+  // the composer.
   const takeAsk = useEffectEvent((asked: BrowserAsk) => {
     const bot = bots.find((each) => each.id === asked.bot);
     if (bot === undefined) return;
-    openTarget(
-      asked.place === "panel"
-        ? { _tag: "browser", botId: bot.id, tab: asked.tab }
-        : { _tag: "conversation", botId: bot.id },
-    );
+    openTarget({ _tag: "conversation", botId: bot.id });
     const entry: EntryTarget = { _tag: "conversation", botId: bot.id };
     const draftKey = targetKey(entry);
     const draft = j3.drafts.get().get(draftKey);

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type {
   BrowserInternalPage,
-  BrowserPlace,
   DesktopBrowserCommand,
   DesktopBrowserTab,
 } from "@j3-bots/desktop-bridge";
@@ -27,7 +26,6 @@ const PAGE_NAMES: Readonly<Record<BrowserInternalPage, KeyWith>> = {
 export interface InternalPageProps {
   readonly bridge: DesktopBrowserBridge;
   readonly tab: DesktopBrowserTab;
-  readonly place: BrowserPlace;
   readonly command: (command: DesktopBrowserCommand) => void;
   /** The person's bookmarks; `null` while they load, and from a server that keeps none. */
   readonly bookmarks: DesktopBookmarks | null;
@@ -40,12 +38,12 @@ export function InternalPage({
   page,
   ...props
 }: InternalPageProps & { readonly page: BrowserInternalPage }) {
-  const { tab, place, command } = props;
+  const { tab, command } = props;
   // A page's links open here, as a site's would, or in a new tab beside it.
   const open = (url: string, newTab: boolean) =>
     command(
       newTab
-        ? { _tag: "open", input: url, private: false, place }
+        ? { _tag: "open", input: url, private: false }
         : { _tag: "go", tab: tab.ref, input: url },
     );
   switch (page) {

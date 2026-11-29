@@ -29,9 +29,9 @@ export const signInAddress = (
 };
 
 /**
- * Opens the card's sign-in in a new tab of the person's own, in front of the
- * browser beside the conversation, in the desktop app's `browser`, when the
- * card asks for a sign-in. False, opening nothing, for any other card.
+ * Opens the card's sign-in in a new tab of the person's own, in front in the
+ * desktop app's browser window, when the card asks for a sign-in. False,
+ * opening nothing, for any other card.
  */
 export const openSignInTab = (
   browser: DesktopBrowserBridge,
@@ -40,6 +40,6 @@ export const openSignInTab = (
 ): boolean => {
   const address = signInAddress(card, tabs);
   if (address === null) return false;
-  browser.command({ _tag: "open", input: address, private: false, place: "panel" });
+  browser.command({ _tag: "open", input: address, private: false });
   return true;
 };

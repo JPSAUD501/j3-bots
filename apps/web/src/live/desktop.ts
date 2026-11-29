@@ -10,7 +10,6 @@ import type {
 } from "@j3-bots/contracts";
 import {
   type Appearance,
-  BrowserDragOver,
   BrowserAsk,
   BrowserContextMenu,
   BrowserFound,
@@ -102,7 +101,7 @@ export interface DesktopBrowserBridge {
   /** Calls `listener` with the browser each time it changes; answers a function that stops it. */
   readonly onChange: (listener: (state: DesktopBrowserState) => void) => () => void;
   readonly command: (command: DesktopBrowserCommand) => void;
-  /** Where this window draws its place's front tab. */
+  /** Where the browser's window draws its front tab. */
   readonly place: (placement: BrowserPlacement) => void;
   readonly onStill: (listener: (still: BrowserStill) => void) => () => void;
   readonly onFound: (listener: (found: BrowserFound) => void) => () => void;
@@ -117,8 +116,6 @@ export interface DesktopBrowserBridge {
   readonly presence: (presence: BrowserPresence) => void;
   /** The last picture of `tab` the app kept, for its preview; `null` when it has none. */
   readonly preview: (tab: BrowserTabRef) => Promise<string | null>;
-  /** A tab dragged over this window from the other place's strip. */
-  readonly onDragOver: (listener: (over: BrowserDragOver) => void) => () => void;
   /** Tells the app the bot a page's menu offers to ask on a tab no bot is on. */
   readonly lastBot: (bot: BrowserLastBot) => void;
   /** Calls `listener` with what the person asks a bot about from a page; answers a function that stops it. */
@@ -451,7 +448,6 @@ const decodeBrowserState = Schema.decodeUnknownOption(DesktopBrowserState);
 const decodeStill = Schema.decodeUnknownOption(BrowserStill);
 const decodeFound = Schema.decodeUnknownOption(BrowserFound);
 const decodeContextMenu = Schema.decodeUnknownOption(BrowserContextMenu);
-const decodeDragOver = Schema.decodeUnknownOption(BrowserDragOver);
 const decodeBrowserShortcut = Schema.decodeUnknownOption(BrowserShortcut);
 const decodeSuggestions = Schema.decodeUnknownOption(Schema.Array(BrowserSuggestion));
 const decodeHistoryPage = Schema.decodeUnknownOption(BrowserHistoryPage);
@@ -528,7 +524,6 @@ export const desktop: Desktop | null = Option.match(Option.fromNullOr(hostedBrid
         ask(() => bridge.browserPreview(tab), decodeStill).then((still) =>
           still === null || still.tab !== tab ? null : still.image,
         ),
-      onDragOver: following((listener) => bridge.onBrowserDragOver(listener), decodeDragOver),
       lastBot: (bot) => {
         bridge.browserLastBot(encodeLastBot(bot));
       },

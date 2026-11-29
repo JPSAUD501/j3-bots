@@ -11,7 +11,15 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { WebSocket } from "ws";
-import { fakeSite, launch, linkTo, mainWindow, pairFromLink, STEP } from "./electron.ts";
+import {
+  fakeSite,
+  launch,
+  linkTo,
+  mainWindow,
+  openBrowser,
+  pairFromLink,
+  STEP,
+} from "./electron.ts";
 
 // A desktop tab the people watched, and stopped watching while the host's
 // newest picture waited for a socket that never drew it, still sends its
@@ -88,13 +96,15 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             Effect.timeout(STEP),
           );
         // The person opens a page of their own: the desktop now hosts the tabs.
+        yield* Effect.promise(() =>
+          page.getByText(bot.profile.name).first().click({ timeout: STEP }),
+        );
+        const window = yield* openBrowser(app, page);
         yield* Effect.promise(async () => {
-          await page.getByText(bot.profile.name).first().click({ timeout: STEP });
-          await page.getByRole("button", { name: "Open browser" }).click({ timeout: STEP });
-          const address = page.getByRole("combobox", { name: "Search or type an address" });
+          const address = window.getByRole("combobox", { name: "Search or type an address" });
           await address.first().click({ timeout: STEP });
-          await page.keyboard.insertText(`${site}/mine`);
-          await page.keyboard.press("Enter");
+          await window.keyboard.insertText(`${site}/mine`);
+          await window.keyboard.press("Enter");
         });
         yield* hosted(`${site}/mine`);
 

@@ -104,9 +104,9 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0107](0107-dictation-goes-to-the-operators-cloud-provider-and-the-server-runs-no-speech-model.md) | Dictation goes to the operator's cloud provider, and the server runs no speech model | Accepted |
 | [0108](0108-the-operator-sets-up-each-ai-account-and-picks-a-bots-model-as-in-t3-code.md) | The operator sets up each AI account, and picks a bot's model as in T3 Code | Accepted |
 | [0109](0109-a-new-bot-can-browse-the-web-and-the-operator-turns-it-off.md) | A new bot can browse the web, and the operator turns it off | Accepted; its browser is J3 Bots' own from [0110](0110-j3-bots-runs-its-own-browsers-and-the-engines-is-off.md) |
-| [0110](0110-j3-bots-runs-its-own-browsers-and-the-engines-is-off.md) | J3 Bots runs its own browsers, and the engine's is off | Accepted for 0.16; its hosts' identity is [0112](0112-j3s-browsers-say-what-they-are.md)'s |
+| [0110](0110-j3-bots-runs-its-own-browsers-and-the-engines-is-off.md) | J3 Bots runs its own browsers, and the engine's is off | Accepted for 0.16; its hosts' identity is [0112](0112-j3s-browsers-say-what-they-are.md)'s, and where the desktop's browser shows [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md)'s |
 | [0111](0111-the-bots-pointer-moves-on-a-model-taken-from-cursor-motion.md) | The bot's pointer moves on a model taken from cursor-motion | Accepted for 0.17 |
-| [0112](0112-j3s-browsers-say-what-they-are.md) | J3's browsers say what they are | Accepted for 0.17 |
+| [0112](0112-j3s-browsers-say-what-they-are.md) | J3's browsers say what they are | Accepted for 0.17; where its sign-in tab opens is [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md)'s |
 | [0113](0113-the-persons-bookmarks-are-the-servers-and-a-bot-adds-only-to-its-own-folder.md) | The person's bookmarks are the server's, and a bot adds only to its own folder | Accepted for 0.17 |
 | [0114](0114-the-persons-logins-are-secrets-saved-for-them.md) | The person's logins are secrets, saved for them | Accepted for 0.17 |
 | [0115](0115-what-a-page-may-have-and-never-while-a-bot-drives-it.md) | What a page may have, and never while a bot drives it | Accepted for 0.17 |
@@ -119,5 +119,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0122](0122-an-ai-accounts-variables-and-models-are-the-operators-and-j3-bots-checks-the-accounts-itself.md) | An AI account's variables and models are the operator's, and J3 Bots checks the accounts itself | Accepted for 0.18 |
 | [0123](0123-a-page-asked-about-stands-where-it-was-put.md) | A page asked about stands where it was put in the message | Accepted for 0.18 |
 | [0124](0124-a-releases-notes-are-one-typed-file-that-opens-after-an-update.md) | A release's notes are one typed file, with pictures and clips, that opens after an update | Accepted for 0.19 |
+| [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md) | The browser is its own window, and its way in is in the sidebar | Accepted for 0.19 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

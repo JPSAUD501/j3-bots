@@ -1073,7 +1073,6 @@ export const HostedBridge = Schema.Struct({
   browserHistory: Callable,
   browserPresence: Callable,
   browserPreview: Callable,
-  onBrowserDragOver: Callable,
   browserLastBot: Callable,
   onBrowserAsk: Callable,
   browserSpelling: Callable,

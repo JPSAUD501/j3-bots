@@ -56,8 +56,9 @@ const LocalDevice = Schema.Struct({ id: DeviceId, current: Schema.Boolean });
  * storage: where the bots live (`mode`, `null` until the operator chose), the
  * server the page runs on (the one the operator named, or the one on this
  * computer), the device this computer was signed in as on its own server,
- * the window's place, the global shortcut the operator chose (`null` for the
- * default), the appearance the page last reported and its theme's window
+ * the main window's place and the browser's own window's (`browserWindow`),
+ * the global shortcut the operator chose (`null` for the default), the
+ * appearance the page last reported and its theme's window
  * colors (`windowColors`, null for the stock ones), which the windows take
  * before the page paints, whether the app starts with the system, off
  * until the operator turns it on, whether phones on the network may reach
@@ -84,6 +85,7 @@ export const Settings = Schema.Struct({
   server: Schema.NullOr(ServerOrigin),
   localDevice: Schema.NullOr(LocalDevice),
   window: Schema.NullOr(WindowState),
+  browserWindow: Schema.NullOr(WindowState),
   shortcut: Schema.NullOr(Accelerator),
   appearance: Appearance,
   windowColors: Schema.NullOr(ThemeWindowColors),
@@ -106,6 +108,7 @@ const EMPTY: Settings = {
   server: null,
   localDevice: null,
   window: null,
+  browserWindow: null,
   shortcut: null,
   appearance: "system",
   windowColors: null,
@@ -156,6 +159,7 @@ export const decodeSettings = (
     server,
     localDevice,
     window,
+    browserWindow,
     shortcut,
     appearance,
     windowColors,
@@ -180,6 +184,7 @@ export const decodeSettings = (
   const keptMode = decodeMode(mode);
   const keptLocalDevice = decodeLocalDevice(localDevice);
   const keptWindow = decodeWindow(window);
+  const keptBrowserWindow = decodeWindow(browserWindow);
   const keptShortcut = decodeShortcut(shortcut);
   const keptAppearance = decodeAppearance(appearance);
   const keptWindowColors = decodeWindowColors(windowColors);
@@ -201,6 +206,9 @@ export const decodeSettings = (
     dropped.push("localDevice");
   }
   if (window !== undefined && window !== null && Option.isNone(keptWindow)) dropped.push("window");
+  if (browserWindow !== undefined && browserWindow !== null && Option.isNone(keptBrowserWindow)) {
+    dropped.push("browserWindow");
+  }
   if (shortcut !== undefined && shortcut !== null && Option.isNone(keptShortcut)) {
     dropped.push("shortcut");
   }
@@ -233,6 +241,7 @@ export const decodeSettings = (
       server: Option.getOrNull(keptServer),
       localDevice: Option.getOrNull(keptLocalDevice),
       window: Option.getOrNull(keptWindow),
+      browserWindow: Option.getOrNull(keptBrowserWindow),
       shortcut: Option.getOrNull(keptShortcut),
       appearance: Option.getOrElse(keptAppearance, () => EMPTY.appearance),
       windowColors: Option.getOrNull(keptWindowColors),

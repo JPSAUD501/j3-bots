@@ -11,7 +11,6 @@ import {
   Profile,
 } from "@j3-bots/contracts";
 import * as Schema from "effect/Schema";
-import { BrowserPlace } from "./browser.ts";
 
 // What happens inside a page of the desktop app's browser that reaches the
 // rest of the app: the page, a link, an image or a selection the person asks
@@ -65,12 +64,11 @@ export type AskedAbout = typeof AskedAbout.Type;
 /**
  * From the main process to the main window's page: open `bot`'s
  * conversation with `about` in its composer. `page` is the page it came
- * from; `tab` and its `place`, where that page is shown.
+ * from, and `tab` the tab that shows it.
  */
 export const BrowserAsk = Schema.Struct({
   bot: BotId,
   tab: BrowserTabRef,
-  place: BrowserPlace,
   page: Schema.Struct({
     url: Address,
     title: Text(MAX_PAGE_TITLE_LENGTH),

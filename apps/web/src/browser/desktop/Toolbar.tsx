@@ -1,37 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BrowserTabRef } from "@j3-bots/contracts";
 import type {
-  BrowserPlace,
   DesktopBrowserCommand,
   DesktopBrowserTab,
   DesktopDownload,
 } from "@j3-bots/desktop-bridge";
-import {
-  AppWindowIcon,
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  PanelRightIcon,
-  RotateCwIcon,
-  XIcon,
-} from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, RotateCwIcon, XIcon } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useState } from "react";
 import { useI18n } from "../../app/context";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import { AddressBar } from "./AddressBar";
 import { type BookmarkRows, BrowserMenu } from "./BrowserMenu";
-import { control, keys } from "./controls";
+import { control } from "./controls";
 import { DownloadsButton } from "./DownloadsButton";
 import { LoadingLine } from "./LoadingLine";
 import { SiteInfo } from "./permissions/SiteInfo";
 
 // The browser's top bar, left to right as the design has it: back, forward,
 // reload, the address (with the site's info at its start, and at its end the
-// zoom when it is not 100%, who is on the tab and the star), the downloads,
-// the other place, and the menu. Under it, the line of a page loading.
+// zoom when it is not 100%, who is on the tab and the star), the downloads
+// and the menu. Under it, the line of a page loading.
 
 interface ToolbarProps {
   readonly bridge: DesktopBrowserBridge;
-  readonly place: BrowserPlace;
   readonly tab: DesktopBrowserTab | null;
   readonly downloads: ReadonlyArray<DesktopDownload>;
   /** A download began or ended since the person last had the list open. */
@@ -55,18 +46,15 @@ interface ToolbarProps {
   readonly onHistory: () => void;
   readonly onFind: () => void;
   readonly onSignIns?: (() => void) | undefined;
-  /** Closes the panel beside the conversation. */
-  readonly onClose?: (() => void) | undefined;
   readonly command: (command: DesktopBrowserCommand) => void;
 }
 
 export function Toolbar(props: ToolbarProps) {
   const { t } = useI18n();
-  const { tab, place, command, mac } = props;
+  const { tab, command, mac } = props;
   const on = (asked: (ref: BrowserTabRef) => DesktopBrowserCommand) => () => {
     if (tab !== null) command(asked(tab.ref));
   };
-  const other: BrowserPlace = place === "panel" ? "window" : "panel";
   // A site's page, not a new tab or one of the app's: its permissions, zoom and data.
   const site = tab !== null && tab.internal === null && tab.url !== "" ? tab.site : null;
   // The site info is open for the tab it was opened on, while that tab shows a site:
@@ -122,7 +110,6 @@ export function Toolbar(props: ToolbarProps) {
       <AddressBar
         bridge={props.bridge}
         tab={tab}
-        place={place}
         command={command}
         addressRef={props.addressRef}
         onCover={props.onCover}
@@ -155,7 +142,6 @@ export function Toolbar(props: ToolbarProps) {
               key={tab.ref}
               tab={tab}
               site={site}
-              place={place}
               command={command}
               open={siteInfo}
               onOpen={(open) => setSiteInfoOf(open ? tab.ref : null)}
@@ -170,19 +156,8 @@ export function Toolbar(props: ToolbarProps) {
         open={props.downloadsOpen}
         onOpen={props.onDownloads}
       />
-      <button
-        type="button"
-        className={control}
-        aria-label={t(place === "panel" ? "desktopBrowser.toWindow" : "desktopBrowser.toPanel")}
-        title={`${t(place === "panel" ? "desktopBrowser.toWindow" : "desktopBrowser.toPanel")} (${keys(mac, "Ctrl", "Shift", "D")})`}
-        disabled={tab === null}
-        onClick={on((ref) => ({ _tag: "show", tab: ref, place: other }))}
-      >
-        {place === "panel" ? <AppWindowIcon /> : <PanelRightIcon />}
-      </button>
       <BrowserMenu
         tab={tab}
-        place={place}
         command={command}
         canReopen={props.canReopen}
         mac={mac}
@@ -193,16 +168,6 @@ export function Toolbar(props: ToolbarProps) {
         onFind={props.onFind}
         onSignIns={props.onSignIns}
       />
-      {props.onClose !== undefined && (
-        <button
-          type="button"
-          className={control}
-          aria-label={t("desktopBrowser.close")}
-          onClick={props.onClose}
-        >
-          <XIcon />
-        </button>
-      )}
       <LoadingLine tab={tab} />
     </div>
   );

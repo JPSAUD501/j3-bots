@@ -59,6 +59,7 @@ import { RosterRow } from "../components/RosterRow.tsx";
 import { useTitleLines } from "../components/titleLines.tsx";
 import { BetweenHeader, SectionEmpty, SectionHeader } from "../components/SectionHeader.tsx";
 import { SettingsEntry } from "../components/SettingsEntry.tsx";
+import { BrowserButton } from "../browser/BrowserButton.tsx";
 import { UpdateNotice } from "../update/UpdateNotice.tsx";
 import { WhatsNewAfterUpdate, WhatsNewNotice } from "../update/WhatsNew.tsx";
 import { ConversationView, Gone } from "../conversation/ConversationView.tsx";
@@ -368,6 +369,7 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
         >
           <Icon icon={Plus} size={22} color="accent-foreground" />
         </PressScale>
+        <BrowserButton selected={selected?._tag === "bot" ? selected.botId : null} />
         <SettingsEntry />
       </View>
       <Menu

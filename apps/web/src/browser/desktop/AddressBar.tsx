@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BrowserTabRef } from "@j3-bots/contracts";
 import type {
-  BrowserPlace,
   BrowserSuggestion,
   DesktopBrowserCommand,
   DesktopBrowserTab,
@@ -89,7 +88,6 @@ function Security({
 export function AddressBar({
   bridge,
   tab,
-  place,
   command,
   addressRef,
   onCover,
@@ -100,7 +98,6 @@ export function AddressBar({
 }: {
   readonly bridge: DesktopBrowserBridge;
   readonly tab: DesktopBrowserTab | null;
-  readonly place: BrowserPlace;
   readonly command: (command: DesktopBrowserCommand) => void;
   readonly addressRef: RefObject<HTMLInputElement | null>;
   /** The suggestions lie over the page, or no longer do. */
@@ -195,7 +192,7 @@ export function AddressBar({
     addressRef.current?.blur();
   };
   const take = (suggestion: BrowserSuggestion | undefined, text: string) => {
-    if (suggestion?._tag === "tab") command({ _tag: "show", tab: suggestion.tab, place });
+    if (suggestion?._tag === "tab") command({ _tag: "show", tab: suggestion.tab });
     else {
       const input =
         suggestion?._tag === "visited" || suggestion?._tag === "go" ? suggestion.url : text;
@@ -231,7 +228,7 @@ export function AddressBar({
             aria-label={t("desktopBrowser.address")}
             placeholder={t("desktopBrowser.address")}
             spellCheck={false}
-            // A place has a tab in front while it is open: none only as its first one comes,
+            // The window has a tab in front while it is open: none only as its first one comes,
             // and what was typed then would be lost as it comes in front.
             disabled={tab === null}
             // Away from it, the address is still its value, drawn by the shown address over it.
