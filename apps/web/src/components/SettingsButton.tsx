@@ -13,6 +13,8 @@ import type { SettingsButtonProps } from "./SettingsDialog";
 import { UpdatePromptEntryButton } from "./UpdatePrompt";
 import { WhatsNewButton } from "./WhatsNew";
 import { Button } from "./ui/button";
+import { Hint } from "./ui/tooltip";
+import { cn } from "../lib/cn";
 import { dialogBackdrop, screenDialog } from "./ui/dialog";
 
 /**
@@ -49,9 +51,15 @@ export function openSettings(
  * has something unseen, and Settings, which opens everything that is not about
  * one bot at the list of its pages. Settings shows without a theme's own CSS,
  * so no theme can hide or disguise the way to another one; ⌘, or Ctrl+, opens
- * it besides this button, which a theme's CSS could hide.
+ * it besides this button, which a theme's CSS could hide. On the rail it is
+ * Settings' icon alone, and the other two wait in the whole roster; each stays
+ * where it is as the roster folds and unfolds, so what it opened stays open.
  */
-export function SettingsButton({ data, intents }: SettingsButtonProps) {
+export function SettingsButton({
+  data,
+  intents,
+  compact = false,
+}: SettingsButtonProps & { readonly compact?: boolean }) {
   const { t } = useI18n();
   const titleId = useId();
   const profile = useProfileEdits(data.settingsSaves.profile);
@@ -64,11 +72,13 @@ export function SettingsButton({ data, intents }: SettingsButtonProps) {
     return () => holdOwnCss(false);
   }, [open]);
   return (
-    <div className="flex flex-col border-t border-border p-2">
-      {updateEntry !== null && intents.updatePrompt !== undefined && (
-        <UpdatePromptEntryButton entry={updateEntry} onOpen={intents.updatePrompt.reopen} />
-      )}
-      <WhatsNewButton whatsNew={intents.whatsNew} place="footer" />
+    <div className={cn("flex flex-col border-t border-border p-2", compact && "items-center")}>
+      <div className={compact ? "hidden" : "contents"}>
+        {updateEntry !== null && intents.updatePrompt !== undefined && (
+          <UpdatePromptEntryButton entry={updateEntry} onOpen={intents.updatePrompt.reopen} />
+        )}
+        <WhatsNewButton whatsNew={intents.whatsNew} place="footer" />
+      </div>
       <Dialog.Root
         open={open}
         onOpenChange={(opening) => {
@@ -82,13 +92,25 @@ export function SettingsButton({ data, intents }: SettingsButtonProps) {
           intents.setSettingsOpen(false);
         }}
       >
-        <Dialog.Trigger
-          aria-keyshortcuts={shortcut.aria}
-          render={<Button variant="ghost-muted" className="w-full justify-start px-2" />}
-        >
-          <SettingsIcon aria-hidden />
-          {t("settings.title")}
-        </Dialog.Trigger>
+        {compact ? (
+          <Hint label={t("settings.title")} shortcut={shortcut.label}>
+            <Dialog.Trigger
+              aria-keyshortcuts={shortcut.aria}
+              aria-label={t("settings.title")}
+              render={<Button variant="ghost-muted" size="icon" />}
+            >
+              <SettingsIcon aria-hidden />
+            </Dialog.Trigger>
+          </Hint>
+        ) : (
+          <Dialog.Trigger
+            aria-keyshortcuts={shortcut.aria}
+            render={<Button variant="ghost-muted" className="w-full justify-start px-2" />}
+          >
+            <SettingsIcon aria-hidden />
+            {t("settings.title")}
+          </Dialog.Trigger>
+        )}
         <Dialog.Portal>
           <Dialog.Backdrop className={dialogBackdrop} />
           <Dialog.Popup

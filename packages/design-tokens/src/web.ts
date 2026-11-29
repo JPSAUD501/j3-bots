@@ -110,6 +110,7 @@ ${lines([
   ["lift-scale", String(lift.scale)],
   ["display-tracking", `${displayTracking}em`],
   ["layout-roster-width", rem(layout.rosterWidth)],
+  ["layout-rail-width", rem(layout.railWidth)],
   ["layout-details-width", rem(layout.detailsWidth)],
   ["layout-text-column", rem(layout.textColumn)],
   ["layout-row-pointer", rem(layout.rowHeight.pointer)],

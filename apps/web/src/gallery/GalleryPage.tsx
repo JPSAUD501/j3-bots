@@ -230,6 +230,8 @@ import { QuestionCard } from "../components/QuestionCard";
 import { RoomForm, type RoomFormProps } from "../components/RoomDialog";
 import { Roster } from "../components/Roster";
 import { Backstage, SectionBlock, useFoldedSections } from "../components/RosterGroups";
+import { RosterRail } from "../components/RosterRail";
+import { SidebarToggle } from "../components/SidebarToggle";
 import type { RosterIntents, RosterMenuContext } from "../components/RosterMenu";
 import { AnsweringLine } from "../components/AnsweringLine";
 import { RoomWork } from "../components/RoomWork";
@@ -1300,6 +1302,34 @@ function RosterFrame() {
   );
 }
 
+/** The roster folded to its rail of faces, with its own copy of the sample team. */
+function RailFrame() {
+  const source = useSampleSource();
+  const folded = useFoldedSections(source.data.sections);
+  const [selected, setSelected] = useState<RosterItemKey | null>({
+    _tag: "bot",
+    botId: ids.atlas,
+  });
+  return (
+    <div className="flex h-full flex-col bg-sidebar">
+      <RosterRail
+        items={source.data.roster ?? []}
+        sections={source.data.sections}
+        selected={selected}
+        rowLink={(item) => rowButton(() => setSelected(rowKey(item)))}
+        folded={folded}
+        onSearch={nothing}
+        searchFocused={false}
+        onSearchFocused={nothing}
+        onNewBot={nothing}
+        onNewFromTemplate={nothing}
+        onNewRoom={nothing}
+        expand={<SidebarToggle collapsed onToggle={nothing} focused={false} onFocused={nothing} />}
+      />
+    </div>
+  );
+}
+
 const quietPairIntents = { talkTo: nothing, startRoom: nothing };
 
 const quietIntents: RosterIntents = {
@@ -1428,6 +1458,13 @@ function RosterOrganizeSection() {
         height={980}
       >
         <RosterFrame />
+      </Frame>
+      <Frame
+        label="Folded to its rail: the faces in the roster's order, a dot while something is unread and the bot's status; rest on a face for its name, then its card"
+        width={72}
+        height={760}
+      >
+        <RailFrame />
       </Frame>
       {homeSection !== undefined && (
         // A section being named takes focus as it appears, so the gallery leaves it to the roster above.

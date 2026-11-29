@@ -496,7 +496,8 @@ function ShownCard({
   );
 }
 
-const DOT: Record<CardStatus, string> = {
+/** The dot that says a bot's status, by its face: on its card, and on the rail's faces. */
+export const statusDot: Record<CardStatus, string> = {
   working: "bg-success",
   waiting: "bg-waiting",
   free: "bg-muted-foreground/50",
@@ -562,7 +563,7 @@ export function BotCard({
             aria-hidden
             className={cn(
               "absolute -end-0.5 -bottom-0.5 size-4 rounded-pill border-[3px] border-surface",
-              DOT[lines.status],
+              statusDot[lines.status],
             )}
           />
         </span>
