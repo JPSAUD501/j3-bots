@@ -16,7 +16,7 @@ import { heldHelloText, presenceLine } from "@j3-bots/client-runtime/wording";
 import { RosterProvider, useI18n, usePresentation } from "../app/context";
 import { AvatarConnection, LiveBotAvatar } from "../components/avatar/mood";
 import { type BotCardIntents, BotCardProvider, cardFace, useBotCard } from "../components/BotCard";
-import { focusAtEnd } from "../components/Composer";
+import { quoteInComposer } from "../components/Composer";
 import { DraftComposer } from "../components/DraftComposer";
 import { addressingOf, mentionChoicesOf } from "../components/mentionChoices";
 import { toneClass } from "../components/RosterRow";
@@ -453,11 +453,13 @@ export function QuickAccess({
                             drafting: data.quotes
                               ? {
                                   drafted: data.draft(target).quotes,
-                                  quote: (quote) => {
-                                    if (intents.quoteInDraft(target, quote) === "added") {
-                                      focusAtEnd(composerRef.current);
-                                    }
-                                  },
+                                  quote: (quote) =>
+                                    quoteInComposer(
+                                      composerRef.current,
+                                      quote,
+                                      data.draft(target).quotes,
+                                      (at) => intents.quoteInDraft(target, quote, at),
+                                    ),
                                   comments: data.quoteComments,
                                 }
                               : null,

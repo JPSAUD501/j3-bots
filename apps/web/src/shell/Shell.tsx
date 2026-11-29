@@ -52,7 +52,7 @@ import type { BrowserSource } from "../browser/source";
 import { AvatarConnection } from "../components/avatar/mood";
 import { AppShell, type Region } from "../components/AppShell";
 import { addressingOf, mentionChoicesOf } from "../components/mentionChoices";
-import { focusAtEnd } from "../components/Composer";
+import { quoteInComposer } from "../components/Composer";
 import { BotAccountNotice } from "../components/BotAccountNotice";
 import { DraftComposer } from "../components/DraftComposer";
 import { AppStageProvider } from "../components/AppStage";
@@ -627,9 +627,10 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
       data.quotes && writes
         ? {
             drafted: draft.quotes,
-            quote: (quote: MessageQuote) => {
-              if (intents.quoteInDraft(target, quote) === "added") focusAtEnd(composerRef.current);
-            },
+            quote: (quote: MessageQuote) =>
+              quoteInComposer(composerRef.current, quote, draft.quotes, (at) =>
+                intents.quoteInDraft(target, quote, at),
+              ),
             comments: data.quoteComments,
           }
         : null;

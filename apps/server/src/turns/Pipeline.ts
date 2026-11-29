@@ -626,7 +626,12 @@ export const layer = Layer.effect(
             }
           }
           const room = yield* checkMentions(input.target, input.mentions, named);
-          const quotes = yield* resolveQuotes(entries, input.target, input.quotes ?? []);
+          const quotes = yield* resolveQuotes(
+            entries,
+            input.target,
+            input.quotes ?? [],
+            input.text,
+          );
           const files = yield* filesOf(input.attachments);
           const offsets = input.attachmentOffsets;
           if (offsets !== undefined && !attachmentOffsetsFit(input.text, files.length, offsets)) {

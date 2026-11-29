@@ -22,11 +22,14 @@ import {
   insertMarks,
   placedMessage,
   providerGate,
+  quotedAt,
+  rewrittenQuotes,
   ROOM_MEMBERS,
+  sentQuotes,
   type SettingsPage,
   showsImage,
+  unquotedAt,
   withoutMarks,
-  withQuote,
 } from "@j3-bots/client-runtime/presentation";
 import {
   type Attachment,
@@ -491,7 +494,13 @@ function sampleIntents(
           order === undefined
             ? draft.files
             : order.flatMap((key) => draft.files.filter((file) => file.key === key));
-        return { ...draft, ...fittedMarks({ text, mentions }, files.length), files };
+        const { writing, quotes } = rewrittenQuotes(
+          draft.quotes,
+          draft.text,
+          fittedMarks({ text, mentions }, files.length),
+          order,
+        );
+        return { ...draft, ...writing, files, quotes };
       }),
     // Files are "uploaded" at once: the sample has no server to send them to.
     attachFiles: (target, picked, at) =>
@@ -530,14 +539,13 @@ function sampleIntents(
           files: draft.files.filter((file) => file.key !== key),
         };
       }),
-    quoteInDraft: (target, quote) => {
-      const quotes = withQuote((get().drafts[keyOf(target)] ?? blankDraft).quotes, quote);
-      if (quotes === "full") return "full";
-      changeDraft(target, (draft) => ({ ...draft, quotes }));
+    quoteInDraft: (target, quote, at) => {
+      const next = quotedAt(get().drafts[keyOf(target)] ?? blankDraft, quote, at);
+      if (next === "full") return "full";
+      changeDraft(target, () => next);
       return "added";
     },
-    unquoteInDraft: (target, index) =>
-      changeDraft(target, (draft) => ({ ...draft, quotes: draft.quotes.toSpliced(index, 1) })),
+    unquoteInDraft: (target, index) => changeDraft(target, (draft) => unquotedAt(draft, index)),
     restoreDraft: nothing,
     retryDrafts: () => Promise.resolve(true),
     dismissDraftOffer: nothing,
@@ -550,7 +558,8 @@ function sampleIntents(
           : [];
       const key = keyOf(target);
       const draft = get().drafts[key] ?? blankDraft;
-      const { text, offsets } = placedMessage(draft.text);
+      const { text, offsets, quotePlaces } = placedMessage(draft.text);
+      const quotes = sentQuotes(draft.quotes, quotePlaces);
       const attachments = draft.files.flatMap((file) =>
         file._tag === "ready" ? [file.attachment] : [],
       );
@@ -566,7 +575,7 @@ function sampleIntents(
               attachments.length === 0 ? undefined : offsets,
             ),
             ...(named.length === 0 ? {} : { conversationMentions: named }),
-            ...(draft.quotes.length === 0 ? {} : { quotes: draft.quotes }),
+            ...(quotes.length === 0 ? {} : { quotes }),
           }),
         ),
         drafts: { ...s.drafts, [key]: blankDraft },

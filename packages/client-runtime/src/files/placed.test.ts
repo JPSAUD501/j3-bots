@@ -3,9 +3,18 @@ import { BotId } from "@j3-bots/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import { parseMessageText } from "../presentation/messageText.ts";
 import type { DraftMention } from "../stores/Drafts.ts";
-import { FILE_MARK, fittedMarks, insertMarks, placedMessage, withoutMarks } from "./placed.ts";
+import {
+  FILE_MARK,
+  fittedMarks,
+  fittedQuoteMarks,
+  insertMarks,
+  placedMessage,
+  QUOTE_MARK,
+  withoutMarks,
+} from "./placed.ts";
 
 const M = FILE_MARK;
+const Q = QUOTE_MARK;
 const ana: DraftMention = { _tag: "bot", botId: BotId.make("ana"), label: "Ana", position: 6 };
 
 describe("a draft's placed files", () => {
@@ -20,7 +29,7 @@ describe("a draft's placed files", () => {
         : {
             kind: block.kind,
             inlines: block.inlines.map((inline) => {
-              if (inline.kind === "file") return inline;
+              if (inline.kind === "file" || inline.kind === "quote") return inline;
               const { at: _at, ...rest } = inline;
               return rest;
             }),
@@ -53,8 +62,12 @@ describe("a draft's placed files", () => {
   });
 
   it("stand at the edge of the text when placed in space a message trims away", () => {
-    expect(placedMessage(` ${M} hello ${M} `)).toEqual({ text: "hello", offsets: [0, 5] });
-    expect(placedMessage(`${M}${M}`)).toEqual({ text: "", offsets: [0, 0] });
+    expect(placedMessage(` ${M} hello ${M} `)).toEqual({
+      text: "hello",
+      offsets: [0, 5],
+      quotePlaces: [],
+    });
+    expect(placedMessage(`${M}${M}`)).toEqual({ text: "", offsets: [0, 0], quotePlaces: [] });
   });
 
   it("never stand between the halves of a character", () => {
@@ -78,5 +91,23 @@ describe("a draft's placed files", () => {
   it("are all placed in a text kept before drafts placed them, after it", () => {
     expect(fittedMarks({ text: "notes", mentions: [] }, 2).text).toBe(`notes${M}${M}`);
     expect(fittedMarks({ text: `a${M}b${M}`, mentions: [] }, 1).text).toBe(`a${M}b`);
+  });
+
+  it("send each quoted passage's place beside the files', each kind counted apart", () => {
+    const draft = ` See ${Q}${M} and ${Q}, then ${M}${Q} `;
+    expect(placedMessage(draft)).toEqual({
+      text: "See  and , then",
+      offsets: [4, 15],
+      quotePlaces: [4, 9, 15],
+    });
+    // A file's mark taken out leaves the passages' where they stand.
+    expect(withoutMarks({ text: draft, mentions: [] }, (index) => index === 0).text).toBe(
+      ` See ${Q} and ${Q}, then ${M}${Q} `,
+    );
+  });
+
+  it("never place more passages than a draft quotes, and add no place for one placed nowhere", () => {
+    expect(fittedQuoteMarks({ text: `a${Q}b${Q}c`, mentions: [] }, 1).text).toBe(`a${Q}bc`);
+    expect(fittedQuoteMarks({ text: `a${Q}`, mentions: [] }, 3).text).toBe(`a${Q}`);
   });
 });

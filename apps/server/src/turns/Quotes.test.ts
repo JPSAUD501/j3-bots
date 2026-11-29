@@ -99,8 +99,61 @@ it.effect(
               more: true,
             },
           ],
-          [options, "operator", { _tag: "passage", text: "alpha" }],
-          [options, "operator", { _tag: "passage", text: "beta" }],
+          [
+            options,
+            "operator",
+            {
+              _tag: "passage",
+              text: "alpha",
+              start: 13,
+              before: "Two options: ",
+              after: ", or beta.",
+            },
+          ],
+          [
+            options,
+            "operator",
+            {
+              _tag: "passage",
+              text: "beta",
+              start: 23,
+              before: "Two options: alpha, or ",
+              after: ".",
+            },
+          ],
+        ],
+      );
+
+      // Where a passage starts says which of its repeats it is, and where it is put in the
+      // message is kept (decision 0118).
+      const repeats = yield* write(toAna, `go,\n\n go, ${"far ".repeat(12)}go`);
+      const placed = yield* write(toAna, "This and that.", [
+        { entryId: repeats, passage: "go", start: 6, at: 4 },
+        { entryId: options, passage: "alpha", at: 14 },
+      ]);
+      assert.deepStrictEqual(
+        quotesOf(yield* conversation(ana.bot.id), placed)?.map((quote) => [quote.quoted, quote.at]),
+        [
+          [
+            {
+              _tag: "passage",
+              text: "go",
+              start: 6,
+              before: "go, ",
+              after: `, ${"far ".repeat(8)}`.slice(0, 32),
+            },
+            4,
+          ],
+          [
+            {
+              _tag: "passage",
+              text: "alpha",
+              start: 13,
+              before: "Two options: ",
+              after: ", or beta.",
+            },
+            14,
+          ],
         ],
       );
 
@@ -124,6 +177,17 @@ it.effect(
           ],
           // A comment on a reply, which is the message itself.
           [{ entryId: options, comment: "This one." }],
+          // Words that do not start where the passage says.
+          [{ entryId: options, passage: "alpha", start: 0 }],
+          // A place for a reply, which stands above the text.
+          [{ entryId: options, at: 0 }],
+          // A place past the end of the text.
+          [{ entryId: options, passage: "alpha", at: 3 }],
+          // Places that go back.
+          [
+            { entryId: options, passage: "alpha", at: 2 },
+            { entryId: options, passage: "beta", at: 1 },
+          ],
         ],
         (quotes: ReadonlyArray<QuoteRequest>) => Effect.flip(write(toAna, "hi", quotes)),
       );
@@ -146,23 +210,23 @@ it.effect(
 
       yield* write(toAna, "This one, please.", [
         { entryId: options, passage: "alpha" },
-        { entryId: options, passage: "beta", comment: "Cheaper, I think." },
+        { entryId: options, passage: "beta", comment: "Cheaper, I think.", at: 8 },
       ]);
       yield* flushed(ana.bot.id);
       const envelope = (yield* received(ana.session)).at(-1)?.text ?? "";
-      assert.include(envelope, "This one, please.");
-      // The comment is the operator's word, in their message, on the second passage of the two.
+      // The second passage stands where it was put, and the comment on it is the operator's word,
+      // in their message.
       assert.match(
         envelope,
         new RegExp(
-          `<message from="user"[^>]*>\\nThis one, please\\.\\n<comment quote="2">Cheaper, I think\\.</comment>\\n</message>`,
+          `<message from="user"[^>]*>\\nThis one<quote n="2"/>, please\\.\\n<comment quote="2">Cheaper, I think\\.</comment>\\n</message>`,
         ),
       );
       assert.include(envelope, QUOTES_LINE);
       assert.match(
         envelope,
         new RegExp(
-          `<data-[0-9a-f]+ source="quote" n="2" id="${options}" from="user" at="[0-9:]+" part="passage">\\nbeta\\n</data-`,
+          `<data-[0-9a-f]+ source="quote" n="2" id="${options}" from="user" at="[0-9:]+" part="passage" before="Two options: alpha, or " after=".">\\nbeta\\n</data-`,
         ),
       );
     }).pipe(Effect.provide(TestDomain.layer)),

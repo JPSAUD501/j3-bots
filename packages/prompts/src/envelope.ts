@@ -94,7 +94,20 @@ export interface QuoteRef {
   readonly from: "user" | "you" | TeammateRef;
   readonly at: DateTime.Utc;
   readonly quoted:
-    | { readonly kind: "passage"; readonly text: string; readonly comment?: string }
+    | {
+        readonly kind: "passage";
+        readonly text: string;
+        readonly comment?: string;
+        /** The words next to it in its message, kept from 0.17.0 on (decision 0118). */
+        readonly before?: string;
+        readonly after?: string;
+        /**
+         * Where the operator put it in the quoting message's text, in UTF-16
+         * code units: the envelope marks it there. Left out for a passage
+         * placed nowhere, as one sent before places were.
+         */
+        readonly place?: number;
+      }
     | { readonly kind: "message"; readonly opening: string; readonly more: boolean };
 }
 
@@ -911,21 +924,26 @@ const attachmentTag = (w: EnvelopeWriter, file: AttachmentRef): string =>
     ["path", file.path],
   ])}/>`;
 
+/** What the operator placed in their words: a file, or the marker of a passage they quote, by its number. */
+type PlacedPart =
+  | { readonly kind: "file"; readonly file: AttachmentRef; readonly offset: number }
+  | { readonly kind: "quote"; readonly n: number; readonly offset: number };
+
 /**
  * The operator's words with each file they placed written where they placed
- * it, and the text between them defused. An offset past the text trimmed of
- * its trailing space stands at its end.
+ * it, a `<quote n="…"/>` where each passage they quote stands (decision 0118),
+ * and the text between them defused. An offset past the text trimmed of its
+ * trailing space stands at its end. Files and quotes at one place keep the
+ * order they come in, files first.
  */
-const placedText = (
-  w: EnvelopeWriter,
-  text: string,
-  placed: ReadonlyArray<AttachmentRef & { readonly offset: number }>,
-): string => {
+const placedText = (w: EnvelopeWriter, text: string, placed: ReadonlyArray<PlacedPart>): string => {
   let written = "";
   let cursor = 0;
-  for (const file of placed) {
-    const at = Math.min(Math.max(file.offset, cursor), text.length);
-    written += defuseTags(text.slice(cursor, at)) + attachmentTag(w, file);
+  for (const part of placed.toSorted((a, b) => a.offset - b.offset)) {
+    const at = Math.min(Math.max(part.offset, cursor), text.length);
+    written +=
+      defuseTags(text.slice(cursor, at)) +
+      (part.kind === "file" ? attachmentTag(w, part.file) : `<quote n="${part.n}"/>`);
     cursor = at;
   }
   return written + defuseTags(text.slice(cursor));
@@ -1095,9 +1113,16 @@ const writeOperatorMessage = (
   quotes: ReadonlyArray<QuoteRef> = [],
 ): void => {
   w.open("message", [["from", "user"], ...attrs]);
-  const placed = attachments.flatMap((file) =>
-    file.offset === null ? [] : [{ ...file, offset: file.offset }],
-  );
+  const placed: ReadonlyArray<PlacedPart> = [
+    ...attachments.flatMap((file) =>
+      file.offset === null ? [] : [{ kind: "file", file, offset: file.offset } as const],
+    ),
+    ...quotes.flatMap((quote, index) =>
+      quote.quoted.kind === "passage" && quote.quoted.place !== undefined
+        ? [{ kind: "quote", n: index + 1, offset: quote.quoted.place } as const]
+        : [],
+    ),
+  ];
   w.line(placedText(w, trimEnd(text), placed));
   for (const file of attachments) if (file.offset === null) w.line(attachmentTag(w, file));
   // The operator's own words on a passage they quote: theirs, so in their message. A comment
@@ -1119,7 +1144,7 @@ const writeOperatorMessage = (
  * quotes something.
  */
 export const QUOTES_LINE =
-  "The message above quotes these, as they were said then: a whole message is one it replies to, a passage is the words it points at. `from` says who said each, `you` being you. A `comment` in the message is your user's word on the quote whose `n` its `quote` names.";
+  "The message above quotes these, as they were said then: a whole message is one it replies to, a passage is the words it points at. A `<quote n>` in the message stands where your user put the passage with that `n`, and a passage's `before` and `after` are the words next to it where it was said. `from` says who said each, `you` being you. A `comment` in the message is your user's word on the quote whose `n` its `quote` names.";
 
 /**
  * What a message quotes, after it: a line of J3 Bots' own, then a data block
@@ -1142,6 +1167,8 @@ const writeQuotes = (w: EnvelopeWriter, quotes: ReadonlyArray<QuoteRef>): void =
         ["from-id", typeof from === "string" ? null : from.id],
         ["at", w.time(quote.at)],
         ["part", quoted.kind === "passage" ? "passage" : "message"],
+        ["before", quoted.kind === "passage" ? (quoted.before ?? null) : null],
+        ["after", quoted.kind === "passage" ? (quoted.after ?? null) : null],
       ],
       quoted.kind === "passage" ? quoted.text : `${quoted.opening}${quoted.more ? "…" : ""}`,
     );

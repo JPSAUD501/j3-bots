@@ -4,11 +4,12 @@ import {
   type MentionName,
   parseMessageText,
 } from "@j3-bots/client-runtime/presentation";
-import type { Attachment } from "@j3-bots/contracts";
+import type { Attachment, MessageQuote } from "@j3-bots/contracts";
 import type { MouseEvent } from "react";
 import { FileChip } from "./FileChip";
 import { useLinkOpener } from "./linkOpener";
 import { TextMention } from "./MentionChip";
+import { InlineSentQuote } from "./Quotes";
 
 /** A message's files, each drawn where it was placed in its text. */
 interface PlacedFiles {
@@ -19,8 +20,9 @@ interface PlacedFiles {
 }
 
 /**
- * Message text with paragraphs, code and links, and each of its files where
- * it was placed. Plain text everywhere else; nothing is rendered as HTML.
+ * Message text with paragraphs, code and links, and each of its files and
+ * the passages it quotes where they were placed (`quoted`, each with its
+ * `at`, in order). Plain text everywhere else; nothing is rendered as HTML.
  * Each part is marked with where it stands in `text`, so a selection maps
  * back to it (`quoteSelection.ts`).
  */
@@ -28,15 +30,22 @@ export function MessageText({
   text,
   mentionable,
   placed,
+  quoted = [],
   quoteId,
 }: {
   text: string;
   mentionable?: ReadonlyArray<MentionName>;
   placed?: PlacedFiles;
+  quoted?: ReadonlyArray<MessageQuote & { readonly at: number }>;
   /** The message's id, where a passage of it can be quoted. */
   quoteId?: string;
 }) {
-  const blocks = parseMessageText(text, mentionable, placed?.offsets);
+  const blocks = parseMessageText(
+    text,
+    mentionable,
+    placed?.offsets,
+    quoted.map((quote) => quote.at),
+  );
   return (
     // The attribute is `QUOTE_TEXT` (quoteSelection.ts).
     <div className="flex flex-col gap-2" data-quote-text={quoteId}>
@@ -55,7 +64,7 @@ export function MessageText({
           <p key={i} className="whitespace-pre-wrap break-words">
             {block.inlines.map((inline, j) => (
               // oxlint-disable-next-line react/no-array-index-key -- inlines are positional
-              <InlinePart key={j} inline={inline} placed={placed} />
+              <InlinePart key={j} inline={inline} placed={placed} quoted={quoted} />
             ))}
           </p>
         ),
@@ -64,7 +73,15 @@ export function MessageText({
   );
 }
 
-function InlinePart({ inline, placed }: { inline: Inline; placed: PlacedFiles | undefined }) {
+function InlinePart({
+  inline,
+  placed,
+  quoted,
+}: {
+  inline: Inline;
+  placed: PlacedFiles | undefined;
+  quoted: ReadonlyArray<MessageQuote>;
+}) {
   switch (inline.kind) {
     case "text":
       return <span data-at={inline.at}>{inline.text}</span>;
@@ -91,6 +108,10 @@ function InlinePart({ inline, placed }: { inline: Inline; placed: PlacedFiles | 
       return attachment === undefined ? null : (
         <FileChip attachment={attachment} onOpen={() => placed?.onOpen(attachment)} />
       );
+    }
+    case "quote": {
+      const quote = quoted[inline.index];
+      return quote === undefined ? null : <InlineSentQuote quote={quote} />;
     }
   }
 }

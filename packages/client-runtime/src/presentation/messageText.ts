@@ -27,7 +27,9 @@ export type Inline =
       readonly at: number;
     }
   /** The message's file of this index, where the operator placed it. */
-  | { readonly kind: "file"; readonly index: number };
+  | { readonly kind: "file"; readonly index: number }
+  /** The passage of this index among those the message places (decision 0118), where the operator put it. */
+  | { readonly kind: "quote"; readonly index: number };
 
 export type Block =
   | { readonly kind: "paragraph"; readonly inlines: ReadonlyArray<Inline> }
@@ -123,17 +125,18 @@ export function literalRanges(text: string): ReadonlyArray<readonly [number, num
 
 /**
  * A mention opens at the start of the text, after a space, after opening
- * punctuation or after a file placed in a draft (`FILE_MARK`), so an address
- * like `ana@example.com` holds none.
+ * punctuation or after a file or a passage placed in a draft (`FILE_MARK`,
+ * `QUOTE_MARK`), so an address like `ana@example.com` holds none.
  */
 export const opensAt = (text: string, at: number) =>
-  at === 0 || /[\s([{"'“‘«:\uFFFC]/u.test(text.charAt(at - 1));
+  at === 0 || /[\s([{"'“‘«:\uFFFC\uFFF9]/u.test(text.charAt(at - 1));
 
 /** A name ends where the text does or where no letter, digit or underscore follows. */
 export const endsAt = (text: string, at: number) => !/[\p{L}\p{N}\p{M}_]/u.test(text.charAt(at));
 
-/** A file placed in the text: its index among the message's files, and where it stands. */
+/** A file or a passage placed in the text: which, its index among its kind, and where it stands. */
 interface Placed {
+  readonly kind: "file" | "quote";
   readonly index: number;
   readonly at: number;
 }
@@ -149,29 +152,38 @@ interface Placed {
  * Each of `placed`, a file's offset in the text by its index, never
  * decreasing, becomes a `file` inline where it stands: in its paragraph,
  * after a code span, link or mention it would split, and, between
- * paragraphs or blocks, in a paragraph of the files placed there.
+ * paragraphs or blocks, in a paragraph of the files placed there. Each of
+ * `quoted`, a placed passage's offset by its index, never decreasing,
+ * becomes a `quote` inline the same way, after the files placed at its
+ * offset.
  */
 export function parseMessageText(
   text: string,
   mentionable: ReadonlyArray<MentionName> = [],
   placed: ReadonlyArray<number> = [],
+  quoted: ReadonlyArray<number> = [],
 ): Block[] {
   const names = mentionable
     .filter(({ name }) => name !== "")
     .toSorted((a, b) => b.name.length - a.name.length);
   const parts = literals(text);
-  // A file inside a literal stands after it.
-  const files: ReadonlyArray<Placed> = placed.map((offset, index) => {
+  // A file or a passage inside a literal stands after it.
+  const standing = (kind: Placed["kind"]) => (offset: number, index: number) => {
     const at = Math.min(Math.max(offset, 0), text.length);
     const inside = parts.find((part) => part.start < at && at < part.end);
-    return { index, at: inside === undefined ? at : inside.end };
-  });
+    return { kind, index, at: inside === undefined ? at : inside.end };
+  };
+  // In the order they stand, files before the passages placed with them.
+  const files: ReadonlyArray<Placed> = [
+    ...placed.map(standing("file")),
+    ...quoted.map(standing("quote")),
+  ].toSorted((a, b) => a.at - b.at);
   const blocks: Block[] = [];
   const alone = (group: ReadonlyArray<Placed>) => {
     if (group.length === 0) return;
     blocks.push({
       kind: "paragraph",
-      inlines: group.map(({ index }) => ({ kind: "file", index })),
+      inlines: group.map(({ kind, index }) => ({ kind, index })),
     });
   };
   /** The paragraphs of `[from, to]`, with the files that stand there, `to` included. */
@@ -247,7 +259,7 @@ function inlines(
       waiting.shift();
       const at = Math.max(next.at, cursor);
       pushText(text.slice(cursor, at), cursor);
-      out.push({ kind: "file", index: next.index });
+      out.push({ kind: next.kind, index: next.index });
       cursor = at;
     }
     pushText(text.slice(cursor, end), cursor);

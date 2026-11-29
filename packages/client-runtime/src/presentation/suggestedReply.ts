@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { SuggestedReply } from "@j3-bots/contracts";
-import { FILE_MARK } from "../files/placed.ts";
+import { isMark } from "../files/placed.ts";
 import type { ConversationItem } from "../stores/Conversations.ts";
 
 /**
@@ -11,14 +11,14 @@ import type { ConversationItem } from "../stores/Conversations.ts";
  * operator just sent or one that just arrived, and then nothing is offered.
  * The finished work fold of the turn that answered can sit after its message
  * and is passed over; the fold of a turn still running is something newer.
- * A guess holding the mark that places a draft's file is never offered:
- * taken into the draft, it would stand for a file that is not there.
+ * A guess holding a mark that places a draft's file or passage is never
+ * offered: taken into the draft, it would stand for one that is not there.
  */
 export function offeredReply(
   suggestion: SuggestedReply | null,
   items: ReadonlyArray<ConversationItem>,
 ): SuggestedReply | null {
-  if (suggestion === null || suggestion.text.includes(FILE_MARK)) return null;
+  if (suggestion === null || Array.from(suggestion.text).some(isMark)) return null;
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index];
     if (item === undefined) continue;

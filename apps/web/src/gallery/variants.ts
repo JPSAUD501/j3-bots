@@ -270,6 +270,29 @@ export function galleryVariants(now: DateTime.Utc) {
     opening: "The Torra is in stock. The shop holds one for your test ride on Saturday",
     more: true,
   });
+  /**
+   * A message's text with its passages placed in it (decision 0118): each
+   * `{}` in `written` is where one stands, in order.
+   */
+  const placedIn = (
+    written: string,
+    passages: ReadonlyArray<MessageQuote>,
+  ): { readonly text: string; readonly quotes: ReadonlyArray<MessageQuote> } => {
+    const parts = written.split("{}");
+    let at = 0;
+    const placed = passages.map((passage, index) => {
+      at += parts[index]?.length ?? 0;
+      return { ...passage, at };
+    });
+    return { text: parts.join(""), quotes: placed };
+  };
+  const inlineSent = placedIn("Let’s keep {} as it is, and Wren brings {}.", [
+    {
+      ...quoteOf(scoutSource, { _tag: "passage", text: "test ride on Saturday at 10" }),
+      comment: "Unless 11 works, I have a call at 10.",
+    },
+    quoteOf(wrenNote, { _tag: "passage", text: "the helmet and the lock" }),
+  ]);
   const quotes = {
     source: scoutSource,
     wrenNote,
@@ -278,6 +301,8 @@ export function galleryVariants(now: DateTime.Utc) {
       quoteOf(scoutSource, { _tag: "passage", text: "test ride on Saturday at 10" }),
       quoteOf(wrenNote, { _tag: "passage", text: "I can bring the helmet and the lock" }),
     ],
+    // Placed where the operator put them, the first commented (decision 0118).
+    inline: message("quoting-inline", operator, inlineSent.text, { quotes: inlineSent.quotes }),
     reply: message("quoting-reply", operator, "Great, book it. Can it be at 11 instead?", {
       quotes: [replyToScout],
     }),

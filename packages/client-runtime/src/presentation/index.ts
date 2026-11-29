@@ -273,10 +273,14 @@ export { FIRST_MESSAGE_WAIT_MS, writingFirstMessage } from "./opening.ts";
 export {
   FILE_MARK,
   fittedMarks,
+  fittedQuoteMarks,
   insertMarks,
+  isMark,
+  type Mark,
   markCount,
   markPositions,
   placedMessage,
+  QUOTE_MARK,
   withoutMarks,
 } from "../files/placed.ts";
 export { type FileIcon, fileIcon, fileKind, showsImage } from "./files.ts";
@@ -313,14 +317,25 @@ export {
 } from "./mentions.ts";
 export { type Inline, type MentionName, parseMessageText } from "./messageText.ts";
 export {
+  draftQuotesShown,
+  holdsQuote,
+  type IndexedQuote,
   isQuotable,
   passageOf,
   type QuotableMessage,
+  quotedAt,
+  type QuotedWriting,
+  quoteKey,
   quoteText,
+  reorderedQuotes,
   replyIn,
   replyTo,
+  rewrittenQuotes,
+  sentQuotes,
+  sentQuotesShown,
   takesPassage,
   takesReply,
+  unquotedAt,
   withComment,
   withQuote,
 } from "./quotes.ts";
