@@ -19,7 +19,7 @@ const scout = bot(
     tool: null,
     littleOnes: 0,
   },
-  { opening: true },
+  { opening: true, openingStarted: true },
 );
 
 const fold = (status: WorkFoldEntry["status"]): WorkFoldEntry => ({
@@ -37,8 +37,14 @@ const fold = (status: WorkFoldEntry["status"]): WorkFoldEntry => ({
 
 describe("writingFirstMessage", () => {
   it("goes on through the work a bot does before it says hello", () => {
-    expect(writingFirstMessage(scout, [], null)).toBe(true);
-    expect(writingFirstMessage(scout, [fold({ _tag: "running" })], null)).toBe(true);
+    expect(writingFirstMessage(scout, [])).toBe(true);
+    expect(writingFirstMessage(scout, [fold({ _tag: "running" })])).toBe(true);
+  });
+
+  it("waits for the opening's turn: not while the opening waits, as for the bot that made it", () => {
+    expect(writingFirstMessage({ ...scout, state: { _tag: "idle" } }, [])).toBe(false);
+    // Another turn of the bot's runs while its opening still waits.
+    expect(writingFirstMessage({ ...scout, openingStarted: false }, [])).toBe(false);
   });
 
   it("is over once anything else is in the conversation, or that work's turn has ended", () => {
@@ -48,7 +54,7 @@ describe("writingFirstMessage", () => {
       finishedAt: at("2026-11-20T14:01:00Z"),
       ending: "interrupted",
     });
-    expect(writingFirstMessage(scout, [fold({ _tag: "running" }), hello], null)).toBe(false);
-    expect(writingFirstMessage(scout, [ended], null)).toBe(false);
+    expect(writingFirstMessage(scout, [fold({ _tag: "running" }), hello])).toBe(false);
+    expect(writingFirstMessage(scout, [ended])).toBe(false);
   });
 });

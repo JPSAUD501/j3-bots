@@ -192,7 +192,7 @@ export function QuickAccess({
   });
   const toCard = waitingPlace === "above" || waitingPlace === "below";
   // A new bot's first message: the card shows the bot writing it, and the composer waits.
-  const firstMessage = useFirstMessage(bot, view, data.engine);
+  const firstMessage = useFirstMessage(bot, view);
 
   // The conversation is on screen here while the card shows with nothing over it, as an
   // image opened from it would be: only then is what arrives read, and kept quiet.

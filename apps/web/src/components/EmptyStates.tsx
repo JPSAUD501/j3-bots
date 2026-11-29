@@ -233,7 +233,8 @@ function BotHead({
  * Where a bot's timeline begins: the bot (`BotHead`), in the middle of what
  * the entries leave of the view, as the conversation showed it before
  * anything was said. As entries arrive under it and take that room, it
- * slides up to its new place rather than jumping there.
+ * slides up to its new place rather than jumping there; when the view itself
+ * changes size, it only stands at its new place.
  */
 export function ConversationStart({
   bot,
@@ -243,33 +244,57 @@ export function ConversationStart({
   lastEntry: EntryPreview | null;
 }) {
   const room = useRef<HTMLDivElement>(null);
+  const place = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const element = room.current;
+    const anchor = place.current;
     const shown = head.current;
-    if (element === null || shown === null) return;
-    // Where the bot stands in its room as laid out, whatever the timeline's scroll or its slide.
-    const place = () => shown.offsetTop - element.offsetTop;
-    let top = place();
+    const timeline = element?.parentElement ?? null;
+    const view = timeline?.parentElement ?? null;
+    if (
+      element === null ||
+      anchor === null ||
+      shown === null ||
+      timeline === null ||
+      view === null
+    ) {
+      return;
+    }
+    // How far above the timeline's end the bot stands, as laid out: the end keeps its place on
+    // screen as entries arrive, the timeline anchored to it, so this is where the bot is seen to
+    // move. `anchor` never slides, and both move alike as the timeline scrolls.
+    const fromEnd = () =>
+      timeline.getBoundingClientRect().bottom - anchor.getBoundingClientRect().top;
+    const viewSize = () => `${view.clientWidth}x${view.clientHeight}`;
+    let last = fromEnd();
+    let size = viewSize();
     // Called after layout and before paint, so the bot never shows at its new place first.
     const observer = new ResizeObserver(() => {
-      const now = place();
-      if (now !== top) {
+      const now = fromEnd();
+      const resized = viewSize() !== size;
+      if (now !== last && !resized) {
+        // A slide under way goes on from where the bot is drawn now.
+        const drawn = new DOMMatrixReadOnly(getComputedStyle(shown).transform).m42;
+        for (const animation of shown.getAnimations()) animation.cancel();
         play(
           shown,
-          [{ transform: `translateY(${top - now}px)` }, { transform: "none" }],
+          [{ transform: `translateY(${now - last + drawn}px)` }, { transform: "none" }],
           springs.slide,
         );
       }
-      top = now;
+      last = now;
+      size = viewSize();
     });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
   return (
     <div ref={room} className="flex grow flex-col justify-center py-6">
-      <div ref={head} className="flex flex-col items-center gap-4 text-center">
-        <BotHead bot={bot} lastEntry={lastEntry} />
+      <div ref={place}>
+        <div ref={head} className="flex flex-col items-center gap-4 text-center">
+          <BotHead bot={bot} lastEntry={lastEntry} />
+        </div>
       </div>
     </div>
   );

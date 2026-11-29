@@ -45,6 +45,9 @@ const BotRow = Schema.Struct({ id: BotId, provider_id: Schema.String });
  * a connector's request for input a call waits on, then a running turn, then a turn blocked until a usage limit resets, then an
  * `ask` card or a browser help card the bot is waiting on.
  */
+/** Where a bot's opening is (`BotStates.opening`). */
+export type OpeningStage = "none" | "to-come" | "started";
+
 export class BotStates extends Context.Service<
   BotStates,
   {
@@ -61,10 +64,11 @@ export class BotStates extends Context.Service<
      */
     readonly forceStop: (botId: BotId) => Effect.Effect<boolean>;
     /**
-     * Whether the bot's opening is still to come or under way: its
-     * `first-run` wake waits or is with the engine (`Bot.opening`).
+     * Where the bot's opening is: still to come while its `first-run` wake
+     * waits, started once the wake is in a dispatch, and over, or never was,
+     * otherwise (`Bot.opening`, `Bot.openingStarted`).
      */
-    readonly opening: (botId: BotId) => Effect.Effect<boolean>;
+    readonly opening: (botId: BotId) => Effect.Effect<OpeningStage>;
     /** Tells the roster about turns that just went quiet long enough to look stalled. */
     readonly watchStalls: Effect.Effect<never>;
     /**
@@ -222,17 +226,20 @@ export const layer = Layer.effect(
 
     const openingWake = SqlSchema.findOneOption({
       Request: BotId,
-      Result: Schema.Struct({ id: Schema.String }),
+      Result: Schema.Struct({ status: Schema.Literals(["pending", "dispatched"]) }),
       execute: (botId) => sql`
-        SELECT id FROM wakes
+        SELECT status FROM wakes
         WHERE bot_id = ${botId} AND status IN ('pending', 'dispatched')
           AND json_extract(payload_json, '$._tag') = 'first-run'
+        ORDER BY status = 'dispatched' DESC
         LIMIT 1
       `,
     });
 
     const opening = Effect.fn("BotStates.opening")(function* (botId: BotId) {
-      return Option.isSome(yield* openingWake(botId));
+      const wake = yield* openingWake(botId);
+      if (Option.isNone(wake)) return "none" as const;
+      return wake.value.status === "dispatched" ? ("started" as const) : ("to-come" as const);
     }, Effect.orDie);
 
     const of = Effect.fn("BotStates.of")(function* (botId: BotId) {

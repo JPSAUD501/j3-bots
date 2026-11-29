@@ -436,7 +436,7 @@ export function Composer({
       )}
       <AnimatedView
         // Focused, the border takes the bot's color, which reaches 3:1 on the surface.
-        style={[settled, focused ? { borderColor: tint.color } : undefined]}
+        style={[settled, focused && paused === null ? { borderColor: tint.color } : undefined]}
         className={
           paused === null
             ? "rounded-composer border border-input bg-surface"
@@ -494,7 +494,7 @@ export function Composer({
             mentions={fieldMentions(text, mentions, mentionable)}
             placeholder={paused ?? offered ?? label}
             editable={!busy}
-            label={label}
+            label={paused ?? label}
             onEdit={edit}
             onSelection={(next) => {
               selection.current = next;

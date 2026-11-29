@@ -506,7 +506,6 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   const firstMessage = useFirstMessage(
     item?._tag === "bot" ? item.bot : null,
     shownTarget === null ? null : data.conversation(shownTarget),
-    data.engine,
   );
 
   if (data.roster === null || data.roster.length === 0 || openingFirstBot) {

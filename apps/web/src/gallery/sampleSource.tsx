@@ -715,6 +715,7 @@ function sampleIntents(
           settingsHeld: false,
           forceStop: false,
           opening: true,
+          openingStarted: canSpeak,
           suggestedReply: null,
           createdAt: now(),
         };
@@ -756,7 +757,7 @@ function sampleIntents(
                       ...spoken,
                       roster: spoken.roster.map((item) =>
                         item._tag === "bot" && item.bot.id === botId
-                          ? { ...item, bot: { ...item.bot, opening: false } }
+                          ? { ...item, bot: { ...item.bot, opening: false, openingStarted: false } }
                           : item,
                       ),
                     }

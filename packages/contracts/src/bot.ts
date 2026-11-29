@@ -300,11 +300,19 @@ export const Bot = Schema.Struct({
   forceStop: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   /**
    * The bot's opening, the first turn in which it speaks first, is still to
-   * come or under way. While it is and the conversation is empty, clients say
-   * the bot is getting ready, whatever its state between turns. False from a
-   * server that predates it.
+   * come or under way. While it is, its roster row says the bot is getting
+   * ready, whatever its state between turns. False from a server that
+   * predates it.
    */
   opening: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+  /**
+   * The bot's opening has started: its first turn has gone to the engine,
+   * rather than waiting for its provider, a usage limit or the turn of the bot
+   * that made it. While it has and the turn runs, the bot is writing its first
+   * message, which clients hold the operator's composer for until it lands.
+   * Never true while `opening` is false. False from a server that predates it.
+   */
+  openingStarted: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   /**
    * What the operator might reply to the bot's last message in its
    * conversation, while the operator's switch for suggested replies is on.

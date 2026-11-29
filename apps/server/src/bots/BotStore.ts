@@ -23,7 +23,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { Flag, Time, timeText } from "../persistence/columns.ts";
-import { BotStates } from "../turns/BotStates.ts";
+import { BotStates, type OpeningStage } from "../turns/BotStates.ts";
 import { SuggestedReplies } from "../turns/SuggestedReplies.ts";
 
 const BotRow = Schema.Struct({
@@ -74,7 +74,7 @@ const toStored = (
   state: BotState,
   settingsHeld: boolean,
   forceStop: boolean,
-  opening: boolean,
+  opening: OpeningStage,
   suggestedReply: SuggestedReply | null,
 ): StoredBot => ({
   bot: {
@@ -98,7 +98,8 @@ const toStored = (
     state,
     settingsHeld,
     forceStop,
-    opening,
+    opening: opening !== "none",
+    openingStarted: opening === "started",
     suggestedReply,
     createdAt: row.created_at,
   },

@@ -5700,6 +5700,7 @@ const speakingFirst = {
     retrying: false,
   },
   opening: true,
+  openingStarted: true,
 } as const;
 
 /** A bot just created on a provider not connected yet: its hello waits for it. */

@@ -394,7 +394,7 @@ export function ConversationView({
   );
   // A new bot's first message: the conversation shows the bot writing it, and the composer waits.
   const writingFirst =
-    bot !== null && state?.phase === "ready" && writingFirstMessage(bot, state.items, engineNow);
+    bot !== null && state?.phase === "ready" && writingFirstMessage(bot, state.items);
   const firstWait = useFirstMessageWait(bot, writingFirst);
 
   const draft = useDraft(target);
@@ -743,10 +743,6 @@ export function Gone({ onBack }: { readonly onBack: () => void }) {
   );
 }
 
-/**
- * A bot's conversation before anything is said in it. A first hello waiting
- * for its AI says so, with the same way to connect one as the first run.
- */
 /**
  * Whom a bot's conversation is with, where it begins: its face, its name and
  * its role, when it has one.

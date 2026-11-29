@@ -174,6 +174,7 @@ export function sampleTeam(now: DateTime.Utc) {
       settingsHeld: false,
       forceStop: false,
       opening: false,
+      openingStarted: false,
       suggestedReply: null,
       createdAt: ago(60 * 24 * 30),
       ...(extra.madeBy === undefined ? {} : { madeBy: extra.madeBy }),

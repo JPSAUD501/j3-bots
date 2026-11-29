@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // @vitest-environment happy-dom
 import { FIRST_MESSAGE_WAIT_MS } from "@j3-bots/client-runtime/presentation";
-import type { Bot, EngineStatus, Entry } from "@j3-bots/contracts";
+import type { Bot, Entry } from "@j3-bots/contracts";
 import * as DateTime from "effect/DateTime";
 import { act, useState } from "react";
 import type { Root } from "react-dom/client";
@@ -17,12 +17,28 @@ declare global {
 }
 
 const team = sampleTeam(SAMPLE_NOW);
-const engine: EngineStatus = team.engine;
 /** A new bot, its hello still to come. */
-const fresh: Bot = { ...team.bots.moss, opening: true, state: { _tag: "idle" } };
-const writing = (since: DateTime.Utc): Bot => ({
+const fresh: Bot = {
+  ...team.bots.moss,
+  opening: true,
+  openingStarted: false,
+  state: { _tag: "idle" },
+};
+/** Each test's opening turn, started a minute after the one before, so that each is its own. */
+let turns = 0;
+const nextTurn = (): DateTime.Utc => DateTime.add(SAMPLE_NOW, { minutes: ++turns });
+/** `fresh` writing its first message, in the turn started at `since`. */
+const writing = (since: DateTime.Utc, stalled = false): Bot => ({
   ...fresh,
-  state: { _tag: "thinking", since, stalled: false, typing: true, retrying: false },
+  openingStarted: true,
+  state: { _tag: "thinking", since, stalled, typing: true, retrying: false },
+});
+/** `fresh` once its opening has ended, its turn in `state`. */
+const ended = (state: Bot["state"]): Bot => ({
+  ...fresh,
+  opening: false,
+  openingStarted: false,
+  state,
 });
 const hello = ((): Entry => {
   const found = Object.values(team.entries)
@@ -41,7 +57,7 @@ const view = (items: ReadonlyArray<Entry>): ConversationView => ({
 /** The composer of a bot's conversation, as the shell gives it the bot's first message. */
 function Harness({ bot, shown }: { bot: Bot; shown: ConversationView }) {
   const [value, setValue] = useState(told.initial);
-  const { paused } = useFirstMessage(bot, shown, engine);
+  const { paused } = useFirstMessage(bot, shown);
   return (
     <Composer
       draftKey="draft"
@@ -75,6 +91,8 @@ afterEach(() => {
 
 const show = (bot: Bot, items: ReadonlyArray<Entry> = []) =>
   act(() => root.render(<Harness bot={bot} shown={view(items)} />));
+/** Leaves the conversation, as for another one, and comes back to it. */
+const away = () => act(() => root.render(<></>));
 const field = () => {
   const found = container.querySelector<HTMLElement>("[data-composer]");
   if (found === null) throw new Error("No composer field");
@@ -88,95 +106,83 @@ const pressEnter = () =>
   });
 
 describe("the composer while a new bot writes its first message", () => {
-  it("is muted and takes nothing, saying the bot is writing, from the moment it gets ready", () => {
-    show(fresh);
+  it("is muted and takes nothing, saying the bot is writing, once the bot's first turn runs", () => {
+    show(writing(nextTurn()));
 
     expect(paused()).toBe(true);
     expect(field().getAttribute("aria-readonly")).toBe("true");
     expect(shownText()).toContain("Moss is writing…");
-    expect(shownText()).not.toContain("Message Moss");
   });
 
   it("takes messages again the moment the first message lands, with the draft written before", () => {
     told.initial = "Can you check my calendar?";
-    show(writing(SAMPLE_NOW));
+    const bot = writing(nextTurn());
+    show(bot);
     expect(paused()).toBe(true);
     pressEnter();
     expect(told.sent).toEqual([]);
-    // The draft stays, and the composer still says why it waits, over it.
+    // The draft stays, under the composer's word on why it waits.
     expect(shownText()).toContain("Can you check my calendar?");
-    expect(shownText()).toContain("Moss is writing…");
 
-    show(writing(SAMPLE_NOW), [hello]);
+    show(bot, [hello]);
 
     expect(paused()).toBe(false);
     expect(field().hasAttribute("aria-readonly")).toBe(false);
-    expect(shownText()).not.toContain("Moss is writing…");
     pressEnter();
     expect(told.sent).toEqual(["Can you check my calendar?"]);
   });
 
   it("takes messages again at once when the first turn fails", () => {
-    show(writing(SAMPLE_NOW));
+    show(writing(nextTurn()));
     expect(paused()).toBe(true);
 
-    show({ ...fresh, state: { _tag: "blocked", failure: "provider-error", retryAt: null } });
+    show(ended({ _tag: "blocked", failure: "provider-error", retryAt: null }));
 
     expect(paused()).toBe(false);
   });
 
   it("takes messages again when the first turn stops without a word", () => {
-    show(writing(SAMPLE_NOW));
+    show(writing(nextTurn()));
     expect(paused()).toBe(true);
 
-    show({ ...fresh, opening: false });
+    show(ended({ _tag: "idle" }));
 
     expect(paused()).toBe(false);
   });
 
-  it("never waits longer than a turn takes to show as stalled", () => {
+  it("takes messages while the opening waits to start, as for the bot that made it", () => {
+    show(fresh);
+
+    expect(paused()).toBe(false);
+  });
+
+  it("takes messages again once the turn shows stalled, and does not wait again when it goes on", () => {
+    const since = nextTurn();
+    show(writing(since));
+    expect(paused()).toBe(true);
+
+    show(writing(since, true));
+    expect(paused()).toBe(false);
+
+    show(writing(since));
+    expect(paused()).toBe(false);
+  });
+
+  it("never waits longer than a turn takes to show as stalled, though the conversation is left and shown again", () => {
     vi.useFakeTimers({ now: DateTime.toEpochMillis(SAMPLE_NOW) });
-    show(writing(SAMPLE_NOW));
-    act(() => vi.advanceTimersByTime(FIRST_MESSAGE_WAIT_MS - 1_000));
+    const bot = writing(nextTurn());
+    show(bot);
+    act(() => vi.advanceTimersByTime(FIRST_MESSAGE_WAIT_MS / 2));
+    away();
+    show(bot);
+    act(() => vi.advanceTimersByTime(FIRST_MESSAGE_WAIT_MS / 2 - 1_000));
     expect(paused()).toBe(true);
 
     act(() => vi.advanceTimersByTime(1_000));
 
     expect(paused()).toBe(false);
-    expect(field().hasAttribute("aria-readonly")).toBe(false);
-  });
-
-  it("waits for nothing while the bot's hello waits for its AI: what the operator writes goes after it", () => {
-    act(() =>
-      root.render(
-        <HeldHarness
-          bot={fresh}
-          held={{
-            ...engine,
-            providers: engine.providers.map((provider) => ({
-              ...provider,
-              status: { _tag: "sign-in-required", command: "j3-bots provider connect" },
-            })),
-          }}
-        />,
-      ),
-    );
-
+    away();
+    show(bot);
     expect(paused()).toBe(false);
   });
 });
-
-/** The composer of a conversation whose engine reports `held`. */
-function HeldHarness({ bot, held }: { bot: Bot; held: EngineStatus }) {
-  const { paused } = useFirstMessage(bot, view([]), held);
-  return (
-    <Composer
-      draftKey="draft"
-      recipient={bot.profile.name}
-      value=""
-      onValueChange={() => {}}
-      onSend={() => {}}
-      paused={paused}
-    />
-  );
-}
