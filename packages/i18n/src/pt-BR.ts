@@ -2960,6 +2960,8 @@ const sentences = {
   "whatsNew.open": "Abre as novidades.",
   "whatsNew.close": "Fechar",
   "whatsNew.see": "Ver as novidades",
+  "whatsNew.unread":
+    "Não deu para carregar as novidades. Feche e abra de novo para tentar outra vez.",
   "updatePrompt.title": "O J3 Bots {version} chegou",
   "updatePrompt.titleApp": "O J3 Bots {version} está pronto para este app",
   "updatePrompt.plan.serverThenApp":

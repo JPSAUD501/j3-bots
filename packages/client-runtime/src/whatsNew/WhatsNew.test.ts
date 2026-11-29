@@ -12,6 +12,7 @@ const release = (version: ReleaseNumber): WhatsNewRelease => ({
   entries: [{ title: words, body: words }],
 });
 const catalog = [release("0.14.0"), release("0.16.0"), release("0.15.0")];
+const versions = catalog.map(({ version }) => version);
 
 const running = (version: string): ServerUpdateView => {
   const status: ReceivedUpdateStatus = {
@@ -31,12 +32,16 @@ const running = (version: string): ServerUpdateView => {
 };
 
 /** What's new over a server's updates and a device's storage, both fakes. */
-const harness = (kept: string | null = null) => {
+const harness = (
+  kept: string | null = null,
+  load: () => Promise<ReadonlyArray<WhatsNewRelease>> = () => Promise.resolve(catalog),
+) => {
   const server = new Cell<ServerUpdateView>({ _tag: "unread" });
   const storage = { value: kept };
   const whatsNew = makeWhatsNew({
     server,
-    catalog,
+    versions,
+    load,
     store: whatsNewStore({
       get: () => storage.value,
       set: (value) => {
@@ -44,8 +49,9 @@ const harness = (kept: string | null = null) => {
       },
     }),
   });
-  const shown = () => whatsNew.view.get().releases.map((each) => each.version);
-  return { server, storage, whatsNew, shown, mark: () => whatsNew.view.get().mark };
+  const shown = () => whatsNew.view.get().versions;
+  const entries = () => whatsNew.view.get().entries;
+  return { server, storage, whatsNew, shown, entries, mark: () => whatsNew.view.get().mark };
 };
 
 const seen = (value: WhatsNewSeen) => JSON.stringify(value);
@@ -69,6 +75,41 @@ describe("What's new", () => {
     assert.isNull(mark());
     server.set(running("0.15.0"));
     assert.strictEqual(mark(), "0.15.0");
+  });
+
+  it("loads the entries once something is new, in the order it shows them", async () => {
+    const { server, entries } = harness();
+    assert.deepStrictEqual(entries(), { _tag: "waiting" });
+    server.set(running("0.15.0"));
+    await Promise.resolve();
+    const now = entries();
+    assert.deepStrictEqual(now._tag === "read" ? now.releases.map(({ version }) => version) : now, [
+      "0.15.0",
+      "0.14.0",
+    ]);
+  });
+
+  it("loads them on opening when nothing is new, and tries again on opening after a failure", async () => {
+    let fail = true;
+    let loads = 0;
+    const { server, whatsNew, entries } = harness(
+      seen({ server: "0.14.0", opened: "0.14.0" }),
+      () => {
+        loads += 1;
+        return fail ? Promise.reject(new Error("offline")) : Promise.resolve(catalog);
+      },
+    );
+    server.set(running("0.14.0"));
+    await Promise.resolve();
+    assert.strictEqual(loads, 0);
+    whatsNew.open();
+    await Promise.resolve();
+    assert.deepStrictEqual(entries(), { _tag: "unread" });
+    fail = false;
+    whatsNew.open();
+    await Promise.resolve();
+    assert.strictEqual(loads, 2);
+    assert.strictEqual(entries()._tag, "read");
   });
 
   it("reads a release candidate or a nightly as the release it leads to", () => {

@@ -7301,7 +7301,7 @@ function UpdatesGallerySection() {
       </Labeled>
       <Frame label="What's new, opened" width={576} height={640}>
         <div className="h-full overflow-y-auto bg-surface">
-          <WhatsNewPage releases={whatsNewViews.opened.releases} />
+          <WhatsNewPage entries={whatsNewViews.opened.entries} />
         </div>
       </Frame>
       <Labeled label="The connection line while an update restarts the server">

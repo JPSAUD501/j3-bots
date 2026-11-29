@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Dialog } from "@base-ui/react/dialog";
-import { releaseName, type WhatsNewView } from "@j3-bots/client-runtime";
-import type { WhatsNewRelease } from "@j3-bots/i18n/whats-new";
+import { releaseName, type WhatsNewEntries, type WhatsNewView } from "@j3-bots/client-runtime";
 import { SparklesIcon, XIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { useI18n } from "../app/context";
@@ -36,8 +35,8 @@ export function WhatsNewButton({
   const { t } = useI18n();
   const titleId = useId();
   const [open, setOpen] = useState(false);
-  const { releases, mark } = whatsNew.view;
-  if (releases.length === 0 || (place === "footer" && mark === null && !open)) return null;
+  const { versions, mark, entries } = whatsNew.view;
+  if (versions.length === 0 || (place === "footer" && mark === null && !open)) return null;
   return (
     <Dialog.Root
       open={open}
@@ -88,7 +87,7 @@ export function WhatsNewButton({
             </Dialog.Close>
           </header>
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <WhatsNewPage releases={releases} />
+            <WhatsNewPage entries={entries} />
           </div>
         </Dialog.Popup>
       </Dialog.Portal>
@@ -99,7 +98,7 @@ export function WhatsNewButton({
 /** What's new on Settings' About page, while the server has anything to show. */
 export function WhatsNewSection({ whatsNew }: { readonly whatsNew: WhatsNewIntents }) {
   const { t } = useI18n();
-  if (whatsNew.view.releases.length === 0) return null;
+  if (whatsNew.view.versions.length === 0) return null;
   return (
     <Section title={t("whatsNew.title")}>
       <p className="text-xs text-muted-foreground">{t("whatsNew.description")}</p>
@@ -108,30 +107,36 @@ export function WhatsNewSection({ whatsNew }: { readonly whatsNew: WhatsNewInten
   );
 }
 
-/** Each release's entries, the newest release first. */
-export function WhatsNewPage({ releases }: { readonly releases: ReadonlyArray<WhatsNewRelease> }) {
+/** Each release's entries, the newest release first, once they have loaded. */
+export function WhatsNewPage({ entries }: { readonly entries: WhatsNewEntries }) {
   const { t, locale } = useI18n();
   return (
     <div className="flex flex-col gap-8 px-4 py-5">
       <p className="text-sm text-muted-foreground">{t("whatsNew.description")}</p>
-      {releases.map((release) => (
-        <section key={release.version} className="flex flex-col gap-4">
-          <h3 className="text-xs font-medium text-muted-foreground">
-            {t("whatsNew.release", { version: releaseName(release.version) })}
-          </h3>
-          <ul className="flex flex-col gap-5">
-            {release.entries.map((entry) => (
-              <li key={entry.title.en} className="flex flex-col gap-1">
-                <h4 className="font-medium text-foreground">{entry.title[locale]}</h4>
-                <p className="text-sm text-foreground">{entry.body[locale]}</p>
-                {entry.where !== undefined && (
-                  <p className="text-sm text-muted-foreground">{entry.where[locale]}</p>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+      {entries._tag === "unread" && (
+        <p role="alert" className="text-sm text-muted-foreground">
+          {t("whatsNew.unread")}
+        </p>
+      )}
+      {entries._tag === "read" &&
+        entries.releases.map((release) => (
+          <section key={release.version} className="flex flex-col gap-4">
+            <h3 className="text-xs font-medium text-muted-foreground">
+              {t("whatsNew.release", { version: releaseName(release.version) })}
+            </h3>
+            <ul className="flex flex-col gap-5">
+              {release.entries.map((entry) => (
+                <li key={entry.title.en} className="flex flex-col gap-1">
+                  <h4 className="font-medium text-foreground">{entry.title[locale]}</h4>
+                  <p className="text-sm text-foreground">{entry.body[locale]}</p>
+                  {entry.where !== undefined && (
+                    <p className="text-sm text-muted-foreground">{entry.where[locale]}</p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
     </div>
   );
 }
