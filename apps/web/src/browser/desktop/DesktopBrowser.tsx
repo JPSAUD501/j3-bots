@@ -23,6 +23,7 @@ import {
   useBookmarks,
 } from "./bookmarks/library";
 import { onMac } from "./controls";
+import { DrawnMenu } from "./DrawnMenu";
 import { FindBar } from "./FindBar";
 import {
   type BrowserLogins,
@@ -416,6 +417,12 @@ export function DesktopBrowser({
           onSignIns={onSignIns}
         />
       </div>
+      <DrawnMenu
+        bridge={bridge}
+        tabs={tabs.map((each) => each.ref)}
+        command={command}
+        onCover={onCover}
+      />
     </div>
   );
 }

@@ -426,7 +426,7 @@ const sentences = {
   "desktopBrowser.stop": "Parar",
   "desktopBrowser.address": "Pesquisar ou digitar um endereço",
   "desktopBrowser.zoomReset": "Zoom {percent}%. Voltar para 100%",
-  "desktopBrowser.downloads": "Downloads",
+  "desktopBrowser.downloads": "Arquivos baixados",
   "desktopBrowser.downloads.empty": "Nada baixado ainda",
   "desktopBrowser.downloads.byYou": "{size} · você",
   "desktopBrowser.downloads.byBot": "{size} · um bot",
@@ -471,6 +471,7 @@ const sentences = {
   "desktopBrowser.logins.unchanged": "Este login já estava salvo.",
   "desktopBrowser.logins.offerGone":
     "Este login não pode mais ser salvo. Entre de novo para salvá-lo.",
+  "desktopBrowser.logins.notice.label": "Login",
   "desktopBrowser.logins.notice.close": "Fechar",
   "desktopBrowser.logins.forYou": "Preencher para você no navegador do app para computador",
   "desktopBrowser.logins.forYou.hint":
@@ -495,8 +496,6 @@ const sentences = {
   "desktopBrowser.tabStrip.pinned": "Fixada",
   "desktopBrowser.tabStrip.mute": "Silenciar aba",
   "desktopBrowser.tabStrip.unmute": "Ativar o som da aba",
-  "desktopBrowser.tabStrip.playing": "Tocando som",
-  "desktopBrowser.tabStrip.muted": "Silenciada",
   "desktopBrowser.tabStrip.closeOthers": "Fechar as outras abas",
   "desktopBrowser.tabStrip.closeAfter": "Fechar as abas depois desta",
   "desktopBrowser.tabStrip.search": "Buscar abas",
@@ -652,7 +651,7 @@ const sentences = {
   "desktopBrowser.library.newFolder": "Nova pasta",
   "desktopBrowser.library.search": "Pesquisar favoritos",
   "desktopBrowser.library.noMatch": "Nenhum favorito corresponde a “{text}”",
-  "desktopBrowser.library.openNewTab": "Abrir em nova guia",
+  "desktopBrowser.library.openNewTab": "Abrir em nova aba",
   "desktopBrowser.library.moveUp": "Mover para cima",
   "desktopBrowser.library.moveDown": "Mover para baixo",
   "desktopBrowser.library.actions": "Mais opções para {name}",
@@ -684,7 +683,7 @@ const sentences = {
   "desktopBrowser.library.clear.all": "Todo o período",
   "desktopBrowser.library.clear.history": "Histórico de navegação",
   "desktopBrowser.library.clear.historyHint":
-    "As páginas visitadas nas guias compartilhadas, suas e dos bots.",
+    "As páginas visitadas nas abas compartilhadas, suas e dos bots.",
   "desktopBrowser.library.clear.cache": "Imagens e arquivos em cache",
   "desktopBrowser.library.clear.cacheHint":
     "Todos, qualquer que seja o período. Alguns sites carregam mais devagar na próxima vez.",
@@ -760,6 +759,8 @@ const sentences = {
     "Nada novo para trazer: o navegador do J3 Bots já tinha tudo isso.",
   "desktopBrowser.import.done.bookmarksFailed":
     "Os favoritos não foram adicionados. Tente de novo.",
+  "desktopBrowser.import.nothingLeft": "Nada mais para trazer do {browser}.",
+  "desktopBrowser.import.nothingHere": "Não há nada para trazer do {browser}.",
   "desktopBrowser.import.failed": "Não deu para trazer isso. Tente de novo.",
   "desktopBrowser.import.passwords.title": "Senhas de um arquivo",
   "desktopBrowser.import.passwords.intro":

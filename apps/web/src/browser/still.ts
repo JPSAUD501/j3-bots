@@ -4,7 +4,7 @@ import type { BrowserTabRef } from "@j3-bots/contracts";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useBrowser } from "./context";
 import { viewLockName } from "./kept";
-import { viewQuality, viewSize, type Size } from "./input";
+import { coverSize, viewQuality, viewSize, type Size } from "./input";
 import { whileFree } from "./locks";
 import { keepPicture, type LastPicture, usePictureOfPage } from "./pictures";
 import { linkHint } from "./useTabView";
@@ -25,9 +25,25 @@ export interface StillTab {
   readonly ref: BrowserTabRef;
   readonly url: string;
   readonly loading: boolean;
-  /** This device holds the tab: a still would take its view's place. */
+  /** This device holds the tab and watches it on a socket: a still would take its view's place. */
   readonly heldHere: boolean;
 }
+
+/** The size a card's last still of a tab asked for, and the size of the page it found. */
+interface Taken {
+  readonly ref: BrowserTabRef;
+  readonly asked: { readonly maxWidth: number; readonly maxHeight: number };
+  readonly page: Size | null;
+}
+
+/** How much larger than the last still a card's box may need its picture before one is taken again. */
+const GROWN = 1.15;
+
+/** The picture to ask for `box`, which crops it to fill itself: covering it once the page's size is known. */
+const stillSize = (box: Size, page: Size | null) =>
+  page === null
+    ? viewSize(box, window.devicePixelRatio)
+    : coverSize(box, page, window.devicePixelRatio);
 
 /**
  * The last picture of the page `tab` is on, null while there is none: what
@@ -37,6 +53,11 @@ export interface StillTab {
  * seconds while `refresh` holds; one due while another is under way is taken
  * once that one ends. Each goes among the tabs' last pictures, with the
  * address the tab had as it was taken, so every card of the tab shows it.
+ *
+ * The card crops the picture to fill its box, so a still is asked for at the
+ * page's shape, large enough to cover the box. The first, before the page's
+ * size is known, is asked for at the box's; one that came out short of the
+ * box, as the page is of another shape or the box has grown, is taken again.
  */
 export function useStill(
   tab: StillTab | null,
@@ -46,6 +67,8 @@ export function useStill(
   const { shown, refresh, activity } = options;
   const { source } = useBrowser();
   const [tick, setTick] = useState(0);
+  const [taken, setTaken] = useState<Taken | null>(null);
+  const last = taken !== null && tab !== null && taken.ref === tab.ref ? taken : null;
   const busy = useRef(false);
   /** A still came due while one was under way. */
   const again = useRef(false);
@@ -67,7 +90,9 @@ export function useStill(
 
   // The tab as it is when a still's turn comes.
   const now = useEffectEvent(() =>
-    tab === null || box === null || !shown || tab.heldHere ? null : { tab, box },
+    tab === null || box === null || !shown || tab.heldHere
+      ? null
+      : { tab, size: stillSize(box, last?.page ?? null) },
   );
   const take = useEffectEvent(async () => {
     if (busy.current) {
@@ -80,22 +105,21 @@ export function useStill(
         const at = now();
         if (at === null || !mounted.current) return null;
         const { ref, url } = at.tab;
-        const size = {
-          ...viewSize(at.box, window.devicePixelRatio),
-          quality: viewQuality(linkHint()),
-        };
-        const jpeg = await whileFree(viewLockName(ref), (lockStop) => {
+        const still = await whileFree(viewLockName(ref), (lockStop) => {
           // Stopped as a view of the tab comes, or the card goes.
           const mine = new AbortController();
           lockStop.addEventListener("abort", () => mine.abort(), { once: true });
           running.current = mine;
+          const size = { ...at.size, quality: viewQuality(linkHint()) };
           return takeStill(source.openBrowserView, ref, size, mine.signal).finally(() => {
             if (running.current === mine) running.current = null;
           });
         });
-        return jpeg === null ? null : { ref, url, jpeg };
+        return still === null ? null : { ref, url, asked: at.size, ...still };
       });
-      if (kept !== null) keepPicture(kept.ref, kept.jpeg, Date.now(), kept.url);
+      if (kept === null) return;
+      keepPicture(kept.ref, kept.jpeg, Date.now(), kept.url);
+      setTaken({ ref: kept.ref, asked: kept.asked, page: kept.viewport });
     } finally {
       busy.current = false;
       if (again.current) {
@@ -112,6 +136,18 @@ export function useStill(
   useEffect(() => {
     if (due !== null) void take();
   }, [due]);
+  // The size the box needs, where the last still came out short of it.
+  const wanted = box === null || last === null || due === null ? null : stillSize(box, last.page);
+  const short =
+    wanted !== null &&
+    last !== null &&
+    (wanted.maxWidth > last.asked.maxWidth * GROWN ||
+      wanted.maxHeight > last.asked.maxHeight * GROWN)
+      ? `${wanted.maxWidth}x${wanted.maxHeight}`
+      : null;
+  useEffect(() => {
+    if (short !== null) void take();
+  }, [short]);
   return usePictureOfPage(tab ?? NO_TAB);
 }
 

@@ -2,7 +2,7 @@
 // @effect-diagnostics globalTimers:off -- a still is taken for the apps' cards, on the platform's timers, outside any Effect program.
 import type { BrowserTabRef } from "@j3-bots/contracts";
 import type { BrowserViewHandle } from "./client.ts";
-import type { BrowserViewSize, BrowserViewStatus } from "./stores/Browser.ts";
+import type { BrowserViewSize, BrowserViewState, BrowserViewStatus } from "./stores/Browser.ts";
 
 // A still: one picture of a tab nobody here watches, for a card that shows
 // it, taken on a view of its own that closes at its first picture. The same
@@ -42,6 +42,12 @@ const comesOn = (status: BrowserViewStatus): boolean => {
   }
 };
 
+/** A still: the picture, and the page's size as its view last heard it, if it did. */
+export interface Still {
+  readonly jpeg: Uint8Array;
+  readonly viewport: BrowserViewState["viewport"];
+}
+
 /**
  * One picture of the tab `ref`, at `size`: the first its view is sent, the
  * view closed then. Null when none came in `STILL_TIMEOUT`, when the view's
@@ -52,7 +58,7 @@ export const takeStill = (
   ref: BrowserTabRef,
   size: BrowserViewSize,
   stop: AbortSignal,
-): Promise<Uint8Array | null> =>
+): Promise<Still | null> =>
   new Promise((resolve) => {
     if (stop.aborted) {
       resolve(null);
@@ -61,17 +67,17 @@ export const takeStill = (
     const view = open({ ref, size: () => size });
     let done = false;
     const stops: Array<() => void> = [];
-    const finish = (jpeg: Uint8Array | null) => {
+    const finish = (still: Still | null) => {
       if (done) return;
       done = true;
       for (const each of stops) each();
       view.close();
-      resolve(jpeg);
+      resolve(still);
     };
     stops.push(
       view.picture.subscribe(() => {
         const picture = view.picture.get();
-        if (picture !== null) finish(picture.jpeg);
+        if (picture !== null) finish({ jpeg: picture.jpeg, viewport: view.state.get().viewport });
       }),
       view.state.subscribe(() => {
         if (!comesOn(view.state.get().status)) finish(null);

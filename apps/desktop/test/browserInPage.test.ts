@@ -100,43 +100,65 @@ const decodeFrames = Schema.decodeUnknownSync(
 const decodeText = Schema.decodeUnknownSync(Schema.String);
 const decodeZoom = Schema.decodeUnknownSync(Schema.NullOr(Schema.Finite));
 
-/**
- * Keeps each menu the app pops up instead of showing it, where the check can
- * read and click it: a native menu is out of the page's reach.
- */
-const keepMenus = (app: ElectronApplication) =>
-  Effect.promise(() =>
-    app.evaluate(({ Menu }) => {
-      const kept: Array<Electron.Menu> = [];
-      Reflect.set(globalThis, "j3KeptMenus", kept);
-      Menu.prototype.popup = function (this: Electron.Menu) {
-        kept.push(this);
-      };
-    }),
-  );
-
 const decodeBox = Schema.decodeUnknownSync(
   Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Finite, Schema.Finite]),
 );
 const decodeCount = Schema.decodeUnknownSync(Schema.Int);
 
-/** How many menus the app has popped up. */
-const menusShown = (app: ElectronApplication) =>
-  Effect.promise(() =>
-    app.evaluate(() => {
-      const kept: unknown = Reflect.get(globalThis, "j3KeptMenus");
-      return Array.isArray(kept) ? kept.length : 0;
-    }),
-  ).pipe(Effect.map(decodeCount));
+/** The menu the window's page draws over a tab. */
+const menuOf = (page: Page) => page.getByRole("menu");
+/** That menu while it is open, not on its way out once a row was picked. */
+const openMenuOf = (page: Page) => page.locator('[role="menu"][data-open]');
+
+/**
+ * Closes the menu open over the tab of `site`, if one is, as the person does
+ * with Escape, and waits for the page, a still picture under it, to show
+ * again. One on its way out, its row picked, is let go: an Escape past the
+ * menu would close the browser beside the conversation.
+ */
+const closeMenu = (app: ElectronApplication, page: Page, site: string) =>
+  Effect.gen(function* () {
+    yield* Effect.promise(async () => {
+      if (await openMenuOf(page).isVisible()) await page.keyboard.press("Escape");
+      await menuOf(page).waitFor({ state: "hidden", timeout: STEP });
+    });
+    // Shown: its view is in a window on screen, and its page is told it is visible.
+    yield* Effect.promise(() =>
+      app.evaluate(async ({ BaseWindow, WebContentsView }, site) => {
+        for (const window of BaseWindow.getAllWindows()) {
+          if (!window.isVisible()) continue;
+          for (const view of window.contentView.children) {
+            if (!(view instanceof WebContentsView) || !view.getVisible()) continue;
+            if (!view.webContents.getURL().startsWith(site)) continue;
+            const state: unknown = await view.webContents.executeJavaScript(
+              "document.visibilityState",
+            );
+            return state === "visible";
+          }
+        }
+        return false;
+      }, site),
+    ).pipe(
+      Effect.repeat({ until: (shown) => shown, schedule: Schedule.spaced("100 millis") }),
+      Effect.timeout(STEP),
+    );
+  });
 
 /**
  * The person's right-click at the element `selector` names in the tab of
  * `site`, `at` from its box's corner when given, else at its middle; answers
  * the labels of the menu that opens, a line for a separator, or none.
  */
-const rightClick = (app: ElectronApplication, site: string, selector: string, at?: number) =>
+const rightClick = (
+  app: ElectronApplication,
+  page: Page,
+  site: string,
+  selector: string,
+  at?: number,
+) =>
   Effect.gen(function* () {
-    const before = yield* menusShown(app);
+    // A menu still open from before closes first, so the one read is this click's.
+    yield* closeMenu(app, page, site);
     const [x0, y0, width, height] = yield* Effect.promise(() =>
       app.evaluate(
         ({ webContents }, { site, selector }) =>
@@ -164,19 +186,23 @@ const rightClick = (app: ElectronApplication, site: string, selector: string, at
         { site, x, y },
       ),
     );
-    const opened = yield* menusShown(app).pipe(
-      Effect.repeat({ until: (now) => now > before, schedule: Schedule.spaced("50 millis") }),
-      Effect.timeoutOption(5_000),
+    const opened = yield* Effect.promise(() =>
+      menuOf(page)
+        .waitFor({ timeout: 5_000 })
+        .then(
+          () => true,
+          () => false,
+        ),
     );
-    if (opened._tag === "None") return [];
+    if (!opened) return [];
     return yield* Effect.promise(() =>
-      app.evaluate(({ Menu }) => {
-        const kept: unknown = Reflect.get(globalThis, "j3KeptMenus");
-        const menu: unknown = Array.isArray(kept) ? kept.at(-1) : undefined;
-        return menu instanceof Menu
-          ? menu.items.map((item) => (item.type === "separator" ? "—" : item.label))
-          : [];
-      }),
+      menuOf(page)
+        .locator('[role="menuitem"], [role="separator"]')
+        .evaluateAll((rows) =>
+          rows.map((row) =>
+            row.getAttribute("role") === "separator" ? "—" : (row.textContent ?? "").trim(),
+          ),
+        ),
     ).pipe(Effect.map(decodeLabels));
   });
 
@@ -208,17 +234,10 @@ const fillingOf = (app: ElectronApplication, site: string) =>
     }, site),
   ).pipe(Effect.map(decodeFilling));
 
-/** Clicks the item labelled `label` of the menu the app popped up last. */
-const choose = (app: ElectronApplication, label: string) =>
+/** Picks the row labelled `label` of the menu open over the tab. */
+const choose = (page: Page, label: string) =>
   Effect.promise(() =>
-    app.evaluate(({ Menu }, label) => {
-      const kept: unknown = Reflect.get(globalThis, "j3KeptMenus");
-      const menu: unknown = Array.isArray(kept) ? kept.at(-1) : undefined;
-      const item =
-        menu instanceof Menu ? menu.items.find((each) => each.label === label) : undefined;
-      if (item === undefined) throw new Error(`the menu has no ${label}`);
-      item.click();
-    }, label),
+    menuOf(page).getByRole("menuitem", { name: label, exact: true }).click({ timeout: STEP }),
   );
 
 /** The zoom of the tab at `url`, in percent; none while no tab is there. */
@@ -283,12 +302,11 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
                   .setSpellCheckerDictionaryDownloadURL(dictionaries);
               }, `${site}/dictionaries/`),
             );
-            yield* keepMenus(app);
             yield* pairFromLink(page);
             yield* browseTo(page, bot.profile.name, `${site}/`, "Garden");
 
             // A link's menu: opening and copying it, and asking the bot about it.
-            const linkMenu = yield* rightClick(app, site, "#link");
+            const linkMenu = yield* rightClick(app, page, site, "#link");
             for (const label of [
               "Open link in new tab",
               "Copy link",
@@ -296,13 +314,13 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             ]) {
               assert.include(linkMenu, label);
             }
-            yield* choose(app, "Copy link");
+            yield* choose(page, "Copy link");
             const copied = yield* Effect.promise(() =>
               app.evaluate(({ clipboard }) => clipboard.readText()),
             ).pipe(Effect.map(decodeText));
             assert.strictEqual(copied, `${site}/next`);
-            yield* rightClick(app, site, "#link");
-            yield* choose(app, "Ask Garden Bot about this link");
+            yield* rightClick(app, page, site, "#link");
+            yield* choose(page, "Ask Garden Bot about this link");
             yield* Effect.promise(() =>
               page
                 .getByRole("combobox", { name: `Message ${bot.profile.name}` })
@@ -311,11 +329,12 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             );
 
             // An image's menu, and the page's own where nothing is under the pointer.
-            assert.include(yield* rightClick(app, site, "#picture"), "Copy image address");
+            assert.include(yield* rightClick(app, page, site, "#picture"), "Copy image address");
             assert.includeMembers(
-              [...(yield* rightClick(app, site, "body", 320))],
+              [...(yield* rightClick(app, page, site, "body", 320))],
               ["Back", "Reload", "Save as PDF…"],
             );
+            yield* closeMenu(app, page, site);
 
             // The page's full screen, from the person's click on its button, fills the window;
             // leaving it, the page goes back beside the conversation.
@@ -399,7 +418,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             );
             const suggested = yield* typeMisspelled.pipe(
               Effect.andThen(Effect.sleep("300 millis")),
-              Effect.andThen(rightClick(app, site, "#notes", 24)),
+              Effect.andThen(rightClick(app, page, site, "#notes", 24)),
               Effect.repeat({
                 until: (labels) => labels.includes("garden"),
                 schedule: Schedule.spaced("500 millis"),
@@ -409,6 +428,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             assert.strictEqual(suggested[0], "garden");
             assert.include(suggested, "Add to dictionary");
             assert.isTrue(dictionaries.some((name) => name.startsWith("pt-br")));
+            yield* closeMenu(app, page, site);
 
             // Zoomed to 125%, two steps in from the bar's menu.
             yield* Effect.promise(async () => {

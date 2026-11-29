@@ -12,6 +12,7 @@ import {
   type Appearance,
   BrowserDragOver,
   BrowserAsk,
+  BrowserContextMenu,
   BrowserFound,
   BrowserLastBot,
   type BrowserLink,
@@ -103,6 +104,8 @@ export interface DesktopBrowserBridge {
   readonly place: (placement: BrowserPlacement) => void;
   readonly onStill: (listener: (still: BrowserStill) => void) => () => void;
   readonly onFound: (listener: (found: BrowserFound) => void) => () => void;
+  /** Calls `listener` with each menu the app asks this window to draw over a tab. */
+  readonly onContextMenu: (listener: (menu: BrowserContextMenu) => void) => () => void;
   readonly onShortcut: (listener: (shortcut: BrowserShortcut) => void) => () => void;
   /**
    * What the address bar suggests for `text`, the one Enter takes first;
@@ -446,6 +449,7 @@ const decodeZipSize = Schema.decodeUnknownOption(Schema.Int.check(Schema.isGreat
 const decodeBrowserState = Schema.decodeUnknownOption(DesktopBrowserState);
 const decodeStill = Schema.decodeUnknownOption(BrowserStill);
 const decodeFound = Schema.decodeUnknownOption(BrowserFound);
+const decodeContextMenu = Schema.decodeUnknownOption(BrowserContextMenu);
 const decodeDragOver = Schema.decodeUnknownOption(BrowserDragOver);
 const decodeBrowserShortcut = Schema.decodeUnknownOption(BrowserShortcut);
 const decodeSuggestions = Schema.decodeUnknownOption(Schema.Array(BrowserSuggestion));
@@ -505,6 +509,10 @@ export const desktop: Desktop | null = Option.match(Option.fromNullOr(hostedBrid
       },
       onStill: following((listener) => bridge.onBrowserStill(listener), decodeStill),
       onFound: following((listener) => bridge.onBrowserFound(listener), decodeFound),
+      onContextMenu: following(
+        (listener) => bridge.onBrowserContextMenu(listener),
+        decodeContextMenu,
+      ),
       onShortcut: following(
         (listener) => bridge.onBrowserShortcut(listener),
         decodeBrowserShortcut,

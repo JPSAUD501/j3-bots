@@ -9,6 +9,7 @@ import {
   type AvatarChoice,
   BotId,
   type BotTemplate,
+  BrowserLoginOffer,
   Conflict,
   type Connector,
   EffortLevel,
@@ -59,6 +60,7 @@ import {
   T3CodeAddress,
 } from "@j3-bots/contracts";
 import type {
+  BrowserContextMenu,
   BrowserPlace,
   DesktopBrowserState,
   DesktopBrowserTab,
@@ -246,6 +248,7 @@ import {
 import { BotCard, QuickMessageField } from "../components/BotCard";
 import { BrowserProvider } from "../browser/context";
 import { DesktopBrowser } from "../browser/desktop/DesktopBrowser";
+import type { BrowserLogins } from "../browser/desktop/logins";
 import { BrowserHelpCard } from "../components/BrowserHelpCard";
 import { PointerStage } from "./PointerStage";
 import { Faces } from "../browser/Faces";
@@ -7611,20 +7614,27 @@ const samplePresence = (onTabs: ReadonlyMap<BrowserTabRef, BotsLine>) => ({
   names: () => [],
 });
 
-/** The desktop app's own browser, as `state` is, its page in front drawn. */
+/**
+ * The desktop app's own browser, as `state` is, its page in front drawn.
+ * `menu`: a menu open over a tab; `logins`: the person's logins.
+ */
 function DesktopBrowserFrame({
   state,
   place,
   over = false,
   onTabs,
+  menu,
+  logins,
 }: {
   readonly state: DesktopBrowserState;
   readonly place: BrowserPlace;
   readonly over?: boolean;
   /** Who is on each tab: its faces, and the line by the address while it is in front. */
   readonly onTabs?: ReadonlyMap<BrowserTabRef, BotsLine>;
+  readonly menu?: BrowserContextMenu;
+  readonly logins?: BrowserLogins;
 }) {
-  const [bridge] = useState(() => sampleDesktopBrowser(state));
+  const [bridge] = useState(() => sampleDesktopBrowser(state, menu));
   const [bookmarks] = useState(() => sampleBookmarks(ids.scout));
   // Clearing a site's data from its info or the site settings, answered at once.
   const [source] = useState(() => sampleBrowser([]));
@@ -7635,12 +7645,64 @@ function DesktopBrowserFrame({
         bookmarks={bookmarks}
         place={place}
         presence={onTabs === undefined ? undefined : samplePresence(onTabs)}
+        logins={logins}
         held
         onClose={place === "panel" && !over ? nothing : undefined}
         onToConversation={over ? nothing : undefined}
         onSignIns={nothing}
       />
     </BrowserProvider>
+  );
+}
+
+/** A link's menu, as the app opens it at the person's right-click on the page in front. */
+function PageMenuFrame() {
+  const { t } = useI18n();
+  const item = (label: string) => ({ _tag: "item", label, enabled: true }) as const;
+  return (
+    <DesktopBrowserFrame
+      place="panel"
+      state={desktopBrowserAt([sampleDesktopTab("orders")])}
+      menu={{
+        id: "menu-gallery",
+        tab: sampleTabRef("orders"),
+        at: { x: 220, y: 230 },
+        rows: [
+          item(t("desktopBrowser.inPage.openLink")),
+          item(t("desktopBrowser.inPage.openLinkPrivate")),
+          { _tag: "separator" },
+          item(t("desktopBrowser.inPage.downloadLink")),
+          item(t("desktopBrowser.inPage.copyLink")),
+          item(t("desktopBrowser.inPage.askLink", { name: "Scout" })),
+        ],
+      }}
+    />
+  );
+}
+
+/** The offer to save the login just sent on the bakery's page: a new one, or a new password. */
+function LoginOfferFrame({ found }: { readonly found: "new" | "changed" }) {
+  const secrets = useSampleSecrets({ state: "ready", now: () => SAMPLE_NOW });
+  const [logins] = useState((): BrowserLogins => ({
+    saved: [],
+    match: () => Promise.resolve({ _tag: "done", value: found }),
+    save: secrets.intents.saveFromTab,
+    fill: secrets.intents.fillTab,
+  }));
+  return (
+    <DesktopBrowserFrame
+      place="panel"
+      logins={logins}
+      state={desktopBrowserAt([
+        sampleDesktopTab("orders", {
+          loginOffer: {
+            id: BrowserLoginOffer.make(`offer-${found}`),
+            origin: "https://bakery.example",
+            username: "sam@bakery.example",
+          },
+        }),
+      ])}
+    />
   );
 }
 
@@ -7939,6 +8001,29 @@ function DesktopBrowserSection() {
             ])}
           />
         </Frame>
+        <Frame
+          label="The page's menu, at the person's right-click on a link: the app draws it in its own look, over a still of the page, and the app does what the row picked says"
+          width={640}
+          height={460}
+        >
+          <PageMenuFrame />
+        </Frame>
+        <div className="flex flex-wrap gap-6">
+          <Frame
+            label="After the person signs in: the strip offers to save the login, Not now and Save at its end"
+            width={640}
+            height={220}
+          >
+            <LoginOfferFrame found="new" />
+          </Frame>
+          <Frame
+            label="A new password for a saved login: the strip offers to update it"
+            width={640}
+            height={220}
+          >
+            <LoginOfferFrame found="changed" />
+          </Frame>
+        </div>
         <div className="flex flex-wrap gap-6">
           <Frame label="A site asks to see the screen: one to choose" width={640} height={460}>
             <DesktopBrowserFrame

@@ -33,12 +33,15 @@ const fakeView = () => {
 };
 
 describe("a still", () => {
-  it("keeps the first picture and closes its view", async () => {
+  it("keeps the first picture, with the page's size, and closes its view", async () => {
     const view = fakeView();
     const still = takeStill(view.open, ref, size, new AbortController().signal);
-    view.state.set(stateOf({ _tag: "live" }));
+    view.state.set({ ...stateOf({ _tag: "live" }), viewport: { width: 1280, height: 800 } });
     view.picture.set({ jpeg: new Uint8Array([1, 2]), sequence: 1 });
-    expect(await still).toEqual(new Uint8Array([1, 2]));
+    expect(await still).toEqual({
+      jpeg: new Uint8Array([1, 2]),
+      viewport: { width: 1280, height: 800 },
+    });
     expect(view.closed.value).toBe(true);
   });
 

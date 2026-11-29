@@ -475,6 +475,7 @@ export const en = {
   "desktopBrowser.logins.updated": "Password updated.",
   "desktopBrowser.logins.unchanged": "This login was already saved.",
   "desktopBrowser.logins.offerGone": "This login can’t be saved anymore. Sign in again to save it.",
+  "desktopBrowser.logins.notice.label": "Login",
   "desktopBrowser.logins.notice.close": "Close",
   "desktopBrowser.logins.forYou": "Fill it for you in the desktop app’s browser",
   "desktopBrowser.logins.forYou.hint":
@@ -498,8 +499,6 @@ export const en = {
   "desktopBrowser.tabStrip.pinned": "Pinned",
   "desktopBrowser.tabStrip.mute": "Mute tab",
   "desktopBrowser.tabStrip.unmute": "Unmute tab",
-  "desktopBrowser.tabStrip.playing": "Playing sound",
-  "desktopBrowser.tabStrip.muted": "Muted",
   "desktopBrowser.tabStrip.closeOthers": "Close other tabs",
   "desktopBrowser.tabStrip.closeAfter": "Close tabs after this one",
   "desktopBrowser.tabStrip.search": "Search tabs",
@@ -760,6 +759,8 @@ export const en = {
     "Nothing new to bring in: J3 Bots’ browser already had all of it.",
   "desktopBrowser.import.done.bookmarksFailed":
     "Not every bookmark was added. The ones that were are in their folder on the bookmarks bar.",
+  "desktopBrowser.import.nothingLeft": "Nothing more to bring in from {browser}.",
+  "desktopBrowser.import.nothingHere": "There’s nothing to bring in from {browser}.",
   "desktopBrowser.import.failed": "Couldn’t bring that in. Try again.",
   "desktopBrowser.import.passwords.title": "Passwords from a file",
   "desktopBrowser.import.passwords.intro":

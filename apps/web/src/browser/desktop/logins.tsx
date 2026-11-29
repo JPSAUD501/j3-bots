@@ -12,7 +12,7 @@ import {
 } from "@j3-bots/contracts";
 import type { DesktopBrowserCommand, DesktopBrowserTab } from "@j3-bots/desktop-bridge";
 import * as Option from "effect/Option";
-import { KeyRoundIcon, XIcon } from "lucide-react";
+import { KeyRoundIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "../../app/context";
 import type { SecretsIntents } from "../../components/secrets/parts";
@@ -22,6 +22,7 @@ import { MenuItem } from "../../components/ui/menu";
 import { cn } from "../../lib/cn";
 import { usePersonLogins } from "../context";
 import { control, popup } from "./controls";
+import { PageStrip } from "./PageStrip";
 
 // The person's own logins in the desktop's browser (decision 0114): after
 // they sign in on a site, the strip above the page offers to save the login
@@ -123,12 +124,6 @@ const filledText = (
   }
 };
 
-const stripClass = "flex h-11 shrink-0 items-center justify-end px-2";
-const pillClass =
-  "flex h-9 min-w-0 items-center gap-2 rounded-full border border-border bg-surface ps-3 pe-1 text-sm shadow-raised";
-const closeClass =
-  "pressable-round inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground [&_svg]:size-4";
-
 /**
  * The strip's offer to save the login the person just signed in with, as
  * the app noticed it: the site and the username, Save and Not now. The
@@ -187,43 +182,37 @@ export function LoginOfferStrip({
       );
     });
   };
+  const dismiss = () => command({ _tag: "dismissLoginOffer", tab: tab.ref, offer: offer.id });
   return (
-    <div className="flex h-13 shrink-0 items-center justify-end px-2">
-      <div
-        className="flex min-w-0 items-center gap-2.5 rounded-xl border border-border bg-surface py-1.5 ps-3 pe-1.5 shadow-raised"
-        role="region"
-        aria-label={t("desktopBrowser.logins.offer.label")}
-      >
-        <KeyRoundIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-        <span className="flex min-w-0 flex-col leading-tight">
-          <span className="truncate text-sm">
-            {t(updating ? "desktopBrowser.logins.offer.update" : "desktopBrowser.logins.offer")}
-          </span>
-          <span className="truncate text-xs text-muted-foreground">
-            {t("desktopBrowser.logins.offer.detail", {
-              username: offer.username,
-              site: hostOf(offer.origin),
-            })}
-          </span>
-        </span>
-        <Button size="sm" variant="primary" className="h-7" disabled={saving} onClick={save}>
-          {t(
-            updating
-              ? "desktopBrowser.logins.offer.updateSave"
-              : "desktopBrowser.logins.offer.save",
-          )}
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="h-7"
-          disabled={saving}
-          onClick={() => command({ _tag: "dismissLoginOffer", tab: tab.ref, offer: offer.id })}
-        >
-          {t("desktopBrowser.logins.offer.notNow")}
-        </Button>
-      </div>
-    </div>
+    <PageStrip
+      icon={<KeyRoundIcon />}
+      label={t("desktopBrowser.logins.offer.label")}
+      onDismiss={() => {
+        if (!saving) dismiss();
+      }}
+      actions={
+        <>
+          <Button size="sm" disabled={saving} onClick={dismiss}>
+            {t("desktopBrowser.logins.offer.notNow")}
+          </Button>
+          <Button size="sm" variant="primary" disabled={saving} onClick={save}>
+            {t(
+              updating
+                ? "desktopBrowser.logins.offer.updateSave"
+                : "desktopBrowser.logins.offer.save",
+            )}
+          </Button>
+        </>
+      }
+    >
+      {t(updating ? "desktopBrowser.logins.offer.update" : "desktopBrowser.logins.offer")}{" "}
+      <span className="text-muted-foreground">
+        {t("desktopBrowser.logins.offer.detail", {
+          username: offer.username,
+          site: hostOf(offer.origin),
+        })}
+      </span>
+    </PageStrip>
   );
 }
 
@@ -237,20 +226,15 @@ export function LoginNoticeStrip({
 }) {
   const { t } = useI18n();
   return (
-    <div className={stripClass}>
-      <div className={pillClass} role="status">
-        <KeyRoundIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 truncate">{text}</span>
-        <button
-          type="button"
-          className={closeClass}
-          aria-label={t("desktopBrowser.logins.notice.close")}
-          onClick={onClose}
-        >
-          <XIcon />
-        </button>
-      </div>
-    </div>
+    <PageStrip
+      icon={<KeyRoundIcon />}
+      label={t("desktopBrowser.logins.notice.label")}
+      onDismiss={onClose}
+      closeLabel={t("desktopBrowser.logins.notice.close")}
+      live
+    >
+      {text}
+    </PageStrip>
   );
 }
 

@@ -25,6 +25,8 @@ import {
   BrowserStill,
   BrowserSuggestion,
   BrowserFound,
+  BrowserContextMenu,
+  type BrowserMenuRow,
   BrowserSuggestRequest,
   type BrowserVisitor,
   BrowserHistoryPage,
@@ -58,8 +60,6 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
   ipcMain,
-  Menu,
-  type MenuItemConstructorOptions,
   type NativeImage,
   type Rectangle,
   type Session,
@@ -68,7 +68,7 @@ import {
 } from "electron";
 import { electronFetch } from "../electronFetch.ts";
 import { onWayland } from "../displayServer.ts";
-import { type Language, menuLabel } from "../language.ts";
+import type { Language } from "../language.ts";
 import { DesktopSettings } from "../settings.ts";
 import { searchFor } from "./address.ts";
 import { type Download, makeCommand, zoomPage } from "./commands.ts";
@@ -106,6 +106,9 @@ const decodePresence = Schema.decodeUnknownOption(BrowserPresence);
 const encodeState = Schema.encodeSync(DesktopBrowserState);
 const encodeStill = Schema.encodeSync(BrowserStill);
 const encodeFound = Schema.encodeSync(BrowserFound);
+/** A menu as the window's page takes it, checked first: one it would refuse is drawn nowhere. */
+const checkMenu = Schema.decodeUnknownOption(BrowserContextMenu);
+const encodeMenu = Schema.encodeSync(BrowserContextMenu);
 const encodeShortcut = Schema.encodeSync(BrowserShortcut);
 const encodeDragOver = Schema.encodeSync(BrowserDragOver);
 const encodeSuggestions = Schema.encodeSync(Schema.Array(BrowserSuggestion));
@@ -330,7 +333,10 @@ export const serveBrowser = (options: {
     ]);
     /** The tabs a bot is typing a saved login into, by how many fills run there: each shows as a still. */
     const held = new Map<BrowserTabRef, number>();
-    /** The held tabs that had the keys as the hold began, which take them back once it ends. */
+    /**
+     * The tabs that take the keys back once they are drawn again: a held tab
+     * that had them as the hold began, and one a menu over it took them from.
+     */
     const refocus = new Set<BrowserTabRef>();
     const places = makePlaces(() => changed());
     const { order, front } = places;
@@ -1242,6 +1248,86 @@ export const serveBrowser = (options: {
       }
     };
 
+    // -----------------------------------------------------------------------
+    // The menus over a tab: a page's and a tab's own. Each window's page draws
+    // them, in the app's look, over the tab's still, and says which row the
+    // person picked. One is open at a time: a newer one takes its place.
+
+    /** A row of a drawn menu, with what picking it does. */
+    type MenuEntry =
+      | {
+          readonly _tag: "item";
+          readonly label: string;
+          readonly enabled: boolean;
+          readonly run: () => void;
+        }
+      | { readonly _tag: "note"; readonly label: string }
+      | { readonly _tag: "separator" };
+
+    let menus = 0;
+    let drawnMenu: {
+      readonly id: string;
+      readonly place: BrowserPlace;
+      readonly entries: ReadonlyArray<MenuEntry>;
+      /** After the answer, the row's work done: `picked`, the row the person chose, if any. */
+      readonly done: (picked: MenuEntry | null) => void;
+    } | null = null;
+
+    /** Has `place`'s window draw `entries` as a menu over `ref`, opening `at`, in its page's CSS pixels. */
+    const drawMenu = (
+      place: BrowserPlace,
+      ref: BrowserTabRef,
+      at: { readonly x: number; readonly y: number },
+      entries: ReadonlyArray<MenuEntry>,
+      done: (picked: MenuEntry | null) => void,
+    ) => {
+      const pane = panes.get(place);
+      if (pane === undefined || pane.window.isDestroyed() || entries.length === 0) return;
+      const before = drawnMenu;
+      menus += 1;
+      const id = `menu-${menus}`;
+      drawnMenu = { id, place, entries, done };
+      // The one it takes the place of ends unanswered.
+      before?.done(null);
+      const menu = checkMenu({
+        id,
+        tab: ref,
+        at: { x: Math.round(at.x), y: Math.round(at.y) },
+        rows: entries.map((entry): BrowserMenuRow =>
+          entry._tag === "item"
+            ? { _tag: "item", label: entry.label, enabled: entry.enabled }
+            : entry,
+        ),
+      });
+      if (Option.isNone(menu)) {
+        drawnMenu = null;
+        return;
+      }
+      // The keys go to the menu: the page under it had them.
+      pane.window.webContents.focus();
+      pane.window.webContents.send(IPC_CHANNELS.browserContextMenu, encodeMenu(menu.value));
+    };
+
+    /** The person is done with the drawn menu `id` in `from`'s window: picked `chosen`, or closed it. */
+    const menuDone = (id: string, chosen: number | null, from: BrowserPlace) => {
+      const menu = drawnMenu;
+      if (menu === null || menu.id !== id || menu.place !== from) return;
+      drawnMenu = null;
+      const entry = chosen === null ? undefined : menu.entries[chosen];
+      const picked = entry?._tag === "item" && entry.enabled ? entry : null;
+      picked?.run();
+      menu.done(picked);
+    };
+
+    /** Gives `ref`'s page the keys again, at once if it is drawn, else once it is. */
+    const focusPage = (ref: BrowserTabRef) => {
+      const pane = paneOf(ref);
+      const tab = browser.tab(ref);
+      if (pane === undefined || tab === undefined || !pane.window.isFocused()) return;
+      if (drawn(ref)) tab.contents.focus();
+      else refocus.add(ref);
+    };
+
     /**
      * The page's menu for the person's right-click, or their menu key: never
      * for a bot's, whose clicks reach the page through its debugger.
@@ -1262,27 +1348,39 @@ export const serveBrowser = (options: {
         },
         i18n(),
       );
-      const template = items.map((item: PageMenuItem): MenuItemConstructorOptions =>
-        item._tag === "separator"
-          ? { type: "separator" }
-          : item._tag === "note"
-            ? { label: item.label, enabled: false }
-            : {
-                label: item.label,
-                enabled: item.enabled,
-                click: () => perform(ref, item.action, params),
-              },
-      );
-      if (template.length === 0) return;
-      // At the point the person clicked, or the one the page gives for their menu key: the
-      // page's point is in its view, which lies where the window draws the tab.
-      const view = tab.view.getBounds();
-      Menu.buildFromTemplate(template).popup({
-        window: pane.window,
-        x: view.x + params.x,
-        y: view.y + params.y,
-        ...(params.frame === null ? {} : { frame: params.frame }),
+      /** The rows that take the person to their conversation: the asks. */
+      const away = new Set<MenuEntry>();
+      const entries = items.map((item: PageMenuItem): MenuEntry => {
+        if (item._tag !== "item") return item;
+        const { action } = item;
+        const entry: MenuEntry = {
+          _tag: "item",
+          label: item.label,
+          enabled: item.enabled,
+          run: () => {
+            // An edit is the focused field's: the page has the keys back before it.
+            if (action._tag !== "ask" && !tab.contents.isDestroyed()) tab.contents.focus();
+            perform(ref, action, params);
+          },
+        };
+        if (action._tag === "ask") away.add(entry);
+        return entry;
       });
+      // At the point the person clicked, or the one the page gives for their menu key: the
+      // page's point is in its view, which lies where the window draws the tab, in the window's
+      // pixels; the window's page counts in its own CSS pixels.
+      const view = tab.view.getBounds();
+      const zoom = pane.window.webContents.getZoomFactor();
+      drawMenu(
+        places.placeOf(ref),
+        ref,
+        { x: (view.x + params.x) / zoom, y: (view.y + params.y) / zoom },
+        entries,
+        // The person stays on the page, but for an ask: the page has the keys again.
+        (picked) => {
+          if (picked === null || !away.has(picked)) focusPage(ref);
+        },
+      );
     };
 
     // The shared tabs the last run left open again, in their order, beside the conversation,
@@ -1329,30 +1427,27 @@ export const serveBrowser = (options: {
     // -----------------------------------------------------------------------
     // The person's commands
 
-    /** Opens `ref`'s own menu where the pointer is, in `from`'s window. */
+    /** Opens `ref`'s own menu `at`, in `from`'s window. */
     const tabMenu: Parameters<typeof makeCommand>[0]["tabMenu"] = (ref, from, at) => {
-      const pane = panes.get(from);
       const tab = tabNow(ref);
-      if (pane === undefined || pane.window.isDestroyed() || tab === null) return;
+      if (tab === null) return;
       const here = places.inPlace(tab.place).flatMap((each) => tabNow(each) ?? []);
       const entries = tabMenuOf(tab, here, places.canReopen(), options.language.i18n());
-      const menu = Menu.buildFromTemplate(
-        entries.map((entry) =>
+      drawMenu(
+        from,
+        ref,
+        at,
+        entries.map((entry): MenuEntry =>
           entry.kind === "separator"
-            ? { type: "separator" }
+            ? { _tag: "separator" }
             : {
-                label: menuLabel(entry.label),
+                _tag: "item",
+                label: entry.label,
                 enabled: entry.enabled,
-                click: () => command(entry.command, from),
+                run: () => command(entry.command, from),
               },
         ),
-      );
-      // In the window's coordinates, from the page's CSS pixels.
-      const zoom = pane.window.webContents.getZoomFactor();
-      menu.popup(
-        at === null
-          ? { window: pane.window }
-          : { window: pane.window, x: Math.round(at.x * zoom), y: Math.round(at.y * zoom) },
+        () => undefined,
       );
     };
 
@@ -1449,6 +1544,7 @@ export const serveBrowser = (options: {
       clearCache: () => electronSession.fromPartition(BROWSER_PARTITION).clearCache(),
       show,
       tabMenu,
+      menuDone,
       dragged,
       dragTarget: (ref, from, index) => {
         // Only the window the tab is dragged over, which is not the one it left.

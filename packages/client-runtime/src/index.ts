@@ -93,6 +93,7 @@ export {
   oneAtATime,
   type OpenStillView,
   STILL_TIMEOUT,
+  type Still,
   type StillView,
   takeStill,
 } from "./stills.ts";

@@ -63,12 +63,14 @@ export const makeCommand = (options: {
   readonly clearCache: () => Promise<void>;
   /** Shows the tab in front in `place`, opening the browser's window for it, as asked from `from`'s. */
   readonly show: (ref: BrowserTabRef, place: BrowserPlace, from: BrowserPlace) => void;
-  /** Opens the tab's own menu in `from`'s window. */
+  /** Opens the tab's own menu in `from`'s window, `at` there. */
   readonly tabMenu: (
     ref: BrowserTabRef,
     from: BrowserPlace,
-    at: { readonly x: number; readonly y: number } | null,
+    at: { readonly x: number; readonly y: number },
   ) => void;
+  /** The person is done with the menu `menu` in `from`'s window (`contextMenu`). */
+  readonly menuDone: (menu: string, chosen: number | null, from: BrowserPlace) => void;
   /** The tab is dragged out of `from`'s strip, or dropped (`drag` in `DesktopBrowserCommand`). */
   readonly dragged: (
     asked: Extract<DesktopBrowserCommand, { readonly _tag: "drag" }>,
@@ -176,6 +178,9 @@ export const makeCommand = (options: {
       }
       case "closeWindow":
         options.closeWindow();
+        return;
+      case "contextMenu":
+        options.menuDone(asked.menu, asked.chosen, from);
         return;
       case "fullscreen":
         options.fullscreen(asked.place);

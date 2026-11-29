@@ -17,13 +17,12 @@ import {
   MonitorIcon,
   MusicIcon,
   BellIcon,
-  XIcon,
 } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "../../../app/context";
 import { Button } from "../../../components/ui/button";
 import { cn } from "../../../lib/cn";
-import { control } from "../controls";
+import { PageStrip } from "../PageStrip";
 import { hostOf, usePermissionWords } from "./words";
 
 // What the site in the tab asks of the person, under the toolbar: the page
@@ -196,37 +195,16 @@ function Strip({
 }) {
   const { t } = useI18n();
   return (
-    <section
-      aria-label={label}
-      className="shrink-0 border-b border-border bg-surface px-3 py-2 text-sm"
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.preventDefault();
-          onDismiss();
-        }
-      }}
+    <PageStrip
+      icon={icon}
+      label={label}
+      actions={children}
+      onDismiss={onDismiss}
+      closeLabel={t("desktopBrowser.permissions.notNow")}
+      below={below}
     >
-      <div className="flex min-h-9 items-center gap-2.5">
-        <span
-          aria-hidden
-          className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-foreground [&_svg]:size-4"
-        >
-          {icon}
-        </span>
-        <p className="min-w-0 flex-1 leading-snug break-words">{sentence}</p>
-        <div className="flex shrink-0 items-center gap-1.5">{children}</div>
-        <button
-          type="button"
-          className={control}
-          aria-label={t("desktopBrowser.permissions.notNow")}
-          title={t("desktopBrowser.permissions.notNow")}
-          onClick={onDismiss}
-        >
-          <XIcon />
-        </button>
-      </div>
-      {below}
-    </section>
+      {sentence}
+    </PageStrip>
   );
 }
 
