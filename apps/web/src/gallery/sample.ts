@@ -1134,6 +1134,7 @@ export function sampleTeam(now: DateTime.Utc) {
       lastSeenAt: ago(95),
       current: false,
       pushRegistered: true,
+      phone: { connected: false, since: ago(40) },
     },
   ];
 

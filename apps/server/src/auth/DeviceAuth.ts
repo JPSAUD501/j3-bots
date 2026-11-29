@@ -55,8 +55,8 @@ export class DeviceAuth extends Context.Service<
     /** A ticket for a client that cannot send an `Authorization` header on an upgrade. */
     readonly issueTicket: (deviceId: DeviceId) => Effect.Effect<SocketTicketGrant>;
     /**
-     * Refuses the device's token from now on, deletes its push registration in
-     * the same transaction, and closes its sockets. Succeeds if already revoked.
+     * Refuses the device's token from now on, turns its phone's link off in
+     * the same transaction, and closes its sockets, that link's among them. Succeeds if already revoked.
      */
     readonly revoke: (deviceId: DeviceId) => Effect.Effect<void, NotFound>;
     /**
@@ -187,9 +187,10 @@ export const layer = Layer.effect(
         const at = DateTime.formatIso(yield* DateTime.now);
         const [revoked, result] = yield* Effect.gen(function* () {
           const rows = yield* mark(at).pipe(Effect.orDie);
-          // A revoked device is never pushed to again: its registration goes with it.
+          // A revoked phone is never notified again: its link's row, and the
+          // notifications kept for it, go with it.
           for (const { id } of rows) {
-            yield* sql`DELETE FROM push_registrations WHERE device_id = ${id}`.pipe(Effect.orDie);
+            yield* sql`DELETE FROM phone_links WHERE device_id = ${id}`.pipe(Effect.orDie);
           }
           return [rows, yield* effect] as const;
         }).pipe(transaction);

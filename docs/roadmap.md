@@ -63,7 +63,7 @@ Done when a three-bot room completes a multi-step task without a loop and withou
 ## M4: Every surface
 
 - Desktop app: shell, global shortcut, native notifications, deep links, auto-update.
-- Mobile app: the three regions, push notifications, dictation, share sheet.
+- Mobile app: the three regions, notifications over the phone's own link, dictation, share sheet.
 - The avatar system and both themes, final.
 
 Done when a conversation started on one device continues on the others with nothing lost, and a question answered on a phone resolves on the desktop.
@@ -71,7 +71,7 @@ Done when a conversation started on one device continues on the others with noth
 **Status.** Built. The exit test is met on Linux and an Android emulator, with development builds; not yet with the release packages or on a phone.
 
 - The [every-surface check](operations/every-surface-check.md) passes with the desktop app on Linux and the Android app on an emulator. Outside the check, the packaged desktop app has run on Windows 11, in a virtual machine, with the bots on that computer ([On the operator's own computer](#on-the-operators-own-computer)); it has not run on macOS.
-- **Push notifications are built but cannot be turned on.** A build needs an Expo project and a Firebase configuration for them, and the project has neither, by the owner's decision, so no build turns push on and push has not been tried on a device ([Clients: mobile](architecture/clients.md#mobile)).
+- **Android notifications have not reached a real phone yet.** They come over the phone's own link to the server ([decision 0128](decisions/0128-the-android-app-keeps-its-own-link-to-the-server-and-notifications-come-over-it.md)), whose server side is tested and whose Android side is only compiled; what the link costs in battery is not measured. The iOS app gets none while it is closed ([Clients: mobile](architecture/clients.md#mobile)).
 
 ## M5: Public
 

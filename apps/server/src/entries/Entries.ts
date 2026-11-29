@@ -30,8 +30,8 @@ import { ChangeLog, type ChangeScope, scopeKey } from "../persistence/ChangeLog.
 import { Time, timeText } from "../persistence/columns.ts";
 import { transactional } from "../persistence/transaction.ts";
 import { Presence } from "../presence/Presence.ts";
-import { failureTag } from "../push/failureTag.ts";
-import { PushDeliveries } from "../push/PushDeliveries.ts";
+import { failureTag } from "../logs/failureTag.ts";
+import { PhoneDeliveries } from "../phone/PhoneDeliveries.ts";
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
@@ -149,8 +149,8 @@ const scopeOf = (
  * Entries of conversations and rooms. An entry is appended with the next place
  * in its target and keeps it: it can change (a card is answered), never move or
  * disappear on its own. Every write records a change in the same transaction,
- * which is what subscriptions follow, and an append writes the pushes its
- * notification makes.
+ * which is what subscriptions follow, and an append writes the phone
+ * notifications its notification makes.
  */
 export class Entries extends Context.Service<
   Entries,
@@ -230,7 +230,7 @@ export const layer = Layer.effect(
     const sql = yield* SqlClient.SqlClient;
     const changes = yield* ChangeLog;
     const presence = yield* Presence;
-    const pushes = yield* PushDeliveries;
+    const phones = yield* PhoneDeliveries;
     const ids = yield* Ids;
     const receipts = yield* CommandReceipts;
     const transaction = transactional(sql);
@@ -366,18 +366,19 @@ export const layer = Layer.effect(
     }, Effect.orDie);
 
     /**
-     * Who hears of an entry is settled with it: a push is written with it,
-     * and the devices with a socket open are told once it commits. Never at
-     * the entry's cost: a failure to work out who hears of it is logged and
-     * nobody is told; a failure to write its pushes is logged and they are
-     * rolled back, while the devices with a socket open are still told.
+     * Who hears of an entry is settled with it: a phone's notification is
+     * written with it, and the devices with a socket open are told once it
+     * commits. Never at the entry's cost: a failure to work out who hears of
+     * it is logged and nobody is told; a failure to write its phones'
+     * notifications is logged and they are rolled back, while the devices
+     * with a socket open are still told.
      */
     const notify = (target: EntryTarget, entry: Entry) =>
       Effect.gen(function* () {
         const told = yield* presence.recipients(target, entry);
         if (told === null) return;
         yield* sql.afterCommit(presence.tell(told));
-        yield* transaction(pushes.record(told));
+        yield* transaction(phones.record(told));
       }).pipe(
         Effect.catchCauseIf(
           (cause) => !Cause.hasInterruptsOnly(cause),

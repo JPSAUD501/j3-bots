@@ -338,7 +338,7 @@ const flag = (value: number) => value === 1;
 /**
  * The secret values the database keeps in the clear, for the scrubber: each
  * routine's webhook secret, each event subscription's token and signing
- * secret, and each phone's push token.
+ * secret.
  */
 const databaseSecrets = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -349,7 +349,6 @@ const databaseSecrets = Effect.gen(function* () {
       SELECT webhook_secret AS value FROM routines WHERE webhook_secret IS NOT NULL
       UNION ALL SELECT webhook_token FROM routine_event_listeners WHERE webhook_token IS NOT NULL
       UNION ALL SELECT webhook_secret FROM routine_event_listeners WHERE webhook_secret IS NOT NULL
-      UNION ALL SELECT token FROM push_registrations
     `,
   })(undefined).pipe(
     Effect.map((rows) => rows.map((row) => Redacted.make(row.value))),

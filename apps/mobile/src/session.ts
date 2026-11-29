@@ -54,12 +54,10 @@ export interface SessionDevice {
   readonly forgetFiles: Effect.Effect<void>;
   readonly makePlatform: (origin: URL) => Layer.Layer<Platform>;
   /**
-   * Starts ending the phone's pushes for a pairing it left, even one the
-   * server still lists, and clearing the notifications that pairing
-   * received. It waits on the push service, so the session does not wait for
-   * it: a pairing made next is not held up. Never fails.
+   * Ends the phone's link for a pairing it left, even one the server still
+   * lists, and clears the notifications that came through it. Never fails.
    */
-  readonly endPush: () => void;
+  readonly endPhoneLink: () => void;
 }
 
 export interface Session {
@@ -96,7 +94,7 @@ export interface Session {
    * Leaves the server the app runs a client for, so the operator can pair
    * with another: signs this phone out (on the server only if it is
    * connected), which deletes the pairing's drafts, unsent messages and
-   * credential here, deletes the files opened from it, and ends its pushes.
+   * credential here, deletes the files opened from it, and ends its phone link.
    * Resolves `false` when the credential could not be deleted, and the
    * server is kept.
    */
@@ -105,7 +103,7 @@ export interface Session {
    * Forgets this phone's sign-in when it cannot be read: deletes the stored
    * credential, with the pairing's drafts, unsent messages and the files
    * opened from it, lets go of any client, so the pairing screen opens, and
-   * ends the pairing's pushes. Resolves `false` when the credential could not
+   * ends the pairing's phone link. Resolves `false` when the credential could not
    * be deleted.
    */
   readonly forget: () => Promise<boolean>;
@@ -144,12 +142,12 @@ export const makeSession = (device: SessionDevice): Session => {
 
   /**
    * After the stored pairing was forgotten: none of the files opened from it,
-   * the pairing screen, and none of its pushes.
+   * the pairing screen, and no phone link for it.
    */
   const left = async () => {
     await Effect.runPromise(device.forgetFiles);
     await close();
-    device.endPush();
+    device.endPhoneLink();
   };
 
   /** Whether `effect` succeeded. */
@@ -212,7 +210,7 @@ export const makeSession = (device: SessionDevice): Session => {
               await Effect.runPromise(device.forgetFiles);
               await current.client.dispose();
               state.set({ _tag: "none" });
-              device.endPush();
+              device.endPhoneLink();
               return true;
           }
         } finally {

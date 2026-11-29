@@ -134,6 +134,15 @@ export const HTTP_PATHS = {
    * `voice` serves it; an older one answers 404.
    */
   voice: "/api/voice/ws",
+  /**
+   * A phone's link (decision 0128): the Android app's foreground service
+   * dials it and keeps it open, `PhoneClientFrame` and `PhoneServerFrame` as
+   * JSON text. The upgrade carries the device token as a bearer; one without
+   * a valid token is answered 401 and never becomes a socket, which tells the
+   * phone to stop dialing. `PHONE_CLOSE_CODES` lists why the server closes
+   * one. A server before 0.19 answers 404.
+   */
+  phoneLink: "/api/phone/link",
 } as const;
 
 /**

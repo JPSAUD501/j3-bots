@@ -8,19 +8,26 @@ import {
 } from "@j3-bots/client-runtime/react";
 import { settingsPageWords } from "@j3-bots/client-runtime/wording";
 import { layout } from "@j3-bots/design-tokens";
-import { type RouteProp, useFocusEffect, useIsFocused, useRoute } from "@react-navigation/native";
+import {
+  type RouteProp,
+  useFocusEffect,
+  useIsFocused,
+  useNavigation,
+  useRoute,
+} from "@react-navigation/native";
 import { useCallback } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { phoneLinkAvailable, usePhoneLink } from "../platform/phoneLink.ts";
 import { ConnectorsSection } from "../connectors/ConnectorsSection.tsx";
 import { useI18n } from "../i18n.ts";
-import type { Screens } from "../navigation.tsx";
+import type { Navigation, Screens } from "../navigation.tsx";
 import { SecretsSection } from "../secrets/SecretsSection.tsx";
 import { Text } from "../text.tsx";
 import { AboutSection } from "./About.tsx";
 import { BrowserSection } from "./BrowserSettings.tsx";
 import { DevicesSection } from "./Devices.tsx";
-import { usePhoneNotifications } from "./phoneNotifications.ts";
+import { PhoneLinkSection } from "./PhoneLink.tsx";
 import { NotificationsSection, YouSection } from "./Profile.tsx";
 import { ProvidersSection } from "./Providers.tsx";
 import { AppearanceSection, ServerSection, SignOutSection } from "./ThisPhone.tsx";
@@ -71,6 +78,8 @@ function PageBody({ page }: { readonly page: SettingsPage }) {
       return <YouSection connected={connected} />;
     case "notifications":
       return <NotificationsPage connected={connected} />;
+    case "phone":
+      return <PhoneLinkSection />;
     case "appearance":
       return <AppearanceSection />;
     case "voice":
@@ -102,9 +111,24 @@ function PageBody({ page }: { readonly page: SettingsPage }) {
   }
 }
 
-/** The notifications, with this phone's own permission. */
+/** The notifications, with whether this phone stays connected to get them, and the way to its page. */
 function NotificationsPage({ connected }: { readonly connected: boolean }) {
-  return <NotificationsSection connected={connected} thisPhone={usePhoneNotifications()} />;
+  return phoneLinkAvailable ? (
+    <LinkedNotificationsPage connected={connected} />
+  ) : (
+    <NotificationsSection connected={connected} />
+  );
+}
+
+function LinkedNotificationsPage({ connected }: { readonly connected: boolean }) {
+  const navigation = useNavigation<Navigation>();
+  const linked = usePhoneLink()?.status.on ?? false;
+  return (
+    <NotificationsSection
+      connected={connected}
+      thisPhone={{ linked, open: () => navigation.push("settingsPage", { page: "phone" }) }}
+    />
+  );
 }
 
 /** What each provider allows and who spends it; the turns are read while the page is in front. */

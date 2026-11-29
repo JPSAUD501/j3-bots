@@ -27,7 +27,6 @@ import {
   NotFound,
   PROTOCOL_VERSION,
   ProviderId,
-  PushToken,
   ReactionEmoji,
   RoomId,
   ServerInfo,
@@ -699,7 +698,7 @@ const reachedBy = (deviceId: DeviceId, target: EntryTarget, entry: Entry) =>
   Effect.gen(function* () {
     const recipients = yield* (yield* Server.Presence).recipients(target, entry);
     if (recipients?.live.includes(deviceId)) return "live";
-    if (recipients?.push.includes(deviceId)) return "push";
+    if (recipients?.phones.includes(deviceId)) return "phone";
     return "none";
   });
 
@@ -1862,7 +1861,7 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
   );
 
   it.effect(
-    "has no socket open on the server in the background, so it is pushed to, and opens one when the app returns",
+    "has no socket open on the server in the background, so its phone's link is told, and opens one when the app returns",
     () =>
       Effect.gen(function* () {
         const { views } = yield* Taps;
@@ -1870,16 +1869,7 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
         const lifecycle = yield* TestPlatform.TestLifecycle;
         yield* pairAndConnect;
         const deviceId = yield* connection.deviceId;
-        const commandId = yield* (yield* Actions).commandId;
-        yield* connection.call((rpc) =>
-          rpc["push.register"]({
-            commandId,
-            provider: "expo",
-            token: PushToken.make("ExponentPushToken[background]"),
-            platform: "android",
-            language: "en",
-          }),
-        );
+        yield* Server.linkPhone(deviceId);
         const courier = yield* createBot("Courier");
         const target: EntryTarget = { _tag: "conversation", botId: courier };
         const said = yield* botSays(courier, "Back soon");
@@ -1889,7 +1879,7 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
 
         yield* lifecycle.set("background");
         yield* reachedBy(deviceId, target, said).pipe(
-          Effect.repeat({ until: (way) => way === "push", schedule: Schedule.spaced("5 millis") }),
+          Effect.repeat({ until: (way) => way === "phone", schedule: Schedule.spaced("5 millis") }),
         );
         assert.deepStrictEqual(connection.state.get(), { _tag: "background" });
 
@@ -1897,7 +1887,7 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
         yield* waitFor(connection.state, isConnected);
         yield* Queue.take(views);
         assert.strictEqual(yield* reachedBy(deviceId, target, said), "live");
-      }).pipe(Effect.provide(client())),
+      }).pipe(Effect.scoped, Effect.provide(client())),
   );
 
   it.effect(

@@ -6,7 +6,6 @@ import {
   type CommandError,
   CommandId,
   type Notification,
-  PushToken,
   type Routine,
   type RoutineId,
   type RoutineRun,
@@ -47,7 +46,7 @@ import {
 import { BotTools } from "../tools/BotTools.ts";
 import { BotStates } from "../turns/BotStates.ts";
 import { Stops } from "../turns/Stops.ts";
-import { TestPushService } from "../testing/push.ts";
+import { linkPhone } from "../testing/phone.ts";
 import { RoutineRunner } from "./RoutineRunner.ts";
 import { WEBHOOK_BODY_LIMIT } from "./webhook.ts";
 import { Routines } from "./Routines.ts";
@@ -295,42 +294,21 @@ it.effect(
     }).pipe(Effect.provide(TestDomain.layer)),
 );
 
-it.effect("pushes the phone again when the same run needs the operator again", () =>
+it.effect("notifies the phone again when the same run needs the operator again", () =>
   Effect.gen(function* () {
     const ana = yield* createBot("Ana");
     const bia = yield* createBot("Bia");
     const devices = yield* Devices;
     const { code } = yield* devices.startPairing;
-    const phone = (yield* devices.pair({ code, name: "Phone" })).deviceId;
-    yield* devices.registerPush({
-      commandId: command(),
-      deviceId: phone,
-      registration: {
-        provider: "expo",
-        token: PushToken.make("ExponentPushToken[fixture-phone]"),
-        platform: "android",
-        language: "en",
-      },
-    });
-    const service = yield* TestPushService;
-    // What the push service was handed, once it was handed `count` messages.
-    const pushed = (count: number) =>
-      eventually(
-        service.sends.pipe(
-          Effect.map((sends) =>
-            sends.length === count
-              ? Option.some(sends.map(({ title, body }) => ({ title, body })))
-              : Option.none(),
-          ),
-        ),
-      );
+    const link = yield* linkPhone((yield* devices.pair({ code, name: "Phone" })).deviceId);
+    const next = link.nextNotification.pipe(Effect.map(({ title, body }) => ({ title, body })));
 
     const routine = yield* ranRoutine(ana, [gather(ana.id), yes, draft(bia.id)]);
     yield* doStep(yield* stepTurn(routine.id, ana.id), { result: "3 need a reply", ask: ASK });
     const waiting = yield* runWhen(routine, (run) => states(run)[1] === "waiting");
-    assert.deepStrictEqual(yield* pushed(1), [{ title: "Ana", body: "Inbox waits for your yes" }]);
+    assert.deepStrictEqual(yield* next, { title: "Ana", body: "Inbox waits for your yes" });
 
-    // The yes's push waits for its receipt when Bia's step fails.
+    // The phone has not said it received the yes's notification when Bia's step fails.
     yield* answer(waiting.id, "yes");
     yield* doStep(yield* stepTurn(routine.id, bia.id), {
       result: "The mail app asks to sign in again.",
@@ -342,11 +320,8 @@ it.effect("pushes the phone again when the same run needs the operator again", (
       [run.steps?.[2]?.failure, run.steps?.[2]?.partial, run.retryable],
       ["blocked", true, true],
     );
-    assert.deepStrictEqual((yield* pushed(2))[1], {
-      title: "Ana",
-      body: "Inbox stopped at Bia’s step",
-    });
-  }).pipe(Effect.provide(TestDomain.layer)),
+    assert.deepStrictEqual(yield* next, { title: "Ana", body: "Inbox stopped at Bia’s step" });
+  }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );
 
 it.effect("takes an answer only for the yes the operator saw", () =>

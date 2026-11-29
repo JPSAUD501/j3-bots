@@ -119,7 +119,14 @@ function DeviceRow(props: {
             : device.lastSeenAt === null
               ? t("settings.device.neverSeen")
               : t("settings.device.lastSeen", { when: activityTime(device.lastSeenAt, ctx) })}
-          {device.pushRegistered && ` · ${t("settings.device.pushOn")}`}
+          {device.phone !== undefined &&
+            ` · ${
+              device.phone.connected
+                ? t("settings.device.phone.connected")
+                : t("settings.device.phone.offline", {
+                    when: activityTime(device.phone.since, ctx),
+                  })
+            }`}
         </Text>
         <Problem>
           {state === "failed" ? t("settings.device.revoke.failed", { name: device.name }) : null}

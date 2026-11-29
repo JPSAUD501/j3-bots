@@ -28,6 +28,7 @@ import { providerGate } from "./engine.ts";
 export type SettingsPage =
   | "you"
   | "notifications"
+  | "phone"
   | "appearance"
   | "voice"
   | "providers"
@@ -43,11 +44,11 @@ export type SettingsPage =
 /**
  * Settings' pages in the order they are listed, in groups set apart by space:
  * the operator's own, then what the bots run on and use, then this setup. A
- * client leaves out a page it has nothing for, as a browser does `where`, and
- * `voice` facing a server older than dictation.
+ * client leaves out a page it has nothing for, as a browser does `where` and
+ * `phone`, and `voice` facing a server older than dictation.
  */
 export const settingsGroups: ReadonlyArray<ReadonlyArray<SettingsPage>> = [
-  ["you", "notifications", "appearance", "voice"],
+  ["you", "notifications", "phone", "appearance", "voice"],
   ["providers", "usage", "connectors", "t3code", "secrets", "browser"],
   ["devices", "where", "updates"],
 ];

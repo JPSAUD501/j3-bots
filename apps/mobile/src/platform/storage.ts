@@ -131,6 +131,12 @@ const readStored = (secure: SecureValue) =>
 export const storedServer = (secure: SecureValue) =>
   readStored(secure).pipe(Effect.map(Option.map(({ server }) => server)));
 
+/**
+ * The device credential with the server it is for, if any: what the phone's
+ * link dials that server with (`phoneLink.ts`). Fails as `storedServer` does.
+ */
+export const storedCredential = (secure: SecureValue) => readStored(secure);
+
 const credentialOf = (stored: StoredCredential): DeviceCredential => ({
   deviceId: stored.deviceId,
   token: Redacted.make(stored.token),

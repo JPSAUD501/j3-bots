@@ -29,7 +29,6 @@ import * as Listener from "./listener.ts";
 import * as ServerLogFile from "./logs/ServerLogFile.ts";
 import * as Sqlite from "./persistence/Sqlite.ts";
 import * as ReleaseFeed from "./releases/ReleaseFeed.ts";
-import * as ExpoPushSender from "./push/ExpoPushSender.ts";
 import * as BasePrompt from "./settings/BasePrompt.ts";
 import * as SettingsStore from "./settings/SettingsStore.ts";
 import * as AccountPreferences from "./settings/AccountPreferences.ts";
@@ -125,8 +124,7 @@ const engine = Layer.unwrap(
  * The whole server. Built in dependency order: configuration, the home taken
  * for this process (a second server for the same home stops there, before it
  * opens the database), the migrated database, the shipped skills and the
- * engine that links them into each harness home, with the push sender (Expo's),
- * the domain, then the client listener, and then the tool endpoint and the
+ * engine that links them into each harness home, the domain, then the client listener, and then the tool endpoint and the
  * admin channels, which report where the client listener bound: the admin
  * socket where the system has one (`hasAdminSocket`), and with `adminFd` the
  * pipe inherited there. Where it bound
@@ -166,7 +164,6 @@ export const layer = (options: { readonly adminFd: Option.Option<number> }) =>
     Layer.provide(
       Layer.mergeAll(
         engine,
-        ExpoPushSender.layer,
         DiskSpace.layer,
         OAuthEndpoints.layer,
         CloudSpeech.layer,

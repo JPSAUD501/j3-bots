@@ -16,42 +16,43 @@ import type { Recipients } from "../presence/Presence.ts";
 import { Signals } from "../turns/Signals.ts";
 
 /**
- * How long a push may wait to be handed to the push service. Past that, what
- * it says is old, and the roster shows the entry unread anyway.
+ * How long a notification may wait for its phone's link. Past that, what it
+ * says is old, and the roster shows the entry unread anyway.
  */
 const SEND_WINDOW = Duration.hours(1);
 
 const Name = Schema.Struct({ name: Schema.String });
 const BotName = Schema.Struct({ name: Schema.String, title: Schema.String });
 
-const Registered = Schema.Struct({ device_id: DeviceId, language: Language });
-const decodeRegistered = Schema.decodeUnknownEffect(Registered);
+const Linked = Schema.Struct({ device_id: DeviceId, language: Language });
+const decodeLinked = Schema.decodeUnknownEffect(Linked);
 
 /**
- * The pushes to make (`docs/architecture/server.md`, Notifications). Each
- * device to push an entry's notification to gets one delivery, written in the
- * transaction that adds the entry and worded then, in the language the device
- * registered with: the push says what the operator's settings allowed at that
- * moment, a preview included only if they allowed previews, and keeps the
- * same words without the preview for a send made after previews were turned
- * off. The delivery worker (`PushWorker`) sends them.
+ * The notifications to send over phones' links (`docs/architecture/server.md`,
+ * Notifications). Each phone an entry's notification reaches gets one
+ * delivery, written in the transaction that adds the entry and worded then,
+ * in the language the phone's app said it shows: it says what the operator's
+ * settings allowed at that moment, a preview included only if they allowed
+ * previews, and keeps the same words without the preview for a send made
+ * after previews were turned off. The delivery worker (`PhoneWorker`) sends
+ * them.
  */
-export class PushDeliveries extends Context.Service<
-  PushDeliveries,
+export class PhoneDeliveries extends Context.Service<
+  PhoneDeliveries,
   {
     /**
-     * Writes a delivery for each device to push of `recipients`, through the
-     * current transaction, and nudges the worker once it commits. None for a
-     * bot or room that has no name to show, nor for a registration that cannot
-     * be read. Fails only with a defect: the entry's append keeps it from
+     * Writes a delivery for each phone of `recipients`, through the current
+     * transaction, and nudges the worker once it commits. None for a bot or
+     * room that has no name to show, nor for a phone's link that cannot be
+     * read. Fails only with a defect: the entry's append keeps it from
      * costing the entry (`Entries`).
      */
     readonly record: (recipients: Recipients) => Effect.Effect<void>;
   }
->()("@j3-bots/server/push/PushDeliveries") {}
+>()("@j3-bots/server/phone/PhoneDeliveries") {}
 
 export const layer = Layer.effect(
-  PushDeliveries,
+  PhoneDeliveries,
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const ids = yield* Ids;
@@ -71,8 +72,8 @@ export const layer = Layer.effect(
       execute: (id) => sql`SELECT name FROM rooms WHERE id = ${id}`,
     });
 
-    const record = Effect.fn("PushDeliveries.record")(function* (recipients: Recipients) {
-      if (recipients.push.length === 0) return;
+    const record = Effect.fn("PhoneDeliveries.record")(function* (recipients: Recipients) {
+      if (recipients.phones.length === 0) return;
       const { notification } = recipients;
       // The bot the notification is from, and the bot of a routine's step it names.
       const stepBotId = notification.routine?.stepBotId ?? null;
@@ -93,19 +94,19 @@ export const layer = Layer.effect(
       const now = yield* DateTime.now;
       const at = timeText(now);
       const deadline = timeText(DateTime.addDuration(now, SEND_WINDOW));
-      // Read one by one, so a registration that cannot be read is skipped alone.
-      const registrations = yield* sql`
-        SELECT device_id, language FROM push_registrations
-        WHERE ${sql.in("device_id", recipients.push)}
+      // Read one by one, so a link that cannot be read is skipped alone.
+      const links = yield* sql`
+        SELECT device_id, language FROM phone_links
+        WHERE ${sql.in("device_id", recipients.phones)}
       `;
       let written = false;
-      for (const row of registrations) {
-        const registered = yield* decodeRegistered(row).pipe(Effect.option);
-        const catalog = Option.flatMap(registered, ({ language }) =>
+      for (const row of links) {
+        const linked = yield* decodeLinked(row).pipe(Effect.option);
+        const catalog = Option.flatMap(linked, ({ language }) =>
           Option.fromNullishOr(catalogs.get(language)),
         );
-        if (Option.isNone(registered) || Option.isNone(catalog)) {
-          yield* Effect.logWarning("A push registration cannot be read; it is not pushed to").pipe(
+        if (Option.isNone(linked) || Option.isNone(catalog)) {
+          yield* Effect.logWarning("A phone's link cannot be read; it is not notified").pipe(
             Effect.annotateLogs({
               entryId: notification.entryId,
               deviceId: typeof row["device_id"] === "string" ? row["device_id"] : null,
@@ -125,27 +126,25 @@ export const layer = Layer.effect(
               );
         if (plain === null) continue;
         yield* sql`
-          INSERT INTO push_deliveries (
-            id, entry_id, device_id, status, title, body, plain_body, due_at, deadline_at,
-            created_at
+          INSERT INTO phone_deliveries (
+            id, entry_id, device_id, title, body, plain_body, deadline_at, created_at
           ) VALUES (
-            ${yield* ids.make("push")}, ${notification.entryId}, ${registered.value.device_id},
-            'pending', ${text.title}, ${text.body}, ${plain.body}, ${at}, ${deadline}, ${at}
+            ${yield* ids.make("phone")}, ${notification.entryId}, ${linked.value.device_id},
+            ${text.title}, ${text.body}, ${plain.body}, ${deadline}, ${at}
           )
           -- A routine run's card notifies again when it needs the operator again:
           -- a fresh delivery takes the earlier one's place, under a new id, so
-          -- a send of the earlier one still in flight records nothing on it.
+          -- the phone's word that it received the earlier one ends nothing.
           ON CONFLICT (entry_id, device_id) DO UPDATE SET
-            id = excluded.id, status = 'pending', title = excluded.title, body = excluded.body,
-            plain_body = excluded.plain_body, attempts = 0, generation = NULL, receipt_id = NULL,
-            due_at = excluded.due_at, deadline_at = excluded.deadline_at,
+            id = excluded.id, title = excluded.title, body = excluded.body,
+            plain_body = excluded.plain_body, deadline_at = excluded.deadline_at,
             created_at = excluded.created_at
         `;
-        if (!written) yield* sql.afterCommit(signals.push.fire);
+        if (!written) yield* sql.afterCommit(signals.phone.fire);
         written = true;
       }
     }, Effect.orDie);
 
-    return PushDeliveries.of({ record });
+    return PhoneDeliveries.of({ record });
   }),
 );

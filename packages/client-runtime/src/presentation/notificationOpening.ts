@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { type DeviceId, type EntryTarget, PushData, type RosterItem } from "@j3-bots/contracts";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
+import type { DeviceId, EntryTarget, RosterItem } from "@j3-bots/contracts";
 import type { Synced } from "../stores/synced.ts";
 
 /** A notification the operator opened: what it is about, and the pairing that received it. */
@@ -16,10 +14,7 @@ export type NotificationOpening =
   | { readonly _tag: "open"; readonly target: EntryTarget }
   /** The roster has not loaded yet: decide again once it has. */
   | { readonly _tag: "wait" }
-  /**
-   * Opens nothing: another pairing received it, or the bot or room it is
-   * about is gone, or it says nothing a client can read.
-   */
+  /** Opens nothing: another pairing received it, or the bot or room it is about is gone. */
   | { readonly _tag: "drop" };
 
 const drop: NotificationOpening = { _tag: "drop" };
@@ -51,21 +46,3 @@ export const notificationOpening = (
   if (roster._tag === "loading") return wait;
   return lists(roster.value, opened.target) ? { _tag: "open", target: opened.target } : drop;
 };
-
-const decodePushData = Schema.decodeUnknownOption(PushData);
-
-/**
- * What tapping a push does, from the data the push carried (`PushData`, as
- * the push service hands it to the app): as `notificationOpening`, for the
- * device the server sent it to. Data that does not decode opens nothing.
- */
-export const pushOpening = (
-  data: unknown,
-  pairing: DeviceId | null,
-  roster: Synced<ReadonlyArray<RosterItem>>,
-): NotificationOpening =>
-  Option.match(decodePushData(data), {
-    onNone: () => drop,
-    onSome: ({ deviceId, target }) =>
-      notificationOpening({ target, pairing: deviceId }, pairing, roster),
-  });

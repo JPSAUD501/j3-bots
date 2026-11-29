@@ -30,6 +30,7 @@ import {
   Plug,
   RefreshCw,
   Server,
+  Smartphone,
   SquareTerminal,
   UserRound,
 } from "lucide-react-native";
@@ -40,12 +41,14 @@ import { Icon } from "../components/Icon.tsx";
 import { useI18n } from "../i18n.ts";
 import type { Navigation } from "../navigation.tsx";
 import { usePhoneRecognizer } from "../platform/dictation.ts";
+import { phoneLinkAvailable } from "../platform/phoneLink.ts";
 import { PressScale } from "../press.tsx";
 import { Text } from "../text.tsx";
 
 const pageIcons: Record<SettingsPage, LucideIcon> = {
   you: UserRound,
   notifications: Bell,
+  phone: Smartphone,
   appearance: Palette,
   voice: Mic,
   providers: Cpu,
@@ -66,7 +69,8 @@ const pageIcons: Record<SettingsPage, LucideIcon> = {
  * a dot: the engine or no provider able to run a bot, a connector that needs
  * them, or a server update on offer. Voice is listed while the server keeps
  * dictation's settings, or, facing a server older than dictation through it,
- * while this phone dictates by itself. On a wide screen it keeps to the
+ * while this phone dictates by itself; the phone's link where this app can
+ * keep one, on Android. On a wide screen it keeps to the
  * conversation's text column.
  */
 export function SettingsScreen() {
@@ -79,8 +83,18 @@ export function SettingsScreen() {
   const voice = settings._tag === "ready" ? settings.value.voice : null;
   const phone = usePhoneRecognizer(voice?.language ?? "auto");
   // T3 Code is connected from the web and desktop apps; this app has no page for it yet.
-  const listed = (page: SettingsPage): boolean =>
-    page === "t3code" ? false : page !== "voice" || voice !== null || phone?.state === "ready";
+  const listed = (page: SettingsPage): boolean => {
+    switch (page) {
+      case "t3code":
+        return false;
+      case "voice":
+        return voice !== null || phone?.state === "ready";
+      case "phone":
+        return phoneLinkAvailable;
+      default:
+        return true;
+    }
+  };
   useFocusEffect(
     useCallback(() => {
       client.refreshSettings();

@@ -2,18 +2,14 @@
 // @effect-diagnostics nodeBuiltinImport:off -- pairing codes are compared with node:crypto's native constant-time comparison; Effect's is a JavaScript loop the runtime makes no timing promise for.
 import * as NodeCrypto from "node:crypto";
 import {
-  type CommandId,
-  type Conflict,
   Device,
   DeviceId,
   DeviceToken,
   Invalid,
   Label,
-  NotFound,
   PAIRING_CODE_LENGTH,
   PairingCode,
   type PairResult,
-  type PushRegistration,
   RateLimited,
 } from "@j3-bots/contracts";
 import * as Base64Url from "effect/encoding/Base64Url";
@@ -29,10 +25,9 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { hashDeviceToken } from "../auth/DeviceAuth.ts";
-import { CommandReceipts } from "../commands/CommandReceipts.ts";
 import { Ids } from "../Ids.ts";
 import { Flag, Time, timeText } from "../persistence/columns.ts";
-import { transactional } from "../persistence/transaction.ts";
+import { PhoneLinks } from "../phone/PhoneLinks.ts";
 
 /** Crockford base32 in upper case, as `PairingCode` takes it. */
 const CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -57,28 +52,28 @@ const DeviceRow = Schema.Struct({
   name: Label,
   paired_at: Time,
   last_seen_at: Schema.NullOr(Time),
-  push_registered: Flag,
+  /** When the phone's link was last heard from, for a phone whose link is on. */
+  phone_heard_at: Schema.NullOr(Time),
 });
 
-/** A device paired and not revoked, and whether it registered for push. */
+/** A device paired and not revoked, and whether it is a phone whose link is on. */
 export interface PairedDevice {
   readonly id: DeviceId;
-  readonly pushRegistered: boolean;
+  readonly phoneLinked: boolean;
 }
 
-const PairedRow = Schema.Struct({ id: DeviceId, push_registered: Flag });
+const PairedRow = Schema.Struct({ id: DeviceId, phone_linked: Flag });
 
 /**
- * Paired clients, pairing a new one, and where to push to each. A code is
+ * Paired clients and pairing a new one. A code is
  * shown on a paired client, works once within five minutes, and is exchanged
  * for a device token, of which only the hash is stored. A presented code is
  * compared with every live code, each in constant time. Failed attempts count
  * across every source: five within fifteen minutes lock pairing for fifteen
  * minutes, and only the operator on the host lifts the lock sooner (`unlock`,
  * through the admin socket). Codes, failures and the lock live in memory, so
- * a restart of the server forgets them. A push registration is stored, one
- * per device at most, and revoking the device deletes it
- * (`DeviceAuth.revoke`).
+ * a restart of the server forgets them. Whether a phone's link is on, and
+ * whether it is open now, is `PhoneLinks`'.
  */
 export class Devices extends Context.Service<
   Devices,
@@ -105,6 +100,8 @@ export class Devices extends Context.Service<
     readonly unlock: Effect.Effect<void>;
     /** Devices not revoked, oldest first, marking the one `current` names. */
     readonly list: (current: DeviceId) => Effect.Effect<ReadonlyArray<Device>>;
+    /** The devices whose phone's link is on, oldest first, none marked as current. */
+    readonly phones: Effect.Effect<ReadonlyArray<Device>>;
     /** How many devices are paired and not revoked. */
     readonly pairedCount: Effect.Effect<number>;
     /**
@@ -112,26 +109,6 @@ export class Devices extends Context.Service<
      * current transaction.
      */
     readonly paired: Effect.Effect<ReadonlyArray<PairedDevice>>;
-    /**
-     * Stores where to push to the device, replacing its earlier registration
-     * and taking the token from any other device that held it, once per
-     * command. `NotFound("device")` when the device is revoked, even for a
-     * command it sent before.
-     */
-    readonly registerPush: (input: {
-      readonly commandId: CommandId;
-      readonly deviceId: DeviceId;
-      readonly registration: PushRegistration;
-    }) => Effect.Effect<void, NotFound | Conflict>;
-    /**
-     * Deletes the device's push registration, if it has one, once per command.
-     * `NotFound("device")` when the device is revoked, even for a command it
-     * sent before.
-     */
-    readonly unregisterPush: (input: {
-      readonly commandId: CommandId;
-      readonly deviceId: DeviceId;
-    }) => Effect.Effect<void, NotFound | Conflict>;
   }
 >()("@j3-bots/server/devices/Devices") {}
 
@@ -142,7 +119,7 @@ export const layer = Layer.effect(
     const random = yield* SecureRandom.SecureRandom;
     const digest = yield* Digest.Digest;
     const ids = yield* Ids;
-    const receipts = yield* CommandReceipts;
+    const links = yield* PhoneLinks;
     const codes = new Map<string, number>();
     let failures: ReadonlyArray<number> = [];
     let lockedUntil = 0;
@@ -151,9 +128,8 @@ export const layer = Layer.effect(
       Request: Schema.Void,
       Result: DeviceRow,
       execute: () => sql`
-        SELECT d.id, d.name, d.paired_at, d.last_seen_at,
-          p.device_id IS NOT NULL AS push_registered
-        FROM devices d LEFT JOIN push_registrations p ON p.device_id = d.id
+        SELECT d.id, d.name, d.paired_at, d.last_seen_at, p.heard_at AS phone_heard_at
+        FROM devices d LEFT JOIN phone_links p ON p.device_id = d.id
         WHERE d.revoked_at IS NULL ORDER BY d.paired_at, d.id
       `,
     });
@@ -224,17 +200,34 @@ export const layer = Layer.effect(
       lockedUntil = 0;
     });
 
-    const list = Effect.fn("Devices.list")(function* (current: DeviceId) {
+    const described = Effect.fn("Devices.described")(function* (current: DeviceId | null) {
       const rows = yield* deviceRows(undefined).pipe(Effect.orDie);
-      return rows.map((row): Device => ({
-        id: row.id,
-        name: row.name,
-        pairedAt: row.paired_at,
-        lastSeenAt: row.last_seen_at,
-        current: row.id === current,
-        pushRegistered: row.push_registered,
-      }));
+      const devices: Array<Device> = [];
+      for (const row of rows) {
+        const open = row.phone_heard_at === null ? null : yield* links.openSince(row.id);
+        devices.push({
+          id: row.id,
+          name: row.name,
+          pairedAt: row.paired_at,
+          lastSeenAt: row.last_seen_at,
+          current: row.id === current,
+          pushRegistered: row.phone_heard_at !== null,
+          ...(row.phone_heard_at === null
+            ? {}
+            : {
+                phone:
+                  open === null
+                    ? { connected: false, since: row.phone_heard_at }
+                    : { connected: true, since: open },
+              }),
+        });
+      }
+      return devices;
     });
+    const list = (current: DeviceId) => described(current);
+    const phones = described(null).pipe(
+      Effect.map((devices) => devices.filter(({ phone }) => phone !== undefined)),
+    );
 
     const pairedCount = SqlSchema.findOne({
       Request: Schema.Void,
@@ -249,101 +242,16 @@ export const layer = Layer.effect(
       Request: Schema.Void,
       Result: PairedRow,
       execute: () => sql`
-        SELECT d.id, p.device_id IS NOT NULL AS push_registered
-        FROM devices d LEFT JOIN push_registrations p ON p.device_id = d.id
+        SELECT d.id, p.device_id IS NOT NULL AS phone_linked
+        FROM devices d LEFT JOIN phone_links p ON p.device_id = d.id
         WHERE d.revoked_at IS NULL ORDER BY d.paired_at, d.id
       `,
     })(undefined).pipe(
       Effect.map((rows) =>
-        rows.map((row): PairedDevice => ({ id: row.id, pushRegistered: row.push_registered })),
+        rows.map((row): PairedDevice => ({ id: row.id, phoneLinked: row.phone_linked })),
       ),
       Effect.orDie,
     );
-
-    const isPaired = SqlSchema.findOneOption({
-      Request: DeviceId,
-      Result: Schema.Struct({ id: DeviceId }),
-      execute: (id) => sql`SELECT id FROM devices WHERE id = ${id} AND revoked_at IS NULL`,
-    });
-
-    /**
-     * Runs a device's command only while the device is paired. The check comes
-     * before the command's receipt is read, in the same transaction, so a
-     * command replayed after the device was revoked is refused rather than
-     * answered from its receipt, and a revocation cannot slip in between.
-     */
-    const asPairedDevice = <A, E, R>(
-      deviceId: DeviceId,
-      command: Effect.Effect<A, E, R>,
-    ): Effect.Effect<A, E | NotFound, R> =>
-      Effect.gen(function* () {
-        if (Option.isNone(yield* isPaired(deviceId).pipe(Effect.orDie))) {
-          return yield* new NotFound({ resource: "device" });
-        }
-        return yield* command;
-      }).pipe(transactional(sql));
-
-    const registerPush = Effect.fn("Devices.registerPush")(function* (input: {
-      readonly commandId: CommandId;
-      readonly deviceId: DeviceId;
-      readonly registration: PushRegistration;
-    }) {
-      const { provider, token, platform, language } = input.registration;
-      yield* asPairedDevice(
-        input.deviceId,
-        receipts.once({
-          commandId: input.commandId,
-          method: "push.register",
-          payload: { deviceId: input.deviceId, ...input.registration },
-          result: Schema.Void,
-          apply: Effect.gen(function* () {
-            const at = timeText(yield* DateTime.now);
-            // A new generation, even for the same token: an answer to a send
-            // made before this registration says nothing about it.
-            const generation = yield* ids.make("registration");
-            yield* sql`
-              DELETE FROM push_registrations
-              WHERE provider = ${provider} AND token = ${token} AND device_id <> ${input.deviceId}
-            `.pipe(Effect.orDie);
-            yield* sql`
-              INSERT INTO push_registrations (
-                device_id, provider, token, platform, language, updated_at, generation
-              ) VALUES (
-                ${input.deviceId}, ${provider}, ${token}, ${platform}, ${language}, ${at},
-                ${generation}
-              )
-              ON CONFLICT (device_id) DO UPDATE SET
-                provider = excluded.provider,
-                token = excluded.token,
-                platform = excluded.platform,
-                language = excluded.language,
-                updated_at = excluded.updated_at,
-                generation = excluded.generation,
-                failures = 0
-            `.pipe(Effect.orDie);
-          }),
-        }),
-      );
-    });
-
-    const unregisterPush = Effect.fn("Devices.unregisterPush")(function* (input: {
-      readonly commandId: CommandId;
-      readonly deviceId: DeviceId;
-    }) {
-      yield* asPairedDevice(
-        input.deviceId,
-        receipts.once({
-          commandId: input.commandId,
-          method: "push.unregister",
-          payload: { deviceId: input.deviceId },
-          result: Schema.Void,
-          apply: sql`DELETE FROM push_registrations WHERE device_id = ${input.deviceId}`.pipe(
-            Effect.asVoid,
-            Effect.orDie,
-          ),
-        }),
-      );
-    });
 
     return Devices.of({
       startPairing,
@@ -352,10 +260,9 @@ export const layer = Layer.effect(
       lockedUntil: lockedUntilNow,
       unlock,
       list,
+      phones,
       pairedCount,
       paired,
-      registerPush,
-      unregisterPush,
     });
   }),
 ).pipe(Layer.provide([Digest.layerWebCrypto, SecureRandom.layerWebCrypto]));

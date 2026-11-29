@@ -1,7 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as Schema from "effect/Schema";
-import { DeviceId, EntryId, Label, Language } from "./base.ts";
-import { EntryTarget } from "./entry.ts";
+import { DeviceId, Label } from "./base.ts";
+
+/**
+ * Where a phone's link stands (decision 0128): open now, or gone since the
+ * server last heard from it. `since` is when it opened, or that last time.
+ */
+export const PhoneLinkState = Schema.Struct({
+  connected: Schema.Boolean,
+  since: Schema.DateTimeUtc,
+});
+export type PhoneLinkState = typeof PhoneLinkState.Type;
 
 /** A paired client. */
 export const Device = Schema.Struct({
@@ -12,59 +21,17 @@ export const Device = Schema.Struct({
   /** The device this connection belongs to. */
   current: Schema.Boolean,
   /**
-   * The device registered for push notifications (`push.register`): the server
-   * pushes to it while it has no socket open.
+   * Notifications reach the device while it has no socket open: it is a phone
+   * whose link is on (decision 0128), which the server keeps them for.
    */
   pushRegistered: Schema.Boolean,
+  /**
+   * The phone's link, for a device whose link is on. Absent for any other
+   * device, and from a server before 0.19.
+   */
+  phone: Schema.optionalKey(PhoneLinkState),
 });
 export type Device = typeof Device.Type;
-
-/** The push services a device can register with. Expo's is the only one so far. */
-export const PushProvider = Schema.Literal("expo");
-export type PushProvider = typeof PushProvider.Type;
-
-export const PushPlatform = Schema.Literals(["ios", "android"]);
-export type PushPlatform = typeof PushPlatform.Type;
-
-/** The longest `PushToken`. Expo's tokens are a few dozen characters. */
-export const MAX_PUSH_TOKEN_LENGTH = 256;
-
-/**
- * The address a push service gives an installed app, such as
- * `ExponentPushToken[…]`: printable ASCII with no spaces. It lets whoever holds
- * it send that app a notification through the service, so it is kept like the
- * rest of the operator's data and never shown.
- */
-export const PushToken = Schema.String.check(
-  Schema.isMinLength(1),
-  Schema.isMaxLength(MAX_PUSH_TOKEN_LENGTH),
-  Schema.isPattern(/^[\x21-\x7e]+$/),
-).pipe(Schema.brand("PushToken"));
-export type PushToken = typeof PushToken.Type;
-
-/** Where and how to push to a device: the service, its token, and the language to write in. */
-export const PushRegistration = Schema.Struct({
-  provider: PushProvider,
-  token: PushToken,
-  platform: PushPlatform,
-  /** The language the device shows its interface in, which a push to it is written in. */
-  language: Language,
-});
-export type PushRegistration = typeof PushRegistration.Type;
-
-/**
- * What a push carries for the app beside its title and body: the device it
- * was sent to, which a device that paired again since no longer is, and the
- * entry it is about, in its conversation or room. Keys a push service adds
- * beside these are ignored (**Assumed**: the service hands the rest over as it
- * was sent; M5 checks it on a device).
- */
-export const PushData = Schema.Struct({
-  deviceId: DeviceId,
-  target: EntryTarget,
-  entryId: EntryId,
-});
-export type PushData = typeof PushData.Type;
 
 /**
  * Crockford base32 without the ambiguous letters, in upper case. Clients

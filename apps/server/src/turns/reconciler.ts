@@ -128,8 +128,8 @@ export const reconcile = (input: {
   }).pipe(Effect.forever, Effect.withSpan(input.name));
 
 /**
- * A reconciler whose work never goes to the engine, such as push delivery:
- * it runs whether or not the engine is ready.
+ * A reconciler whose work never goes to the engine, such as the phone
+ * deliveries: it runs whether or not the engine is ready.
  */
 export const reconcileWithoutEngine = (input: {
   readonly name: string;

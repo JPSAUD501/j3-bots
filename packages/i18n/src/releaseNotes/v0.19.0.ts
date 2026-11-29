@@ -161,12 +161,35 @@ const pageWatch: Feature = {
   pulls: [478],
 };
 
+const phoneLink: Feature = {
+  title: {
+    en: "Notifications on Android, straight from your server",
+    "pt-BR": "Notificações no Android, direto do seu servidor",
+  },
+  body: [
+    {
+      en: "Turn on Stay connected and your phone keeps a quiet connection to your own server, so your bots’ messages, questions and approvals reach it as notifications while the app is closed. No Google or Expo service sits in between, and nothing goes through anyone else’s servers. A small ongoing notification, J3 Bots connected, shows the connection is up; tap it to open the app.",
+      "pt-BR":
+        "Ligue Ficar conectado e o seu celular mantém uma conexão discreta com o seu próprio servidor, então as mensagens, perguntas e aprovações dos seus bots chegam como notificações com o app fechado. Nenhum serviço do Google ou da Expo fica no meio, e nada passa pelos servidores de outra pessoa. Uma pequena notificação fixa, J3 Bots conectado, mostra que a conexão está de pé; toque nela para abrir o app.",
+    },
+    {
+      en: "Android may pause the connection to save battery, so the page asks you to let J3 Bots run without battery restrictions, and says the extra step a Samsung, Xiaomi or Motorola phone needs. A phone out of reach gets what it missed once it connects again, within the hour. Your bots can see whether your phone is connected, and since when.",
+      "pt-BR":
+        "O Android pode pausar a conexão para economizar bateria, então a página pede que você deixe o J3 Bots rodar sem restrições de bateria, e diz o passo a mais que um celular Samsung, Xiaomi ou Motorola precisa. Um celular fora de alcance recebe o que perdeu assim que se conecta de novo, dentro de uma hora. Os seus bots conseguem ver se o seu celular está conectado, e desde quando.",
+    },
+  ],
+  where: {
+    en: "Settings → Phone, on the Android app.",
+    "pt-BR": "Configurações → Celular, no app Android.",
+  },
+};
+
 export const v0_19_0: ReleaseNotes = {
   version: "0.19.0",
   summary: {
-    en: "Dark mode is a soft charcoal, with pure black kept as a theme of its own, the browser always opens in its own window, a bot can watch a part of a page for you, and each release now opens as a page of what it brought, with pictures, the first time you open the app after an update. It pins T3 Code 0.1.13.",
+    en: "Dark mode is a soft charcoal, with pure black kept as a theme of its own, the browser always opens in its own window, a bot can watch a part of a page for you, Android notifications come straight from your own server, and each release now opens as a page of what it brought, with pictures, the first time you open the app after an update. It pins T3 Code 0.1.13.",
     "pt-BR":
-      "O modo escuro é um carvão suave, com o preto puro guardado como um tema próprio, o navegador sempre abre numa janela própria, um bot pode vigiar uma parte de uma página para você, e cada versão agora abre como uma página do que ela trouxe, com imagens, na primeira vez que você abre o app depois de uma atualização. Ela fixa o T3 Code 0.1.13.",
+      "O modo escuro é um carvão suave, com o preto puro guardado como um tema próprio, o navegador sempre abre numa janela própria, um bot pode vigiar uma parte de uma página para você, as notificações no Android vêm direto do seu servidor, e cada versão agora abre como uma página do que ela trouxe, com imagens, na primeira vez que você abre o app depois de uma atualização. Ela fixa o T3 Code 0.1.13.",
   },
   highlights: [
     {
@@ -182,6 +205,14 @@ export const v0_19_0: ReleaseNotes = {
         "pt-BR": "Um bot pode vigiar uma parte de uma página e avisar quando ela mudar.",
       },
       feature: pageWatch,
+    },
+    {
+      text: {
+        en: "Android notifications come straight from your own server, with no Google or Expo in between.",
+        "pt-BR":
+          "As notificações no Android vêm direto do seu servidor, sem Google nem Expo no meio.",
+      },
+      feature: phoneLink,
     },
     {
       text: {
@@ -213,6 +244,10 @@ export const v0_19_0: ReleaseNotes = {
       features: [pageWatch],
     },
     {
+      title: { en: "Phone", "pt-BR": "Celular" },
+      features: [phoneLink],
+    },
+    {
       title: { en: "Updates", "pt-BR": "Atualizações" },
       features: [releaseNotes],
     },
@@ -229,9 +264,9 @@ export const v0_19_0: ReleaseNotes = {
       list: [
         {
           text: {
-            en: "The server: from the update prompt on any device, or `j3-bots update` on its machine. Either copies the databases into a snapshot first, then runs this release’s migration:",
+            en: "The server: from the update prompt on any device, or `j3-bots update` on its machine. Either copies the databases into a snapshot first, then runs this release’s migrations:",
             "pt-BR":
-              "O servidor: pelo aviso de atualização em qualquer aparelho, ou `j3-bots update` na máquina dele. Os dois copiam os bancos de dados num snapshot antes, depois rodam a migração desta versão:",
+              "O servidor: pelo aviso de atualização em qualquer aparelho, ou `j3-bots update` na máquina dele. Os dois copiam os bancos de dados num snapshot antes, depois rodam as migrações desta versão:",
           },
           items: [
             {
@@ -243,6 +278,11 @@ export const v0_19_0: ReleaseNotes = {
               en: "0079 adds where each page watch stands, and lets a conversation hold a watch routine’s changes and runs. It rewrites the conversations’ entries in place, which takes a moment on a large history.",
               "pt-BR":
                 "0079 guarda onde cada vigia de página está e deixa uma conversa registrar as mudanças e execuções de uma rotina de vigia. Ela reescreve as entradas das conversas no lugar, o que leva um instante num histórico grande.",
+            },
+            {
+              en: "0080 replaces the push tables, which no build ever used, with the phones’ connections and the notifications kept for them.",
+              "pt-BR":
+                "0080 troca as tabelas de push, que nenhuma versão chegou a usar, pelas conexões dos celulares e as notificações guardadas para eles.",
             },
           ],
         },
@@ -275,12 +315,19 @@ export const v0_19_0: ReleaseNotes = {
           "Um app 0.18.0 não mostra uma rotina que vigia uma página, nem as mudanças dela na conversa: atualize o app para vê-las. O bot fica sabendo de toda mudança de qualquer jeito.",
       },
     },
+    {
+      text: {
+        en: "No build of 0.18.0 or before could turn notifications on while the app was closed, so an Android app not updated yet loses nothing. Update it, then turn on Settings → Phone → Stay connected.",
+        "pt-BR":
+          "Nenhuma versão até a 0.18.0 conseguia ligar notificações com o app fechado, então um app Android ainda não atualizado não perde nada. Atualize-o e depois ligue Configurações → Celular → Ficar conectado.",
+      },
+    },
     { heading: { en: "Rolling back", "pt-BR": "Voltando atrás" } },
     {
       text: {
-        en: "`j3-bots update --rollback` to 0.18.0 puts back the databases from the snapshot, so a theme 0078 moved goes back to `preto`. An app put back to 0.18.0 shows Palco in pure black again, and a device that picked Black shows the server’s default.",
+        en: "`j3-bots update --rollback` to 0.18.0 puts back the databases from the snapshot, so a theme 0078 moved goes back to `preto`, and the phones’ connections are gone. An app put back to 0.18.0 shows Palco in pure black again, and a device that picked Black shows the server’s default. A 0.19.0 Android app on a 0.18.0 server finds no connection there and stops trying until the app next starts, so it gets no notifications while it is closed.",
         "pt-BR":
-          "`j3-bots update --rollback` para a 0.18.0 devolve os bancos de dados do snapshot, então um tema que a 0078 moveu volta para `preto`. Um app de volta à 0.18.0 mostra o Palco em preto puro de novo, e um aparelho que escolheu o Preto mostra o padrão do servidor.",
+          "`j3-bots update --rollback` para a 0.18.0 devolve os bancos de dados do snapshot, então um tema que a 0078 moveu volta para `preto`, e as conexões dos celulares somem. Um app de volta à 0.18.0 mostra o Palco em preto puro de novo, e um aparelho que escolheu o Preto mostra o padrão do servidor. Um app Android 0.19.0 num servidor 0.18.0 não encontra a conexão lá e para de tentar até o app abrir de novo, então não recebe notificações com o app fechado.",
       },
     },
     {
@@ -330,6 +377,13 @@ export const v0_19_0: ReleaseNotes = {
               "O ícone do J3 Browser no menu Iniciar, na barra de tarefas e na lista de atalhos do Windows, conferido só como os arquivos que o app leva.",
           },
         },
+        {
+          text: {
+            en: "The phone’s connection on a real phone: the server’s side is tested, the Android side only compiled. What it costs in battery over a day is not measured yet, and the makers’ extra battery steps come from their own guides.",
+            "pt-BR":
+              "A conexão do celular num celular de verdade: o lado do servidor é testado, o lado do Android só foi compilado. Quanto ela gasta de bateria ao longo de um dia ainda não foi medido, e os passos de bateria a mais de cada fabricante vêm dos guias deles.",
+          },
+        },
       ],
     },
     { heading: { en: "Limits of this version", "pt-BR": "Limites desta versão" } },
@@ -361,6 +415,20 @@ export const v0_19_0: ReleaseNotes = {
             en: "What’s new loads its pictures and clips from GitHub: a device that can’t reach it reads each one’s description in its place.",
             "pt-BR":
               "As novidades carregam as imagens e vídeos do GitHub: um aparelho que não o alcança lê a descrição de cada um no lugar.",
+          },
+        },
+        {
+          text: {
+            en: "On an iPhone, the app shows notifications only while it is open: the phone connection is Android’s.",
+            "pt-BR":
+              "No iPhone, o app mostra notificações só enquanto está aberto: a conexão do celular é do Android.",
+          },
+        },
+        {
+          text: {
+            en: "A phone reaches your server only from where the server can be reached: one on your home network notifies the phone only while it is on that network, or on a private network such as a VPN that reaches it.",
+            "pt-BR":
+              "Um celular só alcança o seu servidor de onde o servidor pode ser alcançado: um servidor na rede de casa só notifica o celular enquanto ele está nessa rede, ou numa rede privada, como uma VPN, que chega até ele.",
           },
         },
       ],

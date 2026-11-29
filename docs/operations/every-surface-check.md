@@ -63,6 +63,6 @@ The check clears the Android app's data before it pairs it, and the desktop app 
 ## What it does not prove
 
 - **iOS, macOS and Windows.** The phone is an Android emulator; the desktop app runs on Linux only.
-- **Push.** Not run: the project has no Expo or Firebase project, which a push to an Android device needs, so the check has no push steps.
+- **The phone's link.** Not run yet: the check has no steps for an Android phone that stays connected with the app closed, nor for its battery over a day.
 - **The system's own surfaces.** The notification banner, the tray icon as a desktop shell draws it, and a key press of the global shortcut: under Xvfb there is no desktop shell, so the check reads what the app hands the system instead.
 - **A real model.** Turns run on the scripted agent; what a model would say is the [prompt evals'](../../packages/prompts/evals) to judge.

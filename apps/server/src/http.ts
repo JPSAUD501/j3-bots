@@ -54,6 +54,7 @@ import { Devices } from "./devices/Devices.ts";
 import * as HostSocket from "./browser/HostSocket.ts";
 import * as MediaSocket from "./browser/MediaSocket.ts";
 import * as VoiceSocket from "./voice/VoiceSocket.ts";
+import * as LinkSocket from "./phone/LinkSocket.ts";
 import * as OAuthCallback from "./connectors/oauth/callback.ts";
 import * as OAuthClientMetadata from "./connectors/oauth/clientMetadata.ts";
 import * as EventWebhook from "./routines/eventWebhook.ts";
@@ -559,13 +560,14 @@ export const routes = Layer.mergeAll(
   OAuthClientMetadata.route,
 );
 
-/** Every route, the RPC, media and voice sockets and the web client: what clients are served. */
+/** Every route, the RPC, media, voice and phone sockets and the web client: what clients are served. */
 export const app = Layer.mergeAll(
   routes,
   RpcSocket.layer(J3Rpcs, Rpc.handlers),
   MediaSocket.route,
   HostSocket.route,
   VoiceSocket.route,
+  LinkSocket.route,
   WebClient.layer,
 );
 

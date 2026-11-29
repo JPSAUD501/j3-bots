@@ -33,6 +33,7 @@ export { botOpens, TestServerBrowser } from "./browser.ts";
 export { TestCloudSpeech } from "./cloudSpeech.ts";
 export { TestDiskSpace } from "./diskSpace.ts";
 export { botAsks, nextTurn, sendToBot, turnFinishes } from "./turns.ts";
+export { linkPhone } from "./phone.ts";
 export { TEST_TLS } from "./tls.ts";
 export { recorded as recordedTelemetry } from "./telemetry.ts";
 export { pastTurns, turnRecorded } from "./usage.ts";
