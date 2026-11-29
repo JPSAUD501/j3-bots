@@ -11,7 +11,7 @@ const domainMatch = (host: string, domain: string) =>
  * over HTTPS alone, and not expired. A partitioned cookie is a third-party
  * frame's, never sent with a page's own request.
  */
-export const sentWith = (cookie: BrowserCookie, url: URL, nowSeconds: number): boolean => {
+const sentWith = (cookie: BrowserCookie, url: URL, nowSeconds: number): boolean => {
   if (cookie.partition !== undefined) return false;
   if (cookie.expires !== undefined && cookie.expires <= nowSeconds) return false;
   if (cookie.secure && url.protocol !== "https:") return false;

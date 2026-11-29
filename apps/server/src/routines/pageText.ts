@@ -134,7 +134,7 @@ const NAMED_ENTITIES: Readonly<Record<string, string>> = {
 };
 
 /** `text` with its character references read. */
-export const decodeEntities = (text: string): string =>
+const decodeEntities = (text: string): string =>
   text.replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/gi, (whole, name: string) => {
     if (name.startsWith("#")) {
       const code =
@@ -274,7 +274,7 @@ const foldWithEnds = (
 };
 
 /** `text` as labels and texts are compared: no case, no accents, one space. */
-export const folded = (text: string): string => foldWithEnds(text).text.trim();
+const folded = (text: string): string => foldWithEnds(text).text.trim();
 
 /** The part a watch reads, as found: the part's text, and what follows its label in it. */
 export interface FoundPart {

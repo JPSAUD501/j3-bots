@@ -19,7 +19,6 @@ const PageRunData = Schema.Struct({
   before: Schema.NullOr(PartRead),
   after: PartRead,
 });
-export type PageRunData = typeof PageRunData.Type;
 
 /** `PageRunData` as `routine_page_watches.pending_json` and the `trigger_data` column store it. */
 export const PageRunDataJson = json(PageRunData);

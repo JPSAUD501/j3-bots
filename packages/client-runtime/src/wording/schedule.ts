@@ -55,7 +55,7 @@ export function eventInWords(trigger: EventTrigger, connector: string | null, i1
 }
 
 /** The site a page watch reads, as a person names it: its host, without `www.`. */
-export const pageSite = (trigger: PageTrigger): string =>
+const pageSite = (trigger: PageTrigger): string =>
   new URL(trigger.url).hostname.replace(/^www\./, "");
 
 /**

@@ -1411,7 +1411,10 @@ export const RoutineChangeEntry = Schema.TaggedStruct("routine-change", {
 });
 export type RoutineChangeEntry = typeof RoutineChangeEntry.Type;
 
-/** What can happen to a routine whose trigger is a connector's event, as its conversation shows it. */
+/**
+ * What can happen to a routine whose trigger is not J3 Bots' own (a
+ * connector's event, a watch), as its conversation shows it.
+ */
 export const EVENT_ROUTINE_CHANGES = [
   "created",
   "updated",
@@ -1486,9 +1489,6 @@ export const EventRoutineRunEntry = Schema.TaggedStruct("event-routine-run", {
 });
 export type EventRoutineRunEntry = typeof EventRoutineRunEntry.Type;
 
-/** What can happen to a routine whose trigger is a watch, as its conversation shows it. */
-export const WATCH_ROUTINE_CHANGES = EVENT_ROUTINE_CHANGES;
-
 const watchRoutineChange = {
   ...entry,
   routineId: RoutineId,
@@ -1498,7 +1498,7 @@ const watchRoutineChange = {
    * `stopped`'s reason. Open: a change a client does not know decodes as
    * `unknown`.
    */
-  change: OpenLiterals(WATCH_ROUTINE_CHANGES),
+  change: OpenLiterals(EVENT_ROUTINE_CHANGES),
   /** As `routine-change`'s: the steps as saved by this change, for a routine with several. */
   steps: Schema.optionalKey(Schema.Array(RoutineStep)),
   /** On a `stopped` change, why. */

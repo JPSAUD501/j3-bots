@@ -95,7 +95,7 @@ type Judged =
   | { readonly _tag: "refused" };
 
 /** What a read of `trigger`'s page shows it. */
-export const judge = (read: PageRead, trigger: PageTrigger): Judged => {
+const judge = (read: PageRead, trigger: PageTrigger): Judged => {
   switch (read._tag) {
     case "unreachable":
       return { _tag: "wait", reason: "unreachable", retryAfterMs: null };
@@ -252,7 +252,7 @@ const baselineOf = (row: WatchRow): PartState | undefined =>
  * is a candidate of its own. The first read only sets where the watch
  * starts from.
  */
-export const decide = (
+const decide = (
   condition: PageCondition,
   baseline: PartState | undefined,
   candidate: PartState | undefined,

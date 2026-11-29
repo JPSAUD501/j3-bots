@@ -71,7 +71,7 @@ const readFailed = (cause: unknown) => new ReadFailed({ refused: isRefused(cause
 const isRefused = Schema.is(UrlRefused);
 
 /** How long a `Retry-After` asks to wait, in milliseconds, as seconds or as a date. */
-export const retryAfterMs = (value: string | null, nowMs: number): number | null => {
+const retryAfterMs = (value: string | null, nowMs: number): number | null => {
   if (value === null) return null;
   const trimmed = value.trim();
   if (/^\d+$/.test(trimmed)) return Number(trimmed) * 1000;

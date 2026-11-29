@@ -413,7 +413,7 @@ export type RoutineTrigger =
   | { readonly type: "page"; readonly url: string };
 
 /** One read of a page watch's part: what it said, and when. */
-export interface PageRead {
+interface PageRead {
   readonly text: string;
   readonly at: DateTime.Utc;
 }

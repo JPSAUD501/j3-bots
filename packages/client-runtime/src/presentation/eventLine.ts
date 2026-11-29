@@ -27,7 +27,7 @@ type NoticeOf<Tag extends NoticeEntry["notice"]["_tag"]> = NoticeEntry & {
  * way only such routines are, the trigger stopped, or in a way this client
  * does not know.
  */
-export type OutsideRoutineChange = EventRoutineChangeEntry | WatchRoutineChangeEntry;
+type OutsideRoutineChange = EventRoutineChangeEntry | WatchRoutineChangeEntry;
 
 /**
  * A routine created or changed, as the routine lines tell it: one of J3
