@@ -5,12 +5,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { use, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useI18n } from "../app/context";
-import {
-  androidSetupLink,
-  APP_IDS,
-  appDownloads,
-  setupSystem,
-} from "../live/appSetup";
+import { androidSetupLink, APP_IDS, appDownloads, setupSystem } from "../live/appSetup";
 import { LinkedPairingCode } from "../live/pairingLink";
 import { FirstScreen } from "../onboarding/parts";
 import { AndroidSteps } from "./AndroidSteps";
@@ -62,7 +57,11 @@ export function AndroidSetupPage() {
           onOpen={open}
           problem={
             <p role="alert" className="text-xs text-pretty text-blocked empty:hidden">
-              {!android ? t("setupAndroid.notAndroid") : open === null ? t("setupAndroid.noCode") : null}
+              {!android
+                ? t("setupAndroid.notAndroid")
+                : open === null
+                  ? t("setupAndroid.noCode")
+                  : null}
             </p>
           }
         />

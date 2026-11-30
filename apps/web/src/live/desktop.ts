@@ -145,10 +145,7 @@ export interface Desktop {
    * server: once it is kept, the page that loads next pairs with it
    * (`pairing`). `null` when the app gave no answer the page understands.
    */
-  readonly connect: (
-    address: string,
-    pairing: LinkPairing | null,
-  ) => Promise<ConnectResult | null>;
+  readonly connect: (address: string, pairing: LinkPairing | null) => Promise<ConnectResult | null>;
   /**
    * Forgets the server, with everything this page kept for it, and opens the
    * app's first page. Resolves `false` when the server is still kept.

@@ -68,6 +68,8 @@ describe("pairing links", () => {
 
   it("are not looked for in another build's scheme or the app's other links", () => {
     expect(pairLinkOf("j3bots", link)).toBeNull();
-    expect(pairLinkOf(SCHEME, appLink(SCHEME, { _tag: "bot", botId: BotId.make("scout") }))).toBeNull();
+    expect(
+      pairLinkOf(SCHEME, appLink(SCHEME, { _tag: "bot", botId: BotId.make("scout") })),
+    ).toBeNull();
   });
 });

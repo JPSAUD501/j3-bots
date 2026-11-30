@@ -7,7 +7,7 @@ import type { I18n } from "@j3-bots/i18n";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import * as Device from "expo-device";
-import { type ComponentRef, type Ref, useEffect, useRef, useState } from "react";
+import { type ComponentRef, type Ref, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import { Text, TextInput } from "../text.tsx";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -116,27 +116,29 @@ export function PairingScreen(props: {
   /** Why this phone has no credential, said above the form unless it never had one. */
   readonly reason: UnpairedReason;
 }) {
-  // A pairing link is this screen's as it arrives, so a phone it pairs never
-  // takes it for a link that came once it was paired.
+  // A pairing link waits until the operator answers it. Connect takes it as it
+  // is pressed, and this screen keeps what it asked about, so a phone it pairs
+  // never takes it for a link that came once it was paired.
   const link = useReadable(pairLinks);
-  const [asked, setAsked] = useState<PairingLinkTarget | null>(null);
-  const [unreadable, setUnreadable] = useState(false);
-  useEffect(() => {
-    if (link === null) return;
-    takePairLink();
-    if (link._tag === "pair") setAsked(link.target);
-    else setUnreadable(true);
-  }, [link]);
+  const [held, setHeld] = useState<PairingLinkTarget | null>(null);
+  const asked = held ?? (link?._tag === "pair" ? link.target : null);
   if (asked !== null) {
     return (
       <ConnectFromLink
         key={`${asked.server} ${asked.code}`}
         target={asked}
-        onCancel={() => setAsked(null)}
+        onConnecting={() => {
+          setHeld(asked);
+          takePairLink();
+        }}
+        onCancel={() => {
+          setHeld(null);
+          takePairLink();
+        }}
       />
     );
   }
-  return <PairingForm {...props} unreadableLink={unreadable} />;
+  return <PairingForm {...props} unreadableLink={link?._tag === "unreadable"} />;
 }
 
 /**
@@ -146,9 +148,12 @@ export function PairingScreen(props: {
  */
 function ConnectFromLink({
   target,
+  onConnecting,
   onCancel,
 }: {
   readonly target: PairingLinkTarget;
+  /** Connect was pressed: the link is answered, whatever pairing then says. */
+  readonly onConnecting: () => void;
   readonly onCancel: () => void;
 }) {
   const i18n = useI18n();
@@ -161,6 +166,7 @@ function ConnectFromLink({
 
   const connect = () => {
     if (!ready) return;
+    onConnecting();
     setState({ _tag: "pairing" });
     void session
       .pair({ address: target.server, code: target.code, deviceName: name.trim() })
@@ -251,6 +257,8 @@ function PairingForm(props: {
 
   const submit = () => {
     if (!ready) return;
+    // A link that could not be read is answered by pairing another way.
+    takePairLink();
     setState({ _tag: "pairing" });
     void session.pair({ address, code: code.trim(), deviceName: name.trim() }).then((outcome) => {
       if (outcome._tag === "paired") return;
@@ -288,7 +296,10 @@ function PairingForm(props: {
           </Text>
         </View>
         {props.unreadableLink && (
-          <Text role="alert" className="w-full rounded-lg bg-muted px-4 py-3 text-sm text-foreground">
+          <Text
+            role="alert"
+            className="w-full rounded-lg bg-muted px-4 py-3 text-sm text-foreground"
+          >
             {t("links.unreadable")}
           </Text>
         )}

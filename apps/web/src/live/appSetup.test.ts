@@ -95,9 +95,9 @@ describe("the app files offered", () => {
     expect(setupSystem("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15")).toBe(
       "mac",
     );
-    expect(
-      setupSystem("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Safari/604.1"),
-    ).toBe("other");
+    expect(setupSystem("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Safari/604.1")).toBe(
+      "other",
+    );
   });
 });
 
@@ -133,9 +133,7 @@ describe("the Android setup page's code", () => {
 
   it("is not looked for on another page", () => {
     const page = history();
-    expect(takeAndroidSetupCode("http://192.0.2.10:3737/pair#7KQ2M9XH4D", page.history)).toBe(
-      null,
-    );
+    expect(takeAndroidSetupCode("http://192.0.2.10:3737/pair#7KQ2M9XH4D", page.history)).toBe(null);
     expect(page.replaced).toEqual([]);
   });
 });

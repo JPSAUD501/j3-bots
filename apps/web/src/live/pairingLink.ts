@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { ConnectionState } from "@j3-bots/client-runtime";
-import {
-  normalizePairingCode,
-  PAIRING_PATH,
-  PairingCode,
-  PairingLink,
-} from "@j3-bots/contracts";
+import { normalizePairingCode, PAIRING_PATH, PairingCode, PairingLink } from "@j3-bots/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { createContext } from "react";

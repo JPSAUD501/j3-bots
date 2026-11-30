@@ -2911,7 +2911,8 @@ export const en = {
   "settings.apps.download.intel": "Mac with Intel",
   "settings.apps.download.installer": "Download for Windows",
   "settings.apps.download.apk": "Download the app",
-  "settings.apps.unsigned": "The app isn’t signed yet, so your system warns before you open it the first time.",
+  "settings.apps.unsigned":
+    "The app isn’t signed yet, so your system warns before you open it the first time.",
   "settings.apps.otherSystems": "Other systems",
   "settings.apps.noAddress":
     "The apps can’t connect at this address: over plain HTTP they reach only a private address. Open J3 Bots over HTTPS or at a private address, then try again.",

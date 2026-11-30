@@ -206,8 +206,8 @@ const browserExtensions =
 // two opened most are fetched once the page is idle.
 const Onboarding = onboarding.Component;
 // A pairing link's question, which only a link to the desktop app shows.
-const ConnectFromLink = deferred(
-  () => import("../components/ConnectFromLink").then((m) => m.ConnectFromLink),
+const ConnectFromLink = deferred(() =>
+  import("../components/ConnectFromLink").then((m) => m.ConnectFromLink),
 ).Component;
 const ConnectorsDialog = deferred(
   () => import("../components/connectors/ConnectorsDialog").then((m) => m.ConnectorsDialog),

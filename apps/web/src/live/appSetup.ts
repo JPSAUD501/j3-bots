@@ -84,10 +84,7 @@ const decodeVersion = Schema.decodeUnknownOption(AppVersion);
  * its protocol, and update themselves from there. None for a system with no
  * app, or a version that is not a release's.
  */
-export const appDownloads = (
-  version: string,
-  system: SetupSystem,
-): ReadonlyArray<Download> =>
+export const appDownloads = (version: string, system: SetupSystem): ReadonlyArray<Download> =>
   Option.match(decodeVersion(version), {
     onNone: () => [],
     onSome: (release) => {

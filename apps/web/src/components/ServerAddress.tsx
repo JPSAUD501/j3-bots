@@ -21,11 +21,7 @@ interface ServerAddressProps {
  * The desktop app's server address screen: where the server runs. A browser
  * never shows it, since the server serves the page. Pairing comes next.
  */
-export function ServerAddress({
-  onConnect,
-  notice = null,
-  onBack,
-}: ServerAddressProps) {
+export function ServerAddress({ onConnect, notice = null, onBack }: ServerAddressProps) {
   const { t, parts } = useI18n();
   const fieldId = useId();
   const errorId = useId();
