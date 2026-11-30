@@ -42,7 +42,7 @@ const split = (name: string): { readonly server: string | null; readonly tool: s
 const isConnectorTool = (tool: string): boolean => tool.indexOf("__") > 0;
 
 /**
- * What each of J3 Bots' phone tools asks of the phone (decision 0131), for
+ * What each of J3 Bots' phone tools asks of the phone (decision 0130), for
  * those whose input says no more; `phone_calendar_change` and
  * `phone_contacts_change` say it with their `action`.
  */
@@ -51,6 +51,7 @@ const phoneToolAction: ReadonlyMap<string, PhoneAction> = new Map([
   ["phone_contacts_find", "contacts.search"],
   ["phone_photos_find", "photos.search"],
   ["phone_photo", "photos.get"],
+  ["phone_photo_save", "photos.save"],
   ["phone_location", "location.current"],
   ["phone_clipboard_set", "clipboard.set"],
 ]);
@@ -59,7 +60,7 @@ const phoneToolAction: ReadonlyMap<string, PhoneAction> = new Map([
  * J3 Bots' own tools that are steps of a bot's work, unlike the rest of them,
  * which are events of their own: those that change or read its MCP servers
  * and skills (decision 0049), its browser's (decision 0110), and its phone
- * tools (decision 0131), by their bare names in the `j3` namespace.
+ * tools (decision 0130), by their bare names in the `j3` namespace.
  */
 const OWN_STEP_TOOLS: ReadonlyMap<string, NamedTool> = new Map([
   ["add_mcp_server", "mcp-server-added"],

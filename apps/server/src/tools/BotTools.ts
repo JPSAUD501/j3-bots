@@ -17,8 +17,10 @@ import {
   MAX_PHONE_STEP_ABOUT,
   MAX_THEME_BACKGROUND_SIZE,
   PHONE_RESULTS,
+  PHONE_SAVE_LIMIT_BYTES,
   type PhoneAbility,
   PhoneEvent,
+  PhoneImageType,
   PhoneRequest,
   Profile,
   type Room,
@@ -60,6 +62,7 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
+import * as Base64 from "effect/encoding/Base64";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -145,6 +148,36 @@ const BROWSER_CHANGES: ReadonlySet<BrowserToolName> = new Set([
 /** How long a browser call's answer is kept for a forward of its request: past the bridge's deadline. */
 const BROWSER_ANSWER_KEPT = Duration.minutes(5);
 
+/** Why a file a bot named in its workspace could not be read, said after its path; `limit` in MB. */
+const fileProblems = (
+  limit: number,
+): Readonly<Record<Exclude<WorkspaceRead["_tag"], "read">, string>> => ({
+  missing: "is not in your workspace at that path.",
+  outside: "leads out of your workspace: name a file inside it.",
+  "not-a-file": "is not a file.",
+  "too-large": `is larger than ${limit} MB: make it smaller first.`,
+  unreadable: "could not be read.",
+});
+
+/** Why an image a bot named cannot go to the phone's gallery. */
+const PHOTO_FILE_PROBLEMS = fileProblems(PHONE_SAVE_LIMIT_BYTES / 1_000_000);
+
+/** The file name ending each image type takes in the gallery. */
+const PHOTO_EXTENSIONS: Readonly<Record<PhoneImageType, ReadonlyArray<string>>> = {
+  "image/jpeg": [".jpg", ".jpeg"],
+  "image/png": [".png"],
+  "image/webp": [".webp"],
+};
+
+/** `name`, ending as an image of `type` does. */
+const photoName = (name: string, type: PhoneImageType): string => {
+  const endings = PHOTO_EXTENSIONS[type];
+  const lower = name.toLowerCase();
+  return endings.some((ending) => lower.endsWith(ending)) ? name : `${name}${endings[0]}`;
+};
+
+const isPhoneImageType = Schema.is(PhoneImageType);
+
 /** What a phone step says once the phone answered, but for its action and its phone. */
 type PhoneSeen = Omit<StepPhone, "action" | "phone">;
 
@@ -227,13 +260,7 @@ const definitionOf = (input: ToolInput<"theme_save">): ThemeDefinition => {
 };
 
 /** Why a background image a bot named cannot be a theme's, in the words `THEME_NOTES.background` takes. */
-const BACKGROUND_PROBLEMS: Readonly<Record<Exclude<WorkspaceRead["_tag"], "read">, string>> = {
-  missing: "is not in your workspace at that path.",
-  outside: "leads out of your workspace: name a file inside it.",
-  "not-a-file": "is not a file.",
-  "too-large": `is larger than ${MAX_THEME_BACKGROUND_SIZE / (1024 * 1024)} MB: make it smaller first.`,
-  unreadable: "could not be read.",
-};
+const BACKGROUND_PROBLEMS = fileProblems(MAX_THEME_BACKGROUND_SIZE / (1024 * 1024));
 
 const refusedTheme = (id: string, refused: ThemeRefused): string => {
   switch (refused.reason) {
@@ -1214,13 +1241,14 @@ export const layer = Layer.effect(
       run: (
         input: (typeof phoneTools)[N]["input"]["Type"],
         at: PhoneCall,
+        call: Call,
       ) => Effect.Effect<Answered, Refused | TurnToolRetry>,
     ) =>
       framedHandler(phoneTools[tool].input, (input, call) =>
         Effect.gen(function* () {
           const phone = yield* phoneFor(call.caller.botId, phoneTools[tool].ability, input.phone);
           const place = yield* claim(tool, call);
-          return yield* run(input, { phone, place });
+          return yield* run(input, { phone, place }, call);
         }),
       );
 
@@ -1402,6 +1430,37 @@ export const layer = Layer.effect(
         }),
       ),
       // Its step says none of where the phone is.
+      // An image from the bot's workspace, checked by its bytes, to the album J3 Bots.
+      phone_photo_save: phoneHandler("phone_photo_save", (input, at, call) =>
+        Effect.gen(function* () {
+          const self = yield* store.find(call.caller.botId);
+          const root = Option.flatMap(self, ({ workspaceRoot }) => workspaceRoot);
+          const refuse = (problem: string) =>
+            new Refused({ reason: `The file ${input.file} ${problem}` });
+          if (Option.isNone(root)) return yield* refuse(PHOTO_FILE_PROBLEMS.missing);
+          const read = yield* readWorkspaceFile(root.value, input.file, PHONE_SAVE_LIMIT_BYTES);
+          if (read._tag !== "read") return yield* refuse(PHOTO_FILE_PROBLEMS[read._tag]);
+          const type = imageTypeOf(read.bytes);
+          if (type === undefined || !isPhoneImageType(type)) {
+            return yield* refuse("is not a JPEG, PNG or WebP image.");
+          }
+          if (!isWhole(read.bytes, type)) {
+            return yield* refuse("is cut short: the image does not hold its whole file.");
+          }
+          const { json } = yield* askPhone(
+            at,
+            {
+              action: "photos.save",
+              name: photoName(input.name ?? read.name, type),
+              mimeType: type,
+              data: Base64.encode(read.bytes),
+            },
+            PHONE_RESULTS["photos.save"],
+            ({ photo }) => about(photo.name),
+          );
+          return result(json);
+        }),
+      ),
       phone_location: phoneHandler("phone_location", (_input, at) =>
         Effect.map(
           askPhone(

@@ -136,6 +136,7 @@ const phoneWords: Record<
     counted: "phone.step.photosSearch.listed",
   },
   "photos.get": { did: "phone.step.photosGet.did", doing: "phone.step.photosGet.doing" },
+  "photos.save": { did: "phone.step.photosSave.did", doing: "phone.step.photosSave.doing" },
   "location.current": {
     did: "phone.step.locationCurrent.did",
     doing: "phone.step.locationCurrent.doing",

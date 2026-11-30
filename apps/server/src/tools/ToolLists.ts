@@ -51,7 +51,7 @@ const ownTools: ReadonlyArray<ListedTool> = toolList.map(listed);
 /** The browser's tools, listed after J3 Bots' own to a bot whose browser is on (decision 0110). */
 const browserTools: ReadonlyArray<ListedTool> = browserToolList.map(listed);
 
-/** The phone's tools, each listed to a bot that may use its ability on some phone (decision 0131). */
+/** The phone's tools, each listed to a bot that may use its ability on some phone (decision 0130). */
 const phoneTools = phoneToolList.map(({ ability, tool }) => ({ ability, tool: listed(tool) }));
 
 /**

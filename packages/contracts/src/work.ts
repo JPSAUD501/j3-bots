@@ -24,7 +24,7 @@ import { PHONE_ACTIONS } from "./phoneAbility.ts";
  *   step's `skill` names the skill and the connector.
  * - `browser`: drives a web page in a browser.
  * - `phone`: reads or changes something on the person's phone over its link
- *   (decision 0131); the step's `phone` says what.
+ *   (decision 0130); the step's `phone` says what.
  * - `pull-request`, `issue`: works on a code host's pull request or issue.
  * - `schedule`: the engine's own scheduled tasks.
  * - `device`: a phone or tablet simulator.

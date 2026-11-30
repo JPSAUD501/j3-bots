@@ -4,7 +4,7 @@ import { BotId } from "./base.ts";
 
 /**
  * What a bot may use on a phone, each only once the person turns it on there
- * for the bots they choose (decision 0131): its calendar, its contacts, its
+ * for the bots they choose (decision 0130): its calendar, its contacts, its
  * photos, where it is, and its clipboard, which a bot only writes to.
  */
 export const PHONE_ABILITIES = ["calendar", "contacts", "photos", "location", "clipboard"] as const;
@@ -25,6 +25,7 @@ export const PHONE_ACTIONS = [
   "contacts.update",
   "photos.search",
   "photos.get",
+  "photos.save",
   "location.current",
   "clipboard.set",
 ] as const;

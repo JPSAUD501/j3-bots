@@ -1140,6 +1140,8 @@ const sentences = {
   "phone.step.photosSearch.listed.other": "Listou {count} fotos",
   "phone.step.photosGet.did": "Viu uma foto",
   "phone.step.photosGet.doing": "Vendo uma foto",
+  "phone.step.photosSave.did": "Salvou uma foto na galeria",
+  "phone.step.photosSave.doing": "Salvando uma foto na galeria",
   "phone.step.locationCurrent.did": "Viu onde o celular está",
   "phone.step.locationCurrent.doing": "Vendo onde o celular está",
   "phone.step.clipboardSet.did": "Copiou um texto no celular",
@@ -2674,12 +2676,13 @@ const sentences = {
   "phone.ability.contacts": "Contatos",
   "phone.ability.contacts.hint": "Encontrar, criar e alterar contatos.",
   "phone.ability.photos": "Fotos",
-  "phone.ability.photos.hint": "Encontrar fotos e vê-las.",
+  "phone.ability.photos.hint": "Encontrar fotos, vê-las e salvar imagens num álbum J3 Bots.",
   "phone.ability.location": "Localização",
   "phone.ability.location.hint":
     "Saber onde este celular está. O Android pede para permitir o tempo todo, já que o app costuma ficar fechado.",
   "phone.ability.clipboard": "Área de transferência",
-  "phone.ability.clipboard.hint": "Copiar texto para você colar. Os bots nunca a leem.",
+  "phone.ability.clipboard.hint":
+    "Copiar texto para você colar. Os bots não conseguem ler o que você copia: o Android deixa só o app que você está usando ler.",
   "settings.notifications.browser.default": "Este navegador não mostra nenhuma até você permitir.",
   "settings.notifications.browser.granted": "Este navegador mostra notificações.",
   "settings.notifications.browser.denied":

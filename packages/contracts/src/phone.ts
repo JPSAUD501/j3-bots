@@ -155,6 +155,17 @@ export type PhonePhoto = typeof PhonePhoto.Type;
 /** The most a phone sends of one photo: its longer side, in pixels, as a JPEG. */
 export const PHONE_PHOTO_EDGE = 1_024;
 
+/**
+ * The largest image a bot saves to a phone's gallery, in bytes. In base64,
+ * with the rest of its call, it stays under the 2 MiB a frame of the link
+ * may be either way.
+ */
+export const PHONE_SAVE_LIMIT_BYTES = 1_500_000;
+
+/** The images a phone's gallery takes from a bot. */
+export const PhoneImageType = Schema.Literals(["image/jpeg", "image/png", "image/webp"]);
+export type PhoneImageType = typeof PhoneImageType.Type;
+
 /** At most this many items in one answer: events, contacts or photos. */
 export const PHONE_LIST_LIMIT = { events: 100, contacts: 25, photos: 50 } as const;
 
@@ -198,6 +209,17 @@ export const PhoneRequest = Schema.Union([
     limit: limit(PHONE_LIST_LIMIT.photos),
   }),
   Schema.Struct({ action: Schema.Literal("photos.get"), id: PhoneItemId }),
+  /** A bot's image, saved to the gallery in the album J3 Bots under `name`. */
+  Schema.Struct({
+    action: Schema.Literal("photos.save"),
+    name: someText(200),
+    mimeType: PhoneImageType,
+    /** The image's bytes, in base64. */
+    data: Schema.String.check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(Math.ceil(PHONE_SAVE_LIMIT_BYTES / 3) * 4),
+    ),
+  }),
   Schema.Struct({ action: Schema.Literal("location.current") }),
   Schema.Struct({ action: Schema.Literal("clipboard.set"), text: someText(8_000) }),
 ]);
@@ -219,6 +241,8 @@ export const PHONE_RESULTS = {
     /** The photo as a JPEG at most `PHONE_PHOTO_EDGE` on its longer side, in base64. */
     jpeg: Schema.String,
   }),
+  /** The photo as the gallery now has it. */
+  "photos.save": Schema.Struct({ photo: PhonePhoto }),
   "location.current": Schema.Struct({
     latitude: Schema.Number.check(Schema.isBetween({ minimum: -90, maximum: 90 })),
     longitude: Schema.Number.check(Schema.isBetween({ minimum: -180, maximum: 180 })),
@@ -242,6 +266,7 @@ export const PHONE_ACTION_ABILITY: { readonly [A in PhoneAction]: PhoneAbility }
   "contacts.update": "contacts",
   "photos.search": "photos",
   "photos.get": "photos",
+  "photos.save": "photos",
   "location.current": "location",
   "clipboard.set": "clipboard",
 };

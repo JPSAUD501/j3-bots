@@ -2,7 +2,7 @@
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
-// What a phone lets bots use over its link, and what each call did there (decision 0131).
+// What a phone lets bots use over its link, and what each call did there (decision 0130).
 export default Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
 

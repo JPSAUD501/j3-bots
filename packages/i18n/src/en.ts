@@ -1138,6 +1138,8 @@ export const en = {
   "phone.step.photosSearch.listed.other": "Listed {count} photos",
   "phone.step.photosGet.did": "Looked at a photo",
   "phone.step.photosGet.doing": "Looking at a photo",
+  "phone.step.photosSave.did": "Saved a photo to the gallery",
+  "phone.step.photosSave.doing": "Saving a photo to the gallery",
   "phone.step.locationCurrent.did": "Checked where the phone is",
   "phone.step.locationCurrent.doing": "Checking where the phone is",
   "phone.step.clipboardSet.did": "Copied a text to the phone",
@@ -2637,12 +2639,13 @@ export const en = {
   "phone.ability.contacts": "Contacts",
   "phone.ability.contacts.hint": "Find, add and change contacts.",
   "phone.ability.photos": "Photos",
-  "phone.ability.photos.hint": "Find photos and look at them.",
+  "phone.ability.photos.hint": "Find photos, look at them, and save images to a J3 Bots album.",
   "phone.ability.location": "Location",
   "phone.ability.location.hint":
     "Know where this phone is. Android asks you to allow it all the time, since the app is usually closed.",
   "phone.ability.clipboard": "Clipboard",
-  "phone.ability.clipboard.hint": "Copy text for you to paste. Bots never read it.",
+  "phone.ability.clipboard.hint":
+    "Copy text for you to paste. Bots can’t read what you copy: Android lets only the app you’re using read it.",
   "settings.notifications.browser.default": "This browser shows none until you allow them.",
   "settings.notifications.browser.granted": "This browser shows notifications.",
   "settings.notifications.browser.denied":

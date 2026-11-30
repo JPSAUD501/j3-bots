@@ -3,6 +3,7 @@ package dev.j3bots.phonelink
 
 import android.Manifest
 import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
 import android.database.Cursor
@@ -12,6 +13,7 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
 import java.io.ByteArrayOutputStream
@@ -22,7 +24,7 @@ import org.json.JSONObject
  * The phone's gallery, through Android's media store: the photos the app may
  * see (on Android 14 and later, maybe only those the person picked), found by
  * when they were taken and by album, and one sent at most `EDGE` pixels on
- * its longer side.
+ * its longer side; and a bot's image saved to the album `ALBUM`.
  */
 internal class PhotosAbility(private val context: Context) {
   private val resolver = context.contentResolver
@@ -65,6 +67,52 @@ internal class PhotosAbility(private val context: Context) {
       resolver.query(uri, COLUMNS, null, null, null)?.use { cursor -> if (cursor.moveToFirst()) photoOf(cursor) else null }
         ?: throw CallFailed(CallFailed.NOT_FOUND)
     return JSONObject().put("photo", photo).put("jpeg", Base64.encodeToString(jpegOf(uri), Base64.NO_WRAP))
+  }
+
+  /**
+   * Saves a bot's image to the gallery, in the album `ALBUM`. The file is the
+   * app's own, which needs no permission from Android 10; it shows in the
+   * gallery only once it is whole.
+   */
+  fun save(name: String, mimeType: String, data: String): JSONObject {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+      throw CallFailed(CallFailed.UNAVAILABLE, "Saving to the gallery needs Android 10 or later.")
+    }
+    val bytes =
+      try {
+        Base64.decode(data, Base64.DEFAULT)
+      } catch (_: IllegalArgumentException) {
+        throw CallFailed(CallFailed.FAILED, "The image could not be read.")
+      }
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw CallFailed(CallFailed.FAILED, "The image could not be read.")
+    val values =
+      ContentValues().apply {
+        put(MediaStore.Images.Media.DISPLAY_NAME, name)
+        put(MediaStore.Images.Media.MIME_TYPE, mimeType)
+        put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/$ALBUM")
+        put(MediaStore.Images.Media.DATE_TAKEN, System.currentTimeMillis())
+        put(MediaStore.Images.Media.WIDTH, bounds.outWidth)
+        put(MediaStore.Images.Media.HEIGHT, bounds.outHeight)
+        put(MediaStore.Images.Media.IS_PENDING, 1)
+      }
+    val uri =
+      resolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
+        ?: throw CallFailed(CallFailed.FAILED, "The gallery did not take the image.")
+    try {
+      resolver.openOutputStream(uri)?.use { it.write(bytes) }
+        ?: throw CallFailed(CallFailed.FAILED, "The gallery did not take the image.")
+      resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+    } catch (failed: Exception) {
+      // Half an image never stays in the gallery.
+      resolver.delete(uri, null, null)
+      throw failed
+    }
+    val photo =
+      resolver.query(uri, COLUMNS, null, null, null)?.use { cursor -> if (cursor.moveToFirst()) photoOf(cursor) else null }
+        ?: throw CallFailed(CallFailed.FAILED, "The gallery did not keep the image.")
+    return JSONObject().put("photo", photo)
   }
 
   private fun requireAccess() {
@@ -130,6 +178,9 @@ internal class PhotosAbility(private val context: Context) {
     /** PHONE_PHOTO_EDGE in packages/contracts. */
     const val EDGE = 1_024
     const val QUALITY = 85
+
+    /** The album a bot's images are saved to. */
+    const val ALBUM = "J3 Bots"
 
     val COLUMNS =
       arrayOf(

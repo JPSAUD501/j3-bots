@@ -12,12 +12,16 @@ import { TestEngineControl } from "@j3-bots/engine-t3/testing";
 import { PHONE_NOTES } from "@j3-bots/prompts";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
+import * as Base64 from "effect/encoding/Base64";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
+import { BotStore } from "../bots/BotStore.ts";
 import { Devices } from "../devices/Devices.ts";
 import * as TestDomain from "../testing/domain.ts";
 import { linkPhone } from "../testing/phone.ts";
@@ -347,5 +351,66 @@ it.effect("shows the person what a bot read on the phone, as the phone answered 
       about: "Ana Lima, Rui Lima",
       count: 2,
     });
+  }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
+);
+
+/** The smallest PNG there is: a one-pixel image. */
+const PNG = Uint8Array.from(
+  atob(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+  ),
+  (c) => c.charCodeAt(0),
+);
+
+const putInWorkspace = (
+  botId: Parameters<typeof engineSession>[0],
+  name: string,
+  bytes: Uint8Array,
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const workspace = Option.getOrThrow(yield* (yield* BotStore).find(botId)).workspacePath;
+    yield* fs.makeDirectory(path.join(workspace, "files"), { recursive: true });
+    yield* fs.writeFile(path.join(workspace, "files", name), bytes);
+  });
+
+it.effect("saves an image from the bot's workspace to the gallery, and only an image", () =>
+  Effect.gen(function* () {
+    const phone = yield* pairPhone("Pixel");
+    const link = yield* linkPhone(phone);
+    const ana = yield* createBot("Ana");
+    yield* (yield* PhoneAbilities).set(phone, "photos", [ana.id]);
+    yield* putInWorkspace(ana.id, "poster.png", PNG);
+    yield* putInWorkspace(ana.id, "notes.png", new TextEncoder().encode("<svg></svg>"));
+    const at = yield* working(ana.id);
+
+    assert.deepStrictEqual(yield* answerOf(at, "phone_photo_save", { file: "files/notes.png" }), {
+      _tag: "refused",
+      message: "The file files/notes.png is not a JPEG, PNG or WebP image.",
+    });
+
+    const asked = yield* answerOf(at, "phone_photo_save", {
+      file: "files/poster.png",
+      name: "Poster",
+    }).pipe(Effect.forkScoped({ startImmediately: true }));
+    const call = yield* nextCall(link.next);
+    // Named as an image of its type, checked by its bytes, not by its name.
+    assert.deepStrictEqual(call.request, {
+      action: "photos.save",
+      name: "Poster.png",
+      mimeType: "image/png",
+      data: Base64.encode(PNG),
+    });
+    const photo = {
+      id: "41",
+      name: "Poster.png",
+      takenAt: "2026-03-14T09:30:00-03:00",
+      width: 1,
+      height: 1,
+      album: "J3 Bots",
+    };
+    yield* link.say({ type: "answer", id: call.id, outcome: { _tag: "done", value: { photo } } });
+    assert.deepStrictEqual(yield* Fiber.join(asked), { _tag: "result", value: { photo } });
   }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );

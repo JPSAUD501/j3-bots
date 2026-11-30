@@ -14,7 +14,7 @@ import { WorkSteps } from "./WorkSteps.ts";
 
 /**
  * What a bot's call to the phone did there, on its work step, so the person
- * sees what a bot read on their phone or wrote to it (decision 0131): the
+ * sees what a bot read on their phone or wrote to it (decision 0130): the
  * action, the phone, what it was about and how many, as the phone answered.
  * Kept by the session and the call (`phone_steps`), and applied to the step
  * each time the engine writes it (`annotatePhone`, `callSteps.ts`).

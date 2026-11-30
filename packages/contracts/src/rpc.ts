@@ -1270,7 +1270,7 @@ export const ClientRpcs = RpcGroup.make(
     error: NotFound,
   }),
   /**
-   * What this phone lets bots use (decision 0131): each ability turned on
+   * What this phone lets bots use (decision 0130): each ability turned on
    * here, with the bots that may use it. None while its link is off.
    */
   Rpc.make("phone.abilities", { success: Schema.Array(PhoneAbilityGrant) }),

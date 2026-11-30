@@ -40,7 +40,7 @@ const grantsOf = (rows: ReadonlyArray<typeof GrantRow.Type>): ReadonlyArray<Phon
   });
 
 /**
- * What each phone lets bots use over its link (decision 0131): the abilities
+ * What each phone lets bots use over its link (decision 0130): the abilities
  * the person turned on there, in the app on that phone, and the bots that
  * may use each. An ability lasts while the phone's link is on: turning the
  * link off, or revoking the device, takes every one with it.

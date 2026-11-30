@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { PHONE_LIST_LIMIT, type PhoneAbility, type PhoneFailure } from "@j3-bots/contracts";
+import {
+  PHONE_LIST_LIMIT,
+  PHONE_SAVE_LIMIT_BYTES,
+  type PhoneAbility,
+  type PhoneFailure,
+} from "@j3-bots/contracts";
 import * as Schema from "effect/Schema";
 import {
   define,
@@ -11,7 +16,7 @@ import {
 } from "./tools.ts";
 
 /**
- * The `phone_*` tools a bot uses its user's phone with (decision 0131),
+ * The `phone_*` tools a bot uses its user's phone with (decision 0130),
  * listed to a bot only for the abilities the person turned on for it on some
  * phone, and only while that phone's link is on. Reading runs without asking;
  * each tool that changes the phone asks first, as the bot's permission mode
@@ -179,6 +184,17 @@ const PhonePhotoInput = toolInput({
   id: described(someText(64), "The photo's id, from `phone_photos_find`."),
 });
 
+const PhonePhotoSaveInput = toolInput({
+  phone,
+  file: described(
+    someText(500),
+    "The image in your workspace, such as files/poster.png: a JPEG, PNG or WebP.",
+  ),
+  name: Schema.optionalKey(
+    described(someText(200), "Its file name in the gallery. Default the file's own name."),
+  ),
+});
+
 const PhoneLocationInput = toolInput({ phone });
 
 const PhoneClipboardSetInput = toolInput({
@@ -270,6 +286,17 @@ export const phoneTools = {
       OUT_OF_REACH,
     ],
     PhonePhotoInput,
+  ),
+  phone_photo_save: phoneTool(
+    "photos",
+    "phone_photo_save",
+    [
+      `Save an image from your workspace to your user's phone gallery, in the album J3 Bots, as they asked: a JPEG, PNG or WebP of at most ${PHONE_SAVE_LIMIT_BYTES / 1_000_000} MB, so make a larger one smaller first.`,
+      "Returns the photo as the gallery now has it.",
+      OUT_OF_REACH,
+    ],
+    PhonePhotoSaveInput,
+    { asks: true },
   ),
   phone_location: phoneTool(
     "location",

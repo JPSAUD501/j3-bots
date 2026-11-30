@@ -40,7 +40,7 @@ iOS has no such service: an app the person left is suspended, and only Apple's p
 
 ### Later
 
-The link is a channel between the phone and its server, not a notification pipe alone: its frames are tagged, a phone passes over a frame it does not know, and its version can move. A bot uses the phone's calendar, contacts, photos, location and clipboard over it ([0131](0131-a-bot-uses-the-phone-over-its-link-with-what-the-person-turns-on-there.md)); anything else a bot does with the phone is decided when it comes.
+The link is a channel between the phone and its server, not a notification pipe alone: its frames are tagged, a phone passes over a frame it does not know, and its version can move. A bot uses the phone's calendar, contacts, photos, location and clipboard over it ([0130](0130-a-bot-uses-the-phone-over-its-link-with-what-the-person-turns-on-there.md)); anything else a bot does with the phone is decided when it comes.
 
 ## Costs
 
