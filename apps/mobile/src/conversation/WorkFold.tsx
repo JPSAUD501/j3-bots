@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  type BatchParts,
+  batchParts,
+  type BatchStepMark,
   shownPlan,
   type WorkRow,
   type WorkRunRow,
@@ -12,6 +15,8 @@ import {
   useWorkSteps,
 } from "@j3-bots/client-runtime/react";
 import {
+  batchMarkText,
+  batchStopText,
   fillDetail,
   fillText,
   runFailedText,
@@ -360,8 +365,14 @@ const rowKey = (row: WorkRow): string => {
 function Row({ row, working }: { readonly row: WorkRow; readonly working: boolean }) {
   const { t } = usePresentation().i18n;
   switch (row._tag) {
-    case "step":
-      return <StepRow step={row.step} working={working} />;
+    case "step": {
+      const batch = batchParts(row.step);
+      return batch === null ? (
+        <StepRow step={row.step} working={working} />
+      ) : (
+        <BatchRow step={row.step} batch={batch} working={working} />
+      );
+    }
     case "run":
       return <RunRow run={row} working={working} />;
     case "said":
@@ -381,18 +392,24 @@ function StepRow({
   step,
   working,
   quiet = false,
+  part,
 }: {
   readonly step: WorkStep;
   readonly working: boolean;
   /** Listed inside a run it does not count in, as an update of the plan. */
   readonly quiet?: boolean;
+  /**
+   * For a step of a browser batch, its mark there in place of the step's own,
+   * and in words why it did not finish; one that did not run is dimmed.
+   */
+  readonly part?: { readonly mark: BatchStepMark; readonly note: string | null };
 }) {
   const { i18n } = usePresentation();
   const phone = usePhoneStepWords(i18n.locale, step.phone !== undefined);
   return (
     <View
       className="min-h-7 flex-row items-start gap-2 py-1"
-      style={quiet ? styles.quiet : undefined}
+      style={quiet || part?.mark === "notRun" ? styles.quiet : undefined}
     >
       <View className="mt-px">
         <Icon icon={stepIcon[step.kind]} size={14} color="accent-muted-foreground" />
@@ -408,7 +425,75 @@ function StepRow({
           {step.image !== undefined && <StepImage id={step.image.id} />}
         </View>
       )}
-      <StepStatus step={step} working={working} />
+      {part === undefined ? <StepStatus step={step} working={working} /> : <PartStatus {...part} />}
+    </View>
+  );
+}
+
+/**
+ * A browser batch as one line, "Used the browser · 6 steps", with where it
+ * stopped short, "step 3 failed", which opens to each of its steps by its
+ * own words, marked as it ran: done, failed, stopped and why, or not run.
+ */
+function BatchRow({
+  step,
+  batch,
+  working,
+}: {
+  readonly step: WorkStep;
+  readonly batch: BatchParts;
+  readonly working: boolean;
+}) {
+  const { i18n } = usePresentation();
+  const [open, setOpen] = useState(false);
+  const chevron = useChevron(open);
+  const { stop } = batch;
+  const text = stepText(step, working, i18n);
+  const stopped = stop === null ? null : batchStopText(stop, i18n);
+  return (
+    <View>
+      <PressScale
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={stopped === null ? text : `${text}, ${stopped}`}
+        onPress={() => setOpen((was) => !was)}
+        className="min-h-11 flex-row items-start gap-2 py-1"
+      >
+        <View className="mt-px">
+          <Icon icon={Wrench} size={14} color="accent-muted-foreground" />
+        </View>
+        <View className="flex-1 flex-row flex-wrap items-baseline gap-x-1.5">
+          <Text className="text-xs text-foreground">{text}</Text>
+          {stop !== null && (
+            <Text
+              className={`text-xs ${stop.why === "failed" ? "text-blocked" : "text-muted-foreground"}`}
+            >
+              · {stopped}
+            </Text>
+          )}
+        </View>
+        {/* Where it stopped short, the line says how it stands. */}
+        {stop === null && <StepStatus step={step} working={working} />}
+        <AnimatedView style={chevron}>
+          <Icon icon={ChevronRight} size={14} color="accent-muted-foreground" />
+        </AnimatedView>
+      </PressScale>
+      {open && (
+        <AnimatedView
+          entering={opening}
+          exiting={closing}
+          className="ms-1.5 border-s border-border ps-3"
+        >
+          {batch.parts.map((part) => (
+            <StepRow
+              key={part.n}
+              step={part.step}
+              working={working}
+              part={{ mark: part.mark, note: batchMarkText(part.mark, stop, i18n) }}
+            />
+          ))}
+        </AnimatedView>
+      )}
     </View>
   );
 }
@@ -579,6 +664,36 @@ function StepStatus({ step, working }: { readonly step: WorkStep; readonly worki
           <Icon icon={Check} size={14} color="accent-muted-foreground" />
         </View>
       );
+    case null:
+      return null;
+  }
+}
+
+/** A batch's step's mark (`batchParts`): done or failed, or in words why it did not finish. */
+function PartStatus({
+  mark,
+  note,
+}: {
+  readonly mark: BatchStepMark;
+  readonly note: string | null;
+}) {
+  const { t } = usePresentation().i18n;
+  switch (mark) {
+    case "completed":
+      return (
+        <View accessible accessibilityLabel={t("work.stepDone")}>
+          <Icon icon={Check} size={14} color="accent-muted-foreground" />
+        </View>
+      );
+    case "failed":
+      return (
+        <View accessible accessibilityLabel={t("work.stepFailed")}>
+          <Icon icon={X} size={14} color="accent-blocked" />
+        </View>
+      );
+    case "stopped":
+    case "notRun":
+      return <Text className="text-2xs text-muted-foreground">{note}</Text>;
     case null:
       return null;
   }

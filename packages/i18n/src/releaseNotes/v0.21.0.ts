@@ -53,6 +53,30 @@ const serverBrowserOnTheWeb: Feature = {
   pulls: [500, 503],
 };
 
+const browserBatches: Feature = {
+  title: {
+    en: "Bots do several steps on a page at once",
+    "pt-BR": "Os bots fazem vários passos numa página de uma vez",
+  },
+  body: [
+    {
+      en: "A bot that knows what comes next, such as filling a form and sending it, can now go to a page, click, type, press keys and wait in one go, of up to 25 steps, and read the page once at the end. It stops at the first step that fails, or as soon as you start using the tab.",
+      "pt-BR":
+        "Um bot que já sabe o que vem depois, como preencher um formulário e enviá-lo, agora pode ir a uma página, clicar, digitar, apertar teclas e esperar de uma vez, em até 25 passos, e ler a página uma vez só no fim. Ele para no primeiro passo que falhar, ou assim que você começar a usar a aba.",
+    },
+    {
+      en: "In the conversation, it is one line, “Used the browser · 6 steps”, that opens to each step, marked done or failed. Where it stopped short, the line says so, and the steps after it say they didn’t run.",
+      "pt-BR":
+        "Na conversa, isso é uma linha, “Usou o navegador · 6 passos”, que abre cada passo, marcado como feito ou com falha. Onde ele parou antes do fim, a linha diz isso, e os passos seguintes dizem que não rodaram.",
+    },
+  ],
+  where: {
+    en: "A bot’s work in a conversation, in every app.",
+    "pt-BR": "O trabalho de um bot numa conversa, em todos os apps.",
+  },
+  pulls: [506],
+};
+
 export const v0_21_0: ReleaseNotes = {
   version: "0.21.0",
   summary: {
@@ -84,7 +108,7 @@ export const v0_21_0: ReleaseNotes = {
     },
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
-      features: [serverBrowserOnTheWeb],
+      features: [serverBrowserOnTheWeb, browserBatches],
     },
   ],
   updating: [
@@ -158,6 +182,13 @@ export const v0_21_0: ReleaseNotes = {
             en: "Opening a tab of your own in your bots’ browser from the web was checked by tests and against a server whose browser could not start, since its machine blocks Chrome’s sandbox until `j3-bots doctor` sets it up. From Android, by tests alone.",
             "pt-BR":
               "Abrir uma aba sua no navegador dos seus bots pela web foi conferido por testes e num servidor cujo navegador não conseguia abrir, já que a máquina dele bloqueia a sandbox do Chrome até o `j3-bots doctor` configurá-la. Pelo Android, só por testes.",
+          },
+        },
+        {
+          text: {
+            en: "A bot doing several browser steps at once was checked by tests, with no bot of a real AI account using it yet.",
+            "pt-BR":
+              "Um bot fazendo vários passos no navegador de uma vez foi conferido por testes, sem que nenhum bot de uma conta de IA real o tenha usado ainda.",
           },
         },
       ],

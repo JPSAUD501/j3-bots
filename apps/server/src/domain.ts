@@ -27,6 +27,7 @@ import * as Connectors from "./connectors/Connectors.ts";
 import * as ConnectorAsks from "./connectors/ConnectorAsks.ts";
 import * as ConnectorInputs from "./connectors/ConnectorInputs.ts";
 import * as ConnectorSteps from "./turns/ConnectorSteps.ts";
+import * as BrowserBatches from "./turns/BrowserBatches.ts";
 import * as PhoneSteps from "./turns/PhoneSteps.ts";
 import * as ConnectorAuth from "./connectors/oauth/ConnectorAuth.ts";
 import * as OAuthSignIns from "./connectors/oauth/signIns.ts";
@@ -178,6 +179,7 @@ export const layer = Layer.mergeAll(
       ConnectorInputs.layer,
       ConnectorSteps.layer,
       PhoneSteps.layer,
+      BrowserBatches.layer,
     ),
   ),
   Layer.provideMerge(Layer.mergeAll(Workspaces.layer, Stops.roomWorkLayer, Scheduler.layer)),

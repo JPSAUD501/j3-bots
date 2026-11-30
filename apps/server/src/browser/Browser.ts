@@ -72,6 +72,8 @@ import type { RenderedPage, ServerHost } from "./server/ServerHost.ts";
 import { SignIns, type SignInsAttachment } from "./signins/SignIns.ts";
 import { FillHoldRefused, type PersonTab, TabAccess } from "./TabAccess.ts";
 import { type ActRefused, makeTabControl, QUEUE_WAIT, type TabControl } from "./TabControl.ts";
+import { type BatchDone, type BatchPlanStep, runBatch } from "./batch.ts";
+import { BROWSER_CALL_DEADLINE } from "../tools/protocol.ts";
 
 // J3 Bots' browser (decision 0110): every tab, wherever it runs, as one
 // shared list. Tabs belong to nobody: each bot that may browse sees every
@@ -113,6 +115,13 @@ export class BrowserToolRefused extends Schema.TaggedError<BrowserToolRefused>()
 }
 
 const refusal = (text: string) => new BrowserToolRefused({ text });
+
+/**
+ * How long a batch's steps may take: the bridge's wait for a browser call,
+ * less the time to match the call to its turn before the steps and to read
+ * the page after them.
+ */
+const BATCH_STEPS_WITHIN = Duration.subtract(BROWSER_CALL_DEADLINE, Duration.seconds(30));
 
 /**
  * The site of a page at `url`, as an extension's switch for one names it:
@@ -238,6 +247,16 @@ export interface BrowserTools {
     tab: BrowserTabRef | undefined,
     action: BrowserAction,
   ) => Effect.Effect<BrowserActResult, BrowserToolRefused>;
+  /**
+   * Runs `steps` in order on one tab, the one `tab` names or the bot's
+   * current tab, each through the tool it stands for, within the call's
+   * time (`runBatch`).
+   */
+  readonly batch: (
+    botId: BotId,
+    tab: BrowserTabRef | undefined,
+    steps: ReadonlyArray<BatchPlanStep>,
+  ) => Effect.Effect<BatchDone, BrowserToolRefused>;
   readonly evaluate: (
     botId: BotId,
     input: BrowserToolInput<"browser_evaluate">,
@@ -1721,6 +1740,25 @@ export const layer = Layer.effect(
               )
             : host.host.act({ tab: tab.ref, action }),
         ),
+      batch: Effect.fn("Browser.tools.batch")(function* (
+        botId: BotId,
+        ref: BrowserTabRef | undefined,
+        steps: ReadonlyArray<BatchPlanStep>,
+      ) {
+        const end = (yield* now) + Duration.toMillis(BATCH_STEPS_WITHIN);
+        const tab = yield* resolve(botId, ref);
+        return yield* runBatch(
+          tools,
+          botId,
+          {
+            ref: tab.ref,
+            personHolds: Effect.map(tab.control.state, (state) => state.holder?.kind === "person"),
+            page: Effect.sync(() => pageOf(tab)),
+          },
+          steps,
+          end,
+        );
+      }),
       evaluate: (botId, input) =>
         acting(botId, input.tab, (host, tab) =>
           host.host.evaluate({

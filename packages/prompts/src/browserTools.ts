@@ -11,6 +11,7 @@ import {
   BrowserTabRef,
   BrowserTimeout,
   type BrowserToolName,
+  MAX_BROWSER_BATCH_STEPS,
   MAX_BROWSER_EXPRESSION_LENGTH,
   MAX_BROWSER_STORE_EXTENSIONS,
   MAX_BROWSER_TYPE_LENGTH,
@@ -86,8 +87,7 @@ const BrowserOpenToolInput = toolInput({
   timeoutMs,
 });
 
-const BrowserNavigateToolInput = toolInput({
-  tab,
+const navigateFields = {
   url: Schema.optionalKey(described(BrowserAddress, "The address to go to.")),
   go: Schema.optionalKey(
     described(
@@ -97,11 +97,14 @@ const BrowserNavigateToolInput = toolInput({
   ),
   readiness,
   timeoutMs,
-}).check(
-  Schema.makeFilter(
-    (input) => (input.url === undefined) !== (input.go === undefined) || "Give url or go.",
-  ),
+};
+
+const urlOrGo = Schema.makeFilter(
+  (input: { readonly url?: string | undefined; readonly go?: string | undefined }) =>
+    (input.url === undefined) !== (input.go === undefined) || "Give url or go.",
 );
+
+const BrowserNavigateToolInput = toolInput({ tab, ...navigateFields }).check(urlOrGo);
 
 const BrowserSnapshotToolInput = toolInput({
   tab,
@@ -113,8 +116,7 @@ const BrowserSnapshotToolInput = toolInput({
   ),
 });
 
-const BrowserActToolInput = toolInput({
-  tab,
+const actFields = {
   action: described(
     Schema.Literals(["click", "type", "hover", "select", "drag", "upload", "press", "scroll"]),
     "What to do. `click`, `hover`: `locator` or `x` and `y`. `type`: `text`, into `locator` or the element that has focus. `select`: `values` of a native select at `locator`. `drag`: `source` onto `target`. `upload`: `paths` into the file input at `locator`. `press`: one `key`, with `modifiers`, to the element that has focus. `scroll`: `deltaX` or `deltaY`, of the page or of the container at `locator`.",
@@ -166,7 +168,9 @@ const BrowserActToolInput = toolInput({
   deltaX: delta("right (negative: left)"),
   deltaY: delta("down (negative: up)"),
   timeoutMs,
-});
+};
+
+const BrowserActToolInput = toolInput({ tab, ...actFields });
 
 const BrowserEvaluateToolInput = toolInput({
   tab,
@@ -183,8 +187,7 @@ const BrowserEvaluateToolInput = toolInput({
   ),
 });
 
-const BrowserWaitForToolInput = toolInput({
-  tab,
+const waitFields = {
   locator: Schema.optionalKey(described(BrowserLocator, "Wait until an element matches this.")),
   text: Schema.optionalKey(
     described(
@@ -199,24 +202,71 @@ const BrowserWaitForToolInput = toolInput({
     ),
   ),
   timeoutMs,
-}).check(
-  Schema.makeFilter(
-    (input) =>
-      input.locator !== undefined ||
-      input.text !== undefined ||
-      input.urlIncludes !== undefined ||
-      "Give at least one condition.",
-  ),
+};
+
+const someCondition = Schema.makeFilter(
+  (input: {
+    readonly locator?: string | undefined;
+    readonly text?: string | undefined;
+    readonly urlIncludes?: string | undefined;
+  }) =>
+    input.locator !== undefined ||
+    input.text !== undefined ||
+    input.urlIncludes !== undefined ||
+    "Give at least one condition.",
 );
 
-const BrowserDialogToolInput = toolInput({
-  tab,
+const BrowserWaitForToolInput = toolInput({ tab, ...waitFields }).check(someCondition);
+
+const dialogFields = {
   accept: described(Schema.Boolean, "True for OK or leave, false for cancel or stay."),
   promptText: Schema.optionalKey(
     described(
       Schema.String.check(Schema.isMaxLength(MAX_BROWSER_TYPE_LENGTH)),
       "The answer to a prompt.",
     ),
+  ),
+};
+
+const BrowserDialogToolInput = toolInput({ tab, ...dialogFields });
+
+const snapshotAfter = Schema.optionalKey(
+  described(Schema.Boolean, "Also read the page after this step, as `browser_snapshot` does."),
+);
+
+/** A step of `browser_batch`: the arguments of the tool it stands for, without `tab`. */
+const BatchStep = Schema.Union([
+  Schema.Struct({
+    step: described(Schema.Literal("navigate"), "As `browser_navigate`."),
+    ...navigateFields,
+    snapshot: snapshotAfter,
+  }).check(urlOrGo),
+  Schema.Struct({
+    step: described(Schema.Literal("act"), "As `browser_act`."),
+    ...actFields,
+    snapshot: snapshotAfter,
+  }),
+  Schema.Struct({
+    step: described(Schema.Literal("wait"), "As `browser_wait_for`."),
+    ...waitFields,
+    snapshot: snapshotAfter,
+  }).check(someCondition),
+  Schema.Struct({
+    step: described(Schema.Literal("dialog"), "As `browser_dialog`."),
+    ...dialogFields,
+    snapshot: snapshotAfter,
+  }),
+]);
+export type BrowserBatchStep = typeof BatchStep.Type;
+
+const BrowserBatchToolInput = toolInput({
+  tab,
+  steps: described(
+    Schema.Array(BatchStep).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_BROWSER_BATCH_STEPS),
+    ),
+    `The steps, run in order, at most ${MAX_BROWSER_BATCH_STEPS}.`,
   ),
 });
 
@@ -347,6 +397,16 @@ export const browserTools = {
       "Returns once the step is done, with the values a select now has. Take a snapshot to see what it did.",
     ],
     BrowserActToolInput,
+  ),
+  browser_batch: define(
+    "browser_batch",
+    [
+      "Run several steps on one tab's page in one call, in order: `navigate`, `act`, `wait` and `dialog` steps, each with the arguments of `browser_navigate`, `browser_act`, `browser_wait_for` or `browser_dialog`, without `tab`.",
+      "It stops at the first step that fails, when your user starts using the tab, or when its 3 minutes run out, and runs nothing after that.",
+      TAKING_TURNS,
+      "Returns a line for each step that ran, where it stopped and why, and the page at the end with its tree; `snapshot` on a step adds the page after that step.",
+    ],
+    BrowserBatchToolInput,
   ),
   browser_evaluate: define(
     "browser_evaluate",
@@ -541,4 +601,23 @@ export const BROWSER_NOTES = {
     `The download of ${name} from this tab was cancelled, so there is no file.`,
   downloadFailed: (name: string) =>
     `The download of ${name} from this tab failed, so there is no file.`,
+} as const;
+
+/** Which steps of a batch did not run, from `from` to the last, `of`. */
+const notRun = (from: number, of: number) =>
+  from > of
+    ? ""
+    : from === of
+      ? ` Step ${of} did not run.`
+      : ` Steps ${from} to ${of} did not run.`;
+
+/** What `browser_batch` says of where it stopped short, and why: fixed sentences, with no page text. */
+export const BATCH_NOTES = {
+  failed: (step: number, of: number) =>
+    `Step ${step} of ${of} failed, so the batch stopped there.${notRun(step + 1, of)}`,
+  unfinished: (step: number, of: number) =>
+    `Step ${step} of ${of} did not finish within the batch's 3 minutes, and may or may not have taken effect: take a snapshot before you make it again.${notRun(step + 1, of)}`,
+  stopped: (step: number, of: number, why: string) =>
+    `The batch stopped before step ${step} of ${of}: ${why}${notRun(step, of)}`,
+  outOfTime: "its 3 minutes ran out.",
 } as const;

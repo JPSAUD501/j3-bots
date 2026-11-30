@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { MAX_LABEL_LENGTH } from "@j3-bots/contracts";
+import { MAX_BROWSER_BATCH_STEPS, MAX_LABEL_LENGTH } from "@j3-bots/contracts";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 import { browserTools } from "./browserTools.ts";
@@ -207,5 +207,41 @@ describe("j3 tools", () => {
     const refused = decode("set_routine", routine("é".repeat(7_000)));
     expect(refused._tag).toBe("Failure");
     expect(String(refused)).toContain(`a call carries at most ${MAX_TOOL_INPUT_BYTES}`);
+  });
+});
+
+describe("browser_batch", () => {
+  const batch = (steps: ReadonlyArray<unknown>) =>
+    Schema.decodeUnknownExit(
+      browserTools.browser_batch.input,
+      DECODE_OPTIONS,
+    )({ tab: "t1", steps });
+  const takes = (steps: ReadonlyArray<unknown>) => batch(steps)._tag === "Success";
+  const click = { step: "act", action: "click", locator: "aria-ref=e4" };
+
+  it("takes each kind of step with the arguments of the tool it stands for", () => {
+    expect(
+      takes([
+        { step: "navigate", url: "https://shop.example/", readiness: "domContentLoaded" },
+        { ...click, snapshot: true },
+        { step: "act", action: "type", locator: "aria-ref=e7", text: "Ada", clear: true },
+        { step: "wait", text: "Added to cart" },
+        { step: "dialog", accept: false },
+        { step: "navigate", go: "back" },
+      ]),
+    ).toBe(true);
+  });
+
+  it("refuses a step its tool would refuse, a tab of its own, or a kind it does not run", () => {
+    expect(takes([{ step: "navigate", url: "https://shop.example/", go: "back" }])).toBe(false);
+    expect(takes([{ step: "wait" }])).toBe(false);
+    expect(takes([{ ...click, tab: "t2" }])).toBe(false);
+    expect(takes([{ step: "evaluate", expression: "1" }])).toBe(false);
+  });
+
+  it("runs one step at least and at most as many as a batch takes", () => {
+    expect(takes([])).toBe(false);
+    expect(takes(Array.from({ length: MAX_BROWSER_BATCH_STEPS }, () => click))).toBe(true);
+    expect(takes(Array.from({ length: MAX_BROWSER_BATCH_STEPS + 1 }, () => click))).toBe(false);
   });
 });

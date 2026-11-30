@@ -1231,7 +1231,7 @@ export function galleryVariants(now: DateTime.Utc) {
           finishedAt: ago(1),
           ending: "completed",
         },
-        13,
+        15,
       ),
       steps: [
         browse("open", "shop.example"),
@@ -1246,6 +1246,29 @@ export function galleryVariants(now: DateTime.Utc) {
         fillStep("password", "https://shop.example", { _tag: "filled", submitted: true }),
         browse("navigate", "prices.example"),
         browse("look"),
+        // A batch whose third step failed: the line says so, and it opens to each step.
+        {
+          ...browse("batch"),
+          browser: {
+            action: "batch",
+            steps: [
+              { action: "navigate", site: "shop.example" },
+              { action: "click" },
+              { action: "type" },
+              { action: "press" },
+              { action: "wait" },
+            ],
+            ran: { done: 2, stopped: "failed" },
+          },
+        },
+        {
+          ...browse("batch"),
+          browser: {
+            action: "batch",
+            steps: [{ action: "click" }, { action: "wait" }],
+            ran: { done: 2 },
+          },
+        },
         { ...step("command", "pnpm test"), id: WorkStepId.make("variant-run-test") },
         { ...step("command", "pnpm lint"), id: WorkStepId.make("variant-run-lint") },
         { ...step("read", "src/cart.ts"), id: WorkStepId.make("variant-run-cart") },

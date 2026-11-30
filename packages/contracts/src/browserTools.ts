@@ -16,6 +16,7 @@ export const BROWSER_TOOL_NAMES = [
   "browser_navigate",
   "browser_snapshot",
   "browser_act",
+  "browser_batch",
   "browser_evaluate",
   "browser_wait_for",
   "browser_dialog",
@@ -38,6 +39,8 @@ export const MAX_BROWSER_EVALUATE_RESULT_BYTES = 64_000;
  * call may carry through the engine.
  */
 export const MAX_BROWSER_EXPRESSION_LENGTH = 10_000;
+/** The most steps one `browser_batch` call runs. */
+export const MAX_BROWSER_BATCH_STEPS = 25;
 /** The longest text one `type` action types. */
 export const MAX_BROWSER_TYPE_LENGTH = 10_000;
 /** The longest locator or address a call takes. */
@@ -433,3 +436,38 @@ export type BrowserEvaluateResult = typeof BrowserEvaluateResult.Type;
 /** What `browser_wait_for` and `browser_close` return. */
 export const BrowserDoneResult = Schema.Struct(noticeField);
 export type BrowserDoneResult = typeof BrowserDoneResult.Type;
+
+/**
+ * A tab's page as `browser_batch` leaves it: the page, with its tree when
+ * it could be read (`tree`, `truncated`), or why not (`unread`), as when a
+ * dialog waits.
+ */
+export const BrowserBatchPage = Schema.Struct({
+  ...BrowserPageState.fields,
+  tree: Schema.optionalKey(BrowserPageSnapshot.fields.tree),
+  truncated: Schema.optionalKey(Schema.Boolean),
+  unread: Schema.optionalKey(Schema.String),
+});
+export type BrowserBatchPage = typeof BrowserBatchPage.Type;
+
+/**
+ * What `browser_batch` returns: a line for each step that ran, in order;
+ * where it stopped and why, when it stopped short; the page after each step
+ * that asked for it (`after`, the step's number from 1); and the page at the
+ * end.
+ */
+export const BrowserBatchResult = Schema.Struct({
+  steps: Schema.Array(Schema.String),
+  stopped: Schema.optionalKey(Schema.String),
+  snapshots: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        after: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_BROWSER_BATCH_STEPS })),
+        ...BrowserBatchPage.fields,
+      }),
+    ),
+  ),
+  page: BrowserBatchPage,
+  ...noticeField,
+});
+export type BrowserBatchResult = typeof BrowserBatchResult.Type;

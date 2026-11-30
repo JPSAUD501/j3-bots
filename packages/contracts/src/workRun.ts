@@ -3,7 +3,7 @@ import type { WorkStep } from "./entry.ts";
 import type { WorkRun } from "./work.ts";
 
 /** What of a step says which run it joins. */
-export type RunStep = Pick<WorkStep, "kind" | "tool" | "label" | "skill" | "fill">;
+export type RunStep = Pick<WorkStep, "kind" | "tool" | "label" | "skill" | "fill" | "browser">;
 
 /**
  * What a step joins a run of others by: steps in a row with the same key
@@ -11,11 +11,13 @@ export type RunStep = Pick<WorkStep, "kind" | "tool" | "label" | "skill" | "fill
  * connector's tool by its label, which names the connector and the tool, a
  * connector's skill by the skill; a tool J3 Bots cannot name by its readable
  * name; any other step by its kind. A login's fill joins nothing: it says
- * what was filled and where, so it always has a line of its own. Null for a
- * step that joins nothing.
+ * what was filled and where, so it always has a line of its own; nor does a
+ * browser batch, which opens to its own steps. Null for a step that joins
+ * nothing.
  */
 export function stepRunKey(step: RunStep): string | null {
   if (step.fill !== undefined || step.tool === "login") return null;
+  if (step.browser?.action === "batch") return null;
   if (step.kind !== "tool") return `kind:${step.kind}`;
   switch (step.tool) {
     case "connector":
