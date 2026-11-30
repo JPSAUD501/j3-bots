@@ -11,7 +11,14 @@ import {
 } from "@j3-bots/client-runtime/presentation";
 import type { BotAppId, BotAppRef, BotAppSummary, BotAppView } from "@j3-bots/contracts";
 import { resolveAvatar } from "@j3-bots/design-tokens";
-import { Maximize2Icon, PinIcon, PinOffIcon, RefreshCwIcon, XIcon } from "lucide-react";
+import {
+  AppWindowIcon,
+  Maximize2Icon,
+  PinIcon,
+  PinOffIcon,
+  RefreshCwIcon,
+  XIcon,
+} from "lucide-react";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useApps, useBots, useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
@@ -19,14 +26,15 @@ import { AppFrame, type FrameWiring, useLiveFrame, useNearView } from "../AppFra
 import { type AppStageState, useAppStage } from "../AppStage";
 import { FaceOf } from "../avatar/TeamAvatars";
 import { Button } from "../ui/button";
-import type { BotAppAccess } from "./access";
+import type { BotAppServer } from "./access";
 import { AppTile, useMakerName } from "./parts";
 
 // A bot's app (decision 0131), drawn in the frame a connector's app is
 // drawn in, with J3 Bots' own header over it: its icon in its maker's color,
-// its name, who made it, and pin and full screen. The app never reloads
-// under the person: a new version is told in a line over it, with Reload; an
-// app out of view takes the new version as it comes back.
+// its name, who made it, and pin, its own window on the desktop app, and full
+// screen. The app never reloads under the person: a new version is told in a
+// line over it, with Reload; an app out of view takes the new version as it
+// comes back.
 // docs/architecture/clients.md, "Bot apps".
 
 type Loaded =
@@ -42,21 +50,27 @@ type Loaded =
 type Shown = Pick<BotAppSummary, "id" | "name" | "icon" | "madeBy">;
 
 /**
- * An app in a bot's reply, or on its own screen (`screen`). In a reply it
- * runs only near the conversation's view and keeps its last height while it
- * does not; full screen or pinned at the conversation's top, its place in
- * the reply says where it is.
+ * Where an app is drawn: in a bot's reply, on its own screen of the Apps
+ * page, or filling a window of its own (`OwnWindowStage`).
+ */
+type BotAppPlace = "reply" | "screen" | "window";
+
+/**
+ * An app in a bot's reply, on its own screen, or in its own window. In a
+ * reply it runs only near the conversation's view and keeps its last height
+ * while it does not; full screen or pinned at the conversation's top, its
+ * place in the reply says where it is. In its own window it fills the window.
  */
 export function BotAppBlock({
   app,
   madeBy,
   access,
-  screen = false,
+  place = "reply",
 }: {
   readonly app: Pick<BotAppRef, "appId" | "name" | "icon">;
   readonly madeBy: BotAppSummary["madeBy"];
-  readonly access: BotAppAccess;
-  readonly screen?: boolean;
+  readonly access: BotAppServer;
+  readonly place?: BotAppPlace;
 }) {
   const { t } = useI18n();
   const stage = useAppStage();
@@ -65,8 +79,12 @@ export function BotAppBlock({
   // Deleted: the library, once loaded, no longer has it.
   const deleted = library !== null && summary === null;
   const shown: Shown = summary ?? { id: app.appId, name: app.name, icon: app.icon, madeBy };
-  const mode: ConnectorAppDisplayMode =
-    stage.staged?.key === app.appId ? stage.staged.mode : "inline";
+  const inWindow = place === "window";
+  const mode: ConnectorAppDisplayMode = inWindow
+    ? "fullscreen"
+    : stage.staged?.key === app.appId
+      ? stage.staged.mode
+      : "inline";
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const wanted = useNearView(slot, stage.scroller, mode !== "inline") && !deleted;
   const [loaded, setLoaded] = useState<Loaded>({ _tag: "loading" });
@@ -129,16 +147,21 @@ export function BotAppBlock({
   };
 
   const expand =
-    !screen && modes.includes("fullscreen") && mode !== "fullscreen"
+    place === "reply" && modes.includes("fullscreen") && mode !== "fullscreen"
       ? () => void stage.show(app.appId, "fullscreen")
       : undefined;
+  const openWindow = access.openWindow;
   const header = (
     <AppHeader
       app={shown}
       summary={summary}
       access={access}
       status={loaded._tag === "ready" ? status : null}
+      ownWindow={inWindow}
       {...(expand === undefined ? {} : { onExpand: expand })}
+      {...(openWindow === null || inWindow || deleted
+        ? {}
+        : { onOpenWindow: () => openWindow(app.appId) })}
     />
   );
   const bar =
@@ -152,17 +175,20 @@ export function BotAppBlock({
     <figure
       className={cn(
         "flex flex-col overflow-hidden bg-surface",
-        screen
-          ? "min-h-0 w-full"
-          : "my-1 w-(--layout-card-width) max-w-full rounded-bubble border border-border",
+        place === "reply"
+          ? "my-1 w-(--layout-card-width) max-w-full rounded-bubble border border-border"
+          : place === "screen"
+            ? "min-h-0 w-full"
+            : "min-h-0 w-full flex-1",
       )}
     >
       {header}
       {bar}
       <div
         ref={setSlot}
-        className="relative"
+        className={cn("relative", inWindow && "flex min-h-0 flex-1 flex-col")}
         style={
+          inWindow ||
           deleted ||
           loaded._tag === "failed" ||
           loaded._tag === "gone" ||
@@ -171,7 +197,7 @@ export function BotAppBlock({
             : { height }
         }
       >
-        {mode !== "inline" && (
+        {mode !== "inline" && !inWindow && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-muted/40 px-4 text-center text-sm text-muted-foreground">
             <p>
               {mode === "fullscreen" ? t("connectorApp.shownFull") : t("connectorApp.shownPinned")}
@@ -190,7 +216,9 @@ export function BotAppBlock({
             {t("botApp.failed")}
           </p>
         ) : loaded._tag === "loading" || live === null ? (
-          mode === "inline" && <span aria-hidden className="skeleton absolute inset-3" />
+          (mode === "inline" || inWindow) && (
+            <span aria-hidden className="skeleton absolute inset-3" />
+          )
         ) : (
           <BotAppFrame
             // A new version is a new frame: what the app kept goes with the old one.
@@ -201,6 +229,7 @@ export function BotAppBlock({
             access={access}
             stage={stage}
             mode={mode}
+            fills={inWindow}
             modes={modes}
             height={height}
             pinnedHeight={pinnedHeight}
@@ -221,29 +250,42 @@ export function BotAppBlock({
   );
 }
 
-/** Whose app it is and what the person can do with it, outside the frame, where the app cannot reach. */
+/**
+ * Whose app it is and what the person can do with it, outside the frame,
+ * where the app cannot reach. In the app's own window it is the window's top
+ * row, which the window's controls share.
+ */
 function AppHeader({
   app,
   summary,
   access,
   status,
+  ownWindow,
   onExpand,
+  onOpenWindow,
   onClose,
 }: {
   readonly app: Shown;
   /** The app in the library; null until it loads. */
   readonly summary: BotAppSummary | null;
-  readonly access: BotAppAccess;
+  readonly access: BotAppServer;
   /** Where its data stands, once it is drawn. */
   readonly status: BotAppStatus | null;
+  readonly ownWindow: boolean;
   readonly onExpand?: () => void;
+  readonly onOpenWindow?: () => void;
   readonly onClose?: () => void;
 }) {
   const { t } = useI18n();
   const maker = useMakerName(app.madeBy);
   const pinnable = summary !== null && !summary.archived;
   return (
-    <figcaption className="flex min-h-11 items-center gap-2.5 border-b border-border px-2.5">
+    <figcaption
+      className={cn(
+        "flex shrink-0 items-center gap-2.5 border-b border-border",
+        ownWindow ? "window-row h-11 window-px-2.5" : "min-h-11 px-2.5",
+      )}
+    >
       <AppTile app={app} size={28} />
       <span className="flex min-w-0 flex-1 flex-col leading-tight">
         <span className="truncate text-sm font-medium text-foreground">{app.name}</span>
@@ -266,6 +308,16 @@ function AppHeader({
           onClick={() => void access.update(app.id, { pinned: !summary.pinned })}
         >
           {summary.pinned ? <PinOffIcon /> : <PinIcon />}
+        </Button>
+      )}
+      {onOpenWindow !== undefined && (
+        <Button
+          variant="ghost-muted"
+          size="icon-sm"
+          aria-label={t("botApp.openWindow", { name: app.name })}
+          onClick={onOpenWindow}
+        >
+          <AppWindowIcon />
         </Button>
       )}
       {onExpand !== undefined && (
@@ -354,6 +406,7 @@ function BotAppFrame({
   access,
   stage,
   mode,
+  fills,
   modes,
   height,
   pinnedHeight,
@@ -368,9 +421,11 @@ function BotAppFrame({
   readonly shown: Shown;
   readonly view: BotAppView;
   readonly document: string;
-  readonly access: BotAppAccess;
+  readonly access: BotAppServer;
   readonly stage: AppStageState;
   readonly mode: ConnectorAppDisplayMode;
+  /** It fills its own window. */
+  readonly fills: boolean;
   readonly modes: ReadonlyArray<ConnectorAppDisplayMode>;
   readonly height: number;
   readonly pinnedHeight: number | null;
@@ -458,6 +513,7 @@ function BotAppFrame({
       platform={access.platform}
       stage={stage}
       mode={mode}
+      fills={fills}
       height={height}
       pinnedHeight={pinnedHeight}
       leaving={leaving}

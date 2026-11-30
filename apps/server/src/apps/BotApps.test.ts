@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, it } from "@effect/vitest";
-import { type BotAppId, type BotId, PositiveInt } from "@j3-bots/contracts";
-import type { SessionId, TurnId } from "@j3-bots/engine-t3";
+import {
+  type BotAppId,
+  BotAppManifest,
+  type BotId,
+  type CommandId,
+  PositiveInt,
+} from "@j3-bots/contracts";
+import { SessionId, TurnId } from "@j3-bots/engine-t3";
 import { TestEngineControl } from "@j3-bots/engine-t3/testing";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -9,20 +15,25 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as SqlClient from "effect/sql/SqlClient";
+import * as SqlSchema from "effect/sql/SqlSchema";
 import { Bots } from "../bots/Bots.ts";
 import { BotStore } from "../bots/BotStore.ts";
 import { Pins } from "../pins/Pins.ts";
 import * as TestDomain from "../testing/domain.ts";
+import { member, operatorWrites, roomEntries, roomWith, to } from "../testing/rooms.ts";
 import {
   awaitEntry,
   command,
   createBot,
+  eventually,
   engineSession,
   nextTurn,
   received,
   sendToBot,
   turnEnded,
 } from "../testing/turns.ts";
+import { Routines } from "../routines/Routines.ts";
 import { BotTools } from "../tools/BotTools.ts";
 import { Cards } from "../turns/Cards.ts";
 import { AppData } from "./AppData.ts";
@@ -419,6 +430,35 @@ it.effect(
     }).pipe(Effect.provide(TestDomain.layer)),
 );
 
+it.effect("ends a room's ask to delete an app plainly when the bot that asked is deleted", () =>
+  Effect.gen(function* () {
+    const ana = yield* working("Ana");
+    const appId = yield* published(ana);
+    yield* finish(ana);
+    const bo = yield* member("Bo");
+    const cy = yield* member("Cy");
+    const anaMember = { bot: ana.bot, session: ana.session };
+    const members = [anaMember, bo, cy];
+    const room = yield* roomWith(anaMember, [bo, cy]);
+    yield* operatorWrites(room.id, members, "Clear out the old list.", to(anaMember));
+    const inRoom = { ...ana, turnId: yield* nextTurn(ana.bot.id, ana.turnId) };
+    assert.deepInclude(resultOf(yield* callTool(inRoom, "delete_app", { app: appId })), {
+      status: "asked",
+    });
+    yield* finish(inRoom);
+
+    yield* (yield* Bots).remove({ commandId: command(), botId: ana.bot.id, deleteFiles: true });
+    const card = (yield* roomEntries(room.id)).find((entry) => entry._tag === "bot-app-delete");
+    assert.strictEqual(card?._tag === "bot-app-delete" ? card.status : null, "withdrawn");
+    const apps = yield* BotApps;
+    const late = yield* Effect.flip(
+      apps.confirmDelete({ commandId: command(), entryId: card?.id ?? assert.fail("no card") }),
+    );
+    assert.deepInclude(late, { _tag: "Conflict", reason: "card-closed" });
+    assert.isTrue(Option.isSome(yield* apps.find(appId)));
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
 it.effect("deletes the app on the operator's yes, with its data", () =>
   Effect.gen(function* () {
     const ana = yield* working("Ana");
@@ -438,11 +478,164 @@ it.effect("deletes the app on the operator's yes, with its data", () =>
   }).pipe(Effect.provide(TestDomain.layer)),
 );
 
+it.effect("lets go of the oldest data kept for restoring once it weighs too much together", () =>
+  Effect.gen(function* () {
+    const ana = yield* working("Ana");
+    const appId = yield* published(ana);
+    for (const css of ["ul { padding: 0; }", "ul { margin: 0; }"]) {
+      yield* putApp(ana.bot.id, "shopping", SHOPPING, css);
+      resultOf(yield* callTool(ana, "publish_app", { slug: "shopping" }));
+    }
+    // Versions 2 and 3 kept 16 MiB each, as an app's data before them might.
+    const sql = yield* SqlClient.SqlClient;
+    for (const version of [2, 3]) {
+      yield* sql`
+        INSERT INTO bot_app_snapshots (app_id, version, records_json, taken_at)
+        VALUES (${appId}, ${version}, hex(zeroblob(8388608)), '2026-12-01T10:00:00.000Z')
+      `;
+    }
+    yield* putApp(ana.bot.id, "shopping", {
+      ...SHOPPING,
+      collections: {
+        items: { fields: { title: { type: "text", required: true }, done: { type: "boolean" } } },
+      },
+      migrations: {
+        from: 3,
+        steps: [{ step: "renameField", collection: "items", from: "name", to: "title" }],
+      },
+    });
+    const fourth = decodePublished(
+      resultOf(yield* callTool(ana, "publish_app", { slug: "shopping" })),
+    );
+    assert.deepStrictEqual([fourth.version, fourth.migrated], [4, true]);
+    const kept = yield* sql<{ readonly version: number }>`
+      SELECT version FROM bot_app_snapshots WHERE app_id = ${appId} ORDER BY version
+    `;
+    assert.deepStrictEqual(
+      kept.map((row) => row.version),
+      [3, 4],
+    );
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("shows a routine's app and Pinned changes in its bot's conversation", () =>
+  Effect.gen(function* () {
+    const ana = yield* createBot("Ana");
+    const routines = yield* Routines;
+    const routine = yield* routines.create({
+      commandId: command(),
+      botId: ana.id,
+      draft: { name: "Lists", instruction: "Keep the lists tidy.", trigger: { _tag: "webhook" } },
+      author: { _tag: "operator" },
+    });
+    yield* routines.run({ commandId: command(), routineId: routine.id });
+    const sql = yield* SqlClient.SqlClient;
+    const side = yield* eventually(
+      SqlSchema.findOneOption({
+        Request: Schema.String,
+        Result: Schema.Struct({ engine_session_id: SessionId, admitted_turn_id: TurnId }),
+        execute: (id) => sql`
+          SELECT s.engine_session_id, s.admitted_turn_id FROM sessions s
+          JOIN routine_runs r ON r.wake_id = s.side_wake_id
+          WHERE r.routine_id = ${id} AND s.purpose = 'side'
+            AND s.engine_session_id IS NOT NULL AND s.admitted_turn_id IS NOT NULL
+        `,
+      })(routine.id).pipe(Effect.orDie),
+    );
+    const inRoutine = { bot: ana, session: side.engine_session_id, turnId: side.admitted_turn_id };
+
+    yield* putApp(ana.id, "shopping", SHOPPING);
+    const reply = decodePublished(
+      resultOf(yield* callTool(inRoutine, "publish_app", { slug: "shopping" })),
+    );
+    const card = yield* awaitEntry(ana.id, "bot-app");
+    assert.strictEqual(card.app.appId, reply.app);
+    resultOf(yield* callTool(inRoutine, "arrange_pinned", { pinned: [reply.app], version: 0 }));
+    const notice = yield* awaitEntry(ana.id, "notice");
+    assert.deepInclude(notice.notice, { _tag: "pins-changed", botId: ana.id });
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("gives a write applied before a busy second its result again on retry", () =>
+  Effect.gen(function* () {
+    const ana = yield* working("Ana");
+    const appId = yield* published(ana);
+    const data = yield* AppData;
+    const create = (commandId: CommandId, name: string) =>
+      data.write({
+        commandId,
+        appId,
+        version: null,
+        author: { _tag: "operator" },
+        ops: [{ op: "create", collection: "items", fields: { name } }],
+      });
+    // The clock stands still, so every write falls in one second.
+    const first = command();
+    const applied = yield* create(first, "Rice");
+    assert.strictEqual(applied._tag, "applied");
+    for (let index = 0; index < 19; index++) yield* create(command(), `Item ${index}`);
+    assert.deepInclude(yield* create(command(), "Beans"), { _tag: "refused", reason: "busy" });
+    assert.deepStrictEqual(yield* create(first, "Rice"), applied);
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("lets any bot publish an app's next version, also once its maker is deleted", () =>
+  Effect.gen(function* () {
+    const ana = yield* working("Ana");
+    const appId = yield* published(ana);
+    yield* finish(ana);
+    yield* (yield* Bots).remove({ commandId: command(), botId: ana.bot.id, deleteFiles: true });
+
+    // Bia takes the newest version into a folder of her own, its files inlined.
+    const bia = yield* working("Bia");
+    assert.deepInclude(resultOf(yield* callTool(bia, "read_app", { app: appId, folder: "list" })), {
+      folder: "apps/list/",
+    });
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const workspace = Option.getOrThrow(yield* (yield* BotStore).find(bia.bot.id)).workspacePath;
+    const folder = path.join(workspace, "apps", "list");
+    const html = yield* fs.readFileString(path.join(folder, "index.html"));
+    assert.include(html, "ul { margin: 0; }");
+    const manifest = Schema.decodeSync(Schema.fromJsonString(BotAppManifest))(
+      yield* fs.readFileString(path.join(folder, "app.json")),
+    );
+    assert.strictEqual(manifest.name, "Shopping");
+
+    yield* fs.writeFileString(path.join(folder, "index.html"), html.replace("<ul", "<ul hidden"));
+    const second = decodePublished(
+      resultOf(
+        yield* callTool(bia, "publish_app", { slug: "list", app: appId, note: "Folds away" }),
+      ),
+    );
+    assert.deepStrictEqual([second.app, second.version], [appId, 2]);
+    const apps = yield* BotApps;
+    assert.deepStrictEqual(
+      (yield* apps.versions(appId)).map((version) => [version.version, version.publishedBy]),
+      [
+        [2, bia.bot.id],
+        [1, ana.bot.id],
+      ],
+    );
+    assert.strictEqual(Option.getOrThrow(yield* apps.find(appId)).madeBy, ana.bot.id);
+
+    // Taken again, a folder that holds that version stays as it is; one with other files is left alone.
+    assert.deepInclude(resultOf(yield* callTool(bia, "read_app", { app: appId, folder: "list" })), {
+      folder: "apps/list/",
+    });
+    yield* fs.writeFileString(path.join(folder, "index.html"), "<!doctype html><p>Draft</p>");
+    assert.include(
+      refusalOf(yield* callTool(bia, "read_app", { app: appId, folder: "list" })),
+      "already in your workspace",
+    );
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
 it.effect("keeps an app, its data and its pin when the bot that made it is deleted", () =>
   Effect.gen(function* () {
     const ana = yield* working("Ana");
     const appId = yield* published(ana);
-    resultOf(yield* callTool(ana, "arrange_pinned", { pinned: [appId] }));
+    resultOf(yield* callTool(ana, "arrange_pinned", { pinned: [appId], version: 0 }));
     yield* (yield* AppData).write({
       commandId: command(),
       appId,
@@ -460,14 +653,19 @@ it.effect("keeps an app, its data and its pin when the bot that made it is delet
 );
 
 it.effect(
-  "arranges the operator's Pinned strip over bots, rooms and apps, says so, and never pins an archived app",
+  "arranges the operator's Pinned strip over bots, rooms and apps from the version it read, and says so",
   () =>
     Effect.gen(function* () {
       const ana = yield* working("Ana");
       const appId = yield* published(ana);
       const bia = yield* createBot("Bia");
-      const strip = resultOf(yield* callTool(ana, "arrange_pinned", { pinned: [appId, bia.id] }));
-      assert.deepStrictEqual(strip, {
+      const read = resultOf(yield* callTool(ana, "arrange_pinned", {}));
+      assert.deepStrictEqual(read, { pinned: [], version: 0 });
+      const strip = resultOf(
+        yield* callTool(ana, "arrange_pinned", { pinned: [appId, bia.id], version: 0 }),
+      );
+      assert.deepInclude(strip, {
+        status: "arranged",
         pinned: [
           { kind: "app", id: appId, name: "Shopping" },
           { kind: "bot", id: bia.id, name: "Bia" },
@@ -485,14 +683,66 @@ it.effect(
         moved: false,
       });
 
-      // Archiving takes the app out of the strip, and it cannot be put back while archived.
-      resultOf(yield* callTool(ana, "archive_app", { app: appId }));
+      // The operator moves a tile meanwhile: the bot's order from the version
+      // it read changes nothing, and it gets the strip as it is now.
       const pins = yield* Pins;
-      assert.deepStrictEqual(yield* pins.list, [{ _tag: "bot", botId: bia.id }]);
-      assert.include(
-        refusalOf(yield* callTool(ana, "arrange_pinned", { pinned: [bia.id, appId] })),
-        "archived",
-      );
-      assert.deepStrictEqual(yield* pins.list, [{ _tag: "bot", botId: bia.id }]);
+      const { version } = yield* pins.strip;
+      yield* pins.arrange({
+        commandId: command(),
+        pins: [
+          { _tag: "bot", botId: bia.id },
+          { _tag: "app", appId },
+        ],
+        version,
+        by: { _tag: "operator" },
+      });
+      const now = yield* pins.strip;
+      const stale = resultOf(yield* callTool(ana, "arrange_pinned", { pinned: [appId], version }));
+      assert.deepInclude(stale, {
+        status: "changed-since",
+        pinned: [
+          { kind: "bot", id: bia.id, name: "Bia" },
+          { kind: "app", id: appId, name: "Shopping" },
+        ],
+        version: now.version,
+      });
+      assert.deepStrictEqual(yield* pins.strip, now);
     }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("leaves an archived app and a hidden bot out of the Pinned strip", () =>
+  Effect.gen(function* () {
+    const ana = yield* working("Ana");
+    const appId = yield* published(ana);
+    const bia = yield* createBot("Bia");
+    const cai = yield* createBot("Cai");
+    const pins = yield* Pins;
+    resultOf(
+      yield* callTool(ana, "arrange_pinned", { pinned: [appId, bia.id, cai.id], version: 0 }),
+    );
+
+    // Archiving takes the app out, and an order naming it keeps the rest.
+    resultOf(yield* callTool(ana, "archive_app", { app: appId }));
+    assert.deepStrictEqual(yield* pins.list, [
+      { _tag: "bot", botId: bia.id },
+      { _tag: "bot", botId: cai.id },
+    ]);
+    const { version } = yield* pins.strip;
+    assert.deepInclude(
+      resultOf(
+        yield* callTool(ana, "arrange_pinned", { pinned: [cai.id, appId, bia.id], version }),
+      ),
+      {
+        status: "arranged",
+        pinned: [
+          { kind: "bot", id: cai.id, name: "Cai" },
+          { kind: "bot", id: bia.id, name: "Bia" },
+        ],
+      },
+    );
+
+    // Moving a bot behind the scenes takes it out too.
+    yield* (yield* Bots).update({ commandId: command(), botId: bia.id, changes: { hidden: true } });
+    assert.deepStrictEqual(yield* pins.list, [{ _tag: "bot", botId: cai.id }]);
+  }).pipe(Effect.provide(TestDomain.layer)),
 );

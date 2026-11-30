@@ -216,14 +216,14 @@ const botApps: Feature = {
   },
   body: [
     {
-      en: "Ask a bot for a shopping list, a tracker, a scoreboard or a small game, and it makes an app you use right in its reply, in full screen, or from the new Apps page, on the web, the desktop app and Android. You and every bot share its data: tick something off on your phone and any bot reads it at once; ask any bot to add to it and you see the change as it happens, marked in the color of who made it.",
+      en: "Ask a bot for a shopping list, a tracker, a scoreboard or a small game, and it makes an app you use right in its reply, in full screen, in a window of its own in the desktop app, or from the new Apps page, on the web, the desktop app and Android. You and every bot share its data: tick something off on your phone and any bot reads it at once; ask any bot to add to it and you see the change as it happens, marked in the color of who made it.",
       "pt-BR":
-        "Peça a um bot uma lista de compras, um controle, um placar ou um joguinho, e ele faz um app que você usa ali mesmo na resposta, em tela cheia ou pela nova página Apps, na web, no app para computador e no Android. Você e todos os bots compartilham os dados dele: marque algo no celular e qualquer bot lê na hora; peça a qualquer bot para acrescentar algo e você vê a mudança acontecendo, marcada na cor de quem fez.",
+        "Peça a um bot uma lista de compras, um controle, um placar ou um joguinho, e ele faz um app que você usa ali mesmo na resposta, em tela cheia, numa janela própria no app para computador ou pela nova página Apps, na web, no app para computador e no Android. Você e todos os bots compartilham os dados dele: marque algo no celular e qualquer bot lê na hora; peça a qualquer bot para acrescentar algo e você vê a mudança acontecendo, marcada na cor de quem fez.",
     },
     {
-      en: "An app is yours, not the bot’s: deleting the bot that made it keeps the app and its data, and only you delete one; a bot that wants to asks you on a card first. When a bot changes an app it publishes a new version with a note of what changed, and when the change reshapes the data your server keeps the records as they were, so Versions → Restore brings an earlier version back with them.",
+      en: "An app is yours, not the bot’s: deleting the bot that made it keeps the app and its data, and only you delete one; a bot that wants to asks you on a card first. Any bot can change any app, also one whose bot was deleted: it publishes a new version with a note of what changed, and Versions shows which bot published each. When a change reshapes the data your server keeps the records as they were, so Versions → Restore brings an earlier version back with them.",
       "pt-BR":
-        "Um app é seu, não do bot: apagar o bot que o fez mantém o app e os dados dele, e só você apaga um; um bot que queira apagar pergunta antes num cartão. Quando um bot muda um app, ele publica uma versão nova com uma nota do que mudou, e quando a mudança reorganiza os dados o seu servidor guarda os registros como estavam, então Versões → Restaurar traz uma versão anterior de volta com eles.",
+        "Um app é seu, não do bot: apagar o bot que o fez mantém o app e os dados dele, e só você apaga um; um bot que queira apagar pergunta antes num cartão. Qualquer bot pode mudar qualquer app, até um cujo bot foi apagado: ele publica uma versão nova com uma nota do que mudou, e Versões mostra qual bot publicou cada uma. Quando uma mudança reorganiza os dados o seu servidor guarda os registros como estavam, então Versões → Restaurar traz uma versão anterior de volta com eles.",
     },
   ],
   where: {
@@ -245,9 +245,9 @@ const pinned: Feature = {
         "Os Fixados agora juntam bots, salas e apps, até 24, na ordem que você escolher: arraste um bloco no computador, ou use Mover para a esquerda e Mover para a direita no menu dele. O que você já tinha fixado continua, primeiro os bots, depois as salas.",
     },
     {
-      en: "Ask a bot to pin its new app or tidy the strip and it does, with a line in the conversation saying what it changed.",
+      en: "Ask a bot to pin its new app or tidy the strip and it does, with a line in the conversation saying what it changed. A move you make on one device is never lost to one made at the same moment on another, or by a bot.",
       "pt-BR":
-        "Peça a um bot para fixar o app novo dele ou arrumar os Fixados e ele faz, com uma linha na conversa dizendo o que mudou.",
+        "Peça a um bot para fixar o app novo dele ou arrumar os Fixados e ele faz, com uma linha na conversa dizendo o que mudou. Uma mudança que você faz num aparelho nunca se perde para outra feita no mesmo instante em outro aparelho, ou por um bot.",
     },
   ],
   where: {
@@ -508,16 +508,9 @@ export const v0_19_0: ReleaseNotes = {
       list: [
         {
           text: {
-            en: "An app reaches no network: it shows only what you and your bots put in it. It holds up to 5,000 records and 10 MB, a bot makes up to 50 apps, and Restore reaches an app’s 20 newest versions.",
+            en: "An app reaches no network: it shows only what you and your bots put in it. It holds up to 5,000 records and 10 MB, a bot makes up to 50 apps, and Restore reaches an app’s 20 newest versions, bringing their data back while it is kept, up to 30 MB an app.",
             "pt-BR":
-              "Um app não acessa a rede: ele mostra só o que você e os seus bots põem nele. Ele guarda até 5.000 registros e 10 MB, um bot faz até 50 apps, e Restaurar alcança as 20 versões mais novas de um app.",
-          },
-        },
-        {
-          text: {
-            en: "An app whose bot was deleted keeps working, with its data, but no bot can publish a new version of it.",
-            "pt-BR":
-              "Um app cujo bot foi apagado continua funcionando, com os dados, mas nenhum bot consegue publicar uma versão nova dele.",
+              "Um app não acessa a rede: ele mostra só o que você e os seus bots põem nele. Ele guarda até 5.000 registros e 10 MB, um bot faz até 50 apps, e Restaurar alcança as 20 versões mais novas de um app, trazendo os dados delas de volta enquanto estão guardados, até 30 MB por app.",
           },
         },
         {

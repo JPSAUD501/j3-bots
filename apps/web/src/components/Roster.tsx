@@ -181,8 +181,8 @@ interface RosterProps {
    */
   readonly strip: PinStrip | null;
   readonly pinned: PinnedApps & {
-    /** Gives the strip a new order, which the person dragged or moved a tile to. */
-    readonly arrange: (pins: Pins) => void;
+    /** Gives the strip the order the person dragged or moved a tile to, from the strip it is given. */
+    readonly arrange: (arrange: (pins: Pins) => Pins) => void;
   };
   /** The sections folded on this device: the shell's, since its keys skip what they hide. */
   readonly folded: FoldedSections;
@@ -342,8 +342,10 @@ export function Roster({
               move:
                 strip === null
                   ? null
-                  : (key, to) =>
-                      pinned.arrange(movePin(strip.pins, arranged.pinned.map(pinKeyOf), key, to)),
+                  : (key, to) => {
+                      const shown = arranged.pinned.map(pinKeyOf);
+                      pinned.arrange((pins) => movePin(pins, shown, key, to));
+                    },
             }}
           />
         )}

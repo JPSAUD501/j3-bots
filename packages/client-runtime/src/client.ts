@@ -572,7 +572,7 @@ export interface J3Client {
   /** See `Roster.pins`: the Pinned strip in its order, or null from a server that does not order it. */
   readonly pins: Readable<Pins | null>;
   /** See `Roster.arrangePins`. */
-  readonly arrangePins: (pins: Pins) => Promise<Actions.IntentResult>;
+  readonly arrangePins: (arrange: (pins: Pins) => Pins) => Promise<Actions.IntentResult>;
   /** See `Roster.conversationMentions`: whether `@` is offered in a bot's conversation. */
   readonly conversationMentions: Readable<boolean>;
   /** See `Roster.quotes`: whether Reply and Quote are offered. */
@@ -1181,7 +1181,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
     roster: services.roster.state,
     sections: services.roster.sections,
     pins: services.roster.pins,
-    arrangePins: (pins) => run.promise(services.roster.arrangePins(pins)),
+    arrangePins: (arrange) => run.promise(services.roster.arrangePins(arrange)),
     conversationMentions: services.roster.conversationMentions,
     quotes: services.roster.quotes,
     quoteComments: services.roster.quoteComments,

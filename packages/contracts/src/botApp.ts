@@ -29,7 +29,7 @@ export const MAX_BOT_APP_COLLECTIONS = 16;
 /** The most fields a collection declares. */
 export const MAX_BOT_APP_FIELDS = 32;
 
-/** The most records one collection holds. */
+/** The most records an app holds, in all its collections together. */
 export const MAX_BOT_APP_RECORDS = 5_000;
 
 /** The most one record's fields weigh, as JSON. */
@@ -516,9 +516,16 @@ export const BotAppVersion = Schema.Struct({
   /** Whether its collections differ from the version before it: its publication migrated the data. */
   migrated: Schema.Boolean,
   /**
+   * The bot that published it, any bot and not only the app's maker, or
+   * null for a version the operator restored. It may since be deleted.
+   */
+  publishedBy: Schema.NullOr(BotId),
+  /**
    * Whether restoring it brings back its data as it was too: its collections
    * differ from the app's now, and the server still keeps the data from
-   * before they changed. Null when restoring it needs no data restored.
+   * before they changed. False once that data is let go, when it cannot be
+   * restored (`Invalid("app-version")`). Null when restoring it needs no
+   * data restored.
    */
   restoresData: Schema.NullOr(Schema.Boolean),
 });

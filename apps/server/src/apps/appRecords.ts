@@ -82,12 +82,10 @@ export const appRecords = (sql: SqlClient.SqlClient) => {
       sql`SELECT ${sql.literal(COLUMNS)} FROM bot_app_records
         WHERE app_id = ${appId} AND ${sql.in("id", ids)}`,
   });
-  const countRows = SqlSchema.findAll({
+  const countRow = SqlSchema.findOne({
     Request: BotAppId,
-    Result: Schema.Struct({ collection: Schema.String, n: Schema.Int }),
-    execute: (appId) =>
-      sql`SELECT collection, COUNT(*) AS n FROM bot_app_records WHERE app_id = ${appId}
-        GROUP BY collection`,
+    Result: Schema.Struct({ n: Schema.Int }),
+    execute: (appId) => sql`SELECT COUNT(*) AS n FROM bot_app_records WHERE app_id = ${appId}`,
   });
 
   const put = (appId: BotAppId, record: StoredRecord) =>
@@ -121,11 +119,11 @@ export const appRecords = (sql: SqlClient.SqlClient) => {
             Effect.orDie,
             Effect.map((rows) => rows.map(toStored)),
           ),
-    /** How many records each of the app's collections holds. */
-    counts: (appId: BotAppId) =>
-      countRows(appId).pipe(
+    /** How many records the app holds, in all its collections. */
+    count: (appId: BotAppId) =>
+      countRow(appId).pipe(
         Effect.orDie,
-        Effect.map((rows) => new Map(rows.map((row) => [row.collection, row.n]))),
+        Effect.map((row) => row.n),
       ),
     put,
     remove: (appId: BotAppId, id: AppRecordId) =>

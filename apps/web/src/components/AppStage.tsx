@@ -28,7 +28,8 @@ import * as Schema from "effect/Schema";
 // Where a conversation shows an app other than in the bot's reply (decisions
 // 0093, 0131): over the conversation (`fullscreen`), or pinned at its top
 // while it scrolls (`pip`). One app at a time; another one asking goes back
-// to the reply. docs/architecture/clients.md, "Connector apps" and "Bot apps".
+// to the reply. An app in a window of its own has a stage of its own, which
+// it fills. docs/architecture/clients.md, "Connector apps" and "Bot apps".
 
 /** An app the stage shows: a connector's by its view, a bot's by its id. */
 export type StageKey = ConnectorAppViewId | BotAppId;
@@ -85,6 +86,20 @@ const noStage: AppStageState = {
 const AppStageContext = createContext<AppStageState>(noStage);
 
 export const useAppStage = (): AppStageState => use(AppStageContext);
+
+const FULL_SCREEN_ONLY: ReadonlyArray<ConnectorAppDisplayMode> = ["fullscreen"];
+
+/** The stage of an app in a window of its own: the app fills it, and has no other mode. */
+const ownWindowStage: AppStageState = {
+  ...noStage,
+  modes: FULL_SCREEN_ONLY,
+  show: () => "fullscreen",
+};
+
+/** Where an app is drawn in a window of its own, as the desktop app opens one. */
+export function OwnWindowStage({ children }: { readonly children: ReactNode }) {
+  return <AppStageContext value={ownWindowStage}>{children}</AppStageContext>;
+}
 
 /**
  * The stage of one conversation's apps. A conversation mounts its own, so

@@ -327,7 +327,8 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
     const shown = tiles.map(pinKeyOf);
     const key = pinKeyOf(tile);
     const at = tiles.indexOf(tile);
-    const to = (place: number) => () => void client.arrangePins(movePin(pins, shown, key, place));
+    const to = (place: number) => () =>
+      void client.arrangePins((strip) => movePin(strip, shown, key, place));
     return {
       left: at > 0 ? to(at - 1) : null,
       right: at < tiles.length - 1 ? to(at + 1) : null,

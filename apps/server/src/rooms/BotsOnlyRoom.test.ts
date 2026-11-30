@@ -409,7 +409,7 @@ it.effect(
       assert.deepStrictEqual(yield* roomWakeStatuses(scout.bot.id, roomId), []);
 
       // Where it sits in their list, and whether it lasts, stay theirs.
-      const kept = yield* update({ pinned: true, hidden: true, archived: true });
-      assert.deepStrictEqual([kept.pinned, kept.hidden, kept.status], [true, true, "archived"]);
+      const kept = yield* update({ pinned: true, hidden: false, archived: true });
+      assert.deepStrictEqual([kept.pinned, kept.hidden, kept.status], [true, false, "archived"]);
     }).pipe(Effect.provide(TestDomain.layer)),
 );

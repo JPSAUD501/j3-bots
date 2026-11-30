@@ -9,8 +9,8 @@ export type AppsPlace =
 
 /**
  * What the client does for the person's bot apps (decision 0131), wherever
- * one shows: in a reply, on its own screen, on the Apps page. Each change
- * resolves true once the server took it.
+ * one shows: in a reply, on its own screen, on the Apps page, in its own
+ * window. Each change resolves true once the server took it.
  */
 export interface BotAppAccess {
   /** Where the client runs, as an app is told: a browser, or the desktop app. */
@@ -30,9 +30,17 @@ export interface BotAppAccess {
   /** The versions the server keeps, newest first; null when they could not be read. */
   readonly versions: (appId: BotAppId) => Promise<ReadonlyArray<BotAppVersion> | null>;
   readonly restore: (appId: BotAppId, version: number) => Promise<boolean>;
+  /**
+   * Opens the app in a window of its own, or brings forward the one it has:
+   * on the desktop app only, and not from that window itself; null elsewhere.
+   */
+  readonly openWindow: ((appId: BotAppId) => void) | null;
   /** Shows the Apps page, or an app on its own screen. */
   readonly show: (place: AppsPlace) => void;
 }
 
-/** What the server does for bot apps, before the screen that shows them adds where they open (`show`). */
+/**
+ * What an app's frame needs, wherever it is drawn, before the screen that
+ * shows the apps adds where the Apps page opens (`show`).
+ */
 export type BotAppServer = Omit<BotAppAccess, "show">;

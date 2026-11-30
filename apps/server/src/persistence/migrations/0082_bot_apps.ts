@@ -120,6 +120,7 @@ export default Effect.gen(function* () {
       document_digest TEXT NOT NULL REFERENCES bot_app_documents (digest),
       note TEXT,
       migrated INTEGER NOT NULL CHECK (migrated IN (0, 1)),
+      published_by TEXT,
       published_at TEXT NOT NULL,
       PRIMARY KEY (app_id, version)
     )

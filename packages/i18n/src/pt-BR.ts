@@ -390,6 +390,7 @@ const sentences = {
   "botApp.by": "feito por {bot}",
   "botApp.pin": "Fixar {name}",
   "botApp.unpin": "Desafixar {name}",
+  "botApp.openWindow": "Abrir {name} em uma janela",
   "botApp.expand": "Mostrar {name} em tela cheia",
   "botApp.close": "Devolver {name} à resposta",
   "botApp.failed": "Não deu para mostrar este app.",
@@ -414,6 +415,7 @@ const sentences = {
   "apps.pinned": "Fixado",
   "apps.archivedGroup": "Arquivados",
   "apps.menu": "Mais opções de {name}",
+  "apps.openWindow": "Abrir em uma janela",
   "apps.open": "Abrir",
   "apps.pin": "Fixar",
   "apps.unpin": "Desafixar",
@@ -433,8 +435,12 @@ const sentences = {
   "apps.versions.title": "Versões de {name}",
   "apps.versions.lead": "Restaurar uma versão faz dela a mais nova do app.",
   "apps.versions.version": "Versão {version}",
+  "apps.versions.versionBy": "Versão {version} · por {bot}",
+  "apps.versions.versionByYou": "Versão {version} · restaurada por você",
   "apps.versions.inUse": "Em uso",
   "apps.versions.migrated": "Mudou o formato dos dados",
+  "apps.versions.dataGone":
+    "Os dados daquela época não estão mais guardados, então ela não pode ser restaurada.",
   "apps.versions.restore": "Restaurar",
   "apps.versions.failed": "Não deu para ler as versões.",
   "apps.versions.restoreFailed": "Não deu para restaurar a versão {version}.",
@@ -451,6 +457,7 @@ const sentences = {
   "appDelete.delete": "Excluir",
   "appDelete.deleted": "{name} foi excluído.",
   "appDelete.declined": "Você manteve {name}.",
+  "appDelete.withdrawn": "{name} continua: o bot que pediu foi excluído.",
 
   "card.waiting": "Esperando por você",
 

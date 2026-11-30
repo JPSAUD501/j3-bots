@@ -3,6 +3,7 @@ import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { Dialog } from "@base-ui/react/dialog";
 import type { BotAppId, BotAppSummary, BotAppVersion, BotId } from "@j3-bots/contracts";
 import {
+  AppWindowIcon,
   ArchiveIcon,
   ArchiveRestoreIcon,
   ChevronDownIcon,
@@ -312,8 +313,14 @@ export function AppMenuRows({
   readonly onDelete: () => void;
 }) {
   const { t } = useI18n();
+  const openWindow = access.openWindow;
   return (
     <>
+      {openWindow !== null && (
+        <MenuItem icon={<AppWindowIcon />} onClick={() => openWindow(app.id)}>
+          {t("apps.openWindow")}
+        </MenuItem>
+      )}
       {!app.archived && (
         <MenuItem
           icon={app.pinned ? <PinOffIcon /> : <PinIcon />}
@@ -457,7 +464,7 @@ function AppScreen({
               app={{ appId: app.id, name: app.name, icon: app.icon }}
               madeBy={app.madeBy}
               access={access}
-              screen
+              place="screen"
             />
           </div>
         ) : (
@@ -574,6 +581,15 @@ function VersionList({
       current = false;
     };
   }, [access, app.id]);
+  const bots = useBots();
+  // Who published each version, any bot, or the operator for one they restored.
+  const titleOf = (version: BotAppVersion) =>
+    version.publishedBy === null
+      ? t("apps.versions.versionByYou", { version: version.version })
+      : t("apps.versions.versionBy", {
+          version: version.version,
+          bot: bots.get(version.publishedBy)?.profile.name ?? t("eventLine.deletedBot"),
+        });
   return versions._tag === "loading" ? (
     <span aria-hidden className="skeleton h-24 rounded-lg" />
   ) : versions._tag === "failed" ? (
@@ -584,10 +600,14 @@ function VersionList({
     <ol className="-mx-1 flex min-h-0 flex-col overflow-y-auto">
       {versions.versions.map((version) => (
         <li key={version.version} className="flex items-start gap-3 rounded-lg px-1 py-2">
-          <FaceOf botId={app.madeBy} size={20} />
+          {version.publishedBy === null ? (
+            <span aria-hidden className="size-5 shrink-0" />
+          ) : (
+            <FaceOf botId={version.publishedBy} size={20} />
+          )}
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <p className="text-sm font-medium">
-              {t("apps.versions.version", { version: version.version })}
+              {titleOf(version)}
               {version.version === app.version && (
                 <span className="ms-2 rounded-pill bg-muted px-2 py-0.5 text-2xs font-medium text-muted-foreground">
                   {t("apps.versions.inUse")}
@@ -600,8 +620,11 @@ function VersionList({
             {version.migrated && (
               <p className="text-2xs text-muted-foreground">{t("apps.versions.migrated")}</p>
             )}
+            {version.restoresData === false && (
+              <p className="text-2xs text-muted-foreground">{t("apps.versions.dataGone")}</p>
+            )}
           </div>
-          {version.version !== app.version && (
+          {version.version !== app.version && version.restoresData !== false && (
             <Button size="sm" onClick={() => onRestore(version)}>
               {t("apps.versions.restore")}
             </Button>

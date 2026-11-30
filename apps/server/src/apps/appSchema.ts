@@ -48,6 +48,14 @@ const isRecordId = Schema.is(AppRecordId);
 
 const utf8 = new TextEncoder();
 
+/**
+ * `record[key]` when `record` holds it itself. A collection or a field may be
+ * named as what every object inherits (`constructor`, `toString`), which a
+ * plain lookup would find on any of them.
+ */
+export const own = <V>(record: Readonly<Record<string, V>>, key: string): V | undefined =>
+  Object.hasOwn(record, key) ? record[key] : undefined;
+
 /** What a record's fields weigh, as the limits count them. */
 export const fieldsBytes = (fields: AppFields): number =>
   utf8.encode(JSON.stringify(fields)).length;
@@ -140,7 +148,7 @@ export const manifestProblems = (manifest: BotAppManifest): ReadonlyArray<string
     }
     if (
       collection.order !== undefined &&
-      !(collection.order.field in collection.fields) &&
+      !Object.hasOwn(collection.fields, collection.order.field) &&
       collection.order.field !== "createdAt" &&
       collection.order.field !== "updatedAt"
     ) {
@@ -154,7 +162,7 @@ export const manifestProblems = (manifest: BotAppManifest): ReadonlyArray<string
       if (field.type === "choice" && new Set(field.options).size !== field.options.length) {
         problems.push(`${where} names an option twice`);
       }
-      if (field.type === "ref" && !(field.collection in manifest.collections)) {
+      if (field.type === "ref" && !Object.hasOwn(manifest.collections, field.collection)) {
         problems.push(`${where} refers to ${field.collection}, which is not a collection`);
       }
       const fallback = fieldDefault(field);
@@ -338,7 +346,7 @@ export const planMigration = (
       case "addCollection":
         if (collectionNamed(step.collection) !== undefined) {
           problems.push(`${at}: ${step.collection} is already a collection`);
-        } else if (!(step.collection in after)) {
+        } else if (!Object.hasOwn(after, step.collection)) {
           problems.push(`${at}: ${step.collection} is not a collection of this version`);
         }
         break;
@@ -358,7 +366,8 @@ export const planMigration = (
       }
       case "addField": {
         const state = collectionNamed(step.collection);
-        const spec = after[step.collection]?.fields[step.field];
+        const into = own(after, step.collection);
+        const spec = into === undefined ? undefined : own(into.fields, step.field);
         if (state === undefined) problems.push(`${at}: ${step.collection} is not a collection`);
         else if (fieldNamed(state, step.field) !== undefined || state.added.has(step.field)) {
           problems.push(`${at}: ${step.collection}.${step.field} is already a field`);
@@ -404,7 +413,7 @@ export const planMigration = (
       collections.set(state.from, null);
       continue;
     }
-    const target = after[state.name];
+    const target = own(after, state.name);
     if (target === undefined) {
       problems.push(
         `${state.name} is not a collection of this version: a step removeCollection (with drop: true) or renameCollection is missing`,
@@ -412,7 +421,7 @@ export const planMigration = (
       continue;
     }
     for (const field of state.fields) {
-      if (field.name !== null && !(field.name in target.fields)) {
+      if (field.name !== null && !Object.hasOwn(target.fields, field.name)) {
         problems.push(
           `${state.name}.${field.name} is not a field of this version: a step removeField (with drop: true) or renameField is missing`,
         );
@@ -467,15 +476,15 @@ export const migrateRecords = (
   for (const record of records) {
     const move = plan.collections.get(record.collection);
     if (move === undefined || move === null) continue;
-    const target = after[move.to];
+    const target = own(after, move.to);
     if (target === undefined) continue;
     const fields: Record<string, AppFieldValue> = {};
     for (const field of move.fields) {
-      const spec = target.fields[field.to];
+      const spec = own(target.fields, field.to);
       if (spec === undefined) continue;
       switch (field._tag) {
         case "keep": {
-          const value = record.fields[field.from];
+          const value = own(record.fields, field.from);
           if (value !== undefined && value !== null) fields[field.to] = value;
           break;
         }
@@ -483,9 +492,9 @@ export const migrateRecords = (
           if (field.value !== undefined && field.value !== null) fields[field.to] = field.value;
           break;
         case "change": {
-          const old = record.fields[field.from];
+          const old = own(record.fields, field.from);
           if (old === undefined || old === null) break;
-          const value = typeof old === "string" && old in field.map ? (field.map[old] ?? old) : old;
+          const value = typeof old === "string" ? (own(field.map, old) ?? old) : old;
           const problem = valueProblem(spec, value);
           if (problem === null) fields[field.to] = value;
           else if (field.otherwise === "refuse") {
@@ -500,7 +509,7 @@ export const migrateRecords = (
       }
     }
     for (const [name, spec] of Object.entries(target.fields)) {
-      if (isRequired(spec) && fields[name] === undefined) {
+      if (isRequired(spec) && own(fields, name) === undefined) {
         return {
           _tag: "refused",
           record: record.id,
@@ -523,10 +532,10 @@ export const fitRecords = (
   schema: AppSchema,
 ): ReadonlyArray<StoredRecord> =>
   records.flatMap((record) => {
-    const collection = schema[record.collection];
+    const collection = own(schema, record.collection);
     if (collection === undefined) return [];
     const fields = Object.fromEntries(
-      Object.entries(record.fields).filter(([name]) => name in collection.fields),
+      Object.entries(record.fields).filter(([name]) => Object.hasOwn(collection.fields, name)),
     );
     return [{ ...record, fields }];
   });
@@ -554,8 +563,8 @@ export interface WriteBase {
   readonly schema: AppSchema;
   /** The records the operations name by id, as they are now. */
   readonly found: ReadonlyMap<string, StoredRecord>;
-  /** How many records each collection holds now. */
-  readonly counts: ReadonlyMap<string, number>;
+  /** How many records the app holds now, in all its collections. */
+  readonly count: number;
   readonly dataBytes: number;
 }
 
@@ -583,7 +592,7 @@ export const applyWrite = (
   newId: () => AppRecordId,
 ): WriteApplied | WriteRefused => {
   const records = new Map(base.found);
-  const counts = new Map(base.counts);
+  let count = base.count;
   const removed = new Map<string, StoredRecord>();
   const touched = new Set<string>();
   let dataBytes = base.dataBytes;
@@ -602,7 +611,7 @@ export const applyWrite = (
   ): { readonly _tag: "checked"; readonly fields: AppFields } | WriteRefused => {
     const out: Record<string, AppFieldValue> = {};
     for (const [field, value] of Object.entries(fields)) {
-      const spec = collection.fields[field];
+      const spec = own(collection.fields, field);
       if (spec === undefined)
         return refuse("invalid", `ops[${index}]: ${name} has no field ${field}`);
       if (value === null) continue;
@@ -611,7 +620,7 @@ export const applyWrite = (
       out[field] = value;
     }
     for (const [field, spec] of Object.entries(collection.fields)) {
-      if (isRequired(spec) && out[field] === undefined) {
+      if (isRequired(spec) && own(out, field) === undefined) {
         return refuse("invalid", `ops[${index}]: ${name}.${field} is required`);
       }
     }
@@ -637,7 +646,7 @@ export const applyWrite = (
 
   for (const [index, op] of ops.entries()) {
     if (op.op === "create") {
-      const collection = base.schema[op.collection];
+      const collection = own(base.schema, op.collection);
       if (collection === undefined) {
         return refuse("invalid", `ops[${index}]: the app has no collection ${op.collection}`);
       }
@@ -651,14 +660,13 @@ export const applyWrite = (
       }
       const result = checked(collection, op.collection, { ...withDefaults, ...op.fields }, index);
       if (result._tag === "refused") return result;
-      const count = (counts.get(op.collection) ?? 0) + 1;
-      if (count > MAX_BOT_APP_RECORDS) {
+      if (count + 1 > MAX_BOT_APP_RECORDS) {
         return refuse(
           "quota",
-          `ops[${index}]: ${op.collection} holds at most ${MAX_BOT_APP_RECORDS} records`,
+          `ops[${index}]: an app holds at most ${MAX_BOT_APP_RECORDS} records`,
         );
       }
-      counts.set(op.collection, count);
+      count += 1;
       const weighed = weigh(null, result.fields, index);
       if (weighed !== null) return weighed;
       records.set(id, {
@@ -677,7 +685,7 @@ export const applyWrite = (
     const record = records.get(op.id);
     if (record === undefined)
       return refuse("missing", `ops[${index}]: no record has the id ${op.id}`);
-    const collection = base.schema[record.collection];
+    const collection = own(base.schema, record.collection);
     if (collection === undefined) {
       return refuse("invalid", `ops[${index}]: the app has no collection ${record.collection}`);
     }
@@ -695,7 +703,7 @@ export const applyWrite = (
       records.delete(op.id);
       touched.delete(op.id);
       if (base.found.has(op.id)) removed.set(op.id, record);
-      counts.set(record.collection, (counts.get(record.collection) ?? 1) - 1);
+      count -= 1;
       continue;
     }
     let next: AppFields;
@@ -709,14 +717,14 @@ export const applyWrite = (
       if (result._tag === "refused") return result;
       next = result.fields;
     } else {
-      const spec = collection.fields[op.field];
+      const spec = own(collection.fields, op.field);
       if (spec?.type !== "number") {
         return refuse(
           "invalid",
           `ops[${index}]: ${record.collection}.${op.field} is not a number field`,
         );
       }
-      const old = record.fields[op.field];
+      const old = own(record.fields, op.field);
       const value = (typeof old === "number" ? old : 0) + op.by;
       const problem = valueProblem(spec, value);
       if (problem !== null)

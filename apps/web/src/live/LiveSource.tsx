@@ -1657,7 +1657,7 @@ function LiveShell({
     markUnread: (asked) => void j3.markUnread(asked).then(rosterChanged),
     placeBot: (botId, placement) => void j3.placeBot(botId, placement).then(rosterChanged),
     placeRoom: (roomId, placement) => void j3.updateRoom(roomId, placement).then(rosterChanged),
-    arrangePins: (order) => void j3.arrangePins(order).then(rosterChanged),
+    arrangePins: (arrange) => void j3.arrangePins(arrange).then(rosterChanged),
     createSection: (name, botId) =>
       j3.createSection(name, botId).then((result) => {
         rosterChanged(result);

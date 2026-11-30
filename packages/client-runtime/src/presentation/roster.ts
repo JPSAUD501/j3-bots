@@ -240,15 +240,19 @@ export function arrangeRoster(
 /**
  * The strip with the tile `key` moved to `to`, a place among the tiles drawn
  * (`shown`, `ArrangedRoster.pinned`), as `pins.arrange` takes it. What the
- * strip holds but does not draw (hidden, archived, not loaded) keeps its
- * place: the drawn tiles take the places the drawn ones had, in their new order.
+ * strip holds but does not draw (an app before the library loads) keeps its
+ * place: the drawn tiles take the places the drawn ones had, in their new
+ * order. `pins` may be newer than what was drawn, when another change came
+ * first: a tile it no longer holds stays out, and one it gained keeps its place.
  */
 export function movePin(pins: Pins, shown: ReadonlyArray<PinKey>, key: PinKey, to: number): Pins {
   const text = pinKeyText(key);
-  const order = shown.filter((each) => pinKeyText(each) !== text);
-  if (order.length === shown.length) return pins;
+  const held = new Set(pins.map(pinKeyText));
+  const drawnNow = shown.filter((each) => held.has(pinKeyText(each)));
+  const order = drawnNow.filter((each) => pinKeyText(each) !== text);
+  if (order.length === drawnNow.length) return pins;
   order.splice(Math.max(0, Math.min(to, order.length)), 0, key);
-  const drawn = new Set(shown.map(pinKeyText));
+  const drawn = new Set(drawnNow.map(pinKeyText));
   let next = 0;
   return pins.map((each) => (drawn.has(pinKeyText(each)) ? (order[next++] ?? each) : each));
 }

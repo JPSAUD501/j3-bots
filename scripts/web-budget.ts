@@ -34,6 +34,7 @@ const SURFACES: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
   ["app", ["index.html", "src/routes/_app.tsx?tsr-split=component"]],
   ["quick", ["index.html", "src/routes/quick.tsx?tsr-split=component"]],
   ["record", ["index.html", "src/routes/record.tsx?tsr-split=component"]],
+  ["app-window", ["index.html", "src/routes/app-window.$appId.tsx?tsr-split=component"]],
 ]);
 /**
  * And the window's sentences in the operator's language, which it reads
@@ -170,7 +171,7 @@ console.log("First load, by window (JavaScript and CSS):");
 for (const [surface, { raw, gzip }] of measured) {
   const limit = budget?.get(surface);
   console.log(
-    `  ${surface.padEnd(7)} ${kib(raw).padStart(11)} raw  ${kib(gzip).padStart(10)} gzip` +
+    `  ${surface.padEnd(10)} ${kib(raw).padStart(11)} raw  ${kib(gzip).padStart(10)} gzip` +
       (limit === undefined ? "" : ` / budget ${kib(limit)}`),
   );
 }

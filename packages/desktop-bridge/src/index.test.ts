@@ -7,6 +7,9 @@ import * as Schema from "effect/Schema";
 import {
   Accelerator,
   AppLinkUrl,
+  AppWindowTarget,
+  appWindowKey,
+  appWindowPath,
   ConnectRequest,
   ConnectResult,
   DesktopState,
@@ -286,6 +289,7 @@ describe("the desktop bridge", () => {
       defaultBrowser: call,
       makeDefaultBrowser: call,
       setOpenLinks: call,
+      openAppWindow: call,
     };
     const state = { ...LOCAL_OFF, server: null, pairingCode: null };
     assert.isTrue(decodes(HostedBridge, { state, ...calls }));
@@ -454,6 +458,19 @@ describe("the desktop bridge", () => {
     assert.isTrue(decodes(QuickAccessHide, { opening: 3 }));
     assert.isFalse(decodes(QuickAccessHide, { opening: -1 }));
     assert.isFalse(decodes(QuickAccessHide, undefined));
+  });
+
+  it("opens a window only for an app a page names by its id", () => {
+    const app = { _tag: "bot-app", appId: "bapp_0123456789abcdef" } as const;
+    assert.isTrue(decodes(AppWindowTarget, app));
+    // An id is the app's, never a path or an address the window would load.
+    assert.isFalse(decodes(AppWindowTarget, { ...app, appId: "../settings" }));
+    assert.isFalse(decodes(AppWindowTarget, { ...app, appId: "https://elsewhere.example" }));
+    assert.isFalse(decodes(AppWindowTarget, { _tag: "page", url: "https://elsewhere.example" }));
+    assert.isFalse(decodes(AppWindowTarget, "bapp_0123456789abcdef"));
+    const target = Schema.decodeSync(AppWindowTarget)(app);
+    assert.strictEqual(appWindowPath(target), "/app-window/bapp_0123456789abcdef");
+    assert.strictEqual(appWindowKey(target), "bot-app:bapp_0123456789abcdef");
   });
 });
 

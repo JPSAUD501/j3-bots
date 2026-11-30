@@ -201,6 +201,25 @@ describe("arrangeRoster", () => {
         { _tag: "app", appId: later.id },
       ]);
     });
+
+    it("moves a tile in a strip changed since it was drawn, keeping out what left it", () => {
+      const arranged = arrangeRoster([scout, wren, away, launch], [work], {
+        pins,
+        apps: [list, old],
+      });
+      const shown = arranged.pinned.map(pinKeyOf);
+      // Meanwhile Launch was unpinned and Scout pinned at the front.
+      const now = [
+        { _tag: "bot", botId: scoutBot.id },
+        { _tag: "app", appId: list.id },
+        { _tag: "bot", botId: wrenId },
+      ] as const;
+      expect(movePin(now, shown, { _tag: "bot", botId: wrenId }, 0)).toEqual([
+        { _tag: "bot", botId: scoutBot.id },
+        { _tag: "bot", botId: wrenId },
+        { _tag: "app", appId: list.id },
+      ]);
+    });
   });
 });
 

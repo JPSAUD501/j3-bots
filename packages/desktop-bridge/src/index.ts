@@ -643,9 +643,10 @@ export type ThemeWindowColors = typeof ThemeWindowColors.Type;
 
 /**
  * The heights of the top rows the windows' own controls share, in the page's
- * CSS pixels: the main window's headers and the browser's tab strip.
+ * CSS pixels: the main window's headers, the browser's tab strip, and an
+ * app's header in its own window.
  */
-export const CONTROLS_ROW = { main: 56, browserStrip: 40 } as const;
+export const CONTROLS_ROW = { main: 56, browserStrip: 40, appWindow: 44 } as const;
 
 /** The tallest top row the window's controls are drawn to fit, in the page's CSS pixels. */
 const MAX_CONTROLS_ROW = 160;
@@ -746,6 +747,25 @@ export type ShellCommand = typeof ShellCommand.Type;
 
 /** The path of the app's page the quick access window shows. */
 export const QUICK_ACCESS_PATH = "/quick";
+
+/**
+ * An app the desktop app shows in a window of its own, beside the main one,
+ * as a page asks for it: a bot's app, by its id. Each app has one window,
+ * which a second ask brings forward. Another kind of app, as a connector's,
+ * would be another member of this union.
+ */
+export const AppWindowTarget = Schema.Union([Schema.TaggedStruct("bot-app", { appId: BotAppId })]);
+export type AppWindowTarget = typeof AppWindowTarget.Type;
+
+/** The path under which the app's page shows an app in its own window. */
+const APP_WINDOW_PATH = "/app-window";
+
+/** The page of `target`'s window. */
+export const appWindowPath = (target: AppWindowTarget): string =>
+  `${APP_WINDOW_PATH}/${encodeURIComponent(target.appId)}`;
+
+/** What tells one app's window from another's: its kind and its id. */
+export const appWindowKey = (target: AppWindowTarget): string => `${target._tag}:${target.appId}`;
 
 /**
  * What the quick access window's page tells the app: whether it has what it
@@ -1088,5 +1108,6 @@ export const HostedBridge = Schema.Struct({
   defaultBrowser: Callable,
   makeDefaultBrowser: Callable,
   setOpenLinks: Callable,
+  openAppWindow: Callable,
 });
 export type HostedBridge = typeof HostedBridge.Type;

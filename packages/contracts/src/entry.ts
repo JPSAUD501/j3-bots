@@ -1086,14 +1086,15 @@ export type BotAppEntry = typeof BotAppEntry.Type;
  * conversation or room its turn speaks to. Only the operator's yes
  * (`card.answer` with `bot-app-delete`) deletes it; their no is `dismiss`.
  * Each close wakes the bot with the outcome. The card closes as `deleted`
- * too when the app is deleted another way, and keeps the app's name and icon
- * from when it was written.
+ * too when the app is deleted another way, and as `withdrawn`, waking no
+ * one, when the bot that asked is deleted: the app stays. It keeps the app's
+ * name and icon from when it was written.
  */
 export const BotAppDeleteEntry = Schema.TaggedStruct("bot-app-delete", {
   ...entry,
   author: BotAuthor,
   app: Schema.Struct({ appId: BotAppId, name: BotAppName, icon: BotAppIcon }),
-  status: Schema.Literals(["pending", "deleted", "declined"]),
+  status: Schema.Literals(["pending", "deleted", "declined", "withdrawn"]),
 });
 export type BotAppDeleteEntry = typeof BotAppDeleteEntry.Type;
 

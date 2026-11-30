@@ -3,6 +3,7 @@ import type {
   Bot,
   Entry,
   PinKey,
+  PinsVersion,
   Room,
   RoomId,
   RosterItem,
@@ -32,8 +33,9 @@ export type RosterFrame =
       readonly _tag: "snapshot";
       readonly items: ReadonlyArray<RosterItem>;
       readonly sections: ReadonlyArray<Section>;
-      /** The Pinned strip, first to last (decision 0132). */
+      /** The Pinned strip, first to last (decision 0132), and its version. */
       readonly pins: ReadonlyArray<PinKey>;
+      readonly pinsVersion: PinsVersion;
       /** `message.send` takes `conversationMentions`, so clients offer `@` in a bot's conversation. */
       readonly conversationMentions: true;
       /** `message.send` takes `quotes`, so clients offer Reply and Quote. */
@@ -67,8 +69,9 @@ export type RosterFrame =
       readonly remove: ReadonlyArray<RosterItemKey>;
       /** Every section, when the sections changed. */
       readonly sections?: ReadonlyArray<Section>;
-      /** The whole Pinned strip, when it changed. */
+      /** The whole Pinned strip and its version, when it changed. */
       readonly pins?: ReadonlyArray<PinKey>;
+      readonly pinsVersion?: PinsVersion;
     };
 
 /** The scopes the roster follows: its items, its sections and the Pinned strip. */
@@ -186,7 +189,7 @@ export const layer = Layer.effect(
         const signals = yield* changes.subscribe;
         const snapshot = yield* items;
         const sectionsNow = yield* sections.list;
-        const pinsNow = yield* pins.list;
+        const pinsNow = yield* pins.strip;
         // The activity each active room was last sent with, to this subscriber.
         const sentActivity = new Map<RoomId, RoomActivity>();
         // Each item as this subscriber last got it. A change signals a bot or a
@@ -232,11 +235,13 @@ export const layer = Layer.effect(
         /** The frame for one changed scope: the item as it is now, or its removal. */
         const changedOf = Effect.fn("Roster.changedOf")(function* (scope: RosterScope) {
           if (scope._tag === "pins") {
+            const strip = yield* pins.strip;
             return {
               _tag: "changed",
               upsert: [],
               remove: [],
-              pins: yield* pins.list,
+              pins: strip.pins,
+              pinsVersion: strip.version,
             } satisfies RosterFrame;
           }
           if (scope._tag === "sections") {
@@ -285,7 +290,8 @@ export const layer = Layer.effect(
             _tag: "snapshot",
             items: snapshot.map(sent),
             sections: sectionsNow,
-            pins: pinsNow,
+            pins: pinsNow.pins,
+            pinsVersion: pinsNow.version,
             conversationMentions: true,
             quotes: true,
             quoteComments: true,

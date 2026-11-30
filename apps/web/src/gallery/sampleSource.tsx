@@ -499,7 +499,7 @@ function sampleIntents(
           return withPin({ ...s, apps }, { _tag: "app", appId }, next?.pinned === true);
         }),
     ),
-    arrangePins: (pins) => update((s) => ({ ...s, pins })),
+    arrangePins: (arrange) => update((s) => ({ ...s, pins: arrange(s.pins) })),
     answerAppDelete: (entryId, remove) =>
       inFlight(entryId, (e) =>
         e._tag === "bot-app-delete" ? { ...e, status: remove ? "deleted" : "declined" } : e,

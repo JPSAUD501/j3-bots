@@ -29,6 +29,7 @@ import {
   type ThemeWindowColors,
   type WindowControlsReport,
   AppLink,
+  AppWindowTarget,
   BRIDGE_KEY,
   ConnectResult,
   type DesktopMode,
@@ -330,6 +331,8 @@ export interface Desktop {
   readonly recording: DesktopRecording;
   /** What the recorder's floating control's page asks of the app. Any other page is not answered. */
   readonly recorder: DesktopRecorder;
+  /** Shows `target` in a window of its own, made for it or, where it has one, brought forward. */
+  readonly openAppWindow: (target: AppWindowTarget) => void;
 }
 
 /** Recording the screens, as the main window's page speaks to the app. */
@@ -457,6 +460,7 @@ const encodeLastBot = Schema.encodeSync(BrowserLastBot);
 const decodeAsk = Schema.decodeUnknownOption(BrowserAsk);
 const decodeSpelling = Schema.decodeUnknownOption(BrowserSpelling);
 const encodeSpelling = Schema.encodeSync(BrowserSpelling);
+const encodeAppWindow = Schema.encodeSync(AppWindowTarget);
 const hosted: unknown = Reflect.get(window, BRIDGE_KEY);
 
 /** Listens through `subscribe` to what `decode` takes; answers a function that stops it. */
@@ -771,6 +775,9 @@ export const desktop: Desktop | null = Option.match(Option.fromNullOr(hostedBrid
           if (typeof stop === "function") stop();
         };
       },
+    },
+    openAppWindow: (target) => {
+      bridge.openAppWindow(encodeAppWindow(target));
     },
   }),
 });

@@ -15,6 +15,7 @@ import {
   EntryId,
   Invalid,
   MAX_BOT_APP_DATA_BYTES,
+  MAX_BOT_APP_RECORDS,
   MAX_BOT_APP_RECORD_BYTES,
   MAX_BOT_APP_VERSIONS,
   MAX_BOT_APPS_PER_BOT,
@@ -42,10 +43,11 @@ import { Ids } from "../Ids.ts";
 import { ChangeLog } from "../persistence/ChangeLog.ts";
 import { Flag, json, Time, timeText } from "../persistence/columns.ts";
 import { PinStore, pinnedColumn } from "../pins/PinStore.ts";
-import { callTarget } from "../turns/callTarget.ts";
+import { callTarget, changeTarget } from "../turns/callTarget.ts";
 import type { CallPlace } from "../turns/ConnectorSteps.ts";
 import { Wakes } from "../turns/Wakes.ts";
 import { bundleApp } from "./appBundle.ts";
+import { writeAppFolder } from "./appFolder.ts";
 import { appRecords, SnapshotRecords } from "./appRecords.ts";
 import {
   fieldsBytes,
@@ -64,7 +66,7 @@ export const Publication = Schema.Union([
     /** Its collections changed, and the records were carried to them. */
     migrated: Schema.Boolean,
     bytes: Schema.Int,
-    /** Whether the reply shows it: not from a routine's turn, or one that ended. */
+    /** Whether a conversation shows it: not from a turn that ended. */
     shown: Schema.Boolean,
   }),
   /** The folder is as the app's newest version already has it: nothing was published. */
@@ -104,14 +106,30 @@ export class BotApps extends Context.Service<
     readonly state: (appId: BotAppId) => Effect.Effect<Option.Option<AppState>>;
     readonly open: (appId: BotAppId, version?: Version) => Effect.Effect<BotAppView, NotFound>;
     readonly versions: (appId: BotAppId) => Effect.Effect<ReadonlyArray<BotAppVersion>, NotFound>;
-    /** Publishes `apps/<slug>/` of the bot's workspace, as a new app or its next version. */
+    /**
+     * Publishes `apps/<slug>/` of the bot's workspace: as the next version of
+     * the app `appId`, whoever made it, or without one as the next version of
+     * the bot's own app from that folder, or a new app.
+     */
     readonly publish: (input: {
       readonly commandId: CommandId;
       readonly botId: BotId;
       readonly slug: BotAppSlug;
+      readonly appId: BotAppId | null;
       readonly note: string | null;
       readonly place: CallPlace;
     }) => Effect.Effect<Publication, Conflict>;
+    /**
+     * Writes the app's newest version into a new `apps/<folder>/` of the
+     * bot's workspace, as `app.json` (its steps left out, which already ran)
+     * and `index.html` (its files already in it), for the bot to change and
+     * publish as the app's next version.
+     */
+    readonly checkout: (input: {
+      readonly botId: BotId;
+      readonly appId: BotAppId;
+      readonly folder: BotAppSlug;
+    }) => Effect.Effect<Checkout, NotFound>;
     /** Pins, unpins, archives or brings back an app, for the operator or a bot. */
     readonly update: (input: {
       readonly commandId: CommandId;
@@ -148,10 +166,21 @@ export class BotApps extends Context.Service<
     }) => Effect.Effect<void, NotFound | Conflict>;
     /** The operator's no on a bot's ask, in the caller's transaction. Whether it was still open. */
     readonly declineDelete: (card: BotAppDeleteEntry) => Effect.Effect<boolean>;
+    /**
+     * Ends each ask of a bot being deleted, in the caller's transaction: its
+     * card says so (`withdrawn`), the app stays, and no bot is woken. A card
+     * in a room outlives the bot.
+     */
+    readonly botRemoved: (botId: BotId) => Effect.Effect<void>;
   }
 >()("@j3-bots/server/apps/BotApps") {}
 
 type Version = typeof PositiveInt.Type;
+
+/** What `BotApps.checkout` came to: the version written, or why nothing was. */
+export type Checkout =
+  | { readonly _tag: "written"; readonly version: Version }
+  | { readonly _tag: "refused"; readonly problem: string };
 
 const AppRow = Schema.Struct({
   id: BotAppId,
@@ -176,6 +205,7 @@ const VersionRow = Schema.Struct({
   schema_digest: Schema.String,
   note: Schema.NullOr(Schema.String),
   migrated: Flag,
+  published_by: Schema.NullOr(BotId),
   published_at: Time,
   html: Schema.String,
 });
@@ -215,6 +245,16 @@ const leavingOf = (
     );
 
 const encodeManifest = Schema.encodeSync(json(BotAppManifest));
+/** A manifest as a bot's `app.json` holds it, for a person or a bot to read and change. */
+const encodeManifestFile = Schema.encodeSync(
+  Schema.fromJsonString(Schema.toCodecJson(BotAppManifest), { space: 2 }),
+);
+/**
+ * The most the records an app keeps to restore earlier versions weigh
+ * together (decision 0131): three times what its records may weigh now.
+ */
+const MAX_SNAPSHOT_BYTES = 3 * MAX_BOT_APP_DATA_BYTES;
+
 const encodeSnapshot = Schema.encodeSync(SnapshotRecords);
 const decodeSnapshot = Schema.decodeUnknownEffect(SnapshotRecords);
 const isDocument = Schema.is(BotAppHtml);
@@ -234,6 +274,7 @@ export const layer = Layer.effect(
     const digest = yield* Digest.Digest;
     const records = appRecords(sql);
     const targetOfCall = callTarget(sql);
+    const targetOfChange = changeTarget(sql);
     const readWorkspaceFile = yield* workspaceReader;
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -258,7 +299,8 @@ export const layer = Layer.effect(
       Request: BotAppId,
       Result: VersionRow,
       execute: (id) => sql`
-        SELECT v.version, v.manifest_json, v.schema_digest, v.note, v.migrated, v.published_at, d.html
+        SELECT v.version, v.manifest_json, v.schema_digest, v.note, v.migrated, v.published_by,
+          v.published_at, d.html
         FROM bot_app_versions v JOIN bot_app_documents d ON d.digest = v.document_digest
         WHERE v.app_id = ${id} ORDER BY v.version DESC
       `,
@@ -280,6 +322,12 @@ export const layer = Layer.effect(
       Result: AskRow,
       execute: (id) =>
         sql`SELECT entry_id, app_id, bot_id FROM bot_app_delete_asks WHERE app_id = ${id}`,
+    });
+    const asksBy = SqlSchema.findAll({
+      Request: BotId,
+      Result: AskRow,
+      execute: (id) =>
+        sql`SELECT entry_id, app_id, bot_id FROM bot_app_delete_asks WHERE bot_id = ${id}`,
     });
     const askOf = SqlSchema.findOneOption({
       Request: EntryId,
@@ -351,16 +399,20 @@ export const layer = Layer.effect(
       readonly html: string;
       readonly note: string | null;
       readonly migrated: boolean;
+      /** The bot that publishes it, or null when the operator restores an earlier one. */
+      readonly publishedBy: BotId | null;
       readonly at: DateTime.Utc;
     }) {
       const document = yield* keepDocument(input.html);
       const structure = yield* structureDigest(input.manifest);
       yield* sql`
         INSERT INTO bot_app_versions (
-          app_id, version, manifest_json, schema_digest, document_digest, note, migrated, published_at
+          app_id, version, manifest_json, schema_digest, document_digest, note, migrated,
+          published_by, published_at
         ) VALUES (
           ${input.appId}, ${input.version}, ${encodeManifest(input.manifest)}, ${structure},
-          ${document}, ${input.note}, ${input.migrated ? 1 : 0}, ${timeText(input.at)}
+          ${document}, ${input.note}, ${input.migrated ? 1 : 0}, ${input.publishedBy},
+          ${timeText(input.at)}
         )
       `.pipe(Effect.orDie);
       yield* sql`
@@ -371,7 +423,12 @@ export const layer = Layer.effect(
       yield* changes.touch({ _tag: "apps" });
     });
 
-    /** Keeps the app's records as they are, under the version about to change them. */
+    /**
+     * Keeps the app's records as they are, under the version about to change
+     * them, then lets go of the oldest kept records past
+     * `MAX_SNAPSHOT_BYTES`: restoring the versions before those can no
+     * longer bring their data back. The newest is always kept.
+     */
     const keepSnapshot = Effect.fn("BotApps.keepSnapshot")(function* (
       appId: BotAppId,
       version: number,
@@ -381,6 +438,16 @@ export const layer = Layer.effect(
       yield* sql`
         INSERT INTO bot_app_snapshots (app_id, version, records_json, taken_at)
         VALUES (${appId}, ${version}, ${encodeSnapshot(kept)}, ${timeText(at)})
+      `.pipe(Effect.orDie);
+      yield* sql`
+        DELETE FROM bot_app_snapshots
+        WHERE app_id = ${appId} AND version IN (
+          SELECT version FROM (
+            SELECT version, SUM(length(CAST(records_json AS BLOB))) OVER (ORDER BY version DESC) AS upto
+            FROM bot_app_snapshots WHERE app_id = ${appId}
+          )
+          WHERE upto > ${MAX_SNAPSHOT_BYTES} AND version <> ${version}
+        )
       `.pipe(Effect.orDie);
     });
 
@@ -395,6 +462,9 @@ export const layer = Layer.effect(
 
     /** Why records carried to a version would not fit an app's limits, or null. */
     const overLimits = (next: ReadonlyArray<StoredRecord>): string | null => {
+      if (next.length > MAX_BOT_APP_RECORDS) {
+        return `the app would hold more than ${MAX_BOT_APP_RECORDS} records`;
+      }
       const heavy = next.find((record) => fieldsBytes(record.fields) > MAX_BOT_APP_RECORD_BYTES);
       if (heavy !== undefined) {
         return `record ${heavy.id} would weigh more than ${MAX_BOT_APP_RECORD_BYTES} bytes`;
@@ -501,6 +571,7 @@ export const layer = Layer.effect(
           note: row.note,
           publishedAt: row.published_at,
           migrated: row.migrated,
+          publishedBy: row.published_by,
           restoresData:
             row.schema_digest === app.schema_digest ? null : leaving !== null && kept.has(leaving),
         };
@@ -511,6 +582,7 @@ export const layer = Layer.effect(
       readonly commandId: CommandId;
       readonly botId: BotId;
       readonly slug: BotAppSlug;
+      readonly appId: BotAppId | null;
       readonly note: string | null;
       readonly place: CallPlace;
     }) {
@@ -531,7 +603,7 @@ export const layer = Layer.effect(
       return yield* receipts.once({
         commandId: input.commandId,
         method: "app.publish",
-        payload: { botId: input.botId, slug: input.slug, note: input.note },
+        payload: { botId: input.botId, slug: input.slug, appId: input.appId, note: input.note },
         result: Publication,
         apply: Effect.gen(function* () {
           if (bundled._tag === "refused")
@@ -539,9 +611,18 @@ export const layer = Layer.effect(
           const { manifest, html } = bundled;
           const at = yield* DateTime.now;
           const bytes = encoder.encode(html).length;
-          const existing = yield* rowBySlug({ botId: input.botId, slug: input.slug }).pipe(
-            Effect.orDie,
-          );
+          // Any bot publishes any app by its id; without one, the folder is
+          // the caller's own app, or a new one.
+          const existing =
+            input.appId === null
+              ? yield* rowBySlug({ botId: input.botId, slug: input.slug }).pipe(Effect.orDie)
+              : yield* rowOf(input.appId).pipe(Effect.orDie);
+          if (input.appId !== null && Option.isNone(existing)) {
+            return {
+              _tag: "refused",
+              problem: `No app has the id ${input.appId}: \`list_apps\` lists them.`,
+            } satisfies Publication;
+          }
 
           if (Option.isNone(existing)) {
             const [count] = yield* sql<{ readonly n: number }>`
@@ -565,6 +646,7 @@ export const layer = Layer.effect(
               html,
               note: input.note,
               migrated: false,
+              publishedBy: input.botId,
               at,
             });
             const shown = yield* showPublication(
@@ -615,6 +697,7 @@ export const layer = Layer.effect(
             html,
             note: input.note,
             migrated,
+            publishedBy: input.botId,
             at,
           });
           const shown = yield* showPublication(
@@ -681,7 +764,7 @@ export const layer = Layer.effect(
       return null;
     });
 
-    /** The publication's entry where the call's turn speaks, if it speaks anywhere. */
+    /** The publication's entry where the call's turn speaks, or in a routine's bot's conversation. */
     const showPublication = Effect.fn("BotApps.showPublication")(function* (
       botId: BotId,
       place: CallPlace,
@@ -690,7 +773,7 @@ export const layer = Layer.effect(
       manifest: BotAppManifest,
       note: string | null,
     ) {
-      const target = yield* targetOfCall(botId, place);
+      const target = yield* targetOfChange(botId, place);
       if (target === null) return false;
       yield* entries.append({
         target,
@@ -783,8 +866,10 @@ export const layer = Layer.effect(
                   );
             if (Option.isNone(snapshot)) return yield* new Invalid({ reason: "app-version" });
             const kept = yield* decodeSnapshot(snapshot.value.records_json).pipe(Effect.orDie);
+            const fitted = fitRecords(kept, chosen.manifest_json.collections);
+            if (overLimits(fitted) !== null) return yield* new Invalid({ reason: "app-version" });
             yield* keepSnapshot(app.id, version, yield* records.all(app.id), at);
-            yield* replaceRecords(app.id, fitRecords(kept, chosen.manifest_json.collections));
+            yield* replaceRecords(app.id, fitted);
             migrated = true;
           }
           yield* writeVersion({
@@ -794,6 +879,7 @@ export const layer = Layer.effect(
             html: chosen.html,
             note,
             migrated,
+            publishedBy: null,
             at,
           });
         }),
@@ -861,6 +947,61 @@ export const layer = Layer.effect(
       return true;
     });
 
+    const checkout = Effect.fn("BotApps.checkout")(function* (input: {
+      readonly botId: BotId;
+      readonly appId: BotAppId;
+      readonly folder: BotAppSlug;
+    }) {
+      const app = yield* require(input.appId);
+      const root = Option.flatMap(yield* store.find(input.botId), (found) => found.workspaceRoot);
+      if (Option.isNone(root)) {
+        return { _tag: "refused", problem: "Your workspace is not ready yet." } satisfies Checkout;
+      }
+      const newest = (yield* versionRows(app.id).pipe(Effect.orDie)).find(
+        (row) => row.version === app.version,
+      );
+      if (newest === undefined) return yield* new NotFound({ resource: "bot-app" });
+      const { migrations: _ran, ...manifest } = newest.manifest_json;
+      const written = yield* writeAppFolder(root.value, input.folder, [
+        ["app.json", `${encodeManifestFile(manifest)}\n`],
+        ["index.html", newest.html],
+      ]).pipe(
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.provideService(Path.Path, path),
+      );
+      switch (written._tag) {
+        case "written":
+          return { _tag: "written", version: newest.version } satisfies Checkout;
+        case "exists":
+          return {
+            _tag: "refused",
+            problem: `apps/${input.folder}/ is already in your workspace: name another folder, or delete it first.`,
+          } satisfies Checkout;
+        case "outside":
+          return {
+            _tag: "refused",
+            problem: "apps/ in your workspace leads out of it.",
+          } satisfies Checkout;
+        case "unwritable":
+          return {
+            _tag: "refused",
+            problem: `apps/${input.folder}/ could not be written in your workspace.`,
+          } satisfies Checkout;
+      }
+    });
+
+    const botRemoved = Effect.fn("BotApps.botRemoved")(function* (botId: BotId) {
+      for (const ask of yield* asksBy(botId).pipe(Effect.orDie)) {
+        yield* sql`DELETE FROM bot_app_delete_asks WHERE entry_id = ${ask.entry_id}`.pipe(
+          Effect.orDie,
+        );
+        const found = yield* entries.find(ask.entry_id);
+        if (Option.isSome(found) && found.value.entry._tag === "bot-app-delete") {
+          yield* entries.update({ ...found.value.entry, status: "withdrawn" });
+        }
+      }
+    });
+
     return BotApps.of({
       library,
       subscribe,
@@ -873,6 +1014,8 @@ export const layer = Layer.effect(
       remove,
       restore,
       askDelete,
+      checkout,
+      botRemoved,
       confirmDelete,
       declineDelete,
     });

@@ -28,7 +28,7 @@ import { Ids } from "../Ids.ts";
 import { ChangeLog, scopeKey } from "../persistence/ChangeLog.ts";
 import { transactional } from "../persistence/transaction.ts";
 import { appRecords, toAppRecord } from "./appRecords.ts";
-import { applyWrite, namedIds } from "./appSchema.ts";
+import { applyWrite, namedIds, own } from "./appSchema.ts";
 import { BotApps } from "./BotApps.ts";
 
 /** The most writes one app takes in a second, from everyone together. */
@@ -199,7 +199,7 @@ export const layer = Layer.effect(
           const chosen = all.filter(
             (record) =>
               (query?.collection === undefined || record.collection === query.collection) &&
-              where.every(([field, value]) => (record.fields[field] ?? null) === value),
+              where.every(([field, value]) => (own(record.fields, field) ?? null) === value),
           );
           return {
             version: app.version,
@@ -228,14 +228,6 @@ export const layer = Layer.effect(
       readonly author: AppAuthor;
       readonly ops: ReadonlyArray<AppWriteOp>;
     }) {
-      // Before the receipt, which would keep a refusal that only says "later".
-      if (!admitted(input.appId, yield* DateTime.now)) {
-        return {
-          _tag: "refused",
-          reason: "busy",
-          detail: "The app takes many writes now: try again in a moment.",
-        } satisfies AppWriteOutcome;
-      }
       // Ids for the records it creates without naming one, drawn before the write applies.
       const fresh = yield* Effect.forEach(
         input.ops.filter((op) => op.op === "create" && op.id === undefined),
@@ -251,6 +243,17 @@ export const layer = Layer.effect(
           ops: input.ops,
         },
         result: AppWriteOutcome,
+        // Only once no receipt answers it: a retry of a write already applied
+        // gets its result back, however busy the app is now.
+        unkept: Effect.map(DateTime.now, (now) =>
+          admitted(input.appId, now)
+            ? Option.none()
+            : Option.some({
+                _tag: "refused",
+                reason: "busy",
+                detail: "The app takes many writes now: try again in a moment.",
+              } satisfies AppWriteOutcome),
+        ),
         apply: Effect.gen(function* () {
           const app = yield* requireApp(input.appId);
           if (app.archived) {
@@ -279,7 +282,7 @@ export const layer = Layer.effect(
             {
               schema: app.manifest.collections,
               found: new Map(found.map((record) => [record.id, record])),
-              counts: yield* records.counts(app.id),
+              count: yield* records.count(app.id),
               dataBytes: app.dataBytes,
             },
             input.ops,

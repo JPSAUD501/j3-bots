@@ -17,6 +17,7 @@ import {
   CommandId,
   type FillOutcome,
   type PinKey,
+  PinsVersion,
   MAX_BOOKMARKS,
   OTHER_BOOKMARKS,
   MAX_PHONE_STEP_ABOUT,
@@ -533,9 +534,6 @@ export const layer = Layer.effect(
       } satisfies Schema.Json;
     };
 
-    const ARCHIVED_APP =
-      "That app is archived: bring it back with `archive_app` (archived: false) first.";
-
     /** The key of the strip a bot's id names: a bot, a room or an app, looked up in that order. */
     const pinKeyNamed = Effect.fn("BotTools.pinKeyNamed")(function* (id: string) {
       const botId = Option.getOrNull(Schema.decodeOption(BotId)(id));
@@ -1031,18 +1029,32 @@ export const layer = Layer.effect(
           const manifest = yield* encodeJson(BotAppManifest)(state.value.manifest).pipe(
             Effect.orDie,
           );
-          return { ...appListed(caller.botId, app), manifest } satisfies Schema.Json;
+          const read = { ...appListed(caller.botId, app), manifest } satisfies Schema.Json;
+          if (input.folder === undefined) return read;
+          const written = yield* botApps
+            .checkout({ botId: caller.botId, appId: app.id, folder: input.folder })
+            .pipe(Effect.catchTag("NotFound", () => noApp(input.app)));
+          if (written._tag === "refused") {
+            return yield* new Refused({ reason: `Nothing was written: ${written.problem}` });
+          }
+          return {
+            ...read,
+            folder: `apps/${input.folder}/`,
+            note: `Version ${written.version} is in apps/${input.folder}/. Change it there, then publish it with \`publish_app\` (slug "${input.folder}", app "${app.id}").`,
+          } satisfies Schema.Json;
         }),
       ),
-      // Published from the caller's own workspace, so only its maker can publish an app again.
+      // From the caller's own workspace: any bot publishes any app's next version.
       publish_app: handler(tools.publish_app.input, (input, call) =>
         Effect.gen(function* () {
+          const appId = input.app === undefined ? null : (yield* appNamed(input.app)).id;
           const place = yield* claim("publish_app", call);
           const published = yield* botApps
             .publish({
               commandId: commandIdOf(call.requestId),
               botId: call.caller.botId,
               slug: input.slug,
+              appId,
               note: input.note ?? null,
               place,
             })
@@ -1172,11 +1184,24 @@ export const layer = Layer.effect(
           } satisfies Schema.Json;
         }),
       ),
+      // The bot arranges from the version it read, as a device does: when the
+      // strip changed since, by the operator or another bot, nothing changes
+      // and it gets the strip as it is now, to arrange again from there.
       arrange_pinned: handler(tools.arrange_pinned.input, (input, call) =>
         Effect.gen(function* () {
           const { botId } = call.caller;
-          if (input.pinned === undefined) {
-            return { pinned: yield* stripAs(botId, yield* pins.list) } satisfies Schema.Json;
+          const now = Effect.flatMap(pins.strip, (strip) =>
+            Effect.map(stripAs(botId, strip.pins), (pinned) => ({
+              pinned,
+              version: strip.version,
+            })),
+          );
+          if (input.pinned === undefined) return (yield* now) satisfies Schema.Json;
+          if (input.version === undefined) {
+            return yield* new Refused({
+              reason:
+                "Nothing changed: give the strip's `version` as you read it. Call `arrange_pinned` with no `pinned` to read it.",
+            });
           }
           if (new Set(input.pinned).size !== input.pinned.length) {
             return yield* new Refused({
@@ -1185,13 +1210,15 @@ export const layer = Layer.effect(
           }
           const place = yield* claim("arrange_pinned", call);
           const strip = yield* Effect.forEach(input.pinned, pinKeyNamed);
-          yield* pins
+          const stale = yield* pins
             .arrange({
               commandId: commandIdOf(call.requestId),
               pins: strip,
+              version: PinsVersion.make(input.version),
               by: { _tag: "bot", botId, place },
             })
             .pipe(
+              Effect.as(false),
               Effect.catchTags({
                 Invalid: () =>
                   new Refused({
@@ -1199,12 +1226,21 @@ export const layer = Layer.effect(
                       "Nothing changed: something in the strip was deleted meanwhile. `list_teammates` and `list_apps` show what there is now.",
                   }),
                 Conflict: (conflict) =>
-                  new Refused({
-                    reason: conflict.reason === "app-archived" ? ARCHIVED_APP : conflict.message,
-                  }),
+                  conflict.reason === "pins-stale"
+                    ? Effect.succeed(true)
+                    : new Refused({ reason: conflict.message }),
               }),
             );
-          return { pinned: yield* stripAs(botId, yield* pins.list) } satisfies Schema.Json;
+          const current = yield* now;
+          return (
+            stale
+              ? {
+                  status: "changed-since",
+                  note: "Nothing changed: the strip changed since the version you read. Here it is now: arrange it again from this one.",
+                  ...current,
+                }
+              : { status: "arranged", ...current }
+          ) satisfies Schema.Json;
         }),
       ),
       // A bot or a room, by its id: bots are looked up first, as ids of both

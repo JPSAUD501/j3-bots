@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useJ3Client } from "@j3-bots/client-runtime/react";
 import type { BotAppDeleteEntry } from "@j3-bots/contracts";
+import type { KeyWith } from "@j3-bots/i18n";
 import { Trash2 } from "lucide-react-native";
 import { View } from "react-native";
 import { AppTile } from "../apps/parts.tsx";
@@ -10,12 +11,20 @@ import { Text } from "../text.tsx";
 import { Button } from "../ui.tsx";
 import { CardFrame, useOutcomeFocus, useSubmitting } from "./CardFrame.tsx";
 
+/** What a closed card says, by how it closed. */
+const CLOSED: Record<Exclude<BotAppDeleteEntry["status"], "pending">, KeyWith<"name">> = {
+  deleted: "appDelete.deleted",
+  declined: "appDelete.declined",
+  withdrawn: "appDelete.withdrawn",
+};
+
 /**
  * A bot asks before it deletes an app (decision 0131), in the words the Apps
  * screen asks in: Delete deletes it, its records and every version; Keep it
  * leaves it. Once answered, here or elsewhere, or once the app is deleted
  * another way, the card says how it ended, quietly.
  */
+
 export function AppDeleteCard({ entry }: { readonly entry: BotAppDeleteEntry }) {
   const { t } = useI18n();
   const client = useJ3Client();
@@ -59,9 +68,7 @@ export function AppDeleteCard({ entry }: { readonly entry: BotAppDeleteEntry }) 
         </>
       ) : (
         <Text ref={outcome} className="text-xs text-muted-foreground">
-          {entry.status === "deleted"
-            ? t("appDelete.deleted", { name })
-            : t("appDelete.declined", { name })}
+          {t(CLOSED[entry.status], { name })}
         </Text>
       )}
     </CardFrame>

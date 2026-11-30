@@ -131,7 +131,7 @@ function VersionList({ app }: { readonly app: BotAppSummary }) {
   const { t } = useI18n();
   const intents = useBotAppIntents();
   const confirm = useConfirm();
-  const maker = useBots().get(app.madeBy);
+  const bots = useBots();
   const [versions, setVersions] = useState<Versions>({ _tag: "loading" });
   useEffect(() => {
     let current = true;
@@ -154,30 +154,37 @@ function VersionList({ app }: { readonly app: BotAppSummary }) {
       onConfirm: () => void intents.restore(app.id, version.version),
     });
   };
+  // Who published each version, any bot, or the operator for one they restored.
+  const titleOf = (version: BotAppVersion) =>
+    version.publishedBy === null
+      ? t("apps.versions.versionByYou", { version: version.version })
+      : t("apps.versions.versionBy", {
+          version: version.version,
+          bot: bots.get(version.publishedBy)?.profile.name ?? t("eventLine.deletedBot"),
+        });
   if (versions._tag === "loading") return <SkeletonRows count={3} />;
   if (versions._tag === "failed") return <Quiet>{t("apps.versions.failed")}</Quiet>;
   return (
     <View>
       {versions.versions.map((version) => {
         const inUse = version.version === app.version;
+        const publisher = version.publishedBy === null ? undefined : bots.get(version.publishedBy);
         return (
           <View key={version.version} className="min-h-14 flex-row items-start gap-3 py-2">
-            {maker !== undefined && (
-              <View className="pt-0.5">
+            <View className="size-5 pt-0.5">
+              {publisher !== undefined && (
                 <BotAvatar
-                  avatar={maker.profile.avatar}
-                  seed={maker.id}
+                  avatar={publisher.profile.avatar}
+                  seed={publisher.id}
                   state="idle"
                   size={20}
                   still
                 />
-              </View>
-            )}
+              )}
+            </View>
             <View className="min-w-0 flex-1 gap-0.5">
               <View className="flex-row flex-wrap items-center gap-2">
-                <Text className="text-base font-medium text-foreground">
-                  {t("apps.versions.version", { version: version.version })}
-                </Text>
+                <Text className="text-base font-medium text-foreground">{titleOf(version)}</Text>
                 {inUse && (
                   <Text className="rounded-pill bg-muted px-2 py-0.5 text-2xs font-medium text-muted-foreground">
                     {t("apps.versions.inUse")}
@@ -190,8 +197,11 @@ function VersionList({ app }: { readonly app: BotAppSummary }) {
               {version.migrated && (
                 <Text className="text-xs text-muted-foreground">{t("apps.versions.migrated")}</Text>
               )}
+              {version.restoresData === false && (
+                <Text className="text-xs text-muted-foreground">{t("apps.versions.dataGone")}</Text>
+              )}
             </View>
-            {!inUse && (
+            {!inUse && version.restoresData !== false && (
               <Button
                 variant="outline"
                 label={t("apps.versions.restore")}

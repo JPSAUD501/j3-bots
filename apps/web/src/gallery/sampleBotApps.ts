@@ -194,6 +194,8 @@ const versions = (app: BotAppSummary): ReadonlyArray<BotAppVersion> =>
       note: version === app.version ? app.note : version === 2 ? "Items can be ticked off." : null,
       publishedAt: minutesAgo(12 + index * 60 * 24),
       migrated: version === 3,
+      // Another bot published the second version of an app it did not make.
+      publishedBy: version === 2 && app.madeBy !== ids.scout ? ids.scout : app.madeBy,
       restoresData: version < 3 && app.version >= 3 ? true : null,
     };
   });
@@ -343,6 +345,8 @@ export function sampleBotAppServer(
       }));
       return Promise.resolve(true);
     },
+    // A browser's page: an app has no window of its own.
+    openWindow: null,
   };
 }
 

@@ -25,6 +25,7 @@ import {
   Conflict,
   Invalid,
   NotFound,
+  type Pins,
   PROTOCOL_VERSION,
   ProviderId,
   ReactionEmoji,
@@ -86,6 +87,7 @@ import { type DraftFile, Drafts, type WindowContext } from "../src/stores/Drafts
 import { Presence } from "../src/stores/Presence.ts";
 import { Roster } from "../src/stores/Roster.ts";
 import { Themes } from "../src/stores/Themes.ts";
+import { BotApps } from "../src/stores/BotApps.ts";
 import { Settings } from "../src/stores/Settings.ts";
 import { UsageData } from "../src/stores/UsageData.ts";
 import { USAGE_PAGE, Usage } from "../src/stores/Usage.ts";
@@ -139,6 +141,13 @@ class Taps extends Context.Service<
     readonly olderRoster: { value: boolean };
     /** How many times a client subscribed to the themes. */
     readonly themeSubscribes: { count: number };
+    /** How many times a client subscribed to the bot apps' library. */
+    readonly appSubscribes: { count: number };
+    /**
+     * A strip another device makes the Pinned strip just before the next
+     * `pins.arrange` is applied, so that one was made from a version gone by.
+     */
+    readonly pinsFirst: { order: Pins | null };
   }
 >()("@j3-bots/client-runtime/test/client.test/Taps") {}
 
@@ -160,6 +169,8 @@ const taps = Layer.effect(
       silentReacts: { count: 0 },
       olderRoster: { value: false },
       themeSubscribes: { count: 0 },
+      appSubscribes: { count: 0 },
+      pinsFirst: { order: null },
     });
   }),
 );
@@ -265,6 +276,17 @@ const tapped = Layer.mergeAll(
     }),
   ),
   J3Rpcs.toLayerHandler(
+    "apps.subscribe",
+    Effect.gen(function* () {
+      const { appSubscribes } = yield* Taps;
+      const subscribe = yield* J3Rpcs.accessHandler("apps.subscribe");
+      return (input, options) => {
+        appSubscribes.count += 1;
+        return subscribe(input, options);
+      };
+    }),
+  ),
+  J3Rpcs.toLayerHandler(
     "roster.subscribe",
     Effect.gen(function* () {
       const { olderRoster } = yield* Taps;
@@ -288,6 +310,23 @@ const tapped = Layer.mergeAll(
           }),
         );
       };
+    }),
+  ),
+  J3Rpcs.toLayerHandler(
+    "pins.arrange",
+    Effect.gen(function* () {
+      const { pinsFirst } = yield* Taps;
+      const arrange = yield* J3Rpcs.accessHandler("pins.arrange");
+      return (input, options) =>
+        Effect.gen(function* () {
+          const { order } = pinsFirst;
+          if (order !== null) {
+            pinsFirst.order = null;
+            const first = { ...input, commandId: CommandId.make("elsewhere-pins"), pins: order };
+            yield* arrange(first, options).pipe(Effect.flatMap(replied));
+          }
+          return yield* arrange(input, options).pipe(Effect.flatMap(replied));
+        });
     }),
   ),
   J3Rpcs.toLayerHandler(
@@ -1657,6 +1696,26 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
     }).pipe(Effect.provide(client())),
   );
 
+  it.effect("arranges the Pinned strip again from the strip another device changed first", () =>
+    Effect.gen(function* () {
+      yield* pairAndConnect;
+      const roster = yield* Roster;
+      yield* waitFor(roster.pins, (pins) => pins !== null);
+      const scout = yield* createBot("Scout");
+      const pip = yield* createBot("Pip");
+
+      // Another device pins Scout as this one pins Pip, from the empty strip.
+      (yield* Taps).pinsFirst.order = [{ _tag: "bot", botId: scout }];
+      const result = yield* roster.arrangePins((pins) => [...pins, { _tag: "bot", botId: pip }]);
+      assert.strictEqual(result._tag, "done");
+      const strip = yield* waitFor(roster.pins, (pins) => pins !== null && pins.length === 2);
+      assert.deepStrictEqual(strip, [
+        { _tag: "bot", botId: scout },
+        { _tag: "bot", botId: pip },
+      ]);
+    }).pipe(Effect.provide(client())),
+  );
+
   it.effect(
     "offers `@` in a bot's conversation, Reply and Quote, a comment on a quote, recording the screen and themes, only once the server says it takes them",
     () =>
@@ -1695,6 +1754,30 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
         yield* waitFor(roster.state, (state) => state._tag === "ready" && !state.stale);
         assert.strictEqual(themeSubscribes.count, before);
       }).pipe(Effect.provide(client())),
+  );
+
+  it.effect("asks for the bot apps' library only once a window reads it", () =>
+    Effect.gen(function* () {
+      yield* pairAndConnect;
+      const roster = yield* Roster;
+      yield* waitFor(roster.apps, (kept) => kept);
+      // The server answers a call after every request the socket sent before it.
+      yield* (yield* Connection).call((rpc) => rpc["settings.get"]());
+      const { appSubscribes } = yield* Taps;
+      assert.strictEqual(appSubscribes.count, 0);
+
+      const apps = yield* BotApps;
+      assert.strictEqual(apps.library.get()._tag, "loading");
+      const library = yield* waitFor(apps.library, (state) => state._tag === "ready");
+      assert.deepStrictEqual(library._tag === "ready" ? library.value.apps : [null], []);
+      assert.strictEqual(appSubscribes.count, 1);
+
+      // It stays live on the next socket, read again or not.
+      yield* (yield* TestPlatform.TestNetwork).dropSockets;
+      yield* waitFor(apps.library, (state) => state._tag === "ready" && state.stale);
+      yield* waitFor(apps.library, (state) => state._tag === "ready" && !state.stale);
+      assert.strictEqual(appSubscribes.count, 2);
+    }).pipe(Effect.provide(client())),
   );
 
   it.effect("reads back until a quoted message is held, and says when it is not there", () =>

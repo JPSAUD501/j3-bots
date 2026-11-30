@@ -8,7 +8,7 @@ import { SkillRpcs } from "./skill.ts";
 import { TailscaleRpcs } from "./tailscale.ts";
 import { BookmarkRpcs } from "./bookmark.ts";
 import { BotAppRpcs } from "./botApp.ts";
-import { Pins } from "./pin.ts";
+import { Pins, PinsVersion } from "./pin.ts";
 import { ThemeRpcs } from "./theme.ts";
 import { VoiceRpcs } from "./voice.ts";
 import {
@@ -242,6 +242,8 @@ export const RosterRpcs = RpcGroup.make(
          * a client that has `pins` draws the strip in this order.
          */
         pins: Schema.optionalKey(Pins),
+        /** The strip's version, with `pins`: what `pins.arrange` names. */
+        pinsVersion: Schema.optionalKey(PinsVersion),
         /**
          * Always `true` from a server that takes `message.send`'s
          * `conversationMentions`; a client offers `@` in a bot's
@@ -332,20 +334,27 @@ export const RosterRpcs = RpcGroup.make(
         upsert: Schema.Array(RosterItem),
         remove: Schema.Array(RosterItemKey),
         sections: Schema.optionalKey(Schema.Array(Section)),
-        /** The whole Pinned strip again, only when it changed. */
+        /** The whole Pinned strip again, only when it changed, with its version. */
         pins: Schema.optionalKey(Pins),
+        pinsVersion: Schema.optionalKey(PinsVersion),
       }),
     ]),
     stream: true,
   }),
   /**
    * Sets the Pinned strip, first to last, as the operator arranged it: what
-   * it leaves out is unpinned. Something hidden, an archived app, or
-   * something that no longer exists cannot be in it (`Invalid("pins")`,
-   * `Conflict("app-archived")`). Only a server whose roster snapshot carries
+   * it leaves out is unpinned. Something hidden or an archived app is left
+   * out of it, and something that no longer exists refuses the whole order
+   * (`Invalid("pins")`). `version` is the strip's version the order was made
+   * from; once the strip has changed since, nothing changes
+   * (`Conflict("pins-stale")`), and the client arranges it again from the
+   * strip as it is now. Only a server whose roster snapshot carries
    * `pins` serves it.
    */
-  Rpc.make("pins.arrange", { payload: { ...command, pins: Pins }, error: CommandError }),
+  Rpc.make("pins.arrange", {
+    payload: { ...command, pins: Pins, version: PinsVersion },
+    error: CommandError,
+  }),
 );
 
 /** A conversation or a room: what was said, what is running, what is asked. */

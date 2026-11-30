@@ -125,7 +125,7 @@ export class Conflict extends Schema.TaggedError<Conflict>()("Conflict", {
     "watches-full",
     /**
      * The app is archived: it takes no writes and no pin until it is brought
-     * back. Only app requests and `pins.arrange`, new in 0.19.0, answer it.
+     * back. Only app requests, new in 0.19.0, answer it.
      */
     "app-archived",
     /**
@@ -133,6 +133,12 @@ export class Conflict extends Schema.TaggedError<Conflict>()("Conflict", {
      * changes from a server of 0.19.0 or later answer it.
      */
     "pins-full",
+    /**
+     * The Pinned strip changed after the client read it (`PinsVersion`):
+     * nothing was changed. The client reads it again and arranges it from
+     * there. Only `pins.arrange`, new in 0.19.0, answers it.
+     */
+    "pins-stale",
     /** The connector's server did not answer as asked, or cannot be reached now. */
     "connector-unavailable",
     /**
@@ -310,12 +316,13 @@ export class Invalid extends Schema.TaggedError<Invalid>()("Invalid", {
     "theme",
     /**
      * An earlier version of a bot app that cannot be restored: its data the
-     * server no longer keeps. Only `app.restore`, new in 0.19.0, answers it.
+     * server no longer keeps, or would not fit the app's limits. Only
+     * `app.restore`, new in 0.19.0, answers it.
      */
     "app-version",
     /**
-     * A Pinned strip naming something hidden or gone. Only `pins.arrange`,
-     * new in 0.19.0, answers it.
+     * A Pinned strip naming something that no longer exists. Only
+     * `pins.arrange`, new in 0.19.0, answers it.
      */
     "pins",
     /**

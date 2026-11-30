@@ -6,6 +6,7 @@ import {
   MAX_PINS,
   type PinKey,
   pinKeyText,
+  PinsVersion,
   RoomId,
 } from "@j3-bots/contracts";
 import * as Context from "effect/Context";
@@ -57,6 +58,11 @@ export class PinStore extends Context.Service<
   {
     /** The strip, first to last. */
     readonly list: Effect.Effect<ReadonlyArray<PinKey>>;
+    /** The strip with its version, read together. */
+    readonly strip: Effect.Effect<{
+      readonly pins: ReadonlyArray<PinKey>;
+      readonly version: PinsVersion;
+    }>;
     /**
      * Pins `key` at the end of the strip, or unpins it. Whether it changed
      * anything. `Conflict("pins-full")` for one more than the strip holds.
@@ -73,20 +79,29 @@ export const layer = Layer.effect(
     const sql = yield* SqlClient.SqlClient;
     const changes = yield* ChangeLog;
 
-    const rows = SqlSchema.findAll({
+    const stripRow = SqlSchema.findOne({
       Request: Schema.Void,
-      Result: Schema.Struct({ key: Schema.String }),
-      execute: () => sql`SELECT key FROM pins ORDER BY position, key`,
+      Result: Schema.Struct({
+        version: PinsVersion,
+        keys: Schema.fromJsonString(Schema.Array(Schema.String)),
+      }),
+      execute: () => sql`
+        SELECT version,
+          (SELECT json_group_array(key ORDER BY position, key) FROM pins) AS keys
+        FROM pin_strip
+      `,
     });
-    const list = rows(undefined).pipe(
+    const strip = stripRow(undefined).pipe(
       Effect.orDie,
-      Effect.map((found) =>
-        found.flatMap(({ key }) => {
+      Effect.map(({ version, keys }) => ({
+        version,
+        pins: keys.flatMap((key) => {
           const pin = pinKeyOf(key);
           return pin === null ? [] : [pin];
         }),
-      ),
+      })),
     );
+    const list = Effect.map(strip, ({ pins }) => pins);
 
     /** Tells the roster the strip changed, and each bot and room whose pin did. */
     const signal = Effect.fn("PinStore.signal")(function* (keys: ReadonlyArray<PinKey>) {
@@ -139,6 +154,6 @@ export const layer = Layer.effect(
       return { pinned, unpinned, moved } satisfies PinChange;
     });
 
-    return PinStore.of({ list, set, replace });
+    return PinStore.of({ list, strip, set, replace });
   }),
 );

@@ -36,6 +36,12 @@ export const BROWSER_WINDOW_SIZE: WindowSizes = {
   min: { width: 480, height: 360 },
 };
 
+/** An app's own window's sizes: room for one app, beside the main window. */
+export const APP_WINDOW_SIZE: WindowSizes = {
+  size: { width: 480, height: 720 },
+  min: { width: 320, height: 320 },
+};
+
 /** How much of `a` lies on `b`, in square pixels. */
 const overlap = (a: Area, b: Area) =>
   Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) *

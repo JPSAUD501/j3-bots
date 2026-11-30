@@ -483,8 +483,8 @@ export const handlers = J3Rpcs.toLayer(
       "app.update": (input) => botApps.update(input).pipe(Effect.asVoid),
       "app.delete": (input) => botApps.remove(input),
       "app.restore": (input) => botApps.restore(input),
-      "pins.arrange": ({ commandId, pins: strip }) =>
-        pins.arrange({ commandId, pins: strip, by: operator }).pipe(Effect.asVoid),
+      "pins.arrange": ({ commandId, pins: strip, version }) =>
+        pins.arrange({ commandId, pins: strip, version, by: operator }).pipe(Effect.asVoid),
       "bookmarks.subscribe": () => bookmarks.changes,
       "bookmark.add": (input) => bookmarks.add(input),
       "bookmark.edit": (input) => bookmarks.edit(input),

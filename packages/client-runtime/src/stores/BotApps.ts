@@ -98,15 +98,20 @@ export interface AppChanges {
 
 /**
  * The person's bot apps (decision 0131): the library, live on every socket
- * of a server whose roster snapshot says it has them; each app's versions
- * and records; and the person's changes to them.
+ * of a server whose roster snapshot says it has them, from the moment a
+ * window first reads it; each app's versions and records; and the person's
+ * changes to them.
  */
 export class BotApps extends Context.Service<
   BotApps,
   {
     /** Whether the server keeps bot apps: only then are they shown. */
     readonly supported: Readable<boolean>;
-    /** Every app, archived ones too, most recently published first. */
+    /**
+     * Every app, archived ones too, most recently published first. Followed
+     * from its first read or watch on, for as long as the client runs: a
+     * window that draws no app never asks the server for it.
+     */
     readonly library: Readable<Synced<BotAppLibrary>>;
     /** A version of an app to draw, the current one without `version`. */
     readonly open: (appId: BotAppId, version?: number) => Effect.Effect<AppOpenResult>;
@@ -151,23 +156,39 @@ export const layer = Layer.effect(
     const roster = yield* Roster;
     const random = yield* SecureRandom.SecureRandom;
     const scope = yield* Scope.Scope;
+    const context = yield* Effect.context<never>();
     const library = new Cell<Synced<BotAppLibrary>>(loading);
 
-    yield* connection
-      .eachSession((client) =>
-        // An older server keeps no apps: nothing is asked of it.
-        roster.appsOn(client).pipe(
-          Effect.andThen((has) =>
-            has
-              ? client["apps.subscribe"]().pipe(
-                  Stream.runForEach((next) => Effect.sync(() => library.set(ready(next)))),
-                )
-              : Effect.void,
-          ),
-          Effect.ensuring(Effect.sync(() => library.update(markStale))),
+    const followLibrary = connection.eachSession((client) =>
+      // An older server keeps no apps: nothing is asked of it.
+      roster.appsOn(client).pipe(
+        Effect.andThen((has) =>
+          has
+            ? client["apps.subscribe"]().pipe(
+                Stream.runForEach((next) => Effect.sync(() => library.set(ready(next)))),
+              )
+            : Effect.void,
         ),
-      )
-      .pipe(Effect.forkScoped);
+        Effect.ensuring(Effect.sync(() => library.update(markStale))),
+      ),
+    );
+    let followed = false;
+    // A read may come while a screen draws: the subscription starts after it returns.
+    const follow = () => {
+      if (followed) return;
+      followed = true;
+      Effect.runForkWith(context)(Effect.forkIn(followLibrary, scope));
+    };
+    const libraryRead: Readable<Synced<BotAppLibrary>> = {
+      get: () => {
+        follow();
+        return library.get();
+      },
+      subscribe: (listener) => {
+        follow();
+        return library.subscribe(listener);
+      },
+    };
 
     // Kept apart from the records held, so a write outlives the screen that made it.
     const pending = new Map<BotAppId, ReadonlyArray<PendingWrite>>();
@@ -345,7 +366,7 @@ export const layer = Layer.effect(
 
     return BotApps.of({
       supported: roster.apps,
-      library,
+      library: libraryRead,
       open,
       versions,
       update,

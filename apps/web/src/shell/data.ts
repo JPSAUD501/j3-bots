@@ -281,8 +281,11 @@ interface NewBot {
 export interface ShellIntents extends Omit<TimelineIntents, "botApps"> {
   /** The bot apps; the shell adds where one opens. */
   readonly botApps: BotAppServer;
-  /** Puts the Pinned strip in this order (`pins.arrange`). */
-  readonly arrangePins: (pins: Pins) => void;
+  /**
+   * Gives the Pinned strip the order `arrange` makes of it (`pins.arrange`),
+   * made again from the strip as it is now when another change came first.
+   */
+  readonly arrangePins: (arrange: (pins: Pins) => Pins) => void;
   readonly setRoutineEnabled: BotDetailsIntents["setRoutineEnabled"];
   /**
    * The draft's new text, with the mentions picked in it, and the keys of the

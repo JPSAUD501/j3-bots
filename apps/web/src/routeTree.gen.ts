@@ -17,6 +17,7 @@ import { Route as GalleryRouteImport } from './routes/gallery'
 import { Route as BrowserRouteImport } from './routes/browser'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppWindowAppIdRouteImport } from './routes/app-window.$appId'
 import { Route as AppAppsIndexRouteImport } from './routes/_app/apps.index'
 import { Route as AppRoomsRoomIdRouteImport } from './routes/_app/rooms.$roomId'
 import { Route as AppBotsBotIdRouteImport } from './routes/_app/bots.$botId'
@@ -52,6 +53,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppWindowAppIdRoute = AppWindowAppIdRouteImport.update({
+  id: '/app-window/$appId',
+  path: '/app-window/$appId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppAppsIndexRoute = AppAppsIndexRouteImport.update({
   id: '/apps/',
   path: '/apps/',
@@ -84,6 +90,7 @@ export interface FileRoutesByFullPath {
   '/gallery': typeof GalleryRoute
   '/quick': typeof QuickRoute
   '/record': typeof RecordRoute
+  '/app-window/$appId': typeof AppWindowAppIdRoute
   '/apps/$appId': typeof AppAppsAppIdRoute
   '/bots/$botId': typeof AppBotsBotIdRoute
   '/rooms/$roomId': typeof AppRoomsRoomIdRoute
@@ -95,6 +102,7 @@ export interface FileRoutesByTo {
   '/gallery': typeof GalleryRoute
   '/quick': typeof QuickRoute
   '/record': typeof RecordRoute
+  '/app-window/$appId': typeof AppWindowAppIdRoute
   '/': typeof AppIndexRoute
   '/apps/$appId': typeof AppAppsAppIdRoute
   '/bots/$botId': typeof AppBotsBotIdRoute
@@ -109,6 +117,7 @@ export interface FileRoutesById {
   '/gallery': typeof GalleryRoute
   '/quick': typeof QuickRoute
   '/record': typeof RecordRoute
+  '/app-window/$appId': typeof AppWindowAppIdRoute
   '/_app/': typeof AppIndexRoute
   '/_app/apps/$appId': typeof AppAppsAppIdRoute
   '/_app/bots/$botId': typeof AppBotsBotIdRoute
@@ -124,6 +133,7 @@ export interface FileRouteTypes {
     | '/gallery'
     | '/quick'
     | '/record'
+    | '/app-window/$appId'
     | '/apps/$appId'
     | '/bots/$botId'
     | '/rooms/$roomId'
@@ -135,6 +145,7 @@ export interface FileRouteTypes {
     | '/gallery'
     | '/quick'
     | '/record'
+    | '/app-window/$appId'
     | '/'
     | '/apps/$appId'
     | '/bots/$botId'
@@ -148,6 +159,7 @@ export interface FileRouteTypes {
     | '/gallery'
     | '/quick'
     | '/record'
+    | '/app-window/$appId'
     | '/_app/'
     | '/_app/apps/$appId'
     | '/_app/bots/$botId'
@@ -162,6 +174,7 @@ export interface RootRouteChildren {
   GalleryRoute: typeof GalleryRoute
   QuickRoute: typeof QuickRoute
   RecordRoute: typeof RecordRoute
+  AppWindowAppIdRoute: typeof AppWindowAppIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -207,6 +220,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/'
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/app-window/$appId': {
+      id: '/app-window/$appId'
+      path: '/app-window/$appId'
+      fullPath: '/app-window/$appId'
+      preLoaderRoute: typeof AppWindowAppIdRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_app/apps/': {
       id: '/_app/apps/'
@@ -272,6 +292,7 @@ const rootRouteChildren: RootRouteChildren = {
   GalleryRoute: GalleryRoute,
   QuickRoute: QuickRoute,
   RecordRoute: RecordRoute,
+  AppWindowAppIdRoute: AppWindowAppIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

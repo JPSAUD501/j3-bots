@@ -36,8 +36,9 @@ import { Button } from "./ui/button";
 // The frame an app is drawn in, a connector's (decision 0093) or a bot's
 // (decision 0131): one that shares nothing with the client, in the reply's
 // slot, full screen over the conversation or pinned to its top, and never
-// loaded again as it moves between them. What the app asks of the operator
-// shows in the client's own lines under it. docs/architecture/clients.md.
+// loaded again as it moves between them; or filling a window of its own.
+// What the app asks of the operator shows in the client's own lines under it.
+// docs/architecture/clients.md.
 
 /** What the app asked that waits on the operator: a sentence, and the two buttons that answer it. */
 export interface FrameAsk {
@@ -230,8 +231,10 @@ const displayOf = (size: FrameSize): ConnectorAppDisplay =>
  * The app's frame and what it asked of the operator, in one box that stays
  * in the reply's slot in every mode: in the reply it flows there; full
  * screen or pinned it is placed over the conversation. The frame is never
- * moved in the page, which would load it again. `makeHost` is called once
- * per frame, and again only when it changes.
+ * moved in the page, which would load it again. With `fills`, it is full
+ * screen where it is, filling the box it is in, as in an app's own window:
+ * nothing is staged over a conversation. `makeHost` is called once per
+ * frame, and again only when it changes.
  */
 export function AppFrame<H extends FrameHost>({
   stageKey,
@@ -241,6 +244,7 @@ export function AppFrame<H extends FrameHost>({
   platform,
   stage,
   mode,
+  fills = false,
   height,
   pinnedHeight,
   leaving,
@@ -259,6 +263,8 @@ export function AppFrame<H extends FrameHost>({
   readonly platform: "web" | "desktop";
   readonly stage: AppStageState;
   readonly mode: ConnectorAppDisplayMode;
+  /** It fills the box it is in, full screen, rather than moving over the conversation. */
+  readonly fills?: boolean;
   /** Its height in the reply. */
   readonly height: number;
   /** The height it reported pinned; null until it did. */
@@ -285,9 +291,11 @@ export function AppFrame<H extends FrameHost>({
   const [asks, setAsks] = useState<ReadonlyArray<FrameAsk>>([]);
   // Writing the document loads the frame again, which is not another start.
   const posted = useRef(false);
-  const stageBox = useStageBox(mode, stage.area, probe);
+  // Placed over the conversation only when it moves there: one that fills its box is laid out in it.
+  const moves = mode !== "inline" && !fills;
+  const stageBox = useStageBox(moves ? mode : "inline", stage.area, probe);
   // The app is told of a new mode only once its frame is laid out in it, with the room it has there.
-  const size = useFrameSize(box, mode === "inline" || stageBox !== null ? mode : null);
+  const size = useFrameSize(box, !moves || stageBox !== null ? mode : null);
 
   const palette = useShownPalette(theme);
   const place = useMemo<ConnectorAppPlace>(
@@ -383,7 +391,7 @@ export function AppFrame<H extends FrameHost>({
     );
   }, [mode]);
 
-  const staged = mode !== "inline" && stageBox !== null;
+  const staged = moves && stageBox !== null;
   const style: CSSProperties | undefined = staged
     ? {
         position: "fixed",
@@ -402,7 +410,7 @@ export function AppFrame<H extends FrameHost>({
 
   return (
     <>
-      {mode !== "inline" && (
+      {moves && (
         <span
           ref={setProbe}
           aria-hidden
@@ -414,14 +422,15 @@ export function AppFrame<H extends FrameHost>({
         style={style}
         className={cn(
           "flex flex-col",
+          fills && "min-h-0 flex-1",
           staged && "z-30 overflow-hidden bg-surface",
           mode === "pip" && "rounded-bubble border border-border shadow-overlay",
           // Until it is placed, a staged app is not drawn, and takes no room in the reply.
-          mode !== "inline" && !staged && "invisible absolute inset-x-0 top-0",
+          moves && !staged && "invisible absolute inset-x-0 top-0",
         )}
-        {...(mode === "fullscreen" ? { role: "dialog", "aria-label": title } : {})}
+        {...(moves && mode === "fullscreen" ? { role: "dialog", "aria-label": title } : {})}
       >
-        {mode !== "inline" && header}
+        {moves && header}
         <div
           ref={setBoxElement}
           className={cn("relative min-h-0", mode === "fullscreen" && "flex-1")}
@@ -442,7 +451,7 @@ export function AppFrame<H extends FrameHost>({
               event.currentTarget.contentWindow?.postMessage(appDocument, "*");
             }}
           />
-          {mode === "fullscreen" && <ReplySheet stage={stage} />}
+          {moves && mode === "fullscreen" && <ReplySheet stage={stage} />}
         </div>
         {asks.map((ask) => (
           <AskLine key={ask.id} ask={ask} />

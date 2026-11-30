@@ -376,7 +376,10 @@ export const layer = Layer.effect(
             })}
             WHERE id = ${room.id}
           `.pipe(Effect.orDie);
-          if (change.pinned !== undefined) {
+          // A hidden room is never in the strip (decision 0132).
+          if (change.hidden ?? room.hidden) {
+            yield* pins.set({ _tag: "room", roomId: room.id }, false);
+          } else if (change.pinned !== undefined) {
             yield* pins.set({ _tag: "room", roomId: room.id }, change.pinned);
           }
           if (change.members !== undefined) {
@@ -452,6 +455,7 @@ export const layer = Layer.effect(
               UPDATE rooms SET hidden = ${input.hidden ? 1 : 0}, updated_at = ${at}
               WHERE id = ${input.roomId}
             `.pipe(Effect.orDie);
+            if (input.hidden) yield* pins.set({ _tag: "room", roomId: input.roomId }, false);
             yield* changes.touch({ _tag: "room", roomId: input.roomId });
           }
           return { id: input.roomId, hidden: input.hidden };

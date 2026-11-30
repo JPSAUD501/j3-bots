@@ -804,6 +804,12 @@ const PublishAppInput = toolInput({
     BotAppSlug,
     "The app's folder in your workspace, apps/<slug>/, with its app.json and index.html: lower-case letters, digits and hyphens.",
   ),
+  app: Schema.optionalKey(
+    described(
+      Id,
+      "The id of the app, from `list_apps`, whose next version the folder is, whichever bot made it. Leave it out for your own app from this folder, or a new one.",
+    ),
+  ),
   note: Schema.optionalKey(
     described(
       text(1, MAX_BOT_APP_NOTE_LENGTH),
@@ -843,11 +849,27 @@ const ArchiveAppInput = toolInput({
 
 const AppInput = toolInput({ app: AppIdInput });
 
+const ReadAppInput = toolInput({
+  app: AppIdInput,
+  folder: Schema.optionalKey(
+    described(
+      BotAppSlug,
+      "Also write the app's newest version into apps/<folder>/ of your workspace, a folder not there yet, to change it and publish it with `publish_app` and the app's id.",
+    ),
+  ),
+});
+
 const ArrangePinnedInput = toolInput({
   pinned: Schema.optionalKey(
     described(
       Schema.Array(Id).check(Schema.isMaxLength(MAX_PINS)),
       "The whole Pinned strip as it should be, first to last: ids of bots and rooms from `list_teammates` and of apps from `list_apps`. What you leave out is unpinned. Leave it out to read the strip.",
+    ),
+  ),
+  version: Schema.optionalKey(
+    described(
+      Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+      "The strip's `version` as you last read it, needed with `pinned`.",
     ),
   ),
 });
@@ -1568,7 +1590,7 @@ export const tools = {
     "list_apps",
     [
       "List your user's apps: those any bot made, archived ones too, with who made each, its version and whether it is pinned.",
-      "An app is your user's, not the bot's that made it: you may read and write any of them. Only the bot that made one publishes its versions, from its own workspace.",
+      "An app is your user's, not the bot's that made it: you may read and write any of them, and publish a new version of any of them.",
     ],
     NoInput,
   ),
@@ -1576,14 +1598,15 @@ export const tools = {
     "read_app",
     [
       "Read an app's manifest as its newest version has it: its collections and their fields, which the records you write must fit.",
+      "With `folder`, it also writes that version's app.json and index.html (its files already inlined) into apps/<folder>/ of your workspace, to change any app, whichever bot made it.",
     ],
-    AppInput,
+    ReadAppInput,
   ),
   publish_app: define(
     "publish_app",
     [
-      "Publish the app in your workspace's apps/<slug>/ folder, as described in the j3-bot-apps skill: a new app the first time, its next version after that.",
-      "The first version shows in your reply as the app's card, where your user opens it; later ones as a line with your note. A routine's turn shows neither.",
+      "Publish the app in your workspace's apps/<slug>/ folder, as described in the j3-bot-apps skill: a new app the first time, its next version after that. With `app`, the folder is the next version of that app, whichever bot made it.",
+      "The first version shows in your reply as the app's card, where your user opens it; later ones as a line with your note. From a routine's turn they show in your conversation.",
       "When the collections change, app.json must say how the records move, in `migrations` from the version they are at now; the server keeps the data from before, so restoring an earlier version brings it back.",
       "Returns the version published, or what keeps it from publishing, with the file or field to fix.",
     ],
@@ -1623,8 +1646,8 @@ export const tools = {
     "arrange_pinned",
     [
       "Read or change your user's Pinned strip, the bots, rooms and apps they keep at hand above their list: pin, unpin or reorder, as they ask or when something new is plainly what they will open most.",
-      "Your user sees a line saying what you changed.",
-      "Returns the strip as it is now, first to last.",
+      "Your user sees a line saying what you changed. A bot or room behind the scenes and an archived app are left out of the strip.",
+      "Returns the strip as it is now, first to last, and its version. If it changed since the version you give, by your user or another bot, nothing changes and you get it as it is now: arrange it again from there.",
     ],
     ArrangePinnedInput,
   ),

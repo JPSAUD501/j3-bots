@@ -6,6 +6,7 @@ import {
   Invalid,
   type PinKey,
   Pins as PinsSchema,
+  type PinsVersion,
 } from "@j3-bots/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -18,7 +19,7 @@ import { BotStore } from "../bots/BotStore.ts";
 import { CommandReceipts } from "../commands/CommandReceipts.ts";
 import { Entries } from "../entries/Entries.ts";
 import { Rooms } from "../rooms/Rooms.ts";
-import { callTarget } from "../turns/callTarget.ts";
+import { changeTarget } from "../turns/callTarget.ts";
 import type { CallPlace } from "../turns/ConnectorSteps.ts";
 import { type PinChange, PinStore } from "./PinStore.ts";
 
@@ -35,17 +36,28 @@ const PinChangeResult = Schema.Struct({
 
 /**
  * The Pinned strip (decision 0132), as the operator and their bots arrange
- * it: whatever is in it exists, and no archived app is. A bot's change is a
- * `pins-changed` notice where its turn speaks, so the operator sees who
- * moved what.
+ * it: whatever is in it exists, and nothing hidden or archived is. A bot's change is a
+ * `pins-changed` notice where its turn speaks, or in its conversation for a
+ * routine's turn, so the operator sees who moved what.
  */
 export class Pins extends Context.Service<
   Pins,
   {
     readonly list: Effect.Effect<ReadonlyArray<PinKey>>;
+    /** The strip with its version, which an arrangement names. */
+    readonly strip: Effect.Effect<{
+      readonly pins: ReadonlyArray<PinKey>;
+      readonly version: PinsVersion;
+    }>;
+    /**
+     * Makes the strip `pins`, as arranged from its `version`, leaving out
+     * what is hidden or archived: `Conflict("pins-stale")` when it changed
+     * since, and nothing changes.
+     */
     readonly arrange: (input: {
       readonly commandId: CommandId;
       readonly pins: ReadonlyArray<PinKey>;
+      readonly version: PinsVersion;
       readonly by: Arranger;
     }) => Effect.Effect<PinChange, Invalid | Conflict>;
   }
@@ -61,23 +73,28 @@ export const layer = Layer.effect(
     const rooms = yield* Rooms;
     const apps = yield* BotApps;
     const entries = yield* Entries;
-    const targetOfCall = callTarget(sql);
+    const targetOfChange = changeTarget(sql);
 
-    /** Why `key` cannot be in the strip, or null when it can. */
-    const refusal = Effect.fn("Pins.refusal")(function* (key: PinKey) {
+    /**
+     * Whether `key` goes in the strip: what is hidden or archived is left out
+     * (decision 0132), and what no longer exists refuses the arrangement.
+     */
+    const placed = Effect.fn("Pins.placed")(function* (key: PinKey) {
       switch (key._tag) {
-        case "bot":
-          return Option.isSome(yield* bots.find(key.botId))
-            ? null
-            : new Invalid({ reason: "pins" });
-        case "room":
-          return Option.isSome(yield* rooms.find(key.roomId))
-            ? null
-            : new Invalid({ reason: "pins" });
+        case "bot": {
+          const bot = yield* bots.find(key.botId);
+          if (Option.isNone(bot)) return yield* new Invalid({ reason: "pins" });
+          return !bot.value.bot.hidden;
+        }
+        case "room": {
+          const room = yield* rooms.find(key.roomId);
+          if (Option.isNone(room)) return yield* new Invalid({ reason: "pins" });
+          return !room.value.hidden;
+        }
         case "app": {
           const app = yield* apps.find(key.appId);
-          if (Option.isNone(app)) return new Invalid({ reason: "pins" });
-          return app.value.archived ? new Conflict({ reason: "app-archived" }) : null;
+          if (Option.isNone(app)) return yield* new Invalid({ reason: "pins" });
+          return !app.value.archived;
         }
       }
     });
@@ -85,6 +102,7 @@ export const layer = Layer.effect(
     const arrange = Effect.fn("Pins.arrange")(function* (input: {
       readonly commandId: CommandId;
       readonly pins: ReadonlyArray<PinKey>;
+      readonly version: PinsVersion;
       readonly by: Arranger;
     }) {
       return yield* receipts.once({
@@ -92,19 +110,20 @@ export const layer = Layer.effect(
         method: "pins.arrange",
         payload: {
           pins: input.pins,
+          version: input.version,
           by: input.by._tag === "bot" ? input.by.botId : "operator",
         },
         result: PinChangeResult,
         apply: Effect.gen(function* () {
-          for (const key of input.pins) {
-            const refused = yield* refusal(key);
-            if (refused !== null) return yield* refused;
-          }
-          const change = yield* store.replace(input.pins);
+          // Read in the transaction that writes, so no change falls between.
+          const { version } = yield* store.strip;
+          if (version !== input.version) return yield* new Conflict({ reason: "pins-stale" });
+          const strip = yield* Effect.filter(input.pins, placed);
+          const change = yield* store.replace(strip);
           const { by } = input;
           const changed = change.pinned.length > 0 || change.unpinned.length > 0 || change.moved;
           if (by._tag === "bot" && changed) {
-            const target = yield* targetOfCall(by.botId, by.place);
+            const target = yield* targetOfChange(by.botId, by.place);
             if (target !== null) {
               yield* entries.append({
                 target,
@@ -122,6 +141,6 @@ export const layer = Layer.effect(
       });
     });
 
-    return Pins.of({ list: store.list, arrange });
+    return Pins.of({ list: store.list, strip: store.strip, arrange });
   }),
 );

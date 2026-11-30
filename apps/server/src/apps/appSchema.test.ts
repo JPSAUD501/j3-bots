@@ -6,6 +6,7 @@ import {
   type AppWriteOp,
   BotAppManifest,
   BotId,
+  MAX_BOT_APP_RECORDS,
 } from "@j3-bots/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
@@ -53,7 +54,7 @@ const record = (
 const base = (records: ReadonlyArray<StoredRecord> = [], schema = shopping): WriteBase => ({
   schema,
   found: new Map(records.map((r) => [r.id, r])),
-  counts: new Map([["items", records.length]]),
+  count: records.length,
   dataBytes: 0,
 });
 
@@ -104,7 +105,7 @@ describe("manifestProblems", () => {
 });
 
 describe("applyWrite", () => {
-  it("fills in defaults on create and counts the record against its collection", () => {
+  it("fills in defaults on create", () => {
     const outcome = write([{ op: "create", collection: "items", fields: { name: "Bread" } }]);
     assert.strictEqual(outcome._tag, "applied");
     if (outcome._tag !== "applied") return;
@@ -152,6 +153,37 @@ describe("applyWrite", () => {
     assert.strictEqual(up._tag === "applied" ? up.upserts[0]?.fields["qty"] : null, 2);
     const down = write([{ op: "increment", id: bread.id, field: "qty", by: -1 }], [bread]);
     assert.strictEqual(down._tag, "refused");
+  });
+
+  it("finds no collection or field named as what every object inherits unless the app has it", () => {
+    const outcome = write([{ op: "create", collection: "toString", fields: {} }]);
+    assert.deepInclude(outcome, { _tag: "refused", reason: "invalid" });
+    const named = write([
+      { op: "create", collection: "items", fields: { name: "Bread", constructor: 1 } },
+    ]);
+    assert.deepInclude(named, { _tag: "refused", reason: "invalid" });
+  });
+
+  it("counts every collection's records against the app's one limit", () => {
+    const schema: AppSchema = { ...shopping, notes: { fields: { text: { type: "text" } } } };
+    // The app holds all but one record it may, none of them items.
+    const full: WriteBase = {
+      schema,
+      found: new Map(),
+      count: MAX_BOT_APP_RECORDS - 1,
+      dataBytes: 0,
+    };
+    const create = (name: string): AppWriteOp => ({
+      op: "create",
+      collection: "items",
+      fields: { name },
+    });
+    const author = { _tag: "bot", botId: lia } as const;
+    assert.strictEqual(applyWrite(full, [create("Bread")], author, at, newId)._tag, "applied");
+    assert.deepInclude(applyWrite(full, [create("Bread"), create("Milk")], author, at, newId), {
+      _tag: "refused",
+      reason: "quota",
+    });
   });
 
   it("refuses a bot's write to a collection only the operator writes", () => {
@@ -266,6 +298,40 @@ describe("planMigration", () => {
     );
     assert.strictEqual(migrated._tag, "refused");
     if (migrated._tag === "refused") assert.strictEqual(migrated.record, "rec_apple00000000");
+  });
+
+  it("keeps a choice named as what every object inherits when the step maps others", () => {
+    const before: AppSchema = {
+      items: { fields: { aisle: { type: "choice", options: ["fruit", "constructor"] } } },
+    };
+    const after: AppSchema = {
+      items: { fields: { aisle: { type: "choice", options: ["produce", "constructor"] } } },
+    };
+    const planned = planMigration(before, after, [
+      {
+        step: "changeField",
+        collection: "items",
+        field: "aisle",
+        map: { fruit: "produce" },
+        otherwise: "refuse",
+      },
+    ]);
+    assert.strictEqual(planned._tag, "migrate");
+    if (planned._tag !== "migrate") return;
+    const migrated = migrateRecords(
+      [
+        record("rec_apple00000000", { aisle: "fruit" }),
+        record("rec_build00000000", { aisle: "constructor" }),
+      ],
+      planned.plan,
+      after,
+    );
+    assert.strictEqual(migrated._tag, "migrated");
+    if (migrated._tag !== "migrated") return;
+    assert.deepStrictEqual(
+      migrated.records.map((each) => each.fields),
+      [{ aisle: "produce" }, { aisle: "constructor" }],
+    );
   });
 
   it("drops a removed collection's records", () => {
