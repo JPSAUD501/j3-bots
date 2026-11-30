@@ -15,6 +15,8 @@ import { BOOKMARKS_BAR } from "@j3-bots/contracts";
 import { childrenOf, type DesktopBookmarks } from "./bookmarks/library";
 import { InternalPage } from "./internal/InternalPage";
 import { type FailedCause, failedCause, hostOf } from "./loading";
+import { cn } from "../../lib/cn";
+import { droppedInput, opensDropped } from "./drop";
 import { SiteTile } from "./SiteTile";
 import { useStillOf } from "./state";
 
@@ -203,8 +205,31 @@ function NewTab({
     tab === null
       ? command({ _tag: "open", input: url, private: false })
       : command({ _tag: "go", tab: tab.ref, input: url });
+  // A link or text dropped here opens in this tab, as if typed in its address.
+  const [dropping, setDropping] = useState(false);
   return (
-    <div className="flex h-full flex-col items-center justify-center p-6">
+    <div
+      className={cn(
+        "flex h-full flex-col items-center justify-center p-6",
+        dropping && "rounded-xl outline-2 -outline-offset-8 outline-accent outline-dashed",
+      )}
+      onDragOver={(event) => {
+        if (!opensDropped(event.dataTransfer.types)) return;
+        event.preventDefault();
+        setDropping(true);
+      }}
+      onDragLeave={(event) => {
+        const into = event.relatedTarget;
+        if (!(into instanceof Node && event.currentTarget.contains(into))) setDropping(false);
+      }}
+      onDrop={(event) => {
+        setDropping(false);
+        if (!opensDropped(event.dataTransfer.types)) return;
+        event.preventDefault();
+        const input = droppedInput(event.dataTransfer);
+        if (input !== null) go(input);
+      }}
+    >
       {tab?.private === true ? (
         <p className="max-w-sm text-center text-sm text-muted-foreground">
           {t("desktopBrowser.privateHint")}
