@@ -82,6 +82,7 @@ const botExtensions: Feature = {
         "Um bot também pode desligar o uBlock Origin Lite para um site em que trabalha, e religar, com o próprio botão do uBlock Origin Lite para aquele site, que vale para todas as abas do site naquele navegador, as suas também. Nenhuma outra extensão pode ser desligada para um site só, então o bot te avisa, e você a desliga para o navegador inteiro. O botão do uBlock Origin Lite para um site, no pop-up dele, agora funciona também no app para computador.",
     },
   ],
+  pulls: [492],
 };
 
 const steadyPopups: Feature = {
