@@ -80,7 +80,11 @@ const timesFit = (event: {
     : (isDateTime(event.start) && isDateTime(event.end)) ||
       "An event's `start` and `end` are moments with their offset, as 2026-03-14T09:30:00-03:00.";
 
-/** One event of the phone's calendars. */
+/**
+ * One event of the phone's calendars. Each occurrence of an event that
+ * repeats is one, with its own id, start and end; `repeats` says it is one of
+ * a series, which a change or a deletion names its `scope` for.
+ */
 export const PhoneEvent = Schema.Struct({
   id: PhoneItemId,
   /** The calendar it is in, by the name the phone shows. */
@@ -89,8 +93,16 @@ export const PhoneEvent = Schema.Struct({
   ...EventTime,
   location: Schema.NullOr(Schema.String),
   notes: Schema.NullOr(Schema.String),
+  repeats: Schema.Boolean,
 });
 export type PhoneEvent = typeof PhoneEvent.Type;
+
+/**
+ * What a change or a deletion of an occurrence of a repeating event reaches:
+ * `this` occurrence alone, or the whole `series`. Required for one that repeats.
+ */
+export const PhoneEventScope = Schema.Literals(["this", "series"]);
+export type PhoneEventScope = typeof PhoneEventScope.Type;
 
 /** A new event, or what changes of one. */
 export const PhoneEventDraft = Schema.Struct({
@@ -157,10 +169,24 @@ export const PHONE_PHOTO_EDGE = 1_024;
 
 /**
  * The largest image a bot saves to a phone's gallery, in bytes. In base64,
- * with the rest of its call, it stays under the 2 MiB a frame of the link
- * may be either way.
+ * with the rest of its call, it stays under the 2 MiB a photo's answer may
+ * be (`PHONE_ANSWER_LENGTH`).
  */
 export const PHONE_SAVE_LIMIT_BYTES = 1_500_000;
+
+/**
+ * The longest frame a phone's link says, in characters, but an answer to a
+ * call: each is a few dozen. A longer one ends the link.
+ */
+export const PHONE_FRAME_LENGTH = 1_024;
+
+/**
+ * The longest answer a phone gives to a call that waits for it, in
+ * characters: `image` to `photos.get`, whose photo in base64 takes a few
+ * hundred kilobytes, and `text` to any other. The phone keeps an answer
+ * within it, and answers `failed` when it cannot; a longer one ends the link.
+ */
+export const PHONE_ANSWER_LENGTH = { text: 256 * 1024, image: 2 * 1024 * 1024 } as const;
 
 /** The images a phone's gallery takes from a bot. */
 export const PhoneImageType = Schema.Literals(["image/jpeg", "image/png", "image/webp"]);
@@ -187,9 +213,14 @@ export const PhoneRequest = Schema.Union([
   Schema.Struct({
     action: Schema.Literal("calendar.update"),
     id: PhoneItemId,
+    scope: Schema.optionalKey(PhoneEventScope),
     event: PhoneEventDraft,
   }),
-  Schema.Struct({ action: Schema.Literal("calendar.delete"), id: PhoneItemId }),
+  Schema.Struct({
+    action: Schema.Literal("calendar.delete"),
+    id: PhoneItemId,
+    scope: Schema.optionalKey(PhoneEventScope),
+  }),
   Schema.Struct({
     action: Schema.Literal("contacts.search"),
     query: someText(200),
@@ -229,8 +260,9 @@ export type PhoneRequest = typeof PhoneRequest.Type;
 export const PHONE_RESULTS = {
   "calendar.events": Schema.Struct({ events: Schema.Array(PhoneEvent) }),
   "calendar.create": Schema.Struct({ event: PhoneEvent }),
+  /** The occurrence as the phone now has it: of the series, or on its own for `this`. */
   "calendar.update": Schema.Struct({ event: PhoneEvent }),
-  /** The event as it was before it was deleted. */
+  /** The occurrence as it was before it, or its series, was deleted. */
   "calendar.delete": Schema.Struct({ event: PhoneEvent }),
   "contacts.search": Schema.Struct({ contacts: Schema.Array(PhoneContact) }),
   "contacts.create": Schema.Struct({ contact: PhoneContact }),

@@ -2,11 +2,13 @@
 import {
   type DeviceId,
   type Language,
+  PHONE_ANSWER_LENGTH,
   PHONE_CLOSE_CODES,
+  PHONE_FRAME_LENGTH,
   PHONE_LINK_PROTOCOL_VERSION,
   PHONE_SILENCE_SECONDS,
   PhoneCallId,
-  type PhoneClientFrame,
+  PhoneClientFrame,
   PhoneFailure,
   type PhoneNotificationId,
   type PhoneOutcome,
@@ -37,6 +39,12 @@ const HELLO_WAIT = Duration.seconds(30);
  */
 const CALL_WAIT = Duration.seconds(20);
 
+/** The longest answer the phone may give to `request`. */
+const answerLength = (request: PhoneRequest) =>
+  request.action === "photos.get" ? PHONE_ANSWER_LENGTH.image : PHONE_ANSWER_LENGTH.text;
+
+const decodeClientFrame = Schema.decodeUnknownOption(Schema.fromJsonString(PhoneClientFrame));
+
 /** The link went away while something was being sent on it. */
 export class LinkClosed extends Schema.TaggedError<LinkClosed>()("LinkClosed", {}) {}
 
@@ -55,8 +63,13 @@ export interface PhoneConnection {
   readonly send: (frame: PhoneServerFrame) => Effect.Effect<void, LinkClosed>;
   /** Closes the link with one of `PHONE_CLOSE_CODES`, or 1000 when the phone said goodbye. */
   readonly close: (code: number) => Effect.Effect<void>;
-  /** What the phone says, in order, until it hangs up. */
-  readonly incoming: Stream.Stream<PhoneClientFrame>;
+  /**
+   * The text of each frame the phone says, in order, until it hangs up. The
+   * socket ends the link past the longest answer (`PHONE_ANSWER_LENGTH`);
+   * how long each frame may be is checked here, where the calls that wait
+   * for an answer are known.
+   */
+  readonly incoming: Stream.Stream<string>;
 }
 
 /** A phone's link open now, as the delivery worker sends on it. */
@@ -75,7 +88,13 @@ interface Held extends OpenLink {
   readonly close: (code: number) => Effect.Effect<void>;
   readonly since: DateTime.Utc;
   /** The calls sent on this link that wait for the phone's answer, by id. */
-  readonly calls: Map<PhoneCallId, Deferred.Deferred<PhoneOutcome, LinkClosed>>;
+  readonly calls: Map<PhoneCallId, WaitingCall>;
+}
+
+interface WaitingCall {
+  readonly answer: Deferred.Deferred<PhoneOutcome, LinkClosed>;
+  /** The longest its answer may be (`answerLength`). */
+  readonly length: number;
 }
 
 /** Why a link ends from this side, with the code it closes with. */
@@ -196,7 +215,7 @@ export const layer = Layer.effect(
             yield* heard(deviceId);
             const waiting = link.calls.get(frame.id);
             link.calls.delete(frame.id);
-            if (waiting !== undefined) yield* Deferred.succeed(waiting, frame.outcome);
+            if (waiting !== undefined) yield* Deferred.succeed(waiting.answer, frame.outcome);
             return;
           }
           case "bye": {
@@ -209,12 +228,29 @@ export const layer = Layer.effect(
         }
       });
 
+      // A frame that does not decode is passed over. One longer than
+      // `PHONE_FRAME_LENGTH` ends the link, but the answer to a call that
+      // still waits for it, within what that call's answer may be.
+      const read = Effect.fnUntraced(function* (text: string) {
+        const frame = decodeClientFrame(text);
+        if (text.length > PHONE_FRAME_LENGTH) {
+          const waiting =
+            Option.isSome(frame) && frame.value.type === "answer"
+              ? link.calls.get(frame.value.id)
+              : undefined;
+          if (waiting === undefined || text.length > waiting.length) {
+            return yield* new Ended({ code: PHONE_CLOSE_CODES.invalid });
+          }
+        }
+        if (Option.isSome(frame)) yield* handle(frame.value);
+      });
+
       const frames = connection.incoming.pipe(
         Stream.timeoutOrElse({
           duration: Duration.seconds(PHONE_SILENCE_SECONDS),
           orElse: () => Stream.fail(new Ended({ code: PHONE_CLOSE_CODES.silent })),
         }),
-        Stream.runForEach(handle),
+        Stream.runForEach(read),
       );
       const greetedInTime = Effect.sleep(HELLO_WAIT).pipe(
         Effect.andThen(
@@ -231,7 +267,7 @@ export const layer = Layer.effect(
             if (greeting.get(deviceId) === link) greeting.delete(deviceId);
             // No answer comes now: each call still waiting hears so at once.
             for (const waiting of link.calls.values())
-              yield* Deferred.fail(waiting, new LinkClosed());
+              yield* Deferred.fail(waiting.answer, new LinkClosed());
             link.calls.clear();
           }),
         ),
@@ -250,7 +286,7 @@ export const layer = Layer.effect(
       if (link === undefined) return yield* new PhoneCallFailed({ reason: "out-of-reach" });
       const id = PhoneCallId.make(yield* ids.make("call"));
       const answer = yield* Deferred.make<PhoneOutcome, LinkClosed>();
-      link.calls.set(id, answer);
+      link.calls.set(id, { answer, length: answerLength(request) });
       const outcome = yield* link.send({ type: "call", id, request }).pipe(
         Effect.andThen(Deferred.await(answer)),
         Effect.timeoutOption(CALL_WAIT),

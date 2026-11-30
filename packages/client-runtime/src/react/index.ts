@@ -347,6 +347,7 @@ export { useTurnAnnouncement } from "./turn.ts";
 export { type PageUseHandle, usePageUse } from "./pageUse.ts";
 export { useRefusedInput } from "./refusedInput.ts";
 export { type Answer, useAnswer } from "./answer.ts";
+export { usePhoneStepWords } from "./phoneStepWords.ts";
 export {
   type QuickMessageState,
   type QuickSend,

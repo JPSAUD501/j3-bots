@@ -116,15 +116,18 @@ export type ToolCallRequest = typeof ToolCallRequest.Type;
 export const ToolCallResponse = Schema.Union([
   /** What one of J3 Bots' own tools returns to the bot. */
   Schema.TaggedStruct("result", { value: Schema.Json }),
-  /** The same, with a picture for the bot to see: a browser tab's, base64 in `data`. */
+  /**
+   * What the bot reads, with a picture for it to see beside it: a browser
+   * tab's or a phone's photo, base64 in `data`.
+   */
   Schema.TaggedStruct("image", {
-    value: Schema.Json,
+    text: Schema.String,
     image: Schema.Struct({
       mimeType: Schema.Literals(["image/png", "image/jpeg"]),
       data: Schema.String,
     }),
   }),
-  /** What a connector's tool returns, already framed for the bot. */
+  /** What a tool returns already framed for the bot: a connector's, or a phone's. */
   Schema.TaggedStruct("text", { text: Schema.String, isError: Schema.Boolean }),
   /** Why the call did nothing, in words for the bot. */
   Schema.TaggedStruct("refused", { message: Schema.String }),

@@ -118,17 +118,6 @@ class PhoneLinkModule : Module() {
      */
     Function("setAbilities") { abilities: List<String> -> LinkStore(context).setAbilities(abilities.toSet()) }
 
-    Function("abilities") { LinkStore(context).abilities().toList() }
-
-    /**
-     * What the person keeps on here for bots to use over the link, by
-     * `PhoneAbility`: a call for any other is answered `off`. The server
-     * keeps which bots may use each (`phone.setAbility`).
-     */
-    Function("setAbilities") { abilities: List<String> -> LinkStore(context).setAbilities(abilities.toSet()) }
-
-    Function("abilities") { LinkStore(context).abilities().toList() }
-
     /**
      * `{ on, status, since }`: whether the link is on, and `off`,
      * `connecting`, `connected` since `since`, or `unreadable`.

@@ -3,10 +3,12 @@ package dev.j3bots.phonelink
 
 import android.Manifest
 import android.content.ContentProviderOperation
+import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
 import android.provider.ContactsContract
+import android.provider.ContactsContract.AggregationExceptions
 import android.provider.ContactsContract.CommonDataKinds.Email
 import android.provider.ContactsContract.CommonDataKinds.Note
 import android.provider.ContactsContract.CommonDataKinds.Organization
@@ -19,9 +21,12 @@ import org.json.JSONObject
 
 /**
  * The phone's contacts, through Android's contacts provider. A contact is
- * what the phone shows as one, joined from the entries each app syncs; a new
- * one is kept on the phone itself, and a change applies to the contact's
- * first entry, so what another app syncs to it stays as that app has it.
+ * what the phone shows as one, joined from the entries each account and app
+ * syncs to it. A new one is kept on the phone itself. A change goes to the
+ * contact's own entry: one kept on the phone, or in an account the phone
+ * writes back to; when it has none, as a contact only a messaging app syncs,
+ * to a new entry on the phone, joined to it. So what another app syncs stays
+ * as that app has it.
  */
 internal class ContactsAbility(private val context: Context) {
   private val resolver = context.contentResolver
@@ -70,11 +75,11 @@ internal class ContactsAbility(private val context: Context) {
   fun update(id: String, changes: JSONObject): JSONObject {
     context.require(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
     val contactId = id.toLongOrNull() ?: throw CallFailed(CallFailed.NOT_FOUND)
-    val rawId =
-      resolver
-        .query(RawContacts.CONTENT_URI, arrayOf(RawContacts._ID), "${RawContacts.CONTACT_ID} = ?", arrayOf(contactId.toString()), "${RawContacts._ID} ASC")
-        ?.use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
-        ?: throw CallFailed(CallFailed.NOT_FOUND)
+    val entries = entriesOf(contactId)
+    val first = entries.firstOrNull() ?: throw CallFailed(CallFailed.NOT_FOUND)
+    val own = entries.filter { it.own }.minByOrNull { if (it.accountType == null) 0 else 1 }
+    if (own == null) return JSONObject().put("contact", joined(first.id, changes))
+    val rawId = own.id
     val operations = ArrayList<ContentProviderOperation>()
     // Each kind given takes the place of what the entry had of it.
     for ((key, mimeType) in KINDS) {
@@ -87,6 +92,63 @@ internal class ContactsAbility(private val context: Context) {
     operations += rows(rawId, changes)
     resolver.applyBatch(ContactsContract.AUTHORITY, operations)
     return JSONObject().put("contact", read(contactId) ?: throw CallFailed(CallFailed.NOT_FOUND))
+  }
+
+  /** One entry of a contact, as an account or an app keeps it. */
+  private class Entry(val id: Long, val accountType: String?, val own: Boolean)
+
+  /**
+   * The contact's entries, oldest first, each marked `own` when a change may
+   * go to it: kept on the phone, or in an account whose contacts the phone
+   * writes back to; not one an app syncs and only reads, as a messaging app's.
+   */
+  private fun entriesOf(contactId: Long): List<Entry> {
+    val onlyRead =
+      ContentResolver.getSyncAdapterTypes()
+        .filter { it.authority == ContactsContract.AUTHORITY && !it.supportsUploading() }
+        .map { it.accountType }
+        .toSet()
+    val entries = ArrayList<Entry>()
+    resolver
+      .query(
+        RawContacts.CONTENT_URI,
+        arrayOf(RawContacts._ID, RawContacts.ACCOUNT_TYPE, RawContacts.RAW_CONTACT_IS_READ_ONLY),
+        "${RawContacts.CONTACT_ID} = ? AND ${RawContacts.DELETED} = 0",
+        arrayOf(contactId.toString()),
+        "${RawContacts._ID} ASC",
+      )
+      ?.use { cursor ->
+        while (cursor.moveToNext()) {
+          val accountType = cursor.getString(1)
+          val own = cursor.getInt(2) == 0 && (accountType == null || accountType !in onlyRead)
+          entries += Entry(cursor.getLong(0), accountType, own)
+        }
+      }
+    return entries
+  }
+
+  /**
+   * A new entry on the phone with `changes`, joined to the contact of the
+   * entry `rawId`, whose own entries are all another app's; the contact as
+   * the phone now shows it.
+   */
+  private fun joined(rawId: Long, changes: JSONObject): JSONObject {
+    val operations =
+      arrayListOf(
+        ContentProviderOperation.newInsert(RawContacts.CONTENT_URI)
+          .withValue(RawContacts.ACCOUNT_TYPE, null)
+          .withValue(RawContacts.ACCOUNT_NAME, null)
+          .build(),
+      )
+    operations += rows(BACK_REFERENCE, changes)
+    operations +=
+      ContentProviderOperation.newUpdate(AggregationExceptions.CONTENT_URI)
+        .withValue(AggregationExceptions.TYPE, AggregationExceptions.TYPE_KEEP_TOGETHER)
+        .withValue(AggregationExceptions.RAW_CONTACT_ID1, rawId)
+        .withValueBackReference(AggregationExceptions.RAW_CONTACT_ID2, 0)
+        .build()
+    resolver.applyBatch(ContactsContract.AUTHORITY, operations)
+    return read(contactOf(rawId)) ?: throw CallFailed(CallFailed.NOT_FOUND)
   }
 
   private fun collect(ids: MutableSet<Long>, limit: Int, uri: Uri, column: String) {
@@ -161,28 +223,31 @@ internal class ContactsAbility(private val context: Context) {
           val custom = cursor.getString(3)
           when (cursor.getString(0)) {
             Phone.CONTENT_ITEM_TYPE ->
-              phones.put(JSONObject().put("number", value).put("label", labelOf(Phone.getTypeLabel(context.resources, type, custom))))
+              if (phones.length() < MAX_VALUES) phones.put(JSONObject().put("number", value.cut(MAX_TITLE)).put("label", labelOf(Phone.getTypeLabel(context.resources, type, custom))))
             Email.CONTENT_ITEM_TYPE ->
-              emails.put(JSONObject().put("address", value).put("label", labelOf(Email.getTypeLabel(context.resources, type, custom))))
-            Organization.CONTENT_ITEM_TYPE -> if (organization == null) organization = value
-            Note.CONTENT_ITEM_TYPE -> if (note == null && value.isNotBlank()) note = value
+              if (emails.length() < MAX_VALUES) emails.put(JSONObject().put("address", value.cut(MAX_TITLE)).put("label", labelOf(Email.getTypeLabel(context.resources, type, custom))))
+            Organization.CONTENT_ITEM_TYPE -> if (organization == null) organization = value.cut(MAX_NAME)
+            Note.CONTENT_ITEM_TYPE -> if (note == null && value.isNotBlank()) note = value.cut(MAX_NOTES)
           }
         }
       }
     return JSONObject()
       .put("id", id.toString())
-      .put("name", name)
+      .put("name", name.cut(MAX_NAME))
       .put("phones", phones)
       .put("emails", emails)
       .put("organization", nullable(organization))
       .put("note", nullable(note))
   }
 
-  private fun labelOf(label: CharSequence?): Any = nullable(label?.toString()?.ifBlank { null })
+  private fun labelOf(label: CharSequence?): Any = nullable(label?.toString()?.ifBlank { null }?.cut(MAX_NAME))
 
   private companion object {
     /** The entry the same batch inserts first, in place of an id it does not have yet. */
     const val BACK_REFERENCE = -1L
+
+    /** The most numbers, and the most addresses, a contact answers with: as many as a change takes. */
+    const val MAX_VALUES = 20
 
     /** The draft's fields that each are a kind of data row, by key. */
     val KINDS =

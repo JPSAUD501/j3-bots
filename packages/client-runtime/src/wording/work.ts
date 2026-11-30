@@ -4,7 +4,6 @@ import type {
   BrowserStepAction,
   CredentialFill,
   FillField,
-  PhoneAction,
   StepBrowser,
   StepPhone,
   StepSkill,
@@ -17,7 +16,7 @@ import type {
   WorkRun,
   WorkTool,
 } from "@j3-bots/contracts";
-import type { I18n, KeyWith } from "@j3-bots/i18n";
+import type { I18n, KeyWith, PhoneStepWords } from "@j3-bots/i18n";
 import { firstLine } from "../presentation/roster.ts";
 import type { WorkRunRow } from "../presentation/workRuns.ts";
 import type { PresentationContext } from "./status.ts";
@@ -83,75 +82,6 @@ const browserWords: Record<BrowserStepAction, { readonly did: Phrase; readonly d
   wait: { did: "browser.step.wait.did", doing: "browser.step.wait.doing" },
   dialog: { did: "browser.step.dialog.did", doing: "browser.step.dialog.doing" },
   close: { did: "browser.step.close.did", doing: "browser.step.close.doing" },
-};
-
-/**
- * What a phone step did on the person's phone, in plain words; a search
- * that answered says how many it found (`counted`).
- */
-const phoneWords: Record<
-  PhoneAction,
-  {
-    readonly did: Phrase;
-    readonly doing: Phrase;
-    readonly counted?:
-      | "phone.step.calendarEvents.read"
-      | "phone.step.contactsSearch.found"
-      | "phone.step.photosSearch.listed";
-  }
-> = {
-  "calendar.events": {
-    did: "phone.step.calendarEvents.did",
-    doing: "phone.step.calendarEvents.doing",
-    counted: "phone.step.calendarEvents.read",
-  },
-  "calendar.create": {
-    did: "phone.step.calendarCreate.did",
-    doing: "phone.step.calendarCreate.doing",
-  },
-  "calendar.update": {
-    did: "phone.step.calendarUpdate.did",
-    doing: "phone.step.calendarUpdate.doing",
-  },
-  "calendar.delete": {
-    did: "phone.step.calendarDelete.did",
-    doing: "phone.step.calendarDelete.doing",
-  },
-  "contacts.search": {
-    did: "phone.step.contactsSearch.did",
-    doing: "phone.step.contactsSearch.doing",
-    counted: "phone.step.contactsSearch.found",
-  },
-  "contacts.create": {
-    did: "phone.step.contactsCreate.did",
-    doing: "phone.step.contactsCreate.doing",
-  },
-  "contacts.update": {
-    did: "phone.step.contactsUpdate.did",
-    doing: "phone.step.contactsUpdate.doing",
-  },
-  "photos.search": {
-    did: "phone.step.photosSearch.did",
-    doing: "phone.step.photosSearch.doing",
-    counted: "phone.step.photosSearch.listed",
-  },
-  "photos.get": { did: "phone.step.photosGet.did", doing: "phone.step.photosGet.doing" },
-  "photos.save": { did: "phone.step.photosSave.did", doing: "phone.step.photosSave.doing" },
-  "location.current": {
-    did: "phone.step.locationCurrent.did",
-    doing: "phone.step.locationCurrent.doing",
-  },
-  "clipboard.set": { did: "phone.step.clipboardSet.did", doing: "phone.step.clipboardSet.doing" },
-};
-
-/** What a phone step did there, or none when it does not say. */
-const phoneText = (phone: StepPhone, running: boolean, i18n: I18n): string | null => {
-  if (phone.action === "unknown") return null;
-  const words = phoneWords[phone.action];
-  if (running) return i18n.t(words.doing);
-  return words.counted !== undefined && phone.count !== undefined
-    ? i18n.plural(words.counted, phone.count)
-    : i18n.t(words.did);
 };
 
 /** The tool's words, or none for a tool this build cannot name. */
@@ -225,13 +155,12 @@ function stepWords(
   running: boolean,
   i18n: I18n,
   browser?: StepBrowser,
-  phone?: StepPhone,
+  phone?: { readonly step: StepPhone; readonly words: PhoneStepWords },
 ): string {
   const { t } = i18n;
-  // A phone step that says what it did; one that does not says only that it used the phone.
-  if (tool === "phone" && phone !== undefined) {
-    const said = phoneText(phone, running, i18n);
-    if (said !== null) return said;
+  // A phone step that says what it did, in words loaded apart; else it says only that it used the phone.
+  if (tool === "phone" && phone !== undefined && phone.step.action !== "unknown") {
+    return phone.words.text(phone.step.action, running, phone.step.count);
   }
   // A browser step that says what it did; one that does not says only that it used the browser.
   if (tool === "browser" && browser !== undefined && browser.action !== "unknown") {
@@ -260,9 +189,16 @@ export function fillText(fill: CredentialFill, i18n: I18n): string {
  * A step as its row in the work fold says it, in plain words (`stepWords`),
  * or as its login's fill (`fillText`). `turnRuns`: the fold's turn has not
  * ended. Once it has, a step still running, work the turn handed off, reads
- * as done with the turn.
+ * as done with the turn. A phone step says what it did there with `phone`'s
+ * words, loaded apart (`@j3-bots/i18n/phone-steps`); without them, that it
+ * used the phone.
  */
-export function stepText(step: WorkStep, turnRuns: boolean, i18n: I18n): string {
+export function stepText(
+  step: WorkStep,
+  turnRuns: boolean,
+  i18n: I18n,
+  phone?: PhoneStepWords,
+): string {
   if (step.fill !== undefined) return fillText(step.fill, i18n);
   return stepWords(
     step.kind,
@@ -272,7 +208,9 @@ export function stepText(step: WorkStep, turnRuns: boolean, i18n: I18n): string 
     stepMark(step, turnRuns) === "running",
     i18n,
     step.browser,
-    step.phone,
+    step.phone === undefined || phone === undefined
+      ? undefined
+      : { step: step.phone, words: phone },
   );
 }
 

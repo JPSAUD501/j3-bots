@@ -19,7 +19,7 @@ import {
   PHONE_RESULTS,
   PHONE_SAVE_LIMIT_BYTES,
   type PhoneAbility,
-  PhoneEvent,
+  type PhoneAction,
   PhoneImageType,
   PhoneRequest,
   Profile,
@@ -51,6 +51,7 @@ import {
   PHONE_PHOTOS_DEFAULT,
   type PhoneToolName,
   phoneTools,
+  renderPhoneAnswer,
   THEME_GUIDE,
   THEME_NOTES,
   type ToolInput,
@@ -62,6 +63,7 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Base64 from "effect/encoding/Base64";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -128,6 +130,8 @@ class Refused extends Schema.TaggedError<Refused>()("Refused", { reason: Schema.
 
 const encodeJson = <S extends Schema.Top>(schema: S) =>
   Schema.encodeEffect(Schema.toCodecJson(schema));
+
+const encodeLine = Schema.encodeSync(Schema.fromJsonString(Schema.Json));
 
 const isJsonObject = Schema.is(Schema.JsonObject);
 
@@ -311,6 +315,7 @@ export const layer = Layer.effect(
     const browser = yield* Browser;
     const phoneAbilities = yield* PhoneAbilities;
     const phoneSteps = yield* PhoneSteps;
+    const random = yield* SecureRandom.SecureRandom;
     const phoneLinks = yield* PhoneLinks;
     const readWorkspaceFile = yield* workspaceReader;
 
@@ -648,10 +653,17 @@ export const layer = Layer.effect(
       phone_status: handler(tools.phone_status.input, () =>
         devices.phones.pipe(
           Effect.map((phones): Schema.Json => ({
-            phones: phones.flatMap(({ name, phone }) =>
+            phones: phones.flatMap(({ id, name, phone }) =>
               phone === undefined
                 ? []
-                : [{ name, connected: phone.connected, since: DateTime.formatIso(phone.since) }],
+                : [
+                    {
+                      id,
+                      name,
+                      connected: phone.connected,
+                      since: DateTime.formatIso(phone.since),
+                    },
+                  ],
             ),
           })),
         ),
@@ -1032,7 +1044,7 @@ export const layer = Layer.effect(
             ? ({ _tag: "result", value } as const)
             : ({
                 _tag: "image",
-                value,
+                text: encodeLine(value),
                 image: { mimeType: image.mimeType, data: image.data },
               } as const);
         }),
@@ -1151,8 +1163,9 @@ export const layer = Layer.effect(
       Object.hasOwn(browserHandlers, name);
 
     /**
-     * The phone a bot's call reaches: the one it named, or the only one that
-     * lets it use the ability. Refused when none does, or the bot must say which.
+     * The phone a bot's call reaches: the one it named, by its id or a name
+     * no other has, or the only one that lets it use the ability. Refused
+     * when none does, or the bot must say which, by id.
      */
     const phoneFor = Effect.fn("BotTools.phoneFor")(function* (
       botId: BotId,
@@ -1164,9 +1177,12 @@ export const layer = Layer.effect(
       if (only === undefined) return yield* new Refused({ reason: PHONE_NOTES.notAllowed });
       if (named === undefined && phones.length === 1) return only;
       const wanted = named?.toLocaleLowerCase();
-      const found = phones.find((phone) => phone.name.toLocaleLowerCase() === wanted);
-      if (found === undefined) {
-        return yield* new Refused({ reason: PHONE_NOTES.which(phones.map(({ name }) => name)) });
+      const byId = phones.find(({ deviceId }) => deviceId === named);
+      const byName = phones.filter(({ name }) => name.toLocaleLowerCase() === wanted);
+      const [found, other] = byId === undefined ? byName : [byId];
+      if (found === undefined || other !== undefined) {
+        const which = phones.map(({ deviceId, name }) => ({ id: deviceId, name }));
+        return yield* new Refused({ reason: PHONE_NOTES.which(which) });
       }
       return found;
     });
@@ -1195,11 +1211,18 @@ export const layer = Layer.effect(
       readonly place: CallPlace;
     }
 
+    /** What `phone` answered to `action`, as the bot reads it: framed as data (`renderPhoneAnswer`). */
+    const framedFrom = (phone: AbilityPhone, action: PhoneAction, value: Schema.Json) =>
+      renderPhoneAnswer({ phone: phone.name, action, json: encodeLine(value) }).pipe(
+        Effect.provideService(SecureRandom.SecureRandom, random),
+      );
+
     /**
      * Asks the phone to do `request`, checked as the link carries it, and
-     * answers its result as `R` reads it, ready for the bot. Its step then
-     * says what it did there, as `seen` reads the result, so the person sees
-     * it; or, when the phone did nothing, only which phone it asked.
+     * answers its result as `R` reads it, and as the bot reads it, framed.
+     * Its step then says what it did there, as `seen` reads the result, so
+     * the person sees it; or, when the phone did nothing, only which phone it
+     * asked.
      */
     const askPhone = Effect.fnUntraced(function* <R extends Schema.Codec<unknown, unknown>>(
       { phone, place }: PhoneCall,
@@ -1227,7 +1250,13 @@ export const layer = Layer.effect(
       });
       const read = yield* answered.pipe(Effect.tapError(() => phoneSteps.told(place, step)));
       yield* phoneSteps.told(place, { ...step, ...seen(read) });
-      return { read, json: yield* encodeJson(result)(read).pipe(Effect.orDie) };
+      // Framed only when the bot reads it whole: a photo's goes beside it as an image.
+      const answer = encodeJson(result)(read).pipe(
+        Effect.orDie,
+        Effect.flatMap((value) => framedFrom(phone, request.action, value)),
+        Effect.map((text): Answered => ({ _tag: "text", text, isError: false })),
+      );
+      return { read, answer };
     });
 
     /**
@@ -1251,8 +1280,6 @@ export const layer = Layer.effect(
           return yield* run(input, { phone, place }, call);
         }),
       );
-
-    const result = (value: Schema.Json): Answered => ({ _tag: "result", value });
 
     /** An event as `phone_calendar_change` gives it, as the phone takes it. */
     const draftOf = (
@@ -1294,7 +1321,7 @@ export const layer = Layer.effect(
               onSome: (start) =>
                 DateTime.formatIso(DateTime.add(start, { days: PHONE_EVENTS_DAYS })),
             });
-          const { json } = yield* askPhone(
+          const { answer } = yield* askPhone(
             at,
             {
               action: "calendar.events",
@@ -1310,48 +1337,46 @@ export const layer = Layer.effect(
                 input.search,
               ),
           );
-          return result(json);
+          return yield* answer;
         }),
       ),
       phone_calendar_change: phoneHandler("phone_calendar_change", (input, at) =>
         Effect.gen(function* () {
           // The tool's own check makes sure each action has what it needs.
           const { action, id, event } = input;
+          const scope = input.scope === undefined ? {} : { scope: input.scope };
           if (action === "delete" && id !== undefined) {
-            const { read } = yield* askPhone(
+            const { answer } = yield* askPhone(
               at,
-              { action: "calendar.delete", id },
+              { action: "calendar.delete", id, ...scope },
               PHONE_RESULTS["calendar.delete"],
               ({ event }) => about(event.title),
             );
-            return result({
-              status: "deleted",
-              event: yield* encodeJson(PhoneEvent)(read.event).pipe(Effect.orDie),
-            });
+            return yield* answer;
           }
           if (action === "update" && id !== undefined && event !== undefined) {
-            const { json } = yield* askPhone(
+            const { answer } = yield* askPhone(
               at,
-              { action: "calendar.update", id, event: draftOf(event) },
+              { action: "calendar.update", id, ...scope, event: draftOf(event) },
               PHONE_RESULTS["calendar.update"],
               (read) => about(read.event.title),
             );
-            return result(json);
+            return yield* answer;
           }
           if (action === "create" && event !== undefined) {
-            const { json } = yield* askPhone(
+            const { answer } = yield* askPhone(
               at,
               { action: "calendar.create", event: draftOf(event) },
               PHONE_RESULTS["calendar.create"],
               (read) => about(read.event.title),
             );
-            return result(json);
+            return yield* answer;
           }
           return yield* new Refused({ reason: "That action needs `id` or `event`." });
         }),
       ),
       phone_contacts_find: phoneHandler("phone_contacts_find", (input, at) =>
-        Effect.map(
+        Effect.flatMap(
           askPhone(
             at,
             {
@@ -1366,7 +1391,7 @@ export const layer = Layer.effect(
                 input.query,
               ),
           ),
-          ({ json }) => result(json),
+          ({ answer }) => answer,
         ),
       ),
       phone_contacts_change: phoneHandler("phone_contacts_change", (input, at) =>
@@ -1374,28 +1399,28 @@ export const layer = Layer.effect(
           // The tool's own check makes sure each action has what it needs.
           const { action, id, name } = input;
           if (action === "update" && id !== undefined) {
-            const { json } = yield* askPhone(
+            const { answer } = yield* askPhone(
               at,
               { action: "contacts.update", id, changes: contactFieldsOf(input) },
               PHONE_RESULTS["contacts.update"],
               (read) => about(read.contact.name),
             );
-            return result(json);
+            return yield* answer;
           }
           if (action === "create" && name !== undefined) {
-            const { json } = yield* askPhone(
+            const { answer } = yield* askPhone(
               at,
               { action: "contacts.create", contact: { ...contactFieldsOf(input), name } },
               PHONE_RESULTS["contacts.create"],
               (read) => about(read.contact.name),
             );
-            return result(json);
+            return yield* answer;
           }
           return yield* new Refused({ reason: "Creating needs `name`; updating needs `id`." });
         }),
       ),
       phone_photos_find: phoneHandler("phone_photos_find", (input, at) =>
-        Effect.map(
+        Effect.flatMap(
           askPhone(
             at,
             {
@@ -1408,7 +1433,7 @@ export const layer = Layer.effect(
             PHONE_RESULTS["photos.search"],
             ({ photos }) => ({ count: photos.length, ...about(input.album) }),
           ),
-          ({ json }) => result(json),
+          ({ answer }) => answer,
         ),
       ),
       // The photo goes to the bot as an image beside what the gallery says of it.
@@ -1420,11 +1445,12 @@ export const layer = Layer.effect(
             PHONE_RESULTS["photos.get"],
             ({ photo }) => about(photo.name),
           );
+          const photo = yield* encodeJson(PHONE_RESULTS["photos.get"].fields.photo)(
+            read.photo,
+          ).pipe(Effect.orDie);
           return {
             _tag: "image",
-            value: yield* encodeJson(PHONE_RESULTS["photos.get"].fields.photo)(read.photo).pipe(
-              Effect.orDie,
-            ),
+            text: yield* framedFrom(at.phone, "photos.get", { photo }),
             image: { mimeType: "image/jpeg", data: read.jpeg },
           } as const;
         }),
@@ -1447,7 +1473,7 @@ export const layer = Layer.effect(
           if (!isWhole(read.bytes, type)) {
             return yield* refuse("is cut short: the image does not hold its whole file.");
           }
-          const { json } = yield* askPhone(
+          const { answer } = yield* askPhone(
             at,
             {
               action: "photos.save",
@@ -1458,20 +1484,21 @@ export const layer = Layer.effect(
             PHONE_RESULTS["photos.save"],
             ({ photo }) => about(photo.name),
           );
-          return result(json);
+          return yield* answer;
         }),
       ),
       phone_location: phoneHandler("phone_location", (_input, at) =>
-        Effect.map(
+        Effect.flatMap(
           askPhone(
             at,
             { action: "location.current" },
             PHONE_RESULTS["location.current"],
             () => ({}),
           ),
-          ({ json }) => result(json),
+          ({ answer }) => answer,
         ),
       ),
+      // The phone says nothing back but that it copied it.
       phone_clipboard_set: phoneHandler("phone_clipboard_set", (input, at) =>
         Effect.as(
           askPhone(
@@ -1480,7 +1507,7 @@ export const layer = Layer.effect(
             PHONE_RESULTS["clipboard.set"],
             () => about(input.text),
           ),
-          result({ status: "copied" }),
+          { _tag: "result", value: { status: "copied" } } as const,
         ),
       ),
     };
@@ -1598,4 +1625,4 @@ export const layer = Layer.effect(
 
     return BotTools.of({ call });
   }),
-);
+).pipe(Layer.provide(SecureRandom.layerWebCrypto));

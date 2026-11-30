@@ -314,7 +314,7 @@ export const serve = Effect.fn("Bridge.serve")(function* (options: {
       case "image":
         return {
           content: [
-            { type: "text", text: encodeLine(answer.value.value) },
+            { type: "text", text: answer.value.text },
             { type: "image", data: answer.value.image.data, mimeType: answer.value.image.mimeType },
           ],
           isError: false,

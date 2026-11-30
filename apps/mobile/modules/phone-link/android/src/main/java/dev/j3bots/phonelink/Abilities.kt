@@ -35,7 +35,11 @@ internal class Abilities(private val context: Context) {
   private val location = LocationAbility(context)
   private val clipboard = ClipboardAbility(context)
 
-  /** The answer frame for the call `id`, asking `request`, with the abilities on now. */
+  /**
+   * The answer frame for the call `id`, asking `request`, with the abilities
+   * on now, within the length the server takes for its action
+   * (`PHONE_ANSWER_LENGTH` in packages/contracts): past it, a failure.
+   */
   fun answer(id: String, request: JSONObject, on: Set<String>): String {
     val outcome =
       try {
@@ -50,8 +54,14 @@ internal class Abilities(private val context: Context) {
         // A provider that failed, or a file that could not be read: the bot hears it did not happen.
         failed(CallFailed.FAILED, null)
       }
-    return JSONObject().put("type", "answer").put("id", id).put("outcome", outcome).toString()
+    val frame = frameOf(id, outcome)
+    val longest = if (request.optString("action") == "photos.get") MAX_IMAGE_ANSWER else MAX_TEXT_ANSWER
+    return if (frame.length <= longest) frame
+    else frameOf(id, failed(CallFailed.FAILED, "The answer was longer than the phone's link carries: ask for fewer."))
   }
+
+  private fun frameOf(id: String, outcome: JSONObject) =
+    JSONObject().put("type", "answer").put("id", id).put("outcome", outcome).toString()
 
   private fun run(request: JSONObject, on: Set<String>): JSONObject {
     val action = request.getString("action")
@@ -60,8 +70,8 @@ internal class Abilities(private val context: Context) {
     return when (action) {
       "calendar.events" -> calendar.events(request)
       "calendar.create" -> calendar.create(request.getJSONObject("event"))
-      "calendar.update" -> calendar.update(request.getString("id"), request.getJSONObject("event"))
-      "calendar.delete" -> calendar.delete(request.getString("id"))
+      "calendar.update" -> calendar.update(request.getString("id"), request.text("scope"), request.getJSONObject("event"))
+      "calendar.delete" -> calendar.delete(request.getString("id"), request.text("scope"))
       "contacts.search" -> contacts.search(request.getString("query"), request.getInt("limit"))
       "contacts.create" -> contacts.create(request.getJSONObject("contact"))
       "contacts.update" -> contacts.update(request.getString("id"), request.getJSONObject("changes"))
@@ -85,7 +95,30 @@ internal class Abilities(private val context: Context) {
   private companion object {
     /** The longest detail `PhoneOutcome` takes. */
     const val MAX_DETAIL = 500
+
+    /** `PHONE_ANSWER_LENGTH` in packages/contracts, in UTF-16 units as the server counts them. */
+    const val MAX_TEXT_ANSWER = 256 * 1024
+    const val MAX_IMAGE_ANSWER = 2 * 1024 * 1024
   }
+}
+
+/** The longest a name the phone answers may be: a calendar's, a contact's, an album's, a label. */
+internal const val MAX_NAME = 200
+
+/** The longest a title or a place the phone answers may be. */
+internal const val MAX_TITLE = 500
+
+/** The longest notes the phone answers may be: an event's, a contact's. */
+internal const val MAX_NOTES = 4_000
+
+/**
+ * The text cut to `max` characters, with an ellipsis, when it is longer: so
+ * an answer of many items stays within the link's length.
+ */
+internal fun String.cut(max: Int): String {
+  if (length <= max) return this
+  val end = if (Character.isHighSurrogate(this[max - 2])) max - 2 else max - 1
+  return substring(0, end) + "…"
 }
 
 /** Refuses the call unless Android lets the app use every one of `permissions` now. */

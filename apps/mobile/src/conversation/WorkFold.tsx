@@ -5,7 +5,12 @@ import {
   type WorkRunRow,
   workRows,
 } from "@j3-bots/client-runtime/presentation";
-import { useJ3Client, useTurnRow, useWorkSteps } from "@j3-bots/client-runtime/react";
+import {
+  useJ3Client,
+  usePhoneStepWords,
+  useTurnRow,
+  useWorkSteps,
+} from "@j3-bots/client-runtime/react";
 import {
   fillDetail,
   fillText,
@@ -383,6 +388,7 @@ function StepRow({
   readonly quiet?: boolean;
 }) {
   const { i18n } = usePresentation();
+  const phone = usePhoneStepWords(i18n.locale, step.phone !== undefined);
   return (
     <View
       className="min-h-7 flex-row items-start gap-2 py-1"
@@ -396,7 +402,7 @@ function StepRow({
       ) : (
         <View className="flex-1 items-start gap-1">
           <Text selectable className="text-xs text-foreground">
-            {stepText(step, working, i18n)}
+            {stepText(step, working, i18n, phone)}
           </Text>
           <StepDetail step={step} />
           {step.image !== undefined && <StepImage id={step.image.id} />}

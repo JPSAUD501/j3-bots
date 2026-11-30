@@ -161,6 +161,7 @@ export {
   type PhoneToolName,
   phoneToolList,
   phoneTools,
+  renderPhoneAnswer,
 } from "./phoneTools.ts";
 export { sharedSkills } from "./skills.ts";
 export { defuseTags } from "./text.ts";

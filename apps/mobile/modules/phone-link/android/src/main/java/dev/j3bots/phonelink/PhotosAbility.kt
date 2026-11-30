@@ -70,9 +70,11 @@ internal class PhotosAbility(private val context: Context) {
   }
 
   /**
-   * Saves a bot's image to the gallery, in the album `ALBUM`. The file is the
-   * app's own, which needs no permission from Android 10; it shows in the
-   * gallery only once it is whole.
+   * Saves a bot's image to the gallery, in the album `ALBUM`, only when
+   * Android reads it as the type it was sent as, and at most `MAX_SAVED_EDGE`
+   * pixels on a side and `MAX_SAVED_PIXELS` in all, so no gallery decodes an
+   * image far larger than its file. The file is the app's own, which needs no
+   * permission from Android 10; it shows in the gallery only once it is whole.
    */
   fun save(name: String, mimeType: String, data: String): JSONObject {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
@@ -87,6 +89,18 @@ internal class PhotosAbility(private val context: Context) {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw CallFailed(CallFailed.FAILED, "The image could not be read.")
+    if (bounds.outMimeType != mimeType) {
+      throw CallFailed(CallFailed.FAILED, "The image is not the $mimeType it was sent as.")
+    }
+    if (
+      maxOf(bounds.outWidth, bounds.outHeight) > MAX_SAVED_EDGE ||
+        bounds.outWidth.toLong() * bounds.outHeight > MAX_SAVED_PIXELS
+    ) {
+      throw CallFailed(
+        CallFailed.FAILED,
+        "The image is ${bounds.outWidth} by ${bounds.outHeight} pixels: the gallery takes at most $MAX_SAVED_EDGE on a side and ${MAX_SAVED_PIXELS / 1_000_000} million in all.",
+      )
+    }
     val values =
       ContentValues().apply {
         put(MediaStore.Images.Media.DISPLAY_NAME, name)
@@ -132,11 +146,11 @@ internal class PhotosAbility(private val context: Context) {
     val taken = if (cursor.isNull(2) || cursor.getLong(2) == 0L) cursor.getLong(3) * 1_000 else cursor.getLong(2)
     return JSONObject()
       .put("id", cursor.getLong(0).toString())
-      .put("name", cursor.getString(1).orEmpty())
+      .put("name", cursor.getString(1).orEmpty().cut(MAX_TITLE))
       .put("takenAt", Moments.format(taken))
       .put("width", cursor.getInt(4))
       .put("height", cursor.getInt(5))
-      .put("album", nullable(cursor.getString(6)))
+      .put("album", nullable(cursor.getString(6)?.cut(MAX_NAME)))
   }
 
   /** The photo as a JPEG at most `EDGE` on its longer side, turned upright. */
@@ -181,6 +195,10 @@ internal class PhotosAbility(private val context: Context) {
 
     /** The album a bot's images are saved to. */
     const val ALBUM = "J3 Bots"
+
+    /** The largest image saved, on its longer side and in all. */
+    const val MAX_SAVED_EDGE = 16_384
+    const val MAX_SAVED_PIXELS = 50_000_000L
 
     val COLUMNS =
       arrayOf(
