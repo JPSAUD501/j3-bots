@@ -42,7 +42,7 @@ import { CurrentMiniApp, MiniApps } from "./MiniApps.ts";
 const operator = { _tag: "operator" } as const;
 
 /** What the panel shows of `bot`, and nothing else of it. */
-export const miniAppBotOf = (bot: Bot): MiniAppBot => ({
+const miniAppBotOf = (bot: Bot): MiniAppBot => ({
   id: bot.id,
   profile: { name: bot.profile.name, title: bot.profile.title, avatar: bot.profile.avatar },
   state: bot.state,
@@ -66,7 +66,7 @@ const unsupportedMediaType = HttpServerResponse.empty({ status: 415 });
 const decodeOpen = Schema.decodeUnknownOption(Schema.fromJsonString(MiniAppOpen));
 
 /** The requests of one Mini App socket, acting for its session's bot. */
-export const handlers = MiniAppRpcs.toLayer(
+const handlers = MiniAppRpcs.toLayer(
   Effect.gen(function* () {
     const { botId } = yield* CurrentMiniApp;
     const store = yield* BotStore;

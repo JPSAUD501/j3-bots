@@ -12,7 +12,7 @@ import * as Schema from "effect/Schema";
 // Telegram Web frames the page, and the two speak through `postMessage`.
 
 /** A Mini App's appearance, as Telegram's colors give it. */
-export type TelegramAppearance = "light" | "dark";
+type TelegramAppearance = "light" | "dark";
 
 /** What Telegram opened the page with, after `#` in its address. */
 export interface Launch {

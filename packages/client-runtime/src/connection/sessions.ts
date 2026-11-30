@@ -21,10 +21,10 @@ import * as Socket from "effect/socket/Socket";
 // when to try again; requests wait for the open one, and run again on the
 // next when theirs closes before answering.
 
-export const isRpcClientError = Schema.is(RpcClientError);
+const isRpcClientError = Schema.is(RpcClientError);
 
 /** An open socket's client, with what it was opened for and when it closes. */
-export interface Session<Client, Key> {
+interface Session<Client, Key> {
   readonly client: Client;
   readonly key: Key;
   /** Counts the sockets opened, so a request knows which one it last ran on. */
