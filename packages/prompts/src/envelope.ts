@@ -638,6 +638,18 @@ export type SystemEvent =
       readonly id: string;
     }
   | {
+      readonly name: "browser-extension-not-added";
+      /**
+       * Why an add its user said yes to was not made: the Chrome Web Store's
+       * version now asks for more than the card showed, or the store did not
+       * give it for a week.
+       */
+      readonly reason: "asks-more" | "unreachable";
+      /** The extension's name, as the card showed it, and its id. */
+      readonly extension: string;
+      readonly id: string;
+    }
+  | {
       readonly name: "reaction";
       /**
        * Your user reacted to a message of the bot's, and these are the
@@ -835,6 +847,18 @@ const BROWSER_EXTENSION_LINES: {
   },
 };
 
+/** What a `browser-extension-not-added` event says happened, by why. */
+const BROWSER_EXTENSION_NOT_ADDED_LINES: {
+  readonly [
+    R in Extract<SystemEvent, { readonly name: "browser-extension-not-added" }>["reason"]
+  ]: string;
+} = {
+  "asks-more":
+    "The extension named below, which your user said yes to adding, was not added: the Chrome Web Store's version now asks for more than the card showed them. Your user has been told. To add it, ask again: a new card shows what it asks for now.",
+  unreachable:
+    "The extension named below, which your user said yes to adding, was not added: the Chrome Web Store did not give it for a week. Your user has been told. They can add it themselves in the app's browser, or you can ask again later.",
+};
+
 /**
  * What a `connector-ask` event says happened, and what to do now. A server
  * the operator did not allow is not asked for again on the bot's own.
@@ -894,6 +918,8 @@ const eventLine = (event: SystemEvent): string => {
       return BOT_APP_DELETE_LINES[event.outcome];
     case "browser-extension":
       return BROWSER_EXTENSION_LINES[event.ask][event.outcome];
+    case "browser-extension-not-added":
+      return BROWSER_EXTENSION_NOT_ADDED_LINES[event.reason];
     case "reaction":
       return REACTION_LINE;
     case "room-paused":
@@ -1748,7 +1774,7 @@ const writeBody = (w: EnvelopeWriter, wake: Wake): void => {
         ]);
       }
       if (event.name === "bot-app-delete") w.empty("app", [["name", event.app]]);
-      if (event.name === "browser-extension") {
+      if (event.name === "browser-extension" || event.name === "browser-extension-not-added") {
         w.empty("extension", [
           ["name", event.extension],
           ["id", event.id],

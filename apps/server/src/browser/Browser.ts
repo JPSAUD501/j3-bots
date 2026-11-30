@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { PageHost } from "@j3-bots/browser";
+import { type SwitchableSite, switchableSite } from "@j3-bots/browser/extensions";
 import {
   type BotId,
   type BrowserAction,
@@ -9,6 +10,7 @@ import {
   type BrowserDoneResult,
   type BrowserDownloadId,
   type BrowserEvaluateResult,
+  type BrowserExtensionCard,
   type BrowserExtensionId,
   BrowserHostError,
   type BrowserHostEvent,
@@ -16,7 +18,6 @@ import {
   type BrowserHostHello,
   type BrowserLoadError,
   type BrowserPageState,
-  BrowserSiteHost,
   type BrowserSnapshotResult,
   type BrowserTab,
   type BrowserTabIcon,
@@ -66,6 +67,7 @@ import { Devices } from "../devices/Devices.ts";
 import { Ids } from "../Ids.ts";
 import { makeRegistryStore, type StoredTab } from "./registry.ts";
 import { ServerBrowser, ServerBrowserUnavailable } from "./server/ServerBrowser.ts";
+import type { NotAdded } from "./server/storeExtensions.ts";
 import type { RenderedPage, ServerHost } from "./server/ServerHost.ts";
 import { SignIns, type SignInsAttachment } from "./signins/SignIns.ts";
 import { FillHoldRefused, type PersonTab, TabAccess } from "./TabAccess.ts";
@@ -112,14 +114,14 @@ export class BrowserToolRefused extends Schema.TaggedError<BrowserToolRefused>()
 
 const refusal = (text: string) => new BrowserToolRefused({ text });
 
-const isSiteHost = Schema.is(BrowserSiteHost);
-
-/** The site of a page at `url`, as an extension's switch for one names it: null for a page that is none. */
-const siteOf = (url: string): BrowserSiteHost | null => {
-  if (!URL.canParse(url)) return null;
-  const { protocol, hostname } = new URL(url);
-  if (protocol !== "http:" && protocol !== "https:") return null;
-  return isSiteHost(hostname) ? hostname : null;
+/**
+ * The site of a page at `url`, as an extension's switch for one names it:
+ * null for a page that is none, as a name such as `all-urls` is not.
+ */
+const siteOf = (url: string): SwitchableSite | null => {
+  const parsed = URL.parse(url);
+  if (parsed === null || (parsed.protocol !== "http:" && parsed.protocol !== "https:")) return null;
+  return switchableSite(parsed.hostname);
 };
 
 /**
@@ -262,7 +264,7 @@ export interface BrowserTools {
     tab: BrowserTabRef | undefined,
   ) => Effect.Effect<
     Noticed<{
-      readonly site: BrowserSiteHost | null;
+      readonly site: SwitchableSite | null;
       readonly extensions: ReadonlyArray<BrowserHostExtension>;
     }>,
     BrowserToolRefused
@@ -280,7 +282,7 @@ export interface BrowserTools {
       readonly on: boolean;
     },
   ) => Effect.Effect<
-    Noticed<{ readonly name: string; readonly site: BrowserSiteHost }>,
+    Noticed<{ readonly name: string; readonly site: SwitchableSite }>,
     BrowserToolRefused
   >;
 }
@@ -340,6 +342,20 @@ export class Browser extends Context.Service<
      * to do, in the background. One away is given it as it next connects.
      */
     readonly extensionsDecided: Effect.Effect<void>;
+    /**
+     * The adds the person said yes to that were dropped for every desktop,
+     * as each is: one a desktop refused, its version from the store asking
+     * for more than the card showed, and one the store did not give.
+     */
+    readonly extensionsNotAdded: Stream.Stream<NotAdded>;
+    /**
+     * The card of `id`, an extension from the store, read from a connected
+     * desktop's own copy, for a bot's ask to remove it. None when no desktop
+     * connected has it.
+     */
+    readonly extensionCardOf: (
+      id: BrowserExtensionId,
+    ) => Effect.Effect<Option.Option<BrowserExtensionCard>>;
     /** Why the server's own browser could not start the last time it was asked to; none once it did. */
     readonly serverProblem: Stream.Stream<Option.Option<ServerBrowserProblem>>;
     /** The tab a bot's call works on, as the `browser_*` tools resolve it. */
@@ -492,6 +508,7 @@ export const layer = Layer.effect(
     const graces = new Map<HostKey, Fiber.Fiber<void>>();
     const version = yield* SubscriptionRef.make(0);
     const pointers = yield* PubSub.unbounded<BotPointer>();
+    const notAddedHub = yield* PubSub.unbounded<NotAdded>();
     const serverProblem = yield* SubscriptionRef.make<Option.Option<ServerBrowserProblem>>(
       Option.none(),
     );
@@ -1116,7 +1133,10 @@ export const layer = Layer.effect(
         ),
         Effect.forkScoped,
       );
-      // The extensions from the store a desktop runs, which the server's browser runs too.
+      // A desktop where extensions cannot run has none to follow, and no change to take.
+      if (hello.host.kind === "desktop" && hello.capabilities.storeExtensions !== true)
+        yield* serverBrowser.storeExtensions.forget(hello.host.device);
+      // The extensions from the store a desktop has, which the server's browser runs too.
       if (hello.host.kind === "desktop" && hello.capabilities.storeExtensions === true) {
         const { device } = hello.host;
         yield* forgottenOnRevoke(device);
@@ -1150,14 +1170,27 @@ export const layer = Layer.effect(
         const { device } = entry.hello.host;
         const changes = yield* serverBrowser.storeExtensions.changesFor(device);
         if (changes.add.length === 0 && changes.remove.length === 0) return;
-        const { retry } = yield* entry.host.changeExtensions(changes);
-        yield* serverBrowser.storeExtensions.changed(device, changes, retry);
+        const outcome = yield* entry.host.changeExtensions(changes);
+        const notAdded = yield* serverBrowser.storeExtensions.changed(device, changes, outcome);
+        yield* PubSub.publishAll(notAddedHub, notAdded);
       },
       pushLock.withPermits(1),
       Effect.catchCause((cause) =>
         Effect.logWarning("A desktop was not given the changes of its extensions", cause),
       ),
     );
+
+    const extensionCardOf = Effect.fn("Browser.extensionCardOf")(function* (
+      id: BrowserExtensionId,
+    ) {
+      for (const entry of hosts.values()) {
+        if (entry.hello.host.kind !== "desktop") continue;
+        if (entry.hello.capabilities.extensionChanges !== true) continue;
+        const card = yield* entry.host.extensionCard(id).pipe(Effect.option);
+        if (Option.isSome(card)) return card;
+      }
+      return Option.none<BrowserExtensionCard>();
+    });
 
     const extensionsDecided = Effect.suspend(() =>
       Effect.forEach(
@@ -2083,6 +2116,8 @@ export const layer = Layer.effect(
       attachHost: attach,
       serverProblem: SubscriptionRef.changes(serverProblem),
       extensionsDecided,
+      extensionsNotAdded: Stream.fromPubSub(notAddedHub),
+      extensionCardOf,
       toolTab,
       handsOf,
       tools,

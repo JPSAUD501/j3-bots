@@ -11,7 +11,7 @@ import {
 } from "@j3-bots/browser/extensions";
 import {
   BrowserExtensionId,
-  type BrowserStoreExtension,
+  type BrowserHeldExtension,
   MAX_BROWSER_STORE_EXTENSIONS,
 } from "@j3-bots/contracts";
 import type { ExtensionWithdrawal } from "@j3-bots/desktop-bridge/extensions";
@@ -84,16 +84,14 @@ export interface StoreHost {
   readonly stop: (id: BrowserExtensionId) => void;
 }
 
-const sameList = (
-  a: ReadonlyArray<BrowserStoreExtension>,
-  b: ReadonlyArray<BrowserStoreExtension>,
-) =>
+const sameList = (a: ReadonlyArray<BrowserHeldExtension>, b: ReadonlyArray<BrowserHeldExtension>) =>
   a.length === b.length &&
   a.every((one, at) => {
     const other = b[at];
     return (
       other !== undefined &&
       one.id === other.id &&
+      one.runs === other.runs &&
       one.version === other.version &&
       one.permissions.join("\n") === other.permissions.join("\n") &&
       one.hosts.join("\n") === other.hosts.join("\n")
@@ -122,17 +120,18 @@ export const makeStoreExtensions = Effect.fn("DesktopBrowser.storeExtensions")(f
   const withdrawalOf = (id: BrowserExtensionId) => keptOf(id)?.withdrawn ?? null;
 
   /**
-   * The ones that run, with what their version asks for, as the server's
-   * browser is told of them. What does not fit the server's limits is left
-   * out, never cut: the server's browser runs only what the person agreed
-   * to, and an agreement told in part would read as less.
+   * Those here, each with what its version asks for and whether it runs (on,
+   * and not withdrawn by Google), as the server is told of them. What does
+   * not fit the server's limits is left out, never cut: the server's browser
+   * runs only what the person agreed to, and an agreement told in part would
+   * read as less.
    */
-  const runningNow = (): ReadonlyArray<BrowserStoreExtension> =>
+  const heldNow = (): ReadonlyArray<BrowserHeldExtension> =>
     host.kept
       .get()
       .flatMap((each) => {
         const manifest = installed.get(each.id);
-        if (manifest === undefined || each.withdrawn !== null || !host.isOn(each.id)) return [];
+        if (manifest === undefined) return [];
         const { permissions, hosts } = accessOf(manifest);
         const fits =
           manifest.version.length <= 64 &&
@@ -140,7 +139,8 @@ export const makeStoreExtensions = Effect.fn("DesktopBrowser.storeExtensions")(f
           permissions.every((one) => one.length <= 128) &&
           hosts.length <= 200 &&
           hosts.every((one) => one.length <= 1024);
-        return fits ? [{ id: each.id, version: manifest.version, permissions, hosts }] : [];
+        const runs = each.withdrawn === null && host.isOn(each.id);
+        return fits ? [{ id: each.id, version: manifest.version, permissions, hosts, runs }] : [];
       })
       .slice(0, MAX_BROWSER_STORE_EXTENSIONS);
 
@@ -198,9 +198,9 @@ export const makeStoreExtensions = Effect.fn("DesktopBrowser.storeExtensions")(f
     const manifest = yield* readManifest(folder);
     if (Option.isSome(manifest)) installed.set(each.id, manifest.value);
   }
-  const running = yield* SubscriptionRef.make(runningNow());
-  /** Tells the server's browser of what runs now, read as it is told. */
-  const refresh = Effect.suspend(() => SubscriptionRef.set(running, runningNow()));
+  const held = yield* SubscriptionRef.make(heldNow());
+  /** Tells the server of what is here now, read as it is told. */
+  const refresh = Effect.suspend(() => SubscriptionRef.set(held, heldNow()));
 
   /** Puts `fetched`, a newer version, in place of the one installed. */
   const apply = Effect.fn("DesktopBrowser.storeExtensions.apply")(function* (fetched: Fetched) {
@@ -286,8 +286,8 @@ export const makeStoreExtensions = Effect.fn("DesktopBrowser.storeExtensions")(f
       const now = installed.get(id);
       return next === undefined || now === undefined ? null : { now, next: next.manifest };
     },
-    /** What runs here, as the server's browser is told of it: what runs now first. */
-    running: SubscriptionRef.changes(running).pipe(Stream.changesWith(sameList)),
+    /** What is here, and whether each runs, as the server is told of it: what is here now first. */
+    held: SubscriptionRef.changes(held).pipe(Stream.changesWith(sameList)),
     /** The person turned one on or off. */
     refresh: () => Effect.runSyncWith(context)(refresh),
     /**

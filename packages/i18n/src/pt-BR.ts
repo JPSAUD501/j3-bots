@@ -1359,6 +1359,12 @@ const sentences = {
     "A rotina {name} foi pausada: não deu para ler a programação dela. Edite a rotina para ligá-la de novo.",
   "notice.lookChanged": "{bot} mudou o visual de {target}.",
   "notice.operatorNamed": "{bot} salvou seu nome: seus bots agora te chamam de {name}.",
+  "notice.extensionSiteOff": "{bot} desligou {extension} em {site}, também nas suas abas de lá.",
+  "notice.extensionSiteOn": "{bot} religou {extension} em {site}, também nas suas abas de lá.",
+  "notice.extensionNotAddedAsksMore":
+    "{extension} não foi adicionada: a versão da loja agora pede mais do que você aceitou.",
+  "notice.extensionNotAddedUnreachable":
+    "{extension} não foi adicionada: a Chrome Web Store não respondeu por uma semana.",
   "notice.retry": "Tentar de novo",
   "notice.openConversation": "Abrir",
 
@@ -1389,6 +1395,8 @@ const sentences = {
   "eventLine.routineUnreadable": "Rotina {name} pausada: não deu para ler a programação",
   "eventLine.lookChanged": "{bot} mudou o visual de {target}",
   "eventLine.operatorNamed": "{bot} salvou seu nome: {name}",
+  "eventLine.extensionSiteOff": "{bot} desligou {extension} em {site}, também nas suas abas de lá",
+  "eventLine.extensionSiteOn": "{bot} religou {extension} em {site}, também nas suas abas de lá",
   "eventLine.withStatus": "{line}, {status}",
   "eventLine.opensPair": "Abre a conversa deles",
   "eventLine.opensPairs": "Lista as conversas deles",

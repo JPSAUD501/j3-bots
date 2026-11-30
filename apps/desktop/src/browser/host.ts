@@ -24,7 +24,7 @@ import {
   type BrowserHostHello,
   type BrowserLoginOffer,
   BrowserPageState,
-  type BrowserStoreExtension,
+  type BrowserHeldExtension,
   type BrowserTabIcon,
   BrowserTabRef,
   type DeviceId,
@@ -348,17 +348,22 @@ export const makeDesktopBrowser = (options: {
   /** What the pages may use. */
   readonly permissions: BrowserPermissions;
   /**
-   * The extensions from the Chrome Web Store that run in the shared tabs, as
-   * they change: the server is told of them (`extensions.store`). Left out,
-   * the host has none to tell.
+   * Where extensions from the Chrome Web Store run in the shared tabs
+   * (decision 0129): those that run, as they change, which the server is
+   * told of (`extensions.store`), and the changes the person said yes to on
+   * bots' cards, which it hands here. Left out where extensions cannot run:
+   * the host tells of none and takes none.
    */
-  readonly storeExtensions?: Stream.Stream<ReadonlyArray<BrowserStoreExtension>>;
+  readonly storeExtensions?: {
+    readonly held: Stream.Stream<ReadonlyArray<BrowserHeldExtension>>;
+    readonly change: PageHost["changeExtensions"];
+    readonly card: PageHost["extensionCard"];
+  };
   /**
-   * What the server asks of the extensions (decision 0129): the changes the
-   * person said yes to on bots' cards, and each extension's own switch for
-   * a site. Left out, the host takes none.
+   * The extensions that run in the shared tabs, and each one's own switch
+   * for a site. Left out, the host says nothing of them.
    */
-  readonly extensions?: Pick<PageHost, "changeExtensions" | "readExtensions" | "extensionSite">;
+  readonly extensions?: Pick<PageHost, "readExtensions" | "extensionSite">;
 }): Effect.Effect<DesktopBrowser, BrowserHostError, Scope.Scope> =>
   Effect.gen(function* () {
     const hostScope = yield* Effect.scope;
@@ -1101,10 +1106,10 @@ export const makeDesktopBrowser = (options: {
               icons: true,
               emulation: true,
               logins: true,
-              ...(options.storeExtensions === undefined ? {} : { storeExtensions: true }),
-              ...(options.extensions === undefined
+              ...(options.storeExtensions === undefined
                 ? {}
-                : { extensionChanges: true, extensionSites: true }),
+                : { storeExtensions: true, extensionChanges: true }),
+              ...(options.extensions === undefined ? {} : { extensionSites: true }),
             },
             ...(cookieStore === undefined ? {} : { cookieStore }),
             browserRun,
@@ -1351,11 +1356,16 @@ export const makeDesktopBrowser = (options: {
           }
         }),
         storeExtensions:
-          options.storeExtensions ?? Stream.fail(new BrowserHostError({ reason: "unsupported" })),
-        changeExtensions: (changes) =>
-          options.extensions === undefined
+          options.storeExtensions?.held ??
+          Stream.fail(new BrowserHostError({ reason: "unsupported" })),
+        extensionCard: (id) =>
+          options.storeExtensions === undefined
             ? Effect.fail(new BrowserHostError({ reason: "unsupported" }))
-            : options.extensions.changeExtensions(changes),
+            : options.storeExtensions.card(id),
+        changeExtensions: (changes) =>
+          options.storeExtensions === undefined
+            ? Effect.fail(new BrowserHostError({ reason: "unsupported" }))
+            : options.storeExtensions.change(changes),
         readExtensions: (input) =>
           options.extensions === undefined
             ? Effect.fail(new BrowserHostError({ reason: "unsupported" }))

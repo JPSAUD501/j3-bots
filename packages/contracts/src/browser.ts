@@ -66,6 +66,28 @@ export const BrowserExtensionReach = {
 export type BrowserExtensionReach = Schema.Struct<typeof BrowserExtensionReach>["Type"];
 
 /**
+ * An extension a bot asks to add to the person's browsers, or to remove from
+ * them, as its card shows it (decision 0129): what the review before an
+ * extension is added shows, read from its package: by the server, or, for one to remove, by a desktop that has it. Its name
+ * and description are given in each language J3 Bots speaks (`texts`), the
+ * first the one a client falls back on, so each client shows its own.
+ */
+export const BrowserExtensionCard = Schema.Struct({
+  id: BrowserExtensionId,
+  version: Schema.String.check(Schema.isMaxLength(64)),
+  icon: Schema.NullOr(BrowserExtensionIcon),
+  texts: Schema.NonEmptyArray(
+    Schema.Struct({
+      language: Schema.String.check(Schema.isMaxLength(16)),
+      name: Schema.String.check(Schema.isMaxLength(256)),
+      description: Schema.String.check(Schema.isMaxLength(1024)),
+    }),
+  ).check(Schema.isMaxLength(8)),
+  ...BrowserExtensionReach,
+});
+export type BrowserExtensionCard = typeof BrowserExtensionCard.Type;
+
+/**
  * An extension from the Chrome Web Store, downloaded and verified, as the
  * person is asked about it before it is added: what it is and what it can
  * reach, read from its own package, never from a page.

@@ -45,9 +45,13 @@ import {
 import {
   BUNDLED_EXTENSIONS,
   decodeSiteOn,
+  decodeSiteTurned,
   ExtensionManifestJson,
   localizedManifest,
+  type SiteMode,
   siteSwitchOf,
+  type SiteTurn,
+  type SwitchableSite,
 } from "@j3-bots/browser/extensions";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -155,6 +159,15 @@ const failureOf = (cause: unknown): ServerBrowserFailed => {
 /** The server's browser while it runs: a page host, and how many tabs it has. */
 export interface ServerHost extends PageHost {
   readonly tabCount: Effect.Effect<number>;
+  /**
+   * Turns `extension`'s own switch for `site` to `to`, as `extensionSite`
+   * does, and answers the mode the site had before: null when it was off.
+   */
+  readonly turnSite: (input: {
+    readonly extension: BrowserExtensionId;
+    readonly site: SwitchableSite;
+    readonly to: SiteTurn;
+  }) => Effect.Effect<SiteMode | null, BrowserHostError>;
   /**
    * Reads `url` for a page watch (decision 0127), in a page of the context
    * that is no tab: no list shows it, nothing drives it, and it is closed
@@ -941,19 +954,21 @@ export const launchServerHost = (input: {
       },
     );
 
-    const extensionSite: PageHost["extensionSite"] = Effect.fn("ServerHost.extensionSite")(
-      function* ({ extension, site, on }) {
-        const switched = siteSwitchOf(extension);
-        const running = yield* runningExtensions;
-        if (switched === null || !running.some((each) => each.id === extension))
-          return yield* notRun;
-        const now = yield* inExtensionPage(extension, switched.page, switched.turn(site, on)).pipe(
-          Effect.flatMap(decodeSiteOn),
-          Effect.mapError(() => notRun),
-        );
-        if (now !== on) return yield* notRun;
-      },
-    );
+    const turnSite: ServerHost["turnSite"] = Effect.fn("ServerHost.turnSite")(function* ({
+      extension,
+      site,
+      to,
+    }) {
+      const switched = siteSwitchOf(extension);
+      const running = yield* runningExtensions;
+      if (switched === null || !running.some((each) => each.id === extension)) return yield* notRun;
+      const turned = yield* inExtensionPage(extension, switched.page, switched.turn(site, to)).pipe(
+        Effect.flatMap(decodeSiteTurned),
+        Effect.mapError(() => notRun),
+      );
+      if (turned.on !== to.on) return yield* notRun;
+      return turned.before;
+    });
 
     const hello: Effect.Effect<BrowserHostHello, BrowserHostError> = Effect.gen(function* () {
       const states = yield* Effect.forEach([...tabs.values()], (tab) => tab.driver.state);
@@ -1011,8 +1026,19 @@ export const launchServerHost = (input: {
             detail: "The server's browser runs the extensions the app tells it of.",
           }),
         ),
+      extensionCard: () =>
+        Effect.fail(
+          new BrowserHostError({
+            reason: "unsupported",
+            detail: "The server's browser runs the extensions the app tells it of.",
+          }),
+        ),
       readExtensions,
-      extensionSite,
+      // Back on, a site takes the extension's default: the server's browser keeps no mode of its
+      // own from one start to the next, so what a site had is the server's to remember.
+      extensionSite: ({ extension, site, on }) =>
+        turnSite({ extension, site, to: on ? { on, mode: null } : { on } }).pipe(Effect.asVoid),
+      turnSite,
       // Always under automation, which its pages always say: there is nothing to change.
       automation: ({ tab }) =>
         Effect.suspend(() =>

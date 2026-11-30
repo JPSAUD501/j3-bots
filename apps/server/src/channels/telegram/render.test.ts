@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   ApprovalEntry,
   BotAppEntry,
+  BrowserExtensionAskEntry,
   type Entry,
   MessageEntry,
   type MiniAppPlace,
@@ -68,6 +69,27 @@ const question = (fields: Partial<Record<keyof QuestionEntry, unknown>>) =>
     ...fields,
   });
 
+const extensionAsk = (status: BrowserExtensionAskEntry["status"]) =>
+  Schema.decodeSync(Schema.toCodecJson(BrowserExtensionAskEntry))({
+    _tag: "browser-extension",
+    ...base,
+    author: { _tag: "bot", botId: "lia" },
+    ask: "add",
+    extension: {
+      id: "abcdefghijklmnopabcdefghijklmnop",
+      version: "2.4.1",
+      icon: null,
+      texts: [
+        { language: "en", name: "Reading Ruler", description: "A bar that follows your line." },
+      ],
+      permissions: ["storage"],
+      hosts: [],
+      missing: [],
+      onServer: [],
+    },
+    status,
+  });
+
 const only = (
   entry: Entry,
   pages: MiniAppPages = null,
@@ -126,6 +148,17 @@ describe("cards", () => {
     const part = only(two);
     expect(part.text.text).toContain("Answer this in the J3 Bots app.");
     expect(buttons(part)).toEqual([[{ text: "Dismiss as a no", data: "d" }]]);
+  });
+
+  it("sends a bot's ask to add an extension to the apps, then shows how it was answered", () => {
+    const pending = only(extensionAsk("pending"));
+    expect(pending.text.text.startsWith("Add Reading Ruler?")).toBe(true);
+    expect(pending.text.text).toContain("🦊 Lia asks to add it to your browsers");
+    expect(pending.text.text).toContain("Answer this in the J3 Bots app.");
+    expect(buttons(pending)).toEqual([]);
+    expect(buttons(only(extensionAsk("done")))).toEqual([
+      [{ text: "You said yes to adding Reading Ruler.", data: null }],
+    ]);
   });
 });
 

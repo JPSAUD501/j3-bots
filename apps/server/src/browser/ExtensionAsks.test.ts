@@ -14,6 +14,7 @@ import { TestEngineControl } from "@j3-bots/engine-t3/testing";
 import { EXTENSION_NOTES } from "@j3-bots/prompts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
 import type * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import { operatorDevice, TestServerBrowser } from "../testing/browser.ts";
@@ -23,6 +24,7 @@ import {
   command,
   createBot,
   engineSession,
+  eventually,
   nextTurn,
   received,
   sendToBot,
@@ -33,6 +35,7 @@ import { Cards } from "../turns/Cards.ts";
 import { Browser } from "./Browser.ts";
 import { ExtensionAsks } from "./ExtensionAsks.ts";
 import { ServerBrowser } from "./server/ServerBrowser.ts";
+import { MAX_WAITING_CHANGES } from "./server/storeExtensions.ts";
 
 /**
  * A bot's asks to add or remove an extension from the Chrome Web Store
@@ -53,6 +56,8 @@ const card: BrowserExtensionCard = {
   onServer: [],
 };
 const asRun = { id: READER, version: "2.4.1", permissions: ["storage"], hosts: ["<all_urls>"] };
+/** As a desktop that has it tells, running it or not. */
+const held = (runs: boolean) => ({ ...asRun, runs });
 
 const CAPABILITIES: BrowserHostHello["capabilities"] = {
   automation: true,
@@ -117,11 +122,11 @@ const refusalOf = (reply: { readonly _tag: string; readonly message?: string }) 
     ? (reply.message ?? "")
     : assert.fail(`expected a refusal: ${JSON.stringify(reply)}`);
 
-/** A desktop app, connected until `scope` closes, which runs `fromStore` from the store. */
+/** A desktop app, connected until `scope` closes, which has `fromStore` from the store. */
 const desktopIn = (
   scope: Scope.Scope,
   device: DeviceId,
-  fromStore: ReadonlyArray<typeof asRun> = [],
+  fromStore: ReadonlyArray<ReturnType<typeof held>> = [],
 ) =>
   Effect.gen(function* () {
     const host = yield* makeFakePageHost({
@@ -238,17 +243,186 @@ it.effect(
     Effect.gen(function* () {
       const bot = yield* working;
       const laptop = yield* operatorDevice("Laptop");
-      const onLaptop = yield* desktopIn(yield* Scope.make(), laptop, [asRun]);
+      const onLaptop = yield* desktopIn(yield* Scope.make(), laptop, [held(true)]);
       const server = yield* TestServerBrowser;
-      yield* server.storeHas(READER, card);
+      yield* server.keeps(card);
       resultOf(yield* extensions(bot, { action: "remove", extension: READER }));
       const asked = yield* awaitEntry(bot.botId, "browser-extension");
       assert.strictEqual(asked.ask, "remove");
+      assert.deepStrictEqual(asked.extension, card);
 
       yield* (yield* ExtensionAsks).confirm({ commandId: command(), entryId: asked.id });
       assert.deepStrictEqual((yield* server.followed).get(laptop), undefined);
       assert.deepStrictEqual(yield* givenChanges(onLaptop, 1), [{ add: [], remove: [READER] }]);
     }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect(
+  "asks to remove one Google withdrew, its card read from the desktop's own copy and never the store",
+  () =>
+    Effect.gen(function* () {
+      const bot = yield* working;
+      // Withdrawn, it runs nowhere, and the server keeps no copy of it.
+      const onLaptop = yield* desktopIn(yield* Scope.make(), yield* operatorDevice("Laptop"), [
+        held(false),
+      ]);
+      const server = yield* TestServerBrowser;
+      yield* server.storeHas(READER, "withdrawn");
+      assert.strictEqual(
+        refusalOf(yield* extensions(bot, { action: "remove", extension: READER })),
+        EXTENSION_NOTES.noCopy(READER),
+      );
+      yield* onLaptop.holdCards([card]);
+      assert.deepInclude(
+        resultOf(yield* extensions(bot, { action: "remove", extension: READER })),
+        { status: "asked" },
+      );
+      const asked = yield* awaitEntry(bot.botId, "browser-extension");
+      assert.deepInclude(asked, { ask: "remove", status: "pending" });
+      assert.deepStrictEqual(asked.extension, card);
+    }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("refuses an ask while the bot has the other one open for the extension", () =>
+  Effect.gen(function* () {
+    const bot = yield* working;
+    const onLaptop = yield* desktopIn(yield* Scope.make(), yield* operatorDevice("Laptop"));
+    yield* (yield* TestServerBrowser).storeHas(READER, card);
+    resultOf(yield* extensions(bot, { action: "add", extension: READER }));
+    // The person added it themselves meanwhile.
+    yield* onLaptop.runFromStore([held(true)]);
+    const server = yield* TestServerBrowser;
+    while (!(yield* server.followed).has(yield* operatorDevice("Laptop"))) yield* Effect.yieldNow;
+    yield* server.keeps(card);
+    assert.strictEqual(
+      refusalOf(yield* extensions(bot, { action: "remove", extension: READER })),
+      EXTENSION_NOTES.otherOpen(READER, "add"),
+    );
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect(
+  "tells the person and the bot when a desktop finds the store's version asks for more than the card showed",
+  () =>
+    Effect.gen(function* () {
+      const bot = yield* working;
+      const onLaptop = yield* desktopIn(yield* Scope.make(), yield* operatorDevice("Laptop"));
+      yield* onLaptop.storeAsksMoreFor([READER]);
+      yield* (yield* TestServerBrowser).storeHas(READER, card);
+      resultOf(yield* extensions(bot, { action: "add", extension: READER }));
+      const asked = yield* awaitEntry(bot.botId, "browser-extension");
+      yield* finish(bot);
+
+      yield* (yield* ExtensionAsks).confirm({ commandId: command(), entryId: asked.id });
+      const notice = yield* awaitEntry(bot.botId, "notice");
+      assert.deepStrictEqual(notice.notice, {
+        _tag: "extension-not-added",
+        botId: bot.botId,
+        extension: "Reading Ruler",
+        reason: "asks-more",
+      });
+      // Not given again at its next connection.
+      assert.deepStrictEqual(
+        yield* (yield* ServerBrowser).storeExtensions.changesFor(yield* operatorDevice("Laptop")),
+        { add: [], remove: [] },
+      );
+      // The yes wakes the bot first; what came of it, then or in its next turn.
+      yield* finish({ ...bot, turnId: yield* nextTurn(bot.botId, bot.turnId) });
+      yield* eventually(
+        Effect.map(received(bot.session), (all) =>
+          Option.liftPredicate(all, (each) =>
+            each.some((one) => one.text.includes("asks for more than the card showed")),
+          ),
+        ),
+      );
+    }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect(
+  "hands each yes on once, in order: answered again, it changes nothing, and one a stop cut off is handed on next",
+  () =>
+    Effect.gen(function* () {
+      const bot = yield* working;
+      const laptop = yield* operatorDevice("Laptop");
+      // Away since it was heard from, so each yes waits for it, in order.
+      const away = yield* Scope.make();
+      yield* desktopIn(away, laptop);
+      const followed = (yield* ServerBrowser).storeExtensions;
+      while (!(yield* followed.devices).includes(laptop)) yield* Effect.yieldNow;
+      yield* Scope.close(away, Exit.void);
+      const server = yield* TestServerBrowser;
+      const asks = yield* ExtensionAsks;
+      yield* server.storeHas(READER, card);
+      resultOf(yield* extensions(bot, { action: "add", extension: READER }));
+      const adding = yield* awaitEntry(bot.botId, "browser-extension");
+      const added = command();
+      yield* asks.confirm({ commandId: added, entryId: adding.id });
+      assert.isTrue(yield* followed.follows(READER));
+
+      // Asked again later, to remove it: yes.
+      yield* server.keeps(card);
+      resultOf(yield* extensions(bot, { action: "remove", extension: READER }));
+      const removing = yield* awaitEntry(bot.botId, "browser-extension");
+      yield* asks.confirm({ commandId: command(), entryId: removing.id });
+      assert.isFalse(yield* followed.follows(READER));
+      // The first yes, answered again from its receipt, adds nothing back.
+      yield* asks.confirm({ commandId: added, entryId: adding.id });
+      assert.isFalse(yield* followed.follows(READER));
+
+      // A yes kept, and the server stopped before it handed it on.
+      resultOf(yield* extensions(bot, { action: "add", extension: READER }));
+      const again = yield* awaitEntry(bot.botId, "browser-extension");
+      yield* server.failNextDecide;
+      assert.isTrue(
+        Exit.hasDies(yield* Effect.exit(asks.confirm({ commandId: command(), entryId: again.id }))),
+      );
+      assert.isFalse(yield* followed.follows(READER));
+      assert.strictEqual((yield* awaitEntry(bot.botId, "browser-extension")).status, "done");
+      // The next yes hands it on first.
+      const other = BrowserExtensionId.make("a".repeat(32));
+      yield* server.storeHas(other, { ...card, id: other });
+      resultOf(yield* extensions(bot, { action: "add", extension: other }));
+      const next = yield* awaitEntry(bot.botId, "browser-extension");
+      yield* asks.confirm({ commandId: command(), entryId: next.id });
+      assert.deepStrictEqual(
+        (yield* followed.changesFor(laptop)).add.map((each) => each.id),
+        [READER, other],
+      );
+    }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("refuses an ask once as many changes wait as a desktop is given at once", () =>
+  Effect.gen(function* () {
+    const bot = yield* working;
+    const laptop = yield* operatorDevice("Laptop");
+    // Away since it was heard from.
+    const away = yield* Scope.make();
+    yield* desktopIn(away, laptop);
+    const followed = (yield* ServerBrowser).storeExtensions;
+    while (!(yield* followed.devices).includes(laptop)) yield* Effect.yieldNow;
+    yield* Scope.close(away, Exit.void);
+    for (let at = 0; at < MAX_WAITING_CHANGES - 1; at++)
+      yield* followed.decide({
+        _tag: "remove",
+        // Extension ids are written in the letters a to p.
+        id: BrowserExtensionId.make(
+          at
+            .toString()
+            .padStart(32, "0")
+            .replace(/[0-9]/g, (digit) => String.fromCharCode(97 + Number(digit))),
+        ),
+      });
+    assert.strictEqual(yield* followed.mostWaiting, MAX_WAITING_CHANGES - 1);
+    yield* (yield* TestServerBrowser).storeHas(READER, card);
+    // One more fits: this ask may become one more change.
+    resultOf(yield* extensions(bot, { action: "add", extension: READER }));
+    const other = BrowserExtensionId.make("c".repeat(32));
+    yield* (yield* TestServerBrowser).storeHas(other, { ...card, id: other });
+    assert.strictEqual(
+      refusalOf(yield* extensions(bot, { action: "add", extension: other })),
+      EXTENSION_NOTES.tooMany,
+    );
+  }).pipe(Effect.provide(TestDomain.layer)),
 );
 
 it.effect("asks nothing it cannot change", () =>
@@ -325,6 +499,14 @@ it.effect(
         ),
         { note: EXTENSION_NOTES.turned("uBO Lite", "news.example.test", false) },
       );
+      // The person sees it where the bot speaks: it reaches their tabs of the site too.
+      assert.deepStrictEqual((yield* awaitEntry(bot.botId, "notice")).notice, {
+        _tag: "extension-site",
+        botId: bot.botId,
+        extension: "uBO Lite",
+        site: "news.example.test",
+        on: false,
+      });
       assert.deepStrictEqual(
         [...(yield* onLaptop.sitesOff)],
         [`${UBLOCK_ORIGIN_LITE.id} news.example.test`],
@@ -341,5 +523,40 @@ it.effect(
         ),
         EXTENSION_NOTES.noSwitch("Reading Ruler"),
       );
+    }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect(
+  "turns no switch for a page whose host is no site of its own, as uBO Lite's name for every site is not",
+  () =>
+    Effect.gen(function* () {
+      const bot = yield* working;
+      const onLaptop = yield* desktopIn(yield* Scope.make(), yield* operatorDevice("Laptop"));
+      yield* onLaptop.runExtensions([
+        {
+          id: UBLOCK_ORIGIN_LITE.id,
+          name: "uBO Lite",
+          version: "2026.1124.1811",
+          source: "bundled",
+          switch: true,
+        },
+      ]);
+      // `all-urls` is the mode of every site, and a public suffix's holds for every site under it.
+      for (const url of ["http://all-urls/", "http://github.io/"]) {
+        const opened = yield* (yield* Browser).tools.open(bot.botId, { url }).pipe(Effect.orDie);
+        assert.strictEqual(
+          refusalOf(
+            yield* extensions(bot, {
+              action: "site",
+              tab: opened.tab,
+              extension: UBLOCK_ORIGIN_LITE.id,
+              on: false,
+            }),
+          ),
+          EXTENSION_NOTES.notSite,
+        );
+      }
+      assert.deepStrictEqual([...(yield* onLaptop.sitesOff)], []);
+      assert.isFalse((yield* onLaptop.calls).some((call) => call.call === "extensions.site"));
     }).pipe(Effect.provide(TestDomain.layer)),
 );

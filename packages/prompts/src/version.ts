@@ -441,6 +441,11 @@ const SAMPLE_WAKES: ReadonlyArray<Wake> = [
       event: { name: "browser-extension", ask, outcome, extension: "text", id: "text" },
     })),
   ),
+  ...(["asks-more", "unreachable"] as const).map((reason): Wake => ({
+    ...base,
+    kind: "system",
+    event: { name: "browser-extension-not-added", reason, extension: "text", id: "text" },
+  })),
 ];
 
 const SAMPLE_CONNECTOR_RESULTS: ReadonlyArray<ConnectorResult> = [
@@ -654,7 +659,7 @@ const fingerprint = (): string => {
       typeof note === "string" ? note : note("failed", 1),
     ),
     ...Object.values(EXTENSION_NOTES).map((note) =>
-      typeof note === "string" ? note : note("text", "text", false),
+      typeof note === "string" ? note : note("text", "add", false),
     ),
     BROWSER_HELP_REQUESTED,
     SECRET_ASK_SHOWN,

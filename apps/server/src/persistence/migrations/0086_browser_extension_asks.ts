@@ -6,7 +6,10 @@ import * as SqlClient from "effect/sql/SqlClient";
 // browsers, or to remove one, is a card of a new kind, `browser-extension`
 // (decision 0129): nothing changes until the person says yes on it.
 // `browser_extension_asks` keeps each ask still open, with the bot that
-// asked and the extension it names.
+// asked, the extension it names and what it asks. `browser_extension_decisions`
+// keeps each yes, written with the card it closes, until it is handed on
+// to the desktops (`delivered`), and after that the latest for each
+// extension, to tell of an add a desktop drops.
 //
 // The check on `entries.kind` refuses the new kind, so the entries are
 // rebuilt as migration 0084 rebuilt them: a new table in the shape
@@ -53,8 +56,23 @@ export default Effect.gen(function* () {
     CREATE TABLE browser_extension_asks (
       entry_id TEXT PRIMARY KEY REFERENCES entries (id) ON DELETE CASCADE,
       bot_id TEXT NOT NULL,
-      extension_id TEXT NOT NULL
+      extension_id TEXT NOT NULL,
+      ask TEXT NOT NULL CHECK (ask IN ('add', 'remove'))
     )
   `;
   yield* sql`CREATE INDEX browser_extension_asks_bot ON browser_extension_asks (bot_id)`;
+  yield* sql`
+    CREATE TABLE browser_extension_decisions (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT,
+      entry_id TEXT NOT NULL UNIQUE,
+      extension_id TEXT NOT NULL,
+      ask TEXT NOT NULL CHECK (ask IN ('add', 'remove')),
+      decision TEXT NOT NULL,
+      delivered INTEGER NOT NULL DEFAULT 0 CHECK (delivered IN (0, 1))
+    )
+  `;
+  yield* sql`
+    CREATE INDEX browser_extension_decisions_extension
+    ON browser_extension_decisions (extension_id, seq)
+  `;
 });

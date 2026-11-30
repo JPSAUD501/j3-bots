@@ -257,6 +257,19 @@ export function noticeText(
     case "made-for-room":
     case "room-paused":
       return teamNoticeLine(notice, ctx).text;
+    case "extension-site":
+      return t(notice.on ? "notice.extensionSiteOn" : "notice.extensionSiteOff", {
+        bot: ctx.botName(notice.botId) ?? t("bot.unknown"),
+        extension: notice.extension,
+        site: notice.site,
+      });
+    case "extension-not-added":
+      return t(
+        notice.reason === "asks-more"
+          ? "notice.extensionNotAddedAsksMore"
+          : "notice.extensionNotAddedUnreachable",
+        { extension: notice.extension },
+      );
     case "pins-changed":
       return pinsLine(notice, ctx).text;
     case "telegram-gap":

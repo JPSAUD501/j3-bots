@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { BrowserExtensionId, BrowserExtensionReview } from "@j3-bots/contracts";
+import {
+  type BrowserExtensionCard,
+  type BrowserExtensionId,
+  type BrowserExtensionReview,
+  LANGUAGES,
+} from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
 import { localizedManifest } from "./localize.ts";
 import { apiPermissionsOf, type ExtensionManifest, hostAccessOf, lacksOf } from "./manifest.ts";
 
 // What the person is asked about an extension from the Chrome Web Store
 // before it is added (decision 0129), read from its own package: on the
-// desktop, by its review over the browser's window; on the server, by a
-// bot's card. One reading, so the card shows what the review does.
+// desktop, by its review over the browser's window; for a bot's card, by
+// the server, or by a desktop that has one a bot asks to remove. One
+// reading, so the card shows what the review does.
 
 const text = (value: string, max: number) => value.slice(0, max);
 
@@ -37,4 +43,36 @@ export const reviewOf = Effect.fn("extensions.reviewOf")(function* (input: {
       .map((each) => text(each, 1024)),
     ...lacksOf(permissions, true),
   } satisfies BrowserExtensionReview;
+});
+
+/**
+ * The card a bot's ask shows of the extension `id` unpacked in `folder`:
+ * its review, its name and description in each language J3 Bots speaks.
+ */
+export const cardOf = Effect.fn("extensions.cardOf")(function* (input: {
+  readonly id: BrowserExtensionId;
+  readonly folder: string;
+  readonly manifest: ExtensionManifest;
+  readonly icon: string | null;
+}) {
+  const [first, ...rest] = yield* Effect.forEach(LANGUAGES, (language) =>
+    Effect.map(reviewOf({ ...input, language }), (review) => ({ language, review })),
+  );
+  if (first === undefined) return yield* Effect.die("J3 Bots speaks no language.");
+  const { review } = first;
+  const textOf = (each: typeof first) => ({
+    language: each.language,
+    name: each.review.name,
+    description: each.review.description,
+  });
+  return {
+    id: input.id,
+    version: review.version,
+    icon: review.icon,
+    texts: [textOf(first), ...rest.map(textOf)],
+    permissions: review.permissions,
+    hosts: review.hosts,
+    missing: review.missing,
+    onServer: review.onServer,
+  } satisfies BrowserExtensionCard;
 });

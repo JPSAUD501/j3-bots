@@ -1561,9 +1561,19 @@ export const layer = Layer.effect(
               if (Option.isNone(id)) {
                 return yield* new Refused({ reason: EXTENSION_NOTES.notRunning(input.extension) });
               }
+              // Claimed first, so a forward of the call turns nothing twice.
+              const place = yield* claim("browser_extensions", call);
               const turned = yield* browser.tools
                 .extensionSite(botId, { tab: input.tab, extension: id.value, on: input.on })
                 .pipe(Effect.mapError(told));
+              // It reaches the person's tabs of the site too, so they see it where the bot speaks.
+              yield* extensionAsks.siteTurned({
+                botId,
+                place,
+                extension: turned.name,
+                site: turned.site,
+                on: input.on,
+              });
               return {
                 status: "done",
                 note: EXTENSION_NOTES.turned(turned.name, turned.site, input.on),
@@ -1595,12 +1605,22 @@ export const layer = Layer.effect(
                   return yield* new Refused({ reason: EXTENSION_NOTES.notFollowed(id) });
               }
               const place = yield* claim("browser_extensions", call);
-              const extension = yield* followed
-                .cardOf(id)
-                .pipe(
-                  Effect.mapError((failure) => new Refused({ reason: cardRefusal(failure, id) })),
-                );
-              const card = yield* extensionAsks
+              // A removal shows the copy the server or an app keeps, never the store's.
+              const extension =
+                input.action === "add"
+                  ? yield* followed
+                      .cardToAdd(id)
+                      .pipe(
+                        Effect.mapError(
+                          (failure) => new Refused({ reason: cardRefusal(failure, id) }),
+                        ),
+                      )
+                  : yield* followed.keptCard(id).pipe(
+                      Effect.filterOrElse(Option.isSome, () => browser.extensionCardOf(id)),
+                      Effect.flatMap(Effect.fromOption),
+                      Effect.mapError(() => new Refused({ reason: EXTENSION_NOTES.noCopy(id) })),
+                    );
+              const asked = yield* extensionAsks
                 .ask({
                   commandId: commandIdOf(call.requestId),
                   botId,
@@ -1609,8 +1629,16 @@ export const layer = Layer.effect(
                   extension,
                 })
                 .pipe(refuseFailure);
-              if (card === null)
-                return yield* new Refused({ reason: EXTENSION_NOTES.speaksNowhere });
+              switch (asked._tag) {
+                case "speaks-nowhere":
+                  return yield* new Refused({ reason: EXTENSION_NOTES.speaksNowhere });
+                case "other-open":
+                  return yield* new Refused({ reason: EXTENSION_NOTES.otherOpen(id, asked.ask) });
+                case "too-many":
+                  return yield* new Refused({ reason: EXTENSION_NOTES.tooMany });
+                case "asked":
+                  break;
+              }
               return { status: "asked", note: EXTENSION_NOTES.asked } satisfies Schema.Json;
             }
           }

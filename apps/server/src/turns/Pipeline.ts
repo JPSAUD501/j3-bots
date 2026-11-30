@@ -287,6 +287,13 @@ const systemEventOf = (
         extension: payload.extension,
         id: payload.id,
       });
+    case "browser-extension-not-added":
+      return Effect.succeed({
+        name: "browser-extension-not-added",
+        reason: payload.reason,
+        extension: payload.extension,
+        id: payload.id,
+      });
     case "reaction":
       return Effect.map(newsOf(payload.entryId), (news) =>
         news === null ? null : { name: "reaction", news },

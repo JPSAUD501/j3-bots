@@ -72,14 +72,14 @@ const botExtensions: Feature = {
   },
   body: [
     {
-      en: "A bot can ask to add an extension from the Chrome Web Store to your browsers, or to remove one, on a card in its conversation that shows what you see before you add one yourself: what it is, where it comes from and what it can read and change. Nothing changes until you say yes, on any of your devices. Then each desktop app adds or removes it, now or the next time it’s connected, and your bots’ browser on the server follows.",
+      en: "A bot can ask to add an extension from the Chrome Web Store to your browsers, or to remove one, on a card in its conversation that shows what you see before you add one yourself: what it is, where it comes from and what it can read and change. Nothing changes until you say yes, on any of your devices. Then each desktop app adds or removes it, now or the next time it’s connected, and your bots’ browser on the server follows. If the store’s version by then asks for more than the card showed, it isn’t added, and you and the bot are told.",
       "pt-BR":
-        "Um bot pode pedir para adicionar uma extensão da Chrome Web Store aos seus navegadores, ou para remover uma, num cartão na conversa dele que mostra o que você vê antes de adicionar uma você mesmo: o que ela é, de onde vem e o que pode ler e mudar. Nada muda até você dizer sim, em qualquer um dos seus aparelhos. Aí cada app para computador a adiciona ou remove, na hora ou da próxima vez que se conectar, e o navegador dos seus bots no servidor acompanha.",
+        "Um bot pode pedir para adicionar uma extensão da Chrome Web Store aos seus navegadores, ou para remover uma, num cartão na conversa dele que mostra o que você vê antes de adicionar uma você mesmo: o que ela é, de onde vem e o que pode ler e mudar. Nada muda até você dizer sim, em qualquer um dos seus aparelhos. Aí cada app para computador a adiciona ou remove, na hora ou da próxima vez que se conectar, e o navegador dos seus bots no servidor acompanha. Se a versão da loja passar a pedir mais do que o cartão mostrou, ela não é adicionada, e você e o bot ficam sabendo.",
     },
     {
-      en: "A bot can also turn uBlock Origin Lite off for a site it works on, and on again, with uBlock Origin Lite’s own switch for that site, which counts for every tab of the site in that browser, yours too. No other extension can be turned off for one site, so a bot tells you, and you turn it off for the whole browser. uBlock Origin Lite’s switch for a site in its popup now works in the desktop app too.",
+      en: "A bot can also turn uBlock Origin Lite off for a site it works on, and on again, with uBlock Origin Lite’s own switch for that site, which counts for every tab of the site in that browser, yours too, so the conversation tells you each time. Turned back on, the site gets the filtering it had. No other extension can be turned off for one site, so a bot tells you, and you turn it off for the whole browser. uBlock Origin Lite’s switch for a site in its popup now works in the desktop app too.",
       "pt-BR":
-        "Um bot também pode desligar o uBlock Origin Lite para um site em que trabalha, e religar, com o próprio botão do uBlock Origin Lite para aquele site, que vale para todas as abas do site naquele navegador, as suas também. Nenhuma outra extensão pode ser desligada para um site só, então o bot te avisa, e você a desliga para o navegador inteiro. O botão do uBlock Origin Lite para um site, no pop-up dele, agora funciona também no app para computador.",
+        "Um bot também pode desligar o uBlock Origin Lite para um site em que trabalha, e religar, com o próprio botão do uBlock Origin Lite para aquele site, que vale para todas as abas do site naquele navegador, as suas também, então a conversa te avisa a cada vez. Religado, o site volta à filtragem que tinha. Nenhuma outra extensão pode ser desligada para um site só, então o bot te avisa, e você a desliga para o navegador inteiro. O botão do uBlock Origin Lite para um site, no pop-up dele, agora funciona também no app para computador.",
     },
   ],
   pulls: [492],
@@ -255,9 +255,9 @@ export const v0_20_0: ReleaseNotes = {
                 "0085 lembra dos bots do Telegram que o J3 Bots deixa de usar, para que o token de um que o seu hub criou seja revogado e pare de funcionar.",
             },
             {
-              en: "0086 adds the card a bot asks on to add or remove an extension, and keeps each one still open. It rewrites the conversations’ entries in place, which takes a moment on a large history.",
+              en: "0086 adds the card a bot asks on to add or remove an extension, keeps each one still open, and keeps each answer in order until it is handed on. It rewrites the conversations’ entries in place, which takes a moment on a large history.",
               "pt-BR":
-                "0086 adiciona o cartão em que um bot pede para adicionar ou remover uma extensão, e guarda cada um ainda aberto. Ela reescreve as entradas das conversas no lugar, o que leva um instante num histórico grande.",
+                "0086 adiciona o cartão em que um bot pede para adicionar ou remover uma extensão, guarda cada um ainda aberto e guarda cada resposta, em ordem, até ela ser repassada. Ela reescreve as entradas das conversas no lugar, o que leva um instante num histórico grande.",
             },
           ],
         },

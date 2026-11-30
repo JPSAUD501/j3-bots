@@ -20,13 +20,7 @@ import {
   WorkStepId,
 } from "./base.ts";
 import { FailureClass, FailureDetails, PermissionMode, ReceivedFailureClass } from "./bot.ts";
-import {
-  BrowserExtensionIcon,
-  BrowserExtensionId,
-  BrowserExtensionReach,
-  BrowserTabIcon,
-  BrowserTabRef,
-} from "./browser.ts";
+import { BrowserExtensionCard, BrowserTabIcon, BrowserTabRef } from "./browser.ts";
 import { ConnectorGlyph, ListingRef, SetupPageUrl } from "./connector.ts";
 import { Elicitation } from "./elicitation.ts";
 import { ThemeId } from "./theme.ts";
@@ -1173,28 +1167,6 @@ export const BotAppDeleteEntry = Schema.TaggedStruct("bot-app-delete", {
 export type BotAppDeleteEntry = typeof BotAppDeleteEntry.Type;
 
 /**
- * An extension a bot asks to add to the person's browsers, or to remove from
- * them, as its card shows it (decision 0129): what the review before an
- * extension is added shows, read from its package by the server. Its name
- * and description are given in each language J3 Bots speaks (`texts`), the
- * first the one a client falls back on, so each client shows its own.
- */
-export const BrowserExtensionCard = Schema.Struct({
-  id: BrowserExtensionId,
-  version: Schema.String.check(Schema.isMaxLength(64)),
-  icon: Schema.NullOr(BrowserExtensionIcon),
-  texts: Schema.NonEmptyArray(
-    Schema.Struct({
-      language: Schema.String.check(Schema.isMaxLength(16)),
-      name: Schema.String.check(Schema.isMaxLength(256)),
-      description: Schema.String.check(Schema.isMaxLength(1024)),
-    }),
-  ).check(Schema.isMaxLength(8)),
-  ...BrowserExtensionReach,
-});
-export type BrowserExtensionCard = typeof BrowserExtensionCard.Type;
-
-/**
  * A bot asks the operator to add an extension from the Chrome Web Store to
  * their browsers, or to remove one (decision 0129), in the conversation or
  * room its turn speaks to. Only the operator's yes (`card.answer` with
@@ -1480,6 +1452,29 @@ const notices = <Failure extends Schema.Top>(failure: Failure) =>
       pinned: Schema.Array(PinKey),
       unpinned: Schema.Array(PinKey),
       moved: Schema.Boolean,
+    }),
+    /**
+     * Bot `botId` turned extension `extension` (its name) on or off for
+     * site `site`, with the extension's own switch (decision 0129). It holds
+     * for the hosts under the site too, and for the operator's tabs of them
+     * in that browser. Shown where its turn speaks.
+     */
+    Schema.TaggedStruct("extension-site", {
+      botId: BotId,
+      extension: Schema.String.check(Schema.isMaxLength(256)),
+      site: Schema.String.check(Schema.isMaxLength(255)),
+      on: Schema.Boolean,
+    }),
+    /**
+     * An extension the operator said yes to adding on bot `botId`'s card was
+     * not added: a desktop found the Chrome Web Store's version asks for
+     * more than the card showed (`asks-more`), or the store did not give it
+     * for a week (`unreachable`). Shown where the card is.
+     */
+    Schema.TaggedStruct("extension-not-added", {
+      botId: BotId,
+      extension: Schema.String.check(Schema.isMaxLength(256)),
+      reason: Schema.Literals(["asks-more", "unreachable"]),
     }),
     /**
      * In a bot's Telegram conversation: J3 Bots read nothing there from

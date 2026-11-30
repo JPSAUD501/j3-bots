@@ -6,6 +6,7 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import { MAX_ATTACHMENT_NAME_LENGTH, MAX_ATTACHMENT_SIZE } from "./attachment.ts";
 import { DeviceId, NonNegativeInt, PositiveInt } from "./base.ts";
 import {
+  BrowserExtensionCard,
   BrowserExtensionId,
   BrowserLoginOffer,
   BrowserPageInput,
@@ -387,6 +388,18 @@ export const BrowserStoreExtension = Schema.Struct({
   hosts: Schema.Array(Schema.String.check(Schema.isMaxLength(1024))).check(Schema.isMaxLength(200)),
 });
 export type BrowserStoreExtension = typeof BrowserStoreExtension.Type;
+
+/**
+ * An extension from the Chrome Web Store a desktop has, as it tells the
+ * server: what the person agreed it may use, and whether it runs there, on
+ * and not withdrawn by Google. The server's browser runs only those that
+ * run; one that does not is still one a bot may ask to remove.
+ */
+export const BrowserHeldExtension = Schema.Struct({
+  ...BrowserStoreExtension.fields,
+  runs: Schema.Boolean,
+});
+export type BrowserHeldExtension = typeof BrowserHeldExtension.Type;
 
 /** The most extensions from the store a host tells of. */
 export const MAX_BROWSER_STORE_EXTENSIONS = 200;
@@ -910,11 +923,11 @@ export const BrowserHostRpcs = RpcGroup.make(
   }),
   /**
    * For a host with `storeExtensions`: the extensions from the Chrome Web
-   * Store it runs, those on and not withdrawn by Google, at once and again
-   * whenever they change, until the connection ends.
+   * Store it has, each with whether it runs, at once and again whenever
+   * they change, until the connection ends.
    */
   Rpc.make("extensions.store", {
-    success: Schema.Array(BrowserStoreExtension).check(
+    success: Schema.Array(BrowserHeldExtension).check(
       Schema.isMaxLength(MAX_BROWSER_STORE_EXTENSIONS),
     ),
     error: BrowserHostError,
@@ -924,10 +937,11 @@ export const BrowserHostRpcs = RpcGroup.make(
    * For a host with `extensionChanges`: adds and removes the extensions the
    * person said yes to on bots' cards. Each to add comes from the store, as
    * the person's own add does, and is added only within what its card
-   * showed: a newer version that asks for more is not added. One already
-   * there, from wherever, is left as it is; only one from the store is
-   * removed. `retry` names those the store did not answer for, to give
-   * again at the next connection.
+   * showed. One already there, from wherever, is left as it is; only one
+   * from the store is removed. `retry` names those the store did not answer
+   * for, to give again at the next connection; `refused`, those whose
+   * version from the store now asks for more than the card showed, which
+   * are not added.
    */
   Rpc.make("extensions.change", {
     payload: BrowserExtensionChanges,
@@ -935,7 +949,20 @@ export const BrowserHostRpcs = RpcGroup.make(
       retry: Schema.Array(BrowserExtensionId).check(
         Schema.isMaxLength(MAX_BROWSER_STORE_EXTENSIONS),
       ),
+      refused: Schema.Array(BrowserExtensionId).check(
+        Schema.isMaxLength(MAX_BROWSER_STORE_EXTENSIONS),
+      ),
     }),
+    error: BrowserHostError,
+  }),
+  /**
+   * For a host with `extensionChanges`: the card of `id`, an extension from
+   * the store it has, read from its own copy as its review reads one, for a
+   * bot's ask to remove it. Fails `unsupported` for one it does not have.
+   */
+  Rpc.make("extensions.card", {
+    payload: { id: BrowserExtensionId },
+    success: BrowserExtensionCard,
     error: BrowserHostError,
   }),
   /**

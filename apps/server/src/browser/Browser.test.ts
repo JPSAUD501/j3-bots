@@ -386,6 +386,7 @@ it.effect("follows the extensions from the store a desktop runs, until it is rev
       version: "1.0",
       permissions: ["storage"],
       hosts: ["https://example.test/*"],
+      runs: true,
     };
     yield* host.runFromStore([extension]);
     yield* followedBy((count) => count === 1);
@@ -393,6 +394,28 @@ it.effect("follows the extensions from the store a desktop runs, until it is rev
 
     yield* (yield* DeviceAuth).revoke(computer);
     yield* followedBy((count) => count === undefined);
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("stops following a desktop that comes back unable to run extensions", () =>
+  Effect.gen(function* () {
+    const server = yield* TestServerBrowser;
+    const computer = yield* operatorDevice("Laptop");
+    const first = yield* desktop(computer, { storeExtensions: true });
+    yield* first.host.runFromStore([
+      {
+        id: BrowserExtensionId.make("abcdefghijklmnopabcdefghijklmnop"),
+        version: "1.0",
+        permissions: [],
+        hosts: [],
+        runs: true,
+      },
+    ]);
+    while (!(yield* server.followed).has(computer)) yield* Effect.yieldNow;
+    yield* Scope.close(first.attached, Exit.void);
+    // Started again with Chromium's sandbox off, where no extension runs.
+    yield* desktop(computer, {});
+    assert.isFalse((yield* server.followed).has(computer));
   }).pipe(Effect.provide(TestDomain.layer)),
 );
 

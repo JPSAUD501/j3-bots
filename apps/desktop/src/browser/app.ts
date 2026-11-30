@@ -441,12 +441,17 @@ export const serveBrowser = (options: {
 
     const browser = yield* makeDesktopBrowser({
       permissions,
-      storeExtensions: extensions.storeExtensions,
-      extensions: {
-        changeExtensions: extensions.change,
-        readExtensions: ({ site }) => extensions.read(site),
-        extensionSite: extensions.site,
-      },
+      // Where extensions cannot run, the server follows none from here and hands here no change.
+      ...(extensions.state().unavailable === null
+        ? {
+            storeExtensions: {
+              held: extensions.storeExtensions,
+              change: extensions.change,
+              card: extensions.card,
+            },
+          }
+        : {}),
+      extensions: { readExtensions: extensions.read, extensionSite: extensions.site },
       // On Wayland no window is out of the person's sight: the tabs no window
       // shows wait hidden in one of the app's on their screen.
       ...(onWayland()

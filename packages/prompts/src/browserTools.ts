@@ -12,6 +12,7 @@ import {
   BrowserTimeout,
   type BrowserToolName,
   MAX_BROWSER_EXPRESSION_LENGTH,
+  MAX_BROWSER_STORE_EXTENSIONS,
   MAX_BROWSER_TYPE_LENGTH,
 } from "@j3-bots/contracts";
 import * as Schema from "effect/Schema";
@@ -399,7 +400,7 @@ export const browserTools = {
     [
       "See the extensions J3 Bots' browser runs, ask your user to add or remove one, and turn one on or off for a site.",
       "`list` gives the extensions of the browser a tab runs in, the J3 Bots app on your user's computer or the server's, each with where it came from: `j3` for one that comes with J3 Bots, `store` for one from the Chrome Web Store, `folder` for one your user loaded from their computer. An extension runs in every tab of its browser but your user's private ones.",
-      "An extension is on or off for a site only through a switch of its own. uBlock Origin Lite, the ad blocker that comes with J3 Bots, has one, its filtering for the site: `list` gives it as `site`, and `site` turns it, for every tab of that site in that browser, your user's too, and reloads the tab so it takes effect. No other extension can be turned off for a site or a tab; your user can turn one off for the whole browser on the extensions page.",
+      "An extension is on or off for a site only through a switch of its own. uBlock Origin Lite, the ad blocker that comes with J3 Bots, has one, its filtering for the site: `list` gives it as `site`, and `site` turns it for the tab's host and the hosts under it, in every tab of them in that browser, your user's too, and reloads the tab so it takes effect. On again, the site has the filtering it had before. No other extension can be turned off for a site or a tab; your user can turn one off for the whole browser on the extensions page.",
       "`add` and `remove` put a card in your reply that shows your user the extension, where it comes from and what it can reach. Nothing changes until they say yes, on any of their devices; then each J3 Bots app on their computers adds or removes it, and the server's browser runs what the apps run. You are woken when they answer.",
     ],
     BrowserExtensionsToolInput,
@@ -469,11 +470,16 @@ export const EXTENSION_NOTES = {
   unknown: (id: string) =>
     `Nothing was asked: the Chrome Web Store has no extension ${id} for J3 Bots' browsers.`,
   withdrawn: (id: string) =>
-    `Nothing was asked: Google withdrew ${id} from the Chrome Web Store, so it cannot be added.`,
+    `Nothing was asked: Google withdrew ${id} from the Chrome Web Store, so it cannot be added. One your user has can still be removed.`,
   unreachable: "Nothing was asked: the Chrome Web Store did not answer. Try again later.",
   package: (id: string) =>
     `Nothing was asked: the package the Chrome Web Store gave for ${id} is not one J3 Bots' browsers run, which take Manifest V3 extensions only.`,
   installed: (id: string) => `Nothing was asked: ${id} is already in your user's browsers.`,
+  noCopy: (id: string) =>
+    `Nothing was asked: neither the server nor a J3 Bots app open now keeps a copy of ${id} to show your user. Ask again once the app on the computer that has it is open.`,
+  otherOpen: (id: string, ask: "add" | "remove") =>
+    `Nothing was asked: your card asking your user to ${ask} ${id} is still open. Wait for their answer.`,
+  tooMany: `Nothing was asked: ${MAX_BROWSER_STORE_EXTENSIONS} changes of extensions, as many as J3 Bots holds, already wait for a J3 Bots app that has not connected since, or on cards your user has not answered. Ask again once fewer wait.`,
   comesWithJ3: (id: string) =>
     `Nothing was asked: ${id} comes with J3 Bots and is not removed; your user can turn it off on the extensions page.`,
   notFollowed: (id: string) =>
@@ -482,11 +488,12 @@ export const EXTENSION_NOTES = {
     `The browser this tab runs in does not run ${id}, so nothing was done. Call \`browser_extensions\` with \`list\` to see the ones it does.`,
   noSwitch: (name: string) =>
     `Nothing was done: ${name} has no switch for one site, and runs in every tab of its browser. Your user can turn it off for the whole browser on the extensions page.`,
-  notSite: "Nothing was done: this tab's page is not a site, so no extension is on or off for it.",
+  notSite:
+    "Nothing was done: an extension is turned on or off only for one site, and this tab's page is on none: a browser's own page, a file, or a host such as `localhost` or `github.io` that names no single site.",
   oldApp:
     "The J3 Bots app this tab runs in cannot say or change which extensions run for a site, so nothing was done. Your user can update it.",
   turned: (name: string, site: string, on: boolean) =>
-    `${name} is now ${on ? "on" : "off"} for ${site} in this browser, in every tab of that site, and this tab reloaded to take it.`,
+    `${name} is now ${on ? "on" : "off"} for ${site} and the hosts under it in this browser, in every tab of them, and this tab reloaded to take it.`,
 } as const;
 
 /**

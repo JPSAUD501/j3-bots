@@ -6,25 +6,31 @@ import {
   apiPermissionsOf,
   askedBeyond,
   BUNDLED_EXTENSIONS,
+  cardOf,
   CHROME_WEB_STORE_PUBLISHER,
   decodeSiteOn,
+  decodeSiteTurned,
   ExtensionManifestJson,
   hostAccessOf,
   lacksOf,
   localizedManifest,
   optionsPageOf,
   reviewOf as readReview,
+  SiteMode,
   siteSwitchOf,
   storeExtensionOf,
+  type SwitchableSite,
   type ExtensionManifest,
   unpackedExtensionIdOf,
 } from "@j3-bots/browser/extensions";
 import {
+  type BrowserExtensionCard,
   type BrowserExtensionChanges,
   BrowserExtensionId,
   BrowserHostError,
   type BrowserHostExtension,
-  type BrowserSiteHost,
+  type BrowserHeldExtension,
+  BrowserSiteHost,
   type BrowserStoreExtension,
 } from "@j3-bots/contracts";
 import type { DesktopBrowserCommand } from "@j3-bots/desktop-bridge";
@@ -87,6 +93,9 @@ const EXTENSIONS_FILE = "browser-extensions.json";
  * and the extensions they added from the Chrome Web Store, with whether
  * Google withdrew one.
  */
+/** The most sites kept with the mode they had before a bot turned an extension off for them. */
+const MAX_SITES_OFF = 1_000;
+
 const KeptExtensions = Schema.Struct({
   off: Schema.Array(BrowserExtensionId),
   pinned: Schema.Array(BrowserExtensionId),
@@ -94,6 +103,15 @@ const KeptExtensions = Schema.Struct({
   store: Schema.Array(
     Schema.Struct({ id: BrowserExtensionId, withdrawn: Schema.NullOr(ExtensionWithdrawal) }),
   ).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+  /**
+   * The sites a bot turned an extension's own switch off for, with the mode
+   * each had then, to turn it back to (decision 0129).
+   */
+  sitesOff: Schema.Array(
+    Schema.Struct({ extension: BrowserExtensionId, site: BrowserSiteHost, mode: SiteMode }),
+  )
+    .check(Schema.isMaxLength(MAX_SITES_OFF))
+    .pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 });
 type KeptExtensions = typeof KeptExtensions.Type;
 
@@ -103,6 +121,7 @@ const FIRST: KeptExtensions = {
   pinned: BUNDLED_EXTENSIONS.map((extension) => extension.id),
   unpacked: [],
   store: [],
+  sitesOff: [],
 };
 
 /** How long after the browser starts, and then how often, the store is asked for updates. */
@@ -168,28 +187,38 @@ export interface BrowserExtensions {
   /** The tab in front changed, or the browser's window went: the popup closes. */
   readonly closePopup: () => void;
   /**
-   * The extensions from the Chrome Web Store that run here, now and as they
-   * change, with what the person agreed each may use: the server's browser
-   * runs them too (decision 0129).
+   * The extensions from the Chrome Web Store here, now and as they change,
+   * with what the person agreed each may use and whether it runs: the
+   * server's browser runs those that run too (decision 0129).
    */
-  readonly storeExtensions: Stream.Stream<ReadonlyArray<BrowserStoreExtension>>;
+  readonly storeExtensions: Stream.Stream<ReadonlyArray<BrowserHeldExtension>>;
   /**
    * Adds and removes what the person said yes to on bots' cards (decision
    * 0129), as the server asks: an extension is added only within what the
    * person agreed it may use. Answers the ones to add again later, which
-   * the store could not give now.
+   * the store could not give now, and those refused, whose version from the
+   * store asks for more than the person agreed to.
    */
-  readonly change: (
-    changes: BrowserExtensionChanges,
-  ) => Effect.Effect<{ readonly retry: ReadonlyArray<BrowserExtensionId> }>;
+  readonly change: (changes: BrowserExtensionChanges) => Effect.Effect<{
+    readonly retry: ReadonlyArray<BrowserExtensionId>;
+    readonly refused: ReadonlyArray<BrowserExtensionId>;
+  }>;
+  /**
+   * The card of `id`, an extension from the store here, read from its own
+   * copy as its review reads one, for a bot's ask to remove it.
+   */
+  readonly card: (id: BrowserExtensionId) => Effect.Effect<BrowserExtensionCard, BrowserHostError>;
   /** The extensions that run in the shared tabs, and whether each with a switch for a site is on for `site`. */
-  readonly read: (
-    site: BrowserSiteHost | null,
-  ) => Effect.Effect<ReadonlyArray<BrowserHostExtension>, BrowserHostError>;
-  /** Turns `extension`'s own switch for `site`, as its popup would. */
+  readonly read: (input: {
+    readonly site: SwitchableSite | null;
+  }) => Effect.Effect<ReadonlyArray<BrowserHostExtension>, BrowserHostError>;
+  /**
+   * Turns `extension`'s own switch for `site`, as its popup would. Back on,
+   * the site takes the mode it had when it was turned off here.
+   */
   readonly site: (input: {
     readonly extension: BrowserExtensionId;
-    readonly site: BrowserSiteHost;
+    readonly site: SwitchableSite;
     readonly on: boolean;
   }) => Effect.Effect<void, BrowserHostError>;
 }
@@ -661,29 +690,29 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
   /**
    * Adds `agreed`, which the person said yes to on a bot's card, if the
    * version the store gives asks for no more than the card showed them:
-   * one that asks for more is a question the card never asked. Answers
-   * whether to try again later, the store having given nothing now.
+   * one that asks for more is a question the card never asked, and is
+   * refused. `retry` when the store gave nothing now, to try again later.
    */
   const addAgreed = Effect.fn("DesktopBrowser.extensions.addAgreed")(function* (
     agreed: BrowserStoreExtension,
   ) {
     const { id } = agreed;
-    if (known.has(id)) return false;
-    if (unavailable !== null) return true;
+    if (known.has(id)) return "done" as const;
     const got = yield* fromStore(store.fetch(id)).pipe(
       Effect.catch((reason) => Effect.succeed(reason)),
     );
-    if (typeof got === "string") return got === "unreachable";
-    const beyond = askedBeyond(got.manifest, agreed);
-    if (beyond.permissions.length > 0 || beyond.hosts.length > 0 || known.has(id)) {
-      if (!known.has(id))
-        yield* Effect.logWarning(
-          `The extension ${id} now asks for more than the person said yes to, so it was not added`,
-        );
+    if (typeof got === "string") return got === "unreachable" ? "retry" : "done";
+    // The person added it themselves meanwhile.
+    if (known.has(id)) {
       yield* store.discard(got);
-      return false;
+      return "done" as const;
     }
-    return !(yield* place(got));
+    const beyond = askedBeyond(got.manifest, agreed);
+    if (beyond.permissions.length > 0 || beyond.hosts.length > 0) {
+      yield* store.discard(got);
+      return "refused" as const;
+    }
+    return (yield* place(got)) ? "done" : "retry";
   });
 
   const change = Effect.fn("DesktopBrowser.extensions.change")(
@@ -692,13 +721,41 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
       for (const id of changes.remove)
         if (known.get(id)?.source._tag === "store") yield* remove(id);
       const retry: Array<BrowserExtensionId> = [];
-      for (const agreed of changes.add) if (yield* addAgreed(agreed)) retry.push(agreed.id);
+      const refused: Array<BrowserExtensionId> = [];
+      for (const agreed of changes.add) {
+        const added = yield* addAgreed(agreed);
+        if (added === "retry") retry.push(agreed.id);
+        if (added === "refused") refused.push(agreed.id);
+      }
       changed();
-      return { retry };
+      return { retry, refused };
     },
     changing.withPermits(1),
     Effect.provideContext(context),
   );
+
+  const card = Effect.fn("DesktopBrowser.extensions.card")(function* (id: BrowserExtensionId) {
+    const entry = known.get(id);
+    if (entry === undefined || entry.source._tag !== "store" || entry.manifest === null)
+      return yield* new BrowserHostError({
+        reason: "unsupported",
+        detail: "This browser has no such extension from the store.",
+      });
+    return yield* cardOf({
+      id,
+      folder: entry.folder,
+      manifest: entry.manifest,
+      icon: iconOf(entry.folder, entry.manifest),
+    }).pipe(
+      Effect.mapError(
+        () =>
+          new BrowserHostError({
+            reason: "unsupported",
+            detail: "The extension's own copy could not be read.",
+          }),
+      ),
+    );
+  }, Effect.provideContext(context));
 
   // -------------------------------------------------------------------------
   // An extension's own switch for a site
@@ -757,9 +814,11 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
       sitesLock.withPermits(1),
     );
 
-  const readSites = Effect.fn("DesktopBrowser.extensions.read")(function* (
-    site: BrowserSiteHost | null,
-  ) {
+  const readSites = Effect.fn("DesktopBrowser.extensions.read")(function* ({
+    site,
+  }: {
+    readonly site: SwitchableSite | null;
+  }) {
     const runs = [...known.values()].filter((entry) => running(entry.id));
     return yield* Effect.forEach(runs, (entry) =>
       Effect.gen(function* () {
@@ -786,7 +845,7 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
 
   const setSite = Effect.fn("DesktopBrowser.extensions.site")(function* (input: {
     readonly extension: BrowserExtensionId;
-    readonly site: BrowserSiteHost;
+    readonly site: SwitchableSite;
     readonly on: boolean;
   }) {
     const switched = siteSwitchOf(input.extension);
@@ -794,15 +853,31 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
       return yield* notRun(
         "This browser runs no such extension, or it has no switch for one site.",
       );
-    const now = yield* inExtensionPage(
+    const same = (off: KeptExtensions["sitesOff"][number]) =>
+      off.extension === input.extension && off.site === input.site;
+    const had = kept.get().sitesOff.find(same);
+    const turned = yield* inExtensionPage(
       input.extension,
       switched.page,
-      switched.turn(input.site, input.on),
+      switched.turn(input.site, input.on ? { on: true, mode: had?.mode ?? null } : { on: false }),
     ).pipe(
-      Effect.flatMap(decodeSiteOn),
+      Effect.flatMap(decodeSiteTurned),
       Effect.mapError(() => notRun("The extension did not take the switch.")),
     );
-    if (now !== input.on) return yield* notRun("The extension did not take the switch.");
+    if (turned.on !== input.on) return yield* notRun("The extension did not take the switch.");
+    const now = kept.get();
+    const others = now.sitesOff.filter((off) => !same(off));
+    // Turned off again, a site keeps the mode it had the first time.
+    const mode = had?.mode ?? turned.before;
+    kept.set({
+      ...now,
+      sitesOff:
+        input.on || mode === null
+          ? others
+          : [...others, { extension: input.extension, site: input.site, mode }].slice(
+              -MAX_SITES_OFF,
+            ),
+    });
   });
 
   // -------------------------------------------------------------------------
@@ -894,6 +969,7 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
       pinned: now.pinned.filter((each) => each !== id),
       unpacked: now.unpacked.filter((each) => each.id !== id),
       store: now.store.filter((each) => each.id !== id),
+      sitesOff: now.sitesOff.filter((each) => each.extension !== id),
     });
     if (entry.source._tag === "store") yield* store.forget(id);
     yield* Effect.promise(() =>
@@ -1141,8 +1217,9 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     closePopup: () => {
       if (shown !== null) closePopup(shown, false);
     },
-    storeExtensions: unavailable === null ? store.running : Stream.make([]),
+    storeExtensions: store.held,
     change,
+    card,
     read: readSites,
     site: setSite,
     addFromStorePage: (id) => Effect.runPromiseWith(context)(add(id)),

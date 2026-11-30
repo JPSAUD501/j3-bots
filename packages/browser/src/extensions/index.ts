@@ -7,8 +7,18 @@ export { BUNDLED_EXTENSIONS, type BundledExtension, UBLOCK_ORIGIN_LITE } from ".
 export { CHROME_WEB_STORE_PUBLISHER, CrxRejected, type VerifiedCrx, verifyCrx } from "./crx.ts";
 export { ExtensionInstallFailed, installExtensionArchive } from "./install.ts";
 export { type LocalizedManifest, localizedManifest } from "./localize.ts";
-export { reviewOf } from "./review.ts";
-export { decodeSiteOn, type SiteSwitch, siteSwitchOf } from "./sites.ts";
+export { cardOf, reviewOf } from "./review.ts";
+export {
+  decodeSiteOn,
+  decodeSiteTurned,
+  SiteMode,
+  type SiteSwitch,
+  type SiteTurn,
+  type SiteTurned,
+  siteSwitchOf,
+  SwitchableSite,
+  switchableSite,
+} from "./sites.ts";
 export {
   accessOf,
   actionOf,

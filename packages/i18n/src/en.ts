@@ -1350,6 +1350,12 @@ export const en = {
     "{name} was paused: its schedule couldn’t be read. Edit it to turn it back on.",
   "notice.lookChanged": "{bot} changed {target}’s look.",
   "notice.operatorNamed": "{bot} saved your name: your bots now call you {name}.",
+  "notice.extensionSiteOff": "{bot} turned off {extension} for {site}, for your tabs there too.",
+  "notice.extensionSiteOn": "{bot} turned {extension} back on for {site}, for your tabs there too.",
+  "notice.extensionNotAddedAsksMore":
+    "{extension} wasn’t added: the store’s version now asks for more than you agreed to.",
+  "notice.extensionNotAddedUnreachable":
+    "{extension} wasn’t added: the Chrome Web Store didn’t answer for a week.",
   "notice.retry": "Try again",
   "notice.openConversation": "Open",
 
@@ -1380,6 +1386,9 @@ export const en = {
   "eventLine.routineUnreadable": "Routine {name} paused: its schedule couldn’t be read",
   "eventLine.lookChanged": "{bot} changed {target}’s look",
   "eventLine.operatorNamed": "{bot} saved your name: {name}",
+  "eventLine.extensionSiteOff": "{bot} turned off {extension} for {site}, for your tabs there too",
+  "eventLine.extensionSiteOn":
+    "{bot} turned {extension} back on for {site}, for your tabs there too",
   "eventLine.withStatus": "{line}, {status}",
   "eventLine.opensPair": "Opens their conversation",
   "eventLine.opensPairs": "Lists their conversations",

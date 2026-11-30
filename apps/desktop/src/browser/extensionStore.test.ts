@@ -82,23 +82,26 @@ const versionIn = (folder: string) =>
   });
 
 const firstSent = (store: Effect.Success<ReturnType<typeof startIn>>) =>
-  Stream.runHead(store.running).pipe(Effect.map(Option.getOrThrow));
+  Stream.runHead(store.held).pipe(Effect.map(Option.getOrThrow));
 
-it.effect("tells the server first of the extensions installed and on, as the browser starts", () =>
-  Effect.gen(function* () {
-    const world = yield* worldOf;
-    const before = yield* startIn(world);
-    const on = yield* added(world, before, pair("rsa"), {
-      version: "1.0",
-      permissions: ["storage"],
-    });
-    const off = yield* added(world, before, pair("rsa"), { version: "2.0" });
-    world.off.add(off);
-    const store = yield* startIn(world);
-    assert.deepStrictEqual(yield* firstSent(store), [
-      { id: on, version: "1.0", permissions: ["storage"], hosts: [] },
-    ]);
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+it.effect(
+  "tells the server first of the extensions installed, and which are on, as the browser starts",
+  () =>
+    Effect.gen(function* () {
+      const world = yield* worldOf;
+      const before = yield* startIn(world);
+      const on = yield* added(world, before, pair("rsa"), {
+        version: "1.0",
+        permissions: ["storage"],
+      });
+      const off = yield* added(world, before, pair("rsa"), { version: "2.0" });
+      world.off.add(off);
+      const store = yield* startIn(world);
+      assert.deepStrictEqual(yield* firstSent(store), [
+        { id: on, version: "1.0", permissions: ["storage"], hosts: [], runs: true },
+        { id: off, version: "2.0", permissions: [], hosts: [], runs: false },
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
 it.effect(
@@ -118,7 +121,10 @@ it.effect(
       assert.deepStrictEqual(world.told, [`stop ${id}`]);
       assert.isFalse(store.mayRun(id));
       assert.deepStrictEqual(world.kept, [{ id, withdrawn: "malware" }]);
-      assert.deepStrictEqual(yield* firstSent(store), []);
+      assert.deepStrictEqual(
+        (yield* firstSent(store)).map((each) => each.runs),
+        [false],
+      );
       // It stays withdrawn through a restart, and is never downloaded again.
       const again = yield* startIn(world);
       assert.isFalse(again.mayRun(id));
@@ -126,7 +132,10 @@ it.effect(
       yield* again.check.pipe(fromFake(world));
       assert.deepStrictEqual(world.told, [`stop ${id}`, `placed ${id}`]);
       assert.isTrue(again.mayRun(id));
-      assert.strictEqual((yield* firstSent(again)).length, 1);
+      assert.deepStrictEqual(
+        (yield* firstSent(again)).map((each) => each.runs),
+        [true],
+      );
       assert.deepStrictEqual(world.fake.downloads(), [id]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

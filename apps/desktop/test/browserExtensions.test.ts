@@ -2,6 +2,7 @@
 import { CommandId, ServerOrigin } from "@j3-bots/contracts";
 import {
   ExtensionManifestJson,
+  SwitchableSite,
   UBLOCK_ORIGIN_LITE,
   unpackedExtensionIdOf,
 } from "@j3-bots/browser/extensions";
@@ -203,8 +204,22 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* step((window) =>
           window.getByRole("button", { name: UBOL }).click({ timeout: STEP }),
         );
-        const popup = popupText(app, `chrome-extension://${UBLOCK_ORIGIN_LITE.id}/popup.html`);
+        const popupPage = `chrome-extension://${UBLOCK_ORIGIN_LITE.id}/popup.html`;
+        const popup = popupText(app, popupPage);
         yield* until(popup, (text) => text.includes("127.0.0.1"));
+        // The person sets the site's mode to complete (3) there, as its slider does.
+        const COMPLETE = "3";
+        const mode = inPage(
+          app,
+          popupPage,
+          `chrome.runtime.sendMessage({ what: "getFilteringMode", hostname: "127.0.0.1" })`,
+        );
+        const setComplete = inPage(
+          app,
+          popupPage,
+          `chrome.runtime.sendMessage({ what: "setFilteringMode", hostname: "127.0.0.1", level: ${COMPLETE} })`,
+        );
+        assert.strictEqual(yield* setComplete, COMPLETE);
         // Focus leaving it for the window's page closes it, as a menu closes. (A click by
         // Playwright reaches the page alone and moves no focus between views; a person's does.)
         yield* focusBrowser(app);
@@ -228,11 +243,22 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           tools
             .extensionSite(bot, { tab, extension: UBLOCK_ORIGIN_LITE.id, on })
             .pipe(Effect.orDie);
-        assert.deepStrictEqual(yield* turn(false), { name: UBOL, site: "127.0.0.1" });
+        assert.deepStrictEqual(yield* turn(false), {
+          name: UBOL,
+          site: yield* Schema.decodeEffect(SwitchableSite)("127.0.0.1"),
+        });
         yield* until(inPage(app, desk, "asked()"), (answer) => answer === "loaded loaded");
         assert.strictEqual(yield* onForSite, false);
         yield* turn(true);
         yield* until(inPage(app, desk, "asked()"), (answer) => answer === "blocked loaded");
+        // Back on, the site has the mode the person gave it, not the default.
+        yield* step((window) =>
+          window.getByRole("button", { name: UBOL }).click({ timeout: STEP }),
+        );
+        yield* until(popup, (text) => text.includes("127.0.0.1"));
+        assert.strictEqual(yield* mode, COMPLETE);
+        yield* focusBrowser(app);
+        yield* until(popup, (text) => text === "");
         // Closed, its tab leaves the strip, which then has the person's alone.
         yield* tools.close(bot, { tab }).pipe(Effect.orDie);
         yield* until(

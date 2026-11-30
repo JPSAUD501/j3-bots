@@ -1420,6 +1420,12 @@ export function galleryVariants(now: DateTime.Utc) {
     }),
     notice("notice-behind", { _tag: "observation-failed" }),
     notice("notice-too-long", { _tag: "too-long" }),
+    notice("notice-extension-not-added", {
+      _tag: "extension-not-added",
+      botId: ids.juniper,
+      extension: "Reading Ruler",
+      reason: "asks-more",
+    }),
   ];
   /** Notices told in event lines, not in notice lines. */
   const noticeEvents: ReadonlyArray<NoticeEntry> = [
@@ -1458,6 +1464,13 @@ export function galleryVariants(now: DateTime.Utc) {
       pinned: [],
       unpinned: [],
       moved: true,
+    }),
+    notice("notice-extension-site", {
+      _tag: "extension-site",
+      botId: ids.juniper,
+      extension: "uBlock Origin Lite",
+      site: "example.com",
+      on: false,
     }),
   ];
   /** A later version of an app: a line that says what changed, where the first was its card. */
