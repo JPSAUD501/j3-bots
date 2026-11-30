@@ -107,6 +107,7 @@ const appWindow: Feature = {
         "Na janela própria de um app, o ícone dele ficava encostado na borda da janela e o Fixar embaixo do botão de fechar. Agora o cabeçalho fica tão afastado das bordas quanto o da janela principal, ao lado dos botões da janela. Os botões e campos de um app usam a fonte dele e a cor de texto do seu tema, em vez das do sistema.",
     },
   ],
+  pulls: [493],
 };
 
 const appsAreYours: Feature = {
@@ -121,6 +122,7 @@ const appsAreYours: Feature = {
         "O cabeçalho, o cartão e o ícone de um app não dizem mais qual bot o fez, e a página Apps mostra todos os apps numa lista só, em vez de uma por bot. Quem fez cada versão continua aparecendo em Versões, e os detalhes de um bot listam os apps que ele fez.",
     },
   ],
+  pulls: [493],
 };
 
 export const v0_20_0: ReleaseNotes = {
