@@ -80,6 +80,21 @@ const steadyPopups: Feature = {
   pulls: [489],
 };
 
+const answeredOnTheEnd: Feature = {
+  title: {
+    en: "A message sent as a bot finishes gets its answer",
+    "pt-BR": "Uma mensagem mandada quando um bot termina recebe resposta",
+  },
+  body: [
+    {
+      en: "A message you sent just as a bot finished answering could go unanswered: the bot answered it, but the answer never reached the conversation. Now it does.",
+      "pt-BR":
+        "Uma mensagem mandada bem na hora em que um bot terminava de responder podia ficar sem resposta: o bot respondia, mas a resposta não chegava à conversa. Agora chega.",
+    },
+  ],
+  pulls: [490],
+};
+
 export const v0_20_0: ReleaseNotes = {
   version: "0.20.0",
   summary: {
@@ -113,6 +128,10 @@ export const v0_20_0: ReleaseNotes = {
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
       features: [storeExtensions, steadyPopups],
+    },
+    {
+      title: { en: "Bots and conversations", "pt-BR": "Bots e conversas" },
+      features: [answeredOnTheEnd],
     },
   ],
   updating: [

@@ -282,8 +282,8 @@ export const layer: Layer.Layer<
 > = hasAdminSocket(process.platform) ? served : Layer.empty;
 
 /**
- * The same routes, served on the pipe the server inherited at `fd` from the
- * process that started it (`pipe.ts`).
+ * The same routes, served on the pipe the server inherited from the process
+ * that started it (`pipe.ts`).
  */
-export const pipeLayer = (fd: number) =>
-  Ports.serve(routes, Pipe.server(fd), { logAddress: false });
+export const pipeLayer = (pipe: Pipe.InheritedPipe) =>
+  Ports.serve(routes, Pipe.server(pipe), { logAddress: false });

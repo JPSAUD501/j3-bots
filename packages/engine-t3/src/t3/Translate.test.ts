@@ -1859,6 +1859,67 @@ describe("what a running turn takes from outside it", () => {
     assert.deepStrictEqual(taken(diff(mirror, view, at, noProviders)), []);
   });
 
+  // The engine checks the run against the state it read when the steer came
+  // in and commits the restart after the provider's end of the run (**Read**
+  // at `bc0f04d`, `Orchestrator.ts`, the steer's status check and its
+  // `steering_restart` attempt; **Verified** with the scripted agent).
+  const ends = (events: ReadonlyArray<EventBody>) =>
+    events.flatMap((body) =>
+      body._tag === "turn-finished" || body._tag === "steered" ? [[body._tag, body.turnId]] : [],
+    );
+
+  it("tells a turn's end only after a steer on its way restarted it", () => {
+    const mirror = emptyMirror();
+    applyEvent(mirror, run("running", 1));
+    const { view } = replacement(mirror, false, at, new Map(), noProviders);
+    const held = new Set(["run-1"]);
+
+    applyEvent(mirror, run("completed", 1));
+    assert.deepStrictEqual(ends(diff(mirror, view, at, noProviders, held)), []);
+    // A subscriber that joins now sees the turn still running.
+    assert.deepStrictEqual(
+      replacement(mirror, false, at, new Map(), noProviders, held).event.openTurns.map(
+        (turn) => turn.turnId,
+      ),
+      [TurnId.make("run-1")],
+    );
+
+    // The steer's events: the same run starts again with it, and the hold is over.
+    const steerMessage = messageIdFor("steer", steerKey);
+    applyEvent(mirror, run("starting", 1, { userMessageId: steerMessage, startedAt: at }));
+    applyEvent(mirror, steerItem("completed"));
+    assert.deepStrictEqual(ends(diff(mirror, view, at, noProviders)), []);
+    applyEvent(mirror, run("running", 1, { userMessageId: steerMessage }));
+    assert.deepStrictEqual(ends(diff(mirror, view, at, noProviders)), []);
+
+    applyEvent(mirror, run("completed", 1, { userMessageId: steerMessage }));
+    assert.deepStrictEqual(ends(diff(mirror, view, at, noProviders)), [
+      ["turn-finished", TurnId.make("run-1")],
+      ["steered", TurnId.make("run-1")],
+    ]);
+  });
+
+  it("counts a turn whose end is held as one a Stop still ends", () => {
+    const mirror = emptyMirror();
+    applyEvent(mirror, run("completed", 1));
+    const held = new Set(["run-1"]);
+    assert.deepStrictEqual(runnableTurns(mirror, held), [TurnId.make("run-1")]);
+    assert.isFalse(nothingToStop(mirror, at, held));
+    assert.deepStrictEqual(runnableTurns(mirror), []);
+    assert.isTrue(nothingToStop(mirror, at));
+  });
+
+  it("tells a held turn's end once the steer turned out not to restart it", () => {
+    const mirror = emptyMirror();
+    applyEvent(mirror, run("running", 1));
+    const { view } = replacement(mirror, false, at, new Map(), noProviders);
+    applyEvent(mirror, run("completed", 1));
+    assert.deepStrictEqual(ends(diff(mirror, view, at, noProviders, new Set(["run-1"]))), []);
+    assert.deepStrictEqual(ends(diff(mirror, view, at, noProviders)), [
+      ["turn-finished", TurnId.make("run-1")],
+    ]);
+  });
+
   it("tells the model a turn starts on, and the session's now, by J3 Bots' provider", () => {
     const providerId = ProviderId.make("claude");
     const providers: Providers = {

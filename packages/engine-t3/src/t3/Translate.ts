@@ -2283,10 +2283,6 @@ const delegatedResultEvent = (
   text: record.text,
 });
 
-/**
- * The events that bring a subscriber from `view` to `mirror`, in order, and
- * `view` updated to match. Applying them to `view` again yields nothing.
- */
 /** The turn's plan and little ones, if they changed since the subscriber was last told. */
 const workEvents = (mirror: Mirror, view: View, run: Run): ReadonlyArray<EventBody> => {
   const work = workOf(mirror, run);
@@ -2299,11 +2295,21 @@ const workEvents = (mirror: Mirror, view: View, run: Run): ReadonlyArray<EventBo
   return [{ _tag: "turn-work", turnId: turnIdOf(run), work }];
 };
 
+/** No run's end waits: no steer is on its way to one. */
+const NONE_HELD: ReadonlySet<string> = new Set();
+
+/**
+ * The events that bring a subscriber from `view` to `mirror`, in order, and
+ * `view` updated to match. Applying them to `view` again yields nothing. The
+ * end of a run in `held` is not told yet, and its turn reads as running: a
+ * steer sent into the run may still start it again (`SentSteers`).
+ */
 export const diff = (
   mirror: Mirror,
   view: View,
   now: DateTime.Utc,
   providers: Providers,
+  held: ReadonlySet<string> = NONE_HELD,
 ): ReadonlyArray<EventBody> => {
   const events: Array<EventBody> = [];
   const steers = steersOf(mirror);
@@ -2353,7 +2359,7 @@ export const diff = (
           model: providers.modelOf(run.modelSelection),
         });
       }
-      const ended = isEnded(run);
+      const ended = isEnded(run) && !held.has(run.id);
       // Told only while the turn runs: its end ends the retrying.
       const retrying = !ended && isRetrying(mirror, run);
       if (retrying !== turn.retrying) {
@@ -2521,6 +2527,8 @@ export const replacement = (
   /** Whether each turn handed off, as a stream told it at the turn's end (`Batches`). */
   toldHandoffs: ReadonlyMap<string, boolean>,
   providers: Providers,
+  /** Runs whose end is not told yet, as `diff` takes them. */
+  held: ReadonlySet<string> = NONE_HELD,
 ): { readonly event: EventBody & { _tag: "replaced" }; readonly view: View } => {
   const openTurns: Array<OpenTurn> = [];
   const openRequests: Array<OpenRequest> = [];
@@ -2538,7 +2546,7 @@ export const replacement = (
   const steers = steersOf(mirror);
   for (const run of runsInOrder(mirror)) {
     const turnId = turnIdOf(run);
-    const ended = isEnded(run);
+    const ended = isEnded(run) && !held.has(run.id);
     if ((ended && !history) || isSteerCarrier(mirror, run)) continue;
     const cause = causeOf(mirror, run);
     if (!ended) {
@@ -2616,7 +2624,7 @@ export const replacement = (
 
   // The subscriber now knows everything in the mirror.
   const view = emptyView();
-  diff(mirror, view, now, providers);
+  diff(mirror, view, now, providers, held);
   return {
     event: {
       _tag: "replaced",
@@ -2637,7 +2645,12 @@ export const replacement = (
   };
 };
 
-/** The turn running or waiting in the session, if any: for the best-effort busy check. */
+/**
+ * The turn running or waiting in the session, if any: for the best-effort
+ * busy check. A run whose end a steer holds is not one: the engine queues a
+ * start behind a run the steer starts again, and holding the operator's
+ * message back for a steer it may never apply would refuse it for nothing.
+ */
 export const activeTurn = (mirror: Mirror): Option.Option<TurnId> =>
   Option.map(Option.fromNullishOr(runsInOrder(mirror).find((run) => !isEnded(run))), turnIdOf);
 
@@ -2665,11 +2678,16 @@ export const queuedRuns = (mirror: Mirror) =>
  * one. A run the engine starts, or queues, on its own (a provider
  * notification, a background task's completion, a scheduled task) is among
  * them as soon as the engine created it, before any event tells of it as a
- * turn, and also when no event will.
+ * turn, and also when no event will. A run whose end is `held` counts too: a
+ * steer on its way may start it again, and its subscriber still holds it as
+ * running.
  */
-export const runnableTurns = (mirror: Mirror): ReadonlyArray<TurnId> =>
+export const runnableTurns = (
+  mirror: Mirror,
+  held: ReadonlySet<string> = NONE_HELD,
+): ReadonlyArray<TurnId> =>
   runsInOrder(mirror)
-    .filter((run) => run.status === "queued" || ACTIVE_RUN.has(run.status))
+    .filter((run) => run.status === "queued" || ACTIVE_RUN.has(run.status) || held.has(run.id))
     .map(turnIdOf);
 
 /**
@@ -2684,15 +2702,20 @@ const isNothingToStop = (work: MirroredWork) =>
  * has not ended, other than those waiting in the queue, which a Stop cancels
  * one by one; no background work the engine counts as pending, and none
  * it may count, a tool whose persistence no read of the item could decide;
- * no continuation the engine will start on its own. A refusal of a Stop's
+ * no continuation the engine will start on its own; no run whose end is
+ * `held`, which a steer on its way may start again. A refusal of a Stop's
  * command is moot only then.
  */
-export const nothingToStop = (mirror: Mirror, now: DateTime.Utc): boolean => {
+export const nothingToStop = (
+  mirror: Mirror,
+  now: DateTime.Utc,
+  held: ReadonlySet<string> = NONE_HELD,
+): boolean => {
   const waiting = new Set(queuedRuns(mirror).map((run) => run.id));
   return (
     !runsInOrder(mirror).some(
       (run) =>
-        (!isEnded(run) && !waiting.has(run.id)) ||
+        ((!isEnded(run) || held.has(run.id)) && !waiting.has(run.id)) ||
         (isEnded(run) && continuationOf(mirror, run, now) !== null),
     ) && isNothingToStop(backgroundWorkOf(mirror))
   );

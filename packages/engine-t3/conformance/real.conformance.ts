@@ -80,7 +80,9 @@ const directive = (act: Act) => {
         : `[[script:secret fields=${names} plain=${plain.join(",")}]]`;
     }
     case "speak":
-      return `[[script:speak text=${act.text}]]`;
+      return act.linger === undefined
+        ? `[[script:speak text=${act.text}]]`
+        : `[[script:speak text=${act.text} linger=${act.linger}]]`;
   }
 };
 

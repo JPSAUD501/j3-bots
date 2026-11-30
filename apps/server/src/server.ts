@@ -11,6 +11,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Logger from "effect/Logger";
 import * as Path from "effect/Path";
 import * as AdminSocket from "./admin/AdminSocket.ts";
+import type * as Pipe from "./admin/pipe.ts";
 import * as ServerConfig from "./config.ts";
 import * as OAuthEndpoints from "./connectors/oauth/endpoints.ts";
 import * as McpRegistry from "./connectors/sources/Registry.ts";
@@ -128,20 +129,21 @@ const engine = Layer.unwrap(
  * engine that links them into each harness home, with Telegram's Bot API, the
  * domain, then the client listener, and then the tool endpoint and the
  * admin channels, which report where the client listener bound: the admin
- * socket where the system has one (`hasAdminSocket`), and with `adminFd` the
- * pipe inherited there. Where it bound
+ * socket where the system has one (`hasAdminSocket`), and with `adminPipe` the
+ * pipe inherited from the process that started it, which `serve` opened
+ * before all of this. Where it bound
  * (`Listener`) is made beneath them all, since the domain names it in a
  * webhook's address. Each listener binds only once its routes are built
  * (`Ports.serve`). Releasing it, on SIGINT or SIGTERM or once a stop is asked
  * for (`ServerStop`), releases everything in reverse.
  */
-export const layer = (options: { readonly adminFd: Option.Option<number> }) =>
+export const layer = (options: { readonly adminPipe: Option.Option<Pipe.InheritedPipe> }) =>
   Layer.mergeAll(
     ToolEndpoint.layer,
     AdminSocket.layer,
     // Usage data's own reports, once everything else runs.
     TelemetryReports.layer,
-    Option.match(options.adminFd, { onNone: () => Layer.empty, onSome: AdminSocket.pipeLayer }),
+    Option.match(options.adminPipe, { onNone: () => Layer.empty, onSome: AdminSocket.pipeLayer }),
     logShutdown,
   ).pipe(
     Layer.provide(Http.serve(Listener.layer, { logAddress: true })),
@@ -151,7 +153,7 @@ export const layer = (options: { readonly adminFd: Option.Option<number> }) =>
       // The diagnostics zip names how the server is installed, which is how it would update.
       Layer.merge(UpdateRuns.layer, Diagnostics.layer).pipe(
         // The desktop app runs its own server with `--admin-fd`, and updates it with itself.
-        Layer.provide(UpdateLauncher.layer(Option.isSome(options.adminFd) ? "desktop" : "cli")),
+        Layer.provide(UpdateLauncher.layer(Option.isSome(options.adminPipe) ? "desktop" : "cli")),
         Layer.provide(Layer.merge(Systemd.layer, Host.layer)),
       ),
     ),
@@ -196,7 +198,7 @@ export const layer = (options: { readonly adminFd: Option.Option<number> }) =>
         Layer.provideMerge(TelemetryStore.layer),
       ),
     ),
-    Layer.provideMerge(TelemetryConfig.layer(Option.isSome(options.adminFd) ? "desktop" : "cli")),
+    Layer.provideMerge(TelemetryConfig.layer(Option.isSome(options.adminPipe) ? "desktop" : "cli")),
     Layer.provide(Sqlite.layer),
     // The log's copy in the home, once this process holds the home.
     Layer.provide(ServerLogFile.layer),

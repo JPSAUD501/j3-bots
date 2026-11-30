@@ -5,6 +5,7 @@ import * as NodeFs from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodeNet from "node:net";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -82,13 +83,35 @@ const checkKind = (fd: number) =>
         ),
       );
 
+/** Ends the pipe, waiting up to `GRACE` for what is written to go out; nothing once it ended. */
+const end = (socket: NodeNet.Socket) =>
+  Effect.callback<void>((resume) => {
+    if (socket.destroyed) return resume(Effect.void);
+    socket.end(() => resume(Effect.void));
+  }).pipe(Effect.timeoutOption(GRACE), Effect.ensuring(Effect.sync(() => socket.destroy())));
+
+/** The pipe the server inherited, open: what `server` serves the admin channel on. */
+export interface InheritedPipe {
+  readonly fd: number;
+  readonly socket: NodeNet.Socket;
+  /**
+   * Done once the pipe closed, whenever that was, with the code of the
+   * failure that closed it, if one did: the parent closed its end, or it
+   * failed, also while the server was still starting.
+   */
+  readonly closed: Deferred.Deferred<Option.Option<string>>;
+}
+
 /**
  * The inherited descriptor as a stream, ended when the scope closes. A TCP
  * socket, listening or connected, is refused: the admin channel never travels
  * over TCP. Node gives a TCP socket a local address, and never a stream over
- * a socket pair or a pipe.
+ * a socket pair or a pipe. A start opens it before anything else, so one it
+ * refuses has taken no home and bound no port. From then on a failure of the
+ * pipe only closes it: until the admin channel serves, nothing reads it, and
+ * nothing it does may end the start.
  */
-const openPipe = (fd: number) =>
+export const open = (fd: number) =>
   Effect.acquireRelease(
     checkKind(fd).pipe(
       Effect.andThen(
@@ -99,17 +122,22 @@ const openPipe = (fd: number) =>
       ),
       Effect.flatMap((socket) => {
         if (socket.localAddress === undefined && socket.remoteAddress === undefined) {
-          return Effect.succeed(socket);
+          const closed = Deferred.makeUnsafe<Option.Option<string>>();
+          let failure = Option.none<string>();
+          // Node closes the socket after its error; the close is what counts.
+          socket.on("error", (error) => {
+            failure = Option.map(decodeOpenError(error), ({ code }) => code);
+          });
+          socket.once("close", () => {
+            Deferred.doneUnsafe(closed, Effect.succeed(failure));
+          });
+          return Effect.succeed<InheritedPipe>({ fd, socket, closed });
         }
         socket.destroy();
         return Effect.fail(new AdminPipeUnusable({ fd, reason: "it is a TCP socket" }));
       }),
     ),
-    (socket) =>
-      Effect.callback<void>((resume) => {
-        if (socket.destroyed) return resume(Effect.void);
-        socket.end(() => resume(Effect.void));
-      }).pipe(Effect.timeoutOption(GRACE), Effect.ensuring(Effect.sync(() => socket.destroy()))),
+    ({ socket }) => end(socket),
   );
 
 type Handler = (request: NodeHttp.IncomingMessage, response: NodeHttp.ServerResponse) => void;
@@ -125,15 +153,17 @@ type App = Effect.Effect<
 >;
 
 /**
- * An HTTP server whose one connection is the pipe at `fd`. It never listens:
- * the connection is handed to Node's HTTP parser as if it had been accepted.
- * Its stop answers the requests in progress first, for up to a second.
+ * An HTTP server whose one connection is the inherited pipe (`open`). It never
+ * listens: the connection is handed to Node's HTTP parser as if it had been
+ * accepted. Its stop answers the requests in progress first, for up to a
+ * second, and then ends the pipe: a parent that asks once the channel stopped
+ * sees it closed rather than wait for an answer.
  */
-export const server = (fd: number) =>
+export const server = ({ fd, socket: pipe, closed }: InheritedPipe) =>
   Layer.mergeAll(
     Layer.effect(HttpServer.HttpServer)(
       Effect.gen(function* () {
-        const pipe = yield* openPipe(fd);
+        yield* Effect.addFinalizer(() => end(pipe));
         const http = NodeHttp.createServer();
         // Never close the pipe between requests. Node checks how long a request
         // takes to arrive only on a server that listens; off here regardless.
@@ -148,14 +178,17 @@ export const server = (fd: number) =>
           answered.add(done);
           return Effect.sync(() => answered.delete(done));
         });
-        // The parent closed its end, or Node's parser closed the pipe on a
-        // request it could not read: the server goes on without the channel.
+        // The parent closed its end, the pipe failed, also before the server
+        // served, or Node's parser closed it on a request it could not read:
+        // the server goes on without the channel.
         yield* Effect.forkScoped(
-          Effect.callback<void>((resume) => {
-            pipe.once("close", () => resume(Effect.void));
-          }).pipe(
-            Effect.andThen(
-              Effect.logWarning("The admin pipe closed; the server goes on without it"),
+          Deferred.await(closed).pipe(
+            Effect.flatMap((failure) =>
+              Effect.logWarning("The admin pipe closed; the server goes on without it").pipe(
+                Effect.annotateLogs(
+                  Option.match(failure, { onNone: () => ({}), onSome: (code) => ({ code }) }),
+                ),
+              ),
             ),
           ),
         );
@@ -191,7 +224,8 @@ export const server = (fd: number) =>
               ),
             );
             http.on("request", counted);
-            http.emit("connection", pipe);
+            // Closed while the server started: nothing is left to serve.
+            if (!pipe.destroyed) http.emit("connection", pipe);
           }),
         });
       }),

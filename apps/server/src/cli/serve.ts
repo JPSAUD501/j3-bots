@@ -117,6 +117,7 @@ export const serveCommand = Command.make("serve", {
       }
       // Loaded on demand: the other commands start faster without the server.
       const Server = yield* Effect.promise(() => import("../server.ts"));
+      const Pipe = yield* Effect.promise(() => import("../admin/pipe.ts"));
       // A stop still running after a while says what keeps it running.
       const stopping = yield* Lingering.watchStop(LINGERING_AFTER, (lingering) =>
         Effect.logWarning(
@@ -126,13 +127,18 @@ export const serveCommand = Command.make("serve", {
       );
       yield* Effect.gen(function* () {
         const stop = yield* ServerStop.ServerStop;
+        // First of all: a descriptor that cannot carry the admin channel
+        // refuses the start before it takes the home or binds a port.
+        const adminPipe = yield* Effect.transposeOption(Option.map(adminFd, Pipe.open)).pipe(
+          Effect.mapError(startFailure),
+        );
         if (exitWithStdin) {
           yield* Effect.forkScoped(Stdin.ended.pipe(Effect.andThen(stop.request)));
         }
         // Released with the scope, as SIGINT and SIGTERM release it. A stop asked
         // for while it starts ends the start there.
         yield* Effect.raceFirst(
-          Layer.build(Server.layer({ adminFd })).pipe(
+          Layer.build(Server.layer({ adminPipe })).pipe(
             Effect.mapError(startFailure),
             Effect.andThen(Effect.never),
           ),
