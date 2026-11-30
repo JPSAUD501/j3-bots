@@ -236,6 +236,25 @@ const computerForEveryBot: Feature = {
   pulls: [550],
 };
 
+const dropToOpen: Feature = {
+  title: {
+    en: "Drop a link or words on the tabs",
+    "pt-BR": "Solte um link ou palavras nas abas",
+  },
+  body: [
+    {
+      en: "In the desktop app’s browser, drag a link from a page or another app onto a tab to open it there, between two tabs to open it in a new tab there, or onto the empty part of the tab strip to open it in a new tab. Drop it on a new tab to open it in that tab. Words are searched for, as if typed in the address bar.",
+      "pt-BR":
+        "No navegador do app para computador, arraste um link de uma página ou de outro app para uma aba para abri-lo nela, entre duas abas para abri-lo numa aba nova ali, ou para a parte vazia da faixa de abas para abri-lo numa aba nova. Solte-o numa aba nova para abri-lo nessa aba. Palavras são pesquisadas, como se digitadas na barra de endereço.",
+    },
+  ],
+  where: {
+    en: "The tab strip of the desktop app’s browser.",
+    "pt-BR": "A faixa de abas do navegador do app para computador.",
+  },
+  pulls: [529],
+};
+
 export const v0_22_0: ReleaseNotes = {
   version: "0.22.0",
   summary: {
@@ -286,6 +305,7 @@ export const v0_22_0: ReleaseNotes = {
         preparingOnAndroid,
         readerMode,
         savePage,
+        dropToOpen,
       ],
     },
   ],
@@ -419,6 +439,12 @@ export const v0_22_0: ReleaseNotes = {
             en: "Every bot using a computer from the start, and the file tools anywhere on it, were checked by tests on Linux, not yet on a Mac or a Windows computer.",
             "pt-BR":
               "Todos os bots usando um computador desde o começo, e as ferramentas de arquivos em qualquer lugar dele, foram conferidos por testes no Linux, ainda não num Mac nem num computador com Windows.",
+          },
+        },
+        {
+          text: {
+            en: "Dropping a link or words on the tabs in the Mac and Windows builds.",
+            "pt-BR": "Soltar um link ou palavras nas abas nas versões para Mac e Windows.",
           },
         },
       ],
