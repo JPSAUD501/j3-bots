@@ -1,6 +1,6 @@
 # 0018: The interface follows Pips: lively bots on quiet chrome
 
-**Status:** Accepted. Its motion rules are amended by [0052](0052-motion-follows-palco.md): the eye follows the pointer only from close by, an entrance plays for what was just made, and what can be interrupted moves on the spring itself.
+**Status:** Accepted. Its motion rules are amended by [0052](0052-motion-follows-palco.md): the eye follows the pointer only from close by, an entrance plays for what was just made, what can be interrupted moves on the spring itself, and under reduced motion an avatar still breathes and blinks.
 
 ## Context
 
@@ -34,7 +34,7 @@ The reason is the same for each: the owner's reference is lively, and J3 Bots re
 
 What the earlier rules protected still holds, by other means:
 
-- **Reduced motion** stops every loop and every move. Each state keeps a still form that reads on its own, which is also what a notification draws.
+- **Reduced motion** stops every move, and every loop but an avatar's slow breath and its blinks, which travel nowhere. Each state keeps a still form that reads on its own, which is also what a notification draws.
 - **Off-screen avatars pause.** One shared frame loop drives every avatar, seeded per bot so no two move in step; an avatar out of view stops, and one at list size runs at half rate.
 - **A cap on how many avatars animate at once**, so a long roster cannot hold the display at full refresh rate.
 - **Legibility at 24 px**: each silhouette and state reads at roster size, not only at profile size.

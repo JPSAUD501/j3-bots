@@ -5,28 +5,36 @@
  * pointer and a press, and how one state turns into the next. Everything here
  * is pure: a renderer keeps an `AvatarSim`, steps it once a frame with
  * `stepAvatar`, and draws `avatarFace(sim)` through `avatarFrame`
- * (`avatar.ts`). Under reduced motion, off screen, or while a
- * turn is stalled, it draws `stillFace` instead: every state has a still form
- * that says the same, and a stalled turn's has no signal.
+ * (`avatar.ts`). Under reduced motion it steps it with `restAvatar` and draws
+ * `restingFace`: the state's still form, breathing slowly and blinking. Off
+ * screen, or while a turn is stalled, it draws `stillFace`: every state has a
+ * still form that says the same, and a stalled turn's has no signal.
  *
  * This is the one place an avatar moves from. Every part has one channel here
- * (the body's height, its squash, its lean, the antenna's lag, the eye's gaze,
- * its pupil and lids, the light), and nothing else writes them:
+ * (the body's height, its squash, its lean, its spin and its shift aside, the
+ * antenna's lag, the eye's gaze, its pupil and lids, the light), and nothing
+ * else writes them:
  *
  * - On the ground the body rides `pop`; in the air it falls as a thrown thing
- *   does (`AIR`). The lean rides `soft`, the antenna's tip and the light `pop`,
- *   the gaze `slide`. Each is the spring's own solution (`springStep`), so a
- *   frame of any length draws the same motion.
+ *   does (`AIR`). Its squash and stretch ride a spring of their own (`JELLY`),
+ *   so a landing jiggles. The lean and the shift ride `soft`, the antenna's
+ *   tip and the light `pop`, the gaze a quick spring between glances and
+ *   `slide` while it thinks. Each is the spring's own solution (`springStep`),
+ *   so a frame of any length draws the same motion.
  * - What an avatar does, a hop, a happy squint, a glance around, is an *act*:
  *   a few beats, each a set of targets the channels travel toward. A new act
  *   takes the place of the one under way, and the channels carry on from where
  *   they are, at the speed they have. So nothing an avatar does resets it, and
  *   doing the same thing ten times in a second adds up to no more than once.
+ * - Nothing it does by itself loops: its breath, its weight and its eye drift
+ *   on smooth seeded noise (`avatarNoise`), its blinks and acts come at
+ *   irregular times, and no act it picks by itself comes twice running.
  *
  * The functions a frame runs are worklets, so the mobile app runs them on the
  * UI thread; elsewhere the directive is an ordinary string.
  */
 import { avatarViewBox, type AvatarFace, type AvatarLight, type AvatarSignal } from "./avatar.ts";
+import type { AvatarShapeName } from "./names.ts";
 import { springs, springStep, stage, type SpringState } from "./springs.ts";
 
 export const avatarStates = [
@@ -145,14 +153,14 @@ const POSES: Readonly<Record<AvatarState, Pose>> = {
 /** A bot's own manner, from its seed: how it leans its antenna, how fast it breathes, where it rests its eye. */
 export interface AvatarTraits {
   readonly lean: number;
-  /** Seconds a breath takes. */
+  /** Seconds a breath takes, on average: its pace drifts about this. */
   readonly breath: number;
   readonly gazeX: number;
   readonly gazeY: number;
   /** Where its loops start, so no two bots move in step. */
   readonly phase: number;
-  /** Which of the idle acts it is fondest of, 0 to 1. */
-  readonly habit: number;
+  /** The seed of its noise (`avatarNoise`), so no two bots drift alike. */
+  readonly noise: number;
 }
 
 /** No manner of its own: a still image's, and a preview's before it has a seed. */
@@ -162,7 +170,7 @@ export const plainTraits: AvatarTraits = {
   gazeX: 0,
   gazeY: 0,
   phase: 0,
-  habit: 0,
+  noise: 0,
 };
 
 /** The next number of the seeded sequence and the state after it (mulberry32). */
@@ -172,6 +180,29 @@ export function seededDraw(state: number): readonly [number, number] {
   let t = Math.imul(next ^ (next >>> 15), 1 | next);
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
   return [((t ^ (t >>> 14)) >>> 0) / 4294967296, next];
+}
+
+/** A number from -1 to 1 for the whole number `i`, the same for the same `seed`. */
+function lattice(i: number, seed: number): number {
+  "worklet";
+  let h = Math.imul(i ^ seed, 0x27d4eb2d);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  return ((h >>> 0) / 4294967296) * 2 - 1;
+}
+
+/**
+ * Smooth seeded noise, -1 to 1, at `t`: it drifts from one value to the next
+ * each whole step of `t` and never comes round to where it was, which is what
+ * keeps an avatar's breath and weight from looping where a sine would.
+ */
+export function avatarNoise(t: number, seed: number): number {
+  "worklet";
+  const i = Math.floor(t);
+  const f = t - i;
+  const u = f * f * (3 - 2 * f);
+  return lattice(i, seed) * (1 - u) + lattice(i + 1, seed) * u;
 }
 
 const REST: SpringState = { x: 0, v: 0 };
@@ -185,6 +216,17 @@ const REST: SpringState = { x: 0, v: 0 };
  * is thrown, it never rises past `ceiling`.
  */
 const AIR = { gravity: 1100, takeoff: 20, ceiling: 22 } as const;
+
+/**
+ * The spring its squash and stretch ride: a little looser than `pop`, so a
+ * landing or a press lets go with a jiggle that settles in half a second.
+ * `landing` is how much squash a landing at a given speed gives, per unit of
+ * speed.
+ */
+const JELLY = { frequency: 4.6, damping: 0.5, landing: 0.0035 } as const;
+
+/** The quick spring the eye jumps between glances on, as an eye does, and settles at once. */
+const GLANCE = { frequency: 6, damping: 0.9 } as const;
 
 /** How far an entrance drops, in the avatar's units: `stage.drop` times its own height, and `stage.rowDrop` in a list. */
 const DROP = stage.drop * avatarViewBox.size;
@@ -201,8 +243,8 @@ interface Body {
   readonly x: number;
   readonly v: number;
   readonly air: boolean;
-  /** Whether it came down onto the ground during the step. */
-  readonly landed: boolean;
+  /** How fast it came down onto the ground during the step, 0 if it did not. */
+  readonly landed: number;
 }
 
 /**
@@ -219,7 +261,7 @@ function moveBody(from: SpringState, inAir: boolean, to: number, seconds: number
   let x = from.x;
   let v = from.v;
   let air = inAir;
-  let landed = false;
+  let landed = 0;
   let left = seconds;
   // A landing and a rebound may share a step; a handful of passes covers any step.
   for (let pass = 0; pass < 6 && left > 1e-6; pass++) {
@@ -231,9 +273,9 @@ function moveBody(from: SpringState, inAir: boolean, to: number, seconds: number
         left = 0;
       } else {
         v += AIR.gravity * fall;
+        landed = Math.max(landed, v);
         x = 0;
         air = false;
-        landed = true;
         left -= fall;
       }
       continue;
@@ -278,22 +320,43 @@ function launch(body: SpringState, air: boolean, height: number): SpringState {
 /**
  * One beat of an act: until when it lasts, in seconds from the act's start,
  * and what it asks of the channels meanwhile. What a beat leaves out stays
- * the state's own.
+ * the state's own. Sideways values (`lean`, `flick`, `shift`, a look's x) are
+ * mirrored when the act plays to the other side.
  */
 interface Beat {
   readonly until: number;
   /** Leaves the ground as the beat begins, to rise this high. */
   readonly launch?: number;
+  /** Turns all the way round this many times, starting as the beat begins. */
+  readonly spin?: number;
+  /** Squash given a push as the beat begins, per second: positive squashes, negative stretches. */
+  readonly kick?: number;
   /** Held this deep into the ground, which squashes it. */
   readonly duck?: number;
   /** A lean, in degrees. */
   readonly lean?: number;
+  /** A quick shake from side to side, this many degrees each way. */
+  readonly shake?: number;
+  /** A slow sway from side to side, this many degrees each way. */
+  readonly sway?: number;
+  /** Moved aside by this much. */
+  readonly shift?: number;
   /** Stretched taller by this share of its height. */
   readonly tall?: number;
-  /** The eye smiling, 0 to 1. */
+  /** The cheek up under the eye, 0 to 1: the eye smiles. */
   readonly smile?: number;
+  /** The eye closed into a happy arc, 0 to 1. */
+  readonly happy?: number;
+  /** The eye dizzy, 0 to 1. */
+  readonly dizzy?: number;
+  /** The blush showing, 0 to 1. */
+  readonly blush?: number;
   /** The upper lid, in place of the state's. */
   readonly lid?: number;
+  /** The lower lid, in place of the state's. */
+  readonly lidBottom?: number;
+  /** The mouth open, 0 to 1. */
+  readonly mouth?: number;
   /** The pupil wider by this much. */
   readonly wide?: number;
   /** The antenna longer by this much. */
@@ -311,29 +374,63 @@ interface Beat {
  * change in the app or its own idle clock starts one; the next one replaces it.
  */
 const ACTS = {
-  // What a tap gets back, one of three.
+  // What taps in a row get back, one step further each time (`tapLadder`).
   hop: [
     { until: 0.07, duck: 4.5, wide: 0.6 },
-    { until: 0.75, launch: 9, smile: 1, lid: 0 },
-  ],
-  giggle: [
-    { until: 0.1, lean: 6, smile: 1, lid: 0, duck: 2 },
-    { until: 0.22, lean: -6, smile: 1, lid: 0 },
-    { until: 0.34, lean: 4.5, smile: 1, lid: 0, duck: 1.5 },
-    { until: 0.46, lean: -3, smile: 1, lid: 0 },
-    { until: 0.95, smile: 1, lid: 0 },
+    { until: 0.75, launch: 9, happy: 1 },
   ],
   boing: [
     { until: 0.09, duck: 6.5 },
     { until: 0.22, launch: 5, tall: 0.05, wide: 1 },
     { until: 0.8, smile: 1, lid: 0, flick: 5 },
   ],
-  // The pointer comes over it: it notices.
+  // The laugh itself shakes the body (`avatarChuckle`); its beats are the eye's.
+  giggle: [
+    { until: 0.36, happy: 1 },
+    { until: 0.75, happy: 1, smile: 1, blush: 0.3 },
+  ],
+  twirl: [
+    { until: 0.1, duck: 5 },
+    { until: 0.75, launch: 12, spin: 1, happy: 1, tall: 0.03 },
+    { until: 1.15, smile: 1, lid: 0 },
+  ],
+  blush: [
+    { until: 0.12, duck: 3 },
+    { until: 0.7, happy: 1, blush: 1, lean: 5, shift: 2 },
+    { until: 1.3, smile: 1, lid: 0, blush: 1, look: [0.5, 0.25] },
+  ],
+  dizzy: [
+    { until: 0.08, duck: 4 },
+    { until: 2.3, dizzy: 1, lid: 0.3, sway: 6 },
+    { until: 2.65, shake: 9, duck: 2, lid: 0.5 },
+    { until: 3, lid: 0, wide: 0.6 },
+  ],
+  // Let go after a long press: it leaps with all it gathered.
+  leap: [
+    { until: 0.05, duck: 2 },
+    { until: 1.1, launch: 18, spin: 1, happy: 1, tall: 0.05, flick: 6 },
+    { until: 1.6, smile: 1, lid: 0 },
+  ],
+  // A tap on a bot stuck on an error: it notices, without cheer.
+  meh: [{ until: 0.12, duck: 2, lean: 2.5 }, { until: 0.3, lean: -2.5 }, { until: 0.5 }],
+  // The pointer comes over it: it notices; or it wakes, if it was dozing.
   perk: [{ until: 0.5, tall: 0.05, wide: 1.4, perk: 3.5, lid: 0 }],
+  wake: [
+    { until: 0.08, tall: 0.07, wide: 1.8, perk: 5, lid: 0 },
+    { until: 0.5, wide: 0.8, lid: 0 },
+  ],
   // What the app asks for.
   call: [
     { until: 0.07, duck: 3.5 },
     { until: 0.5, launch: 8, wide: 1 },
+  ],
+  callLean: [{ until: 0.55, lean: 7, shift: 2, wide: 1.2, perk: 3, tall: 0.03 }, { until: 0.9 }],
+  callWave: [
+    { until: 0.12, flick: 7, perk: 3 },
+    { until: 0.24, flick: -7, perk: 3 },
+    { until: 0.36, flick: 6 },
+    { until: 0.5, flick: -4 },
+    { until: 0.7 },
   ],
   wave: [
     { until: 0.06, duck: 2.5 },
@@ -351,10 +448,23 @@ const ACTS = {
     { until: 0.1, duck: 7, lid: 0.9 },
     { until: 0.6, launch: 6, wide: 1.2, lid: 0 },
   ],
+  // Good news: one of three, never the one before (`CHEERS`).
   cheer: [
     { until: 0.08, duck: 5 },
-    { until: 0.26, launch: 13, smile: 1, lid: 0, tall: 0.04 },
-    { until: 1.1, smile: 1, lid: 0 },
+    { until: 0.3, launch: 13, happy: 1, tall: 0.04, flick: 4 },
+    { until: 1.1, happy: 1, smile: 1 },
+  ],
+  cheerSpin: [
+    { until: 0.1, duck: 6 },
+    { until: 0.9, launch: 14, spin: 1, happy: 1, flick: 5 },
+    { until: 1.3, smile: 1, lid: 0 },
+  ],
+  hum: [
+    { until: 0.32, happy: 1, lean: 3, duck: 1.2 },
+    { until: 0.64, happy: 1, lean: -3 },
+    { until: 0.96, happy: 1, lean: 3, duck: 1.2 },
+    { until: 1.28, happy: 1, lean: -3 },
+    { until: 1.5, smile: 1 },
   ],
   // An entrance: it looks down as it falls, then up and around, pleased to be here.
   fall: [{ until: 4, look: [0, 0.9], wide: 1.6, lid: 0 }],
@@ -365,7 +475,9 @@ const ACTS = {
   // A change of state, each in its own way.
   tip: [{ until: 0.28, lean: -3.5 }],
   duck: [{ until: 0.16, duck: 3.2 }],
-  slump: [{ until: 0.4, duck: 4.5 }],
+  slump: [{ until: 0.5, duck: 5, lid: 0 }],
+  // Stuck on an error, now and then it sighs.
+  sigh: [{ until: 0.7, tall: 0.04 }, { until: 1.8, duck: 3.5, mouth: 0.4 }, { until: 2.1 }],
   // Its little ones (`littleOnes.ts`): it braces and wobbles before they come out, springs up off
   // each one, stretches up to meet one that comes home, and takes it in.
   brace: [
@@ -391,7 +503,7 @@ const ACTS = {
     { until: 0.12, duck: 4.5, lid: 0.6, swell: 0.04 },
     { until: 0.65, lid: 0.55, look: [0.2, 0.75] },
   ],
-  // Idle life.
+  // Idle life: what any bot does now and then, and what some shapes are fondest of (`avatarFavorites`).
   around: [
     { until: 0.55, look: [-0.85, -0.05] },
     { until: 1.2, look: [0.85, -0.1] },
@@ -410,19 +522,197 @@ const ACTS = {
     { until: 0.06, duck: 2.5 },
     { until: 0.4, launch: 3.5 },
   ],
+  peek: [
+    { until: 0.3, shift: 2, lean: 3, look: [0.7, 0.1] },
+    { until: 1.3, shift: 2, lean: 3, look: [0.75, 0.15], wide: 0.6 },
+    { until: 1.6 },
+  ],
+  perkUp: [
+    { until: 0.15, perk: 5, wide: 1, flick: 4 },
+    { until: 0.55, perk: 3 },
+  ],
+  wobble: [{ until: 0.05, kick: -0.9 }, { until: 0.6 }],
+  wink: [
+    { until: 0.35, lid: 0.85, look: [0.6, -0.1], smile: 0.6, lean: 3 },
+    { until: 0.7, lid: 0, smile: 0.4 },
+  ],
+  shuffle: [
+    { until: 0.45, shift: 3, lean: 2.5 },
+    { until: 0.9, shift: -2, lean: -2 },
+    { until: 1.1 },
+  ],
+  tapDance: [
+    { until: 0.08, duck: 2 },
+    { until: 0.22, launch: 2.5, lean: 3 },
+    { until: 0.3, duck: 2 },
+    { until: 0.44, launch: 2.5, lean: -3 },
+    { until: 0.62 },
+  ],
+  preen: [
+    { until: 0.7, tall: 0.06, lean: -3, look: [-0.6, -0.4], lid: 0.3, smile: 0.6 },
+    { until: 0.95 },
+  ],
+  fidget: [
+    { until: 0.12, shift: 1.6 },
+    { until: 0.24, shift: -1.6 },
+    { until: 0.36, shift: 1 },
+    { until: 0.5 },
+  ],
+  drift: [
+    { until: 1.6, shift: 4, lean: 4, look: [0.5, -0.2] },
+    { until: 3.2, shift: -3, lean: -3, look: [-0.4, -0.2] },
+  ],
+  scan: [
+    { until: 0.35, look: [-0.8, 0] },
+    { until: 0.7, look: [0.8, 0] },
+    { until: 0.9, look: [0, 0] },
+  ],
+  // Dozing, after a long while with nothing to do.
+  yawn: [
+    { until: 0.6, tall: 0.06, lid: 0.45, mouth: 0.8 },
+    { until: 1.5, tall: 0.07, lid: 0.75, mouth: 1 },
+    { until: 1.9, duck: 2.5, lid: 0.35 },
+  ],
+  nodOff: [
+    { until: 1.3, lid: 0.82, lean: 4, duck: 1.6 },
+    { until: 1.42, lid: 0, tall: 0.04, wide: 1.2, perk: 2 },
+    { until: 1.9, lid: 0.3 },
+  ],
 } as const satisfies Record<string, ReadonlyArray<Beat>>;
 
 type ActName = keyof typeof ACTS;
 
-/** What a tap may get back, and what an idle bot may do by itself. */
-const TAP_ACTS = ["hop", "giggle", "boing"] as const satisfies ReadonlyArray<ActName>;
+/**
+ * What taps in a row get back: each tap within `ladderReset` seconds of the
+ * one before is one step further, and the last step is a dizzy spell that
+ * takes no taps until the bot has shaken it off. The first step is a hop or a
+ * boing, never the same one twice running.
+ */
+export const tapLadder = [
+  "hop",
+  "giggle",
+  "twirl",
+  "blush",
+  "dizzy",
+] as const satisfies ReadonlyArray<ActName>;
+/**
+ * The giggle's laugh, which shakes the whole body: `pulses` quick squashes,
+ * `pulse` seconds each and each smaller than the one before, a small rise
+ * with each, a wobble from side to side, one side a pulse, and the antenna's
+ * tip bobbing against them. Squash is a share of the height, the rest the
+ * avatar's units and degrees.
+ */
+export const avatarChuckle = {
+  pulse: 0.09,
+  pulses: 4,
+  squash: 0.075,
+  rise: 1.6,
+  lean: 2.6,
+  bob: 3,
+} as const;
+
+/** What the giggle's laugh adds to the body `seconds` into it; nothing before or after it. */
+function chuckleAt(seconds: number): {
+  readonly squash: number;
+  readonly rise: number;
+  readonly lean: number;
+  readonly bob: number;
+} {
+  "worklet";
+  const { pulse, pulses, squash, rise, lean, bob } = avatarChuckle;
+  const span = pulse * pulses;
+  if (seconds <= 0 || seconds >= span) return { squash: 0, rise: 0, lean: 0, bob: 0 };
+  // Each pulse smaller than the last, and the first eased in, so nothing jumps.
+  const fade = (1 - seconds / span) * Math.min(1, seconds / (pulse / 2));
+  const phase = (Math.PI * seconds) / pulse;
+  const up = Math.sin(phase) ** 2;
+  return {
+    squash: squash * fade * up,
+    rise: rise * fade * up,
+    lean: lean * fade * Math.sin(phase),
+    bob: -bob * fade * Math.cos(phase) ** 2,
+  };
+}
+
+/** How long a tap's answer shows under reduced motion, as the happy closed eye alone, in seconds. */
+const RESTING_ANSWER = 0.7;
+
+/** Whether `act` answers a tap. */
+function answersTap(act: ActName | null): boolean {
+  "worklet";
+  switch (act) {
+    case "hop":
+    case "boing":
+    case "giggle":
+    case "twirl":
+    case "blush":
+    case "dizzy":
+    case "leap":
+      return true;
+    default:
+      return false;
+  }
+}
+
+/** How long without a tap brings the ladder back to its first step, in seconds. */
+export const ladderReset = 2;
+/** Until when a dizzy spell takes no taps, in seconds from its start: then it shakes it off. */
+const DIZZY_FOR = 2.3;
+/** How long a press must be held before it gathers itself to leap, and how long it takes to gather fully, in seconds. */
+const GATHER = { after: 0.42, over: 0.9, leap: 0.35 } as const;
+
+/** Good news: one of these, never the one before. */
+const CHEERS = ["cheer", "cheerSpin", "hum"] as const satisfies ReadonlyArray<ActName>;
+/** How a bot that waits on the operator calls, and how one with news shows it. */
+const CALLS = ["call", "callLean", "callWave"] as const satisfies ReadonlyArray<ActName>;
+const NEWS = ["wave", "hum", "callWave"] as const satisfies ReadonlyArray<ActName>;
+/**
+ * How long a bot that waits, or has news, leaves between one call and the
+ * next, in seconds: `first` after the first, each `growth` times the one
+ * before, up to `most`. Each gap is drawn a little short of that at random.
+ */
+export const callGaps = { first: 2.4, growth: 1.55, most: 20, jitter: 0.1 } as const;
+
 const IDLE_ACTS = [
   "around",
   "stretch",
   "flick",
   "tilt",
   "bounce",
+  "hum",
 ] as const satisfies ReadonlyArray<ActName>;
+const DOZING_ACTS = [
+  "yawn",
+  "nodOff",
+  "around",
+  "stretch",
+] as const satisfies ReadonlyArray<ActName>;
+
+/** What an idle bot of each shape is fondest of, a little more often than anything else. */
+export const avatarFavorites = {
+  dome: ["around", "tilt", "peek"],
+  ears: ["perkUp", "around", "flick"],
+  drop: ["wobble", "tilt", "bounce"],
+  horns: ["wink", "shuffle", "flick"],
+  toes: ["tapDance", "bounce", "shuffle"],
+  gem: ["preen", "stretch", "flick"],
+  pear: ["peek", "tilt", "around"],
+  bean: ["fidget", "bounce", "around"],
+  ghost: ["drift", "around", "tilt"],
+  block: ["stretch", "around", "flick"],
+  hex: ["scan", "flick", "stretch"],
+  loaf: ["yawn", "stretch", "around"],
+} as const satisfies Record<AvatarShapeName, ReadonlyArray<ActName>>;
+/** How often an idle bot picks among its favorites alone. */
+const FONDNESS = 0.3;
+
+/**
+ * How a bot calms down after a long while left alone in idle: from `after`
+ * seconds it slows, and by `full` it dozes, breathing slower and deeper,
+ * its lids heavy and its antenna drooping, doing little and yawning. Anything
+ * done to it wakes it.
+ */
+export const avatarCalm = { after: 45, full: 300 } as const;
 
 /** The beat of `act` at `seconds` from its start, and where it is among them; null once it is over. */
 function beatAt(
@@ -449,12 +739,12 @@ interface Eased {
   readonly mouth: number;
   readonly eyeLift: number;
   readonly squash: number;
-  /** The squash of a landing or a press, and the stretch of a rise or a fall: negative stretches. */
-  readonly deform: number;
   readonly antennaAngle: number;
   readonly antennaLength: number;
   readonly lightScale: number;
   readonly cheek: number;
+  readonly dizzy: number;
+  readonly blush: number;
   /** How much the pointer has the eye, 0 to 1. */
   readonly attention: number;
 }
@@ -462,6 +752,8 @@ interface Eased {
 /** One avatar's moving state. Plain data: a renderer keeps it and replaces it each frame. */
 export interface AvatarSim {
   readonly state: AvatarState;
+  /** Its shape, for what it is fondest of doing (`avatarFavorites`); null for none. */
+  readonly shape: AvatarShapeName | null;
   /** Seconds on the avatar's own clock, which starts at a seeded time. */
   readonly time: number;
   readonly random: number;
@@ -470,95 +762,109 @@ export interface AvatarSim {
   /** The body's height: negative in the air, positive pressed into the ground. */
   readonly hop: SpringState;
   readonly air: boolean;
-  /** Held down by a press. */
+  /** Its squash, on its own spring: positive squashes, negative stretches. */
+  readonly jelly: SpringState;
+  /** Held down by a press, and since when. */
   readonly pressed: boolean;
+  readonly pressedAt: number;
   /** How much larger the whole body is drawn, as a share: it swells as it takes a little one in. */
   readonly swell: SpringState;
   /** The body's lean, and the antenna tip's lag behind the body. */
   readonly tilt: SpringState;
   readonly lagX: SpringState;
   readonly lagY: SpringState;
+  /** Its turn about its middle, in degrees, and the turn it is spinning to. */
+  readonly spin: SpringState;
+  readonly spinTo: number;
+  /** How far aside it has moved. */
+  readonly shift: SpringState;
   /** Where the eye looks. */
   readonly gazeX: SpringState;
   readonly gazeY: SpringState;
+  /** Where the pointer last was, as the avatar saw it, for an eye that lets it go slowly. */
+  readonly pointerX: number;
+  readonly pointerY: number;
   /** How lit the antenna's light is, 0 dark to 1, and when it last came on. */
   readonly lit: SpringState;
   readonly litAt: number;
   /** An entrance under way: the light stays dark until the body lands. */
   readonly entering: boolean;
-  /** What it is doing, since when, and to which side. */
+  /** What it is doing, since when, to which side, and which of its beats last began. */
   readonly act: ActName | null;
   readonly actAt: number;
   readonly actSide: number;
-  /** The tap reaction it last gave, so the next one differs. */
-  readonly lastTap: number;
-  /** Where the eye rests between glances. */
+  readonly beat: number;
+  /** The last two acts it picked by itself, so it picks neither again next. */
+  readonly recent: readonly [ActName | null, ActName | null];
+  /** The cheer it last gave, so the next one differs. */
+  readonly lastCheer: ActName | null;
+  /** Taps in a row up the ladder, when the last came, and whether the last first step was a boing. */
+  readonly taps: number;
+  readonly tappedAt: number;
+  readonly boinged: boolean;
+  /** How many times it has called since its state began: each call waits longer. */
+  readonly calls: number;
+  /** When anything last happened to it: left alone long enough, it calms (`avatarCalm`). */
+  readonly quietSince: number;
+  /** How far through its breath it is, in radians. */
+  readonly breathPhase: number;
+  /** Where the eye rests between glances, and the small flick it makes about it. */
   readonly restX: number;
   readonly restY: number;
+  readonly flickX: number;
+  readonly flickY: number;
   readonly blinkAt: number;
+  readonly blinkFor: number;
   readonly nextBlink: number;
   readonly nextGlance: number;
+  readonly nextFlick: number;
   readonly nextAct: number;
+  /** Thinking: the side its eye has turned to. Working: where along a line its eye reads, which line, and when it moves on. */
+  readonly side: number;
+  readonly readX: number;
+  readonly readLine: number;
+  readonly readUp: boolean;
+  readonly nextRead: number;
+}
+
+/** Whether `state` rests: a bot asleep neither shifts its weight, breathes nor answers. */
+function asleep(state: AvatarState): boolean {
+  "worklet";
+  return state === "offline";
+}
+
+/** Whether `state` only half lives: a bot stuck on an error breathes shallowly, sighs and takes a tap with a shrug, but does not play. */
+function stuck(state: AvatarState): boolean {
+  "worklet";
+  return state === "blocked";
 }
 
 /** Where the eye looks, the body bobs and the mouth opens in `state` at time `t`; `t` null for the still form. */
-function motionAt(
-  state: AvatarState,
-  traits: AvatarTraits,
-  t: number | null,
-  rest: { readonly x: number; readonly y: number },
-) {
+function motionAt(state: AvatarState, traits: AvatarTraits, t: number | null) {
   "worklet";
   const ph = traits.phase;
-  const at = t ?? 0.9;
   switch (state) {
     case "thinking":
-      return {
-        x: 0.42 * Math.cos(at * 1.5 + ph) + 0.25,
-        y: -0.62 + 0.2 * Math.sin(at * 1.5 + ph),
-        bob: 0,
-        lean: 0,
-        mouth: 0,
-      };
+      return { x: 0.45, y: -0.55, bob: 0, mouth: 0 };
     case "working":
-      return t === null
-        ? { x: 0.45, y: 0.3, bob: 0, lean: 0, mouth: 0 }
-        : {
-            x: 0.62 * Math.sin(t * 3.4 + ph),
-            y: 0.3,
-            bob: Math.sin(t * 9.5 + ph) * 0.9,
-            lean: Math.sin(t * 3.4 + ph) * 1.6,
-            mouth: 0,
-          };
+      return { x: 0.45, y: 0.3, bob: 0, mouth: 0 };
     case "waiting":
-      return { x: 0, y: 0, bob: 0, lean: 0, mouth: 0 };
+      return { x: 0, y: 0, bob: 0, mouth: 0 };
     case "unread":
-      return { x: 0, y: -0.25, bob: 0, lean: 0, mouth: 0 };
+      return { x: 0, y: -0.25, bob: 0, mouth: 0 };
     case "listening":
       // A slow nod, the eye a little to the side it turned to.
-      return {
-        x: 0.18,
-        y: -0.08,
-        bob: t === null ? 0 : Math.sin(t * 1.7 + ph) * 0.45,
-        lean: 0,
-        mouth: 0,
-      };
+      return { x: 0.18, y: -0.08, bob: t === null ? 0 : Math.sin(t * 1.7 + ph) * 0.45, mouth: 0 };
     case "speaking": {
       const mouth =
         t === null ? 0.8 : 0.3 + 0.7 * Math.abs(Math.sin(t * 10.5 + ph) * Math.sin(t * 3.7));
-      return { x: 0, y: 0.05, bob: -mouth * 1.1, lean: 0, mouth };
+      return { x: 0, y: 0.05, bob: -mouth * 1.1, mouth };
     }
     case "idle":
     case "blocked":
     case "offline":
-      return { x: rest.x, y: rest.y, bob: 0, lean: 0, mouth: 0 };
+      return { x: traits.gazeX, y: traits.gazeY, bob: 0, mouth: 0 };
   }
-}
-
-/** Whether `state` rests: a bot blocked or asleep neither shifts its weight nor answers. */
-function rests(state: AvatarState): boolean {
-  "worklet";
-  return state === "offline" || state === "blocked";
 }
 
 /** The antenna's lean in `state`: its pose, plus the bot's own lean while its eye is open or it smiles. */
@@ -582,13 +888,26 @@ function settled(state: AvatarState, traits: AvatarTraits, mouth: number): Eased
     mouth,
     eyeLift: p.eyeLift,
     squash: p.squash,
-    deform: 0,
     antennaAngle: antennaAngle(state, traits),
     antennaLength: p.antennaLength,
     lightScale: p.lightScale,
     cheek: p.cheek,
+    dizzy: 0,
+    blush: 0,
     attention: 0,
   };
+}
+
+/** How the body is placed and drawn, for `compose`. */
+interface Placed {
+  readonly hop: number;
+  readonly bob: number;
+  readonly tilt: number;
+  readonly breath: number;
+  readonly squash: number;
+  readonly swell: number;
+  readonly spin: number;
+  readonly shift: number;
 }
 
 /** The face from its eased parts, its gaze and the body's motion. */
@@ -596,16 +915,11 @@ function compose(
   state: AvatarState,
   eased: Eased,
   gaze: { readonly x: number; readonly y: number },
-  body: {
-    readonly hop: number;
-    readonly bob: number;
-    readonly tilt: number;
-    readonly breath: number;
-    readonly swell: number;
-  },
+  body: Placed,
   lag: { readonly x: number; readonly y: number },
   blink: number,
   light: { readonly scale: number; readonly glow: number },
+  dizzyTurn: number,
   signals: Pick<AvatarFace, "ring" | "ping" | "pingOpacity" | "arcs" | "dots">,
 ): AvatarFace {
   "worklet";
@@ -634,20 +948,34 @@ function compose(
     bob: body.bob,
     tilt: body.tilt,
     breath: body.breath,
-    squash: eased.squash + eased.deform,
+    squash: body.squash,
     swell: body.swell,
+    spin: body.spin,
+    shift: body.shift,
+    dizzy: eased.dizzy,
+    dizzyTurn,
+    blush: eased.blush,
     signal: p.signal,
     ...signals,
     asleep: state === "offline",
   };
 }
 
+/** One frame of each signal, as a still form draws it. */
+const STILL_SIGNALS = {
+  ring: 135,
+  ping: 0.45,
+  pingOpacity: 0.6,
+  arcs: [1, 1],
+  dots: [1, 1],
+} as const;
+
 /**
  * `state`'s still form: its pose held, the eye where the state looks, no
- * blink or breath, and its signal as one frame of it. What reduced motion
- * and a still image show. A `stalled` turn shows it without the signal, which
- * says the turn is under way: the eye and the antenna still say thinking or
- * working, and nothing says it is getting on.
+ * blink or breath, and its signal as one frame of it. What a still image
+ * shows. A `stalled` turn shows it without the signal, which says the turn is
+ * under way: the eye and the antenna still say thinking or working, and
+ * nothing says it is getting on.
  */
 export function stillFace(
   state: AvatarState,
@@ -655,16 +983,26 @@ export function stillFace(
   stalled = false,
 ): AvatarFace {
   "worklet";
-  const m = motionAt(state, traits, null, { x: traits.gazeX, y: traits.gazeY });
+  const m = motionAt(state, traits, null);
   const face = compose(
     state,
     settled(state, traits, m.mouth),
     m,
-    { hop: 0, bob: 0, tilt: POSES[state].tilt, breath: 0, swell: 0 },
+    {
+      hop: 0,
+      bob: 0,
+      tilt: POSES[state].tilt,
+      breath: 0,
+      squash: POSES[state].squash,
+      swell: 0,
+      spin: 0,
+      shift: 0,
+    },
     { x: 0, y: 0 },
     0,
     { scale: 1, glow: 0 },
-    { ring: 135, ping: 0.45, pingOpacity: 0.6, arcs: [1, 1], dots: [1, 1] },
+    0,
+    STILL_SIGNALS,
   );
   return stalled ? { ...face, signal: null } : face;
 }
@@ -683,39 +1021,70 @@ export function createAvatar(seed: number, state: AvatarState): AvatarSim {
     gazeX: (next() - 0.5) * 0.9,
     gazeY: -0.1 - next() * 0.35,
     phase: next() * 6.28,
-    habit: next(),
+    noise: Math.floor(next() * 0x7fffffff),
   };
   const time = next() * 40;
-  const m = motionAt(state, traits, time, { x: traits.gazeX, y: traits.gazeY });
+  const m = motionAt(state, traits, time);
   return {
     state,
+    shape: null,
     time,
     traits,
     eased: settled(state, traits, m.mouth),
     hop: REST,
     air: false,
+    jelly: REST,
     pressed: false,
+    pressedAt: 0,
     swell: REST,
     tilt: { x: POSES[state].tilt, v: 0 },
     lagX: REST,
     lagY: REST,
+    spin: REST,
+    spinTo: 0,
+    shift: REST,
     gazeX: { x: m.x, v: 0 },
     gazeY: { x: m.y, v: 0 },
+    pointerX: 0,
+    pointerY: 0,
     lit: { x: 1, v: 0 },
     litAt: -9,
     entering: false,
     act: null,
     actAt: 0,
     actSide: 1,
-    lastTap: -1,
+    beat: -1,
+    recent: [null, null],
+    lastCheer: null,
+    taps: 0,
+    tappedAt: -9,
+    boinged: true,
+    calls: 0,
+    quietSince: time,
+    breathPhase: next() * 6.28,
     restX: traits.gazeX,
     restY: traits.gazeY,
+    flickX: 0,
+    flickY: 0,
     blinkAt: -9,
+    blinkFor: 0.22,
     nextBlink: time + 1 + next() * 4,
     nextGlance: time + 2 + next() * 5,
+    nextFlick: time + 0.5,
     nextAct: time + 2 + next() * 4,
+    side: next() < 0.5 ? -1 : 1,
+    readX: -0.6,
+    readLine: 0,
+    readUp: false,
+    nextRead: time,
     random,
   };
+}
+
+/** `sim` with `shape`, which decides what it is fondest of doing when idle. */
+export function setAvatarShape(sim: AvatarSim, shape: AvatarShapeName): AvatarSim {
+  "worklet";
+  return sim.shape === shape ? sim : { ...sim, shape };
 }
 
 /** Something that happens to an avatar, which it answers. */
@@ -728,7 +1097,7 @@ export type AvatarPoke =
   | "press"
   /** It is let go without a tap, as when the press slid off it. */
   | "release"
-  /** It is let go where it was pressed: it answers, each time a little differently. */
+  /** It is let go where it was pressed: it answers, a step further up `tapLadder` each tap in a row, or leaps after a long press. */
   | "tap"
   /** It agrees: a message was sent to it. */
   | "nod"
@@ -757,72 +1126,137 @@ export type AvatarPoke =
   /** The same from just above, as into a row of a list. */
   | "drop";
 
-/** `sim` starting `act` now, in place of whatever it was doing. An act that opens with a launch leaves the ground at once. */
+/** `sim` starting `act` now, in place of whatever it was doing. An act that opens with a launch or a spin starts it at once. */
 function begin(sim: AvatarSim, act: ActName, side = 1): AvatarSim {
   "worklet";
-  const first: Beat | undefined = ACTS[act][0];
-  const started: AvatarSim = { ...sim, act, actAt: sim.time, actSide: side };
-  return first?.launch === undefined
-    ? started
-    : { ...started, hop: launch(sim.hop, sim.air, first.launch), air: true };
+  const started: AvatarSim = { ...sim, act, actAt: sim.time, actSide: side, beat: -1 };
+  return startBeat(started, ACTS[act][0], 0);
+}
+
+/** What `beat`, the act's `index`th, does as it begins: a launch, a spin, a push to the squash. */
+function startBeat(sim: AvatarSim, beat: Beat | undefined, index: number): AvatarSim {
+  "worklet";
+  if (beat === undefined || index === sim.beat) return sim;
+  return {
+    ...sim,
+    beat: index,
+    ...(beat.launch === undefined ? {} : { hop: launch(sim.hop, sim.air, beat.launch), air: true }),
+    ...(beat.spin === undefined ? {} : { spinTo: sim.spinTo + 360 * beat.spin * sim.actSide }),
+    ...(beat.kick === undefined ? {} : { jelly: { x: sim.jelly.x, v: sim.jelly.v + beat.kick } }),
+  };
+}
+
+/** Which of `acts` to do: any but the last two picked, by `chance`. */
+function pickFresh(
+  acts: ReadonlyArray<ActName>,
+  recent: readonly [ActName | null, ActName | null],
+  chance: number,
+): ActName {
+  "worklet";
+  const fresh: Array<ActName> = [];
+  for (const act of acts) if (act !== recent[0] && act !== recent[1]) fresh.push(act);
+  const pool = fresh.length > 0 ? fresh : acts;
+  return pool[Math.min(pool.length - 1, Math.floor(chance * pool.length))] ?? "around";
+}
+
+/** The gap after the `calls`th call, in seconds (`callGaps`), drawn a little short by `chance`. */
+function callGap(calls: number, chance: number): number {
+  "worklet";
+  const { first, growth, most, jitter } = callGaps;
+  return Math.min(most, first * growth ** Math.max(0, calls - 1)) * (1 - jitter * chance);
+}
+
+/** Whether `sim` is in a dizzy spell that takes no taps. */
+function reeling(sim: AvatarSim): boolean {
+  "worklet";
+  return sim.act === "dizzy" && sim.time - sim.actAt < DIZZY_FOR;
+}
+
+/** How calm `sim` has grown, 0 to 1, from how long it has been left alone in idle (`avatarCalm`). */
+function calmOf(sim: AvatarSim): number {
+  "worklet";
+  if (sim.state !== "idle") return 0;
+  return smooth(
+    (sim.time - sim.quietSince - avatarCalm.after) / (avatarCalm.full - avatarCalm.after),
+  );
 }
 
 /** `sim` after `poke`. */
 export function pokeAvatar(sim: AvatarSim, poke: AvatarPoke): AvatarSim {
   "worklet";
-  // Asleep or blocked, it does not play; an entrance is not interrupted before it lands.
+  // Asleep, it does not play; an entrance is not interrupted before it lands.
   const enters = poke === "arrive" || poke === "drop";
-  if (!enters && (rests(sim.state) || (sim.entering && sim.air))) {
+  if (!enters && (asleep(sim.state) || (sim.entering && sim.air))) {
     return poke === "release" || poke === "tap" ? { ...sim, pressed: false } : sim;
   }
   const [chance, random] = seededDraw(sim.random);
+  // Anything done to it wakes it; a bot that was dozing wakes with a start.
+  const dozing = calmOf(sim) > 0.5;
+  const woken: AvatarSim = { ...sim, quietSince: sim.time };
   switch (poke) {
     case "hop":
-      return begin(sim, "call");
+      return begin(woken, "call");
     case "hover":
-      // Only a bot at rest notices: one already answering goes on with it.
-      return sim.act === null && !sim.pressed ? begin(sim, "perk") : sim;
+      // Only a bot at rest notices: one already answering goes on with it, and one stuck does not look up.
+      if (sim.act !== null || sim.pressed || stuck(sim.state)) return sim;
+      return begin(woken, dozing ? "wake" : "perk");
     case "press":
-      return { ...sim, pressed: true, act: null };
+      if (reeling(sim)) return sim;
+      return { ...woken, pressed: true, pressedAt: sim.time, act: null };
     case "release":
       return { ...sim, pressed: false };
     case "tap": {
       // A press that began elsewhere and ends here is no tap.
       if (!sim.pressed) return sim;
-      // One of the three, never the one before.
-      const step = 1 + Math.floor(chance * (TAP_ACTS.length - 1));
-      const pick = (Math.max(0, sim.lastTap) + step) % TAP_ACTS.length;
-      const act = TAP_ACTS[pick] ?? "hop";
-      return begin({ ...sim, pressed: false, lastTap: pick, random }, act, chance < 0.5 ? -1 : 1);
+      const letGo: AvatarSim = { ...woken, pressed: false, random };
+      const side = chance < 0.5 ? -1 : 1;
+      if (stuck(sim.state)) return begin(letGo, "meh", side);
+      // Held long enough to gather itself: it leaps.
+      if (gathered(sim) > GATHER.leap) return begin({ ...letGo, taps: 0 }, "leap", side);
+      const taps = sim.time - sim.tappedAt > ladderReset ? 1 : sim.taps + 1;
+      const step = Math.min(taps, tapLadder.length) - 1;
+      const first = step === 0;
+      const act: ActName = first ? (sim.boinged ? "hop" : "boing") : (tapLadder[step] ?? "hop");
+      const dizzy = act === "dizzy";
+      return begin(
+        {
+          ...letGo,
+          taps: dizzy ? 0 : taps,
+          tappedAt: sim.time,
+          boinged: first ? act === "boing" : sim.boinged,
+        },
+        act,
+        side,
+      );
     }
     case "nod":
-      return begin(sim, "nod");
+      return begin(woken, "nod");
     case "type":
-      return begin(sim, "type");
+      return begin(woken, "type");
     case "morph":
-      return { ...begin(sim, "morph"), blinkAt: sim.time };
+      return { ...begin(woken, "morph"), blinkAt: sim.time };
     case "cheer":
-      return begin(sim, "cheer");
+      return cheer({ ...woken, random }, chance);
     case "brace":
-      return begin(sim, "brace");
+      return begin(woken, "brace");
     case "pop":
       // Its antenna whips to one side, then the other.
-      return begin({ ...sim, random }, "pop", chance < 0.5 ? -1 : 1);
+      return begin({ ...woken, random }, "pop", chance < 0.5 ? -1 : 1);
     case "reach":
-      return begin(sim, "reach");
+      return begin(woken, "reach");
     case "gulp":
       // Its eye shuts as it swallows, and its light glows once.
-      return { ...begin(sim, "gulp"), blinkAt: sim.time, litAt: sim.time + 0.05 };
+      return { ...begin(woken, "gulp"), blinkAt: sim.time, litAt: sim.time + 0.05 };
     case "sulk":
-      return { ...begin(sim, "sulk"), blinkAt: sim.time };
+      return { ...begin(woken, "sulk"), blinkAt: sim.time };
     case "catch":
-      return { ...begin(sim, "reach"), litAt: sim.time + 0.24 };
+      return { ...begin(woken, "reach"), litAt: sim.time + 0.24 };
     case "smile":
-      return begin(sim, "smile");
+      return begin(woken, "smile");
     case "arrive":
     case "drop":
       return {
-        ...sim,
+        ...woken,
         hop: { x: poke === "drop" ? -ROW_DROP : -DROP, v: 0 },
         air: true,
         pressed: false,
@@ -833,6 +1267,7 @@ export function pokeAvatar(sim: AvatarSim, poke: AvatarPoke): AvatarSim {
         act: "fall",
         actAt: sim.time,
         actSide: 1,
+        beat: 0,
         blinkAt: -9,
         nextBlink: sim.time + 2.2,
         nextAct: sim.time + 6,
@@ -840,11 +1275,28 @@ export function pokeAvatar(sim: AvatarSim, poke: AvatarPoke): AvatarSim {
   }
 }
 
+/** `sim` cheering, one of `CHEERS` other than the one it gave last, by `chance`. */
+function cheer(sim: AvatarSim, chance: number): AvatarSim {
+  "worklet";
+  const act = pickFresh(CHEERS, [sim.lastCheer, null], chance);
+  return {
+    ...begin({ ...sim, lastCheer: act }, act, chance < 0.5 ? -1 : 1),
+    litAt: sim.time + 0.05,
+  };
+}
+
+/** How far a press held on `sim` has gathered it to leap, 0 to 1. */
+function gathered(sim: AvatarSim): number {
+  "worklet";
+  return sim.pressed ? smooth((sim.time - sim.pressedAt - GATHER.after) / GATHER.over) : 0;
+}
+
 /**
  * `sim` turned to `state`. The pose eases over on the next frames; the turn
  * itself moves the body once, in the state's own way: thinking tips its head,
- * working ducks to it, waiting and unread hop for attention, listening perks
- * up, blocked slumps, and a bot back to idle from anything but unread blinks.
+ * working ducks to it, waiting calls, news is a cheer, listening perks up,
+ * blocked slumps, speaking smiles, and a bot back to idle from anything but
+ * news blinks.
  */
 export function setAvatarState(sim: AvatarSim, state: AvatarState): AvatarSim {
   "worklet";
@@ -854,6 +1306,8 @@ export function setAvatarState(sim: AvatarSim, state: AvatarState): AvatarSim {
     ...sim,
     state,
     pressed: false,
+    calls: 0,
+    quietSince: sim.time,
     nextAct: sim.time + 1.2 + chance * 2,
     random,
   };
@@ -863,18 +1317,22 @@ export function setAvatarState(sim: AvatarSim, state: AvatarState): AvatarSim {
     case "thinking":
       return begin(turned, "tip");
     case "working":
-      return begin(turned, "duck");
+      return begin(
+        { ...turned, readX: -0.6, readLine: 0, readUp: false, nextRead: sim.time + 0.3 },
+        "duck",
+      );
     case "waiting":
-      return begin(turned, "call");
+      return { ...begin(turned, "call"), calls: 1, nextAct: sim.time + callGap(1, chance) };
     case "unread":
-      return begin(turned, "wave");
+      return { ...cheer(turned, chance), calls: 1, nextAct: sim.time + callGap(1, chance) };
     case "blocked":
-      return begin(turned, "slump");
+      return { ...begin(turned, "slump"), nextAct: sim.time + 4 + chance * 4 };
     case "listening":
       return begin(turned, "perk");
-    case "idle":
-      return sim.state === "unread" ? turned : { ...turned, blinkAt: sim.time };
     case "speaking":
+      return begin(turned, "smile");
+    case "idle":
+      return sim.state === "unread" ? turned : { ...turned, act: null, blinkAt: sim.time };
     case "offline":
       return { ...turned, act: null };
   }
@@ -932,13 +1390,15 @@ function followsPointer(state: AvatarState): boolean {
   return state === "idle" || state === "waiting" || state === "unread" || state === "speaking";
 }
 
-/** A blink, 0 open to 1 shut, `seconds` after it began: shut fast, open slower. */
-function blinkAt(seconds: number): number {
+/** A blink `length` seconds long, 0 open to 1 shut, `seconds` after it began: shut fast, open slower. */
+function blinkAt(seconds: number, length: number): number {
   "worklet";
-  if (seconds <= 0 || seconds >= 0.22) return 0;
-  if (seconds < 0.07) return smooth(seconds / 0.07);
-  if (seconds < 0.09) return 1;
-  return 1 - smooth((seconds - 0.09) / 0.13);
+  if (seconds <= 0 || seconds >= length) return 0;
+  const shut = length * 0.32;
+  const hold = length * 0.09;
+  if (seconds < shut) return smooth(seconds / shut);
+  if (seconds < shut + hold) return 1;
+  return 1 - smooth((seconds - shut - hold) / (length - shut - hold));
 }
 
 /** The halo about the light, 0 to 1, `seconds` after it came on: up at once, away slowly. */
@@ -951,12 +1411,12 @@ function glowAt(seconds: number): number {
 }
 
 /**
- * `sim` after `dt` seconds: blinks, glances and idle acts on its seeded
- * timers, the act under way, the pose eased toward, and every spring moved.
- * `near`, when given, is the pointer close by (`pointerNear`): it leads the
- * eye in states that look at the operator, and the body leans a little its way.
+ * The blinks and the breath, the part of an avatar's life that goes on even
+ * under reduced motion: `sim` after `dt` seconds of them, its pace slowed by
+ * `slow`, a share. Blinks come at irregular times, one in six a double, and
+ * slow and heavy once it dozes.
  */
-export function stepAvatar(sim: AvatarSim, dt: number, near: AvatarNear | null): AvatarSim {
+function breathe(sim: AvatarSim, dt: number, slow: number): AvatarSim {
   "worklet";
   let random = sim.random;
   const next = () => {
@@ -964,68 +1424,205 @@ export function stepAvatar(sim: AvatarSim, dt: number, near: AvatarNear | null):
     random = after;
     return value;
   };
-  const start = sim.time;
-  const T = start + dt;
-  const state = sim.state;
-  const p = POSES[state];
-  const resting = rests(state);
-  let { act, actAt, actSide, entering, litAt } = sim;
-  let { blinkAt: blinkedAt, nextBlink, nextGlance, nextAct, restX, restY } = sim;
-
+  const T = sim.time + dt;
+  const calm = calmOf(sim);
+  let { blinkAt: blinkedAt, blinkFor, nextBlink } = sim;
   if (T > nextBlink) {
     blinkedAt = T;
-    // One blink in five is two.
-    nextBlink = T + (next() < 0.2 ? 0.27 : 2.2 + next() * 4.4);
+    blinkFor = calm > 0.6 ? 0.42 : 0.2 + next() * 0.06;
+    // An exponential wait, cut short of its longest, so blinks bunch and spread as an eye's do.
+    nextBlink = T + (next() < 0.16 ? 0.3 : 1.2 + -Math.log(1 - next() * 0.98) * 3.1 * (1 + calm));
   }
-  if (T > nextGlance) {
-    if (next() < 0.35) {
-      restX = sim.traits.gazeX;
-      restY = sim.traits.gazeY;
-    } else {
-      restX = (next() - 0.5) * 1.5;
-      restY = (next() - 0.6) * 0.9;
+  const pace = 1 + 0.22 * avatarNoise(T * 0.17, sim.traits.noise + 23);
+  const rate = pace / (sim.traits.breath * (1 + 0.55 * calm) * (1 + slow));
+  return {
+    ...sim,
+    time: T,
+    random,
+    blinkAt: blinkedAt,
+    blinkFor,
+    nextBlink,
+    breathPhase: (sim.breathPhase + dt * 2 * Math.PI * rate) % (2 * Math.PI * 64),
+  };
+}
+
+/** How deep `sim` breathes now, as a share of its height. */
+function breathOf(sim: AvatarSim): number {
+  "worklet";
+  if (asleep(sim.state)) return 0;
+  const calm = calmOf(sim);
+  const depth =
+    0.015 * (0.85 + 0.3 * avatarNoise(sim.time * 0.11, sim.traits.noise + 29)) * (1 + 0.35 * calm);
+  const p = sim.breathPhase;
+  // In quicker than out, so it reads as a breath and not a wobble.
+  const shape = Math.sin(p) + 0.22 * Math.sin(2 * p + 0.8);
+  return (stuck(sim.state) ? 0.35 : 1) * depth * shape;
+}
+
+/**
+ * How much life an avatar is given on a frame. `full`: everything. `quiet`:
+ * an avatar at list size the pointer is not near, which breathes, blinks,
+ * glances and shows its state, but does nothing more by itself.
+ */
+export type AvatarLife = "full" | "quiet";
+
+/**
+ * The life an avatar is given: one at list size, `small`, lives quietly
+ * unless the pointer is `near` it or it is in the middle of something; any
+ * other, fully. A roster of small bots so breathes and blinks, and only the
+ * one under the pointer, or the one asked something, does more.
+ */
+export function avatarLife(sim: AvatarSim, small: boolean, near: AvatarNear | null): AvatarLife {
+  "worklet";
+  return small && near === null && !avatarBusy(sim) ? "quiet" : "full";
+}
+
+/**
+ * `sim` after `dt` seconds: blinks, glances and idle acts on its seeded
+ * timers, the act under way, the pose eased toward, and every spring moved.
+ * `near`, when given, is the pointer close by (`pointerNear`): it leads the
+ * eye in states that look at the operator, and the body leans a little its way.
+ */
+export function stepAvatar(
+  sim: AvatarSim,
+  dt: number,
+  near: AvatarNear | null,
+  life: AvatarLife = "full",
+): AvatarSim {
+  "worklet";
+  const breathed = breathe(sim, dt, 0);
+  let random = breathed.random;
+  const next = () => {
+    const [value, after] = seededDraw(random);
+    random = after;
+    return value;
+  };
+  const start = sim.time;
+  const T = breathed.time;
+  const state = sim.state;
+  const p = POSES[state];
+  const traits = sim.traits;
+  const sleeping = asleep(state);
+  const calm = calmOf(sim);
+  let { blinkAt: blinkedAt } = breathed;
+  let { nextGlance, nextFlick, nextAct, restX, restY, flickX, flickY } = sim;
+  let { side, readX, readLine, readUp, nextRead, recent, calls, quietSince } = sim;
+  let current: AvatarSim = breathed;
+
+  // The pointer close by, in a state that looks out at it, has its eye; once it has the
+  // eye fully, the bot counts as attended to and does not doze.
+  const attending = near !== null && followsPointer(state) ? near : null;
+  if (attending !== null && attending.attention > 0.5) quietSince = T;
+
+  // Where the eye goes by itself, state by state.
+  if (state === "idle") {
+    if (T > nextGlance) {
+      const before = restX;
+      if (next() < 0.35) {
+        restX = traits.gazeX;
+        restY = traits.gazeY;
+      } else {
+        restX = (next() - 0.5) * 1.5;
+        restY = (next() - 0.6) * 0.9;
+      }
+      // A big glance takes a blink with it, often, as an eye's does.
+      if (Math.abs(restX - before) > 0.6 && next() < 0.4) {
+        blinkedAt = T;
+        current = { ...current, blinkFor: 0.2 };
+      }
+      nextGlance = T + (1.4 + next() * 4.6) * (1 + 1.5 * calm);
     }
-    nextGlance = T + 1.6 + next() * 5;
+  } else if (state === "thinking") {
+    // It looks up to one side, then the other, now and then.
+    if (T > nextGlance) {
+      side = -side;
+      nextGlance = T + 1.8 + next() * 3.4;
+      if (next() < 0.4) {
+        blinkedAt = T;
+        current = { ...current, blinkFor: 0.22 };
+      }
+    }
+  } else if (state === "working" && T > nextRead) {
+    // It reads in lines: a few jumps along, a sweep back, and every few lines a look up.
+    if (readUp) {
+      readUp = false;
+      nextRead = T + 0.2;
+    } else if (readX < 0.5) {
+      readX = Math.min(0.6, readX + 0.22 + next() * 0.2);
+      nextRead = T + 0.15 + next() * 0.25;
+      current = { ...current, jelly: { x: current.jelly.x, v: current.jelly.v + 0.25 } };
+    } else {
+      readX = -0.62;
+      readLine += 1;
+      nextRead = T + 0.28;
+      if (readLine > 2 + next() * 3) {
+        readLine = 0;
+        readUp = true;
+        nextRead = T + 0.55 + next() * 0.4;
+      }
+    }
+  }
+  // Small flicks about where it looks, so an eye held on something is never frozen.
+  if (T > nextFlick) {
+    flickX = (next() - 0.5) * 0.08;
+    flickY = (next() - 0.5) * 0.06;
+    nextFlick = T + 0.45 + next() * 1.1;
   }
 
-  // The body, beat by beat: a beat that ends inside the step ends there, not at the frame.
-  let hop = sim.hop;
-  let air = sim.air;
+  // The act under way, beat by beat: a beat that ends inside the step ends there, not at the frame.
+  let hop = current.hop;
+  let air = current.air;
   let tilt = sim.tilt;
-  let landed = false;
+  let jelly = current.jelly;
+  let landed = 0;
+  let { act, actAt, actSide, entering, litAt } = sim;
   let beat: Beat | null = null;
   let at = start;
-  const m = motionAt(state, sim.traits, T, { x: restX, y: restY });
-  const attending = near !== null && followsPointer(state) ? near : null;
-  const shift = resting
+  const m = motionAt(state, traits, T);
+  const drift = sleeping
     ? 0
-    : 1.1 * Math.sin(T * 0.37 + sim.traits.phase) +
-      0.6 * Math.sin(T * 0.83 + sim.traits.phase * 1.7);
-  const leanTo = p.tilt + m.lean + shift + (attending?.x ?? 0) * 3.5 * sim.eased.attention;
+    : (stuck(state) ? 0.3 : 1) *
+      (1 - 0.6 * calm) *
+      (1.6 * avatarNoise(T * 0.23, traits.noise + 11) +
+        0.7 * avatarNoise(T * 0.61, traits.noise + 17));
+  const attention = sim.eased.attention;
+  const reading = state === "working" ? 1.6 * readX : 0;
+  const pondering = state === "thinking" ? -2.5 * side : 0;
+  const gather = gathered(current);
+  const leanBase = p.tilt + drift + reading + pondering + (attending?.x ?? 0) * 3.5 * attention;
   for (let pass = 0; pass < 8 && at < T - 1e-6; pass++) {
     const now = act === null ? null : beatAt(act, at - actAt);
     if (now === null) act = null;
     beat = now?.beat ?? null;
     const until = beat === null ? T : Math.min(T, actAt + beat.until);
     const seconds = until - at;
-    const held = sim.pressed ? 6 : (beat?.duck ?? 0);
+    const held = current.pressed ? 6 + 9 * gather : (beat?.duck ?? 0);
     const moved = moveBody(hop, air, held, seconds);
     hop = { x: moved.x, v: moved.v };
     air = moved.air;
-    landed = landed || moved.landed;
+    landed = Math.max(landed, moved.landed);
+    const shaking =
+      (beat?.shake ?? 0) * Math.sin(until * 42) + (beat?.sway ?? 0) * Math.sin(until * 5.2);
+    const trembling = current.pressed ? Math.sin(until * 47) * 2.2 * gather : 0;
     tilt = springStep(
       tilt,
-      leanTo + (beat?.lean ?? 0) * actSide,
+      leanBase + (beat?.lean ?? 0) * actSide + shaking + trembling,
       springs.soft.frequency,
       springs.soft.damping,
       seconds,
     );
     at = until;
-    // The next beat begins: it may throw the body up.
+    // The next beat begins: it may throw the body up, spin it or push its squash.
     const following = act === null || at >= T - 1e-6 ? null : beatAt(act, at - actAt + 1e-6);
-    if (following !== null && following.beat !== beat && following.beat.launch !== undefined) {
-      hop = launch(hop, air, following.beat.launch);
-      air = true;
+    if (following !== null && following.index !== current.beat) {
+      current = startBeat(
+        { ...current, hop, air, jelly, actSide },
+        following.beat,
+        following.index,
+      );
+      hop = current.hop;
+      air = current.air;
+      jelly = current.jelly;
     }
   }
   if (act !== null && beatAt(act, T - actAt) === null) {
@@ -1034,7 +1631,7 @@ export function stepAvatar(sim: AvatarSim, dt: number, near: AvatarNear | null):
   }
 
   // An entrance ends as the body lands: the light comes on, and the bot looks up, pleased.
-  if (entering && landed) {
+  if (entering && landed > 0) {
     entering = false;
     litAt = T + 0.06;
     act = "greet";
@@ -1042,128 +1639,245 @@ export function stepAvatar(sim: AvatarSim, dt: number, near: AvatarNear | null):
     actSide = 1;
     beat = ACTS.greet[0];
     blinkedAt = T + 0.5;
+    current = { ...current, beat: 0 };
   }
 
-  // Idle life: now and then a bot does something by itself, each fond of its own.
-  if (T > nextAct && act === null && !sim.pressed && !air && !entering) {
-    if (state === "waiting") {
-      act = "call";
-      nextAct = T + 2.6 + next() * 2.2;
-    } else if (state === "unread") {
-      act = "wave";
-      nextAct = T + 2 + next() * 1.8;
-    } else if (state === "idle") {
-      // Half the time its favorite, else any.
-      const any = next() < 0.5 ? sim.traits.habit : next();
-      act = IDLE_ACTS[Math.min(IDLE_ACTS.length - 1, Math.floor(any * IDLE_ACTS.length))] ?? null;
-      nextAct = T + 5 + next() * 9;
-    } else nextAct = T + 4;
-    if (act !== null) {
+  // What it does by itself, on its seeded timers.
+  if (T > nextAct && act === null && !current.pressed && !air && !entering) {
+    let chosen: ActName | null = null;
+    if (state === "waiting" || state === "unread") {
+      // Of three calls, never the last: never the last two would make them a fixed round.
+      chosen = pickFresh(state === "waiting" ? CALLS : NEWS, [recent[0], null], next());
+      calls += 1;
+      nextAct = T + callGap(calls, next());
+    } else if (stuck(state)) {
+      chosen = "sigh";
+      nextAct = T + 6 + next() * 7;
+    } else if (state === "idle" && life === "full") {
+      const favorites = sim.shape === null ? null : avatarFavorites[sim.shape];
+      const pool =
+        calm > 0.6 ? DOZING_ACTS : favorites !== null && next() < FONDNESS ? favorites : IDLE_ACTS;
+      chosen = pickFresh(pool, recent, next());
+      nextAct = T + (4 + next() * 9) * (1 + 2.2 * calm);
+    } else nextAct = T + 2 + next() * 2;
+    if (chosen !== null) {
+      recent = [chosen, recent[0]];
+      act = chosen;
       actAt = T;
       actSide = next() < 0.5 ? -1 : 1;
-      const first: Beat | undefined = ACTS[act][0];
-      beat = first ?? null;
-      if (first?.launch !== undefined) {
-        hop = launch(hop, air, first.launch);
-        air = true;
-      }
+      current = startBeat(
+        { ...current, hop, air, jelly, act, actAt, actSide, beat: -1 },
+        ACTS[chosen][0],
+        0,
+      );
+      hop = current.hop;
+      air = current.air;
+      jelly = current.jelly;
+      beat = ACTS[chosen][0];
     }
   }
 
-  // The eye: the act's look, else the pointer as far as it has the eye, else the state's own.
-  const attention = sim.eased.attention;
+  // The eye: the act's look, else the pointer as far as it has the eye, else where the state looks.
+  let lookX = m.x;
+  let lookY = m.y;
+  if (state === "idle") {
+    lookX = restX;
+    lookY = restY + calm * 0.25;
+  } else if (state === "thinking") {
+    lookX = 0.38 * side + 0.15 * avatarNoise(T * 0.6, traits.noise + 3);
+    lookY = -0.6 + 0.14 * avatarNoise(T * 0.45, traits.noise + 5);
+  } else if (state === "working") {
+    lookX = readUp ? 0.1 : readX;
+    lookY = readUp ? -0.3 : 0.22 + (readLine % 3) * 0.09;
+  }
+  if (!sleeping && !stuck(state)) {
+    lookX += flickX;
+    lookY += flickY;
+  }
+  const pointerX = attending?.x ?? sim.pointerX;
+  const pointerY = attending?.y ?? sim.pointerY;
+  const follows = followsPointer(state);
+  if (follows) {
+    lookX += (pointerX - lookX) * attention;
+    lookY += (pointerY - lookY) * attention;
+  }
   const look = beat?.look;
-  const lookX =
-    look !== undefined
-      ? look[0] * actSide
-      : attending === null
-        ? m.x
-        : m.x + (attending.x - m.x) * attention;
-  const lookY =
-    look !== undefined ? look[1] : attending === null ? m.y : m.y + (attending.y - m.y) * attention;
-  const { frequency: glide, damping: glideDamping } = springs.slide;
-  const gazeX = springStep(sim.gazeX, lookX, glide, glideDamping, dt);
-  const gazeY = springStep(sim.gazeY, lookY, glide, glideDamping, dt);
+  if (look !== undefined) {
+    lookX = look[0] * actSide;
+    lookY = look[1];
+  }
+  const gaze = state === "thinking" ? springs.slide : GLANCE;
+  const gazeX = springStep(sim.gazeX, lookX, gaze.frequency, gaze.damping, dt);
+  const gazeY = springStep(sim.gazeY, lookY, gaze.frequency, gaze.damping, dt);
 
-  // The antenna's tip trails the body: behind a lean, below a rise, above a fall.
+  // A spin, and a shift aside. Once a spin is over and still, its whole turns are let go.
+  let spin = springStep(sim.spin, current.spinTo, 2.3, 0.78, dt);
+  let spinTo = current.spinTo;
+  if (act === null && spinTo !== 0 && Math.abs(spin.x - spinTo) < 1.5 && Math.abs(spin.v) < 30) {
+    const turns = Math.round(spinTo / 360) * 360;
+    spin = { x: spin.x - turns, v: spin.v };
+    spinTo -= turns;
+  }
+  const shift = springStep(
+    sim.shift,
+    (beat?.shift ?? 0) * actSide,
+    springs.soft.frequency,
+    springs.soft.damping,
+    dt,
+  );
+
+  // Its squash and stretch: stretched the way it travels in the air, squashed as deep as it is
+  // pressed on the ground, and pushed by a landing as hard as it came down.
+  const squashTo = air ? -Math.min(0.15, Math.abs(hop.v) * 0.00042) : Math.max(0, hop.x) * 0.018;
+  jelly = springStep(
+    { x: jelly.x, v: jelly.v + landed * JELLY.landing },
+    squashTo,
+    JELLY.frequency,
+    JELLY.damping,
+    dt,
+  );
+
+  // The antenna's tip trails the body: behind a lean, a spin or a shift, below a rise, above a fall.
   const { frequency: pop, damping: popDamping } = springs.pop;
-  const trailX = Math.min(7, Math.max(-7, -tilt.v * 0.06)) + (beat?.flick ?? 0) * actSide;
+  const trailX =
+    Math.min(9, Math.max(-9, -tilt.v * 0.06 - spin.v * 0.012 - shift.v * 0.3)) +
+    (beat?.flick ?? 0) * actSide;
   const trailY = Math.min(8, Math.max(-9, -hop.v * 0.02));
   const lagX = springStep(sim.lagX, trailX, pop, popDamping, dt);
   const lagY = springStep(sim.lagY, trailY, pop, popDamping, dt);
   const lit = springStep(sim.lit, entering ? 0 : 1, pop, popDamping, dt);
   const swell = springStep(sim.swell, beat?.swell ?? 0, pop, popDamping, dt);
 
-  const target = settled(state, sim.traits, m.mouth);
+  const target = settled(state, traits, m.mouth);
   const k = 1 - Math.exp(-dt * 13);
   const ks = 1 - Math.exp(-dt * 7);
   const kc = 1 - Math.exp(-dt * 16);
   const km = 1 - Math.exp(-dt * 26);
-  const kd = 1 - Math.exp(-dt * 34);
   const e = sim.eased;
   const toward = (from: number, to: number, rate: number) => from + (to - from) * rate;
-  const closing = p.shut !== null;
+  const happy = beat?.happy ?? 0;
+  const closing = p.shut !== null || happy > 0.5;
   const closeness = attending === null ? 0 : attending.closeness * attention;
+  const pressing = current.pressed ? 0.15 + 0.45 * gather : 0;
+  const drowsy = state === "idle" ? calm : 0;
   const eased: Eased = {
-    lidTop: toward(e.lidTop, beat?.lid ?? target.lidTop, k),
-    lidBottom: toward(e.lidBottom, target.lidBottom, k),
-    pupil: toward(e.pupil, target.pupil + (beat?.wide ?? 0) + closeness * 1.3, k),
-    shut: toward(e.shut, target.shut, kc),
-    // A shut eye keeps the bend it last had while it opens again.
-    curve: closing ? toward(e.curve, target.curve, k) : e.curve,
-    roll: closing ? toward(e.roll, target.roll, k) : e.roll,
-    mouth: toward(e.mouth, target.mouth, km),
+    lidTop: toward(e.lidTop, Math.max(beat?.lid ?? target.lidTop + drowsy * 0.3, pressing), k),
+    lidBottom: toward(
+      e.lidBottom,
+      Math.max(beat?.lidBottom ?? target.lidBottom, pressing * 0.8),
+      k,
+    ),
+    pupil: toward(e.pupil, target.pupil + (beat?.wide ?? 0) + closeness * 1.3 - drowsy * 0.5, k),
+    shut: toward(e.shut, Math.max(target.shut, happy), kc),
+    // A shut eye keeps the bend it last had while it opens again; a happy one bends up.
+    curve: closing ? toward(e.curve, happy > 0.5 ? 6.5 : target.curve, k) : e.curve,
+    roll: closing ? toward(e.roll, happy > 0.5 ? 0 : target.roll, k) : e.roll,
+    mouth: toward(e.mouth, Math.max(target.mouth, beat?.mouth ?? 0), km),
     eyeLift: toward(e.eyeLift, target.eyeLift, k),
     squash: toward(e.squash, target.squash - (beat?.tall ?? 0), k),
-    // In the air it stretches the way it travels; on the ground it squashes as deep as it is pressed.
-    deform: toward(
-      e.deform,
-      air ? -Math.min(0.15, Math.abs(hop.v) * 0.00042) : Math.max(0, hop.x) * 0.018,
-      kd,
-    ),
     antennaAngle: toward(
       e.antennaAngle,
-      target.antennaAngle + (attending?.x ?? 0) * 7 * attention,
+      target.antennaAngle + (attending?.x ?? 0) * 7 * attention + 25 * gather + 22 * drowsy,
       ks,
     ),
-    antennaLength: toward(e.antennaLength, target.antennaLength + (beat?.perk ?? 0), k),
+    antennaLength: toward(
+      e.antennaLength,
+      target.antennaLength + (beat?.perk ?? 0) - 4 * gather - 2.5 * drowsy,
+      k,
+    ),
     lightScale: toward(e.lightScale, target.lightScale, k),
-    cheek: toward(e.cheek, Math.max(target.cheek, beat?.smile ?? 0), k),
+    cheek: toward(e.cheek, Math.max(target.cheek, beat?.smile ?? 0, happy * 0.6), k),
+    dizzy: toward(e.dizzy, beat?.dizzy ?? 0, k),
+    blush: toward(e.blush, beat?.blush ?? 0, ks),
     attention: toward(e.attention, attending?.attention ?? 0, ks),
   };
 
   return {
-    ...sim,
+    ...current,
     time: T,
     random,
     eased,
     hop,
     air,
+    jelly,
     swell,
     tilt,
     lagX,
     lagY,
+    spin,
+    spinTo,
+    shift,
     gazeX,
     gazeY,
+    pointerX,
+    pointerY,
     lit,
     litAt,
     entering,
     act,
     actAt,
     actSide,
+    recent,
+    calls,
+    quietSince,
     restX,
     restY,
+    flickX,
+    flickY,
     blinkAt: blinkedAt,
-    nextBlink,
     nextGlance,
+    nextFlick,
     nextAct,
+    side,
+    readX,
+    readLine,
+    readUp,
+    nextRead,
   };
 }
 
 /**
+ * `sim` after `dt` seconds under reduced motion: it breathes, more slowly,
+ * and blinks, and nothing else moves. Drawn with `restingFace`.
+ */
+export function restAvatar(sim: AvatarSim, dt: number): AvatarSim {
+  "worklet";
+  const rested = breathe(sim, dt, 0.6);
+  // A tap is answered by the face alone, for a moment; the body stays where it stands.
+  const answered = rested.act !== null && rested.time - rested.actAt > RESTING_ANSWER;
+  return {
+    ...rested,
+    hop: REST,
+    air: false,
+    jelly: REST,
+    spin: REST,
+    spinTo: 0,
+    shift: REST,
+    entering: false,
+    act: answered ? null : rested.act,
+  };
+}
+
+/**
+ * The face `sim` shows under reduced motion: its state's still form, with
+ * its slow breath and its blinks, and for a moment after a tap the happy
+ * closed eye; for a `stalled` turn, without the signal.
+ */
+export function restingFace(sim: AvatarSim, stalled = false): AvatarFace {
+  "worklet";
+  const still = stillFace(sim.state, sim.traits, stalled);
+  const breath = breathOf(sim) * 0.7;
+  if (answersTap(sim.act) && sim.time - sim.actAt < RESTING_ANSWER) {
+    return { ...still, breath, blink: 0, shut: 1, curve: 6.5, roll: 0 };
+  }
+  const blink = POSES[sim.state].shut !== null ? 0 : blinkAt(sim.time - sim.blinkAt, sim.blinkFor);
+  return { ...still, blink, breath };
+}
+
+/**
  * Whether `sim` is in the middle of something: an entrance, an act, a press,
- * or a body still off the ground. A renderer that otherwise draws an avatar
- * still keeps stepping it until this ends.
+ * or a body still off the ground, spinning or jiggling. A renderer that
+ * otherwise draws an avatar still keeps stepping it until this ends.
  */
 export function avatarBusy(sim: AvatarSim): boolean {
   "worklet";
@@ -1175,7 +1889,10 @@ export function avatarBusy(sim: AvatarSim): boolean {
     sim.time - sim.litAt < 1 ||
     Math.abs(sim.swell.x) > 0.002 ||
     Math.abs(sim.hop.x) > 0.05 ||
-    Math.abs(sim.hop.v) > 2
+    Math.abs(sim.hop.v) > 2 ||
+    Math.abs(sim.jelly.v) > 0.05 ||
+    Math.abs(sim.spin.x) > 0.5 ||
+    Math.abs(sim.shift.x) > 0.1
   );
 }
 
@@ -1185,26 +1902,35 @@ export function avatarFace(sim: AvatarSim): AvatarFace {
   const T = sim.time;
   const ph = sim.traits.phase;
   const state = sim.state;
-  const m = motionAt(state, sim.traits, T, { x: sim.restX, y: sim.restY });
+  const m = motionAt(state, sim.traits, T);
   const wave = 0.5 + 0.5 * Math.sin(T * 7);
   const ping = (((T * 0.62 + ph) % 1) + 1) % 1;
-  const breath = (T * 2 * Math.PI) / sim.traits.breath;
-  // A smiling eye does not blink.
-  const blink = sim.eased.cheek > 0.5 && POSES[state].cheek === 0 ? 0 : blinkAt(T - sim.blinkAt);
+  // A smiling, happy or dizzy eye does not blink.
+  const e = sim.eased;
+  const blink =
+    (e.cheek > 0.5 && POSES[state].cheek === 0) || e.shut > 0.4 || e.dizzy > 0.4
+      ? 0
+      : blinkAt(T - sim.blinkAt, sim.blinkFor);
+  const laugh = sim.act === "giggle" ? chuckleAt(T - sim.actAt) : chuckleAt(0);
+  const side = sim.actSide;
   return compose(
     state,
-    sim.eased,
+    e,
     { x: sim.gazeX.x, y: sim.gazeY.x },
     {
       hop: Math.min(0, sim.hop.x),
-      bob: m.bob,
-      tilt: sim.tilt.x,
-      breath: rests(state) ? 0 : Math.sin(breath) * 0.014 + Math.sin(breath * 2 + ph) * 0.003,
+      bob: m.bob - laugh.rise,
+      tilt: sim.tilt.x + laugh.lean * side,
+      breath: breathOf(sim),
+      squash: e.squash + sim.jelly.x + laugh.squash,
       swell: sim.swell.x,
+      spin: sim.spin.x,
+      shift: sim.shift.x,
     },
-    { x: sim.lagX.x, y: sim.lagY.x },
+    { x: sim.lagX.x - laugh.lean * side * 0.9, y: sim.lagY.x + laugh.bob },
     blink,
     { scale: 0.5 + 0.5 * Math.max(0, sim.lit.x), glow: glowAt(T - sim.litAt) },
+    (T * 400) % 360,
     {
       ring: (T * 150) % 360,
       ping,

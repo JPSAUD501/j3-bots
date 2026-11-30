@@ -3,6 +3,7 @@ import { memberStack } from "@j3-bots/client-runtime/presentation";
 import type { Avatar, Bot, BotId, Room } from "@j3-bots/contracts";
 import {
   AVATAR_EYE,
+  avatarBlush,
   avatarBodyColor,
   avatarEye,
   type AvatarFace,
@@ -12,8 +13,10 @@ import {
   matrixAttribute,
   type AvatarShapeName,
   avatarShapes,
+  avatarShadow,
   avatarSignals,
   type AvatarSignal,
+  avatarSpiral,
   avatarViewBox,
   littleFace,
   motion,
@@ -23,6 +26,7 @@ import {
   springs,
   stage,
   avatarFace,
+  avatarLife,
   type AvatarPoke,
   avatarSeed,
   type AvatarState,
@@ -30,6 +34,9 @@ import {
   pointerNear,
   pokeAvatar,
   plainTraits,
+  restAvatar,
+  restingFace,
+  setAvatarShape,
   setAvatarState,
   stepAvatar,
   stillFace,
@@ -292,9 +299,11 @@ export interface BotAvatarProps {
  * A bot's face: its silhouette in its color, one lens eye, and an antenna
  * whose tip is the status light. It moves on the UI thread, on its own seeded
  * clock, in the way its state does. Its eye follows a finger that is close to
- * it, it goes down under one that lands on it, and answers when it lifts. Off
- * screen, on a screen behind another, in the background, under reduced motion,
- * when `still` or while its turn is stalled, it holds its state's still form.
+ * it, it goes down under one that lands on it, and answers when it lifts, each
+ * tap in a row a step further (`tapLadder`). Under reduced motion it only
+ * breathes and blinks, and answers a tap with its eye alone. Off screen, on a
+ * screen behind another, in the background, when `still` or while its turn is
+ * stalled, it holds its state's still form.
  */
 export function BotAvatar(props: BotAvatarProps) {
   const { still = false } = props;
@@ -356,6 +365,7 @@ function StillAvatar({
   const { shape, color } = resolveAvatar(avatar);
   const paint = usePaint(color, state === "offline");
   const cut = useColor(groundColor[ground]);
+  const floor = useColor("accent-avatar-floor");
   const seedNumber = avatarSeed(seed);
   const { face, f } = useMemo(() => {
     const still = stillFace(state, createAvatar(seedNumber, state).traits, stalled);
@@ -363,6 +373,16 @@ function StillAvatar({
   }, [seedNumber, state, stalled, shape, size]);
   return (
     <Svg width={size} height={size} viewBox={VIEW_BOX} style={{ overflow: "visible" }}>
+      {f.shadow !== null && (
+        <Ellipse
+          cx={avatarShadow.cx}
+          cy={avatarShadow.cy}
+          rx={f.shadow.rx}
+          ry={f.shadow.ry}
+          opacity={f.shadow.opacity}
+          fill={floor}
+        />
+      )}
       <G transform={matrixAttribute(f.body)}>
         {cutout && <Cutout shape={shape} ground={ground} />}
         <Path
@@ -444,11 +464,13 @@ function MovingAvatar({
   const held = useContext(Held);
   const focused = useScreenFocused();
   // Keyed by its seed (`BotAvatar`), so one mount is one bot: its sim starts here.
-  const [initial] = useState(() => createAvatar(avatarSeed(seed), state));
+  const [initial] = useState(() => setAvatarShape(createAvatar(avatarSeed(seed), state), shape));
   const sim = useSharedValue(initial);
   const face = useSharedValue(stillFace(state, initial.traits, stalled));
   const shapeValue = useSharedValue(shape);
   const halfRate = useSharedValue(size < LIST_SIZE);
+  // Under reduced motion it only breathes and blinks, at half rate whatever its size.
+  const resting = useSharedValue(reduced);
   const owed = useSharedValue(0);
   // At half rate, half the avatars step on even frames and half on odd ones, so the work is spread.
   const skip = useSharedValue(avatarSeed(seed) % 2 === 0);
@@ -460,7 +482,8 @@ function MovingAvatar({
     "worklet";
     if (held.get()) return;
     const dt = Math.min(0.05, (info.timeSincePreviousFrame ?? 16) / 1000);
-    if (halfRate.get()) {
+    const rests = resting.get();
+    if (halfRate.get() || rests) {
       skip.set(!skip.get());
       if (skip.get()) {
         owed.set(owed.get() + dt);
@@ -476,7 +499,7 @@ function MovingAvatar({
       if (at !== null) {
         const x = at.pageX + at.width / 2;
         const y = at.pageY + at.height / 2;
-        near = pointerNear(touch.x - x, touch.y - y, at.width);
+        if (!rests) near = pointerNear(touch.x - x, touch.y - y, at.width);
         const landed = Math.hypot(touch.startX - x, touch.startY - y) < at.width * ON_IT;
         if (landed && !pressed.get()) {
           pressed.set(true);
@@ -487,12 +510,20 @@ function MovingAvatar({
       pressed.set(false);
       current = pokeAvatar(current, "tap");
     }
-    const next = stepAvatar(current, dt + owed.get(), near);
+    const seconds = dt + owed.get();
     owed.set(0);
+    if (entered.get() && shown.get() === 0) shown.set(withTiming(1, { duration: ENTRANCE_FADE }));
+    if (rests) {
+      const next = restAvatar(current, seconds);
+      sim.set(next);
+      face.set(restingFace(next));
+      return;
+    }
+    const life = avatarLife(current, halfRate.get(), near);
+    const next = stepAvatar(current, seconds, near, life);
     sim.set(next);
     if (current.entering && !next.entering) landing?.set(true);
     face.set(avatarFace(next));
-    if (entered.get() && shown.get() === 0) shown.set(withTiming(1, { duration: ENTRANCE_FADE }));
   }, false);
 
   // Its entrance, once, as it first shows. It appears with the first frame that draws it
@@ -524,7 +555,12 @@ function MovingAvatar({
   useEffect(() => {
     shapeValue.set(shape);
     halfRate.set(size < LIST_SIZE);
-  }, [shape, size, shapeValue, halfRate]);
+    resting.set(reduced);
+    sim.modify((current) => {
+      "worklet";
+      return setAvatarShape(current, shape);
+    });
+  }, [shape, size, reduced, shapeValue, halfRate, resting, sim]);
 
   // A change of state turns the sim, which eases into the new pose; a still avatar redraws.
   useEffect(() => {
@@ -536,7 +572,7 @@ function MovingAvatar({
   }, [state, stalled, running, initial, sim, face]);
 
   // The scheduler decides whether the frame callback runs.
-  const wants = !stalled && !reduced && visible && focused;
+  const wants = !stalled && visible && focused;
   const latestWants = useRef(wants);
   const member = useRef<ReturnType<typeof join> | null>(null);
   useEffect(() => {
@@ -610,6 +646,7 @@ function MovingAvatar({
   return (
     <Animated.View ref={box} collapsable={false} style={[{ width: size, height: size }, appearing]}>
       <Svg width={size} height={size} viewBox={VIEW_BOX} style={{ overflow: "visible" }}>
+        {size >= avatarShadow.from && <Shadow frame={frame} />}
         <AnimatedG animatedProps={bodyProps}>
           {cutout && <Cutout shape={shape} ground={ground} />}
           <AnimatedPath
@@ -625,9 +662,7 @@ function MovingAvatar({
             body={paint.body}
             arcWidth={avatarFrame(shape, still, size).arcWidth}
           />
-          {state === "speaking" && (
-            <AnimatedEllipse animatedProps={mouthProps} rx={5.2} fill={avatarEye.pupil} />
-          )}
+          <AnimatedEllipse animatedProps={mouthProps} rx={5.2} fill={avatarEye.pupil} />
           <AnimatedCircle animatedProps={cutProps} fill={cut} />
           <AnimatedG animatedProps={signalProps}>
             <Signal
@@ -746,17 +781,37 @@ function Eye({
   });
   const arc = useDerivedValue(() => frame.get().arc);
   const arcOpacity = useDerivedValue(() => frame.get().arcOpacity);
+  const spiralOpacity = useDerivedValue(() => frame.get().spiral.opacity);
+  const spiralTurn = useDerivedValue(() => joined(frame.get().spiral.turn));
+  const blush = useDerivedValue(() => frame.get().blush);
   const eyeProps = useAnimatedProps(() => ({ matrix: matrixOf(eyePart.get()) }));
   const lensProps = useAnimatedProps(() => ({ opacity: open.get() ? 1 : 0 }));
   const pupilProps = useAnimatedProps(() => circleOf(pupilPart.get()));
   const glintProps = useAnimatedProps(() => circleOf(glintPart.get()));
   const lidsProps = useAnimatedProps(() => ({ d: lids.get() }));
   const arcProps = useAnimatedProps(() => ({ d: arc.get(), opacity: arcOpacity.get() }));
+  const spiralProps = useAnimatedProps(() => ({
+    opacity: spiralOpacity.get(),
+    matrix: matrixOf(spiralTurn.get()),
+  }));
+  const blushProps = useAnimatedProps(() => ({
+    opacity: blush.get() * avatarEye.blushOpacity,
+  }));
   return (
     <AnimatedG animatedProps={eyeProps}>
       <AnimatedG animatedProps={lensProps}>
         <Circle r={AVATAR_EYE} fill={avatarEye.lens} />
         <AnimatedCircle animatedProps={pupilProps} fill={avatarEye.pupil} />
+        <AnimatedG animatedProps={spiralProps}>
+          <Path
+            d={avatarSpiral.d}
+            fill="none"
+            stroke={avatarEye.pupil}
+            strokeWidth={avatarSpiral.width}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </AnimatedG>
         <AnimatedCircle animatedProps={glintProps} fill={avatarEye.lens} opacity={0.92} />
         <AnimatedPath animatedProps={lidsProps} fill={body} />
       </AnimatedG>
@@ -767,7 +822,33 @@ function Eye({
         strokeWidth={arcWidth}
         strokeLinecap="round"
       />
+      <AnimatedG animatedProps={blushProps} fill={avatarEye.blush}>
+        {avatarBlush.map((cheek) => (
+          <Ellipse key={cheek.cx} {...cheek} />
+        ))}
+      </AnimatedG>
     </AnimatedG>
+  );
+}
+
+/** The shadow on the floor under a large avatar, narrower and fainter as it rises. */
+function Shadow({ frame }: { readonly frame: SharedValue<AvatarFrame> }) {
+  const floor = useColor("accent-avatar-floor");
+  const shadowPart = useDerivedValue(() => {
+    const shadow = frame.get().shadow;
+    return shadow === null ? "0 0 0" : joined([shadow.rx, shadow.ry, shadow.opacity]);
+  });
+  const shadowProps = useAnimatedProps(() => {
+    const [rx = 0, ry = 0, opacity = 0] = numbers(shadowPart.get(), 3, 0);
+    return { rx, ry, opacity };
+  });
+  return (
+    <AnimatedEllipse
+      animatedProps={shadowProps}
+      cx={avatarShadow.cx}
+      cy={avatarShadow.cy}
+      fill={floor}
+    />
   );
 }
 

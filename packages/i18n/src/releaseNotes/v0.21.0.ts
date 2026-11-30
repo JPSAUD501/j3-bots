@@ -300,12 +300,36 @@ const computerLink: Feature = {
   pulls: [507, 508],
 };
 
+const livelierBots: Feature = {
+  title: {
+    en: "Bots with more life, and more to say when you tap them",
+    "pt-BR": "Bots com mais vida, e mais respostas quando você toca neles",
+  },
+  body: [
+    {
+      en: "Your bots breathe, blink and look around less like clockwork: never on the same beat, and each shape with a few moves of its own. Left alone for a while, a bot calms down and dozes until something wakes it. A bot that waits for you calls less and less often instead of hopping every few seconds.",
+      "pt-BR":
+        "Seus bots respiram, piscam e olham em volta menos como um relógio: nunca no mesmo ritmo, e cada forma com alguns movimentos seus. Deixado sozinho um tempo, um bot se acalma e cochila até algo acordá-lo. Um bot que espera por você chama cada vez menos, em vez de pular a cada poucos segundos.",
+    },
+    {
+      en: "Tap a bot a few times in a row: it hops, laughs, twirls, blushes and, at the fifth, gets dizzy and shakes it off. Hold it down a moment and let go, and it leaps. A bot stuck on an error only wobbles. With reduced motion on, a bot only breathes and blinks, and answers a tap with a smile of its eye.",
+      "pt-BR":
+        "Toque num bot algumas vezes seguidas: ele pula, ri, gira, fica corado e, na quinta, fica tonto e se recompõe. Segure-o um instante e solte, e ele salta. Um bot travado num erro só balança. Com movimento reduzido ligado, um bot só respira e pisca, e responde a um toque com um sorriso no olho.",
+    },
+  ],
+  where: {
+    en: "Any bot’s face, in the roster, a conversation or its details.",
+    "pt-BR": "O rosto de qualquer bot, na lista, numa conversa ou nos detalhes.",
+  },
+  pulls: [510],
+};
+
 export const v0_21_0: ReleaseNotes = {
   version: "0.21.0",
   summary: {
-    en: "Bots can use your computer through the desktop app, with the bots and folders you pick. Setting Telegram up takes three short steps, with QR codes for your phone, and J3 Bots turns on your hub’s Bot Management itself. Your own Chrome, Edge or Brave stays signed in to the sites you choose as J3 Bots is, with J3 Link for Chrome. The web and Android apps open your bots’ browser on the server whenever you want, to start a tab of your own. In the desktop app, the browser opens more than one window, saves and fills in your addresses and cards, and Sign in with Google works on sites that took it for a robot. The web sets up the desktop and Android apps with one link. Press a bot’s little one to see what it did. It pins T3 Code 0.1.13.",
+    en: "Bots can use your computer through the desktop app, with the bots and folders you pick. Setting Telegram up takes three short steps, with QR codes for your phone, and J3 Bots turns on your hub’s Bot Management itself. Your own Chrome, Edge or Brave stays signed in to the sites you choose as J3 Bots is, with J3 Link for Chrome. The web and Android apps open your bots’ browser on the server whenever you want, to start a tab of your own. In the desktop app, the browser opens more than one window, saves and fills in your addresses and cards, and Sign in with Google works on sites that took it for a robot. The web sets up the desktop and Android apps with one link. Press a bot’s little one to see what it did. Your bots have more life, and more to say when you tap them. It pins T3 Code 0.1.13.",
     "pt-BR":
-      "Os bots podem usar o seu computador pelo app para computador, com os bots e as pastas que você escolher. Configurar o Telegram leva três passos curtos, com QR codes para o celular, e o J3 Bots liga sozinho o Bot Management do seu hub. Seu próprio Chrome, Edge ou Brave fica conectado aos sites que você escolher como o J3 Bots, com o J3 Link for Chrome. Os apps web e Android abrem o navegador dos seus bots no servidor quando você quiser, para abrir uma aba sua. No app para computador, o navegador abre mais de uma janela, salva e preenche os seus endereços e cartões, e Entrar com o Google funciona em sites que o tomavam por um robô. A web configura os apps para computador e Android com um link. Toque num filhote de um bot para ver o que ele fez. Ela fixa o T3 Code 0.1.13.",
+      "Os bots podem usar o seu computador pelo app para computador, com os bots e as pastas que você escolher. Configurar o Telegram leva três passos curtos, com QR codes para o celular, e o J3 Bots liga sozinho o Bot Management do seu hub. Seu próprio Chrome, Edge ou Brave fica conectado aos sites que você escolher como o J3 Bots, com o J3 Link for Chrome. Os apps web e Android abrem o navegador dos seus bots no servidor quando você quiser, para abrir uma aba sua. No app para computador, o navegador abre mais de uma janela, salva e preenche os seus endereços e cartões, e Entrar com o Google funciona em sites que o tomavam por um robô. A web configura os apps para computador e Android com um link. Toque num filhote de um bot para ver o que ele fez. Seus bots têm mais vida, e mais respostas quando você toca neles. Ela fixa o T3 Code 0.1.13.",
   },
   highlights: [
     {
@@ -347,6 +371,13 @@ export const v0_21_0: ReleaseNotes = {
       },
       feature: littleOnesOpen,
     },
+    {
+      text: {
+        en: "Tap a bot a few times in a row and see what it does.",
+        "pt-BR": "Toque num bot algumas vezes seguidas e veja o que ele faz.",
+      },
+      feature: livelierBots,
+    },
   ],
   areas: [
     {
@@ -378,6 +409,10 @@ export const v0_21_0: ReleaseNotes = {
     {
       title: { en: "Little ones", "pt-BR": "Filhotes" },
       features: [littleOnesOpen],
+    },
+    {
+      title: { en: "Your bots", "pt-BR": "Seus bots" },
+      features: [livelierBots],
     },
   ],
   updating: [
@@ -528,6 +563,13 @@ export const v0_21_0: ReleaseNotes = {
             en: "Saving and filling your cards, a payment service’s card fields inside a shop’s page included, was checked by tests on made-up pages in the desktop app. Bringing cards in from Chrome was checked by tests on made-up profiles, and Touch ID not at all, since no Mac ran the tests. None of it has been tried on a real shop yet.",
             "pt-BR":
               "Salvar e preencher os seus cartões, incluindo os campos de cartão de um serviço de pagamento dentro da página de uma loja, foi conferido por testes em páginas inventadas no app para computador. Trazer cartões do Chrome foi conferido por testes em perfis inventados, e o Touch ID não foi conferido, já que nenhum Mac rodou os testes. Nada disso foi testado ainda numa loja de verdade.",
+          },
+        },
+        {
+          text: {
+            en: "The bots’ new life was tried in a prototype in a browser, and in the apps by tests: it has not been felt on a real phone yet.",
+            "pt-BR":
+              "A nova vida dos bots foi testada num protótipo no navegador, e nos apps por testes: ainda não foi sentida num celular de verdade.",
           },
         },
         {

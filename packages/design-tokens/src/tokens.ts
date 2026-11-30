@@ -102,6 +102,11 @@ export const colors = {
   /** Behind sheets and dialogs. */
   scrim: themed("oklch(0 0 0 / 0.3)", "oklch(0 0 0 / 0.62)"),
   /**
+   * The shadow on the floor under a large bot avatar: black, stronger in the
+   * dark, where a shadow barely shows.
+   */
+  "avatar-floor": themed("oklch(0 0 0 / 0.14)", "oklch(0 0 0 / 0.42)"),
+  /**
    * The image viewer's canvas, black in both themes, as an image is seen best
    * against it.
    */

@@ -1,5 +1,5 @@
-import { pointerNear, type AvatarNear } from "@j3-bots/design-tokens";
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { pointerNear, type AvatarNear } from "@j3-bots/design-tokens";
 /**
  * The one frame loop of the page. Everything that moves frame by frame moves
  * from here: every avatar, and whatever travels on a spring it can be
@@ -13,7 +13,9 @@ import { pointerNear, type AvatarNear } from "@j3-bots/design-tokens";
  * - at most `MAX_MOVING` avatars move at once: those asked to do something
  *   first (`urgent`), then the largest; the others hold their still form until
  *   one stops, and draw it again when their state changes;
- * - under reduced motion nothing moves, and every avatar shows its still form.
+ * - under reduced motion nothing travels, and an avatar only breathes and
+ *   blinks (`rest`), every other frame; one that cannot rest shows its still
+ *   form.
  *
  * Each frame first reads what it must of the layout, then writes, so drawing
  * never forces a layout. What it reads are the avatars' boxes, only while a
@@ -34,6 +36,11 @@ export interface Animated {
   readonly measure: (() => DOMRect) | null;
   /** Steps it `dt` seconds and draws it; `near` is the pointer, when it is close by. */
   readonly step: (dt: number, near: AvatarNear | null) => void;
+  /**
+   * Steps it `dt` seconds under reduced motion, where it only breathes and
+   * blinks, and draws it; without one, it holds its still form there.
+   */
+  readonly rest?: (dt: number) => void;
   /** Draws its still form. */
   readonly still: () => void;
   /**
@@ -191,25 +198,23 @@ function unlisten() {
 
 /** Starts the loop when something can move. */
 function wake() {
-  if (raf !== 0 || (entries.size === 0 && drivers.size === 0) || reducedMotion()) return;
+  if (raf !== 0 || (entries.size === 0 && drivers.size === 0)) return;
   last = performance.now();
   raf = requestAnimationFrame(loop);
 }
 
 function loop(now: number) {
   raf = 0;
-  if (reducedMotion()) {
-    land();
-    return;
-  }
+  const reduced = reducedMotion();
+  if (reduced) land();
   const dt = Math.min(LONGEST_FRAME, Math.max(0, (now - last) / 1000));
   last = now;
   frame++;
 
   // Which avatars move this frame: visible, allowed to, those asked to do something first, then
-  // the largest, up to the cap.
+  // the largest, up to the cap. Under reduced motion, only those that rest.
   const candidates = [...entries]
-    .filter((e) => e.visible && e.avatar.moving())
+    .filter((e) => e.visible && e.avatar.moving() && (!reduced || e.avatar.rest !== undefined))
     .map((entry) => ({ entry, urgent: entry.avatar.urgent?.() === true }));
   candidates.sort(
     (a, b) =>
@@ -221,7 +226,8 @@ function loop(now: number) {
   for (const entry of entries) if (!moving.has(entry) && entry.known) settle(entry);
 
   // Reads first: the boxes of the avatars, when a pointer that moved lately may be near one.
-  const following = now - pointer.at < POINTER_HOLD;
+  // Under reduced motion no eye follows it.
+  const following = !reduced && now - pointer.at < POINTER_HOLD;
   if (following && (rectsStale || now - rectsAt > RECTS_KEPT)) {
     for (const entry of moving) entry.rect = entry.avatar.measure?.() ?? null;
     rectsStale = false;
@@ -239,11 +245,18 @@ function loop(now: number) {
 
   for (const entry of moving) {
     const half =
-      entry.avatar.size < LIST_SIZE &&
       (frame + entry.order) % 2 === 1 &&
-      entry.avatar.everyFrame?.() !== true;
+      (reduced || (entry.avatar.size < LIST_SIZE && entry.avatar.everyFrame?.() !== true));
     if (half) {
       entry.owed += dt;
+      continue;
+    }
+    const seconds = dt + entry.owed;
+    entry.owed = 0;
+    entry.drawnMoving = true;
+    entry.restated = false;
+    if (reduced) {
+      entry.avatar.rest?.(seconds);
       continue;
     }
     const rect = entry.rect;
@@ -255,35 +268,28 @@ function loop(now: number) {
             rect.width,
           )
         : null;
-    entry.avatar.step(dt + entry.owed, near);
-    entry.owed = 0;
-    entry.drawnMoving = true;
-    entry.restated = false;
+    entry.avatar.step(seconds, near);
   }
   if (moving.size > 0 || drivers.size > 0) raf = requestAnimationFrame(loop);
   else unlisten();
 }
 
 /**
- * Motion is reduced: every avatar rests and whatever was travelling takes its
- * place at once, as a step of any length ends at rest. Done wherever the loop
- * finds motion reduced, not only as the platform tells the change: it does
- * not always tell it (verified on Electron 44, with the media emulated over
- * DevTools), and what travelled would wait for a frame that never comes.
+ * Motion is reduced: whatever was travelling takes its place at once, as a
+ * step of any length ends at rest. Done wherever the loop finds motion
+ * reduced, not only as the platform tells the change: it does not always tell
+ * it (verified on Electron 44, with the media emulated over DevTools), and
+ * what travelled would wait for a frame that never comes.
  */
 function land() {
-  cancelAnimationFrame(raf);
-  raf = 0;
-  for (const entry of entries) settle(entry);
   const travelling = [...drivers];
   drivers.clear();
   for (const step of travelling) step(Number.POSITIVE_INFINITY);
-  unlisten();
 }
 
 function onReducedChange() {
   if (reducedMotion()) land();
-  else wake();
+  wake();
 }
 
 /**

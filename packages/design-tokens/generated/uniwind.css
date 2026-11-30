@@ -31,6 +31,7 @@
       --color-avatar-ink: #ffffff;
       --color-scrollbar: oklch(0 0 0 / 0.22);
       --color-scrim: oklch(0 0 0 / 0.3);
+      --color-avatar-floor: oklch(0 0 0 / 0.14);
       --color-viewer: #000000;
       --color-viewer-bar: oklch(0 0 0 / 0.6);
       --color-viewer-foreground: #ffffff;
@@ -117,6 +118,7 @@
       --color-avatar-ink: #0b0b0c;
       --color-scrollbar: oklch(1 0 0 / 0.22);
       --color-scrim: oklch(0 0 0 / 0.62);
+      --color-avatar-floor: oklch(0 0 0 / 0.42);
       --color-viewer: #000000;
       --color-viewer-bar: oklch(0 0 0 / 0.6);
       --color-viewer-foreground: #ffffff;
@@ -209,6 +211,7 @@
   --color-avatar-ink: unset;
   --color-scrollbar: unset;
   --color-scrim: unset;
+  --color-avatar-floor: unset;
   --color-viewer: unset;
   --color-viewer-bar: unset;
   --color-viewer-foreground: unset;

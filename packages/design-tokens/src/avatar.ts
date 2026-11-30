@@ -15,8 +15,9 @@
  * Nothing is clipped: the eyelids and the cheek are drawn over the lens in
  * the body's color, and a status light's cutout in the color of what the
  * avatar sits on, so a renderer only paints shapes in order, back to front:
- * stalk, body, lens, pupil, glint, cheek, lids, closed-eye arc, mouth, the
- * light's cutout, signal, light.
+ * the floor's shadow (large avatars only), stalk, body, lens, pupil, spiral,
+ * glint, cheek, lids, closed-eye arc, blush, mouth, the light's cutout,
+ * signal, light.
  */
 import { avatarShapes } from "./avatarShapes.ts";
 import {
@@ -98,6 +99,16 @@ export interface AvatarFace {
   readonly squash: number;
   /** A swell: the whole body larger by this share, about its feet, as when it takes a little one back in. */
   readonly swell: number;
+  /** A turn of the whole body about its middle, in degrees: a spin. */
+  readonly spin: number;
+  /** The whole body moved aside, in the avatar's units: positive is to the right. */
+  readonly shift: number;
+  /** How dizzy the eye is, 0 to 1: the pupil shrinks and circles, and a spiral turns in the lens. */
+  readonly dizzy: number;
+  /** How far round the dizzy eye has turned, in degrees. */
+  readonly dizzyTurn: number;
+  /** A blush on both sides under the eye, 0 to 1. */
+  readonly blush: number;
   readonly signal: AvatarSignal | null;
   /** The working ring's turn, in degrees. */
   readonly ring: number;
@@ -132,6 +143,10 @@ export interface AvatarFrame {
   readonly pupil: AvatarCircle;
   /** None on small avatars, where it would be a speck. */
   readonly glint: AvatarCircle | null;
+  /** The dizzy eye's spiral (`avatarSpiral`), stroked in the pupil's color: how strongly it shows, and its turn. */
+  readonly spiral: { readonly opacity: number; readonly turn: AvatarMatrix };
+  /** How strongly the blush shows (`avatarBlush`), 0 none. */
+  readonly blush: number;
   /** Filled in the body's color. Empty paths draw nothing. */
   readonly cheek: string;
   readonly upperLid: string;
@@ -165,7 +180,49 @@ export interface AvatarFrame {
   readonly signal: AvatarMatrix;
   /** Turns the working ring about the light. */
   readonly ring: AvatarMatrix;
+  /**
+   * The shadow on the floor under the body (`avatarShadow`), in the box, not
+   * the body: narrower and fainter the higher the body is off the ground.
+   * Null on an avatar smaller than `avatarShadow.from`.
+   */
+  readonly shadow: {
+    readonly rx: number;
+    readonly ry: number;
+    readonly opacity: number;
+  } | null;
 }
+
+/**
+ * The dizzy eye's spiral, in the eye's frame: a little over two turns out
+ * from the middle, stroked `width` wide in the pupil's color.
+ */
+export const avatarSpiral = {
+  d: (() => {
+    let d = "";
+    for (let i = 0; i <= 44; i++) {
+      const turn = 0.4 + i * 0.22;
+      const r = turn * 0.86;
+      const x = fixedNumber(Math.cos(turn) * r);
+      const y = fixedNumber(Math.sin(turn) * r);
+      d += `${i === 0 ? "M" : "L"}${x} ${y}`;
+    }
+    return d;
+  })(),
+  width: 2,
+} as const;
+
+/** The blush, two soft ovals under the eye in the eye's frame, filled with `avatarEye.blush`. */
+export const avatarBlush = [
+  { cx: -17, cy: 11, rx: 5, ry: 2.8 },
+  { cx: 17, cy: 11, rx: 5, ry: 2.8 },
+] as const;
+
+/**
+ * The shadow on the floor under a large avatar, in the box: an oval at the
+ * body's feet, filled with `avatar-floor`. Avatars smaller than `from` px
+ * draw none: in a list it would only be a smudge under every row.
+ */
+export const avatarShadow = { cx: 50, cy: 96.5, rx: 24, ry: 2.6, from: 56 } as const;
 
 /**
  * The signals' geometry about the light, drawn in the body's color, 2.6 wide
@@ -188,9 +245,15 @@ export const avatarSignals = {
 
 /** The body's feet, which it leans and squashes about. */
 const FEET = { x: 50, y: 94 } as const;
+/** The body's middle, which it spins about. */
+const MIDDLE = { x: 50, y: 62 } as const;
 
 function fixed(n: number): number {
   "worklet";
+  return Math.round(n * 100) / 100;
+}
+
+function fixedNumber(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
@@ -281,7 +344,7 @@ export function avatarFrame(
   const c = turnOf(-Math.sin(t) * sy);
   const d = turnOf(Math.cos(t) * sy);
   const rise = face.hop + face.bob;
-  const body: AvatarMatrix = [
+  const placed: AvatarMatrix = [
     a,
     b,
     c,
@@ -289,6 +352,11 @@ export function avatarFrame(
     length(FEET.x - (a * FEET.x + c * FEET.y)),
     length(rise + FEET.y - (b * FEET.x + d * FEET.y)),
   ];
+  // A spin turns it about its middle, wherever it is; a shift moves it aside.
+  const spin = turnOf((face.spin * Math.PI) / 180);
+  const shift = length(face.shift);
+  const body: AvatarMatrix =
+    spin === 0 && shift === 0 ? placed : turnAbout(placed, spin, MIDDLE.x, MIDDLE.y + rise, shift);
 
   // The eye: lids from the blink, a shut eye, or the pose, whichever closes it most.
   const scale = shape.eyeScale * (small ? 1.24 : 1) * (little ? littleFace.eye : 1);
@@ -297,10 +365,14 @@ export function avatarFrame(
   const shutLids = Math.min(1, face.shut * 2);
   const top = length(-R + Math.max(face.lidTop, face.blink, shutLids) * R);
   const bottom = length(R - Math.max(face.lidBottom, face.blink * 0.85, shutLids) * R);
-  const pupil = length(face.pupil);
+  // A dizzy pupil shrinks and circles the lens, whatever it was looking at.
+  const dizzy = clamp01(face.dizzy);
+  const pupil = length(face.pupil * (1 - 0.55 * dizzy));
   const reach = R - pupil - 1.2;
-  const px0 = length(face.gazeX * reach);
-  const py0 = length(face.gazeY * reach);
+  const orbit = (face.dizzyTurn * Math.PI) / 180;
+  const px0 = length((face.gazeX * (1 - dizzy) + Math.cos(orbit) * 0.45 * dizzy) * reach);
+  const py0 = length((face.gazeY * (1 - dizzy) + Math.sin(orbit) * 0.45 * dizzy) * reach);
+  const spiralTurn = turnOf(orbit);
   const lid = R + 0.6;
   const k = length(face.curve);
   const roll = turnOf((face.roll * Math.PI) / 180);
@@ -330,6 +402,18 @@ export function avatarFrame(
             y: length(py0 - pupil * 0.38),
             r: length(pupil * (little ? littleFace.glint : 0.27)),
           },
+    spiral: {
+      opacity: onStep(dizzy, 1 / 32),
+      turn: [
+        Math.cos(spiralTurn),
+        Math.sin(spiralTurn),
+        -Math.sin(spiralTurn),
+        Math.cos(spiralTurn),
+        0,
+        0,
+      ],
+    },
+    blush: onStep(clamp01(face.blush), 1 / 32),
     cheek: overlap(lid, length(R * 2 + 3 + (R + 2.4 - (R * 2 + 3)) * face.cheek), R + 1),
     upperLid: segment(lid, top, true),
     lowerLid: segment(lid, bottom, false),
@@ -350,7 +434,44 @@ export function avatarFrame(
     lightCut: face.light === "body" ? 0 : length(lightR + (small ? 4 : 2.6)),
     signal: [signalScale, 0, 0, signalScale, tipX, tipY],
     ring: [Math.cos(ring), Math.sin(ring), -Math.sin(ring), Math.cos(ring), 0, 0],
+    shadow: px < avatarShadow.from ? null : shadowAt(rise),
   };
+}
+
+/** The floor's shadow under a body `rise` units off the ground (negative is up). */
+function shadowAt(rise: number): { rx: number; ry: number; opacity: number } {
+  "worklet";
+  const scale = onStep(Math.min(1, Math.max(0.35, 1 + rise / 40)), 1 / 64);
+  return {
+    rx: fixed(avatarShadow.rx * scale),
+    ry: fixed(avatarShadow.ry * (0.5 + 0.5 * scale)),
+    opacity: onStep(Math.min(1, Math.max(0.15, 1 + rise / 30)), 1 / 32),
+  };
+}
+
+/**
+ * `m` turned by `angle` radians about (`x`, `y`) in the box, then moved
+ * `shift` aside.
+ */
+function turnAbout(
+  m: AvatarMatrix,
+  angle: number,
+  x: number,
+  y: number,
+  shift: number,
+): AvatarMatrix {
+  "worklet";
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const [a, b, c, d, e, f] = m;
+  return [
+    cos * a - sin * b,
+    sin * a + cos * b,
+    cos * c - sin * d,
+    sin * c + cos * d,
+    cos * (e - x) - sin * (f - y) + x + shift,
+    sin * (e - x) + cos * (f - y) + y,
+  ];
 }
 
 /** One of an avatar's corner marks: a disc `disc` px across, its center `inset` px in from the corner both ways, cut out of the body by a band `band` px wide. */
