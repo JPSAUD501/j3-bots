@@ -26,6 +26,7 @@ const serverBrowserOnTheWeb: Feature = {
     en: "The globe by Settings, in the web app.",
     "pt-BR": "O globo ao lado de Configurações, no app web.",
   },
+  pulls: [500],
 };
 
 export const v0_21_0: ReleaseNotes = {
