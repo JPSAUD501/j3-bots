@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { TimelineItem } from "@j3-bots/client-runtime/presentation";
-import type { TelegramSummary, TelegramUsername } from "@j3-bots/contracts";
+import type { EntryId, TelegramSummary, TelegramUsername } from "@j3-bots/contracts";
 
 // A bot's Telegram conversation as the app shows it: read here, written in
 // Telegram (decision 0133).
@@ -44,3 +44,15 @@ export const waitsForAnswer = (row: TimelineItem): boolean => {
   // Some cards' statuses are words, the others tagged.
   return (typeof status === "string" ? status : status._tag) === "pending";
 };
+
+/**
+ * The bot's message a row shows, when Telegram refused it for good
+ * (`TelegramSummary.undelivered`): the history says so under it, and offers
+ * to send it again. Null for any other row.
+ */
+export const notReached = (row: TimelineItem, summary: TelegramSummary | null): EntryId | null =>
+  row.kind === "message" &&
+  row.message._tag === "message" &&
+  summary?.undelivered.includes(row.message.id) === true
+    ? row.message.id
+    : null;

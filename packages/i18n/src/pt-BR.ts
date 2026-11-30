@@ -3931,6 +3931,8 @@ const sentences = {
   "telegram.history.title": "{name} no Telegram",
   "telegram.history.opening": "É uma conversa à parte, separada da do app. {name} lembra das duas.",
   "telegram.history.empty": "Vocês ainda não conversaram lá.",
+  "telegram.history.notReached": "Isto não chegou ao Telegram.",
+  "telegram.history.sendAgain": "Tentar de novo",
   "telegram.history.readOnly": "Você escreve para {name} no Telegram.",
   "telegram.history.openInTelegram": "Abrir no Telegram",
   "telegram.history.close": "Fechar a conversa do Telegram",

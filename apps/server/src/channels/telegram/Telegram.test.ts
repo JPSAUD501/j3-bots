@@ -5,6 +5,7 @@ import {
   type BotId,
   CommandId,
   type Entry,
+  type EntryId,
   EntryOrder,
   type TelegramStatus,
 } from "@j3-bots/contracts";
@@ -16,6 +17,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Bots } from "../../bots/Bots.ts";
 import { Entries } from "../../entries/Entries.ts";
+import { Roster } from "../../roster/Roster.ts";
 import { SettingsService } from "../../settings/SettingsService.ts";
 import { TestCloudSpeech } from "../../testing/cloudSpeech.ts";
 import * as TestDomain from "../../testing/domain.ts";
@@ -357,6 +359,34 @@ it.effect(
       });
       assert.isUndefined(elsewhere.quotes);
     }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);
+
+/** The bot's entries there that Telegram refused, as its roster row says, once they hold. */
+const undeliveredWhere = (botId: BotId, holds: (ids: ReadonlyArray<EntryId>) => boolean) =>
+  eventually(
+    Effect.gen(function* () {
+      const items = yield* (yield* Roster).items;
+      const item = items.find((each) => each._tag === "bot" && each.bot.id === botId);
+      const ids = item?._tag === "bot" ? (item.telegram?.undelivered ?? []) : [];
+      return holds(ids) ? Option.some(ids) : Option.none();
+    }),
+  );
+
+it.effect("says which of the bot's messages Telegram refused, and sends one again when asked", () =>
+  Effect.gen(function* () {
+    const { fake, bot, token } = yield* onTelegram;
+    fake.sendText(token, person, "Status?");
+    yield* writtenThere(bot.id, 1);
+    fake.refuseNext("sendMessage", { code: 400, description: "Bad Request: something odd" });
+    yield* botSays(bot.id, "All green.");
+    const [refused] = yield* undeliveredWhere(bot.id, (ids) => ids.length === 1);
+    assert.isFalse(fake.messages(token).some((message) => message.text === "All green."));
+    if (refused === undefined) return yield* Effect.die("No entry is undelivered");
+
+    yield* (yield* Telegram).retryDelivery(bot.id, refused);
+    yield* sentWith(token, "All green.");
+    yield* undeliveredWhere(bot.id, (ids) => ids.length === 0);
+  }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
 );
 
 it.effect("sends a bot's link with no preview, which Telegram would open the link to make", () =>

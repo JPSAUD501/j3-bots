@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -281,8 +282,27 @@ export const layerAt = (origin: string) =>
           if (response.status !== 200) return yield* failed("unavailable");
           const declared = Number(response.headers["content-length"] ?? "0");
           if (declared > maxBytes) return yield* failed("too-big");
-          const bytes = new Uint8Array(yield* response.arrayBuffer);
-          if (bytes.byteLength > maxBytes) return yield* failed("too-big");
+          // Counted as it comes, so a file without its length, or longer than
+          // it said, stops at the limit and is never held whole.
+          const read = yield* Stream.runFoldEffect(
+            response.stream,
+            (): { readonly chunks: ReadonlyArray<Uint8Array>; readonly size: number } => ({
+              chunks: [],
+              size: 0,
+            }),
+            (held, chunk) => {
+              const size = held.size + chunk.byteLength;
+              return size > maxBytes
+                ? Effect.fail(failed("too-big"))
+                : Effect.succeed({ chunks: [...held.chunks, chunk], size });
+            },
+          );
+          const bytes = new Uint8Array(read.size);
+          let at = 0;
+          for (const chunk of read.chunks) {
+            bytes.set(chunk, at);
+            at += chunk.byteLength;
+          }
           return bytes;
         }).pipe(
           Effect.scoped,

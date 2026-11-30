@@ -936,6 +936,7 @@ export function sampleTeam(now: DateTime.Utc) {
       unread: false,
       waiting: true,
       live: false,
+      undelivered: [],
       lastEntry: juniperTelegramLast && previewOf(juniperTelegramLast),
       lastActivityAt: juniperTelegramLast?.createdAt ?? null,
     }),

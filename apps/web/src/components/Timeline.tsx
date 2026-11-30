@@ -218,6 +218,8 @@ interface TimelineProps {
 interface ReadOnlyTimeline {
   readonly actions: (message: MessageEntry) => ReactNode;
   readonly cardNote: string;
+  /** What stands under a message, always shown: that it did not reach where it was sent. */
+  readonly under?: (message: MessageEntry) => ReactNode;
 }
 
 /** A question or an approval that waits on the operator's answer. */
@@ -494,6 +496,7 @@ export function Timeline({
                     submitting={submitting(message.id)}
                     openingHold={openingHold}
                   />
+                  {readOnly?.under?.(message)}
                 </div>
               );
             }

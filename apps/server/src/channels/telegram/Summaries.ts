@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { type BotId, type Entry, TelegramAccountState, TelegramUsername } from "@j3-bots/contracts";
+import {
+  type BotId,
+  type Entry,
+  EntryId,
+  MAX_TELEGRAM_UNDELIVERED,
+  TelegramAccountState,
+  TelegramUsername,
+} from "@j3-bots/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -20,6 +27,8 @@ export interface TelegramConversationSummary {
   readonly waiting: boolean;
   /** The bot is answering there now. */
   readonly live: boolean;
+  /** The bot's entries there of which Telegram refused a part for good, newest first. */
+  readonly undelivered: ReadonlyArray<EntryId>;
   readonly last: Option.Option<Entry>;
 }
 
@@ -68,11 +77,26 @@ export const layer = Layer.effect(
       `,
     });
 
+    const undelivered = SqlSchema.findAll({
+      Request: Schema.String,
+      Result: Schema.Struct({ entry_id: EntryId }),
+      execute: (botId) => sql`
+        SELECT entry_id FROM telegram_undelivered WHERE bot_id = ${botId} AND retry = 0
+        ORDER BY failed_at DESC LIMIT ${MAX_TELEGRAM_UNDELIVERED}
+      `,
+    });
+
     const of = Effect.fn("TelegramSummaries.of")(function* (botId: BotId) {
       const found = yield* row(botId).pipe(Effect.orDie);
       if (Option.isNone(found)) return Option.none<TelegramConversationSummary>();
       const { last, unread } = yield* entries.summary({ _tag: "telegram", botId });
-      return Option.some<TelegramConversationSummary>({ ...found.value, unread, last });
+      const refused = yield* undelivered(botId).pipe(Effect.orDie);
+      return Option.some<TelegramConversationSummary>({
+        ...found.value,
+        unread,
+        undelivered: refused.map((each) => each.entry_id),
+        last,
+      });
     });
 
     return TelegramSummaries.of({ of });

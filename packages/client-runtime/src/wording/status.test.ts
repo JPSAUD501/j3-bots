@@ -81,6 +81,7 @@ describe("rosterLine", () => {
         unread: false,
         waiting,
         live: false,
+        undelivered: [],
         lastEntry,
         lastActivityAt: lastEntry.createdAt,
       },

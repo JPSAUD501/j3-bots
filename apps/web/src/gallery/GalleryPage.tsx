@@ -8091,6 +8091,7 @@ function TelegramHistoryFrame({
           markRead: source.intents.markRead,
           loadOlder: source.intents.loadOlder,
           revealEntry: source.intents.revealEntry,
+          telegram: source.intents.telegram,
         }}
         secrets={{ view: source.data.secrets, intents: source.intents.secrets }}
         onReplyInApp={nothing}

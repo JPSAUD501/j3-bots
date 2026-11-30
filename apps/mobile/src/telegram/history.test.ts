@@ -13,6 +13,7 @@ const summary = (extra: Partial<TelegramSummary> = {}): TelegramSummary => ({
   unread: false,
   waiting: false,
   live: false,
+  undelivered: [],
   lastEntry: null,
   lastActivityAt: null,
   ...extra,

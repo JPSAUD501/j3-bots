@@ -141,6 +141,7 @@ export type TelegramIntents = Pick<
   | "addBot"
   | "setBotToken"
   | "reconnectBot"
+  | "retryDelivery"
   | "removeBot"
 >;
 

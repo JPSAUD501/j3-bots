@@ -2,7 +2,7 @@
 import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
-import { BotId, DeviceId, Label } from "./base.ts";
+import { BotId, DeviceId, EntryId, Label } from "./base.ts";
 import { EntryPreview } from "./entry.ts";
 import { CommandError } from "./errors.ts";
 
@@ -95,13 +95,21 @@ export const TelegramStatus = Schema.Struct({
 });
 export type TelegramStatus = typeof TelegramStatus.Type;
 
+/** The most of a bot's entries a `TelegramSummary` lists as `undelivered`. */
+export const MAX_TELEGRAM_UNDELIVERED = 50;
+
 /**
  * A bot's Telegram conversation as its roster row carries it, so the
  * conversation's header can say it is there and what it holds:
  * - `unread`: the bot wrote there after the person last read it, there or in
  *   an app;
  * - `waiting`: a card there waits for the person;
- * - `live`: the bot is answering there now.
+ * - `live`: the bot is answering there now;
+ * - `undelivered`: the bot's entries there of which Telegram refused a part
+ *   for good, newest first, at most `MAX_TELEGRAM_UNDELIVERED`: the history
+ *   says so under each and offers to send it again (`telegram.retryDelivery`).
+ *   What only failed for a while, as while Telegram did not answer, is sent
+ *   again by itself.
  * `lastEntry` and `lastActivityAt` are the Telegram conversation's own, so the
  * row can show whichever conversation spoke last. The bot's `unread` stays
  * its app conversation's: Telegram told the person of its own messages.
@@ -113,6 +121,7 @@ export const TelegramSummary = Schema.Struct({
   unread: Schema.Boolean,
   waiting: Schema.Boolean,
   live: Schema.Boolean,
+  undelivered: Schema.Array(EntryId).check(Schema.isMaxLength(MAX_TELEGRAM_UNDELIVERED)),
   lastEntry: Schema.NullOr(EntryPreview),
   lastActivityAt: Schema.NullOr(Schema.DateTimeUtc),
 });
@@ -218,4 +227,15 @@ export const TelegramRpcs = RpcGroup.make(
    * conversation stays.
    */
   Rpc.make("telegram.removeBot", { payload: { botId: BotId }, error: CommandError }),
+  /**
+   * Sends again the parts of a bot's entry in its Telegram conversation that
+   * Telegram refused (`TelegramSummary.undelivered`), once its outbox comes
+   * to it: the entry leaves `undelivered`, and is back if Telegram refuses
+   * it again. Nothing is written into the conversation: the bot's own words
+   * go again. Asking for one that is not undelivered changes nothing.
+   */
+  Rpc.make("telegram.retryDelivery", {
+    payload: { botId: BotId, entryId: EntryId },
+    error: CommandError,
+  }),
 );

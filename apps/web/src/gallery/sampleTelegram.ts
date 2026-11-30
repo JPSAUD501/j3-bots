@@ -93,6 +93,8 @@ export function sampleTelegramIntents(
       if (bot !== undefined) withBot(botId, bot.managed);
       return done(undefined);
     },
+    // The sample's roster says nothing is undelivered, so there is nothing to send again.
+    retryDelivery: () => done(undefined),
     removeBot: (botId) => {
       set((status) => ({ ...status, bots: status.bots.filter((bot) => bot.botId !== botId) }));
       return done(undefined);

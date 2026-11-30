@@ -42,6 +42,9 @@ import * as SqlClient from "effect/sql/SqlClient";
 // - `telegram_messages`: the Telegram message of each part of an entry,
 //   which an edit, a reply and a quote find, and the bot's reaction set on
 //   it in Telegram.
+// - `telegram_undelivered`: an entry of which Telegram refused a part for
+//   good, which the person can have sent again from the apps (`retry` once
+//   they asked, until the outbox has tried).
 //
 // And `attachments.transcript`: a voice message's words, as the server wrote
 // them down for its bot (`AttachmentTranscript`, as JSON), or why it has
@@ -224,5 +227,14 @@ export default Effect.gen(function* () {
       UNIQUE (bot_id, message_id)
     )
   `;
+  yield* sql`
+    CREATE TABLE telegram_undelivered (
+      entry_id TEXT PRIMARY KEY REFERENCES entries (id) ON DELETE CASCADE,
+      bot_id TEXT NOT NULL REFERENCES telegram_bots (bot_id) ON DELETE CASCADE,
+      retry INTEGER NOT NULL DEFAULT 0 CHECK (retry IN (0, 1)),
+      failed_at TEXT NOT NULL
+    )
+  `;
+  yield* sql`CREATE INDEX telegram_undelivered_by_bot ON telegram_undelivered (bot_id, failed_at)`;
   yield* sql`ALTER TABLE attachments ADD COLUMN transcript TEXT`;
 });

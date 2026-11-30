@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type {
   BotId,
+  EntryId,
   TelegramLink,
   TelegramStatus,
   TelegramToken,
@@ -43,6 +44,8 @@ export class Telegram extends Context.Service<
     ) => Effect.Effect<IntentResult<TelegramTokenSaved>>;
     /** A new token from the hub for the bot's Telegram bot, which it created. */
     readonly reconnectBot: (botId: BotId) => Effect.Effect<IntentResult>;
+    /** Sends again what Telegram refused of the bot's entry there (`TelegramSummary.undelivered`). */
+    readonly retryDelivery: (botId: BotId, entryId: EntryId) => Effect.Effect<IntentResult>;
     readonly removeBot: (botId: BotId) => Effect.Effect<IntentResult>;
   }
 >()("@j3-bots/client-runtime/stores/Telegram") {}
@@ -93,6 +96,14 @@ export const layer = Layer.effect(
         .call((client) => client["telegram.reconnectBot"]({ botId }))
         .pipe(Effect.exit, Effect.map(intentResult));
     });
+    const retryDelivery = Effect.fn("Telegram.retryDelivery")(function* (
+      botId: BotId,
+      entryId: EntryId,
+    ) {
+      return yield* connection
+        .call((client) => client["telegram.retryDelivery"]({ botId, entryId }))
+        .pipe(Effect.exit, Effect.map(intentResult));
+    });
     const removeBot = Effect.fn("Telegram.removeBot")(function* (botId: BotId) {
       return yield* connection
         .call((client) => client["telegram.removeBot"]({ botId }))
@@ -115,6 +126,7 @@ export const layer = Layer.effect(
       addBot,
       setBotToken,
       reconnectBot,
+      retryDelivery,
       removeBot,
     });
   }),

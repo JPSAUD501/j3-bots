@@ -103,8 +103,14 @@ export interface FakeBotApi {
   readonly pushUpdate: (token: string, update: Readonly<Record<string, unknown>>) => number;
   /** A person taps a button with `data` under the bot's message `messageId`. Returns the query's id. */
   readonly tap: (token: string, from: FakeUser, messageId: number, data: string) => string;
-  /** A file Telegram keeps, which `getFile` and the download find by its id. */
-  readonly addFile: (bytes: Uint8Array) => {
+  /**
+   * A file Telegram keeps, which `getFile` and the download find by its id;
+   * served `withoutLength`, in pieces with no Content-Length, when asked.
+   */
+  readonly addFile: (
+    bytes: Uint8Array,
+    options?: { readonly withoutLength?: boolean },
+  ) => {
     readonly file_id: string;
     readonly file_unique_id: string;
   };
@@ -196,7 +202,10 @@ export const make: Effect.Effect<FakeBotApi, never, import("effect/Scope").Scope
   function* () {
     const bots = new Map<number, FakeBot>();
     const byToken = new Map<string, FakeBot>();
-    const files = new Map<string, { readonly path: string; readonly bytes: Uint8Array }>();
+    const files = new Map<
+      string,
+      { readonly path: string; readonly bytes: Uint8Array; readonly withoutLength: boolean }
+    >();
     const refusals = new Map<string, Array<FakeRefusal>>();
     const calls: Array<FakeCall> = [];
     let callWaiters: Array<{ method: string; n: number; resolve: (call: FakeCall) => void }> = [];
@@ -501,6 +510,13 @@ export const make: Effect.Effect<FakeBotApi, never, import("effect/Scope").Scope
         if (bot === undefined || bot.revoked) return refuse(response, 401, "Unauthorized");
         const kept = [...files.values()].find((f) => f.path === file[2]);
         if (kept === undefined) return refuse(response, 404, "Not Found");
+        if (kept.withoutLength) {
+          // Chunked, as a server that does not say the length sends it.
+          response.writeHead(200);
+          for (let at = 0; at < kept.bytes.byteLength; at += 2)
+            response.write(Buffer.from(kept.bytes.subarray(at, at + 2)));
+          return response.end();
+        }
         response.writeHead(200, { "content-length": String(kept.bytes.byteLength) });
         return response.end(Buffer.from(kept.bytes));
       }
@@ -561,9 +577,13 @@ export const make: Effect.Effect<FakeBotApi, never, import("effect/Scope").Scope
         });
         return id;
       },
-      addFile: (bytes) => {
+      addFile: (bytes, options = {}) => {
         const id = `file${nextUserIdForFiles++}`;
-        files.set(id, { path: `files/${id}`, bytes });
+        files.set(id, {
+          path: `files/${id}`,
+          bytes,
+          withoutLength: options.withoutLength === true,
+        });
         return { file_id: id, file_unique_id: `u${id}` };
       },
       refuseNext: (method, refusal) => {

@@ -172,7 +172,7 @@ export const layer = Layer.effect(
       }
       // The row sorts by whichever of the bot's conversations spoke last; the
       // unread mark stays the apps' own, since Telegram told of its messages.
-      const { username, state, blocked, unread, waiting, live } = onTelegram.value;
+      const { username, state, blocked, unread, waiting, live, undelivered } = onTelegram.value;
       const telegramLast = Option.getOrNull(onTelegram.value.last);
       const activity = [last?.createdAt, telegramLast?.createdAt].flatMap((at) =>
         at === undefined ? [] : [at],
@@ -193,6 +193,7 @@ export const layer = Layer.effect(
           unread,
           waiting,
           live,
+          undelivered,
           lastEntry: yield* preview(telegramLast),
           lastActivityAt: telegramLast?.createdAt ?? null,
         },

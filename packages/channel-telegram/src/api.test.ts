@@ -142,4 +142,17 @@ describe("TelegramBotApi", () => {
       }),
     ),
   );
+
+  it.effect("stops a download that does not say its length at the limit", () =>
+    withFake(({ fake, token, api }) =>
+      Effect.gen(function* () {
+        const bytes = new Uint8Array([1, 2, 3, 4, 5, 6, 7]);
+        const { file_id } = fake.addFile(bytes, { withoutLength: true });
+        const path = (yield* api.call(token, "getFile", { file_id })).file_path ?? "";
+        assert.deepStrictEqual([...(yield* api.download(token, path, 7))], [...bytes]);
+        const error = failureOf(yield* Effect.exit(api.download(token, path, 4)));
+        assert.strictEqual(error.reason, "too-big");
+      }),
+    ),
+  );
 });

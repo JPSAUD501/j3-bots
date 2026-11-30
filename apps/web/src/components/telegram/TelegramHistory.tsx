@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { IntentResult } from "@j3-bots/client-runtime";
 import { isQuotable, replyInApp, telegramChatUrl } from "@j3-bots/client-runtime/presentation";
 import type {
   Bot,
@@ -13,6 +14,7 @@ import type {
   WorkStep,
 } from "@j3-bots/contracts";
 import {
+  CircleAlertIcon,
   BanIcon,
   CheckIcon,
   ChevronLeftIcon,
@@ -40,9 +42,9 @@ import { TelegramLinkButton } from "./parts";
 /** How long Copy shows it copied, in ms. */
 const COPIED_FOR = 1500;
 
-/** What the history does: the timeline's intents, and its own over the conversation it shows. */
+/** What the history does: the timeline's intents, and its own over the conversation it shows and its Telegram bot. */
 type HistoryIntents = TimelineIntents &
-  Pick<ShellIntents, "markRead" | "loadOlder" | "revealEntry">;
+  Pick<ShellIntents, "markRead" | "loadOlder" | "revealEntry" | "telegram">;
 
 interface TelegramHistoryProps {
   readonly bot: Bot;
@@ -116,6 +118,12 @@ export function TelegramHistory({
         ? { Icon: UnlinkIcon, text: t("telegram.history.revoked") }
         : null;
   const empty = view.phase === "ready" && view.items.length === 0;
+  // The bot's messages Telegram refused, which the person can have sent again.
+  const undelivered = new Set<EntryId>(summary?.undelivered ?? []);
+  const under = (message: MessageEntry): ReactNode =>
+    undelivered.has(message.id) ? (
+      <NotReached onRetry={() => intents.telegram.retryDelivery(bot.id, message.id)} />
+    ) : null;
   const actions = (message: MessageEntry): ReactNode => (
     <>
       {onReplyInApp !== null && isQuotable(message) && (
@@ -263,7 +271,7 @@ export function TelegramHistory({
                   drafting: null,
                 }}
                 recordScreen={null}
-                readOnly={{ actions, cardNote: t("telegram.history.cardBoth") }}
+                readOnly={{ actions, cardNote: t("telegram.history.cardBoth"), under }}
               />
             </div>
           </div>
@@ -279,6 +287,35 @@ export function TelegramHistory({
         )}
       </footer>
     </div>
+  );
+}
+
+/**
+ * Under a bot's message Telegram refused: that it did not reach Telegram,
+ * and Try again, which asks the server to send it once more. It goes once
+ * the server says so; while asking, the button waits.
+ */
+function NotReached({ onRetry }: { readonly onRetry: () => Promise<IntentResult> }) {
+  const { t } = useI18n();
+  const [asking, setAsking] = useState(false);
+  return (
+    <p className="mt-1 flex items-center gap-1.5 px-1 text-xs text-blocked">
+      <CircleAlertIcon aria-hidden className="size-3.5 shrink-0" />
+      {t("telegram.history.notReached")}
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-6 px-1.5 text-xs"
+        aria-disabled={asking}
+        onClick={() => {
+          if (asking) return;
+          setAsking(true);
+          void onRetry().finally(() => setAsking(false));
+        }}
+      >
+        {t("telegram.history.sendAgain")}
+      </Button>
+    </p>
   );
 }
 

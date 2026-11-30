@@ -121,6 +121,14 @@ export const makeStore = (sql: SqlClient.SqlClient) => {
       ORDER BY part
     `,
   });
+  const retries = SqlSchema.findAll({
+    Request: BotId,
+    Result: Schema.Struct({ entry_id: EntryId }),
+    execute: (botId) => sql`
+      SELECT entry_id FROM telegram_undelivered WHERE bot_id = ${botId} AND retry = 1
+      ORDER BY failed_at
+    `,
+  });
   const pendingChanges = SqlSchema.findAll({
     Request: Schema.Struct({ scope: Schema.String, after: Sequence }),
     Result: PendingChange,
@@ -166,6 +174,41 @@ export const makeStore = (sql: SqlClient.SqlClient) => {
         VALUES (${input.entryId}, ${input.part}, ${input.botId}, ${input.messageId})
         ON CONFLICT DO NOTHING
       `.pipe(Effect.asVoid, Effect.orDie),
+    /**
+     * Whether Telegram refused a part of `entryId` for good, as delivering it
+     * found: it is kept as undelivered, waiting for the person to ask again,
+     * or forgotten once every part is there. Answers whether that changed.
+     */
+    setUndelivered: Effect.fn("TelegramStore.setUndelivered")(function* (
+      botId: BotId,
+      entryId: EntryId,
+      refused: boolean,
+    ) {
+      const at = yield* now;
+      const rows = refused
+        ? yield* sql`
+            INSERT INTO telegram_undelivered (entry_id, bot_id, retry, failed_at)
+            VALUES (${entryId}, ${botId}, 0, ${at})
+            ON CONFLICT (entry_id) DO UPDATE SET retry = 0, failed_at = excluded.failed_at
+            RETURNING entry_id
+          `
+        : yield* sql`DELETE FROM telegram_undelivered WHERE entry_id = ${entryId} RETURNING entry_id`;
+      return rows.length > 0;
+    }, Effect.orDie),
+    /** The person asked for `entryId` to be sent again; answers whether it was undelivered. */
+    requestRetry: Effect.fn("TelegramStore.requestRetry")(function* (
+      botId: BotId,
+      entryId: EntryId,
+    ) {
+      const rows = yield* sql`
+        UPDATE telegram_undelivered SET retry = 1
+        WHERE entry_id = ${entryId} AND bot_id = ${botId} AND retry = 0
+        RETURNING entry_id
+      `;
+      return rows.length > 0;
+    }, Effect.orDie),
+    /** The entries the person asked to be sent again, oldest refusal first. */
+    retries: (botId: BotId) => retries(botId).pipe(Effect.orDie),
     /** The bot's reaction, as Telegram now shows it on an entry's message. */
     reacted: (entryId: EntryId, emoji: string | null) =>
       sql`

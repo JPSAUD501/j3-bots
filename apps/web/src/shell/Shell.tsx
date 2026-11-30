@@ -1047,6 +1047,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
             markRead: intents.markRead,
             loadOlder: intents.loadOlder,
             revealEntry: intents.revealEntry,
+            telegram: intents.telegram,
           }}
           secrets={{ view: data.secrets, intents: intents.secrets }}
           onReplyInApp={data.quotes ? replyInAppConversation : null}

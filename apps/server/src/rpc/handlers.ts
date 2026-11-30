@@ -512,6 +512,7 @@ export const handlers = J3Rpcs.toLayer(
       "telegram.setBotToken": ({ botId, token }) => telegram.setBotToken(botId, token),
       "telegram.reconnectBot": ({ botId }) => telegram.reconnectBot(botId),
       "telegram.removeBot": ({ botId }) => telegram.removeBot(botId),
+      "telegram.retryDelivery": ({ botId, entryId }) => telegram.retryDelivery(botId, entryId),
       // The page names where an own app's sign-ins return, as `begin` would send them.
       "connectors.get": Effect.fn("connectors.get")(function* ({ ref, language }) {
         const details = yield* connectorSources.get(ref, language);

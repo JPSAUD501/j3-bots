@@ -3870,6 +3870,8 @@ export const en = {
   "telegram.history.opening":
     "This is a conversation of its own, apart from the one in the app. {name} remembers both.",
   "telegram.history.empty": "You haven’t talked there yet.",
+  "telegram.history.notReached": "This didn’t reach Telegram.",
+  "telegram.history.sendAgain": "Try again",
   "telegram.history.readOnly": "You write to {name} in Telegram.",
   "telegram.history.openInTelegram": "Open in Telegram",
   "telegram.history.close": "Close the Telegram conversation",

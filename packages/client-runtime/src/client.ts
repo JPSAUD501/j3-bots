@@ -480,6 +480,7 @@ export interface TelegramClient {
     token: TelegramToken,
   ) => Promise<Actions.IntentResult<TelegramTokenSaved>>;
   readonly reconnectBot: (botId: BotId) => Promise<Actions.IntentResult>;
+  readonly retryDelivery: (botId: BotId, entryId: EntryId) => Promise<Actions.IntentResult>;
   readonly removeBot: (botId: BotId) => Promise<Actions.IntentResult>;
 }
 
@@ -1572,6 +1573,8 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
       addBot: (botId) => run.promise(services.telegram.addBot(botId)),
       setBotToken: (botId, token) => run.promise(services.telegram.setBotToken(botId, token)),
       reconnectBot: (botId) => run.promise(services.telegram.reconnectBot(botId)),
+      retryDelivery: (botId, entryId) =>
+        run.promise(services.telegram.retryDelivery(botId, entryId)),
       removeBot: (botId) => run.promise(services.telegram.removeBot(botId)),
     },
     skills: {

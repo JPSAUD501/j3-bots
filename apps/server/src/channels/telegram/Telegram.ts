@@ -175,6 +175,11 @@ export class Telegram extends Context.Service<
     ) => Effect.Effect<TelegramTokenSaved, NotFound | Conflict>;
     readonly reconnectBot: (botId: BotId) => Effect.Effect<void, NotFound | Conflict>;
     readonly removeBot: (botId: BotId) => Effect.Effect<void, NotFound | Conflict>;
+    /**
+     * Sends again what Telegram refused of the bot's entry there, once its
+     * outbox comes to it; nothing for an entry that is not undelivered.
+     */
+    readonly retryDelivery: (botId: BotId, entryId: EntryId) => Effect.Effect<void, NotFound>;
   }
 >()("@j3-bots/server/channels/telegram/Telegram") {}
 
@@ -1076,6 +1081,8 @@ export const layer = Layer.effect(
       };
       const parts = partsOf(entry, names, i18nOf(account));
       const silent = yield* presence.viewed(telegramTarget(row.bot_id));
+      // Whether Telegram refused a part for good, which the person may have sent again.
+      let refused = false;
       for (const [index, part] of parts.entries()) {
         const message = sent.find((each) => each.part === index);
         if (message !== undefined) {
@@ -1109,6 +1116,7 @@ export const layer = Layer.effect(
           yield* Effect.logWarning("Telegram refused part of an entry; it is passed over").pipe(
             Effect.annotateLogs({ entryId: entry.id, reason: got.error.reason }),
           );
+          refused = true;
           continue;
         }
         if (got.value !== null) {
@@ -1123,6 +1131,25 @@ export const layer = Layer.effect(
             yield* botChanged(row.bot_id);
           }
         }
+      }
+      if (yield* store.setUndelivered(row.bot_id, entry.id, refused)) yield* botChanged(row.bot_id);
+      return null;
+    });
+
+    /**
+     * The entries the person asked to be sent again, each as it is now,
+     * before what is new: a refusal again keeps it undelivered.
+     */
+    const deliverRetries = Effect.fn("Telegram.deliverRetries")(function* (
+      botId: BotId,
+      token: BotToken,
+    ): Effect.fn.Return<Halt | null> {
+      const row = yield* store.bot(botId);
+      const account = yield* store.account;
+      if (Option.isNone(row) || Option.isNone(account)) return null;
+      for (const { entry_id } of yield* store.retries(botId)) {
+        const halt = yield* deliverEntry(row.value, token, account.value, entry_id);
+        if (halt !== null) return halt;
       }
       return null;
     });
@@ -1176,7 +1203,8 @@ export const layer = Layer.effect(
       );
       while (true) {
         yield* Queue.poll(nudges);
-        const halt = yield* deliverPending(botId, token);
+        const retried = yield* deliverRetries(botId, token);
+        const halt = retried ?? (yield* deliverPending(botId, token));
         if (halt === null) {
           yield* Queue.take(nudges).pipe(Effect.timeoutOption(OUTBOX_EVERY));
           continue;
@@ -1620,6 +1648,16 @@ export const layer = Layer.effect(
       yield* botChanged(botId);
     });
 
+    const retryDelivery = Effect.fn("Telegram.retryDelivery")(function* (
+      botId: BotId,
+      entryId: EntryId,
+    ) {
+      if (Option.isNone(yield* store.bot(botId))) return yield* new NotFound({ resource: "bot" });
+      if (!(yield* store.requestRetry(botId, entryId))) return;
+      yield* botChanged(botId);
+      yield* wakeOutbox(botId);
+    });
+
     // A token nothing here names any more is forgotten before anything
     // starts: one an import left behind with the home it replaced, or one
     // saved before a rollback.
@@ -1656,6 +1694,7 @@ export const layer = Layer.effect(
       setBotToken,
       reconnectBot,
       removeBot,
+      retryDelivery,
     });
   }),
 ).pipe(Layer.provide(SecureRandom.layerWebCrypto));

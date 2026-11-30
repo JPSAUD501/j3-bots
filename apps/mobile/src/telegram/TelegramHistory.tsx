@@ -17,6 +17,7 @@ import {
 } from "@j3-bots/client-runtime/react";
 import type {
   Bot,
+  BotId,
   ConversationMention,
   EntryId,
   EntryTarget,
@@ -27,7 +28,15 @@ import { KeyboardAwareLegendList } from "@legendapp/list/keyboard";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { useNavigation } from "@react-navigation/native";
 import * as Clipboard from "expo-clipboard";
-import { Ban, Copy, ExternalLink, type LucideIcon, Reply, Unlink } from "lucide-react-native";
+import {
+  Ban,
+  CircleAlert,
+  Copy,
+  ExternalLink,
+  type LucideIcon,
+  Reply,
+  Unlink,
+} from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -58,7 +67,7 @@ import { PressScale } from "../press.tsx";
 import { Text } from "../text.tsx";
 import { useSay } from "../toast.tsx";
 import { Body, Button, Centered, Title } from "../ui.tsx";
-import { historyActions, type Stopped, stoppedBy, waitsForAnswer } from "./history.ts";
+import { historyActions, notReached, type Stopped, stoppedBy, waitsForAnswer } from "./history.ts";
 import { openInTelegram, useTelegram } from "./telegram.ts";
 
 /** A row that is no turn's work, or a turn whose bot said nothing during it. */
@@ -273,9 +282,10 @@ export function TelegramHistory({
                                 {t("telegram.history.cardBoth")}
                               </Text>
                             )}
+                            <NotReached botId={bot.id} entryId={notReached(row, summary)} />
                           </View>
                         )}
-                        extraData={{ widths, arrived, turnBot }}
+                        extraData={{ widths, arrived, turnBot, summary }}
                         onScroll={({
                           nativeEvent: { contentOffset, contentSize, layoutMeasurement },
                         }) => {
@@ -432,6 +442,48 @@ function StoppedLine({ bot, stopped }: { readonly bot: Bot; readonly stopped: St
           </Text>
         </PressScale>
       )}
+    </View>
+  );
+}
+
+/**
+ * Under a bot's message Telegram refused: that it did not reach Telegram, and
+ * Try again, which asks the server to send it once more. Nothing for a
+ * message that reached it.
+ */
+function NotReached({
+  botId,
+  entryId,
+}: {
+  readonly botId: BotId;
+  readonly entryId: EntryId | null;
+}) {
+  const { t } = usePresentation().i18n;
+  const client = useJ3Client();
+  const say = useSay();
+  const [asking, setAsking] = useState(false);
+  if (entryId === null) return null;
+  return (
+    <View className="flex-row items-center gap-1.5 px-4 pt-1">
+      <Icon icon={CircleAlert} size={14} color="blocked" />
+      <Text className="shrink text-xs text-blocked">{t("telegram.history.notReached")}</Text>
+      <PressScale
+        accessibilityRole="button"
+        accessibilityState={{ busy: asking }}
+        hitSlop={8}
+        onPress={() => {
+          if (asking) return;
+          setAsking(true);
+          void client.telegram.retryDelivery(botId, entryId).then((result) => {
+            setAsking(false);
+            if (result._tag === "failed") say(t("telegram.failed"));
+          });
+        }}
+      >
+        <Text className="text-xs font-medium text-foreground">
+          {t("telegram.history.sendAgain")}
+        </Text>
+      </PressScale>
     </View>
   );
 }
