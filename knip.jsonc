@@ -18,14 +18,15 @@
       // The main process, and the preload scripts Electron loads by the path
       // the window or the session names: built into dist, which knip does not
       // map back. The hook electron-builder.yml names, which electron-builder
-      // loads. The main process of the browser's Electron test, which the test
-      // starts by path.
+      // loads. The main processes of the browser's and the popup's Electron
+      // tests, which the tests start by path.
       "entry": [
         "src/main.ts",
         "src/preload.ts",
         "src/browser/storePage.preload.ts",
         "scripts/afterPack.ts",
         "test/browserHost.main.ts",
+        "test/extensionPopup.main.ts",
       ],
       // The input hook's prebuilt binary, which the build copies out of the
       // package by path (vite.config.ts) and the app loads itself: nothing

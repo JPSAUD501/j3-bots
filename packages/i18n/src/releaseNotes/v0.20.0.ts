@@ -65,6 +65,21 @@ const storeExtensions: Feature = {
   pulls: [488],
 };
 
+const steadyPopups: Feature = {
+  title: {
+    en: "Extension popups hold still",
+    "pt-BR": "Os pop-ups das extensões ficam parados",
+  },
+  body: [
+    {
+      en: "An extension’s popup, such as uBlock Origin Lite’s, opens at its size under its button and stays there. On a screen scaled to 125%, it could jump left and right without end, with scrollbars it didn’t need. Now it shows a scrollbar only when what it shows is taller or wider than a popup may be.",
+      "pt-BR":
+        "O pop-up de uma extensão, como o do uBlock Origin Lite, abre no tamanho dele embaixo do botão e fica assim. Numa tela com escala de 125%, ele podia pular para a esquerda e para a direita sem parar, com barras de rolagem de que não precisava. Agora ele só mostra uma barra de rolagem quando o que mostra é mais alto ou mais largo do que um pop-up pode ser.",
+    },
+  ],
+  pulls: [489],
+};
+
 export const v0_20_0: ReleaseNotes = {
   version: "0.20.0",
   summary: {
@@ -97,7 +112,7 @@ export const v0_20_0: ReleaseNotes = {
     },
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
-      features: [storeExtensions],
+      features: [storeExtensions, steadyPopups],
     },
   ],
   updating: [
@@ -191,6 +206,13 @@ export const v0_20_0: ReleaseNotes = {
           text: {
             en: "The Chrome Web Store’s button in the Mac build.",
             "pt-BR": "O botão da Chrome Web Store na versão para Mac.",
+          },
+        },
+        {
+          text: {
+            en: "Extension popups, checked on Linux at 100%, 125% and 150%, and not yet on Windows, where they jumped, or on the Mac.",
+            "pt-BR":
+              "Os pop-ups das extensões, conferidos no Linux em 100%, 125% e 150%, e ainda não no Windows, onde eles pulavam, nem no Mac.",
           },
         },
       ],
