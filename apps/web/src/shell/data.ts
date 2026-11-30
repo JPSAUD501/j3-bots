@@ -101,7 +101,6 @@ import type { SecretsIntents } from "../components/secrets/parts";
 import type { BookmarksWriter } from "../components/browserImport/ImportSection";
 import type { DefaultBrowserHandle } from "../browser/desktop/defaultBrowser";
 import type { DesktopBrowserBridge } from "../live/desktop";
-import type { DesktopChromeLink } from "../live/desktopChromeLink";
 import type { DesktopExtensionsBridge } from "../live/desktopExtensions";
 import type { DesktopBrowserImport } from "../live/desktopImport";
 import type { ConnectorsIntents } from "../components/connectors/screen";
@@ -684,8 +683,6 @@ export interface DesktopBrowserImportIntents {
   readonly defaultBrowser: DefaultBrowserHandle;
   /** Writes bookmarks brought in to the server; `null` while it keeps none. */
   readonly bookmarks: BookmarksWriter | null;
-  /** J3 Link for Chrome, the person's own browsers linked to the sign-ins. */
-  readonly chromeLink: DesktopChromeLink;
 }
 
 /** The desktop app's global shortcut, which shows it with the cursor in the composer. */

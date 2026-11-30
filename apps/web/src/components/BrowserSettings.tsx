@@ -11,13 +11,13 @@ import { useState } from "react";
 import { useI18n } from "../app/context";
 import { setBrowsingBarShown, useBrowsingBarShown } from "../browser/browsingBarShown";
 import { cn } from "../lib/cn";
+import { deferred } from "../lib/deferred";
 import { useDesktopExtensions } from "../live/desktopExtensions";
 import type {
   DesktopBrowserExtensions,
   DesktopBrowserImportIntents,
   DesktopSpelling,
 } from "../shell/data";
-import { ChromeLinkSection } from "./browserImport/ChromeLinkSection";
 import { DefaultBrowserSection } from "./browserImport/DefaultBrowserSection";
 import { ImportSection } from "./browserImport/ImportSection";
 import { PasswordsSection } from "./browserImport/PasswordsSection";
@@ -27,6 +27,11 @@ import { Checkbox } from "./ui/checkbox";
 import { Button } from "./ui/button";
 import { Confirm } from "./ui/confirm";
 import { SkeletonRows } from "./ui/skeleton";
+
+/** J3 Link for Chrome's section, fetched as Settings → Browser first opens in the desktop app. */
+const ChromeLink = deferred(() =>
+  import("./browserImport/ChromeLinkSection").then((section) => section.ChromeLinkSection),
+);
 
 /**
  * Settings' Browser page. First whether a conversation says when a bot is
@@ -80,11 +85,7 @@ export function BrowserSection({
       )}
       {desktop !== null && <ImportSection bridge={desktop.bridge} bookmarks={desktop.bookmarks} />}
       {desktop !== null && (
-        <ChromeLinkSection
-          bridge={desktop.chromeLink}
-          connected={connected}
-          onSignOutSite={onSignOutSite}
-        />
+        <ChromeLink.Component connected={connected} onSignOutSite={onSignOutSite} />
       )}
       <PasswordsSection secrets={secrets} />
       <SignOutAll

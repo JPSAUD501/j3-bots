@@ -395,9 +395,9 @@ export const v0_21_0: ReleaseNotes = {
         },
         {
           text: {
-            en: "J3 Link for Chrome was checked by tests, and its host against a real Node process, on Linux. It was not tried in a real Chrome, Edge or Brave, nor on Windows or macOS, where the app registers it in the registry or in each browser’s own folder as their documentation says.",
+            en: "J3 Link for Chrome was checked by tests, and its host against a real Node process, on Linux; on Windows, only its launcher, started as Chrome starts it from folders whose names aren’t in plain English letters. It was not tried in a real Chrome, Edge or Brave, nor set up on Windows or macOS, where the app registers it in the registry or in each browser’s own folder as their documentation says.",
             "pt-BR":
-              "O J3 Link for Chrome foi conferido por testes, e o host dele contra um processo Node de verdade, no Linux. Não foi testado num Chrome, Edge ou Brave de verdade, nem no Windows ou no macOS, onde o app o registra no registro ou na pasta de cada navegador como a documentação deles diz.",
+              "O J3 Link for Chrome foi conferido por testes, e o host dele contra um processo Node de verdade, no Linux; no Windows, só o lançador dele, iniciado como o Chrome o inicia, a partir de pastas com acentos no nome. Não foi testado num Chrome, Edge ou Brave de verdade, nem configurado no Windows ou no macOS, onde o app o registra no registro ou na pasta de cada navegador como a documentação deles diz.",
           },
         },
         {

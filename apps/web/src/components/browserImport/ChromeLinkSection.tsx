@@ -7,7 +7,11 @@ import type {
 } from "@j3-bots/desktop-bridge/chromeLink";
 import { useState } from "react";
 import { useI18n } from "../../app/context";
-import { type DesktopChromeLink, useChromeLink } from "../../live/desktopChromeLink";
+import {
+  type DesktopChromeLink,
+  desktopChromeLink,
+  useChromeLink,
+} from "../../live/desktopChromeLink";
 import { CommandLine } from "../CommandLine";
 import { Section } from "../SettingsSection";
 import { Button } from "../ui/button";
@@ -30,7 +34,16 @@ const BROWSER_NAMES: Record<ChromeLinkKind, string> = {
  * browser unlinked asks the person, once, whether J3 Bots keeps its sites'
  * sign-ins.
  */
-export function ChromeLinkSection({
+export function ChromeLinkSection(props: {
+  readonly connected: boolean;
+  readonly onSignOutSite: (site: BrowserSite) => Promise<boolean>;
+}) {
+  return desktopChromeLink === null ? null : (
+    <LinkedBrowsers bridge={desktopChromeLink} {...props} />
+  );
+}
+
+function LinkedBrowsers({
   bridge,
   connected,
   onSignOutSite,
