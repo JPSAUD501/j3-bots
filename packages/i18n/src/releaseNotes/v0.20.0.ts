@@ -122,6 +122,7 @@ const appControls: Feature = {
         "Um botão ou um campo que um bot deixava sem estilo usava a fonte e as cores do sistema, então um botão com só um fundo escuro tinha um texto preto que não dava para ver. Agora um botão é preenchido com a cor principal do seu tema e o texto na cor feita para ela, e um campo tem o fundo, o texto, a borda e o texto de exemplo do seu tema, no claro e no escuro. O que um bot define por conta própria continua valendo.",
     },
   ],
+  pulls: [495],
 };
 
 const appsAreYours: Feature = {
