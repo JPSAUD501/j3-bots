@@ -133,5 +133,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0136](0136-a-mini-app-acts-for-the-one-bot-whose-telegram-bot-opened-it.md) | A Mini App acts for the one bot whose Telegram bot opened it | Accepted for 0.20 |
 | [0137](0137-a-bots-telegram-widget-is-a-fixed-template-with-the-bots-data.md) | A bot's Telegram widget is a fixed template with the bot's data | Accepted for 0.20 |
 | [0138](0138-a-browser-batch-runs-each-step-through-its-own-tool.md) | A browser batch runs each step through its own tool | Accepted for 0.21 |
+| [0138](0138-an-app-is-set-up-from-the-web-with-a-link-it-asks-about.md) | An app is set up from the web with a link it asks about | Accepted for 0.21 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.
