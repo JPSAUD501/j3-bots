@@ -2283,10 +2283,6 @@ const delegatedResultEvent = (
   text: record.text,
 });
 
-/**
- * The events that bring a subscriber from `view` to `mirror`, in order, and
- * `view` updated to match. Applying them to `view` again yields nothing.
- */
 /** The turn's plan and little ones, if they changed since the subscriber was last told. */
 const workEvents = (mirror: Mirror, view: View, run: Run): ReadonlyArray<EventBody> => {
   const work = workOf(mirror, run);
@@ -2299,11 +2295,21 @@ const workEvents = (mirror: Mirror, view: View, run: Run): ReadonlyArray<EventBo
   return [{ _tag: "turn-work", turnId: turnIdOf(run), work }];
 };
 
+/** No run's end waits: no steer is on its way to one. */
+const NONE_HELD: ReadonlySet<string> = new Set();
+
+/**
+ * The events that bring a subscriber from `view` to `mirror`, in order, and
+ * `view` updated to match. Applying them to `view` again yields nothing. The
+ * end of a run in `held` is not told yet, and its turn reads as running: a
+ * steer sent into the run may still start it again (`SentSteers`).
+ */
 export const diff = (
   mirror: Mirror,
   view: View,
   now: DateTime.Utc,
   providers: Providers,
+  held: ReadonlySet<string> = NONE_HELD,
 ): ReadonlyArray<EventBody> => {
   const events: Array<EventBody> = [];
   const steers = steersOf(mirror);
@@ -2353,7 +2359,7 @@ export const diff = (
           model: providers.modelOf(run.modelSelection),
         });
       }
-      const ended = isEnded(run);
+      const ended = isEnded(run) && !held.has(run.id);
       // Told only while the turn runs: its end ends the retrying.
       const retrying = !ended && isRetrying(mirror, run);
       if (retrying !== turn.retrying) {
@@ -2521,6 +2527,8 @@ export const replacement = (
   /** Whether each turn handed off, as a stream told it at the turn's end (`Batches`). */
   toldHandoffs: ReadonlyMap<string, boolean>,
   providers: Providers,
+  /** Runs whose end is not told yet, as `diff` takes them. */
+  held: ReadonlySet<string> = NONE_HELD,
 ): { readonly event: EventBody & { _tag: "replaced" }; readonly view: View } => {
   const openTurns: Array<OpenTurn> = [];
   const openRequests: Array<OpenRequest> = [];
@@ -2538,7 +2546,7 @@ export const replacement = (
   const steers = steersOf(mirror);
   for (const run of runsInOrder(mirror)) {
     const turnId = turnIdOf(run);
-    const ended = isEnded(run);
+    const ended = isEnded(run) && !held.has(run.id);
     if ((ended && !history) || isSteerCarrier(mirror, run)) continue;
     const cause = causeOf(mirror, run);
     if (!ended) {
@@ -2616,7 +2624,7 @@ export const replacement = (
 
   // The subscriber now knows everything in the mirror.
   const view = emptyView();
-  diff(mirror, view, now, providers);
+  diff(mirror, view, now, providers, held);
   return {
     event: {
       _tag: "replaced",

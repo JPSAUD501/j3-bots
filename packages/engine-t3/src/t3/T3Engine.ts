@@ -46,6 +46,7 @@ import * as Queue from "effect/Queue";
 import * as Random from "effect/Random";
 import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
+import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
@@ -118,6 +119,7 @@ import { isBackgroundWorkRefusal } from "./backgroundRefusal.ts";
 import { ORCHESTRATION_PROTOCOL, pin } from "./Pin.ts";
 import type { FileChangeItem } from "./approvalDetail.ts";
 import { cursorFor, makeBatches, type BatchPlace } from "./Batches.ts";
+import { makeSentSteers } from "./SentSteers.ts";
 import { PERMISSION_MODES, RUNTIME_MODES } from "./Policy.ts";
 import { recheckWhileTimedOut } from "./Rechecks.ts";
 import { makePrivateFiles } from "./PrivateFiles.ts";
@@ -363,6 +365,8 @@ type LoopInput =
   | { readonly _tag: "lost" }
   /** The engine has no record of the session's thread. */
   | { readonly _tag: "missing" }
+  /** The engine answered a steer sent into one of the session's runs (`SentSteers`). */
+  | { readonly _tag: "steer-answered" }
   | {
       readonly _tag: "sync";
       readonly token: SyncToken;
@@ -375,6 +379,16 @@ type LoopInput =
        */
       readonly abandoned: Deferred.Deferred<void>;
     };
+
+/**
+ * How the engine answered a keyed command: applied, through the engine
+ * sequence of its last event; refused, as its receipt keeps; or refused for
+ * the mode it would run in, which leaves no receipt (`sendByReceipt`).
+ */
+type Receipt =
+  | { readonly _tag: "applied"; readonly sequence: number }
+  | { readonly _tag: "rejected" }
+  | { readonly _tag: "mode-refused" };
 
 /** One open `events` stream, as `synchronize` reaches it. */
 interface SyncTarget {
@@ -760,6 +774,8 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
   const rpc = yield* makeEngineRpc({ port: options.port, token: currentToken });
   /** What every session's streams emitted, for resuming one by replay or by replacement. */
   const batches = makeBatches(BATCHES_KEPT);
+  /** The steers sent into each session's runs, whose ends wait for their answers. */
+  const sentSteers = makeSentSteers();
   const toolReads = makeToolReads();
 
   // ---------------------------------------------------------------------------
@@ -945,29 +961,32 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
    * lost on the way is `EngineIndeterminate`, resolved by sending the same key
    * again.
    */
-  const sendByReceipt = Effect.fnUntraced(function* (input: OrchestrationV2Command) {
+  const sendByReceipt = Effect.fnUntraced(function* (
+    input: OrchestrationV2Command,
+  ): Effect.fn.Return<Receipt, EngineIndeterminate | EngineUnavailable | EngineIncompatible> {
     const send = command(input).pipe(
-      Effect.as(Option.none<string>()),
+      Effect.map(({ sequence }) => Result.succeed(sequence)),
       Effect.catchTags({
         EnvironmentAuthorizationError: () => Effect.fail(new EngineUnavailable()),
         OrchestrationV2DispatchCommandError: (error) =>
-          Effect.succeedSome(Option.getOrElse(causeName(error), () => "")),
+          Effect.succeed(Result.fail(Option.getOrElse(causeName(error), () => ""))),
       }),
     );
     const refusals: Array<string> = [];
     for (let attempt = 0; attempt < 2; attempt++) {
       // Once the first send went out, no failure but a named refusal proves
       // that nothing was applied: the engine may have taken the first one.
-      const refusal = yield* attempt === 0 ? send : afterSending(send);
-      if (Option.isNone(refusal)) return "applied" as const;
-      if (refusal.value === PREVIOUSLY_REJECTED) return "rejected" as const;
-      if (MODE_LIMITS.has(refusal.value)) return "mode-refused" as const;
-      if (refusal.value === CLAIM_ERROR) {
+      const reply = yield* attempt === 0 ? send : afterSending(send);
+      if (Result.isSuccess(reply)) return { _tag: "applied", sequence: reply.success } as const;
+      const refusal = reply.failure;
+      if (refusal === PREVIOUSLY_REJECTED) return { _tag: "rejected" } as const;
+      if (MODE_LIMITS.has(refusal)) return { _tag: "mode-refused" } as const;
+      if (refusal === CLAIM_ERROR) {
         return yield* Effect.die(
           new Error(`A staged file the engine cannot claim: ${input.commandId}`),
         );
       }
-      refusals.push(refusal.value === "" ? "unnamed" : refusal.value);
+      refusals.push(refusal === "" ? "unnamed" : refusal);
     }
     // Twice an error that proves nothing either way: sent again as a lost
     // reply is, so the caller's retry is not silent.
@@ -1260,8 +1279,10 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
       createdBy: "system",
       creationSource: "server",
     });
-    if (sent === "rejected") return yield* new OpenRejected({ key: input.key });
-    if (sent === "mode-refused") return yield* permissionModeRefused(input.permissionMode, sentTo);
+    if (sent._tag === "rejected") return yield* new OpenRejected({ key: input.key });
+    if (sent._tag === "mode-refused") {
+      return yield* permissionModeRefused(input.permissionMode, sentTo);
+    }
     return sessionId;
   });
 
@@ -1440,7 +1461,7 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
     input: OrchestrationV2Command,
     isMoot: (mirror: Mirror, now: DateTime.Utc) => boolean,
   ) {
-    if ((yield* sendByReceipt(input)) === "applied") return;
+    if ((yield* sendByReceipt(input))._tag === "applied") return;
     const mirror = yield* afterSending(projection(round.sessionId));
     yield* resolveTools(round.sessionId, mirror);
     if (!isMoot(mirror, yield* DateTime.now)) return yield* new StopRejected({ key: round.key });
@@ -1562,7 +1583,7 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
       commandId: commandId("archive", key),
       threadId: ThreadId.make(sessionId),
     });
-    if (sent === "applied") return;
+    if (sent._tag === "applied") return;
     if (isRetired(yield* projection(sessionId))) return;
     return yield* new RetireRejected({ sessionId });
   });
@@ -1579,6 +1600,7 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
     yield* retire.pipe(Effect.catchTag("SessionNotFound", () => Effect.void));
     // A retired session's streams end, and nothing resumes them.
     batches.forget(sessionId);
+    sentSteers.forget(sessionId);
     yield* toolReads.forget(sessionId);
     yield* forgetDroppedLevel(sessionId);
   });
@@ -1653,6 +1675,35 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
       return next;
     });
 
+  /**
+   * Sends a steer into `turnId`, whose end the session's streams hold until
+   * the engine answers (`SentSteers`), and each of them past the sequence
+   * through which it applied the steer: the steer may start the run again.
+   * Answered or not, the streams look again at what they hold.
+   */
+  const steering = <E, R>(
+    sessionId: SessionId,
+    turnId: TurnId,
+    send: Effect.Effect<Receipt, E, R>,
+  ) =>
+    Effect.suspend(() => {
+      const answer = sentSteers.send(sessionId, turnId);
+      return send.pipe(
+        Effect.onExit((exit) =>
+          Effect.suspend(() => {
+            answer(
+              Exit.isSuccess(exit) && exit.value._tag === "applied" ? exit.value.sequence : null,
+            );
+            return Effect.forEach(
+              [...(syncTargets.get(sessionId) ?? [])],
+              (target) => Queue.offer(target.inputs, { _tag: "steer-answered" }),
+              { discard: true },
+            );
+          }),
+        ),
+      );
+    });
+
   const sendDispatch = Effect.fnUntraced(function* (input: DispatchInput) {
     const kind = input.delivery._tag;
     const attachments: Array<ChatAttachment> = input.attachments.map((attachment) => ({
@@ -1663,7 +1714,7 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
       sizeBytes: attachment.size,
     }));
     const sentTo = yield* Ref.get(starts);
-    const sent = yield* sendByReceipt({
+    const send = sendByReceipt({
       type: "message.dispatch",
       commandId: commandId("dispatch", input.key),
       threadId: ThreadId.make(input.sessionId),
@@ -1685,8 +1736,12 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
             },
           }),
     });
-    if (sent === "rejected") return yield* new DispatchRejected({ key: input.key });
-    if (sent === "mode-refused") {
+    const sent =
+      input.delivery._tag === "start"
+        ? yield* send
+        : yield* steering(input.sessionId, input.delivery.turnId, send);
+    if (sent._tag === "rejected") return yield* new DispatchRejected({ key: input.key });
+    if (sent._tag === "mode-refused") {
       // Refused for the mode its turn would run in: its session's. A session
       // that cannot be read now leaves the refusal unnamed, for the recovery.
       const { thread } = yield* projection(input.sessionId).pipe(
@@ -1809,7 +1864,7 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
     requestId: RequestId,
     input: OrchestrationV2Command,
   ) {
-    if ((yield* sendByReceipt(input)) === "applied") return;
+    if ((yield* sendByReceipt(input))._tag === "applied") return;
     const now = findRequest(yield* afterSending(projection(sessionId)), requestId);
     return yield* Option.isSome(now) && now.value.closed === undefined
       ? new AnswerRejected({ key, requestId })
@@ -1998,9 +2053,25 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
             now,
             batches.toldHandoffs(input.sessionId),
             yield* providerReads,
+            sentSteers.held(input.sessionId, sequence),
           );
           view = replaced.view;
           yield* emit([replaced.event]);
+        });
+
+        /** Tells what changed in the mirror since the subscriber was last told. */
+        const tell = Effect.gen(function* () {
+          const told = view;
+          if (told === undefined) return;
+          yield* emit(
+            diff(
+              mirror,
+              told,
+              DateTime.makeUnsafe(yield* Clock.currentTimeMillis),
+              yield* providerReads,
+              sentSteers.held(input.sessionId, sequence),
+            ),
+          );
         });
 
         /** Applies one engine stream item to the mirror and tells what changed. */
@@ -2023,14 +2094,7 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
               }
               if (!applyEvent(mirror, item.event) || view === undefined) return;
               yield* digestToolCalls(mirror);
-              yield* emit(
-                diff(
-                  mirror,
-                  view,
-                  DateTime.makeUnsafe(yield* Clock.currentTimeMillis),
-                  yield* providerReads,
-                ),
-              );
+              yield* tell;
               return;
             }
             default:
@@ -2192,6 +2256,7 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
         /** The engine has no record of the session's thread, or deleted or archived it. */
         const gone = Effect.suspend(() => {
           batches.forget(input.sessionId);
+          sentSteers.forget(input.sessionId);
           return toolReads
             .forget(input.sessionId)
             .pipe(
@@ -2234,16 +2299,12 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
             case "fetched":
               // The approval may have closed, or its item moved on, since it was asked for: the
               // card changes only while the approval is open and holds the item at that version.
-              if (keepFetched(mirror, next.item) && view !== undefined) {
-                yield* emit(
-                  diff(
-                    mirror,
-                    view,
-                    DateTime.makeUnsafe(yield* Clock.currentTimeMillis),
-                    yield* providerReads,
-                  ),
-                );
-              }
+              if (keepFetched(mirror, next.item)) yield* tell;
+              break;
+            case "steer-answered":
+              // A run's end the steer held may be told now; one the stream
+              // has yet to reach the steer's sequence for waits for it.
+              yield* tell;
               break;
             case "sync":
               if (yield* Deferred.isDone(next.abandoned)) break;

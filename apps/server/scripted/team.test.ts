@@ -4,6 +4,7 @@ import * as NodeSqlite from "node:sqlite";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeSocket from "@effect/platform-node/NodeSocket";
 import {
+  type BotState,
   CommandId,
   type EntryTarget,
   HTTP_PATHS,
@@ -205,6 +206,25 @@ it.layer(services, { excludeTestServices: true })("bots build a team", (it) => {
         // the operator through `say`, as a bot's does.
         const hello = yield* entriesWhen(scoutChat, (entries) => botMessages(entries).length > 0);
         assert.deepStrictEqual(botMessages(hello), [[scout.id, "Scripted reply."]]);
+        // The ask opens a turn of its own once the hello's has ended: one the
+        // operator sends while a turn runs joins it, and does not count there
+        // for a new bot (`operatorSpokeIn`).
+        yield* client["roster.subscribe"]().pipe(
+          Stream.scan(
+            (): ReadonlyMap<string, BotState> => new Map(),
+            (held, frame) => {
+              const next = new Map(frame._tag === "snapshot" ? [] : held);
+              for (const item of frame._tag === "snapshot" ? frame.items : frame.upsert) {
+                if (item._tag === "bot") next.set(item.bot.id, item.bot.state);
+              }
+              return next;
+            },
+          ),
+          Stream.filter((states) => states.get(scout.id)?._tag === "idle"),
+          Stream.runHead,
+          Effect.flatMap((found) => Effect.fromOption(found)),
+          Effect.timeout(TEAM_WITHIN),
+        );
         yield* client["message.send"]({
           commandId: CommandId.make("team-ask"),
           target: scoutChat,
