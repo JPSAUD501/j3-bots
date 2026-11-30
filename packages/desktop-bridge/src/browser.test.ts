@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, describe, it } from "@effect/vitest";
-import { browserShortcutOf, type PressedKey } from "./browser.ts";
+import { browserShortcutOf, shortcutIsReserved, type PressedKey } from "./browser.ts";
 
 const press = (key: string, held: Partial<Omit<PressedKey, "key">> = {}): PressedKey => ({
   key,
@@ -121,5 +121,19 @@ describe("the browser's shortcuts", () => {
       browserShortcutOf(press("S", { meta: true, shift: true }), mac),
       "screenshot",
     );
+  });
+
+  it("lets a page take a shortcut first, as Chrome does, but for opening, closing and moving between tabs", () => {
+    const windowed = { fullscreen: false };
+    assert.isFalse(shortcutIsReserved("savePage", windowed));
+    assert.isFalse(shortcutIsReserved("find", windowed));
+    assert.isFalse(shortcutIsReserved("fullscreen", windowed));
+    assert.isTrue(shortcutIsReserved("newTab", windowed));
+    assert.isTrue(shortcutIsReserved("closeTab", windowed));
+    assert.isTrue(shortcutIsReserved("nextTab", windowed));
+    // Filling the screen, a page hears every one first but the key that leaves it.
+    const full = { fullscreen: true };
+    assert.isFalse(shortcutIsReserved("closeTab", full));
+    assert.isTrue(shortcutIsReserved("fullscreen", full));
   });
 });

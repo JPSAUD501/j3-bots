@@ -824,6 +824,66 @@ export const shortcutTakesTheKeys = (shortcut: BrowserShortcut): boolean =>
   TAKES_THE_KEYS[shortcut];
 
 /**
+ * The shortcuts a page never hears first, Chrome's reserved commands (Read in
+ * Chromium's `accelerator_table.cc`, `kReservedCommandIds`, at 1e4f04e4):
+ * opening and closing tabs and windows, reopening a closed tab, and moving to
+ * the next or previous tab. Any other the page has the keys for goes to it
+ * first, and the browser acts only if the page leaves it, as Chrome does.
+ */
+const RESERVED: Readonly<Record<BrowserShortcut, boolean>> = {
+  newTab: true,
+  newPrivateTab: true,
+  newWindow: true,
+  closeWindow: true,
+  closeTab: true,
+  reopenTab: true,
+  nextTab: true,
+  previousTab: true,
+  tab1: false,
+  tab2: false,
+  tab3: false,
+  tab4: false,
+  tab5: false,
+  tab6: false,
+  tab7: false,
+  tab8: false,
+  lastTab: false,
+  address: false,
+  back: false,
+  forward: false,
+  reload: false,
+  stop: false,
+  find: false,
+  zoomIn: false,
+  zoomOut: false,
+  zoomReset: false,
+  downloads: false,
+  history: false,
+  print: false,
+  savePage: false,
+  viewSource: false,
+  botConversation: false,
+  bookmark: false,
+  bookmarksBar: false,
+  bookmarks: false,
+  moveTabEarlier: false,
+  moveTabLater: false,
+  searchTabs: false,
+  fullscreen: false,
+};
+
+/**
+ * Whether the browser takes `shortcut` before the page hears it. While the
+ * window fills the screen, the page hears every shortcut first but the one
+ * that leaves it, as in Chrome (Read, `IsReservedCommandOrKey` in
+ * `browser_command_controller.cc`, at 1e4f04e4).
+ */
+export const shortcutIsReserved = (
+  shortcut: BrowserShortcut,
+  options: { readonly fullscreen: boolean },
+): boolean => (options.fullscreen ? shortcut === "fullscreen" : RESERVED[shortcut]);
+
+/**
  * Who went to a page: the person, or a bot. A bot is named as it was on the
  * tab then; `bot` is null for one the browser could not tell, as when no
  * window of the app had said who was on the tab.
