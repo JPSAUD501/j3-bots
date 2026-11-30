@@ -82,13 +82,27 @@ const checkKind = (fd: number) =>
         ),
       );
 
+/** Ends the pipe, waiting up to `GRACE` for what is written to go out; nothing once it ended. */
+const end = (socket: NodeNet.Socket) =>
+  Effect.callback<void>((resume) => {
+    if (socket.destroyed) return resume(Effect.void);
+    socket.end(() => resume(Effect.void));
+  }).pipe(Effect.timeoutOption(GRACE), Effect.ensuring(Effect.sync(() => socket.destroy())));
+
+/** The pipe the server inherited, open: what `server` serves the admin channel on. */
+export interface InheritedPipe {
+  readonly fd: number;
+  readonly socket: NodeNet.Socket;
+}
+
 /**
  * The inherited descriptor as a stream, ended when the scope closes. A TCP
  * socket, listening or connected, is refused: the admin channel never travels
  * over TCP. Node gives a TCP socket a local address, and never a stream over
- * a socket pair or a pipe.
+ * a socket pair or a pipe. A start opens it before anything else, so one it
+ * refuses has taken no home and bound no port.
  */
-const openPipe = (fd: number) =>
+export const open = (fd: number) =>
   Effect.acquireRelease(
     checkKind(fd).pipe(
       Effect.andThen(
@@ -99,17 +113,13 @@ const openPipe = (fd: number) =>
       ),
       Effect.flatMap((socket) => {
         if (socket.localAddress === undefined && socket.remoteAddress === undefined) {
-          return Effect.succeed(socket);
+          return Effect.succeed<InheritedPipe>({ fd, socket });
         }
         socket.destroy();
         return Effect.fail(new AdminPipeUnusable({ fd, reason: "it is a TCP socket" }));
       }),
     ),
-    (socket) =>
-      Effect.callback<void>((resume) => {
-        if (socket.destroyed) return resume(Effect.void);
-        socket.end(() => resume(Effect.void));
-      }).pipe(Effect.timeoutOption(GRACE), Effect.ensuring(Effect.sync(() => socket.destroy()))),
+    ({ socket }) => end(socket),
   );
 
 type Handler = (request: NodeHttp.IncomingMessage, response: NodeHttp.ServerResponse) => void;
@@ -125,15 +135,17 @@ type App = Effect.Effect<
 >;
 
 /**
- * An HTTP server whose one connection is the pipe at `fd`. It never listens:
- * the connection is handed to Node's HTTP parser as if it had been accepted.
- * Its stop answers the requests in progress first, for up to a second.
+ * An HTTP server whose one connection is the inherited pipe (`open`). It never
+ * listens: the connection is handed to Node's HTTP parser as if it had been
+ * accepted. Its stop answers the requests in progress first, for up to a
+ * second, and then ends the pipe: a parent that asks once the channel stopped
+ * sees it closed rather than wait for an answer.
  */
-export const server = (fd: number) =>
+export const server = ({ fd, socket: pipe }: InheritedPipe) =>
   Layer.mergeAll(
     Layer.effect(HttpServer.HttpServer)(
       Effect.gen(function* () {
-        const pipe = yield* openPipe(fd);
+        yield* Effect.addFinalizer(() => end(pipe));
         const http = NodeHttp.createServer();
         // Never close the pipe between requests. Node checks how long a request
         // takes to arrive only on a server that listens; off here regardless.

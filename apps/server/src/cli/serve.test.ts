@@ -551,6 +551,11 @@ const assertReleased = Effect.fn("assertReleased")(function* (home: string) {
   assert.strictEqual(yield* Socket.probe(path.join(home, HOME_ENTRIES.adminSocket)), "absent");
 });
 
+/** A start refused for its admin pipe made no home: it is refused before it takes one. */
+const assertUntouched = Effect.fn("assertUntouched")(function* (home: string) {
+  assert.isFalse(yield* (yield* FileSystem.FileSystem).exists(home));
+});
+
 const services = AdminClient.layer.pipe(Layer.provideMerge(NodeServices.layer));
 
 describe("serve, as the desktop app runs it", () => {
@@ -754,7 +759,7 @@ describe("serve, as the desktop app runs it", () => {
         assert.notStrictEqual(yield* server.exited, 0, server.output());
         assert.include(server.output(), "--admin-fd 3 cannot carry the admin channel");
         assert.include(server.output(), "it is a TCP socket");
-        yield* assertReleased(home);
+        yield* assertUntouched(home);
       }).pipe(Effect.scoped, Effect.provide(services)),
     { timeout: Duration.toMillis(WITHIN) * 2 },
   );
@@ -780,7 +785,7 @@ describe("serve, as the desktop app runs it", () => {
         );
         assert.notStrictEqual(yield* server.exited, 0, server.output());
         assert.include(server.output(), "it is a FIFO or a one-way pipe, not a socket pair");
-        yield* assertReleased(home);
+        yield* assertUntouched(home);
       }).pipe(Effect.scoped, Effect.provide(services)),
     { timeout: Duration.toMillis(WITHIN) * 2 },
   );
