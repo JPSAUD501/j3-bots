@@ -7,10 +7,14 @@ import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { listenForAppLinks } from "./live/appLinks";
-import { takeAndroidSetupCode } from "./live/appSetup";
 import { desktop } from "./live/desktop";
 import { listenForNotificationClicks } from "./live/notify";
-import { LinkedPairingCode, linkedCode, takePairingCode } from "./live/pairingLink";
+import {
+  LinkedPairingCode,
+  linkedCode,
+  takeAndroidSetupCode,
+  takePairingCode,
+} from "./live/pairingLink";
 import { makeRouter } from "./router";
 
 const root = document.getElementById("root");

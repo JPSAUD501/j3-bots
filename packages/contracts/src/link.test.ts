@@ -108,13 +108,13 @@ describe("an app's pairing link", () => {
 
   it("is read only by the build whose scheme it is in", () => {
     const development = Schema.encodeSync(AppPairingLink("j3bots-dev"))({ server, code });
-    assert.isTrue(Exit.isFailure(Schema.decodeUnknownExit(release)(development)));
+    assert.isTrue(Exit.isFailure(Schema.decodeExit(release)(development)));
   });
 
   it("refuses a server that is not an address an app takes", () => {
     for (const named of ["ftp://192.0.2.10", "http://192.0.2.10:3737/api", "192.0.2.10:3737"]) {
       const link = `j3bots://pair?${new URLSearchParams({ server: named })}#${code}`;
-      assert.isTrue(Exit.isFailure(Schema.decodeUnknownExit(release)(link)), named);
+      assert.isTrue(Exit.isFailure(Schema.decodeExit(release)(link)), named);
     }
   });
 });

@@ -1,13 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {
-  AppPairingLink,
-  normalizePairingCode,
-  PairingCode,
-  type PairingLinkTarget,
-} from "@j3-bots/contracts";
+import { AppPairingLink, type PairingLinkTarget } from "@j3-bots/contracts";
 import { AppVersion, releaseFile, releasePage } from "@j3-bots/desktop-bridge";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { ANDROID_SETUP_PATH } from "./pairingLink";
 
 // Setting up an app from the web: a link that opens the desktop app or the
 // Android app with a server and a pairing code (`AppPairingLink`), which the
@@ -47,9 +43,6 @@ export interface AppIds {
 export const APP_IDS: AppIds = import.meta.env.DEV
   ? { scheme: "j3bots-dev", androidPackage: "dev.j3bots.mobile.dev" }
   : { scheme: "j3bots", androidPackage: "dev.j3bots.mobile" };
-
-/** The path of the page that sets up the Android app on a phone, with the code as the fragment. */
-export const ANDROID_SETUP_PATH = "/setup/android";
 
 /** The link that opens the desktop app to pair with `target`: `<scheme>://pair?server=…#<code>`. */
 export const desktopSetupLink = (ids: AppIds, target: PairingLinkTarget): string =>
@@ -129,26 +122,3 @@ export const releaseFilesPage = (version: string): string =>
     onNone: () => "https://github.com/JPSAUD501/j3-bots/releases",
     onSome: releasePage,
   });
-
-const decodeCode = Schema.decodeUnknownOption(PairingCode);
-
-/**
- * The code the Android setup page was opened with (`<origin>/setup/android#<code>`,
- * from a QR code or from the app's link where the app is not installed), or
- * null. The page stays, without its fragment, so the code leaves the address
- * bar and the tab's history; a fragment that is not a code is dropped too.
- */
-export function takeAndroidSetupCode(
-  href: string,
-  history: Pick<History, "state" | "replaceState">,
-): PairingCode | null {
-  const url = new URL(href);
-  if (url.pathname !== ANDROID_SETUP_PATH) return null;
-  const code = Option.getOrNull(decodeCode(normalizePairingCode(url.hash.slice(1))));
-  if (url.hash !== "" || url.search !== "") {
-    url.hash = "";
-    url.search = "";
-    history.replaceState(history.state, "", url.href);
-  }
-  return code;
-}

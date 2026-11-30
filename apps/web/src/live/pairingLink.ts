@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { ConnectionState } from "@j3-bots/client-runtime";
-import { PAIRING_PATH, type PairingCode, PairingLink } from "@j3-bots/contracts";
+import {
+  normalizePairingCode,
+  PAIRING_PATH,
+  PairingCode,
+  PairingLink,
+} from "@j3-bots/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { createContext } from "react";
@@ -28,6 +33,32 @@ export function takePairingCode(
   root.hash = "";
   history.replaceState(history.state, "", root.href);
   return Option.match(link, { onNone: () => null, onSome: ({ code }) => code });
+}
+
+/** The path of the page that sets up the Android app on a phone, with the code as the fragment. */
+export const ANDROID_SETUP_PATH = "/setup/android";
+
+const decodeCode = Schema.decodeUnknownOption(PairingCode);
+
+/**
+ * The code the Android setup page was opened with (`<origin>/setup/android#<code>`,
+ * from a QR code or from the app's link where the app is not installed), or
+ * null. The page stays, without its fragment, so the code leaves the address
+ * bar and the tab's history; a fragment that is not a code is dropped too.
+ */
+export function takeAndroidSetupCode(
+  href: string,
+  history: Pick<History, "state" | "replaceState">,
+): PairingCode | null {
+  const url = new URL(href);
+  if (url.pathname !== ANDROID_SETUP_PATH) return null;
+  const code = Option.getOrNull(decodeCode(normalizePairingCode(url.hash.slice(1))));
+  if (url.hash !== "" || url.search !== "") {
+    url.hash = "";
+    url.search = "";
+    history.replaceState(history.state, "", url.href);
+  }
+  return code;
 }
 
 /**

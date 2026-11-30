@@ -9,8 +9,8 @@ import {
   appDownloads,
   desktopSetupLink,
   setupSystem,
-  takeAndroidSetupCode,
 } from "./appSetup";
+import { takeAndroidSetupCode } from "./pairingLink";
 
 const IDS: AppIds = { scheme: "j3bots", androidPackage: "dev.j3bots.mobile" };
 const target = {

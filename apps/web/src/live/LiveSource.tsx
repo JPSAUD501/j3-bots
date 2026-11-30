@@ -95,7 +95,6 @@ import * as Redacted from "effect/Redacted";
 import { memoryFileName, updateResultLine } from "@j3-bots/client-runtime/wording";
 import { type I18n, notificationText } from "@j3-bots/i18n";
 import { useI18n, usePresentation } from "../app/context";
-import { ConnectFromLink } from "../components/ConnectFromLink";
 import { askInComposer } from "../components/Composer";
 import { ConnectionBanner, updateHasDetails } from "../components/ConnectionBanner";
 import { restartingTo } from "../components/ServerUpdate";
@@ -206,6 +205,10 @@ const browserExtensions =
 // when the operator asks, whose code is fetched the first time one opens; the
 // two opened most are fetched once the page is idle.
 const Onboarding = onboarding.Component;
+// A pairing link's question, which only a link to the desktop app shows.
+const ConnectFromLink = deferred(
+  () => import("../components/ConnectFromLink").then((m) => m.ConnectFromLink),
+).Component;
 const ConnectorsDialog = deferred(
   () => import("../components/connectors/ConnectorsDialog").then((m) => m.ConnectorsDialog),
   (props) => props.opening !== null,
