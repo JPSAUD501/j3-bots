@@ -198,7 +198,10 @@ function wake() {
 
 function loop(now: number) {
   raf = 0;
-  if (reducedMotion()) return;
+  if (reducedMotion()) {
+    land();
+    return;
+  }
   const dt = Math.min(LONGEST_FRAME, Math.max(0, (now - last) / 1000));
   last = now;
   frame++;
@@ -261,15 +264,26 @@ function loop(now: number) {
   else unlisten();
 }
 
+/**
+ * Motion is reduced: every avatar rests and whatever was travelling takes its
+ * place at once, as a step of any length ends at rest. Done wherever the loop
+ * finds motion reduced, not only as the platform tells the change: it does
+ * not always tell it (verified on Electron 44, with the media emulated over
+ * DevTools), and what travelled would wait for a frame that never comes.
+ */
+function land() {
+  cancelAnimationFrame(raf);
+  raf = 0;
+  for (const entry of entries) settle(entry);
+  const travelling = [...drivers];
+  drivers.clear();
+  for (const step of travelling) step(Number.POSITIVE_INFINITY);
+  unlisten();
+}
+
 function onReducedChange() {
-  if (reducedMotion()) {
-    cancelAnimationFrame(raf);
-    raf = 0;
-    for (const entry of entries) settle(entry);
-    // Whatever was travelling takes its place at once: a step of any length ends at rest.
-    for (const step of drivers) step(Number.POSITIVE_INFINITY);
-    drivers.clear();
-  } else wake();
+  if (reducedMotion()) land();
+  else wake();
 }
 
 /**

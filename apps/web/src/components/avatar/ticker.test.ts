@@ -64,3 +64,28 @@ it("moves one that was asked to do something before the larger ones that only id
 
   for (const each of [...large, family]) each.stop();
 });
+
+it("lands what travels at the next frame that finds motion reduced, though the change is never told", async () => {
+  // The query is the loop's own, taken as it loads: loaded again here, over one that never tells.
+  const reduced = { matches: false, addEventListener: () => {}, removeEventListener: () => {} };
+  vi.stubGlobal("window", {
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    matchMedia: () => reduced,
+  });
+  vi.resetModules();
+  const { drive } = await import("./ticker");
+  const steps: Array<number> = [];
+  drive((seconds) => {
+    steps.push(seconds);
+    return Number.isFinite(seconds);
+  });
+  nextFrame();
+  expect(steps.every(Number.isFinite)).toBe(true);
+
+  reduced.matches = true;
+  nextFrame();
+  expect(steps.at(-1)).toBe(Number.POSITIVE_INFINITY);
+  nextFrame();
+  expect(steps.filter((seconds) => !Number.isFinite(seconds))).toHaveLength(1);
+});
