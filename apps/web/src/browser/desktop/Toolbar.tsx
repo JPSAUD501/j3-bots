@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BrowserTabRef } from "@j3-bots/contracts";
 import type {
+  BrowserScreenshotTaken,
   DesktopBrowserCommand,
   DesktopBrowserTab,
   DesktopDownload,
 } from "@j3-bots/desktop-bridge";
-import { ArrowLeftIcon, ArrowRightIcon, RotateCwIcon, XIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, RotateCwIcon, XIcon } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useState } from "react";
 import { useI18n } from "../../app/context";
 import type { DesktopBrowserBridge } from "../../live/desktop";
@@ -17,12 +18,17 @@ import { DownloadsButton } from "./DownloadsButton";
 import { ExtensionButtons } from "./extensions/ExtensionButtons";
 import { LoadingLine } from "./LoadingLine";
 import { SiteInfo } from "./permissions/SiteInfo";
+import { ScreenshotPanel } from "./ScreenshotPanel";
 
 // The browser's top bar, left to right as the design has it: back, forward,
 // reload, the address (with the site's info at its start, and at its end the
 // zoom when it is not 100%, who is on the tab and the star), the extensions'
 // buttons and their menu, the downloads, and the menu. Under it, the line of
-// a page loading.
+// a page loading. The screenshot panel hangs under the bar, and a screenshot
+// copied or saved says so for a moment before the menu.
+
+/** How long the bar says a screenshot was copied or saved. */
+const TAKEN_SHOWN_MS = 2_500;
 
 interface ToolbarProps {
   readonly bridge: DesktopBrowserBridge;
@@ -44,6 +50,9 @@ interface ToolbarProps {
   readonly downloadsOpen: boolean;
   /** The downloads open or close, over the page. */
   readonly onDownloads: (open: boolean) => void;
+  readonly screenshotOpen: boolean;
+  /** The screenshot panel opens or closes, over the page. */
+  readonly onScreenshot: (open: boolean) => void;
   /** The star, at the end of the address: only for a server that keeps bookmarks. */
   readonly star?: ReactNode;
   /** The menu's bookmark rows; `null` for a server that keeps no bookmarks. */
@@ -72,8 +81,21 @@ export function Toolbar(props: ToolbarProps) {
     onCover("siteInfo", siteInfo);
     return () => onCover("siteInfo", false);
   }, [onCover, siteInfo]);
+  // The bar, which the screenshot panel hangs under.
+  const [bar, setBar] = useState<HTMLDivElement | null>(null);
+  // A screenshot just copied or saved, said for a moment: each one anew.
+  const [taken, setTaken] = useState<BrowserScreenshotTaken | null>(null);
+  useEffect(() => props.bridge.onScreenshot(setTaken), [props.bridge]);
+  useEffect(() => {
+    if (taken === null) return;
+    const timer = setTimeout(() => setTaken(null), TAKEN_SHOWN_MS);
+    return () => clearTimeout(timer);
+  }, [taken]);
   return (
-    <div className="relative flex h-11 shrink-0 items-center gap-0.5 border-b border-border px-1.5">
+    <div
+      ref={setBar}
+      className="relative flex h-11 shrink-0 items-center gap-0.5 border-b border-border px-1.5"
+    >
       <button
         type="button"
         className={control}
@@ -167,12 +189,34 @@ export function Toolbar(props: ToolbarProps) {
         open={props.downloadsOpen}
         onOpen={props.onDownloads}
       />
+      <span role="status" className="contents">
+        {taken !== null && (
+          <span className="flex h-7 shrink-0 items-center gap-1 rounded-full bg-muted px-2.5 text-xs font-medium text-foreground starting:opacity-0 transition-opacity duration-(--duration-state) motion-reduce:transition-none">
+            <CheckIcon aria-hidden className="size-3.5" />
+            {t(
+              taken.to === "clipboard"
+                ? "desktopBrowser.screenshot.copied"
+                : "desktopBrowser.screenshot.saved",
+            )}
+          </span>
+        )}
+      </span>
+      {tab !== null && bar !== null && (
+        <ScreenshotPanel
+          tab={tab.ref}
+          anchor={bar}
+          open={props.screenshotOpen}
+          onOpen={props.onScreenshot}
+          command={command}
+        />
+      )}
       <BrowserMenu
         tab={tab}
         command={command}
         canReopen={props.canReopen}
         mac={mac}
         onOpen={(open) => props.onCover("menu", open)}
+        onScreenshot={() => props.onScreenshot(true)}
         onDownloads={() => props.onDownloads(true)}
         onHistory={props.onHistory}
         library={props.library}

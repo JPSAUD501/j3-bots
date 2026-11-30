@@ -99,6 +99,7 @@ export function DesktopBrowser({
   // The tab being searched; another in front, and finding ends.
   const [findingIn, setFindingIn] = useState<BrowserTabRef | null>(null);
   const [downloadsOpen, setDownloadsOpen] = useState(false);
+  const [screenshotOpen, setScreenshotOpen] = useState(false);
   // The bookmark the star's editor is open on, and the tab it is on: another
   // tab in front, and it closes. `fresh` once the star has just kept it.
   const [starred, setStarred] = useState<{
@@ -124,6 +125,13 @@ export function DesktopBrowser({
     (next: boolean) => {
       setDownloadsOpen(next);
       onCover("downloads", next);
+    },
+    [onCover],
+  );
+  const openScreenshot = useCallback(
+    (next: boolean) => {
+      setScreenshotOpen(next);
+      onCover("screenshot", next);
     },
     [onCover],
   );
@@ -229,6 +237,10 @@ export function DesktopBrowser({
         return;
       case "downloads":
         return openDownloads(true);
+      case "screenshot":
+        // A page, not a new tab's empty one.
+        if (tab !== null && tab.url !== "") openScreenshot(true);
+        return;
       case "history":
         return openPage("history");
       case "bookmarks":
@@ -354,6 +366,8 @@ export function DesktopBrowser({
           onCover={onCover}
           downloadsOpen={downloadsOpen}
           onDownloads={openDownloads}
+          screenshotOpen={screenshotOpen}
+          onScreenshot={openScreenshot}
           star={
             bookmarks !== null && tab !== null ? (
               <BookmarkStar

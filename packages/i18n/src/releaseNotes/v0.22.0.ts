@@ -96,6 +96,25 @@ const androidConversations: Feature = {
   pulls: [546],
 };
 
+const pageScreenshot: Feature = {
+  title: {
+    en: "Screenshots of a page",
+    "pt-BR": "Capturas de tela de uma página",
+  },
+  body: [
+    {
+      en: "In the desktop app’s browser, Ctrl+Shift+S (⌘⇧S on a Mac), or Screenshot in the browser’s menu, takes a picture of what you see or of the whole page, top to bottom. Copy it, or save it as a PNG where you pick.",
+      "pt-BR":
+        "No navegador do app para computador, Ctrl+Shift+S (⌘⇧S no Mac), ou Captura de tela no menu do navegador, tira uma foto do que você vê ou da página inteira, de cima a baixo. Copie, ou salve como PNG onde você escolher.",
+    },
+  ],
+  where: {
+    en: "Ctrl+Shift+S in the desktop app’s browser.",
+    "pt-BR": "Ctrl+Shift+S no navegador do app para computador.",
+  },
+  pulls: [522],
+};
+
 export const v0_22_0: ReleaseNotes = {
   version: "0.22.0",
   summary: {
@@ -134,7 +153,7 @@ export const v0_22_0: ReleaseNotes = {
     },
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
-      features: [tabGroups, devTools],
+      features: [tabGroups, devTools, pageScreenshot],
     },
   ],
   updating: [
@@ -197,6 +216,13 @@ export const v0_22_0: ReleaseNotes = {
             en: "The developer tools in the Mac and Windows builds, and ⌥⌘I on a Mac.",
             "pt-BR":
               "As ferramentas do desenvolvedor nas versões para Mac e Windows, e o ⌥⌘I no Mac.",
+          },
+        },
+        {
+          text: {
+            en: "Screenshots in the Mac and Windows builds, and of pages taller than 16,384 pixels, which are cut there.",
+            "pt-BR":
+              "Capturas nas versões para Mac e Windows, e de páginas com mais de 16.384 pixels de altura, que são cortadas ali.",
           },
         },
       ],

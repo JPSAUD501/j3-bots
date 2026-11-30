@@ -55,6 +55,7 @@ export function BrowserMenu({
   library,
   onFind,
   onSignIns,
+  onScreenshot,
 }: {
   readonly tab: DesktopBrowserTab | null;
   readonly command: (command: DesktopBrowserCommand) => void;
@@ -68,6 +69,8 @@ export function BrowserMenu({
   readonly library: BookmarkRows | null;
   readonly onFind: () => void;
   readonly onSignIns?: (() => void) | undefined;
+  /** Opens the screenshot panel. */
+  readonly onScreenshot: () => void;
 }) {
   const { t } = useI18n();
   const groups: ReadonlyArray<ReadonlyArray<MenuEntry>> = [
@@ -154,6 +157,17 @@ export function BrowserMenu({
             label: t("desktopBrowser.inPage.savePdf"),
             onClick: () => command({ _tag: "savePdf", tab: tab.ref }),
           },
+          ...(tab.url === ""
+            ? []
+            : [
+                {
+                  _tag: "item",
+                  key: "screenshot",
+                  label: t("desktopBrowser.screenshot.menu"),
+                  shortcut: ["Ctrl", "Shift", "S"],
+                  onClick: onScreenshot,
+                } satisfies MenuEntry,
+              ]),
           {
             _tag: "item",
             key: "fullscreen",

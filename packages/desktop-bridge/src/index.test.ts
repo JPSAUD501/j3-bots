@@ -277,6 +277,7 @@ describe("the desktop bridge", () => {
       onBrowserStill: call,
       onBrowserTabDragOver: call,
       onBrowserFound: call,
+      onBrowserScreenshot: call,
       onBrowserContextMenu: call,
       onBrowserShortcut: call,
       onBrowserEditGroup: call,

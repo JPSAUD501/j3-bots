@@ -326,6 +326,12 @@ export const DesktopBrowserState = Schema.Struct({
 export type DesktopBrowserState = typeof DesktopBrowserState.Type;
 
 const OnTab = { tab: BrowserTabRef };
+
+/** What a screenshot takes: what the tab shows, or the whole page. */
+export const ScreenshotArea = Schema.Literals(["visible", "page"]);
+export type ScreenshotArea = typeof ScreenshotArea.Type;
+/** Where a screenshot goes: the clipboard, or a file the person picks. */
+const ScreenshotTo = Schema.Literals(["clipboard", "file"]);
 /** A tab's place in its window's strip, from 0, pinned tabs counted. */
 const Index = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10_000 }));
 /** A point in the page of the window that sends it, in its CSS pixels. */
@@ -421,6 +427,15 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("print", OnTab),
   /** Opens the page's developer tools, in a window of their own, or closes them. */
   Schema.TaggedStruct("devTools", OnTab),
+  /**
+   * A picture of the page: of what the tab shows (`visible`), or of all of it
+   * (`page`), copied, or saved where the person picks.
+   */
+  Schema.TaggedStruct("screenshot", {
+    ...OnTab,
+    area: ScreenshotArea,
+    to: ScreenshotTo,
+  }),
   /** Asks where to save the page as a PDF, and saves it there. */
   Schema.TaggedStruct("savePdf", OnTab),
   /** The browser's window fills the screen, or stops filling it. */
@@ -654,6 +669,10 @@ export const BrowserAutofill = Schema.Union([
 ]);
 export type BrowserAutofill = typeof BrowserAutofill.Type;
 
+/** A picture of the page the app took as the person asked, and where it went. */
+export const BrowserScreenshotTaken = Schema.Struct({ tab: BrowserTabRef, to: ScreenshotTo });
+export type BrowserScreenshotTaken = typeof BrowserScreenshotTaken.Type;
+
 /** How finding in a page went: the match shown, of how many. */
 export const BrowserFound = Schema.Struct({
   tab: BrowserTabRef,
@@ -705,6 +724,7 @@ export const BrowserShortcut = Schema.Literals([
   "searchTabs",
   "fullscreen",
   "devTools",
+  "screenshot",
 ]);
 export type BrowserShortcut = typeof BrowserShortcut.Type;
 
@@ -756,6 +776,7 @@ const TAKES_THE_KEYS: Readonly<Record<BrowserShortcut, boolean>> = {
   searchTabs: true,
   fullscreen: false,
   devTools: false,
+  screenshot: true,
 };
 
 /** Whether `shortcut` opens browser controls that need the window's page to have the keys. */
@@ -915,6 +936,8 @@ export const browserShortcutOf = (
         return "searchTabs";
       case "i":
         return options.mac ? null : "devTools";
+      case "s":
+        return "screenshot";
       case "PageUp":
         return "moveTabEarlier";
       case "PageDown":
