@@ -371,13 +371,6 @@ export const v0_21_0: ReleaseNotes = {
       },
       feature: littleOnesOpen,
     },
-    {
-      text: {
-        en: "Tap a bot a few times in a row and see what it does.",
-        "pt-BR": "Toque num bot algumas vezes seguidas e veja o que ele faz.",
-      },
-      feature: livelierBots,
-    },
   ],
   areas: [
     {
