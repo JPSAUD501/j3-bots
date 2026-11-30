@@ -289,23 +289,85 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           await window.getByRole("tab", { name: "Test Tools page" }).waitFor({ timeout: STEP });
         });
 
-        // From its own page, it asks the site's tab to a file, to a file's source and to
-        // the app's own page: each time, the tab stays on its page. (What the extension
-        // hears is no sign: the library's preload answers `undefined` for a call that failed.)
-        for (const to of ["file:///etc/hostname", "view-source:file:///etc/hostname", appPage]) {
-          yield* until(
+        // A file of the test's own, which no page may ever read.
+        const secret = path.join(folder, "secret.txt");
+        const MARKER = "j3-file-never-read";
+        yield* fs.writeFileString(secret, MARKER);
+        // From here on: every navigation any page starts to a file, each page now and each
+        // one made later, and every page the site's tab commits.
+        yield* Effect.promise(() =>
+          app.evaluate(({ app: electronApp, webContents }, site) => {
+            const started: Array<string> = [];
+            const committed: Array<string> = [];
+            Reflect.set(globalThis, "j3Started", started);
+            Reflect.set(globalThis, "j3Committed", committed);
+            const watch = (contents: Electron.WebContents) =>
+              contents.on("did-start-navigation", (details) => {
+                if (details.url.startsWith("file:")) started.push(details.url);
+              });
+            for (const each of webContents.getAllWebContents()) watch(each);
+            electronApp.on("web-contents-created", (_event, contents) => watch(contents));
+            webContents
+              .getAllWebContents()
+              .find((each) => each.getURL().startsWith(site))
+              ?.on("did-navigate", (_event, url) => committed.push(url));
+          }, site),
+        );
+        /** Has the extension's own page ask `call` of the site's tab, as `call(id, url)`, and answers how many tabs there are after. */
+        const askOfSite = (call: string, to: string) =>
+          until(
             inPage(
               app,
               own,
-              `chrome.tabs.query({}).then((tabs) => {
+              `chrome.tabs.query({}).then(async (tabs) => {
                 const tab = tabs.find((each) => each.url?.startsWith(${JSON.stringify(site)}));
-                return tab === undefined ? "" : chrome.tabs.update(tab.id, { url: ${JSON.stringify(to)} }).then(() => "asked");
+                if (tab === undefined) return "";
+                await (${call})(tab.id, ${JSON.stringify(to)});
+                return String((await chrome.tabs.query({})).length);
               })`,
             ),
-            (answer) => answer === "asked",
+            (answer) => answer !== "",
           );
+        const tabsNow = yield* askOfSite("async () => undefined", "");
+
+        // From its own page, it asks the site's tab to the file, to the file's source and to
+        // the app's own page, and asks for new tabs on the file and its source: each is
+        // refused before anything loads. The tab stays on its page and no tab opens. (What
+        // the extension hears is no sign: the library's preload answers `undefined` for a
+        // call that failed.)
+        for (const to of [`file://${secret}`, `view-source:file://${secret}`, appPage]) {
+          const tabs = yield* askOfSite("(id, url) => chrome.tabs.update(id, { url })", to);
+          if (tabs !== tabsNow) return yield* Effect.die(`${tabs} tabs, not ${tabsNow}`);
           yield* until(inPage(app, site, "location.href"), (href) => href === `${site}/`);
         }
+        for (const to of [`file://${secret}`, `view-source:file://${secret}`]) {
+          const tabs = yield* askOfSite("(_id, url) => chrome.tabs.create({ url })", to);
+          if (tabs !== tabsNow) return yield* Effect.die(`${tabs} tabs, not ${tabsNow}`);
+        }
+        // No navigation to the file ever started, so no request for it was made; the tab
+        // committed no page on the way; and no page holds a byte of the file.
+        const reached = yield* Effect.promise(() =>
+          app.evaluate(({ webContents }, marker) => {
+            const listed = (key: string) => {
+              const list: unknown = Reflect.get(globalThis, key);
+              return Array.isArray(list) ? list.map(String) : [];
+            };
+            return Promise.all(
+              webContents.getAllWebContents().map((each) =>
+                each.executeJavaScript("document.documentElement.outerHTML").then(
+                  (html: unknown) => typeof html === "string" && html.includes(marker),
+                  () => false,
+                ),
+              ),
+            ).then((holding) => ({
+              started: listed("j3Started"),
+              committed: listed("j3Committed"),
+              holding: holding.filter(Boolean).length,
+            }));
+          }, MARKER),
+        );
+        if (reached.started.length > 0 || reached.committed.length > 0 || reached.holding > 0)
+          return yield* Effect.die(`the file was asked for: ${JSON.stringify(reached)}`);
 
         // The popup it asks for shows as the app's own view, and no window of the library's.
         yield* focusBrowser(app);

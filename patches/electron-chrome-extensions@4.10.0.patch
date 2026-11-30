@@ -17,3 +17,150 @@ index 67d3be4b5026069ec4ae73c1fc6e661f8a19098e..93941b329cc2bbedb671d533d97fc479
      }
      if (!process.contextIsolated) {
        console.warn(`injectExtensionAPIs: context isolation disabled in ${location.href}`);
+diff --git a/dist/cjs/index.js b/dist/cjs/index.js
+index a91ca8fd07194abb081e9bb35fad0060fefddf91..9f2c6489a7eec992e99fc1b28d99dad61b64927e 100644
+--- a/dist/cjs/index.js
++++ b/dist/cjs/index.js
+@@ -604,6 +604,12 @@ var BrowserActionAPI = class {
+     }
+     const popupUrl = this.getPopupUrl(extensionId, tab.id);
+     if (popupUrl) {
++      const sessionExtensions = this.ctx.session.extensions || this.ctx.session;
++      const extension = sessionExtensions.getExtension(extensionId);
++      if (!extension) {
++        throw new Error(`Unregistered extension '${extensionId}'`);
++      }
++      this.ctx.store.checkNavigation(popupUrl, extension);
+       const win = this.ctx.store.tabToWindow.get(tab);
+       if (!win) {
+         throw new Error("Unable to get BrowserWindow from active tab");
+@@ -781,6 +787,7 @@ var _WindowsAPI = class _WindowsAPI {
+     if (details.url) {
+       const urls = Array.isArray(details.url) ? details.url : [details.url];
+       const resolved = urls.map((u) => validateExtensionUrl(u, event.extension));
++      resolved.forEach((u) => this.ctx.store.checkNavigation(u, event.extension));
+       details = { ...details, url: Array.isArray(details.url) ? resolved : resolved[0] };
+     }
+     const win = await this.ctx.store.createWindow(event, details);
+@@ -974,6 +981,7 @@ var _TabsAPI = class _TabsAPI {
+   }
+   async create(event, details = {}) {
+     const url = details.url ? validateExtensionUrl(details.url, event.extension) : void 0;
++    if (url) this.ctx.store.checkNavigation(url, event.extension);
+     const tab = await this.ctx.store.createTab({ ...details, url });
+     const tabDetails = this.getTabDetails(tab);
+     if (details.active) {
+@@ -1048,6 +1056,7 @@ var _TabsAPI = class _TabsAPI {
+     tabId = tab.id;
+     const props = updateProperties;
+     const url = props.url ? validateExtensionUrl(props.url, event.extension) : void 0;
++    if (url) this.ctx.store.checkNavigation(url, event.extension);
+     if (url) await tab.loadURL(url);
+     if (typeof props.muted === "boolean") tab.setAudioMuted(props.muted);
+     if (props.active) this.onActivated(tabId);
+@@ -1372,6 +1381,15 @@ var ExtensionStore = class extends import_node_events2.EventEmitter {
+     }
+     this.emit("window-added", window);
+   }
++  /**
++   * Throws unless the host allows `extension` to load `url`, as
++   * `isNavigationAllowed` answers; every URL is allowed without it.
++   */
++  checkNavigation(url, extension) {
++    if (typeof this.impl.isNavigationAllowed === "function" && !this.impl.isNavigationAllowed(url, extension)) {
++      throw new Error(`Cannot navigate to ${url}`);
++    }
++  }
+   async createWindow(event, details) {
+     if (typeof this.impl.createWindow !== "function") {
+       throw new Error("createWindow is not implemented");
+diff --git a/dist/esm/index.mjs b/dist/esm/index.mjs
+index 43929222572e4d6875cc192aca0750da79d8ff14..a85280de97932ccd6682b074936f4e6a228ff31e 100644
+--- a/dist/esm/index.mjs
++++ b/dist/esm/index.mjs
+@@ -567,6 +567,12 @@ var BrowserActionAPI = class {
+     }
+     const popupUrl = this.getPopupUrl(extensionId, tab.id);
+     if (popupUrl) {
++      const sessionExtensions = this.ctx.session.extensions || this.ctx.session;
++      const extension = sessionExtensions.getExtension(extensionId);
++      if (!extension) {
++        throw new Error(`Unregistered extension '${extensionId}'`);
++      }
++      this.ctx.store.checkNavigation(popupUrl, extension);
+       const win = this.ctx.store.tabToWindow.get(tab);
+       if (!win) {
+         throw new Error("Unable to get BrowserWindow from active tab");
+@@ -744,6 +750,7 @@ var _WindowsAPI = class _WindowsAPI {
+     if (details.url) {
+       const urls = Array.isArray(details.url) ? details.url : [details.url];
+       const resolved = urls.map((u) => validateExtensionUrl(u, event.extension));
++      resolved.forEach((u) => this.ctx.store.checkNavigation(u, event.extension));
+       details = { ...details, url: Array.isArray(details.url) ? resolved : resolved[0] };
+     }
+     const win = await this.ctx.store.createWindow(event, details);
+@@ -937,6 +944,7 @@ var _TabsAPI = class _TabsAPI {
+   }
+   async create(event, details = {}) {
+     const url = details.url ? validateExtensionUrl(details.url, event.extension) : void 0;
++    if (url) this.ctx.store.checkNavigation(url, event.extension);
+     const tab = await this.ctx.store.createTab({ ...details, url });
+     const tabDetails = this.getTabDetails(tab);
+     if (details.active) {
+@@ -1011,6 +1019,7 @@ var _TabsAPI = class _TabsAPI {
+     tabId = tab.id;
+     const props = updateProperties;
+     const url = props.url ? validateExtensionUrl(props.url, event.extension) : void 0;
++    if (url) this.ctx.store.checkNavigation(url, event.extension);
+     if (url) await tab.loadURL(url);
+     if (typeof props.muted === "boolean") tab.setAudioMuted(props.muted);
+     if (props.active) this.onActivated(tabId);
+@@ -1335,6 +1344,15 @@ var ExtensionStore = class extends EventEmitter2 {
+     }
+     this.emit("window-added", window);
+   }
++  /**
++   * Throws unless the host allows `extension` to load `url`, as
++   * `isNavigationAllowed` answers; every URL is allowed without it.
++   */
++  checkNavigation(url, extension) {
++    if (typeof this.impl.isNavigationAllowed === "function" && !this.impl.isNavigationAllowed(url, extension)) {
++      throw new Error(`Cannot navigate to ${url}`);
++    }
++  }
+   async createWindow(event, details) {
+     if (typeof this.impl.createWindow !== "function") {
+       throw new Error("createWindow is not implemented");
+diff --git a/dist/types/browser/impl.d.ts b/dist/types/browser/impl.d.ts
+index 28dcab4817e9a14057da54b4e37bd48878aa678c..0b64352a07207499c70a03802fcfb06b8ed980c9 100644
+--- a/dist/types/browser/impl.d.ts
++++ b/dist/types/browser/impl.d.ts
+@@ -12,4 +12,12 @@ export interface ChromeExtensionImpl {
+     createWindow?(details: chrome.windows.CreateData): Promise<Electron.BaseWindow>;
+     removeWindow?(window: Electron.BaseWindow): void;
+     requestPermissions?(extension: Electron.Extension, permissions: chrome.permissions.Permissions): Promise<boolean>;
++    /**
++     * Whether `extension` may load `url`: in a tab (`chrome.tabs.create`,
++     * `chrome.tabs.update`), a window (`chrome.windows.create`) or its action's
++     * popup. Asked before anything loads; a refused URL fails the call with an
++     * error and starts no request. Without it, every URL is allowed that the
++     * library itself allows (not `chrome:` or `javascript:`).
++     */
++    isNavigationAllowed?(url: string, extension: Electron.Extension): boolean;
+ }
+diff --git a/dist/types/browser/store.d.ts b/dist/types/browser/store.d.ts
+index 3ca231e0d04736c15c6108268e7aab30b7ccc17d..08e9aa6677d189790df080d008470065c0b8604c 100644
+--- a/dist/types/browser/store.d.ts
++++ b/dist/types/browser/store.d.ts
+@@ -28,6 +28,11 @@ export declare class ExtensionStore extends EventEmitter {
+     getLastFocusedWindow(): Electron.BaseWindow | null | undefined;
+     getCurrentWindow(): Electron.BaseWindow | null | undefined;
+     addWindow(window: Electron.BaseWindow): void;
++    /**
++     * Throws unless the host allows `extension` to load `url`, as
++     * `isNavigationAllowed` answers; every URL is allowed without it.
++     */
++    checkNavigation(url: string, extension: Electron.Extension): void;
+     createWindow(event: ExtensionEvent, details: chrome.windows.CreateData): Promise<Electron.BaseWindow>;
+     removeWindow(window: Electron.BaseWindow): Promise<void>;
+     getTabById(tabId: number): Electron.WebContents | undefined;

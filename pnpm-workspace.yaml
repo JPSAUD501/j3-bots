@@ -68,11 +68,11 @@ patchedDependencies:
   "@effect/platform-node-shared@4.1.5": patches/@effect__platform-node-shared@4.1.5.patch
   # From T3 Code (MIT): points @effect/vitest at the Vitest that Vite+ bundles.
   "@effect/vitest@4.1.5": patches/@effect__vitest@4.1.5.patch
-  # Its preload patches `chrome` but leaves Chromium's own `browser`
-  # namespace unpatched, so an extension that calls `browser.*`, as uBlock
-  # Origin Lite does, finds no `permissions` and its worker stops: exactly
-  # the change of https://github.com/samuelmaddock/electron-browser-shell/pull/190
-  # (issue #189), in the built preload. Drop it once a release carries that PR.
+  # Two changes, described in patches/electron-chrome-extensions.md: exactly
+  # https://github.com/samuelmaddock/electron-browser-shell/pull/190 (its API
+  # named `browser` too, which uBlock Origin Lite calls), and J3's hook
+  # `isNavigationAllowed`, asked before an extension's navigation loads, to be
+  # offered upstream. Drop each once a release carries it.
   "electron-chrome-extensions@4.10.0": patches/electron-chrome-extensions@4.10.0.patch
 
 # Unmet peers fail resolution, so a pin outside a dependency's peer range is

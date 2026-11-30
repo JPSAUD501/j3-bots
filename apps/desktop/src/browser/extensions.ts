@@ -327,6 +327,11 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     unavailable === null
       ? new ElectronChromeExtensions({
           session: shared,
+          // Where an extension may take a tab, a window or its popup: where a page may go.
+          // Asked by the library before it loads anything (the hook J3's patch adds to it), so
+          // a refused address starts no request; a tab's own hold on its navigations stays as a
+          // second line.
+          isNavigationAllowed: (url) => pageMayGo(url),
           createTab: async (details) => {
             const contents = await options.openTab(details.url ?? "", details.active !== false);
             return [contents, options.window];

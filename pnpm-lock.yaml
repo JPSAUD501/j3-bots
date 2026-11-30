@@ -205,7 +205,7 @@ packageExtensionsChecksum: sha256-+v8ntounVLrYFu5whiqOiF5wsCM8sIM8cT3HaXVONag=
 patchedDependencies:
   '@effect/platform-node-shared@4.1.5': 3c9778e773d537b6486516f037329c07c22a8d507d1f179a870717b650c56e49
   '@effect/vitest@4.1.5': dd0bf2b1ae0f63aff0d620ebc67b82d19759b3fa69a608ef85e2a5b40b4d46c5
-  electron-chrome-extensions@4.10.0: 8a5791fc3069fd871f8b288ca0100d2edfd4acc832895a939534ca5041db26ab
+  electron-chrome-extensions@4.10.0: 81c4157ae4bc8c7bb33a663f058ad6490eb5cb93c7201d23df3c19c62c2e599d
 
 importers:
 
@@ -291,7 +291,7 @@ importers:
         version: 26.16.1(electron-builder-squirrel-windows@26.16.1)(supports-color@7.2.0)
       electron-chrome-extensions:
         specifier: 4.10.0
-        version: 4.10.0(patch_hash=8a5791fc3069fd871f8b288ca0100d2edfd4acc832895a939534ca5041db26ab)(supports-color@7.2.0)
+        version: 4.10.0(patch_hash=81c4157ae4bc8c7bb33a663f058ad6490eb5cb93c7201d23df3c19c62c2e599d)(supports-color@7.2.0)
       electron-updater:
         specifier: 6.8.9
         version: 6.8.9(supports-color@7.2.0)
@@ -9058,7 +9058,7 @@ snapshots:
       - electron-builder-squirrel-windows
       - supports-color
 
-  electron-chrome-extensions@4.10.0(patch_hash=8a5791fc3069fd871f8b288ca0100d2edfd4acc832895a939534ca5041db26ab)(supports-color@7.2.0):
+  electron-chrome-extensions@4.10.0(patch_hash=81c4157ae4bc8c7bb33a663f058ad6490eb5cb93c7201d23df3c19c62c2e599d)(supports-color@7.2.0):
     dependencies:
       debug: 4.4.3(supports-color@7.2.0)
     transitivePeerDependencies:
