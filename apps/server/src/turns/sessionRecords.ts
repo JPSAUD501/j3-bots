@@ -21,6 +21,7 @@ import { notices } from "./notices.ts";
 import type { Signals } from "./Signals.ts";
 import { stopTargets } from "./stopTargets.ts";
 import { endedWork, WorkJson } from "./turnWork.ts";
+import type { LittleOnes } from "./LittleOnes.ts";
 import type { WorkSteps } from "./WorkSteps.ts";
 
 const LostRow = Schema.Struct({
@@ -69,6 +70,7 @@ export const sessionRecords = (
   sql: SqlClient.SqlClient,
   entries: Entries["Service"],
   workSteps: WorkSteps["Service"],
+  littleOnes: LittleOnes["Service"],
 ) => {
   /** The fold ends with its turn, and so does the stream of its steps. */
   const finishFold = Effect.fn("sessionRecords.finishFold")(function* (
@@ -213,11 +215,12 @@ export const sessionRecords = (
     Request: Schema.String,
     Result: Schema.Struct({
       engine_turn_id: TurnId,
+      audience_room_id: Schema.NullOr(RoomId),
       work_fold_entry_id: Schema.NullOr(EntryId),
       work_json: WorkJson,
     }),
     execute: (sessionId) => sql`
-      SELECT engine_turn_id, work_fold_entry_id, work_json FROM turns
+      SELECT engine_turn_id, audience_room_id, work_fold_entry_id, work_json FROM turns
       WHERE session_id = ${sessionId} AND json_extract(work_json, '$.littleOnes.working') > 0
     `,
   });
@@ -227,7 +230,8 @@ export const sessionRecords = (
    * turns in `going`, ended at `now` as failed: nothing runs there any more
    * for it, so it is not coming home with a result. It ends where its turn
    * shows it: on the turn's work fold, or in its room, which no longer counts
-   * the turn once its work is not pending.
+   * the turn once its work is not pending. The history of each is saved now,
+   * if the engine still has it (`LittleOnes`).
    */
   const settleWork = Effect.fn("sessionRecords.settleWork")(function* (
     sessionId: SessionRowId,
@@ -241,6 +245,23 @@ export const sessionRecords = (
         UPDATE turns SET work_json = ${yield* encodeWork(work)}
         WHERE session_id = ${sessionId} AND engine_turn_id = ${turn.engine_turn_id}
       `;
+      const key = {
+        sessionId,
+        turnId: turn.engine_turn_id,
+        roomId: turn.audience_room_id,
+      };
+      const ended = new Set(
+        turn.work_json.littleOnes.ones
+          .filter((one) => one.status === "working")
+          .map((one) => one.id),
+      );
+      yield* littleOnes.listed(
+        key,
+        work.littleOnes.ones
+          .filter((one) => ended.has(one.id))
+          .map((one) => ({ one, source: null })),
+      );
+      yield* sql.afterCommit(littleOnes.save(key, { retry: true }));
       const fold =
         turn.work_fold_entry_id === null
           ? Option.none()
@@ -286,10 +307,11 @@ export const sessionLoss = (
   entries: Entries["Service"],
   ledger: Ledger["Service"],
   workSteps: WorkSteps["Service"],
+  littleOnes: LittleOnes["Service"],
   signals: Signals["Service"],
 ) => {
   const { notify } = notices(sql, entries);
-  const { endTurn, closeCard, settleWork } = sessionRecords(sql, entries, workSteps);
+  const { endTurn, closeCard, settleWork } = sessionRecords(sql, entries, workSteps, littleOnes);
   const targets = stopTargets(sql);
 
   const markLost = SqlSchema.findAll({

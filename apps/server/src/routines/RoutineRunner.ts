@@ -61,6 +61,7 @@ import { Stops } from "../turns/Stops.ts";
 import { stopTargets } from "../turns/stopTargets.ts";
 import { isIdle, sessionWork } from "../turns/sessionWork.ts";
 import { Signals } from "../turns/Signals.ts";
+import { LittleOnes } from "../turns/LittleOnes.ts";
 import { WorkSteps } from "../turns/WorkSteps.ts";
 import { eventsOf } from "./eventRuns.ts";
 import { pageChangeOf } from "./pageRuns.ts";
@@ -244,7 +245,14 @@ export const layer = Layer.effect(
     const limitOf = providerLimit(sql, engineState);
     const workOf = sessionWork(sql);
     const zoneOf = operatorZone(settings);
-    const { sessionLost } = sessionLoss(sql, entries, ledger, yield* WorkSteps, signals);
+    const { sessionLost } = sessionLoss(
+      sql,
+      entries,
+      ledger,
+      yield* WorkSteps,
+      yield* LittleOnes,
+      signals,
+    );
     const targets = stopTargets(sql);
 
     const attemptRows = sql`

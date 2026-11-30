@@ -27,6 +27,7 @@ import { RotationReason, rotationRequests } from "./rotationRequests.ts";
 import { sessionLoss } from "./sessionRecords.ts";
 import { Signals } from "./Signals.ts";
 import { isIdle, sessionWork } from "./sessionWork.ts";
+import { LittleOnes } from "./LittleOnes.ts";
 import { WorkSteps } from "./WorkSteps.ts";
 
 /**
@@ -161,6 +162,7 @@ export const layer = Layer.effect(
       entries,
       yield* Ledger,
       yield* WorkSteps,
+      yield* LittleOnes,
       signals,
     );
     /** Bots whose main session failed to open: how often in a row, and when it is tried again. */

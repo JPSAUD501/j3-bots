@@ -52,6 +52,7 @@ import { SessionGate } from "./SessionGate.ts";
 import { sessionLoss } from "./sessionRecords.ts";
 import { Signals } from "./Signals.ts";
 import { stopHoldsSql, stopTargets } from "./stopTargets.ts";
+import { LittleOnes } from "./LittleOnes.ts";
 import { WorkSteps } from "./WorkSteps.ts";
 
 /** What a send did. */
@@ -169,7 +170,14 @@ export const layer = Layer.effect(
     const limitOf = providerLimit(sql, engineState);
     const entries = yield* Entries;
     const readiness = yield* Readiness;
-    const { sessionLost } = sessionLoss(sql, entries, ledger, yield* WorkSteps, signals);
+    const { sessionLost } = sessionLoss(
+      sql,
+      entries,
+      ledger,
+      yield* WorkSteps,
+      yield* LittleOnes,
+      signals,
+    );
     const refusals = modeRefusals(sql, entries, readiness, signals, yield* ChangeLog);
     const runFailed = recordRunFailure(sql);
 

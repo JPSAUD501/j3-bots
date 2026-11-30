@@ -5,6 +5,7 @@ import type {
   BrowserTabRef,
   ConnectorId,
   EntryId,
+  LittleOneId,
   MemoryPath,
   PairBotIds,
   RoomId,
@@ -62,6 +63,7 @@ import { WhatsNewScreen } from "./update/WhatsNew.tsx";
 import { RosterScreen } from "./screens/Roster.tsx";
 import { NewFromTemplateScreen, ShareTemplateScreen, TemplateOpener } from "./template/screens.tsx";
 import { LiveScreen } from "./browser/LiveScreen.tsx";
+import { LittleOneScreen } from "./conversation/LittleOneScreen.tsx";
 import { useColor } from "./theme.ts";
 import { SecretFormScreen } from "./secrets/SecretFormScreen.tsx";
 import { SecretScreen } from "./secrets/SecretScreen.tsx";
@@ -90,6 +92,7 @@ import { useAnswerPairLinks } from "./pairingLinks.ts";
  * The bot apps open from the roster's header (`apps`), and one app from
  * there, the Pinned strip, a bot's details and a line in a conversation.
  * A bot's Telegram conversation opens over its conversation, as its details do.
+ * A little one's history opens from its bot's little ones, one over another.
  */
 export type Screens = {
   /** `compose` asks the conversation beside the roster for its composer (`useComposeIn`). */
@@ -132,6 +135,16 @@ export type Screens = {
    * tab `ref` names or else that bot's tab; with `tabs`, the tabs shown over it.
    */
   browser: { readonly botId: BotId; readonly ref?: BrowserTabRef; readonly tabs?: true };
+  /**
+   * A little one's history, read only, opened from where its bot's little ones
+   * stand or from the history of the little one that handed it work. `label`
+   * is its title until the history arrives.
+   */
+  littleOne: {
+    readonly littleOneId: LittleOneId;
+    readonly botId: BotId;
+    readonly label: string | null;
+  };
   roomForm: { readonly form: RoomFormFor };
   newBot: undefined;
   settings: undefined;
@@ -340,6 +353,8 @@ export function Main({ server }: { readonly server: URL }) {
                   component={LiveScreen}
                   options={{ ...sheet, headerShown: false }}
                 />
+                {/* Sets its own title: the little one's few words. */}
+                <Stack.Screen name="littleOne" component={LittleOneScreen} />
                 {/* The forms, the memory file and a routine's runs set their own titles. */}
                 <Stack.Screen name="editBot" options={sheet} component={EditBotScreen} />
                 <Stack.Screen name="memoryFile" options={sheet} component={MemoryFileScreen} />

@@ -107,6 +107,7 @@ function MemberWork({
       </View>
       <LittleOnes
         littleOnes={work?.littleOnes ?? null}
+        botId={bot.id}
         live={work !== null}
         avatar={bot.profile.avatar}
         face={face}

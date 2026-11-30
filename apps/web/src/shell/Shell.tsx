@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type {
+  Avatar,
   Bot,
   BotAppId,
   BotId,
   BrowserTabRef,
   EntryId,
+  LittleOne,
   MessageQuote,
   PairBotIds,
   RosterItem,
@@ -40,6 +42,8 @@ import { PagePresence } from "../browser/desktop/presence/onTabs";
 import { openSignInTab } from "../browser/desktop/signIn";
 import { useDefaultBrowser } from "../browser/desktop/defaultBrowser";
 import { type LinkOpener, LinkOpenerContext } from "../components/linkOpener";
+import { type LittleOneOpener, LittleOneOpenerContext } from "../components/littleOneOpener";
+import { LittleOneSheet } from "../components/LittleOneSheet";
 import { useDesktopBrowserHere } from "../browser/desktop/state";
 import { desktop } from "../live/desktop";
 import { desktopDefaultBrowser } from "../live/desktopImport";
@@ -259,13 +263,28 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   // Over the whole shell, a bot's browser on the server; beside the conversation, or over it,
   // the details.
   const browserTarget = askedHere === null && !askedBeforeHere ? asked : null;
+  // What a little one of the conversation shown did, opened from it, shows where the details do,
+  // over its Telegram history and its details, until it closes or another conversation is chosen.
+  const itemKey = item === null ? null : rosterKeyText(rosterKeyOf(item));
+  const [littleOnes, setLittleOnes] = useState<{
+    readonly at: string;
+    readonly avatar: Avatar;
+    readonly stack: ReadonlyArray<LittleOne>;
+  } | null>(null);
+  if (littleOnes !== null && littleOnes.at !== itemKey) setLittleOnes(null);
+  const shownLittleOnes = browserTarget === null && littleOnes?.at === itemKey ? littleOnes : null;
+  const openLittleOne: LittleOneOpener = (one, avatar) => {
+    if (itemKey !== null) setLittleOnes({ at: itemKey, avatar, stack: [one] });
+  };
   // A bot's Telegram conversation, from a server that has Telegram, shows where the details do.
   const telegramOpen =
     navigation.telegramOpen &&
     browserTarget === null &&
+    shownLittleOnes === null &&
     item?._tag === "bot" &&
     data.telegram.supported;
-  const detailsOpen = navigation.detailsOpen && browserTarget === null && !telegramOpen;
+  const detailsOpen =
+    navigation.detailsOpen && browserTarget === null && shownLittleOnes === null && !telegramOpen;
   // The browser opened at its tabs, from the browsing bar's icons, until it closes.
   const browserOpen = navigation.browser !== null;
   const [wasOpen, setWasOpen] = useState(browserOpen);
@@ -275,14 +294,22 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
     setWasOpen(browserOpen);
   }
   const aside =
-    browserTarget !== null ? "browser" : telegramOpen ? "telegram" : detailsOpen ? "details" : null;
+    browserTarget !== null
+      ? "browser"
+      : shownLittleOnes !== null
+        ? "little-one"
+        : telegramOpen
+          ? "telegram"
+          : detailsOpen
+            ? "details"
+            : null;
   // On a phone the details take the screen; the browser's viewer covers the shell at any width.
   const active: Region =
     item === null
       ? pair === null && appsPlace === null
         ? "roster"
         : "conversation"
-      : detailsOpen || telegramOpen
+      : detailsOpen || telegramOpen || shownLittleOnes !== null
         ? "details"
         : "conversation";
   // Below `wide` the details, and the browser's viewer at any width, are a modal dialog: it owns
@@ -363,6 +390,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   };
   const closeAside = () => {
     if (aside === "browser") closeBrowser();
+    else if (aside === "little-one") setLittleOnes(null);
     else if (aside === "telegram") navigation.setTelegramOpen(false);
     else navigation.setDetailsOpen(false);
   };
@@ -788,10 +816,15 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
             comments: data.quoteComments,
           }
         : null;
-    const toggleDetails = () =>
-      aside === "browser"
-        ? closeBrowser(() => navigation.setDetailsOpen(true))
-        : navigation.setDetailsOpen(!detailsOpen);
+    // The details and the Telegram history take the place of what a little one did.
+    const toggleDetails = () => {
+      if (aside === "browser") {
+        closeBrowser(() => navigation.setDetailsOpen(true));
+        return;
+      }
+      setLittleOnes(null);
+      navigation.setDetailsOpen(!detailsOpen);
+    };
     // Reply in app on a message of the bot's Telegram conversation. Over the conversation, the
     // history makes way for its composer, which shows the reply; beside it, the reply goes in as
     // Reply does, the cursor after it.
@@ -804,10 +837,14 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
         intents.quoteInDraft(target, quote, at),
       );
     };
-    const toggleTelegram = () =>
-      aside === "browser"
-        ? closeBrowser(() => navigation.setTelegramOpen(true))
-        : navigation.setTelegramOpen(!telegramOpen);
+    const toggleTelegram = () => {
+      if (aside === "browser") {
+        closeBrowser(() => navigation.setTelegramOpen(true));
+        return;
+      }
+      setLittleOnes(null);
+      navigation.setTelegramOpen(!telegramOpen);
+    };
     const telegramSummary =
       item._tag === "bot" && data.telegram.supported ? (item.telegram ?? null) : null;
     const browserBot = item._tag === "bot" ? item.bot : null;
@@ -1044,6 +1081,22 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
             ref={viewerRef}
           />
         );
+    } else if (shownLittleOnes !== null) {
+      const { avatar, stack } = shownLittleOnes;
+      details = (
+        <LittleOneSheet
+          stack={stack}
+          avatar={avatar}
+          history={data.littleOne}
+          follow={{ open: intents.openLittleOne, close: intents.closeLittleOne }}
+          onOpen={(one) => setLittleOnes({ ...shownLittleOnes, stack: [...stack, one] })}
+          onBack={() => setLittleOnes({ ...shownLittleOnes, stack: stack.slice(0, -1) })}
+          onClose={() => setLittleOnes(null)}
+          onOpenImage={intents.openWorkImage}
+          headingRef={detailsHeadingRef}
+          headingId={detailsHeadingId}
+        />
+      );
     } else if (telegramOpen && item._tag === "bot") {
       const { bot } = item;
       details = (
@@ -1182,59 +1235,61 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
           {desktop !== null && <PagePresence bridge={desktop.browser} />}
           <AvatarConnection connected={data.connected}>
             <LinkOpenerContext value={openLink}>
-              <AppShell
-                roster={roster}
-                rail={rail}
-                peeking={peeking}
-                onPeekEnd={(returnFocus) => {
-                  setPeek(null);
-                  setSidebarFocus(returnFocus ? "search" : null);
-                }}
-                rosterFooter={
-                  <SettingsButton
-                    data={data}
-                    intents={intents}
-                    compact={railed && !peeking}
-                    browser={
-                      <>
-                        {data.apps !== null && (
-                          <AppsEntry
-                            apps={data.apps}
-                            selected={appsPlace?._tag === "list"}
+              <LittleOneOpenerContext value={openLittleOne}>
+                <AppShell
+                  roster={roster}
+                  rail={rail}
+                  peeking={peeking}
+                  onPeekEnd={(returnFocus) => {
+                    setPeek(null);
+                    setSidebarFocus(returnFocus ? "search" : null);
+                  }}
+                  rosterFooter={
+                    <SettingsButton
+                      data={data}
+                      intents={intents}
+                      compact={railed && !peeking}
+                      browser={
+                        <>
+                          {data.apps !== null && (
+                            <AppsEntry
+                              apps={data.apps}
+                              selected={appsPlace?._tag === "list"}
+                              compact={railed && !peeking}
+                              render={navigation.appsLink({ _tag: "list" })}
+                            />
+                          )}
+                          <BrowserEntry
+                            bots={rosterBots}
+                            selected={item?._tag === "bot" ? item.bot.id : null}
+                            desktop={
+                              desktop === null
+                                ? null
+                                : {
+                                    bridge: desktop.browser,
+                                    tabs: new Set(desktopBrowser?.tabs.map((tab) => tab.ref)),
+                                  }
+                            }
                             compact={railed && !peeking}
-                            render={navigation.appsLink({ _tag: "list" })}
+                            onSee={(botId, tab) => seeTab(botId, tab, null)}
                           />
-                        )}
-                        <BrowserEntry
-                          bots={rosterBots}
-                          selected={item?._tag === "bot" ? item.bot.id : null}
-                          desktop={
-                            desktop === null
-                              ? null
-                              : {
-                                  bridge: desktop.browser,
-                                  tabs: new Set(desktopBrowser?.tabs.map((tab) => tab.ref)),
-                                }
-                          }
-                          compact={railed && !peeking}
-                          onSee={(botId, tab) => seeTab(botId, tab, null)}
-                        />
-                      </>
-                    }
-                  />
-                }
-                conversation={conversation}
-                details={details}
-                asideKind={aside === "browser" ? "browser" : "details"}
-                detailsHeadingId={detailsHeadingId}
-                detailsHeadingRef={detailsHeadingRef}
-                returnFocusRef={titleRef}
-                active={active}
-                layout={layout}
-                containerRef={containerRef}
-                conversationRef={setConversationRegion}
-                onCloseDetails={closeAside}
-              />
+                        </>
+                      }
+                    />
+                  }
+                  conversation={conversation}
+                  details={details}
+                  asideKind={aside === "browser" ? "browser" : "details"}
+                  detailsHeadingId={detailsHeadingId}
+                  detailsHeadingRef={detailsHeadingRef}
+                  returnFocusRef={titleRef}
+                  active={active}
+                  layout={layout}
+                  containerRef={containerRef}
+                  conversationRef={setConversationRegion}
+                  onCloseDetails={closeAside}
+                />
+              </LittleOneOpenerContext>
             </LinkOpenerContext>
           </AvatarConnection>
         </BotCardProvider>

@@ -68,7 +68,9 @@ import type {
   ToolCall,
   TurnCause,
   TurnOutcome,
+  EngineLittleOneHistory,
   EngineTurnWork,
+  LittleOneSource,
 } from "../events.ts";
 import {
   DelegatedResultId,
@@ -434,6 +436,15 @@ export class TestEngineControl extends Context.Service<
       readonly work: EngineTurnWork;
     }) => Effect.Effect<void>;
     /**
+     * Keeps `history` as the little one's at `source`, which `readLittleOne`
+     * then reads and `followLittleOne` tells; null makes it unreadable, as a
+     * child thread the engine no longer has.
+     */
+    readonly littleOneHistory: (
+      source: LittleOneSource,
+      history: EngineLittleOneHistory | null,
+    ) => Effect.Effect<void>;
+    /**
      * The agent takes every steer of the running turn, each told at once
      * (`steer-taken`). Each settles as `steered` when the turn ends.
      */
@@ -761,6 +772,10 @@ const make = Effect.gen(function* () {
   const suggestions = yield* SubscriptionRef.make<ReadonlyMap<SessionId, SessionSuggestedReply>>(
     new Map(),
   );
+  /** Each little one's history, by where the engine keeps it. */
+  const histories = yield* SubscriptionRef.make<
+    ReadonlyMap<LittleOneSource, EngineLittleOneHistory>
+  >(new Map());
   /** The engine's starts: one more each time it becomes reachable again. */
   let start = 1;
   const started = yield* SubscriptionRef.make<number | null>(start);
@@ -2001,6 +2016,34 @@ const make = Effect.gen(function* () {
         Stream.changes,
       ),
 
+    readLittleOne: (source) =>
+      SubscriptionRef.get(histories).pipe(
+        Effect.flatMap((current) => {
+          const history = current.get(source);
+          return reachable && history !== undefined
+            ? Effect.succeed(history)
+            : Effect.fail(new EngineUnavailable());
+        }),
+      ),
+
+    followLittleOne: (source) =>
+      Stream.unwrap(
+        Effect.suspend(() =>
+          reachable
+            ? Effect.succeed(
+                SubscriptionRef.changes(histories).pipe(
+                  Stream.map((current) => current.get(source)),
+                  Stream.takeWhile(
+                    (history): history is EngineLittleOneHistory => history !== undefined,
+                  ),
+                  Stream.changes,
+                  Stream.concat(Stream.fail(new EngineUnavailable())),
+                ),
+              )
+            : Effect.fail(new EngineUnavailable()),
+        ),
+      ),
+
     synchronize: ({ sessionId, token }) =>
       door(
         "synchronize",
@@ -2380,6 +2423,14 @@ const make = Effect.gen(function* () {
         const turn = yield* runningTurn(session, turnId);
         turn.steps.set(step.id, step);
         emit(session, yield* DateTime.now, (stamp) => ({ _tag: "step", ...stamp, turnId, step }));
+      }),
+
+    littleOneHistory: (source, history) =>
+      SubscriptionRef.update(histories, (current) => {
+        const next = new Map(current);
+        if (history === null) next.delete(source);
+        else next.set(source, history);
+        return next;
       }),
 
     turnWork: ({ sessionId, turnId, work }) =>

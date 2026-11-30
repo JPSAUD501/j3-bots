@@ -8,6 +8,7 @@ import type {
   Draft,
   DraftMention,
   IntentResult,
+  LittleOneHistoryState,
   PairingOffer,
   RecentTurnsState,
   Revealed,
@@ -45,6 +46,7 @@ import type {
   EntryId,
   EntryOrder,
   EntryTarget,
+  LittleOneId,
   MemoryFile,
   MemoryPath,
   MessageQuote,
@@ -229,6 +231,8 @@ export interface ShellData {
   readonly submitting: (entryId: EntryId) => boolean;
   /** A work fold's steps, or null while they load. */
   readonly workSteps: (entryId: EntryId) => ReadonlyArray<WorkStep> | null;
+  /** A little one's history while it is open (`openLittleOne`); null before anything arrived. */
+  readonly littleOne: (id: LittleOneId) => LittleOneHistoryState | null;
   /** Null while they load. */
   readonly routines: (botId: BotId) => ReadonlyArray<Routine> | null;
   /** Files a bot delivered, newest first; null while they load. */
@@ -317,6 +321,9 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps"> {
    * made again from the strip as it is now when another change came first.
    */
   readonly arrangePins: (arrange: (pins: Pins) => Pins) => void;
+  /** A little one's history opened: it is worth reading until it closes. */
+  readonly openLittleOne: (id: LittleOneId) => void;
+  readonly closeLittleOne: (id: LittleOneId) => void;
   readonly setRoutineEnabled: BotDetailsIntents["setRoutineEnabled"];
   /**
    * The draft's new text, with the mentions picked in it, and the keys of the

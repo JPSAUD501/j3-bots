@@ -101,6 +101,8 @@ import {
 } from "./entry.ts";
 import { CommandError, Conflict, ConnectorCommandError, NotFound } from "./errors.ts";
 import { ServerOrigin } from "./link.ts";
+import { LittleOneHistory } from "./littleOneHistory.ts";
+import { LittleOneId } from "./work.ts";
 import {
   MemoryDocument,
   MemoryFile,
@@ -417,6 +419,18 @@ export const EntryRpcs = RpcGroup.make(
       Schema.TaggedStruct("snapshot", { steps: Schema.Array(WorkStep) }),
       Schema.TaggedStruct("step", { step: WorkStep }),
     ]),
+    error: NotFound,
+    stream: true,
+  }),
+  /**
+   * A little one's history while the operator has it open (decision 0140):
+   * the history as it stands, then again whenever it changes while the little
+   * one works. The stream ends once it ended and the history the server saved
+   * then was sent. `NotFound` for a little one with no `opens`.
+   */
+  Rpc.make("work.littleOne", {
+    payload: { littleOneId: LittleOneId },
+    success: LittleOneHistory,
     error: NotFound,
     stream: true,
   }),

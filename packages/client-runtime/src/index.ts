@@ -231,6 +231,7 @@ export {
   Voice,
 } from "./stores/Voice.ts";
 export { WorkSteps, type WorkStepsState } from "./stores/WorkSteps.ts";
+export { LittleOneHistories, type LittleOneHistoryState } from "./stores/LittleOneHistories.ts";
 export {
   behind,
   isRunning,

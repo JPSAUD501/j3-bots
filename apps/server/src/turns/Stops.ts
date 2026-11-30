@@ -45,6 +45,7 @@ import { SessionGate } from "./SessionGate.ts";
 import { sessionLoss } from "./sessionRecords.ts";
 import { Signals } from "./Signals.ts";
 import { stopKey, stopTargets } from "./stopTargets.ts";
+import { LittleOnes } from "./LittleOnes.ts";
 import { WorkSteps } from "./WorkSteps.ts";
 import { Telemetry } from "../telemetry/Telemetry.ts";
 
@@ -228,7 +229,14 @@ export const layer = Layer.effect(
     const changes = yield* ChangeLog;
     const targets = stopTargets(sql);
     const entries = yield* Entries;
-    const { sessionLost } = sessionLoss(sql, entries, ledger, yield* WorkSteps, signals);
+    const { sessionLost } = sessionLoss(
+      sql,
+      entries,
+      ledger,
+      yield* WorkSteps,
+      yield* LittleOnes,
+      signals,
+    );
     const routineRuns = runStops(
       sql,
       ledger,

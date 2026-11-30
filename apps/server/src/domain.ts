@@ -103,6 +103,7 @@ import * as Stops from "./turns/Stops.ts";
 import * as Turns from "./turns/Turns.ts";
 import * as Usage from "./turns/Usage.ts";
 import * as Wakes from "./turns/Wakes.ts";
+import * as LittleOnes from "./turns/LittleOnes.ts";
 import * as WorkSteps from "./turns/WorkSteps.ts";
 
 /**
@@ -196,6 +197,7 @@ export const layer = Layer.mergeAll(
       Ledger.layer,
       Wakes.layer,
       WorkSteps.layer,
+      LittleOnes.layer,
       RecordingUploads.layer,
       Layer.mergeAll(BrowserViewers.layer, Browser.tabAccessLayer).pipe(
         Layer.provideMerge(Browser.layer),

@@ -62,6 +62,7 @@ import { RunningWork } from "../turns/RunningWork.ts";
 import { SendPause } from "../turns/SendPause.ts";
 import { Stops } from "../turns/Stops.ts";
 import { Usage } from "../turns/Usage.ts";
+import { LittleOnes } from "../turns/LittleOnes.ts";
 import { WorkSteps } from "../turns/WorkSteps.ts";
 import { ConnectorApps } from "../connectors/ConnectorApps.ts";
 import { Connectors } from "../connectors/Connectors.ts";
@@ -118,6 +119,7 @@ export const handlers = J3Rpcs.toLayer(
     const browserHelp = yield* BrowserHelp;
     const stops = yield* Stops;
     const workSteps = yield* WorkSteps;
+    const littleOnes = yield* LittleOnes;
     const usage = yield* Usage;
     const viewer = yield* (yield* Presence).connect(device.id);
     const listener = yield* Listener;
@@ -253,6 +255,7 @@ export const handlers = J3Rpcs.toLayer(
       "entries.markRead": ({ target, through }) => entries.markRead(target, through),
       "entries.markUnread": (input) => entries.markUnread(input),
       "entries.workSteps": ({ entryId }) => workSteps.follow(entryId),
+      "work.littleOne": ({ littleOneId }) => littleOnes.follow(littleOneId),
       "message.send": (input) =>
         Ref.get(client).pipe(
           Effect.flatMap((each) =>

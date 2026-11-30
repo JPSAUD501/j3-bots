@@ -59,6 +59,7 @@ import type {
   DeviceToken,
   EngineStatus as EngineStatusValue,
   EntryId,
+  LittleOneId,
   EntryOrder,
   AppTarget,
   EntryTarget,
@@ -171,6 +172,7 @@ import * as TeammatePairs from "./stores/TeammatePairs.ts";
 import * as Usage from "./stores/Usage.ts";
 import * as Secrets from "./stores/Secrets.ts";
 import * as Voice from "./stores/Voice.ts";
+import * as LittleOneHistories from "./stores/LittleOneHistories.ts";
 import * as WorkSteps from "./stores/WorkSteps.ts";
 import * as ServerUpdate from "./update/ServerUpdate.ts";
 
@@ -213,6 +215,7 @@ export const layer = SignOut.layer.pipe(
       Drafts.layer,
       Details.layer,
       WorkSteps.layer,
+      LittleOneHistories.layer,
       Presence.layer,
       Usage.layer,
       ProviderSetup.layer,
@@ -319,6 +322,11 @@ export interface SignInsHandle {
 
 export interface WorkStepsHandle {
   readonly state: Readable<WorkSteps.WorkStepsState>;
+  readonly release: () => void;
+}
+
+export interface LittleOneHandle {
+  readonly state: Readable<LittleOneHistories.LittleOneHistoryState>;
   readonly release: () => void;
 }
 
@@ -631,6 +639,8 @@ export interface J3Client {
   readonly openConversation: (target: EntryTarget) => ConversationHandle;
   readonly openPair: (botIds: PairBotIds) => PairHandle;
   readonly openWorkSteps: (foldId: EntryId) => WorkStepsHandle;
+  /** A little one's history (`work.littleOne`), for one whose `opens` is set. */
+  readonly openLittleOne: (id: LittleOneId) => LittleOneHandle;
 
   /** `invalid` when the message breaks a limit of `message.send`: it was not sent. */
   readonly send: (input: {
@@ -1074,6 +1084,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
         devices: yield* Devices.Devices,
         conversations: yield* Conversations.Conversations,
         workSteps: yield* WorkSteps.WorkSteps,
+        littleOnes: yield* LittleOneHistories.LittleOneHistories,
         presence: yield* Presence.Presence,
         usage: yield* Usage.Usage,
         providerSetup: yield* ProviderSetup.ProviderSetup,
@@ -1270,6 +1281,10 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
     },
     openWorkSteps: (foldId) => {
       const { value, release } = hold(services.workSteps.open(foldId));
+      return { state: value, release };
+    },
+    openLittleOne: (id) => {
+      const { value, release } = hold(services.littleOnes.open(id));
       return { state: value, release };
     },
 

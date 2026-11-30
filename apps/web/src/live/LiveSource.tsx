@@ -158,6 +158,7 @@ import { openMicrophone } from "./microphone";
 import { isInView, useInView } from "./inView";
 import { Notices, useSay } from "./notices";
 import { saveText } from "./openFile";
+import { useLittleOneHistories } from "./littleOnes";
 import { useWorkFolds } from "./workFolds";
 import { readTemplate, useTemplateDrop } from "./templateFiles";
 import { updatable, useDesktopUpdate, useReportSaving } from "./appUpdate";
@@ -1107,6 +1108,7 @@ function LiveShell({
   const inView = useInView();
 
   const folds = useWorkFolds();
+  const littleOnes = useLittleOneHistories();
   const [newBot, setNewBot] = useState(false);
   // The bot being shared as a template, and the template file opened to make a bot from.
   const [sharing, setSharing] = useState<{
@@ -1547,6 +1549,7 @@ function LiveShell({
     ...composer.data,
     submitting: cardSubmitting,
     workSteps: folds.steps,
+    littleOne: littleOnes.history,
     routines: (botId) =>
       botId === detailsBotId
         ? loadedList(routines)
@@ -1766,6 +1769,8 @@ function LiveShell({
       }),
     openWorkFold: folds.open,
     closeWorkFold: folds.close,
+    openLittleOne: littleOnes.open,
+    closeLittleOne: littleOnes.close,
     openAttachment: attachments.open,
     openWorkImage: attachments.openWorkImage,
     // Over its bot's details, which list it with the bot's other routines.
@@ -1989,6 +1994,7 @@ function LiveShell({
       {attachments.host(children)}
       {recordings.sheet}
       {folds.readers}
+      {littleOnes.readers}
       <NewBotDialog
         bots={bots}
         engine={data.engine}

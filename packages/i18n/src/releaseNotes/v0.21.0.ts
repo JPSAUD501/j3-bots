@@ -140,12 +140,37 @@ const shorterPages: Feature = {
   pulls: [520],
 };
 
+const littleOnesOpen: Feature = {
+  title: {
+    en: "See what your bots’ little ones did",
+    "pt-BR": "Veja o que os filhotes dos seus bots fizeram",
+  },
+  body: [
+    {
+      en: "When a bot splits into little ones, press one to read what it was asked, the steps it took and what it found, and open the little ones it handed work to in turn. While it works, what it did grows as it goes; once it ends, it stays there to read with the turn.",
+      "pt-BR":
+        "Quando um bot se divide em filhotes, toque num deles para ler o que pediram a ele, os passos que deu e o que encontrou, e abra os filhotes a quem ele passou trabalho. Enquanto ele trabalha, o que ele fez cresce conforme avança; quando termina, fica lá para ler junto com o turno.",
+    },
+    {
+      en: "Little ones that are home are listed with the turn’s steps, so you can still open one after the work folds.",
+      "pt-BR":
+        "Os filhotes que já voltaram aparecem com os passos do turno, para você ainda abrir um depois que o trabalho se recolhe.",
+    },
+  ],
+  where: {
+    en: "A little one under a bot’s face, or the turn’s steps, in the web app, the desktop app and the Android app.",
+    "pt-BR":
+      "Um filhote sob o rosto de um bot, ou os passos do turno, no app web, no app para computador e no app Android.",
+  },
+  pulls: [518],
+};
+
 export const v0_21_0: ReleaseNotes = {
   version: "0.21.0",
   summary: {
-    en: "Setting Telegram up takes three short steps, with QR codes for your phone, and J3 Bots turns on your hub’s Bot Management itself. The web and Android apps open your bots’ browser on the server whenever you want, to start a tab of your own, and Sign in with Google works in the desktop app’s browser on sites that took it for a robot. The web sets up the desktop and Android apps with one link. It pins T3 Code 0.1.13.",
+    en: "Setting Telegram up takes three short steps, with QR codes for your phone, and J3 Bots turns on your hub’s Bot Management itself. The web and Android apps open your bots’ browser on the server whenever you want, to start a tab of your own, and Sign in with Google works in the desktop app’s browser on sites that took it for a robot. The web sets up the desktop and Android apps with one link. Press a bot’s little one to see what it did. It pins T3 Code 0.1.13.",
     "pt-BR":
-      "Configurar o Telegram leva três passos curtos, com QR codes para o celular, e o J3 Bots liga sozinho o Bot Management do seu hub. Os apps web e Android abrem o navegador dos seus bots no servidor quando você quiser, para abrir uma aba sua, e Entrar com o Google funciona no navegador do app para computador em sites que o tomavam por um robô. A web configura os apps para computador e Android com um link. Ela fixa o T3 Code 0.1.13.",
+      "Configurar o Telegram leva três passos curtos, com QR codes para o celular, e o J3 Bots liga sozinho o Bot Management do seu hub. Os apps web e Android abrem o navegador dos seus bots no servidor quando você quiser, para abrir uma aba sua, e Entrar com o Google funciona no navegador do app para computador em sites que o tomavam por um robô. A web configura os apps para computador e Android com um link. Toque num filhote de um bot para ver o que ele fez. Ela fixa o T3 Code 0.1.13.",
   },
   highlights: [
     {
@@ -179,6 +204,14 @@ export const v0_21_0: ReleaseNotes = {
       },
       feature: setUpAppsFromTheWeb,
     },
+    {
+      text: {
+        en: "Press a bot’s little one to see what it was asked, what it did and what it found.",
+        "pt-BR":
+          "Toque num filhote de um bot para ver o que pediram a ele, o que fez e o que encontrou.",
+      },
+      feature: littleOnesOpen,
+    },
   ],
   areas: [
     {
@@ -192,6 +225,10 @@ export const v0_21_0: ReleaseNotes = {
     {
       title: { en: "Apps", "pt-BR": "Apps" },
       features: [setUpAppsFromTheWeb],
+    },
+    {
+      title: { en: "Little ones", "pt-BR": "Filhotes" },
+      features: [littleOnesOpen],
     },
   ],
   updating: [
@@ -276,6 +313,13 @@ export const v0_21_0: ReleaseNotes = {
           "Configurações → Dispositivos então não oferece mais configurar os apps. Um app já conectado continua conectado.",
       },
     },
+    {
+      text: {
+        en: "After a rollback, little ones no longer open, and the newer apps show them as before. The histories saved meanwhile go with the snapshot.",
+        "pt-BR":
+          "Depois de voltar atrás, os filhotes não abrem mais, e os apps mais novos os mostram como antes. Os históricos salvos nesse meio-tempo vão embora com o snapshot.",
+      },
+    },
   ],
   limits: [
     { heading: { en: "Not tried for real yet", "pt-BR": "Ainda não testado de verdade" } },
@@ -328,6 +372,13 @@ export const v0_21_0: ReleaseNotes = {
             en: "A bot clicking at a place inside a frame, or at a place in its picture of the page, was checked by tests in Chromium on made-up pages, not yet by a bot of a real AI account or in the desktop app’s browser.",
             "pt-BR":
               "Um bot clicando num lugar dentro de um quadro, ou num lugar da imagem que ele tem da página, foi conferido por testes no Chromium em páginas inventadas, e ainda não por um bot de uma conta de IA real nem no navegador do app para computador.",
+          },
+        },
+        {
+          text: {
+            en: "Opening a little one was checked by tests against a stand-in for the engine, not yet with a bot’s real little ones.",
+            "pt-BR":
+              "Abrir um filhote foi conferido por testes contra um substituto do motor, ainda não com filhotes de verdade de um bot.",
           },
         },
       ],

@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { type LittleOne, MAX_LITTLE_ONES, TurnWork } from "@j3-bots/contracts";
-import type { EngineTurnWork } from "@j3-bots/engine-t3";
+import {
+  type LittleOne,
+  type LittleOneId,
+  MAX_LITTLE_ONES,
+  type Plan,
+  TurnWork,
+} from "@j3-bots/contracts";
+import type { EngineLittleOne, EngineTurnWork } from "@j3-bots/engine-t3";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { json } from "../persistence/columns.ts";
@@ -19,7 +25,9 @@ export const sameWork = (a: TurnWork | null, b: TurnWork | null) =>
 
 const isWorking = (one: LittleOne) => one.status === "working";
 
-const startedFirst = (a: LittleOne, b: LittleOne) =>
+type Started = Pick<LittleOne, "startedAt">;
+
+const startedFirst = (a: Started, b: Started) =>
   DateTime.toEpochMillis(a.startedAt) - DateTime.toEpochMillis(b.startedAt);
 
 const endedLast = (a: LittleOne, b: LittleOne) =>
@@ -43,13 +51,37 @@ const named = (all: ReadonlyArray<LittleOne>): ReadonlyArray<LittleOne> => {
 };
 
 /**
+ * A little one as clients are shown it: where the engine keeps its history
+ * stays on the server, and `opens` says whether it can be read
+ * (`LittleOnes`).
+ */
+export const shownOne = (
+  one: LittleOne | EngineLittleOne,
+  opens: ReadonlySet<LittleOneId>,
+): LittleOne => ({
+  id: one.id,
+  label: one.label,
+  status: one.status,
+  startedAt: one.startedAt,
+  finishedAt: one.finishedAt,
+  ...(one.progress === undefined ? {} : { progress: one.progress }),
+  ...(opens.has(one.id) ? { opens: true } : {}),
+});
+
+/** A turn's plan and little ones, from the engine or as kept, before they are shown. */
+export interface ToldWork {
+  readonly plan: Plan | null;
+  readonly littleOnes: ReadonlyArray<LittleOne | EngineLittleOne>;
+}
+
+/**
  * A turn's plan and little ones as the engine tells them, as clients are
  * shown them (`TurnWork`): null for a turn with neither. A turn with more
  * little ones than `MAX_LITTLE_ONES` names those `named` keeps, and counts
- * them all.
+ * them all. Those in `opens` can be read.
  */
-export const shownWork = (work: EngineTurnWork): TurnWork | null => {
-  const all = work.littleOnes;
+export const shownWork = (work: ToldWork, opens: ReadonlySet<LittleOneId>): TurnWork | null => {
+  const all = work.littleOnes.map((one) => shownOne(one, opens));
   if (work.plan === null && all.length === 0) return null;
   return {
     plan: work.plan,
@@ -68,7 +100,7 @@ export const shownWork = (work: EngineTurnWork): TurnWork | null => {
  * lists it under that turn alone (decision 0070); the earlier turn still
  * started it, and saw it end.
  */
-export const endedTurnWork = (kept: TurnWork, told: EngineTurnWork): EngineTurnWork => {
+export const endedTurnWork = (kept: TurnWork, told: EngineTurnWork): ToldWork => {
   const listed = new Set(told.littleOnes.map((one) => one.id));
   return {
     plan: told.plan ?? kept.plan,
@@ -117,6 +149,7 @@ export const endedWork = (work: TurnWork, at: DateTime.Utc): TurnWork => ({
             status: "failed",
             startedAt: one.startedAt,
             finishedAt: at,
+            ...(one.opens === undefined ? {} : { opens: one.opens }),
           }
         : one,
     ),
