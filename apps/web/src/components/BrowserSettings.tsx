@@ -11,6 +11,7 @@ import { useState } from "react";
 import { useI18n } from "../app/context";
 import { setBrowsingBarShown, useBrowsingBarShown } from "../browser/browsingBarShown";
 import { cn } from "../lib/cn";
+import { deferred } from "../lib/deferred";
 import { useDesktopExtensions } from "../live/desktopExtensions";
 import type {
   DesktopBrowserExtensions,
@@ -27,6 +28,11 @@ import { Button } from "./ui/button";
 import { Confirm } from "./ui/confirm";
 import { SkeletonRows } from "./ui/skeleton";
 
+/** J3 Link for Chrome's section, fetched as Settings → Browser first opens in the desktop app. */
+const ChromeLink = deferred(() =>
+  import("./browserImport/ChromeLinkSection").then((section) => section.ChromeLinkSection),
+);
+
 /**
  * Settings' Browser page. First whether a conversation says when a bot is
  * in the browser, with its browsing bar. In the desktop app, then the app
@@ -35,7 +41,8 @@ import { SkeletonRows } from "./ui/skeleton";
  * turn on or off, with the way to every extension's page. Then the sites that keep data in J3
  * Bots' browser, which is how the person and their bots stay signed in, each
  * with its own Clear data; in the desktop app, bringing in another browser's
- * history and sign-ins; passwords another browser exported, saved to the
+ * history and sign-ins, and J3 Link for Chrome, which keeps the person's own
+ * Chrome, Edge or Brave signed in to the sites they share; passwords another browser exported, saved to the
  * secrets; and last signing out of every site, which asks first since it
  * ends every one at once. A server older than the list
  * shows none, only signing out of all; sign-ins locked with the secrets can
@@ -77,6 +84,9 @@ export function BrowserSection({
         />
       )}
       {desktop !== null && <ImportSection bridge={desktop.bridge} bookmarks={desktop.bookmarks} />}
+      {desktop !== null && (
+        <ChromeLink.Component connected={connected} onSignOutSite={onSignOutSite} />
+      )}
       <PasswordsSection secrets={secrets} />
       <SignOutAll
         connected={connected && !(signIns?._tag === "ready" && signIns.value.status === "locked")}

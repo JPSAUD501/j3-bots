@@ -300,6 +300,8 @@ describe("the desktop bridge", () => {
       makeDefaultBrowser: call,
       setOpenLinks: call,
       openAppWindow: call,
+      chromeLink: call,
+      onChromeLink: call,
     };
     const state = { ...LOCAL_OFF, server: null, pairing: null };
     assert.isTrue(decodes(HostedBridge, { state, ...calls }));

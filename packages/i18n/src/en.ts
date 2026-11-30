@@ -906,6 +906,36 @@ export const en = {
   "desktopBrowser.import.links": "Open links from conversations here",
   "desktopBrowser.import.links.hint":
     "A link in a conversation opens in a new tab of the browser’s window, which your bots can see, instead of in your system’s browser.",
+  "desktopBrowser.chromeLink.title": "Chrome, Edge and Brave",
+  "desktopBrowser.chromeLink.lead":
+    "Keep the sites you choose signed in both in your own Chrome, Edge or Brave and in J3 Bots, with the J3 Link extension.",
+  "desktopBrowser.chromeLink.bots":
+    "A site you share there is signed in here too, and your bots browse it as you.",
+  "desktopBrowser.chromeLink.setUp": "Set up J3 Link",
+  "desktopBrowser.chromeLink.step.extensions": "In your browser, open its extensions page:",
+  "desktopBrowser.chromeLink.copyAddress": "Copy the address",
+  "desktopBrowser.chromeLink.step.developerMode": "Turn on Developer mode there.",
+  "desktopBrowser.chromeLink.step.loadUnpacked":
+    "Press Load unpacked and choose the J3 Link folder J3 Bots opened.",
+  "desktopBrowser.chromeLink.openFolder": "Open the folder",
+  "desktopBrowser.chromeLink.step.share":
+    "Confirm the link here, then open a site in your browser and share it from J3 Link’s button.",
+  "desktopBrowser.chromeLink.google":
+    "In Chrome on Windows, Google may tie its own sign-in to that computer’s Chrome, so a Google account may not stay signed in here.",
+  "desktopBrowser.chromeLink.another": "Link another browser",
+  "desktopBrowser.chromeLink.connected": "Linked, running now",
+  "desktopBrowser.chromeLink.notConnected": "Linked, not running now",
+  "desktopBrowser.chromeLink.noSites":
+    "No site shared yet. Share one from J3 Link’s button in {browser}.",
+  "desktopBrowser.chromeLink.outdated":
+    "A newer J3 Link came with J3 Bots. Open the folder, then press Reload on J3 Link in {browser}’s extensions page.",
+  "desktopBrowser.chromeLink.unlink": "Unlink",
+  "desktopBrowser.chromeLink.unlink.label": "Unlink {browser}",
+  "desktopBrowser.chromeLink.unlinked":
+    "{browser} is unlinked. J3 Bots is still signed in to the sites it shared:",
+  "desktopBrowser.chromeLink.keep": "Stay signed in",
+  "desktopBrowser.chromeLink.signOut": "Sign out of them",
+  "desktopBrowser.chromeLink.signOutFailed": "Some of them couldn’t be signed out of. Try again.",
   "desktopBrowser.import.title": "Bring in from another browser",
   "desktopBrowser.import.intro":
     "Bring the bookmarks, history and sign-ins of another browser on this computer into J3 Bots’ browser. J3 Bots reads that browser’s files only when you do this.",
