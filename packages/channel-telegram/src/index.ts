@@ -8,3 +8,4 @@ export * from "./limits.ts";
 export * from "./methods.ts";
 export * from "./schema.ts";
 export * from "./token.ts";
+export * from "./webApp.ts";
