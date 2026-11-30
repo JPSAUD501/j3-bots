@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Collapsible } from "@base-ui/react/collapsible";
-import type {
-  Bot,
-  CredentialFill,
-  EntryPreview,
-  WorkFoldEntry,
-  WorkImageId,
-  WorkStep,
-} from "@j3-bots/contracts";
+import type { Bot, EntryPreview, WorkFoldEntry, WorkImageId, WorkStep } from "@j3-bots/contracts";
 import {
   BotIcon,
   CheckIcon,
@@ -51,6 +44,8 @@ import {
   batchStopText,
   fillDetail,
   fillText,
+  formFillDetail,
+  formFillText,
   runFailedText,
   runText,
   type StatusLine,
@@ -404,7 +399,17 @@ function StepRow({
     >
       <Icon aria-hidden className="mt-px size-3.5 shrink-0 text-muted-foreground" />
       {step.fill !== undefined ? (
-        <FillLine fill={step.fill} />
+        <FillLine
+          text={fillText(step.fill, i18n)}
+          detail={fillDetail(step.fill, i18n)}
+          filled={step.fill.outcome._tag === "filled"}
+        />
+      ) : step.formFill !== undefined ? (
+        <FillLine
+          text={formFillText(step.formFill, i18n)}
+          detail={formFillDetail(step.formFill, i18n)}
+          filled={step.formFill.outcome._tag === "filled"}
+        />
       ) : (
         <span className="flex min-w-0 flex-1 flex-col items-start gap-1 wrap-break-word">
           <span>{stepText(step, working, i18n, phone)}</span>
@@ -608,19 +613,23 @@ function StepOutput({ step }: { readonly step: WorkStep }) {
 }
 
 /**
- * A login's fill: which login and field, then where it was filled, or why it
- * was not, in the blocked tone, with the page's origin as the server checked it.
+ * A fill of a login or a form: which secret, then where it was filled, or why
+ * it was not, in the blocked tone, with the page's origin as the server checked it.
  */
-function FillLine({ fill }: { readonly fill: CredentialFill }) {
-  const { i18n } = usePresentation();
-  const detail = fillDetail(fill, i18n);
+function FillLine({
+  text,
+  detail,
+  filled,
+}: {
+  readonly text: string;
+  readonly detail: string;
+  readonly filled: boolean;
+}) {
   return (
     <span className="flex min-w-0 flex-1 flex-col wrap-break-word">
-      <span>{fillText(fill, i18n)}</span>
+      <span>{text}</span>
       {detail !== "" && (
-        <span className={fill.outcome._tag === "filled" ? "text-muted-foreground" : "text-blocked"}>
-          {detail}
-        </span>
+        <span className={filled ? "text-muted-foreground" : "text-blocked"}>{detail}</span>
       )}
     </span>
   );

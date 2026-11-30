@@ -194,6 +194,7 @@ export type SettingsData = Pick<
   | "serverVersion"
   | "secrets"
   | "personLogins"
+  | "addresses"
   | "connectors"
   | "telegram"
 >;
@@ -571,6 +572,7 @@ function PageBody({
         <SecretsSection
           secrets={{ view: data.secrets, intents: intents.secrets }}
           personLogins={data.personLogins}
+          addresses={data.addresses}
         />
       );
     case "telegram":
@@ -586,6 +588,7 @@ function PageBody({
           openSiteSettings={intents.openSiteSettings}
           extensions={intents.browserExtensions}
           secrets={{ view: data.secrets, intents: intents.secrets }}
+          addresses={data.addresses}
           desktop={intents.browserImport ?? null}
         />
       );

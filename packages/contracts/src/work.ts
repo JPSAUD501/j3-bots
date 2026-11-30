@@ -20,6 +20,8 @@ import { PHONE_ACTIONS } from "./phoneAbility.ts";
  * - `secret`: asks the operator for a credential.
  * - `login`: fills a saved login into the bot's browser tab; the step's
  *   `fill` says how it went.
+ * - `form`: fills a form in the bot's browser tab with a saved address
+ *   (decision 0144); the step's `formFill` says how it went.
  * - `connector`: a tool of a service the operator connected (decision 0027);
  *   the step's label names the connector and its tool.
  * - `connector-skill`: loads a skill a connector serves (decision 0089); the
@@ -51,6 +53,7 @@ export const WorkTool = Schema.Literals([
   "task-stop",
   "secret",
   "login",
+  "form",
   "connector",
   "connector-skill",
   "browser",

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, it } from "@effect/vitest";
 import {
+  type AddressFields,
   type BotId,
   DeviceId,
   Label,
@@ -762,4 +763,118 @@ it.effect("keeps a login for the person apart from the bots that may use it", ()
       ],
     );
   }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+/** A made-up address. */
+const HOME: AddressFields = {
+  name: "Ana Souza",
+  organization: "",
+  streetAddress: "12 Example Street\nApartment 3",
+  neighborhood: "Centro",
+  city: "Springfield",
+  region: "SP",
+  postalCode: "01000-000",
+  country: "BR",
+  phone: "+55 11 5555-0100",
+  email: "ana@example.com",
+};
+
+it.effect(
+  "keeps an address sealed, shows it only as a recorded reveal, and names it by its street",
+  () =>
+    Effect.gen(function* () {
+      const secrets = yield* Secrets;
+      yield* secrets.add({
+        id: idOf(1),
+        name: name("home"),
+        draft: { _tag: "address", address: Redacted.make(HOME) },
+        access: everyBot,
+        forYou: true,
+      });
+      const [listed] = yield* secrets.list;
+      assert.deepStrictEqual(
+        [listed?.kind, listed?.forYou, listed?.lastReveal],
+        [{ _tag: "address" }, true, null],
+      );
+      const stored = JSON.stringify(
+        yield* onSecretsFile((sql) => sql`SELECT * FROM record_fields`),
+      );
+      for (const plain of ["Ana Souza", "Example Street", "01000-000", "ana@example.com"])
+        assert.notInclude(stored, plain);
+
+      const shown = yield* secrets.revealAddress({ id: idOf(1), deviceId: DEVICE });
+      assert.deepStrictEqual(Redacted.value(shown), HOME);
+      assert.strictEqual((yield* secrets.list)[0]?.lastReveal?.deviceId, DEVICE);
+
+      const moved = { ...HOME, streetAddress: "3 Sample Road", city: "Ogdenville" };
+      yield* secrets.update({ id: idOf(1), changes: { address: Redacted.make(moved) } });
+      const opened = yield* secrets.addressValues(idOf(1));
+      assert.deepStrictEqual(Redacted.value(opened.address), moved);
+
+      // Only an address opens as one.
+      yield* secrets.add({ id: idOf(2), name: name("token"), draft: value("t"), access: everyBot });
+      assert.strictEqual(
+        refusal(yield* Effect.exit(secrets.revealAddress({ id: idOf(2), deviceId: DEVICE }))),
+        "NotFound",
+      );
+    }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect(
+  "keeps an address the person sent once, the one that holds it theirs, a new one named by its street",
+  () =>
+    Effect.gen(function* () {
+      const secrets = yield* Secrets;
+      yield* secrets.add({
+        id: idOf(1),
+        name: name("bots-home"),
+        draft: { _tag: "address", address: Redacted.make(HOME) },
+        access: everyBot,
+      });
+      // A form that asked for less than the saved address holds sends nothing new.
+      const fewer = Redacted.make({ ...HOME, phone: "", email: "", region: "" });
+      assert.strictEqual(yield* secrets.matchAddress(fewer), "same");
+      const kept = yield* secrets.keepAddressForPerson({ id: idOf(2), address: fewer });
+      assert.deepStrictEqual(
+        [kept.outcome, kept.secret.id, kept.secret.forYou],
+        ["unchanged", idOf(1), true],
+      );
+
+      const other = Redacted.make({ ...HOME, streetAddress: "12 Example Street\nApartment 4" });
+      assert.strictEqual(yield* secrets.matchAddress(other), "new");
+      const first = yield* secrets.keepAddressForPerson({ id: idOf(3), address: other });
+      const second = yield* secrets.keepAddressForPerson({
+        id: idOf(4),
+        address: Redacted.make({
+          ...HOME,
+          streetAddress: "12 Example Street",
+          city: "Shelbyville",
+        }),
+      });
+      assert.deepStrictEqual(
+        [first, second].map((each): ReadonlyArray<unknown> => [
+          each.outcome,
+          each.secret.name,
+          each.secret.access,
+        ]),
+        [
+          ["added", "12-example-street", { _tag: "bots", botIds: [] }],
+          ["added", "12-example-street-2", { _tag: "bots", botIds: [] }],
+        ],
+      );
+      // Sent again under the id it was saved as, as a retry does: nothing changes.
+      assert.strictEqual(
+        (yield* secrets.keepAddressForPerson({ id: idOf(3), address: other })).outcome,
+        "unchanged",
+      );
+      assert.deepStrictEqual(
+        (yield* secrets.personAddresses).map((entry) => [entry.id, entry.label]),
+        [
+          [idOf(3), "Ana Souza, 12 Example Street"],
+          [idOf(4), "Ana Souza, 12 Example Street"],
+          [idOf(1), "Ana Souza, 12 Example Street"],
+        ],
+      );
+      assert.lengthOf(yield* secrets.list, 3);
+    }).pipe(Effect.provide(TestDomain.layer)),
 );

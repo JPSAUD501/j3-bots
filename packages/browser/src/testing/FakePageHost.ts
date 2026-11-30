@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  type AddressFields,
   BROWSER_HOST_PROTOCOL_VERSION,
   type BrowserCookie,
   type BrowserCookieChanges,
@@ -10,6 +11,10 @@ import {
   type BrowserExtensionId,
   type BrowserFillField,
   type BrowserFillResult,
+  type BrowserFormFillResult,
+  BrowserFormOffer,
+  BrowserFormTaken,
+  type BrowserFormValues,
   BrowserHostError,
   type BrowserHostEvent,
   type BrowserHostExtension,
@@ -54,6 +59,11 @@ export interface FakePage {
   readonly focus?: BrowserFillField | "other";
   /** The sign-in fields the page shows, for `tab.fillLogin`: none, when absent. */
   readonly signIn?: LoginFillFields;
+  /**
+   * How many fields an address fills in the form the focus is in, for
+   * `tab.fillForm` and `tab.autofill`: the focus is on no such field, when absent.
+   */
+  readonly addressForm?: number;
 }
 
 /** A value `tab.fill` typed, as the fake host took it. */
@@ -71,6 +81,21 @@ export interface FakeLoginFill {
   readonly username: Redacted.Redacted<string> | null;
   readonly password: Redacted.Redacted<string>;
   readonly fields: LoginFillFields;
+}
+
+/** A form `tab.fillForm` (a bot's) or `tab.autofill` (the person's) filled, as the fake host took it. */
+export interface FakeFormFill {
+  readonly tab: BrowserTabRef;
+  readonly by: "bot" | "person";
+  readonly url: string;
+  readonly values: BrowserFormValues;
+  readonly fields: number;
+}
+
+/** An address the person sent in a tab, as the host offers it to save. */
+export interface FakeFormSent {
+  readonly origin: string;
+  readonly address: AddressFields;
 }
 
 /** A login the person sent in a tab, as the host offers it to save. */
@@ -163,6 +188,10 @@ export interface FakePageHost extends PageHost {
   ) => Effect.Effect<BrowserLoginOffer>;
   /** Every login `tab.fillLogin` put into a page, in order. */
   readonly loginFills: Effect.Effect<ReadonlyArray<FakeLoginFill>>;
+  /** The person sends a form holding `form` in the tab: the host offers to save it, under the offer this gives. */
+  readonly sendForm: (tab: BrowserTabRef, form: FakeFormSent) => Effect.Effect<BrowserFormOffer>;
+  /** Every form `tab.fillForm` and `tab.autofill` filled, in order. */
+  readonly formFills: Effect.Effect<ReadonlyArray<FakeFormFill>>;
   /** The frames acknowledged so far, by tab. */
   readonly acked: Effect.Effect<
     ReadonlyArray<{ readonly tab: BrowserTabRef; readonly frame: number }>
@@ -239,6 +268,7 @@ const cookieKey = (cookie: BrowserCookieKey) =>
 const NATIVE_REF = /\[ref=((?:f\d+)?e\d+)\]/g;
 
 const decodeTaken = Schema.decodeUnknownEffect(BrowserLoginTaken);
+const decodeFormTaken = Schema.decodeUnknownEffect(BrowserFormTaken);
 
 export const makeFakePageHost = (
   options: {
@@ -260,6 +290,11 @@ export const makeFakePageHost = (
     const acked: Array<{ readonly tab: BrowserTabRef; readonly frame: number }> = [];
     const fills: Array<FakeFill> = [];
     const loginFills: Array<FakeLoginFill> = [];
+    const formFills: Array<FakeFormFill> = [];
+    const formOffers = new Map<
+      BrowserFormOffer,
+      { readonly tab: BrowserTabRef; readonly form: FakeFormSent }
+    >();
     let offersMade = 0;
     const offers = new Map<
       BrowserLoginOffer,
@@ -331,6 +366,50 @@ export const makeFakePageHost = (
           ),
         ),
       );
+
+    /** The address `tab` offered as `offer`, as the app hands it to the server; `take` ends the offer. */
+    const offeredForm = (
+      call: "forms.take" | "forms.read",
+      tab: BrowserTabRef,
+      offer: BrowserFormOffer,
+      take: boolean,
+    ) =>
+      record(call, tab).pipe(
+        Effect.andThen(
+          Effect.suspend(() => {
+            const kept = formOffers.get(offer);
+            if (kept === undefined || kept.tab !== tab)
+              return Effect.fail(new BrowserHostError({ reason: "invalid-target" }));
+            if (take) formOffers.delete(offer);
+            return Effect.succeed(kept.form);
+          }),
+        ),
+        Effect.flatMap((form) =>
+          Effect.mapError(
+            decodeFormTaken({
+              origin: form.origin,
+              values: { _tag: "address", address: Redacted.make(form.address) },
+            }),
+            () =>
+              new BrowserHostError({ reason: "page", detail: "A test sent an unsavable address." }),
+          ),
+        ),
+      );
+
+    /** A form's fill, `by` a bot or the person, as `tab.fillForm` and `tab.autofill` answer it. */
+    const fillForm =
+      (by: FakeFormFill["by"]) =>
+      ({ tab, url, values }: PageHostPayload<"tab.fillForm">) =>
+        onTab(by === "bot" ? "tab.fillForm" : "tab.autofill", tab, (found) =>
+          Effect.sync((): BrowserFormFillResult => {
+            if (found.state.url !== url) return { _tag: "refused", reason: "navigated" };
+            if (found.state.loading) return { _tag: "refused", reason: "loading" };
+            const fields = pages.get(url)?.addressForm;
+            if (fields === undefined || fields < 1) return { _tag: "refused", reason: "field" };
+            formFills.push({ tab, by, url, values, fields });
+            return { _tag: "filled", fields };
+          }),
+        );
 
     /** A sign-ins call: recorded, then held or failed when a test asked. */
     const signInCall = (call: string): Effect.Effect<void, BrowserHostError> =>
@@ -692,6 +771,10 @@ export const makeFakePageHost = (
         ),
       takeLogin: ({ tab, offer }) => offeredLogin("logins.take", tab, offer, true),
       readLogin: ({ tab, offer }) => offeredLogin("logins.read", tab, offer, false),
+      fillForm: fillForm("bot"),
+      autofill: fillForm("person"),
+      takeForm: ({ tab, offer }) => offeredForm("forms.take", tab, offer, true),
+      readForm: ({ tab, offer }) => offeredForm("forms.read", tab, offer, false),
       readCookies: signInCall("cookies.read").pipe(
         Effect.andThen(Effect.sync(() => ({ cookies: [...cookies.values()] }))),
       ),
@@ -877,6 +960,13 @@ export const makeFakePageHost = (
           return offer;
         }),
       loginFills: Effect.sync(() => [...loginFills]),
+      sendForm: (tab, form) =>
+        Effect.sync(() => {
+          const offer = BrowserFormOffer.make(`fake-form-offer-${(offersMade += 1)}`);
+          formOffers.set(offer, { tab, form });
+          return offer;
+        }),
+      formFills: Effect.sync(() => [...formFills]),
       acked: Effect.sync(() => [...acked]),
       startDownload,
       download: (tab, name, bytes) =>

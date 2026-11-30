@@ -8,6 +8,7 @@ import {
   type BrowserDialog,
   type BrowserEvaluation,
   type BrowserFillResult,
+  type BrowserFormFillResult,
   BrowserHostError,
   type BrowserImage,
   type BrowserLoadError,
@@ -54,6 +55,7 @@ import { handleTarget, locatorTarget, type Target } from "./target.ts";
 import { frameRefs, placeFrames } from "./frameBoxes.ts";
 import { FramesChanged, openReaders, type FrameReader } from "./frames.ts";
 import { type FillRequest, makeFill } from "./fill.ts";
+import { type FormFillRequest, makeFormFill } from "./formFill.ts";
 import { makeEmulation, type OwnViewport } from "./emulation.ts";
 import {
   dottedPattern,
@@ -150,6 +152,13 @@ export interface DriverPage {
    * at `url`, loaded, and the field in its top frame fits (see `fill.ts`).
    */
   readonly fill: (request: FillRequest) => Effect.Effect<BrowserFillResult, BrowserHostError>;
+  /**
+   * Fills the focused field's form with a saved address, once the page is at
+   * `url`, loaded, and the field in its top frame takes part of one (see `formFill.ts`).
+   */
+  readonly fillForm: (
+    request: FormFillRequest,
+  ) => Effect.Effect<BrowserFormFillResult, BrowserHostError>;
   /**
    * The page's pictures while the stream runs. The next comes only after
    * `screencastAck` of the last, and only the newest waits meanwhile. One
@@ -1330,6 +1339,7 @@ export const makeDriverPage = (options: {
       input,
       probe,
       fill: makeFill({ page, cdp, noDialog, dialogOpens }),
+      fillForm: makeFormFill({ cdp, noDialog }),
       emulate: makeEmulation({
         cdp,
         own: options.viewport ?? { kind: "view" },

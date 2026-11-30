@@ -1,0 +1,334 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { assert, describe, it } from "@effect/vitest";
+import { type AddressFields, BrowserTabRef } from "@j3-bots/contracts";
+import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
+import { chromium, type Page } from "playwright-core";
+import { makeDriverPage } from "./DriverPage.ts";
+import { watchAddressesSource } from "./formScripts.ts";
+
+/** A Chromium to drive; CI and the checks set it, and without one these tests are skipped. */
+const executablePath = process.env["J3_TEST_CHROMIUM"];
+
+const SITE = "http://shop.test";
+
+/** A made-up address. */
+const ADDRESS: AddressFields = {
+  name: "Ana Maria Souza",
+  organization: "Example Books",
+  streetAddress: "12 Example Street\nApartment 3",
+  neighborhood: "Centro",
+  city: "Springfield",
+  region: "SP",
+  postalCode: "01000-000",
+  country: "BR",
+  phone: "+55 11 5555-0100",
+  email: "ana@example.com",
+};
+
+/** Fake pages, served by the test itself: nothing leaves the machine. */
+const PAGES: Readonly<Record<string, string>> = {
+  // A checkout whose fields say what they take, as `autocomplete` tokens.
+  [`${SITE}/checkout`]: `<html lang="en"><title>Checkout</title>
+    <form id="ship" action="/done">
+      <input id="given" autocomplete="shipping given-name">
+      <input id="family" autocomplete="shipping family-name">
+      <input id="line1" autocomplete="shipping address-line1">
+      <input id="line2" autocomplete="shipping address-line2">
+      <input id="city" autocomplete="shipping address-level2">
+      <select id="country" autocomplete="shipping country">
+        <option value="">Choose</option><option value="US">United States</option>
+        <option value="BR">Brazil</option>
+      </select>
+      <input id="zip" autocomplete="shipping postal-code" value="99999">
+      <input id="email" type="email" autocomplete="email">
+      <input id="card" autocomplete="cc-number">
+      <input id="hidden" autocomplete="tel" style="display: none">
+      <input id="off" autocomplete="organization" disabled>
+      <button>Pay</button>
+    </form>
+    <input id="search" type="search" placeholder="Search">
+    <script>
+      window.heard = [];
+      for (const field of document.querySelectorAll("input, select"))
+        for (const type of ["input", "change"])
+          field.addEventListener(type, () => window.heard.push(field.id + ":" + type));
+    </script>`,
+  // A Brazilian form that names its fields only in words, and has none for a house number.
+  [`${SITE}/cadastro`]: `<html lang="pt-BR"><title>Endereço</title>
+    <form>
+      <label>Nome completo <input id="nome" name="nome"></label>
+      <label>CEP <input id="cep" name="cep"></label>
+      <label>Endereço <input id="rua" name="logradouro"></label>
+      <label>Número <input id="numero" name="numero"></label>
+      <label>Complemento <input id="complemento" name="complemento"></label>
+      <label>Bairro <input id="bairro" name="bairro"></label>
+      <label>Cidade <input id="cidade" name="cidade"></label>
+      <label>Estado <select id="uf" name="uf">
+        <option value="">Selecione</option><option value="RJ">Rio de Janeiro</option>
+        <option value="SP">São Paulo</option></select></label>
+      <label>País <input id="pais" name="pais"></label>
+      <label>CPF <input id="cpf" name="cpf"></label>
+      <label>Celular <input id="celular" name="celular"></label>
+    </form>`,
+  // A one-line street, and a form that asks only for things an address does not hold.
+  [`${SITE}/plain`]: `<html lang="en"><title>Plain</title>
+    <form><input id="address" name="address"><input id="city" name="city"></form>
+    <form><input id="coupon" name="coupon"><input id="user" name="username"></form>`,
+  [`${SITE}/done`]: `<title>Done</title>`,
+};
+
+/** A driver over a page of a Chromium launched for the test. */
+const driven = Effect.gen(function* () {
+  const browser = yield* Effect.acquireRelease(
+    Effect.promise(() =>
+      chromium.launch({
+        ...(executablePath === undefined ? {} : { executablePath }),
+        headless: true,
+      }),
+    ),
+    (opened) => Effect.promise(() => opened.close()),
+  );
+  const page = yield* Effect.promise(() => browser.newPage());
+  yield* Effect.promise(() =>
+    page.context().route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      const body = PAGES[`${url.origin}${url.pathname}`];
+      return body === undefined
+        ? route.fulfill({ status: 404, body: "" })
+        : route.fulfill({ contentType: "text/html", body });
+    }),
+  );
+  const cdp = yield* Effect.promise(() => page.context().newCDPSession(page));
+  const driver = yield* makeDriverPage({ tab: BrowserTabRef.make("tab-1"), page, cdp });
+  return { driver, page, cdp };
+});
+
+const open = (page: Page, path: string) =>
+  Effect.promise(() => page.goto(`${SITE}${path}`, { waitUntil: "load" }));
+
+const fillWith = (url: string, address: AddressFields = ADDRESS) => ({
+  url,
+  values: { _tag: "address" as const, address: Redacted.make(address) },
+});
+
+/** Each field's value, by its id. */
+const valuesOf = (page: Page, ids: ReadonlyArray<string>) =>
+  Effect.promise(() =>
+    Promise.all(ids.map((id) => page.locator(`#${id}`).inputValue())).then((values) =>
+      Object.fromEntries(ids.map((id, index) => [id, values[index] ?? ""])),
+    ),
+  );
+
+describe.skipIf(executablePath === undefined)("fillForm", () => {
+  it.live(
+    "fills the focused field's form by its autocomplete tokens, and nothing that is not an address",
+    () =>
+      Effect.gen(function* () {
+        const { driver, page } = yield* driven;
+        yield* open(page, "/checkout");
+        yield* Effect.promise(() => page.focus("#given"));
+        const result = yield* driver.fillForm(fillWith(`${SITE}/checkout`));
+        assert.deepStrictEqual(result, { _tag: "filled", fields: 7 });
+        assert.deepStrictEqual(
+          yield* valuesOf(page, [
+            "given",
+            "family",
+            "line1",
+            "line2",
+            "city",
+            "country",
+            "zip",
+            "email",
+            "card",
+            "hidden",
+            "off",
+            "search",
+          ]),
+          {
+            given: "Ana",
+            family: "Maria Souza",
+            line1: "12 Example Street",
+            line2: "Apartment 3",
+            city: "Springfield",
+            country: "BR",
+            // A field the page had filled keeps what it holds.
+            zip: "99999",
+            email: "ana@example.com",
+            card: "",
+            hidden: "",
+            off: "",
+            search: "",
+          },
+        );
+        // The page hears each field it filled change, as from a browser's own autofill.
+        const heard = yield* Effect.promise(() =>
+          page.evaluate((): Array<string> => {
+            const said: unknown = Reflect.get(window, "heard");
+            return Array.isArray(said)
+              ? said.filter((each): each is string => typeof each === "string")
+              : [];
+          }),
+        );
+        assert.includeMembers(heard, ["given:input", "given:change", "country:change"]);
+        assert.strictEqual(page.url(), `${SITE}/checkout`);
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "reads fields named only in words, picks a list's option by its value, and leaves a house number alone",
+    () =>
+      Effect.gen(function* () {
+        const { driver, page } = yield* driven;
+        yield* open(page, "/cadastro");
+        yield* Effect.promise(() => page.focus("#cep"));
+        const result = yield* driver.fillForm(fillWith(`${SITE}/cadastro`));
+        assert.deepStrictEqual(result, { _tag: "filled", fields: 9 });
+        assert.deepStrictEqual(
+          yield* valuesOf(page, [
+            "nome",
+            "cep",
+            "rua",
+            "numero",
+            "complemento",
+            "bairro",
+            "cidade",
+            "uf",
+            "pais",
+            "cpf",
+            "celular",
+          ]),
+          {
+            nome: "Ana Maria Souza",
+            cep: "01000-000",
+            rua: "12 Example Street",
+            numero: "",
+            complemento: "Apartment 3",
+            bairro: "Centro",
+            cidade: "Springfield",
+            uf: "SP",
+            pais: "Brasil",
+            cpf: "",
+            celular: "+55 11 5555-0100",
+          },
+        );
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "puts a street's lines on one line where the form has a single field",
+    () =>
+      Effect.gen(function* () {
+        const { driver, page } = yield* driven;
+        yield* open(page, "/plain");
+        yield* Effect.promise(() => page.focus("#city"));
+        const result = yield* driver.fillForm(fillWith(`${SITE}/plain`));
+        assert.deepStrictEqual(result, { _tag: "filled", fields: 2 });
+        assert.deepStrictEqual(yield* valuesOf(page, ["address", "city"]), {
+          address: "12 Example Street, Apartment 3",
+          city: "Springfield",
+        });
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "refuses where the focus is on no address field, or the page is not the one checked",
+    () =>
+      Effect.gen(function* () {
+        const { driver, page } = yield* driven;
+        yield* open(page, "/plain");
+        yield* Effect.promise(() => page.focus("#coupon"));
+        assert.deepStrictEqual(yield* driver.fillForm(fillWith(`${SITE}/plain`)), {
+          _tag: "refused",
+          reason: "field",
+        });
+        yield* Effect.promise(() => page.focus("#city"));
+        assert.deepStrictEqual(yield* driver.fillForm(fillWith(`${SITE}/elsewhere`)), {
+          _tag: "refused",
+          reason: "navigated",
+        });
+        assert.deepStrictEqual(yield* valuesOf(page, ["address", "city", "coupon", "user"]), {
+          address: "",
+          city: "",
+          coupon: "",
+          user: "",
+        });
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+});
+
+describe.skipIf(executablePath === undefined)("watchAddresses", () => {
+  /** Runs the watcher in an isolated world of every document of `page`, and what it hands over. */
+  const watched = (page: Page) =>
+    Effect.gen(function* () {
+      const cdp = yield* Effect.promise(() => page.context().newCDPSession(page));
+      const seen: Array<unknown> = [];
+      cdp.on("Runtime.bindingCalled", (event) => {
+        const message: unknown = JSON.parse(event.payload);
+        if (event.name === "j3Seen") seen.push(message);
+      });
+      // As the tab's driver has them on: a world's script runs only with the Page domain on.
+      yield* Effect.promise(() => cdp.send("Page.enable"));
+      yield* Effect.promise(() => cdp.send("Runtime.enable"));
+      yield* Effect.promise(() =>
+        cdp.send("Runtime.addBinding", { name: "j3Seen", executionContextName: "j3-watch" }),
+      );
+      yield* Effect.promise(() =>
+        cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+          source: watchAddressesSource("j3Seen"),
+          worldName: "j3-watch",
+        }),
+      );
+      return seen;
+    });
+
+  it.live(
+    "says where the person clicked into an address field, and hands over the address a form sends",
+    () =>
+      Effect.gen(function* () {
+        const { page } = yield* driven;
+        const seen = yield* watched(page);
+        yield* open(page, "/checkout");
+        yield* Effect.promise(() => page.click("#line1"));
+        yield* Effect.promise(() => page.click("#search"));
+        yield* Effect.promise(async () => {
+          await page.fill("#given", "Ana");
+          await page.fill("#family", "Souza");
+          await page.fill("#line1", "12 Example Street");
+          await page.fill("#city", "Springfield");
+          await page.selectOption("#country", "BR");
+          await page.fill("#card", "4111 1111 1111 1111");
+          await page.click("button");
+          await page.waitForURL(`${SITE}/done?**`);
+        });
+        const focus = seen.find(
+          (message) => typeof message === "object" && message !== null && "rect" in message,
+        );
+        assert.isDefined(focus);
+        assert.deepInclude(seen, { type: "blur" });
+        assert.deepInclude(seen, {
+          type: "sent",
+          origin: SITE,
+          address: {
+            name: "Ana Souza",
+            organization: "",
+            streetAddress: "12 Example Street",
+            neighborhood: "",
+            city: "Springfield",
+            region: "",
+            postalCode: "99999",
+            country: "BR",
+            phone: "",
+            email: "",
+          },
+        });
+        // A card's number is no part of what it hands over.
+        assert.notInclude(JSON.stringify(seen), "4111");
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+});

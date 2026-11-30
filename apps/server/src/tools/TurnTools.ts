@@ -124,11 +124,11 @@ export interface ClaimedCall {
 }
 
 /**
- * A `fill_credential` call, claimed for its turn before the fill runs
- * (`secrets/Fill.ts`).
+ * A `fill_credential` or `fill_form` call, claimed for its turn before the
+ * fill runs (`secrets/Fill.ts`).
  */
 export interface FillCall {
-  readonly tool: "fill_credential";
+  readonly tool: "fill_credential" | "fill_form";
   readonly requestId: string;
   readonly caller: BotSession;
   /** As the bridge received them: what the engine's record of the call is digested from. */

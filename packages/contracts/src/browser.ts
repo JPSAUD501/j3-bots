@@ -32,6 +32,17 @@ export const BrowserLoginOffer = Schema.String.check(
 export type BrowserLoginOffer = typeof BrowserLoginOffer.Type;
 
 /**
+ * An address the person sent in a form of a desktop's tab, which the app
+ * offers to save (decision 0144). The app names it and keeps its values
+ * meanwhile; the name carries none of them.
+ */
+export const BrowserFormOffer = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(MAX_ID_LENGTH),
+).pipe(Schema.brand("BrowserFormOffer"));
+export type BrowserFormOffer = typeof BrowserFormOffer.Type;
+
+/**
  * A browser extension, by the id Chromium gives it: the first 16 bytes of
  * the SHA-256 of its public key, each hex digit written as a letter from
  * `a` to `p`. The Chrome Web Store's id of an extension is this id.

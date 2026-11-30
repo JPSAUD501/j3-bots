@@ -13,6 +13,7 @@ import {
   type SecretsView,
 } from "@j3-bots/client-runtime";
 import {
+  type AddressFields,
   Conflict,
   DeviceId,
   type EntryId,
@@ -24,6 +25,7 @@ import {
   type SecretField,
   SecretId,
   type SecretKind,
+  SecretName,
   type SecretsState,
 } from "@j3-bots/contracts";
 import * as DateTime from "effect/DateTime";
@@ -40,7 +42,8 @@ export type SampleValues =
       readonly password: string;
       readonly totp: string | null;
     }
-  | { readonly _tag: "value"; readonly value: string };
+  | { readonly _tag: "value"; readonly value: string }
+  | { readonly _tag: "address"; readonly address: AddressFields };
 
 interface Options {
   readonly state: SecretsState;
@@ -61,20 +64,28 @@ const looksLikeTotp = (typed: string) =>
   /^otpauth:\/\/totp\//i.test(typed) || /^[a-z2-7=\s]{16,}$/i.test(typed);
 
 const kindOf = (values: SampleValues, current: SecretKind): SecretKind =>
-  values._tag === "value" || current._tag === "value"
-    ? { _tag: "value" }
-    : { ...current, hasTotp: values.totp !== null };
+  values._tag === "login" && current._tag === "login"
+    ? { ...current, hasTotp: values.totp !== null }
+    : current;
 
 /** The values of a secret after `changes`; null when they are for another kind of secret. */
 const changedValues = (values: SampleValues, changes: SecretChanges): SampleValues | null => {
   const read = (value: Redacted.Redacted<string> | undefined, kept: string) =>
     value === undefined ? kept : Redacted.value(value);
+  const forLogin = [changes.origins, changes.username, changes.password, changes.totp];
   if (values._tag === "value") {
-    const forLogin = [changes.origins, changes.username, changes.password, changes.totp];
-    if (forLogin.some((change) => change !== undefined)) return null;
+    if (forLogin.some((change) => change !== undefined) || changes.address !== undefined)
+      return null;
     return { _tag: "value", value: read(changes.value, values.value) };
   }
-  if (changes.value !== undefined) return null;
+  if (values._tag === "address") {
+    if (forLogin.some((change) => change !== undefined) || changes.value !== undefined) return null;
+    return {
+      _tag: "address",
+      address: changes.address === undefined ? values.address : Redacted.value(changes.address),
+    };
+  }
+  if (changes.value !== undefined || changes.address !== undefined) return null;
   return {
     _tag: "login",
     username: read(changes.username, values.username),
@@ -129,26 +140,30 @@ export function sampleSecrets({ state, secrets = [], onSaved, now }: Options): S
       kind:
         draft._tag === "login"
           ? { _tag: "login", origins: draft.origins, hasTotp: draft.totp !== null }
-          : { _tag: "value" },
+          : { _tag: draft._tag },
       access,
-      forYou: draft._tag === "login" && forYou === true,
+      forYou: draft._tag !== "value" && forYou === true,
       createdAt: at,
       updatedAt: at,
       lastUse: null,
       lastReveal: null,
     };
-    saved.set(secret.id, {
-      secret,
-      values:
-        draft._tag === "login"
-          ? {
-              _tag: "login",
-              username: Redacted.value(draft.username),
-              password: Redacted.value(draft.password),
-              totp: draft.totp === null ? null : Redacted.value(draft.totp),
-            }
-          : { _tag: "value", value: Redacted.value(draft.value) },
-    });
+    const values = ((): SampleValues => {
+      switch (draft._tag) {
+        case "login":
+          return {
+            _tag: "login",
+            username: Redacted.value(draft.username),
+            password: Redacted.value(draft.password),
+            totp: draft.totp === null ? null : Redacted.value(draft.totp),
+          };
+        case "value":
+          return { _tag: "value", value: Redacted.value(draft.value) };
+        case "address":
+          return { _tag: "address", address: Redacted.value(draft.address) };
+      }
+    })();
+    saved.set(secret.id, { secret, values });
     changed();
     return secret;
   };
@@ -224,13 +239,13 @@ export function sampleSecrets({ state, secrets = [], onSaved, now }: Options): S
     setAccess: (id, access) => unavailable() ?? replace(id, (secret) => ({ ...secret, access })),
     setForYou: (id, forYou) =>
       unavailable() ??
-      replace(id, (secret) => ({ ...secret, forYou: secret.kind._tag === "login" && forYou })),
+      replace(id, (secret) => ({ ...secret, forYou: secret.kind._tag !== "value" && forYou })),
     reveal: (id, field: SecretField) => {
       const closed = unavailable();
       if (closed !== null) return closed;
       const values = saved.get(id)?.values;
       const value =
-        values === undefined
+        values === undefined || values._tag === "address" || field === "address"
           ? null
           : values._tag === "value"
             ? field === "value"
@@ -245,6 +260,17 @@ export function sampleSecrets({ state, secrets = [], onSaved, now }: Options): S
         lastReveal: { at: now(), deviceId: DeviceId.make("sample-device"), field },
       }));
       return done(Redacted.make(value));
+    },
+    revealAddress: (id) => {
+      const closed = unavailable();
+      if (closed !== null) return closed;
+      const values = saved.get(id)?.values;
+      if (values?._tag !== "address") return gone();
+      void replace(id, (secret) => ({
+        ...secret,
+        lastReveal: { at: now(), deviceId: DeviceId.make("sample-device"), field: "address" },
+      }));
+      return done(Redacted.make(values.address));
     },
     totpPreview: (id) => {
       const closed = unavailable();
@@ -287,6 +313,31 @@ export function sampleSecrets({ state, secrets = [], onSaved, now }: Options): S
     saveFromTab: () => unavailable() ?? refused(new NotFound({ resource: "browser-tab" })),
     accountsForTab: () => unavailable() ?? refused(new NotFound({ resource: "browser-tab" })),
     fillTab: () => unavailable() ?? refused(new NotFound({ resource: "browser-tab" })),
+    autofillForTab: () => unavailable() ?? refused(new NotFound({ resource: "browser-tab" })),
+    fillFormTab: () => unavailable() ?? refused(new NotFound({ resource: "browser-tab" })),
+    matchFormOffer: () => unavailable() ?? refused(new NotFound({ resource: "browser-tab" })),
+    saveFormFromTab: () => unavailable() ?? refused(new NotFound({ resource: "browser-tab" })),
+    importAddresses: (addresses) => {
+      const closed = unavailable();
+      if (closed !== null) return closed;
+      const kept = [...saved.values()].flatMap(({ values }) =>
+        values._tag === "address" ? [JSON.stringify(values.address)] : [],
+      );
+      let added = 0;
+      for (const address of addresses) {
+        const fields = Redacted.value(address);
+        if (kept.includes(JSON.stringify(fields))) continue;
+        kept.push(JSON.stringify(fields));
+        added += 1;
+        store({
+          name: SecretName.make(`imported-address-${added}`),
+          draft: { _tag: "address", address },
+          access: { _tag: "bots", botIds: [] },
+          forYou: true,
+        });
+      }
+      return done({ added, unchanged: addresses.length - added });
+    },
   };
 }
 

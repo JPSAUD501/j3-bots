@@ -9,6 +9,7 @@ import type {
 import {
   type Appearance,
   BrowserAsk,
+  BrowserAutofill,
   BrowserContextMenu,
   BrowserFound,
   BrowserLastBot,
@@ -111,6 +112,8 @@ export interface DesktopBrowserBridge {
   readonly onFound: (listener: (found: BrowserFound) => void) => () => void;
   /** Calls `listener` with each menu the app asks this window to draw over a tab. */
   readonly onContextMenu: (listener: (menu: BrowserContextMenu) => void) => () => void;
+  /** Calls `listener` with each ask for the saved addresses, and each one picked. */
+  readonly onAutofill: (listener: (autofill: BrowserAutofill) => void) => () => void;
   readonly onShortcut: (listener: (shortcut: BrowserShortcut) => void) => () => void;
   /** What the address bar suggests for what is typed, the one Enter takes first. */
   readonly suggest: (request: BrowserSuggestRequest) => Promise<ReadonlyArray<BrowserSuggestion>>;
@@ -451,6 +454,7 @@ const decodeStill = Schema.decodeUnknownOption(BrowserStill);
 const decodeTabDragOver = Schema.decodeUnknownOption(BrowserTabDragOver);
 const decodeFound = Schema.decodeUnknownOption(BrowserFound);
 const decodeContextMenu = Schema.decodeUnknownOption(BrowserContextMenu);
+const decodeAutofill = Schema.decodeUnknownOption(BrowserAutofill);
 const decodeBrowserShortcut = Schema.decodeUnknownOption(BrowserShortcut);
 const decodeSuggestions = Schema.decodeUnknownOption(Schema.Array(BrowserSuggestion));
 const decodeHistoryPage = Schema.decodeUnknownOption(BrowserHistoryPage);
@@ -519,6 +523,7 @@ export const desktop: Desktop | null = Option.match(Option.fromNullOr(hostedBrid
         (listener) => bridge.onBrowserContextMenu(listener),
         decodeContextMenu,
       ),
+      onAutofill: following((listener) => bridge.onBrowserAutofill(listener), decodeAutofill),
       onShortcut: following(
         (listener) => bridge.onBrowserShortcut(listener),
         decodeBrowserShortcut,

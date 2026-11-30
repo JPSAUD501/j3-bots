@@ -19,6 +19,8 @@ import {
   batchStopText,
   fillDetail,
   fillText,
+  formFillDetail,
+  formFillText,
   runFailedText,
   runText,
   type StatusLine,
@@ -30,14 +32,7 @@ import {
   turnLine,
   workFoldTitle,
 } from "@j3-bots/client-runtime/wording";
-import type {
-  Bot,
-  CredentialFill,
-  EntryPreview,
-  WorkFoldEntry,
-  WorkImageId,
-  WorkStep,
-} from "@j3-bots/contracts";
+import type { Bot, EntryPreview, WorkFoldEntry, WorkImageId, WorkStep } from "@j3-bots/contracts";
 import {
   Bot as BotIcon,
   Check,
@@ -451,7 +446,17 @@ function StepRow({
         <Icon icon={stepIcon[step.kind]} size={14} color="accent-muted-foreground" />
       </View>
       {step.fill !== undefined ? (
-        <FillLine fill={step.fill} />
+        <FillLine
+          text={fillText(step.fill, i18n)}
+          detail={fillDetail(step.fill, i18n)}
+          filled={step.fill.outcome._tag === "filled"}
+        />
+      ) : step.formFill !== undefined ? (
+        <FillLine
+          text={formFillText(step.formFill, i18n)}
+          detail={formFillDetail(step.formFill, i18n)}
+          filled={step.formFill.outcome._tag === "filled"}
+        />
       ) : (
         <View className="flex-1 items-start gap-1">
           <Text selectable className="text-xs text-foreground">
@@ -710,22 +715,25 @@ function StepImage({ id }: { readonly id: WorkImageId }) {
 }
 
 /**
- * A login's fill: which login and field, then where it was filled, or why it
- * was not, in the blocked tone, with the page's origin as the server checked it.
+ * A fill of a login or a form: which secret, then where it was filled, or why
+ * it was not, in the blocked tone, with the page's origin as the server checked it.
  */
-function FillLine({ fill }: { readonly fill: CredentialFill }) {
-  const { i18n } = usePresentation();
-  const detail = fillDetail(fill, i18n);
+function FillLine({
+  text,
+  detail,
+  filled,
+}: {
+  readonly text: string;
+  readonly detail: string;
+  readonly filled: boolean;
+}) {
   return (
     <View className="flex-1">
       <Text selectable className="text-xs text-foreground">
-        {fillText(fill, i18n)}
+        {text}
       </Text>
       {detail !== "" && (
-        <Text
-          selectable
-          className={`text-xs ${fill.outcome._tag === "filled" ? "text-muted-foreground" : "text-blocked"}`}
-        >
+        <Text selectable className={`text-xs ${filled ? "text-muted-foreground" : "text-blocked"}`}>
           {detail}
         </Text>
       )}

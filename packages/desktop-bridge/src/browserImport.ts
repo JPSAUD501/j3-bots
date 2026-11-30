@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { AddressFields, MAX_IMPORTED_ADDRESSES } from "@j3-bots/contracts";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 // Bringing another browser's data into J3 Bots' browser, from the browsers on
 // this computer, and making the app the system's web browser. The main
 // process finds and reads the other browsers' profiles, and only when the
 // person asks in Settings → Browser; the page shows what was found, and
-// writes the bookmarks to the server. Sign-ins never reach the page: the main
-// process writes them into the shared sign-ins itself.
+// writes the bookmarks and the addresses to the server. Sign-ins never reach
+// the page: the main process writes them into the shared sign-ins itself.
+//
+// The page may come from a server of another version than the app's: what a
+// version added is left out by one before it, and read as nothing.
 
 const Text = (max: number) => Schema.String.check(Schema.isMaxLength(max));
 const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+/** A count a version before it leaves out: none. */
+const AddedCount = Count.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0)));
 
 /** The browsers whose profiles the app reads. */
 export const ImportBrowser = Schema.Literals(["chrome", "chromium", "edge", "brave", "firefox"]);
@@ -55,6 +62,8 @@ export const ImportPreview = Schema.Union([
     /** The pages it visited, at most as many as J3 Bots' history keeps. */
     history: Count,
     signIns: ImportSignInsReach,
+    /** The addresses it fills forms with, as the person saved them there (decision 0144). */
+    addresses: AddedCount,
   }),
   /** The profile's files could not be read: the browser removed them, or they are damaged. */
   Schema.TaggedStruct("unreadable", {}),
@@ -122,14 +131,17 @@ export const ImportRequest = Schema.Struct({
   bookmarks: Schema.Boolean,
   history: Schema.Boolean,
   sites: Schema.Array(Text(253)).check(Schema.isMaxLength(MAX_IMPORTED_SITES)),
+  /** Its addresses, which come back to the page for the server to save. */
+  addresses: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 });
 export type ImportRequest = typeof ImportRequest.Type;
 
 /**
  * What was brought in: the visits added to the history, the sites whose
- * cookies were added to the shared sign-ins, and the bookmarks, for the page
- * to write to the server (`null` when they were not asked for).
- * `unreadable`: the profile could not be read, and nothing was brought in.
+ * cookies were added to the shared sign-ins, and the bookmarks and the
+ * addresses, for the page to write to the server (`null` when they were not
+ * asked for). `unreadable`: the profile could not be read, and nothing was
+ * brought in.
  */
 export const ImportResult = Schema.Union([
   Schema.TaggedStruct("imported", {
@@ -138,6 +150,9 @@ export const ImportResult = Schema.Union([
     bookmarks: Schema.NullOr(
       Schema.Array(ImportedBookmark).check(Schema.isMaxLength(MAX_IMPORTED_BOOKMARKS)),
     ),
+    addresses: Schema.NullOr(
+      Schema.Array(AddressFields).check(Schema.isMaxLength(MAX_IMPORTED_ADDRESSES)),
+    ).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   }),
   Schema.TaggedStruct("unreadable", {}),
 ]);

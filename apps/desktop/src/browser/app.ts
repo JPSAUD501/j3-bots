@@ -25,6 +25,7 @@ import {
   BrowserStill,
   BrowserSuggestion,
   BrowserFound,
+  BrowserAutofill,
   BrowserContextMenu,
   type BrowserMenuRow,
   BrowserSuggestRequest,
@@ -84,6 +85,7 @@ import { commandSender } from "../commands.ts";
 import { opensMenuFromKeys, windowWithControls } from "../windowControls.ts";
 import { BROWSER_WINDOW_SIZE, openingBounds } from "../window.ts";
 import { searchFor } from "./address.ts";
+import { makeAutofillMenu } from "./autofillMenu.ts";
 import { type Download, makeCommand, type Sender, zoomPage } from "./commands.ts";
 import { type MenuAsked, type PageAction, type PageMenuItem, pageMenu } from "./contextMenu.ts";
 import { savedName } from "./files.ts";
@@ -127,6 +129,7 @@ const encodeFound = Schema.encodeSync(BrowserFound);
 /** A menu as the window's page takes it, checked first: one it would refuse is drawn nowhere. */
 const checkMenu = Schema.decodeUnknownOption(BrowserContextMenu);
 const encodeMenu = Schema.encodeSync(BrowserContextMenu);
+const encodeAutofill = Schema.encodeSync(BrowserAutofill);
 const encodeShortcut = Schema.encodeSync(BrowserShortcut);
 const encodeSuggestions = Schema.encodeSync(Schema.Array(BrowserSuggestion));
 const decodeLastBot = Schema.decodeUnknownOption(BrowserLastBot);
@@ -598,6 +601,38 @@ export const serveBrowser = (options: {
     // The language the main window's page shows, which the pages' menus speak, and the
     // spelling follows until the person picks its languages.
     const i18n = () => options.language.i18n();
+
+    // -----------------------------------------------------------------------
+    // The person's saved addresses, listed under the field they are in
+
+    let autofillAsks = 0;
+    /** The open window that shows `ref`, while it is not closing. */
+    const windowOf = (ref: BrowserTabRef) => {
+      const pane = paneOf(ref);
+      return pane === undefined || pane.window.isDestroyed() ? null : pane.window;
+    };
+    const autofill = makeAutofillMenu({
+      window: windowOf,
+      tab: (ref) => {
+        const tab = browser.tab(ref);
+        return tab === undefined || tab.contents.isDestroyed()
+          ? null
+          : { view: tab.view, contents: tab.contents };
+      },
+      uiZoom: (ref) => windowOf(ref)?.webContents.getZoomFactor() ?? 1,
+      label: () => i18n().t("desktopBrowser.addresses.list"),
+      picked: (ask, tab, row) => tellAutofill({ _tag: "picked", ask, tab, row }),
+      mintId: () => `autofill-${(autofillAsks += 1)}`,
+      afterNow: (then) => runFork(Effect.andThen(Effect.yieldNow, Effect.sync(then))),
+    });
+    /** Tells the page of the window that shows the tab of a field's ask, or of the row picked for it. */
+    const tellAutofill = (autofilled: BrowserAutofill) => {
+      windowOf(autofilled.tab)?.webContents.send(
+        IPC_CHANNELS.browserAutofill,
+        encodeAutofill(autofilled),
+      );
+    };
+
     let spelling = (yield* settings.get).browserSpelling;
     const shared = electronSession.fromPartition(BROWSER_PARTITION);
     /** Checks spelling in `session` in the languages chosen, or none. */
@@ -802,6 +837,7 @@ export const serveBrowser = (options: {
         site: permissions.siteOf(tab),
         botOn: tab.automated(),
         loginOffer: browser.loginOffer(ref),
+        formOffer: browser.formOffer(ref),
         extensionTab: extensions.tabId(contents),
       };
     };
@@ -1010,6 +1046,7 @@ export const serveBrowser = (options: {
       if (toldFront !== looked) {
         toldFront = looked;
         extensions.closePopup();
+        autofill.hide();
       }
       const stateFor = stateNow();
       for (const { window, here } of pagesNow()) {
@@ -1429,6 +1466,16 @@ export const serveBrowser = (options: {
             // As Chromium's autofill leaves the person in the filled field, not on the key.
             focusPage(event.tab);
             return;
+          case "addressField": {
+            // Listed only under a field of the page the person sees and can type in.
+            if (event.box === null || !drawn(event.tab) || held.has(event.tab)) {
+              autofill.hide(event.tab);
+              return;
+            }
+            const ask = autofill.asked(event.tab, event.box);
+            if (ask !== null) tellAutofill({ _tag: "asked", ask, tab: event.tab, kind: "address" });
+            return;
+          }
           case "held": {
             const holds = (held.get(event.tab) ?? 0) + (event.held ? 1 : -1);
             if (holds > 0) held.set(event.tab, holds);
@@ -1446,6 +1493,7 @@ export const serveBrowser = (options: {
             returning.delete(event.tab);
             runFork(FiberMap.remove(settling, event.tab));
             stopFilling(event.tab);
+            autofill.hide(event.tab);
             held.delete(event.tab);
             refocus.delete(event.tab);
             // The person now looks at the tab that took its place, if the window shows it.
@@ -1601,8 +1649,14 @@ export const serveBrowser = (options: {
           }),
         );
       });
+      contents.on("blur", () => autofill.tabBlurred(ref));
       // The browser's shortcuts, pressed while the page has the keys, go to its window's page.
       contents.on("before-input-event", (event, input) => {
+        // The list of saved addresses under the field takes the arrows, Enter and Escape.
+        if (autofill.key(ref, input)) {
+          event.preventDefault();
+          return;
+        }
         if (input.type !== "keyDown") return;
         const shortcut = browserShortcutOf(
           {
@@ -2099,6 +2153,7 @@ export const serveBrowser = (options: {
       personWindow,
       tabMenu,
       menuDone,
+      showAutofill: autofill.show,
       openWindow: openOwnWindow,
       closeWindow: (id) => {
         const pane = panes.get(id);
@@ -2266,6 +2321,19 @@ export const serveBrowser = (options: {
           const from = senderOf(event);
           const pane = from === null || from === "main" ? undefined : panes.get(from);
           if (pane === undefined || Option.isNone(decoded)) return;
+          // A tab laid out elsewhere, or covered, has its list close: it was under its field.
+          const before = pane.placement;
+          const after = decoded.value;
+          const front = strip.front(pane.id);
+          if (
+            front !== null &&
+            (after.covered ||
+              before.bounds?.x !== after.bounds?.x ||
+              before.bounds?.y !== after.bounds?.y ||
+              before.bounds?.width !== after.bounds?.width ||
+              before.bounds?.height !== after.bounds?.height)
+          )
+            autofill.hide(front);
           pane.placement = decoded.value;
           laidOut(pane);
           draw();

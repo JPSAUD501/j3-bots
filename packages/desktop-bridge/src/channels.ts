@@ -220,6 +220,8 @@ export const IPC_CHANNELS = {
   browserFound: "j3bots:browser-found",
   /** From the main process: `BrowserContextMenu`, a page's menu or a tab's for the page to draw. */
   browserContextMenu: "j3bots:browser-context-menu",
+  /** From the main process: `BrowserAutofill`, a field's ask for the saved addresses, or the one picked. */
+  browserAutofill: "j3bots:browser-autofill",
   /** From the main process: `BrowserShortcut`, pressed while a tab's page had the keys. */
   browserShortcut: "j3bots:browser-shortcut",
   /** `BrowserSuggestRequest`, answered with the address bar's `BrowserSuggestion`s. */
@@ -421,6 +423,8 @@ export interface DesktopBridge {
   readonly onBrowserFound: (listener: (found: unknown) => void) => () => void;
   /** Calls `listener` with each `BrowserContextMenu`; answers a function that stops it. */
   readonly onBrowserContextMenu: (listener: (menu: unknown) => void) => () => void;
+  /** Calls `listener` with each `BrowserAutofill`; answers a function that stops it. */
+  readonly onBrowserAutofill: (listener: (autofill: unknown) => void) => () => void;
   /** Calls `listener` with each `BrowserShortcut`; answers a function that stops it. */
   readonly onBrowserShortcut: (listener: (shortcut: unknown) => void) => () => void;
   /** The address bar's suggestions for what is typed (a `BrowserSuggestRequest`). */

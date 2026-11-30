@@ -8,6 +8,7 @@ import { DeviceId, NonNegativeInt, PositiveInt } from "./base.ts";
 import {
   BrowserExtensionCard,
   BrowserExtensionId,
+  BrowserFormOffer,
   BrowserLoginOffer,
   BrowserPageInput,
   BrowserTabIcon,
@@ -31,7 +32,14 @@ import {
   MAX_BROWSER_TIMEOUT_MS,
   MAX_BROWSER_TYPE_LENGTH,
 } from "./browserTools.ts";
-import { FillField, LoginFillFields, LoginPassword, LoginUsername, SiteOrigin } from "./secrets.ts";
+import {
+  FillField,
+  LoginFillFields,
+  LoginPassword,
+  LoginUsername,
+  SavedAddress,
+  SiteOrigin,
+} from "./secrets.ts";
 
 // The page host protocol (decision 0110): what the J3 Bots server asks of a
 // browser that runs tabs for it, and what that browser tells the server.
@@ -235,6 +243,39 @@ export type BrowserLoginTaken = typeof BrowserLoginTaken.Type;
 export const MAX_BROWSER_FILL_LENGTH = 10_000;
 
 // ---------------------------------------------------------------------------
+// Filling a form with a saved address (decision 0144)
+
+/** What a form is filled with: a saved address's values. */
+export const BrowserFormValues = Schema.Union([
+  Schema.TaggedStruct("address", { address: SavedAddress }),
+]);
+export type BrowserFormValues = typeof BrowserFormValues.Type;
+
+/**
+ * How `tab.fillForm` and `tab.autofill` went.
+ *
+ * - `filled`: `fields` of the form took a value.
+ * - `refused`: nothing was put in. `field`: the focus is not on a field of
+ *   the top frame that the values fill, or its form has none shown.
+ *   `navigated`: the page is not at the address the server checked.
+ *   `loading`: the page has not finished loading.
+ */
+export const BrowserFormFillResult = Schema.Union([
+  Schema.TaggedStruct("filled", { fields: PositiveInt }),
+  Schema.TaggedStruct("refused", {
+    reason: Schema.Literals(["field", "navigated", "loading"]),
+  }),
+]);
+export type BrowserFormFillResult = typeof BrowserFormFillResult.Type;
+
+/** An address the person sent in a tab, as `forms.take` gives it: the page's origin and the values. */
+export const BrowserFormTaken = Schema.Struct({
+  origin: SiteOrigin,
+  values: BrowserFormValues,
+});
+export type BrowserFormTaken = typeof BrowserFormTaken.Type;
+
+// ---------------------------------------------------------------------------
 // The host
 
 /**
@@ -266,6 +307,10 @@ export const MAX_BROWSER_FILL_LENGTH = 10_000;
  * - `logins`: its app offers the person to save a login they send in a
  *   shared tab, and fills one they pick (decision 0114): `logins.read`,
  *   `logins.take` and `tab.fillLogin`.
+ * - `forms`: it fills a form with a saved address (decision 0144): a bot's
+ *   (`tab.fillForm`) and, for a host whose app has a person, the person's
+ *   (`tab.autofill`), whose app also offers to save an address they send
+ *   (`forms.read`, `forms.take`).
  * - `storeExtensions`: it runs extensions the person added from the Chrome
  *   Web Store, and tells which (`extensions.store`), so the server's
  *   browser runs them too (decision 0129).
@@ -294,6 +339,7 @@ export const BrowserHostCapabilities = Schema.Struct({
   icons: Schema.optionalKey(Schema.Literal(true)),
   emulation: Schema.optionalKey(Schema.Literal(true)),
   logins: Schema.optionalKey(Schema.Literal(true)),
+  forms: Schema.optionalKey(Schema.Literal(true)),
   storeExtensions: Schema.optionalKey(Schema.Literal(true)),
   extensionChanges: Schema.optionalKey(Schema.Literal(true)),
   extensionSites: Schema.optionalKey(Schema.Literal(true)),
@@ -848,6 +894,49 @@ export const BrowserHostRpcs = RpcGroup.make(
   Rpc.make("logins.read", {
     payload: { ...tab, offer: BrowserLoginOffer },
     success: BrowserLoginTaken,
+    error: BrowserHostError,
+  }),
+  /**
+   * Fills the form of the field that has the focus with a saved address,
+   * for a bot, checked beside the page right before: the page is at `url`
+   * and loaded, and the focus, through open shadow roots, is on a field of
+   * the top frame that an address fills. Every field of its form that is
+   * shown, takes input and is empty takes the value it asks for, the
+   * focused one whatever it holds, and the page hears an input and a change
+   * as from a browser's own autofill. Nothing is sent. The values are never logged, returned or kept. A host
+   * that shows the tab in a window of its own holds the person's input there
+   * until the fill ends, as for `tab.fill`.
+   */
+  Rpc.make("tab.fillForm", {
+    payload: { ...tab, url: BrowserAddress, values: BrowserFormValues },
+    success: BrowserFormFillResult,
+    error: BrowserHostError,
+  }),
+  /**
+   * Fills the form of the field the person asked from, for the person, who
+   * picked a saved address in the app (decision 0144), as `tab.fillForm`
+   * fills one, and gives the page the keys again.
+   */
+  Rpc.make("tab.autofill", {
+    payload: { ...tab, url: BrowserAddress, values: BrowserFormValues },
+    success: BrowserFormFillResult,
+    error: BrowserHostError,
+  }),
+  /**
+   * The address the person sent in the tab and chose to save, which the host
+   * offered as `offer` (decision 0144): the origin of the page it was sent
+   * from, and its values. The offer ends with it: one taken already,
+   * dismissed or expired fails as `invalid-target`.
+   */
+  Rpc.make("forms.take", {
+    payload: { ...tab, offer: BrowserFormOffer },
+    success: BrowserFormTaken,
+    error: BrowserHostError,
+  }),
+  /** The same address as `forms.take`, for the server to compare with the saved ones: the offer stays. */
+  Rpc.make("forms.read", {
+    payload: { ...tab, offer: BrowserFormOffer },
+    success: BrowserFormTaken,
     error: BrowserHostError,
   }),
   /** Whether a tap at the point lands in a field that takes text. */

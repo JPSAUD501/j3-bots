@@ -26,6 +26,7 @@ import { app, ipcMain, type IpcMainInvokeEvent } from "electron";
 import type { ImportedVisit } from "../history.ts";
 import type { HistoryStore } from "../historyStore.ts";
 import type { DesktopBrowser } from "../host.ts";
+import { readChromiumAddresses, readFirefoxAddresses } from "./addresses.ts";
 import { linkCount } from "./bookmarks.ts";
 import {
   chromiumCookies,
@@ -52,7 +53,8 @@ import { type ChromiumBrowser, findProfiles, type FoundProfile } from "./sources
 
 // Settings → Browser's import, in the main process: the other browsers'
 // profiles are found and read only as the person asks, and their sign-ins
-// only once the person asks for them. Cookies never reach the page: they wait
+// only once the person asks for them. Their addresses go to the page only
+// when the person brings them in, for the server to save in Secrets. Cookies never reach the page: they wait
 // here, in memory, until the person picks the sites to bring in, and are
 // dropped once brought in, or after a while.
 
@@ -148,6 +150,11 @@ const readBookmarks = (profile: FoundProfile) =>
     ? readFirefoxBookmarks(profile.folder)
     : readChromiumBookmarks(profile.folder);
 
+const readAddresses = (profile: FoundProfile) =>
+  profile.browser === "firefox"
+    ? readFirefoxAddresses(profile.folder)
+    : readChromiumAddresses(profile.folder);
+
 const readHistory = (profile: FoundProfile) =>
   profile.browser === "firefox"
     ? readFirefoxHistory(profile.folder)
@@ -220,16 +227,23 @@ export const serveImport = (options: {
         const profile = profileOf(raw);
         if (Option.isNone(profile)) return encodePreview({ _tag: "unreadable" });
         const nowMs = yield* Clock.currentTimeMillis;
-        const [bookmarks, history, signIns] = yield* Effect.all([
+        const [bookmarks, history, signIns, addresses] = yield* Effect.all([
           readBookmarks(profile.value),
           readHistory(profile.value),
           signInsReach(profile.value, system, nowMs),
+          // A profile whose addresses cannot be read still offers the rest.
+          readAddresses(profile.value).pipe(
+            Effect.catch((error) =>
+              Effect.as(Effect.logWarning("Reading another browser's addresses failed", error), []),
+            ),
+          ),
         ]);
         return encodePreview({
           _tag: "read",
           bookmarks: linkCount(bookmarks),
           history: history.length,
           signIns,
+          addresses: addresses.length,
         });
       },
       Effect.catch((error) =>
@@ -281,6 +295,7 @@ export const serveImport = (options: {
         const visits: ReadonlyArray<ImportedVisit> = asked.history
           ? yield* readHistory(profile.value)
           : [];
+        const addresses = asked.addresses ? yield* readAddresses(profile.value) : null;
         const chosen = new Set(asked.sites);
         const held = waiting !== null && waiting.source === asked.source && waiting.until > nowMs;
         const cookies =
@@ -294,6 +309,7 @@ export const serveImport = (options: {
           history: visits.length === 0 ? 0 : options.history.imported(visits),
           sites: new Set(added.map((cookie) => siteOfHost(cookie.domain))).size,
           bookmarks,
+          addresses,
         });
       },
       Effect.catch((error) =>

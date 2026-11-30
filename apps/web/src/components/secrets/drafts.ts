@@ -2,6 +2,7 @@
 import type { AskedValues, NewSecret } from "@j3-bots/client-runtime";
 import { typedOrigins } from "@j3-bots/client-runtime/presentation";
 import {
+  type AddressFields,
   type BotId,
   type LoginOrigins,
   type SecretAccess,
@@ -12,6 +13,7 @@ import {
   SecretName,
   type SecretRequestFieldId,
   SecretValue,
+  SavedAddress,
 } from "@j3-bots/contracts";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
@@ -21,6 +23,7 @@ const decodeName = Schema.decodeUnknownOption(SecretName);
 const decodeDraft = Schema.decodeUnknownOption(SecretDraft);
 const decodeChanges = Schema.decodeUnknownOption(SecretChanges);
 const decodeValue = Schema.decodeUnknownOption(SecretValue);
+const decodeAddress = Schema.decodeUnknownOption(SavedAddress);
 
 /** A secret's name as typed, as the contract takes it; none when it breaks the name's rules. */
 const typedName = (typed: string): Option.Option<SecretName> => decodeName(typed.trim());
@@ -37,7 +40,7 @@ interface TypedLogin {
 }
 
 /** Why what was typed is not a secret yet, by the field that says so. */
-export type DraftProblem = "name" | "sites" | "password" | "value";
+export type DraftProblem = "name" | "sites" | "password" | "value" | "address";
 
 export type Drafted<A> =
   | { readonly _tag: "ready"; readonly value: A }
@@ -210,4 +213,61 @@ export const editChanges = (login: boolean, typed: TypedSecret): Drafted<SecretC
     }),
     "password",
   );
+};
+
+/**
+ * An address as typed, as a secret keeps it: space around each field is
+ * never part of it, nor are the street's empty lines. None when it has no
+ * field at all.
+ */
+const typedAddress = (typed: AddressFields): Option.Option<SavedAddress> =>
+  decodeAddress(
+    Redacted.make({
+      name: typed.name.trim(),
+      organization: typed.organization.trim(),
+      streetAddress: typed.streetAddress
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line !== "")
+        .join("\n"),
+      neighborhood: typed.neighborhood.trim(),
+      city: typed.city.trim(),
+      region: typed.region.trim(),
+      postalCode: typed.postalCode.trim(),
+      country: typed.country,
+      phone: typed.phone.trim(),
+      email: typed.email.trim(),
+    }),
+  );
+
+/**
+ * An address the person adds, for the bots of `access`, and filled for them
+ * in the desktop's browser when `forYou`.
+ */
+export const newAddress = (
+  typedNameText: string,
+  typed: AddressFields,
+  access: SecretAccess,
+  forYou: boolean,
+): Drafted<NewSecret> => {
+  const name = typedName(typedNameText);
+  if (Option.isNone(name)) return invalid("name");
+  const address = typedAddress(typed);
+  if (Option.isNone(address)) return invalid("address");
+  return {
+    _tag: "ready",
+    value: { name: name.value, draft: { _tag: "address", address: address.value }, access, forYou },
+  };
+};
+
+/** The changes an edit makes to an address: its name, and its fields whole, as `secrets.update` takes them. */
+export const addressChanges = (
+  typedNameText: string,
+  typed: AddressFields,
+): Drafted<SecretChanges> => {
+  const name = typedName(typedNameText);
+  if (Option.isNone(name)) return invalid("name");
+  const address = typedAddress(typed);
+  if (Option.isNone(address)) return invalid("address");
+  return decoded(decodeChanges({ name: name.value, address: address.value }), "address");
 };

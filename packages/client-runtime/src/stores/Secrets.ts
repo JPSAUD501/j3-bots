@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  type AutofillEntry,
+  type BrowserFormOffer,
+  type FormKind,
+  type FormOfferMatch,
+  type FormSaveOutcome,
+  type PersonFormOutcome,
+  type AddressesImported,
+  type SavedAddress,
   type BrowserLoginOffer,
   type BrowserTabRef,
   type CommandError,
@@ -68,7 +76,8 @@ export type SecretsResult<A = void> =
 
 /**
  * A secret to add: its name, its values, the bots that may use it, and,
- * for a login, whether it is for the person too (decision 0114).
+ * for a login or an address, whether it is for the person too (decisions
+ * 0114 and 0144).
  */
 export interface NewSecret {
   readonly name: SecretName;
@@ -167,6 +176,37 @@ export class Secrets extends Context.Service<
       tab: BrowserTabRef,
       id: SecretId,
     ) => Effect.Effect<SecretsResult<PersonFillOutcome>>;
+    /** An address's values, which the server records as shown on this device (decision 0144). */
+    readonly revealAddress: (id: SecretId) => Effect.Effect<SecretsResult<SavedAddress>>;
+    /**
+     * The person's saved addresses a form of `kind` on a tab of this
+     * desktop's browser can take, each by a line of its values (decision 0144).
+     */
+    readonly autofillForTab: (
+      tab: BrowserTabRef,
+      kind: FormKind,
+    ) => Effect.Effect<SecretsResult<ReadonlyArray<AutofillEntry>>>;
+    /** Fills a saved address for the person into the form they asked from (decision 0144). */
+    readonly fillFormTab: (
+      tab: BrowserTabRef,
+      id: SecretId,
+    ) => Effect.Effect<SecretsResult<PersonFormOutcome>>;
+    /** How the address the app offers to save as `offer` stands against the saved ones (decision 0144). */
+    readonly matchFormOffer: (
+      tab: BrowserTabRef,
+      offer: BrowserFormOffer,
+    ) => Effect.Effect<SecretsResult<FormOfferMatch>>;
+    /** Saves the address the person sent in a tab, which the app offered as `offer` (decision 0144). */
+    readonly saveFormFromTab: (
+      tab: BrowserTabRef,
+      offer: BrowserFormOffer,
+    ) => Effect.Effect<
+      SecretsResult<{ readonly outcome: FormSaveOutcome; readonly secret: Secret }>
+    >;
+    /** Saves addresses brought in from another browser, for the person (decision 0144). */
+    readonly importAddresses: (
+      addresses: ReadonlyArray<SavedAddress>,
+    ) => Effect.Effect<SecretsResult<AddressesImported>>;
   }
 >()("@j3-bots/client-runtime/stores/Secrets") {}
 
@@ -225,8 +265,10 @@ export const layer = Layer.effect(
             }
             if (listed === status.revision) return;
             listed = status.revision;
+            // Addresses only from a server that keeps them: an older one takes no payload.
+            const withAddresses = yield* roster.addressesOn(client);
             yield* showSecrets(
-              client["secrets.list"]().pipe(
+              client["secrets.list"](withAddresses ? { withAddresses } : undefined).pipe(
                 Effect.map((secrets) => ({ secrets, listFailure: null })),
                 Effect.catchTags({
                   // No longer ready before the list came back: the next status says so.
@@ -337,6 +379,41 @@ export const layer = Layer.effect(
       }),
       fillTab: Effect.fn("Secrets.fillTab")(function* (tab: BrowserTabRef, id: SecretId) {
         return yield* request((client) => client["secrets.fillTab"]({ id, tab }));
+      }),
+      revealAddress: Effect.fn("Secrets.revealAddress")(function* (id: SecretId) {
+        return yield* request((client) => client["secrets.revealAddress"]({ id }));
+      }),
+      autofillForTab: Effect.fn("Secrets.autofillForTab")(function* (
+        tab: BrowserTabRef,
+        kind: FormKind,
+      ) {
+        return yield* request((client) => client["secrets.autofillForTab"]({ tab, kind }));
+      }),
+      fillFormTab: Effect.fn("Secrets.fillFormTab")(function* (tab: BrowserTabRef, id: SecretId) {
+        return yield* request((client) => client["secrets.fillFormTab"]({ id, tab }));
+      }),
+      matchFormOffer: Effect.fn("Secrets.matchFormOffer")(function* (
+        tab: BrowserTabRef,
+        offer: BrowserFormOffer,
+      ) {
+        return yield* request((client) => client["secrets.matchFormOffer"]({ tab, offer }));
+      }),
+      saveFormFromTab: Effect.fn("Secrets.saveFormFromTab")(function* (
+        tab: BrowserTabRef,
+        offer: BrowserFormOffer,
+      ) {
+        const id = yield* newId;
+        return yield* request((client) => client["secrets.saveFormFromTab"]({ id, tab, offer }));
+      }),
+      importAddresses: Effect.fn("Secrets.importAddresses")(function* (
+        addresses: ReadonlyArray<SavedAddress>,
+      ) {
+        const imported = yield* Effect.forEach(addresses, (address) =>
+          Effect.map(newId, (id) => ({ id, address })),
+        );
+        return yield* request((client) =>
+          client["secrets.importAddresses"]({ addresses: imported }),
+        );
       }),
     });
   }),

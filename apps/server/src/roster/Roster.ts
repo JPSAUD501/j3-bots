@@ -67,6 +67,8 @@ export type RosterFrame =
       readonly personLogins: true;
       /** The server is a channel to Telegram (`TelegramRpcs`, decision 0133). */
       readonly telegram: true;
+      /** The server keeps and fills the person's addresses, listed on request (decision 0144). */
+      readonly addresses: true;
     }
   | {
       readonly _tag: "changed";
@@ -344,6 +346,7 @@ export const layer = Layer.effect(
             t3Code: true,
             personLogins: true,
             telegram: true,
+            addresses: true,
           }),
           Stream.fromSubscription(signals).pipe(
             Stream.filter(

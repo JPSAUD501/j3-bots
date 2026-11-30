@@ -126,7 +126,7 @@ it.layer(
         ),
       );
       showsNone(shown(yield* Effect.exit(client["secrets.totpPreview"]({ id }))));
-      showsNone(shown(yield* Effect.exit(client["secrets.list"]())));
+      showsNone(shown(yield* Effect.exit(client["secrets.list"]({ withAddresses: true }))));
       // Refused by the contract before the secrets see it.
       showsNone(
         shown(

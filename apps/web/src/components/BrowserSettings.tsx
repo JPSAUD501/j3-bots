@@ -5,7 +5,11 @@ import {
   type BrowserSite,
   LANGUAGES,
   type Language,
+  SavedAddress,
 } from "@j3-bots/contracts";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import { LANGUAGE_NAMES } from "@j3-bots/i18n";
 import { useState } from "react";
 import { useI18n } from "../app/context";
@@ -19,9 +23,9 @@ import type {
   DesktopSpelling,
 } from "../shell/data";
 import { DefaultBrowserSection } from "./browserImport/DefaultBrowserSection";
-import { ImportSection } from "./browserImport/ImportSection";
+import { type AddressesWriter, ImportSection } from "./browserImport/ImportSection";
 import { PasswordsSection } from "./browserImport/PasswordsSection";
-import type { SecretsAccess } from "./secrets/parts";
+import { type SecretsAccess, secretsReady } from "./secrets/parts";
 import { Section, SwitchRow } from "./SettingsSection";
 import { Checkbox } from "./ui/checkbox";
 import { Button } from "./ui/button";
@@ -57,6 +61,7 @@ export function BrowserSection({
   openSiteSettings,
   extensions,
   secrets,
+  addresses,
   desktop,
 }: {
   signIns: SignInsState | null;
@@ -67,8 +72,19 @@ export function BrowserSection({
   openSiteSettings?: (() => void) | undefined;
   extensions?: DesktopBrowserExtensions | undefined;
   secrets: SecretsAccess;
+  /** The server keeps addresses the person fills forms with (decision 0144). */
+  addresses: boolean;
   desktop: DesktopBrowserImportIntents | null;
 }) {
+  const writeAddresses: AddressesWriter | null =
+    addresses && secretsReady(secrets.view)
+      ? (found) =>
+          secrets.intents
+            .importAddresses(
+              found.flatMap((fields) => Option.toArray(decodeAddress(Redacted.make(fields)))),
+            )
+            .then((result) => (result._tag === "done" ? result.value : null))
+      : null;
   return (
     <>
       <BrowsingBarSection />
@@ -83,7 +99,13 @@ export function BrowserSection({
           onSignOutSite={onSignOutSite}
         />
       )}
-      {desktop !== null && <ImportSection bridge={desktop.bridge} bookmarks={desktop.bookmarks} />}
+      {desktop !== null && (
+        <ImportSection
+          bridge={desktop.bridge}
+          bookmarks={desktop.bookmarks}
+          addresses={writeAddresses}
+        />
+      )}
       {desktop !== null && (
         <ChromeLink.Component connected={connected} onSignOutSite={onSignOutSite} />
       )}
@@ -95,6 +117,8 @@ export function BrowserSection({
     </>
   );
 }
+
+const decodeAddress = Schema.decodeUnknownOption(SavedAddress);
 
 /** Whether the browsing bar shows on this device: on until the person closes it, or turns it off here. */
 function BrowsingBarSection() {

@@ -70,6 +70,7 @@ import { Connectors } from "../connectors/Connectors.ts";
 import { T3Code } from "../connectors/T3Code.ts";
 import { SecretAsks } from "../secrets/SecretAsks.ts";
 import { Secrets } from "../secrets/Secrets.ts";
+import { PersonForms } from "../secrets/PersonForms.ts";
 import { PersonLogins } from "../secrets/PersonLogins.ts";
 import { Voice } from "../voice/Voice.ts";
 import { Skills } from "../skills/Skills.ts";
@@ -153,6 +154,7 @@ export const handlers = J3Rpcs.toLayer(
     );
     const secrets = yield* Secrets;
     const personLogins = yield* PersonLogins;
+    const personForms = yield* PersonForms;
     const voice = yield* Voice;
     const secretAsks = yield* SecretAsks;
     const connectors = yield* Connectors;
@@ -422,7 +424,13 @@ export const handlers = J3Rpcs.toLayer(
           ),
       // The secrets' requests carry or answer values: none is logged, and none has a receipt.
       "secrets.status": () => secrets.status,
-      "secrets.list": () => secrets.list,
+      // An address is listed only to a client that asks for it: an older one cannot read its kind.
+      "secrets.list": (input) =>
+        input?.withAddresses === true
+          ? secrets.list
+          : Effect.map(secrets.list, (all) =>
+              all.filter((secret) => secret.kind._tag !== "address"),
+            ),
       "secrets.reveal": ({ id, field }) => secrets.reveal({ id, field, deviceId: device.id }),
       "secrets.matchLogins": ({ logins }) => secrets.matchLogins(logins),
       "secrets.add": (input) => secretAsks.add(input),
@@ -439,6 +447,23 @@ export const handlers = J3Rpcs.toLayer(
         personLogins.accountsForTab({ tab, device: device.id }),
       "secrets.fillTab": ({ id, tab }) => personLogins.fillTab({ id, tab, device: device.id }),
       "secrets.totpPreview": ({ id }) => secrets.totpPreview(id),
+      "secrets.revealAddress": ({ id }) => secrets.revealAddress({ id, deviceId: device.id }),
+      "secrets.autofillForTab": ({ tab, kind }) =>
+        personForms.entriesForTab({ tab, kind, device: device.id }),
+      "secrets.fillFormTab": ({ id, tab }) => personForms.fillTab({ id, tab, device: device.id }),
+      "secrets.matchFormOffer": ({ tab, offer }) =>
+        personForms.matchOffer({ tab, offer, device: device.id }),
+      "secrets.saveFormFromTab": ({ id, tab, offer }) =>
+        personForms.saveFromTab({ id, tab, offer, device: device.id }),
+      // Values the person's own Settings read from another browser, never logged.
+      "secrets.importAddresses": ({ addresses }) =>
+        Effect.map(
+          Effect.forEach(addresses, (imported) => secrets.keepAddressForPerson(imported)),
+          (kept) => ({
+            added: kept.filter((each) => each.outcome === "added").length,
+            unchanged: kept.filter((each) => each.outcome === "unchanged").length,
+          }),
+        ),
       "voice.subscribe": () => voice.status,
       "voice.models": () => voice.models,
       "voice.cloudKeys": () => voice.cloudKeys,

@@ -43,9 +43,9 @@ export interface FillHold {
   readonly preempted: Effect.Effect<boolean>;
 }
 
-/** A tab of a desktop's app, for the person there to save or fill one of their logins in. */
+/** A tab of a desktop's app, for the person there to save or fill one of their logins or addresses in. */
 export interface PersonTab {
-  /** The desktop's host, which has `logins`. */
+  /** The desktop's host, which has what was asked of it (`logins` or `forms`). */
   readonly host: PageHost;
   /** The tab's page as its host last reported it. */
   readonly page: BrowserPageState;
@@ -83,12 +83,20 @@ export class TabAccess extends Context.Service<
     ) => Effect.Effect<FillHold, FillHoldRefused, Scope.Scope>;
     /**
      * `tab`, when it runs now in the app of the desktop `device`, whose host
-     * saves and fills the person's logins (decision 0114). None otherwise.
+     * saves and fills the person's logins (`logins`, decision 0114), or
+     * their addresses (`forms`, decision 0144), as `needs` says. None
+     * otherwise.
      */
     readonly personTab: (
       tab: BrowserTabRef,
       device: DeviceId,
+      needs: "logins" | "forms",
     ) => Effect.Effect<Option.Option<PersonTab>>;
+    /**
+     * Whether `tab`'s host fills forms with a saved address (`forms`,
+     * decision 0144), for a bot's fill: a host before it has no such call.
+     */
+    readonly fillsForms: (tab: BrowserTabRef) => Effect.Effect<boolean>;
     /**
      * The person on `device` uses `tab`: they hold it, as their own input
      * does. False when the tab is gone, or a person on another device holds it.

@@ -944,6 +944,34 @@ export function galleryVariants(now: DateTime.Utc) {
       },
       { _tag: "value", value: "wx_example_0123456789abcdef" },
     ],
+    [
+      {
+        id: SecretId.make("sec_variantaddress0000"),
+        name: SecretName.make("home-address"),
+        kind: { _tag: "address" },
+        access: { _tag: "bots", botIds: [ids.scout] },
+        forYou: true,
+        createdAt: ago(60 * 24 * 4),
+        updatedAt: ago(60 * 24 * 4),
+        lastUse: null,
+        lastReveal: null,
+      },
+      {
+        _tag: "address",
+        address: {
+          name: "Ana Souza",
+          organization: "",
+          streetAddress: "12 Example Street\nApartment 3",
+          neighborhood: "",
+          city: "Springfield",
+          region: "IL",
+          postalCode: "62701",
+          country: "US",
+          phone: "+1 555 0100",
+          email: "ana@example.com",
+        },
+      },
+    ],
   ];
 
   const notion = ConnectorId.make("conn_samplenotion00000");

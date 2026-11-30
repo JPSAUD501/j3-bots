@@ -306,6 +306,7 @@ type PinnedTool =
   | "set_operator_name"
   | "ask_for_secret"
   | "fill_credential"
+  | "fill_form"
   | "create_bot"
   | "start_room";
 
@@ -2404,7 +2405,7 @@ export const layer = Layer.effect(
           Effect.gen(function* () {
             const matched = yield* match(fill, fill.caller, "open", held);
             if (matched._tag === "stored") return matched;
-            const pinned = yield* transaction(pin("fill_credential", matched.pin));
+            const pinned = yield* transaction(pin(fill.tool, matched.pin));
             if (pinned._tag === "stored") return pinned;
             return {
               _tag: "claimed",
@@ -2427,7 +2428,7 @@ export const layer = Layer.effect(
       yield* sql`
         UPDATE tool_calls SET result_json = ${yield* encodeResult(result)}
         WHERE id = ${fill.requestId} AND session_id = ${fill.caller.id}
-          AND tool = 'fill_credential'
+          AND tool = ${fill.tool}
       `;
     }, Effect.orDie);
 

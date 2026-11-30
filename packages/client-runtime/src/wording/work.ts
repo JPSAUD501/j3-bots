@@ -5,6 +5,7 @@ import type {
   ComputerAction,
   CredentialFill,
   FillField,
+  FormFill,
   StepBrowser,
   StepComputer,
   StepPhone,
@@ -37,6 +38,7 @@ const toolWords: Record<WorkTool, { readonly did: Phrase; readonly doing: Phrase
   "task-stop": { did: "tool.taskStop.did", doing: "tool.taskStop.doing" },
   secret: { did: "tool.secret.did", doing: "tool.secret.doing" },
   login: { did: "tool.login.did", doing: "tool.login.doing" },
+  form: { did: "tool.form.did", doing: "tool.form.doing" },
   connector: { did: "tool.connector.did", doing: "tool.connector.doing" },
   "connector-skill": { did: "tool.connectorSkill.did", doing: "tool.connectorSkill.doing" },
   browser: { did: "tool.browser.did", doing: "tool.browser.doing" },
@@ -212,9 +214,62 @@ export function fillText(fill: CredentialFill, i18n: I18n): string {
   });
 }
 
+/** A form's fill as its step says it: the address, and whether the form was filled with it. */
+export function formFillText(fill: FormFill, i18n: I18n): string {
+  return i18n.t(fill.outcome._tag === "filled" ? "formFill.filled" : "formFill.notFilled", {
+    name: fill.name,
+  });
+}
+
+/**
+ * Where a form was filled and how many of its fields, or why it was not: the
+ * page's origin as the server checked it, as for a login.
+ */
+export function formFillDetail(fill: FormFill, i18n: I18n): string {
+  const { t } = i18n;
+  const { outcome, origin } = fill;
+  switch (outcome._tag) {
+    case "filled":
+      return origin === null
+        ? i18n.plural("formFill.fields", outcome.fields)
+        : i18n.plural("formFill.fieldsOn", outcome.fields, { origin });
+    case "refused":
+      switch (outcome.reason) {
+        case "no-access":
+          return t("fill.refused.noAccess");
+        case "unknown-secret":
+          return t("formFill.refused.unknownAddress");
+        case "no-tab":
+          return t("fill.refused.noTab");
+        case "held":
+          return t("fill.refused.held");
+        case "loading":
+          return t("fill.refused.loading");
+        case "insecure":
+          return origin === null
+            ? t("fill.refused.insecure")
+            : t("fill.refused.insecureAt", { origin });
+        case "origin":
+          return t("formFill.refused.origin");
+        case "field":
+          return t("formFill.refused.field");
+        case "navigated":
+          return t("fill.refused.navigated");
+        case "refused-before":
+          return t("formFill.refused.before");
+        case "stopped":
+          return t("formFill.refused.stopped");
+        case "unavailable":
+          return t("formFill.refused.unavailable");
+        case "unknown":
+          return t("fill.refused.other");
+      }
+  }
+}
+
 /**
  * A step as its row in the work fold says it, in plain words (`stepWords`),
- * or as its login's fill (`fillText`). `turnRuns`: the fold's turn has not
+ * or as its login's or form's fill (`fillText`, `formFillText`). `turnRuns`: the fold's turn has not
  * ended. Once it has, a step still running, work the turn handed off, reads
  * as done with the turn. A phone step says what it did there with `phone`'s
  * words, loaded apart (`@j3-bots/i18n/phone-steps`); without them, that it
@@ -227,6 +282,7 @@ export function stepText(
   phone?: PhoneStepWords,
 ): string {
   if (step.fill !== undefined) return fillText(step.fill, i18n);
+  if (step.formFill !== undefined) return formFillText(step.formFill, i18n);
   return stepWords(
     step.kind,
     step.tool,
@@ -261,10 +317,10 @@ export function stepMark(
  * the site it went to; for a phone step, what it read or wrote there and on
  * which phone; for a computer step, the command it ran or the path it used,
  * its words already naming the computer. None for any other tool, whose
- * words already say it, and for a login's fill, which says its own.
+ * words already say it, and for a login's or a form's fill, which says its own.
  */
 export function stepDetail(step: WorkStep): string | null {
-  if (step.fill !== undefined) return null;
+  if (step.fill !== undefined || step.formFill !== undefined) return null;
   if (step.kind !== "tool") return step.label;
   if (step.computer !== undefined) return step.computer.about ?? null;
   if (step.phone !== undefined) {

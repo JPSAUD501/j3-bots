@@ -107,6 +107,8 @@ function SecretForm({
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<SecretsFailure | null>(null);
   const login = kind === "login";
+  // An address's fields are changed on a computer: here, its name.
+  const address = kind === "address";
   const hasTotp = secret?.kind._tag === "login" && secret.kind.hasTotp;
   const secretName = secretNameOf(name);
   const origins = typedOrigins(sites);
@@ -156,7 +158,7 @@ function SecretForm({
 
   // The name and the sites say what is wrong with them under each; a value's field only turns red.
   const missingPassword = tried && !editing && login && password === "";
-  const missingValue = tried && !editing && !login && value === "";
+  const missingValue = tried && !editing && kind === "value" && value === "";
   const problem =
     failure !== null
       ? failureText(failure)
@@ -190,7 +192,7 @@ function SecretForm({
             kind="one"
             label={t("secrets.kind.value")}
             description={t("secrets.kind.valueHint")}
-            selected={!login}
+            selected={kind === "value"}
             onPress={() => setKind("value")}
           />
         </View>
@@ -204,7 +206,9 @@ function SecretForm({
         autoCapitalize="none"
         error={tried && Option.isNone(secretName) ? t("secrets.nameInvalid") : null}
       />
-      {login ? (
+      {address ? (
+        <Text className="text-sm text-muted-foreground">{t("secrets.address.editElsewhere")}</Text>
+      ) : login ? (
         <>
           <TextField
             label={t("secrets.sites")}

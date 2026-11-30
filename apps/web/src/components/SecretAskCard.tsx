@@ -229,6 +229,7 @@ const problemKey = {
   sites: "secrets.siteInvalid",
   password: "ask.passwordRequired",
   value: "ask.valueRequired",
+  address: "secrets.addressRequired",
 } as const satisfies Record<DraftProblem, string>;
 
 /** Why saving failed, in a sentence: on a card, a name taken names the secret. */

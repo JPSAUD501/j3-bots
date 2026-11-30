@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 export {
   type FakeFill,
+  type FakeFormFill,
+  type FakeFormSent,
   type FakeHostCall,
   type FakeLoginFill,
   type FakeLoginSent,

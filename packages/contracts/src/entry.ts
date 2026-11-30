@@ -37,7 +37,7 @@ import {
   RoutineStep,
   WatchTrigger,
 } from "./routine.ts";
-import { CredentialFill, SiteOrigin } from "./secrets.ts";
+import { CredentialFill, FormFill, SiteOrigin } from "./secrets.ts";
 import { TelegramWidget } from "./telegramWidget.ts";
 import { Visual } from "./visual.ts";
 import {
@@ -1272,6 +1272,8 @@ export const WorkStep = Schema.Struct({
   finishedAt: Schema.NullOr(Schema.DateTimeUtc),
   /** For a `login` step, the fill it made or refused. */
   fill: Schema.optionalKey(CredentialFill),
+  /** For a `form` step, the fill of a saved address it made or refused. */
+  formFill: Schema.optionalKey(FormFill),
   /** For a `connector-skill` step, the skill it loads; absent when it could not be named. */
   skill: Schema.optionalKey(StepSkill),
   /**

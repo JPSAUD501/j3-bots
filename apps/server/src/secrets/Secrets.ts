@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   accessAllows,
+  AddressFields,
+  addressLabel,
+  type AutofillEntry,
   BotId,
   Conflict,
   DeviceId,
@@ -12,12 +15,15 @@ import {
   type LoginMatch,
   LoginOrigins,
   type LoginSaveOutcome,
+  type FormOfferMatch,
+  type FormSaveOutcome,
   NotFound,
   type Secret,
   type SecretAccess,
   type SecretChanges,
   type SecretDraft,
   SecretField,
+  type SavedAddress,
   SecretId,
   SecretName,
   type SecretsState,
@@ -81,6 +87,7 @@ import {
   type SecretsFile,
   sealKeyCheck,
 } from "./store.ts";
+import { addressCovers, addressNameBase } from "./addresses.ts";
 import { parseTotpSetup, TotpConfig, totpAt } from "./totp.ts";
 
 /**
@@ -93,7 +100,7 @@ const SealedRow = Schema.Struct({ nonce: Schema.String, sealed: Schema.String })
 
 const SecretRow = Schema.Struct({
   id: SecretId,
-  kind: Schema.Literals(["login", "value"]),
+  kind: Schema.Literals(["login", "value", "address"]),
   name: Schema.NullOr(Schema.String),
   every_bot: Schema.BooleanFromBit,
   for_you: Schema.BooleanFromBit,
@@ -122,11 +129,16 @@ const RevealRow = Schema.Struct({
   at: Time,
 });
 
-/** The fields a secret seals: a login's four, or a single value's one. */
-type SealedField = "origins" | "username" | "password" | "totp" | "value";
+/**
+ * The fields a secret seals: a login's four, a single value's one, or an
+ * address's one (`postalAddress`, apart from a connector's `address`, which
+ * is its server's URL).
+ */
+type SealedField = "origins" | "username" | "password" | "totp" | "value" | "postalAddress";
 
 const OriginsJson = json(LoginOrigins);
 const TotpJson = json(TotpConfig);
+const PostalJson = json(AddressFields);
 const UseJson = json(SecretUse);
 const ConnectorAddressJson = json(ConnectorSecret.fields.address);
 const ConnectorOAuthJson = json(ConnectorSecret.fields.oauth);
@@ -135,6 +147,23 @@ const CommandJson = json(ConnectorSecret.fields.command);
 const ServiceJson = json(ConnectorSecret.fields.service);
 
 const decodeName = Schema.decodeUnknownOption(SecretName);
+
+/** What `sealedValues` seals of a new secret: every value its kind has. */
+const valuesOf = (draft: SecretDraft) => {
+  switch (draft._tag) {
+    case "login":
+      return {
+        origins: draft.origins,
+        username: draft.username,
+        password: draft.password,
+        totp: draft.totp,
+      };
+    case "value":
+      return { value: draft.value };
+    case "address":
+      return { address: draft.address };
+  }
+};
 
 /**
  * The fields a connector's record seals, one value each. A record saved
@@ -248,7 +277,7 @@ export class Secrets extends Context.Service<
       readonly name: SecretName;
       readonly draft: SecretDraft;
       readonly access: SecretAccess;
-      /** A login for the person too (decision 0114); `Invalid("secret-kind")` on a single value. */
+      /** A login or an address for the person too (decisions 0114 and 0144); `Invalid("secret-kind")` on a single value. */
       readonly forYou?: boolean | undefined;
       readonly askedIn?: EntryId | undefined;
     }) => Effect.Effect<
@@ -316,6 +345,51 @@ export class Secrets extends Context.Service<
     readonly personAccounts: (
       origin: SiteOrigin,
     ) => Effect.Effect<ReadonlyArray<LoginAccount>, Conflict>;
+    /**
+     * An address's values, for the operator to see, recording when they were
+     * shown and on which device, as `reveal` does (field `address`). Fails
+     * with `NotFound("secret")` for a secret that is no address.
+     */
+    readonly revealAddress: (input: {
+      readonly id: SecretId;
+      readonly deviceId: DeviceId;
+    }) => Effect.Effect<SavedAddress, Conflict | NotFound>;
+    /**
+     * Whether a saved address holds everything `address` gives (decision
+     * 0144), compared here: no value leaves the server.
+     */
+    readonly matchAddress: (address: SavedAddress) => Effect.Effect<FormOfferMatch, Conflict>;
+    /**
+     * Keeps an address the person sent in their own browser, for them
+     * (decision 0144): as `id`, usable by no bot, named after its street. One
+     * saved already that holds it is for the person from then on instead
+     * (`unchanged`). When `id` is saved already, nothing changes.
+     */
+    readonly keepAddressForPerson: (input: {
+      readonly id: SecretId;
+      readonly address: SavedAddress;
+    }) => Effect.Effect<
+      { readonly outcome: FormSaveOutcome; readonly secret: Secret },
+      Conflict | NotFound
+    >;
+    /**
+     * The addresses for the person (decision 0144), in their names' order,
+     * each with the line it is named by in their browser. Opens nothing else
+     * and records nothing.
+     */
+    readonly personAddresses: Effect.Effect<ReadonlyArray<AutofillEntry>, Conflict>;
+    /**
+     * An address's values, to fill a form with, and the address as it was
+     * when they were opened, read together. Whoever may use it is the
+     * caller's to check, from that address. Fails with `NotFound("secret")`
+     * for a secret that is no address. Records nothing.
+     */
+    readonly addressValues: (
+      id: SecretId,
+    ) => Effect.Effect<
+      { readonly secret: Secret; readonly address: SavedAddress },
+      Conflict | NotFound
+    >;
     /**
      * A login's value for the server to type into `botId`'s browser tab on
      * a page of `origin` (`Fill.ts`): its user name, its password, or its
@@ -640,11 +714,11 @@ export const layer = Layer.effect(
           Option.match(only, {
             onNone: () => sql`
               SELECT id, kind, name, every_bot, for_you, used_at, used_by, used_for, created_at, updated_at
-              FROM records WHERE kind IN ('login', 'value') ORDER BY name
+              FROM records WHERE kind IN ('login', 'value', 'address') ORDER BY name
             `,
             onSome: (id) => sql`
               SELECT id, kind, name, every_bot, for_you, used_at, used_by, used_for, created_at, updated_at
-              FROM records WHERE kind IN ('login', 'value') AND id = ${id}
+              FROM records WHERE kind IN ('login', 'value', 'address') AND id = ${id}
             `,
           }),
       })(undefined).pipe(Effect.orDie);
@@ -723,7 +797,7 @@ export const layer = Layer.effect(
           hasTotp: parts.fields.some((row) => row.field === "totp"),
         };
       } else {
-        kind = { _tag: "value" };
+        kind = { _tag: record.kind };
       }
       const use =
         record.used_at === null || record.used_by === null || record.used_for === null
@@ -735,7 +809,7 @@ export const layer = Layer.effect(
         name: name.value,
         kind,
         access: record.every_bot ? { _tag: "every-bot" } : { _tag: "bots", botIds: parts.botIds },
-        forYou: record.kind === "login" && record.for_you,
+        forYou: record.kind !== "value" && record.for_you,
         createdAt: record.created_at,
         updatedAt: record.updated_at,
         lastUse:
@@ -776,7 +850,7 @@ export const layer = Layer.effect(
         Request: Schema.Void,
         Result: Schema.Struct({ id: SecretId }),
         execute: () => sql`
-          SELECT id FROM records WHERE kind IN ('login', 'value') AND name = ${name}
+          SELECT id FROM records WHERE kind IN ('login', 'value', 'address') AND name = ${name}
         `,
       })(undefined).pipe(Effect.orDie, Effect.map(Option.map(({ id }) => id)));
 
@@ -822,6 +896,18 @@ export const layer = Layer.effect(
     }, Effect.orDie);
 
     /** The sealed rows for the values given; `totp: null` gives none. */
+    /** An address's fields, sealed as the one field that holds them. */
+    const sealedAddress = Effect.fn("Secrets.sealedAddress")(function* (
+      key: Uint8Array,
+      id: string,
+      address: SavedAddress,
+    ) {
+      const postal = yield* Schema.encodeEffect(PostalJson)(Redacted.value(address)).pipe(
+        Effect.catchTag("SchemaError", () => unencodable("an address")),
+      );
+      return yield* sealedRow(key, id, "postalAddress", utf8(postal));
+    });
+
     const sealedValues = Effect.fn("Secrets.sealedValues")(function* (
       key: Uint8Array,
       id: string,
@@ -831,9 +917,11 @@ export const layer = Layer.effect(
         readonly password?: Redacted.Redacted<string> | undefined;
         readonly totp?: Redacted.Redacted<string> | null | undefined;
         readonly value?: Redacted.Redacted<string> | undefined;
+        readonly address?: SavedAddress | undefined;
       },
     ) {
       const rows: Array<{ field: SealedField; nonce: string; sealed: string }> = [];
+      if (values.address !== undefined) rows.push(yield* sealedAddress(key, id, values.address));
       if (values.origins !== undefined) {
         const origins = yield* Schema.encodeEffect(OriginsJson)(values.origins).pipe(
           Effect.catchTag("SchemaError", () => unencodable("a login's sites")),
@@ -881,7 +969,7 @@ export const layer = Layer.effect(
           const { sql, key } = yield* ready;
           const askedIn = input.askedIn ?? null;
           const forYou = input.forYou === true;
-          if (forYou && input.draft._tag !== "login") {
+          if (forYou && input.draft._tag === "value") {
             return yield* new Invalid({ reason: "secret-kind" });
           }
           const [saved] = yield* readSecrets(sql, key, Option.some(input.id), known);
@@ -908,18 +996,7 @@ export const layer = Layer.effect(
           }
           const access = yield* checkedAccess(input.access, known);
           const { draft } = input;
-          const rows = yield* sealedValues(
-            key,
-            input.id,
-            draft._tag === "login"
-              ? {
-                  origins: draft.origins,
-                  username: draft.username,
-                  password: draft.password,
-                  totp: draft.totp,
-                }
-              : { value: draft.value },
-          );
+          const rows = yield* sealedValues(key, input.id, valuesOf(draft));
           const now = timeText(yield* DateTime.now);
           yield* transactional(sql)(
             Effect.gen(function* () {
@@ -969,10 +1046,13 @@ export const layer = Layer.effect(
             changes.username !== undefined ||
             changes.password !== undefined ||
             changes.totp !== undefined;
-          if (
-            (current.kind._tag === "value" && login) ||
-            (current.kind._tag === "login" && changes.value !== undefined)
-          ) {
+          // The kinds whose fields the changes touch: each must be the secret's own.
+          const touched: ReadonlyArray<Secret["kind"]["_tag"]> = [
+            ...(login ? (["login"] as const) : []),
+            ...(changes.value !== undefined ? (["value"] as const) : []),
+            ...(changes.address !== undefined ? (["address"] as const) : []),
+          ];
+          if (touched.some((kind) => kind !== current.kind._tag)) {
             return yield* new Invalid({ reason: "secret-kind" });
           }
           if (changes.name !== undefined && changes.name !== current.name) {
@@ -1013,7 +1093,7 @@ export const layer = Layer.effect(
         Effect.gen(function* () {
           const { sql } = yield* ready;
           const deleted = yield* sql`
-            DELETE FROM records WHERE id = ${id} AND kind IN ('login', 'value') RETURNING id
+            DELETE FROM records WHERE id = ${id} AND kind IN ('login', 'value', 'address') RETURNING id
           `.pipe(Effect.orDie);
           if (deleted.length === 0) return;
           yield* Effect.logInfo("A secret was deleted").pipe(Effect.annotateLogs({ secretId: id }));
@@ -1048,13 +1128,13 @@ export const layer = Layer.effect(
         Effect.gen(function* () {
           const { sql, key } = yield* ready;
           const current = yield* secretById(sql, key, id, known);
-          if (current.kind._tag !== "login") return yield* new Invalid({ reason: "secret-kind" });
+          if (current.kind._tag === "value") return yield* new Invalid({ reason: "secret-kind" });
           if (current.forYou === forYou) return current;
           yield* sql`
             UPDATE records SET for_you = ${forYou ? 1 : 0}, updated_at = ${timeText(yield* DateTime.now)}
             WHERE id = ${id}
           `.pipe(Effect.orDie);
-          yield* Effect.logInfo("Whether a login is for the person changed").pipe(
+          yield* Effect.logInfo("Whether a secret is for the person changed").pipe(
             Effect.annotateLogs({ secretId: id, forYou }),
           );
           yield* changed;
@@ -1074,11 +1154,20 @@ export const layer = Layer.effect(
         Effect.catchTag("NotFound", () => Effect.succeed("")),
       );
 
-    /** A name for a login of `origin` that no secret has: its host's, then numbered. */
-    const freeLoginName = Effect.fn("Secrets.freeLoginName")(function* (
+    /** A name that no secret has: `base`, then numbered. */
+    const freeName = Effect.fn("Secrets.freeName")(function* (
       sql: SqlClient.SqlClient,
-      origin: SiteOrigin,
+      base: string,
     ) {
+      for (let n = 1; ; n += 1) {
+        const name = decodeName(n === 1 ? base : `${base}-${n}`);
+        if (Option.isNone(name)) return yield* unencodable("a secret's name");
+        if (Option.isNone(yield* idNamed(sql, name.value))) return name.value;
+      }
+    });
+
+    /** A name for a login of `origin` that no secret has: its host's, then numbered. */
+    const freeLoginName = (sql: SqlClient.SqlClient, origin: SiteOrigin) => {
       const url = new URL(origin);
       const host = url.hostname.replace(/^www\./, "");
       const base =
@@ -1088,12 +1177,8 @@ export const layer = Layer.effect(
           .replace(/^-+|-+$/g, "")
           .slice(0, 56)
           .replace(/-+$/, "") || "login";
-      for (let n = 1; ; n += 1) {
-        const name = decodeName(n === 1 ? base : `${base}-${n}`);
-        if (Option.isNone(name)) return yield* unencodable("a login's name");
-        if (Option.isNone(yield* idNamed(sql, name.value))) return name.value;
-      }
-    });
+      return freeName(sql, base);
+    };
 
     const keepForPerson = (input: {
       readonly id: SecretId;
@@ -1202,6 +1287,152 @@ export const layer = Layer.effect(
         }),
       );
 
+    /** An address's values, opened; `NotFound` for a secret that is no address. */
+    const openedAddress = Effect.fn("Secrets.openedAddress")(function* (
+      sql: SqlClient.SqlClient,
+      key: Uint8Array,
+      id: SecretId,
+    ) {
+      const opened = yield* openedField(sql, key, id, "postalAddress");
+      return yield* readBack(id, "postalAddress", Schema.decodeEffect(PostalJson)(text(opened)));
+    });
+
+    /** Every address saved, with its values opened, kept nowhere. */
+    const savedAddresses = Effect.fn("Secrets.savedAddresses")(function* (
+      sql: SqlClient.SqlClient,
+      key: Uint8Array,
+      known: ReadonlySet<string>,
+    ) {
+      const addresses = (yield* readSecrets(sql, key, Option.none(), known)).filter(
+        (secret) => secret.kind._tag === "address",
+      );
+      const rows = yield* fieldsOf(
+        sql,
+        addresses.map(({ id }) => id),
+        ["postalAddress"],
+      );
+      const opened: Array<{ readonly secret: Secret; readonly fields: AddressFields }> = [];
+      for (const secret of addresses) {
+        const row = rows.find((each) => each.record_id === secret.id);
+        if (row === undefined) return yield* damaged(secret.id, "postalAddress");
+        const fields = yield* readBack(
+          secret.id,
+          "postalAddress",
+          Schema.decodeEffect(PostalJson)(text(yield* openRow(key, row))),
+        );
+        opened.push({ secret, fields });
+      }
+      return opened;
+    });
+
+    const revealAddress = (input: { readonly id: SecretId; readonly deviceId: DeviceId }) =>
+      serialKnowing((known) =>
+        Effect.gen(function* () {
+          const { sql, key } = yield* ready;
+          const secret = yield* secretById(sql, key, input.id, known);
+          if (secret.kind._tag !== "address") return yield* new NotFound({ resource: "secret" });
+          const fields = yield* openedAddress(sql, key, input.id);
+          yield* sql`
+            INSERT INTO reveals (record_id, field, device_id, at)
+            VALUES (${input.id}, 'address', ${input.deviceId}, ${timeText(yield* DateTime.now)})
+          `.pipe(Effect.orDie);
+          yield* Effect.logInfo("A secret's value was shown").pipe(
+            Effect.annotateLogs({ secretId: input.id, field: "address", deviceId: input.deviceId }),
+          );
+          yield* noted;
+          return Redacted.make(fields);
+        }),
+      );
+
+    /** The saved address that holds everything `sent` gives, if one does. */
+    const addressHolding = (
+      sql: SqlClient.SqlClient,
+      key: Uint8Array,
+      known: ReadonlySet<string>,
+      sent: AddressFields,
+    ) =>
+      Effect.map(savedAddresses(sql, key, known), (saved) =>
+        Option.fromUndefinedOr(saved.find(({ fields }) => addressCovers(fields, sent))),
+      );
+
+    const matchAddress = (address: SavedAddress) =>
+      serialKnowing((known) =>
+        Effect.gen(function* () {
+          const { sql, key } = yield* ready;
+          const held = yield* addressHolding(sql, key, known, Redacted.value(address));
+          return Option.isSome(held) ? ("same" as const) : ("new" as const);
+        }),
+      );
+
+    const keepAddressForPerson = (input: {
+      readonly id: SecretId;
+      readonly address: SavedAddress;
+    }) =>
+      serialKnowing((known) =>
+        Effect.gen(function* () {
+          const { sql, key } = yield* ready;
+          const [saved] = yield* readSecrets(sql, key, Option.some(input.id), known);
+          if (saved !== undefined) return { outcome: "unchanged" as const, secret: saved };
+          const now = timeText(yield* DateTime.now);
+          const fields = Redacted.value(input.address);
+          const held = yield* addressHolding(sql, key, known, fields);
+          if (Option.isSome(held)) {
+            const { secret } = held.value;
+            if (!secret.forYou) {
+              yield* sql`
+                UPDATE records SET for_you = 1, updated_at = ${now} WHERE id = ${secret.id}
+              `.pipe(Effect.orDie);
+              yield* Effect.logInfo("An address the person sent was kept for them").pipe(
+                Effect.annotateLogs({ secretId: secret.id }),
+              );
+              yield* changed;
+            }
+            return {
+              outcome: "unchanged" as const,
+              secret: yield* secretById(sql, key, secret.id, known),
+            };
+          }
+          const name = yield* freeName(sql, addressNameBase(fields));
+          const rows = [yield* sealedAddress(key, input.id, input.address)];
+          yield* transactional(sql)(
+            Effect.gen(function* () {
+              yield* sql`
+                INSERT INTO records (id, kind, name, for_you, asked_in, created_at, updated_at)
+                VALUES (${input.id}, 'address', ${name}, 1, NULL, ${now}, ${now})
+              `.pipe(Effect.orDie);
+              yield* writeRows(sql, input.id, rows);
+            }),
+          );
+          yield* Effect.logInfo("An address the person sent was saved for them").pipe(
+            Effect.annotateLogs({ secretId: input.id }),
+          );
+          yield* changed;
+          return {
+            outcome: "added" as const,
+            secret: yield* secretById(sql, key, input.id, known),
+          };
+        }),
+      );
+
+    const personAddresses = serialKnowing((known) =>
+      Effect.gen(function* () {
+        const { sql, key } = yield* ready;
+        return (yield* savedAddresses(sql, key, known)).flatMap(({ secret, fields }) =>
+          secret.forYou ? [{ id: secret.id, label: addressLabel(fields) || secret.name }] : [],
+        );
+      }),
+    );
+
+    const addressValues = (id: SecretId) =>
+      serialKnowing((known) =>
+        Effect.gen(function* () {
+          const { sql, key } = yield* ready;
+          const secret = yield* secretById(sql, key, id, known);
+          if (secret.kind._tag !== "address") return yield* new NotFound({ resource: "secret" });
+          return { secret, address: Redacted.make(yield* openedAddress(sql, key, id)) };
+        }),
+      );
+
     /** One sealed field of a secret, opened; `NotFound` for a secret without it. */
     const openedField = Effect.fn("Secrets.openedField")(function* (
       sql: SqlClient.SqlClient,
@@ -1217,9 +1448,21 @@ export const layer = Layer.effect(
     const totpOf = (id: SecretId, bytes: Buffer) =>
       readBack(id, "totp", Schema.decodeEffect(TotpJson)(text(bytes)));
 
-    /** The field of a secret of `kind` that holds `field`; none for one it does not have. */
-    const fieldOf = (kind: Secret["kind"]["_tag"], field: SecretField): SealedField | null =>
-      kind === "value" ? (field === "value" ? "value" : null) : field === "value" ? null : field;
+    /**
+     * The field of a secret of `kind` that holds `field`; none for one it
+     * does not have, and for an address, which is shown whole
+     * (`revealAddress`).
+     */
+    const fieldOf = (kind: Secret["kind"]["_tag"], field: SecretField): SealedField | null => {
+      switch (kind) {
+        case "value":
+          return field === "value" ? "value" : null;
+        case "login":
+          return field === "username" || field === "password" || field === "totp" ? field : null;
+        case "address":
+          return null;
+      }
+    };
 
     const reveal = (input: {
       readonly id: SecretId;
@@ -1413,12 +1656,15 @@ export const layer = Layer.effect(
         Effect.mapError(() => unavailable("unavailable")),
       );
       if (!accessCovers(secret.access, users)) return yield* unavailable("not-allowed");
+      // An address goes into no connector's setting: it is filled into forms.
       const field: SealedField | null =
         secret.kind._tag === "value"
           ? reference.field === null
             ? "value"
             : null
-          : (reference.field ?? "password");
+          : secret.kind._tag === "login"
+            ? (reference.field ?? "password")
+            : null;
       if (field === null) return yield* unavailable("no-value");
       const opened = yield* openedField(sql, key, secret.id, field).pipe(
         Effect.mapError((error) =>
@@ -1609,6 +1855,11 @@ export const layer = Layer.effect(
       keepForPerson,
       forPerson,
       personAccounts,
+      revealAddress,
+      matchAddress,
+      keepAddressForPerson,
+      personAddresses,
+      addressValues,
       fillValue,
       filled,
       referenceValues,

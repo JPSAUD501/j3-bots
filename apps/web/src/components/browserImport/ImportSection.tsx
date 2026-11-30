@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
+import type { AddressFields } from "@j3-bots/contracts";
 import type {
   ImportBrowser,
   ImportedBookmark,
@@ -43,18 +44,29 @@ export type BookmarksWriter = (
 ) => Promise<BookmarksWritten>;
 
 /**
+ * Saves addresses brought in to the server's secrets, for the person
+ * (decision 0144): how many it saved, or `null` when it could not.
+ */
+export type AddressesWriter = (
+  addresses: ReadonlyArray<AddressFields>,
+) => Promise<{ readonly added: number } | null>;
+
+/**
  * In the desktop app, bringing another browser's data into its browser: the
  * person picks a profile of another browser on this computer, sees what it
  * holds, and chooses what comes in. Its sign-ins are read only once they ask
  * for them, as the system may ask them first, and come in site by site.
- * Bookmarks are offered only where the server keeps them (`bookmarks`).
+ * Bookmarks are offered only where the server keeps them (`bookmarks`), and
+ * addresses where it keeps them and the secrets can be used (`addresses`).
  */
 export function ImportSection({
   bridge,
   bookmarks,
+  addresses,
 }: {
   readonly bridge: DesktopBrowserImport;
   readonly bookmarks: BookmarksWriter | null;
+  readonly addresses: AddressesWriter | null;
 }) {
   const { t } = useI18n();
   const labelId = useId();
@@ -106,7 +118,13 @@ export function ImportSection({
             ))}
           </RadioGroup>
           {chosen !== null && (
-            <SourceImport key={chosen.id} bridge={bridge} source={chosen} bookmarks={bookmarks} />
+            <SourceImport
+              key={chosen.id}
+              bridge={bridge}
+              source={chosen}
+              bookmarks={bookmarks}
+              addresses={addresses}
+            />
           )}
         </>
       )}
@@ -129,6 +147,8 @@ interface Brought {
   readonly bookmarks: BookmarksWritten | null;
   /** The sites whose sign-ins came in. */
   readonly sites: number;
+  /** How saving the addresses went: how many were saved, or `null` when none could be; absent while none were brought. */
+  readonly addresses?: { readonly added: number | null };
 }
 
 /** What one profile holds, and bringing in what the person chose of it. */
@@ -136,10 +156,12 @@ function SourceImport({
   bridge,
   source,
   bookmarks,
+  addresses,
 }: {
   readonly bridge: DesktopBrowserImport;
   readonly source: ImportSource;
   readonly bookmarks: BookmarksWriter | null;
+  readonly addresses: AddressesWriter | null;
 }) {
   const i18n = useI18n();
   const { t } = i18n;
@@ -147,6 +169,7 @@ function SourceImport({
   const [preview, setPreview] = useState<ImportPreview | "failed" | null>(null);
   const [history, setHistory] = useState(true);
   const [withBookmarks, setWithBookmarks] = useState(true);
+  const [withAddresses, setWithAddresses] = useState(true);
   const [signIns, setSignIns] = useState<SignInsStep>({ _tag: "idle" });
   const [sites, setSites] = useState<ReadonlySet<string>>(new Set());
   const [run, setRun] = useState<Run>({ _tag: "idle" });
@@ -168,9 +191,13 @@ function SourceImport({
 
   const offersHistory = preview.history > 0 && brought?.history == null;
   const offersBookmarks = bookmarks !== null && preview.bookmarks > 0 && brought?.bookmarks == null;
+  // Offered until they are saved: what is saved already, a second run would not save again.
+  const offersAddresses =
+    addresses !== null && preview.addresses > 0 && (brought?.addresses?.added ?? null) === null;
   const chosenHistory = offersHistory && history;
   const chosenBookmarks = offersBookmarks && withBookmarks;
-  const nothingChosen = !chosenHistory && !chosenBookmarks && sites.size === 0;
+  const chosenAddresses = offersAddresses && withAddresses;
+  const nothingChosen = !chosenHistory && !chosenBookmarks && !chosenAddresses && sites.size === 0;
   const readSignIns = () => {
     setSignIns({ _tag: "reading" });
     void bridge.signIns(source.id).then((read) => setSignIns(read ?? { _tag: "unreadable" }));
@@ -184,6 +211,7 @@ function SourceImport({
         bookmarks: chosenBookmarks,
         history: chosenHistory,
         sites: [...sites],
+        addresses: chosenAddresses,
       })
       .then(async (result): Promise<Run> => {
         if (result === null || result._tag === "unreadable") return { _tag: "failed" };
@@ -199,10 +227,18 @@ function SourceImport({
                 },
                 untitled: t("desktopBrowser.import.folder.untitled"),
               });
+        const saved =
+          result.addresses === null || addresses === null
+            ? null
+            : result.addresses.length === 0
+              ? { added: 0 }
+              : await addresses(result.addresses);
         // What was not ticked keeps Bring in; with nothing of it, the button goes, and focus,
         // which was on it, goes to what came, in the same step, before the dialog takes it back.
         const buttonGoes =
-          !(offersHistory && !chosenHistory) && !(offersBookmarks && !chosenBookmarks);
+          !(offersHistory && !chosenHistory) &&
+          !(offersBookmarks && !chosenBookmarks) &&
+          !(offersAddresses && !chosenAddresses);
         flushSync(() => {
           setBrought((before) => ({
             history: chosenHistory
@@ -216,6 +252,11 @@ function SourceImport({
                     complete: added.complete && (before?.bookmarks?.complete ?? true),
                   },
             sites: (before?.sites ?? 0) + result.sites,
+            ...(chosenAddresses
+              ? { addresses: { added: saved?.added ?? null } }
+              : before?.addresses === undefined
+                ? {}
+                : { addresses: before.addresses }),
           }));
           // The sign-ins read were brought in or dropped: picking more sites reads them again.
           setSignIns({ _tag: "idle" });
@@ -237,7 +278,10 @@ function SourceImport({
     (signIns._tag === "sites" && signIns.sites.length > 0);
   // Bring in shows while there is something to tick; what is brought is said, never greyed out.
   const canBring =
-    offersHistory || offersBookmarks || (signIns._tag === "sites" && signIns.sites.length > 0);
+    offersHistory ||
+    offersBookmarks ||
+    offersAddresses ||
+    (signIns._tag === "sites" && signIns.sites.length > 0);
 
   return (
     <div className="flex flex-col gap-3 rounded-md border border-border p-3">
@@ -257,6 +301,16 @@ function SourceImport({
       )}
       {offersBookmarks && withBookmarks && (
         <p className="text-2xs text-muted-foreground">{t("desktopBrowser.import.botsSearch")}</p>
+      )}
+      {offersAddresses && (
+        <CheckLine checked={withAddresses} onChange={setWithAddresses}>
+          {i18n.plural("desktopBrowser.import.addresses", preview.addresses)}
+        </CheckLine>
+      )}
+      {offersAddresses && withAddresses && (
+        <p className="text-2xs text-muted-foreground">
+          {t("desktopBrowser.import.addressesForYou")}
+        </p>
       )}
       <div className="flex flex-col gap-2">
         <span className="text-sm">{t("desktopBrowser.import.signIns")}</span>
@@ -435,10 +489,14 @@ function BroughtLines({ brought }: { readonly brought: Brought }) {
       ? i18n.plural("desktopBrowser.import.done.bookmarks", brought.bookmarks.added)
       : null,
     brought.sites > 0 ? i18n.plural("desktopBrowser.import.done.sites", brought.sites) : null,
+    brought.addresses?.added != null && brought.addresses.added > 0
+      ? i18n.plural("desktopBrowser.import.done.addresses", brought.addresses.added)
+      : null,
   ].filter((line) => line !== null);
+  const addressesFailed = brought.addresses !== undefined && brought.addresses.added === null;
   return (
     <div className="flex flex-col gap-1">
-      {said.length === 0 && brought.bookmarks?.complete !== false ? (
+      {said.length === 0 && brought.bookmarks?.complete !== false && !addressesFailed ? (
         <span className="text-xs text-muted-foreground">
           {t("desktopBrowser.import.done.nothing")}
         </span>
@@ -458,6 +516,11 @@ function BroughtLines({ brought }: { readonly brought: Brought }) {
       {brought.bookmarks?.complete === false && (
         <span className="text-2xs text-blocked">
           {t("desktopBrowser.import.done.bookmarksFailed")}
+        </span>
+      )}
+      {addressesFailed && (
+        <span className="text-2xs text-blocked">
+          {t("desktopBrowser.import.done.addressesFailed")}
         </span>
       )}
     </div>
