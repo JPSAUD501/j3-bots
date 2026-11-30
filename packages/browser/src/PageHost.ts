@@ -18,6 +18,7 @@ import {
   type BrowserPageSnapshot,
   type BrowserPageState,
   type BrowserScreencastFrame,
+  type BrowserStoreExtension,
   type BrowserTabRef,
   MAX_ATTACHMENT_SIZE,
 } from "@j3-bots/contracts";
@@ -120,6 +121,8 @@ export interface PageHost {
   readonly clearStorage: (
     clear: PageHostPayload<"storage.clear">["clear"],
   ) => Effect.Effect<void, BrowserHostError>;
+  /** For a host with `storeExtensions`: the extensions from the store it runs, now and as they change. */
+  readonly storeExtensions: Stream.Stream<ReadonlyArray<BrowserStoreExtension>, BrowserHostError>;
 }
 
 /** The calls of a page host that are page work on a tab it holds. */
@@ -231,6 +234,7 @@ export const pageHostHandlers = (host: PageHost) =>
     "storage.read": (input) => host.readStorage(input),
     "storage.write": ({ origins }) => host.writeStorage(origins),
     "storage.clear": ({ clear }) => host.clearStorage(clear),
+    "extensions.store": () => host.storeExtensions,
   });
 
 /** A host's client, as the server holds one: a call the connection loses fails as `closed`. */
@@ -325,4 +329,7 @@ export const remotePageHost = (client: PageHostClient): PageHost => ({
     client["storage.write"]({ origins }).pipe(Effect.catchTag("RpcClientError", lost)),
   clearStorage: (clear) =>
     client["storage.clear"]({ clear }).pipe(Effect.catchTag("RpcClientError", lost)),
+  storeExtensions: client["extensions.store"]().pipe(
+    Stream.catchTag("RpcClientError", (cause) => Stream.fromEffect(lost(cause))),
+  ),
 });

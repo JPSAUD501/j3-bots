@@ -4,15 +4,34 @@
 // Apart from the package's index, so a build script reaches it without the
 // driver and Playwright.
 export { BUNDLED_EXTENSIONS, type BundledExtension, UBLOCK_ORIGIN_LITE } from "./bundled.ts";
+export { CHROME_WEB_STORE_PUBLISHER, CrxRejected, type VerifiedCrx, verifyCrx } from "./crx.ts";
 export { ExtensionInstallFailed, installExtensionArchive } from "./install.ts";
 export { type LocalizedManifest, localizedManifest } from "./localize.ts";
 export {
+  accessOf,
   actionOf,
   apiPermissionsOf,
+  askedBeyond,
+  compareVersions,
+  type ExtensionAccess,
   ExtensionManifest,
   ExtensionManifestJson,
   extensionIdOf,
   hostAccessOf,
   optionsPageOf,
+  SERVER_BROWSER_LACKS,
   unpackedExtensionIdOf,
 } from "./manifest.ts";
+export {
+  askStore,
+  downloadFromStore,
+  STORE_UPDATE_SERVICE,
+  type StoreAnswer,
+  type StoreAsker,
+  StoreFailed,
+  type StoreFetched,
+  StoreFetchFailed,
+  fetchFromStore,
+  installFromStore,
+  StoreWithdrawal,
+} from "./store.ts";

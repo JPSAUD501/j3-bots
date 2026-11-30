@@ -96,7 +96,8 @@ export default defineConfig({
     },
     {
       ...shared(),
-      entry: { preload: "src/preload.ts" },
+      // The app's windows' preload, and the Chrome Web Store page's (decision 0129).
+      entry: { preload: "src/preload.ts", storePage: "src/browser/storePage.preload.ts" },
       format: "cjs",
       outDir: "dist",
       clean: false,

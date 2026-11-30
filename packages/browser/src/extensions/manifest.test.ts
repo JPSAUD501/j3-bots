@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, it } from "@effect/vitest";
-import { unpackedExtensionIdOf } from "./manifest.ts";
+import { accessOf, askedBeyond, compareVersions, unpackedExtensionIdOf } from "./manifest.ts";
 
 // The ids Electron 44.10.1 gave these two folders as it loaded them
 // unpacked, on Linux: one with no key, one with this key.
@@ -23,4 +23,32 @@ it("names an unpacked extension as Chromium does: by its folder, or by its key",
     unpackedExtensionIdOf("C:\\elsewhere", { ...manifest, key: pem }, true),
     "ddjfmhhaopmcajebdlgpdmlekmmfphai",
   );
+});
+
+it("counts what a version asks for beyond the person's agreement, a site asked as another pattern too", () => {
+  const next = {
+    ...manifest,
+    permissions: ["storage", "tabs", "https://a.test/*"],
+    host_permissions: ["https://b.test/*"],
+    content_scripts: [{ matches: ["https://*.b.test/*"] }],
+    optional_permissions: ["debugger"],
+    optional_host_permissions: ["https://c.test/*"],
+  };
+  assert.deepStrictEqual(
+    askedBeyond(next, {
+      permissions: ["storage"],
+      hosts: ["https://a.test/*", "https://b.test/*"],
+    }),
+    { permissions: ["tabs", "debugger"], hosts: ["https://c.test/*", "https://*.b.test/*"] },
+  );
+  assert.deepStrictEqual(askedBeyond(next, accessOf(next)), { permissions: [], hosts: [] });
+});
+
+it("orders versions number by number, as Chromium does, and knows no other", () => {
+  assert.isAbove(compareVersions("1.10", "1.9") ?? 0, 0);
+  assert.isBelow(compareVersions("2026.1124.1811", "2026.1201.0") ?? 0, 0);
+  assert.strictEqual(compareVersions("1.0", "1.0.0"), 0);
+  assert.isNull(compareVersions("1.02", "1.2"));
+  assert.isNull(compareVersions("1.2.3.4.5", "1"));
+  assert.isNull(compareVersions("65536", "1"));
 });

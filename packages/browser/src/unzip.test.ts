@@ -6,7 +6,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
-import { unzip } from "./unzip.ts";
+import { unzip, type UnzipOptions } from "./unzip.ts";
 
 /** An entry of a test archive: a file, or a link to `to`, with Unix permissions. */
 type TestEntry =
@@ -59,7 +59,7 @@ const zipOf = (entries: ReadonlyArray<TestEntry>): Uint8Array => {
 };
 
 /** Unpacks a zip of `entries` into a fresh folder, inside a fresh parent: the folder and the parent. */
-const unpack = (entries: ReadonlyArray<TestEntry>, options?: { readonly links: boolean }) =>
+const unpack = (entries: ReadonlyArray<TestEntry>, options?: UnzipOptions) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -103,6 +103,24 @@ it.effect("refuses an entry that leads out of the folder, and writes nothing out
     const absolute = yield* unpack([{ name: "/tmp/j3-unzip-absolute", text: "out" }]);
     assert.strictEqual(absolute.result._tag, "Failure");
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect(
+  "refuses an archive whose files come to more than it may hold, and writes none of them",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const entries = [
+        { name: "one.txt", text: "12345" },
+        { name: "two.txt", text: "67890" },
+      ];
+      const over = yield* unpack(entries, { links: false, maxBytes: 9 });
+      assert.strictEqual(over.result._tag, "Failure");
+      assert.deepStrictEqual(yield* fs.readDirectory(over.into), []);
+
+      const within = yield* unpack(entries, { links: false, maxBytes: 10 });
+      assert.strictEqual(within.result._tag, "Success");
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
 // Permission bits and links, as the Linux and macOS archives carry them.

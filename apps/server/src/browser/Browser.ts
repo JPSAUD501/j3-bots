@@ -520,6 +520,29 @@ export const layer = Layer.effect(
         );
       });
 
+    /**
+     * What `device` runs from the Chrome Web Store stops being followed once
+     * it is revoked (decision 0129). One watch per device the server's
+     * browser follows.
+     */
+    const followWatched = new Set<DeviceId>();
+    const forgottenOnRevoke = (device: DeviceId) =>
+      Effect.suspend(() => {
+        if (followWatched.has(device)) return Effect.void;
+        followWatched.add(device);
+        return auth
+          .revoked(device)
+          .pipe(
+            Effect.andThen(serverBrowser.storeExtensions.forget(device)),
+            Effect.ensuring(Effect.sync(() => followWatched.delete(device))),
+            Effect.forkIn(serviceScope),
+            Effect.asVoid,
+          );
+      });
+    yield* Effect.forEach(yield* serverBrowser.storeExtensions.devices, forgottenOnRevoke, {
+      discard: true,
+    });
+
     const hostOf = (tab: Tab): Host | undefined => {
       const key = keyOfWhere(tab.where);
       return key === null ? undefined : hosts.get(key);
@@ -1037,6 +1060,20 @@ export const layer = Layer.effect(
         ),
         Effect.forkScoped,
       );
+      // The extensions from the store a desktop runs, which the server's browser runs too.
+      if (hello.host.kind === "desktop" && hello.capabilities.storeExtensions === true) {
+        const { device } = hello.host;
+        yield* forgottenOnRevoke(device);
+        yield* host.storeExtensions.pipe(
+          Stream.runForEach((extensions) =>
+            serverBrowser.storeExtensions.heard(device, extensions),
+          ),
+          Effect.catchCause((cause) =>
+            Effect.logWarning("A desktop's extensions from the store were not heard", cause),
+          ),
+          Effect.forkScoped,
+        );
+      }
       // First of all, while the host still answers: what it changed since it
       // was last read goes to the sign-ins.
       yield* Effect.addFinalizer(() => synced.flush);

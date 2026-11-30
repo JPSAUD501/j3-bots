@@ -899,6 +899,13 @@ export const launchServerHost = (input: {
       fillLogin: () => personsOnly,
       takeLogin: () => personsOnly,
       readLogin: () => personsOnly,
+      // It runs them itself: it is told of none.
+      storeExtensions: Stream.fail(
+        new BrowserHostError({
+          reason: "unsupported",
+          detail: "The server's browser runs the extensions the app tells it of.",
+        }),
+      ),
       // Always under automation, which its pages always say: there is nothing to change.
       automation: ({ tab }) =>
         Effect.suspend(() =>

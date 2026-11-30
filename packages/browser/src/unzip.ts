@@ -2,6 +2,7 @@
 // @effect-diagnostics nodeBuiltinImport:off -- Reading a zip's entries where they lie takes positional reads, and inflating them takes zlib's raw inflate, neither of which Effect's platform offers.
 import * as NodeFs from "node:fs";
 import * as NodePath from "node:path";
+import * as NodeUtil from "node:util";
 import * as NodeZlib from "node:zlib";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -11,7 +12,11 @@ import * as Schema from "effect/Schema";
 // holds is read: entries stored or deflated, files, folders and links, no
 // zip64. Every name is checked to stay inside the folder before anything is
 // written, and a link may point only inside it too; an extension's archive
-// may hold no link at all, as Chromium's own unpacker refuses one.
+// may hold no link at all, as Chromium's own unpacker refuses one. An
+// archive may be held to a total size, checked against its directory before
+// anything is written and against each entry as it is inflated. Inflating
+// runs on zlib's own threads, so a large archive does not hold up the
+// process that unpacks it, such as the desktop app's main process.
 
 /** The archive is not one this reader unpacks, or a write failed. */
 export class UnzipFailed extends Schema.TaggedError<UnzipFailed>()("UnzipFailed", {
@@ -122,6 +127,8 @@ const directoryOf = async (fd: number, size: number): Promise<ReadonlyArray<Entr
   return entries;
 };
 
+const inflateRaw = NodeUtil.promisify(NodeZlib.inflateRaw);
+
 /** The entry's bytes, inflated and of the size its directory says. */
 const contentOf = async (fd: number, entry: Entry): Promise<Buffer> => {
   const header = await readAt(fd, entry.localOffset, 30);
@@ -129,7 +136,11 @@ const contentOf = async (fd: number, entry: Entry): Promise<Buffer> => {
   const start = entry.localOffset + 30 + header.readUInt16LE(26) + header.readUInt16LE(28);
   const stored = await readAt(fd, start, entry.compressedSize);
   const bytes =
-    entry.method === 0 ? stored : NodeZlib.inflateRawSync(stored, { maxOutputLength: entry.size });
+    entry.method === 0
+      ? stored
+      : await inflateRaw(stored, { maxOutputLength: Math.max(entry.size, 1) }).catch(() => {
+          throw failed("An entry's size is not the one it says.");
+        });
   if (bytes.length !== entry.size) throw failed("An entry's size is not the one it says.");
   return bytes;
 };
@@ -145,19 +156,28 @@ const inside = (into: string, name: string): string | null => {
 };
 
 /**
- * Unpacks the zip `archive` into the empty folder `into`. `links: false`
- * refuses an archive that holds a link.
+ * How an archive may be unpacked: `links: false` refuses one that holds a
+ * link; `maxBytes` refuses one whose files come to more than that, in all.
  */
+export interface UnzipOptions {
+  readonly links: boolean;
+  readonly maxBytes?: number;
+}
+
+/** Unpacks the zip `archive` into the empty folder `into`. */
 export const unzip = (
   archive: string,
   into: string,
-  options: { readonly links: boolean } = { links: true },
+  options: UnzipOptions = { links: true },
 ): Effect.Effect<void, UnzipFailed> =>
   Effect.gen(function* () {
     const root = NodePath.resolve(into);
     yield* withFile(archive, async (fd) => {
       const { size } = await NodeFs.promises.stat(archive);
       const entries = await directoryOf(fd, size);
+      const total = entries.reduce((sum, entry) => sum + entry.size, 0);
+      if (options.maxBytes !== undefined && total > options.maxBytes)
+        throw failed("Its files are larger, in all, than this archive may hold.");
       const links: Array<{ readonly target: string; readonly to: string }> = [];
       for (const entry of entries) {
         const target = inside(root, entry.name);

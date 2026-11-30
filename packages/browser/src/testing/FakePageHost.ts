@@ -15,6 +15,7 @@ import {
   BrowserLoginTaken,
   type BrowserOriginStorage,
   type BrowserPageState,
+  type BrowserStoreExtension,
   type BrowserTabRef,
   type BrowserViewArea,
   type LoginFillFields,
@@ -28,6 +29,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import { addressOf } from "../driver/address.ts";
 import type { PageHost, PageHostPayload } from "../PageHost.ts";
 
@@ -181,6 +183,8 @@ export interface FakePageHost extends PageHost {
   }>;
   /** The files given for uploads, by the path the host answered. */
   readonly files: Effect.Effect<ReadonlyMap<string, Uint8Array>>;
+  /** The extensions from the store the host runs from now on, which `extensions.store` tells. */
+  readonly runFromStore: (extensions: ReadonlyArray<BrowserStoreExtension>) => Effect.Effect<void>;
 }
 
 interface FakeTab {
@@ -256,6 +260,7 @@ export const makeFakePageHost = (
     };
     const watchers = new Map<BrowserTabRef, Watcher>();
     let frames = 0;
+    const fromStore = yield* SubscriptionRef.make<ReadonlyArray<BrowserStoreExtension>>([]);
 
     const applyCookies = (changes: BrowserCookieChanges) => {
       for (const removed of changes.removed) cookies.delete(cookieKey(removed));
@@ -707,6 +712,11 @@ export const makeFakePageHost = (
             }),
           ),
         ),
+      storeExtensions:
+        capabilities.storeExtensions === true
+          ? SubscriptionRef.changes(fromStore)
+          : Stream.fail(new BrowserHostError({ reason: "unsupported" })),
+      runFromStore: (extensions) => SubscriptionRef.set(fromStore, extensions),
       calls: Effect.sync(() => [...calls]),
       tabs: Effect.sync(() => [...tabs.values()].map((tab) => tab.state)),
       emit: (event) => PubSub.publish(events, event).pipe(Effect.asVoid),

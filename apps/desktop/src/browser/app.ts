@@ -89,6 +89,7 @@ import { type DesktopBrowser, type LocalBrowserEvent, makeDesktopBrowser } from 
 import { linkToServer } from "./link.ts";
 import { makePagePermissions } from "./pagePermissions.ts";
 import { makeExtensions } from "./extensions.ts";
+import { serveStorePage } from "./storePage.ts";
 import { fetchThroughPage } from "./pageFetch.ts";
 import { BROWSER_PARTITION, pageMayGo } from "./policy.ts";
 import { type BrowserSession, makeSessionStore, SESSION_TABS_KEPT } from "./sessionStore.ts";
@@ -387,7 +388,7 @@ export const serveBrowser = (options: {
     const openForExtension = Effect.fn("DesktopBrowser.openForExtension")(function* (
       url: string,
       active: boolean,
-    ) {
+    ): Effect.fn.Return<WebContents, BrowserHostError> {
       yield* Deferred.await(restored);
       if (url !== "" && !pageMayGo(url))
         return yield* new BrowserHostError({
@@ -430,9 +431,17 @@ export const serveBrowser = (options: {
       },
       changed: () => extensionsChanged(),
     });
+    // The Chrome Web Store's install button, where extensions run (decision 0129).
+    if (extensions.state().unavailable === null)
+      yield* serveStorePage({
+        shared: electronSession.fromPartition(BROWSER_PARTITION),
+        preload: path.join(path.dirname(options.preload), "storePage.cjs"),
+        extensions,
+      });
 
     const browser = yield* makeDesktopBrowser({
       permissions,
+      storeExtensions: extensions.storeExtensions,
       // On Wayland no window is out of the person's sight: the tabs no window
       // shows wait hidden in one of the app's on their screen.
       ...(onWayland()

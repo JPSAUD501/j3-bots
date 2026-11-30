@@ -36,6 +36,9 @@ export class ExtensionInstallFailed extends Schema.TaggedError<ExtensionInstallF
   }
 }
 
+/** The most an extension's files may come to, unpacked: the store's packages are at most 256 MB. */
+const MOST_UNPACKED_BYTES = 512 * 1024 * 1024;
+
 const failed = (reason: ExtensionInstallFailed["reason"], detail: string) =>
   new ExtensionInstallFailed({ reason, detail });
 
@@ -66,7 +69,7 @@ export const installExtensionArchive = Effect.fn("extensions.installArchive")(fu
     .makeDirectory(staging, { recursive: true, mode: 0o755 })
     .pipe(Effect.mapError(filesFailed));
   return yield* Effect.gen(function* () {
-    yield* unzip(input.archive, staging, { links: false }).pipe(
+    yield* unzip(input.archive, staging, { links: false, maxBytes: MOST_UNPACKED_BYTES }).pipe(
       Effect.mapError((cause) => failed("archive", cause.detail)),
     );
     const manifestFile = path.join(staging, "manifest.json");

@@ -6,6 +6,7 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import { MAX_ATTACHMENT_NAME_LENGTH, MAX_ATTACHMENT_SIZE } from "./attachment.ts";
 import { DeviceId, NonNegativeInt, PositiveInt } from "./base.ts";
 import {
+  BrowserExtensionId,
   BrowserLoginOffer,
   BrowserPageInput,
   BrowserTabIcon,
@@ -263,6 +264,9 @@ export const MAX_BROWSER_FILL_LENGTH = 10_000;
  * - `logins`: its app offers the person to save a login they send in a
  *   shared tab, and fills one they pick (decision 0114): `logins.read`,
  *   `logins.take` and `tab.fillLogin`.
+ * - `storeExtensions`: it runs extensions the person added from the Chrome
+ *   Web Store, and tells which (`extensions.store`), so the server's
+ *   browser runs them too (decision 0129).
  */
 export const BrowserHostCapabilities = Schema.Struct({
   screencast: Schema.optionalKey(Schema.Literal(true)),
@@ -279,6 +283,7 @@ export const BrowserHostCapabilities = Schema.Struct({
   icons: Schema.optionalKey(Schema.Literal(true)),
   emulation: Schema.optionalKey(Schema.Literal(true)),
   logins: Schema.optionalKey(Schema.Literal(true)),
+  storeExtensions: Schema.optionalKey(Schema.Literal(true)),
 });
 export type BrowserHostCapabilities = typeof BrowserHostCapabilities.Type;
 
@@ -358,6 +363,26 @@ export const BrowserHostHello = Schema.Struct({
   restored: Schema.optionalKey(Schema.Array(BrowserTabRef)),
 });
 export type BrowserHostHello = typeof BrowserHostHello.Type;
+
+/**
+ * An extension the person added from the Chrome Web Store on a desktop, and
+ * runs there (decision 0129): its version there, and what the person agreed
+ * it may use, the APIs (`permissions`, by their manifest names) and the
+ * sites (`hosts`, as match patterns) that version asks for. The server's
+ * browser runs a version of it only within that.
+ */
+export const BrowserStoreExtension = Schema.Struct({
+  id: BrowserExtensionId,
+  version: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)),
+  permissions: Schema.Array(Schema.String.check(Schema.isMaxLength(128))).check(
+    Schema.isMaxLength(200),
+  ),
+  hosts: Schema.Array(Schema.String.check(Schema.isMaxLength(1024))).check(Schema.isMaxLength(200)),
+});
+export type BrowserStoreExtension = typeof BrowserStoreExtension.Type;
+
+/** The most extensions from the store a host tells of. */
+export const MAX_BROWSER_STORE_EXTENSIONS = 200;
 
 /**
  * Why a host refused or could not finish a call. `detail` is the host's
@@ -838,5 +863,17 @@ export const BrowserHostRpcs = RpcGroup.make(
       ]),
     },
     error: BrowserHostError,
+  }),
+  /**
+   * For a host with `storeExtensions`: the extensions from the Chrome Web
+   * Store it runs, those on and not withdrawn by Google, at once and again
+   * whenever they change, until the connection ends.
+   */
+  Rpc.make("extensions.store", {
+    success: Schema.Array(BrowserStoreExtension).check(
+      Schema.isMaxLength(MAX_BROWSER_STORE_EXTENSIONS),
+    ),
+    error: BrowserHostError,
+    stream: true,
   }),
 );

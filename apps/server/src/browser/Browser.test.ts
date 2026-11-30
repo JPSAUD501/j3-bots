@@ -3,6 +3,7 @@ import { assert, it } from "@effect/vitest";
 import { type FakePageHost, makeFakePageHost } from "@j3-bots/browser/testing";
 import {
   type BotId,
+  BrowserExtensionId,
   BrowserHostError,
   BrowserTabRef,
   DeviceId,
@@ -368,6 +369,30 @@ it.effect("ends a person's wait for me once the device that holds it is revoked"
 
     yield* (yield* DeviceAuth).revoke(phone);
     yield* tabsWhen((tabs) => tabs.some((tab) => tab.ref === ref && tab.heldBy === null));
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("follows the extensions from the store a desktop runs, until it is revoked", () =>
+  Effect.gen(function* () {
+    const server = yield* TestServerBrowser;
+    const computer = yield* operatorDevice("Laptop");
+    const { host } = yield* desktop(computer, { storeExtensions: true });
+    const followedBy = (until: (extensions: number | undefined) => boolean) =>
+      Effect.gen(function* () {
+        while (!until((yield* server.followed).get(computer)?.length)) yield* Effect.yieldNow;
+      });
+    const extension = {
+      id: BrowserExtensionId.make("abcdefghijklmnopabcdefghijklmnop"),
+      version: "1.0",
+      permissions: ["storage"],
+      hosts: ["https://example.test/*"],
+    };
+    yield* host.runFromStore([extension]);
+    yield* followedBy((count) => count === 1);
+    assert.deepStrictEqual((yield* server.followed).get(computer), [extension]);
+
+    yield* (yield* DeviceAuth).revoke(computer);
+    yield* followedBy((count) => count === undefined);
   }).pipe(Effect.provide(TestDomain.layer)),
 );
 

@@ -3,6 +3,7 @@ import { type FakePageHost, makeFakePageHost } from "@j3-bots/browser/testing";
 import {
   type BotId,
   BrowserHostError,
+  type BrowserStoreExtension,
   type BrowserTabRef,
   type DeviceId,
 } from "@j3-bots/contracts";
@@ -32,6 +33,8 @@ export class TestServerBrowser extends Context.Service<
      * no page at all, as one that does not load.
      */
     readonly show: (url: string, page: RenderedPage | null) => Effect.Effect<void>;
+    /** The extensions from the store each desktop runs, as the server follows them. */
+    readonly followed: Effect.Effect<ReadonlyMap<DeviceId, ReadonlyArray<BrowserStoreExtension>>>;
   }
 >()("@j3-bots/server/testing/browser/TestServerBrowser") {}
 
@@ -41,7 +44,11 @@ export const testServerBrowserLayer = Layer.effectContext(
     const current = yield* Ref.make(Option.none<FakePageHost>());
     const refused = yield* Ref.make<ServerBrowserUnavailable["reason"] | null>(null);
     const shown = yield* Ref.make(new Map<string, RenderedPage>());
+    const followed = yield* Ref.make<ReadonlyMap<DeviceId, ReadonlyArray<BrowserStoreExtension>>>(
+      new Map(),
+    );
     const control = TestServerBrowser.of({
+      followed: Ref.get(followed),
       current: Ref.get(current),
       running: Ref.get(current).pipe(
         Effect.flatMap(
@@ -62,6 +69,22 @@ export const testServerBrowserLayer = Layer.effectContext(
     });
     const server = ServerBrowser.of({
       hostStatus: Stream.make(Option.some({ _tag: "ready" as const })),
+      storeExtensions: {
+        heard: (device, extensions) =>
+          Ref.update(followed, (now) => {
+            const next = new Map(now);
+            if (extensions.length === 0) next.delete(device);
+            else next.set(device, extensions);
+            return next;
+          }),
+        forget: (device) =>
+          Ref.update(followed, (now) => {
+            const next = new Map(now);
+            next.delete(device);
+            return next;
+          }),
+        devices: Effect.map(Ref.get(followed), (now) => [...now.keys()]),
+      },
       launch: Effect.gen(function* () {
         const reason = yield* Ref.get(refused);
         if (reason !== null) return yield* new ServerBrowserUnavailable({ reason });

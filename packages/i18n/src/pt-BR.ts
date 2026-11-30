@@ -710,7 +710,7 @@ const sentences = {
   // The extensions of the shared tabs: desktopBrowser.extensions.*
   "desktopBrowser.extensions": "Extensões",
   "desktopBrowser.extensions.description":
-    "As extensões rodam em todas as abas que você e seus bots compartilham, nunca numa aba privada. O uBlock Origin Lite vem com o J3 Bots e bloqueia anúncios e rastreadores.",
+    "As extensões rodam em todas as abas que você e seus bots compartilham, nunca numa aba privada. O uBlock Origin Lite vem com o J3 Bots e bloqueia anúncios e rastreadores. As que você adiciona da Chrome Web Store rodam também no navegador dos seus bots no servidor.",
   "desktopBrowser.extensions.manage": "Gerenciar extensões",
   "desktopBrowser.extensions.loadUnpacked": "Carregar sem compactação",
   "desktopBrowser.extensions.loadFailed":
@@ -730,17 +730,51 @@ const sentences = {
   "desktopBrowser.extensions.remove.title": "Remover {name}?",
   "desktopBrowser.extensions.remove.detail":
     "O que ela guardou neste navegador é apagado. A pasta dela fica como está.",
+  "desktopBrowser.extensions.store": "Da Chrome Web Store",
+  "desktopBrowser.extensions.store.add": "Adicionar da Chrome Web Store",
+  "desktopBrowser.extensions.store.placeholder": "O link ou o id de uma extensão",
+  "desktopBrowser.extensions.store.submit": "Adicionar",
+  "desktopBrowser.extensions.store.fetching": "Buscando…",
+  "desktopBrowser.extensions.store.or": "Ou encontre uma e aperte o botão de adicionar dela na",
+  "desktopBrowser.extensions.store.open": "Chrome Web Store",
+  "desktopBrowser.extensions.store.notStore":
+    "Isso não é um link da Chrome Web Store nem o id de uma extensão.",
+  "desktopBrowser.extensions.store.unknown":
+    "A Chrome Web Store não tem essa extensão para este navegador.",
+  "desktopBrowser.extensions.store.withdrawn": "O Google tirou essa extensão da Chrome Web Store.",
+  "desktopBrowser.extensions.store.unreachable":
+    "A Chrome Web Store não respondeu. Tente de novo daqui a pouco.",
+  "desktopBrowser.extensions.store.package":
+    "Não dá para adicionar essa extensão: o pacote dela não é o da loja, ou este navegador não consegue rodá-la (ele roda só Manifest V3).",
+  "desktopBrowser.extensions.store.installed": "Essa extensão já está aqui.",
+  "desktopBrowser.extensions.review.title": "Adicionar {name}?",
+  "desktopBrowser.extensions.review.from": "Versão {version}, da Chrome Web Store",
+  "desktopBrowser.extensions.review.add": "Adicionar extensão",
+  "desktopBrowser.extensions.withdrawn.malware":
+    "O Google tirou essa extensão da Chrome Web Store por ser malware, então ela está desligada e assim fica.",
+  "desktopBrowser.extensions.withdrawn.policy":
+    "O Google tirou essa extensão da Chrome Web Store por quebrar as regras dela, então ela está desligada e assim fica.",
+  "desktopBrowser.extensions.withdrawn.unwanted":
+    "O Google tirou essa extensão da Chrome Web Store por ser software indesejado, então ela está desligada e assim fica.",
+  "desktopBrowser.extensions.update": "A versão {version} pede mais:",
+  "desktopBrowser.extensions.update.install": "Atualizar",
+  "desktopBrowser.extensions.remove.store":
+    "O que ela guardou neste navegador é apagado junto com a extensão.",
   "desktopBrowser.extensions.sites.all": "Pode ler e alterar todos os sites que você visita",
   "desktopBrowser.extensions.sites.some": "Pode ler e alterar {sites}",
   "desktopBrowser.extensions.sites.none": "Não pode ler nem alterar os sites que você visita",
   "desktopBrowser.extensions.asks": "Também pode: {list}",
   "desktopBrowser.extensions.missing":
-    "Este navegador não tem {list}, então as partes dela que usam isso não funcionam.",
+    "Aqui ela não pode {list}: este navegador não tem o que isso precisa, então essas partes dela não funcionam.",
+  "desktopBrowser.extensions.missingHere":
+    "Aqui ela não pode {list}: o navegador deste app não tem o que isso precisa. No navegador dos seus bots no servidor, ela pode.",
   "desktopBrowser.extensions.privateTab": "As extensões não rodam em abas privadas.",
   "desktopBrowser.extensions.noButtons": "Nenhuma extensão mostra um botão aqui.",
   "desktopBrowser.extensions.permission.activeTab": "ler e alterar a aba em que você a usa",
   "desktopBrowser.extensions.permission.alarms": "rodar em horários marcados",
   "desktopBrowser.extensions.permission.bookmarks": "ler e alterar seus favoritos",
+  "desktopBrowser.extensions.permission.browsingData":
+    "apagar dados de navegação, inclusive os logins",
   "desktopBrowser.extensions.permission.clipboardRead": "ler o que você copia",
   "desktopBrowser.extensions.permission.clipboardWrite":
     "colocar coisas na sua área de transferência",
@@ -748,15 +782,25 @@ const sentences = {
   "desktopBrowser.extensions.permission.cookies": "ler e alterar cookies",
   "desktopBrowser.extensions.permission.declarativeNetRequest":
     "bloquear ou alterar o que as páginas carregam",
+  "desktopBrowser.extensions.permission.debugger":
+    "controlar as abas por completo e ler tudo nelas, inclusive os sites em que há login",
   "desktopBrowser.extensions.permission.downloads": "gerenciar seus downloads",
   "desktopBrowser.extensions.permission.geolocation": "saber onde você está",
   "desktopBrowser.extensions.permission.history": "ler e alterar seu histórico",
+  "desktopBrowser.extensions.permission.identity": "entrar nos serviços dela com as suas contas",
+  "desktopBrowser.extensions.permission.idle": "saber quando você está longe do computador",
   "desktopBrowser.extensions.permission.management": "gerenciar suas outras extensões",
   "desktopBrowser.extensions.permission.nativeMessaging": "conversar com apps deste computador",
   "desktopBrowser.extensions.permission.notifications": "mostrar notificações",
   "desktopBrowser.extensions.permission.offscreen": "trabalhar numa página que você não vê",
+  "desktopBrowser.extensions.permission.privacy":
+    "mudar as configurações de privacidade do navegador",
+  "desktopBrowser.extensions.permission.proxy":
+    "passar tudo o que o navegador carrega por um servidor que ela escolhe",
   "desktopBrowser.extensions.permission.scripting": "rodar scripts dela nas páginas",
+  "desktopBrowser.extensions.permission.sidePanel": "mostrar um painel ao lado das páginas",
   "desktopBrowser.extensions.permission.storage": "guardar os próprios dados",
+  "desktopBrowser.extensions.permission.tabGroups": "agrupar e mover suas abas",
   "desktopBrowser.extensions.permission.tabs": "ver os endereços e títulos das suas abas",
   "desktopBrowser.extensions.permission.unlimitedStorage": "guardar dados sem limite de tamanho",
   "desktopBrowser.extensions.permission.userScripts": "rodar scripts que você adiciona",
