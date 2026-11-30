@@ -35,8 +35,9 @@ const savedWith = (file: string, words: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     return yield* fs.readFileString(file).pipe(
-      Effect.flatMap((text) =>
-        words.every((word) => text.includes(word)) ? Effect.succeed(text) : Effect.fail("short"),
+      Effect.filterOrFail(
+        (text) => words.every((word) => text.includes(word)),
+        () => "short",
       ),
       Effect.retry(Schedule.spaced("100 millis")),
       Effect.timeout(STEP),
@@ -63,8 +64,9 @@ const textAt = (app: ElectronApplication, url: string) =>
       url,
     ),
   ).pipe(
-    Effect.flatMap((text) =>
-      typeof text === "string" && text !== "" ? Effect.succeed(text) : Effect.fail("none"),
+    Effect.filterOrFail(
+      (text): text is string => typeof text === "string" && text !== "",
+      () => "none",
     ),
     Effect.retry(Schedule.spaced("100 millis")),
     Effect.timeout(STEP),
@@ -95,7 +97,10 @@ const sourceOf = (app: ElectronApplication, url: string) =>
     Effect.flatMap((answer) =>
       answer === null ? Effect.fail("none") : Effect.succeed(decodeEvaluated(answer).result.value),
     ),
-    Effect.flatMap((text) => (text === "" ? Effect.fail("empty") : Effect.succeed(text))),
+    Effect.filterOrFail(
+      (text) => text !== "",
+      () => "empty",
+    ),
     Effect.retry(Schedule.spaced("100 millis")),
     Effect.timeout(STEP),
   );
