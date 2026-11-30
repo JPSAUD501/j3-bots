@@ -16,8 +16,8 @@
  * the body's color, and a status light's cutout in the color of what the
  * avatar sits on, so a renderer only paints shapes in order, back to front:
  * the floor's shadow (large avatars only), stalk, body, lens, pupil, spiral,
- * glint, cheek, lids, closed-eye arc, blush, mouth, the light's cutout,
- * signal, light.
+ * glint, cheek, lids, closed-eye arc, laughing eye, blush, mouth, the light's
+ * cutout, signal, light, and a laugh's sparkles (large avatars only).
  */
 import { avatarShapes } from "./avatarShapes.ts";
 import {
@@ -70,6 +70,8 @@ export interface AvatarFace {
   readonly curve: number;
   /** The closed eye's tilt, in degrees. */
   readonly roll: number;
+  /** The closed eye squeezed into a laugh, 0 to 1: from half on it shows as a thick dark ^ (`avatarCaret`) in place of its arc. */
+  readonly laugh: number;
   /** A cheek pushing up from under the eye, 0 to 1: the eye smiles. */
   readonly cheek: number;
   /** How far the eye sits above its place. */
@@ -109,6 +111,8 @@ export interface AvatarFace {
   readonly dizzyTurn: number;
   /** A blush on both sides under the eye, 0 to 1. */
   readonly blush: number;
+  /** Seconds into a burst of sparkles off the top (`avatarSparkles`); null when none is flying. */
+  readonly sparkles: number | null;
   readonly signal: AvatarSignal | null;
   /** The working ring's turn, in degrees. */
   readonly ring: number;
@@ -155,6 +159,9 @@ export interface AvatarFrame {
   readonly arc: string;
   readonly arcOpacity: number;
   readonly arcWidth: number;
+  /** The laughing eye (`avatarCaret`), stroked in the pupil's color, `caretWidth` wide with round caps and joins; it shows in place of the arc. */
+  readonly caretOpacity: number;
+  readonly caretWidth: number;
   /** In the body's frame; filled in the pupil's color. No mouth when `ry` is 0. */
   readonly mouth: {
     readonly cx: number;
@@ -190,6 +197,12 @@ export interface AvatarFrame {
     readonly ry: number;
     readonly opacity: number;
   } | null;
+  /**
+   * Places each of a burst's sparkles (`avatarSparkles`) in the box, not the
+   * body; a sparkle not yet out or already gone has no size. Null when no
+   * burst is flying, and on an avatar smaller than `avatarSparkles.from`.
+   */
+  readonly sparkles: readonly [AvatarMatrix, AvatarMatrix, AvatarMatrix] | null;
 }
 
 /**
@@ -210,6 +223,45 @@ export const avatarSpiral = {
   })(),
   width: 2,
 } as const;
+
+/**
+ * The laughing eye, in the eye's frame: a ^ squeezed shut, stroked in the
+ * pupil's color, thick enough to read as a closed eye in a list, and with no
+ * light in it, so it never reads as a squint or a tear.
+ */
+export const avatarCaret = {
+  d: "M-10 5.5Q-5 -1.5 0 -5.5Q5 -1.5 10 5.5",
+  width: 5.5,
+  smallWidth: 7,
+} as const;
+
+/**
+ * The sparkles a laugh throws off the top of a large avatar, in the box: three
+ * four-pointed stars filled with `avatar-sparkle`, each out `life` seconds,
+ * starting `at` seconds into the burst, rising `rise` units from `above` the
+ * antenna's root and drifting out `x` units to a side as they grow and shrink
+ * again, a quarter turn as they go. Avatars smaller than `from` px throw none:
+ * there they would be specks.
+ */
+export const avatarSparkles = {
+  d: "M0 -5Q0.9 -0.9 5 0Q0.9 0.9 0 5Q-0.9 0.9 -5 0Q-0.9 -0.9 0 -5Z",
+  stars: [
+    { at: 0, x: -14, size: 0.9 },
+    { at: 0.18, x: 13, size: 1.15 },
+    { at: 0.34, x: -4, size: 0.9 },
+  ],
+  life: 0.32,
+  above: 12,
+  rise: 14,
+  over: 0.66,
+  from: 56,
+} as const;
+
+/**
+ * How much higher a laughing small avatar rises off the ground: in a list a
+ * laugh's hops would move it by a pixel or two, too little to read as a hop.
+ */
+const SMALL_LAUGH_RISE = 0.5;
 
 /** The blush, two soft ovals under the eye in the eye's frame, filled with `avatarEye.blush`. */
 export const avatarBlush = [
@@ -343,7 +395,7 @@ export function avatarFrame(
   const b = turnOf(Math.sin(t) * sx);
   const c = turnOf(-Math.sin(t) * sy);
   const d = turnOf(Math.cos(t) * sy);
-  const rise = face.hop + face.bob;
+  const rise = (face.hop + face.bob) * (small ? 1 + SMALL_LAUGH_RISE * clamp01(face.laugh) : 1);
   const placed: AvatarMatrix = [
     a,
     b,
@@ -387,6 +439,8 @@ export function avatarFrame(
   const signalScale = small ? 1.25 : 1;
   const lightR = length((little ? littleFace.light : small ? 6.4 : 4.8) * face.lightScale);
   const ring = turnOf((face.ring * Math.PI) / 180);
+  const shutOpacity = onStep(clamp01((face.shut - 0.5) * 2), 1 / 32);
+  const laughing = face.laugh >= 0.5;
 
   return {
     body,
@@ -418,8 +472,10 @@ export function avatarFrame(
     upperLid: segment(lid, top, true),
     lowerLid: segment(lid, bottom, false),
     arc: `M${turn(-10.5, k * 0.45)}Q${turn(0, -k)} ${turn(10.5, k * 0.45)}`,
-    arcOpacity: onStep(clamp01((face.shut - 0.5) * 2), 1 / 32),
+    arcOpacity: laughing ? 0 : shutOpacity,
     arcWidth: small ? 5 : 3.8,
+    caretOpacity: laughing ? shutOpacity : 0,
+    caretWidth: small ? avatarCaret.smallWidth : avatarCaret.width,
     mouth: {
       cx: shape.eye.x,
       cy: length(eyeY + R * scale + 6.5),
@@ -435,7 +491,38 @@ export function avatarFrame(
     signal: [signalScale, 0, 0, signalScale, tipX, tipY],
     ring: [Math.cos(ring), Math.sin(ring), -Math.sin(ring), Math.cos(ring), 0, 0],
     shadow: px < avatarShadow.from ? null : shadowAt(rise),
+    sparkles:
+      face.sparkles === null || px < avatarSparkles.from
+        ? null
+        : sparklesAt(face.sparkles, root, length),
   };
+}
+
+/** Where each of a burst's sparkles is `seconds` into it, over an antenna rooted at `root`. */
+function sparklesAt(
+  seconds: number,
+  root: { readonly x: number; readonly y: number },
+  length: (n: number) => number,
+): readonly [AvatarMatrix, AvatarMatrix, AvatarMatrix] {
+  "worklet";
+  const { stars, life, above, rise } = avatarSparkles;
+  const place = (i: number): AvatarMatrix => {
+    const star = stars[i] ?? stars[0];
+    const s = (seconds - star.at) / life;
+    if (s <= 0 || s >= 1) return [0, 0, 0, 0, root.x, root.y];
+    const eased = s * s * (3 - 2 * s);
+    const size = onStep(Math.sin(Math.PI * s) * star.size, 1 / 64);
+    const turn = (s * Math.PI) / 2;
+    return [
+      size * Math.cos(turn),
+      size * Math.sin(turn),
+      -size * Math.sin(turn),
+      size * Math.cos(turn),
+      length(root.x + star.x * (0.6 + 0.6 * s)),
+      length(root.y - above - rise * eased - i * 1.5),
+    ];
+  };
+  return [place(0), place(1), place(2)];
 }
 
 /** The floor's shadow under a body `rise` units off the ground (negative is up). */

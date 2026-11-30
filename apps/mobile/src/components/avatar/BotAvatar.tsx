@@ -5,6 +5,7 @@ import {
   AVATAR_EYE,
   avatarBlush,
   avatarBodyColor,
+  avatarCaret,
   avatarEye,
   type AvatarFace,
   type AvatarFrame,
@@ -16,6 +17,7 @@ import {
   avatarShadow,
   avatarSignals,
   type AvatarSignal,
+  avatarSparkles,
   avatarSpiral,
   avatarViewBox,
   littleFace,
@@ -661,6 +663,7 @@ function MovingAvatar({
             frame={frame}
             body={paint.body}
             arcWidth={avatarFrame(shape, still, size).arcWidth}
+            caretWidth={avatarFrame(shape, still, size).caretWidth}
           />
           <AnimatedEllipse animatedProps={mouthProps} rx={5.2} fill={avatarEye.pupil} />
           <AnimatedCircle animatedProps={cutProps} fill={cut} />
@@ -683,6 +686,7 @@ function MovingAvatar({
           />
           <AnimatedCircle animatedProps={lightProps} fill={paint.light(still.light)} />
         </AnimatedG>
+        {size >= avatarSparkles.from && <Sparkles frame={frame} />}
       </Svg>
     </Animated.View>
   );
@@ -748,7 +752,7 @@ export function LittleBody({
           strokeWidth={outline + littleFace.outline}
           strokeLinejoin="round"
         />
-        <Eye frame={frame} body={body} arcWidth={5} />
+        <Eye frame={frame} body={body} arcWidth={5} caretWidth={avatarCaret.smallWidth} />
         <AnimatedCircle animatedProps={lightProps} fill={rim} />
       </AnimatedG>
     </Svg>
@@ -759,10 +763,12 @@ function Eye({
   frame,
   body,
   arcWidth,
+  caretWidth,
 }: {
   readonly frame: SharedValue<AvatarFrame>;
   readonly body: string;
   readonly arcWidth: number;
+  readonly caretWidth: number;
 }) {
   const eyePart = useDerivedValue(() => joined(frame.get().eye));
   const open = useDerivedValue(() => frame.get().open);
@@ -781,6 +787,7 @@ function Eye({
   });
   const arc = useDerivedValue(() => frame.get().arc);
   const arcOpacity = useDerivedValue(() => frame.get().arcOpacity);
+  const caretOpacity = useDerivedValue(() => frame.get().caretOpacity);
   const spiralOpacity = useDerivedValue(() => frame.get().spiral.opacity);
   const spiralTurn = useDerivedValue(() => joined(frame.get().spiral.turn));
   const blush = useDerivedValue(() => frame.get().blush);
@@ -790,6 +797,7 @@ function Eye({
   const glintProps = useAnimatedProps(() => circleOf(glintPart.get()));
   const lidsProps = useAnimatedProps(() => ({ d: lids.get() }));
   const arcProps = useAnimatedProps(() => ({ d: arc.get(), opacity: arcOpacity.get() }));
+  const caretProps = useAnimatedProps(() => ({ opacity: caretOpacity.get() }));
   const spiralProps = useAnimatedProps(() => ({
     opacity: spiralOpacity.get(),
     matrix: matrixOf(spiralTurn.get()),
@@ -822,6 +830,15 @@ function Eye({
         strokeWidth={arcWidth}
         strokeLinecap="round"
       />
+      <AnimatedPath
+        animatedProps={caretProps}
+        d={avatarCaret.d}
+        fill="none"
+        stroke={avatarEye.pupil}
+        strokeWidth={caretWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
       <AnimatedG animatedProps={blushProps} fill={avatarEye.blush}>
         {avatarBlush.map((cheek) => (
           <Ellipse key={cheek.cx} {...cheek} />
@@ -849,6 +866,40 @@ function Shadow({ frame }: { readonly frame: SharedValue<AvatarFrame> }) {
       cy={avatarShadow.cy}
       fill={floor}
     />
+  );
+}
+
+/** A laugh's sparkles off the top of a large avatar, each as it flies. */
+function Sparkles({ frame }: { readonly frame: SharedValue<AvatarFrame> }) {
+  const sparkle = useColor("accent-avatar-sparkle");
+  return (
+    <>
+      {avatarSparkles.stars.map((star, index) => (
+        <Sparkle key={star.at} frame={frame} index={index} fill={sparkle} />
+      ))}
+    </>
+  );
+}
+
+function Sparkle({
+  frame,
+  index,
+  fill,
+}: {
+  readonly frame: SharedValue<AvatarFrame>;
+  readonly index: number;
+  readonly fill: string;
+}) {
+  // A sparkle not out has no size, and none is out without a burst.
+  const placePart = useDerivedValue(() => {
+    const place = frame.get().sparkles?.[index];
+    return place === undefined ? "0 0 0 0 0 0" : joined(place);
+  });
+  const placeProps = useAnimatedProps(() => ({ matrix: matrixOf(placePart.get()) }));
+  return (
+    <AnimatedG animatedProps={placeProps}>
+      <Path d={avatarSparkles.d} fill={fill} />
+    </AnimatedG>
   );
 }
 

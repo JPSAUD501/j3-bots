@@ -72,6 +72,7 @@
   --scrollbar: oklch(0 0 0 / 0.22);
   --scrim: oklch(0 0 0 / 0.3);
   --avatar-floor: oklch(0 0 0 / 0.14);
+  --avatar-sparkle: oklch(0.72 0.15 80);
   --viewer: #000000;
   --viewer-bar: oklch(0 0 0 / 0.6);
   --viewer-foreground: #ffffff;
@@ -164,6 +165,7 @@
   --scrollbar: oklch(1 0 0 / 0.22);
   --scrim: oklch(0 0 0 / 0.62);
   --avatar-floor: oklch(0 0 0 / 0.42);
+  --avatar-sparkle: oklch(0.86 0.14 88);
   --viewer: #000000;
   --viewer-bar: oklch(0 0 0 / 0.6);
   --viewer-foreground: #ffffff;
@@ -339,6 +341,7 @@
   --color-scrollbar: var(--scrollbar);
   --color-scrim: var(--scrim);
   --color-avatar-floor: var(--avatar-floor);
+  --color-avatar-sparkle: var(--avatar-sparkle);
   --color-viewer: var(--viewer);
   --color-viewer-bar: var(--viewer-bar);
   --color-viewer-foreground: var(--viewer-foreground);

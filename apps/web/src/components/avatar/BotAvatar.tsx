@@ -16,10 +16,12 @@ import {
   type AvatarShapeName,
   avatarBlush,
   avatarBusy,
+  avatarCaret,
   avatarLife,
   avatarFace,
   avatarSeed,
   avatarShadow,
+  avatarSparkles,
   avatarSpiral,
   createAvatar,
   pokeAvatar,
@@ -113,6 +115,7 @@ interface Parts {
   readonly upperLid: SVGPathElement;
   readonly lowerLid: SVGPathElement;
   readonly arc: SVGPathElement;
+  readonly caret: SVGPathElement;
   readonly blush: SVGGElement;
   readonly mouth: SVGEllipseElement;
   readonly stalk: SVGPathElement;
@@ -126,6 +129,8 @@ interface Parts {
   readonly arc1: SVGPathElement;
   readonly dot0: SVGCircleElement;
   readonly dot1: SVGCircleElement;
+  readonly sparkles: SVGGElement;
+  readonly sparkle: readonly [SVGPathElement, SVGPathElement, SVGPathElement];
 }
 
 function partsOf(svg: SVGSVGElement): Parts {
@@ -146,6 +151,7 @@ function partsOf(svg: SVGSVGElement): Parts {
     upperLid: part("upper-lid", SVGPathElement),
     lowerLid: part("lower-lid", SVGPathElement),
     arc: part("arc", SVGPathElement),
+    caret: part("caret", SVGPathElement),
     blush: part("blush", SVGGElement),
     mouth: part("mouth", SVGEllipseElement),
     stalk: part("stalk", SVGPathElement),
@@ -159,6 +165,12 @@ function partsOf(svg: SVGSVGElement): Parts {
     arc1: part("arc-1", SVGPathElement),
     dot0: part("dot-0", SVGCircleElement),
     dot1: part("dot-1", SVGCircleElement),
+    sparkles: part("sparkles", SVGGElement),
+    sparkle: [
+      part("sparkle-0", SVGPathElement),
+      part("sparkle-1", SVGPathElement),
+      part("sparkle-2", SVGPathElement),
+    ],
   };
 }
 
@@ -228,6 +240,8 @@ export function painter(
     set(p.arc, "d", f.arc);
     set(p.arc, "opacity", n(f.arcOpacity));
     set(p.arc, "stroke-width", n(f.arcWidth));
+    set(p.caret, "opacity", n(f.caretOpacity));
+    set(p.caret, "stroke-width", n(f.caretWidth));
     set(p.blush, "visibility", f.blush > 0 ? "visible" : "hidden");
     if (f.blush > 0) set(p.blush, "opacity", n(f.blush * avatarEye.blushOpacity));
     set(p.mouth, "cx", n(f.mouth.cx));
@@ -269,6 +283,13 @@ export function painter(
         break;
       case null:
         break;
+    }
+    set(p.sparkles, "visibility", f.sparkles === null ? "hidden" : "visible");
+    if (f.sparkles !== null) {
+      for (const [i, place] of f.sparkles.entries()) {
+        const sparkle = p.sparkle[i];
+        if (sparkle !== undefined) set(sparkle, "transform", matrixAttribute(place));
+      }
     }
   };
 }
@@ -460,6 +481,15 @@ export function AvatarParts({
             <path data-part="lower-lid" fill="var(--avatar-body)" />
           </g>
           <path data-part="arc" fill="none" stroke={avatarEye.lens} strokeLinecap="round" />
+          <path
+            data-part="caret"
+            d={avatarCaret.d}
+            fill="none"
+            stroke={avatarEye.pupil}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            opacity={0}
+          />
           <g data-part="blush" fill={avatarEye.blush} visibility="hidden">
             {avatarBlush.map((cheek) => (
               <ellipse key={cheek.cx} {...cheek} />
@@ -499,6 +529,11 @@ export function AvatarParts({
         </g>
         <circle data-part="halo" fill="none" strokeWidth={1.6} visibility="hidden" />
         <circle data-part="light" />
+      </g>
+      <g data-part="sparkles" fill="var(--avatar-sparkle)" visibility="hidden">
+        {avatarSparkles.stars.map((star, i) => (
+          <path key={star.at} data-part={`sparkle-${i}`} d={avatarSparkles.d} />
+        ))}
       </g>
     </>
   );

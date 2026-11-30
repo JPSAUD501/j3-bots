@@ -33,7 +33,13 @@
  * The functions a frame runs are worklets, so the mobile app runs them on the
  * UI thread; elsewhere the directive is an ordinary string.
  */
-import { avatarViewBox, type AvatarFace, type AvatarLight, type AvatarSignal } from "./avatar.ts";
+import {
+  avatarSparkles,
+  avatarViewBox,
+  type AvatarFace,
+  type AvatarLight,
+  type AvatarSignal,
+} from "./avatar.ts";
 import type { AvatarShapeName } from "./names.ts";
 import { springs, springStep, stage, type SpringState } from "./springs.ts";
 
@@ -347,6 +353,8 @@ interface Beat {
   readonly smile?: number;
   /** The eye closed into a happy arc, 0 to 1. */
   readonly happy?: number;
+  /** The closed eye squeezed into a laugh, 0 to 1: a thick dark ^ in place of the arc. */
+  readonly laugh?: number;
   /** The eye dizzy, 0 to 1. */
   readonly dizzy?: number;
   /** The blush showing, 0 to 1. */
@@ -370,6 +378,82 @@ interface Beat {
 }
 
 /**
+ * The giggle's laugh, which hops the whole body: it leans back `lean` degrees
+ * and leaves the ground three times (`hops`, each `hop` seconds, at `at`
+ * seconds into the laugh, `height` units up), rocking `rock` degrees to one
+ * side and then the other with each, stretched up to `stretch` of its height
+ * in the air, never squashed. The eye rises `eyeLift`, the antenna's tip whips
+ * `whip` units from side to side and calms, and `sparkles` seconds in a burst
+ * of sparkles flies off the top (`avatarSparkles`). By `settle` seconds the
+ * body is back where it was.
+ */
+export const avatarGiggle = {
+  hops: [
+    { at: 0.04, height: 9 },
+    { at: 0.22, height: 9 },
+    { at: 0.4, height: 7 },
+  ],
+  hop: 0.17,
+  lean: 6,
+  rock: 4,
+  stretch: 0.03,
+  eyeLift: 2,
+  whip: 9,
+  sparkles: 0.1,
+  settle: 0.95,
+} as const;
+
+/** What the giggle adds to the body `seconds` into it; nothing before or after it. */
+function giggleAt(seconds: number): {
+  readonly rise: number;
+  readonly lean: number;
+  readonly stretch: number;
+  readonly eyeLift: number;
+  readonly whip: number;
+} {
+  "worklet";
+  const { hops, hop, lean, rock, stretch, eyeLift, whip, settle } = avatarGiggle;
+  if (seconds <= 0 || seconds >= settle) {
+    return { rise: 0, lean: 0, stretch: 0, eyeLift: 0, whip: 0 };
+  }
+  let rise = 0;
+  let rocked = 0;
+  for (let i = 0; i < hops.length; i++) {
+    const { at, height } = hops[i] ?? hops[0];
+    const into = (seconds - at) / hop;
+    if (into <= 0 || into >= 1) continue;
+    const up = Math.sin(Math.PI * into);
+    rise += height * up;
+    rocked += up * rock * (i % 2 === 0 ? 1 : -1);
+  }
+  const back = heldBack(seconds, settle);
+  return {
+    rise,
+    lean: back * lean + rocked,
+    stretch: stretch * Math.min(1, rise / 4),
+    eyeLift: back * eyeLift,
+    whip: whip * Math.sin(seconds * 34) * Math.max(0, 1 - seconds / (settle - 0.05)),
+  };
+}
+
+/**
+ * A share, 0 to 1, that comes on over the first 0.1 s, holds to 0.52 s and goes
+ * back to nothing by `end`, a little past it on the way.
+ */
+function heldBack(seconds: number, end: number): number {
+  "worklet";
+  const ease = (n: number) => {
+    const c = Math.min(1, Math.max(0, n));
+    return c * c * (3 - 2 * c);
+  };
+  if (seconds < 0.1) return ease(seconds / 0.1);
+  if (seconds < 0.52) return 1;
+  const s = (seconds - 0.52) / (end - 0.52);
+  const past = Math.min(1, Math.max(0, s * 1.25 - 1));
+  return 1 - ease(s * 1.25) - 0.18 * Math.sin(Math.PI * past * 4) * (1 - s);
+}
+
+/**
  * Everything an avatar does besides holding its state's pose. A press, a
  * change in the app or its own idle clock starts one; the next one replaces it.
  */
@@ -384,11 +468,9 @@ const ACTS = {
     { until: 0.22, launch: 5, tall: 0.05, wide: 1 },
     { until: 0.8, smile: 1, lid: 0, flick: 5 },
   ],
-  // The laugh itself shakes the body (`avatarChuckle`); its beats are the eye's.
-  giggle: [
-    { until: 0.36, happy: 1 },
-    { until: 0.75, happy: 1, smile: 1, blush: 0.3 },
-  ],
+  // The laugh itself moves the body (`avatarGiggle`); its beats are the eye's, and the
+  // last one waits for the body to come back.
+  giggle: [{ until: 0.7, happy: 1, laugh: 1 }, { until: avatarGiggle.settle }],
   twirl: [
     { until: 0.1, duck: 5 },
     { until: 0.75, launch: 12, spin: 1, happy: 1, tall: 0.03 },
@@ -595,45 +677,6 @@ export const tapLadder = [
   "blush",
   "dizzy",
 ] as const satisfies ReadonlyArray<ActName>;
-/**
- * The giggle's laugh, which shakes the whole body: `pulses` quick squashes,
- * `pulse` seconds each and each smaller than the one before, a small rise
- * with each, a wobble from side to side, one side a pulse, and the antenna's
- * tip bobbing against them. Squash is a share of the height, the rest the
- * avatar's units and degrees.
- */
-export const avatarChuckle = {
-  pulse: 0.09,
-  pulses: 4,
-  squash: 0.075,
-  rise: 1.6,
-  lean: 2.6,
-  bob: 3,
-} as const;
-
-/** What the giggle's laugh adds to the body `seconds` into it; nothing before or after it. */
-function chuckleAt(seconds: number): {
-  readonly squash: number;
-  readonly rise: number;
-  readonly lean: number;
-  readonly bob: number;
-} {
-  "worklet";
-  const { pulse, pulses, squash, rise, lean, bob } = avatarChuckle;
-  const span = pulse * pulses;
-  if (seconds <= 0 || seconds >= span) return { squash: 0, rise: 0, lean: 0, bob: 0 };
-  // Each pulse smaller than the last, and the first eased in, so nothing jumps.
-  const fade = (1 - seconds / span) * Math.min(1, seconds / (pulse / 2));
-  const phase = (Math.PI * seconds) / pulse;
-  const up = Math.sin(phase) ** 2;
-  return {
-    squash: squash * fade * up,
-    rise: rise * fade * up,
-    lean: lean * fade * Math.sin(phase),
-    bob: -bob * fade * Math.cos(phase) ** 2,
-  };
-}
-
 /** How long a tap's answer shows under reduced motion, as the happy closed eye alone, in seconds. */
 const RESTING_ANSWER = 0.7;
 
@@ -736,6 +779,7 @@ interface Eased {
   readonly shut: number;
   readonly curve: number;
   readonly roll: number;
+  readonly laugh: number;
   readonly mouth: number;
   readonly eyeLift: number;
   readonly squash: number;
@@ -885,6 +929,7 @@ function settled(state: AvatarState, traits: AvatarTraits, mouth: number): Eased
     shut: p.shut === null ? 0 : 1,
     curve: p.shut?.curve ?? 0,
     roll: p.shut?.roll ?? 0,
+    laugh: 0,
     mouth,
     eyeLift: p.eyeLift,
     squash: p.squash,
@@ -934,6 +979,7 @@ function compose(
     shut: eased.shut,
     curve: eased.curve,
     roll: eased.roll,
+    laugh: eased.laugh,
     cheek: eased.cheek,
     eyeLift: eased.eyeLift,
     mouth: eased.mouth,
@@ -955,6 +1001,7 @@ function compose(
     dizzy: eased.dizzy,
     dizzyTurn,
     blush: eased.blush,
+    sparkles: null,
     signal: p.signal,
     ...signals,
     asleep: state === "offline",
@@ -1129,8 +1176,37 @@ export type AvatarPoke =
 /** `sim` starting `act` now, in place of whatever it was doing. An act that opens with a launch or a spin starts it at once. */
 function begin(sim: AvatarSim, act: ActName, side = 1): AvatarSim {
   "worklet";
-  const started: AvatarSim = { ...sim, act, actAt: sim.time, actSide: side, beat: -1 };
+  const started: AvatarSim = {
+    ...handOverLaugh(sim),
+    act,
+    actAt: sim.time,
+    actSide: side,
+    beat: -1,
+  };
   return startBeat(started, ACTS[act][0], 0);
+}
+
+/**
+ * `sim` with the pose a laugh has it in handed to its springs, for when
+ * something cuts the laugh short: the laugh moves the body by itself
+ * (`giggleAt`), and without this its lean, its rise and the antenna's whip
+ * would vanish in a frame. Whatever comes next moves on from where it is.
+ */
+function handOverLaugh(sim: AvatarSim): AvatarSim {
+  "worklet";
+  if (sim.act !== "giggle") return sim;
+  const laugh = giggleAt(sim.time - sim.actAt);
+  const side = sim.actSide;
+  const rising = laugh.rise > 0;
+  return {
+    ...sim,
+    hop: rising ? { x: Math.min(0, sim.hop.x) - laugh.rise, v: sim.hop.v } : sim.hop,
+    air: sim.air || rising,
+    tilt: { x: sim.tilt.x - laugh.lean * side, v: sim.tilt.v },
+    jelly: { x: sim.jelly.x - laugh.stretch, v: sim.jelly.v },
+    lagX: { x: sim.lagX.x + laugh.whip * side, v: sim.lagX.v },
+    eased: { ...sim.eased, eyeLift: sim.eased.eyeLift - laugh.eyeLift },
+  };
 }
 
 /** What `beat`, the act's `index`th, does as it begins: a launch, a spin, a push to the squash. */
@@ -1202,7 +1278,7 @@ export function pokeAvatar(sim: AvatarSim, poke: AvatarPoke): AvatarSim {
       return begin(woken, dozing ? "wake" : "perk");
     case "press":
       if (reeling(sim)) return sim;
-      return { ...woken, pressed: true, pressedAt: sim.time, act: null };
+      return { ...handOverLaugh(woken), pressed: true, pressedAt: sim.time, act: null };
     case "release":
       return { ...sim, pressed: false };
     case "tap": {
@@ -1332,9 +1408,11 @@ export function setAvatarState(sim: AvatarSim, state: AvatarState): AvatarSim {
     case "speaking":
       return begin(turned, "smile");
     case "idle":
-      return sim.state === "unread" ? turned : { ...turned, act: null, blinkAt: sim.time };
+      return sim.state === "unread"
+        ? turned
+        : { ...handOverLaugh(turned), act: null, blinkAt: sim.time };
     case "offline":
-      return { ...turned, act: null };
+      return { ...handOverLaugh(turned), act: null };
   }
 }
 
@@ -1772,6 +1850,8 @@ export function stepAvatar(
     // A shut eye keeps the bend it last had while it opens again; a happy one bends up.
     curve: closing ? toward(e.curve, happy > 0.5 ? 6.5 : target.curve, k) : e.curve,
     roll: closing ? toward(e.roll, happy > 0.5 ? 0 : target.roll, k) : e.roll,
+    // It eases with the shut eye, so the laugh's ^ holds until the eye has opened.
+    laugh: toward(e.laugh, beat?.laugh ?? 0, kc),
     mouth: toward(e.mouth, Math.max(target.mouth, beat?.mouth ?? 0), km),
     eyeLift: toward(e.eyeLift, target.eyeLift, k),
     squash: toward(e.squash, target.squash - (beat?.tall ?? 0), k),
@@ -1868,7 +1948,8 @@ export function restingFace(sim: AvatarSim, stalled = false): AvatarFace {
   const still = stillFace(sim.state, sim.traits, stalled);
   const breath = breathOf(sim) * 0.7;
   if (answersTap(sim.act) && sim.time - sim.actAt < RESTING_ANSWER) {
-    return { ...still, breath, blink: 0, shut: 1, curve: 6.5, roll: 0 };
+    const laugh = sim.act === "giggle" ? 1 : 0;
+    return { ...still, breath, blink: 0, shut: 1, curve: 6.5, roll: 0, laugh };
   }
   const blink = POSES[sim.state].shut !== null ? 0 : blinkAt(sim.time - sim.blinkAt, sim.blinkFor);
   return { ...still, blink, breath };
@@ -1911,23 +1992,25 @@ export function avatarFace(sim: AvatarSim): AvatarFace {
     (e.cheek > 0.5 && POSES[state].cheek === 0) || e.shut > 0.4 || e.dizzy > 0.4
       ? 0
       : blinkAt(T - sim.blinkAt, sim.blinkFor);
-  const laugh = sim.act === "giggle" ? chuckleAt(T - sim.actAt) : chuckleAt(0);
+  const laughing = sim.act === "giggle" ? T - sim.actAt : 0;
+  const laugh = giggleAt(laughing);
+  // It leans back the way the act plays: away from that side.
   const side = sim.actSide;
-  return compose(
+  const face = compose(
     state,
-    e,
+    { ...e, eyeLift: e.eyeLift - laugh.eyeLift },
     { x: sim.gazeX.x, y: sim.gazeY.x },
     {
       hop: Math.min(0, sim.hop.x),
       bob: m.bob - laugh.rise,
-      tilt: sim.tilt.x + laugh.lean * side,
+      tilt: sim.tilt.x - laugh.lean * side,
       breath: breathOf(sim),
-      squash: e.squash + sim.jelly.x + laugh.squash,
+      squash: e.squash + sim.jelly.x - laugh.stretch,
       swell: sim.swell.x,
       spin: sim.spin.x,
       shift: sim.shift.x,
     },
-    { x: sim.lagX.x - laugh.lean * side * 0.9, y: sim.lagY.x + laugh.bob },
+    { x: sim.lagX.x + laugh.whip * side, y: sim.lagY.x },
     blink,
     { scale: 0.5 + 0.5 * Math.max(0, sim.lit.x), glow: glowAt(T - sim.litAt) },
     (T * 400) % 360,
@@ -1939,4 +2022,6 @@ export function avatarFace(sim: AvatarSim): AvatarFace {
       dots: [0.6 + 0.4 * Math.sin(T * 4.2), 0.6 + 0.4 * Math.sin(T * 4.2 - 1.3)],
     },
   );
+  const burst = laughing - avatarGiggle.sparkles;
+  return burst > 0 && burst < avatarSparkles.over ? { ...face, sparkles: burst } : face;
 }
