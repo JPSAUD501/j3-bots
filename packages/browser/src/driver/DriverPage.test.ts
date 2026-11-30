@@ -37,6 +37,11 @@ const PAGES: Readonly<Record<string, string>> = {
     <label>Password <input type="password" value="hunter-two-secret"></label>
     <p>Your password is hunter-two-secret</p>`,
   "/dialog": `<title>Dialog</title><button onclick="document.title = String(confirm('Leave?'))">Leave</button>`,
+  // A frame away from the corner, past a margin, a border and padding.
+  "/settings": `<title>Settings</title>
+    <label>Display name <input></label>
+    <iframe title="Support chat" style="display: block; margin: 120px 0 0 40px; border: 7px solid; padding: 11px 5px"
+      srcdoc="<button onclick='top.document.title = &quot;sent&quot;'>Send</button>"></iframe>`,
 };
 
 /** A driver over a fresh page of a Chromium launched for the test, at Playwright's own size. */
@@ -80,6 +85,15 @@ const refOf = (tree: string, name: string) => {
 };
 
 const reason = (error: BrowserHostError) => error.reason;
+
+/** The centre of the box of the element named `name` in a tree read with boxes. */
+const centreOf = (tree: string, name: string) => {
+  const box = new RegExp(`"${name}".*\\[box=(-?\\d+),(-?\\d+),(\\d+),(\\d+)\\]`).exec(tree);
+  const [x, y, width, height] = (box ?? []).slice(1).map(Number);
+  if (x === undefined || y === undefined || width === undefined || height === undefined)
+    throw new Error(`No box for ${name} in:\n${tree}`);
+  return [x + width / 2, y + height / 2] as const;
+};
 
 describe.skipIf(executablePath === undefined)("makeDriverPage", () => {
   it.live(
@@ -255,18 +269,46 @@ describe.skipIf(executablePath === undefined)("makeDriverPage", () => {
       Effect.gen(function* () {
         const driver = yield* driven;
         yield* driver.navigate({ kind: "url", url: `${SITE}/form` }, {});
-        const { tree } = yield* driver.snapshot({ includeImage: false });
-        const centre = (name: string) => {
-          const box = new RegExp(`"${name}".*\\[box=(\\d+),(\\d+),(\\d+),(\\d+)\\]`).exec(tree);
-          const [x, y, width, height] = (box ?? []).slice(1).map(Number);
-          if (x === undefined || y === undefined || width === undefined || height === undefined)
-            throw new Error(`No box for ${name} in:\n${tree}`);
-          return [x + width / 2, y + height / 2] as const;
-        };
-        assert.isTrue(yield* driver.probe(...centre("Name")));
-        assert.isFalse(yield* driver.probe(...centre("Send")));
+        const { tree } = yield* driver.snapshot({ includeImage: false, boxes: true });
+        assert.isTrue(yield* driver.probe(...centreOf(tree, "Name")));
+        assert.isFalse(yield* driver.probe(...centreOf(tree, "Send")));
         const waited = yield* Effect.flip(driver.waitFor({ text: "never shown", timeoutMs: 300 }));
         assert.strictEqual(waited.reason, "timeout");
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "gives boxes only when asked, those in a frame where a click at them lands",
+    () =>
+      Effect.gen(function* () {
+        const driver = yield* driven;
+        yield* driver.navigate({ kind: "url", url: `${SITE}/settings` }, {});
+        const plain = yield* driver.snapshot({ includeImage: false });
+        assert.notInclude(plain.tree, "[box=");
+        assert.deepStrictEqual(plain.viewport, { width: 1280, height: 720 });
+        const { tree } = yield* driver.snapshot({ includeImage: false, boxes: true });
+        const [x, y] = centreOf(tree, "Send");
+        // Past the frame's margin, border and padding, as the page lays it out.
+        assert.isAbove(x, 40 + 7 + 5);
+        assert.isAbove(y, 120 + 7 + 11);
+        yield* driver.act({ action: "click", x, y });
+        assert.strictEqual((yield* driver.state).title, "sent");
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "says how a picture's pixels map onto the viewport's",
+    () =>
+      Effect.gen(function* () {
+        const driver = yield* driven;
+        yield* driver.navigate({ kind: "url", url: `${SITE}/form` }, {});
+        yield* driver.emulate({ width: 640, height: 480, scale: 2, touch: false });
+        const { viewport, image } = yield* driver.snapshot({ includeImage: true });
+        assert.deepStrictEqual(viewport, { width: 640, height: 480 });
+        assert.strictEqual(image?.width, 1280);
+        assert.strictEqual(image?.scale, 2);
       }).pipe(Effect.scoped),
     60_000,
   );

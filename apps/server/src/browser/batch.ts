@@ -96,6 +96,7 @@ const batchPage = <P extends BrowserBatchPage>({
   dialog,
   tree,
   truncated,
+  viewport,
 }: P): BrowserBatchPage => ({
   tab,
   url,
@@ -105,6 +106,7 @@ const batchPage = <P extends BrowserBatchPage>({
   dialog,
   ...(tree === undefined ? {} : { tree }),
   ...(truncated === undefined ? {} : { truncated }),
+  ...(viewport === undefined ? {} : { viewport }),
 });
 
 /**

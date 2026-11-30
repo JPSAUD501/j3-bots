@@ -998,6 +998,7 @@ export const launchServerHost = (input: {
           icons: true,
           emulation: true,
           extensionSites: true,
+          snapshotBoxes: true,
         },
         tabs: states,
         icons: [...tabs].flatMap(([tab, { icon }]) => (icon === null ? [] : [{ tab, icon }])),

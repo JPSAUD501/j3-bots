@@ -1447,7 +1447,18 @@ export const layer = Layer.effect(
             .snapshot(botId, input)
             .pipe(Effect.mapError((refused) => new Refused({ reason: refused.text })));
           const { image, ...page } = snapshot;
-          const value = yield* encodeJson(BrowserSnapshotResult)(page).pipe(Effect.orDie);
+          const value = yield* encodeJson(BrowserSnapshotResult)(
+            image === undefined
+              ? page
+              : {
+                  ...page,
+                  image: {
+                    width: image.width,
+                    height: image.height,
+                    ...(image.scale === undefined ? {} : { scale: image.scale }),
+                  },
+                },
+          ).pipe(Effect.orDie);
           return image === undefined
             ? ({ _tag: "result", value } as const)
             : ({

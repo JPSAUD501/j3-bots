@@ -116,6 +116,30 @@ const setUpAppsFromTheWeb: Feature = {
   pulls: [509],
 };
 
+const shorterPages: Feature = {
+  title: {
+    en: "The page a bot reads is about 30% shorter",
+    "pt-BR": "A página que um bot lê está uns 30% mais curta",
+  },
+  body: [
+    {
+      en: "When a bot reads a page in its browser, where each part of the page sits is left out unless the bot asks for it. Every button, link and field stays as it was, so the bot acts on the page as before.",
+      "pt-BR":
+        "Quando um bot lê uma página no navegador dele, onde cada parte da página fica é deixado de fora, a não ser que o bot peça. Todo botão, link e campo continua como estava, então o bot age na página como antes.",
+    },
+    {
+      en: "When it asks, the places of what sits in a frame inside the page, such as a chat box, are now right, and a picture of the page says how it lines up with the page, so a click at a place the bot picked lands there.",
+      "pt-BR":
+        "Quando ele pede, os lugares do que fica num quadro dentro da página, como uma caixa de chat, agora estão certos, e uma imagem da página diz como ela se alinha com a página, então um clique num lugar que o bot escolheu cai ali.",
+    },
+  ],
+  where: {
+    en: "A bot’s work in its browser.",
+    "pt-BR": "O trabalho de um bot no navegador dele.",
+  },
+  pulls: [520],
+};
+
 export const v0_21_0: ReleaseNotes = {
   version: "0.21.0",
   summary: {
@@ -163,7 +187,7 @@ export const v0_21_0: ReleaseNotes = {
     },
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
-      features: [serverBrowserOnTheWeb, browserBatches, googleSignIn],
+      features: [serverBrowserOnTheWeb, browserBatches, googleSignIn, shorterPages],
     },
     {
       title: { en: "Apps", "pt-BR": "Apps" },
@@ -221,6 +245,13 @@ export const v0_21_0: ReleaseNotes = {
         en: "A desktop app still on 0.20.0 can’t follow the setup link from Settings → Devices. Update it first, or connect it as before.",
         "pt-BR":
           "Um app para computador ainda na 0.20.0 não segue o link de configuração de Configurações → Dispositivos. Atualize-o antes, ou conecte como antes.",
+      },
+    },
+    {
+      text: {
+        en: "A 0.20.0 desktop app’s browser keeps working with this server. Its tabs give a bot where each part of the page sits only when the bot asks, and then nothing for what sits in a frame inside the page.",
+        "pt-BR":
+          "O navegador de um app para computador 0.20.0 continua funcionando com este servidor. As abas dele dão a um bot onde cada parte da página fica só quando o bot pede, e aí nada para o que fica num quadro dentro da página.",
       },
     },
     { heading: { en: "Rolling back", "pt-BR": "Voltando atrás" } },
@@ -290,6 +321,13 @@ export const v0_21_0: ReleaseNotes = {
             en: "The desktop app answering a setup link was tried on Linux, built from source. The web’s Apps section, macOS, Windows, the AppImage and the deb, and the Android app on a phone were checked by tests only.",
             "pt-BR":
               "O app para computador respondendo a um link de configuração foi testado no Linux, compilado do código-fonte. A seção Apps da web, o macOS, o Windows, o AppImage e o deb, e o app Android num celular foram conferidos só por testes.",
+          },
+        },
+        {
+          text: {
+            en: "A bot clicking at a place inside a frame, or at a place in its picture of the page, was checked by tests in Chromium on made-up pages, not yet by a bot of a real AI account or in the desktop app’s browser.",
+            "pt-BR":
+              "Um bot clicando num lugar dentro de um quadro, ou num lugar da imagem que ele tem da página, foi conferido por testes no Chromium em páginas inventadas, e ainda não por um bot de uma conta de IA real nem no navegador do app para computador.",
           },
         },
       ],

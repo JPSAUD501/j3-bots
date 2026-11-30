@@ -43,6 +43,7 @@ import {
   documentState,
   editableAt,
   focusTextTarget,
+  frameOrigin,
   pageHasText,
   scrollPage,
   viewportSize,
@@ -50,6 +51,7 @@ import {
 import { hostErrorOf } from "./errors.ts";
 import { pointerArrival } from "./pointerPace.ts";
 import { handleTarget, locatorTarget, type Target } from "./target.ts";
+import { frameRefs, placeFrames } from "./frameBoxes.ts";
 import { FramesChanged, openReaders, type FrameReader } from "./frames.ts";
 import { type FillRequest, makeFill } from "./fill.ts";
 import { makeEmulation, type OwnViewport } from "./emulation.ts";
@@ -105,10 +107,12 @@ export interface DriverPage {
   readonly changes: Stream.Stream<BrowserPageState>;
   /**
    * The page as a bot reads it, with refs that hold until the document
-   * changes. Hidden values are masked.
+   * changes. Hidden values are masked. With `boxes`, each element carries
+   * its box in the viewport's CSS pixels, what a frame holds included.
    */
   readonly snapshot: (options: {
     readonly includeImage: boolean;
+    readonly boxes?: boolean | undefined;
   }) => Effect.Effect<BrowserPageSnapshot, BrowserHostError>;
   readonly act: (
     action: BrowserAction,
@@ -225,6 +229,7 @@ const DEFAULT_VIEWPORT = { width: 1280, height: 800, ratio: 1 };
 const isViewport = Schema.is(
   Schema.Struct({ width: Schema.Finite, height: Schema.Finite, ratio: Schema.Finite }),
 );
+const isPoint = Schema.is(Schema.Struct({ x: Schema.Finite, y: Schema.Finite }));
 const isOptions = Schema.is(
   Schema.NullOr(Schema.Array(Schema.Struct({ value: Schema.String, label: Schema.String }))),
 );
@@ -817,7 +822,41 @@ export const makeDriverPage = (options: {
       );
     });
 
-    const capture = Effect.fn("capture")(function* (includeImage: boolean, deadline: number) {
+    /**
+     * `tree`, read with boxes, with what each frame holds moved into the
+     * viewport: each frame's content starts where its element says, in the
+     * frame that holds it. Runs before another read can renumber the refs.
+     */
+    const boxesInViewport = Effect.fn("boxesInViewport")(function* (tree: string) {
+      const origins = yield* Effect.forEach(
+        frameRefs(tree),
+        (ref) =>
+          attempt(() =>
+            page.locator(`aria-ref=${ref}`).evaluate(frameOrigin, undefined, { timeout: 2_000 }),
+          ).pipe(
+            Effect.map((origin) => (isPoint(origin) ? [[ref, origin] as const] : [])),
+            // A frame whose place is not known keeps no boxes in it (`placeFrames`).
+            Effect.orElseSucceed(() => []),
+          ),
+        { concurrency: "unbounded" },
+      );
+      return placeFrames(tree, new Map(origins.flat()));
+    });
+
+    /** The viewport in CSS pixels, as the browser lays the page out, not as the page says. */
+    const layoutViewport = attempt(() => cdp.send("Page.getLayoutMetrics")).pipe(
+      Effect.map(({ cssLayoutViewport }) => ({
+        width: Math.round(cssLayoutViewport.clientWidth),
+        height: Math.round(cssLayoutViewport.clientHeight),
+      })),
+      Effect.option,
+    );
+
+    const capture = Effect.fn("capture")(function* (
+      includeImage: boolean,
+      boxes: boolean,
+      deadline: number,
+    ) {
       const taken = generation;
       const { frames, readers } = yield* Effect.tryPromise({
         try: () => openReaders(page, cdp, frameSessions),
@@ -826,8 +865,9 @@ export const makeDriverPage = (options: {
       const before = yield* readFrames(readers, frames);
       // Leaves time for the second read.
       const treeTimeout = Math.max(1, (yield* remaining(deadline)) - 2_000);
+      const read = attempt(() => page.ariaSnapshot({ mode: "ai", boxes, timeout: treeTimeout }));
       const tree = yield* refLock.withPermits(1)(
-        attempt(() => page.ariaSnapshot({ mode: "ai", boxes: true, timeout: treeTimeout })),
+        boxes ? Effect.flatMap(read, boxesInViewport) : read,
       );
       const after = yield* readFrames(readers, frames, before);
       // A value that changed between the reads may be in the tree under neither.
@@ -859,6 +899,7 @@ export const makeDriverPage = (options: {
         }
       }
       const page_ = yield* state;
+      const viewportNow = yield* layoutViewport;
       const image = includeImage ? yield* shoot("png", undefined) : undefined;
       if (generation !== taken) return yield* new SnapshotPageChanged();
       // `data:` payloads go before masking, which could hide the scheme behind a value's dots.
@@ -876,14 +917,18 @@ export const makeDriverPage = (options: {
         title: dotted._tag === "pattern" ? maskText(page_.title, dotted.pattern) : page_.title,
         tree: cut,
         truncated,
+        ...(Option.isSome(viewportNow) ? { viewport: viewportNow.value } : {}),
         ...(image === undefined ? {} : { image }),
       };
     });
 
-    const snapshot = Effect.fn("snapshot")(function* (options: { readonly includeImage: boolean }) {
+    const snapshot = Effect.fn("snapshot")(function* (options: {
+      readonly includeImage: boolean;
+      readonly boxes?: boolean | undefined;
+    }) {
       yield* noDialog;
       const deadline = yield* deadlineIn(SNAPSHOT_TIMEOUT_MS);
-      const once = capture(options.includeImage, deadline);
+      const once = capture(options.includeImage, options.boxes ?? false, deadline);
       // A page that changed while it was read is read once more, within the same time.
       return yield* once.pipe(
         Effect.catchTag("SnapshotPageChanged", () =>
@@ -919,11 +964,16 @@ export const makeDriverPage = (options: {
         }),
       );
       const measured = imageSize(format, data);
+      const width = measured?.width ?? Math.round(size.width * size.ratio * scale);
       return {
         mimeType: format === "png" ? ("image/png" as const) : ("image/jpeg" as const),
         data,
-        width: measured?.width ?? Math.round(size.width * size.ratio * scale),
+        width,
         height: measured?.height ?? Math.round(size.height * size.ratio * scale),
+        // The picture is the viewport's `size.width` CSS pixels across.
+        ...(width > 0 && size.width > 0
+          ? { scale: Math.round((width / size.width) * 1000) / 1000 }
+          : {}),
       };
     });
 

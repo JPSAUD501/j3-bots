@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { PageHost } from "@j3-bots/browser";
+import { type PageHost, withoutBoxes, withoutFrameBoxes } from "@j3-bots/browser";
 import { type SwitchableSite, switchableSite } from "@j3-bots/browser/extensions";
 import {
   type BotId,
@@ -18,7 +18,7 @@ import {
   type BrowserHostHello,
   type BrowserLoadError,
   type BrowserPageState,
-  type BrowserSnapshotResult,
+  type BrowserPageSnapshot,
   type BrowserTab,
   type BrowserTabIcon,
   type BrowserTabOpener,
@@ -241,7 +241,7 @@ export interface BrowserTools {
   readonly snapshot: (
     botId: BotId,
     input: BrowserToolInput<"browser_snapshot">,
-  ) => Effect.Effect<BrowserSnapshotResult, BrowserToolRefused>;
+  ) => Effect.Effect<Noticed<BrowserPageSnapshot>, BrowserToolRefused>;
   readonly act: (
     botId: BotId,
     tab: BrowserTabRef | undefined,
@@ -1502,14 +1502,14 @@ export const layer = Layer.effect(
     const reading = Effect.fnUntraced(function* <A extends object>(
       botId: BotId,
       ref: BrowserTabRef | undefined,
-      run: (host: PageHost, tab: Tab) => Effect.Effect<A, BrowserHostError>,
+      run: (host: Host, tab: Tab) => Effect.Effect<A, BrowserHostError>,
     ) {
       const tab = yield* resolve(botId, ref);
       const host = yield* liveHost(tab);
       yield* stillOn(botId);
       const notice = yield* noticeFor(botId, tab);
       yield* using(botId, tab);
-      const value = yield* run(host.host, tab).pipe(Effect.mapError(hostFailed));
+      const value = yield* run(host, tab).pipe(Effect.mapError(hostFailed));
       return withNotice(value, notice);
     });
 
@@ -1727,9 +1727,22 @@ export const layer = Layer.effect(
           ),
         ),
       snapshot: (botId, input) =>
-        reading(botId, input.tab, (host, tab) =>
-          host.snapshot({ tab: tab.ref, includeImage: input.includeImage ?? false }),
-        ),
+        reading(botId, input.tab, (host, tab) => {
+          const boxes = input.boxes ?? false;
+          return host.host
+            .snapshot({ tab: tab.ref, includeImage: input.includeImage ?? false, boxes })
+            .pipe(
+              // A host without `snapshotBoxes` gives boxes always, and a frame's in its own viewport.
+              Effect.map((page) =>
+                host.hello.capabilities.snapshotBoxes === true
+                  ? page
+                  : {
+                      ...page,
+                      tree: boxes ? withoutFrameBoxes(page.tree) : withoutBoxes(page.tree),
+                    },
+              ),
+            );
+        }),
       act: (botId, ref, action) =>
         acting(botId, ref, (host, tab) =>
           action.action === "upload"
@@ -1769,7 +1782,7 @@ export const layer = Layer.effect(
         ),
       waitFor: (botId, input) =>
         reading(botId, input.tab, (host, tab) =>
-          host
+          host.host
             .waitFor({
               tab: tab.ref,
               condition: {

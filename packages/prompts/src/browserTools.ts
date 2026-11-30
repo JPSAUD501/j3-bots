@@ -114,6 +114,12 @@ const BrowserSnapshotToolInput = toolInput({
       "Also return a picture of the page, for what the tree does not show, such as a chart or a layout.",
     ),
   ),
+  boxes: Schema.optionalKey(
+    described(
+      Schema.Boolean,
+      "Also give each element in the tree its box, `[box=x,y,width,height]`: where it lies in the viewport, in the CSS pixels `x` and `y` take, what a frame holds included.",
+    ),
+  ),
 });
 
 const actFields = {
@@ -383,7 +389,7 @@ export const browserTools = {
       "Read a tab's page: its accessibility tree, in which each element you can act on carries `[ref=…]`.",
       "Take a fresh snapshot before you act and after the page changes: a ref from an earlier snapshot, or from before the page changed, is refused.",
       "Password fields and text a page hides behind dots show as dots. Reading never waits for another bot or for your user.",
-      "Returns the page, the tree (cut at 20,000 characters, with `truncated`), and the picture you asked for.",
+      "Returns the page, its viewport's size in CSS pixels, the tree (cut at 20,000 characters, with `truncated`), and the picture you asked for, with its size and `scale`: a point at (x, y) in the picture is at (x / scale, y / scale) in the viewport.",
     ],
     BrowserSnapshotToolInput,
   ),

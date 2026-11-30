@@ -53,6 +53,13 @@ interface PageInputElement extends PageHTMLElement {
 }
 
 /** An event, as a script makes one to tell the page a field changed. */
+/** A frame element: where its box lies, and its border's width. */
+interface PageFrameElement extends PageHTMLElement {
+  readonly clientLeft: number;
+  readonly clientTop: number;
+  getBoundingClientRect(): { readonly left: number; readonly top: number };
+}
+
 interface PageEvent {
   readonly type: string;
 }
@@ -107,9 +114,14 @@ declare const HTMLInputElement: PageClass<PageInputElement>;
 declare const HTMLTextAreaElement: PageClass<PageTextAreaElement>;
 declare const HTMLLabelElement: PageClass<PageLabelElement>;
 declare const HTMLSelectElement: PageClass<PageSelectElement>;
+declare const HTMLIFrameElement: PageClass<PageFrameElement>;
 declare const Event: new (type: string, init: { readonly bubbles: boolean }) => PageEvent;
 declare const location: { readonly href: string; readonly origin: string };
-declare const getComputedStyle: (element: PageElement) => { readonly visibility: string };
+declare const getComputedStyle: (element: PageElement) => {
+  readonly visibility: string;
+  readonly paddingLeft: string;
+  readonly paddingTop: string;
+};
 declare const innerWidth: number;
 declare const innerHeight: number;
 declare const devicePixelRatio: number;
@@ -248,6 +260,22 @@ export const viewportSize = () => ({
   height: innerHeight,
   ratio: devicePixelRatio,
 });
+
+/**
+ * Where a frame element's content starts, in the viewport of the frame that
+ * holds it: its box, past its border and padding. Null for anything else.
+ */
+export const frameOrigin = (
+  element: unknown,
+): { readonly x: number; readonly y: number } | null => {
+  if (!(element instanceof HTMLIFrameElement)) return null;
+  const box = element.getBoundingClientRect();
+  const style = getComputedStyle(element);
+  return {
+    x: box.left + element.clientLeft + Number.parseFloat(style.paddingLeft),
+    y: box.top + element.clientTop + Number.parseFloat(style.paddingTop),
+  };
+};
 
 /** Whether the element is still in its document. */
 export const isConnected = (element: unknown): boolean =>
