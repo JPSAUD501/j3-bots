@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalFetch:off -- a build step run with node, outside the app.
+// @effect-diagnostics nodeBuiltinImport:off globalConsole:off -- a build step run with node, outside the app.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { BUNDLED_EXTENSIONS, installExtensionArchive } from "@j3-bots/browser/extensions";
 import * as Effect from "effect/Effect";
+import { download } from "../../../scripts/download.ts";
 
 // The extensions that come with the app (decision 0129), made ready for it:
 // each pinned archive is downloaded into `.cache/extensions/`, checked whole
@@ -13,7 +14,8 @@ import * as Effect from "effect/Effect";
 // `bundled-extensions/<id>/`, where the app loads it in development and
 // electron-builder takes it from (`extraResources`). One installed at its
 // pinned version already is left as it is, and a cached archive is checked
-// again before it is used.
+// again before it is used. A download that misses in passing is asked again
+// (`scripts/download.ts`); CI keeps the cache between runs.
 
 const root = NodePath.join(import.meta.dirname, "..");
 const cache = NodePath.join(root, ".cache", "extensions");
@@ -55,9 +57,7 @@ for (const extension of BUNDLED_EXTENSIONS) {
     bytes.length === extension.archive.size && sha256(bytes) === extension.archive.sha256;
   if (!NodeFS.existsSync(archive) || !pinned(NodeFS.readFileSync(archive))) {
     console.log(`Downloading ${extension.name} ${extension.version}`);
-    const response = await fetch(extension.archive.url);
-    if (!response.ok) throw new Error(`${extension.archive.url} answered ${response.status}.`);
-    const bytes = new Uint8Array(await response.arrayBuffer());
+    const bytes = await download(extension.archive.url);
     if (!pinned(bytes)) {
       throw new Error(
         `${extension.name} ${extension.version} is not the pinned archive: ${bytes.length} bytes, SHA-256 ${sha256(bytes)}.`,

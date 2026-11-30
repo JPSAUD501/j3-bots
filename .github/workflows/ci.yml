@@ -179,6 +179,16 @@ jobs:
           sudo chown root:root "$helper"
           sudo chmod 4755 "$helper"
 
+      # The bundled extensions' archives, kept between runs so parallel jobs
+      # and reruns do not each download them from GitHub's releases. The key
+      # changes with their pins, and the script checks a cached archive
+      # against its pinned size and SHA-256 before it uses it.
+      - name: Cache the bundled extensions' archives
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/desktop/.cache/extensions
+          key: bundled-extensions-${{ runner.os }}-${{ hashFiles('packages/browser/src/extensions/bundled.ts') }}
+
       # Builds the web client and the app, then launches it, pairs with a test
       # server on loopback and sends a bot a message.
       - name: Smoke
@@ -248,6 +258,16 @@ jobs:
           vp run --filter @j3-bots/web build
           vp run --filter @j3-bots/chrome-link build
           vp run --filter @j3-bots/desktop build
+
+      # The bundled extensions' archives, kept between runs so parallel jobs
+      # and reruns do not each download them from GitHub's releases. The key
+      # changes with their pins, and the script checks a cached archive
+      # against its pinned size and SHA-256 before it uses it.
+      - name: Cache the bundled extensions' archives
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/desktop/.cache/extensions
+          key: bundled-extensions-${{ runner.os }}-${{ hashFiles('packages/browser/src/extensions/bundled.ts') }}
 
       # The extensions that come with the app's browser (decision 0129), each
       # downloaded at its pinned version and checked against its pinned
