@@ -28,6 +28,7 @@ import {
   type DatabaseLimits,
   makeSignIns,
   type SignInsAttachment,
+  type SignInsHost,
 } from "./SignIns.ts";
 
 // The sync of the shared sign-ins against fake hosts in memory, over a jar
@@ -124,11 +125,12 @@ const attachLinked = Effect.fn(function* (
   signIns: Signins,
   link: FakePageHost,
   scope: ReadonlyArray<string>,
+  as: SignInsHost = link,
 ) {
   const scoped = yield* Scope.fork(yield* Scope.Scope);
   const { cookieStore, browserRun } = yield* link.hello;
   const attached: SignInsAttachment = yield* signIns
-    .attach(link, {
+    .attach(as, {
       cookieStore,
       browserRun,
       capabilities: LINKED,
@@ -138,6 +140,26 @@ const attachLinked = Effect.fn(function* (
     .pipe(Scope.provide(scoped));
   yield* settle;
   return { ...attached, detach: Scope.close(scoped, Exit.void) };
+});
+
+/**
+ * `link` as a linked browser reads its cookies: only those of the sites it
+ * shares as it reads, which it names with them.
+ */
+const readsUnder = (link: FakePageHost, sharing: () => ReadonlyArray<string>): SignInsHost => ({
+  readCookies: Effect.map(link.readCookies, ({ cookies }) => {
+    const scope = sharing();
+    return {
+      cookies: cookies.filter((each) =>
+        scope.some((site) => each.domain === site || each.domain.endsWith(`.${site}`)),
+      ),
+      scope,
+    };
+  }),
+  writeCookies: link.writeCookies,
+  readStorage: link.readStorage,
+  writeStorage: link.writeStorage,
+  clearStorage: link.clearStorage,
 });
 
 /** Lets the sign-ins' work in the background, an origin's reconcile or a retry, run to its end. */
@@ -980,6 +1002,105 @@ it.layer(NodeServices.layer)("the shared sign-ins", (it) => {
 
       yield* signIns.signOut;
       assert.deepStrictEqual(yield* heldBySite(chrome), ["z.test sid=chrome"]);
+      assert.deepStrictEqual(yield* heldBySite(a), []);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "a site a linked browser stopped sharing unheard of is left as it is, on both sides",
+    () =>
+      Effect.gen(function* () {
+        const signIns = yield* signInsIn();
+        const a = yield* host(EVENTS, "store-a-0000000000");
+        const onA = yield* attach(signIns, a);
+        yield* siteSets(a, onA, cookie("sid", "j3", "x.test"), cookie("sid", "j3", "y.test"));
+
+        const chrome = yield* host(LINKED, "store-chrome-00000");
+        let sharing: ReadonlyArray<string> = ["x.test", "y.test"];
+        const onChrome = yield* attachLinked(
+          signIns,
+          chrome,
+          sharing,
+          readsUnder(chrome, () => sharing),
+        );
+        assert.deepStrictEqual(yield* heldBySite(chrome), ["x.test sid=j3", "y.test sid=j3"]);
+        yield* onChrome.detach;
+
+        // The person stops sharing y.test while the sync is away, and the
+        // sync comes back with the sites it last heard of: Chrome's reads
+        // leave y.test's cookie out, which is no sign-out.
+        sharing = ["x.test"];
+        yield* attachLinked(
+          signIns,
+          chrome,
+          ["x.test", "y.test"],
+          readsUnder(chrome, () => sharing),
+        );
+        assert.deepStrictEqual(yield* heldBySite(a), ["x.test sid=j3", "y.test sid=j3"]);
+        yield* siteSets(a, onA, cookie("sid", "again", "y.test"));
+        assert.deepStrictEqual(yield* heldBySite(chrome), ["x.test sid=j3", "y.test sid=j3"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("a partitioned cookie crosses only when the site it is under is shared too", () =>
+    Effect.gen(function* () {
+      const signIns = yield* signInsIn();
+      const a = yield* host(EVENTS, "store-a-0000000000");
+      const onA = yield* attach(signIns, a);
+      const under = (value: string, top: string): BrowserCookie => ({
+        ...cookie("chat", value, "widget.test"),
+        partition: { topLevelSite: `https://${top}`, hasCrossSiteAncestor: false },
+      });
+      yield* siteSets(a, onA, under("on-x", "x.test"), under("on-y", "y.test"));
+
+      const chrome = yield* host(LINKED, "store-chrome-00000");
+      yield* chrome.siteCookies({ set: [under("chrome-on-z", "z.test")], removed: [] });
+      yield* attachLinked(signIns, chrome, ["widget.test", "x.test"]);
+      assert.deepStrictEqual(yield* held(chrome), ["chat=chrome-on-z", "chat=on-x"]);
+      assert.deepStrictEqual(yield* held(a), ["chat=on-x", "chat=on-y"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("a site under a private suffix is shared alone, not with its neighbours", () =>
+    Effect.gen(function* () {
+      const signIns = yield* signInsIn();
+      const a = yield* host(EVENTS, "store-a-0000000000");
+      const onA = yield* attach(signIns, a);
+      yield* siteSets(
+        a,
+        onA,
+        cookie("sid", "mine", "myapp.vercel.app"),
+        cookie("sid", "theirs", "otherapp.vercel.app"),
+      );
+
+      const chrome = yield* host(LINKED, "store-chrome-00000");
+      yield* attachLinked(signIns, chrome, ["myapp.vercel.app", "vercel.app"]);
+      assert.deepStrictEqual(yield* heldBySite(chrome), ["myapp.vercel.app sid=mine"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("a linked browser never shares an address or localhost", () =>
+    Effect.gen(function* () {
+      const signIns = yield* signInsIn();
+      const a = yield* host(EVENTS, "store-a-0000000000");
+      const onA = yield* attach(signIns, a);
+      yield* siteSets(a, onA, cookie("sid", "j3", "localhost"), cookie("sid", "j3", "127.0.0.1"));
+
+      const chrome = yield* host(LINKED, "store-chrome-00000");
+      yield* chrome.siteCookies({ set: [cookie("dev", "chrome", "localhost")], removed: [] });
+      yield* attachLinked(signIns, chrome, ["localhost", "127.0.0.1"]);
+      assert.deepStrictEqual(yield* heldBySite(chrome), ["localhost dev=chrome"]);
+      assert.deepStrictEqual(yield* heldBySite(a), ["127.0.0.1 sid=j3", "localhost sid=j3"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("signing out of a linked browser's site signs out of the site the jar names", () =>
+    Effect.gen(function* () {
+      const signIns = yield* signInsIn();
+      const a = yield* host(EVENTS, "store-a-0000000000");
+      const onA = yield* attach(signIns, a);
+      yield* siteSets(a, onA, cookie("sid", "mine", "myapp.vercel.app"));
+      yield* signIns.signOutSite("myapp.vercel.app");
       assert.deepStrictEqual(yield* heldBySite(a), []);
     }).pipe(Effect.scoped),
   );

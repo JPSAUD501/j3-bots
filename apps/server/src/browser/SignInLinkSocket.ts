@@ -3,6 +3,7 @@ import { type LinkHost, linkHostOnSocket } from "@j3-bots/browser";
 import {
   BROWSER_LINK_PROTOCOL_VERSION,
   BrowserHostError,
+  type BrowserLinkEvent,
   type BrowserLinkHello,
   HTTP_PATHS,
   NotAuthenticated,
@@ -16,7 +17,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { DeviceAuth } from "../auth/DeviceAuth.ts";
 import { credentialOf } from "../RpcSocket.ts";
-import { SignIns, type SignInsHost } from "./signins/SignIns.ts";
+import { SignIns, type SignInsAttachment, type SignInsHost } from "./signins/SignIns.ts";
 
 const refuse = HttpServerResponse.jsonUnsafe(new NotAuthenticated(), { status: 401 });
 
@@ -34,24 +35,39 @@ const signInsHostOf = (link: LinkHost): SignInsHost => ({
 
 /**
  * Syncs `link`, whose hello was checked, with the shared sign-ins until its
- * events end: the cookies it reports go to the jar, and a new scope is
- * reconciled at once.
+ * events end. Nothing is synced before its first event, the sites it shares
+ * as the events start: every change after it reaches the sync, in order,
+ * however long the first reconcile takes. The cookies it reports go to the
+ * jar, and a new scope is reconciled at once.
  */
 const syncLink = Effect.fn("SignInLinkSocket.syncLink")(function* (
   link: LinkHost,
   hello: BrowserLinkHello,
 ): Effect.fn.Return<void, never, SignIns | Scope.Scope> {
   const signIns = yield* SignIns;
-  const attached = yield* signIns.attach(signInsHostOf(link), {
-    cookieStore: hello.cookieStore,
-    browserRun: hello.browserRun,
-    capabilities: { cookies: true, changeEvents: true },
-    tabs: [],
-    scope: hello.scope,
-  });
+  let attached: SignInsAttachment | undefined;
   yield* link.events.pipe(
-    Stream.runForEach((event) =>
-      event.type === "cookies.changed" ? attached.event(event) : attached.rescope(event.scope),
+    Stream.runForEach(
+      Effect.fnUntraced(function* (event: BrowserLinkEvent) {
+        if (attached !== undefined) {
+          return yield* event.type === "cookies.changed"
+            ? attached.event(event)
+            : attached.rescope(event.scope);
+        }
+        if (event.type !== "scope.changed") {
+          return yield* new BrowserHostError({
+            reason: "refused",
+            detail: "The link's events did not start with the sites it shares.",
+          });
+        }
+        attached = yield* signIns.attach(signInsHostOf(link), {
+          cookieStore: hello.cookieStore,
+          browserRun: hello.browserRun,
+          capabilities: { cookies: true, changeEvents: true },
+          tabs: [],
+          scope: event.scope,
+        });
+      }),
     ),
     Effect.ignore,
   );

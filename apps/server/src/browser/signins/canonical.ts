@@ -22,16 +22,46 @@ export type Digest = string;
 /** The site everyone signs out of with "Clear data of all sites". */
 export const ALL_SITES = "*";
 
+/** `host` without a cookie domain's leading dot or an IPv6 address's brackets, lowercase. */
+const bareHost = (host: string) =>
+  host
+    .replace(/^\./, "")
+    .replace(/^\[|\]$/g, "")
+    .toLowerCase();
+
+/** The host of `origin`, when it is a web address. */
+const webHostOf = (origin: string): string | undefined => {
+  try {
+    const url = new URL(origin);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.hostname : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 /**
  * The site `host` belongs to: its registrable domain by the Public Suffix
  * List, or the host itself where it has none (an address, `localhost`).
  */
 export const siteOfHost = (host: string): BrowserSite => {
-  const bare = host
-    .replace(/^\./, "")
-    .replace(/^\[|\]$/g, "")
-    .toLowerCase();
+  const bare = bareHost(host);
   return getDomain(bare, { allowPrivateDomains: false }) ?? bare;
+};
+
+/**
+ * The site a linked browser shares `host` as (decision 0141): its
+ * registrable domain by the whole Public Suffix List, private names
+ * included, so `myapp.vercel.app` is a site of its own rather than part of
+ * `vercel.app`. None for an address or `localhost`, which a browser never
+ * shares.
+ */
+export const sharedSiteOfHost = (host: string): BrowserSite | undefined =>
+  getDomain(bareHost(host), { allowPrivateDomains: true }) ?? undefined;
+
+/** The site a linked browser shares `origin` as, as `sharedSiteOfHost` names it. */
+export const sharedSiteOfOrigin = (origin: string): BrowserSite | undefined => {
+  const host = webHostOf(origin);
+  return host === undefined ? undefined : sharedSiteOfHost(host);
 };
 
 /**
@@ -39,14 +69,8 @@ export const siteOfHost = (host: string): BrowserSite => {
  * the sign-ins never keep.
  */
 export const siteOfOrigin = (origin: string): BrowserSite | undefined => {
-  try {
-    const url = new URL(origin);
-    return url.protocol === "http:" || url.protocol === "https:"
-      ? siteOfHost(url.hostname)
-      : undefined;
-  } catch {
-    return undefined;
-  }
+  const host = webHostOf(origin);
+  return host === undefined ? undefined : siteOfHost(host);
 };
 
 /** The sites a cookie belongs to: its own, and the one it is partitioned under. */

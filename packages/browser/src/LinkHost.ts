@@ -5,6 +5,7 @@ import {
   BrowserHostError,
   type BrowserLinkEvent,
   type BrowserLinkHello,
+  type BrowserLinkScope,
   BrowserLinkRpcs,
 } from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
@@ -23,7 +24,7 @@ export interface LinkHost {
   readonly hello: Effect.Effect<BrowserLinkHello, BrowserHostError>;
   readonly events: Stream.Stream<BrowserLinkEvent, BrowserHostError>;
   readonly readCookies: Effect.Effect<
-    { readonly cookies: ReadonlyArray<BrowserCookie> },
+    { readonly cookies: ReadonlyArray<BrowserCookie>; readonly scope: BrowserLinkScope },
     BrowserHostError
   >;
   readonly writeCookies: (changes: BrowserCookieChanges) => Effect.Effect<void, BrowserHostError>;

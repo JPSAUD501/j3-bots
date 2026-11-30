@@ -22,9 +22,12 @@ export const BROWSER_LINK_PROTOCOL_VERSION = 1;
 export const MAX_LINKED_SITES = 500;
 
 /**
- * The sites a linked browser covers, by registrable domain, as the sign-ins
- * name a site (`example.co.uk`). Only cookies whose own domain is of one of
- * them cross the link, either way: the server never reads a cookie missing
+ * The sites a linked browser covers, each a registrable domain by the whole
+ * Public Suffix List, its private names included: `example.co.uk`, and
+ * `myapp.vercel.app` rather than all of `vercel.app`. Never an address or
+ * `localhost`. Only cookies of one of them cross the link, either way: a
+ * cookie whose own domain is of one, and, for a partitioned cookie, whose
+ * partition's top-level site is too. The server never reads a cookie missing
  * there as one removed, nor writes one there, of any other site.
  */
 export const BrowserLinkScope = Schema.Array(BrowserSite).check(
@@ -35,7 +38,11 @@ export type BrowserLinkScope = typeof BrowserLinkScope.Type;
 /** An id a linked browser mints: a store of its, or a run of it. */
 const LinkId = Schema.String.check(Schema.isMinLength(16), Schema.isMaxLength(200));
 
-/** What the server learns of a linked browser before it syncs anything. */
+/**
+ * What the server learns of a linked browser before it syncs anything. The
+ * sites it shares come first on `link.events`, so they are never older than
+ * the events that follow.
+ */
 export const BrowserLinkHello = Schema.Struct({
   protocol: PositiveInt,
   /** The desktop that relays the link: the device whose token dialed it. */
@@ -48,7 +55,6 @@ export const BrowserLinkHello = Schema.Struct({
   cookieStore: LinkId,
   /** Names this run of the browser, as a page host's `browserRun` does. */
   browserRun: LinkId,
-  scope: BrowserLinkScope,
 });
 export type BrowserLinkHello = typeof BrowserLinkHello.Type;
 
@@ -57,7 +63,9 @@ export type BrowserLinkHello = typeof BrowserLinkHello.Type;
  *
  * - `cookies.changed`: cookies of its sites changed there, never the
  *   server's own writes (`cookies.write`) coming back.
- * - `scope.changed`: the person shared a site more, or one less.
+ * - `scope.changed`: the person shared a site more, or one less. The first
+ *   event of `link.events` is always one, with the sites it shares as the
+ *   call starts: every event after it is one the server hears.
  */
 export const BrowserLinkEvent = Schema.Union([
   Schema.Struct({ type: Schema.Literal("cookies.changed"), changes: BrowserCookieChanges }),
@@ -69,11 +77,19 @@ export type BrowserLinkEvent = typeof BrowserLinkEvent.Type;
 export const BrowserLinkRpcs = RpcGroup.make(
   /** Who the link is. Asked first, once per connection. */
   Rpc.make("link.hello", { success: BrowserLinkHello, error: BrowserHostError }),
-  /** The link's events, from the call on, until the connection ends. */
+  /**
+   * The link's events, from the call on, until the connection ends: first
+   * the sites it shares then, as a `scope.changed`, which the server syncs
+   * nothing before.
+   */
   Rpc.make("link.events", { success: BrowserLinkEvent, error: BrowserHostError, stream: true }),
-  /** Every cookie of the sites it covers. */
+  /**
+   * Every cookie of the sites it covers, and those sites as it read them: a
+   * site the person stopped sharing since the server last heard is not in
+   * `scope`, and its cookies, missing, are not ones removed.
+   */
   Rpc.make("cookies.read", {
-    success: Schema.Struct({ cookies: Schema.Array(BrowserCookie) }),
+    success: Schema.Struct({ cookies: Schema.Array(BrowserCookie), scope: BrowserLinkScope }),
     error: BrowserHostError,
   }),
   /** Sets and removes cookies of the sites it covers; it reports none of it back. */

@@ -6,6 +6,7 @@ import { type LinkHost, serveLinkOnSocket } from "@j3-bots/browser";
 import {
   BROWSER_LINK_PROTOCOL_VERSION,
   type BrowserCookie,
+  type BrowserCookieChanges,
   type BrowserLinkEvent,
   type DeviceId,
   HTTP_PATHS,
@@ -14,7 +15,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Queue from "effect/Queue";
+import * as PubSub from "effect/PubSub";
 import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
@@ -55,7 +56,11 @@ const cookie = (name: string, value: string, domain: string): BrowserCookie => (
   expires: 4_000_000_000,
 });
 
-/** A linked browser of `device`'s that shares `scope` and holds `cookies`. */
+/**
+ * A linked browser of `device`'s that shares `scope` and holds `cookies`,
+ * relayed as the desktop app relays one: its events start with the sites
+ * it shares, then each change from the call on.
+ */
 const fakeLink = (
   device: DeviceId,
   scope: ReadonlyArray<string>,
@@ -64,24 +69,42 @@ const fakeLink = (
 ) =>
   Effect.gen(function* () {
     const held = new Map(cookies.map((each) => [`${each.domain} ${each.name}`, each]));
-    const events = yield* Queue.unbounded<BrowserLinkEvent>();
+    const events = yield* PubSub.unbounded<BrowserLinkEvent>();
+    /** Its sites change `changes` and it reports them. */
+    const siteChanges = (changes: BrowserCookieChanges) =>
+      Effect.sync(() => {
+        for (const key of changes.removed) held.delete(`${key.domain} ${key.name}`);
+        for (const each of changes.set) held.set(`${each.domain} ${each.name}`, each);
+      }).pipe(Effect.andThen(PubSub.publish(events, { type: "cookies.changed", changes })));
+    /** What its sites change right after the next read of its cookies, before that read is answered. */
+    const afterRead: Array<BrowserCookieChanges> = [];
     const link: LinkHost = {
       hello: Effect.succeed({
         protocol,
         device,
         cookieStore: "fake-chrome-store-0001",
         browserRun: "fake-chrome-run-00001",
-        scope,
       }),
-      events: Stream.fromQueue(events),
-      readCookies: Effect.sync(() => ({ cookies: [...held.values()] })),
+      events: Stream.unwrap(
+        Effect.map(PubSub.subscribe(events), (subscription) =>
+          Stream.concat(
+            Stream.succeed<BrowserLinkEvent>({ type: "scope.changed", scope }),
+            Stream.fromSubscription(subscription),
+          ),
+        ),
+      ),
+      readCookies: Effect.gen(function* () {
+        const read = { cookies: [...held.values()], scope };
+        for (const changes of afterRead.splice(0)) yield* siteChanges(changes);
+        return read;
+      }),
       writeCookies: (changes) =>
         Effect.sync(() => {
           for (const key of changes.removed) held.delete(`${key.domain} ${key.name}`);
           for (const each of changes.set) held.set(`${each.domain} ${each.name}`, each);
         }),
     };
-    return { link, events, held };
+    return { link, held, siteChanges, afterRead };
   });
 
 /** `link` dials the route with `token` as a bearer and serves the server until the socket ends. */
@@ -137,7 +160,7 @@ it.layer(server, { excludeTestServices: true })("sign-in link socket", (it) => {
   it.effect("syncs the shared sites' cookies both ways, until the device is revoked", () =>
     Effect.gen(function* () {
       const { deviceId, token } = yield* pairedDevice;
-      const { link, events, held } = yield* fakeLink(
+      const { link, held, siteChanges } = yield* fakeLink(
         deviceId,
         ["linked.test"],
         [cookie("sid", "from-chrome", "linked.test"), cookie("sid", "other", "unshared.test")],
@@ -146,15 +169,26 @@ it.layer(server, { excludeTestServices: true })("sign-in link socket", (it) => {
       yield* jarSends("https://linked.test/", "sid=from-chrome");
       assert.isTrue(Option.isNone(yield* sentTo("https://unshared.test/")));
 
-      yield* Queue.offer(events, {
-        type: "cookies.changed",
-        changes: { set: [cookie("sid", "renewed", "linked.test")], removed: [] },
-      });
+      yield* siteChanges({ set: [cookie("sid", "renewed", "linked.test")], removed: [] });
       yield* jarSends("https://linked.test/", "sid=renewed");
       assert.strictEqual(held.get("unshared.test sid")?.value, "other");
 
       yield* (yield* DeviceAuth).revoke(deviceId);
       assert.strictEqual(yield* Fiber.join(serving), "closed");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("a change the browser reports during the first sync reaches the jar", () =>
+    Effect.gen(function* () {
+      const { deviceId, token } = yield* pairedDevice;
+      const { link, afterRead } = yield* fakeLink(
+        deviceId,
+        ["during.test"],
+        [cookie("sid", "first", "during.test")],
+      );
+      afterRead.push({ set: [cookie("sid", "renewed", "during.test")], removed: [] });
+      yield* dial(link, token);
+      yield* jarSends("https://during.test/", "sid=renewed");
     }).pipe(Effect.scoped),
   );
 
