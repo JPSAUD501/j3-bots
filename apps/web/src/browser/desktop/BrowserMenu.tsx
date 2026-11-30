@@ -86,6 +86,13 @@ export function BrowserMenu({
         shortcut: ["Ctrl", "Shift", "N"],
         onClick: () => command({ _tag: "open", private: true }),
       },
+      {
+        _tag: "item",
+        key: "newWindow",
+        label: t("desktopBrowser.newWindow"),
+        shortcut: ["Ctrl", "N"],
+        onClick: () => command({ _tag: "newWindow" }),
+      },
       ...(canReopen
         ? [
             {

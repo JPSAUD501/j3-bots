@@ -10,10 +10,11 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import { app } from "electron";
+import { WindowState } from "../settings.ts";
 
 // The shared tabs open as the app last ran, kept in one file so the next
-// launch opens them again, under the same refs, in the same order. A
-// private tab is never kept: it leaves nothing behind.
+// launch opens them again, under the same refs, in the same windows and
+// order (decision 0142). A private tab is never kept: it leaves nothing behind.
 
 /** A shared tab as the app keeps it between launches. */
 const SessionTab = Schema.Struct({
@@ -39,16 +40,39 @@ const SessionTab = Schema.Struct({
 /** The most tabs kept: the first ones, past which a launch would take long to open them all. */
 export const SESSION_TABS_KEPT = 500;
 
-export const BrowserSession = Schema.Struct({
-  /** In the order the strips showed them. */
+/** A window of the browser as the app keeps it, with the shared tabs it held. */
+const SessionWindow = Schema.Struct({
+  /** In the order its strip showed them. */
   tabs: Schema.Array(SessionTab).check(Schema.isMaxLength(SESSION_TABS_KEPT)),
-  /** The tab the person had in front of them. */
+  /** The tab in front in it. */
   front: Schema.NullOr(BrowserTabRef),
+  /** Where it was on the screen, as it was open or as it was put away; `null` if it never showed. */
+  place: Schema.NullOr(WindowState),
+});
+
+export const BrowserSession = Schema.Struct({
+  /** The windows that held a shared tab, the one used last last. */
+  windows: Schema.Array(SessionWindow).check(Schema.isMaxLength(SESSION_TABS_KEPT)),
 });
 export type BrowserSession = typeof BrowserSession.Type;
 
+/** The session as 0.20.0 and the releases before it kept it: one window's tabs. */
+const OneWindowSession = Schema.Struct({
+  tabs: SessionWindow.fields.tabs,
+  front: SessionWindow.fields.front,
+});
+
 const decodeSession = Schema.decodeUnknownOption(Schema.fromJsonString(BrowserSession));
+const decodeOneWindow = Schema.decodeUnknownOption(Schema.fromJsonString(OneWindowSession));
 const encodeSession = Schema.encodeSync(Schema.fromJsonString(BrowserSession));
+
+/** The session `text` keeps, in either shape: one window's, as an earlier release kept it, is one window. */
+export const readSession = (text: string): BrowserSession | null =>
+  Option.getOrNull(
+    Option.orElse(decodeSession(text), () =>
+      Option.map(decodeOneWindow(text), (one) => ({ windows: [{ ...one, place: null }] })),
+    ),
+  );
 
 /** The session could not be written; the file before it stays whole. */
 class SessionNotWritten extends Schema.TaggedError<SessionNotWritten>()("SessionNotWritten", {
@@ -80,7 +104,7 @@ export const makeSessionStore = (
     const fs = yield* FileSystem.FileSystem;
     const runFork = Effect.runForkWith(yield* Effect.context<never>());
     const saved = yield* fs.readFileString(file).pipe(
-      Effect.map((text) => Option.getOrNull(decodeSession(text))),
+      Effect.map(readSession),
       Effect.orElseSucceed((): BrowserSession | null => null),
     );
     let writing = false;

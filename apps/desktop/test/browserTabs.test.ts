@@ -305,7 +305,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* Effect.promise(async () =>
           (await app.browserWindow(page)).evaluate((window) => window.close()),
         );
-        const kept = yield* until(state(), (now) => !now.windowOpen);
+        const kept = yield* until(state(), (now) => now.windows.every((each) => !each.open));
         assert.lengthOf(kept.tabs, 11);
         assert.strictEqual(namesOf(kept)[0], "one");
       }),

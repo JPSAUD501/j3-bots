@@ -9,7 +9,11 @@ import { act, createRef } from "react";
 import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import { createTestRoot } from "../../app/testRoot";
-import { sampleDesktopBrowser, sampleDesktopTab } from "../../gallery/sampleDesktopBrowser";
+import {
+  sampleBrowserState,
+  sampleDesktopBrowser,
+  sampleDesktopTab,
+} from "../../gallery/sampleDesktopBrowser";
 import { AddressBar } from "./AddressBar";
 
 declare global {
@@ -17,17 +21,7 @@ declare global {
 }
 
 const TAB = sampleDesktopTab("front");
-const STATE = {
-  tabs: [TAB],
-  front: TAB.ref,
-  windowOpen: true,
-  windowFocused: false,
-  canReopen: false,
-  downloads: [],
-  downloadsUnseen: false,
-  history: 0,
-  sites: [],
-};
+const STATE = sampleBrowserState([TAB], TAB.ref);
 
 let container: HTMLDivElement;
 let root: Root;

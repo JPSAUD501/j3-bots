@@ -119,7 +119,7 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0122](0122-an-ai-accounts-variables-and-models-are-the-operators-and-j3-bots-checks-the-accounts-itself.md) | An AI account's variables and models are the operator's, and J3 Bots checks the accounts itself | Accepted for 0.18 |
 | [0123](0123-a-page-asked-about-stands-where-it-was-put.md) | A page asked about stands where it was put in the message | Accepted for 0.18 |
 | [0124](0124-a-releases-notes-are-one-typed-file-that-opens-after-an-update.md) | A release's notes are one typed file, with pictures and clips, that opens after an update | Accepted for 0.19 |
-| [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md) | The browser is its own window, and its way in is in the sidebar | Accepted for 0.19 |
+| [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md) | The browser is its own window, and its way in is in the sidebar | Accepted for 0.19; its one window has become as many as the person opens in [0142](0142-the-desktops-browser-has-windows-each-with-its-own-tabs.md) |
 | [0126](0126-j3-browsers-icon-is-the-mark-with-a-bots-pointer.md) | J3 Browser's icon is the mark with a bot's pointer over it | Accepted for 0.19 |
 | [0127](0127-a-routine-watches-a-part-of-a-page-and-runs-when-it-changes.md) | A routine watches a part of a page, and runs when it changes | Accepted for 0.19 |
 | [0128](0128-the-android-app-keeps-its-own-link-to-the-server-and-notifications-come-over-it.md) | The Android app keeps its own link to the server, and notifications come over it | Accepted for 0.19 |
@@ -136,5 +136,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0139](0139-an-app-is-set-up-from-the-web-with-a-link-it-asks-about.md) | An app is set up from the web with a link it asks about | Accepted for 0.21 |
 | [0140](0140-a-little-ones-history-is-readable-not-a-conversation.md) | A little one's history is readable, not a conversation | Accepted for 0.21 |
 | [0141](0141-the-persons-own-chrome-shares-chosen-sites-through-an-extension-the-desktop-relays.md) | The person's own Chrome shares the sites they choose, through an extension the desktop app relays | Accepted for 0.21 |
+| [0142](0142-the-desktops-browser-has-windows-each-with-its-own-tabs.md) | The desktop's browser has windows, each with its own tabs | Accepted for 0.21 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

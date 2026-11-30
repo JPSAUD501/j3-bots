@@ -204,12 +204,36 @@ const chromeLink: Feature = {
   pulls: [514, 516, 517],
 };
 
+const browserWindows: Feature = {
+  title: {
+    en: "J3 Browser opens more than one window",
+    "pt-BR": "O J3 Browser abre mais de uma janela",
+  },
+  body: [
+    {
+      en: "New window, in the browser’s menu or Ctrl+N, opens another window with tabs of its own. Move tab to new window, in a tab’s menu, gives a tab a window of its own, and searching the tabs finds a tab in any window. A bot’s new tab opens in the window you used last.",
+      "pt-BR":
+        "Nova janela, no menu do navegador ou Ctrl+N, abre outra janela com abas próprias. Mover aba para uma nova janela, no menu de uma aba, dá a ela uma janela só dela, e a busca de abas encontra uma aba em qualquer janela. Uma aba nova de um bot abre na janela que você usou por último.",
+    },
+    {
+      en: "Closing a window keeps its tabs open for your bots, and the globe opens it again with them; after a restart, each window comes back where it was, with its tabs. Ctrl+Shift+W closes the window you are in, a tab’s menu also opens a new tab right after it, and with the window maximized the tabs reach the top of the screen.",
+      "pt-BR":
+        "Fechar uma janela mantém as abas dela abertas para os seus bots, e o globo a abre de novo com elas; depois de reiniciar, cada janela volta onde estava, com as suas abas. Ctrl+Shift+W fecha a janela em que você está, o menu de uma aba também abre uma aba nova logo depois dela, e com a janela maximizada as abas vão até o topo da tela.",
+    },
+  ],
+  where: {
+    en: "The browser’s menu and a tab’s menu, in the desktop app.",
+    "pt-BR": "O menu do navegador e o menu de uma aba, no app para computador.",
+  },
+  pulls: [511],
+};
+
 export const v0_21_0: ReleaseNotes = {
   version: "0.21.0",
   summary: {
-    en: "Setting Telegram up takes three short steps, with QR codes for your phone, and J3 Bots turns on your hub’s Bot Management itself. Your own Chrome, Edge or Brave stays signed in to the sites you choose as J3 Bots is, with J3 Link for Chrome. The web and Android apps open your bots’ browser on the server whenever you want, to start a tab of your own, and Sign in with Google works in the desktop app’s browser on sites that took it for a robot. The web sets up the desktop and Android apps with one link. Press a bot’s little one to see what it did. It pins T3 Code 0.1.13.",
+    en: "Setting Telegram up takes three short steps, with QR codes for your phone, and J3 Bots turns on your hub’s Bot Management itself. Your own Chrome, Edge or Brave stays signed in to the sites you choose as J3 Bots is, with J3 Link for Chrome. The web and Android apps open your bots’ browser on the server whenever you want, to start a tab of your own. In the desktop app, the browser opens more than one window, and Sign in with Google works on sites that took it for a robot. The web sets up the desktop and Android apps with one link. Press a bot’s little one to see what it did. It pins T3 Code 0.1.13.",
     "pt-BR":
-      "Configurar o Telegram leva três passos curtos, com QR codes para o celular, e o J3 Bots liga sozinho o Bot Management do seu hub. Seu próprio Chrome, Edge ou Brave fica conectado aos sites que você escolher como o J3 Bots, com o J3 Link for Chrome. Os apps web e Android abrem o navegador dos seus bots no servidor quando você quiser, para abrir uma aba sua, e Entrar com o Google funciona no navegador do app para computador em sites que o tomavam por um robô. A web configura os apps para computador e Android com um link. Toque num filhote de um bot para ver o que ele fez. Ela fixa o T3 Code 0.1.13.",
+      "Configurar o Telegram leva três passos curtos, com QR codes para o celular, e o J3 Bots liga sozinho o Bot Management do seu hub. Seu próprio Chrome, Edge ou Brave fica conectado aos sites que você escolher como o J3 Bots, com o J3 Link for Chrome. Os apps web e Android abrem o navegador dos seus bots no servidor quando você quiser, para abrir uma aba sua. No app para computador, o navegador abre mais de uma janela, e Entrar com o Google funciona em sites que o tomavam por um robô. A web configura os apps para computador e Android com um link. Toque num filhote de um bot para ver o que ele fez. Ela fixa o T3 Code 0.1.13.",
   },
   highlights: [
     {
@@ -266,6 +290,7 @@ export const v0_21_0: ReleaseNotes = {
         googleSignIn,
         shorterPages,
         sitesApart,
+        browserWindows,
       ],
     },
     {
@@ -366,6 +391,13 @@ export const v0_21_0: ReleaseNotes = {
           "Depois de voltar atrás, os filhotes não abrem mais, e os apps mais novos os mostram como antes. Os históricos salvos nesse meio-tempo vão embora com o snapshot.",
       },
     },
+    {
+      text: {
+        en: "A desktop app put back to 0.20.0 can’t read the windows its browser kept, so it opens none of the last run’s tabs again. The server keeps the tabs it knew.",
+        "pt-BR":
+          "Um app para computador de volta à 0.20.0 não consegue ler as janelas que o navegador guardou, então não abre de novo nenhuma aba da última vez. O servidor continua com as abas que conhecia.",
+      },
+    },
   ],
   limits: [
     { heading: { en: "Not tried for real yet", "pt-BR": "Ainda não testado de verdade" } },
@@ -432,6 +464,13 @@ export const v0_21_0: ReleaseNotes = {
             en: "Opening a little one was checked by tests against a stand-in for the engine, not yet with a bot’s real little ones.",
             "pt-BR":
               "Abrir um filhote foi conferido por testes contra um substituto do motor, ainda não com filhotes de verdade de um bot.",
+          },
+        },
+        {
+          text: {
+            en: "More than one browser window was tried by tests on Linux, under a virtual screen with no window manager, and not yet on Windows, a Mac or a Wayland desktop.",
+            "pt-BR":
+              "Mais de uma janela do navegador foi testada por testes no Linux, numa tela virtual sem gerenciador de janelas, e ainda não no Windows, num Mac ou num desktop Wayland.",
           },
         },
       ],

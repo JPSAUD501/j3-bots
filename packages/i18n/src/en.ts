@@ -523,6 +523,7 @@ export const en = {
   "desktopBrowser.tabs": "Tabs",
   "desktopBrowser.newTab": "New tab",
   "desktopBrowser.newPrivateTab": "New private tab",
+  "desktopBrowser.newWindow": "New window",
   "desktopBrowser.closeTab": "Close tab",
   "desktopBrowser.private": "Private",
   "desktopBrowser.held": "A bot is signing in here. The page is yours again in a moment.",
@@ -594,6 +595,7 @@ export const en = {
 
   // Below, a block per part of the browser, each with keys under its own prefix.
   // The tab strip: desktopBrowser.tabStrip.*
+  "desktopBrowser.tabStrip.newTabAfter": "New tab after this one",
   "desktopBrowser.tabStrip.duplicate": "Duplicate",
   "desktopBrowser.tabStrip.pin": "Pin",
   "desktopBrowser.tabStrip.unpin": "Unpin",
@@ -602,6 +604,7 @@ export const en = {
   "desktopBrowser.tabStrip.unmute": "Unmute tab",
   "desktopBrowser.tabStrip.closeOthers": "Close other tabs",
   "desktopBrowser.tabStrip.closeAfter": "Close tabs after this one",
+  "desktopBrowser.tabStrip.toNewWindow": "Move tab to new window",
   "desktopBrowser.tabStrip.search": "Search tabs",
   "desktopBrowser.tabStrip.search.field": "Search your tabs",
   "desktopBrowser.tabStrip.search.none": "No tab matches",

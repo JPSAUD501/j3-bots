@@ -1,6 +1,6 @@
 # 0125: The browser is its own window, and its way in is in the sidebar
 
-**Status:** Accepted for 0.19. Amends [0110](0110-j3-bots-runs-its-own-browsers-and-the-engines-is-off.md): the desktop app's browser is no longer shown beside the conversation. Amends [0112](0112-j3s-browsers-say-what-they-are.md): a sign-in for a bot opens in a tab of the browser's window.
+**Status:** Accepted for 0.19. Amends [0110](0110-j3-bots-runs-its-own-browsers-and-the-engines-is-off.md): the desktop app's browser is no longer shown beside the conversation. Amends [0112](0112-j3s-browsers-say-what-they-are.md): a sign-in for a bot opens in a tab of the browser's window. Amended by [0142](0142-the-desktops-browser-has-windows-each-with-its-own-tabs.md) for 0.21: the browser has as many windows as the person opens, each with its own tabs.
 
 ## Context
 

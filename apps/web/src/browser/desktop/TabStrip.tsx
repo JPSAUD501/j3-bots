@@ -40,7 +40,8 @@ import { TabSearch } from "./TabSearch";
 // button. They share the strip's width, shrink to their icons when there are
 // many, and then the strip scrolls. A tab is dragged to another place in the
 // strip, and its own menu opens on a right-click. Pinned tabs come first, as their icon alone. A private tab
-// carries its own mark, in the text's color.
+// carries its own mark, in the text's color. In a window that fills the screen
+// the tabs reach its top edge, so a press there still finds one, as in Chrome.
 
 /** How far the pointer goes before a press on a tab becomes a drag. */
 const DRAG_START = 5;
@@ -82,7 +83,9 @@ interface Press {
 export function TabStrip({
   bridge,
   tabs,
+  everyTab = tabs,
   front,
+  reachesTop = false,
   presence,
   command,
   onCover,
@@ -90,9 +93,13 @@ export function TabStrip({
   onSearching,
 }: {
   readonly bridge: DesktopBrowserBridge;
-  /** The tabs, in order. */
+  /** The window's tabs, in order. */
   readonly tabs: ReadonlyArray<DesktopBrowserTab>;
+  /** Every window's tabs, which the tab search finds. */
+  readonly everyTab?: ReadonlyArray<DesktopBrowserTab> | undefined;
   readonly front: BrowserTabRef | null;
+  /** The window fills the screen: the tabs take presses up to its top edge. */
+  readonly reachesTop?: boolean | undefined;
   /** Who is on a tab, from the server. */
   readonly presence?: BarPresence | undefined;
   readonly command: (command: DesktopBrowserCommand) => void;
@@ -410,6 +417,7 @@ export function TabStrip({
         0
       }
       inFront={tab.ref === front}
+      reachesTop={reachesTop && !lists}
       held={drag?.ref === tab.ref}
       closing={closing}
       faces={presence?.faces(tab.ref)}
@@ -448,7 +456,11 @@ export function TabStrip({
   return (
     <div
       ref={strip}
-      className="flex h-10 shrink-0 items-end gap-0.5 px-1.5 pt-1.5"
+      // Where the tabs reach the top, the room above them is theirs, not the window's to move.
+      className={cn(
+        "flex h-10 shrink-0 items-end gap-0.5 px-1.5",
+        reachesTop && !lists ? "pt-0" : "pt-1.5",
+      )}
       onPointerLeave={() => {
         setFrozen(null);
         window.clearTimeout(previewTimer.current);
@@ -510,7 +522,10 @@ export function TabStrip({
           }}
           style={{ maskImage: fadeOf(faded) }}
           // The tabs are pressed and dragged, and scrolled with the wheel: never the window's to move.
-          className="min-w-0 shrink overflow-x-auto overflow-y-hidden [scrollbar-width:none] [-webkit-app-region:no-drag] [&::-webkit-scrollbar]:hidden"
+          className={cn(
+            "min-w-0 shrink overflow-x-auto overflow-y-hidden [scrollbar-width:none] [-webkit-app-region:no-drag] [&::-webkit-scrollbar]:hidden",
+            reachesTop && "pt-1.5",
+          )}
         >
           <div
             ref={setLayer}
@@ -530,7 +545,7 @@ export function TabStrip({
       <div ref={ends} onPointerEnter={stopPreview} className="flex shrink-0 items-end gap-0.5">
         {newTab}
         <TabSearch
-          tabs={tabs}
+          tabs={everyTab}
           front={front}
           presence={presence}
           open={searching}
@@ -584,6 +599,7 @@ function Tab({
   width,
   room: fits,
   inFront,
+  reachesTop,
   held,
   closing,
   faces,
@@ -603,6 +619,8 @@ function Tab({
   /** The width it goes to, which decides what of it shows. */
   readonly room: number;
   readonly inFront: boolean;
+  /** Presses up to the window's top edge, above the tab, are the tab's. */
+  readonly reachesTop: boolean;
   /** Dragged along the strip: it lies over the tabs it passes. */
   readonly held: boolean;
   /** Drawn closing: it no longer answers. */
@@ -652,7 +670,8 @@ function Tab({
       }}
       style={width === null ? undefined : { width }}
       className={cn(
-        "group flex h-8.5 min-w-0 touch-none items-center overflow-hidden rounded-t-lg text-sm select-none",
+        // Clipped along the strip only, so its press area can reach above it.
+        "group flex h-8.5 min-w-0 touch-none items-center overflow-x-clip rounded-t-lg text-sm select-none",
         width === null ? "absolute start-0 top-0" : "relative shrink-0",
         icon ? "justify-center gap-1 px-1.5" : "gap-2 ps-2.5 pe-1.5",
         inFront
@@ -680,7 +699,10 @@ function Tab({
             onMenu({ x: box.left, y: box.bottom });
           }
         }}
-        className="absolute inset-0 rounded-t-lg outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+        className={cn(
+          "absolute inset-x-0 bottom-0 rounded-t-lg outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
+          reachesTop ? "-top-1.5" : "top-0",
+        )}
       >
         <span className="sr-only">{hint}</span>
       </button>

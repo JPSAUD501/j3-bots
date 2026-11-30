@@ -325,6 +325,7 @@ import { SAMPLE_NOW, ids, sampleEfforts, sampleTeam } from "./sample";
 import { sampleBookmarks } from "./sampleBookmarks";
 import { sampleBrowser } from "./sampleBrowser";
 import {
+  sampleBrowserState,
   sampleDesktopBrowser,
   sampleDesktopExtensions,
   sampleDesktopTab,
@@ -8449,21 +8450,16 @@ function LoginOfferFrame({ found }: { readonly found: "new" | "changed" }) {
   );
 }
 
+/** The gallery's browser with `tabs`, the first in front unless `front` names another. */
 const desktopBrowserAt = (
   tabs: ReadonlyArray<DesktopBrowserTab>,
-  change: Partial<DesktopBrowserState> = {},
-): DesktopBrowserState => ({
-  tabs,
-  front: tabs[0]?.ref ?? null,
-  windowOpen: true,
-  windowFocused: false,
-  canReopen: false,
-  downloads: [],
-  downloadsUnseen: false,
-  history: 0,
-  sites: [],
-  ...change,
-});
+  {
+    front = tabs[0]?.ref ?? null,
+    ...rest
+  }: Partial<Omit<DesktopBrowserState, "tabs" | "windows" | "here">> & {
+    readonly front?: BrowserTabRef | null;
+  } = {},
+): DesktopBrowserState => sampleBrowserState(tabs, front, rest);
 
 function DesktopBrowserSection() {
   return (

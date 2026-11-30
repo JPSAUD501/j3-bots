@@ -17,8 +17,8 @@ export type TabMenuEntry =
   | { readonly kind: "separator" };
 
 /**
- * The menu of `tab`, with `here` every tab in order. `canReopen`:
- * a closed tab can be opened again.
+ * The menu of `tab`, with `here` every tab of its window in order.
+ * `canReopen`: a closed tab can be opened again.
  */
 export const tabMenuOf = (
   tab: DesktopBrowserTab,
@@ -38,6 +38,13 @@ export const tabMenuOf = (
   // Closing many leaves the pinned tabs: they close only one at a time, from here.
   const closable = (each: DesktopBrowserTab) => each.ref !== tab.ref && !each.pinned;
   return [
+    // A new tab beside it is as private as it is, as Chrome's beside an incognito one.
+    item(t("desktopBrowser.tabStrip.newTabAfter"), {
+      _tag: "open",
+      private: tab.private,
+      beside: tab.ref,
+    }),
+    separator,
     item(t("desktopBrowser.reload"), { _tag: "reload", ...on }),
     item(t("desktopBrowser.tabStrip.duplicate"), { _tag: "duplicate", ...on }, tab.url !== ""),
     tab.pinned
@@ -46,6 +53,12 @@ export const tabMenuOf = (
     tab.muted
       ? item(t("desktopBrowser.tabStrip.unmute"), { _tag: "mute", ...on, muted: false })
       : item(t("desktopBrowser.tabStrip.mute"), { _tag: "mute", ...on, muted: true }),
+    // A window's only tab would leave it empty for another just like it.
+    item(
+      t("desktopBrowser.tabStrip.toNewWindow"),
+      { _tag: "moveToWindow", ...on, to: null },
+      here.length > 1,
+    ),
     separator,
     item(t("desktopBrowser.closeTab"), { _tag: "close", ...on }),
     item(
