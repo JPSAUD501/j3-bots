@@ -20,6 +20,7 @@ import { type Pass, onePassAtATime, passOutcome, reconcile } from "./reconciler.
 import { SessionGate } from "./SessionGate.ts";
 import { sessionLoss } from "./sessionRecords.ts";
 import { Signals } from "./Signals.ts";
+import { LittleOnes } from "./LittleOnes.ts";
 import { WorkSteps } from "./WorkSteps.ts";
 
 /** A hold not resumed yet, in a session that can take its resume. */
@@ -72,6 +73,7 @@ export const layer = Layer.effect(
       yield* Entries,
       yield* Ledger,
       yield* WorkSteps,
+      yield* LittleOnes,
       signals,
     );
 

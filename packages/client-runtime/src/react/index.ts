@@ -5,6 +5,7 @@ import type {
   BrowserTab,
   BrowserTabRef,
   EntryId,
+  LittleOneId,
   EntryOrder,
   EntryTarget,
   MemoryFile,
@@ -30,6 +31,7 @@ import type {
   PairHandle,
   SignInsHandle,
   UsageHandle,
+  LittleOneHandle,
   WorkStepsHandle,
 } from "../client.ts";
 import { type ActionState, cardAction } from "../intents/Actions.ts";
@@ -43,6 +45,7 @@ import type { SignInsState } from "../stores/Settings.ts";
 import type { PairConversationState } from "../stores/TeammatePairs.ts";
 import { pairKeyText } from "../presentation/pairs.ts";
 import { type RecentTurnsState, turnsNotRead } from "../stores/Usage.ts";
+import type { LittleOneHistoryState } from "../stores/LittleOneHistories.ts";
 import type { WorkStepsState } from "../stores/WorkSteps.ts";
 import { AiSessionProvider } from "./aiConnect.ts";
 import { holding, type Releasable } from "./held.ts";
@@ -266,6 +269,14 @@ export const usePair = (
 export const useWorkSteps = (foldId: EntryId): WorkStepsState | null => {
   const handle: WorkStepsHandle | null = useHeld(foldId, same, (client, id) =>
     client.openWorkSteps(id),
+  );
+  return useHeldState(handle);
+};
+
+/** A little one's history while the component is mounted, or `null` for the first render. */
+export const useLittleOne = (id: LittleOneId): LittleOneHistoryState | null => {
+  const handle: LittleOneHandle | null = useHeld(id, same, (client, value) =>
+    client.openLittleOne(value),
   );
   return useHeldState(handle);
 };

@@ -20,6 +20,7 @@ export * from "./harness.ts";
 export * from "./http.ts";
 export * from "./appPairingLink.ts";
 export * from "./link.ts";
+export * from "./littleOneHistory.ts";
 export * from "./memory.ts";
 export * from "./pair.ts";
 export * from "./phone.ts";

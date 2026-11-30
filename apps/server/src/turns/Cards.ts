@@ -61,6 +61,7 @@ import { type Pass, onePassAtATime, passOutcome, reconcile } from "./reconciler.
 import { sessionLoss } from "./sessionRecords.ts";
 import { Signals } from "./Signals.ts";
 import { Wakes } from "./Wakes.ts";
+import { LittleOnes } from "./LittleOnes.ts";
 import { WorkSteps } from "./WorkSteps.ts";
 
 /** What `card.answer` carries. */
@@ -210,7 +211,14 @@ export const layer = Layer.effect(
     const botApps = yield* BotApps;
     const extensionAsks = yield* ExtensionAsks;
     const transaction = transactional(sql);
-    const { sessionLost } = sessionLoss(sql, entries, yield* Ledger, yield* WorkSteps, signals);
+    const { sessionLost } = sessionLoss(
+      sql,
+      entries,
+      yield* Ledger,
+      yield* WorkSteps,
+      yield* LittleOnes,
+      signals,
+    );
 
     const askCard = SqlSchema.findOneOption({
       Request: EntryId,

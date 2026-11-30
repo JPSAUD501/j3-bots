@@ -97,6 +97,7 @@ import { WorkImages } from "../attachments/WorkImages.ts";
 import { annotate } from "./ConnectorSteps.ts";
 import { annotateBatch } from "./BrowserBatches.ts";
 import { annotatePhone } from "./PhoneSteps.ts";
+import { LittleOnes, toldOnes } from "./LittleOnes.ts";
 import { endedTurnWork, sameWork, shownWork, WorkColumn } from "./turnWork.ts";
 import { EngineState } from "../engine/EngineState.ts";
 import { Telemetry } from "../telemetry/Telemetry.ts";
@@ -364,6 +365,7 @@ export const layer = Layer.effect(
     const changes = yield* ChangeLog;
     const ids = yield* Ids;
     const workSteps = yield* WorkSteps;
+    const littleOnes = yield* LittleOnes;
     const workImages = yield* WorkImages;
     const suggestedReplies = yield* SuggestedReplies;
     const routing = yield* RoomRouting;
@@ -376,9 +378,16 @@ export const layer = Layer.effect(
     const chains = hopCounts(sql);
     const { notify } = notices(sql, entries);
     const spoken = routineSpeech(sql, ids, changes);
-    const { sessionLost, sessionArchived } = sessionLoss(sql, entries, ledger, workSteps, signals);
+    const { sessionLost, sessionArchived } = sessionLoss(
+      sql,
+      entries,
+      ledger,
+      workSteps,
+      littleOnes,
+      signals,
+    );
     const { requestRotation } = rotationRequests(sql, signals);
-    const records = sessionRecords(sql, entries, workSteps);
+    const records = sessionRecords(sql, entries, workSteps, littleOnes);
     const quiet = quietTurns(sql);
     const { endTurn, closeCard } = records;
 
@@ -990,6 +999,11 @@ export const layer = Layer.effect(
       if (session.purpose === "side") yield* sql.afterCommit(signals.routines.fire);
       if (Option.isSome(turn)) {
         yield* endTurn(session, turn.value, end.outcome, end.at);
+        // The history of each little one that ended with the turn is saved,
+        // a read that failed before tried again.
+        yield* sql.afterCommit(
+          littleOnes.save(littleOnesTurn(session, turn.value), { retry: true }),
+        );
         const owner = yield* ownerOf(session.id, end.turnId, end.cause);
         const event = yield* turnFinished({
           botId: session.bot_id,
@@ -1285,12 +1299,21 @@ export const layer = Layer.effect(
       yield* touchActivity(session.id, turnId, at);
     }, Effect.orDie);
 
+    /** The turn a little one of `turn` is listed under (`LittleOnes`). */
+    const littleOnesTurn = (session: Watched, turn: TurnRow) => ({
+      sessionId: session.id,
+      turnId: turn.engine_turn_id,
+      roomId: turn.audience_room_id,
+    });
+
     /**
      * The turn's plan and little ones, kept with the turn (`turns.work_json`)
      * and shown to its audience only: on its work fold, written now if the
      * turn has none yet, for a turn of the bot's own conversation; in the room
      * by the member for a room's turn, which the roster sends with the room
-     * (`RoomStates`). A routine run's turn shows none.
+     * (`RoomStates`). A routine run's turn shows none. Each little one is kept
+     * with where the engine keeps its history, and the history of each that
+     * ended is saved once this commits (`LittleOnes`).
      */
     const turnWork = Effect.fn("Observer.turnWork")(function* (
       session: Watched,
@@ -1302,11 +1325,14 @@ export const layer = Layer.effect(
       if (Option.isNone(turn)) return;
       if (session.purpose === "side") return yield* touchActivity(session.id, turnId, at);
       const kept = (yield* keptWork({ sessionId: session.id, turnId })).work_json;
-      const work = shownWork(
+      const told =
         turn.value.finished_at === null || kept === null
           ? engineWork
-          : endedTurnWork(kept, engineWork),
-      );
+          : endedTurnWork(kept, engineWork);
+      const key = littleOnesTurn(session, turn.value);
+      yield* littleOnes.listed(key, toldOnes(engineWork.littleOnes));
+      yield* sql.afterCommit(littleOnes.save(key, { retry: false }));
+      const work = shownWork(told, yield* littleOnes.opens(told.littleOnes.map((one) => one.id)));
       if (sameWork(kept, work)) return;
       yield* sql`
         UPDATE turns SET work_json = ${yield* encodeWork(work)}

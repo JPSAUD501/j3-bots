@@ -5,6 +5,8 @@ import {
   FailureClass,
   FailureDetails,
   LittleOne,
+  LittleOneHistory,
+  MAX_LITTLE_ONE_STEPS,
   MAX_SECRET_REQUEST_FIELDS,
   ModelChoice,
   Plan,
@@ -237,6 +239,28 @@ export const EngineStep = Schema.Struct({
 export type EngineStep = typeof EngineStep.Type;
 
 /**
+ * Where the engine keeps a little one's own history, for
+ * `Engine.littleOneHistory`: opaque to the server, which keeps it with the
+ * little one and never shows it.
+ */
+export const LittleOneSource = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(4096),
+).pipe(Schema.brand("LittleOneSource"));
+export type LittleOneSource = typeof LittleOneSource.Type;
+
+/**
+ * A little one as the engine tells it: as a client is shown it, and where its
+ * history is read (`source`), null when the engine keeps none J3 Bots can
+ * read. Whether a client may open it is the server's to say (`opens`).
+ */
+export const EngineLittleOne = Schema.Struct({
+  ...Struct.omit(LittleOne.fields, ["opens"]),
+  source: Schema.NullOr(LittleOneSource),
+});
+export type EngineLittleOne = typeof EngineLittleOne.Type;
+
+/**
  * A turn's plan and little ones as they stand (decision 0070). `plan` is the
  * latest list of what is left to do the harness kept in the turn, null for
  * none; `littleOnes` is every subagent and delegated task the turn started,
@@ -245,7 +269,7 @@ export type EngineStep = typeof EngineStep.Type;
  */
 export const EngineTurnWork = Schema.Struct({
   plan: Schema.NullOr(Plan),
-  littleOnes: Schema.Array(LittleOne),
+  littleOnes: Schema.Array(EngineLittleOne),
 });
 export type EngineTurnWork = typeof EngineTurnWork.Type;
 
@@ -721,3 +745,18 @@ export const SessionEvent = Schema.Union([
   }),
 ]);
 export type SessionEvent = typeof SessionEvent.Type;
+
+/**
+ * A little one's history as the engine keeps it (decision 0139): what it was
+ * asked, its steps, what it last said, and the little ones it handed work to.
+ * What it thought is left out. Its steps carry no image: the server names
+ * only the images of a turn's own steps.
+ */
+export const EngineLittleOneHistory = Schema.Struct({
+  task: LittleOneHistory.fields.task,
+  steps: Schema.Array(WorkStep).check(Schema.isMaxLength(MAX_LITTLE_ONE_STEPS)),
+  earlier: LittleOneHistory.fields.earlier,
+  found: LittleOneHistory.fields.found,
+  ones: Schema.Array(EngineLittleOne),
+});
+export type EngineLittleOneHistory = typeof EngineLittleOneHistory.Type;

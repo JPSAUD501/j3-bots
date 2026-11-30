@@ -56,6 +56,8 @@ export const Resource = Schema.Literals([
   "bookmark",
   /** A bot app, which only app requests, new in 0.19.0, name. */
   "bot-app",
+  /** A little one's history, which only `work.littleOne`, new in 0.21.0, names. */
+  "little-one",
 ]);
 export type Resource = typeof Resource.Type;
 

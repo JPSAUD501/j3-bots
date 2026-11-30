@@ -7,10 +7,11 @@ import type {
   WorkStep,
 } from "@j3-bots/contracts";
 import {
-  type LittleOne,
   LittleOneId,
   type LittleOneStatus,
   MAX_LITTLE_ONE_LABEL_LENGTH,
+  MAX_LITTLE_ONE_STEPS,
+  MAX_LITTLE_ONE_TEXT,
   MAX_PLAN_STEP_LENGTH,
   MAX_PLAN_STEPS,
   MAX_SECRET_REQUEST_FIELDS,
@@ -46,8 +47,11 @@ import {
   type BackgroundWork,
   type DelegatedResult,
   type EndedTurn,
+  type EngineLittleOne,
+  type EngineLittleOneHistory,
   type EngineRequest,
   type EngineStep,
+  LittleOneSource,
   type HostSpeech,
   type OpenRequest,
   type OpenTurn,
@@ -1492,10 +1496,16 @@ const describedByTitle = (item: Subagent) =>
  * A subagent or a task the engine delegated, as a little one. Its label is
  * the title the engine gives the item, when that describes it
  * (`describedByTitle`), else a few words of its instructions; its result is
- * never read. Its progress is the line its running child last reported
- * (`CodexAdapterV2.ts`, `reportSubagentProgress`), while it works.
+ * never read here. Its progress is the line its running child last reported
+ * (`CodexAdapterV2.ts`, `reportSubagentProgress`), while it works. Its
+ * history is in the child thread the engine runs it in (`childThreadId`): the
+ * engine writes there the instructions as a user message, every item of the
+ * subagent's work and its result as an assistant message (**Read** at
+ * `bc0f04d`, `ClaudeAdapterV2.ts`, `emitSubagentConversationMessage`,
+ * L8157-8205, and its callers, L9002-9095). A task that runs in a linked
+ * environment (`remoteChild`) has none here.
  */
-const littleOneOf = (item: Subagent): LittleOne => {
+const littleOneOf = (item: Subagent): EngineLittleOne => {
   const status = littleOneStatus(item);
   const progress = status === "working" ? oneLine(item.progress ?? "") : "";
   const described = describedByTitle(item) ? shortLabel(item.title) : undefined;
@@ -1506,6 +1516,7 @@ const littleOneOf = (item: Subagent): LittleOne => {
     startedAt: item.startedAt ?? item.updatedAt,
     finishedAt: status === "working" ? null : (item.completedAt ?? item.updatedAt),
     ...(progress === "" ? {} : { progress: cut(progress, 200) }),
+    source: item.childThreadId === null ? null : LittleOneSource.make(item.childThreadId),
   };
 };
 
@@ -1530,6 +1541,7 @@ const workPrint = (work: EngineTurnWork) =>
     work.plan?.steps ?? null,
     work.littleOnes.map((one) => [
       one.id,
+      one.source,
       one.status,
       one.label,
       one.progress ?? null,
@@ -1539,6 +1551,95 @@ const workPrint = (work: EngineTurnWork) =>
 
 /** What a turn with no plan and no little ones prints: never told. */
 const NO_WORK = workPrint({ plan: null, littleOnes: [] });
+
+// ---------------------------------------------------------------------------
+// A little one's history
+
+/**
+ * The records of a little one's child thread a history is made of: its items,
+ * and its messages, which hold the text of a message item the engine sent
+ * without it (`textOmitted`).
+ */
+export interface ChildRecords {
+  readonly items: Map<string, Item>;
+  readonly messages: Map<string, Message>;
+}
+
+export const childRecordsOf = (projection: OrchestrationV2ThreadProjection): ChildRecords => ({
+  items: new Map(projection.turnItems.map((item) => [item.id, item])),
+  messages: new Map(projection.messages.map((message) => [message.id, message])),
+});
+
+/** Applies an event of the child thread to its records: whether they changed. */
+export const applyChildEvent = (records: ChildRecords, event: OrchestrationV2DomainEvent) => {
+  switch (event.type) {
+    case "turn-item.updated":
+      records.items.set(event.payload.id, event.payload);
+      return true;
+    case "message.updated":
+      records.messages.set(event.payload.id, event.payload);
+      return true;
+    default:
+      return false;
+  }
+};
+
+type SaidItem = Extract<Item, { type: "user_message" | "assistant_message" }>;
+
+const isSaid = (item: Item): item is SaidItem =>
+  item.type === "user_message" || item.type === "assistant_message";
+
+/** A message item's text, from its message when the engine sent the item without it. */
+const textOf = (records: ChildRecords, item: SaidItem) =>
+  item.textOmitted === true ? (records.messages.get(item.messageId)?.text ?? "") : item.text;
+
+const byOrdinal = (a: Item, b: Item) => a.ordinal - b.ordinal;
+
+/** `text` cut to `MAX_LITTLE_ONE_TEXT` characters, with an ellipsis where it was cut. */
+const cutText = (text: string) => cut(text, MAX_LITTLE_ONE_TEXT);
+
+/**
+ * A little one's history from its child thread (decision 0139): the first
+ * message it was given is its task, its items' steps in their order, the
+ * last `MAX_LITTLE_ONE_STEPS` of them, and the last thing it said, its
+ * result once it ended. Reasoning is no step, and is left out. The little
+ * ones it handed work to are the subagents of its own thread, as a Codex
+ * child keeps them; a Claude Code subagent's own subagents are items of the
+ * turn's run, and the turn lists them (`workOf`).
+ */
+export const littleOneHistoryOf = (records: ChildRecords): EngineLittleOneHistory => {
+  const items = [...records.items.values()].toSorted(byOrdinal);
+  const said = items.filter(isSaid);
+  const task = said.find((item) => item.type === "user_message");
+  const found = said.findLast(
+    (item) => item.type === "assistant_message" && textOf(records, item).trim().length > 0,
+  );
+  const steps = items.flatMap((item): ReadonlyArray<WorkStep> => {
+    const step = stepOf(item);
+    if (step === undefined) return [];
+    const { viewedImage: _, ...shown } = step;
+    return [shown];
+  });
+  const kept = steps.slice(-MAX_LITTLE_ONE_STEPS);
+  return {
+    task: task === undefined ? "" : cutText(textOf(records, task).trim()),
+    steps: kept,
+    earlier: steps.length - kept.length,
+    found: found === undefined ? null : cutText(textOf(records, found).trim()),
+    ones: items.filter((item): item is Subagent => item.type === "subagent").map(littleOneOf),
+  };
+};
+
+/** What a history prints: two that print the same show the same. */
+export const historyPrint = (history: EngineLittleOneHistory) =>
+  JSON.stringify([
+    history.task,
+    history.earlier,
+    history.found,
+    history.steps.map((step) => fingerprint(step)),
+    history.steps.map((step) => step.id),
+    workPrint({ plan: null, littleOnes: history.ones }),
+  ]);
 
 const SpeechInput = Schema.Struct({ message: Schema.String });
 const decodeSpeechInput = Schema.decodeUnknownOption(SpeechInput);

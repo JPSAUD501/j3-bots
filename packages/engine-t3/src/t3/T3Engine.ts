@@ -88,7 +88,13 @@ import {
   SessionNotFound,
   StopRejected,
 } from "../errors.ts";
-import { type BackgroundWork, isBackgroundWorkPending, type SessionEvent } from "../events.ts";
+import {
+  type BackgroundWork,
+  type EngineLittleOneHistory,
+  isBackgroundWorkPending,
+  type LittleOneSource,
+  type SessionEvent,
+} from "../events.ts";
 import {
   EngineAttachmentId,
   EngineInstanceId,
@@ -166,9 +172,12 @@ import {
 import { upload } from "./upload.ts";
 import {
   activeTurn,
+  applyChildEvent,
   applyEvent,
   backgroundWorkOf,
+  type ChildRecords,
   changesToFetch,
+  childRecordsOf,
   copyMirror,
   copyView,
   diff,
@@ -179,12 +188,14 @@ import {
   liveProviderSessions,
   findRequest,
   freshNotice,
+  historyPrint,
   isEnded,
   isEndedTool,
   isOver,
   isRetired,
   keepFetched,
   knowsDispatch,
+  littleOneHistoryOf,
   mirrorOf,
   type Providers,
   nothingToStop,
@@ -2939,6 +2950,75 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
     );
   };
 
+  /**
+   * A little one's history as it stands, from its child thread's projection.
+   * A read that fails, runs out or finds no thread is unavailability: the
+   * caller cannot tell a thread the engine dropped from one it cannot reach.
+   */
+  const readLittleOne = (source: LittleOneSource) =>
+    ready.pipe(
+      Effect.andThen(
+        rpc["orchestration.getThreadProjection"]({ threadId: ThreadId.make(source) }).pipe(
+          Effect.timeoutOrElse({
+            duration: COMMAND_TIMEOUT,
+            orElse: () => Effect.fail(new EngineUnavailable()),
+          }),
+        ),
+      ),
+      Effect.map((projection) => littleOneHistoryOf(childRecordsOf(projection))),
+      Effect.mapError(() => new EngineUnavailable()),
+      Effect.withSpan("Engine.readLittleOne"),
+    );
+
+  /** What a little one's child thread is known to hold, as its stream told it. */
+  interface ChildView {
+    readonly records: ChildRecords | undefined;
+    readonly sequence: number;
+  }
+
+  /**
+   * A little one's history from the engine's stream of its child thread: its
+   * snapshot, then each event applied to it, told whenever the history shows
+   * something new. An event at or before what the view holds is skipped.
+   */
+  const followLittleOne = (
+    source: LittleOneSource,
+  ): Stream.Stream<EngineLittleOneHistory, EngineUnavailable> =>
+    Stream.unwrap(
+      ready.pipe(
+        Effect.as(
+          rpc["orchestration.subscribeThread"]({ threadId: ThreadId.make(source) }).pipe(
+            Stream.mapAccum(
+              (): ChildView => ({ records: undefined, sequence: -1 }),
+              (view, item): readonly [ChildView, ReadonlyArray<EngineLittleOneHistory>] => {
+                switch (item.kind) {
+                  case "snapshot": {
+                    if (item.snapshotSequence <= view.sequence) return [view, []];
+                    const records = childRecordsOf(item.projection);
+                    return [
+                      { records, sequence: item.snapshotSequence },
+                      [littleOneHistoryOf(records)],
+                    ];
+                  }
+                  case "event": {
+                    const { records } = view;
+                    if (records === undefined || item.sequence <= view.sequence) return [view, []];
+                    const next = { records, sequence: item.sequence };
+                    return applyChildEvent(records, item.event)
+                      ? [next, [littleOneHistoryOf(records)]]
+                      : [next, []];
+                  }
+                  default:
+                    return [view, []];
+                }
+              },
+            ),
+            Stream.changesWith((before, after) => historyPrint(before) === historyPrint(after)),
+          ),
+        ),
+      ),
+    ).pipe(Stream.mapError(() => new EngineUnavailable()));
+
   const engine = Engine.of({
     status,
     starts: stateChanges(state).pipe(
@@ -2972,6 +3052,8 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
     events,
     synchronize,
     suggestedReplies,
+    readLittleOne,
+    followLittleOne,
   });
   return Context.make(Engine, engine);
 });

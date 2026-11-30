@@ -288,7 +288,8 @@ export type LittleOneStatus = typeof LittleOneStatus.Type;
  * it at the same time (a subagent of its harness, or a task the engine
  * delegated): what clients draw as one of the bot's little ones. It has no
  * name and no conversation of its own, and never carries what it found: the
- * bot tells the result.
+ * bot tells the result. Its history, what it was asked, what it did and what
+ * it found, is read on its own with `work.littleOne` (decision 0139).
  */
 export const LittleOne = Schema.Struct({
   id: LittleOneId,
@@ -310,6 +311,13 @@ export const LittleOne = Schema.Struct({
    * engine reports that: one line, cleaned.
    */
   progress: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
+  /**
+   * Its history can be read (`work.littleOne`): while it works, from the
+   * engine; once it ended, as the server saved it then. Absent when the engine
+   * gives no history to read, when the history could not be read as it ended,
+   * and from a server that predates it.
+   */
+  opens: Schema.optionalKey(Schema.Literal(true)),
 });
 export type LittleOne = typeof LittleOne.Type;
 

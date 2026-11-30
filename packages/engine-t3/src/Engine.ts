@@ -33,7 +33,7 @@ import type {
   SessionNotFound,
   StopRejected,
 } from "./errors.ts";
-import type { SessionEvent } from "./events.ts";
+import type { EngineLittleOneHistory, LittleOneSource, SessionEvent } from "./events.ts";
 import type {
   EngineAttachmentId,
   EngineInstanceId,
@@ -928,5 +928,26 @@ export class Engine extends Context.Service<
     readonly suggestedReplies: (
       sessionId: SessionId,
     ) => Stream.Stream<SessionSuggestedReply | null>;
+
+    /**
+     * A little one's history as it stands (decision 0139), from where the
+     * engine keeps it (`EngineLittleOne.source`): the child thread it runs
+     * in, read whole. Fails with `EngineUnavailable` when it cannot be read
+     * now, and for a child thread the engine no longer has.
+     */
+    readonly readLittleOne: (
+      source: LittleOneSource,
+    ) => Effect.Effect<EngineLittleOneHistory, EngineUnavailable>;
+
+    /**
+     * A little one's history as it stands, then again each time it changes,
+     * from the engine's own stream of its child thread. It never ends on its
+     * own; it fails with `EngineUnavailable` when the stream is lost or the
+     * engine no longer has the thread, and the caller decides whether to
+     * follow it again.
+     */
+    readonly followLittleOne: (
+      source: LittleOneSource,
+    ) => Stream.Stream<EngineLittleOneHistory, EngineUnavailable>;
   }
 >()("@j3-bots/engine-t3/Engine") {}

@@ -8,6 +8,7 @@ import {
   type Room,
   type RoomId,
 } from "@j3-bots/contracts";
+import type { EngineLittleOne } from "@j3-bots/engine-t3";
 import { TestEngineControl } from "@j3-bots/engine-t3/testing";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -52,6 +53,10 @@ const littleOne = (
   finishedAt: ended === null ? null : ended.at,
 });
 
+/** Little ones as the engine tells them: these keep no history it can read. */
+const told = (ones: ReadonlyArray<LittleOne>): ReadonlyArray<EngineLittleOne> =>
+  ones.map((one) => ({ ...one, source: null }));
+
 /** The room's work by member, as the roster sends it with the room. */
 const memberWorkIn = (roomId: RoomId) =>
   Effect.flatMap(Rooms, (rooms) => rooms.find(roomId)).pipe(
@@ -81,7 +86,7 @@ it.effect("keeps a private turn's latest plan on its fold, and the last one once
     yield* control.turnWork({
       sessionId,
       turnId,
-      work: { plan: first, littleOnes: [littleOne("tests", at, null)] },
+      work: { plan: first, littleOnes: told([littleOne("tests", at, null)]) },
     });
     yield* until(foldWork(bot.id).pipe(Effect.map((work) => work !== null)));
     assert.deepStrictEqual((yield* foldWork(bot.id))?.plan, first);
@@ -95,7 +100,10 @@ it.effect("keeps a private turn's latest plan on its fold, and the last one once
     yield* control.turnWork({
       sessionId,
       turnId,
-      work: { plan: last, littleOnes: [littleOne("tests", at, { status: "done", at: ended })] },
+      work: {
+        plan: last,
+        littleOnes: told([littleOne("tests", at, { status: "done", at: ended })]),
+      },
     });
     yield* control.finishTurn({ sessionId, turnId, outcome: { _tag: "completed" } });
     yield* turnEnded(bot.id);
@@ -162,7 +170,7 @@ it.effect("keeps an ended turn's little ones when a later turn takes one up agai
     const reviewer = littleOne("reviewer", at, { status: "done", at });
     const tests = littleOne("tests", at, null);
     const tell = (turnId: typeof first, littleOnes: ReadonlyArray<LittleOne>) =>
-      control.turnWork({ sessionId, turnId, work: { plan: null, littleOnes } });
+      control.turnWork({ sessionId, turnId, work: { plan: null, littleOnes: told(littleOnes) } });
     yield* tell(first, [reviewer, tests]);
     // The tests go on after the turn.
     yield* control.startBackgroundWork({ sessionId, turnId: first });
@@ -216,7 +224,7 @@ it.effect("shows a little one a member's room turn handed off beside its next tu
     yield* control.turnWork({
       sessionId: ana.session,
       turnId: first,
-      work: { plan: null, littleOnes: [scout] },
+      work: { plan: null, littleOnes: told([scout]) },
     });
     yield* control.startBackgroundWork({ sessionId: ana.session, turnId: first });
     yield* finish(ana, first, [ana, bo]);
@@ -254,7 +262,7 @@ it.effect(
       const turnId = yield* nextTurn(bot.id);
       const at = yield* DateTime.now;
       const tell = (littleOnes: ReadonlyArray<LittleOne>) =>
-        control.turnWork({ sessionId, turnId, work: { plan: null, littleOnes } });
+        control.turnWork({ sessionId, turnId, work: { plan: null, littleOnes: told(littleOnes) } });
       yield* tell([littleOne("api", at, null), littleOne("web", at, null)]);
       // The bot replies and its turn ends while both still work.
       yield* control.startBackgroundWork({ sessionId, turnId });
@@ -296,7 +304,7 @@ it.effect("counts a little one an ended turn handed off with the next turn's own
     yield* control.turnWork({
       sessionId,
       turnId: first,
-      work: { plan: null, littleOnes: [littleOne("licenses", at, null)] },
+      work: { plan: null, littleOnes: told([littleOne("licenses", at, null)]) },
     });
     yield* control.startBackgroundWork({ sessionId, turnId: first });
     yield* control.finishTurn({ sessionId, turnId: first, outcome: { _tag: "completed" } });
@@ -307,7 +315,7 @@ it.effect("counts a little one an ended turn handed off with the next turn's own
     yield* control.turnWork({
       sessionId,
       turnId: second,
-      work: { plan: null, littleOnes: [littleOne("build", at, null)] },
+      work: { plan: null, littleOnes: told([littleOne("build", at, null)]) },
     });
     yield* until(
       Effect.map(states.of(bot.id), (state) => state._tag === "working" && state.littleOnes === 2),
@@ -327,7 +335,7 @@ it.effect("ends as failed a little one whose turn the engine no longer counts an
     yield* control.turnWork({
       sessionId,
       turnId: first,
-      work: { plan: null, littleOnes: [littleOne("licenses", at, null)] },
+      work: { plan: null, littleOnes: told([littleOne("licenses", at, null)]) },
     });
     yield* control.startBackgroundWork({ sessionId, turnId: first });
     yield* control.finishTurn({ sessionId, turnId: first, outcome: { _tag: "completed" } });
@@ -373,7 +381,7 @@ it.effect("ends a little one still working as failed when its session is lost", 
     yield* control.turnWork({
       sessionId,
       turnId,
-      work: { plan: null, littleOnes: [littleOne("licenses", at, null)] },
+      work: { plan: null, littleOnes: told([littleOne("licenses", at, null)]) },
     });
     // The turn hands the little one off to keep working after it ends.
     yield* control.startBackgroundWork({ sessionId, turnId });
@@ -412,7 +420,8 @@ it.effect("counts once a little one a member's later room turn took up again", (
     );
     const again = littleOne("one-0", after(30), null);
     const shown = (littleOnes: ReadonlyArray<LittleOne>) =>
-      shownWork({ plan: null, littleOnes }) ?? assert.fail("a turn with little ones has work");
+      shownWork({ plan: null, littleOnes }, new Set()) ??
+      assert.fail("a turn with little ones has work");
 
     const joined = joinedWork(shown(ended), shown([again]));
 
@@ -437,7 +446,7 @@ it.effect("names every little one still working when a turn has more than it lis
       littleOne("working-b", after(31), null),
     ];
 
-    const work = shownWork({ plan: null, littleOnes: [...ended, ...working] });
+    const work = shownWork({ plan: null, littleOnes: [...ended, ...working] }, new Set());
 
     assert.deepStrictEqual(work?.littleOnes.ones, [
       ...ended.slice(20 - (MAX_LITTLE_ONES - working.length)),

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { ModelId, ProviderId, QuestionAnswers } from "@j3-bots/contracts";
+import { MAX_LITTLE_ONE_STEPS, ModelId, ProviderId, QuestionAnswers } from "@j3-bots/contracts";
 import { assert, describe, it } from "@effect/vitest";
 import {
   OrchestrationV2DomainEvent,
@@ -18,8 +18,10 @@ import { toolInputDigest } from "../toolCaller.ts";
 import { makeBatches } from "./Batches.ts";
 import { messageIdFor } from "./Keys.ts";
 import {
+  applyChildEvent,
   applyEvent,
   backgroundWorkOf,
+  type ChildRecords,
   diff,
   digestToolCalls,
   dispositionOf,
@@ -30,6 +32,7 @@ import {
   type Providers,
   isDeleted,
   isOver,
+  littleOneHistoryOf,
   mirrorOf,
   nothingToStop,
   replacement,
@@ -2443,5 +2446,115 @@ describe("the engine's notices", () => {
     applyEvent(mirror, usageLimit);
     assert.strictEqual(freshNotice(mirror, usageLimit), undefined);
     assert.strictEqual(freshNotice(mirror, command("running")), undefined);
+  });
+});
+
+describe("a little one's history, from the thread it runs in", () => {
+  // The engine's child thread of a subagent: what it was asked, its work and
+  // what it said, none of it in a run of the bot's session.
+  const said = (id: string, ordinal: number, role: "user" | "assistant", text: string) =>
+    item({
+      id,
+      ordinal,
+      runId: null,
+      messageId: `message-${id}`,
+      status: "completed",
+      completedAt: at,
+      ...(role === "user"
+        ? {
+            type: "user_message",
+            createdBy: "agent",
+            creationSource: "provider",
+            inputIntent: "turn_start",
+            attachments: [],
+            text,
+          }
+        : { type: "assistant_message", streaming: false, text }),
+    });
+  const childOf = (...events: ReadonlyArray<OrchestrationV2DomainEvent>) => {
+    const records: ChildRecords = { items: new Map(), messages: new Map() };
+    for (const each of events) applyChildEvent(records, each);
+    return records;
+  };
+
+  it("tells its task, its steps in order and the last thing it said, and leaves out what it thought", () => {
+    const history = littleOneHistoryOf(
+      childOf(
+        said("ask", 1, "user", "  Find the bakery's open orders.  "),
+        item({
+          id: "think",
+          ordinal: 2,
+          runId: null,
+          type: "reasoning",
+          text: "I should look in the orders folder.",
+          streaming: false,
+          status: "completed",
+        }),
+        item({
+          id: "list",
+          ordinal: 3,
+          runId: null,
+          type: "command_execution",
+          input: "ls orders",
+          status: "completed",
+          completedAt: at,
+        }),
+        said("note", 4, "assistant", "Looking in the orders folder."),
+        said("result", 5, "assistant", "Three orders are open."),
+      ),
+    );
+    assert.strictEqual(history.task, "Find the bakery's open orders.");
+    assert.deepStrictEqual(
+      history.steps.map((step) => [step.kind, step.label]),
+      [["command", "ls orders"]],
+    );
+    assert.strictEqual(history.earlier, 0);
+    assert.strictEqual(history.found, "Three orders are open.");
+    assert.notInclude(JSON.stringify(history), "I should look");
+  });
+
+  it("keeps its last steps, and counts those before them", () => {
+    const steps = Array.from({ length: MAX_LITTLE_ONE_STEPS + 5 }, (_, index) =>
+      item({
+        id: `command-${index}`,
+        ordinal: index + 2,
+        runId: null,
+        type: "command_execution",
+        input: `echo ${index}`,
+        status: "completed",
+        completedAt: at,
+      }),
+    );
+    const history = littleOneHistoryOf(childOf(said("ask", 1, "user", "Count."), ...steps));
+    assert.strictEqual(history.steps.length, MAX_LITTLE_ONE_STEPS);
+    assert.strictEqual(history.earlier, 5);
+    assert.strictEqual(history.steps[0]?.label, "echo 5");
+    assert.isNull(history.found);
+  });
+
+  it("names where each little one it handed work to keeps its own history", () => {
+    const history = littleOneHistoryOf(
+      childOf(
+        said("ask", 1, "user", "Split the work."),
+        item({
+          id: "child",
+          ordinal: 2,
+          runId: null,
+          type: "subagent",
+          subagentId: "node-child",
+          origin: "provider_native",
+          driver: "codex",
+          providerInstanceId: "codex",
+          childThreadId: "thread-grandchild",
+          prompt: "Read the invoices.",
+          result: null,
+          status: "running",
+        }),
+      ),
+    );
+    assert.deepStrictEqual(
+      history.ones.map((one) => [one.label, one.status, one.source]),
+      [["Read the invoices", "working", "thread-grandchild"]],
+    );
   });
 });
