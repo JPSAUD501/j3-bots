@@ -23,7 +23,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 // A publication is an entry of its bot's reply, of a new kind, `bot-app`, and
 // a bot's ask to delete an app is a card of another, `bot-app-delete`. The
 // check on `entries.kind` refuses both, so the column is replaced in place,
-// as migration 0063 replaced it, with every kind 0063 allows and the new ones.
+// as migration 0079 replaced it, with every kind 0079 allows and the new ones.
 export default Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
 
@@ -43,8 +43,8 @@ export default Effect.gen(function* () {
         'message', 'question', 'approval', 'secret-request', 'browser-help', 'secret-ask',
         'work-fold', 'notice', 'handoff', 'routine-change', 'connector-suggestion',
         'connector-auth', 'connector-input', 'connector-ask', 'routine-run',
-        'event-routine-change', 'event-routine-run', 'connector-app', 'bot-app',
-        'bot-app-delete'
+        'event-routine-change', 'event-routine-run', 'connector-app',
+        'watch-routine-change', 'watch-routine-run', 'bot-app', 'bot-app-delete'
       )
     )
   `;
