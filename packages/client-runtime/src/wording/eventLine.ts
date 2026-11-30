@@ -68,6 +68,8 @@ const NAME: Slot<"name"> = { key: "name" };
 const BOT: Slot<"bot"> = { key: "bot" };
 const TARGET: Slot<"target"> = { key: "target" };
 const VERSION: Slot<"version"> = { key: "version" };
+const EXTENSION: Slot<"extension"> = { key: "extension" };
+const SITE: Slot<"site"> = { key: "site" };
 
 /** A sentence split around its values, each value a strong run but those named `plain`. */
 const runsOf = <K extends string>(
@@ -382,6 +384,21 @@ function linePieces(line: EventLine, ctx: PresentationContext): Pieces {
             ? { _tag: "icon", icon: "pin" }
             : { _tag: "bot", botId: notice.botId },
         runs,
+        status: null,
+      };
+    }
+    case "extension-site": {
+      const { botId, extension, site, on } = line.entry.notice;
+      const bot = ctx.botName(botId);
+      const key = on ? "eventLine.extensionSiteOn" : "eventLine.extensionSiteOff";
+      const parts = i18n.parts<typeof key, Slot<"bot" | "extension" | "site">>(key, {
+        bot: BOT,
+        extension: EXTENSION,
+        site: SITE,
+      });
+      return {
+        lead: bot === null ? { _tag: "icon", icon: "message" } : { _tag: "bot", botId },
+        runs: runsOf(parts, { bot: bot ?? i18n.t("bot.unknown"), extension, site }),
         status: null,
       };
     }

@@ -15,6 +15,7 @@ import {
   type ApprovalEntry,
   type Attachment,
   type BotAppEntry,
+  type BrowserExtensionAskEntry,
   type Entry,
   type MiniAppPlace,
   type QuestionAnswers,
@@ -283,6 +284,49 @@ const approvalPart = (card: ApprovalEntry, names: Names, i18n: I18n): Part => {
   return textPart(compose(pieces), { inline_keyboard: rows });
 };
 
+const EXTENSION_ASK = {
+  add: {
+    title: "extensionAsk.add.title",
+    asks: "extensionAsk.add.asks",
+    done: "extensionAsk.add.done",
+    declined: "extensionAsk.add.declined",
+    withdrawn: "extensionAsk.add.withdrawn",
+  },
+  remove: {
+    title: "extensionAsk.remove.title",
+    asks: "extensionAsk.remove.asks",
+    done: "extensionAsk.remove.done",
+    declined: "extensionAsk.remove.declined",
+    withdrawn: "extensionAsk.remove.withdrawn",
+  },
+} as const;
+
+/**
+ * A bot's ask to add or remove an extension, which only the apps answer:
+ * the card there shows what the person agrees to, and here it says so.
+ */
+const extensionPart = (card: BrowserExtensionAskEntry, names: Names, i18n: I18n): Part => {
+  const { t } = i18n;
+  const { texts } = card.extension;
+  const name = (
+    texts.find((each) => each.language === i18n.locale) ??
+    texts.find((each) => each.language.split("-")[0] === i18n.locale.split("-")[0]) ??
+    texts[0]
+  ).name;
+  const words = EXTENSION_ASK[card.ask];
+  const pieces: Array<{ readonly text: string; readonly entity?: { readonly type: string } }> = [
+    { text: cut(t(words.title, { name }), 300), entity: { type: "bold" } },
+    { text: `\n\n${t(words.asks, { bot: names.botName })}` },
+  ];
+  if (card.status === "pending") {
+    pieces.push({ text: `\n\n${t("telegram.card.answerInApp")}`, entity: { type: "italic" } });
+    return textPart(compose(pieces), { inline_keyboard: [] });
+  }
+  return textPart(compose(pieces), {
+    inline_keyboard: [disabledRow(cut(t(words[card.status], { name }), 60))],
+  });
+};
+
 /** How Telegram takes a file: a picture it shows when it is one it can, else a file. */
 const filePart = (attachment: Attachment): Part | null => {
   if (PHOTO_TYPES.has(attachment.mediaType) && attachment.size <= MAX_PHOTO_BYTES) {
@@ -324,6 +368,8 @@ export const partsOf = (
       return [approvalPart(entry, names, i18n)];
     case "bot-app":
       return [appPart(entry, pages, i18n)];
+    case "browser-extension":
+      return [extensionPart(entry, names, i18n)];
     case "notice": {
       const text = noticeWords(entry.notice, names, i18n);
       return text === null ? [] : [textPart(compose([{ text, entity: { type: "italic" } }]))];
@@ -382,6 +428,19 @@ const noticeWords = (
       return t("notice.tooLong");
     case "telegram-gap":
       return t("telegram.away");
+    case "extension-site":
+      return t(notice.on ? "notice.extensionSiteOn" : "notice.extensionSiteOff", {
+        bot: names.botName,
+        extension: notice.extension,
+        site: notice.site,
+      });
+    case "extension-not-added":
+      return t(
+        notice.reason === "asks-more"
+          ? "notice.extensionNotAddedAsksMore"
+          : "notice.extensionNotAddedUnreachable",
+        { extension: notice.extension },
+      );
     default:
       return null;
   }

@@ -152,6 +152,7 @@ export {
 export {
   BOOKMARK_NOTES,
   BROWSER_NOTES,
+  EXTENSION_NOTES,
   type BrowserToolInput,
   browserToolList,
   browserTools,

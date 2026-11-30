@@ -74,6 +74,7 @@ import { Skills } from "../skills/Skills.ts";
 import { Themes } from "../themes/Themes.ts";
 import { AppData } from "../apps/AppData.ts";
 import { BotApps } from "../apps/BotApps.ts";
+import { ExtensionAsks } from "../browser/ExtensionAsks.ts";
 import { Bookmarks } from "../bookmarks/Bookmarks.ts";
 import { Pins } from "../pins/Pins.ts";
 import { ConnectorInputs } from "../connectors/ConnectorInputs.ts";
@@ -108,6 +109,7 @@ export const handlers = J3Rpcs.toLayer(
     const themes = yield* Themes;
     const bookmarks = yield* Bookmarks;
     const botApps = yield* BotApps;
+    const extensionAsks = yield* ExtensionAsks;
     const appData = yield* AppData;
     const pins = yield* Pins;
     const pipeline = yield* Pipeline;
@@ -275,6 +277,9 @@ export const handlers = J3Rpcs.toLayer(
           // The operator's yes to a bot's ask to delete an app deletes it.
           case "bot-app-delete":
             return botApps.confirmDelete(card);
+          // The person's yes to a bot's ask to add or remove an extension changes their browsers.
+          case "browser-extension":
+            return extensionAsks.confirm(card);
           default:
             return cards.answer({ ...card, answer });
         }

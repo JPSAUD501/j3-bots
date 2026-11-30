@@ -207,6 +207,38 @@ describe("eventLineWords", () => {
     expect(marked(words.runs)).toBe("*Scout* salvou seu nome: *Jo*");
     expect(words.lead).toEqual({ _tag: "bot", botId: scout });
   });
+
+  it("says a bot turned an extension off or on for a site, the operator's tabs there too", () => {
+    const line = (on: boolean) =>
+      eventLineWords(
+        {
+          _tag: "extension-site",
+          entry: {
+            _tag: "notice",
+            id: EntryId.make("n1"),
+            order: EntryOrder.make(1),
+            author: { _tag: "system" },
+            createdAt: at("2026-11-20T11:00:00Z"),
+            notice: {
+              _tag: "extension-site",
+              botId: scout,
+              extension: "uBlock Origin Lite",
+              site: "example.com",
+              on,
+            },
+            retryable: false,
+          },
+        },
+        en,
+      );
+    expect(marked(line(false).runs)).toBe(
+      "*Scout* turned off *uBlock Origin Lite* for *example.com*, for your tabs there too",
+    );
+    expect(marked(line(true).runs)).toBe(
+      "*Scout* turned *uBlock Origin Lite* back on for *example.com*, for your tabs there too",
+    );
+    expect(line(false).lead).toEqual({ _tag: "bot", botId: scout });
+  });
 });
 
 describe("eventLineWords, team lines", () => {

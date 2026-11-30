@@ -180,6 +180,7 @@ import { MessageFile } from "../components/FileCard";
 import { AttachmentImagesProvider } from "../components/attachmentImages";
 import { ApprovalCard } from "../components/ApprovalCard";
 import { ConnectorAuthCard } from "../components/connectors/ConnectorCards";
+import { ExtensionAskCard } from "../components/ExtensionAskCard";
 import { ConnectorAskCard } from "../components/connectors/ConnectorAskCard";
 import { ConnectorInputCard } from "../components/connectors/ConnectorInputCard";
 import { ConnectorsScreen } from "../components/connectors/ConnectorsDialog";
@@ -1593,6 +1594,7 @@ const timelineIntents: TimelineIntents = {
   connectorApp: sampleConnectorAppAccess,
   botApps: sampleBotAppAccess,
   answerAppDelete: nothing,
+  answerExtension: nothing,
   resendMessage: nothing,
   discardMessage: nothing,
   closeWorkFold: nothing,
@@ -2650,6 +2652,13 @@ function CardsSection() {
               onDecline={nothing}
               onOpenPage={nothing}
             />
+          ))}
+        </div>
+      </Labeled>
+      <Labeled label="A bot asks your yes to add an extension, or to remove one: what the review before you add one shows; then said yes, kept">
+        <div className="flex flex-col gap-3">
+          {variants.extensionAsks.map((entry) => (
+            <ExtensionAskCard key={entry.id} entry={entry} onAnswer={nothing} />
           ))}
         </div>
       </Labeled>

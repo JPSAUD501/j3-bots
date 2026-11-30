@@ -220,6 +220,30 @@ export const WakePayload = Schema.Union([
     outcome: Schema.Literals(["deleted", "declined"]),
     app: Schema.String,
   }),
+  /**
+   * How the bot's ask to add or remove an extension of the person's
+   * browsers ended (`ExtensionAsks`): done on the person's yes, or declined.
+   * `extension` is its name on the card, `id` its id.
+   */
+  Schema.TaggedStruct("browser-extension", {
+    cardId: EntryId,
+    ask: Schema.Literals(["add", "remove"]),
+    outcome: Schema.Literals(["done", "declined"]),
+    extension: Schema.String,
+    id: Schema.String,
+  }),
+  /**
+   * An add the person said yes to on the bot's card `cardId` was dropped
+   * for every desktop (`ExtensionAsks`): a desktop found the store's
+   * version asks for more than the card showed (`asks-more`), or the store
+   * did not give it for a week (`unreachable`).
+   */
+  Schema.TaggedStruct("browser-extension-not-added", {
+    cardId: EntryId,
+    reason: Schema.Literals(["asks-more", "unreachable"]),
+    extension: Schema.String,
+    id: Schema.String,
+  }),
   /** The `user` dispatch this one follows up, whose turn delivered nothing. */
   Schema.TaggedStruct("undelivered", { dispatchId: DispatchRowId }),
   /**

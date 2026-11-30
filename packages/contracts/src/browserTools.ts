@@ -21,6 +21,7 @@ export const BROWSER_TOOL_NAMES = [
   "browser_dialog",
   "browser_close",
   "browser_bookmarks",
+  "browser_extensions",
 ] as const;
 export type BrowserToolName = (typeof BROWSER_TOOL_NAMES)[number];
 

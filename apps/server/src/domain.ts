@@ -14,6 +14,7 @@ import * as Browser from "./browser/Browser.ts";
 import * as BrowserViewers from "./browser/BrowserViewers.ts";
 import * as AppData from "./apps/AppData.ts";
 import * as BotApps from "./apps/BotApps.ts";
+import * as ExtensionAsks from "./browser/ExtensionAsks.ts";
 import * as BotStore from "./bots/BotStore.ts";
 import * as EngineSessions from "./bots/EngineSessions.ts";
 import * as Templates from "./bots/Templates.ts";
@@ -158,6 +159,7 @@ export const layer = Layer.mergeAll(
       Memory.layer,
       Rooms.layer,
       BotApps.layer,
+      ExtensionAsks.layer,
       TelegramSummaries.layer,
       Sections.layer,
       Themes.layer,

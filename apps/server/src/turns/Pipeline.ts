@@ -279,6 +279,21 @@ const systemEventOf = (
       });
     case "bot-app-delete":
       return Effect.succeed({ name: "bot-app-delete", outcome: payload.outcome, app: payload.app });
+    case "browser-extension":
+      return Effect.succeed({
+        name: "browser-extension",
+        ask: payload.ask,
+        outcome: payload.outcome,
+        extension: payload.extension,
+        id: payload.id,
+      });
+    case "browser-extension-not-added":
+      return Effect.succeed({
+        name: "browser-extension-not-added",
+        reason: payload.reason,
+        extension: payload.extension,
+        id: payload.id,
+      });
     case "reaction":
       return Effect.map(newsOf(payload.entryId), (news) =>
         news === null ? null : { name: "reaction", news },

@@ -76,6 +76,7 @@ import { SecretRequestCard } from "./SecretRequestCard";
 import { type ConnectorAppAccess, ConnectorAppBlock } from "./ConnectorAppCard";
 import type { BotAppAccess } from "./apps/access";
 import { AppDeleteCard } from "./apps/AppDeleteCard";
+import { ExtensionAskCard } from "./ExtensionAskCard";
 import { botAppBlock } from "./apps/deferred";
 import type { SecretsAccess } from "./secrets/parts";
 import { TimeDivider } from "./TimeDivider";
@@ -140,6 +141,8 @@ export interface TimelineIntents {
   readonly botApps: BotAppAccess;
   /** The operator's answer to a bot's ask to delete an app: delete it, or keep it. */
   readonly answerAppDelete: (entryId: EntryId, remove: boolean) => void;
+  /** The person's yes or no on a bot's ask to add or remove an extension. */
+  readonly answerExtension: (entryId: EntryId, yes: boolean) => void;
 }
 
 /**
@@ -616,6 +619,14 @@ function Card({
           entry={entry}
           onDelete={() => intents.answerAppDelete(entry.id, true)}
           onKeep={() => intents.answerAppDelete(entry.id, false)}
+          submitting={submitting(entry.id)}
+        />
+      );
+    case "browser-extension":
+      return (
+        <ExtensionAskCard
+          entry={entry}
+          onAnswer={(yes) => intents.answerExtension(entry.id, yes)}
           submitting={submitting(entry.id)}
         />
       );

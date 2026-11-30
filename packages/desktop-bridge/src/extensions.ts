@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { BrowserExtensionId } from "@j3-bots/contracts";
+import {
+  BrowserExtensionIcon,
+  BrowserExtensionId,
+  BrowserExtensionReach,
+  BrowserExtensionReview,
+} from "@j3-bots/contracts";
 import * as Schema from "effect/Schema";
 
 // The extensions of the desktop app's shared tabs (decision 0129), as the
@@ -11,12 +16,6 @@ import * as Schema from "effect/Schema";
 
 const Text = (max: number) => Schema.String.check(Schema.isMaxLength(max));
 
-/** The longest icon an extension's row carries: a 32-pixel PNG, as a data URL. */
-const ExtensionIcon = Schema.String.check(
-  Schema.isStartingWith("data:image/png;base64,"),
-  Schema.isMaxLength(200_000),
-);
-
 /**
  * Why Google withdrew an extension from the Chrome Web Store, as its update
  * service says: as malware, for breaking the store's policy, or as unwanted
@@ -24,14 +23,6 @@ const ExtensionIcon = Schema.String.check(
  */
 export const ExtensionWithdrawal = Schema.Literals(["malware", "policy", "unwanted"]);
 export type ExtensionWithdrawal = typeof ExtensionWithdrawal.Type;
-
-/** What an extension can reach: the APIs it asks for and the sites it can read and change. */
-const Reach = {
-  permissions: Schema.Array(Text(128)).check(Schema.isMaxLength(200)),
-  hosts: Schema.Array(Text(1024)).check(Schema.isMaxLength(200)),
-  missing: Schema.Array(Text(128)).check(Schema.isMaxLength(200)),
-  onServer: Schema.Array(Text(128)).check(Schema.isMaxLength(200)),
-};
 
 /**
  * An extension of the shared tabs (decision 0129), as the extensions page,
@@ -63,7 +54,7 @@ export const DesktopExtension = Schema.Struct({
     Schema.TaggedStruct("bundled", {}),
     Schema.TaggedStruct("store", {
       withdrawn: Schema.NullOr(ExtensionWithdrawal),
-      update: Schema.NullOr(Schema.Struct({ version: Text(64), ...Reach })),
+      update: Schema.NullOr(Schema.Struct({ version: Text(64), ...BrowserExtensionReach })),
     }),
     Schema.TaggedStruct("unpacked", { path: Text(4096) }),
   ]),
@@ -71,27 +62,20 @@ export const DesktopExtension = Schema.Struct({
   running: Schema.Boolean,
   failed: Schema.NullOr(Text(1024)),
   pinned: Schema.Boolean,
-  icon: Schema.NullOr(ExtensionIcon),
+  icon: Schema.NullOr(BrowserExtensionIcon),
   options: Schema.Boolean,
-  ...Reach,
+  ...BrowserExtensionReach,
   buttonIcon: Schema.NullOr(Text(512)),
 });
 export type DesktopExtension = typeof DesktopExtension.Type;
 
 /**
  * An extension from the Chrome Web Store, downloaded and verified, that
- * waits for the person's yes before it is added: what it is and what it can
- * reach, read from its own package, never from the page that asked.
+ * waits for the person's yes before it is added, as a bot's card asks too
+ * (`BrowserExtensionReview`).
  */
-export const ExtensionReview = Schema.Struct({
-  id: BrowserExtensionId,
-  name: Text(256),
-  version: Text(64),
-  description: Text(1024),
-  icon: Schema.NullOr(ExtensionIcon),
-  ...Reach,
-});
-export type ExtensionReview = typeof ExtensionReview.Type;
+export const ExtensionReview = BrowserExtensionReview;
+export type ExtensionReview = BrowserExtensionReview;
 
 /**
  * Why an extension could not be added from the Chrome Web Store:

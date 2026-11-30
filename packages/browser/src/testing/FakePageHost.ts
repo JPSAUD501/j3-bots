@@ -5,17 +5,21 @@ import {
   type BrowserCookieChanges,
   type BrowserCookieKey,
   BrowserDownloadId,
+  type BrowserExtensionCard,
+  type BrowserExtensionChanges,
+  type BrowserExtensionId,
   type BrowserFillField,
   type BrowserFillResult,
   BrowserHostError,
   type BrowserHostEvent,
+  type BrowserHostExtension,
   type BrowserHostHello,
   type BrowserLoginFillResult,
   BrowserLoginOffer,
   BrowserLoginTaken,
   type BrowserOriginStorage,
   type BrowserPageState,
-  type BrowserStoreExtension,
+  type BrowserHeldExtension,
   type BrowserTabRef,
   type BrowserViewArea,
   type LoginFillFields,
@@ -183,8 +187,25 @@ export interface FakePageHost extends PageHost {
   }>;
   /** The files given for uploads, by the path the host answered. */
   readonly files: Effect.Effect<ReadonlyMap<string, Uint8Array>>;
-  /** The extensions from the store the host runs from now on, which `extensions.store` tells. */
-  readonly runFromStore: (extensions: ReadonlyArray<BrowserStoreExtension>) => Effect.Effect<void>;
+  /** The extensions from the store the host has from now on, which `extensions.store` tells. */
+  readonly runFromStore: (extensions: ReadonlyArray<BrowserHeldExtension>) => Effect.Effect<void>;
+  /** The cards `extensions.card` answers, by extension, from now on. */
+  readonly holdCards: (cards: ReadonlyArray<BrowserExtensionCard>) => Effect.Effect<void>;
+  /**
+   * The extensions the host runs from now on, which `extensions.read`
+   * tells: each with a switch for a site, as uBO Lite has, when `switch`.
+   */
+  readonly runExtensions: (
+    extensions: ReadonlyArray<Omit<BrowserHostExtension, "site"> & { readonly switch: boolean }>,
+  ) => Effect.Effect<void>;
+  /** The sites each extension was turned off for with its switch, as `extension site`. */
+  readonly sitesOff: Effect.Effect<ReadonlySet<string>>;
+  /** Every change `extensions.change` was given, in order. */
+  readonly changesGiven: Effect.Effect<ReadonlyArray<BrowserExtensionChanges>>;
+  /** From now on `extensions.change` answers that the store did not answer for these. */
+  readonly storeSilentFor: (ids: ReadonlyArray<BrowserExtensionId>) => Effect.Effect<void>;
+  /** From now on `extensions.change` answers that the store's version of these asks for more. */
+  readonly storeAsksMoreFor: (ids: ReadonlyArray<BrowserExtensionId>) => Effect.Effect<void>;
 }
 
 interface FakeTab {
@@ -260,7 +281,15 @@ export const makeFakePageHost = (
     };
     const watchers = new Map<BrowserTabRef, Watcher>();
     let frames = 0;
-    const fromStore = yield* SubscriptionRef.make<ReadonlyArray<BrowserStoreExtension>>([]);
+    const fromStore = yield* SubscriptionRef.make<ReadonlyArray<BrowserHeldExtension>>([]);
+    let cards: ReadonlyArray<BrowserExtensionCard> = [];
+    let asksMoreFor: ReadonlyArray<BrowserExtensionId> = [];
+    let running: ReadonlyArray<Omit<BrowserHostExtension, "site"> & { readonly switch: boolean }> =
+      [];
+    const sitesOff = new Set<string>();
+    const changesGiven: Array<BrowserExtensionChanges> = [];
+    let silentFor: ReadonlyArray<BrowserExtensionId> = [];
+    const unsupported = Effect.fail(new BrowserHostError({ reason: "unsupported" }));
 
     const applyCookies = (changes: BrowserCookieChanges) => {
       for (const removed of changes.removed) cookies.delete(cookieKey(removed));
@@ -717,6 +746,69 @@ export const makeFakePageHost = (
           ? SubscriptionRef.changes(fromStore)
           : Stream.fail(new BrowserHostError({ reason: "unsupported" })),
       runFromStore: (extensions) => SubscriptionRef.set(fromStore, extensions),
+      changeExtensions: (changes) =>
+        capabilities.extensionChanges !== true
+          ? unsupported
+          : record("extensions.change").pipe(
+              Effect.andThen(
+                Effect.sync(() => {
+                  changesGiven.push(changes);
+                  return {
+                    retry: changes.add.flatMap((each) =>
+                      silentFor.includes(each.id) ? [each.id] : [],
+                    ),
+                    refused: changes.add.flatMap((each) =>
+                      asksMoreFor.includes(each.id) ? [each.id] : [],
+                    ),
+                  };
+                }),
+              ),
+            ),
+      extensionCard: (id) => {
+        const card = cards.find((each) => each.id === id);
+        return capabilities.extensionChanges !== true || card === undefined
+          ? unsupported
+          : record("extensions.card").pipe(Effect.as(card));
+      },
+      holdCards: (held) =>
+        Effect.sync(() => {
+          cards = held;
+        }),
+      readExtensions: ({ site }) =>
+        capabilities.extensionSites !== true
+          ? unsupported
+          : Effect.sync(() =>
+              running.map(({ switch: switched, ...extension }) => ({
+                ...extension,
+                site: !switched || site === null ? null : !sitesOff.has(`${extension.id} ${site}`),
+              })),
+            ),
+      extensionSite: ({ extension, site, on }) =>
+        capabilities.extensionSites !== true ||
+        !running.some((each) => each.id === extension && each.switch)
+          ? unsupported
+          : record("extensions.site").pipe(
+              Effect.andThen(
+                Effect.sync(() => {
+                  if (on) sitesOff.delete(`${extension} ${site}`);
+                  else sitesOff.add(`${extension} ${site}`);
+                }),
+              ),
+            ),
+      runExtensions: (extensions) =>
+        Effect.sync(() => {
+          running = extensions;
+        }),
+      sitesOff: Effect.sync(() => new Set(sitesOff)),
+      changesGiven: Effect.sync(() => [...changesGiven]),
+      storeSilentFor: (ids) =>
+        Effect.sync(() => {
+          silentFor = ids;
+        }),
+      storeAsksMoreFor: (ids) =>
+        Effect.sync(() => {
+          asksMoreFor = ids;
+        }),
       calls: Effect.sync(() => [...calls]),
       tabs: Effect.sync(() => [...tabs.values()].map((tab) => tab.state)),
       emit: (event) => PubSub.publish(events, event).pipe(Effect.asVoid),

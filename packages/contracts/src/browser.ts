@@ -41,6 +41,67 @@ export const BrowserExtensionId = Schema.String.check(Schema.isPattern(/^[a-p]{3
 );
 export type BrowserExtensionId = typeof BrowserExtensionId.Type;
 
+const ExtensionText = (max: number) => Schema.String.check(Schema.isMaxLength(max));
+
+/** An extension's icon, as its review shows it: a PNG of its own, as a data URL. */
+export const BrowserExtensionIcon = Schema.String.check(
+  Schema.isStartingWith("data:image/png;base64,"),
+  Schema.isMaxLength(200_000),
+);
+
+/**
+ * What an extension can reach, as its review says it (decision 0129): the
+ * APIs it asks for, those it may ask for later among them (`permissions`,
+ * by their manifest names), the sites it can read and change (`hosts`, as
+ * match patterns), the APIs it asks for that the desktop's browser lacks
+ * (`missing`), and of those, the ones the bots' browser on the server has
+ * (`onServer`).
+ */
+export const BrowserExtensionReach = {
+  permissions: Schema.Array(ExtensionText(128)).check(Schema.isMaxLength(200)),
+  hosts: Schema.Array(ExtensionText(1024)).check(Schema.isMaxLength(200)),
+  missing: Schema.Array(ExtensionText(128)).check(Schema.isMaxLength(200)),
+  onServer: Schema.Array(ExtensionText(128)).check(Schema.isMaxLength(200)),
+};
+export type BrowserExtensionReach = Schema.Struct<typeof BrowserExtensionReach>["Type"];
+
+/**
+ * An extension a bot asks to add to the person's browsers, or to remove from
+ * them, as its card shows it (decision 0129): what the review before an
+ * extension is added shows, read from its package: by the server, or, for one to remove, by a desktop that has it. Its name
+ * and description are given in each language J3 Bots speaks (`texts`), the
+ * first the one a client falls back on, so each client shows its own.
+ */
+export const BrowserExtensionCard = Schema.Struct({
+  id: BrowserExtensionId,
+  version: Schema.String.check(Schema.isMaxLength(64)),
+  icon: Schema.NullOr(BrowserExtensionIcon),
+  texts: Schema.NonEmptyArray(
+    Schema.Struct({
+      language: Schema.String.check(Schema.isMaxLength(16)),
+      name: Schema.String.check(Schema.isMaxLength(256)),
+      description: Schema.String.check(Schema.isMaxLength(1024)),
+    }),
+  ).check(Schema.isMaxLength(8)),
+  ...BrowserExtensionReach,
+});
+export type BrowserExtensionCard = typeof BrowserExtensionCard.Type;
+
+/**
+ * An extension from the Chrome Web Store, downloaded and verified, as the
+ * person is asked about it before it is added: what it is and what it can
+ * reach, read from its own package, never from a page.
+ */
+export const BrowserExtensionReview = Schema.Struct({
+  id: BrowserExtensionId,
+  name: ExtensionText(256),
+  version: ExtensionText(64),
+  description: ExtensionText(1024),
+  icon: Schema.NullOr(BrowserExtensionIcon),
+  ...BrowserExtensionReach,
+});
+export type BrowserExtensionReview = typeof BrowserExtensionReview.Type;
+
 /**
  * Who acts on a tab, as the reader of the value sees it.
  *

@@ -65,6 +65,26 @@ const storeExtensions: Feature = {
   pulls: [488],
 };
 
+const botExtensions: Feature = {
+  title: {
+    en: "Bots ask before they add an extension",
+    "pt-BR": "Os bots pedem antes de adicionar uma extensão",
+  },
+  body: [
+    {
+      en: "A bot can ask to add an extension from the Chrome Web Store to your browsers, or to remove one, on a card in its conversation that shows what you see before you add one yourself: what it is, where it comes from and what it can read and change. Nothing changes until you say yes, on any of your devices. Then each desktop app adds or removes it, now or the next time it’s connected, and your bots’ browser on the server follows. If the store’s version by then asks for more than the card showed, it isn’t added, and you and the bot are told.",
+      "pt-BR":
+        "Um bot pode pedir para adicionar uma extensão da Chrome Web Store aos seus navegadores, ou para remover uma, num cartão na conversa dele que mostra o que você vê antes de adicionar uma você mesmo: o que ela é, de onde vem e o que pode ler e mudar. Nada muda até você dizer sim, em qualquer um dos seus aparelhos. Aí cada app para computador a adiciona ou remove, na hora ou da próxima vez que se conectar, e o navegador dos seus bots no servidor acompanha. Se a versão da loja passar a pedir mais do que o cartão mostrou, ela não é adicionada, e você e o bot ficam sabendo.",
+    },
+    {
+      en: "A bot can also turn uBlock Origin Lite off for a site it works on, and on again, with uBlock Origin Lite’s own switch for that site, which counts for every tab of the site in that browser, yours too, so the conversation tells you each time. Turned back on, the site gets the filtering it had. No other extension can be turned off for one site, so a bot tells you, and you turn it off for the whole browser. uBlock Origin Lite’s switch for a site in its popup now works in the desktop app too.",
+      "pt-BR":
+        "Um bot também pode desligar o uBlock Origin Lite para um site em que trabalha, e religar, com o próprio botão do uBlock Origin Lite para aquele site, que vale para todas as abas do site naquele navegador, as suas também, então a conversa te avisa a cada vez. Religado, o site volta à filtragem que tinha. Nenhuma outra extensão pode ser desligada para um site só, então o bot te avisa, e você a desliga para o navegador inteiro. O botão do uBlock Origin Lite para um site, no pop-up dele, agora funciona também no app para computador.",
+    },
+  ],
+  pulls: [492],
+};
+
 const steadyPopups: Feature = {
   title: {
     en: "Extension popups hold still",
@@ -196,7 +216,7 @@ export const v0_20_0: ReleaseNotes = {
     },
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
-      features: [storeExtensions, steadyPopups],
+      features: [storeExtensions, botExtensions, steadyPopups],
     },
     {
       title: { en: "Bots and conversations", "pt-BR": "Bots e conversas" },
@@ -234,6 +254,11 @@ export const v0_20_0: ReleaseNotes = {
               "pt-BR":
                 "0085 lembra dos bots do Telegram que o J3 Bots deixa de usar, para que o token de um que o seu hub criou seja revogado e pare de funcionar.",
             },
+            {
+              en: "0086 adds the card a bot asks on to add or remove an extension, keeps each one still open, and keeps each answer in order until it is handed on. It rewrites the conversations’ entries in place, which takes a moment on a large history.",
+              "pt-BR":
+                "0086 adiciona o cartão em que um bot pede para adicionar ou remover uma extensão, guarda cada um ainda aberto e guarda cada resposta, em ordem, até ela ser repassada. Ela reescreve as entradas das conversas no lugar, o que leva um instante num histórico grande.",
+            },
           ],
         },
         {
@@ -263,6 +288,13 @@ export const v0_20_0: ReleaseNotes = {
         en: "A 0.20.0 desktop app on a 0.19.0 server runs the extensions you add from the store only in its own browser. Once the server is updated, its browser runs them too.",
         "pt-BR":
           "Um app para computador 0.20.0 num servidor 0.19.0 roda as extensões que você adiciona da loja só no navegador dele. Depois que o servidor é atualizado, o navegador dele as roda também.",
+      },
+    },
+    {
+      text: {
+        en: "A bot asks to add an extension only once a 0.20.0 desktop app has connected, and a 0.19.0 app takes none you say yes to until it is updated. A bot turns uBlock Origin Lite off for a site only in a 0.20.0 app’s browser or your bots’ browser on the server.",
+        "pt-BR":
+          "Um bot só pede para adicionar uma extensão depois que um app para computador 0.20.0 se conectou, e um app 0.19.0 não pega nenhuma a que você diz sim até ser atualizado. Um bot só desliga o uBlock Origin Lite para um site no navegador de um app 0.20.0 ou no navegador dos seus bots no servidor.",
       },
     },
     { heading: { en: "Rolling back", "pt-BR": "Voltando atrás" } },
@@ -317,6 +349,13 @@ export const v0_20_0: ReleaseNotes = {
             en: "The header of an app’s window, checked in the styles the build makes and not yet in a window open on Windows, Linux or the Mac.",
             "pt-BR":
               "O cabeçalho da janela de um app, conferido nos estilos que o build gera e ainda não numa janela aberta no Windows, no Linux ou no Mac.",
+          },
+        },
+        {
+          text: {
+            en: "A bot’s card to add or remove an extension on Android, checked only by its types and tests.",
+            "pt-BR":
+              "O cartão de um bot para adicionar ou remover uma extensão no Android, conferido só pelos tipos e testes dele.",
           },
         },
         {

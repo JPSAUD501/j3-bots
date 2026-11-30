@@ -3,6 +3,7 @@ import { BrowserExtensionId } from "@j3-bots/contracts";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -25,6 +26,28 @@ import { compareVersions, type ExtensionManifest } from "./manifest.ts";
 // an unknown id, and an extension Google withdrew as malware.
 
 export const STORE_UPDATE_SERVICE = "https://update.googleapis.com/service/update2/json";
+
+/** The store's pages: an extension's is `/detail/<name>/<id>`, or `/detail/<id>`. */
+const STORE_HOSTS = new Set(["chromewebstore.google.com", "chrome.google.com"]);
+
+/**
+ * The extension `from` names: its id, or a link to its page in the Chrome
+ * Web Store (the store's, or the older one under `chrome.google.com/webstore`).
+ */
+export const storeExtensionOf = (from: string): BrowserExtensionId | null => {
+  const given = from.trim();
+  const bare = Schema.decodeOption(BrowserExtensionId)(given);
+  if (Option.isSome(bare)) return bare.value;
+  const url = URL.parse(given);
+  if (url === null || url.protocol !== "https:" || !STORE_HOSTS.has(url.hostname)) return null;
+  const parts = url.pathname.split("/").filter((part) => part !== "");
+  const at = parts.indexOf("detail");
+  const named =
+    at === -1 || (url.hostname === "chrome.google.com" && parts[0] !== "webstore")
+      ? undefined
+      : parts.slice(at + 1).findLast((part) => /^[a-p]{32}$/.test(part));
+  return named === undefined ? null : BrowserExtensionId.make(named);
+};
 
 /** The version an extension not installed yet is asked from. */
 const NOT_INSTALLED = "0.0.0.0";

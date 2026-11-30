@@ -2,11 +2,14 @@
 import { type FakePageHost, makeFakePageHost } from "@j3-bots/browser/testing";
 import {
   type BotId,
+  type BrowserExtensionCard,
+  type BrowserExtensionId,
   BrowserHostError,
-  type BrowserStoreExtension,
+  type BrowserHeldExtension,
   type BrowserTabRef,
   type DeviceId,
 } from "@j3-bots/contracts";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -16,6 +19,17 @@ import * as Stream from "effect/Stream";
 import { Browser } from "../browser/Browser.ts";
 import type { RenderedPage } from "../browser/server/ServerHost.ts";
 import { ServerBrowser, ServerBrowserUnavailable } from "../browser/server/ServerBrowser.ts";
+import {
+  type CardFailure,
+  changedIn,
+  changesIn,
+  decidedIn,
+  type Followed,
+  followsIn,
+  forgottenIn,
+  heardIn,
+  mostWaitingIn,
+} from "../browser/server/storeExtensions.ts";
 import { Devices } from "../devices/Devices.ts";
 
 /** The server's browser in tests: a fake page host, started like the real one. */
@@ -33,8 +47,17 @@ export class TestServerBrowser extends Context.Service<
      * no page at all, as one that does not load.
      */
     readonly show: (url: string, page: RenderedPage | null) => Effect.Effect<void>;
-    /** The extensions from the store each desktop runs, as the server follows them. */
-    readonly followed: Effect.Effect<ReadonlyMap<DeviceId, ReadonlyArray<BrowserStoreExtension>>>;
+    /** The extensions from the store each desktop has, as the server follows them. */
+    readonly followed: Effect.Effect<ReadonlyMap<DeviceId, ReadonlyArray<BrowserHeldExtension>>>;
+    /** What the store gives a bot's card of `id` from now on: its card, or why there is none. */
+    readonly storeHas: (
+      id: BrowserExtensionId,
+      card: BrowserExtensionCard | CardFailure,
+    ) => Effect.Effect<void>;
+    /** The card the server's own copy of `id` gives from now on. */
+    readonly keeps: (card: BrowserExtensionCard) => Effect.Effect<void>;
+    /** The next yes recorded fails, as one the server stopped before it could record. */
+    readonly failNextDecide: Effect.Effect<void>;
   }
 >()("@j3-bots/server/testing/browser/TestServerBrowser") {}
 
@@ -44,11 +67,25 @@ export const testServerBrowserLayer = Layer.effectContext(
     const current = yield* Ref.make(Option.none<FakePageHost>());
     const refused = yield* Ref.make<ServerBrowserUnavailable["reason"] | null>(null);
     const shown = yield* Ref.make(new Map<string, RenderedPage>());
-    const followed = yield* Ref.make<ReadonlyMap<DeviceId, ReadonlyArray<BrowserStoreExtension>>>(
-      new Map(),
+    const followed = yield* Ref.make<Followed>({ devices: [], changes: [] });
+    const cards = yield* Ref.make(
+      new Map<BrowserExtensionId, BrowserExtensionCard | CardFailure>(),
     );
+    const kept = yield* Ref.make(new Map<BrowserExtensionId, BrowserExtensionCard>());
+    const decideFails = yield* Ref.make(false);
     const control = TestServerBrowser.of({
-      followed: Ref.get(followed),
+      followed: Effect.map(
+        Ref.get(followed),
+        (now) =>
+          new Map(
+            now.devices.flatMap(({ device, extensions }) =>
+              extensions.length === 0 ? [] : [[device, extensions] as const],
+            ),
+          ),
+      ),
+      storeHas: (id, card) => Ref.update(cards, (now) => new Map(now).set(id, card)),
+      keeps: (card) => Ref.update(kept, (now) => new Map(now).set(card.id, card)),
+      failNextDecide: Ref.set(decideFails, true),
       current: Ref.get(current),
       running: Ref.get(current).pipe(
         Effect.flatMap(
@@ -71,19 +108,32 @@ export const testServerBrowserLayer = Layer.effectContext(
       hostStatus: Stream.make(Option.some({ _tag: "ready" as const })),
       storeExtensions: {
         heard: (device, extensions) =>
-          Ref.update(followed, (now) => {
-            const next = new Map(now);
-            if (extensions.length === 0) next.delete(device);
-            else next.set(device, extensions);
-            return next;
+          Ref.update(followed, (now) => heardIn(now, device, extensions)),
+        forget: (device) => Ref.update(followed, (now) => forgottenIn(now, device)),
+        devices: Effect.map(Ref.get(followed), (now) => now.devices.map((each) => each.device)),
+        follows: (id) => Effect.map(Ref.get(followed), (now) => followsIn(now, id)),
+        mostWaiting: Effect.map(Ref.get(followed), mostWaitingIn),
+        cardToAdd: (id) =>
+          Effect.flatMap(Ref.get(cards), (now) => {
+            const card = now.get(id) ?? "unknown";
+            return typeof card === "string" ? Effect.fail(card) : Effect.succeed(card);
           }),
-        forget: (device) =>
-          Ref.update(followed, (now) => {
-            const next = new Map(now);
-            next.delete(device);
-            return next;
+        keptCard: (id) => Effect.map(Ref.get(kept), (now) => Option.fromUndefinedOr(now.get(id))),
+        decide: (decision) =>
+          Effect.gen(function* () {
+            if (yield* Ref.getAndSet(decideFails, false))
+              return yield* Effect.die("The server stopped before it recorded the yes");
+            const at = yield* Clock.currentTimeMillis;
+            yield* Ref.update(followed, (now) => decidedIn(now, decision, at));
           }),
-        devices: Effect.map(Ref.get(followed), (now) => [...now.keys()]),
+        changesFor: (device) => Effect.map(Ref.get(followed), (now) => changesIn(now, device)),
+        changed: (device, done, outcome) =>
+          Effect.flatMap(Clock.currentTimeMillis, (at) =>
+            Ref.modify(followed, (now) => {
+              const next = changedIn(now, device, done, outcome, at);
+              return [next.notAdded, next.followed];
+            }),
+          ),
       },
       launch: Effect.gen(function* () {
         const reason = yield* Ref.get(refused);
@@ -94,6 +144,8 @@ export const testServerBrowserLayer = Layer.effectContext(
         return {
           ...host,
           tabCount: Effect.map(host.tabs, (tabs) => tabs.length),
+          turnSite: ({ extension, site, to }) =>
+            host.extensionSite({ extension, site, on: to.on }).pipe(Effect.as(null)),
           readPage: (url: string) =>
             Effect.flatMap(Ref.get(shown), (pages) => {
               const page = pages.get(url);

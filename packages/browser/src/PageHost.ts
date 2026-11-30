@@ -5,11 +5,14 @@ import {
   type BrowserCookie,
   type BrowserCookieChanges,
   type BrowserEvaluation,
+  type BrowserExtensionCard,
+  type BrowserExtensionChanges,
   type BrowserFillResult,
   BrowserHostError,
   type BrowserLoginFillResult,
   type BrowserLoginTaken,
   type BrowserHostEvent,
+  type BrowserHostExtension,
   type BrowserHostHello,
   BrowserHostRpcs,
   type BrowserImage,
@@ -18,8 +21,9 @@ import {
   type BrowserPageSnapshot,
   type BrowserPageState,
   type BrowserScreencastFrame,
-  type BrowserStoreExtension,
+  type BrowserHeldExtension,
   type BrowserTabRef,
+  type BrowserExtensionId,
   MAX_ATTACHMENT_SIZE,
 } from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
@@ -29,6 +33,7 @@ import type * as RpcClientError from "effect/rpc/RpcClientError";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Stream from "effect/Stream";
 import type { DriverPage, PointerDrawing } from "./driver/DriverPage.ts";
+import { type SwitchableSite, switchableSite } from "./extensions/sites.ts";
 
 /** The page host protocol's calls, as one union. */
 export type BrowserHostRpc = RpcGroup.Rpcs<typeof BrowserHostRpcs>;
@@ -121,8 +126,30 @@ export interface PageHost {
   readonly clearStorage: (
     clear: PageHostPayload<"storage.clear">["clear"],
   ) => Effect.Effect<void, BrowserHostError>;
-  /** For a host with `storeExtensions`: the extensions from the store it runs, now and as they change. */
-  readonly storeExtensions: Stream.Stream<ReadonlyArray<BrowserStoreExtension>, BrowserHostError>;
+  /** For a host with `storeExtensions`: the extensions from the store it has, now and as they change. */
+  readonly storeExtensions: Stream.Stream<ReadonlyArray<BrowserHeldExtension>, BrowserHostError>;
+  /** For a host with `extensionChanges`: adds and removes what the person said yes to on bots' cards. */
+  readonly changeExtensions: (changes: BrowserExtensionChanges) => Effect.Effect<
+    {
+      readonly retry: ReadonlyArray<BrowserExtensionId>;
+      readonly refused: ReadonlyArray<BrowserExtensionId>;
+    },
+    BrowserHostError
+  >;
+  /** For a host with `extensionChanges`: the card of an extension from the store it has, for a bot's ask to remove it. */
+  readonly extensionCard: (
+    id: BrowserExtensionId,
+  ) => Effect.Effect<BrowserExtensionCard, BrowserHostError>;
+  /** For a host with `extensionSites`: the extensions it runs, and whether each with a switch for a site is on for `site`. */
+  readonly readExtensions: (input: {
+    readonly site: SwitchableSite | null;
+  }) => Effect.Effect<ReadonlyArray<BrowserHostExtension>, BrowserHostError>;
+  /** For a host with `extensionSites`: turns an extension's own switch for a site. */
+  readonly extensionSite: (input: {
+    readonly extension: BrowserExtensionId;
+    readonly site: SwitchableSite;
+    readonly on: boolean;
+  }) => Effect.Effect<void, BrowserHostError>;
 }
 
 /** The calls of a page host that are page work on a tab it holds. */
@@ -235,7 +262,31 @@ export const pageHostHandlers = (host: PageHost) =>
     "storage.write": ({ origins }) => host.writeStorage(origins),
     "storage.clear": ({ clear }) => host.clearStorage(clear),
     "extensions.store": () => host.storeExtensions,
+    "extensions.change": (changes) => host.changeExtensions(changes),
+    "extensions.card": ({ id }) => host.extensionCard(id),
+    // A switch is turned, or read, only for a site of its own: `all-urls` is every site's.
+    "extensions.read": ({ site }) =>
+      site === null
+        ? host.readExtensions({ site: null })
+        : Effect.flatMap(siteOf(site), (switchable) => host.readExtensions({ site: switchable })),
+    "extensions.site": ({ site, ...input }) =>
+      Effect.flatMap(siteOf(site), (switchable) =>
+        host.extensionSite({ ...input, site: switchable }),
+      ),
   });
+
+/** `host` as a site an extension's switch is turned for, or a refusal. */
+const siteOf = (host: string) => {
+  const site = switchableSite(host);
+  return site === null
+    ? Effect.fail(
+        new BrowserHostError({
+          reason: "unsupported",
+          detail: "An extension's switch is turned only for a site of its own.",
+        }),
+      )
+    : Effect.succeed(site);
+};
 
 /** A host's client, as the server holds one: a call the connection loses fails as `closed`. */
 export type PageHostClient = RpcClient.RpcClient<BrowserHostRpc, RpcClientError.RpcClientError>;
@@ -332,4 +383,12 @@ export const remotePageHost = (client: PageHostClient): PageHost => ({
   storeExtensions: client["extensions.store"]().pipe(
     Stream.catchTag("RpcClientError", (cause) => Stream.fromEffect(lost(cause))),
   ),
+  changeExtensions: (changes) =>
+    client["extensions.change"](changes).pipe(Effect.catchTag("RpcClientError", lost)),
+  extensionCard: (id) =>
+    client["extensions.card"]({ id }).pipe(Effect.catchTag("RpcClientError", lost)),
+  readExtensions: (input) =>
+    client["extensions.read"](input).pipe(Effect.catchTag("RpcClientError", lost)),
+  extensionSite: (input) =>
+    client["extensions.site"](input).pipe(Effect.catchTag("RpcClientError", lost)),
 });

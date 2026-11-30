@@ -115,6 +115,8 @@ export const notificationKindOf = (kind: Entry["_tag"]): NotificationKind | null
     case "connector-ask":
     // So does the operator's yes before a bot deletes an app.
     case "bot-app-delete":
+    // And the person's yes before a bot adds or removes an extension.
+    case "browser-extension":
       return "approval";
     case "connector-auth":
     case "connector-input":

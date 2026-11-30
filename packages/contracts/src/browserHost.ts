@@ -6,6 +6,7 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import { MAX_ATTACHMENT_NAME_LENGTH, MAX_ATTACHMENT_SIZE } from "./attachment.ts";
 import { DeviceId, NonNegativeInt, PositiveInt } from "./base.ts";
 import {
+  BrowserExtensionCard,
   BrowserExtensionId,
   BrowserLoginOffer,
   BrowserPageInput,
@@ -267,6 +268,11 @@ export const MAX_BROWSER_FILL_LENGTH = 10_000;
  * - `storeExtensions`: it runs extensions the person added from the Chrome
  *   Web Store, and tells which (`extensions.store`), so the server's
  *   browser runs them too (decision 0129).
+ * - `extensionChanges`: it adds and removes extensions from the store as the
+ *   person said yes to on a bot's card (`extensions.change`).
+ * - `extensionSites`: it says which extensions it runs and, for one with a
+ *   switch of its own for a site, whether it is on there
+ *   (`extensions.read`), and turns that switch (`extensions.site`).
  */
 export const BrowserHostCapabilities = Schema.Struct({
   screencast: Schema.optionalKey(Schema.Literal(true)),
@@ -284,6 +290,8 @@ export const BrowserHostCapabilities = Schema.Struct({
   emulation: Schema.optionalKey(Schema.Literal(true)),
   logins: Schema.optionalKey(Schema.Literal(true)),
   storeExtensions: Schema.optionalKey(Schema.Literal(true)),
+  extensionChanges: Schema.optionalKey(Schema.Literal(true)),
+  extensionSites: Schema.optionalKey(Schema.Literal(true)),
 });
 export type BrowserHostCapabilities = typeof BrowserHostCapabilities.Type;
 
@@ -381,8 +389,57 @@ export const BrowserStoreExtension = Schema.Struct({
 });
 export type BrowserStoreExtension = typeof BrowserStoreExtension.Type;
 
+/**
+ * An extension from the Chrome Web Store a desktop has, as it tells the
+ * server: what the person agreed it may use, and whether it runs there, on
+ * and not withdrawn by Google. The server's browser runs only those that
+ * run; one that does not is still one a bot may ask to remove.
+ */
+export const BrowserHeldExtension = Schema.Struct({
+  ...BrowserStoreExtension.fields,
+  runs: Schema.Boolean,
+});
+export type BrowserHeldExtension = typeof BrowserHeldExtension.Type;
+
 /** The most extensions from the store a host tells of. */
 export const MAX_BROWSER_STORE_EXTENSIONS = 200;
+
+/** A site as an extension's switch for one names it: the host of its address, as `URL` gives it. */
+export const BrowserSiteHost = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(255),
+  Schema.isPattern(/^[a-z0-9.\-[\]:]+$/),
+);
+export type BrowserSiteHost = typeof BrowserSiteHost.Type;
+
+/**
+ * An extension a host runs now (decision 0129): one that came with J3
+ * (`bundled`), one the person added from the Chrome Web Store (`store`), or
+ * one loaded from a folder on its computer (`unpacked`). `site` is, for an
+ * extension with a switch of its own for one site (uBlock Origin Lite's
+ * filtering mode), whether it is on for the site asked about; null for one
+ * with none, which runs on every site it can reach, and when no site was
+ * asked about.
+ */
+export const BrowserHostExtension = Schema.Struct({
+  id: BrowserExtensionId,
+  name: Schema.String.check(Schema.isMaxLength(256)),
+  version: Schema.String.check(Schema.isMaxLength(64)),
+  source: Schema.Literals(["bundled", "store", "unpacked"]),
+  site: Schema.NullOr(Schema.Boolean),
+});
+export type BrowserHostExtension = typeof BrowserHostExtension.Type;
+
+/**
+ * What the person said yes to on bots' cards, for a desktop to do: the
+ * extensions from the store to add, each within what the card showed it
+ * may use, and those to remove.
+ */
+export const BrowserExtensionChanges = Schema.Struct({
+  add: Schema.Array(BrowserStoreExtension).check(Schema.isMaxLength(MAX_BROWSER_STORE_EXTENSIONS)),
+  remove: Schema.Array(BrowserExtensionId).check(Schema.isMaxLength(MAX_BROWSER_STORE_EXTENSIONS)),
+});
+export type BrowserExtensionChanges = typeof BrowserExtensionChanges.Type;
 
 /**
  * Why a host refused or could not finish a call. `detail` is the host's
@@ -866,14 +923,68 @@ export const BrowserHostRpcs = RpcGroup.make(
   }),
   /**
    * For a host with `storeExtensions`: the extensions from the Chrome Web
-   * Store it runs, those on and not withdrawn by Google, at once and again
-   * whenever they change, until the connection ends.
+   * Store it has, each with whether it runs, at once and again whenever
+   * they change, until the connection ends.
    */
   Rpc.make("extensions.store", {
-    success: Schema.Array(BrowserStoreExtension).check(
+    success: Schema.Array(BrowserHeldExtension).check(
       Schema.isMaxLength(MAX_BROWSER_STORE_EXTENSIONS),
     ),
     error: BrowserHostError,
     stream: true,
+  }),
+  /**
+   * For a host with `extensionChanges`: adds and removes the extensions the
+   * person said yes to on bots' cards. Each to add comes from the store, as
+   * the person's own add does, and is added only within what its card
+   * showed. One already there, from wherever, is left as it is; only one
+   * from the store is removed. `retry` names those the store did not answer
+   * for, to give again at the next connection; `refused`, those whose
+   * version from the store now asks for more than the card showed, which
+   * are not added.
+   */
+  Rpc.make("extensions.change", {
+    payload: BrowserExtensionChanges,
+    success: Schema.Struct({
+      retry: Schema.Array(BrowserExtensionId).check(
+        Schema.isMaxLength(MAX_BROWSER_STORE_EXTENSIONS),
+      ),
+      refused: Schema.Array(BrowserExtensionId).check(
+        Schema.isMaxLength(MAX_BROWSER_STORE_EXTENSIONS),
+      ),
+    }),
+    error: BrowserHostError,
+  }),
+  /**
+   * For a host with `extensionChanges`: the card of `id`, an extension from
+   * the store it has, read from its own copy as its review reads one, for a
+   * bot's ask to remove it. Fails `unsupported` for one it does not have.
+   */
+  Rpc.make("extensions.card", {
+    payload: { id: BrowserExtensionId },
+    success: BrowserExtensionCard,
+    error: BrowserHostError,
+  }),
+  /**
+   * For a host with `extensionSites`: the extensions its shared tabs run
+   * now, and for `site`, whether each one with a switch of its own for a
+   * site is on there.
+   */
+  Rpc.make("extensions.read", {
+    payload: { site: Schema.NullOr(BrowserSiteHost) },
+    success: Schema.Array(BrowserHostExtension).check(
+      Schema.isMaxLength(MAX_BROWSER_STORE_EXTENSIONS),
+    ),
+    error: BrowserHostError,
+  }),
+  /**
+   * For a host with `extensionSites`: turns `extension` on or off for
+   * `site`, in every shared tab of it, through the extension's own switch.
+   * A page already open takes it as it next loads. Fails `unsupported` for
+   * an extension with no such switch, or one it does not run.
+   */
+  Rpc.make("extensions.site", {
+    payload: { extension: BrowserExtensionId, site: BrowserSiteHost, on: Schema.Boolean },
+    error: BrowserHostError,
   }),
 );

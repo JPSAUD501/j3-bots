@@ -20,7 +20,7 @@ import {
   WorkStepId,
 } from "./base.ts";
 import { FailureClass, FailureDetails, PermissionMode, ReceivedFailureClass } from "./bot.ts";
-import { BrowserTabIcon, BrowserTabRef } from "./browser.ts";
+import { BrowserExtensionCard, BrowserTabIcon, BrowserTabRef } from "./browser.ts";
 import { ConnectorGlyph, ListingRef, SetupPageUrl } from "./connector.ts";
 import { Elicitation } from "./elicitation.ts";
 import { ThemeId } from "./theme.ts";
@@ -1166,6 +1166,25 @@ export const BotAppDeleteEntry = Schema.TaggedStruct("bot-app-delete", {
 });
 export type BotAppDeleteEntry = typeof BotAppDeleteEntry.Type;
 
+/**
+ * A bot asks the operator to add an extension from the Chrome Web Store to
+ * their browsers, or to remove one (decision 0129), in the conversation or
+ * room its turn speaks to. Only the operator's yes (`card.answer` with
+ * `browser-extension`), on any device, adds or removes it: in every desktop
+ * app that runs extensions from the store, at once or as it next connects,
+ * and so in the bots' browser on the server, which runs what they run.
+ * Their no is `dismiss`. Each close wakes the bot with the outcome; it
+ * closes as `withdrawn`, waking no one, when the bot that asked is deleted.
+ */
+export const BrowserExtensionAskEntry = Schema.TaggedStruct("browser-extension", {
+  ...entry,
+  author: BotAuthor,
+  ask: Schema.Literals(["add", "remove"]),
+  extension: BrowserExtensionCard,
+  status: Schema.Literals(["pending", "done", "declined", "withdrawn"]),
+});
+export type BrowserExtensionAskEntry = typeof BrowserExtensionAskEntry.Type;
+
 /** How a turn ended, as the work fold shows it. */
 export const TurnEnding = Schema.Literals(["completed", "interrupted", "failed"]);
 export type TurnEnding = typeof TurnEnding.Type;
@@ -1435,6 +1454,29 @@ const notices = <Failure extends Schema.Top>(failure: Failure) =>
       moved: Schema.Boolean,
     }),
     /**
+     * Bot `botId` turned extension `extension` (its name) on or off for
+     * site `site`, with the extension's own switch (decision 0129). It holds
+     * for the hosts under the site too, and for the operator's tabs of them
+     * in that browser. Shown where its turn speaks.
+     */
+    Schema.TaggedStruct("extension-site", {
+      botId: BotId,
+      extension: Schema.String.check(Schema.isMaxLength(256)),
+      site: Schema.String.check(Schema.isMaxLength(255)),
+      on: Schema.Boolean,
+    }),
+    /**
+     * An extension the operator said yes to adding on bot `botId`'s card was
+     * not added: a desktop found the Chrome Web Store's version asks for
+     * more than the card showed (`asks-more`), or the store did not give it
+     * for a week (`unreachable`). Shown where the card is.
+     */
+    Schema.TaggedStruct("extension-not-added", {
+      botId: BotId,
+      extension: Schema.String.check(Schema.isMaxLength(256)),
+      reason: Schema.Literals(["asks-more", "unreachable"]),
+    }),
+    /**
      * In a bot's Telegram conversation: J3 Bots read nothing there from
      * `since` until this notice, for longer than Telegram keeps what it has
      * not handed over (24 hours), so what the person sent there meanwhile may
@@ -1699,6 +1741,7 @@ export const Entry = Schema.Union([
   ConnectorAppEntry,
   BotAppEntry,
   BotAppDeleteEntry,
+  BrowserExtensionAskEntry,
   WorkFoldEntry,
   NoticeEntry,
   HandoffEntry,
@@ -1763,6 +1806,7 @@ export const ReceivedEntry = Schema.Union([
   ConnectorAppEntry,
   BotAppEntry,
   BotAppDeleteEntry,
+  BrowserExtensionAskEntry,
   WorkFoldEntry,
   ReceivedNoticeEntry,
   HandoffEntry,
@@ -1811,6 +1855,8 @@ export const entryText = (entry: Entry): string => {
       return entry.app.name;
     case "bot-app-delete":
       return entry.app.name;
+    case "browser-extension":
+      return entry.extension.texts[0].name;
     case "routine-change":
     case "event-routine-change":
     case "routine-run":

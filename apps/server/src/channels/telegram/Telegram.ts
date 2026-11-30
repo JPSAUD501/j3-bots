@@ -1174,7 +1174,12 @@ export const layer = Layer.effect(
         const message = sent.find((each) => each.part === index);
         if (message !== undefined) {
           // A card shows how it was answered, in place.
-          if (part._tag !== "text" || (entry._tag !== "question" && entry._tag !== "approval"))
+          if (
+            part._tag !== "text" ||
+            (entry._tag !== "question" &&
+              entry._tag !== "approval" &&
+              entry._tag !== "browser-extension")
+          )
             continue;
           const got = yield* outcome(
             api.call(token, "editMessageText", {

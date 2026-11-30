@@ -514,6 +514,10 @@ function sampleIntents(
       inFlight(entryId, (e) =>
         e._tag === "bot-app-delete" ? { ...e, status: remove ? "deleted" : "declined" } : e,
       ),
+    answerExtension: (entryId, yes) =>
+      inFlight(entryId, (e) =>
+        e._tag === "browser-extension" ? { ...e, status: yes ? "done" : "declined" } : e,
+      ),
     openConnectors,
     signInConnector: (entry) =>
       openConnectors({ _tag: "connector", connectorId: entry.connectorId, signIn: true }),

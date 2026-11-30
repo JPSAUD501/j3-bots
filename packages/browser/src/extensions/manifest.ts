@@ -127,6 +127,41 @@ export const hostAccessOf = (manifest: ExtensionManifest): ReadonlyArray<string>
  */
 export const SERVER_BROWSER_LACKS: ReadonlySet<string> = new Set(["userScripts"]);
 
+/**
+ * The APIs Chromium gives extensions that neither Electron 44 nor
+ * electron-chrome-extensions 4.10.0 implements, which an extension asking
+ * for one finds undefined in the desktop's browser (**Verified**: each is
+ * absent in a loaded extension's worker on Electron 44.10.1).
+ */
+export const DESKTOP_BROWSER_LACKS: ReadonlySet<string> = new Set([
+  "bookmarks",
+  "browsingData",
+  "debugger",
+  "downloads",
+  "history",
+  "identity",
+  "idle",
+  "privacy",
+  "proxy",
+  "sidePanel",
+  "tabGroups",
+  "userScripts",
+]);
+
+/**
+ * Of the APIs `permissions` names, those the desktop's browser lacks, and of
+ * them those the bots' browser on the server has, where an extension from
+ * the store runs too (`onServer`; none for one that runs only on the
+ * desktop).
+ */
+export const lacksOf = (permissions: ReadonlyArray<string>, runsOnServer: boolean) => {
+  const missing = permissions.filter((each) => DESKTOP_BROWSER_LACKS.has(each)).slice(0, 200);
+  return {
+    missing,
+    onServer: runsOnServer ? missing.filter((each) => !SERVER_BROWSER_LACKS.has(each)) : [],
+  };
+};
+
 /** What the person agreed an extension may use: its APIs and the sites it may reach. */
 export interface ExtensionAccess {
   readonly permissions: ReadonlyArray<string>;

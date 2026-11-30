@@ -9,8 +9,10 @@ import {
   BROWSER_HOST_PROTOCOL_VERSION,
   type BrowserCookieChanges,
   BrowserDownloadId,
+  BrowserExtensionId,
   BrowserHostError,
   type BrowserHostEvent,
+  type BrowserHostExtension,
   type BrowserHostHello,
   BrowserIndexedDb,
   type BrowserOriginStorage,
@@ -40,6 +42,17 @@ import {
   readDatabases,
   replaceDatabases,
 } from "@j3-bots/browser";
+import {
+  BUNDLED_EXTENSIONS,
+  decodeSiteOn,
+  decodeSiteTurned,
+  ExtensionManifestJson,
+  localizedManifest,
+  type SiteMode,
+  siteSwitchOf,
+  type SiteTurn,
+  type SwitchableSite,
+} from "@j3-bots/browser/extensions";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Encoding from "effect/encoding/Hex";
@@ -50,6 +63,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
 import * as Random from "effect/Random";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
@@ -65,6 +79,12 @@ import { CHROME_VERSION, type ChromePlatform } from "./chrome.ts";
 
 /** What `Browser.getVersion` answers, of which the host tells the user agent. */
 const BrowserVersion = Schema.Struct({ userAgent: Schema.String });
+const decodeManifest = Schema.decodeUnknownEffect(ExtensionManifestJson);
+const decodeExtensionId = Schema.decodeUnknownOption(BrowserExtensionId);
+const BUNDLED = new Set<BrowserExtensionId>(BUNDLED_EXTENSIONS.map((extension) => extension.id));
+
+/** How long a page of an extension's own may take to answer for its switch for a site. */
+const EXTENSION_PAGE_MS = 15_000;
 const decodeBrowserVersion = Schema.decodeUnknownEffect(BrowserVersion);
 
 /**
@@ -139,6 +159,15 @@ const failureOf = (cause: unknown): ServerBrowserFailed => {
 /** The server's browser while it runs: a page host, and how many tabs it has. */
 export interface ServerHost extends PageHost {
   readonly tabCount: Effect.Effect<number>;
+  /**
+   * Turns `extension`'s own switch for `site` to `to`, as `extensionSite`
+   * does, and answers the mode the site had before: null when it was off.
+   */
+  readonly turnSite: (input: {
+    readonly extension: BrowserExtensionId;
+    readonly site: SwitchableSite;
+    readonly to: SiteTurn;
+  }) => Effect.Effect<SiteMode | null, BrowserHostError>;
   /**
    * Reads `url` for a page watch (decision 0127), in a page of the context
    * that is no tab: no list shows it, nothing drives it, and it is closed
@@ -859,6 +888,88 @@ export const launchServerHost = (input: {
         }
       });
 
+    /**
+     * Runs `expression` in the extension `id`'s page `page`, opened for it
+     * in a page of the context that is no tab, and closed once it answers.
+     */
+    const inExtensionPage = (id: BrowserExtensionId, page: string, expression: string) =>
+      send(async (): Promise<unknown> => {
+        const opened = await context.newPage();
+        try {
+          await opened.goto(`chrome-extension://${id}/${page}`, {
+            waitUntil: "domcontentloaded",
+            timeout: EXTENSION_PAGE_MS,
+          });
+          return await opened.evaluate(expression);
+        } finally {
+          await opened.close().catch(() => undefined);
+        }
+        // uBO Lite reloads itself once as it first starts, which a page that asks then misses.
+      }).pipe(Effect.retry({ times: 2, schedule: Schedule.spaced("1 second") }));
+
+    /** The extensions it runs, as their folders' manifests say: each folder is named by its id. */
+    const runningExtensions = Effect.forEach(input.extensions ?? [], (folder) =>
+      Effect.gen(function* () {
+        const id = decodeExtensionId(path.basename(folder));
+        if (Option.isNone(id)) return [];
+        const manifest = yield* fs
+          .readFileString(path.join(folder, "manifest.json"))
+          .pipe(Effect.flatMap(decodeManifest), Effect.option);
+        if (Option.isNone(manifest)) return [];
+        const named = yield* localizedManifest(folder, manifest.value, "en").pipe(
+          Effect.provideService(FileSystem.FileSystem, fs),
+          Effect.provideService(Path.Path, path),
+        );
+        return [{ id: id.value, folder, name: named.name, version: manifest.value.version }];
+      }),
+    ).pipe(Effect.map((each) => each.flat()));
+
+    const notRun = new BrowserHostError({
+      reason: "unsupported",
+      detail: "The server's browser runs no such extension, or it has no switch for one site.",
+    });
+
+    const readExtensions: PageHost["readExtensions"] = Effect.fn("ServerHost.readExtensions")(
+      function* ({ site }) {
+        const running = yield* runningExtensions;
+        return yield* Effect.forEach(running, (extension) =>
+          Effect.gen(function* () {
+            const switched = siteSwitchOf(extension.id);
+            const on =
+              site === null || switched === null
+                ? null
+                : yield* inExtensionPage(extension.id, switched.page, switched.read(site)).pipe(
+                    Effect.flatMap(decodeSiteOn),
+                    Effect.mapError(() => notRun),
+                  );
+            return {
+              id: extension.id,
+              name: extension.name.slice(0, 256),
+              version: extension.version.slice(0, 64),
+              source: BUNDLED.has(extension.id) ? "bundled" : "store",
+              site: on,
+            } satisfies BrowserHostExtension;
+          }),
+        );
+      },
+    );
+
+    const turnSite: ServerHost["turnSite"] = Effect.fn("ServerHost.turnSite")(function* ({
+      extension,
+      site,
+      to,
+    }) {
+      const switched = siteSwitchOf(extension);
+      const running = yield* runningExtensions;
+      if (switched === null || !running.some((each) => each.id === extension)) return yield* notRun;
+      const turned = yield* inExtensionPage(extension, switched.page, switched.turn(site, to)).pipe(
+        Effect.flatMap(decodeSiteTurned),
+        Effect.mapError(() => notRun),
+      );
+      if (turned.on !== to.on) return yield* notRun;
+      return turned.before;
+    });
+
     const hello: Effect.Effect<BrowserHostHello, BrowserHostError> = Effect.gen(function* () {
       const states = yield* Effect.forEach([...tabs.values()], (tab) => tab.driver.state);
       return {
@@ -882,6 +993,7 @@ export const launchServerHost = (input: {
           files: true,
           icons: true,
           emulation: true,
+          extensionSites: true,
         },
         tabs: states,
         icons: [...tabs].flatMap(([tab, { icon }]) => (icon === null ? [] : [{ tab, icon }])),
@@ -906,6 +1018,27 @@ export const launchServerHost = (input: {
           detail: "The server's browser runs the extensions the app tells it of.",
         }),
       ),
+      // What the person says yes to on bots' cards reaches it through the desktops it follows.
+      changeExtensions: () =>
+        Effect.fail(
+          new BrowserHostError({
+            reason: "unsupported",
+            detail: "The server's browser runs the extensions the app tells it of.",
+          }),
+        ),
+      extensionCard: () =>
+        Effect.fail(
+          new BrowserHostError({
+            reason: "unsupported",
+            detail: "The server's browser runs the extensions the app tells it of.",
+          }),
+        ),
+      readExtensions,
+      // Back on, a site takes the extension's default: the server's browser keeps no mode of its
+      // own from one start to the next, so what a site had is the server's to remember.
+      extensionSite: ({ extension, site, on }) =>
+        turnSite({ extension, site, to: on ? { on, mode: null } : { on } }).pipe(Effect.asVoid),
+      turnSite,
       // Always under automation, which its pages always say: there is nothing to change.
       automation: ({ tab }) =>
         Effect.suspend(() =>

@@ -11,34 +11,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
-import { makeStoreExtensions, type StoreKept, storeExtensionOf } from "./extensionStore.ts";
-
-const ID = "eimadpbcbfnmbkopoojfekhnkhdbieeh";
-
-it("reads an extension's id from what the person pastes: the id, or its page in the store", () => {
-  for (const given of [
-    ID,
-    `  ${ID}\n`,
-    `https://chromewebstore.google.com/detail/dark-reader/${ID}`,
-    `https://chromewebstore.google.com/detail/${ID}?hl=pt-BR`,
-    `https://chromewebstore.google.com/detail/dark-reader/${ID}/reviews`,
-    `https://chrome.google.com/webstore/detail/dark-reader/${ID}`,
-  ])
-    assert.strictEqual(storeExtensionOf(given), ID, given);
-});
-
-it("takes no id from a page that is not the store's, or from an address that only holds one", () => {
-  for (const given of [
-    `http://chromewebstore.google.com/detail/dark-reader/${ID}`,
-    `https://chromewebstore.google.com.example.test/detail/${ID}`,
-    `https://example.test/detail/${ID}`,
-    `https://chrome.google.com/detail/${ID}`,
-    `https://chromewebstore.google.com/search/${ID}`,
-    `https://chromewebstore.google.com/detail/${ID.toUpperCase()}`,
-    "dark reader",
-  ])
-    assert.isNull(storeExtensionOf(given), given);
-});
+import { makeStoreExtensions, type StoreKept } from "./extensionStore.ts";
 
 // The person's extensions from the store, as the desktop keeps them, from a
 // store of the test's own: the browser's side is a log of what it was told.
@@ -109,23 +82,26 @@ const versionIn = (folder: string) =>
   });
 
 const firstSent = (store: Effect.Success<ReturnType<typeof startIn>>) =>
-  Stream.runHead(store.running).pipe(Effect.map(Option.getOrThrow));
+  Stream.runHead(store.held).pipe(Effect.map(Option.getOrThrow));
 
-it.effect("tells the server first of the extensions installed and on, as the browser starts", () =>
-  Effect.gen(function* () {
-    const world = yield* worldOf;
-    const before = yield* startIn(world);
-    const on = yield* added(world, before, pair("rsa"), {
-      version: "1.0",
-      permissions: ["storage"],
-    });
-    const off = yield* added(world, before, pair("rsa"), { version: "2.0" });
-    world.off.add(off);
-    const store = yield* startIn(world);
-    assert.deepStrictEqual(yield* firstSent(store), [
-      { id: on, version: "1.0", permissions: ["storage"], hosts: [] },
-    ]);
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+it.effect(
+  "tells the server first of the extensions installed, and which are on, as the browser starts",
+  () =>
+    Effect.gen(function* () {
+      const world = yield* worldOf;
+      const before = yield* startIn(world);
+      const on = yield* added(world, before, pair("rsa"), {
+        version: "1.0",
+        permissions: ["storage"],
+      });
+      const off = yield* added(world, before, pair("rsa"), { version: "2.0" });
+      world.off.add(off);
+      const store = yield* startIn(world);
+      assert.deepStrictEqual(yield* firstSent(store), [
+        { id: on, version: "1.0", permissions: ["storage"], hosts: [], runs: true },
+        { id: off, version: "2.0", permissions: [], hosts: [], runs: false },
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
 it.effect(
@@ -145,7 +121,10 @@ it.effect(
       assert.deepStrictEqual(world.told, [`stop ${id}`]);
       assert.isFalse(store.mayRun(id));
       assert.deepStrictEqual(world.kept, [{ id, withdrawn: "malware" }]);
-      assert.deepStrictEqual(yield* firstSent(store), []);
+      assert.deepStrictEqual(
+        (yield* firstSent(store)).map((each) => each.runs),
+        [false],
+      );
       // It stays withdrawn through a restart, and is never downloaded again.
       const again = yield* startIn(world);
       assert.isFalse(again.mayRun(id));
@@ -153,7 +132,10 @@ it.effect(
       yield* again.check.pipe(fromFake(world));
       assert.deepStrictEqual(world.told, [`stop ${id}`, `placed ${id}`]);
       assert.isTrue(again.mayRun(id));
-      assert.strictEqual((yield* firstSent(again)).length, 1);
+      assert.deepStrictEqual(
+        (yield* firstSent(again)).map((each) => each.runs),
+        [true],
+      );
       assert.deepStrictEqual(world.fake.downloads(), [id]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { BrowserHostStatus, EngineStatus } from "@j3-bots/contracts";
+import { BrowserExtensionId, type BrowserHostStatus, type EngineStatus } from "@j3-bots/contracts";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -10,10 +10,11 @@ import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as HttpClient from "effect/http/HttpClient";
-import { CHROME_WEB_STORE_PUBLISHER } from "@j3-bots/browser/extensions";
+import { CHROME_WEB_STORE_PUBLISHER, SiteMode, SwitchableSite } from "@j3-bots/browser/extensions";
 import { ServerConfig } from "../../config.ts";
 import { Layout } from "../../Layout.ts";
 import { Host } from "../../system/Host.ts";
@@ -60,7 +61,8 @@ export class ServerBrowser extends Context.Service<
     readonly hostStatus: Stream.Stream<Option.Option<BrowserHostStatus>>;
     /**
      * The extensions from the Chrome Web Store the person's desktops run,
-     * which the browser runs too from its next start (decision 0129).
+     * which the browser runs too from its next start (decision 0129), and
+     * the changes the person said yes to on bots' cards, for the desktops.
      */
     readonly storeExtensions: Omit<FollowedExtensions, "ready">;
   }
@@ -80,6 +82,34 @@ export const withBrowser = (
     onSome: (current) => ({ ...rest, browser: current }),
   });
 };
+
+/**
+ * The sites a bot turned an extension off for in the browser, with the
+ * extension's own switch (decision 0129), and the mode each had before. Its
+ * profile is emptied at every start, and the extension's choice with it, so
+ * the server keeps them, in `<home>/browser/extensions/sites.json`, and
+ * turns each off again once the browser has started. A site turned back on
+ * takes the mode it had, and is no longer kept.
+ */
+const SiteOff = Schema.Struct({
+  extension: BrowserExtensionId,
+  site: SwitchableSite,
+  mode: Schema.NullOr(SiteMode),
+});
+type SiteOff = typeof SiteOff.Type;
+/** The most sites kept. */
+const MAX_SITES_OFF = 1_000;
+// Read entry by entry: one that names no site of its own, as `all-urls` does not, is dropped
+// rather than turned, and does not take the others with it.
+const decodeSitesFile = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Array(Schema.Unknown).check(Schema.isMaxLength(MAX_SITES_OFF))),
+);
+const decodeSiteOff = Schema.decodeUnknownOption(SiteOff);
+const encodeSitesOff = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(SiteOff)));
+const sameSite =
+  (a: { readonly extension: BrowserExtensionId; readonly site: SwitchableSite }) =>
+  (b: SiteOff): boolean =>
+    a.extension === b.extension && a.site === b.site;
 
 /** What the browser needs from this host, as the status says it. */
 const hostStatusOf = (needs: BrowserHostNeeds): BrowserHostStatus => {
@@ -140,12 +170,110 @@ export const layer = Layer.effect(
       Effect.provideService(Path.Path, path),
     );
 
+    const sitesFile = path.join(home, "browser", "extensions", "sites.json");
+    /** One reader or writer of the sites at a time, and one turn of a switch with it. */
+    const sitesLock = yield* Semaphore.make(1);
+    const sitesOff: Effect.Effect<ReadonlyArray<SiteOff>> = fs.readFileString(sitesFile).pipe(
+      Effect.flatMap(decodeSitesFile),
+      Effect.map((entries) => entries.flatMap((entry) => Option.toArray(decodeSiteOff(entry)))),
+      Effect.orElseSucceed(() => []),
+    );
+    const keepSites = Effect.fn("ServerBrowser.keepSites")(
+      function* (next: ReadonlyArray<SiteOff>) {
+        yield* fs.makeDirectory(path.dirname(sitesFile), { recursive: true, mode: 0o700 });
+        yield* files.writeFile(
+          sitesFile,
+          new TextEncoder().encode(yield* encodeSitesOff(next.slice(-MAX_SITES_OFF))),
+        );
+      },
+      Effect.catch((cause) =>
+        Effect.logWarning("The sites an extension is off for were not kept", cause),
+      ),
+    );
+    /**
+     * Turns off again the sites kept for the extensions `launched` runs, one
+     * at a time, each only should it still be kept as its turn comes: a bot
+     * may turn one back on meanwhile. Those of an extension it no longer
+     * runs are forgotten.
+     */
+    const turnKeptOff = Effect.fn("ServerBrowser.turnKeptOff")(
+      function* (launched: ServerHost) {
+        const runs = new Set(
+          (yield* launched.readExtensions({ site: null })).map((extension) => extension.id),
+        );
+        const kept = yield* sitesLock.withPermits(1)(
+          Effect.gen(function* () {
+            const all = yield* sitesOff;
+            const running = all.filter((off) => runs.has(off.extension));
+            if (running.length !== all.length) yield* keepSites(running);
+            return running;
+          }),
+        );
+        for (const off of kept)
+          yield* sitesLock.withPermits(1)(
+            Effect.gen(function* () {
+              if (!(yield* sitesOff).some(sameSite(off))) return;
+              yield* launched.turnSite({
+                extension: off.extension,
+                site: off.site,
+                to: { on: false },
+              });
+            }).pipe(
+              Effect.catch((cause) =>
+                Effect.logWarning("A site an extension was off for could not be turned off", cause),
+              ),
+            ),
+          );
+      },
+      Effect.catch((cause) =>
+        Effect.logWarning("The sites an extension was off for were not turned off again", cause),
+      ),
+    );
+    /**
+     * The launched browser, turning the kept sites off again behind it, and
+     * keeping each site a bot turns, with the mode it had.
+     */
+    const withSites = Effect.fn("ServerBrowser.withSites")(function* (launched: ServerHost) {
+      yield* Effect.forkScoped(turnKeptOff(launched));
+      return {
+        ...launched,
+        extensionSite: (input) =>
+          sitesLock.withPermits(1)(
+            Effect.gen(function* () {
+              const kept = yield* sitesOff;
+              const had = kept.find(sameSite(input));
+              const before = yield* launched.turnSite({
+                extension: input.extension,
+                site: input.site,
+                to: input.on ? { on: true, mode: had?.mode ?? null } : { on: false },
+              });
+              const others = kept.filter((off) => !sameSite(input)(off));
+              yield* keepSites(
+                input.on
+                  ? others
+                  : [
+                      ...others,
+                      { extension: input.extension, site: input.site, mode: had?.mode ?? before },
+                    ],
+              );
+            }),
+          ),
+      } satisfies ServerHost;
+    });
+
     return ServerBrowser.of({
       hostStatus: SubscriptionRef.changes(hostStatus),
       storeExtensions: {
         heard: followed.heard,
         forget: followed.forget,
         devices: followed.devices,
+        follows: followed.follows,
+        mostWaiting: followed.mostWaiting,
+        cardToAdd: followed.cardToAdd,
+        keptCard: followed.keptCard,
+        decide: followed.decide,
+        changesFor: followed.changesFor,
+        changed: followed.changed,
       },
       launch: Effect.gen(function* () {
         if (off) return yield* new ServerBrowserUnavailable({ reason: "off" });
@@ -202,6 +330,7 @@ export const layer = Layer.effect(
                 reason: cause.reason === "other" ? "failed" : cause.reason,
               }),
           ),
+          Effect.flatMap(withSites),
         );
       }),
     });

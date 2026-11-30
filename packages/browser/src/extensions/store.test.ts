@@ -13,7 +13,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as TestClock from "effect/testing/TestClock";
 import { CHROME_WEB_STORE_PUBLISHER } from "./crx.ts";
 import { ExtensionManifestJson, extensionIdOf } from "./manifest.ts";
-import { askStore, downloadFromStore, fetchFromStore } from "./store.ts";
+import { askStore, downloadFromStore, fetchFromStore, storeExtensionOf } from "./store.ts";
 import { pair } from "../testing/crx.ts";
 import { type FakeStore, makeFakeStore } from "../testing/store.ts";
 
@@ -216,3 +216,30 @@ it.effect(
       );
     }),
 );
+
+const DARK_READER = "eimadpbcbfnmbkopoojfekhnkhdbieeh";
+
+it("reads an extension's id from what the person pastes: the id, or its page in the store", () => {
+  for (const given of [
+    DARK_READER,
+    `  ${DARK_READER}\n`,
+    `https://chromewebstore.google.com/detail/dark-reader/${DARK_READER}`,
+    `https://chromewebstore.google.com/detail/${DARK_READER}?hl=pt-BR`,
+    `https://chromewebstore.google.com/detail/dark-reader/${DARK_READER}/reviews`,
+    `https://chrome.google.com/webstore/detail/dark-reader/${DARK_READER}`,
+  ])
+    assert.strictEqual(storeExtensionOf(given), DARK_READER, given);
+});
+
+it("takes no id from a page that is not the store's, or from an address that only holds one", () => {
+  for (const given of [
+    `http://chromewebstore.google.com/detail/dark-reader/${DARK_READER}`,
+    `https://chromewebstore.google.com.example.test/detail/${DARK_READER}`,
+    `https://example.test/detail/${DARK_READER}`,
+    `https://chrome.google.com/detail/${DARK_READER}`,
+    `https://chromewebstore.google.com/search/${DARK_READER}`,
+    `https://chromewebstore.google.com/detail/${DARK_READER.toUpperCase()}`,
+    "dark reader",
+  ])
+    assert.isNull(storeExtensionOf(given), given);
+});

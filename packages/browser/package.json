@@ -29,7 +29,8 @@
     "@j3-bots/design-tokens": "workspace:*",
     "@j3-bots/processes": "workspace:*",
     "effect": "catalog:",
-    "playwright-core": "1.64.1"
+    "playwright-core": "1.64.1",
+    "tldts": "7.5.0"
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",

@@ -1,6 +1,6 @@
 # The patch of `electron-chrome-extensions` 4.10.0
 
-`electron-chrome-extensions@4.10.0.patch` carries two changes to the library's built files, each to go once a release of the library carries it (decision 0129).
+`electron-chrome-extensions@4.10.0.patch` carries three changes to the library's built files, each to go once a release of the library carries it (decision 0129).
 
 ## Its API named `browser` too
 
@@ -26,3 +26,17 @@ J3's own change, written to be offered upstream. Its pull request text follows.
 > The change is in `ExtensionStore.checkNavigation`, the four call sites and the types (`impl.d.ts`, `store.d.ts`).
 
 The library's preload turns any error from the main process into `undefined` for the extension's call, with the error in the extension's console, so a refused call answers nothing; that is the library's behaviour for every failed call, and this change leaves it as it is.
+
+## Chrome's constants in `chrome.tabs`
+
+J3's own change, written to be offered upstream. Its pull request text follows.
+
+> **Give `chrome.tabs` Chrome's `TAB_ID_NONE` and `TAB_INDEX_NONE`**
+>
+> The library's `chrome.tabs` is Electron's with its calls added, and Electron's tabs API declares no constants (`shell/common/extensions/api/tabs.json`, Electron 44), so `chrome.tabs.TAB_ID_NONE` is `undefined` in an extension's pages and worker. `chrome.windows` already adds Chrome's `WINDOW_ID_NONE` and `WINDOW_ID_CURRENT`.
+>
+> An extension that names the constant in a rule breaks. uBlock Origin Lite, turning its filtering off for a site, writes a session rule for `tabIds: [chrome.tabs.TAB_ID_NONE]`; with `undefined` there the call throws, the site's mode is never kept, and its popup's switch for the site does nothing.
+>
+> This adds `TAB_ID_NONE: -1` and `TAB_INDEX_NONE: -1`, Chrome's values, to the `tabs` API the preload builds, as the `windows` one has its own.
+>
+> The change is in the built preload, `chrome-extension-api.preload.js`, and `src/renderer/index.ts` upstream.

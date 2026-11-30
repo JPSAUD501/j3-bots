@@ -67,6 +67,8 @@ export type RoutineChanges = readonly [RoutineChange, ...RoutineChange[]];
  *   0131), with what changed; the line opens the app's versions. Version 1 is
  *   the app itself, drawn where it was published (`EntryPlace` `app`).
  * - `pins`: a bot changed the Pinned strip (decision 0132).
+ * - `extension-site`: a bot turned an extension off or on again for a site,
+ *   which holds for the operator's tabs of that site too (decision 0129).
  */
 export type EventLine =
   | { readonly _tag: "teammates"; readonly run: TeammateRun }
@@ -80,7 +82,8 @@ export type EventLine =
       readonly entry: NoticeOf<"room-started" | "made-for-room" | "room-paused">;
     }
   | { readonly _tag: "app-version"; readonly entry: BotAppEntry }
-  | { readonly _tag: "pins"; readonly entry: NoticeOf<"pins-changed"> };
+  | { readonly _tag: "pins"; readonly entry: NoticeOf<"pins-changed"> }
+  | { readonly _tag: "extension-site"; readonly entry: NoticeOf<"extension-site"> };
 
 /** Every entry that is neither a message nor a turn's work. */
 export type NonMessageEntry = Exclude<Entry, MessageEntry | WorkFoldEntry | ConnectorAppEntry>;
@@ -214,6 +217,8 @@ export function placeOf(entry: NonMessageEntry): EntryPlace {
         return { _tag: "line", line: { _tag: "team", entry: { ...entry, notice } } };
       if (notice._tag === "pins-changed")
         return { _tag: "line", line: { _tag: "pins", entry: { ...entry, notice } } };
+      if (notice._tag === "extension-site")
+        return { _tag: "line", line: { _tag: "extension-site", entry: { ...entry, notice } } };
       return { _tag: "card", entry };
     }
     case "bot-app":
@@ -294,6 +299,7 @@ export function latestOfLine(line: EventLine): NonMessageEntry {
     case "team":
     case "app-version":
     case "pins":
+    case "extension-site":
       return line.entry;
   }
 }
@@ -343,6 +349,7 @@ export function eventLineOpens(line: EventLine, setting: LineSetting): EventLine
     case "operator-named":
     case "look-changed":
     case "pins":
+    case "extension-site":
       return null;
     case "app-version":
       return { _tag: "app-versions", appId: line.entry.app.appId };

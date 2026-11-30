@@ -2,12 +2,13 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { ExtensionManifestJson } from "@j3-bots/browser/extensions";
 import { type FakeStore, makeFakeStore, pair } from "@j3-bots/browser/testing";
-import { type BrowserExtensionId, type BrowserStoreExtension, DeviceId } from "@j3-bots/contracts";
+import { BrowserExtensionId, type BrowserHeldExtension, DeviceId } from "@j3-bots/contracts";
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
@@ -22,6 +23,7 @@ const layer = Layout.layer.pipe(
 );
 
 const DESKTOP = DeviceId.make("desktop-1");
+const LAPTOP = DeviceId.make("laptop-1");
 const decodeManifest = Schema.decodeUnknownEffect(ExtensionManifestJson);
 
 const followedWith = (store: FakeStore) =>
@@ -60,9 +62,129 @@ const runs = (
   id: BrowserExtensionId,
   version: string,
   permissions: ReadonlyArray<string>,
-): BrowserStoreExtension => ({ id, version, permissions, hosts: [] });
+): BrowserHeldExtension => ({ id, version, permissions, hosts: [], runs: true });
 
 describe("the extensions from the store the server's browser follows", () => {
+  it.effect("reads a bot's card of an extension from the package the store gives", () =>
+    Effect.gen(function* () {
+      const store = makeFakeStore();
+      const id = store.put(pair("rsa"), {
+        manifest_version: 3,
+        name: "Reading Ruler",
+        description: "A bar that follows your line.",
+        version: "2.4.1",
+        permissions: ["storage", "sidePanel"],
+        host_permissions: ["https://news.example/*"],
+      });
+      const followed = yield* followedWith(store);
+      assert.deepStrictEqual(yield* followed.cardToAdd(id), {
+        id,
+        version: "2.4.1",
+        icon: null,
+        texts: [
+          { language: "en", name: "Reading Ruler", description: "A bar that follows your line." },
+          {
+            language: "pt-BR",
+            name: "Reading Ruler",
+            description: "A bar that follows your line.",
+          },
+        ],
+        permissions: ["storage", "sidePanel"],
+        hosts: ["https://news.example/*"],
+        missing: ["sidePanel"],
+        onServer: ["sidePanel"],
+      });
+      // One the store does not hold.
+      const unknown = BrowserExtensionId.make("a".repeat(32));
+      assert.strictEqual(yield* Effect.flip(followed.cardToAdd(unknown)), "unknown");
+      // Only one it keeps gives a card to remove it, never the store's.
+      assert.isTrue(Option.isNone(yield* followed.keptCard(id)));
+      yield* followed.heard(DESKTOP, [
+        { ...runs(id, "2.4.1", ["storage", "sidePanel"]), hosts: ["https://news.example/*"] },
+      ]);
+      yield* followed.ready;
+      const asked = store.asks();
+      const kept = yield* followed.keptCard(id);
+      assert.strictEqual(Option.getOrThrow(kept).version, "2.4.1");
+      assert.strictEqual(store.asks(), asked);
+    }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect("follows one a desktop has but does not run, without running it", () =>
+    Effect.gen(function* () {
+      const store = makeFakeStore();
+      const id = store.put(pair("rsa"), { manifest_version: 3, name: "T", version: "1.0" });
+      const followed = yield* followedWith(store);
+      yield* followed.heard(DESKTOP, [{ ...runs(id, "1.0", []), runs: false }]);
+      // A bot may still ask to remove it.
+      assert.isTrue(yield* followed.follows(id));
+      assert.deepStrictEqual(yield* followed.ready, []);
+      assert.deepStrictEqual(store.downloads(), []);
+    }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect(
+    "drops for every desktop an add one refused, or one the store has not given for a week",
+    () =>
+      Effect.gen(function* () {
+        const store = makeFakeStore();
+        const followed = yield* followedWith(store);
+        const asksMore = BrowserExtensionId.make("a".repeat(32));
+        const slow = BrowserExtensionId.make("b".repeat(32));
+        yield* followed.heard(DESKTOP, []);
+        yield* followed.heard(LAPTOP, []);
+        for (const id of [asksMore, slow])
+          yield* followed.decide({ _tag: "add", extension: runs(id, "1.0", []) });
+        assert.strictEqual(yield* followed.mostWaiting, 2);
+        const given = yield* followed.changesFor(DESKTOP);
+        assert.deepStrictEqual(
+          yield* followed.changed(DESKTOP, given, { retry: [slow], refused: [asksMore] }),
+          [{ id: asksMore, reason: "asks-more" }],
+        );
+        assert.deepStrictEqual(
+          (yield* followed.changesFor(LAPTOP)).add.map((each) => each.id),
+          [slow],
+        );
+        // Tried again within the week, then once the week is over.
+        yield* TestClock.adjust("6 days");
+        assert.deepStrictEqual(
+          yield* followed.changed(DESKTOP, given, { retry: [slow], refused: [] }),
+          [],
+        );
+        yield* TestClock.adjust("1 day");
+        assert.deepStrictEqual(
+          yield* followed.changed(DESKTOP, given, { retry: [slow], refused: [] }),
+          [{ id: slow, reason: "unreachable" }],
+        );
+        for (const device of [DESKTOP, LAPTOP])
+          assert.deepStrictEqual(yield* followed.changesFor(device), { add: [], remove: [] });
+        assert.strictEqual(yield* followed.mostWaiting, 0);
+      }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect(
+    "stops following an extension the person said to remove until the desktop has removed it",
+    () =>
+      Effect.gen(function* () {
+        const store = makeFakeStore();
+        const id = store.put(pair("rsa"), { manifest_version: 3, name: "T", version: "1.0" });
+        const followed = yield* followedWith(store);
+        const extension = runs(id, "1.0", []);
+        yield* followed.heard(DESKTOP, [extension]);
+        yield* followed.decide({ _tag: "remove", id });
+        assert.isFalse(yield* followed.follows(id));
+        assert.deepStrictEqual(yield* followed.changesFor(DESKTOP), { add: [], remove: [id] });
+        // Still running it as it tells again, before it has done the change.
+        yield* followed.heard(DESKTOP, [extension]);
+        assert.isFalse(yield* followed.follows(id));
+        yield* followed.changed(DESKTOP, { add: [], remove: [id] }, { retry: [], refused: [] });
+        assert.deepStrictEqual(yield* followed.changesFor(DESKTOP), { add: [], remove: [] });
+        // Added again on the desktop by the person, later.
+        yield* followed.heard(DESKTOP, [extension]);
+        assert.isTrue(yield* followed.follows(id));
+      }).pipe(Effect.provide(layer)),
+  );
+
   it.effect("asks the store about them all in one question, and not again within the hour", () =>
     Effect.gen(function* () {
       const store = makeFakeStore();

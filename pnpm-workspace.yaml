@@ -68,11 +68,12 @@ patchedDependencies:
   "@effect/platform-node-shared@4.1.5": patches/@effect__platform-node-shared@4.1.5.patch
   # From T3 Code (MIT): points @effect/vitest at the Vitest that Vite+ bundles.
   "@effect/vitest@4.1.5": patches/@effect__vitest@4.1.5.patch
-  # Two changes, described in patches/electron-chrome-extensions.md: exactly
+  # Three changes, described in patches/electron-chrome-extensions.md: exactly
   # https://github.com/samuelmaddock/electron-browser-shell/pull/190 (its API
-  # named `browser` too, which uBlock Origin Lite calls), and J3's hook
-  # `isNavigationAllowed`, asked before an extension's navigation loads, to be
-  # offered upstream. Drop each once a release carries it.
+  # named `browser` too, which uBlock Origin Lite calls), J3's hook
+  # `isNavigationAllowed`, asked before an extension's navigation loads, and
+  # Chrome's `TAB_ID_NONE` and `TAB_INDEX_NONE` in its `chrome.tabs`, the last
+  # two to be offered upstream. Drop each once a release carries it.
   "electron-chrome-extensions@4.10.0": patches/electron-chrome-extensions@4.10.0.patch
 
 # Unmet peers fail resolution, so a pin outside a dependency's peer range is

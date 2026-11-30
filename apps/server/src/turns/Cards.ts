@@ -11,6 +11,7 @@ import {
   type QuestionEntry,
   RoomId,
   type BotAppDeleteEntry,
+  type BrowserExtensionAskEntry,
   type ConnectorAskEntry,
   type SecretAskEntry,
   type WholeQuestion,
@@ -39,6 +40,7 @@ import { json, Time, timeText } from "../persistence/columns.ts";
 import { Ids } from "../Ids.ts";
 import { transactional } from "../persistence/transaction.ts";
 import { BotApps } from "../apps/BotApps.ts";
+import { ExtensionAsks } from "../browser/ExtensionAsks.ts";
 import { ConnectorAsks } from "../connectors/ConnectorAsks.ts";
 import { SecretAsks } from "../secrets/SecretAsks.ts";
 import { askAnswer, fitsAlone, operatorZone, WIDEST_ROOM_NAME } from "./envelopes.ts";
@@ -206,6 +208,7 @@ export const layer = Layer.effect(
     const secretAsks = yield* SecretAsks;
     const connectorAsks = yield* ConnectorAsks;
     const botApps = yield* BotApps;
+    const extensionAsks = yield* ExtensionAsks;
     const transaction = transactional(sql);
     const { sessionLost } = sessionLoss(sql, entries, yield* Ledger, yield* WorkSteps, signals);
 
@@ -366,6 +369,20 @@ export const layer = Layer.effect(
         return yield* new Conflict({ reason: "card-closed" });
     });
 
+    /**
+     * A bot's ask to add or remove an extension takes only a dismissal here,
+     * which closes it and wakes the bot; the person's yes changes their
+     * browsers (`ExtensionAsks.confirm`).
+     */
+    const declineExtension = Effect.fn("Cards.declineExtension")(function* (
+      card: BrowserExtensionAskEntry,
+      answer: CardAnswer,
+    ) {
+      if (answer._tag !== "dismiss") return yield* new Invalid({ reason: "answer" });
+      if (!(yield* extensionAsks.decline(card)))
+        return yield* new Conflict({ reason: "card-closed" });
+    });
+
     const answer = Effect.fn("Cards.answer")(function* (input: {
       readonly commandId: CommandId;
       readonly entryId: EntryId;
@@ -388,6 +405,7 @@ export const layer = Layer.effect(
           if (card._tag === "secret-ask") return yield* declineSecret(card, input.answer);
           if (card._tag === "connector-ask") return yield* declineConnector(card, input.answer);
           if (card._tag === "bot-app-delete") return yield* declineAppDelete(card, input.answer);
+          if (card._tag === "browser-extension") return yield* declineExtension(card, input.answer);
           return yield* answerRequest(input.entryId, input.commandId, input.answer);
         }),
       });

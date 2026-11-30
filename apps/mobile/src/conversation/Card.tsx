@@ -6,6 +6,7 @@ import { ApprovalCard } from "./ApprovalCard.tsx";
 import { BrowserHelpCard } from "./BrowserHelpCard.tsx";
 import { ConnectorAskCard } from "./ConnectorAskCard.tsx";
 import { ConnectorAuthCard, ConnectorInputCard } from "./ConnectorCards.tsx";
+import { ExtensionAskCard } from "./ExtensionAskCard.tsx";
 import { QuestionCard } from "./QuestionCard.tsx";
 import { RoutineChangeCard, RoutineRunCard } from "./RoutineTrack.tsx";
 import { SecretAskCard } from "./SecretAskCard.tsx";
@@ -13,7 +14,7 @@ import { SecretRequestCard } from "./SecretRequestCard.tsx";
 
 /**
  * The entries that are cards: what the bot asks of the operator, a bot's
- * ask to delete an app, and a routine's track. Notices have a line of their own.
+ * ask to delete an app or to add or remove an extension, and a routine's track. Notices have a line of their own.
  */
 export type CardEntry = Exclude<TimelineCard, NoticeEntry>;
 
@@ -45,6 +46,8 @@ export function Card({
       return <ConnectorAskCard entry={entry} />;
     case "bot-app-delete":
       return <AppDeleteCard entry={entry} />;
+    case "browser-extension":
+      return <ExtensionAskCard entry={entry} />;
     case "routine-change":
     case "event-routine-change":
     case "watch-routine-change":

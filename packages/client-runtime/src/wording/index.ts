@@ -24,6 +24,7 @@ export {
   cardStatus,
 } from "./card.ts";
 export { type AnsweringLine, answeringLine } from "./answering.ts";
+export { extensionCardText, extensionWords } from "./extensions.ts";
 export {
   connectFailureText,
   connectorStatusText,
