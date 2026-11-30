@@ -28,6 +28,14 @@ export const MAX_BOT_NAME_LENGTH = 64;
 /** The most characters of a bot's short description (`setMyShortDescription`). */
 export const MAX_SHORT_DESCRIPTION_LENGTH = 120;
 
+/**
+ * The side, in px, of the largest size Telegram keeps of a chat's photo
+ * (`ChatPhoto.big_file_id`, 640 × 640): a bot's profile photo larger than it
+ * is only scaled down. `setMyProfilePhoto` takes a static photo as a JPEG
+ * uploaded with the call, at most `MAX_PHOTO_BYTES`.
+ */
+export const PROFILE_PHOTO_SIZE = 640;
+
 /** The most characters of a deep link's `start` parameter: `A-Za-z0-9_-`. */
 export const MAX_START_PARAMETER_LENGTH = 64;
 

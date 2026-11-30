@@ -15,6 +15,7 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import { Bots } from "../../bots/Bots.ts";
 import { Entries } from "../../entries/Entries.ts";
 import { Roster } from "../../roster/Roster.ts";
@@ -167,6 +168,34 @@ it.effect("has the hub create a bot's Telegram bot that only the person can reac
       { botId: bot.id, username: "lia_j3bot", managed: true, state: "active", blocked: false },
     );
     assert.isNull(status.creating);
+  }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);
+
+it.effect("gives a bot's Telegram bot its name and face, and its face again once it changes", () =>
+  Effect.gen(function* () {
+    const { fake, bot } = yield* onTelegram;
+    const named = yield* fake.awaitCall("setMyName");
+    assert.strictEqual(named.params["name"], "Lia");
+    const first = yield* fake.awaitCall("setMyProfilePhoto");
+    assert.strictEqual(first.file?.type, "image/jpeg");
+
+    const { avatar } = bot.profile;
+    yield* (yield* Bots).update({
+      commandId: command(),
+      botId: bot.id,
+      changes: {
+        profile: { avatar: { ...avatar, color: avatar.color === "honey" ? "mint" : "honey" } },
+      },
+    });
+    // A change reaches Telegram once the bot's changes settle, two seconds on.
+    const second = yield* eventually(
+      Effect.gen(function* () {
+        yield* TestClock.adjust("1 second");
+        const photos = fake.calls().filter((call) => call.method === "setMyProfilePhoto");
+        return Option.fromUndefinedOr(photos[1]);
+      }),
+    );
+    assert.strictEqual(second.file?.type, "image/jpeg");
   }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
 );
 

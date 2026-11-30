@@ -20,6 +20,10 @@
       "types": "./src/raster/index.ts",
       "import": "./src/raster/index.ts"
     },
+    "./photo": {
+      "types": "./src/raster/photo.ts",
+      "import": "./src/raster/photo.ts"
+    },
     "./web.css": "./generated/web.css",
     "./shadow.css": "./generated/shadow.css",
     "./uniwind.css": "./generated/uniwind.css",

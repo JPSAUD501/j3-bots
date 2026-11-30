@@ -6,6 +6,7 @@ import {
   MAX_BOT_NAME_LENGTH,
   MAX_DOWNLOAD_BYTES,
   MAX_SHORT_DESCRIPTION_LENGTH,
+  PROFILE_PHOTO_SIZE,
   type Message,
   type OutgoingFile,
   type TelegramApiFailed,
@@ -39,6 +40,8 @@ import {
   type TelegramTokenSaved,
   TelegramUsername,
 } from "@j3-bots/contracts";
+import { avatarSeed, createAvatar, stillFace } from "@j3-bots/design-tokens";
+import { renderAvatarPhoto } from "@j3-bots/design-tokens/photo";
 import { type I18n, createI18n, resolveLocale } from "@j3-bots/i18n";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -1269,7 +1272,10 @@ export const layer = Layer.effect(
       }
     }, Effect.scoped);
 
-    /** The bot's name, title and commands on its Telegram bot, when they changed. */
+    /**
+     * The bot's name, title, commands and face on its Telegram bot, when they
+     * changed: its face as its still avatar, the one the apps show at rest.
+     */
     const syncProfile = Effect.fn("Telegram.syncProfile")(function* (
       botId: BotId,
       token: BotToken,
@@ -1278,9 +1284,14 @@ export const layer = Layer.effect(
       const bot = yield* bots.find(botId);
       const account = yield* store.account;
       if (Option.isNone(row) || Option.isNone(bot) || Option.isNone(account)) return;
-      const { name, title } = bot.value.bot.profile;
+      const { name, title, avatar } = bot.value.bot.profile;
       const i18n = i18nOf(account.value);
-      const digest = sha256Hex(new TextEncoder().encode([name, title, i18n.locale].join("\u0000")));
+      const face = stillFace("idle", createAvatar(avatarSeed(botId), "idle").traits);
+      const photo = renderAvatarPhoto(avatar, face, PROFILE_PHOTO_SIZE);
+      // The photo as it is drawn, so a change to how avatars are drawn sends it again too.
+      const digest = sha256Hex(
+        new TextEncoder().encode([name, title, i18n.locale, sha256Hex(photo)].join("\u0000")),
+      );
       if (row.value.profile_digest === digest) return;
       const calls = [
         api.call(token, "setMyName", { name: name.slice(0, MAX_BOT_NAME_LENGTH) }),
@@ -1291,6 +1302,7 @@ export const layer = Layer.effect(
           commands: [{ command: "stop", description: i18n.t("telegram.command.stop") }],
         }),
         api.call(token, "setMySettings", { can_join_groups: false }),
+        api.setProfilePhoto(token, { name: "avatar.jpg", type: "image/jpeg", bytes: photo }),
       ];
       for (const call of calls) {
         const got = yield* outcome(call);
