@@ -243,6 +243,8 @@ export function formFillDetail(fill: FormFill, i18n: I18n): string {
           return t("fill.refused.noTab");
         case "held":
           return t("fill.refused.held");
+        case "bots":
+          return t("formFill.refused.bots");
         case "loading":
           return t("fill.refused.loading");
         case "insecure":

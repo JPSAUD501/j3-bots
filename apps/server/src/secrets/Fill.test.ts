@@ -713,6 +713,22 @@ describe("filling a saved address", () => {
     }).pipe(Effect.provide(domain)),
   );
 
+  it.effect(
+    "fills nothing while another bot the address does not allow is on the tab, which could read it back",
+    () =>
+      Effect.gen(function* () {
+        const at = yield* formScene({ url: "https://shop.example/checkout", fields: 6 });
+        const bea = yield* createBot("Bea");
+        yield* (yield* Browser).tools.snapshot(bea.id, { tab: at.tab }).pipe(Effect.orDie);
+        assert.deepStrictEqual(yield* caller(at).call("fill_form", { secret: "secret:home" }), {
+          _tag: "result",
+          value: { status: "refused", reason: "bots", note: FORM_NOTES.bots },
+        });
+        assert.lengthOf(yield* at.host.formFills, 0);
+        yield* givenBack(at.tab);
+      }).pipe(Effect.provide(domain)),
+  );
+
   it.effect("fills nothing where no field of the page takes an address", () =>
     Effect.gen(function* () {
       const noField = yield* formScene({ url: "https://shop.example/about" });

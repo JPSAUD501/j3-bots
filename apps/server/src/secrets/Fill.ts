@@ -504,6 +504,10 @@ export const layer = Layer.effect(
         }),
       );
       if (!accessAllows(secret.access, botId)) return yield* formRefused("unknown-secret");
+      // Another bot on the tab could read the address back from the page's fields, as for the
+      // person's own fill. None of them acts while the fill holds the tab.
+      if (hold.onIt.some((other) => !accessAllows(secret.access, other)))
+        return yield* formRefused("bots");
       // Again right before filling, as for a login.
       const still = yield* addressNamed(yield* usableForForm(botId), name);
       if (still.id !== secret.id) return yield* formRefused("unknown-secret");

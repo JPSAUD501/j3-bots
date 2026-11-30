@@ -41,6 +41,8 @@ export interface FillHold {
   readonly page: BrowserPageState;
   /** Whether a person's input took the tab since the hold began. */
   readonly preempted: Effect.Effect<boolean>;
+  /** The bots on the tab when the hold was taken, which can read what its page shows. */
+  readonly onIt: ReadonlyArray<BotId>;
 }
 
 /** A tab of a desktop's app, for the person there to save or fill one of their logins or addresses in. */

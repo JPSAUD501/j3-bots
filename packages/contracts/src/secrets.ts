@@ -649,6 +649,8 @@ export type AddressesImported = typeof AddressesImported.Type;
  * - `unknown-secret`: no address of that name may be used by this bot.
  * - `no-tab`: the bot has no tab open.
  * - `held`: a person holds the tab.
+ * - `bots`: another bot is on the tab, used it in the last 30 minutes, and
+ *   may not use the secret: it could read it back from the page's fields.
  * - `loading`: the page was still loading.
  * - `insecure`: the page is plain `http:` on another computer.
  * - `origin`: the page is not an `http:` or `https:` page.
@@ -665,6 +667,7 @@ export const FormFillRefusal = Schema.Literals([
   "unknown-secret",
   "no-tab",
   "held",
+  "bots",
   "loading",
   "insecure",
   "origin",

@@ -1333,6 +1333,7 @@ export const en = {
   "formFill.fieldsOn.one": "{count} field, on {origin}.",
   "formFill.fieldsOn.other": "{count} fields, on {origin}.",
   "formFill.refused.unknownAddress": "No saved address by that name may be used by this bot.",
+  "formFill.refused.bots": "Another bot on this tab may not use it.",
   "formFill.refused.origin": "The page isn’t a web page an address goes into.",
   "formFill.refused.field": "The focused field wasn’t one an address goes into.",
   "formFill.refused.before": "A fill was already refused on this page just now.",

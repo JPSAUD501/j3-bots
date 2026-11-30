@@ -2142,6 +2142,7 @@ export const FORM_NOTES: Readonly<Record<FormFillRefusal | "filled", string>> = 
     "No address of that name is one you may use. Nothing was filled. Check `list_secrets`.",
   "no-tab": "You have no browser tab open. Nothing was filled.",
   held: "Your user is using the tab. Nothing was filled. Try again once they stop.",
+  bots: "Another bot used this tab recently and may not use this secret, so nothing was filled, and this tab takes no fill in this turn. Open the page in a new tab of your own to fill it.",
   loading:
     "The page was still loading. Nothing was filled, and this tab takes no fill in this turn.",
   insecure:

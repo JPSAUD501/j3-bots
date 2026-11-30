@@ -2228,6 +2228,7 @@ export const tabAccessLayer = Layer.effect(
       return {
         host: after.value.host.value,
         page: after.value.page,
+        onIt: after.value.onIt,
         preempted: Effect.gen(function* () {
           if (Option.isNone(sameTab(yield* browser.handsOf(ref)))) return true;
           return (yield* control.state).holder?.kind !== "fill";

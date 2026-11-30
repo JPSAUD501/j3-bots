@@ -1346,6 +1346,7 @@ const sentences = {
   "formFill.fieldsOn.other": "{count} campos, em {origin}.",
   "formFill.refused.unknownAddress":
     "Nenhum endereço salvo com esse nome pode ser usado por este bot.",
+  "formFill.refused.bots": "Outro bot nesta aba não pode usá-lo.",
   "formFill.refused.origin": "A página não é uma página da web onde um endereço entra.",
   "formFill.refused.field": "O campo em foco não era um campo de endereço.",
   "formFill.refused.before": "Um preenchimento já foi recusado nesta página agora há pouco.",
