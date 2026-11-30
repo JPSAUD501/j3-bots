@@ -29,7 +29,12 @@ import {
   type RoomRead,
   type RoomReadEntry,
 } from "./roomRead.ts";
-import { BROWSER_NOTES, browserToolList, preApprovedTools } from "./browserTools.ts";
+import {
+  BROWSER_NOTES,
+  browserToolList,
+  EXTENSION_NOTES,
+  preApprovedTools,
+} from "./browserTools.ts";
 import { PHONE_NOTES, phoneToolList, renderPhoneAnswerWithNonce } from "./phoneTools.ts";
 import { sharedSkills } from "./skills.ts";
 import {
@@ -429,6 +434,13 @@ const SAMPLE_WAKES: ReadonlyArray<Wake> = [
     kind: "system",
     event: { name: "bot-app-delete", outcome, app: "text" },
   })),
+  ...(["add", "remove"] as const).flatMap((ask) =>
+    (["done", "declined"] as const).map((outcome): Wake => ({
+      ...base,
+      kind: "system",
+      event: { name: "browser-extension", ask, outcome, extension: "text", id: "text" },
+    })),
+  ),
 ];
 
 const SAMPLE_CONNECTOR_RESULTS: ReadonlyArray<ConnectorResult> = [
@@ -640,6 +652,9 @@ const fingerprint = (): string => {
     PHONE_NOTES.unanswered,
     ...Object.values(BROWSER_NOTES).map((note) =>
       typeof note === "string" ? note : note("failed", 1),
+    ),
+    ...Object.values(EXTENSION_NOTES).map((note) =>
+      typeof note === "string" ? note : note("text", "text", false),
     ),
     BROWSER_HELP_REQUESTED,
     SECRET_ASK_SHOWN,

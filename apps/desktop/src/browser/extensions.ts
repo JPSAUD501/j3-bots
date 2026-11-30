@@ -4,17 +4,29 @@ import * as NodePath from "node:path";
 import {
   actionOf,
   apiPermissionsOf,
+  askedBeyond,
   BUNDLED_EXTENSIONS,
   CHROME_WEB_STORE_PUBLISHER,
-  SERVER_BROWSER_LACKS,
+  decodeSiteOn,
   ExtensionManifestJson,
   hostAccessOf,
+  lacksOf,
   localizedManifest,
   optionsPageOf,
+  reviewOf as readReview,
+  siteSwitchOf,
+  storeExtensionOf,
   type ExtensionManifest,
   unpackedExtensionIdOf,
 } from "@j3-bots/browser/extensions";
-import { BrowserExtensionId, type BrowserStoreExtension } from "@j3-bots/contracts";
+import {
+  type BrowserExtensionChanges,
+  BrowserExtensionId,
+  BrowserHostError,
+  type BrowserHostExtension,
+  type BrowserSiteHost,
+  type BrowserStoreExtension,
+} from "@j3-bots/contracts";
 import type { DesktopBrowserCommand } from "@j3-bots/desktop-bridge";
 import {
   type DesktopExtension,
@@ -32,6 +44,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import {
   app,
@@ -48,13 +61,7 @@ import {
   WebContentsView,
 } from "electron";
 import type { Language } from "../language.ts";
-import {
-  askedAnew,
-  type Fetched,
-  makeStoreExtensions,
-  storeExtensionOf,
-  storeFolder,
-} from "./extensionStore.ts";
+import { askedAnew, type Fetched, makeStoreExtensions, storeFolder } from "./extensionStore.ts";
 import { makeKept } from "./kept.ts";
 import { BROWSER_PARTITION, extensionLoaded, pageMayGo } from "./policy.ts";
 import { fitPopup } from "./popupFit.ts";
@@ -74,40 +81,6 @@ import { fitPopup } from "./popupFit.ts";
 
 /** A file of the browser's, beside its other ones in the app's data. */
 const EXTENSIONS_FILE = "browser-extensions.json";
-
-/**
- * The APIs Chromium gives extensions that neither Electron 44 nor
- * electron-chrome-extensions 4.10.0 implements, which an extension asking
- * for one finds undefined (verified: each is absent in a loaded extension's
- * worker on Electron 44.10.1).
- */
-const MISSING_APIS = new Set([
-  "bookmarks",
-  "browsingData",
-  "debugger",
-  "downloads",
-  "history",
-  "identity",
-  "idle",
-  "privacy",
-  "proxy",
-  "sidePanel",
-  "tabGroups",
-  "userScripts",
-]);
-
-/**
- * Of the APIs `permissions` names, those this browser lacks, and of them
- * those the bots' browser on the server has, where an extension from the
- * store runs too (`onServer`, `false` for one that does not).
- */
-const lacksOf = (permissions: ReadonlyArray<string>, onServer: boolean) => {
-  const missing = permissions.filter((each) => MISSING_APIS.has(each)).slice(0, 200);
-  return {
-    missing,
-    onServer: onServer ? missing.filter((each) => !SERVER_BROWSER_LACKS.has(each)) : [],
-  };
-};
 
 /**
  * Where the person's choices are kept: off, pinned, the folders they loaded,
@@ -137,6 +110,8 @@ const FIRST_STORE_CHECK = "1 minute";
 const STORE_CHECKS = "24 hours";
 /** A press on the button whose popup that press just closed closes it, and opens it not again. */
 const POPUP_TOGGLE_MS = 400;
+/** How long an extension's page, opened to turn its switch for a site, may take to answer. */
+const EXTENSION_PAGE = "15 seconds";
 
 /** A row an extension adds to a page's menu, as the app's drawn menu shows it. */
 export type ExtensionMenuRow =
@@ -198,6 +173,25 @@ export interface BrowserExtensions {
    * runs them too (decision 0129).
    */
   readonly storeExtensions: Stream.Stream<ReadonlyArray<BrowserStoreExtension>>;
+  /**
+   * Adds and removes what the person said yes to on bots' cards (decision
+   * 0129), as the server asks: an extension is added only within what the
+   * person agreed it may use. Answers the ones to add again later, which
+   * the store could not give now.
+   */
+  readonly change: (
+    changes: BrowserExtensionChanges,
+  ) => Effect.Effect<{ readonly retry: ReadonlyArray<BrowserExtensionId> }>;
+  /** The extensions that run in the shared tabs, and whether each with a switch for a site is on for `site`. */
+  readonly read: (
+    site: BrowserSiteHost | null,
+  ) => Effect.Effect<ReadonlyArray<BrowserHostExtension>, BrowserHostError>;
+  /** Turns `extension`'s own switch for `site`, as its popup would. */
+  readonly site: (input: {
+    readonly extension: BrowserExtensionId;
+    readonly site: BrowserSiteHost;
+    readonly on: boolean;
+  }) => Effect.Effect<void, BrowserHostError>;
 }
 
 /** What an extension came from: a store extension's withdrawal and update are the store's to say. */
@@ -582,26 +576,14 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
   let adding: DesktopExtensions["adding"] = null;
 
   /** What the person is asked about `fetched`, from its own package. */
-  const reviewOf = Effect.fn("DesktopBrowser.extensions.reviewOf")(function* (fetched: Fetched) {
-    const named = yield* localizedManifest(
-      fetched.folder,
-      fetched.manifest,
-      options.language.i18n().locale,
-    );
-    const permissions = apiPermissionsOf(fetched.manifest);
-    return {
+  const reviewOf = (fetched: Fetched) =>
+    readReview({
       id: fetched.id,
-      name: text(named.name, 256),
-      version: text(fetched.manifest.version, 64),
-      description: text(named.description, 1024),
+      folder: fetched.folder,
+      manifest: fetched.manifest,
+      language: options.language.i18n().locale,
       icon: iconOf(fetched.folder, fetched.manifest),
-      permissions: permissions.slice(0, 200).map((each) => text(each, 128)),
-      hosts: hostAccessOf(fetched.manifest)
-        .slice(0, 200)
-        .map((each) => text(each, 1024)),
-      ...lacksOf(permissions, true),
-    } satisfies ExtensionReview;
-  });
+    });
 
   /** A store extension's entry, once its folder is in place. */
   const storeEntry = (id: BrowserExtensionId): Known => ({
@@ -650,19 +632,177 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
       yield* store.discard(fetched);
       return "declined" as const;
     }
-    const entry = storeEntry(id);
-    if (!(yield* store.adopt(fetched))) {
+    if (!(yield* place(fetched))) {
       adding = { _tag: "failed", reason: "package" };
       changed();
       return "package" as const;
     }
-    known.set(id, entry);
-    const now = kept.get();
-    kept.set({ ...now, off: now.off.filter((each) => each !== id) });
-    yield* read(entry);
-    if (entry.manifest !== null) yield* load(entry);
     changed();
     return "added" as const;
+  });
+
+  /** Puts `fetched` in place as the person's, on, and runs it: whether it could be. */
+  const place = Effect.fn("DesktopBrowser.extensions.place")(function* (fetched: Fetched) {
+    const entry = storeEntry(fetched.id);
+    if (!(yield* store.adopt(fetched))) return false;
+    known.set(fetched.id, entry);
+    const now = kept.get();
+    kept.set({ ...now, off: now.off.filter((each) => each !== fetched.id) });
+    yield* read(entry);
+    if (entry.manifest !== null) yield* load(entry);
+    return true;
+  });
+
+  // -------------------------------------------------------------------------
+  // What the person said yes to on a bot's card
+
+  const changing = yield* Semaphore.make(1);
+
+  /**
+   * Adds `agreed`, which the person said yes to on a bot's card, if the
+   * version the store gives asks for no more than the card showed them:
+   * one that asks for more is a question the card never asked. Answers
+   * whether to try again later, the store having given nothing now.
+   */
+  const addAgreed = Effect.fn("DesktopBrowser.extensions.addAgreed")(function* (
+    agreed: BrowserStoreExtension,
+  ) {
+    const { id } = agreed;
+    if (known.has(id)) return false;
+    if (unavailable !== null) return true;
+    const got = yield* fromStore(store.fetch(id)).pipe(
+      Effect.catch((reason) => Effect.succeed(reason)),
+    );
+    if (typeof got === "string") return got === "unreachable";
+    const beyond = askedBeyond(got.manifest, agreed);
+    if (beyond.permissions.length > 0 || beyond.hosts.length > 0 || known.has(id)) {
+      if (!known.has(id))
+        yield* Effect.logWarning(
+          `The extension ${id} now asks for more than the person said yes to, so it was not added`,
+        );
+      yield* store.discard(got);
+      return false;
+    }
+    return !(yield* place(got));
+  });
+
+  const change = Effect.fn("DesktopBrowser.extensions.change")(
+    function* (changes: BrowserExtensionChanges) {
+      // What the person loaded from a folder, and what came with the app, are theirs to remove.
+      for (const id of changes.remove)
+        if (known.get(id)?.source._tag === "store") yield* remove(id);
+      const retry: Array<BrowserExtensionId> = [];
+      for (const agreed of changes.add) if (yield* addAgreed(agreed)) retry.push(agreed.id);
+      changed();
+      return { retry };
+    },
+    changing.withPermits(1),
+    Effect.provideContext(context),
+  );
+
+  // -------------------------------------------------------------------------
+  // An extension's own switch for a site
+
+  /** One page at a time. */
+  const sitesLock = yield* Semaphore.make(1);
+  const notRun = (detail: string) => new BrowserHostError({ reason: "unsupported", detail });
+
+  /**
+   * Runs `expression` in the extension `id`'s page `page`, loaded where no
+   * one sees it in the shared tabs' session, and closed once it answers.
+   */
+  const inExtensionPage = (id: BrowserExtensionId, page: string, expression: string) =>
+    Effect.tryPromise({
+      try: async (): Promise<unknown> => {
+        const view = new WebContentsView({
+          webPreferences: {
+            session: shared,
+            sandbox: true,
+            contextIsolation: true,
+            nodeIntegration: false,
+            webviewTag: false,
+          },
+        });
+        const contents = view.webContents;
+        // It stays the extension's page, and opens nothing.
+        contents.setWindowOpenHandler(() => ({ action: "deny" }));
+        contents.on("will-navigate", (event, to) => {
+          if (!isPageOf(id, URL.parse(to))) event.preventDefault();
+        });
+        try {
+          await contents.loadURL(`chrome-extension://${id}/${page}`);
+          const answer: unknown = await contents.executeJavaScript(expression, true);
+          return answer;
+        } finally {
+          if (!contents.isDestroyed()) contents.close();
+        }
+      },
+      catch: (cause) =>
+        new BrowserHostError({
+          reason: "page",
+          detail: `The extension's page failed: ${String(cause)}`,
+        }),
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: EXTENSION_PAGE,
+        orElse: () =>
+          Effect.fail(
+            new BrowserHostError({
+              reason: "timeout",
+              detail: "The extension's page did not answer.",
+            }),
+          ),
+      }),
+      Effect.retry({ times: 2, schedule: Schedule.spaced("1 second") }),
+      sitesLock.withPermits(1),
+    );
+
+  const readSites = Effect.fn("DesktopBrowser.extensions.read")(function* (
+    site: BrowserSiteHost | null,
+  ) {
+    const runs = [...known.values()].filter((entry) => running(entry.id));
+    return yield* Effect.forEach(runs, (entry) =>
+      Effect.gen(function* () {
+        const switched = siteSwitchOf(entry.id);
+        const on =
+          site === null || switched === null
+            ? null
+            : yield* inExtensionPage(entry.id, switched.page, switched.read(site)).pipe(
+                Effect.flatMap(decodeSiteOn),
+                Effect.mapError(() =>
+                  notRun(`${entry.name} did not say whether it is on for ${site}.`),
+                ),
+              );
+        return {
+          id: entry.id,
+          name: text(entry.name, 256),
+          version: text(entry.manifest?.version ?? "", 64),
+          source: entry.source._tag,
+          site: on,
+        } satisfies BrowserHostExtension;
+      }),
+    );
+  });
+
+  const setSite = Effect.fn("DesktopBrowser.extensions.site")(function* (input: {
+    readonly extension: BrowserExtensionId;
+    readonly site: BrowserSiteHost;
+    readonly on: boolean;
+  }) {
+    const switched = siteSwitchOf(input.extension);
+    if (switched === null || !running(input.extension))
+      return yield* notRun(
+        "This browser runs no such extension, or it has no switch for one site.",
+      );
+    const now = yield* inExtensionPage(
+      input.extension,
+      switched.page,
+      switched.turn(input.site, input.on),
+    ).pipe(
+      Effect.flatMap(decodeSiteOn),
+      Effect.mapError(() => notRun("The extension did not take the switch.")),
+    );
+    if (now !== input.on) return yield* notRun("The extension did not take the switch.");
   });
 
   // -------------------------------------------------------------------------
@@ -1002,6 +1142,9 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
       if (shown !== null) closePopup(shown, false);
     },
     storeExtensions: unavailable === null ? store.running : Stream.make([]),
+    change,
+    read: readSites,
+    site: setSite,
     addFromStorePage: (id) => Effect.runPromiseWith(context)(add(id)),
     storeStatus: (id) => {
       const entry = known.get(id);

@@ -6,6 +6,9 @@
 import type { OutgoingMessage } from "@j3-bots/client-runtime";
 import { type EventLine, placeOf } from "@j3-bots/client-runtime/presentation";
 import {
+  type BrowserExtensionAskEntry,
+  type BrowserExtensionCard,
+  BrowserExtensionId,
   AttachmentId,
   BrowserTabRef,
   CommandId,
@@ -1058,6 +1061,60 @@ export function galleryVariants(now: DateTime.Utc) {
     connectorAsk("cq-expired", network, { _tag: "expired" }),
   ];
 
+  // Fictional extensions, with no icon of their own.
+  const readingRuler: BrowserExtensionCard = {
+    id: BrowserExtensionId.make("kgcnbmplodafpbbhmhnhcjnaphhdaeoh"),
+    version: "2.4.1",
+    icon: null,
+    texts: [
+      {
+        language: "en",
+        name: "Reading Ruler",
+        description: "A bar that follows your line as you read a long page.",
+      },
+      {
+        language: "pt-BR",
+        name: "Régua de Leitura",
+        description: "Uma faixa que acompanha a linha que você lê numa página longa.",
+      },
+    ],
+    permissions: ["storage", "scripting"],
+    hosts: ["<all_urls>"],
+    missing: [],
+    onServer: [],
+  };
+  const pageTint: BrowserExtensionCard = {
+    id: BrowserExtensionId.make("bmhcfdmpjolkkfonaeijdpiaahdcekfn"),
+    version: "1.0.3",
+    icon: null,
+    texts: [
+      { language: "en", name: "Page Tint", description: "Tints recipe pages for night cooking." },
+    ],
+    permissions: ["storage", "sidePanel"],
+    hosts: ["https://recipes.example/*"],
+    missing: ["sidePanel"],
+    onServer: ["sidePanel"],
+  };
+  const extensionAsk = (
+    name: string,
+    ask: BrowserExtensionAskEntry["ask"],
+    extension: BrowserExtensionCard,
+    status: BrowserExtensionAskEntry["status"],
+  ): BrowserExtensionAskEntry => ({
+    _tag: "browser-extension",
+    ...base(name),
+    author: scout,
+    ask,
+    extension,
+    status,
+  });
+  const extensionAsks: ReadonlyArray<BrowserExtensionAskEntry> = [
+    extensionAsk("xa-add", "add", readingRuler, "pending"),
+    extensionAsk("xa-remove", "remove", pageTint, "pending"),
+    extensionAsk("xa-added", "add", readingRuler, "done"),
+    extensionAsk("xa-kept", "remove", pageTint, "declined"),
+  ];
+
   const fold = (
     name: string,
     status: WorkFoldEntry["status"],
@@ -1608,6 +1665,7 @@ export function galleryVariants(now: DateTime.Utc) {
     savedSecrets,
     connectorInputs,
     connectorAsks,
+    extensionAsks,
     connectorAuths,
     folds,
     notices,

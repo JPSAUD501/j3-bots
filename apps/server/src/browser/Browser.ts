@@ -9,11 +9,14 @@ import {
   type BrowserDoneResult,
   type BrowserDownloadId,
   type BrowserEvaluateResult,
+  type BrowserExtensionId,
   BrowserHostError,
   type BrowserHostEvent,
+  type BrowserHostExtension,
   type BrowserHostHello,
   type BrowserLoadError,
   type BrowserPageState,
+  BrowserSiteHost,
   type BrowserSnapshotResult,
   type BrowserTab,
   type BrowserTabIcon,
@@ -32,7 +35,12 @@ import {
   type SharedBrowserTab,
   type SharedBrowserTabs,
 } from "@j3-bots/contracts";
-import { BROWSER_NOTES, type BrowserToolInput, type ServerBrowserProblem } from "@j3-bots/prompts";
+import {
+  BROWSER_NOTES,
+  type BrowserToolInput,
+  EXTENSION_NOTES,
+  type ServerBrowserProblem,
+} from "@j3-bots/prompts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -103,6 +111,16 @@ export class BrowserToolRefused extends Schema.TaggedError<BrowserToolRefused>()
 }
 
 const refusal = (text: string) => new BrowserToolRefused({ text });
+
+const isSiteHost = Schema.is(BrowserSiteHost);
+
+/** The site of a page at `url`, as an extension's switch for one names it: null for a page that is none. */
+const siteOf = (url: string): BrowserSiteHost | null => {
+  if (!URL.canParse(url)) return null;
+  const { protocol, hostname } = new URL(url);
+  if (protocol !== "http:" && protocol !== "https:") return null;
+  return isSiteHost(hostname) ? hostname : null;
+};
 
 /**
  * No app is open on a computer, and the server's browser runs as many tabs
@@ -234,6 +252,37 @@ export interface BrowserTools {
     botId: BotId,
     input: BrowserToolInput<"browser_close">,
   ) => Effect.Effect<BrowserDoneResult, BrowserToolRefused>;
+  /**
+   * The extensions the browser a tab runs in runs, and, for each with a
+   * switch for one site, whether it is on for the tab's site. `site` is
+   * that site, null for a page that is none.
+   */
+  readonly extensions: (
+    botId: BotId,
+    tab: BrowserTabRef | undefined,
+  ) => Effect.Effect<
+    Noticed<{
+      readonly site: BrowserSiteHost | null;
+      readonly extensions: ReadonlyArray<BrowserHostExtension>;
+    }>,
+    BrowserToolRefused
+  >;
+  /**
+   * Turns `extension` on or off for a tab's site, by its own switch for one
+   * (decision 0129), in every tab of that site in that browser, and reloads
+   * the tab so its page takes it. Refused for an extension with none.
+   */
+  readonly extensionSite: (
+    botId: BotId,
+    input: {
+      readonly tab: BrowserTabRef | undefined;
+      readonly extension: BrowserExtensionId;
+      readonly on: boolean;
+    },
+  ) => Effect.Effect<
+    Noticed<{ readonly name: string; readonly site: BrowserSiteHost }>,
+    BrowserToolRefused
+  >;
 }
 
 export class Browser extends Context.Service<
@@ -285,6 +334,12 @@ export class Browser extends Context.Service<
       host: PageHost,
       hello: BrowserHostHello,
     ) => Effect.Effect<{ readonly ended: Effect.Effect<void> }, never, Scope.Scope>;
+    /**
+     * The person said yes to a change of the extensions of their browsers:
+     * each desktop connected that takes such changes is given what it has
+     * to do, in the background. One away is given it as it next connects.
+     */
+    readonly extensionsDecided: Effect.Effect<void>;
     /** Why the server's own browser could not start the last time it was asked to; none once it did. */
     readonly serverProblem: Stream.Stream<Option.Option<ServerBrowserProblem>>;
     /** The tab a bot's call works on, as the `browser_*` tools resolve it. */
@@ -442,6 +497,7 @@ export const layer = Layer.effect(
     );
     /** One start or stop of the server's browser at a time. */
     const serverLock = yield* Semaphore.make(1);
+    const pushLock = yield* Semaphore.make(1);
     /** Placement, one at a time, so two tabs never take the server's last place. */
     const roomLock = yield* Semaphore.make(1);
     /** Server tabs placed and not registered there yet, counted against the cap. */
@@ -1073,12 +1129,45 @@ export const layer = Layer.effect(
           ),
           Effect.forkScoped,
         );
+        // What the person said yes to on a bot's card while it was away.
+        yield* Effect.forkScoped(pushChanges(entry));
       }
       // First of all, while the host still answers: what it changed since it
       // was last read goes to the sign-ins.
       yield* Effect.addFinalizer(() => synced.flush);
       return { ended: Deferred.await(ended) };
     });
+
+    /**
+     * Gives the desktop `entry` the changes of its extensions the person
+     * said yes to that it has still to do, and records what it did. One at
+     * a time, so a change is never given twice at once.
+     */
+    const pushChanges = Effect.fn("Browser.pushChanges")(
+      function* (entry: Host) {
+        if (entry.hello.host.kind !== "desktop") return;
+        if (entry.hello.capabilities.extensionChanges !== true) return;
+        const { device } = entry.hello.host;
+        const changes = yield* serverBrowser.storeExtensions.changesFor(device);
+        if (changes.add.length === 0 && changes.remove.length === 0) return;
+        const { retry } = yield* entry.host.changeExtensions(changes);
+        yield* serverBrowser.storeExtensions.changed(device, changes, retry);
+      },
+      pushLock.withPermits(1),
+      Effect.catchCause((cause) =>
+        Effect.logWarning("A desktop was not given the changes of its extensions", cause),
+      ),
+    );
+
+    const extensionsDecided = Effect.suspend(() =>
+      Effect.forEach(
+        [...hosts.values()],
+        (entry) => Effect.forkIn(pushChanges(entry), serviceScope),
+        {
+          discard: true,
+        },
+      ),
+    );
 
     /** The server's browser, started if it is not running. */
     const serverHost = serverLock.withPermits(1)(
@@ -1658,6 +1747,47 @@ export const layer = Layer.effect(
         yield* forget(tab);
         return withNotice({}, notice);
       }),
+      extensions: Effect.fn("Browser.tools.extensions")(function* (
+        botId: BotId,
+        ref: BrowserTabRef | undefined,
+      ) {
+        const tab = yield* resolve(botId, ref);
+        const host = yield* liveHost(tab);
+        yield* stillOn(botId);
+        if (host.hello.capabilities.extensionSites !== true) {
+          return yield* refusal(EXTENSION_NOTES.oldApp);
+        }
+        const notice = yield* noticeFor(botId, tab);
+        yield* using(botId, tab);
+        const site = siteOf(tab.url);
+        const extensions = yield* host.host
+          .readExtensions({ site })
+          .pipe(Effect.mapError(hostFailed));
+        return withNotice({ site, extensions }, notice);
+      }),
+      extensionSite: (botId, input) =>
+        acting(botId, input.tab, (host, tab) =>
+          Effect.gen(function* () {
+            if (host.hello.capabilities.extensionSites !== true) {
+              return yield* refusal(EXTENSION_NOTES.oldApp);
+            }
+            const site = siteOf(tab.url);
+            if (site === null) return yield* refusal(EXTENSION_NOTES.notSite);
+            const running = (yield* host.host.readExtensions({ site })).find(
+              (each) => each.id === input.extension,
+            );
+            if (running === undefined) {
+              return yield* refusal(EXTENSION_NOTES.notRunning(input.extension));
+            }
+            if (running.site === null)
+              return yield* refusal(EXTENSION_NOTES.noSwitch(running.name));
+            yield* host.host.extensionSite({ extension: input.extension, site, on: input.on });
+            // An open page takes the switch as it next loads.
+            const page = yield* host.host.navigate({ tab: tab.ref, to: { kind: "reload" } });
+            learnPage(tab, page);
+            return { name: running.name, site };
+          }),
+        ),
     };
 
     // -----------------------------------------------------------------------
@@ -1952,6 +2082,7 @@ export const layer = Layer.effect(
       withdraw,
       attachHost: attach,
       serverProblem: SubscriptionRef.changes(serverProblem),
+      extensionsDecided,
       toolTab,
       handsOf,
       tools,

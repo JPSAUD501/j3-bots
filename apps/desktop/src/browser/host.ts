@@ -353,6 +353,12 @@ export const makeDesktopBrowser = (options: {
    * the host has none to tell.
    */
   readonly storeExtensions?: Stream.Stream<ReadonlyArray<BrowserStoreExtension>>;
+  /**
+   * What the server asks of the extensions (decision 0129): the changes the
+   * person said yes to on bots' cards, and each extension's own switch for
+   * a site. Left out, the host takes none.
+   */
+  readonly extensions?: Pick<PageHost, "changeExtensions" | "readExtensions" | "extensionSite">;
 }): Effect.Effect<DesktopBrowser, BrowserHostError, Scope.Scope> =>
   Effect.gen(function* () {
     const hostScope = yield* Effect.scope;
@@ -1096,6 +1102,9 @@ export const makeDesktopBrowser = (options: {
               emulation: true,
               logins: true,
               ...(options.storeExtensions === undefined ? {} : { storeExtensions: true }),
+              ...(options.extensions === undefined
+                ? {}
+                : { extensionChanges: true, extensionSites: true }),
             },
             ...(cookieStore === undefined ? {} : { cookieStore }),
             browserRun,
@@ -1343,6 +1352,18 @@ export const makeDesktopBrowser = (options: {
         }),
         storeExtensions:
           options.storeExtensions ?? Stream.fail(new BrowserHostError({ reason: "unsupported" })),
+        changeExtensions: (changes) =>
+          options.extensions === undefined
+            ? Effect.fail(new BrowserHostError({ reason: "unsupported" }))
+            : options.extensions.changeExtensions(changes),
+        readExtensions: (input) =>
+          options.extensions === undefined
+            ? Effect.fail(new BrowserHostError({ reason: "unsupported" }))
+            : options.extensions.readExtensions(input),
+        extensionSite: (input) =>
+          options.extensions === undefined
+            ? Effect.fail(new BrowserHostError({ reason: "unsupported" }))
+            : options.extensions.extensionSite(input),
       };
     };
 

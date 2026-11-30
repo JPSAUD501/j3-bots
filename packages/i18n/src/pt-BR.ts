@@ -149,6 +149,8 @@ const sentences = {
   "summary.botApp": "Criou um app: {name}",
   "summary.asksDeleteApp": "Pede para excluir {name}",
   "summary.askedDeleteApp": "Pediu para excluir {name}",
+  "summary.asksExtension": "Pergunta sobre a extensão {name}",
+  "summary.askedExtension": "Perguntou sobre a extensão {name}",
   "summary.workFold": "Trabalhou um pouco",
   "summary.workStopped": "Parou",
   "summary.workFailed": "Falhou",
@@ -463,6 +465,23 @@ const sentences = {
   "appDelete.deleted": "{name} foi excluído.",
   "appDelete.declined": "Você manteve {name}.",
   "appDelete.withdrawn": "{name} continua: o bot que pediu foi excluído.",
+
+  "extensionAsk.add.title": "Adicionar {name}?",
+  "extensionAsk.add.asks":
+    "{bot} pede para adicioná-la aos seus navegadores: o do app J3 Bots em cada um dos seus computadores e o navegador dos bots no servidor.",
+  "extensionAsk.add.no": "Agora não",
+  "extensionAsk.add.yes": "Adicionar extensão",
+  "extensionAsk.add.done": "Você disse sim para adicionar {name}.",
+  "extensionAsk.add.declined": "Você não adicionou {name}.",
+  "extensionAsk.add.withdrawn": "{name} não foi adicionada: o bot que pediu foi excluído.",
+  "extensionAsk.remove.title": "Remover {name}?",
+  "extensionAsk.remove.asks":
+    "{bot} pede para removê-la dos seus navegadores: o do app J3 Bots em cada um dos seus computadores e o navegador dos bots no servidor.",
+  "extensionAsk.remove.no": "Manter",
+  "extensionAsk.remove.yes": "Remover",
+  "extensionAsk.remove.done": "Você disse sim para remover {name}.",
+  "extensionAsk.remove.declined": "Você manteve {name}.",
+  "extensionAsk.remove.withdrawn": "{name} continua: o bot que pediu foi excluído.",
 
   "card.waiting": "Esperando por você",
 

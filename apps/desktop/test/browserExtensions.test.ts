@@ -6,7 +6,7 @@ import {
   unpackedExtensionIdOf,
 } from "@j3-bots/browser/extensions";
 import * as Server from "@j3-bots/server/testing";
-import { it } from "@effect/vitest";
+import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -158,7 +158,7 @@ const openedBrowser = (command: string, args: ReadonlyArray<string>) =>
     // The app's own first page. (Its scheme's: `URL` gives such an address no origin.)
     const { protocol, host } = new URL(main.url());
     const appPage = `${protocol}//${host}/`;
-    return { app, appPage, until, step, visit, manageExtensions };
+    return { app, appPage, bot: bot.id, until, step, visit, manageExtensions };
   });
 
 /** A small extension of the test's own, as a person would load it unpacked. */
@@ -179,13 +179,13 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   excludeTestServices: true,
 })("desktop app's browser extensions", (it) => {
   it.effect(
-    "comes with uBO Lite on, which blocks an ad server, opens its popup from its button, and blocks nothing once turned off",
+    "comes with uBO Lite on, which blocks an ad server, opens its popup from its button, is turned off for a site by a bot, and blocks nothing once turned off",
     () =>
       Effect.gen(function* () {
         let port = 0;
         const site = yield* fakeSite(() => askingPage(port));
         port = Number(new URL(site).port);
-        const { app, until, step, visit, manageExtensions } = yield* openedBrowser(
+        const { app, bot, until, step, visit, manageExtensions } = yield* openedBrowser(
           "extensions-bot",
           [
             // Both hosts the page asks, on the fake site; the browser's DNS never leaves the machine.
@@ -209,6 +209,31 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         // Playwright reaches the page alone and moves no focus between views; a person's does.)
         yield* focusBrowser(app);
         yield* until(popup, (text) => text === "");
+
+        // A bot turns it off for its tab's site, by uBO Lite's own switch, which the app
+        // drives from uBO Lite's own page: its tab loads again and gets both, and the bot
+        // sees it off there. On again, the ad server is blocked again.
+        const { tools } = yield* Server.Browser;
+        const desk = `${site}/desk`;
+        const { tab } = yield* tools.open(bot, { url: desk }).pipe(Effect.orDie);
+        yield* until(inPage(app, desk, "asked()"), (answer) => answer === "blocked loaded");
+        const onForSite = tools.extensions(bot, tab).pipe(
+          Effect.map(
+            ({ extensions }) => extensions.find(({ id }) => id === UBLOCK_ORIGIN_LITE.id)?.site,
+          ),
+          Effect.orDie,
+        );
+        assert.strictEqual(yield* onForSite, true);
+        const turn = (on: boolean) =>
+          tools
+            .extensionSite(bot, { tab, extension: UBLOCK_ORIGIN_LITE.id, on })
+            .pipe(Effect.orDie);
+        assert.deepStrictEqual(yield* turn(false), { name: UBOL, site: "127.0.0.1" });
+        yield* until(inPage(app, desk, "asked()"), (answer) => answer === "loaded loaded");
+        assert.strictEqual(yield* onForSite, false);
+        yield* turn(true);
+        yield* until(inPage(app, desk, "asked()"), (answer) => answer === "blocked loaded");
+        yield* tools.close(bot, { tab }).pipe(Effect.orDie);
 
         // Turned off on the extensions page, it blocks nothing.
         yield* manageExtensions;

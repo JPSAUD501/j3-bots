@@ -157,6 +157,8 @@ function previewSummary(
       return t("summary.botApp", { name: text });
     case "bot-app-delete":
       return t(current ? "summary.asksDeleteApp" : "summary.askedDeleteApp", { name: text });
+    case "browser-extension":
+      return t(current ? "summary.asksExtension" : "summary.askedExtension", { name: text });
     case "notice":
       if (preview.notice === null) return t("summary.notice");
       return preview.notice._tag === "unknown"

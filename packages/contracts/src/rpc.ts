@@ -521,6 +521,11 @@ export const EntryRpcs = RpcGroup.make(
    * which deletes it, or a dismissal, which keeps it; either wakes the bot
    * to say so.
    *
+   * A bot's ask to add or remove an extension (`browser-extension`) takes
+   * `browser-extension`, which adds or removes it in the operator's
+   * browsers, or a dismissal, which leaves them as they are; either wakes
+   * the bot to say so.
+   *
    * A bot's ask for a secret (`secret-ask`) takes only a dismissal, its
    * Decline, which closes it as declined and wakes the bot to say so; it is
    * saved with `secrets.add`, or `secrets.addFromAsk` for one with `values`.
@@ -547,6 +552,12 @@ export const EntryRpcs = RpcGroup.make(
          * versions and its records are deleted. Their no is `dismiss`.
          */
         Schema.TaggedStruct("bot-app-delete", {}),
+        /**
+         * The operator's yes to a bot's `browser-extension`: the extension
+         * is added to their browsers, or removed from them. Their no is
+         * `dismiss`.
+         */
+        Schema.TaggedStruct("browser-extension", {}),
         /**
          * The operator's yes to a bot's `connector-ask`: with the client they
          * registered for an own app, null for an address in their own network.

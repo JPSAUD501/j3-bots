@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  apiPermissionsOf,
   askedBeyond,
   askStore,
   BUNDLED_EXTENSIONS,
@@ -7,15 +8,22 @@ import {
   type ExtensionAccess,
   type ExtensionManifest,
   ExtensionManifestJson,
+  hostAccessOf,
   installFromStore,
+  lacksOf,
+  localizedManifest,
   type StoreAnswer,
 } from "@j3-bots/browser/extensions";
 import {
+  type BrowserExtensionCard,
+  type BrowserExtensionChanges,
   BrowserExtensionId,
   BrowserStoreExtension,
   DeviceId,
+  LANGUAGES,
   MAX_BROWSER_STORE_EXTENSIONS,
 } from "@j3-bots/contracts";
+import * as Base64 from "effect/encoding/Base64";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -52,6 +60,14 @@ import { CHROME_VERSION } from "./chrome.ts";
 // hear of it; once Google lifts that, it is downloaded again. The browser
 // waits for the store only so long as it starts, then runs what it has: the
 // store's answer counts from its next start.
+//
+// What the person says yes to on a bot's card is for every desktop the
+// server follows: each is told to add or remove the extension as it next
+// connects, at once if it is connected (`changes` in `followed.json`, until
+// it has done it). A removal counts here at once: the server's browser stops
+// running the extension from its next start, though a desktop that is away
+// still lists it, and a list a desktop tells before it has removed it does
+// not bring it back.
 
 /** How long the browser, as it starts, waits for the store before it runs what it has. */
 const READY_DEADLINE = Duration.seconds(10);
@@ -67,17 +83,25 @@ const OLD = ".old";
 /** Who asks the store: J3 Bots by name, for the Chromium its browser is. */
 const ASKER = { userAgent: "j3-bots", chromiumVersion: CHROME_VERSION };
 
+const StoreExtensions = Schema.Array(BrowserStoreExtension).check(
+  Schema.isMaxLength(MAX_BROWSER_STORE_EXTENSIONS),
+);
 const Followed = Schema.Struct({
-  devices: Schema.Array(
-    Schema.Struct({
-      device: DeviceId,
-      extensions: Schema.Array(BrowserStoreExtension).check(
-        Schema.isMaxLength(MAX_BROWSER_STORE_EXTENSIONS),
-      ),
-    }),
+  devices: Schema.Array(Schema.Struct({ device: DeviceId, extensions: StoreExtensions })),
+  /** What each desktop still has to do of what the person said yes to on bots' cards. */
+  changes: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        device: DeviceId,
+        add: StoreExtensions,
+        remove: Schema.Array(BrowserExtensionId).check(
+          Schema.isMaxLength(MAX_BROWSER_STORE_EXTENSIONS),
+        ),
+      }),
+    ),
   ),
 });
-type Followed = typeof Followed.Type;
+export type Followed = typeof Followed.Type;
 const FollowedJson = Schema.fromJsonString(Followed);
 const decodeFollowed = Schema.decodeUnknownEffect(FollowedJson);
 const encodeFollowed = Schema.encodeEffect(FollowedJson);
@@ -86,6 +110,123 @@ const isExtensionId = Schema.is(BrowserExtensionId);
 
 /** The ones that come with J3 Bots, which are never the store's here. */
 const BUNDLED = new Set<BrowserExtensionId>(BUNDLED_EXTENSIONS.map((extension) => extension.id));
+
+/** The longest icon a card carries, as a data URL. */
+const MOST_ICON = 200_000;
+const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+/** Why no card could be read for an extension from the store. */
+export type CardFailure = "unknown" | "withdrawn" | "unreachable" | "package";
+
+/** A change the person said yes to on a bot's card, for every desktop. */
+export const ExtensionDecision = Schema.Union([
+  Schema.TaggedStruct("add", { extension: BrowserStoreExtension }),
+  Schema.TaggedStruct("remove", { id: BrowserExtensionId }),
+]);
+export type ExtensionDecision = typeof ExtensionDecision.Type;
+
+const NO_CHANGES: BrowserExtensionChanges = { add: [], remove: [] };
+
+/** What `device` still has to do, in `followed`. */
+export const changesIn = (followed: Followed, device: DeviceId): BrowserExtensionChanges => {
+  const found = followed.changes?.find((each) => each.device === device);
+  return found === undefined ? NO_CHANGES : { add: found.add, remove: found.remove };
+};
+
+/** `followed` with `device`'s changes made `update` of them, none kept once it has none. */
+const withChanges = (
+  followed: Followed,
+  device: DeviceId,
+  update: (changes: BrowserExtensionChanges) => BrowserExtensionChanges,
+): Followed => {
+  const next = update(changesIn(followed, device));
+  return {
+    ...followed,
+    changes: [
+      ...(followed.changes ?? []).filter((each) => each.device !== device),
+      ...(next.add.length === 0 && next.remove.length === 0 ? [] : [{ device, ...next }]),
+    ],
+  };
+};
+
+/**
+ * `followed` once `device` told it runs `extensions`, but those the person
+ * removed through a card, which stay removed until the desktop has removed
+ * them. A desktop that runs none is still one that runs extensions from the
+ * store, which a card's change reaches.
+ */
+export const heardIn = (
+  followed: Followed,
+  device: DeviceId,
+  extensions: ReadonlyArray<BrowserStoreExtension>,
+): Followed => {
+  const removing = new Set(changesIn(followed, device).remove);
+  return {
+    ...followed,
+    devices: [
+      ...followed.devices.filter((each) => each.device !== device),
+      { device, extensions: extensions.filter((each) => !removing.has(each.id)) },
+    ],
+  };
+};
+
+/** `followed` once `device` was revoked: neither what it runs nor what it was to do is kept. */
+export const forgottenIn = (followed: Followed, device: DeviceId): Followed => ({
+  devices: followed.devices.filter((each) => each.device !== device),
+  changes: (followed.changes ?? []).filter((each) => each.device !== device),
+});
+
+/** Whether a desktop runs `id`, as it last told, or is still to add it. */
+export const followsIn = (followed: Followed, id: BrowserExtensionId): boolean =>
+  followed.devices.some(({ extensions }) => extensions.some((each) => each.id === id)) ||
+  (followed.changes ?? []).some(({ add }) => add.some((each) => each.id === id));
+
+/**
+ * `followed` with `decision` for every desktop heard from. A removal counts
+ * at once: it leaves what each desktop told, though one away still runs it.
+ */
+export const decidedIn = (followed: Followed, decision: ExtensionDecision): Followed => {
+  const id = decision._tag === "add" ? decision.extension.id : decision.id;
+  let next: Followed =
+    decision._tag === "add"
+      ? followed
+      : {
+          ...followed,
+          devices: followed.devices.map(({ device, extensions }) => ({
+            device,
+            extensions: extensions.filter((each) => each.id !== id),
+          })),
+        };
+  for (const { device } of followed.devices)
+    next = withChanges(next, device, (changes) => ({
+      add: [
+        ...changes.add.filter((each) => each.id !== id),
+        ...(decision._tag === "add" ? [decision.extension] : []),
+      ],
+      remove: [
+        ...changes.remove.filter((each) => each !== id),
+        ...(decision._tag === "remove" ? [id] : []),
+      ],
+    }));
+  return next;
+};
+
+/** `followed` once `device` did `done`, but for the extensions to add again later, `retry`. */
+export const changedIn = (
+  followed: Followed,
+  device: DeviceId,
+  done: BrowserExtensionChanges,
+  retry: ReadonlyArray<BrowserExtensionId>,
+): Followed =>
+  withChanges(followed, device, (changes) => {
+    const again = new Set(retry);
+    const added = new Set(done.add.flatMap((each) => (again.has(each.id) ? [] : [each.id])));
+    const removed = new Set(done.remove);
+    return {
+      add: changes.add.filter((each) => !added.has(each.id)),
+      remove: changes.remove.filter((each) => !removed.has(each)),
+    };
+  });
 
 /** The desktops' extensions from the store, as the server's browser follows them. */
 export interface FollowedExtensions {
@@ -96,8 +237,26 @@ export interface FollowedExtensions {
   ) => Effect.Effect<void>;
   /** `device` was revoked: what it runs is no longer followed. */
   readonly forget: (device: DeviceId) => Effect.Effect<void>;
-  /** The desktops heard from. */
+  /** The desktops heard from: each runs extensions from the store, none perhaps. */
   readonly devices: Effect.Effect<ReadonlyArray<DeviceId>>;
+  /** Whether a desktop runs `id`, as it last told, or is still to add it. */
+  readonly follows: (id: BrowserExtensionId) => Effect.Effect<boolean>;
+  /**
+   * What a bot's card shows of `id`: its newest version, downloaded from
+   * the store and verified, or, for one the server keeps already, that one,
+   * read as the review before it is added reads it.
+   */
+  readonly cardOf: (id: BrowserExtensionId) => Effect.Effect<BrowserExtensionCard, CardFailure>;
+  /** Records a change the person said yes to, for every desktop heard from. */
+  readonly decide: (decision: ExtensionDecision) => Effect.Effect<void>;
+  /** What `device` still has to do of the changes the person said yes to. */
+  readonly changesFor: (device: DeviceId) => Effect.Effect<BrowserExtensionChanges>;
+  /** `device` did `done`, but for the extensions to add again later, `retry`. */
+  readonly changed: (
+    device: DeviceId,
+    done: BrowserExtensionChanges,
+    retry: ReadonlyArray<BrowserExtensionId>,
+  ) => Effect.Effect<void>;
   /**
    * The folders of the extensions the desktops run, as the browser starts,
    * once the store has answered or the browser can wait no longer. One that
@@ -141,7 +300,7 @@ export const makeFollowedExtensions = Effect.fn("browser.followedExtensions")(fu
   let refreshing: { readonly run: object; readonly fiber: Fiber.Fiber<void> } | null = null;
   const read = fs.readFileString(file).pipe(
     Effect.flatMap(decodeFollowed),
-    Effect.orElseSucceed((): Followed => ({ devices: [] })),
+    Effect.orElseSucceed((): Followed => ({ devices: [], changes: [] })),
   );
   const change = (update: (followed: Followed) => Followed) =>
     lock.withPermits(1)(
@@ -358,19 +517,105 @@ export const makeFollowedExtensions = Effect.fn("browser.followedExtensions")(fu
       ),
     );
 
+  /** The icon a card shows: the extension's own PNG of 32 pixels or the nearest larger, as it is. */
+  const cardIcon = Effect.fnUntraced(function* (folder: string, manifest: ExtensionManifest) {
+    const icons = Object.entries(manifest.icons ?? {})
+      .map(([size, name]) => ({ size: Number.parseInt(size, 10), name }))
+      .filter((icon) => Number.isFinite(icon.size))
+      .toSorted((a, b) => a.size - b.size);
+    const icon = icons.find((each) => each.size >= 32) ?? icons.at(-1);
+    if (icon === undefined) return null;
+    const file = path.resolve(folder, icon.name);
+    // A file of the extension's own, never one beside its folder.
+    if (!file.startsWith(`${path.resolve(folder)}${path.sep}`)) return null;
+    const bytes = yield* fs.readFile(file).pipe(Effect.option);
+    if (Option.isNone(bytes) || !PNG.every((byte, at) => bytes.value[at] === byte)) return null;
+    const url = `data:image/png;base64,${Base64.encode(bytes.value)}`;
+    return url.length <= MOST_ICON ? url : null;
+  });
+
+  /** The card of the extension `id` unpacked in `folder`, its name and description in each language. */
+  const cardIn = Effect.fnUntraced(function* (
+    id: BrowserExtensionId,
+    folder: string,
+    manifest: ExtensionManifest,
+  ) {
+    const texts = yield* Effect.forEach(LANGUAGES, (language) =>
+      Effect.map(localizedManifest(folder, manifest, language), (named) => ({
+        language,
+        name: named.name.slice(0, 256),
+        description: named.description.slice(0, 1024),
+      })),
+    );
+    const [first, ...rest] = texts;
+    if (first === undefined) return yield* Effect.die("J3 Bots speaks no language.");
+    const permissions = apiPermissionsOf(manifest);
+    return {
+      id,
+      version: manifest.version.slice(0, 64),
+      icon: yield* cardIcon(folder, manifest),
+      texts: [first, ...rest],
+      permissions: permissions.slice(0, 200).map((each) => each.slice(0, 128)),
+      hosts: hostAccessOf(manifest)
+        .slice(0, 200)
+        .map((each) => each.slice(0, 1024)),
+      ...lacksOf(permissions, true),
+    } satisfies BrowserExtensionCard;
+  });
+
+  const cardOf = Effect.fn("browser.followedExtensions.cardOf")(function* (id: BrowserExtensionId) {
+    const kept = path.join(root, "store", id);
+    const keptManifest = yield* installed(kept);
+    if (Option.isSome(keptManifest))
+      return yield* provided(cardIn(id, kept, keptManifest.value)).pipe(
+        Effect.mapError((): CardFailure => "package"),
+      );
+    const answers = yield* provided(askStore([{ id, version: null }], ASKER)).pipe(
+      Effect.mapError((): CardFailure => "unreachable"),
+    );
+    const answer = answers.get(id);
+    if (answer?._tag !== "available") return yield* Effect.fail<CardFailure>("unknown");
+    if (answer.withdrawn !== null) return yield* Effect.fail<CardFailure>("withdrawn");
+    const fetching = path.join(root, FETCHING);
+    return yield* Effect.acquireUseRelease(
+      fs.makeDirectory(fetching, { recursive: true, mode: 0o700 }).pipe(
+        Effect.andThen(fs.makeTempDirectory({ directory: fetching, prefix: `${id}-` })),
+        Effect.mapError((): CardFailure => "package"),
+      ),
+      (attempt) => {
+        const into = path.join(attempt, id);
+        return provided(
+          installFromStore(id, answer, {
+            installed: null,
+            into,
+            asker: ASKER,
+            publisher: input.publisher,
+          }),
+        ).pipe(
+          Effect.mapError((cause): CardFailure =>
+            cause.reason === "unreachable" ? "unreachable" : "package",
+          ),
+          Effect.flatMap((manifest) =>
+            provided(cardIn(id, into, manifest)).pipe(
+              Effect.mapError((): CardFailure => "package"),
+            ),
+          ),
+        );
+      },
+      (attempt) => removed(attempt).pipe(Effect.ignore),
+    );
+  });
+
   return {
-    heard: (device, extensions) =>
-      change((followed) => ({
-        devices: [
-          ...followed.devices.filter((each) => each.device !== device),
-          ...(extensions.length === 0 ? [] : [{ device, extensions }]),
-        ],
-      })),
-    forget: (device) =>
-      change((followed) => ({
-        devices: followed.devices.filter((each) => each.device !== device),
-      })),
+    heard: (device, extensions) => change((followed) => heardIn(followed, device, extensions)),
+    forget: (device) => change((followed) => forgottenIn(followed, device)),
     devices: Effect.map(read, (followed) => followed.devices.map((each) => each.device)),
+    follows: (id) => Effect.map(read, (followed) => followsIn(followed, id)),
+    cardOf,
+    decide: (decision) => change((followed) => decidedIn(followed, decision)),
+    changesFor: (device) => Effect.map(read, (followed) => changesIn(followed, device)),
+    changed: (device, done, retry) =>
+      change((followed) => changedIn(followed, device, done, retry)),
     ready,
   } satisfies FollowedExtensions;
 });

@@ -152,6 +152,8 @@ export const en = {
   "summary.botApp": "Made an app: {name}",
   "summary.asksDeleteApp": "Asks to delete {name}",
   "summary.askedDeleteApp": "Asked to delete {name}",
+  "summary.asksExtension": "Asks about the extension {name}",
+  "summary.askedExtension": "Asked about the extension {name}",
   "summary.workFold": "Did some work",
   "summary.workStopped": "Stopped",
   "summary.workFailed": "Failed",
@@ -463,6 +465,23 @@ export const en = {
   "appDelete.deleted": "{name} was deleted.",
   "appDelete.declined": "You kept {name}.",
   "appDelete.withdrawn": "{name} stays: the bot that asked was deleted.",
+
+  "extensionAsk.add.title": "Add {name}?",
+  "extensionAsk.add.asks":
+    "{bot} asks to add it to your browsers: the J3 Bots app’s on each of your computers, and the bots’ browser on the server.",
+  "extensionAsk.add.no": "Not now",
+  "extensionAsk.add.yes": "Add extension",
+  "extensionAsk.add.done": "You said yes to adding {name}.",
+  "extensionAsk.add.declined": "You didn’t add {name}.",
+  "extensionAsk.add.withdrawn": "{name} wasn’t added: the bot that asked was deleted.",
+  "extensionAsk.remove.title": "Remove {name}?",
+  "extensionAsk.remove.asks":
+    "{bot} asks to remove it from your browsers: the J3 Bots app’s on each of your computers, and the bots’ browser on the server.",
+  "extensionAsk.remove.no": "Keep it",
+  "extensionAsk.remove.yes": "Remove",
+  "extensionAsk.remove.done": "You said yes to removing {name}.",
+  "extensionAsk.remove.declined": "You kept {name}.",
+  "extensionAsk.remove.withdrawn": "{name} stays: the bot that asked was deleted.",
 
   "card.waiting": "Waiting for you",
 

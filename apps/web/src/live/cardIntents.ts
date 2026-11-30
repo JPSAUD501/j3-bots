@@ -30,6 +30,7 @@ export type CardIntents = Pick<
   TimelineIntents,
   | "connectorApp"
   | "answerAppDelete"
+  | "answerExtension"
   | "answerQuestion"
   | "dismissQuestion"
   | "decideApproval"
@@ -111,6 +112,8 @@ export function useCardIntents(
       void (remove
         ? j3.answerCard(entryId, { _tag: "bot-app-delete" })
         : j3.answerCard(entryId, { _tag: "dismiss" })),
+    answerExtension: (entryId, yes) =>
+      void j3.answerCard(entryId, yes ? { _tag: "browser-extension" } : { _tag: "dismiss" }),
     // An answer too long to reach the bot leaves the card open, with what was typed, to shorten.
     answerQuestion: (entryId, answers) =>
       void j3.answerCard(entryId, { _tag: "question", answers }).then((result) => {

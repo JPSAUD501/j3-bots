@@ -381,7 +381,9 @@ export type CardAnswer =
    */
   | { readonly _tag: "connector-ask"; readonly client: OwnAppClient | null }
   /** The operator's yes to a bot's ask to delete an app; Keep is `dismiss`. */
-  | { readonly _tag: "bot-app-delete" };
+  | { readonly _tag: "bot-app-delete" }
+  /** The person's yes to a bot's ask to add or remove an extension; no is `dismiss`. */
+  | { readonly _tag: "browser-extension" };
 
 /** Each value travels redacted from the input to the socket and is kept nowhere. */
 export type SecretAnswer = SecretRequestAnswer;

@@ -10,6 +10,8 @@ import {
   BrowserActResult,
   BrowserDoneResult,
   BrowserEvaluateResult,
+  BrowserExtensionId,
+  type BrowserHostExtension,
   BrowserSnapshotResult,
   BrowserTabResult,
   BrowserTabsResult,
@@ -38,6 +40,7 @@ import {
   type StepPhone,
   type ThemeDefinition,
 } from "@j3-bots/contracts";
+import { BUNDLED_EXTENSIONS, storeExtensionOf } from "@j3-bots/browser/extensions";
 import { BUILT_IN_THEME_IDS, BUILT_IN_THEMES } from "@j3-bots/design-tokens";
 import type { SessionId } from "@j3-bots/engine-t3";
 import {
@@ -46,6 +49,7 @@ import {
   BROWSER_NOTES,
   browserTools,
   DECODE_OPTIONS,
+  EXTENSION_NOTES,
   FILL_NOTES,
   inputCapRefusal,
   isConnectorTool,
@@ -66,6 +70,7 @@ import {
   type ToolName,
   tools,
 } from "@j3-bots/prompts";
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -84,6 +89,9 @@ import { Bookmarks } from "../bookmarks/Bookmarks.ts";
 import { BOOKMARKS_FOUND, BOOKMARKS_LISTED, readingFor } from "../bookmarks/reading.ts";
 import { BotStore } from "../bots/BotStore.ts";
 import { Browser, type BrowserToolRefused } from "../browser/Browser.ts";
+import { ExtensionAsks } from "../browser/ExtensionAsks.ts";
+import { ServerBrowser } from "../browser/server/ServerBrowser.ts";
+import type { CardFailure } from "../browser/server/storeExtensions.ts";
 import { Bots } from "../bots/Bots.ts";
 import { type BotSession, EngineSessions } from "../bots/EngineSessions.ts";
 import { Devices } from "../devices/Devices.ts";
@@ -124,9 +132,11 @@ import {
   RoomReadResult,
   type TurnToolCall,
   TurnToolRefused,
-  type TurnToolRetry,
+  TurnToolRetry,
   TurnTools,
 } from "./TurnTools.ts";
+
+const isRetry = Schema.is(TurnToolRetry);
 
 /**
  * What a handler answers: a value the bridge encodes, with a picture of the
@@ -158,7 +168,32 @@ const BROWSER_CHANGES: ReadonlySet<BrowserToolName> = new Set([
   "browser_evaluate",
   "browser_dialog",
   "browser_close",
+  "browser_extensions",
 ]);
+
+/** Where an extension comes from, in the bot's words. */
+const EXTENSION_FROM: { readonly [S in BrowserHostExtension["source"]]: string } = {
+  bundled: "j3",
+  store: "store",
+  unpacked: "folder",
+};
+
+/** The ones that come with J3 Bots. */
+const BUNDLED = new Set<BrowserExtensionId>(BUNDLED_EXTENSIONS.map((extension) => extension.id));
+
+/** Why nothing was asked for `id`, when no card could be read for it. */
+const cardRefusal = (failure: CardFailure, id: BrowserExtensionId): string => {
+  switch (failure) {
+    case "unknown":
+      return EXTENSION_NOTES.unknown(id);
+    case "withdrawn":
+      return EXTENSION_NOTES.withdrawn(id);
+    case "unreachable":
+      return EXTENSION_NOTES.unreachable;
+    case "package":
+      return EXTENSION_NOTES.package(id);
+  }
+};
 
 /** How long a browser call's answer is kept for a forward of its request: past the bridge's deadline. */
 const BROWSER_ANSWER_KEPT = Duration.minutes(5);
@@ -330,6 +365,8 @@ export const layer = Layer.effect(
     const phoneLinks = yield* PhoneLinks;
     const readWorkspaceFile = yield* workspaceReader;
     const botApps = yield* BotApps;
+    const extensionAsks = yield* ExtensionAsks;
+    const followed = (yield* ServerBrowser).storeExtensions;
     const appData = yield* AppData;
     const pins = yield* Pins;
 
@@ -1348,7 +1385,9 @@ export const layer = Layer.effect(
     const decodeAction = Schema.decodeUnknownEffect(BrowserAction);
 
     const browserHandlers: {
-      readonly [N in BrowserToolName]: (call: Call) => Effect.Effect<Answered, Refused>;
+      readonly [N in BrowserToolName]: (
+        call: Call,
+      ) => Effect.Effect<Answered, Refused | TurnToolRetry>;
     } = {
       browser_tabs: browserHandler(browserTools.browser_tabs.input, BrowserTabsResult, (botId) =>
         Effect.map(browser.tools.tabs(botId), (tabs) => ({ tabs })),
@@ -1485,6 +1524,94 @@ export const layer = Layer.effect(
                 folder: readingFor(yield* bookmarks.library, botId).pathOf(added.parent),
                 note: BOOKMARK_NOTES.added,
               } satisfies Schema.Json;
+            }
+          }
+        }),
+      ),
+      // A bot reads and turns the extensions of its tabs' browsers; it only
+      // asks to add or remove one, on a card the person says yes to.
+      browser_extensions: handler(browserTools.browser_extensions.input, (input, call) =>
+        Effect.gen(function* () {
+          const botId = yield* browsing(call.caller);
+          const told = (refused: BrowserToolRefused) => new Refused({ reason: refused.text });
+          switch (input.action) {
+            case "list": {
+              const listed = yield* browser.tools
+                .extensions(botId, input.tab)
+                .pipe(Effect.mapError(told));
+              return {
+                status: "listed",
+                site: listed.site,
+                extensions: listed.extensions.map((each) => ({
+                  id: each.id,
+                  name: each.name,
+                  version: each.version,
+                  from: EXTENSION_FROM[each.source],
+                  ...(each.site === null ? {} : { site: each.site }),
+                })),
+                note: EXTENSION_NOTES.listed,
+                ...(listed.notice === undefined ? {} : { notice: listed.notice }),
+              } satisfies Schema.Json;
+            }
+            case "site": {
+              if (input.extension === undefined || input.on === undefined) {
+                return yield* new Refused({ reason: "`site` needs `extension` and `on`." });
+              }
+              const id = Schema.decodeOption(BrowserExtensionId)(input.extension);
+              if (Option.isNone(id)) {
+                return yield* new Refused({ reason: EXTENSION_NOTES.notRunning(input.extension) });
+              }
+              const turned = yield* browser.tools
+                .extensionSite(botId, { tab: input.tab, extension: id.value, on: input.on })
+                .pipe(Effect.mapError(told));
+              return {
+                status: "done",
+                note: EXTENSION_NOTES.turned(turned.name, turned.site, input.on),
+                ...(turned.notice === undefined ? {} : { notice: turned.notice }),
+              } satisfies Schema.Json;
+            }
+            case "add":
+            case "remove": {
+              if (input.extension === undefined) {
+                return yield* new Refused({ reason: `\`${input.action}\` needs \`extension\`.` });
+              }
+              const id = storeExtensionOf(input.extension);
+              if (id === null) {
+                return yield* new Refused({ reason: EXTENSION_NOTES.notStore(input.extension) });
+              }
+              const follows = yield* followed.follows(id);
+              if (input.action === "add") {
+                if (BUNDLED.has(id) || follows) {
+                  return yield* new Refused({ reason: EXTENSION_NOTES.installed(id) });
+                }
+                if ((yield* followed.devices).length === 0) {
+                  return yield* new Refused({ reason: EXTENSION_NOTES.noApp });
+                }
+              } else {
+                if (BUNDLED.has(id)) {
+                  return yield* new Refused({ reason: EXTENSION_NOTES.comesWithJ3(id) });
+                }
+                if (!follows)
+                  return yield* new Refused({ reason: EXTENSION_NOTES.notFollowed(id) });
+              }
+              const place = yield* claim("browser_extensions", call);
+              const extension = yield* followed
+                .cardOf(id)
+                .pipe(
+                  Effect.mapError((failure) => new Refused({ reason: cardRefusal(failure, id) })),
+                );
+              const card = yield* extensionAsks
+                .ask({
+                  commandId: commandIdOf(call.requestId),
+                  botId,
+                  place,
+                  ask: input.action,
+                  extension,
+                })
+                .pipe(refuseFailure);
+              if (card === null)
+                return yield* new Refused({ reason: EXTENSION_NOTES.speaksNowhere });
+              return { status: "asked", note: EXTENSION_NOTES.asked } satisfies Schema.Json;
             }
           }
         }),
@@ -1849,16 +1976,20 @@ export const layer = Layer.effect(
 
     /** The answers of browser calls that change a page, by session and request. */
     interface BrowserAnswer {
-      readonly answer: Deferred.Deferred<Answered, Refused>;
+      readonly answer: Deferred.Deferred<Answered, Refused | TurnToolRetry>;
       settledAt: number | null;
     }
     const browserAnswers = new Map<string, BrowserAnswer>();
 
-    /** Runs `run` once for the request: a forward of it waits for, and gets, the same answer. */
+    /**
+     * Runs `run` once for the request: a forward of it waits for, and gets,
+     * the same answer. A run that found no turn to claim it for did nothing,
+     * so it is not kept: a forward after it runs again.
+     */
     const oncePerRequest = Effect.fnUntraced(function* (
       tool: BrowserToolName,
       call: Call,
-      run: Effect.Effect<Answered, Refused>,
+      run: Effect.Effect<Answered, Refused | TurnToolRetry>,
     ) {
       const at = yield* Clock.currentTimeMillis;
       for (const [key, entry] of browserAnswers)
@@ -1876,6 +2007,8 @@ export const layer = Layer.effect(
         Effect.onExit((exit) =>
           Effect.gen(function* () {
             entry.settledAt = yield* Clock.currentTimeMillis;
+            if (Exit.isFailure(exit) && Option.exists(Cause.findErrorOption(exit.cause), isRetry))
+              browserAnswers.delete(key);
             // A run cut short may or may not have changed the page.
             const settled = Exit.hasInterrupts(exit)
               ? Exit.fail(new Refused({ reason: new CallCutOff().message }))

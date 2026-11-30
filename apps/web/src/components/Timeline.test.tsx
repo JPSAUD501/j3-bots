@@ -44,6 +44,7 @@ const intents: TimelineIntents = {
   declineConnectorAsk: nothing,
   botApps: sampleBotAppAccess,
   answerAppDelete: nothing,
+  answerExtension: nothing,
   connectorApp: {
     server: new URL("https://bots.example.com"),
     platform: "web",

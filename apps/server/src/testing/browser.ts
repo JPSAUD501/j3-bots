@@ -2,6 +2,8 @@
 import { type FakePageHost, makeFakePageHost } from "@j3-bots/browser/testing";
 import {
   type BotId,
+  type BrowserExtensionCard,
+  type BrowserExtensionId,
   BrowserHostError,
   type BrowserStoreExtension,
   type BrowserTabRef,
@@ -16,6 +18,16 @@ import * as Stream from "effect/Stream";
 import { Browser } from "../browser/Browser.ts";
 import type { RenderedPage } from "../browser/server/ServerHost.ts";
 import { ServerBrowser, ServerBrowserUnavailable } from "../browser/server/ServerBrowser.ts";
+import {
+  type CardFailure,
+  changedIn,
+  changesIn,
+  decidedIn,
+  type Followed,
+  followsIn,
+  forgottenIn,
+  heardIn,
+} from "../browser/server/storeExtensions.ts";
 import { Devices } from "../devices/Devices.ts";
 
 /** The server's browser in tests: a fake page host, started like the real one. */
@@ -35,6 +47,11 @@ export class TestServerBrowser extends Context.Service<
     readonly show: (url: string, page: RenderedPage | null) => Effect.Effect<void>;
     /** The extensions from the store each desktop runs, as the server follows them. */
     readonly followed: Effect.Effect<ReadonlyMap<DeviceId, ReadonlyArray<BrowserStoreExtension>>>;
+    /** What the store gives a bot's card of `id` from now on: its card, or why there is none. */
+    readonly storeHas: (
+      id: BrowserExtensionId,
+      card: BrowserExtensionCard | CardFailure,
+    ) => Effect.Effect<void>;
   }
 >()("@j3-bots/server/testing/browser/TestServerBrowser") {}
 
@@ -44,11 +61,21 @@ export const testServerBrowserLayer = Layer.effectContext(
     const current = yield* Ref.make(Option.none<FakePageHost>());
     const refused = yield* Ref.make<ServerBrowserUnavailable["reason"] | null>(null);
     const shown = yield* Ref.make(new Map<string, RenderedPage>());
-    const followed = yield* Ref.make<ReadonlyMap<DeviceId, ReadonlyArray<BrowserStoreExtension>>>(
-      new Map(),
+    const followed = yield* Ref.make<Followed>({ devices: [], changes: [] });
+    const cards = yield* Ref.make(
+      new Map<BrowserExtensionId, BrowserExtensionCard | CardFailure>(),
     );
     const control = TestServerBrowser.of({
-      followed: Ref.get(followed),
+      followed: Effect.map(
+        Ref.get(followed),
+        (now) =>
+          new Map(
+            now.devices.flatMap(({ device, extensions }) =>
+              extensions.length === 0 ? [] : [[device, extensions] as const],
+            ),
+          ),
+      ),
+      storeHas: (id, card) => Ref.update(cards, (now) => new Map(now).set(id, card)),
       current: Ref.get(current),
       running: Ref.get(current).pipe(
         Effect.flatMap(
@@ -71,19 +98,19 @@ export const testServerBrowserLayer = Layer.effectContext(
       hostStatus: Stream.make(Option.some({ _tag: "ready" as const })),
       storeExtensions: {
         heard: (device, extensions) =>
-          Ref.update(followed, (now) => {
-            const next = new Map(now);
-            if (extensions.length === 0) next.delete(device);
-            else next.set(device, extensions);
-            return next;
+          Ref.update(followed, (now) => heardIn(now, device, extensions)),
+        forget: (device) => Ref.update(followed, (now) => forgottenIn(now, device)),
+        devices: Effect.map(Ref.get(followed), (now) => now.devices.map((each) => each.device)),
+        follows: (id) => Effect.map(Ref.get(followed), (now) => followsIn(now, id)),
+        cardOf: (id) =>
+          Effect.flatMap(Ref.get(cards), (now) => {
+            const card = now.get(id) ?? "unknown";
+            return typeof card === "string" ? Effect.fail(card) : Effect.succeed(card);
           }),
-        forget: (device) =>
-          Ref.update(followed, (now) => {
-            const next = new Map(now);
-            next.delete(device);
-            return next;
-          }),
-        devices: Effect.map(Ref.get(followed), (now) => [...now.keys()]),
+        decide: (decision) => Ref.update(followed, (now) => decidedIn(now, decision)),
+        changesFor: (device) => Effect.map(Ref.get(followed), (now) => changesIn(now, device)),
+        changed: (device, done, retry) =>
+          Ref.update(followed, (now) => changedIn(now, device, done, retry)),
       },
       launch: Effect.gen(function* () {
         const reason = yield* Ref.get(refused);

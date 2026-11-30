@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { BrowserHostStatus, EngineStatus } from "@j3-bots/contracts";
+import {
+  BrowserExtensionId,
+  type BrowserHostStatus,
+  BrowserSiteHost,
+  type EngineStatus,
+} from "@j3-bots/contracts";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -10,6 +15,7 @@ import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as HttpClient from "effect/http/HttpClient";
@@ -60,7 +66,8 @@ export class ServerBrowser extends Context.Service<
     readonly hostStatus: Stream.Stream<Option.Option<BrowserHostStatus>>;
     /**
      * The extensions from the Chrome Web Store the person's desktops run,
-     * which the browser runs too from its next start (decision 0129).
+     * which the browser runs too from its next start (decision 0129), and
+     * the changes the person said yes to on bots' cards, for the desktops.
      */
     readonly storeExtensions: Omit<FollowedExtensions, "ready">;
   }
@@ -80,6 +87,22 @@ export const withBrowser = (
     onSome: (current) => ({ ...rest, browser: current }),
   });
 };
+
+/**
+ * The sites a bot turned an extension off for in the browser, with the
+ * extension's own switch (decision 0129). Its profile is emptied at every
+ * start, and the extension's choice with it, so the server keeps them, in
+ * `<home>/browser/extensions/sites.json`, and turns each again as the
+ * browser starts. A site turned back on is the extension's default, and is
+ * not kept.
+ */
+const SitesOff = Schema.fromJsonString(
+  Schema.Array(Schema.Struct({ extension: BrowserExtensionId, site: BrowserSiteHost })).check(
+    Schema.isMaxLength(1_000),
+  ),
+);
+const decodeSitesOff = Schema.decodeUnknownEffect(SitesOff);
+const encodeSitesOff = Schema.encodeEffect(SitesOff);
 
 /** What the browser needs from this host, as the status says it. */
 const hostStatusOf = (needs: BrowserHostNeeds): BrowserHostStatus => {
@@ -140,12 +163,63 @@ export const layer = Layer.effect(
       Effect.provideService(Path.Path, path),
     );
 
+    const sitesFile = path.join(home, "browser", "extensions", "sites.json");
+    const sitesLock = yield* Semaphore.make(1);
+    const sitesOff = fs.readFileString(sitesFile).pipe(
+      Effect.flatMap(decodeSitesOff),
+      Effect.orElseSucceed(() => []),
+    );
+    /** Keeps a bot's choice of `on` for `extension` on `site`, as the browser took it. */
+    const keepSite = (choice: {
+      readonly extension: BrowserExtensionId;
+      readonly site: BrowserSiteHost;
+      readonly on: boolean;
+    }) =>
+      sitesLock.withPermits(1)(
+        Effect.gen(function* () {
+          const before = yield* sitesOff;
+          const others = before.filter(
+            (each) => each.extension !== choice.extension || each.site !== choice.site,
+          );
+          const next = choice.on
+            ? others
+            : [...others, { extension: choice.extension, site: choice.site }].slice(-1_000);
+          yield* fs.makeDirectory(path.dirname(sitesFile), { recursive: true, mode: 0o700 });
+          yield* files.writeFile(sitesFile, new TextEncoder().encode(yield* encodeSitesOff(next)));
+        }).pipe(
+          Effect.catch((cause) =>
+            Effect.logWarning("A site an extension was turned off for was not kept", cause),
+          ),
+        ),
+      );
+    /** The launched browser, with the sites bots turned an extension off for turned off again. */
+    const withSites = Effect.fn("ServerBrowser.withSites")(function* (launched: ServerHost) {
+      for (const off of yield* sitesOff)
+        yield* launched
+          .extensionSite({ ...off, on: false })
+          .pipe(
+            Effect.catch((cause) =>
+              Effect.logWarning("A site an extension was off for could not be turned off", cause),
+            ),
+          );
+      return {
+        ...launched,
+        extensionSite: (input) =>
+          launched.extensionSite(input).pipe(Effect.tap(() => keepSite(input))),
+      } satisfies ServerHost;
+    });
+
     return ServerBrowser.of({
       hostStatus: SubscriptionRef.changes(hostStatus),
       storeExtensions: {
         heard: followed.heard,
         forget: followed.forget,
         devices: followed.devices,
+        follows: followed.follows,
+        cardOf: followed.cardOf,
+        decide: followed.decide,
+        changesFor: followed.changesFor,
+        changed: followed.changed,
       },
       launch: Effect.gen(function* () {
         if (off) return yield* new ServerBrowserUnavailable({ reason: "off" });
@@ -202,6 +276,7 @@ export const layer = Layer.effect(
                 reason: cause.reason === "other" ? "failed" : cause.reason,
               }),
           ),
+          Effect.flatMap(withSites),
         );
       }),
     });

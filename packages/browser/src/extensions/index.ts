@@ -7,17 +7,21 @@ export { BUNDLED_EXTENSIONS, type BundledExtension, UBLOCK_ORIGIN_LITE } from ".
 export { CHROME_WEB_STORE_PUBLISHER, CrxRejected, type VerifiedCrx, verifyCrx } from "./crx.ts";
 export { ExtensionInstallFailed, installExtensionArchive } from "./install.ts";
 export { type LocalizedManifest, localizedManifest } from "./localize.ts";
+export { reviewOf } from "./review.ts";
+export { decodeSiteOn, type SiteSwitch, siteSwitchOf } from "./sites.ts";
 export {
   accessOf,
   actionOf,
   apiPermissionsOf,
   askedBeyond,
   compareVersions,
+  DESKTOP_BROWSER_LACKS,
   type ExtensionAccess,
   ExtensionManifest,
   ExtensionManifestJson,
   extensionIdOf,
   hostAccessOf,
+  lacksOf,
   optionsPageOf,
   SERVER_BROWSER_LACKS,
   unpackedExtensionIdOf,
@@ -32,6 +36,7 @@ export {
   type StoreFetched,
   StoreFetchFailed,
   fetchFromStore,
+  storeExtensionOf,
   installFromStore,
   StoreWithdrawal,
 } from "./store.ts";

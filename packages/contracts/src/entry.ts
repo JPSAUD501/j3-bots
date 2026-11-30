@@ -20,7 +20,13 @@ import {
   WorkStepId,
 } from "./base.ts";
 import { FailureClass, FailureDetails, PermissionMode, ReceivedFailureClass } from "./bot.ts";
-import { BrowserTabIcon, BrowserTabRef } from "./browser.ts";
+import {
+  BrowserExtensionIcon,
+  BrowserExtensionId,
+  BrowserExtensionReach,
+  BrowserTabIcon,
+  BrowserTabRef,
+} from "./browser.ts";
 import { ConnectorGlyph, ListingRef, SetupPageUrl } from "./connector.ts";
 import { Elicitation } from "./elicitation.ts";
 import { ThemeId } from "./theme.ts";
@@ -1166,6 +1172,47 @@ export const BotAppDeleteEntry = Schema.TaggedStruct("bot-app-delete", {
 });
 export type BotAppDeleteEntry = typeof BotAppDeleteEntry.Type;
 
+/**
+ * An extension a bot asks to add to the person's browsers, or to remove from
+ * them, as its card shows it (decision 0129): what the review before an
+ * extension is added shows, read from its package by the server. Its name
+ * and description are given in each language J3 Bots speaks (`texts`), the
+ * first the one a client falls back on, so each client shows its own.
+ */
+export const BrowserExtensionCard = Schema.Struct({
+  id: BrowserExtensionId,
+  version: Schema.String.check(Schema.isMaxLength(64)),
+  icon: Schema.NullOr(BrowserExtensionIcon),
+  texts: Schema.NonEmptyArray(
+    Schema.Struct({
+      language: Schema.String.check(Schema.isMaxLength(16)),
+      name: Schema.String.check(Schema.isMaxLength(256)),
+      description: Schema.String.check(Schema.isMaxLength(1024)),
+    }),
+  ).check(Schema.isMaxLength(8)),
+  ...BrowserExtensionReach,
+});
+export type BrowserExtensionCard = typeof BrowserExtensionCard.Type;
+
+/**
+ * A bot asks the operator to add an extension from the Chrome Web Store to
+ * their browsers, or to remove one (decision 0129), in the conversation or
+ * room its turn speaks to. Only the operator's yes (`card.answer` with
+ * `browser-extension`), on any device, adds or removes it: in every desktop
+ * app that runs extensions from the store, at once or as it next connects,
+ * and so in the bots' browser on the server, which runs what they run.
+ * Their no is `dismiss`. Each close wakes the bot with the outcome; it
+ * closes as `withdrawn`, waking no one, when the bot that asked is deleted.
+ */
+export const BrowserExtensionAskEntry = Schema.TaggedStruct("browser-extension", {
+  ...entry,
+  author: BotAuthor,
+  ask: Schema.Literals(["add", "remove"]),
+  extension: BrowserExtensionCard,
+  status: Schema.Literals(["pending", "done", "declined", "withdrawn"]),
+});
+export type BrowserExtensionAskEntry = typeof BrowserExtensionAskEntry.Type;
+
 /** How a turn ended, as the work fold shows it. */
 export const TurnEnding = Schema.Literals(["completed", "interrupted", "failed"]);
 export type TurnEnding = typeof TurnEnding.Type;
@@ -1699,6 +1746,7 @@ export const Entry = Schema.Union([
   ConnectorAppEntry,
   BotAppEntry,
   BotAppDeleteEntry,
+  BrowserExtensionAskEntry,
   WorkFoldEntry,
   NoticeEntry,
   HandoffEntry,
@@ -1763,6 +1811,7 @@ export const ReceivedEntry = Schema.Union([
   ConnectorAppEntry,
   BotAppEntry,
   BotAppDeleteEntry,
+  BrowserExtensionAskEntry,
   WorkFoldEntry,
   ReceivedNoticeEntry,
   HandoffEntry,
@@ -1811,6 +1860,8 @@ export const entryText = (entry: Entry): string => {
       return entry.app.name;
     case "bot-app-delete":
       return entry.app.name;
+    case "browser-extension":
+      return entry.extension.texts[0].name;
     case "routine-change":
     case "event-routine-change":
     case "routine-run":
