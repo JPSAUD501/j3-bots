@@ -57,6 +57,7 @@ import {
 } from "./extensionStore.ts";
 import { makeKept } from "./kept.ts";
 import { BROWSER_PARTITION, extensionLoaded, pageMayGo } from "./policy.ts";
+import { fitPopup } from "./popupFit.ts";
 
 // The extensions of the shared tabs (decision 0129), which
 // electron-chrome-extensions 4.10.0 gives the `chrome.*` APIs Electron
@@ -134,10 +135,6 @@ const FIRST: KeptExtensions = {
 /** How long after the browser starts, and then how often, the store is asked for updates. */
 const FIRST_STORE_CHECK = "1 minute";
 const STORE_CHECKS = "24 hours";
-
-/** A popup's least and largest size, as Chrome bounds one: 25×25 to 800×600. */
-const POPUP_MIN = 25;
-const POPUP_MAX = { width: 800, height: 600 };
 /** A press on the button whose popup that press just closed closes it, and opens it not again. */
 const POPUP_TOGGLE_MS = 400;
 
@@ -538,27 +535,17 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     };
     shown = popup;
     const contents = view.webContents;
-    const layout = (width: number, height: number) => {
-      const [areaWidth = 0, areaHeight = 0] = window.getContentSize();
-      const w = Math.min(Math.max(width, POPUP_MIN), POPUP_MAX.width, areaWidth);
-      const top = Math.round((anchor.y + anchor.height) * zoom);
-      const h = Math.min(Math.max(height, POPUP_MIN), POPUP_MAX.height, areaHeight - top);
-      // Under its button, its right edge at the button's, as Chrome's: in the window, whatever it takes.
-      const right = Math.round((anchor.x + anchor.width) * zoom);
-      const x = Math.min(Math.max(0, right - w), Math.max(0, areaWidth - w));
-      view.setBounds({ x, y: top, width: w, height: Math.max(h, POPUP_MIN) });
-    };
-    view.setVisible(false);
-    layout(POPUP_MIN, POPUP_MIN);
+    // Where it opens, worked out once: it keeps to its button as its size changes.
+    fitPopup(view, {
+      right: Math.round((anchor.x + anchor.width) * zoom),
+      top: Math.round((anchor.y + anchor.height) * zoom),
+      area: () => {
+        const [width = 0, height = 0] = window.getContentSize();
+        return { width, height };
+      },
+      shown: () => contents.focus(),
+    });
     window.contentView.addChildView(view);
-    contents.on("preferred-size-changed", (_event, size) => {
-      layout(size.width, size.height);
-      view.setVisible(true);
-    });
-    contents.once("did-finish-load", () => {
-      view.setVisible(true);
-      contents.focus();
-    });
     contents.on("blur", () => closePopup(popup, true));
     contents.on("before-input-event", (event, input) => {
       if (input.type === "keyDown" && input.key === "Escape") {
