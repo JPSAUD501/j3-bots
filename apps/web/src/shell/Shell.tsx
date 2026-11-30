@@ -90,6 +90,8 @@ import { WhatsNewAfterUpdate } from "../components/WhatsNew";
 import { SignOutDevice } from "../components/SignOutDevice";
 import { Button } from "../components/ui/button";
 import { recordScreenIn } from "../components/RecordOffer";
+import { TelegramButton } from "../components/telegram/TelegramButton";
+import { telegramDetails, telegramHistory } from "../components/telegram/deferred";
 import { Timeline, type TimelineIntents } from "../components/Timeline";
 import { scrollToEnd, ToLatest } from "../components/ToLatest";
 import { tintOf } from "../lib/botTint";
@@ -107,17 +109,24 @@ import { rosterIntents } from "./rosterIntents";
 import { shellShortcuts, slashIsTheComposers } from "./shortcuts";
 import { setSidebarCollapsed, useSidebarChoice } from "./sidebar";
 
-// Not part of the app's first load: the first run. The details and the
-// browser's viewer are: the shell moves focus into them as they open, and as
-// a sheet they take Escape at once.
+// Not part of the app's first load: the first run, and a bot's Telegram
+// section in its details and its Telegram history, fetched ahead on a server
+// that has Telegram. The details are: the shell moves focus into them as they
+// open, and as a sheet they take Escape at once.
 const Onboarding = onboarding.Component;
 const AppsScreen = appsScreen.Component;
+const TelegramDetails = telegramDetails.Component;
+const TelegramHistory = telegramHistory.Component;
 
 interface ShellNavigation {
   readonly selected: RosterItemKey | null;
   readonly detailsOpen: boolean;
   readonly select: (key: RosterItemKey | null) => void;
   readonly setDetailsOpen: (open: boolean) => void;
+  /** A bot's Telegram conversation's history shows, in the details' place. */
+  readonly telegramOpen: boolean;
+  /** Opens the history, closing the details or the browser, or closes it. */
+  readonly setTelegramOpen: (open: boolean) => void;
   /** The tab of the bot's browser the viewer shows, or the bot's front tab; null with the viewer closed. */
   readonly browser: BrowserTabRef | "front" | null;
   /** Opens the viewer, closing the details, or closes it. */
@@ -197,6 +206,10 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   );
   // What the operator opens most once the app is up, fetched when the page is idle.
   useEffect(() => preloadWhenIdle(settingsPanel.preload), []);
+  const telegramSupported = data.telegram.supported;
+  useEffect(() => {
+    if (telegramSupported) preloadWhenIdle(telegramDetails.preload, telegramHistory.preload);
+  }, [telegramSupported]);
 
   const rosterItems = data.roster ?? [];
   // The Pinned strip as the server orders it, with the apps it may show.
@@ -243,7 +256,13 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   // Over the whole shell, a bot's browser on the server; beside the conversation, or over it,
   // the details.
   const browserTarget = askedHere === null && !askedBeforeHere ? asked : null;
-  const detailsOpen = navigation.detailsOpen && browserTarget === null;
+  // A bot's Telegram conversation, from a server that has Telegram, shows where the details do.
+  const telegramOpen =
+    navigation.telegramOpen &&
+    browserTarget === null &&
+    item?._tag === "bot" &&
+    data.telegram.supported;
+  const detailsOpen = navigation.detailsOpen && browserTarget === null && !telegramOpen;
   // The browser opened at its tabs, from the browsing bar's icons, until it closes.
   const browserOpen = navigation.browser !== null;
   const [wasOpen, setWasOpen] = useState(browserOpen);
@@ -252,14 +271,15 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
     if (!browserOpen) setBrowserOpensOn(null);
     setWasOpen(browserOpen);
   }
-  const aside = browserTarget !== null ? "browser" : detailsOpen ? "details" : null;
+  const aside =
+    browserTarget !== null ? "browser" : telegramOpen ? "telegram" : detailsOpen ? "details" : null;
   // On a phone the details take the screen; the browser's viewer covers the shell at any width.
   const active: Region =
     item === null
       ? pair === null && appsPlace === null
         ? "roster"
         : "conversation"
-      : detailsOpen
+      : detailsOpen || telegramOpen
         ? "details"
         : "conversation";
   // Below `wide` the details, and the browser's viewer at any width, are a modal dialog: it owns
@@ -335,6 +355,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   };
   const closeAside = () => {
     if (aside === "browser") closeBrowser();
+    else if (aside === "telegram") navigation.setTelegramOpen(false);
     else navigation.setDetailsOpen(false);
   };
   const selectionKey =
@@ -386,15 +407,22 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   const { setShown } = intents;
   const visibleBot = !covered && item?._tag === "bot" ? item.bot.id : null;
   const visibleRoom = !covered && item?._tag === "room" ? item.room.id : null;
+  // A bot's Telegram conversation is the one shown where its history covers the conversation.
+  const [historyRegion, setHistoryRegion] = useState<HTMLDivElement | null>(null);
+  const historyCovered = useCovered(historyRegion);
+  const visibleHistory =
+    historyRegion !== null && !historyCovered && item?._tag === "bot" ? item.bot.id : null;
   useEffect(() => {
     setShown(
       visibleBot !== null
         ? { _tag: "conversation", botId: visibleBot }
         : visibleRoom !== null
           ? { _tag: "room", roomId: visibleRoom }
-          : null,
+          : visibleHistory !== null
+            ? { _tag: "telegram", botId: visibleHistory }
+            : null,
     );
-  }, [setShown, visibleBot, visibleRoom]);
+  }, [setShown, visibleBot, visibleRoom, visibleHistory]);
 
   // Moving to another conversation with a mouse or keyboard puts the cursor in its
   // composer; opening or closing the details beside the conversation moves focus
@@ -756,6 +784,24 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
       aside === "browser"
         ? closeBrowser(() => navigation.setDetailsOpen(true))
         : navigation.setDetailsOpen(!detailsOpen);
+    // Reply in app on a message of the bot's Telegram conversation. Over the conversation, the
+    // history makes way for its composer, which shows the reply; beside it, the reply goes in as
+    // Reply does, the cursor after it.
+    const replyInAppConversation = (quote: MessageQuote) => {
+      if (detailsModal) {
+        if (intents.quoteInDraft(target, quote) === "added") navigation.setTelegramOpen(false);
+        return;
+      }
+      quoteInComposer(composerRef.current, quote, draft.quotes, (at) =>
+        intents.quoteInDraft(target, quote, at),
+      );
+    };
+    const toggleTelegram = () =>
+      aside === "browser"
+        ? closeBrowser(() => navigation.setTelegramOpen(true))
+        : navigation.setTelegramOpen(!telegramOpen);
+    const telegramSummary =
+      item._tag === "bot" && data.telegram.supported ? (item.telegram ?? null) : null;
     const browserBot = item._tag === "bot" ? item.bot : null;
     const goToEntry = (entryId: EntryId) => {
       const card = timeline?.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(entryId)}"]`);
@@ -775,6 +821,16 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
           onBack={() => navigation.select(null)}
           folds={folds}
           titleRef={titleRef}
+          actions={
+            item._tag === "bot" && telegramSummary !== null ? (
+              <TelegramButton
+                name={item.bot.profile.name}
+                summary={telegramSummary}
+                open={telegramOpen}
+                onToggle={toggleTelegram}
+              />
+            ) : undefined
+          }
           onAnnounce={(text) =>
             setAnnouncement((previous) => ({
               selectionKey: rosterKeyText(key),
@@ -980,6 +1036,34 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
             ref={viewerRef}
           />
         );
+    } else if (telegramOpen && item._tag === "bot") {
+      const { bot } = item;
+      details = (
+        <TelegramHistory
+          key={bot.id}
+          bot={bot}
+          summary={item.telegram}
+          view={data.conversation({ _tag: "telegram", botId: bot.id })}
+          workSteps={data.workSteps}
+          submitting={data.submitting}
+          intents={{
+            ...timelineIntents,
+            markRead: intents.markRead,
+            loadOlder: intents.loadOlder,
+            revealEntry: intents.revealEntry,
+            telegram: intents.telegram,
+          }}
+          secrets={{ view: data.secrets, intents: intents.secrets }}
+          onReplyInApp={data.quotes ? replyInAppConversation : null}
+          onOpenPair={navigation.openPair}
+          onOpenRoom={(roomId) => navigation.select({ _tag: "room", roomId })}
+          onOpenBot={(botId) => navigation.select({ _tag: "bot", botId })}
+          onClose={() => navigation.setTelegramOpen(false)}
+          headingRef={detailsHeadingRef}
+          headingId={detailsHeadingId}
+          regionRef={setHistoryRegion}
+        />
+      );
     } else if (detailsOpen) {
       const close = () => navigation.setDetailsOpen(false);
       if (item._tag === "bot") {
@@ -998,6 +1082,20 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
             modelName={botModelName(data.engine, bot)}
             stopShortcut={shortcuts.stop}
             browserHost={data.engine?.browser ?? null}
+            telegram={
+              data.telegram.supported ? (
+                <TelegramDetails
+                  bot={bot}
+                  status={data.telegram.status}
+                  intents={intents.telegram}
+                  onSetUp={() => {
+                    intents.showSettingsPage("telegram");
+                    intents.setSettingsOpen(true);
+                  }}
+                  onSee={() => navigation.setTelegramOpen(true)}
+                />
+              ) : undefined
+            }
             onClose={close}
             headingRef={detailsHeadingRef}
             headingId={detailsHeadingId}

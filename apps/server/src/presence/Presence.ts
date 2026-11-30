@@ -4,6 +4,7 @@ import {
   type BotId,
   type DeviceId,
   type Entry,
+  type AppTarget,
   type EntryTarget,
   type Notification,
   type NotificationKind,
@@ -211,7 +212,7 @@ export class Presence extends Context.Service<
      * reads go through the current transaction, so it can run in the one that
      * adds the entry.
      */
-    readonly recipients: (target: EntryTarget, entry: Entry) => Effect.Effect<Recipients | null>;
+    readonly recipients: (target: AppTarget, entry: Entry) => Effect.Effect<Recipients | null>;
     /**
      * Tells the live recipients of one `recipients` result on each socket
      * they still have open. A device that connected since is not told: it
@@ -221,6 +222,12 @@ export class Presence extends Context.Service<
      * disconnected, the roster shows the entry unread.
      */
     readonly tell: (recipients: Recipients) => Effect.Effect<void>;
+    /**
+     * Whether a socket of any device has `target` in view now, as a bot's
+     * Telegram conversation open in an app, where Telegram need not ring for
+     * what the person already sees.
+     */
+    readonly viewed: (target: EntryTarget) => Effect.Effect<boolean>;
   }
 >()("@j3-bots/server/presence/Presence") {}
 
@@ -273,7 +280,7 @@ export const layer = Layer.effect(
     };
 
     const recipients = Effect.fn("Presence.recipients")(function* (
-      target: EntryTarget,
+      target: AppTarget,
       entry: Entry,
     ) {
       const made = kindOf(entry);
@@ -311,6 +318,12 @@ export const layer = Layer.effect(
       }
     });
 
-    return Presence.of({ connect, recipients, tell });
+    const viewed = (target: EntryTarget) =>
+      Effect.sync(() => {
+        for (const deviceId of sockets.keys()) if (inView(deviceId, target)) return true;
+        return false;
+      });
+
+    return Presence.of({ connect, recipients, tell, viewed });
   }),
 );

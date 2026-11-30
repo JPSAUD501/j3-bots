@@ -25,6 +25,7 @@ import {
   GlobeIcon,
   KeyRoundIcon,
   type LucideIcon,
+  MessagesSquareIcon,
   MicIcon,
   MonitorSmartphoneIcon,
   PaletteIcon,
@@ -127,6 +128,7 @@ import { UsageSection } from "./UsageSection";
 import { VoiceSection } from "./VoiceSettings";
 import { SecretsSection } from "./secrets/SecretsSection";
 import { T3CodeSection } from "./T3CodeSettings";
+import { TelegramSettings } from "./telegram/TelegramSettings";
 import { Button } from "./ui/button";
 import { Confirm } from "./ui/confirm";
 import { Segmented } from "./ui/segmented";
@@ -169,6 +171,7 @@ export type SettingsIntents = Pick<
   | "browserExtensions"
   | "providerSetup"
   | "secrets"
+  | "telegram"
   | "voice"
 >;
 
@@ -190,6 +193,7 @@ export type SettingsData = Pick<
   | "secrets"
   | "personLogins"
   | "connectors"
+  | "telegram"
 >;
 
 export interface SettingsButtonProps {
@@ -219,6 +223,7 @@ const pageIcons: Record<SettingsPage, LucideIcon> = {
   secrets: KeyRoundIcon,
   browser: GlobeIcon,
   devices: MonitorSmartphoneIcon,
+  telegram: MessagesSquareIcon,
   where: ServerIcon,
   updates: RefreshCwIcon,
 };
@@ -233,7 +238,7 @@ const onBotsComputer = (intents: SettingsIntents): boolean =>
 
 /**
  * Settings' pages this window has something for: where the bots live only in
- * the desktop app, About only where an update can be followed from here, the
+ * the desktop app, Telegram only from a server that has it, About only where an update can be followed from here, the
  * server offers its usage data switch or its diagnostics, or What's new has
  * anything to show, and voice only from a server that dictates, since this
  * window has no recognizer of its own.
@@ -251,6 +256,8 @@ const pagesFor = (
           // An Android phone's own link: the phone app's page alone.
           case "phone":
             return false;
+          case "telegram":
+            return data.telegram.supported;
           case "where":
             return intents.server !== undefined || intents.local !== undefined;
           case "updates":
@@ -564,6 +571,8 @@ function PageBody({
           personLogins={data.personLogins}
         />
       );
+    case "telegram":
+      return <TelegramSettings status={data.telegram.status} intents={intents.telegram} />;
     case "browser":
       return (
         <BrowserSection

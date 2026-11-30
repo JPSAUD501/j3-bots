@@ -33,6 +33,7 @@ import {
   withoutMarks,
 } from "@j3-bots/client-runtime/presentation";
 import {
+  type AppTarget,
   type Attachment,
   AttachmentId,
   type BotAppSummary,
@@ -85,6 +86,7 @@ import { ids, SAMPLE_NOW, sampleTeam, type SampleTeam } from "./sample";
 import { sampleSentEvents } from "./usageData";
 import { sampleBrowser } from "./sampleBrowser";
 import { copySample, sampleSecrets } from "./sampleSecrets";
+import { sampleTelegramIntents } from "./sampleTelegram";
 import { sampleVoice } from "./sampleVoice";
 import { galleryVariants } from "./variants";
 import {
@@ -170,8 +172,16 @@ const HELLO_PAUSE = 1800;
 /** How long an answer to a card takes to arrive, so a second click has something to miss. */
 const ANSWER_DELAY = 500;
 
-const keyOf = (target: EntryTarget) =>
-  target._tag === "conversation" ? `bot:${target.botId}` : `room:${target.roomId}`;
+const keyOf = (target: EntryTarget) => {
+  switch (target._tag) {
+    case "conversation":
+      return `bot:${target.botId}`;
+    case "room":
+      return `room:${target.roomId}`;
+    case "telegram":
+      return `telegram:${target.botId}`;
+  }
+};
 const itemKey = (item: RosterItem) =>
   item._tag === "bot" ? `bot:${item.bot.id}` : `room:${item.room.id}`;
 
@@ -226,7 +236,7 @@ function updateBot(state: State, botId: BotId, update: (bot: Bot) => Bot): State
 }
 
 /** Marks the bot's conversation or the room read or unread, as the server would. */
-function withUnread(state: State, target: EntryTarget, unread: boolean): State {
+function withUnread(state: State, target: AppTarget, unread: boolean): State {
   const key = keyOf(target);
   return {
     ...state,
@@ -469,7 +479,7 @@ function sampleIntents(
     inFlight(entryId, change, () => resume(entryId, reply));
   const nothing = () => {};
 
-  const changeDraft = (target: EntryTarget, change: (draft: Draft) => Draft) =>
+  const changeDraft = (target: AppTarget, change: (draft: Draft) => Draft) =>
     update((s) => {
       const key = keyOf(target);
       return { ...s, drafts: { ...s.drafts, [key]: change(s.drafts[key] ?? blankDraft) } };
@@ -1086,6 +1096,10 @@ function sampleIntents(
       setOpenAfterUpdate: () => {},
     },
     secrets: { ...secrets, copy: copySample },
+    telegram: sampleTelegramIntents(
+      () => get().telegram,
+      (change) => update((s) => ({ ...s, telegram: change(s.telegram) })),
+    ),
     voice: sampleVoice,
     themes: sampleThemesIntents({
       get: () => get().themes,
@@ -1164,6 +1178,7 @@ function toData(state: State, secrets: SecretsView): ShellData {
     connected: true,
     signInUnencrypted: false,
     secrets,
+    telegram: { supported: true, status: state.telegram },
     personLogins: true,
   };
 }

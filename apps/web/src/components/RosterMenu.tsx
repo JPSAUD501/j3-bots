@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BotPlacement, RoomChanges, SectionChanges } from "@j3-bots/client-runtime";
 import type {
+  AppTarget,
   Bot,
   BotId,
   EntryOrder,
-  EntryTarget,
   RoomId,
   RosterItem,
   RosterItemKey,
@@ -57,8 +57,8 @@ export interface RosterIntents {
   readonly placeBot: (botId: BotId, placement: BotPlacement) => void;
   readonly placeRoom: (roomId: RoomId, placement: RoomPlacement) => void;
   /** Marks everything in the conversation or room read, through its latest entry. */
-  readonly markRead: (target: EntryTarget, through: EntryOrder) => void;
-  readonly markUnread: (target: EntryTarget) => void;
+  readonly markRead: (target: AppTarget, through: EntryOrder) => void;
+  readonly markUnread: (target: AppTarget) => void;
   /** Resolves with the new section's id, or null when it was not made. */
   readonly createSection: (name: string, botId: BotId | null) => Promise<SectionId | null>;
   readonly updateSection: (sectionId: SectionId, changes: SectionChanges) => void;

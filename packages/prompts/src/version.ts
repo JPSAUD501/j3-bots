@@ -127,8 +127,45 @@ const SAMPLE_WAKES: ReadonlyArray<Wake> = [
         attachments: [
           { name: "a.pdf", path: "files/a.pdf", mediaType: "x", offset: null },
           { name: "a.zip", path: "files/a.zip", mediaType: "x", offset: null, workspaceOnly: true },
+          // A voice message's transcript, and each way it has none.
+          {
+            name: "a.ogg",
+            path: "files/a.ogg",
+            mediaType: "x",
+            offset: null,
+            transcript: { _tag: "text", text: "text" },
+          },
+          {
+            name: "b.ogg",
+            path: "files/b.ogg",
+            mediaType: "x",
+            offset: null,
+            transcript: { _tag: "none", reason: "not-set-up" },
+          },
+          {
+            name: "c.ogg",
+            path: "files/c.ogg",
+            mediaType: "x",
+            offset: null,
+            transcript: { _tag: "none", reason: "failed" },
+          },
         ],
         lookingAt: null,
+      },
+      // A message forwarded on Telegram, and one that replies to another chat.
+      {
+        at,
+        text: "text",
+        attachments: [],
+        lookingAt: null,
+        forwardedFrom: { kind: "person", name: "Name" },
+      },
+      {
+        at,
+        text: "text",
+        attachments: [],
+        lookingAt: null,
+        repliesElsewhere: { origin: { kind: "channel", name: "Name" }, passage: "text" },
       },
       {
         at,
@@ -157,9 +194,25 @@ const SAMPLE_WAKES: ReadonlyArray<Wake> = [
             at,
             quoted: { kind: "message", opening: "text", more: false },
           },
+          // One brought over from the bot's Telegram conversation (decision 0135).
+          {
+            id: entryId,
+            from: "user",
+            at,
+            quoted: { kind: "passage", text: "text" },
+            conversation: "telegram",
+          },
         ],
       },
     ],
+  },
+  // The person in the bot's Telegram conversation (decision 0133).
+  {
+    ...base,
+    kind: "user",
+    channel: "telegram",
+    answer: null,
+    messages: [{ id: entryId, at, text: "text", attachments: [], lookingAt: null }],
   },
   {
     ...base,

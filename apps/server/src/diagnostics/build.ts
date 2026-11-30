@@ -296,6 +296,7 @@ const Failure = Schema.Struct({
   created_at: Schema.String,
   conversation_bot_id: Schema.NullOr(Schema.String),
   room_id: Schema.NullOr(Schema.String),
+  telegram_bot_id: Schema.NullOr(Schema.String),
   notice: Schema.String,
   failure: Schema.NullOr(Schema.String),
 });
@@ -459,7 +460,7 @@ export const diagnosticsZip = Effect.fn("diagnostics.zip")(function* (
     "failures.json": query(
       Failure,
       () => sql`
-        SELECT created_at, conversation_bot_id, room_id,
+        SELECT created_at, conversation_bot_id, room_id, telegram_bot_id,
           json_extract(body_json, '$.notice._tag') AS notice,
           json_extract(body_json, '$.notice.failure') AS failure
         FROM entries
@@ -477,6 +478,7 @@ export const diagnosticsZip = Effect.fn("diagnostics.zip")(function* (
             ...(row.failure === null ? {} : { failure: row.failure }),
             ...(row.conversation_bot_id === null ? {} : { conversation: row.conversation_bot_id }),
             ...(row.room_id === null ? {} : { room: row.room_id }),
+            ...(row.telegram_bot_id === null ? {} : { telegram: row.telegram_bot_id }),
           })),
         ),
       ),

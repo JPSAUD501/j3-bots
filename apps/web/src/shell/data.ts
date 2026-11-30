@@ -19,6 +19,7 @@ import type {
   SignInsState,
   SignInView,
   SecretsView,
+  TelegramClient,
   ThemesClient,
   UpdatePromptEntry,
   UpdateResult,
@@ -26,6 +27,7 @@ import type {
 } from "@j3-bots/client-runtime";
 import type { ConnectorsPlace, SettingsPage } from "@j3-bots/client-runtime/presentation";
 import type {
+  AppTarget,
   BotAppSummary,
   BrowserSite,
   ClientTelemetryEvent,
@@ -63,6 +65,7 @@ import type {
   TailscaleStatus,
   TailscaleTurned,
   TeammatePair,
+  TelegramStatus,
   ThemeLibrary,
   UpdateChannel,
   WorkStep,
@@ -128,6 +131,29 @@ export interface ThemesView {
 /** What the shell changes in the server's themes, and how it gets a theme's picture. */
 export type ThemesIntents = Pick<ThemesClient, "save" | "remove" | "setDefault" | "background">;
 
+/** What the person does with Telegram: its hub, their account, and each bot's Telegram bot. */
+export type TelegramIntents = Pick<
+  TelegramClient,
+  | "setHub"
+  | "disconnect"
+  | "startLink"
+  | "unlink"
+  | "addBot"
+  | "setBotToken"
+  | "reconnectBot"
+  | "retryDelivery"
+  | "removeBot"
+>;
+
+/**
+ * Telegram as this window has it: offered only from a server that has it,
+ * and its status, null until it loads.
+ */
+interface TelegramView {
+  readonly supported: boolean;
+  readonly status: TelegramStatus | null;
+}
+
 /** One conversation or room as the shell shows it. */
 export interface ConversationView {
   /** `not-found` when the bot or room is gone. */
@@ -180,13 +206,13 @@ export interface ShellData {
   /** The teammate conversation between `botIds`, while it is the one shown. */
   readonly pair: (botIds: PairBotIds) => PairView;
   /** What the operator has written to `target` and not sent. */
-  readonly draft: (target: EntryTarget) => Draft;
+  readonly draft: (target: AppTarget) => Draft;
   /**
    * Text the operator wrote to `target` was replaced in another tab, and can
    * come back: the revision of that offer, which changes whenever newer text
    * is replaced. Null when nothing can come back.
    */
-  readonly offer: (target: EntryTarget) => number | null;
+  readonly offer: (target: AppTarget) => number | null;
   /**
    * The drafts of the pairing this device follows now are being read, after
    * another pairing ended: no draft takes a change until they show.
@@ -198,7 +224,7 @@ export interface ShellData {
    * The device could not keep the draft of `target` as it shows: it is held
    * in memory only, and saved again until it is.
    */
-  readonly draftNotSaved: (target: EntryTarget) => boolean;
+  readonly draftNotSaved: (target: AppTarget) => boolean;
   /** Whether the operator's answer to a card is still on its way to the server. */
   readonly submitting: (entryId: EntryId) => boolean;
   /** A work fold's steps, or null while they load. */
@@ -225,6 +251,7 @@ export interface ShellData {
   readonly settingsPage: SettingsPage | null;
   /** The operator's secrets: their state, and the saved ones while they can be used. */
   readonly secrets: SecretsView;
+  readonly telegram: TelegramView;
   /** The server saves and fills the person's own logins in the desktop's browser (decision 0114). */
   readonly personLogins: boolean;
   /** Every paired device; null until they load. */
@@ -294,7 +321,7 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps"> {
    * files its marks place, in their order, when that changed.
    */
   readonly setDraftText: (
-    target: EntryTarget,
+    target: AppTarget,
     text: string,
     mentions: ReadonlyArray<DraftMention>,
     order?: ReadonlyArray<string>,
@@ -311,31 +338,31 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps"> {
     given: PromptArguments,
   ) => Promise<RenderedPrompt>;
   /** Files to place at `at` in the draft's text, or after it. */
-  readonly attachFiles: (target: EntryTarget, files: ReadonlyArray<File>, at?: number) => void;
-  readonly detachFile: (target: EntryTarget, key: string) => void;
+  readonly attachFiles: (target: AppTarget, files: ReadonlyArray<File>, at?: number) => void;
+  readonly detachFile: (target: AppTarget, key: string) => void;
   /**
    * Adds a reply or a passage to the draft's quotes, a passage with its mark
    * at `at` in the text where one is given: `full` when it quotes all a
    * message can, and nothing changed; `not-now` while it is sent.
    */
   readonly quoteInDraft: (
-    target: EntryTarget,
+    target: AppTarget,
     quote: MessageQuote,
     at?: number,
   ) => "added" | "full" | "not-now";
   /** Takes the draft's quote at `index` out. */
-  readonly unquoteInDraft: (target: EntryTarget, index: number) => void;
+  readonly unquoteInDraft: (target: AppTarget, index: number) => void;
   /** Takes the draft's page at `index` out, with its chip (decision 0123). */
-  readonly unaskInDraft: (target: EntryTarget, index: number) => void;
+  readonly unaskInDraft: (target: AppTarget, index: number) => void;
   /**
    * Sends the draft once, however often it is called, and clears it.
    * `addressing` only applies in a room; leaving it out mentions nobody.
    */
-  readonly sendDraft: (target: EntryTarget, addressing?: Addressing) => void;
+  readonly sendDraft: (target: AppTarget, addressing?: Addressing) => void;
   /** Puts back the text another tab replaced. */
-  readonly restoreDraft: (target: EntryTarget) => void;
+  readonly restoreDraft: (target: AppTarget) => void;
   /** Lets go of the text another tab replaced. */
-  readonly dismissDraftOffer: (target: EntryTarget) => void;
+  readonly dismissDraftOffer: (target: AppTarget) => void;
   /** Reads the drafts again after they could not be read: resolves with whether they are read now. */
   readonly retryDrafts: () => Promise<boolean>;
   readonly loadOlder: (target: EntryTarget) => void;
@@ -353,9 +380,9 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps"> {
   /** The operator has seen the conversation through this entry. */
   readonly markRead: (target: EntryTarget, through: EntryOrder) => void;
   /** Marks a conversation or room read through `through` from the roster, shown or not. */
-  readonly markRosterRead: (target: EntryTarget, through: EntryOrder) => void;
+  readonly markRosterRead: (target: AppTarget, through: EntryOrder) => void;
   /** Marks the conversation or room unread from its last entry the operator did not write. */
-  readonly markUnread: (target: EntryTarget) => void;
+  readonly markUnread: (target: AppTarget) => void;
   /**
    * Pins, hides, moves into a section or makes primary. The roster changes
    * when the server says it did; the shell says so when it did not.
@@ -395,7 +422,7 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps"> {
    * `target`, whose draft the recording joins (decision 0098). Absent in a
    * browser, where a bot's offer to record says to open the app on the computer.
    */
-  readonly recordScreen?: (target: EntryTarget) => void;
+  readonly recordScreen?: (target: AppTarget) => void;
   /** Resolves with the new bot's id once the server has created it, or with why it did not. */
   readonly createBot: (draft: NewBot) => Promise<IntentResult<BotId>>;
   readonly newBot: () => void;
@@ -463,6 +490,7 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps"> {
   readonly providerActions: ProviderActions;
   /** Adds, changes, shows and deletes secrets, and opens a vault from before them. */
   readonly secrets: SecretsIntents;
+  readonly telegram: TelegramIntents;
   /** Reads the list of devices again, as when Settings opens. */
   readonly refreshDevices: () => void;
   /** Reads more of the recent turns, when `recentTurns` can take more. */

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { OpenedNotification } from "@j3-bots/client-runtime/presentation";
-import { DeviceId, type EntryId, EntryTarget } from "@j3-bots/contracts";
+import { AppTarget, DeviceId, type EntryId } from "@j3-bots/contracts";
 import type { NotificationText } from "@j3-bots/i18n";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -171,7 +171,7 @@ export async function closeNotificationsOutside(
 const decodeClick = Schema.decodeUnknownOption(
   Schema.Struct({
     type: Schema.Literal(NOTIFICATION_CLICK),
-    target: EntryTarget,
+    target: AppTarget,
     pairing: DeviceId,
   }),
 );

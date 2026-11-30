@@ -22,6 +22,7 @@ import {
   useSignIns,
 } from "@j3-bots/client-runtime/react";
 import type {
+  AppTarget,
   AvatarChoice,
   Bot,
   BotId,
@@ -56,6 +57,7 @@ import {
   targetKey,
   type BotChanges,
   type ConnectionState,
+  type ConversationState,
   type DraftChangedElsewhere,
   type IntentFailure,
   type IntentResult,
@@ -883,6 +885,18 @@ const loadingView: ConversationView = {
   hasOlder: false,
   loadingOlder: false,
 };
+
+/** A held conversation as the shell shows it: loading until its first state. */
+const viewOf = (state: ConversationState | null): ConversationView =>
+  state === null
+    ? loadingView
+    : {
+        phase: state.phase,
+        items: state.items,
+        hasOlder: state.hasOlder,
+        loadingOlder: state.loadingOlder,
+      };
+
 const loadingPair: PairView = {
   phase: "loading",
   messages: [],
@@ -891,7 +905,7 @@ const loadingPair: PairView = {
 };
 
 /** The conversation or room the URL names. */
-const targetOf = (botId: BotId | null, roomId: RoomId | null): EntryTarget | null =>
+const targetOf = (botId: BotId | null, roomId: RoomId | null): AppTarget | null =>
   botId !== null
     ? { _tag: "conversation", botId }
     : roomId !== null
@@ -955,6 +969,10 @@ function LiveShell({
   const devices = useDevices();
   const themes = useThemesView(j3);
   const conversation = useConversation(target);
+  // A bot's Telegram conversation, read while its history shows beside or over its conversation.
+  const telegramTarget: EntryTarget | null =
+    search.telegram === true && params.botId ? { _tag: "telegram", botId: params.botId } : null;
+  const telegramConversation = useConversation(telegramTarget);
   // The teammate conversation the address names, and every pair the roster lists.
   const shownPair: PairBotIds | null =
     params.a !== undefined && params.b !== undefined ? [params.a, params.b] : null;
@@ -1061,26 +1079,25 @@ function LiveShell({
   });
   const cardSubmitting = useCardSubmitting();
 
-  const view: ConversationView =
-    conversation.state === null
-      ? loadingView
-      : {
-          phase: conversation.state.phase,
-          items: conversation.state.items,
-          hasOlder: conversation.state.hasOlder,
-          loadingOlder: conversation.state.loadingOlder,
-        };
+  const view = viewOf(conversation.state);
+  const telegramView = viewOf(telegramConversation.state);
 
   // The server keeps notifications quiet for what is on screen here: what the
   // shell shows with nothing over it, in a window that is visible and has
   // focus. A window that is hidden or in the background shows the operator
   // nothing.
   const viewKey = target === null ? null : targetKey(target);
+  const telegramKey = telegramTarget === null ? null : targetKey(telegramTarget);
+  /** The conversation held for `asked`: the one shown, or its bot's Telegram conversation. */
+  const heldFor = (asked: EntryTarget) => {
+    const key = targetKey(asked);
+    return key === viewKey ? conversation : key === telegramKey ? telegramConversation : null;
+  };
   useEffect(() => {
     open.current = { bot: editingBot, memory: openMemoryKey, room: roomForm, onScreen: viewKey };
   }, [editingBot, openMemoryKey, roomForm, viewKey]);
   /** Leaves a conversation that was just deleted, unless the operator already moved on. */
-  const leaveDeleted = (deleted: EntryTarget) => {
+  const leaveDeleted = (deleted: AppTarget) => {
     if (open.current.onScreen === targetKey(deleted)) void navigate({ to: "/" });
   };
   useEffect(() => {
@@ -1271,7 +1288,7 @@ function LiveShell({
     openTarget,
     say,
   });
-  const recordFrom = useEffectEvent((asked: EntryTarget) => recordings.recordScreen?.(asked));
+  const recordFrom = useEffectEvent((asked: AppTarget) => recordings.recordScreen?.(asked));
   useEffect(
     () =>
       desktop?.onCommand((command) => {
@@ -1302,7 +1319,7 @@ function LiveShell({
     const bot = bots.find((each) => each.id === asked.bot);
     if (bot === undefined) return;
     openTarget({ _tag: "conversation", botId: bot.id });
-    const entry: EntryTarget = { _tag: "conversation", botId: bot.id };
+    const entry: AppTarget = { _tag: "conversation", botId: bot.id };
     const draftKey = targetKey(entry);
     const draft = j3.drafts.get().get(draftKey);
     const image = asked.about._tag === "image" ? asked.about.file : null;
@@ -1359,6 +1376,8 @@ function LiveShell({
   const signIns = useReadable(j3.signIns);
   const providerSetup = localProviderSetup(j3);
   const secrets = useReadable(j3.secrets.view);
+  const telegramSupported = useReadable(j3.telegram.supported);
+  const telegramState = useReadable(j3.telegram.state);
   const personLogins = useReadable(j3.personLogins);
 
   // A connector's sign-in comes back to the desktop app through its loopback; to a
@@ -1397,12 +1416,19 @@ function LiveShell({
     engineStale: engine._tag === "ready" && engine.stale,
     signIns,
     secrets,
+    telegram: {
+      supported: telegramSupported,
+      status: telegramState._tag === "ready" ? telegramState.value : null,
+    },
     roster,
     sections,
     pins,
     apps: appsKept && appLibrary._tag === "ready" ? appLibrary.value.apps : null,
-    conversation: (asked) =>
-      viewKey !== null && targetKey(asked) === viewKey ? view : loadingView,
+    conversation: (asked) => {
+      const key = targetKey(asked);
+      if (viewKey !== null && key === viewKey) return view;
+      return telegramKey !== null && key === telegramKey ? telegramView : loadingView;
+    },
     pairs: listedPairs._tag === "ready" ? listedPairs.value : null,
     pair: (asked) =>
       pairConversation.state !== null && pairKeyText(asked) === pairKey
@@ -1644,21 +1670,15 @@ function LiveShell({
     connectorActions: connectorsIntents,
     ...composer.intents,
     setRoutineEnabled: (routineId, enabled) => void j3.setRoutineEnabled(routineId, enabled),
-    loadOlder: (asked) => {
-      if (viewKey !== null && targetKey(asked) === viewKey) conversation.loadOlder();
-    },
+    loadOlder: (asked) => heldFor(asked)?.loadOlder(),
     revealEntry: (asked, entryId) =>
-      viewKey !== null && targetKey(asked) === viewKey
-        ? conversation.reveal(entryId)
-        : Promise.resolve("unreachable"),
+      heldFor(asked)?.reveal(entryId) ?? Promise.resolve("unreachable"),
     loadOlderPair: (asked) => {
       if (pairKeyText(asked) === pairKey) pairConversation.loadOlder();
     },
     revealInPair: (asked, entryId) =>
       pairKeyText(asked) === pairKey ? pairConversation.reveal(entryId) : Promise.resolve(null),
-    markRead: (asked, through) => {
-      if (viewKey !== null && targetKey(asked) === viewKey) conversation.markRead(through);
-    },
+    markRead: (asked, through) => heldFor(asked)?.markRead(through),
     markRosterRead: (asked, through) => void j3.markRosterRead(asked, through).then(rosterChanged),
     markUnread: (asked) => void j3.markUnread(asked).then(rosterChanged),
     placeBot: (botId, placement) => void j3.placeBot(botId, placement).then(rosterChanged),
@@ -1771,6 +1791,7 @@ function LiveShell({
     },
     providerActions: providerActionsOf(j3),
     secrets: { ...j3.secrets, copy: copySecret },
+    telegram: j3.telegram,
     voice: {
       ...j3.voice,
       microphone: openMicrophone,

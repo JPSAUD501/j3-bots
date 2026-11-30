@@ -52,10 +52,19 @@ export interface MessageAction {
   readonly onPress: () => void;
 }
 
-/** A message the operator long-pressed, to react to. */
-export interface ReactionTarget {
+/** A message the operator reacts to: the entry and its reactions now. */
+export interface Reactable {
   readonly entryId: EntryId;
   readonly reactions: ReadonlyArray<Reaction>;
+}
+
+/**
+ * A message the operator long-pressed: to react to, where it keeps reactions
+ * and the conversation takes the operator's, and for what else its menu does.
+ */
+export interface ReactionTarget {
+  /** Null for a message no reaction is offered on here: its menu holds its actions alone. */
+  readonly reactable: Reactable | null;
   /** Where the message is, in window coordinates. */
   readonly anchor: MenuAnchor;
   /** The side of the conversation the message stands on. */
@@ -109,7 +118,7 @@ export function Reactions({
   const say = useSay();
   const { t } = usePresentation().i18n;
   const [bar, setBar] = useState<ReactionTarget | null>(null);
-  const [picking, setPicking] = useState<ReactionTarget | null>(null);
+  const [picking, setPicking] = useState<Reactable | null>(null);
   const [who, setWho] = useState<ReactionPill | null>(null);
   const react = useCallback(
     (entryId: EntryId, emoji: ReactionEmoji | null) => {
@@ -123,13 +132,14 @@ export function Reactions({
     () => ({ offered, open: setBar, react, showWho: setWho }),
     [offered, react],
   );
-  const pick = (target: ReactionTarget, emoji: ReactionEmoji) =>
+  const pick = (target: Reactable, emoji: ReactionEmoji) =>
     react(target.entryId, reactionAfterPick(target.reactions, emoji));
   return (
     <ReactingContext value={value}>
       {children}
       <QuickBar
         target={bar}
+        offered={offered}
         onClose={() => setBar(null)}
         onPick={(target, emoji) => {
           setBar(null);
@@ -202,9 +212,10 @@ interface Placement {
  * the top over a message taller than the window. The action card goes under
  * the message when the bar is above it, else above the bar; under the bar
  * when the bar is under the message or at the top; with no room there, at
- * the window's foot.
+ * the window's foot. Without the bar, the card goes under the message, or
+ * above it where there is no room under it.
  */
-function usePlacement(anchor: MenuAnchor, actions: number): Placement {
+function usePlacement(anchor: MenuAnchor, actions: number, bar: boolean): Placement {
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const count = QUICK_REACTIONS.length + 1;
@@ -220,7 +231,11 @@ function usePlacement(anchor: MenuAnchor, actions: number): Placement {
   const actionsHeight = actions * ACTION + 2 * ACTION_INSET;
   const fits = (y: number) => y >= top && y + actionsHeight <= foot;
   // Never between the bar and the message, over the message's words.
-  const candidates = barAbove ? [below, barY - GAP - actionsHeight] : [barY + barHeight + GAP];
+  const candidates = !bar
+    ? [below, anchor.y - GAP - actionsHeight]
+    : barAbove
+      ? [below, barY - GAP - actionsHeight]
+      : [barY + barHeight + GAP];
   const actionsY = candidates.find(fits) ?? foot - actionsHeight;
   return { size, barY, barHeight, barWidth, actionsY };
 }
@@ -230,18 +245,22 @@ function usePlacement(anchor: MenuAnchor, actions: number): Placement {
  * drawn again where they were, lifted a little, as a long-pressed row is
  * (`usePlacement`), with what else the menu does in a card by it. Both pop in
  * on `pop` from their corner by the message and fade as they close. A tap
- * outside or Back closes it.
+ * outside or Back closes it. Where the operator reacts to nothing, or the
+ * message takes no reaction, the card stands alone.
  */
 function QuickBar({
   target,
+  offered,
   onClose,
   onPick,
   onMore,
 }: {
   readonly target: ReactionTarget | null;
+  /** Whether the operator reacts in this conversation (`Reacting.offered`). */
+  readonly offered: boolean;
   readonly onClose: () => void;
-  readonly onPick: (target: ReactionTarget, emoji: ReactionEmoji) => void;
-  readonly onMore: (target: ReactionTarget) => void;
+  readonly onPick: (target: Reactable, emoji: ReactionEmoji) => void;
+  readonly onMore: (target: Reactable) => void;
 }) {
   const reduced = useReducedMotion();
   // The modal stays up while the bar leaves, then goes, on a timer rather than the animation's own
@@ -284,8 +303,9 @@ function QuickBar({
           )}
           <MessageMenu
             target={target}
-            onPick={(emoji) => onPick(target, emoji)}
-            onMore={() => onMore(target)}
+            reactable={offered ? target.reactable : null}
+            onPick={onPick}
+            onMore={onMore}
             onClose={onClose}
           />
         </>
@@ -294,21 +314,24 @@ function QuickBar({
   );
 }
 
-/** The bar and the action card, placed by the long-pressed message. */
+/** The bar, where the message takes a reaction here, and the action card, placed by the long-pressed message. */
 function MessageMenu({
   target,
+  reactable,
   onPick,
   onMore,
   onClose,
 }: {
   readonly target: ReactionTarget;
-  readonly onPick: (emoji: ReactionEmoji) => void;
-  readonly onMore: () => void;
+  /** What the bar reacts to; no bar without it. */
+  readonly reactable: Reactable | null;
+  readonly onPick: (target: Reactable, emoji: ReactionEmoji) => void;
+  readonly onMore: (target: Reactable) => void;
   readonly onClose: () => void;
 }) {
   const { anchor, side, actions } = target;
   const window = useWindowDimensions();
-  const placement = usePlacement(anchor, actions.length);
+  const placement = usePlacement(anchor, actions.length, reactable !== null);
   // The bar's edge on the message's side lines up with the message's, inside the window, and so
   // does the card's.
   const fromLeft = (side === "start") !== I18nManager.isRTL;
@@ -321,17 +344,21 @@ function MessageMenu({
   const actionsWidth = Math.min(ACTION_WIDTH, window.width - 2 * EDGE);
   return (
     <>
-      <Bar
-        placement={placement}
-        edge={edgeFor(placement.barWidth)}
-        origin={`${placement.barY < anchor.y ? "bottom" : "top"} ${fromLeft ? "left" : "right"}`}
-        own={ownReaction(target.reactions)}
-        onPick={onPick}
-        onMore={onMore}
-      />
+      {reactable !== null && (
+        <Bar
+          placement={placement}
+          edge={edgeFor(placement.barWidth)}
+          origin={`${placement.barY < anchor.y ? "bottom" : "top"} ${fromLeft ? "left" : "right"}`}
+          own={ownReaction(reactable.reactions)}
+          onPick={(emoji) => onPick(reactable, emoji)}
+          onMore={() => onMore(reactable)}
+        />
+      )}
       {actions.length > 0 && (
         <Animated.View
           accessibilityRole="menu"
+          // With no bar, the card is what is open.
+          accessibilityViewIsModal={reactable === null}
           entering={popFrom()}
           exiting={ZoomOut.duration(motion.fast)}
           className="absolute rounded-lg border border-border bg-surface"

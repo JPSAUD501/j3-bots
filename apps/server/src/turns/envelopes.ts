@@ -3,6 +3,8 @@ import {
   type Attachment,
   BotId,
   type ConversationMention,
+  type ElsewhereReply,
+  type MessageOrigin,
   type MessagePage,
   type MessageQuote,
   type LookingAt,
@@ -175,8 +177,9 @@ export const roomName = (rooms: Rooms["Service"], roomId: RoomId | null) =>
 /**
  * An operator's message as an envelope shows it: each file where `offsets`
  * places it in the text, or, without them, after the text, one the engine
- * does not carry marked as only in the workspace, and the window the
- * operator was looking at, when it went with the message.
+ * does not carry marked as only in the workspace, a voice message's
+ * transcript after them, and the window the operator was looking at, when
+ * it went with the message.
  */
 export const operatorMessage = (
   at: DateTime.Utc,
@@ -193,9 +196,23 @@ export const operatorMessage = (
     mediaType: file.mediaType,
     offset: offsets?.[index] ?? null,
     ...(engineCarries(file) ? {} : { workspaceOnly: true }),
+    ...(file.transcript === undefined ? {} : { transcript: file.transcript }),
   })),
   lookingAt:
     lookingAt === undefined ? null : { app: lookingAt.app, title: lookingAt.title ?? null },
+});
+
+/**
+ * What a message from Telegram relays that is not the operator's own
+ * (decision 0133), as its envelope carries it: who wrote what it forwards,
+ * and the message of another chat it replies to.
+ */
+export const relayedOf = (message: {
+  readonly forwardedFrom?: MessageOrigin;
+  readonly repliesElsewhere?: ElsewhereReply;
+}): Pick<OperatorMessage, "forwardedFrom" | "repliesElsewhere"> => ({
+  ...(message.forwardedFrom === undefined ? {} : { forwardedFrom: message.forwardedFrom }),
+  ...(message.repliesElsewhere === undefined ? {} : { repliesElsewhere: message.repliesElsewhere }),
 });
 
 /**

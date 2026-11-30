@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { refusedWith, type RoutineCardCommand } from "@j3-bots/client-runtime";
 import {
-  type AvatarState,
   currentStation,
   inkTo,
   miniRail,
@@ -41,7 +40,7 @@ import type {
   RoutineStep,
   WatchRoutineRunEntry,
 } from "@j3-bots/contracts";
-import { reanimatedSpring, springs } from "@j3-bots/design-tokens";
+import { reanimatedSpring, springs, type AvatarState } from "@j3-bots/design-tokens";
 import {
   CalendarClock,
   Check,

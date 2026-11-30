@@ -58,6 +58,8 @@ export function ConversationScreen({ navigation, route }: Props) {
       onOpenDetails={() => navigation.navigate("details", { item: key })}
       onOpen={openConversation}
       onGone={() => navigation.popTo("roster")}
+      compose={route.params.compose === true}
+      onComposed={() => navigation.setParams({ compose: undefined })}
     />
   );
 }

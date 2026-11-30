@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Collapsible } from "@base-ui/react/collapsible";
 import {
-  type AvatarState,
   currentStation,
   inkTo,
   miniRail,
@@ -38,7 +37,7 @@ import type {
   RoutineRun,
   RoutineStep,
 } from "@j3-bots/contracts";
-import { resolveAvatar } from "@j3-bots/design-tokens";
+import { resolveAvatar, type AvatarState } from "@j3-bots/design-tokens";
 import {
   CalendarClockIcon,
   CheckIcon,

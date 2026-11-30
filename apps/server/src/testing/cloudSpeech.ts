@@ -11,6 +11,8 @@ export interface HeardRecording {
   readonly provider: CloudVoiceProvider;
   readonly key: string;
   readonly model: string | null;
+  /** A dictation's recording, or a voice message's file. */
+  readonly format: "pcm" | "ogg";
   readonly bytes: number;
   readonly language: string;
 }
@@ -44,7 +46,11 @@ export const layer = Layer.effectContext(
               provider: input.provider,
               key: Redacted.value(input.key),
               model: input.model,
-              bytes: input.pcm.byteLength,
+              format: input.audio._tag,
+              bytes:
+                input.audio._tag === "pcm"
+                  ? input.audio.pcm.byteLength
+                  : input.audio.bytes.byteLength,
               language: input.options.language,
             };
             heard.push(recording);

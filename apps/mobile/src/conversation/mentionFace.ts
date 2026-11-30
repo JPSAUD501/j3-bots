@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { avatarSeed, createAvatar, stillFace } from "@j3-bots/client-runtime/presentation";
 import type { Avatar, BotId } from "@j3-bots/contracts";
-import { resolveAvatar, type Themed } from "@j3-bots/design-tokens";
+import {
+  resolveAvatar,
+  type Themed,
+  avatarSeed,
+  createAvatar,
+  stillFace,
+} from "@j3-bots/design-tokens";
 import { renderStillAvatar, renderStillRoomAvatar } from "@j3-bots/design-tokens/raster";
 import * as Base64 from "effect/encoding/Base64";
 

@@ -18,6 +18,23 @@ export const AttachmentMediaType = Schema.String.check(
 );
 export type AttachmentMediaType = typeof AttachmentMediaType.Type;
 
+/** The most of a voice message's transcript the server keeps: a message's length. */
+export const MAX_TRANSCRIPT_LENGTH = 100_000;
+
+/**
+ * A voice message's words (new in 0.20.0), as the server wrote them down
+ * for its bot with the dictation service Settings → Voice chose: `text`, or
+ * `none` when that service is not set up on the server (`not-set-up`) or
+ * gave no words (`failed`). Only a voice message from Telegram has one.
+ */
+export const AttachmentTranscript = Schema.Union([
+  Schema.TaggedStruct("text", {
+    text: Schema.String.check(Schema.isMaxLength(MAX_TRANSCRIPT_LENGTH)),
+  }),
+  Schema.TaggedStruct("none", { reason: Schema.Literals(["not-set-up", "failed"]) }),
+]);
+export type AttachmentTranscript = typeof AttachmentTranscript.Type;
+
 /**
  * A file the operator sent or a bot produced. Its bytes are served to paired
  * devices at `GET /attachments/<id>` (see `http.ts`).
@@ -29,6 +46,8 @@ export const Attachment = Schema.Struct({
   mediaType: AttachmentMediaType,
   /** Bytes. */
   size: NonNegativeInt,
+  /** A voice message's words (`AttachmentTranscript`); left out for any other file. */
+  transcript: Schema.optionalKey(AttachmentTranscript),
 });
 export type Attachment = typeof Attachment.Type;
 

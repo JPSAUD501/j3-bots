@@ -160,6 +160,8 @@ export function RosterScreen({ navigation, route }: Props) {
             item={selected}
             onOpenDetails={() => navigation.navigate("details", { item: selected })}
             onClose={() => navigation.setParams({ item: undefined })}
+            compose={route.params?.compose === true}
+            onComposed={() => navigation.setParams({ compose: undefined })}
           />
         )}
       </View>
@@ -676,10 +678,15 @@ function Pane({
   item: key,
   onOpenDetails,
   onClose,
+  compose,
+  onComposed,
 }: {
   readonly item: RosterItemKey;
   readonly onOpenDetails: () => void;
   readonly onClose: () => void;
+  /** Its composer takes the focus (`useComposeIn`). */
+  readonly compose: boolean;
+  readonly onComposed: () => void;
 }) {
   const found = useRosterItem(key);
   const openConversation = useOpenConversation();
@@ -692,6 +699,8 @@ function Pane({
       onOpenDetails={onOpenDetails}
       onOpen={openConversation}
       onGone={onClose}
+      compose={compose}
+      onComposed={onComposed}
     />
   );
 }

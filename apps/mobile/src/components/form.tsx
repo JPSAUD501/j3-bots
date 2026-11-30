@@ -345,11 +345,13 @@ export function FormScreen(props: {
 export function PendingButton(props: {
   readonly label: string;
   readonly onPress: () => Promise<void>;
+  /** Secondary unless it is the one action its place exists for. */
+  readonly variant?: "primary" | "secondary";
 }) {
   const [pending, setPending] = useState(false);
   return (
     <Button
-      variant="secondary"
+      variant={props.variant ?? "secondary"}
       label={props.label}
       disabled={pending}
       onPress={() => {

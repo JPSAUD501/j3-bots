@@ -22,9 +22,9 @@ import {
 import { useDraft, useJ3Client, useReadable } from "@j3-bots/client-runtime/react";
 import { fileProblemText, messageProblemText } from "@j3-bots/client-runtime/wording";
 import type {
+  AppTarget,
   Attachment,
   Avatar,
-  EntryTarget,
   MessageQuote,
   SuggestedReply,
 } from "@j3-bots/contracts";
@@ -153,7 +153,7 @@ export function Composer({
   ref,
   onSetUpVoice,
 }: {
-  readonly target: EntryTarget;
+  readonly target: AppTarget;
   /** Who the message goes to: a bot's or a room's name. */
   readonly recipient: string;
   /** What `@` offers (`MentionChoices`); nothing without it. */

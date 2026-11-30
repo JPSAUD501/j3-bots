@@ -8,6 +8,7 @@ import {
   AttachmentId,
   BotId,
   BrowserTabRef,
+  type ElsewhereReply,
   ConnectorGlyph,
   ConnectorId,
   DeviceId,
@@ -24,6 +25,7 @@ import {
   RoutineRunId,
   SectionId,
   SiteOrigin,
+  TelegramUsername,
   TimeZone,
   WorkStepId,
   type Attachment,
@@ -36,12 +38,15 @@ import {
   type MemoryFile,
   type Mentions,
   type MessageDelivery,
+  type MessageOrigin,
   type Reaction,
   type Room,
   type RosterItem,
   type Routine,
   type Section,
   type Settings,
+  type TelegramStatus,
+  type TelegramSummary,
   type TeammateMessage,
   type TeammatePair,
   type UsageRoutine,
@@ -327,6 +332,8 @@ export function sampleTeam(now: DateTime.Utc) {
       mentions?: ReadonlyArray<BotId>;
       visual?: Visual;
       reactions?: ReadonlyArray<Reaction>;
+      forwardedFrom?: MessageOrigin;
+      repliesElsewhere?: ElsewhereReply;
     } = {},
   ): DraftEntry {
     return {
@@ -340,6 +347,10 @@ export function sampleTeam(now: DateTime.Utc) {
       delivery: options.delivery ?? { _tag: "delivered" },
       commandId: null,
       ...(options.visual === undefined ? {} : { visual: options.visual }),
+      ...(options.forwardedFrom === undefined ? {} : { forwardedFrom: options.forwardedFrom }),
+      ...(options.repliesElsewhere === undefined
+        ? {}
+        : { repliesElsewhere: options.repliesElsewhere }),
       // The sample stands for a server that has reactions, which sends them with every message.
       reactions: options.reactions ?? [],
     };
@@ -362,6 +373,13 @@ export function sampleTeam(now: DateTime.Utc) {
       name: "march-workshop.jpg",
       mediaType: "image/jpeg",
       size: 2_410_000,
+    },
+    voice: {
+      id: AttachmentId.make("juniper-tg-voice"),
+      name: "voice-118.ogg",
+      mediaType: "audio/ogg",
+      size: 38_400,
+      transcript: { _tag: "text", text: "Juniper, add bread, coffee and detergent to the list." },
     },
   } satisfies Record<string, Attachment>;
 
@@ -583,6 +601,76 @@ export function sampleTeam(now: DateTime.Utc) {
     },
   ];
 
+  // Juniper's Telegram conversation (decision 0133): the shopping list on the way to the market,
+  // a stretch the server did not read, and a question still waiting there.
+  const juniperTelegramEntries: DraftEntry[] = [
+    message(operator, ago(60 * 31), "", { prefix: "tg", attachments: [attachments.voice] }),
+    message(by(ids.juniper), ago(60 * 31 - 1), "Added.", { prefix: "tg" }),
+    message(operator, ago(60 * 30 - 30), "Market on Saturday, 8 to 12, by the station.", {
+      prefix: "tg",
+      forwardedFrom: { kind: "person", name: "Ana Lima" },
+    }),
+    message(operator, ago(60 * 30 - 29), "Is it still on with the rain?", {
+      prefix: "tg",
+      repliesElsewhere: {
+        origin: { kind: "channel", name: "City News" },
+        passage: "Heavy rain expected Saturday morning.",
+      },
+    }),
+    message(operator, ago(60 * 30), "Remind me what’s missing at home?", { prefix: "tg" }),
+    message(
+      by(ids.juniper),
+      ago(60 * 30 - 1),
+      "Bread, coffee and detergent. The rest is stocked.",
+      {
+        prefix: "tg",
+      },
+    ),
+    {
+      _tag: "notice",
+      id: entryId("tg"),
+      author: { _tag: "system" },
+      createdAt: ago(60 * 2),
+      notice: { _tag: "telegram-gap", since: ago(60 * 28) },
+      retryable: false,
+    },
+    message(operator, ago(50), "Back? Send me the list again", { prefix: "tg" }),
+    {
+      _tag: "notice",
+      id: entryId("tg"),
+      author: { _tag: "system" },
+      createdAt: ago(49),
+      notice: { _tag: "undelivered" },
+      retryable: false,
+    },
+    message(by(ids.juniper), ago(45), "Back. Bread, coffee and detergent.", { prefix: "tg" }),
+    {
+      _tag: "question",
+      id: EntryId.make("juniper-tg-q1"),
+      author: by(ids.juniper),
+      createdAt: ago(20),
+      origin: "ask",
+      questions: [
+        {
+          id: "order",
+          prompt: "Should I order the groceries for today?",
+          options: [
+            {
+              id: "afternoon",
+              label: "Today, 2 to 4 pm",
+              description: null,
+              style: "recommended",
+            },
+            { id: "evening", label: "Today, 6 to 8 pm", description: null, style: "default" },
+          ],
+          acceptsText: false,
+          multiple: false,
+        },
+      ],
+      status: { _tag: "pending" },
+    },
+  ];
+
   const atlasAuth: DraftEntry = {
     _tag: "connector-auth",
     id: EntryId.make("atlas-c1"),
@@ -785,6 +873,7 @@ export function sampleTeam(now: DateTime.Utc) {
   const entries: Record<string, Entry[]> = {
     [`bot:${ids.scout}`]: ordered(scoutEntries),
     [`bot:${ids.juniper}`]: ordered(juniperEntries),
+    [`telegram:${ids.juniper}`]: ordered(juniperTelegramEntries),
     [`bot:${ids.atlas}`]: ordered(atlasEntries),
     [`bot:${ids.wren}`]: ordered(wrenEntries),
     [`bot:${ids.ledger}`]: ordered(ledgerEntries),
@@ -796,7 +885,7 @@ export function sampleTeam(now: DateTime.Utc) {
 
   const lastOf = (key: string) => entries[key]?.at(-1) ?? null;
 
-  function botItem(b: Bot, unread = false): RosterItem {
+  function botItem(b: Bot, unread = false, telegram?: TelegramSummary): RosterItem {
     const last = lastOf(`bot:${b.id}`);
     return {
       _tag: "bot",
@@ -804,14 +893,53 @@ export function sampleTeam(now: DateTime.Utc) {
       lastEntry: last && previewOf(last),
       lastActivityAt: last?.createdAt ?? null,
       unread,
+      ...(telegram === undefined ? {} : { telegram }),
     };
   }
+
+  // Juniper is on Telegram, where a question waits: its row says so, and its header has the way in.
+  const juniperOnTelegram = TelegramUsername.make("juniper_home_bot");
+  const juniperTelegramLast = lastOf(`telegram:${ids.juniper}`);
+  const telegram: TelegramStatus = {
+    hub: {
+      username: TelegramUsername.make("my_j3_hub_bot"),
+      name: "My J3 hub",
+      canManageBots: true,
+      state: "active",
+    },
+    account: {
+      name: "Sam",
+      username: TelegramUsername.make("sam_example"),
+      linkedAt: ago(60 * 24 * 9),
+      deviceId: DeviceId.make("telegram"),
+    },
+    bots: [
+      {
+        botId: ids.juniper,
+        username: juniperOnTelegram,
+        managed: true,
+        state: "active",
+        blocked: false,
+      },
+    ],
+    creating: null,
+  };
 
   const roomLast = lastOf(`room:${ids.newsletter}`);
   const botsOnlyLast = lastOf(`room:${ids.fairStands}`);
   const roster: RosterItem[] = [
     botItem(bots.scout),
-    botItem(bots.juniper),
+    botItem(bots.juniper, false, {
+      username: juniperOnTelegram,
+      state: "active",
+      blocked: false,
+      unread: false,
+      waiting: true,
+      live: false,
+      undelivered: [],
+      lastEntry: juniperTelegramLast && previewOf(juniperTelegramLast),
+      lastActivityAt: juniperTelegramLast?.createdAt ?? null,
+    }),
     botItem(bots.atlas),
     botItem(bots.wren, true),
     botItem(bots.ledger),
@@ -1248,6 +1376,7 @@ export function sampleTeam(now: DateTime.Utc) {
     settings,
     devices,
     recentTurns,
+    telegram,
   };
 }
 

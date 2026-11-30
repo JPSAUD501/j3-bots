@@ -3,7 +3,7 @@ import type { Room } from "@j3-bots/contracts";
 import { answeringLine } from "@j3-bots/client-runtime/wording";
 import { useBots, useI18n } from "../app/context";
 import { cn } from "../lib/cn";
-import { FaceOf } from "./avatar/TeamAvatars";
+import { FaceOf } from "./avatar/FaceOf";
 import { CardFace } from "./BotCard";
 import { SwapText } from "./SwapText";
 

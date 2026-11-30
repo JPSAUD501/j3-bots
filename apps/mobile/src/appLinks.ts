@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { notificationOpening } from "@j3-bots/client-runtime/presentation";
 import { useJ3Client, useReadable } from "@j3-bots/client-runtime/react";
-import type { BotId, EntryTarget, RosterItemKey, RoutineId } from "@j3-bots/contracts";
+import type { AppTarget, BotId, RosterItemKey, RoutineId } from "@j3-bots/contracts";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { Linking } from "react-native";
 import { type AppLink, appLinkOf, appScheme } from "./links.ts";
@@ -9,7 +9,7 @@ import { type AppLink, appLinkOf, appScheme } from "./links.ts";
 /** Whether the link the app was started with has been taken: it is the same for as long as the app runs. */
 let startTaken = false;
 
-const itemOf = (target: EntryTarget): RosterItemKey =>
+const itemOf = (target: AppTarget): RosterItemKey =>
   target._tag === "conversation"
     ? { _tag: "bot", botId: target.botId }
     : { _tag: "room", roomId: target.roomId };

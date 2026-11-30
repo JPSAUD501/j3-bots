@@ -15,7 +15,7 @@ export const liveTarget =
   (sql: SqlClient.SqlClient) =>
   (botId: BotId, audience: Audience): Effect.Effect<EntryTarget | null> => {
     const target = targetOf(botId, audience);
-    if (target === null || target._tag === "conversation") return Effect.succeed(target);
+    if (target === null || target._tag !== "room") return Effect.succeed(target);
     return sql<{ readonly n: number }>`
       SELECT 1 AS n FROM rooms lt_room JOIN room_members lt_member
         ON lt_member.room_id = lt_room.id AND lt_member.bot_id = ${botId}

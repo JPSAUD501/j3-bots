@@ -27,6 +27,7 @@ import { CurrentDevice, DeviceAuth } from "../auth/DeviceAuth.ts";
 import { ConnectorAuth } from "../connectors/oauth/ConnectorAuth.ts";
 import { toCommandError } from "../connectors/oauth/errors.ts";
 import { BotStore } from "../bots/BotStore.ts";
+import { Telegram } from "../channels/telegram/Telegram.ts";
 import { BrowserHelp } from "../browser/BrowserHelp.ts";
 import { Browser } from "../browser/Browser.ts";
 import { Ids } from "../Ids.ts";
@@ -159,6 +160,7 @@ export const handlers = J3Rpcs.toLayer(
     const telemetry = yield* Telemetry;
     const telemetryClients = yield* TelemetryClients;
     const tailscale = yield* Tailscale;
+    const telegram = yield* Telegram;
     /** What this socket's client said it is, which its usage data carries. */
     const client = yield* Ref.make<TelemetryClient | undefined>(undefined);
 
@@ -250,7 +252,11 @@ export const handlers = J3Rpcs.toLayer(
       "entries.markUnread": (input) => entries.markUnread(input),
       "entries.workSteps": ({ entryId }) => workSteps.follow(entryId),
       "message.send": (input) =>
-        Ref.get(client).pipe(Effect.flatMap((each) => pipeline.sendMessage(input, each))),
+        Ref.get(client).pipe(
+          Effect.flatMap((each) =>
+            pipeline.sendMessage(input, each === undefined ? {} : { client: each }),
+          ),
+        ),
       "message.retry": (input) => pipeline.retryMessage(input),
       "message.react": (input) => reactions.react(input),
       "notice.retry": (input) => pipeline.retryNotice(input),
@@ -494,6 +500,20 @@ export const handlers = J3Rpcs.toLayer(
       "tailscale.status": () => tailscale.status,
       "tailscale.turnOn": () => tailscale.turnOn,
       "tailscale.turnOff": () => tailscale.turnOff,
+      // Settings → Telegram, and a bot's details. A token is checked with
+      // Telegram, sealed in the channels' token file (`ChannelTokens`) and
+      // never answered back; neither request that carries one has a receipt,
+      // since saving it again changes nothing.
+      "telegram.subscribe": () => telegram.status,
+      "telegram.setHub": ({ token }) => telegram.setHub(token),
+      "telegram.disconnect": () => telegram.disconnect,
+      "telegram.startLink": () => telegram.startLink,
+      "telegram.unlink": () => telegram.unlink,
+      "telegram.addBot": ({ botId }) => telegram.addBot(botId),
+      "telegram.setBotToken": ({ botId, token }) => telegram.setBotToken(botId, token),
+      "telegram.reconnectBot": ({ botId }) => telegram.reconnectBot(botId),
+      "telegram.removeBot": ({ botId }) => telegram.removeBot(botId),
+      "telegram.retryDelivery": ({ botId, entryId }) => telegram.retryDelivery(botId, entryId),
       // The page names where an own app's sign-ins return, as `begin` would send them.
       "connectors.get": Effect.fn("connectors.get")(function* ({ ref, language }) {
         const details = yield* connectorSources.get(ref, language);

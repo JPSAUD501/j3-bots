@@ -74,7 +74,7 @@ import {
 } from "@j3-bots/client-runtime/wording";
 import { RoomAvatar } from "./avatar/BotAvatar";
 import { LiveBotAvatar } from "./avatar/mood";
-import { FaceOf } from "./avatar/TeamAvatars";
+import { FaceOf } from "./avatar/FaceOf";
 import { AppTile } from "./apps/parts";
 import { DocsLink } from "./DocsLink";
 import { FileCard } from "./FileCard";
@@ -295,6 +295,8 @@ interface BotDetailsProps {
   readonly intents: BotDetailsIntents;
   /** The keys that stop the bot, shown on its Stop. */
   readonly stopShortcut: { readonly label: string; readonly aria: string };
+  /** Where the bot stands with Telegram, from a server that has it (`TelegramDetails`). */
+  readonly telegram?: ReactNode;
   readonly onClose: () => void;
   readonly headingRef?: RefObject<HTMLHeadingElement | null>;
   readonly headingId?: string;
@@ -319,6 +321,7 @@ export function BotDetails({
   browserHost,
   intents,
   stopShortcut,
+  telegram,
   onClose,
   headingRef,
   headingId,
@@ -452,6 +455,10 @@ export function BotDetails({
             ))}
           </ul>
         </DetailsSection>
+      )}
+
+      {telegram !== undefined && (
+        <DetailsSection title={t("telegram.name")}>{telegram}</DetailsSection>
       )}
 
       <DetailsSection title={t("details.files")}>

@@ -95,7 +95,9 @@ const decodeBlobs = Schema.decodeUnknownEffect(Schema.Array(BlobRow));
  * copy: every device pairs with the server the home moves to. No command receipt either: they
  * answer a device's retry on this server, and one of a webhook routine holds
  * its address, secret included. No AI account's variables: their values stay
- * in this engine's secret store.
+ * in this engine's secret store. No Telegram hub or bot: their tokens stay in
+ * the channels' file, which no export carries, so Telegram is set up again
+ * there. Each bot's Telegram conversation goes, as its conversation does.
  */
 const copyDatabase = Effect.fn("transfer.copyDatabase")(function* (
   source: string,
@@ -124,6 +126,11 @@ const copyDatabase = Effect.fn("transfer.copyDatabase")(function* (
       // An account's variables have their values in the engine's secret store, which stays,
       // as its sign-in does: the operator sets them again on the server the home moves to.
       copy`DELETE FROM provider_account_variables`,
+      // The linked account went with its device; what Telegram's tokens served goes with them.
+      copy`DELETE FROM telegram_bots`,
+      copy`DELETE FROM telegram_creating`,
+      copy`DELETE FROM telegram_link_codes`,
+      copy`DELETE FROM telegram_hub`,
     ]),
   );
   // What was deleted leaves no page behind.

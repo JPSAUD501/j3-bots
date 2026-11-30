@@ -4,7 +4,7 @@ import { useBots, useI18n } from "../../app/context";
 import { tintOf } from "../../lib/botTint";
 import { cn } from "../../lib/cn";
 import { deferred } from "../../lib/deferred";
-import { FaceOf } from "../avatar/TeamAvatars";
+import { FaceOf } from "../avatar/FaceOf";
 
 // The icons are fetched the first time an app is drawn: a roster with no app
 // pinned loads none of them.

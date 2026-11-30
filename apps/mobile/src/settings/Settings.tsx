@@ -24,6 +24,7 @@ import {
   Globe,
   KeyRound,
   type LucideIcon,
+  MessagesSquare,
   Mic,
   MonitorSmartphone,
   Palette,
@@ -43,6 +44,7 @@ import type { Navigation } from "../navigation.tsx";
 import { usePhoneRecognizer } from "../platform/dictation.ts";
 import { phoneLinkAvailable } from "../platform/phoneLink.ts";
 import { PressScale } from "../press.tsx";
+import { hubNeedsYou, useTelegram } from "../telegram/telegram.ts";
 import { Text } from "../text.tsx";
 
 const pageIcons: Record<SettingsPage, LucideIcon> = {
@@ -58,6 +60,7 @@ const pageIcons: Record<SettingsPage, LucideIcon> = {
   secrets: KeyRound,
   browser: Globe,
   devices: MonitorSmartphone,
+  telegram: MessagesSquare,
   where: Server,
   updates: RefreshCw,
 };
@@ -67,10 +70,11 @@ const pageIcons: Record<SettingsPage, LucideIcon> = {
  * on its own screen. Coming to it reads the settings and the devices again,
  * for what another device changed. A page that waits on the operator carries
  * a dot: the engine or no provider able to run a bot, a connector that needs
- * them, or a server update on offer. Voice is listed while the server keeps
- * dictation's settings, or, facing a server older than dictation through it,
- * while this phone dictates by itself; the phone's link where this app can
- * keep one, on Android. On a wide screen it keeps to the
+ * them, a Telegram hub to give a token again, or a server update on offer.
+ * Telegram is listed only on a server that has it. Voice is listed while the
+ * server keeps dictation's settings, or, facing a server older than dictation
+ * through it, while this phone dictates by itself; the phone's link where
+ * this app can keep one, on Android. On a wide screen it keeps to the
  * conversation's text column.
  */
 export function SettingsScreen() {
@@ -82,15 +86,18 @@ export function SettingsScreen() {
   const settings = useSettings();
   const voice = settings._tag === "ready" ? settings.value.voice : null;
   const phone = usePhoneRecognizer(voice?.language ?? "auto");
-  // T3 Code is connected from the web and desktop apps; this app has no page for it yet.
+  const telegram = useTelegram();
   const listed = (page: SettingsPage): boolean => {
     switch (page) {
+      // T3 Code is connected from the web and desktop apps; this app has no page for it yet.
       case "t3code":
         return false;
       case "voice":
         return voice !== null || phone?.state === "ready";
       case "phone":
         return phoneLinkAvailable;
+      case "telegram":
+        return telegram !== null;
       default:
         return true;
     }
@@ -114,6 +121,8 @@ export function SettingsScreen() {
           update.status.canUpdate._tag === "able" &&
           !isRunning(update.status.state)
         );
+      case "telegram":
+        return telegram?._tag === "ready" && hubNeedsYou(telegram.value.hub);
       default:
         return false;
     }

@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { type IndexedQuote, quoteText } from "@j3-bots/client-runtime/presentation";
-import { type Bot, MAX_QUOTE_COMMENT_LENGTH, type MessageQuote } from "@j3-bots/contracts";
+import {
+  type Bot,
+  type ElsewhereReply,
+  MAX_QUOTE_COMMENT_LENGTH,
+  type MessageQuote,
+} from "@j3-bots/contracts";
 import { type LucideIcon, Pencil, Quote, Reply, X } from "lucide-react-native";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
@@ -21,14 +26,28 @@ const quoteKey = (quote: MessageQuote) =>
 /** The small face beside a quote's author. */
 const FACE = 16;
 
-/** Who wrote a quoted message: "You" for the operator, a bot by its name now, a deleted one as such. */
-function useAuthor() {
+/**
+ * Who wrote a quoted message (`who`): "You" for the operator, a bot by its
+ * name now, a deleted one as such. `name` is how the quote shows it, which
+ * for one brought over from the bot's Telegram conversation (`telegram`)
+ * says it was said there.
+ */
+export function useQuoteAuthor() {
   const { t } = usePresentation().i18n;
   const bots = useBots();
-  return (quote: MessageQuote): { readonly name: string; readonly bot: Bot | null } => {
-    if (quote.author._tag === "operator") return { name: t("quote.you"), bot: null };
-    const bot = bots.get(quote.author.botId) ?? null;
-    return { name: bot?.profile.name ?? t("bot.unknown"), bot };
+  return (
+    quote: MessageQuote,
+  ): {
+    readonly name: string;
+    readonly who: string;
+    readonly bot: Bot | null;
+    readonly telegram: boolean;
+  } => {
+    const bot = quote.author._tag === "operator" ? null : (bots.get(quote.author.botId) ?? null);
+    const who =
+      quote.author._tag === "operator" ? t("quote.you") : (bot?.profile.name ?? t("bot.unknown"));
+    const telegram = quote.channel === "telegram";
+    return { name: telegram ? t("telegram.quoteFrom", { name: who }) : who, who, bot, telegram };
   };
 }
 
@@ -105,7 +124,7 @@ function QuoteBlock({
 }) {
   const { t } = usePresentation().i18n;
   const quoting = useQuoting();
-  const author = useAuthor()(quote);
+  const author = useQuoteAuthor()(quote);
   const color = useColor(
     ink === "text-bubble-operator-foreground"
       ? "accent-bubble-operator-foreground"
@@ -125,7 +144,7 @@ function QuoteBlock({
   const go = () => {
     if (going || lost === "missing") return;
     setGoing(true);
-    void quoting.goTo(quote.entryId).then((revealed) => {
+    void quoting.goTo(quote).then((revealed) => {
       setGoing(false);
       setLost(revealed === "shown" ? null : revealed);
     });
@@ -136,7 +155,7 @@ function QuoteBlock({
       accessibilityLabel={
         quote.author._tag === "operator"
           ? t("quote.goToYours")
-          : t("quote.goTo", { name: author.name })
+          : t("quote.goTo", { name: author.who })
       }
       accessibilityValue={{ text: shown }}
       accessibilityState={{ busy: going, disabled: lost === "missing" }}
@@ -165,6 +184,45 @@ function QuoteBlock({
 }
 
 /**
+ * The message of another Telegram chat a message replies to (decision 0133):
+ * who wrote it, and what of it the person quoted, or that it is a message
+ * there. It goes nowhere, as no conversation here holds it.
+ */
+export function ElsewhereQuote({
+  reply,
+  ink,
+}: {
+  readonly reply: ElsewhereReply;
+  readonly ink: "text-bubble-operator-foreground" | "text-bubble-bot-foreground";
+}) {
+  const { t } = usePresentation().i18n;
+  const color = useColor(
+    ink === "text-bubble-operator-foreground"
+      ? "accent-bubble-operator-foreground"
+      : "accent-bubble-bot-foreground",
+  );
+  return (
+    <View className="gap-0.5 overflow-hidden rounded-lg px-2.5 py-1.5">
+      <View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, { backgroundColor: color, opacity: 0.09 }]}
+      />
+      {reply.origin.name !== "" && (
+        <Text numberOfLines={1} className={`text-xs font-medium ${ink}`}>
+          {reply.origin.name}
+        </Text>
+      )}
+      <Text
+        numberOfLines={2}
+        className={`text-sm ${ink} ${reply.passage === undefined ? "italic opacity-75" : "opacity-75"}`}
+      >
+        {reply.passage ?? t("quote.elsewhere")}
+      </Text>
+    </View>
+  );
+}
+
+/**
  * What the draft quotes that its text does not place, inside the composer
  * above its text: its reply, and passages quoted before places were (decision
  * 0118). Each a compact chip, a reply's arrow or a passage's quote mark, its
@@ -188,7 +246,7 @@ export function DraftQuotes({
   readonly onComment: ((index: number) => void) | undefined;
 }) {
   const { t } = usePresentation().i18n;
-  const authorOf = useAuthor();
+  const authorOf = useQuoteAuthor();
   if (quotes.length === 0) return null;
   return (
     <ScrollView
@@ -215,7 +273,8 @@ export function DraftQuotes({
             className="h-9 flex-row items-center gap-1 rounded-md bg-muted ps-2"
           >
             <Icon icon={reply ? Reply : Quote} size={14} color="accent-muted-foreground" />
-            {author.bot === null ? (
+            {/* One from Telegram names where it was said, as a face alone cannot. */}
+            {author.bot === null || author.telegram ? (
               <Text className="text-xs font-medium text-foreground">{author.name}</Text>
             ) : (
               <BotAvatar

@@ -22,7 +22,7 @@ import {
   dictationFailureWords,
   elapsedWords,
 } from "@j3-bots/client-runtime/wording";
-import type { EntryTarget } from "@j3-bots/contracts";
+import type { AppTarget } from "@j3-bots/contracts";
 import { reanimatedSpring, springs } from "@j3-bots/design-tokens";
 import type { I18n } from "@j3-bots/i18n";
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from "expo-speech-recognition";
@@ -157,7 +157,7 @@ export function useDictation({
   inView,
   onSetUp,
 }: {
-  readonly target: EntryTarget;
+  readonly target: AppTarget;
   /** The draft's text now. */
   readonly text: string;
   /** The field's selection now. */

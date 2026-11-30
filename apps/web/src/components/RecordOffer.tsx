@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { EntryTarget } from "@j3-bots/contracts";
+import type { AppTarget } from "@j3-bots/contracts";
 import { MonitorDotIcon } from "lucide-react";
 import { useI18n } from "../app/context";
 import { Button } from "./ui/button";
@@ -15,8 +15,8 @@ export type RecordScreen =
 
 /** Where an offer in `target` leads, with the shell's recorder when it has one. */
 export const recordScreenIn = (
-  record: ((target: EntryTarget) => void) | undefined,
-  target: EntryTarget,
+  record: ((target: AppTarget) => void) | undefined,
+  target: AppTarget,
 ): RecordScreen =>
   record === undefined ? { _tag: "elsewhere" } : { _tag: "here", record: () => record(target) };
 

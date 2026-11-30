@@ -10,12 +10,13 @@ import type { AskedPage, MessageQuote } from "@j3-bots/contracts";
 import { Globe, Quote } from "lucide-react-native";
 import { Image, Linking, Pressable, View } from "react-native";
 import { Icon } from "../components/Icon.tsx";
-import { useBots, usePresentation } from "../presentation.tsx";
+import { usePresentation } from "../presentation.tsx";
 import { Text } from "../text.tsx";
 import { useColor } from "../theme.ts";
 import { useSay } from "../toast.tsx";
 import { useChipLongPress } from "./FileCard.tsx";
 import { INLINE_LINE_HEIGHT, inlineChip } from "./inlineChip.ts";
+import { useQuoteAuthor } from "./QuoteCards.tsx";
 import { useQuoting } from "./Quotes.tsx";
 
 /** The bubble's text color, as a theme `accent-` class, which a chip in its text takes. */
@@ -43,7 +44,7 @@ export function InlineQuote({
 }) {
   const { t } = usePresentation().i18n;
   const quoting = useQuoting();
-  const bots = useBots();
+  const author = useQuoteAuthor()(quote);
   const say = useSay();
   const ink = useColor(color);
   const longPress = useChipLongPress();
@@ -56,12 +57,10 @@ export function InlineQuote({
       accessibilityHint={
         quote.author._tag === "operator"
           ? t("quote.goToYours")
-          : t("quote.goTo", {
-              name: bots.get(quote.author.botId)?.profile.name ?? t("bot.unknown"),
-            })
+          : t("quote.goTo", { name: author.who })
       }
       onPress={() =>
-        void quoting.goTo(quote.entryId).then((revealed) => {
+        void quoting.goTo(quote).then((revealed) => {
           if (revealed === "missing") say(t("quote.missing"));
           else if (revealed === "unreachable") say(t("quote.unreachable"));
         })

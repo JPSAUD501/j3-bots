@@ -32,7 +32,7 @@ import { useBot, usePresentation } from "../app/context";
 import { cn } from "../lib/cn";
 import { touchTarget } from "../lib/touchTarget";
 import { BotAvatar } from "./avatar/BotAvatar";
-import { FaceOf } from "./avatar/TeamAvatars";
+import { FaceOf } from "./avatar/FaceOf";
 
 /** Opens the conversation between two bots at a teammate message, by the card of it a line holds. */
 export type OpenPair = (botIds: PairBotIds, at: EntryId) => void;

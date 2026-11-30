@@ -6,7 +6,7 @@ import type {
   RecordingStart,
   RecordingStartResult,
 } from "@j3-bots/desktop-bridge";
-import type { DeviceId, EntryTarget } from "@j3-bots/contracts";
+import type { AppTarget, DeviceId } from "@j3-bots/contracts";
 import { CheckIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useMemo, useState } from "react";
 import { useI18n } from "../app/context";
@@ -275,7 +275,7 @@ const listMicrophones = (t: (number: number) => string) =>
 
 /** What the sheet records for, and with what face. */
 export interface RecordSheetFor {
-  readonly target: EntryTarget;
+  readonly target: AppTarget;
   readonly pairing: DeviceId;
   readonly recipient: string;
   readonly face: RecorderFace | null;

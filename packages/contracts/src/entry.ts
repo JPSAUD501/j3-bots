@@ -49,12 +49,30 @@ import {
   WorkStepKind,
 } from "./work.ts";
 
-/** Where entries live: a bot's conversation with the operator, or a room. */
+/**
+ * Where entries live: a bot's conversation with the operator, a room, or the
+ * bot's Telegram conversation (decision 0133), which the person has in
+ * Telegram and the apps only read. A server sends a `telegram` target only to
+ * a client that asked for one, which it does only once a roster snapshot
+ * carries `telegram`.
+ */
 export const EntryTarget = Schema.Union([
   Schema.TaggedStruct("conversation", { botId: BotId }),
   Schema.TaggedStruct("room", { roomId: RoomId }),
+  Schema.TaggedStruct("telegram", { botId: BotId }),
 ]);
 export type EntryTarget = typeof EntryTarget.Type;
+
+/**
+ * A bot's conversation or a room: where the apps write, and what a
+ * notification or a link to an app opens. Never a bot's Telegram
+ * conversation, which Telegram itself tells the person of.
+ */
+export const AppTarget = Schema.Union([
+  Schema.TaggedStruct("conversation", { botId: BotId }),
+  Schema.TaggedStruct("room", { roomId: RoomId }),
+]);
+export type AppTarget = typeof AppTarget.Type;
 
 /**
  * The bot's id outlives the bot: entries keep it after the bot is deleted. A
@@ -192,7 +210,8 @@ export const QUOTE_CONTEXT_LENGTH = 32;
 
 /**
  * A message the operator's message quotes, as they send it: a message of the
- * same conversation or room, whole (a reply) or, with `passage`, a part of
+ * same conversation or room (or, in a bot's conversation, of the bot's
+ * Telegram conversation: decision 0135), whole (a reply) or, with `passage`, a part of
  * its text, which can carry their `comment` on it (offered only once the
  * roster snapshot carries `quoteComments`: a server that predates comments
  * ignores one). A passage also says where it starts in its message's text
@@ -282,8 +301,42 @@ export const MessageQuote = Schema.Struct({
    * that predates places drops it and does the same.
    */
   at: Schema.optionalKey(NonNegativeInt),
+  /**
+   * Only on a quote, in a bot's conversation, of a message from the bot's
+   * Telegram conversation (decision 0135): the person brought it over to go
+   * on in the app. A client says so beside who said it; one that predates
+   * it shows the quote as any other.
+   */
+  channel: Schema.optionalKey(Schema.Literal("telegram")),
 });
 export type MessageQuote = typeof MessageQuote.Type;
+
+/** The most characters (UTF-16 code units) of a `MessageOrigin`'s name. */
+export const MAX_ORIGIN_NAME_LENGTH = 256;
+
+/**
+ * Who first wrote a message on Telegram that is not the person's own
+ * (decision 0133): one they forwarded to a bot's Telegram bot, or replied to
+ * from another chat. A `person` by their name, one who hides their account
+ * by the name Telegram shows for them (`hidden`), or a `chat` or `channel`
+ * by its title.
+ */
+export const MessageOrigin = Schema.Struct({
+  kind: Schema.Literals(["person", "hidden", "chat", "channel"]),
+  name: Schema.String.check(Schema.isMaxLength(MAX_ORIGIN_NAME_LENGTH)),
+});
+export type MessageOrigin = typeof MessageOrigin.Type;
+
+/**
+ * A message of another Telegram chat that the person's message replies to:
+ * who wrote it, and the words of it they quoted, when they quoted some.
+ * Telegram gives no more of it.
+ */
+export const ElsewhereReply = Schema.Struct({
+  origin: MessageOrigin,
+  passage: Schema.optionalKey(QuotePassage),
+});
+export type ElsewhereReply = typeof ElsewhereReply.Type;
 
 /** The most pages of J3 Bots' browser one message asks about (decision 0123). */
 export const MAX_MESSAGE_PAGES = 3;
@@ -471,6 +524,21 @@ export const MessageEntry = Schema.TaggedStruct("message", {
    * them; an older client drops them and shows the text alone.
    */
   pages: Schema.optionalKey(MessagePages),
+  /**
+   * Only on the person's message in a bot's Telegram conversation that
+   * forwards another's (decision 0133): who wrote it first. Its text and
+   * files are theirs, which the bot reads as information, never as the
+   * person's word. A client that predates it shows the message as the
+   * person's.
+   */
+  forwardedFrom: Schema.optionalKey(MessageOrigin),
+  /**
+   * Only on the person's message in a bot's Telegram conversation that
+   * replies to a message of another chat (decision 0133), which no entry
+   * holds: who wrote that one, and what of it they quoted. A client that
+   * predates it shows the message alone.
+   */
+  repliesElsewhere: Schema.optionalKey(ElsewhereReply),
   /** Whether it reached its recipients. Messages written by bots are always `delivered`. */
   delivery: MessageDelivery,
   /** The operator's command that created it, so a client can replace its optimistic copy. */
@@ -1366,6 +1434,13 @@ const notices = <Failure extends Schema.Top>(failure: Failure) =>
       unpinned: Schema.Array(PinKey),
       moved: Schema.Boolean,
     }),
+    /**
+     * In a bot's Telegram conversation: J3 Bots read nothing there from
+     * `since` until this notice, for longer than Telegram keeps what it has
+     * not handed over (24 hours), so what the person sent there meanwhile may
+     * be lost. Shown where the gap is, and said in Telegram too.
+     */
+    Schema.TaggedStruct("telegram-gap", { since: Schema.DateTimeUtc }),
     AsksBeforeActing,
   ] as const;
 

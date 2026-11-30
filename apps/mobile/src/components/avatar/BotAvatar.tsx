@@ -1,18 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {
-  avatarFace,
-  type AvatarPoke,
-  avatarSeed,
-  type AvatarState,
-  createAvatar,
-  memberStack,
-  pointerNear,
-  pokeAvatar,
-  plainTraits,
-  setAvatarState,
-  stepAvatar,
-  stillFace,
-} from "@j3-bots/client-runtime/presentation";
+import { memberStack } from "@j3-bots/client-runtime/presentation";
 import type { Avatar, Bot, BotId, Room } from "@j3-bots/contracts";
 import {
   AVATAR_EYE,
@@ -35,6 +22,17 @@ import {
   roomAvatarShare,
   springs,
   stage,
+  avatarFace,
+  type AvatarPoke,
+  avatarSeed,
+  type AvatarState,
+  createAvatar,
+  pointerNear,
+  pokeAvatar,
+  plainTraits,
+  setAvatarState,
+  stepAvatar,
+  stillFace,
 } from "@j3-bots/design-tokens";
 import { NavigationContext } from "@react-navigation/native";
 import {

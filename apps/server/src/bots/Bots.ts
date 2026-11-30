@@ -39,6 +39,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import { Attachments } from "../attachments/Attachments.ts";
 import { Bookmarks } from "../bookmarks/Bookmarks.ts";
 import { Browser } from "../browser/Browser.ts";
+import { ChannelTokens } from "../channels/tokens/ChannelTokens.ts";
 import { CommandReceipts } from "../commands/CommandReceipts.ts";
 import { defaultModelIn, EngineState, providerReady } from "../engine/EngineState.ts";
 import { Entries } from "../entries/Entries.ts";
@@ -292,6 +293,7 @@ export const layer = Layer.effect(
     const ledger = yield* Ledger;
     const browser = yield* Browser;
     const bookmarks = yield* Bookmarks;
+    const channelTokens = yield* ChannelTokens;
     const { notify } = notices(sql, yield* Entries);
     const { requestBotRotation, providerRestored, forgetConversation } = rotationRequests(
       sql,
@@ -917,16 +919,29 @@ export const layer = Layer.effect(
               // What teammates sent it and it never read will not reach it:
               // their cards say so before its wakes and inbox go.
               yield* ledger.recipientRemoved(input.botId);
-              const carried = yield* attachments.ofTarget({
-                _tag: "conversation",
-                botId: input.botId,
-              });
+              const carried = [
+                ...(yield* attachments.ofTarget({ _tag: "conversation", botId: input.botId })),
+                ...(yield* attachments.ofTarget({ _tag: "telegram", botId: input.botId })),
+              ];
               yield* store.remove(input.botId);
               yield* attachments.purge(carried);
               yield* changes.touch({ _tag: "bot", botId: input.botId });
               yield* sql.afterCommit(workspaces.remove(input.botId, input.deleteFiles));
               yield* sql.afterCommit(browser.withdraw(input.botId));
               yield* sql.afterCommit(bookmarks.botRemoved);
+              // Its channels' tokens, which nothing uses any more. Tokens that
+              // cannot be read now are forgotten as Telegram next starts.
+              yield* sql.afterCommit(
+                channelTokens
+                  .forgetBot(input.botId)
+                  .pipe(
+                    Effect.catchTag("Conflict", () =>
+                      Effect.logWarning("A deleted bot's channel tokens could not be deleted").pipe(
+                        Effect.annotateLogs({ botId: input.botId }),
+                      ),
+                    ),
+                  ),
+              );
             }),
           });
         }),

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as TelegramBotApi from "@j3-bots/channel-telegram";
 import * as EngineLive from "@j3-bots/engine-t3/live";
 import { preApprovedTools } from "@j3-bots/prompts";
 import * as Duration from "effect/Duration";
@@ -124,7 +125,8 @@ const engine = Layer.unwrap(
  * The whole server. Built in dependency order: configuration, the home taken
  * for this process (a second server for the same home stops there, before it
  * opens the database), the migrated database, the shipped skills and the
- * engine that links them into each harness home, the domain, then the client listener, and then the tool endpoint and the
+ * engine that links them into each harness home, with Telegram's Bot API, the
+ * domain, then the client listener, and then the tool endpoint and the
  * admin channels, which report where the client listener bound: the admin
  * socket where the system has one (`hasAdminSocket`), and with `adminFd` the
  * pipe inherited there. Where it bound
@@ -164,6 +166,8 @@ export const layer = (options: { readonly adminFd: Option.Option<number> }) =>
     Layer.provide(
       Layer.mergeAll(
         engine,
+        // Telegram's Bot API, which only Telegram's channel calls, once the person set it up.
+        TelegramBotApi.layer,
         DiskSpace.layer,
         OAuthEndpoints.layer,
         CloudSpeech.layer,

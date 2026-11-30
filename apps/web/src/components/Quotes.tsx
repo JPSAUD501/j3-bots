@@ -2,13 +2,18 @@
 import { Popover } from "@base-ui/react/popover";
 import type { Revealed } from "@j3-bots/client-runtime";
 import { type IndexedQuote, quoteKey, quoteText } from "@j3-bots/client-runtime/presentation";
-import { type EntryId, MAX_QUOTE_COMMENT_LENGTH, type MessageQuote } from "@j3-bots/contracts";
+import {
+  type ElsewhereReply,
+  type EntryId,
+  MAX_QUOTE_COMMENT_LENGTH,
+  type MessageQuote,
+} from "@j3-bots/contracts";
 import { PencilIcon, QuoteIcon, ReplyIcon, XIcon } from "lucide-react";
 import { createContext, type ReactNode, use, useState } from "react";
 import { useBots, useI18n } from "../app/context";
 import { cn } from "../lib/cn";
 import { touchTarget } from "../lib/touchTarget";
-import { FaceOf } from "./avatar/TeamAvatars";
+import { FaceOf } from "./avatar/FaceOf";
 import { Button } from "./ui/button";
 import { textField } from "./ui/field";
 
@@ -21,13 +26,21 @@ export type GoToQuote = (entryId: EntryId) => Promise<Revealed>;
  */
 export const OpenQuote = createContext<GoToQuote | null>(null);
 
-/** Who wrote a quoted message, as the operator reads it: "You", or the bot's name now. */
-function useAuthor(author: MessageQuote["author"]) {
+/**
+ * Who wrote a quoted message, as the operator reads it: "You", or the bot's
+ * name now; and as a quote names them (`from`), with where it was said when
+ * it was brought over from the bot's Telegram conversation (decision 0135).
+ */
+function useAuthor(quote: MessageQuote) {
   const { t } = useI18n();
   const bots = useBots();
-  if (author._tag === "operator") return { name: t("quote.you"), botId: null };
-  const bot = bots.get(author.botId);
-  return { name: bot?.profile.name ?? t("bot.unknown"), botId: author.botId };
+  const { author } = quote;
+  const name =
+    author._tag === "operator"
+      ? t("quote.you")
+      : (bots.get(author.botId)?.profile.name ?? t("bot.unknown"));
+  const from = quote.channel === "telegram" ? t("telegram.quoteFrom", { name }) : name;
+  return { name, from, botId: author._tag === "bot" ? author.botId : null };
 }
 
 /** What a quote reads: its passage or the start of its message, or that it has files only. */
@@ -64,6 +77,30 @@ export function SentQuotes({ quotes }: { readonly quotes: ReadonlyArray<MessageQ
 }
 
 /**
+ * The message of another Telegram chat a message replies to (decision 0133):
+ * who wrote it, and what of it the person quoted, or that it is a message
+ * there. It goes nowhere, as no conversation here holds it.
+ */
+export function ElsewhereQuote({ reply }: { readonly reply: ElsewhereReply }) {
+  const { t } = useI18n();
+  return (
+    <div className={quoteBlock}>
+      {reply.origin.name !== "" && (
+        <span className="truncate text-xs font-medium">{reply.origin.name}</span>
+      )}
+      <span
+        className={cn(
+          "line-clamp-2 break-words opacity-75",
+          reply.passage === undefined && "italic",
+        )}
+      >
+        {reply.passage ?? t("quote.elsewhere")}
+      </span>
+    </div>
+  );
+}
+
+/**
  * Going to a quote's message: what its card or chip says it goes to, what it
  * shows (its words, or that the message is gone or out of reach), and the
  * way there, which reads back to it when it is not held yet. `null` where
@@ -72,7 +109,7 @@ export function SentQuotes({ quotes }: { readonly quotes: ReadonlyArray<MessageQ
 function useGoToQuote(quote: MessageQuote) {
   const { t } = useI18n();
   const goTo = use(OpenQuote);
-  const author = useAuthor(quote.author);
+  const author = useAuthor(quote);
   const words = useWords(quote);
   const label =
     quote.author._tag === "operator"
@@ -88,8 +125,9 @@ function useGoToQuote(quote: MessageQuote) {
         ? t("quote.unreachable")
         : words;
   const settled = going === "looking" || going === "missing";
+  // A message brought over from Telegram is in the bot's Telegram conversation, not this one.
   const go =
-    goTo === null
+    goTo === null || quote.channel === "telegram"
       ? null
       : () => {
           if (settled) return;
@@ -105,7 +143,7 @@ function SentQuote({ quote }: { readonly quote: MessageQuote }) {
     <>
       <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium">
         {author.botId !== null && <FaceOf botId={author.botId} size={16} />}
-        <span className="truncate">{author.name}</span>
+        <span className="truncate">{author.from}</span>
       </span>
       <span className={cn("line-clamp-2 break-words opacity-75", lost && "italic")}>{shown}</span>
     </>
@@ -166,7 +204,7 @@ export function InlineSentQuote({ quote }: { readonly quote: MessageQuote }) {
   if (go === null) {
     return (
       <span title={title} className={inlineSentChip}>
-        <span className="sr-only">{t("quote.quoting", { name: author.name })}:</span>
+        <span className="sr-only">{t("quote.quoting", { name: author.from })}:</span>
         <InlineQuoteFace words={shown} lost={lost} />
       </span>
     );
@@ -272,14 +310,14 @@ function QuoteChip({
   readonly unavailable: boolean;
 }) {
   const { t } = useI18n();
-  const author = useAuthor(quote.author);
+  const author = useAuthor(quote);
   const words = useWords(quote);
   const reply = quote.quoted._tag === "message";
   const what = reply
     ? quote.author._tag === "operator"
       ? t("quote.replyingToYou")
-      : t("quote.replyingTo", { name: author.name })
-    : t("quote.quoting", { name: author.name });
+      : t("quote.replyingTo", { name: author.from })
+    : t("quote.quoting", { name: author.from });
   const Glyph = reply ? ReplyIcon : QuoteIcon;
   return (
     <li
@@ -287,12 +325,12 @@ function QuoteChip({
       className="appear flex h-7 max-w-full min-w-0 items-center gap-1 rounded-md bg-muted ps-1.5 pe-0.5 text-xs text-foreground"
     >
       <Glyph aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-      {author.botId === null ? (
+      {author.botId !== null && <FaceOf botId={author.botId} size={16} />}
+      {/* A bot's face names it; "You", and a quote brought over from Telegram, are words too. */}
+      {(author.botId === null || quote.channel === "telegram") && (
         <span aria-hidden className="shrink-0 font-medium">
-          {author.name}
+          {author.from}
         </span>
-      ) : (
-        <FaceOf botId={author.botId} size={16} />
       )}
       <span className="sr-only">{what}:</span>
       <span className="max-w-[16em] min-w-0 truncate">{words}</span>
@@ -368,14 +406,14 @@ export function InlineDraftQuote({
   readonly unavailable: boolean;
 }) {
   const { t } = useI18n();
-  const author = useAuthor(quote.author);
+  const author = useAuthor(quote);
   const words = useWords(quote);
   return (
     <span
       title={quote.comment === undefined ? words : `${words}\n\n${quote.comment}`}
       className={inlineDraftChip}
     >
-      <span className="sr-only">{t("quote.quoting", { name: author.name })}:</span>
+      <span className="sr-only">{t("quote.quoting", { name: author.from })}:</span>
       <QuoteIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
       <span className="ms-0.5 min-w-0 truncate">{words}</span>
       {onComment !== undefined && (

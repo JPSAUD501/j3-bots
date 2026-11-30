@@ -72,25 +72,42 @@ export interface CloudSpeechOptions {
   readonly removeFillers: boolean;
 }
 
+/**
+ * What a provider hears: a dictation's recording, mono 32-bit float PCM at
+ * `VOICE_SAMPLE_RATE`, little-endian, or a voice message's OGG file (Opus
+ * inside), which every provider reads as it is.
+ */
+export type CloudAudio =
+  | { readonly _tag: "pcm"; readonly pcm: Uint8Array }
+  | { readonly _tag: "ogg"; readonly bytes: Uint8Array };
+
 export class CloudSpeech extends Context.Service<
   CloudSpeech,
   {
     /** OpenRouter's models that transcribe and keep no data, read again every few minutes. */
     readonly models: Effect.Effect<ReadonlyArray<CloudVoiceModel>, CloudSpeechFailed>;
     /**
-     * The words of a finished recording, by `provider` with `key`. `pcm` is
-     * mono 32-bit float PCM at `VOICE_SAMPLE_RATE`, little-endian; `model`
-     * is OpenRouter's, which it needs chosen and still offered.
+     * The words of `audio`, by `provider` with `key`. `model` is
+     * OpenRouter's, which it needs chosen and still offered.
      */
     readonly transcribe: (input: {
       readonly provider: CloudVoiceProvider;
       readonly key: Redacted.Redacted<string>;
       readonly model: CloudVoiceModelId | null;
-      readonly pcm: Uint8Array;
+      readonly audio: CloudAudio;
       readonly options: CloudSpeechOptions;
     }) => Effect.Effect<string, CloudSpeechFailed>;
   }
 >()("@j3-bots/server/voice/CloudSpeech") {}
+
+/** A file a provider takes, as a form and as OpenRouter's JSON name it. */
+interface AudioFile {
+  readonly bytes: Uint8Array<ArrayBuffer>;
+  readonly type: string;
+  readonly name: string;
+  /** OpenRouter's `input_audio.format`. */
+  readonly format: "wav" | "ogg";
+}
 
 /** The recording as a WAV file of 16-bit samples, which every provider takes. */
 const waveOf = (pcm: Uint8Array): Uint8Array<ArrayBuffer> => {
@@ -142,10 +159,20 @@ export const withoutFillers = (text: string, language: string): string => {
     .trim();
 };
 
+/**
+ * The file a provider is sent: a recording as WAV; a voice message's OGG as
+ * it is, which OpenAI and xAI both read (**Read**, their transcription
+ * references) and OpenRouter takes as `ogg`.
+ */
+const fileOf = (audio: CloudAudio): AudioFile =>
+  audio._tag === "pcm"
+    ? { bytes: waveOf(audio.pcm), type: "audio/wav", name: "dictation.wav", format: "wav" }
+    : { bytes: new Uint8Array(audio.bytes), type: "audio/ogg", name: "voice.ogg", format: "ogg" };
+
 /** The request for OpenAI or xAI: a form with the recording last, since xAI reads nothing after it. */
 const formBody = (
   provider: "openai" | "xai",
-  wave: Uint8Array<ArrayBuffer>,
+  file: AudioFile,
   language: string,
   options: CloudSpeechOptions,
 ) => {
@@ -160,15 +187,15 @@ const formBody = (
     if (language !== "auto") form.set("format", "true");
     form.set("filler_words", String(!options.removeFillers));
   }
-  form.set("file", new Blob([wave], { type: "audio/wav" }), "dictation.wav");
+  form.set("file", new Blob([file.bytes], { type: file.type }), file.name);
   return HttpClientRequest.bodyFormData(form);
 };
 
 /** The request for OpenRouter: the recording in JSON, to providers that keep no data. */
-const openRouterBody = (model: string, wave: Uint8Array<ArrayBuffer>, language: string) =>
+const openRouterBody = (model: string, file: AudioFile, language: string) =>
   HttpClientRequest.bodyJsonUnsafe({
     model,
-    input_audio: { data: Buffer.from(wave).toString("base64"), format: "wav" },
+    input_audio: { data: Buffer.from(file.bytes).toString("base64"), format: file.format },
     ...(language === "auto" ? {} : { language }),
     provider: { zdr: true },
   });
@@ -220,7 +247,7 @@ export const layer = Layer.effect(
         readonly provider: CloudVoiceProvider;
         readonly key: Redacted.Redacted<string>;
         readonly model: CloudVoiceModelId | null;
-        readonly pcm: Uint8Array;
+        readonly audio: CloudAudio;
         readonly options: CloudSpeechOptions;
       }) {
         const { provider, model, options } = input;
@@ -231,12 +258,12 @@ export const layer = Layer.effect(
             return yield* new CloudSpeechFailed({ reason: "model" });
           }
         }
-        const wave = waveOf(input.pcm);
+        const file = fileOf(input.audio);
         const request = HttpClientRequest.post(ENDPOINTS[provider].url).pipe(
           HttpClientRequest.bearerToken(Redacted.value(input.key)),
           provider === "openrouter" && model !== null
-            ? openRouterBody(model, wave, language)
-            : formBody(provider === "xai" ? "xai" : "openai", wave, language, options),
+            ? openRouterBody(model, file, language)
+            : formBody(provider === "xai" ? "xai" : "openai", file, language, options),
         );
         const response = yield* execute(request).pipe(Effect.mapError(unavailable));
         if (response.status < 200 || response.status >= 300) {

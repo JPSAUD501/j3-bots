@@ -54,28 +54,11 @@ export {
   withStar,
 } from "./modelPicker.ts";
 export {
-  avatarBusy,
-  avatarFace,
   type AvatarContext,
   avatarMood,
   type AvatarMood,
-  type AvatarNear,
-  avatarNearness,
-  type AvatarPoke,
-  avatarSeed,
-  type AvatarSim,
-  type AvatarState,
-  avatarStates,
-  type AvatarTraits,
-  createAvatar,
   notificationState,
-  plainTraits,
-  pointerNear,
-  pokeAvatar,
-  setAvatarState,
   speakingUntil,
-  stepAvatar,
-  stillFace,
 } from "./avatar.ts";
 export {
   createLitter,
@@ -356,6 +339,7 @@ export {
   quoteText,
   reorderedQuotes,
   replyIn,
+  replyInApp,
   replyTo,
   rewrittenQuotes,
   sentQuotes,
@@ -452,6 +436,14 @@ export {
   type RosterSectionRows,
   rosterTarget,
 } from "./roster.ts";
+export {
+  rosterPreview,
+  type TelegramButton,
+  telegramButton,
+  telegramChatUrl,
+  type TelegramPlace,
+  telegramPlace,
+} from "./telegram.ts";
 export {
   ARRIVAL_LENGTH,
   arrivalsSettled,

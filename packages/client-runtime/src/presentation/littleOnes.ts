@@ -33,8 +33,10 @@ import {
   springStep,
   type AvatarFace,
   type SpringState,
+  avatarSeed,
+  seededDraw,
+  type AvatarPoke,
 } from "@j3-bots/design-tokens";
-import { avatarSeed, draw, type AvatarPoke } from "./avatar.ts";
 import { littleOneState, shownLittleOnes } from "./turnWork.ts";
 
 /** A turn's little ones as their family is drawn. */
@@ -278,7 +280,7 @@ function conceive(id: string, slot: number, due: number, place: LitterPlace): Li
   "worklet";
   let random = avatarSeed(id) || 1;
   const next = () => {
-    const [value, after] = draw(random);
+    const [value, after] = seededDraw(random);
     random = after;
     return value;
   };
@@ -667,8 +669,8 @@ function move(one: LittleSim, from: number, to: number, place: LitterPlace): Lit
   let blinkAt = one.blinkAt;
   let nextBlink = one.nextBlink;
   if (to > nextBlink && one.stage === "working") {
-    const [first, afterFirst] = draw(random);
-    const [second, afterSecond] = draw(afterFirst);
+    const [first, afterFirst] = seededDraw(random);
+    const [second, afterSecond] = seededDraw(afterFirst);
     random = afterSecond;
     blinkAt = to;
     nextBlink = to + (first < 0.2 ? 0.27 : 2.2 + second * 4.4);

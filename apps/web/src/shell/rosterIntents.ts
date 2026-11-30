@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { EntryTarget, RosterItemKey } from "@j3-bots/contracts";
+import type { AppTarget, RosterItemKey } from "@j3-bots/contracts";
 import type { RosterIntents } from "../components/RosterMenu";
 import type { ShellIntents } from "./data";
 
@@ -10,7 +10,7 @@ export interface RosterNavigation {
   readonly setDetailsOpen: (open: boolean) => void;
 }
 
-const isTarget = (key: RosterItemKey | null, target: EntryTarget) =>
+const isTarget = (key: RosterItemKey | null, target: AppTarget) =>
   key !== null &&
   (target._tag === "conversation"
     ? key._tag === "bot" && key.botId === target.botId

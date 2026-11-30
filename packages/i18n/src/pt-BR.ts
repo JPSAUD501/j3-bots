@@ -313,6 +313,9 @@ const sentences = {
   "quote.tooLong": "Selecione menos para citar",
   "quote.goTo": "Ir para a mensagem de {name}",
   "quote.goToYours": "Ir para a sua mensagem",
+  "quote.elsewhere": "Uma mensagem de outra conversa",
+  "message.forwardedFrom": "Encaminhada de {name}",
+  "message.forwarded": "Encaminhada",
   "quote.missing": "Esta mensagem não está mais aqui.",
   "quote.unreachable": "Não deu para encontrar esta mensagem. Tente mais tarde.",
   "quote.quoting": "Citando {name}",
@@ -331,6 +334,10 @@ const sentences = {
   "quote.sheet.hint": "Toque e segure o texto, depois arraste para selecionar.",
 
   "file.open": "Abrir {name}",
+  "file.voice.transcribed": "Mensagem de voz · transcrita",
+  "file.voice.notSetUp":
+    "Mensagem de voz · não transcrita: sem serviço de ditado em Configurações → Voz",
+  "file.voice.failed": "Mensagem de voz · o serviço de ditado não devolveu palavras",
   "file.opening": "Abrindo…",
   "file.save": "Salvar {name}",
   "file.viewer.close": "Fechar a imagem",
@@ -2302,7 +2309,7 @@ const sentences = {
   "local.move.body":
     "O J3 Bots grava seus bots num único arquivo, para o novo servidor importar: as conversas, a memória, as habilidades e os arquivos deles, a memória e as habilidades compartilhadas, os anexos, as rotinas, as salas e os segredos.",
   "local.move.stays":
-    "Os dispositivos pareados e os logins dos provedores ficam para trás: no novo servidor você pareia e entra de novo, e cada webhook ganha um endereço novo. Os bots daqui param assim que o arquivo estiver gravado.",
+    "Os dispositivos pareados, os logins dos provedores e o Telegram ficam para trás: no novo servidor você pareia, entra e configura o Telegram de novo, e cada webhook ganha um endereço novo. Os bots daqui param assim que o arquivo estiver gravado.",
   "local.move.passphrase": "Senha para os segredos",
   "local.move.passphrase.hint":
     "Pelo menos {min} caracteres. O novo servidor vai pedir essa senha.",
@@ -3888,6 +3895,122 @@ const sentences = {
     "Seu servidor já serve HTTPS, então o Tailscale não consegue ficar na frente dele.",
   "tailscale.unsupported.address":
     "Seu servidor escuta em um único endereço de rede, onde o Tailscale não consegue repassar as requisições. Defina o host dele como 0.0.0.0 ou 127.0.0.1 para usar o Tailscale.",
+  "telegram.linked":
+    "Conectado. Cada bot que você colocar no Telegram fala com você num chat só dele, e você responde por lá.",
+  "telegram.linkExpired":
+    "Este link não funciona mais. Crie outro no J3 Bots: Configurações → Telegram.",
+  "telegram.hubOnly": "É por aqui que o J3 Bots chega até você. Fale com cada bot no chat dele.",
+  "telegram.botReady": "{name} já está no Telegram: @{username}",
+  "telegram.command.stop": "Parar o que está fazendo",
+  "telegram.unsupported": "Só textos, fotos, arquivos e mensagens de voz chegam a {name}.",
+  "telegram.receiveTooBig":
+    "Esse arquivo passa de 20 MB, mais do que um bot do Telegram consegue receber.",
+  "telegram.sendTooBig": "{name} é grande demais para mandar aqui. Está no J3 Bots.",
+  "telegram.visual": "Esta mensagem tem uma imagem, que o J3 Bots mostra.",
+  "telegram.away":
+    "O J3 Bots ficou desligado por mais de um dia, então o que você mandou aqui antes disso pode não ter chegado.",
+  "telegram.card.answerInApp": "Responda isto no app do J3 Bots.",
+  "telegram.card.replyToAnswer": "Ou responda a esta mensagem com uma resposta sua.",
+  "telegram.card.answered": "Respondido: {answer}",
+  "telegram.card.closed": "Isto já foi respondido ou fechado.",
+  "telegram.card.failed": "Não deu certo. Tente de novo ou responda no J3 Bots.",
+  "telegram.sendFailed": "Isso não chegou a {name}. Tente mandar de novo.",
+  "telegram.notice.failed": "Não deu para terminar a resposta. O J3 Bots tem os detalhes.",
+  "telegram.notice.waiting": "{name} precisa de você no app do J3 Bots.",
+  "telegram.copy": "Copiar",
+  "telegram.copyFailed": "Não deu para copiar.",
+  "telegram.failed": "Não deu certo. Tente de novo.",
+  "telegram.cancel": "Cancelar",
+  "telegram.details.see": "Ver a conversa",
+  "telegram.name": "Telegram",
+  "telegram.button.open": "Abrir a conversa de {name} no Telegram",
+  "telegram.button.unread": "{name} escreveu no Telegram",
+  "telegram.button.waiting": "{name} está esperando por você no Telegram",
+  "telegram.button.live": "{name} está respondendo no Telegram",
+  "telegram.button.stopped": "O Telegram de {name} parou",
+  "telegram.history.title": "{name} no Telegram",
+  "telegram.history.opening": "É uma conversa à parte, separada da do app. {name} lembra das duas.",
+  "telegram.history.empty": "Vocês ainda não conversaram lá.",
+  "telegram.history.notReached": "Isto não chegou ao Telegram.",
+  "telegram.history.sendAgain": "Tentar de novo",
+  "telegram.history.readOnly": "Você escreve para {name} no Telegram.",
+  "telegram.history.openInTelegram": "Abrir no Telegram",
+  "telegram.history.close": "Fechar a conversa do Telegram",
+  "telegram.history.revoked":
+    "O Telegram não aceita mais o token deste bot, então nada chega a ele. O histórico continua aqui.",
+  "telegram.history.blocked":
+    "Você bloqueou {name} no Telegram. Desbloqueie por lá para conversar de novo.",
+  "telegram.history.cardBoth": "Responder aqui fecha no Telegram também.",
+  "telegram.replyInApp": "Responder no app",
+  "telegram.quoteFrom": "{name} · no Telegram",
+  "telegram.roster.last": "No Telegram: {text}",
+  "telegram.roster.waiting": "Esperando por você no Telegram",
+  "telegram.gap":
+    "O J3 Bots não leu o Telegram de {since} até aqui, mais de um dia: o que foi mandado nesse tempo pode ter se perdido.",
+  "telegram.state.active": "Funcionando",
+  "telegram.state.tokenRevoked": "Token revogado",
+  "telegram.state.conflict": "Outra coisa lê as mensagens dele",
+  "telegram.state.unreachable": "O Telegram não responde",
+  "telegram.state.blocked": "Bloqueado no Telegram",
+  "telegram.refusal.notAToken": "Isso não é um token de bot. Copie inteiro do BotFather.",
+  "telegram.refusal.unauthorized": "O Telegram não aceita este token. Copie um atual do BotFather.",
+  "telegram.refusal.unreachable": "O Telegram não respondeu. Tente de novo daqui a pouco.",
+  "telegram.refusal.inUse": "Este token já é usado aqui, pelo hub ou por outro bot.",
+  "telegram.token.label": "Token do bot",
+  "telegram.token.placeholder": "123456789:AA…",
+  "telegram.token.save": "Salvar",
+  "telegram.token.saving": "Conferindo com o Telegram…",
+  "telegram.details.notSetUp": "O Telegram ainda não está configurado.",
+  "telegram.details.setUp": "Configurar o Telegram",
+  "telegram.details.notLinked": "Conecte sua conta do Telegram primeiro.",
+  "telegram.details.link": "Conectar o Telegram",
+  "telegram.details.notOn": "{name} ainda não está no Telegram.",
+  "telegram.details.add": "Colocar {name} no Telegram",
+  "telegram.details.creating": "Confirme o bot novo no Telegram.",
+  "telegram.details.openAgain": "Abrir o Telegram de novo",
+  "telegram.details.unmanaged":
+    "Crie um bot para {name} no BotFather e cole o token dele aqui: seu hub não consegue criar bots.",
+  "telegram.details.on": "No Telegram como @{username}.",
+  "telegram.details.revokedManaged": "O token dele foi revogado. Seu hub pode dar um novo.",
+  "telegram.details.revokedOwn": "O token dele foi revogado. Cole um novo do BotFather.",
+  "telegram.details.reconnect": "Reconectar",
+  "telegram.details.blocked":
+    "Você bloqueou o bot no Telegram. Desbloqueie por lá para conversar de novo.",
+  "telegram.details.conflict":
+    "Outra coisa lê as mensagens deste bot: outro programa com o token dele, ou um webhook. Pare isso, e o J3 Bots continua.",
+  "telegram.details.unreachable": "O Telegram não responde. O J3 Bots continua tentando.",
+  "telegram.details.remove": "Tirar do Telegram",
+  "telegram.details.removeConfirm":
+    "{name} para de responder no Telegram. A conversa do Telegram continua aqui, e o bot continua no Telegram até você apagar no BotFather.",
+  "telegram.settings.title": "Telegram",
+  "telegram.settings.description":
+    "Converse com seus bots no Telegram, cada um num chat só dele. Nada passa pelo servidor de mais ninguém: o J3 Bots fala com o Telegram por bots que você cria.",
+  "telegram.settings.hub": "Seu hub",
+  "telegram.settings.hubHelp":
+    "Um bot seu conecta sua conta e cria um bot do Telegram para cada um dos seus bots. No Telegram, abra o @BotFather, mande /newbot, ligue o Bot Management Mode nas configurações dele e cole o token aqui.",
+  "telegram.settings.hubIs": "@{username}",
+  "telegram.settings.managed": "Cria os bots do Telegram dos seus bots.",
+  "telegram.settings.unmanaged":
+    "Não consegue criar bots: ligue o Bot Management Mode dele no BotFather. Até lá, você cola o token de cada bot.",
+  "telegram.settings.replaceHub": "Usar outro hub",
+  "telegram.settings.account": "Sua conta",
+  "telegram.settings.linkHelp":
+    "Abra o link no Telegram e toque em Iniciar. Ele funciona uma vez, por 10 minutos.",
+  "telegram.settings.link": "Conectar minha conta",
+  "telegram.settings.linkOpen": "Abrir o link",
+  "telegram.settings.linkedAs": "Conectado a {name}.",
+  "telegram.settings.linkedAsUsername": "Conectado a {name} (@{username}).",
+  "telegram.settings.unlink": "Desconectar",
+  "telegram.settings.unlinkConfirm":
+    "Seus bots param de responder no Telegram até você conectar uma conta de novo. As conversas do Telegram continuam aqui.",
+  "telegram.settings.bots": "Bots no Telegram",
+  "telegram.settings.noBots": "Nenhum ainda. Coloque um bot no Telegram pelos detalhes dele.",
+  "telegram.settings.turnOff": "Desligar o Telegram",
+  "telegram.settings.turnOffConfirm":
+    "O J3 Bots esquece seu hub, sua conta e o bot do Telegram de cada bot, e apaga os tokens. As conversas do Telegram continuam aqui; os bots continuam no Telegram até você apagar no BotFather.",
+  "telegram.details.removeTitle": "Tirar {name} do Telegram?",
+  "telegram.settings.unlinkTitle": "Desconectar sua conta do Telegram?",
+  "telegram.settings.turnOffTitle": "Desligar o Telegram?",
 } as const satisfies Catalog;
 
 export const ptBR: AddingNone<typeof sentences> = sentences;

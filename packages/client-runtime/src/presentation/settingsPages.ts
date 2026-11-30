@@ -20,6 +20,9 @@ import { providerGate } from "./engine.ts";
  *   which the bots use too, and signing out of them;
  * - `devices`: this device (signing it out, the desktop app's shortcut) and
  *   every paired one, with pairing another;
+ * - `telegram`: Telegram as a channel to the bots (decision 0133): the hub,
+ *   the linked account, which speaks with the operator's authority as a
+ *   paired device does, and the bots on it;
  * - `where`: where the bots live and moving them, in the desktop app and on
  *   a phone;
  * - `updates`: the versions the server and the app run, their updates, and
@@ -38,6 +41,7 @@ export type SettingsPage =
   | "secrets"
   | "browser"
   | "devices"
+  | "telegram"
   | "where"
   | "updates";
 
@@ -45,12 +49,13 @@ export type SettingsPage =
  * Settings' pages in the order they are listed, in groups set apart by space:
  * the operator's own, then what the bots run on and use, then this setup. A
  * client leaves out a page it has nothing for, as a browser does `where` and
- * `phone`, and `voice` facing a server older than dictation.
+ * `phone`, `voice` facing a server older than dictation, and `telegram`
+ * facing a server without Telegram.
  */
 export const settingsGroups: ReadonlyArray<ReadonlyArray<SettingsPage>> = [
   ["you", "notifications", "phone", "appearance", "voice"],
   ["providers", "usage", "connectors", "t3code", "secrets", "browser"],
-  ["devices", "where", "updates"],
+  ["devices", "telegram", "where", "updates"],
 ];
 
 /**

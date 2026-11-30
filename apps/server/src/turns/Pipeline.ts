@@ -9,12 +9,14 @@ import {
   ConnectorAppTool,
   connectorAppToolLabel,
   type ConversationMention,
+  type ElsewhereReply,
   EntryId,
   type EntryTarget,
   Invalid,
   type LookingAt,
   type Mentions,
   type MessageEntry,
+  type MessageOrigin,
   type MessagePage,
   type MessageQuote,
   NotFound,
@@ -76,6 +78,7 @@ import {
   fitsEngine,
   longestFitting,
   operatorMessage,
+  relayedOf,
   operatorZone,
   quotedRef,
   ROOM_ENTRIES_READ,
@@ -99,6 +102,7 @@ import {
   RoomReason,
   sameAudience,
   SessionRowId,
+  telegram,
   TurnsInvariant,
   type WakePayload,
 } from "./model.ts";
@@ -193,7 +197,11 @@ interface Unseen {
 
 /** A user envelope from its parts; `null` when none of them is left to deliver. */
 const userWake = (
-  base: { readonly at: DateTime.Utc; readonly timeZone: DateTime.TimeZone.Named },
+  base: {
+    readonly at: DateTime.Utc;
+    readonly timeZone: DateTime.TimeZone.Named;
+    readonly channel?: "telegram";
+  },
   since: ReadonlyArray<CatchUpItem>,
   parts: ReadonlyArray<WakePart>,
 ): Wake | null => {
@@ -212,7 +220,11 @@ const userWake = (
 
 /** A bot envelope of the teammates' messages; `null` when none of them is left to deliver. */
 const botWake = (
-  base: { readonly at: DateTime.Utc; readonly timeZone: DateTime.TimeZone.Named },
+  base: {
+    readonly at: DateTime.Utc;
+    readonly timeZone: DateTime.TimeZone.Named;
+    readonly channel?: "telegram";
+  },
   since: ReadonlyArray<CatchUpItem>,
   parts: ReadonlyArray<WakePart>,
 ): Wake | null => {
@@ -369,7 +381,17 @@ export class Pipeline extends Context.Service<
         /** The pages of the browser it asks about, each placed in `text` (decision 0123). */
         readonly pages?: ReadonlyArray<MessagePage>;
       },
-      /** The client whose socket sent it, for its usage data. */ client?: TelemetryClient,
+      from?: {
+        /** The client whose socket sent it, for its usage data. */
+        readonly client?: TelemetryClient;
+        /**
+         * `telegram` when the person wrote it in Telegram, where it goes into
+         * the bot's Telegram conversation and nowhere else. A bot's Telegram
+         * conversation takes nothing else: the apps only read it
+         * (`Conflict("telegram-read-only")`).
+         */
+        readonly channel?: "telegram";
+      },
     ) => Effect.Effect<EntryId, NotFound | Conflict | Invalid>;
     /** Sends a failed message again, as new wakes, to the recipients it failed for. */
     readonly retryMessage: (input: {
@@ -438,7 +460,7 @@ export const layer = Layer.effect(
       mentions: Mentions | undefined,
       conversationMentions: ReadonlyArray<ConversationMention>,
     ) {
-      if (target._tag === "conversation") {
+      if (target._tag !== "room") {
         if (mentions !== undefined && (mentions._tag !== "bots" || mentions.ids.length > 0)) {
           return yield* new Invalid({ reason: "mentions" });
         }
@@ -624,9 +646,18 @@ export const layer = Layer.effect(
         readonly lookingAt?: LookingAt;
         readonly quotes?: ReadonlyArray<QuoteRequest>;
         readonly pages?: ReadonlyArray<MessagePage>;
+        /** Only from Telegram: who wrote what the message forwards (`MessageEntry.forwardedFrom`). */
+        readonly forwardedFrom?: MessageOrigin;
+        /** Only from Telegram: the message of another chat it replies to. */
+        readonly repliesElsewhere?: ElsewhereReply;
       },
-      client?: TelemetryClient,
+      from: { readonly client?: TelemetryClient; readonly channel?: "telegram" } = {},
     ) {
+      const client = from.client;
+      if ((input.target._tag === "telegram") !== (from.channel === "telegram")) {
+        return yield* new Conflict({ reason: "telegram-read-only" });
+      }
+      const relayed = relayedOf(input);
       const { commandId, ...payload } = input;
       const named = input.conversationMentions ?? [];
       return yield* receipts.once({
@@ -635,7 +666,7 @@ export const layer = Layer.effect(
         payload,
         result: EntryId,
         apply: Effect.gen(function* () {
-          if (input.target._tag === "conversation") {
+          if (input.target._tag !== "room") {
             if (Option.isNone(yield* bots.find(input.target.botId))) {
               return yield* new NotFound({ resource: "bot" });
             }
@@ -673,7 +704,10 @@ export const layer = Layer.effect(
           // room at its widest, which it may be by then.
           const at = yield* DateTime.now;
           const base = { at, timeZone: yield* zoneOf };
-          const message = operatorMessage(at, input.text, files, placed, input.lookingAt);
+          const message = {
+            ...operatorMessage(at, input.text, files, placed, input.lookingAt),
+            ...relayed,
+          };
           const alone: Wake | null =
             room === undefined
               ? userWake(
@@ -740,6 +774,7 @@ export const layer = Layer.effect(
               ...(named.length === 0 ? {} : { conversationMentions: named }),
               ...(quotes.length === 0 ? {} : { quotes }),
               ...(pages.length === 0 ? {} : { pages }),
+              ...relayed,
               delivery:
                 behind?.unsent === true
                   ? { _tag: "pending", behindOpening: true }
@@ -781,6 +816,23 @@ export const layer = Layer.effect(
               // it, and goes once it has ended. Its retry is offered no more.
               yield* closeOpeningRetries(input.target.botId);
             }
+          } else if (input.target._tag === "telegram") {
+            // The person's word in the bot's Telegram conversation: a wake
+            // like the app's, whose turn speaks there (decision 0133). The
+            // app conversation's opening is the app's: it neither waits for
+            // nor gives way to this.
+            yield* wakes.record([
+              {
+                botId: input.target.botId,
+                kind: "user",
+                audience: telegram,
+                payload: { _tag: "message", entryId: entry.id },
+                sourceEntryId: entry.id,
+                hops: 0,
+                retryOf: null,
+                cause: { _tag: "operator" },
+              },
+            ]);
           } else if (room !== undefined) {
             yield* routing.operatorMessage({ room, message: entry });
           }
@@ -790,7 +842,7 @@ export const layer = Layer.effect(
               {
                 event: "message.sent",
                 properties: {
-                  place: input.target._tag === "conversation" ? "conversation" : "room",
+                  place: input.target._tag,
                   mention:
                     named.length > 0 ||
                     (mentions !== undefined &&
@@ -849,6 +901,9 @@ export const layer = Layer.effect(
           // A failed wake survives its room's archival, but goes again only
           // into a room that takes messages.
           const { target } = found.value;
+          // A bot's Telegram conversation is written from Telegram alone.
+          if (target._tag === "telegram")
+            return yield* new Conflict({ reason: "telegram-read-only" });
           if (target._tag === "room" && Option.isNone(yield* roomOf(target.roomId))) {
             return yield* new Conflict({ reason: "room-archived" });
           }
@@ -885,6 +940,9 @@ export const layer = Layer.effect(
             return yield* new NotFound({ resource: "entry" });
           }
           const notice = found.value.entry;
+          if (found.value.target._tag === "telegram") {
+            return yield* new Conflict({ reason: "telegram-read-only" });
+          }
           const [link] = yield* SqlSchema.findAll({
             Request: EntryId,
             Result: Schema.Struct({
@@ -1310,12 +1368,12 @@ export const layer = Layer.effect(
       const message: MessageEntry = found.value.entry;
       const { target } = found.value;
       const mentions =
-        target._tag === "conversation"
+        target._tag !== "room"
           ? yield* Effect.forEach(message.conversationMentions ?? [], (mention) =>
               mentionRef(target.botId, mention),
             )
           : [];
-      const quotes = target._tag === "conversation" ? yield* quoteRefs(target.botId, message) : [];
+      const quotes = target._tag !== "room" ? yield* quoteRefs(target.botId, message) : [];
       return {
         id: message.id,
         ...operatorMessage(
@@ -1325,6 +1383,7 @@ export const layer = Layer.effect(
           message.attachmentOffsets,
           message.lookingAt,
         ),
+        ...relayedOf(message),
         ...(mentions.length === 0 ? {} : { mentions }),
         ...(quotes.length === 0 ? {} : { quotes }),
         ...(message.pages === undefined || message.pages.length === 0
@@ -1383,6 +1442,7 @@ export const layer = Layer.effect(
         from,
         at: quote.saidAt,
         quoted: quotedRef(quote),
+        ...(quote.channel === undefined ? {} : { conversation: quote.channel }),
       } satisfies QuoteRef;
     });
     const quoteRefs = (botId: BotId, message: MessageEntry) =>
@@ -1815,7 +1875,11 @@ export const layer = Layer.effect(
       unseen: ReadonlyArray<Unseen>,
       room: LiveRoom | null,
     ) {
-      const base = { at: yield* DateTime.now, timeZone: yield* zoneOf };
+      const base = {
+        at: yield* DateTime.now,
+        timeZone: yield* zoneOf,
+        ...(plan.audience._tag === "telegram" ? { channel: "telegram" as const } : {}),
+      };
       const [head] = plan.wakes;
       if (head === undefined) {
         return yield* Effect.die(new TurnsInvariant({ invariant: "A plan carries a wake" }));

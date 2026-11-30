@@ -81,6 +81,7 @@ const LocatedRow = Schema.Struct({
   ...EntryRow.fields,
   conversation_bot_id: Schema.NullOr(BotId),
   room_id: Schema.NullOr(RoomId),
+  telegram_bot_id: Schema.NullOr(BotId),
 });
 
 const ENTRY_COLUMNS = `id, position, kind, author_kind, author_bot_id, body_json, created_at`;
@@ -140,10 +141,7 @@ export type EntryFrame =
 
 const scopeOf = (
   target: EntryTarget,
-): Extract<ChangeScope, { readonly _tag: "conversation" | "room" }> =>
-  target._tag === "conversation"
-    ? { _tag: "conversation", botId: target.botId }
-    : { _tag: "room", roomId: target.roomId };
+): Extract<ChangeScope, { readonly _tag: EntryTarget["_tag"] }> => target;
 
 /**
  * Entries of conversations and rooms. An entry is appended with the next place
@@ -235,10 +233,34 @@ export const layer = Layer.effect(
     const receipts = yield* CommandReceipts;
     const transaction = transactional(sql);
 
-    const targetColumn = (target: EntryTarget) =>
-      target._tag === "conversation"
-        ? sql`conversation_bot_id = ${target.botId}`
-        : sql`room_id = ${target.roomId}`;
+    const targetColumn = (target: EntryTarget) => {
+      switch (target._tag) {
+        case "conversation":
+          return sql`conversation_bot_id = ${target.botId}`;
+        case "telegram":
+          return sql`telegram_bot_id = ${target.botId}`;
+        case "room":
+          return sql`room_id = ${target.roomId}`;
+      }
+    };
+
+    /** The table that keeps a target's read mark, and its row's key. */
+    const markOf = (target: EntryTarget) => {
+      switch (target._tag) {
+        case "conversation":
+          return { table: sql`conversations`, row: sql`bot_id = ${target.botId}` };
+        case "telegram":
+          return { table: sql`telegram_conversations`, row: sql`bot_id = ${target.botId}` };
+        case "room":
+          return { table: sql`rooms`, row: sql`id = ${target.roomId}` };
+      }
+    };
+
+    /** What a read mark's move tells live subscribers changed: the bot's row, or the room's. */
+    const markScope = (target: EntryTarget): ChangeScope =>
+      target._tag === "room"
+        ? { _tag: "room", roomId: target.roomId }
+        : { _tag: "bot", botId: target.botId };
 
     /**
      * The entries that make a target unread: what a bot or J3 Bots wrote,
@@ -248,10 +270,8 @@ export const layer = Layer.effect(
     const counted = sql`author_kind <> 'operator' AND kind <> 'handoff'`;
 
     const exists = Effect.fn("Entries.exists")(function* (target: EntryTarget) {
-      const rows =
-        target._tag === "conversation"
-          ? yield* sql`SELECT 1 FROM conversations WHERE bot_id = ${target.botId}`
-          : yield* sql`SELECT 1 FROM rooms WHERE id = ${target.roomId}`;
+      const { table, row } = markOf(target);
+      const rows = yield* sql`SELECT 1 FROM ${table} WHERE ${row}`;
       return rows.length > 0;
     }, Effect.orDie);
 
@@ -375,6 +395,10 @@ export const layer = Layer.effect(
      */
     const notify = (target: EntryTarget, entry: Entry) =>
       Effect.gen(function* () {
+        // What is said in a bot's Telegram conversation, Telegram tells the
+        // person of: each message notifies once, where it was said
+        // (decision 0133).
+        if (target._tag === "telegram") return;
         const told = yield* presence.recipients(target, entry);
         if (told === null) return;
         yield* sql.afterCommit(presence.tell(told));
@@ -411,12 +435,14 @@ export const layer = Layer.effect(
         const author = entry.author;
         yield* sql`
           INSERT INTO entries (
-            id, conversation_bot_id, room_id, position, kind, author_kind, author_bot_id,
+            id, conversation_bot_id, room_id, telegram_bot_id, position, kind, author_kind,
+            author_bot_id,
             command_id, body_json, created_at, updated_at
           ) VALUES (
             ${id},
             ${input.target._tag === "conversation" ? input.target.botId : null},
             ${input.target._tag === "room" ? input.target.roomId : null},
+            ${input.target._tag === "telegram" ? input.target.botId : null},
             ${entry.order}, ${entry._tag}, ${author._tag},
             ${author._tag === "bot" ? author.botId : null},
             ${input.commandId ?? null}, ${yield* bodyOf(entry)}, ${at}, ${at}
@@ -488,7 +514,7 @@ export const layer = Layer.effect(
       Request: EntryId,
       Result: LocatedRow,
       execute: (id) => sql`
-        SELECT ${sql.literal(ENTRY_COLUMNS)}, conversation_bot_id, room_id
+        SELECT ${sql.literal(ENTRY_COLUMNS)}, conversation_bot_id, room_id, telegram_bot_id
         FROM entries WHERE id = ${id}
       `,
     });
@@ -496,13 +522,19 @@ export const layer = Layer.effect(
     const findRow = Effect.fn("Entries.findRow")(function* (id: EntryId) {
       const row = yield* findRowQuery(id);
       if (Option.isNone(row)) return Option.none();
-      const { conversation_bot_id: botId, room_id: roomId } = row.value;
+      const {
+        conversation_bot_id: botId,
+        room_id: roomId,
+        telegram_bot_id: telegramOf,
+      } = row.value;
       const target: EntryTarget | null =
         botId !== null
           ? { _tag: "conversation", botId }
           : roomId !== null
             ? { _tag: "room", roomId }
-            : null;
+            : telegramOf !== null
+              ? { _tag: "telegram", botId: telegramOf }
+              : null;
       if (target === null) return yield* Effect.die("An entry has a target");
       const [entry] = yield* toEntries([row.value]);
       if (entry === undefined) return yield* Effect.die("A row reads as an entry");
@@ -523,23 +555,14 @@ export const layer = Layer.effect(
       through: EntryOrder,
     ) {
       yield* requireTarget(target);
+      const { table, row } = markOf(target);
       yield* transaction(
         Effect.gen(function* () {
-          if (target._tag === "conversation") {
-            yield* sql`
-              UPDATE conversations SET read_through_order = ${through}
-              WHERE bot_id = ${target.botId}
-                AND (read_through_order IS NULL OR read_through_order < ${through})
-            `;
-            yield* changes.touch({ _tag: "bot", botId: target.botId });
-          } else {
-            yield* sql`
-              UPDATE rooms SET read_through_order = ${through}
-              WHERE id = ${target.roomId}
-                AND (read_through_order IS NULL OR read_through_order < ${through})
-            `;
-            yield* changes.touch({ _tag: "room", roomId: target.roomId });
-          }
+          yield* sql`
+            UPDATE ${table} SET read_through_order = ${through}
+            WHERE ${row} AND (read_through_order IS NULL OR read_through_order < ${through})
+          `;
+          yield* changes.touch(markScope(target));
         }),
       ).pipe(Effect.orDie);
     });
@@ -570,15 +593,9 @@ export const layer = Layer.effect(
         result: Schema.Void,
         apply: Effect.gen(function* () {
           yield* requireTarget(target);
-          if (target._tag === "conversation") {
-            yield* sql`UPDATE conversations ${moveBack} AND bot_id = ${target.botId}`.pipe(
-              Effect.orDie,
-            );
-            yield* changes.touch({ _tag: "bot", botId: target.botId });
-          } else {
-            yield* sql`UPDATE rooms ${moveBack} AND id = ${target.roomId}`.pipe(Effect.orDie);
-            yield* changes.touch({ _tag: "room", roomId: target.roomId });
-          }
+          const { table, row } = markOf(target);
+          yield* sql`UPDATE ${table} ${moveBack} AND ${row}`.pipe(Effect.orDie);
+          yield* changes.touch(markScope(target));
         }),
       });
     });
@@ -591,10 +608,8 @@ export const layer = Layer.effect(
         LIMIT 1
       `;
       const [last] = yield* Schema.decodeUnknownEffect(Schema.Array(EntryRow))(lastRows);
-      const mark =
-        target._tag === "conversation"
-          ? sql`(SELECT read_through_order FROM conversations WHERE bot_id = ${target.botId})`
-          : sql`(SELECT read_through_order FROM rooms WHERE id = ${target.roomId})`;
+      const { table, row } = markOf(target);
+      const mark = sql`(SELECT read_through_order FROM ${table} WHERE ${row})`;
       const unread = yield* sql`
         SELECT 1 FROM entries
         WHERE ${targetColumn(target)} AND ${counted}

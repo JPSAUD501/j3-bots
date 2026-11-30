@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { FaceLight } from "@j3-bots/client-runtime/presentation";
-import type { AvatarState } from "@j3-bots/client-runtime/presentation";
+import { type FaceLight } from "@j3-bots/client-runtime/presentation";
+import { type AvatarState } from "@j3-bots/design-tokens";
 import type { BotId } from "@j3-bots/contracts";
 import { View } from "react-native";
 import { BotAvatar } from "../components/avatar/BotAvatar.tsx";

@@ -16,7 +16,7 @@ These are the words J3 Bots uses in its interface, its prompts, its code and its
 
 ## Conversations
 
-**Conversation.** The single ongoing exchange between the operator and one bot. It is what the operator scrolls, searches and reads on every device. J3 Bots stores it. A conversation survives model changes, engine upgrades and session replacement.
+**Conversation.** The ongoing exchange between the operator and one bot in J3 Bots' apps. It is what the operator scrolls, searches and reads on every device. J3 Bots stores it. A conversation survives model changes, engine upgrades and session replacement. A bot on Telegram has a second one, its Telegram conversation.
 
 **Message.** One entry in a conversation or a room, written by the operator or by a bot. Bot messages are short by design.
 
@@ -27,6 +27,10 @@ These are the words J3 Bots uses in its interface, its prompts, its code and its
 **Asking about a page.** From the desktop app's browser, the operator can ask a bot about a page, a passage selected on it, a link or an image: the page goes in that bot's message as a chip where the operator put it, with the site's icon and the page's title, and the bot knows which tab it is in, so it can look at that tab itself ([0123](../decisions/0123-a-page-asked-about-stands-where-it-was-put.md)). A message asks about up to three pages, and only in a bot's conversation. The interface says "Ask *bot* about this" in English, "Perguntar a *bot* sobre isto" in Portuguese.
 
 **Mention.** A bot or room named with `@` in a message, picked from a list as the operator types. In a room, mentioning members says whom the message wakes. In a bot's conversation, a mention names one of the operator's other bots or a room that bot is in, and reaches no one: only the conversation's bot reads it, and it decides what to pass on with its own tools ([0092](../decisions/0092-a-mention-in-a-bots-conversation-points-and-delivers-nothing.md)). A mention shows as a chip, which opens what it names.
+
+**Telegram conversation.** The operator's private chat with a bot's own Telegram bot: a conversation of its own with that bot, with its own history, beside the one in the apps ([0133](../decisions/0133-a-bots-telegram-chat-is-a-conversation-of-its-own-that-the-apps-only-read.md)). The bot knows which of the two it was woken in, and what it says in a turn goes there. The apps only read it: a button in the bot's conversation header opens it, a card waiting there can be answered there, and **Reply in app** takes one of its messages into the bot's conversation to go on there ([0135](../decisions/0135-a-message-from-telegram-goes-on-in-the-app-as-a-reply.md)). What is said there notifies in Telegram, never in the apps. The interface says "Telegram", never shows Telegram's logo, and says "Reply in app" in English, "Responder no app" in Portuguese.
+
+**Hub.** The operator's own Telegram bot, made once in Telegram's BotFather, which links their Telegram account to J3 Bots and creates a Telegram bot for each bot they put on Telegram ([0134](../decisions/0134-telegram-links-through-the-operators-own-hub-and-the-linked-account-is-a-device.md)). The linked account is listed among the operator's devices; nobody else reaches the bots there.
 
 **Card.** A structured entry in a conversation that is not prose: a question with options, an approval request, a request for help in the bot's browser, a file, a routine that was created, a handoff between bots.
 
@@ -52,7 +56,7 @@ These are the words J3 Bots uses in its interface, its prompts, its code and its
 
 | Kind | Started by |
 | --- | --- |
-| `user` | The operator sent a message in the bot's conversation |
+| `user` | The operator sent a message in the bot's conversation, or in its Telegram conversation |
 | `room` | Something was said in a room and this bot should respond |
 | `bot` | A teammate sent this bot a message |
 | `routine` | One of the bot's routines came due or its trigger fired |

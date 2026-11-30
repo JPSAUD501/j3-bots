@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { DeviceId, type EntryTarget, RoomId, type RosterItem } from "@j3-bots/contracts";
+import { DeviceId, type AppTarget, RoomId, type RosterItem } from "@j3-bots/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import { at, bot } from "../../test/fixtures.ts";
 import type { Synced } from "../stores/synced.ts";
@@ -48,7 +48,7 @@ const roster: Synced<ReadonlyArray<RosterItem>> = {
 };
 const loading: Synced<ReadonlyArray<RosterItem>> = { _tag: "loading" };
 
-const about = (target: EntryTarget) => ({ target, pairing: phone });
+const about = (target: AppTarget) => ({ target, pairing: phone });
 
 describe("notificationOpening", () => {
   it("opens the conversation or room the notification is about, a hidden bot's included", () => {

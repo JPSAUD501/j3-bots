@@ -2,7 +2,7 @@
 import type { Attachment, Avatar, BotId } from "@j3-bots/contracts";
 import { eases, springs } from "@j3-bots/design-tokens";
 import { AppWindowIcon } from "lucide-react";
-import { type RefObject, useLayoutEffect, useRef } from "react";
+import { Fragment, type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
 import { messageStatus } from "@j3-bots/client-runtime";
 import {
   canReact,
@@ -20,10 +20,11 @@ import { tintOf } from "../lib/botTint";
 import { cn } from "../lib/cn";
 import { play } from "../lib/motion";
 import { useFocusAfterActions } from "../lib/useFocusAfterActions";
-import { FaceOf } from "./avatar/TeamAvatars";
+import { FaceOf } from "./avatar/FaceOf";
 import { MessageFile } from "./FileCard";
+import { VoiceTranscript } from "./VoiceTranscript";
 import { MessageText } from "./MessageText";
-import { ReplyButton, SentQuoteComments, SentQuotes } from "./Quotes";
+import { ElsewhereQuote, ReplyButton, SentQuoteComments, SentQuotes } from "./Quotes";
 import { type OnReact, ReactButton, ReactionPills, type ReactionView } from "./Reactions";
 import { ApplyThemeOffer } from "./ApplyThemeOffer";
 import { RecordOffer, type RecordScreen } from "./RecordOffer";
@@ -121,6 +122,12 @@ interface MessageBubbleProps {
    * message. Without it, as where the operator cannot write, it shows none.
    */
   readonly recordScreen?: RecordScreen;
+  /**
+   * What the operator can do with a message of a conversation they only read
+   * here, in place of React and Reply: a bar under it that shows while the
+   * pointer is on the message or focus is in it.
+   */
+  readonly readOnlyActions?: ReactNode;
 }
 
 /** One message: the operator's on the right and dark, a bot's on the left in a tint of its color. */
@@ -144,6 +151,7 @@ export function MessageBubble({
   reply,
   sourceLit = false,
   recordScreen,
+  readOnlyActions,
 }: MessageBubbleProps) {
   const ctx = usePresentation();
   const { t } = ctx.i18n;
@@ -169,6 +177,9 @@ export function MessageBubble({
   const shownQuotes = message.text === "" ? { placed: [], above: quotes } : sentQuotesShown(quotes);
   // The pages it asks about stand where the operator put them (decision 0123), text or none.
   const pages = message.pages ?? [];
+  // What a message from Telegram relays of others (decision 0133).
+  const forwardedFrom = message._tag === "message" ? message.forwardedFrom : undefined;
+  const repliesElsewhere = message._tag === "message" ? message.repliesElsewhere : undefined;
   // Only a bot offers, and only what this version knows.
   const recording =
     message._tag === "message" &&
@@ -280,7 +291,17 @@ export function MessageBubble({
           fromOperator ? "items-end" : "items-start",
         )}
       >
-        {(message.text !== "" || quotes.length > 0 || pages.length > 0) && (
+        {forwardedFrom !== undefined && (
+          <p className="px-1 text-2xs text-muted-foreground">
+            {forwardedFrom.name === ""
+              ? t("message.forwarded")
+              : t("message.forwardedFrom", { name: forwardedFrom.name })}
+          </p>
+        )}
+        {(message.text !== "" ||
+          quotes.length > 0 ||
+          pages.length > 0 ||
+          repliesElsewhere !== undefined) && (
           <div
             ref={bubbleRef}
             data-slot="bubble"
@@ -301,6 +322,7 @@ export function MessageBubble({
           >
             {/* One child, so a bot's text reveals with what it quotes. */}
             <div className="flex flex-col gap-1.5">
+              {repliesElsewhere !== undefined && <ElsewhereQuote reply={repliesElsewhere} />}
               {shownQuotes.above.length > 0 && <SentQuotes quotes={shownQuotes.above} />}
               {(message.text !== "" || pages.length > 0) && (
                 <MessageText
@@ -327,11 +349,12 @@ export function MessageBubble({
         {/* Files placed in the text stand there; others follow it. */}
         {placed === null &&
           message.attachments.map((attachment) => (
-            <MessageFile
-              key={attachment.id}
-              attachment={attachment}
-              onOpen={() => onOpenAttachment(attachment)}
-            />
+            <Fragment key={attachment.id}>
+              <MessageFile attachment={attachment} onOpen={() => onOpenAttachment(attachment)} />
+              {attachment.transcript !== undefined && (
+                <VoiceTranscript transcript={attachment.transcript} />
+              )}
+            </Fragment>
           ))}
         {(reacting !== null || reply !== undefined) && (
           // Beside the bubble's last line: before the operator's, after a bot's, React nearest.
@@ -352,6 +375,20 @@ export function MessageBubble({
           </div>
         )}
       </div>
+      {readOnlyActions !== undefined && (
+        // Over the top of what follows, so showing it moves nothing; kept in reach of the
+        // keyboard, and shown as focus comes into it.
+        <div
+          className={cn(
+            "pointer-events-none absolute top-full z-10 -mt-1 flex opacity-0 transition-opacity duration-(--duration-fast) ease-out group-focus-within/message:pointer-events-auto group-focus-within/message:opacity-100 group-hover/message:pointer-events-auto group-hover/message:opacity-100",
+            fromOperator ? "end-0" : "start-0",
+          )}
+        >
+          <div className="flex items-center gap-0.5 rounded-pill border border-border bg-popover p-0.5 text-popover-foreground shadow-raised">
+            {readOnlyActions}
+          </div>
+        </div>
+      )}
       {recording !== null && <RecordOffer recording={recording} />}
       {offeredTheme !== null && <ApplyThemeOffer themeId={offeredTheme} />}
       {reactions !== null && (

@@ -1,18 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Avatar, Bot, BotId, Room } from "@j3-bots/contracts";
 import {
-  avatarBusy,
-  avatarFace,
-  avatarSeed,
-  createAvatar,
-  pokeAvatar,
-  setAvatarState,
-  stepAvatar,
-  stillFace,
-  type AvatarPoke,
-  type AvatarState,
-} from "@j3-bots/client-runtime/presentation";
-import {
   AVATAR_EYE,
   avatarEye,
   avatarFrame,
@@ -26,6 +14,16 @@ import {
   stage,
   type AvatarFace,
   type AvatarShapeName,
+  avatarBusy,
+  avatarFace,
+  avatarSeed,
+  createAvatar,
+  pokeAvatar,
+  setAvatarState,
+  stepAvatar,
+  stillFace,
+  type AvatarPoke,
+  type AvatarState,
 } from "@j3-bots/design-tokens";
 import {
   createContext,

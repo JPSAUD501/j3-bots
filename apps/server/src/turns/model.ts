@@ -57,14 +57,20 @@ export class TurnsInvariant extends Schema.TaggedError<TurnsInvariant>()("TurnsI
 export class NotObserved extends Schema.TaggedError<NotObserved>()("NotObserved", {}) {}
 
 /**
- * Where a turn's speech goes: the bot's own conversation, or one room. A room
- * audience whose room was deleted keeps `room` with no id: nothing reaches it.
+ * Where a turn's speech goes: the bot's own conversation, one room, or the
+ * bot's Telegram conversation (decision 0133). A room audience whose room was
+ * deleted keeps `room` with no id: nothing reaches it.
  */
 export type Audience =
   | { readonly _tag: "conversation" }
-  | { readonly _tag: "room"; readonly roomId: RoomId | null };
+  | { readonly _tag: "room"; readonly roomId: RoomId | null }
+  | { readonly _tag: "telegram" };
 
 export const conversation: Audience = { _tag: "conversation" };
+export const telegram: Audience = { _tag: "telegram" };
+
+export const AudienceColumn = Schema.Literals(["conversation", "room", "telegram"]);
+export type AudienceColumn = typeof AudienceColumn.Type;
 
 /** The `audience` and `audience_room_id` columns of an audience. */
 export const audienceColumns = (audience: Audience) => ({
@@ -73,23 +79,63 @@ export const audienceColumns = (audience: Audience) => ({
 });
 
 export const audienceOf = (row: {
-  readonly audience: "conversation" | "room";
+  readonly audience: AudienceColumn;
   readonly audience_room_id: RoomId | null;
-}): Audience =>
-  row.audience === "conversation" ? conversation : { _tag: "room", roomId: row.audience_room_id };
+}): Audience => {
+  switch (row.audience) {
+    case "conversation":
+      return conversation;
+    case "telegram":
+      return telegram;
+    case "room":
+      return { _tag: "room", roomId: row.audience_room_id };
+  }
+};
 
 export const sameAudience = (a: Audience, b: Audience): boolean =>
-  a._tag === b._tag && (a._tag === "conversation" || (b._tag === "room" && a.roomId === b.roomId));
+  a._tag === "room" ? b._tag === "room" && a.roomId === b.roomId : a._tag === b._tag;
+
+/** The audience whose entries go to `target`, for the bot whose target it is. */
+export const audienceOfTarget = (target: EntryTarget): Audience => {
+  switch (target._tag) {
+    case "conversation":
+      return conversation;
+    case "telegram":
+      return telegram;
+    case "room":
+      return { _tag: "room", roomId: target.roomId };
+  }
+};
+
+/**
+ * Where a card the person answers waits, for a turn of `audience`: the bot's
+ * Telegram conversation for a turn there, where Telegram shows it with its
+ * buttons and the apps' history answers it too (decision 0133), and the
+ * bot's own conversation for every other, a room's included. Only cards
+ * answered with a choice go to Telegram; one that takes a secret, a sign-in
+ * or the browser waits in the app (`waitsInApp`).
+ */
+export const cardTarget = (botId: BotId, audience: Audience): EntryTarget =>
+  audience._tag === "telegram" ? { _tag: "telegram", botId } : { _tag: "conversation", botId };
+
+/**
+ * Whether a turn of `audience` is told that a card waits in the bot's own
+ * conversation: a room's, which never holds one, and a Telegram turn's for a
+ * card that needs the app.
+ */
+export const toldOfWaitingCard = (audience: Audience): boolean => audience._tag !== "conversation";
 
 /** Where an audience's entries go, if it still has a place. */
-export const targetOf = (botId: BotId, audience: Audience): EntryTarget | null =>
-  audience._tag === "conversation"
-    ? { _tag: "conversation", botId }
-    : audience.roomId === null
-      ? null
-      : { _tag: "room", roomId: audience.roomId };
-
-export const AudienceColumn = Schema.Literals(["conversation", "room"]);
+export const targetOf = (botId: BotId, audience: Audience): EntryTarget | null => {
+  switch (audience._tag) {
+    case "conversation":
+      return { _tag: "conversation", botId };
+    case "telegram":
+      return { _tag: "telegram", botId };
+    case "room":
+      return audience.roomId === null ? null : { _tag: "room", roomId: audience.roomId };
+  }
+};
 
 export const WakeKind = Schema.Literals(["user", "room", "bot", "routine", "system"]);
 export type WakeKind = typeof WakeKind.Type;

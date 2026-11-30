@@ -183,7 +183,14 @@ it.layer(server, { excludeTestServices: true })("voice socket", (it) => {
       assert.deepStrictEqual(yield* client.next, frame({ type: "done", text: "Olá, Wren." }));
       assert.deepStrictEqual(yield* client.next, { _tag: "closed", code: 1000 });
       assert.deepStrictEqual(cloud.heard.slice(before), [
-        { provider: "openai", key: "sk-test-voice", model: null, bytes: 64_000, language: "pt" },
+        {
+          provider: "openai",
+          key: "sk-test-voice",
+          model: null,
+          format: "pcm",
+          bytes: 64_000,
+          language: "pt",
+        },
       ]);
     }).pipe(Effect.scoped),
   );

@@ -5,6 +5,7 @@
  * translated; everything it shows is.
  */
 import {
+  type AppTarget,
   AttachmentId,
   type AvatarChoice,
   type BotAppDeleteEntry,
@@ -20,7 +21,6 @@ import {
   type Entry,
   EntryId,
   EntryOrder,
-  type EntryTarget,
   Invalid,
   LANGUAGES,
   type MessageQuote,
@@ -62,6 +62,8 @@ import {
   CloudVoiceModelId,
   type VoiceSettings,
   T3CodeAddress,
+  type TelegramStatus,
+  type TelegramSummary,
 } from "@j3-bots/contracts";
 import type {
   BrowserContextMenu,
@@ -92,6 +94,9 @@ import {
   type Spring,
   type Themed,
   type TypeInput,
+  type AvatarPoke,
+  avatarSeed,
+  avatarStates,
 } from "@j3-bots/design-tokens";
 import * as DateTime from "effect/DateTime";
 import { PlusIcon, SettingsIcon } from "lucide-react";
@@ -121,9 +126,6 @@ import {
   type SignInView,
 } from "@j3-bots/client-runtime";
 import {
-  type AvatarPoke,
-  avatarSeed,
-  avatarStates,
   buildTimeline,
   type ConnectorsPlace,
   EVERYONE,
@@ -153,6 +155,8 @@ import {
   unpagedAt,
   unquotedAt,
   withComment,
+  isQuotable,
+  replyInApp,
 } from "@j3-bots/client-runtime/presentation";
 import { themeName } from "@j3-bots/client-runtime/wording";
 import { Dialog } from "@base-ui/react/dialog";
@@ -269,11 +273,11 @@ import { BrowserHelpCard } from "../components/BrowserHelpCard";
 import { PointerStage } from "./PointerStage";
 import { Faces } from "../browser/Faces";
 import { QuietLine } from "../browser/QuietLine";
-import type {
-  BotBrowsing,
-  PinStrip,
-  TabLine,
-  ViewerTab,
+import {
+  type BotBrowsing,
+  type PinStrip,
+  type TabLine,
+  type ViewerTab,
 } from "@j3-bots/client-runtime/presentation";
 import { BrowsingBarView } from "../browser/BrowsingBar";
 import { CardBrowsingView } from "../browser/CardBrowsing";
@@ -290,6 +294,10 @@ import type { DictationSource } from "../components/Dictation";
 import { VoiceSection, VoiceTest } from "../components/VoiceSettings";
 import { sampleDictation, sampleVoice, sampleVoiceWith } from "./sampleVoice";
 import { Button } from "../components/ui/button";
+import { TelegramButton } from "../components/telegram/TelegramButton";
+import { TelegramDetails } from "../components/telegram/TelegramDetails";
+import { TelegramHistory } from "../components/telegram/TelegramHistory";
+import { sampleTelegramIntents } from "./sampleTelegram";
 import { Checkbox } from "../components/ui/checkbox";
 import { Confirm } from "../components/ui/confirm";
 import { lineField, textField } from "../components/ui/field";
@@ -498,6 +506,7 @@ export default function GalleryPage() {
                 <TailscaleGallerySection />
                 <UpdatesGallerySection />
                 <QuickAccessSection />
+                <TelegramSection />
                 <ShellSection />
                 <DesktopBrowserSection />
               </div>
@@ -1160,7 +1169,7 @@ function AvatarsSection() {
 const sampleNotification = (
   kind: NotificationKind,
   botId: BotId,
-  target: EntryTarget = { _tag: "conversation", botId },
+  target: AppTarget = { _tag: "conversation", botId },
 ): Notification => ({
   target,
   entryId: EntryId.make(`${kind}-${botId}`),
@@ -7980,12 +7989,231 @@ function QuickAccessSection() {
   );
 }
 
+/** Juniper on Telegram as the sample team has it, and the history's message it is quoted from. */
+const juniperTelegram = (() => {
+  const item = team.roster.find((each) => each._tag === "bot" && each.bot.id === ids.juniper);
+  const summary = item?._tag === "bot" ? item.telegram : undefined;
+  if (summary === undefined) throw new Error("The sample team has Juniper on Telegram.");
+  const said = team.entries[`telegram:${ids.juniper}`]?.findLast(
+    (entry) => entry._tag === "message" && entry.author._tag === "bot",
+  );
+  if (said?._tag !== "message" || !isQuotable(said)) {
+    throw new Error("Juniper's Telegram conversation has a message of Juniper's.");
+  }
+  return { summary, said };
+})();
+
+/** Each place a bot can stand with Telegram, as the sample's status would be there. */
+const telegramPlaces = (() => {
+  const status = team.telegram;
+  const hub = status.hub;
+  const bot = status.bots[0];
+  if (hub === null || bot === undefined) throw new Error("The sample team has a hub and a bot.");
+  const own = { ...hub, canManageBots: false };
+  return [
+    ["Telegram not set up: the way to Settings", { ...status, hub: null, account: null, bots: [] }],
+    [
+      "Set up, the account not linked: Link Telegram, then a button that opens the link",
+      { ...status, account: null, bots: [] },
+    ],
+    ["Linked, Juniper not there yet: the hub creates its bot", { ...status, bots: [] }],
+    [
+      "Linked, a hub that cannot create bots: the token of one the person made",
+      { ...status, hub: own, bots: [] },
+    ],
+    [
+      "Waiting for the person to confirm the new bot in Telegram",
+      { ...status, bots: [], creating: ids.juniper },
+    ],
+    ["On Telegram", status],
+    [
+      "Token revoked, a bot the hub made: Reconnect",
+      { ...status, bots: [{ ...bot, state: "token-revoked" }] },
+    ],
+    [
+      "Token revoked, a bot the person made: a new token",
+      { ...status, bots: [{ ...bot, managed: false, state: "token-revoked" }] },
+    ],
+    ["Blocked by the person in Telegram", { ...status, bots: [{ ...bot, blocked: true }] }],
+    ["Something else reads its messages", { ...status, bots: [{ ...bot, state: "conflict" }] }],
+    ["Telegram not answering", { ...status, bots: [{ ...bot, state: "unreachable" }] }],
+  ] as const satisfies ReadonlyArray<readonly [string, TelegramStatus]>;
+})();
+
+/** A bot's Telegram section in its details, at one place, its actions changing the frame's status. */
+function TelegramDetailsFrame({ label, initial }: { label: string; initial: TelegramStatus }) {
+  const [status, setStatus] = useState(initial);
+  const intents = useMemo(
+    () =>
+      sampleTelegramIntents(
+        () => status,
+        (change) => setStatus(change),
+      ),
+    [status],
+  );
+  return (
+    <Labeled label={label} className="w-80">
+      <div className="rounded-md border border-border p-4">
+        <TelegramDetails
+          bot={team.bots.juniper}
+          status={status}
+          intents={intents}
+          onSetUp={nothing}
+          onSee={nothing}
+        />
+      </div>
+    </Labeled>
+  );
+}
+
+/** Juniper's Telegram history on its own, as its pane shows it: with entries, or none yet. */
+function TelegramHistoryFrame({
+  label,
+  summary,
+  empty = false,
+}: {
+  label: string;
+  summary: TelegramSummary;
+  empty?: boolean;
+}) {
+  const source = useSampleSource();
+  const view = source.data.conversation({ _tag: "telegram", botId: ids.juniper });
+  return (
+    <Frame label={label} width={420} height={640}>
+      <TelegramHistory
+        bot={team.bots.juniper}
+        summary={summary}
+        view={empty ? { phase: "ready", items: [], hasOlder: false, loadingOlder: false } : view}
+        workSteps={source.data.workSteps}
+        submitting={source.data.submitting}
+        intents={{
+          ...timelineIntents,
+          markRead: source.intents.markRead,
+          loadOlder: source.intents.loadOlder,
+          revealEntry: source.intents.revealEntry,
+          telegram: source.intents.telegram,
+        }}
+        secrets={{ view: source.data.secrets, intents: source.intents.secrets }}
+        onReplyInApp={nothing}
+        onOpenPair={nothing}
+        onOpenRoom={nothing}
+        onOpenBot={nothing}
+        onClose={nothing}
+      />
+    </Frame>
+  );
+}
+
+function TelegramSection() {
+  const juniper = { _tag: "bot", botId: ids.juniper } as const;
+  const { summary, said } = juniperTelegram;
+  const quiet: TelegramSummary = { ...summary, waiting: false };
+  const buttonStates: ReadonlyArray<readonly [string, TelegramSummary]> = [
+    ["quiet", quiet],
+    ["unread", { ...quiet, unread: true }],
+    ["live", { ...quiet, live: true }],
+    ["waiting", summary],
+    ["stopped", { ...quiet, state: "token-revoked" }],
+  ];
+  return (
+    <>
+      <Section title="Telegram">
+        <Labeled label="The header's button: its dot for what is there, the waiting color for a card waiting; icon only on a phone">
+          <div className="flex flex-wrap items-center gap-3">
+            {buttonStates.map(([state, shown]) => (
+              <TelegramButton
+                key={state}
+                name="Juniper"
+                summary={shown}
+                open={false}
+                onToggle={nothing}
+              />
+            ))}
+            {/* A phone's width, where the button is its icon. */}
+            <div className="flex w-24 items-center gap-1 @container">
+              <TelegramButton name="Juniper" summary={summary} open={false} onToggle={nothing} />
+              <TelegramButton name="Juniper" summary={quiet} open onToggle={nothing} />
+            </div>
+          </div>
+        </Labeled>
+        <Labeled label="A reply brought over from Telegram, in Juniper's conversation in the app">
+          <MessageBubble
+            message={{
+              ...said,
+              author: { _tag: "operator" },
+              text: "Should I take two?",
+              quotes: [replyInApp(said)],
+            }}
+            position="single"
+            onOpenAttachment={nothing}
+            onRetry={nothing}
+          />
+        </Labeled>
+        <div className="flex flex-wrap gap-4">
+          {telegramPlaces.map(([label, status]) => (
+            <TelegramDetailsFrame key={label} label={label} initial={status} />
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-4">
+          <TelegramHistoryFrame
+            label="The history: read only, a question still waiting there, and a stretch the server did not read"
+            summary={summary}
+          />
+          <TelegramHistoryFrame label="Nothing said there yet" summary={quiet} empty />
+          <TelegramHistoryFrame
+            label="Its token revoked: the history stays readable"
+            summary={{ ...quiet, state: "token-revoked" }}
+          />
+          <TelegramHistoryFrame
+            label="Blocked by the person in Telegram"
+            summary={{ ...quiet, blocked: true }}
+          />
+        </div>
+        <SettingsFrame label="Settings → Telegram" wide page="telegram" height={760} />
+        <SettingsFrame
+          label="Settings → Telegram on a phone"
+          wide={false}
+          page="telegram"
+          height={760}
+        />
+      </Section>
+      <Section title="Telegram in the shell" stacked>
+        <Frame
+          label="Desktop, 1280 px: Juniper's Telegram history beside its conversation; Reply in app puts a message in the conversation's composer"
+          width={1280}
+          height={760}
+        >
+          <ShellFrame initial={juniper} telegram />
+        </Frame>
+        <div className="flex flex-wrap gap-6">
+          <Frame
+            label="Tablet, 900 px: the Telegram button opens the history over the conversation"
+            width={900}
+            height={640}
+          >
+            {/* Closed at first: a dialog open on load would hold the whole gallery's focus. */}
+            <ShellFrame initial={juniper} />
+          </Frame>
+          <Frame
+            label="Phone: the Telegram button is its icon alone; the history takes the screen"
+            width={390}
+            height={760}
+          >
+            <ShellFrame initial={juniper} />
+          </Frame>
+        </div>
+      </Section>
+    </>
+  );
+}
+
 /** A whole shell in a frame, with its own selection and its own copy of the sample team. */
 function ShellFrame({
   initial,
   initialPair = null,
   initialApps = null,
   details = false,
+  telegram = false,
   browser = false,
   sharedBrowser = false,
   firstRun = false,
@@ -7997,6 +8225,8 @@ function ShellFrame({
   /** The Apps screen shown in place of a conversation. */
   initialApps?: AppsPlace | null;
   details?: boolean;
+  /** The bot's Telegram conversation's history open. */
+  telegram?: boolean;
   /** The bot's browser open on its front tab. */
   browser?: boolean;
   /** The server shares its tabs, so every tab is listed and the person may open and close them. */
@@ -8023,6 +8253,7 @@ function ShellFrame({
     setApps(place);
   };
   const [detailsOpen, setDetailsOpen] = useState(details);
+  const [telegramOpen, setTelegramOpen] = useState(telegram);
   const [browserTarget, setBrowserTarget] = useState<BrowserTabRef | "front" | null>(
     browser ? "front" : null,
   );
@@ -8042,22 +8273,38 @@ function ShellFrame({
             setPair(null);
             setApps(null);
             setBrowserTarget(null);
+            setTelegramOpen(false);
           },
           setDetailsOpen: (open) => {
             setDetailsOpen(open);
-            if (open) setBrowserTarget(null);
+            if (open) {
+              setBrowserTarget(null);
+              setTelegramOpen(false);
+            }
+          },
+          telegramOpen: telegramOpen && selected?._tag === "bot",
+          setTelegramOpen: (open) => {
+            setTelegramOpen(open);
+            if (open) {
+              setBrowserTarget(null);
+              setDetailsOpen(false);
+            }
           },
           browser: browserTarget,
           keepBrowser: setBrowserTarget,
           setBrowser: (target) => {
             setBrowserTarget(target);
-            if (target !== null) setDetailsOpen(false);
+            if (target !== null) {
+              setDetailsOpen(false);
+              setTelegramOpen(false);
+            }
           },
           openBrowserOf: (botId, tab) => {
             setSelected({ _tag: "bot", botId });
             setPair(null);
             setApps(null);
             setDetailsOpen(false);
+            setTelegramOpen(false);
             setBrowserTarget(tab);
           },
           rowLink: (item) =>

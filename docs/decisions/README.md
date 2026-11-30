@@ -88,7 +88,7 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0091](0091-a-share-goes-straight-to-a-bot-and-a-widget-keeps-one-in-sight.md) | A share goes straight to a bot, and a widget keeps one in sight | Accepted |
 | [0092](0092-a-mention-in-a-bots-conversation-points-and-delivers-nothing.md) | A mention in a bot's conversation points, and delivers nothing | Accepted |
 | [0093](0093-a-connectors-app-is-part-of-the-bots-reply.md) | A connector's app is part of the bot's reply, in every display mode, and tells its bot what it shows | Accepted |
-| [0094](0094-a-message-quotes-messages-a-reply-whole-a-quote-a-passage.md) | A message quotes messages: a reply whole, a quote a passage | Accepted, amended by 0106 and 0118 |
+| [0094](0094-a-message-quotes-messages-a-reply-whole-a-quote-a-passage.md) | A message quotes messages: a reply whole, a quote a passage | Accepted, amended by 0106, 0118 and 0135 |
 | [0095](0095-little-ones-a-turn-handed-off-stay-until-they-are-home.md) | Little ones a turn handed off stay until they are home | Accepted |
 | [0096](0096-dictation-goes-through-the-engines-speech-recognition-and-stays-on-the-operators-machines.md) | Dictation lands in the composer, through the J3 Bots server | Accepted; where speech becomes words amended by [0107](0107-dictation-goes-to-the-operators-cloud-provider-and-the-server-runs-no-speech-model.md) |
 | [0097](0097-whats-new-ships-with-the-apps-and-follows-the-servers-version.md) | What's new ships with the apps, and follows the server's version | Accepted |
@@ -127,5 +127,8 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0130](0130-a-bot-uses-the-phone-over-its-link-with-what-the-person-turns-on-there.md) | A bot uses the phone over its link, with what the person turns on there | Accepted for 0.19 |
 | [0131](0131-a-bot-app-is-the-persons-made-by-a-bot-with-typed-data-every-bot-shares.md) | A bot app is the person's, made by a bot, with typed data every bot shares | Accepted for 0.19 |
 | [0132](0132-the-pinned-strip-is-the-persons-and-their-bots-arrange-it.md) | The Pinned strip is the person's, and their bots arrange it | Accepted for 0.19 |
+| [0133](0133-a-bots-telegram-chat-is-a-conversation-of-its-own-that-the-apps-only-read.md) | A bot's Telegram chat is a conversation of its own, which the apps only read | Accepted for 0.20 |
+| [0134](0134-telegram-links-through-the-operators-own-hub-and-the-linked-account-is-a-device.md) | Telegram links through the operator's own hub, and the linked account is a device | Accepted for 0.20 |
+| [0135](0135-a-message-from-telegram-goes-on-in-the-app-as-a-reply.md) | A message from Telegram goes on in the app as a reply | Accepted for 0.20 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

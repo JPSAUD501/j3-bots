@@ -1,3 +1,4 @@
+import { pointerNear, type AvatarNear } from "@j3-bots/design-tokens";
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
  * The one frame loop of the page. Everything that moves frame by frame moves
@@ -22,7 +23,6 @@
  * The pointer reaches an avatar only from close by (`pointerNear`): past that
  * the avatar is not told of it.
  */
-import { pointerNear, type AvatarNear } from "@j3-bots/client-runtime/presentation";
 
 /** One avatar as the loop drives it. */
 export interface Animated {

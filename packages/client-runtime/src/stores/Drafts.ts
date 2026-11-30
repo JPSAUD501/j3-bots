@@ -5,7 +5,7 @@ import {
   BotId,
   type ConversationMention,
   DeviceId,
-  type EntryTarget,
+  type AppTarget,
   type LookingAt,
   type Mentions,
   MessageQuote,
@@ -198,7 +198,7 @@ export type DraftSendResult =
 
 /** A draft another window sent or changed under this one. */
 export interface DraftChangedElsewhere {
-  readonly target: EntryTarget;
+  readonly target: AppTarget;
   /** This window was sending the draft, and sent nothing. */
   readonly whileSending: boolean;
   /**
@@ -420,7 +420,7 @@ export class Drafts extends Context.Service<
      * text no longer marks are placed nowhere.
      */
     readonly setText: (
-      target: EntryTarget,
+      target: AppTarget,
       text: string,
       mentions?: ReadonlyArray<DraftMention>,
       order?: ReadonlyArray<string>,
@@ -432,7 +432,7 @@ export class Drafts extends Context.Service<
      * `sending` takes no files.
      */
     readonly attach: (
-      target: EntryTarget,
+      target: AppTarget,
       files: ReadonlyArray<{ readonly name: string; readonly body: Blob }>,
       at?: number,
     ) => Effect.Effect<void>;
@@ -447,12 +447,12 @@ export class Drafts extends Context.Service<
      * the recording is left as it was.
      */
     readonly attachRecording: (
-      target: EntryTarget,
+      target: AppTarget,
       recording: DraftRecording,
       at?: number,
     ) => Effect.Effect<boolean>;
     /** Takes a file out of the draft, stopping its upload. */
-    readonly detach: (target: EntryTarget, key: string) => Effect.Effect<void>;
+    readonly detach: (target: AppTarget, key: string) => Effect.Effect<void>;
     /**
      * Adds a quote to the draft (decision 0094): a reply takes the place of
      * the draft's reply, first; a passage goes once, with its mark at `at` in
@@ -462,12 +462,12 @@ export class Drafts extends Context.Service<
      * `not-now` while it is `sending`.
      */
     readonly quote: (
-      target: EntryTarget,
+      target: AppTarget,
       quote: MessageQuote,
       at?: number,
     ) => Effect.Effect<"added" | "full" | "not-now">;
     /** Takes the quote at `index` out of the draft, and its mark when its passage had one. */
-    readonly unquote: (target: EntryTarget, index: number) => Effect.Effect<void>;
+    readonly unquote: (target: AppTarget, index: number) => Effect.Effect<void>;
     /**
      * Adds a page of the browser the operator asks about to the draft
      * (decision 0123), its mark at `at` in the text, or after it. A page the
@@ -476,12 +476,12 @@ export class Drafts extends Context.Service<
      * and with `not-now` while it is `sending`.
      */
     readonly askAbout: (
-      target: EntryTarget,
+      target: AppTarget,
       page: AskedPage,
       at?: number,
     ) => Effect.Effect<"added" | "full" | "not-now">;
     /** Takes the draft's page at `index` out, and its mark. */
-    readonly unask: (target: EntryTarget, index: number) => Effect.Effect<void>;
+    readonly unask: (target: AppTarget, index: number) => Effect.Effect<void>;
     /**
      * Moves the draft to the outbox in one storage transaction, so a crash
      * leaves it in exactly one of them, and sending twice sends once: the
@@ -494,7 +494,7 @@ export class Drafts extends Context.Service<
      * with the draft.
      */
     readonly send: (
-      target: EntryTarget,
+      target: AppTarget,
       addressing?: Addressing,
       context?: Effect.Effect<WindowContext | undefined>,
     ) => Effect.Effect<DraftSendResult>;
@@ -542,9 +542,9 @@ export class Drafts extends Context.Service<
      * draft, as a new change to the draft as it is now. The draft's files
      * stay, placed after the text put back.
      */
-    readonly restore: (target: EntryTarget) => Effect.Effect<void>;
+    readonly restore: (target: AppTarget) => Effect.Effect<void>;
     /** Lets go of the text on offer for `restore`. */
-    readonly dismiss: (target: EntryTarget) => Effect.Effect<void>;
+    readonly dismiss: (target: AppTarget) => Effect.Effect<void>;
     /**
      * Erases every draft of `pairing` on the device, and, while this window
      * still follows it, stops every upload and drops every draft here. It
@@ -742,7 +742,7 @@ export const layer = Layer.effect(
     // key, so a burst of keystrokes costs a few writes, never a queue of them.
     // Each write claims the draft as this window last read or wrote it, as
     // `send` does: a window never writes over what another window sent or changed.
-    const queued = new Map<string, EntryTarget>();
+    const queued = new Map<string, AppTarget>();
     // The writer is writing the drafts it last took.
     let writing = false;
     // A change made here is not kept yet: queued, being written, or to be tried again.
@@ -751,7 +751,7 @@ export const layer = Layer.effect(
     /** The drafts the writer has yet to write, by key. Every change to them settles `saving`. */
     const unwritten = {
       has: (key: string) => queued.has(key),
-      set: (key: string, target: EntryTarget) => {
+      set: (key: string, target: AppTarget) => {
         queued.set(key, target);
         settleSaving();
       },
@@ -764,7 +764,7 @@ export const layer = Layer.effect(
         settleSaving();
       },
       /** Hands the writer every draft to write; it is writing them until `written`. */
-      take: (): ReadonlyArray<EntryTarget> => {
+      take: (): ReadonlyArray<AppTarget> => {
         const targets = [...queued.values()];
         queued.clear();
         writing = true;
@@ -811,7 +811,7 @@ export const layer = Layer.effect(
      * not, the draft stays as this window holds it, not saved, and the writer
      * reads it again. Runs under the lock.
      */
-    const reload = (target: EntryTarget, pairing: DeviceId) => {
+    const reload = (target: AppTarget, pairing: DeviceId) => {
       const key = targetKey(target);
       return Effect.gen(function* () {
         const value = (yield* storage.readAll("drafts")).get(key);
@@ -895,7 +895,7 @@ export const layer = Layer.effect(
      * shows, or shows what another window kept instead. Runs under the lock.
      */
     const writeOne = Effect.fn("Drafts.write")(
-      function* (target: EntryTarget, pairing: DeviceId) {
+      function* (target: AppTarget, pairing: DeviceId) {
         const key = targetKey(target);
         if (stale.has(key)) return yield* reload(target, pairing);
         const record = keptOf(state.get().get(key) ?? empty);
@@ -984,7 +984,10 @@ export const layer = Layer.effect(
             for (const key of new Set([...stored.keys(), ...known.keys()])) {
               if (stored.get(key) === known.get(key)) continue;
               const target = keyTarget(key);
-              if (Option.isSome(target)) yield* reload(target.value, pairing);
+              // Drafts are only ever of a conversation or a room the apps write in.
+              if (Option.isSome(target) && target.value._tag !== "telegram") {
+                yield* reload(target.value, pairing);
+              }
             }
           }),
         ).pipe(
@@ -1000,7 +1003,7 @@ export const layer = Layer.effect(
      * Changes one draft in memory at once, unless it is `sending`, and has the
      * writer keep it when what the device keeps of it changed.
      */
-    const changeNow = (target: EntryTarget, update: (draft: Draft) => Draft) => {
+    const changeNow = (target: AppTarget, update: (draft: Draft) => Draft) => {
       const key = targetKey(target);
       const before = state.get().get(key) ?? empty;
       if (before.sending || closed()) return;
@@ -1013,11 +1016,11 @@ export const layer = Layer.effect(
       show(key, after);
       if (toKeep) Queue.offerUnsafe(wake, void 0);
     };
-    const change = (target: EntryTarget, update: (draft: Draft) => Draft) =>
+    const change = (target: AppTarget, update: (draft: Draft) => Draft) =>
       Effect.sync(() => changeNow(target, update));
 
     /** Replaces the file `fileKey` with `file` while it uploads: once it has stopped, the upload has no say. */
-    const replaceFileNow = (target: EntryTarget, fileKey: string, file: DraftFile) =>
+    const replaceFileNow = (target: AppTarget, fileKey: string, file: DraftFile) =>
       changeNow(target, (draft) =>
         draft.files.some((candidate) => candidate.key === fileKey && candidate._tag === "uploading")
           ? {
@@ -1026,7 +1029,7 @@ export const layer = Layer.effect(
             }
           : draft,
       );
-    const replaceFile = (target: EntryTarget, fileKey: string, file: DraftFile) =>
+    const replaceFile = (target: AppTarget, fileKey: string, file: DraftFile) =>
       Effect.sync(() => replaceFileNow(target, fileKey, file));
 
     /**
@@ -1075,7 +1078,7 @@ export const layer = Layer.effect(
     };
 
     const setText = (
-      target: EntryTarget,
+      target: AppTarget,
       text: string,
       mentions: ReadonlyArray<DraftMention> = [],
       order?: ReadonlyArray<string>,
@@ -1087,7 +1090,7 @@ export const layer = Layer.effect(
         return stopDropped(before, state.get().get(key));
       });
 
-    const restore = (target: EntryTarget) =>
+    const restore = (target: AppTarget) =>
       locked(
         Effect.sync(() => {
           const key = targetKey(target);
@@ -1098,7 +1101,7 @@ export const layer = Layer.effect(
         }),
       );
 
-    const dismiss = (target: EntryTarget) =>
+    const dismiss = (target: AppTarget) =>
       locked(Effect.sync(() => offer(targetKey(target), null)));
 
     /** The draft with `entries` placed together at `at` in its text, or after it. */
@@ -1120,7 +1123,7 @@ export const layer = Layer.effect(
      * failed. It stops when that pairing ends.
      */
     const startUpload = Effect.fnUntraced(function* (
-      target: EntryTarget,
+      target: AppTarget,
       fileKey: string,
       local: LocalFile,
       upload: (
@@ -1167,7 +1170,7 @@ export const layer = Layer.effect(
     });
 
     const attach = Effect.fn("Drafts.attach")(function* (
-      target: EntryTarget,
+      target: AppTarget,
       added: ReadonlyArray<{ readonly name: string; readonly body: Blob }>,
       at?: number,
     ) {
@@ -1211,7 +1214,7 @@ export const layer = Layer.effect(
     });
 
     const attachRecording = Effect.fn("Drafts.attachRecording")(function* (
-      target: EntryTarget,
+      target: AppTarget,
       recording: DraftRecording,
       at?: number,
     ) {
@@ -1293,7 +1296,7 @@ export const layer = Layer.effect(
       return true;
     });
 
-    const detach = (target: EntryTarget, fileKey: string) =>
+    const detach = (target: AppTarget, fileKey: string) =>
       Effect.suspend(() => {
         const upload = uploads.get(fileKey);
         uploads.delete(fileKey);
@@ -1308,7 +1311,7 @@ export const layer = Layer.effect(
         }).pipe(Effect.andThen(upload === undefined ? Effect.void : Fiber.interrupt(upload)));
       });
 
-    const quote = (target: EntryTarget, added: MessageQuote, at?: number) =>
+    const quote = (target: AppTarget, added: MessageQuote, at?: number) =>
       Effect.sync((): "added" | "full" | "not-now" => {
         const draft = state.get().get(targetKey(target)) ?? empty;
         if (draft.sending || closed()) return "not-now";
@@ -1320,10 +1323,10 @@ export const layer = Layer.effect(
         return "added";
       });
 
-    const unquote = (target: EntryTarget, index: number) =>
+    const unquote = (target: AppTarget, index: number) =>
       change(target, (draft) => unquotedAt(draft, index));
 
-    const askAbout = (target: EntryTarget, page: AskedPage, at?: number) =>
+    const askAbout = (target: AppTarget, page: AskedPage, at?: number) =>
       Effect.sync((): "added" | "full" | "not-now" => {
         const draft = state.get().get(targetKey(target)) ?? empty;
         if (draft.sending || closed()) return "not-now";
@@ -1333,11 +1336,11 @@ export const layer = Layer.effect(
         return "added";
       });
 
-    const unask = (target: EntryTarget, index: number) =>
+    const unask = (target: AppTarget, index: number) =>
       change(target, (draft) => unpagedAt(draft, index));
 
     const send = Effect.fn("Drafts.send")(function* (
-      target: EntryTarget,
+      target: AppTarget,
       addressing?: Addressing,
       context?: Effect.Effect<WindowContext | undefined>,
     ) {

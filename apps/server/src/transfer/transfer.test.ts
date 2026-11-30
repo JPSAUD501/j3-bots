@@ -174,8 +174,8 @@ const rewrite = (
 
 /**
  * A home where Ana has a conversation, a session, a memory file and a value
- * secret, a webhook routine made as a client makes it, a shared skill, and a paired device: what
- * moving it must carry or leave behind.
+ * secret, a webhook routine made as a client makes it, a shared skill, a paired device, and
+ * Telegram set up with Ana on it: what moving it must carry or leave behind.
  */
 const populatedHome = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
@@ -198,6 +198,26 @@ const populatedHome = Effect.gen(function* () {
     yield* sql`
       INSERT INTO devices (id, name, token_hash, paired_at)
       VALUES ('device-phone', 'Phone', 'token-hash-of-the-phone', '2026-11-01T00:00:00.000Z')
+    `;
+    yield* sql`
+      INSERT INTO devices (id, name, token_hash, paired_at)
+      VALUES ('device-telegram', 'Telegram', 'token-hash-of-telegram', '2026-11-01T00:00:00.000Z')
+    `;
+    yield* sql`
+      INSERT INTO telegram_account (id, telegram_id, name, username, language, device_id, linked_at)
+      VALUES (1, 4242, 'Ana', NULL, 'en', 'device-telegram', '2026-11-01T00:00:00.000Z')
+    `;
+    yield* sql`
+      INSERT INTO telegram_hub (id, telegram_id, username, name, can_manage_bots, created_at, updated_at)
+      VALUES (1, 700, 'ana_hub_bot', 'Hub', 1, '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z')
+    `;
+    yield* sql`
+      INSERT INTO telegram_conversations (bot_id, created_at)
+      VALUES (${ana.id}, '2026-11-01T00:00:00.000Z')
+    `;
+    yield* sql`
+      INSERT INTO telegram_bots (bot_id, telegram_id, username, managed, delivered_seq, created_at, updated_at)
+      VALUES (${ana.id}, 701, 'ana_bot', 1, 0, '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z')
     `;
     // Made as a client makes it, so its receipt holds its address too.
     const routine = yield* (yield* Routines).create({
@@ -277,6 +297,24 @@ it.effect(
         assert.strictEqual(yield* workspaceOf(from.ana), layout.workspace(from.ana));
         const [devices] = yield* sql<{ readonly n: number }>`SELECT COUNT(*) AS n FROM devices`;
         assert.strictEqual(devices?.n, 0);
+        const [accounts] = yield* sql<{ readonly n: number }>`
+          SELECT COUNT(*) AS n FROM telegram_account
+        `;
+        // The linked Telegram account is a device of the server it left, and links again here.
+        assert.strictEqual(accounts?.n, 0);
+        // Telegram's hub and bots go with their tokens, which stay behind:
+        // Telegram is set up again here. Ana's Telegram conversation comes.
+        const [telegram] = yield* sql<{
+          readonly hubs: number;
+          readonly bots: number;
+          readonly conversations: number;
+        }>`
+          SELECT
+            (SELECT COUNT(*) FROM telegram_hub) AS hubs,
+            (SELECT COUNT(*) FROM telegram_bots) AS bots,
+            (SELECT COUNT(*) FROM telegram_conversations) AS conversations
+        `;
+        assert.deepStrictEqual(telegram, { hubs: 0, bots: 0, conversations: 1 });
         const texts = (yield* conversation(from.ana)).flatMap((entry) =>
           entry._tag === "message" ? [entry.text] : [],
         );
