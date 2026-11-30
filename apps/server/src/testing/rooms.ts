@@ -22,7 +22,7 @@ import {
   command,
   createBot,
   engineSession,
-  flushed,
+  flushedAll,
   received,
   stopSettled,
   turnEnded,
@@ -85,7 +85,7 @@ export const operatorWrites = (
 
 /** Every member's session took what it can take now. */
 export const settle = (members: ReadonlyArray<Member>) =>
-  Effect.forEach(members, (member) => flushed(member.bot.id), { discard: true });
+  flushedAll(members.map((member) => member.bot.id));
 
 let calls = 0;
 
