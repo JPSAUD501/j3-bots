@@ -182,6 +182,7 @@ const phoneLink: Feature = {
     en: "Settings → Phone, on the Android app.",
     "pt-BR": "Configurações → Celular, no app Android.",
   },
+  pulls: [481],
 };
 
 const phoneTools: Feature = {
@@ -207,6 +208,7 @@ const phoneTools: Feature = {
     "pt-BR":
       "Configurações → Celular → O que os bots podem usar, no app Android, com Ficar conectado ligado.",
   },
+  pulls: [484],
 };
 
 const botApps: Feature = {
