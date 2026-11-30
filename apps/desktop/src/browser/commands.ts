@@ -108,6 +108,8 @@ export const makeCommand = (options: {
   readonly screenshot: (ref: BrowserTabRef, area: ScreenshotArea, to: "clipboard" | "file") => void;
   /** `id`'s window fills the screen, or stops filling it. */
   readonly fullscreen: (id: BrowserWindowId) => void;
+  /** Shows `ref`'s page's article over it, or the page again. */
+  readonly reader: (ref: BrowserTabRef, on: boolean) => void;
   readonly changed: () => void;
   readonly runFork: (effect: Effect.Effect<void>) => void;
   /** The extensions of the shared tabs, which carry out the person's commands on them. */
@@ -437,6 +439,10 @@ export const makeCommand = (options: {
       case "media":
         // Like muting, it plays with the page's sound and video, not with the page: the bots go on.
         runFork(mediaAction(contents, asked.action));
+        return;
+      case "reader":
+        // Reading is looking, not using the page: the bots go on.
+        options.reader(asked.tab, asked.on);
         return;
       case "stop":
         contents.stop();

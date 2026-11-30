@@ -96,6 +96,7 @@ import { makeAutofillMenu } from "./autofillMenu.ts";
 import { type Download, makeCommand, type Sender, zoomPage } from "./commands.ts";
 import { type MenuAsked, type PageAction, type PageMenuItem, pageMenu } from "./contextMenu.ts";
 import { mediaOf, type PageMedia, pictureInPictureAt } from "./media.ts";
+import { makePageReader } from "./reader.ts";
 import { savedName } from "./files.ts";
 import type { FormOfferShown } from "./forms.ts";
 import { screenshotOf } from "./screenshot.ts";
@@ -346,6 +347,8 @@ export const serveBrowser = (options: {
   readonly preload: string;
   /** The script that draws the bots' pointers in the tabs' pages. */
   readonly drawing: string;
+  /** Reader mode's script, run in the tabs' pages (`reader.page.ts`). */
+  readonly reader: string;
   readonly fromApp: (event: IpcMainEvent | IpcMainInvokeEvent) => boolean;
   /** The server the app keeps, which alone the browser may be linked to. */
   readonly server: Effect.Effect<ServerOrigin | null>;
@@ -431,6 +434,22 @@ export const serveBrowser = (options: {
     const media = new Map<BrowserTabRef, PageMedia>();
     /** The tabs whose media is being read again, as some starts or stops. */
     const mediaReads = yield* FiberMap.make<BrowserTabRef>();
+    /** Reader mode, run in the tabs' pages. */
+    const pageReader = makePageReader(
+      yield* Effect.cached(
+        fs
+          .readFileString(options.reader)
+          .pipe(
+            Effect.catch((error) =>
+              Effect.as(Effect.logWarning("Reader mode has no script to run", error), null),
+            ),
+          ),
+      ),
+    );
+    /** The tabs whose page reads as an article: true while the tab shows the article. */
+    const reading = new Map<BrowserTabRef, boolean>();
+    /** The tabs whose page is being asked whether it reads as an article. */
+    const readerChecks = yield* FiberMap.make<BrowserTabRef>();
     /** What hears that the last of the browser's open windows has closed. */
     const windowClosed = new Set<() => void>();
 
@@ -896,6 +915,7 @@ export const serveBrowser = (options: {
         audible: contents.isCurrentlyAudible(),
         muted: contents.isAudioMuted(),
         media: media.get(ref) ?? null,
+        reader: !reading.has(ref) ? "unavailable" : reading.get(ref) === true ? "on" : "available",
         icon: browser.icon(ref),
         asking: permissions.asking(ref),
         using: [...permissions.using(ref)],
@@ -1529,6 +1549,16 @@ export const serveBrowser = (options: {
           case "offered":
             changed();
             return;
+          case "automated": {
+            // A bot drives the page itself: the article over it gives way.
+            const tab = browser.tab(event.tab);
+            if (event.automated && reading.get(event.tab) === true && tab !== undefined) {
+              reading.set(event.tab, false);
+              runFork(pageReader.hide(tab.contents));
+            }
+            changed();
+            return;
+          }
           case "filled":
             // As Chromium's autofill leaves the person in the filled field, not on the key.
             focusPage(event.tab);
@@ -1562,6 +1592,8 @@ export const serveBrowser = (options: {
             runFork(FiberMap.remove(settling, event.tab));
             runFork(FiberMap.remove(mediaReads, event.tab));
             media.delete(event.tab);
+            runFork(FiberMap.remove(readerChecks, event.tab));
+            reading.delete(event.tab);
             stopFilling(event.tab);
             autofill.hide(event.tab);
             held.delete(event.tab);
@@ -1602,6 +1634,7 @@ export const serveBrowser = (options: {
             ),
           ).pipe(Effect.asVoid),
         );
+        checkReadable(ref, contents);
         // Whatever was on its way arrived, failed or turned into a download.
         strip.pending(ref, null);
         returning.delete(ref);
@@ -1630,7 +1663,11 @@ export const serveBrowser = (options: {
         changed();
       });
       contents.on("did-navigate-in-page", (_event, url, isMainFrame) => {
-        if (isMainFrame) standing = standingNow(url);
+        if (isMainFrame) {
+          standing = standingNow(url);
+          // A page that changes in place may now read as an article, or no longer.
+          checkReadable(ref, contents);
+        }
         changed();
       });
       contents.on("did-start-navigation", (details) => {
@@ -1661,6 +1698,9 @@ export const serveBrowser = (options: {
         // The page that played is gone, and its media with it.
         runFork(FiberMap.remove(mediaReads, ref));
         media.delete(ref);
+        // A new page: the article of the last is gone with it, and this one is yet to be read.
+        runFork(FiberMap.remove(readerChecks, ref));
+        reading.delete(ref);
         if (url !== "about:blank") strip.navigated(ref, url);
         // A site's first page after a launch takes the zoom the person kept for it; Chromium
         // holds it for the site's next pages while the app runs. A private tab keeps none:
@@ -1781,6 +1821,53 @@ export const serveBrowser = (options: {
     };
 
     /** Asks where to save `ref`'s page as a PDF, and saves it there. */
+    /**
+     * Asks the page of `ref` whether it reads as an article, once it settles:
+     * a site's page, and not while it shows the article.
+     */
+    const checkReadable = (ref: BrowserTabRef, contents: WebContents) => {
+      if (reading.get(ref) === true) return;
+      if (!/^https?:/.test(contents.getURL())) {
+        if (reading.delete(ref)) changed();
+        return;
+      }
+      runFork(
+        FiberMap.run(
+          readerChecks,
+          ref,
+          Effect.map(pageReader.readable(contents), (readable) => {
+            if (Option.isNone(readable) || reading.get(ref) === true) return;
+            if (readable.value) reading.set(ref, false);
+            else reading.delete(ref);
+            changed();
+          }),
+        ).pipe(Effect.asVoid),
+      );
+    };
+
+    /** Shows the article of `ref`'s page over it, or the page again: never while a bot drives it. */
+    const readIn = (ref: BrowserTabRef, on: boolean) => {
+      const tab = browser.tab(ref);
+      if (tab === undefined || !reading.has(ref) || reading.get(ref) === on) return;
+      if (on && tab.automated()) return;
+      runFork(
+        on
+          ? Effect.map(pageReader.show(tab.contents), (shown) => {
+              // A page whose article Readability cannot find after all offers none.
+              if (shown) reading.set(ref, true);
+              else reading.delete(ref);
+              changed();
+            })
+          : Effect.andThen(
+              pageReader.hide(tab.contents),
+              Effect.sync(() => {
+                if (reading.has(ref)) reading.set(ref, false);
+                changed();
+              }),
+            ),
+      );
+    };
+
     const savePdf = (ref: BrowserTabRef) => {
       const tab = browser.tab(ref);
       const window = paneOf(ref)?.window;
@@ -2340,6 +2427,7 @@ export const serveBrowser = (options: {
       savePdf,
       screenshot,
       fullscreen,
+      reader: readIn,
       changed,
       runFork,
       extensions,

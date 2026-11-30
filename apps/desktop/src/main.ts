@@ -686,6 +686,7 @@ const program = Effect.gen(function* () {
     appOrigin: APP_ORIGIN,
     preload,
     drawing: path.join(app.getAppPath(), "dist", "presence.js"),
+    reader: path.join(app.getAppPath(), "dist", "reader.js"),
     fromApp,
     server: Effect.map(settings.get, ({ server }) => server),
     servers: Stream.map(settings.changes, ({ server }) => server),

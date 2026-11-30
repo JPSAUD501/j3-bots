@@ -25,6 +25,9 @@ import { defineConfig } from "vite-plus";
 // `dist/notices`.
 // The bots' pointers the browser draws in its pages (decision 0110), which the
 // web client's build bundles with the client's own pointer: `dist/presence.js`.
+// Reader mode's page script, with Mozilla's Readability (Apache-2.0) in it,
+// is a script of its own that the main process runs in a page: `dist/reader.js`,
+// with Readability's license in `dist/notices/readability`.
 // The preload script is CommonJS, the only form a sandboxed preload can be.
 // J3 Link's relay is CommonJS too, a script on its own that the browsers
 // start, which the app copies out of its build (src/chromeLink/host.ts).
@@ -63,6 +66,7 @@ export default defineConfig({
         { from: "notices/uiohook/*", to: "dist/native/uiohook" },
         { from: "NOTICE", to: "dist/notices/desktop-browser" },
         { from: "../web/dist-presence/presence.js", to: "dist" },
+        { from: "node_modules/@mozilla/readability/LICENSE.md", to: "dist/notices/readability" },
         { from: "../../packages/browser/NOTICE", to: "dist/notices/browser" },
         ...[
           "package.json",
@@ -109,6 +113,18 @@ export default defineConfig({
       outDir: "dist",
       clean: false,
       outExtensions: () => ({ js: ".cjs" }),
+    },
+    {
+      ...shared(),
+      // Run in a page, in a world of its own: everything it uses is in it.
+      platform: "browser",
+      entry: { reader: "src/browser/reader.page.ts" },
+      format: "iife",
+      outDir: "dist",
+      clean: false,
+      sourcemap: false,
+      minify: true,
+      outputOptions: { entryFileNames: "[name].js" },
     },
   ],
 });

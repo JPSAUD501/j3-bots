@@ -95,7 +95,9 @@ export type LocalBrowserEvent =
    * `box` in the page's viewport, or left it (null): where the app lists the
    * saved addresses (decision 0144).
    */
-  | { readonly type: "formField"; readonly tab: BrowserTabRef; readonly asked: FieldAsked | null };
+  | { readonly type: "formField"; readonly tab: BrowserTabRef; readonly asked: FieldAsked | null }
+  /** A bot came on the tab, or left it. */
+  | { readonly type: "automated"; readonly tab: BrowserTabRef; readonly automated: boolean };
 
 /** The desktop's browser, for the server's link and for the app's own view of it. */
 export interface DesktopBrowser {
@@ -1316,7 +1318,10 @@ export const makeDesktopBrowser = (options: {
             return Effect.andThen(
               entry.tab.automation(automated),
               // A page that held what a bot may not have loads again without it first.
-              options.permissions.automation(entry.tab, automated),
+              Effect.andThen(
+                options.permissions.automation(entry.tab, automated),
+                tellApp({ type: "automated", tab, automated }),
+              ),
             );
           }),
         emulate: ({ tab, view }) =>

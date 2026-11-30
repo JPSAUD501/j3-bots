@@ -673,6 +673,7 @@ const sentences = {
   "desktopBrowser.media.play": "Reproduzir",
   "desktopBrowser.media.pause": "Pausar",
   "desktopBrowser.media.pictureInPicture": "Picture in picture",
+  "desktopBrowser.reader": "Modo de leitura",
   "desktopBrowser.tabStrip.closeOthers": "Fechar as outras abas",
   "desktopBrowser.tabStrip.closeAfter": "Fechar as abas depois desta",
   "desktopBrowser.tabStrip.toNewWindow": "Mover aba para uma nova janela",
