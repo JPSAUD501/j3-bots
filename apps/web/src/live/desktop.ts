@@ -4,8 +4,6 @@ import type {
   BrowserTabRef,
   DeviceId,
   Language,
-  PairingCode,
-  PairingLinkTarget,
   UpdateChannel,
 } from "@j3-bots/contracts";
 import {
@@ -31,6 +29,8 @@ import {
   AppLink,
   AppWindowTarget,
   BRIDGE_KEY,
+  type ConfirmedPairing,
+  type LinkPairing,
   ConnectResult,
   type DesktopMode,
   type Destination,
@@ -133,22 +133,21 @@ export interface Desktop {
   /** The server the operator named, or `null` until they have. */
   readonly server: URL | null;
   /**
-   * The code of the pairing link the operator followed to `server`, for the
-   * pairing screen to start with, or `null`.
+   * The pairing the operator confirmed from a link to `server` before the
+   * app kept it, for the page to pair with at once, or `null`.
    */
-  readonly pairingCode: PairingCode | null;
+  readonly pairing: ConfirmedPairing | null;
   /** Where the bots live, or `null` until the operator has chosen. */
   readonly mode: DesktopMode | null;
   /**
-   * Checks the address the operator typed and keeps it if a J3 Bots server
-   * answers there. `pairing` is the pairing link that filled the address in:
-   * once the server it names is kept, the page that loads next starts the
-   * pairing screen with its code (`pairingCode`). `null` when the app gave no
-   * answer the page understands.
+   * Checks the address and keeps it if a J3 Bots server answers there.
+   * `pairing` is the pairing the operator confirmed from a link to that
+   * server: once it is kept, the page that loads next pairs with it
+   * (`pairing`). `null` when the app gave no answer the page understands.
    */
   readonly connect: (
     address: string,
-    pairing: PairingLinkTarget | null,
+    pairing: LinkPairing | null,
   ) => Promise<ConnectResult | null>;
   /**
    * Forgets the server, with everything this page kept for it, and opens the
@@ -538,7 +537,7 @@ export const desktop: Desktop | null = Option.match(Option.fromNullOr(hostedBrid
         ask(() => bridge.setBrowserSpelling(encodeSpelling(spelling)), decodeSpelling),
     },
     server: bridge.state.server === null ? null : new URL(bridge.state.server),
-    pairingCode: bridge.state.pairingCode,
+    pairing: bridge.state.pairing,
     mode: bridge.state.mode,
     connect: (address, pairing) =>
       ask(

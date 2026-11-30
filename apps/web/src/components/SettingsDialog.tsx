@@ -122,6 +122,7 @@ import { PairingQr } from "./PairingQr";
 import { TailscaleReach } from "./TailscaleReach";
 import { PhoneAccessSetting } from "./PhoneAccess";
 import { Section, SwitchRow } from "./SettingsSection";
+import { SetUpApps } from "./SetUpApps";
 import { SignOutDevice } from "./SignOutDevice";
 import { SkeletonRows } from "./ui/skeleton";
 import { UsageSection } from "./UsageSection";
@@ -190,6 +191,7 @@ export type SettingsData = Pick<
   | "recentTurns"
   | "browserSignIns"
   | "signInUnencrypted"
+  | "serverVersion"
   | "secrets"
   | "personLogins"
   | "connectors"
@@ -604,6 +606,12 @@ function PageBody({
               onStartPairing={intents.startPairing}
             />
           )}
+          <SetUpApps
+            connected={data.connected}
+            onStartPairing={intents.startPairing}
+            serverVersion={data.serverVersion}
+            inDesktopApp={intents.server !== undefined || intents.local !== undefined}
+          />
           <DevicesSection
             devices={data.devices}
             connected={data.connected}

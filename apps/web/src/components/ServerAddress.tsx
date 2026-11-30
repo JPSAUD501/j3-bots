@@ -11,8 +11,6 @@ import { BackToWhere } from "./LocalMode";
 interface ServerAddressProps {
   /** Resolves with the app's answer; once connected, the page loads again on that server. */
   readonly onConnect: (address: string) => Promise<ConnectResult | null>;
-  /** The address the field starts with, as from a pairing link; the operator still continues. */
-  readonly initialAddress?: string;
   /** A sentence about a link that led here, said above the form. */
   readonly notice?: string | null;
   /** Back to the choice of where the bots live, where this computer can run them. */
@@ -25,14 +23,13 @@ interface ServerAddressProps {
  */
 export function ServerAddress({
   onConnect,
-  initialAddress = "",
   notice = null,
   onBack,
 }: ServerAddressProps) {
   const { t, parts } = useI18n();
   const fieldId = useId();
   const errorId = useId();
-  const [address, setAddress] = useState(initialAddress);
+  const [address, setAddress] = useState("");
   const [state, setState] = useState<
     | { readonly _tag: "editing" }
     | { readonly _tag: "checking" }

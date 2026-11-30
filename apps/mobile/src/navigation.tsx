@@ -70,6 +70,7 @@ import { Toasts } from "./toast.tsx";
 import { BotCardProvider } from "./components/BotCard.tsx";
 import { FileOpenerProvider } from "./conversation/FileOpener.tsx";
 import { FlightHost } from "./onboarding/handoff.tsx";
+import { useAnswerPairLinks } from "./pairingLinks.ts";
 
 /**
  * One route per screen. On a phone they stack: the roster, a bot's or room's
@@ -293,8 +294,8 @@ function withBotCard({ children }: { readonly children: ReactElement }) {
   return <BotCardProvider>{children}</BotCardProvider>;
 }
 
-/** What a paired device shows. */
-export function Main() {
+/** What a paired device shows, of `server`. */
+export function Main({ server }: { readonly server: URL }) {
   const i18n = useI18n();
   const { t } = i18n;
   const theme = useNavigationTheme();
@@ -304,6 +305,7 @@ export function Main() {
     <KeyboardProvider>
       <PresentationProvider>
         <Toasts>
+          <PairLinksWhilePaired server={server} />
           <FileOpenerProvider>
             <NavigationContainer ref={navigation} onReady={() => setReady(true)} theme={theme}>
               <Stack.Navigator screenOptions={screenOptions} screenLayout={withBotCard}>
@@ -405,4 +407,10 @@ export function Main() {
       </PresentationProvider>
     </KeyboardProvider>
   );
+}
+
+/** Answers the pairing links a paired phone is opened at (`useAnswerPairLinks`). */
+function PairLinksWhilePaired({ server }: { readonly server: URL }) {
+  useAnswerPairLinks(server);
+  return null;
 }

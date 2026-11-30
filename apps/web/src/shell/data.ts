@@ -270,6 +270,8 @@ export interface ShellData {
    * encrypted, as Linux had no keyring the app could use when it was stored.
    */
   readonly signInUnencrypted: boolean;
+  /** The release the server runs, whose apps Settings offers to install; null until it is known. */
+  readonly serverVersion: string | null;
 }
 
 /**

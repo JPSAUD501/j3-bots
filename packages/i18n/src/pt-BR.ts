@@ -2451,8 +2451,15 @@ const sentences = {
     "Os bots que você moveu deste computador {when} deixaram os dados deles aqui.",
   "pairing.server": "Servidor: {address}",
 
-  "links.pairingServer":
-    "Este link de pareamento é para {address}. Confira se é o seu servidor e continue: a próxima tela já traz o código.",
+  "links.connect.title": "Conectar a este servidor?",
+  "links.connect.body":
+    "Um link pede para conectar este dispositivo aos bots neste endereço. Continue só se foi você quem abriu o link.",
+  "links.connect.submit": "Conectar",
+  "links.connect.connecting": "Conectando…",
+  "links.connect.cancel": "Agora não",
+  "links.expired": "Este link expirou ou já foi usado. Gere um novo onde você o pegou.",
+  "links.unreadable":
+    "Esse link do J3 Bots não pode ser aberto. Gere um novo em Configurações → Dispositivos e abra de novo.",
   "links.nameServerFirst":
     "Conecte ao seu servidor e pareie este dispositivo primeiro, depois abra esse link de novo.",
   "links.pairFirst": "Pareie este dispositivo primeiro. O link abre assim que ele estiver pareado.",
@@ -2923,6 +2930,39 @@ const sentences = {
   "settings.pair.address": "Endereço no código QR",
   "settings.pair.expires": "Vale uma vez, até {time}",
   "settings.pair.failed": "Nenhum código foi gerado. Tente de novo.",
+  "settings.apps": "Apps",
+  "settings.apps.setUp": "Configurar",
+  "settings.apps.desktop": "App para computador",
+  "settings.apps.desktop.hint": "Seus bots numa janela própria neste computador.",
+  "settings.apps.desktop.opened":
+    "O J3 Bots abre e pede para conectar a este servidor. Nada abriu? Instale e abra de novo.",
+  "settings.apps.android": "App para Android",
+  "settings.apps.android.hint": "Seus bots no celular, com notificações.",
+  "settings.apps.android.scan":
+    "Escaneie com a câmera do seu celular Android. A página que ela abre instala o app e o conecta.",
+  "settings.apps.android.qr": "QR code que configura o app para Android com o J3 Bots em {address}",
+  "settings.apps.android.install": "Instale o app",
+  "settings.apps.android.installHow":
+    "Abra o download. O Android pede para deixar o navegador instalar apps: permita, volte e instale. Se o Play Protect não conhecer o app, a instalação continua mesmo assim.",
+  "settings.apps.android.connect": "Conecte aos seus bots",
+  "settings.apps.open": "Abrir o J3 Bots",
+  "settings.apps.opening": "Abrindo…",
+  "settings.apps.download.appimage": "Baixar para Linux",
+  "settings.apps.download.deb": "Pacote para Debian ou Ubuntu",
+  "settings.apps.download.apple-silicon": "Baixar para Mac",
+  "settings.apps.download.intel": "Mac com Intel",
+  "settings.apps.download.installer": "Baixar para Windows",
+  "settings.apps.download.apk": "Baixar o app",
+  "settings.apps.unsigned":
+    "O app ainda não é assinado, então o sistema avisa antes de você abri-lo pela primeira vez.",
+  "settings.apps.otherSystems": "Outros sistemas",
+  "settings.apps.noAddress":
+    "Os apps não conseguem conectar neste endereço: por HTTP simples eles só alcançam um endereço privado. Abra o J3 Bots por HTTPS ou num endereço privado e tente de novo.",
+  "setupAndroid.title": "J3 Bots neste celular",
+  "setupAndroid.body": "Instale o app e depois conecte aos seus bots em {address}.",
+  "setupAndroid.noCode":
+    "Esta página não tem código para conectar. No computador, abra de novo Configurações → Dispositivos → App para Android.",
+  "setupAndroid.notAndroid": "O app é para celulares Android. Abra esta página num deles.",
   "settings.pair.offline": "Disponível quando este dispositivo voltar a se conectar ao J3 Bots.",
   "settings.where": "Onde os bots ficam",
   "settings.where.local": "Neste computador",

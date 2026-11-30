@@ -1181,6 +1181,7 @@ function toData(state: State, secrets: SecretsView): ShellData {
     },
     connected: true,
     signInUnencrypted: false,
+    serverVersion: "0.21.0",
     secrets,
     telegram: { supported: true, status: state.telegram },
     personLogins: true,

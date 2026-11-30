@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { PairingFailure, ServerAddressProblem, UnpairedReason } from "@j3-bots/client-runtime";
 import { clockTime } from "@j3-bots/client-runtime/presentation";
-import { PairingLink } from "@j3-bots/contracts";
+import { useReadable } from "@j3-bots/client-runtime/react";
+import { PairingLink, type PairingLinkTarget } from "@j3-bots/contracts";
+import type { I18n } from "@j3-bots/i18n";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import * as Device from "expo-device";
-import { type ComponentRef, type Ref, useRef, useState } from "react";
+import { type ComponentRef, type Ref, useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import { Text, TextInput } from "../text.tsx";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -15,6 +17,7 @@ import { session } from "../platform/platform.ts";
 import { phoneTimeZone } from "../platform/timeZone.ts";
 import { bigFieldClass, BigButton, Cast, StepTitle } from "../onboarding/parts.tsx";
 import { Button } from "../ui.tsx";
+import { pairLinks, takePairLink } from "../pairingLinks.ts";
 
 const decodeLink = Schema.decodeUnknownOption(PairingLink);
 
@@ -26,6 +29,43 @@ type FormState =
   | { readonly _tag: "editing" }
   | { readonly _tag: "pairing" }
   | { readonly _tag: "refused"; readonly problem: Problem };
+
+/**
+ * What a pairing that went wrong says: `address` is the server it was for,
+ * and `invalidCode` what a wrong or expired code says, which depends on
+ * where the code came from.
+ */
+const problemTextOf = (
+  problem: Problem,
+  i18n: I18n,
+  { address, invalidCode }: { readonly address: string; readonly invalidCode: string },
+): string => {
+  const { t } = i18n;
+  if (problem._tag === "address") {
+    return problem.problem === "needs-https"
+      ? t("server.needsHttps")
+      : t("server.invalid", { command: "j3-bots pair" });
+  }
+  const reason = problem.reason;
+  switch (reason._tag) {
+    case "invalid-code":
+      return invalidCode;
+    case "rate-limited":
+      return t("pairing.rateLimited", {
+        time: clockTime(reason.retryAt, {
+          i18n,
+          timeZone: phoneTimeZone() ?? "UTC",
+          now: DateTime.nowUnsafe(),
+        }),
+      });
+    case "unreachable":
+      return t("pairing.unreachable");
+    case "incompatible-server":
+      return t("gate.incompatible.appBody", { address });
+    case "storage-failed":
+      return t("pairing.storageFailed.mobile");
+  }
+};
 
 /** The name the operator sees for this phone in their list of devices, until they change it. */
 const defaultDeviceName = () => Device.deviceName ?? Device.modelName ?? "";
@@ -76,6 +116,121 @@ export function PairingScreen(props: {
   /** Why this phone has no credential, said above the form unless it never had one. */
   readonly reason: UnpairedReason;
 }) {
+  // A pairing link is this screen's as it arrives, so a phone it pairs never
+  // takes it for a link that came once it was paired.
+  const link = useReadable(pairLinks);
+  const [asked, setAsked] = useState<PairingLinkTarget | null>(null);
+  const [unreadable, setUnreadable] = useState(false);
+  useEffect(() => {
+    if (link === null) return;
+    takePairLink();
+    if (link._tag === "pair") setAsked(link.target);
+    else setUnreadable(true);
+  }, [link]);
+  if (asked !== null) {
+    return (
+      <ConnectFromLink
+        key={`${asked.server} ${asked.code}`}
+        target={asked}
+        onCancel={() => setAsked(null)}
+      />
+    );
+  }
+  return <PairingForm {...props} unreadableLink={unreadable} />;
+}
+
+/**
+ * A pairing link the phone was opened at, as a web page sets the app up:
+ * "Connect to this server?", with the server it names and a name for this
+ * phone, and nothing connects until the operator presses Connect.
+ */
+function ConnectFromLink({
+  target,
+  onCancel,
+}: {
+  readonly target: PairingLinkTarget;
+  readonly onCancel: () => void;
+}) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const insets = useSafeAreaInsets();
+  const [name, setName] = useState(defaultDeviceName);
+  const [state, setState] = useState<FormState>({ _tag: "editing" });
+  const busy = state._tag === "pairing";
+  const ready = name.trim() !== "" && !busy;
+
+  const connect = () => {
+    if (!ready) return;
+    setState({ _tag: "pairing" });
+    void session
+      .pair({ address: target.server, code: target.code, deviceName: name.trim() })
+      .then((outcome) => {
+        // Paired, the app opens by itself.
+        if (outcome._tag !== "paired") setState({ _tag: "refused", problem: outcome });
+      });
+  };
+
+  return (
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      className="flex-1 bg-background"
+      contentContainerClassName="grow items-center justify-center gap-5 px-6"
+      contentContainerStyle={{ paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }}
+    >
+      <Cast compact />
+      <View className="gap-2">
+        <StepTitle>{t("links.connect.title")}</StepTitle>
+        <Text className="text-center text-lg text-muted-foreground">{t("links.connect.body")}</Text>
+      </View>
+      <Text
+        face="mono"
+        className="w-full max-w-sm rounded-lg bg-muted px-4 py-3 text-lg text-foreground"
+      >
+        {target.server}
+      </Text>
+      <View className="w-full max-w-sm gap-4">
+        <Field
+          kind="name"
+          label={t("pairing.deviceName")}
+          value={name}
+          onChange={setName}
+          invalid={false}
+        />
+        <BigButton
+          label={busy ? t("links.connect.connecting") : t("links.connect.submit")}
+          onPress={connect}
+          disabled={!ready}
+        />
+        <Text
+          accessibilityLiveRegion="polite"
+          role="alert"
+          className="min-h-10 text-center text-sm text-blocked"
+        >
+          {state._tag === "refused"
+            ? problemTextOf(state.problem, i18n, {
+                address: target.server,
+                invalidCode: t("links.expired"),
+              })
+            : ""}
+        </Text>
+        <Button
+          variant="quiet"
+          label={t("links.connect.cancel")}
+          disabled={busy}
+          onPress={onCancel}
+        />
+      </View>
+    </ScrollView>
+  );
+}
+
+/** The pairing form: the server's address, the code and a name for this phone. */
+function PairingForm(props: {
+  readonly server: URL | null;
+  readonly reason: UnpairedReason;
+  /** A pairing link the app could not read opened it, which is said above the form. */
+  readonly unreadableLink: boolean;
+}) {
   const i18n = useI18n();
   const { t, parts } = i18n;
   const insets = useSafeAreaInsets();
@@ -91,32 +246,8 @@ export function PairingScreen(props: {
   const busy = state._tag === "pairing";
   const ready = address.trim() !== "" && code.trim() !== "" && name.trim() !== "" && !busy;
 
-  const problemText = (problem: Problem): string => {
-    if (problem._tag === "address") {
-      return problem.problem === "needs-https"
-        ? t("server.needsHttps")
-        : t("server.invalid", { command: "j3-bots pair" });
-    }
-    const reason = problem.reason;
-    switch (reason._tag) {
-      case "invalid-code":
-        return t("pairing.invalid");
-      case "rate-limited":
-        return t("pairing.rateLimited", {
-          time: clockTime(reason.retryAt, {
-            i18n,
-            timeZone: phoneTimeZone() ?? "UTC",
-            now: DateTime.nowUnsafe(),
-          }),
-        });
-      case "unreachable":
-        return t("pairing.unreachable");
-      case "incompatible-server":
-        return t("gate.incompatible.appBody", { address: address.trim() });
-      case "storage-failed":
-        return t("pairing.storageFailed.mobile");
-    }
-  };
+  const problemText = (problem: Problem): string =>
+    problemTextOf(problem, i18n, { address: address.trim(), invalidCode: t("pairing.invalid") });
 
   const submit = () => {
     if (!ready) return;
@@ -156,6 +287,11 @@ export function PairingScreen(props: {
             })}
           </Text>
         </View>
+        {props.unreadableLink && (
+          <Text role="alert" className="w-full rounded-lg bg-muted px-4 py-3 text-sm text-foreground">
+            {t("links.unreadable")}
+          </Text>
+        )}
         {props.reason !== "new" && (
           <Text className="w-full rounded-lg bg-muted px-4 py-3 text-sm text-foreground">
             {props.reason === "signed-out" ? t("pairing.signedOut") : t("pairing.stillListed")}

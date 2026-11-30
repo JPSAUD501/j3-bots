@@ -13,7 +13,6 @@ import {
   LookingAt,
   PairBotIds,
   PairingCode,
-  PairingLinkTarget,
   RoutineId,
   ServerOrigin,
   SIGN_IN_RETURN_MAX,
@@ -30,7 +29,7 @@ import * as Schema from "effect/Schema";
 // asks, and the page decodes what the main process answers.
 
 export { BRIDGE_KEY, type DesktopBridge, IPC_CHANNELS } from "./channels.ts";
-export { AppLink, AppLinkUrl } from "./link.ts";
+export { AppLink, AppLinkUrl, inAppScheme, ReadAppLink } from "./link.ts";
 export * from "./browser.ts";
 export * from "./presence.ts";
 export * from "./inPage.ts";
@@ -190,6 +189,13 @@ export const MovedAway = Schema.Struct({
 });
 export type MovedAway = typeof MovedAway.Type;
 
+/**
+ * A pairing the operator confirmed, from a pairing link, before the app kept
+ * the server it names: its code, and the name they gave this device.
+ */
+export const ConfirmedPairing = Schema.Struct({ code: PairingCode, name: Label });
+export type ConfirmedPairing = typeof ConfirmedPairing.Type;
+
 /** What the desktop app holds that the page needs before it starts. */
 export const DesktopState = Schema.Struct({
   /**
@@ -199,11 +205,12 @@ export const DesktopState = Schema.Struct({
    */
   server: Schema.NullOr(ServerOrigin),
   /**
-   * The code of the pairing link the operator followed to `server`, for the
-   * pairing screen to start with: given once, to the page that loads right
-   * after the server address screen kept that server (`ConnectRequest`).
+   * The pairing the operator confirmed from a link before `server` was kept
+   * ("Connect to this server?", `ConnectRequest`), for the page to go on with
+   * at once: given once, to the page that loads right after the app kept
+   * that server.
    */
-  pairingCode: Schema.NullOr(PairingCode),
+  pairing: Schema.NullOr(ConfirmedPairing),
   /** Where the bots live, or `null` until the operator has chosen. */
   mode: Schema.NullOr(DesktopMode),
   /**
@@ -379,14 +386,19 @@ export const StartWithSystemChange = Schema.Struct({
 });
 export type StartWithSystemChange = typeof StartWithSystemChange.Type;
 
+/** A pairing the operator confirmed from a link: the server it names, its code and this device's name. */
+export const LinkPairing = Schema.Struct({ server: ServerOrigin, code: PairingCode, name: Label });
+export type LinkPairing = typeof LinkPairing.Type;
+
 /**
- * The address the operator typed on the server address screen, as typed, and
- * the pairing link that filled it in, if one did: once the server the link
- * names is kept, its code goes to the page that loads next (`DesktopState`).
+ * The address of the server to keep: as the operator typed it on the server
+ * address screen, or the one a pairing link names, which they confirmed
+ * connecting to. A confirmed link's pairing goes, once that server is kept,
+ * to the page that loads next (`DesktopState`), which pairs with it.
  */
 export const ConnectRequest = Schema.Struct({
   address: Schema.String.check(Schema.isMaxLength(2048)),
-  pairing: Schema.optionalKey(PairingLinkTarget),
+  pairing: Schema.optionalKey(LinkPairing),
 });
 export type ConnectRequest = typeof ConnectRequest.Type;
 

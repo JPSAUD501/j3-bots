@@ -3,6 +3,7 @@ import { useId, useRef, useState, type ReactElement, type ReactNode } from "reac
 import type { PairingFailure, PairResult, UnpairedReason } from "@j3-bots/client-runtime";
 import type { PairingCode } from "@j3-bots/contracts";
 import { clockTime } from "@j3-bots/client-runtime/presentation";
+import type { TimeContext } from "@j3-bots/client-runtime/wording";
 import type { I18n } from "@j3-bots/i18n";
 import { useI18n, usePresentation } from "../app/context";
 import type { DesktopServer, DesktopUpdate, RemoteServerUpdate } from "../shell/data";
@@ -44,6 +45,41 @@ export function guessDeviceName(userAgent: string, t: I18n["t"]): string {
               ? "Linux"
               : null;
   return system === null ? browser : t("pairing.deviceGuess", { browser, system });
+}
+
+/**
+ * What a pairing that failed for `reason` says. `invalidCode` is what a wrong
+ * or expired code says, which depends on where the code came from;
+ * `appServer` is the desktop app's server, which carries its own page, so
+ * reloading changes nothing for another protocol; `restartable` whether a
+ * restart of the desktop app is offered, as only a new process sees a
+ * keyring unlocked since it started.
+ */
+export function pairingFailureText(
+  reason: PairingFailure,
+  ctx: TimeContext,
+  options: {
+    readonly invalidCode: string;
+    readonly appServer: string | null;
+    readonly restartable: boolean;
+  },
+): string {
+  const { t } = ctx.i18n;
+  switch (reason._tag) {
+    case "invalid-code":
+      return options.invalidCode;
+    case "rate-limited":
+      return t("pairing.rateLimited", { time: clockTime(reason.retryAt, ctx) });
+    case "unreachable":
+      return t("pairing.unreachable");
+    case "incompatible-server":
+      return options.appServer === null
+        ? t("pairing.incompatible")
+        : t("gate.incompatible.appBody", { address: options.appServer });
+    case "storage-failed":
+      // The code is spent and the device listed by now.
+      return options.restartable ? t("pairing.storageFailed.desktop") : t("pairing.storageFailed");
+  }
 }
 
 interface PairingProps {
@@ -104,29 +140,14 @@ export function Pairing({
   // can lift it on the host before then, so Pair stays available.
   const busy = state._tag === "pairing" || changingServer;
   const ready = code.trim() !== "" && name.trim() !== "" && !busy;
-  const error = state._tag === "failed" ? failureText(state.reason) : null;
-
-  function failureText(reason: PairingFailure): string {
-    switch (reason._tag) {
-      case "invalid-code":
-        return t("pairing.invalid");
-      case "rate-limited":
-        return t("pairing.rateLimited", { time: clockTime(reason.retryAt, ctx) });
-      case "unreachable":
-        return t("pairing.unreachable");
-      case "incompatible-server":
-        // The desktop app carries its page: reloading it changes nothing.
-        return server === undefined
-          ? t("pairing.incompatible")
-          : t("gate.incompatible.appBody", { address: server.address });
-      case "storage-failed":
-        // The code is spent and the device listed by now: in the desktop
-        // app, only a new process sees a keyring unlocked since it started.
-        return restart === undefined
-          ? t("pairing.storageFailed")
-          : t("pairing.storageFailed.desktop");
-    }
-  }
+  const error =
+    state._tag === "failed"
+      ? pairingFailureText(state.reason, ctx, {
+          invalidCode: t("pairing.invalid"),
+          appServer: server?.address ?? null,
+          restartable: restart !== undefined,
+        })
+      : null;
 
   return (
     <FirstScreen
