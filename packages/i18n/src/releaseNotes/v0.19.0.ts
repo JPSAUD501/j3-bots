@@ -5,30 +5,6 @@ import type { Feature, ReleaseNotes } from "./types.ts";
 // says how notes are written, and docs/operations/release-media.md how their
 // media is made.
 
-const telegram: Feature = {
-  title: {
-    en: "Talk to your bots on Telegram",
-    "pt-BR": "Converse com os seus bots no Telegram",
-  },
-  body: [
-    {
-      en: "Each bot can have a Telegram bot of its own: write to it there and it answers there, with its files, a draft while it writes, and buttons to answer its questions and approvals. A voice message reaches it written down by the dictation service in Settings → Voice, and the app shows the words under the audio. Your own Telegram bot, the hub, links your account and creates your bots’ Telegram bots, each reachable only by you. Your server talks to Telegram itself: nothing of J3 Bots sits in between, and your server opens no port for it.",
-      "pt-BR":
-        "Cada bot pode ter um bot próprio no Telegram: escreva para ele lá e ele responde lá, com os arquivos, um rascunho enquanto escreve e botões para responder às perguntas e aprovações dele. Uma mensagem de voz chega a ele transcrita pelo serviço de ditado de Configurações → Voz, e o app mostra as palavras embaixo do áudio. O seu próprio bot do Telegram, o hub, vincula a sua conta e cria os bots do Telegram dos seus bots, que só você consegue acessar. O seu servidor fala com o Telegram diretamente: nada do J3 Bots fica no meio, e o servidor não abre nenhuma porta para isso.",
-    },
-    {
-      en: "The chat on Telegram is a conversation of its own. In the app you read it from the Telegram button in the bot’s conversation, answer a card still waiting there, and take a message over with Reply in app to go on in the bot’s conversation. You write in it only in Telegram, and Telegram notifies you of it, so nothing notifies twice.",
-      "pt-BR":
-        "A conversa no Telegram é uma conversa à parte. No app você a lê pelo botão Telegram na conversa do bot, responde a um cartão que ainda espera lá e leva uma mensagem com Responder no app para continuar na conversa do bot. Você só escreve nela pelo Telegram, e é o Telegram que avisa dela, então nada avisa duas vezes.",
-    },
-  ],
-  where: {
-    en: "Settings → Telegram, then Put on Telegram in a bot’s details.",
-    "pt-BR": "Configurações → Telegram, depois Colocar no Telegram nos detalhes de um bot.",
-  },
-  pulls: [485],
-};
-
 const charcoal: Feature = {
   title: {
     en: "Dark mode is a soft charcoal",
@@ -322,9 +298,9 @@ const extensions: Feature = {
 export const v0_19_0: ReleaseNotes = {
   version: "0.19.0",
   summary: {
-    en: "Your bots make apps you use with them, a shopping list, a tracker or a small game, with data you and every bot share, and Pinned holds bots, rooms and apps in your order. You can talk to each bot on Telegram. Dark mode is a soft charcoal, with pure black kept as a theme of its own, the browser blocks ads with uBlock Origin Lite and runs Chrome extensions, it always opens in its own window, a bot can watch a part of a page for you, Android notifications come straight from your own server, your bots can use your phone’s calendar, contacts, photos and location, and each release now opens as a page of what it brought, with pictures, the first time you open the app after an update. It pins T3 Code 0.1.13.",
+    en: "Your bots make apps you use with them, a shopping list, a tracker or a small game, with data you and every bot share, and Pinned holds bots, rooms and apps in your order. Dark mode is a soft charcoal, with pure black kept as a theme of its own, the browser blocks ads with uBlock Origin Lite and runs Chrome extensions, it always opens in its own window, a bot can watch a part of a page for you, Android notifications come straight from your own server, your bots can use your phone’s calendar, contacts, photos and location, and each release now opens as a page of what it brought, with pictures, the first time you open the app after an update. It pins T3 Code 0.1.13.",
     "pt-BR":
-      "Os seus bots fazem apps que você usa com eles, uma lista de compras, um controle ou um joguinho, com dados que você e todos os bots compartilham, e os Fixados juntam bots, salas e apps na sua ordem. Você pode conversar com cada bot no Telegram. O modo escuro é um carvão suave, com o preto puro guardado como um tema próprio, o navegador bloqueia anúncios com o uBlock Origin Lite e roda extensões do Chrome, ele sempre abre numa janela própria, um bot pode vigiar uma parte de uma página para você, as notificações no Android vêm direto do seu servidor, os seus bots podem usar a agenda, os contatos, as fotos e a localização do seu celular, e cada versão agora abre como uma página do que ela trouxe, com imagens, na primeira vez que você abre o app depois de uma atualização. Ela fixa o T3 Code 0.1.13.",
+      "Os seus bots fazem apps que você usa com eles, uma lista de compras, um controle ou um joguinho, com dados que você e todos os bots compartilham, e os Fixados juntam bots, salas e apps na sua ordem. O modo escuro é um carvão suave, com o preto puro guardado como um tema próprio, o navegador bloqueia anúncios com o uBlock Origin Lite e roda extensões do Chrome, ele sempre abre numa janela própria, um bot pode vigiar uma parte de uma página para você, as notificações no Android vêm direto do seu servidor, os seus bots podem usar a agenda, os contatos, as fotos e a localização do seu celular, e cada versão agora abre como uma página do que ela trouxe, com imagens, na primeira vez que você abre o app depois de uma atualização. Ela fixa o T3 Code 0.1.13.",
   },
   highlights: [
     {
@@ -334,14 +310,6 @@ export const v0_19_0: ReleaseNotes = {
           "Os seus bots fazem apps que você usa com eles, com dados que você e todos os bots compartilham.",
       },
       feature: botApps,
-    },
-    {
-      text: {
-        en: "Talk to each bot on Telegram, in a chat of its own that the app shows too.",
-        "pt-BR":
-          "Converse com cada bot no Telegram, numa conversa própria que o app também mostra.",
-      },
-      feature: telegram,
     },
     {
       text: {
@@ -365,6 +333,13 @@ export const v0_19_0: ReleaseNotes = {
       },
       feature: phoneLink,
     },
+    {
+      text: {
+        en: "What’s new opens after an update, with pictures and clips.",
+        "pt-BR": "As novidades abrem depois de uma atualização, com imagens e vídeos.",
+      },
+      feature: releaseNotes,
+    },
   ],
   areas: [
     {
@@ -374,10 +349,6 @@ export const v0_19_0: ReleaseNotes = {
     {
       title: { en: "The list", "pt-BR": "A lista" },
       features: [pinned],
-    },
-    {
-      title: { en: "Telegram", "pt-BR": "Telegram" },
-      features: [telegram],
     },
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
@@ -447,11 +418,6 @@ export const v0_19_0: ReleaseNotes = {
               "pt-BR":
                 "0083 passa o que você fixou para uma só fileira em ordem, primeiro os bots e depois as salas, como você os via.",
             },
-            {
-              en: "0084 adds Telegram: a bot’s Telegram conversation as a third place beside its conversation and the rooms, and your hub, your account and your bots’ Telegram bots, keeps a voice message’s transcript with its file, and remembers a message Telegram refused until it gets there. It rewrites the conversations’ entries and the tables of turns and wakes in place, which takes a moment on a large history.",
-              "pt-BR":
-                "0084 adiciona o Telegram: a conversa de um bot no Telegram como um terceiro lugar, ao lado da conversa dele e das salas, e o seu hub, a sua conta e os bots do Telegram dos seus bots, guarda a transcrição de uma mensagem de voz junto do arquivo e lembra de uma mensagem que o Telegram recusou até ela chegar lá. Ela reescreve as entradas das conversas e as tabelas de turnos e acordares no lugar, o que leva um instante num histórico grande.",
-            },
           ],
         },
         {
@@ -499,9 +465,9 @@ export const v0_19_0: ReleaseNotes = {
     },
     {
       text: {
-        en: "A 0.18.0 app has no Apps page, and shows an app’s card, a bot’s ask to delete one and a bot’s change to Pinned as a line saying it needs a newer version. Its Pinned shows the bots and rooms you pinned, in its own order, and no apps. A 0.19.0 app on a 0.18.0 server shows no apps, and its Pinned holds bots and rooms as before, with no way to reorder them. A 0.18.0 app has no Telegram button, page or section, and shows only the bot’s conversation in the app. Your bots talk on Telegram all the same: update the app to set Telegram up and read those conversations.",
+        en: "A 0.18.0 app has no Apps page, and shows an app’s card, a bot’s ask to delete one and a bot’s change to Pinned as a line saying it needs a newer version. Its Pinned shows the bots and rooms you pinned, in its own order, and no apps. A 0.19.0 app on a 0.18.0 server shows no apps, and its Pinned holds bots and rooms as before, with no way to reorder them.",
         "pt-BR":
-          "Um app 0.18.0 não tem a página Apps e mostra o cartão de um app, o pedido de um bot para apagar um e a mudança de um bot nos Fixados como uma linha dizendo que precisa de uma versão mais nova. Os Fixados dele mostram os bots e salas que você fixou, na ordem dele, e nenhum app. Um app 0.19.0 num servidor 0.18.0 não mostra apps, e os Fixados dele têm bots e salas como antes, sem como reordená-los. Um app 0.18.0 não tem o botão, a página nem a seção do Telegram, e mostra só a conversa do bot no app. Os seus bots conversam no Telegram do mesmo jeito: atualize o app para configurar o Telegram e ler essas conversas.",
+          "Um app 0.18.0 não tem a página Apps e mostra o cartão de um app, o pedido de um bot para apagar um e a mudança de um bot nos Fixados como uma linha dizendo que precisa de uma versão mais nova. Os Fixados dele mostram os bots e salas que você fixou, na ordem dele, e nenhum app. Um app 0.19.0 num servidor 0.18.0 não mostra apps, e os Fixados dele têm bots e salas como antes, sem como reordená-los.",
       },
     },
     { heading: { en: "Rolling back", "pt-BR": "Voltando atrás" } },
@@ -517,13 +483,6 @@ export const v0_19_0: ReleaseNotes = {
         en: "A desktop app or a server put back to 0.18.0 runs no extension, so pages show their ads again. What the extensions kept stays on disk, unused, and is there again after the next update.",
         "pt-BR":
           "Um app para computador ou um servidor de volta à 0.18.0 não roda nenhuma extensão, então as páginas voltam a mostrar anúncios. O que as extensões guardaram fica no disco, sem uso, e volta a valer depois da próxima atualização.",
-      },
-    },
-    {
-      text: {
-        en: "Rolling back forgets Telegram on the server: your bots stop answering there, and what was said there since the update stays only in Telegram, whose bots stay in your account. Telegram’s tokens are kept in a file of their own, which 0.18.0 doesn’t read and the secrets don’t depend on. Updating again forgets them too, so you set Telegram up again in Settings → Telegram.",
-        "pt-BR":
-          "Voltar atrás faz o servidor esquecer o Telegram: os seus bots param de responder lá, e o que foi dito lá desde a atualização fica só no Telegram, cujos bots continuam na sua conta. Os tokens do Telegram ficam num arquivo só deles, que a 0.18.0 não lê e do qual os segredos não dependem. Atualizar de novo também os esquece, então você configura o Telegram de novo em Configurações → Telegram.",
       },
     },
     {

@@ -1,6 +1,6 @@
 # 0135: A message from Telegram goes on in the app as a reply
 
-**Status:** Accepted for 0.19. Amends [0094](0094-a-message-quotes-messages-a-reply-whole-a-quote-a-passage.md): a message of a bot's conversation may quote one of the same bot's Telegram conversation.
+**Status:** Accepted for 0.20. Amends [0094](0094-a-message-quotes-messages-a-reply-whole-a-quote-a-passage.md): a message of a bot's conversation may quote one of the same bot's Telegram conversation.
 
 ## Context
 

@@ -164,7 +164,7 @@ export type TelegramLink = typeof TelegramLink.Type;
 
 /**
  * Settings → Telegram, and a bot's details. Each request is the person's
- * own, from a paired client. They are new in 0.19.0: a client calls them only
+ * own, from a paired client. They are new in 0.20.0: a client calls them only
  * once a roster snapshot carries `telegram`. The requests that carry a token
  * have no command id: a token is never stored outside the channels' sealed
  * tokens, and saving the same one again changes nothing.

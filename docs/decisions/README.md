@@ -127,8 +127,8 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0130](0130-a-bot-uses-the-phone-over-its-link-with-what-the-person-turns-on-there.md) | A bot uses the phone over its link, with what the person turns on there | Accepted for 0.19 |
 | [0131](0131-a-bot-app-is-the-persons-made-by-a-bot-with-typed-data-every-bot-shares.md) | A bot app is the person's, made by a bot, with typed data every bot shares | Accepted for 0.19 |
 | [0132](0132-the-pinned-strip-is-the-persons-and-their-bots-arrange-it.md) | The Pinned strip is the person's, and their bots arrange it | Accepted for 0.19 |
-| [0133](0133-a-bots-telegram-chat-is-a-conversation-of-its-own-that-the-apps-only-read.md) | A bot's Telegram chat is a conversation of its own, which the apps only read | Accepted for 0.19 |
-| [0134](0134-telegram-links-through-the-operators-own-hub-and-the-linked-account-is-a-device.md) | Telegram links through the operator's own hub, and the linked account is a device | Accepted for 0.19 |
-| [0135](0135-a-message-from-telegram-goes-on-in-the-app-as-a-reply.md) | A message from Telegram goes on in the app as a reply | Accepted for 0.19 |
+| [0133](0133-a-bots-telegram-chat-is-a-conversation-of-its-own-that-the-apps-only-read.md) | A bot's Telegram chat is a conversation of its own, which the apps only read | Accepted for 0.20 |
+| [0134](0134-telegram-links-through-the-operators-own-hub-and-the-linked-account-is-a-device.md) | Telegram links through the operator's own hub, and the linked account is a device | Accepted for 0.20 |
+| [0135](0135-a-message-from-telegram-goes-on-in-the-app-as-a-reply.md) | A message from Telegram goes on in the app as a reply | Accepted for 0.20 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

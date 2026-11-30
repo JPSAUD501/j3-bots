@@ -1,6 +1,6 @@
 # 0133: A bot's Telegram chat is a conversation of its own, which the apps only read
 
-**Status:** Accepted for 0.19.
+**Status:** Accepted for 0.20.
 
 ## Context
 

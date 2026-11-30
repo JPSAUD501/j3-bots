@@ -1,6 +1,6 @@
 # 0134: Telegram links through the operator's own hub, and the linked account is a device
 
-**Status:** Accepted for 0.19.
+**Status:** Accepted for 0.20.
 
 ## Context
 

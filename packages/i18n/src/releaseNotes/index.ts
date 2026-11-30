@@ -24,7 +24,7 @@ export type {
 } from "./types.ts";
 
 /** Every release with notes, from 0.18.0 on: the releases catalog.ts lists. */
-export const RELEASE_NOTES_VERSIONS: ReadonlyArray<ReleaseNumber> = ["0.18.0", "0.19.0"];
+export const RELEASE_NOTES_VERSIONS: ReadonlyArray<ReleaseNumber> = ["0.18.0", "0.19.0", "0.20.0"];
 
 /** Every release's notes, loaded apart from the code that imports this. */
 export const loadReleaseNotes = (): Promise<ReadonlyArray<ReleaseNotes>> =>

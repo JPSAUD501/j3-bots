@@ -22,8 +22,8 @@ export type AttachmentMediaType = typeof AttachmentMediaType.Type;
 export const MAX_TRANSCRIPT_LENGTH = 100_000;
 
 /**
- * A voice message's words, as the server wrote them down for its bot with
- * the dictation service Settings → Voice chose (new in 0.19.0): `text`, or
+ * A voice message's words (new in 0.20.0), as the server wrote them down
+ * for its bot with the dictation service Settings → Voice chose: `text`, or
  * `none` when that service is not set up on the server (`not-set-up`) or
  * gave no words (`failed`). Only a voice message from Telegram has one.
  */
