@@ -256,21 +256,33 @@ export const holdGate = (botId: BotId) =>
  * session's events are caught up (a session not caught up takes nothing),
  * then one pass of the dispatcher, then whatever send of the bot's still runs.
  */
-export const flushed = (botId: BotId) =>
+export const flushed = (botId: BotId) => flushedAll([botId]);
+
+/**
+ * `flushed` for several bots at once: every session caught up, then one pass
+ * of the dispatcher, which plans every bot, then each bot's send. A pass for
+ * each bot would plan every bot again each time, for nothing.
+ */
+export const flushedAll = (botIds: ReadonlyArray<BotId>) =>
   Effect.gen(function* () {
     const observer = yield* Observer;
-    yield* until(
-      sessionRow(botId).pipe(
-        Effect.flatMap((row) =>
-          Option.isNone(row) || row.value.lost_at !== null
-            ? Effect.succeed(true)
-            : // Following a session is what lets it be ready.
-              observer.watch(row.value.id).pipe(Effect.andThen(observer.ready(row.value.id))),
+    yield* Effect.forEach(
+      botIds,
+      (botId) =>
+        until(
+          sessionRow(botId).pipe(
+            Effect.flatMap((row) =>
+              Option.isNone(row) || row.value.lost_at !== null
+                ? Effect.succeed(true)
+                : // Following a session is what lets it be ready.
+                  observer.watch(row.value.id).pipe(Effect.andThen(observer.ready(row.value.id))),
+            ),
+          ),
         ),
-      ),
+      { discard: true },
     );
     yield* (yield* Pipeline).dispatchPending;
-    yield* gateSettled(botId);
+    yield* Effect.forEach(botIds, gateSettled, { discard: true });
   });
 
 /** The turn the server saw start and not yet end. */
