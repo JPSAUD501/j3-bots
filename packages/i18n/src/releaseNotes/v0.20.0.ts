@@ -29,12 +29,48 @@ const telegram: Feature = {
   pulls: [485],
 };
 
+const storeExtensions: Feature = {
+  title: {
+    en: "Add extensions from the Chrome Web Store",
+    "pt-BR": "Adicione extensões da Chrome Web Store",
+  },
+  body: [
+    {
+      en: "Add an extension to the desktop app’s browser with the Chrome Web Store’s own Add to Chrome button, or paste its link on the extensions page. J3 Bots downloads it from the store, checks that the store signed it, and shows you what it can read and change: it is added only when you say yes.",
+      "pt-BR":
+        "Adicione uma extensão ao navegador do app para computador pelo próprio botão de instalar da Chrome Web Store, ou cole o link dela na página de extensões. O J3 Bots a baixa da loja, confere que a loja a assinou e mostra o que ela pode ler e mudar: ela só é adicionada quando você diz sim.",
+    },
+    {
+      en: "Extensions from the store update every day, waiting for your yes when a new version asks for more, and one Google withdraws from the store is turned off. They run in your bots’ browser on the server too, so a bot sees a page as you do.",
+      "pt-BR":
+        "As extensões da loja se atualizam todo dia, esperando o seu sim quando uma versão nova pede mais, e uma que o Google retira da loja é desligada. Elas rodam também no navegador dos seus bots no servidor, então um bot vê uma página como você.",
+    },
+  ],
+  media: {
+    kind: "image",
+    file: "extensions-store.webp",
+    width: 1440,
+    height: 940,
+    alt: {
+      en: "The browser’s window on the extensions page: uBlock Origin Lite’s shield and the puzzle button beside the address, Add from the Chrome Web Store, with a field for an extension’s link or id and a link to the store, and uBlock Origin Lite below.",
+      "pt-BR":
+        "A janela do navegador na página de extensões: o escudo do uBlock Origin Lite e o botão de quebra-cabeça ao lado do endereço, Adicionar da Chrome Web Store, com um campo para o link ou id de uma extensão e um link para a loja, e o uBlock Origin Lite abaixo.",
+    },
+  },
+  where: {
+    en: "The puzzle button in the browser’s toolbar → Manage extensions, or the Chrome Web Store’s page of an extension.",
+    "pt-BR":
+      "O botão de quebra-cabeça na barra do navegador → Gerenciar extensões, ou a página de uma extensão na Chrome Web Store.",
+  },
+  pulls: [488],
+};
+
 export const v0_20_0: ReleaseNotes = {
   version: "0.20.0",
   summary: {
-    en: "You can talk to each bot on Telegram, in a chat of its own that the app shows too, with its files, voice messages written down for it, and buttons for its questions and approvals. It pins T3 Code 0.1.13.",
+    en: "You can talk to each bot on Telegram, in a chat of its own that the app shows too, and the browser adds extensions from the Chrome Web Store, keeps them up to date, and runs them in your bots’ browser on the server too. It pins T3 Code 0.1.13.",
     "pt-BR":
-      "Você pode conversar com cada bot no Telegram, numa conversa própria que o app também mostra, com os arquivos, mensagens de voz transcritas para ele e botões para as perguntas e aprovações dele. Ela fixa o T3 Code 0.1.13.",
+      "Você pode conversar com cada bot no Telegram, numa conversa própria que o app também mostra, e o navegador adiciona extensões da Chrome Web Store, as mantém atualizadas e as roda também no navegador dos seus bots no servidor. Ela fixa o T3 Code 0.1.13.",
   },
   highlights: [
     {
@@ -45,11 +81,23 @@ export const v0_20_0: ReleaseNotes = {
       },
       feature: telegram,
     },
+    {
+      text: {
+        en: "Add extensions from the Chrome Web Store, kept up to date, in your browser and your bots’.",
+        "pt-BR":
+          "Adicione extensões da Chrome Web Store, sempre atualizadas, no seu navegador e no dos seus bots.",
+      },
+      feature: storeExtensions,
+    },
   ],
   areas: [
     {
       title: { en: "Telegram", "pt-BR": "Telegram" },
       features: [telegram],
+    },
+    {
+      title: { en: "The browser", "pt-BR": "O navegador" },
+      features: [storeExtensions],
     },
   ],
   updating: [
@@ -98,12 +146,26 @@ export const v0_20_0: ReleaseNotes = {
           "Um app 0.19.0 não tem o botão, a página nem a seção do Telegram, e mostra só a conversa do bot no app. Os seus bots conversam no Telegram do mesmo jeito: atualize o app para configurar o Telegram e ler essas conversas. Um app 0.20.0 num servidor 0.19.0 não mostra o Telegram.",
       },
     },
+    {
+      text: {
+        en: "A 0.20.0 desktop app on a 0.19.0 server runs the extensions you add from the store only in its own browser. Once the server is updated, its browser runs them too.",
+        "pt-BR":
+          "Um app para computador 0.20.0 num servidor 0.19.0 roda as extensões que você adiciona da loja só no navegador dele. Depois que o servidor é atualizado, o navegador dele as roda também.",
+      },
+    },
     { heading: { en: "Rolling back", "pt-BR": "Voltando atrás" } },
     {
       text: {
         en: "`j3-bots update --rollback` to 0.19.0 puts back the databases from the snapshot, so the server forgets Telegram: your bots stop answering there, and what was said there since the update stays only in Telegram, whose bots stay in your account. Telegram’s tokens are kept in a file of their own, which 0.19.0 doesn’t read and the secrets don’t depend on. Updating again forgets them too, so you set Telegram up again in Settings → Telegram. The apps keep talking to the older server.",
         "pt-BR":
           "`j3-bots update --rollback` para a 0.19.0 devolve os bancos de dados do snapshot, então o servidor esquece o Telegram: os seus bots param de responder lá, e o que foi dito lá desde a atualização fica só no Telegram, cujos bots continuam na sua conta. Os tokens do Telegram ficam num arquivo só deles, que a 0.19.0 não lê e do qual os segredos não dependem. Atualizar de novo também os esquece, então você configura o Telegram de novo em Configurações → Telegram. Os apps continuam falando com o servidor mais antigo.",
+      },
+    },
+    {
+      text: {
+        en: "A desktop app put back to 0.19.0 runs no extension you added from the store, and a server put back runs none in its browser. They stay on disk, and run again after the next update, unless the 0.19.0 app changed an extension’s settings meanwhile: then add them again.",
+        "pt-BR":
+          "Um app para computador de volta à 0.19.0 não roda nenhuma extensão que você adicionou da loja, e um servidor de volta não roda nenhuma no navegador dele. Elas ficam no disco e voltam a rodar depois da próxima atualização, a menos que o app 0.19.0 tenha mudado a configuração de uma extensão nesse meio-tempo: aí adicione-as de novo.",
       },
     },
   ],
@@ -123,6 +185,12 @@ export const v0_20_0: ReleaseNotes = {
             en: "The Telegram history and sections on Android, checked only by their types and tests.",
             "pt-BR":
               "O histórico e as seções do Telegram no Android, conferidos só pelos tipos e testes deles.",
+          },
+        },
+        {
+          text: {
+            en: "The Chrome Web Store’s button in the Mac build.",
+            "pt-BR": "O botão da Chrome Web Store na versão para Mac.",
           },
         },
       ],
@@ -163,6 +231,20 @@ export const v0_20_0: ReleaseNotes = {
             en: "Taking a bot off Telegram stops it there, but Telegram has no way to delete a bot for you: it stays in your account until you delete it with `/deletebot` in @BotFather.",
             "pt-BR":
               "Tirar um bot do Telegram faz ele parar lá, mas o Telegram não tem como apagar um bot por você: ele continua na sua conta até você apagá-lo com `/deletebot` no @BotFather.",
+          },
+        },
+        {
+          text: {
+            en: "The store’s page shows Google’s notice asking you to switch to Chrome, since the browser says it is J3 Bots. Its Add to Chrome button works through Google’s own interface for Chrome, which Google may change: should it stop working, paste the extension’s link on the extensions page.",
+            "pt-BR":
+              "A página da loja mostra o aviso do Google pedindo para mudar para o Chrome, já que o navegador diz que é o J3 Bots. O botão de instalar dela funciona pela interface do próprio Google para o Chrome, que o Google pode mudar: se ele parar de funcionar, cole o link da extensão na página de extensões.",
+          },
+        },
+        {
+          text: {
+            en: "Your bots’ browser on the server runs only the extensions you added from the store, not one loaded unpacked, and takes one you add or change the next time it starts.",
+            "pt-BR":
+              "O navegador dos seus bots no servidor roda só as extensões que você adicionou da loja, não uma carregada sem compactação, e pega uma que você adiciona ou muda na próxima vez que abre.",
           },
         },
       ],
