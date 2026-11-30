@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type {
+  AttachmentTranscript,
   BotId,
   BrowserTabRef,
   EntryId,
@@ -66,6 +67,11 @@ export interface AttachmentRef {
    * none, never decreasing, so their numbers follow the text.
    */
   readonly offset: number | null;
+  /**
+   * A voice message's words, as the server wrote them down (`text`), or why
+   * it has none (`none`); left out for any other file.
+   */
+  readonly transcript?: AttachmentTranscript;
 }
 
 /**
@@ -1273,6 +1279,25 @@ const writeSinceLastTurn = (w: EnvelopeWriter, items: ReadonlyArray<CatchUpItem>
   w.close("since-last-turn");
 };
 
+/** Why a voice message has no transcript, as its bot is told. */
+const NO_TRANSCRIPT: Record<Extract<AttachmentTranscript, { _tag: "none" }>["reason"], string> = {
+  "not-set-up":
+    "voice transcription is not set up on the server (Settings → Voice), so only the audio file is here",
+  failed: "the transcription service gave no words for it, so only the audio file is here",
+};
+
+/**
+ * A voice message's words, the server's transcript of the file `of` names,
+ * or a plain line saying it has none and why.
+ */
+const writeTranscript = (w: EnvelopeWriter, file: AttachmentRef): void => {
+  if (file.transcript === undefined) return;
+  if (file.transcript._tag === "text")
+    w.inline("transcript", [["of", file.name]], file.transcript.text);
+  else
+    w.line(`${defuseTags(file.name)} has no transcript: ${NO_TRANSCRIPT[file.transcript.reason]}.`);
+};
+
 /**
  * The operator's words, with what they attached: each file they placed where
  * they placed it, and any other after the text.
@@ -1299,8 +1324,11 @@ const writeOperatorMessage = (
     ),
     ...pages.map((page, index) => ({ kind: "page", n: index + 1, offset: page.place }) as const),
   ];
-  w.line(placedText(w, trimEnd(text), placed));
+  // A message of files alone, as a voice message is, has no words to write.
+  const words = placedText(w, trimEnd(text), placed);
+  if (words !== "") w.line(words);
   for (const file of attachments) if (file.offset === null) w.line(attachmentTag(w, file));
+  for (const file of attachments) if (file.transcript !== undefined) writeTranscript(w, file);
   // The operator's own words on a passage they quote: theirs, so in their message. A comment
   // names its quote by its number, since two passages of one message share its id.
   quotes.forEach((quote, index) => {

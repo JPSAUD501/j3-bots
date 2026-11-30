@@ -2,7 +2,7 @@
 import type { Attachment, Avatar, BotId } from "@j3-bots/contracts";
 import { eases, springs } from "@j3-bots/design-tokens";
 import { AppWindowIcon } from "lucide-react";
-import { type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
+import { Fragment, type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
 import { messageStatus } from "@j3-bots/client-runtime";
 import {
   canReact,
@@ -22,6 +22,7 @@ import { play } from "../lib/motion";
 import { useFocusAfterActions } from "../lib/useFocusAfterActions";
 import { FaceOf } from "./avatar/TeamAvatars";
 import { MessageFile } from "./FileCard";
+import { VoiceTranscript } from "./VoiceTranscript";
 import { MessageText } from "./MessageText";
 import { ReplyButton, SentQuoteComments, SentQuotes } from "./Quotes";
 import { type OnReact, ReactButton, ReactionPills, type ReactionView } from "./Reactions";
@@ -334,11 +335,12 @@ export function MessageBubble({
         {/* Files placed in the text stand there; others follow it. */}
         {placed === null &&
           message.attachments.map((attachment) => (
-            <MessageFile
-              key={attachment.id}
-              attachment={attachment}
-              onOpen={() => onOpenAttachment(attachment)}
-            />
+            <Fragment key={attachment.id}>
+              <MessageFile attachment={attachment} onOpen={() => onOpenAttachment(attachment)} />
+              {attachment.transcript !== undefined && (
+                <VoiceTranscript transcript={attachment.transcript} />
+              )}
+            </Fragment>
           ))}
         {(reacting !== null || reply !== undefined) && (
           // Beside the bubble's last line: before the operator's, after a bot's, React nearest.

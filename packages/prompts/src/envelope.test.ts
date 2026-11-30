@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { BotId, BrowserTabRef, EntryId, RoomId, RoutineId, RoutineRunId } from "@j3-bots/contracts";
+import {
+  type AttachmentTranscript,
+  BotId,
+  BrowserTabRef,
+  EntryId,
+  RoomId,
+  RoutineId,
+  RoutineRunId,
+} from "@j3-bots/contracts";
 import { SecureRandom } from "effect/crypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -750,6 +758,53 @@ describe("renderWake", () => {
       </message>
       </j3-wake>
       In this room, \`say\` reaches everyone. Your user wrote to the whole room. Read what the others already said, then answer if the message is for you or you have something to add that nobody said; otherwise end your turn without a word.
+      "
+    `);
+  });
+
+  it("writes a voice message's transcript after its files, or says why it has none", () => {
+    const voice = (name: string, transcript: AttachmentTranscript) => ({
+      name,
+      path: `files/inbox/${name}`,
+      mediaType: "audio/ogg",
+      offset: null,
+      transcript,
+    });
+    expect(
+      render({
+        kind: "user",
+        at: now,
+        timeZone,
+        sinceLastTurn: [],
+        answer: null,
+        channel: "telegram",
+        messages: [
+          {
+            at: now,
+            text: "",
+            attachments: [voice("voice-7.ogg", { _tag: "text", text: "book <the> table for 8" })],
+            lookingAt: null,
+          },
+          {
+            at: now,
+            text: "",
+            attachments: [voice("voice-8.ogg", { _tag: "none", reason: "not-set-up" })],
+            lookingAt: null,
+          },
+        ],
+      }),
+    ).toMatchInlineSnapshot(`
+      "<j3-wake kind="user" channel="telegram" at="2026-11-20T09:41:00-03:00" weekday="Friday" tz="America/Sao_Paulo">
+      <message from="user" at="09:41">
+      <attachment n="1" name="voice-7.ogg" type="audio/ogg" path="files/inbox/voice-7.ogg"/>
+      <transcript of="voice-7.ogg">book <the> table for 8</transcript>
+      </message>
+      <message from="user" at="09:41">
+      <attachment n="2" name="voice-8.ogg" type="audio/ogg" path="files/inbox/voice-8.ogg"/>
+      voice-8.ogg has no transcript: voice transcription is not set up on the server (Settings → Voice), so only the audio file is here.
+      </message>
+      </j3-wake>
+      Your user is in Telegram, in your Telegram conversation with them: a conversation of its own, beside your conversation in J3 Bots' apps, and what you \`say\` in this turn goes there. They see your messages, files and pictures there; a card you raise waits there too, and also in J3 Bots' apps. Reply with \`say\`; nothing else reaches them. Your last call is a \`say\` with \`done: true\` (the result, or that delegated work is underway) or an \`ask\`.
       "
     `);
   });

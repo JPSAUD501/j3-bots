@@ -74,6 +74,7 @@ import { Reactions } from "../../reactions/Reactions.ts";
 import { Cards, type CardAnswer } from "../../turns/Cards.ts";
 import { Pipeline } from "../../turns/Pipeline.ts";
 import { Stops } from "../../turns/Stops.ts";
+import { Voice } from "../../voice/Voice.ts";
 import { ChannelTokens, type TokenHolder } from "../tokens/ChannelTokens.ts";
 import { type Part, answerableHere, decodeChoice, partsOf, takesTypedAnswer } from "./render.ts";
 import { type Account, type AccountRow, type BotRow, makeStore } from "./store.ts";
@@ -224,6 +225,7 @@ export const layer = Layer.effect(
     const reactions = yield* Reactions;
     const entries = yield* Entries;
     const attachments = yield* Attachments;
+    const voice = yield* Voice;
     const receipts = yield* CommandReceipts;
     const changes = yield* ChangeLog;
     const bots = yield* BotStore;
@@ -517,14 +519,20 @@ export const layer = Layer.effect(
     const fileOf = (message: Message) => {
       const photo = message.photo?.toSorted((a, b) => b.width * b.height - a.width * a.height)[0];
       if (photo !== undefined) {
-        return { file: photo, name: `photo-${message.message_id}.jpg`, type: "image/jpeg" };
-      }
-      const voice = message.voice;
-      if (voice !== undefined) {
         return {
-          file: voice,
+          file: photo,
+          name: `photo-${message.message_id}.jpg`,
+          type: "image/jpeg",
+          voice: false,
+        };
+      }
+      const note = message.voice;
+      if (note !== undefined) {
+        return {
+          file: note,
           name: `voice-${message.message_id}.ogg`,
-          type: voice.mime_type ?? "audio/ogg",
+          type: note.mime_type ?? "audio/ogg",
+          voice: true,
         };
       }
       const file: FileOf | undefined = message.document ?? message.audio ?? message.video;
@@ -533,10 +541,15 @@ export const layer = Layer.effect(
         file,
         name: file.file_name ?? `file-${message.message_id}`,
         type: file.mime_type ?? "application/octet-stream",
+        voice: false,
       };
     };
 
-    /** The file of `message`, stored as the operator's; none when it carries none or it is too big. */
+    /**
+     * The file of `message`, stored as the operator's; none when it carries
+     * none or it is too big. A voice message is written down first, for its
+     * bot to read (`Voice.transcribeVoice`).
+     */
     const receiveFile = Effect.fn("Telegram.receiveFile")(function* (
       token: BotToken,
       message: Message,
@@ -557,9 +570,12 @@ export const layer = Layer.effect(
       const stored = yield* attachments
         .store({ name: found.name, mediaType: found.type, bytes: bytes.value })
         .pipe(Effect.option);
-      return Option.isSome(stored)
-        ? ({ _tag: "stored", id: stored.value.id } as const)
-        : ({ _tag: "failed" } as const);
+      if (Option.isNone(stored)) return { _tag: "failed" } as const;
+      if (found.voice) {
+        const transcript = yield* voice.transcribeVoice(bytes.value);
+        yield* attachments.setTranscript(stored.value.id, transcript);
+      }
+      return { _tag: "stored", id: stored.value.id } as const;
     });
 
     /** What a reply in Telegram quotes: the message it replies to, or the part of it it quotes. */

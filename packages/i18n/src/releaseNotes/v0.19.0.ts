@@ -17,6 +17,11 @@ const telegram: Feature = {
         "Cada bot pode ter um bot próprio no Telegram: escreva para ele lá e ele responde lá, com os arquivos, um rascunho enquanto escreve e botões para responder às perguntas e aprovações dele. O seu próprio bot do Telegram, o hub, vincula a sua conta e cria os bots do Telegram dos seus bots, que só você consegue acessar. O seu servidor fala com o Telegram diretamente: nada do J3 Bots fica no meio, e o servidor não abre nenhuma porta para isso.",
     },
     {
+      en: "Send a bot a voice message and it reads what you said, written down by the dictation service you chose in Settings → Voice, with your key; the app shows the words under the audio. Without a dictation service, the bot gets the audio and knows it has no transcript.",
+      "pt-BR":
+        "Mande uma mensagem de voz a um bot e ele lê o que você disse, transcrito pelo serviço de ditado que você escolheu em Configurações → Voz, com a sua chave; o app mostra as palavras embaixo do áudio. Sem serviço de ditado, o bot recebe o áudio e sabe que ele não tem transcrição.",
+    },
+    {
       en: "The chat on Telegram is a conversation of its own. In the app you read it from the Telegram button in the bot’s conversation, answer a card still waiting there, and take a message over with Reply in app to go on in the bot’s conversation. You write in it only in Telegram, and Telegram notifies you of it, so nothing notifies twice.",
       "pt-BR":
         "A conversa no Telegram é uma conversa à parte. No app você a lê pelo botão Telegram na conversa do bot, responde a um cartão que ainda espera lá e leva uma mensagem com Responder no app para continuar na conversa do bot. Você só escreve nela pelo Telegram, e é o Telegram que avisa dela, então nada avisa duas vezes.",
@@ -448,9 +453,9 @@ export const v0_19_0: ReleaseNotes = {
                 "0083 passa o que você fixou para uma só fileira em ordem, primeiro os bots e depois as salas, como você os via.",
             },
             {
-              en: "0084 adds Telegram: a bot’s Telegram conversation as a third place beside its conversation and the rooms, and your hub, your account and your bots’ Telegram bots. It rewrites the conversations’ entries and the tables of turns and wakes in place, which takes a moment on a large history.",
+              en: "0084 adds Telegram: a bot’s Telegram conversation as a third place beside its conversation and the rooms, and your hub, your account and your bots’ Telegram bots, and keeps a voice message’s transcript with its file. It rewrites the conversations’ entries and the tables of turns and wakes in place, which takes a moment on a large history.",
               "pt-BR":
-                "0084 adiciona o Telegram: a conversa de um bot no Telegram como um terceiro lugar, ao lado da conversa dele e das salas, e o seu hub, a sua conta e os bots do Telegram dos seus bots. Ela reescreve as entradas das conversas e as tabelas de turnos e acordares no lugar, o que leva um instante num histórico grande.",
+                "0084 adiciona o Telegram: a conversa de um bot no Telegram como um terceiro lugar, ao lado da conversa dele e das salas, e o seu hub, a sua conta e os bots do Telegram dos seus bots, e guarda a transcrição de uma mensagem de voz junto do arquivo. Ela reescreve as entradas das conversas e as tabelas de turnos e acordares no lugar, o que leva um instante num histórico grande.",
             },
           ],
         },

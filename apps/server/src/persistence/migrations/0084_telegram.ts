@@ -42,6 +42,10 @@ import * as SqlClient from "effect/sql/SqlClient";
 // - `telegram_messages`: the Telegram message of each part of an entry,
 //   which an edit, a reply and a quote find, and the bot's reaction set on
 //   it in Telegram.
+//
+// And `attachments.transcript`: a voice message's words, as the server wrote
+// them down for its bot (`AttachmentTranscript`, as JSON), or why it has
+// none; null for any other file.
 export default Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
 
@@ -220,4 +224,5 @@ export default Effect.gen(function* () {
       UNIQUE (bot_id, message_id)
     )
   `;
+  yield* sql`ALTER TABLE attachments ADD COLUMN transcript TEXT`;
 });

@@ -17,6 +17,7 @@ import { MonitorDot } from "lucide-react-native";
 import {
   type ComponentProps,
   type ComponentRef,
+  Fragment,
   type ReactNode,
   type Ref,
   use,
@@ -39,6 +40,7 @@ import { Text } from "../text.tsx";
 import { usePresentation } from "../presentation.tsx";
 
 import { FileLongPress, MessageFile } from "./FileCard.tsx";
+import { VoiceTranscript } from "./VoiceTranscript.tsx";
 import { MessageText } from "./MessageText.tsx";
 import { QuoteComments } from "./InlineChips.tsx";
 import { BubbleQuotes } from "./QuoteCards.tsx";
@@ -313,7 +315,12 @@ export function MessageBubble({
       {/* Files placed in the text stand there; others follow it. */}
       {placed === null &&
         message.attachments.map((attachment) => (
-          <MessageFile key={attachment.id} attachment={attachment} />
+          <Fragment key={attachment.id}>
+            <MessageFile attachment={attachment} />
+            {attachment.transcript !== undefined && (
+              <VoiceTranscript transcript={attachment.transcript} maxWidth={bubbleWidth} />
+            )}
+          </Fragment>
         ))}
       {offersRecording && (
         // The phone records nothing: the offer says where it can be done (decision 0098).

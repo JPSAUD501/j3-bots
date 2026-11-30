@@ -2,6 +2,7 @@
 import {
   Attachment,
   AttachmentId,
+  AttachmentTranscript,
   type BotFile,
   BotId,
   Conflict,
@@ -30,7 +31,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import { sha256 } from "../hash.ts";
 import { Ids } from "../Ids.ts";
 import { Layout, type PrivateLocationExposed } from "../Layout.ts";
-import { Time, timeText } from "../persistence/columns.ts";
+import { json, Time, timeText } from "../persistence/columns.ts";
 import { transactional } from "../persistence/transaction.ts";
 
 const AttachmentRow = Schema.Struct({
@@ -41,7 +42,9 @@ const AttachmentRow = Schema.Struct({
   storage_path: Schema.String,
   entry_id: Schema.NullOr(EntryId),
   created_at: Time,
+  transcript: Schema.NullOr(json(AttachmentTranscript)),
 });
+const encodeTranscript = Schema.encodeEffect(json(AttachmentTranscript));
 
 const decodeAttachment = Schema.decodeUnknownEffect(Attachment);
 
@@ -158,6 +161,11 @@ export class Attachments extends Context.Service<
       use: (put: PutFile) => Effect.Effect<A, E, R>,
     ) => Effect.Effect<A, E, R>;
     readonly open: (id: AttachmentId) => Effect.Effect<Option.Option<StoredFile>>;
+    /** Keeps a voice message's words on its file, before any entry carries it. */
+    readonly setTranscript: (
+      id: AttachmentId,
+      transcript: AttachmentTranscript,
+    ) => Effect.Effect<void>;
     /** Files the bot delivered with a message, newest first, before `before`. */
     readonly botFiles: (input: {
       readonly botId: BotId;
@@ -190,7 +198,8 @@ export const layer = Layer.effect(
     const blobFiles = yield* Semaphore.make(1);
 
     const SELECT = sql.literal(`
-      SELECT a.id, a.name, a.media_type, b.size, b.storage_path, a.entry_id, a.created_at
+      SELECT a.id, a.name, a.media_type, b.size, b.storage_path, a.entry_id, a.created_at,
+        a.transcript
       FROM attachments a JOIN blobs b ON b.sha256 = a.sha256
     `);
 
@@ -208,6 +217,7 @@ export const layer = Layer.effect(
         name: row.name,
         mediaType: row.media_type,
         size: row.size,
+        ...(row.transcript === null ? {} : { transcript: row.transcript }),
       });
     }, Effect.orDie);
 
@@ -394,6 +404,14 @@ export const layer = Layer.effect(
       });
     });
 
+    const setTranscript = Effect.fn("Attachments.setTranscript")(function* (
+      id: AttachmentId,
+      transcript: AttachmentTranscript,
+    ) {
+      const text = yield* encodeTranscript(transcript);
+      yield* sql`UPDATE attachments SET transcript = ${text} WHERE id = ${id} AND entry_id IS NULL`;
+    }, Effect.orDie);
+
     const botFiles = Effect.fn("Attachments.botFiles")(function* (input: {
       readonly botId: BotId;
       readonly before: AttachmentId | null;
@@ -463,6 +481,15 @@ export const layer = Layer.effect(
       for (const blob of orphans) yield* sql.afterCommit(removeBytes(blob));
     }, Effect.orDie);
 
-    return Attachments.of({ store, storeFile, withStore, open, botFiles, ofTarget, purge });
+    return Attachments.of({
+      store,
+      storeFile,
+      withStore,
+      open,
+      setTranscript,
+      botFiles,
+      ofTarget,
+      purge,
+    });
   }),
 ).pipe(Layer.provide(Digest.layerWebCrypto));

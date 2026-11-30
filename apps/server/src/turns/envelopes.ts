@@ -175,8 +175,9 @@ export const roomName = (rooms: Rooms["Service"], roomId: RoomId | null) =>
 /**
  * An operator's message as an envelope shows it: each file where `offsets`
  * places it in the text, or, without them, after the text, one the engine
- * does not carry marked as only in the workspace, and the window the
- * operator was looking at, when it went with the message.
+ * does not carry marked as only in the workspace, a voice message's
+ * transcript after them, and the window the operator was looking at, when
+ * it went with the message.
  */
 export const operatorMessage = (
   at: DateTime.Utc,
@@ -193,6 +194,7 @@ export const operatorMessage = (
     mediaType: file.mediaType,
     offset: offsets?.[index] ?? null,
     ...(engineCarries(file) ? {} : { workspaceOnly: true }),
+    ...(file.transcript === undefined ? {} : { transcript: file.transcript }),
   })),
   lookingAt:
     lookingAt === undefined ? null : { app: lookingAt.app, title: lookingAt.title ?? null },

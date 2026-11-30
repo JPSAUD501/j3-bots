@@ -127,6 +127,28 @@ const SAMPLE_WAKES: ReadonlyArray<Wake> = [
         attachments: [
           { name: "a.pdf", path: "files/a.pdf", mediaType: "x", offset: null },
           { name: "a.zip", path: "files/a.zip", mediaType: "x", offset: null, workspaceOnly: true },
+          // A voice message's transcript, and each way it has none.
+          {
+            name: "a.ogg",
+            path: "files/a.ogg",
+            mediaType: "x",
+            offset: null,
+            transcript: { _tag: "text", text: "text" },
+          },
+          {
+            name: "b.ogg",
+            path: "files/b.ogg",
+            mediaType: "x",
+            offset: null,
+            transcript: { _tag: "none", reason: "not-set-up" },
+          },
+          {
+            name: "c.ogg",
+            path: "files/c.ogg",
+            mediaType: "x",
+            offset: null,
+            transcript: { _tag: "none", reason: "failed" },
+          },
         ],
         lookingAt: null,
       },

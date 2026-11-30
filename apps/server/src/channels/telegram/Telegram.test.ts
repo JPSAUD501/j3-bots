@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, it } from "@effect/vitest";
 import type { FakeMessage, FakeUser } from "@j3-bots/channel-telegram/testing";
-import { type BotId, type Entry, EntryOrder, type TelegramStatus } from "@j3-bots/contracts";
+import {
+  type BotId,
+  CommandId,
+  type Entry,
+  EntryOrder,
+  type TelegramStatus,
+} from "@j3-bots/contracts";
 import { TestEngineControl } from "@j3-bots/engine-t3/testing";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -10,6 +16,8 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Bots } from "../../bots/Bots.ts";
 import { Entries } from "../../entries/Entries.ts";
+import { SettingsService } from "../../settings/SettingsService.ts";
+import { TestCloudSpeech } from "../../testing/cloudSpeech.ts";
 import * as TestDomain from "../../testing/domain.ts";
 import { TestBotApi } from "../../testing/telegram.ts";
 import {
@@ -23,6 +31,7 @@ import {
 } from "../../testing/turns.ts";
 import { BotTools } from "../../tools/BotTools.ts";
 import { Pipeline } from "../../turns/Pipeline.ts";
+import { Voice } from "../../voice/Voice.ts";
 import { ChannelTokens } from "../tokens/ChannelTokens.ts";
 import { Telegram } from "./Telegram.ts";
 
@@ -174,6 +183,91 @@ it.effect("wakes the bot in its Telegram conversation, saying so, and answers th
     const app = yield* (yield* Entries).latest({ _tag: "conversation", botId: bot.id }, 50);
     assert.isFalse(app.some((entry) => entry._tag === "message" && entry.text.includes("eight")));
   }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);
+
+/** The person sends the bot a voice message whose file holds `bytes`. */
+const sendVoice = (token: string, messageId: number, bytes: Uint8Array) =>
+  Effect.gen(function* () {
+    const fake = yield* TestBotApi;
+    const file = fake.addFile(bytes);
+    fake.pushUpdate(token, {
+      message: {
+        message_id: messageId,
+        from: person,
+        chat: { id: person.id, type: "private", first_name: person.first_name },
+        date: Math.floor(Date.now() / 1000),
+        voice: { ...file, duration: 2, mime_type: "audio/ogg", file_size: bytes.byteLength },
+      },
+    });
+  });
+
+/** The transcript of the voice message the person sent last, once it is in the conversation. */
+const lastVoice = (botId: BotId, count: number) =>
+  eventually(
+    telegramEntries(botId).pipe(
+      Effect.map((entries) => {
+        const files = entries.flatMap((entry) =>
+          entry._tag === "message" && entry.author._tag === "operator" ? entry.attachments : [],
+        );
+        return files.length >= count ? Option.fromUndefinedOr(files.at(-1)) : Option.none();
+      }),
+    ),
+  );
+
+it.effect(
+  "writes a voice message down for the bot with the dictation provider, or tells it there is no transcript",
+  () =>
+    Effect.gen(function* () {
+      const { bot, token } = yield* onTelegram;
+      const session = yield* engineSession(bot.id);
+      const ogg = Uint8Array.from([0x4f, 0x67, 0x67, 0x53, 9, 9, 9]);
+
+      // No provider chosen: the bot has the audio, and a line saying so.
+      yield* sendVoice(token, 9001, ogg);
+      assert.deepStrictEqual((yield* lastVoice(bot.id, 1)).transcript, {
+        _tag: "none",
+        reason: "not-set-up",
+      });
+      yield* botSays(bot.id, "Heard it.");
+      const unheard = (yield* received(session)).find((dispatch) =>
+        dispatch.text.includes("voice-9001.ogg"),
+      );
+      assert.include(unheard?.text, "voice-9001.ogg has no transcript");
+
+      yield* (yield* SettingsService).update({
+        commandId: CommandId.make("voice-on"),
+        changes: { voice: { place: "automatic", provider: "openai", language: "pt" } },
+      });
+      yield* (yield* Voice).setCloudKey("openai", Redacted.make("sk-test-voice"));
+      const cloud = yield* TestCloudSpeech;
+      yield* cloud.answer(() => Effect.succeed("Reserva a mesa para as oito."));
+
+      yield* sendVoice(token, 9002, ogg);
+      assert.deepStrictEqual((yield* lastVoice(bot.id, 2)).transcript, {
+        _tag: "text",
+        text: "Reserva a mesa para as oito.",
+      });
+      // The file went as Telegram gave it, with the person's own key.
+      assert.deepInclude(cloud.heard.at(-1), {
+        provider: "openai",
+        key: "sk-test-voice",
+        format: "ogg",
+        bytes: ogg.byteLength,
+      });
+      const heard = yield* eventually(
+        received(session).pipe(
+          Effect.map((dispatches) =>
+            Option.fromUndefinedOr(
+              dispatches.find((dispatch) => dispatch.text.includes("voice-9002.ogg")),
+            ),
+          ),
+        ),
+      );
+      assert.include(
+        heard.text,
+        '<transcript of="voice-9002.ogg">Reserva a mesa para as oito.</transcript>',
+      );
+    }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
 );
 
 it.effect("sends a bot's link with no preview, which Telegram would open the link to make", () =>

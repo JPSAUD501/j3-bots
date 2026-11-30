@@ -331,6 +331,10 @@ const sentences = {
   "quote.sheet.hint": "Toque e segure o texto, depois arraste para selecionar.",
 
   "file.open": "Abrir {name}",
+  "file.voice.transcribed": "Mensagem de voz · transcrita",
+  "file.voice.notSetUp":
+    "Mensagem de voz · não transcrita: sem serviço de ditado em Configurações → Voz",
+  "file.voice.failed": "Mensagem de voz · o serviço de ditado não devolveu palavras",
   "file.opening": "Abrindo…",
   "file.save": "Salvar {name}",
   "file.viewer.close": "Fechar a imagem",

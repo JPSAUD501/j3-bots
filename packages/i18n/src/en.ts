@@ -333,6 +333,10 @@ export const en = {
   "quote.sheet.hint": "Press and hold the text, then drag to select.",
 
   "file.open": "Open {name}",
+  "file.voice.transcribed": "Voice message · transcribed",
+  "file.voice.notSetUp":
+    "Voice message · not transcribed: no dictation service in Settings → Voice",
+  "file.voice.failed": "Voice message · the dictation service gave no words",
   "file.opening": "Opening…",
   "file.save": "Save {name}",
   "file.viewer.close": "Close the image",

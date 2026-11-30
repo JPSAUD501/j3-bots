@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  type AttachmentTranscript,
   type CloudVoiceKeys,
   type CloudVoiceModel,
   type CloudVoiceProvider,
   Conflict,
+  MAX_TRANSCRIPT_LENGTH,
   MAX_VOICE_FRAME_BYTES,
   MAX_VOICE_SECONDS,
   type Secret,
@@ -37,7 +39,9 @@ import { CloudSpeech, type CloudSpeechFailed } from "./CloudSpeech.ts";
 // the voice socket; the server keeps it in memory until the operator stops,
 // then sends it to the cloud provider the operator chose, with their key,
 // and answers the words. Audio passes through memory only: nothing here
-// writes it anywhere. The server runs no speech model of its own.
+// writes it anywhere. The server runs no speech model of its own. A voice
+// message the operator sent a bot on Telegram is written down by the same
+// provider, with the same key and settings, for the bot to read.
 
 /** The most audio one dictation takes, in bytes. */
 const MAX_AUDIO_BYTES = MAX_VOICE_SECONDS * VOICE_SAMPLE_RATE * 4;
@@ -128,6 +132,13 @@ export class Voice extends Context.Service<
      * client hangs up, which cancels it.
      */
     readonly dictate: (link: VoiceLink) => Effect.Effect<void>;
+    /**
+     * The words of a voice message, an OGG file, by the provider dictation
+     * uses, with its key and settings: `none` when dictation does not run on
+     * the server or its provider, key or model is not set (`not-set-up`), or
+     * the provider gave no words (`failed`).
+     */
+    readonly transcribeVoice: (ogg: Uint8Array) => Effect.Effect<AttachmentTranscript>;
   }
 >()("@j3-bots/server/voice/Voice") {}
 
@@ -291,7 +302,7 @@ export const layer = Layer.effect(
                 provider,
                 key: key.value,
                 model,
-                pcm,
+                audio: { _tag: "pcm", pcm },
                 options: {
                   language: voice.language,
                   words: voice.words,
@@ -318,6 +329,44 @@ export const layer = Layer.effect(
       Effect.catchTags({ HungUp: () => Effect.void, LinkClosed: () => Effect.void }),
     );
 
+    const transcribeVoice = Effect.fn("Voice.transcribeVoice")(function* (ogg: Uint8Array) {
+      const notSetUp: AttachmentTranscript = { _tag: "none", reason: "not-set-up" };
+      const voice = voiceOf(yield* settings.get);
+      if (voice.place === "device") return notSetUp;
+      const provider = voiceProviderOf(voice);
+      if (provider === null) return notSetUp;
+      const model = provider === "openrouter" ? voice.openRouterModel : null;
+      if (provider === "openrouter" && model === null) return notSetUp;
+      const key = yield* keyOf(provider).pipe(Effect.option);
+      if (Option.isNone(key)) return { _tag: "none", reason: "failed" } as const;
+      if (Option.isNone(key.value)) return notSetUp;
+      return yield* cloud
+        .transcribe({
+          provider,
+          key: key.value.value,
+          model,
+          audio: { _tag: "ogg", bytes: ogg },
+          options: {
+            language: voice.language,
+            words: voice.words,
+            removeFillers: voice.removeFillers,
+          },
+        })
+        .pipe(
+          Effect.map((text): AttachmentTranscript =>
+            text.trim() === ""
+              ? { _tag: "none", reason: "failed" }
+              : { _tag: "text", text: text.trim().slice(0, MAX_TRANSCRIPT_LENGTH) },
+          ),
+          Effect.catchTag("CloudSpeechFailed", (failed) =>
+            Effect.logWarning("A voice message was not written down").pipe(
+              Effect.annotateLogs({ provider, reason: failed.reason }),
+              Effect.as<AttachmentTranscript>({ _tag: "none", reason: "failed" }),
+            ),
+          ),
+        );
+    });
+
     return Voice.of({
       // Held open, as a status that never changes.
       status: Stream.concat(Stream.succeed(NO_MODEL), Stream.never),
@@ -326,6 +375,7 @@ export const layer = Layer.effect(
       cloudModels,
       setCloudKey,
       dictate,
+      transcribeVoice,
     });
   }),
 );

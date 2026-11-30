@@ -366,6 +366,13 @@ export function sampleTeam(now: DateTime.Utc) {
       mediaType: "image/jpeg",
       size: 2_410_000,
     },
+    voice: {
+      id: AttachmentId.make("juniper-tg-voice"),
+      name: "voice-118.ogg",
+      mediaType: "audio/ogg",
+      size: 38_400,
+      transcript: { _tag: "text", text: "Juniper, add bread, coffee and detergent to the list." },
+    },
   } satisfies Record<string, Attachment>;
 
   const foldId = EntryId.make("scout-fold");
@@ -589,6 +596,8 @@ export function sampleTeam(now: DateTime.Utc) {
   // Juniper's Telegram conversation (decision 0133): the shopping list on the way to the market,
   // a stretch the server did not read, and a question still waiting there.
   const juniperTelegramEntries: DraftEntry[] = [
+    message(operator, ago(60 * 31), "", { prefix: "tg", attachments: [attachments.voice] }),
+    message(by(ids.juniper), ago(60 * 31 - 1), "Added.", { prefix: "tg" }),
     message(operator, ago(60 * 30), "Remind me what’s missing at home?", { prefix: "tg" }),
     message(
       by(ids.juniper),
