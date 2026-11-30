@@ -267,6 +267,57 @@ describe("groups of tabs", () => {
     assert.deepStrictEqual(grouped(strip, id), ["one:trip", "link:trip", "two"]);
   });
 
+  it("puts a bot's tabs for a task in a group of that name, in the bot's color", () => {
+    const { strip, id } = withTabs("one", "two");
+    strip.opened(ref("flights"), false, null);
+    strip.joinNamed(ref("flights"), { name: "Trip to Lisbon", color: "teal" });
+    strip.opened(ref("hotels"), false, null);
+    strip.opened(ref("news"), false, null);
+    strip.joinNamed(ref("hotels"), { name: "Trip to Lisbon", color: "teal" });
+    assert.deepStrictEqual(grouped(strip, id), [
+      "one",
+      "two",
+      "flights:Trip to Lisbon",
+      "hotels:Trip to Lisbon",
+      "news",
+    ]);
+    const group = strip.at(ref("flights"))?.group ?? null;
+    assert.strictEqual(group === null ? null : strip.groupAt(group)?.color, "teal");
+  });
+
+  it("puts a bot's tab in the person's group of the task's name, and a group with no color given in the next free one", () => {
+    const { strip, id } = withTabs("one", "two");
+    const trip = groupOf(strip, "trip", one);
+    strip.opened(ref("bot"), false, null);
+    strip.joinNamed(ref("bot"), { name: "trip" });
+    assert.deepStrictEqual(grouped(strip, id), ["one:trip", "bot:trip", "two"]);
+    strip.opened(ref("other"), false, null);
+    strip.joinNamed(ref("other"), { name: "Quotes" });
+    const quotes = strip.at(ref("other"))?.group ?? null;
+    assert.notStrictEqual(
+      quotes === null ? null : strip.groupAt(quotes)?.color,
+      strip.groupAt(trip)?.color,
+    );
+  });
+
+  it("matches a group's name as a person reads it, whatever its case and accents", () => {
+    const { strip, id } = withTabs("one", "two");
+    groupOf(strip, "Café", one);
+    strip.opened(ref("bot"), false, null);
+    strip.joinNamed(ref("bot"), { name: "cafe" });
+    assert.deepStrictEqual(grouped(strip, id), ["one:Café", "bot:Café", "two"]);
+  });
+
+  it("names a bot's group in its tab's window alone", () => {
+    const { strip } = withTabs("one");
+    const trip = groupOf(strip, "trip", one);
+    const other = windowWith(strip, "three");
+    strip.opened(ref("away"), false, three);
+    strip.joinNamed(ref("away"), { name: "trip" });
+    assert.deepStrictEqual(grouped(strip, other), ["three", "away:trip"]);
+    assert.notStrictEqual(strip.at(ref("away"))?.group, trip);
+  });
+
   it("takes a pinned tab out of its group", () => {
     const { strip, id } = withTabs("one", "two", "three");
     groupOf(strip, "trip", two, three);

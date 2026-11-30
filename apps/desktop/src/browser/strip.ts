@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { BrowserTabRef } from "@j3-bots/contracts";
+import type { BrowserTabGroupAsked, BrowserTabRef } from "@j3-bots/contracts";
 import { botColors } from "@j3-bots/design-tokens/names";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import type {
@@ -144,6 +144,13 @@ export interface Strip {
    * run, which comes back with its first tab.
    */
   readonly join: (ref: BrowserTabRef, group: DesktopTabGroup) => void;
+  /**
+   * Puts a bot's `ref` in the group it asked for: last of the first group of
+   * that name in its window, whatever its case and accents, or in a new one
+   * of that name where it is, in the bot's color, else the next color no
+   * group has.
+   */
+  readonly joinNamed: (ref: BrowserTabRef, asked: BrowserTabGroupAsked) => void;
   /** Takes `ref` out of its group: it goes just after the group's tabs, or before them when first. */
   readonly ungroup: (ref: BrowserTabRef) => void;
   /**
@@ -285,6 +292,35 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
     const group = groupOf(opener);
     if (at === undefined || group === null || at.pinned) return;
     if (windowOfGroup(group) === at.window) at.group = group;
+  };
+
+  /**
+   * Puts `ref` last of the group `into`, one of its window's, or in a new
+   * group where it is, named and colored as `made` says.
+   */
+  const putInGroup = (
+    ref: BrowserTabRef,
+    into: TabGroupId | null,
+    made: () => Pick<DesktopTabGroup, "title" | "color">,
+  ) => {
+    const at = held.get(ref);
+    const window = at === undefined ? undefined : windows.get(at.window);
+    if (at === undefined || window === undefined) return null;
+    if (into !== null && windowOfGroup(into) !== at.window) return null;
+    const id = into ?? Buffer.from(SecureRandom.randomBytesUnsafe(12)).toString("base64url");
+    if (into === null) groups.set(id, { id, ...made(), collapsed: false });
+    const { order } = window;
+    const was = order.indexOf(ref);
+    const wasFront = window.front === ref;
+    take(ref);
+    at.pinned = false;
+    at.group = id;
+    // Last of the group it joins; the first tab of a new one stays where it was, after the pinned.
+    const last = order.findLastIndex((each) => groupOf(each) === id);
+    insert(ref, at.window, last === -1 ? was : last + 1);
+    if (wasFront) toFront(window, ref);
+    changed();
+    return id;
   };
 
   /** The groups of `order`, in its order. */
@@ -473,25 +509,15 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
       const order = window === undefined ? [] : (windows.get(window)?.order ?? []);
       return order.filter((ref) => groupOf(ref) === id);
     },
-    group: (ref, into) => {
-      const at = held.get(ref);
-      const window = at === undefined ? undefined : windows.get(at.window);
-      if (at === undefined || window === undefined) return null;
-      if (into !== null && windowOfGroup(into) !== at.window) return null;
-      const id = into ?? Buffer.from(SecureRandom.randomBytesUnsafe(12)).toString("base64url");
-      if (into === null) groups.set(id, { id, title: "", color: nextColor(), collapsed: false });
-      const { order } = window;
-      const was = order.indexOf(ref);
-      const wasFront = window.front === ref;
-      take(ref);
-      at.pinned = false;
-      at.group = id;
-      // Last of the group it joins; the first tab of a new one stays where it was, after the pinned.
-      const last = order.findLastIndex((each) => groupOf(each) === id);
-      insert(ref, at.window, last === -1 ? was : last + 1);
-      if (wasFront) toFront(window, ref);
-      changed();
-      return id;
+    group: (ref, into) => putInGroup(ref, into, () => ({ title: "", color: nextColor() })),
+    joinNamed: (ref, { name, color }) => {
+      const window = held.get(ref)?.window;
+      const order = window === undefined ? [] : (windows.get(window)?.order ?? []);
+      // As a person reads a name: whatever its case and accents.
+      const named = groupsIn(order).find(
+        (group) => group.title.localeCompare(name, undefined, { sensitivity: "base" }) === 0,
+      );
+      putInGroup(ref, named?.id ?? null, () => ({ title: name, color: color ?? nextColor() }));
     },
     join: (ref, group) => {
       const at = held.get(ref);

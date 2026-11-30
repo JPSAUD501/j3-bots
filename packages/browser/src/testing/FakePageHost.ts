@@ -27,6 +27,7 @@ import {
   type BrowserPageState,
   type BrowserHeldExtension,
   type BrowserTabRef,
+  type BrowserTabGroupAsked,
   type CardFields,
   type BrowserViewArea,
   type LoginFillFields,
@@ -115,6 +116,8 @@ export interface FakeHostCall {
   readonly tab?: BrowserTabRef;
   /** For `tab.open` and `tab.automation`: whether a bot is on the tab, as the server said. */
   readonly automated?: boolean;
+  /** For `tab.open`: the group of tabs the bot asked the tab to go in. */
+  readonly group?: BrowserTabGroupAsked;
   /** For `tab.screencast`: the size and quality asked for. */
   readonly size?: {
     readonly maxWidth: number;
@@ -559,6 +562,7 @@ export const makeFakePageHost = (
             call: "tab.open",
             tab: input.tab,
             ...(input.automated === undefined ? {} : { automated: input.automated }),
+            ...(input.group === undefined ? {} : { group: input.group }),
           });
         }).pipe(
           Effect.andThen(

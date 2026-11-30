@@ -48,6 +48,25 @@ const tabGroups: Feature = {
   pulls: [512],
 };
 
+const botTabGroups: Feature = {
+  title: {
+    en: "A bot groups the tabs of a task",
+    "pt-BR": "Um bot agrupa as abas de uma tarefa",
+  },
+  body: [
+    {
+      en: "In the desktop app’s browser, a bot can put the tabs it opens for a task in a group named for the task, in its color. A tab joins a group of that name already in its window, yours included. Collapse it, rename it or ungroup it as any other group.",
+      "pt-BR":
+        "No navegador do app para computador, um bot pode pôr as abas que abre para uma tarefa num grupo com o nome da tarefa, na cor dele. Uma aba entra num grupo desse nome que já esteja na janela dela, inclusive um seu. Recolha, renomeie ou desagrupe como qualquer outro grupo.",
+    },
+  ],
+  where: {
+    en: "The tab strip of the desktop app’s browser.",
+    "pt-BR": "A faixa de abas do navegador do app para computador.",
+  },
+  pulls: [532],
+};
+
 const devTools: Feature = {
   title: {
     en: "Developer tools in the browser",
@@ -393,6 +412,7 @@ export const v0_22_0: ReleaseNotes = {
       title: { en: "The browser", "pt-BR": "O navegador" },
       features: [
         tabGroups,
+        botTabGroups,
         devTools,
         pageScreenshot,
         mediaControls,
@@ -576,6 +596,13 @@ export const v0_22_0: ReleaseNotes = {
             en: "Translate this page with DeepL’s or Immersive Translate’s extension added: tests checked only that it opens DeepL’s page on the store.",
             "pt-BR":
               "Traduzir esta página com a extensão do DeepL ou do Immersive Translate adicionada: os testes conferiram só que ela abre a página do DeepL na loja.",
+          },
+        },
+        {
+          text: {
+            en: "A bot grouping its tabs by task was checked by tests, with no bot of a real AI account using it yet.",
+            "pt-BR":
+              "Um bot agrupando as abas por tarefa foi conferido por testes, sem que nenhum bot de uma conta de IA real o tenha usado ainda.",
           },
         },
       ],

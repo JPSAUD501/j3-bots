@@ -357,6 +357,29 @@ it.effect(
     }).pipe(Effect.provide(TestDomain.layer)),
 );
 
+it.effect(
+  "asks a desktop to put a bot's tab for a task in a group of that name, in the bot's color",
+  () =>
+    Effect.gen(function* () {
+      const bot = yield* createBot("Ana");
+      const { host } = yield* desktop(laptop);
+      const { tools } = yield* Browser;
+      const asked = (tab: BrowserTabRef) =>
+        Effect.map(
+          host.calls,
+          (calls) => calls.find((call) => call.call === "tab.open" && call.tab === tab)?.group,
+        );
+      const trip = yield* tools
+        .open(bot.id, { url: "https://flights.example.test/", group: "Trip to Lisbon" })
+        .pipe(Effect.orDie);
+      const group = yield* asked(trip.tab);
+      assert.strictEqual(group?.name, "Trip to Lisbon");
+      assert.strictEqual(group?.color, bot.profile.avatar.color);
+      const plain = yield* open(bot.id, "https://news.example.test/");
+      assert.isUndefined(yield* asked(plain));
+    }).pipe(Effect.provide(TestDomain.layer)),
+);
+
 it.effect("tells a desktop without `automation` nothing of the bots on its tabs", () =>
   Effect.gen(function* () {
     const bot = yield* createBot("Ana");

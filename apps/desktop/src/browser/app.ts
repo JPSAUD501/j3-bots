@@ -1587,6 +1587,8 @@ export const serveBrowser = (options: {
           case "opened": {
             const { tab, opener } = event;
             strip.opened(tab.ref, tab.private, opener);
+            // A bot's tab for a task goes with its other tabs of that task.
+            if (event.group !== null) strip.joinNamed(tab.ref, event.group);
             if (!tab.private) extensions.tabOpened(tab.contents);
             watch(tab.ref, tab.contents);
             spellIn(tab.contents.session);

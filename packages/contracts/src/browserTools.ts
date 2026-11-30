@@ -79,6 +79,23 @@ export const BrowserAddress = Schema.String.check(
   Schema.isMaxLength(MAX_ADDRESS_LENGTH),
 );
 
+/** The longest name a bot gives the task its tabs are for. */
+export const MAX_BROWSER_TASK_LENGTH = 40;
+
+/**
+ * A bot's task in a few words: where the browser groups tabs, the name of
+ * the group the tabs it opens for that task go in.
+ *
+ * Never widen it in place: it goes to the desktop app in `tab.open`, which an
+ * older app would refuse whole. A new value needs a new optional field
+ * (docs/architecture/clients.md, "Protocol compatibility").
+ */
+export const BrowserTask = Schema.String.check(
+  Schema.isTrimmed(),
+  Schema.isMinLength(1),
+  Schema.isMaxLength(MAX_BROWSER_TASK_LENGTH),
+);
+
 export const BrowserKeyModifier = Schema.Literals(["Alt", "Control", "Meta", "Shift"]);
 export type BrowserKeyModifier = typeof BrowserKeyModifier.Type;
 
@@ -301,6 +318,8 @@ export const BrowserOpenInput = Schema.Struct({
   url: Schema.optionalKey(BrowserAddress),
   /** Open it without bringing it to the front where the person looks. */
   background: Schema.optionalKey(Schema.Boolean),
+  /** The task it is for: the group of tabs it goes in, with the bot's other tabs of that task. */
+  group: Schema.optionalKey(BrowserTask),
   readiness: Schema.optionalKey(BrowserReadiness),
   timeoutMs: Schema.optionalKey(BrowserTimeout),
 });

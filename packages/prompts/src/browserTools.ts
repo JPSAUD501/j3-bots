@@ -9,6 +9,7 @@ import {
   BrowserLocator,
   BrowserReadiness,
   BrowserTabRef,
+  BrowserTask,
   BrowserTimeout,
   type BrowserToolName,
   MAX_BROWSER_BATCH_STEPS,
@@ -82,6 +83,12 @@ const BrowserOpenToolInput = toolInput({
     described(
       Schema.Boolean,
       "Open it behind the tab your user is looking at, so it does not take their screen. Use it when they are not watching your work.",
+    ),
+  ),
+  group: Schema.optionalKey(
+    described(
+      BrowserTask,
+      "The task the tab is for, in a few words. In the J3 Bots app, the tab joins the first group of tabs of that name in the window it opens in, or else a new group of that name in your color.",
     ),
   ),
   readiness,
