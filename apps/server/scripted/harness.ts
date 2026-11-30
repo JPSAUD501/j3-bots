@@ -37,7 +37,7 @@ import { freePort, searchPathWithoutNode } from "../smoke/host.ts";
 
 const ENGINE_READY_WITHIN = Duration.minutes(10);
 /** How long a test waits for what the bots do. */
-export const BOTS_WITHIN = Duration.minutes(3);
+const BOTS_WITHIN = Duration.minutes(3);
 
 const SERVER = `${import.meta.dirname}/../src/bin.ts`;
 const SCRIPTED_AGENT = `${import.meta.dirname}/../../../packages/engine-t3/scripted-agent/agent.ts`;
