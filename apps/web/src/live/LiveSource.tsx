@@ -176,6 +176,7 @@ import {
 } from "./desktopMenus";
 import { type Desktop, desktop, systemOf } from "./desktop";
 import { useReportWindowControls } from "./windowControls";
+import { desktopChromeLink } from "./desktopChromeLink";
 import { desktopExtensions } from "./desktopExtensions";
 import { desktopBrowserImport, desktopDefaultBrowser } from "./desktopImport";
 import { useDefaultBrowser } from "../browser/desktop/defaultBrowser";
@@ -1943,12 +1944,13 @@ function LiveShell({
     },
     ...(diagnostics === undefined ? {} : { diagnostics }),
     whatsNew,
-    ...(desktopBrowserImport === null || defaultBrowser === null
+    ...(desktopBrowserImport === null || defaultBrowser === null || desktopChromeLink === null
       ? {}
       : {
           browserImport: {
             bridge: desktopBrowserImport,
             defaultBrowser,
+            chromeLink: desktopChromeLink,
             bookmarks: bookmarksKept
               ? (bookmarks, names) =>
                   writeImportedBookmarks(

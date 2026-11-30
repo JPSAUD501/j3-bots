@@ -910,6 +910,37 @@ const sentences = {
   "desktopBrowser.import.links": "Abrir aqui os links das conversas",
   "desktopBrowser.import.links.hint":
     "Um link numa conversa abre numa aba nova da janela do navegador, que os seus bots veem, em vez de no navegador do sistema.",
+  "desktopBrowser.chromeLink.title": "Chrome, Edge e Brave",
+  "desktopBrowser.chromeLink.lead":
+    "Mantenha os sites que você escolher com o login feito tanto no seu Chrome, Edge ou Brave quanto no J3 Bots, com a extensão J3 Link.",
+  "desktopBrowser.chromeLink.bots":
+    "Um site que você compartilhar lá fica com o login feito aqui também, e seus bots navegam nele com a sua conta.",
+  "desktopBrowser.chromeLink.setUp": "Configurar o J3 Link",
+  "desktopBrowser.chromeLink.step.extensions": "No seu navegador, abra a página de extensões:",
+  "desktopBrowser.chromeLink.copyAddress": "Copiar o endereço",
+  "desktopBrowser.chromeLink.step.developerMode": "Ative o Modo do desenvolvedor nela.",
+  "desktopBrowser.chromeLink.step.loadUnpacked":
+    "Clique em Carregar sem compactação e escolha a pasta do J3 Link que o J3 Bots abriu.",
+  "desktopBrowser.chromeLink.openFolder": "Abrir a pasta",
+  "desktopBrowser.chromeLink.step.share":
+    "Confirme o vínculo aqui, depois abra um site no seu navegador e compartilhe-o pelo botão do J3 Link.",
+  "desktopBrowser.chromeLink.google":
+    "No Chrome no Windows, o Google pode prender o próprio login ao Chrome daquele computador, então uma conta do Google pode não continuar conectada aqui.",
+  "desktopBrowser.chromeLink.another": "Vincular outro navegador",
+  "desktopBrowser.chromeLink.connected": "Vinculado, aberto agora",
+  "desktopBrowser.chromeLink.notConnected": "Vinculado, fechado agora",
+  "desktopBrowser.chromeLink.noSites":
+    "Nenhum site compartilhado ainda. Compartilhe um pelo botão do J3 Link no {browser}.",
+  "desktopBrowser.chromeLink.outdated":
+    "Um J3 Link mais novo veio com o J3 Bots. Abra a pasta e clique em Recarregar no J3 Link, na página de extensões do {browser}.",
+  "desktopBrowser.chromeLink.unlink": "Desvincular",
+  "desktopBrowser.chromeLink.unlink.label": "Desvincular o {browser}",
+  "desktopBrowser.chromeLink.unlinked":
+    "O {browser} foi desvinculado. O J3 Bots continua com o login feito nos sites que ele compartilhava:",
+  "desktopBrowser.chromeLink.keep": "Continuar conectado",
+  "desktopBrowser.chromeLink.signOut": "Sair deles",
+  "desktopBrowser.chromeLink.signOutFailed":
+    "Não foi possível sair de alguns deles. Tente de novo.",
   "desktopBrowser.import.title": "Trazer de outro navegador",
   "desktopBrowser.import.intro":
     "Traga os favoritos, o histórico e os logins de outro navegador deste computador para o navegador do J3 Bots. O J3 Bots só lê os arquivos desse navegador quando você faz isso.",

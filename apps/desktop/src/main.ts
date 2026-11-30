@@ -69,6 +69,7 @@ import { inlineScriptSources, policyFor, resolveAsset } from "./assets.ts";
 import { serveBrowser } from "./browser/app.ts";
 import { isBrowserSession, setBrowserSwitches } from "./browser/host.ts";
 import { trustSystemCertificates } from "./browser/link.ts";
+import { serveChromeLinkPage } from "./chromeLink/page.ts";
 import { serveChromeLink } from "./chromeLink/service.ts";
 import { commandSender } from "./commands.ts";
 import { transparencyHere } from "./compositing.ts";
@@ -692,13 +693,14 @@ const program = Effect.gen(function* () {
     appIcon: path.join(webRoot, "icon-192.png"),
   });
   // J3 Link for Chrome (decision 0141): the person's own browsers, linked from Settings → Browser.
-  yield* serveChromeLink({
+  const chromeLink = yield* serveChromeLink({
     main: window,
     language,
     serverLink: browserApp.serverLink,
     bundled: path.join(app.getAppPath(), "..", "chrome-link", "dist"),
     relaySource: path.join(app.getAppPath(), "dist", "chromeLinkRelay.cjs"),
   });
+  yield* serveChromeLinkPage({ chromeLink, main: window, fromApp });
 
   // Quit, from the tray, the menu or the system, waits for the server this
   // computer runs to stop, and for a move under way to end, its export kept

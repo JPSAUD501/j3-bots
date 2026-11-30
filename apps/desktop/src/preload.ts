@@ -232,6 +232,8 @@ const bridge: DesktopBridge = {
   makeDefaultBrowser: () => ipcRenderer.invoke(IPC_CHANNELS.makeDefaultBrowser),
   setOpenLinks: (on) => ipcRenderer.invoke(IPC_CHANNELS.setOpenLinks, { on }),
   openAppWindow: (target) => ipcRenderer.send(IPC_CHANNELS.openAppWindow, target),
+  chromeLink: (request) => ipcRenderer.invoke(IPC_CHANNELS.chromeLink, request),
+  onChromeLink: (listener) => listen(IPC_CHANNELS.chromeLinkChanged, listener),
 };
 
 contextBridge.exposeInMainWorld(BRIDGE_KEY, bridge);

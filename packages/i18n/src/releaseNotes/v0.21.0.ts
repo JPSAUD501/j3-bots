@@ -180,12 +180,35 @@ const sitesApart: Feature = {
   pulls: [514],
 };
 
+const chromeLink: Feature = {
+  title: {
+    en: "Stay signed in to your sites in your own Chrome and in J3 Bots",
+    "pt-BR": "Fique conectado aos seus sites no seu próprio Chrome e no J3 Bots",
+  },
+  body: [
+    {
+      en: "J3 Link for Chrome is an extension for your own Chrome, Edge or Brave. Share a site from its button, and that site stays signed in both there and in J3 Bots, either way: sign in on one side and the other follows, and your bots browse it signed in as you. Only the sites you share cross, one by one, each with your browser’s own question, and the extension talks only to the J3 Bots app on the same computer, never over the network. It works on Windows too, where Chrome keeps its sign-ins from other apps, since your browser hands them over itself.",
+      "pt-BR":
+        "O J3 Link for Chrome é uma extensão para o seu próprio Chrome, Edge ou Brave. Compartilhe um site pelo botão dela, e esse site fica com o login feito tanto lá quanto no J3 Bots, nos dois sentidos: entre de um lado e o outro acompanha, e seus bots navegam nele com a sua conta. Só os sites que você compartilha passam, um por um, cada um com a pergunta do seu próprio navegador, e a extensão fala só com o app J3 Bots no mesmo computador, nunca pela rede. Funciona no Windows também, onde o Chrome guarda os logins longe de outros apps, já que o próprio navegador os entrega.",
+    },
+    {
+      en: "You load it yourself, with Developer mode on in your browser’s extensions page: Settings shows the steps, opens the folder, and says when the app carries a newer J3 Link than your browser runs. Unlink it, from the extension or from Settings, and J3 Bots asks whether to stay signed in to those sites. In Chrome on Windows, Google may keep its own sign-in tied to that Chrome.",
+      "pt-BR":
+        "Você mesmo a carrega, com o Modo do desenvolvedor ligado na página de extensões do navegador: as Configurações mostram os passos, abrem a pasta e avisam quando o app traz um J3 Link mais novo do que o que o seu navegador usa. Desvincule, pela extensão ou pelas Configurações, e o J3 Bots pergunta se continua conectado a esses sites. No Chrome no Windows, o Google pode manter o próprio login preso àquele Chrome.",
+    },
+  ],
+  where: {
+    en: "Settings → Browser → Chrome, Edge and Brave, in the desktop app.",
+    "pt-BR": "Configurações → Navegador → Chrome, Edge e Brave, no app para computador.",
+  },
+};
+
 export const v0_21_0: ReleaseNotes = {
   version: "0.21.0",
   summary: {
-    en: "Setting Telegram up takes three short steps, with QR codes for your phone, and J3 Bots turns on your hub’s Bot Management itself. The web and Android apps open your bots’ browser on the server whenever you want, to start a tab of your own, and Sign in with Google works in the desktop app’s browser on sites that took it for a robot. The web sets up the desktop and Android apps with one link. Press a bot’s little one to see what it did. It pins T3 Code 0.1.13.",
+    en: "Setting Telegram up takes three short steps, with QR codes for your phone, and J3 Bots turns on your hub’s Bot Management itself. Your own Chrome, Edge or Brave stays signed in to the sites you choose as J3 Bots is, with J3 Link for Chrome. The web and Android apps open your bots’ browser on the server whenever you want, to start a tab of your own, and Sign in with Google works in the desktop app’s browser on sites that took it for a robot. The web sets up the desktop and Android apps with one link. Press a bot’s little one to see what it did. It pins T3 Code 0.1.13.",
     "pt-BR":
-      "Configurar o Telegram leva três passos curtos, com QR codes para o celular, e o J3 Bots liga sozinho o Bot Management do seu hub. Os apps web e Android abrem o navegador dos seus bots no servidor quando você quiser, para abrir uma aba sua, e Entrar com o Google funciona no navegador do app para computador em sites que o tomavam por um robô. A web configura os apps para computador e Android com um link. Toque num filhote de um bot para ver o que ele fez. Ela fixa o T3 Code 0.1.13.",
+      "Configurar o Telegram leva três passos curtos, com QR codes para o celular, e o J3 Bots liga sozinho o Bot Management do seu hub. Seu próprio Chrome, Edge ou Brave fica conectado aos sites que você escolher como o J3 Bots, com o J3 Link for Chrome. Os apps web e Android abrem o navegador dos seus bots no servidor quando você quiser, para abrir uma aba sua, e Entrar com o Google funciona no navegador do app para computador em sites que o tomavam por um robô. A web configura os apps para computador e Android com um link. Toque num filhote de um bot para ver o que ele fez. Ela fixa o T3 Code 0.1.13.",
   },
   highlights: [
     {
@@ -194,6 +217,14 @@ export const v0_21_0: ReleaseNotes = {
         "pt-BR": "Configure o Telegram em três passos curtos, com QR codes para o celular.",
       },
       feature: telegramSetup,
+    },
+    {
+      text: {
+        en: "Share a site from your own Chrome, Edge or Brave, and stay signed in to it there and in J3 Bots.",
+        "pt-BR":
+          "Compartilhe um site do seu próprio Chrome, Edge ou Brave e fique conectado a ele lá e no J3 Bots.",
+      },
+      feature: chromeLink,
     },
     {
       text: {
@@ -235,7 +266,14 @@ export const v0_21_0: ReleaseNotes = {
     },
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
-      features: [serverBrowserOnTheWeb, browserBatches, googleSignIn, shorterPages, sitesApart],
+      features: [
+        chromeLink,
+        serverBrowserOnTheWeb,
+        browserBatches,
+        googleSignIn,
+        shorterPages,
+        sitesApart,
+      ],
     },
     {
       title: { en: "Apps", "pt-BR": "Apps" },
@@ -265,9 +303,9 @@ export const v0_21_0: ReleaseNotes = {
         },
         {
           text: {
-            en: "The desktop app and the Android app follow the server from the prompt. With Update automatically on, they also update themselves as they open. The deb and the Mac build link to this release.",
+            en: "The desktop app and the Android app follow the server from the prompt. With Update automatically on, they also update themselves as they open. The deb and the Mac build link to this release. J3 Link for Chrome syncs once both the desktop app and the server are on 0.21.0.",
             "pt-BR":
-              "O app para computador e o app Android seguem o servidor pelo aviso. Com Atualizar automaticamente ligado, eles também se atualizam ao abrir. O deb e a versão para Mac levam a esta versão.",
+              "O app para computador e o app Android seguem o servidor pelo aviso. Com Atualizar automaticamente ligado, eles também se atualizam ao abrir. O deb e a versão para Mac levam a esta versão. O J3 Link for Chrome sincroniza quando o app para computador e o servidor estão na 0.21.0.",
           },
         },
         {
@@ -309,9 +347,9 @@ export const v0_21_0: ReleaseNotes = {
     { heading: { en: "Rolling back", "pt-BR": "Voltando atrás" } },
     {
       text: {
-        en: "`j3-bots update --rollback` to 0.20.0 puts back the databases from the snapshot, and the globe shows again only while a bot is on a tab, on the web and on Android. Bot Management stays on for your hub in Telegram, but a 0.20.0 server that had it as off asks you for each bot’s token until you paste your hub’s token again in Settings → Telegram. The apps keep talking to the older server.",
+        en: "`j3-bots update --rollback` to 0.20.0 puts back the databases from the snapshot, and the globe shows again only while a bot is on a tab, on the web and on Android. Bot Management stays on for your hub in Telegram, but a 0.20.0 server that had it as off asks you for each bot’s token until you paste your hub’s token again in Settings → Telegram. The apps keep talking to the older server. A browser linked with J3 Link waits, signed in as it was, until the server is on 0.21.0 again.",
         "pt-BR":
-          "`j3-bots update --rollback` para a 0.20.0 devolve os bancos de dados do snapshot, e o globo volta a aparecer só enquanto um bot está numa aba, na web e no Android. O Bot Management continua ligado no seu hub no Telegram, mas um servidor 0.20.0 que o tinha como desligado pede o token de cada bot até você colar o token do seu hub de novo em Configurações → Telegram. Os apps continuam falando com o servidor mais antigo.",
+          "`j3-bots update --rollback` para a 0.20.0 devolve os bancos de dados do snapshot, e o globo volta a aparecer só enquanto um bot está numa aba, na web e no Android. O Bot Management continua ligado no seu hub no Telegram, mas um servidor 0.20.0 que o tinha como desligado pede o token de cada bot até você colar o token do seu hub de novo em Configurações → Telegram. Os apps continuam falando com o servidor mais antigo. Um navegador vinculado pelo J3 Link espera, com os logins como estavam, até o servidor voltar à 0.21.0.",
       },
     },
     {
@@ -352,6 +390,13 @@ export const v0_21_0: ReleaseNotes = {
             en: "Setting Telegram up step by step, and its QR codes, were checked by tests and not yet scanned with a phone.",
             "pt-BR":
               "Configurar o Telegram passo a passo, e os QR codes, foram conferidos por testes e ainda não foram escaneados com um celular.",
+          },
+        },
+        {
+          text: {
+            en: "J3 Link for Chrome was checked by tests, and its host against a real Node process, on Linux. It was not tried in a real Chrome, Edge or Brave, nor on Windows or macOS, where the app registers it in the registry or in each browser’s own folder as their documentation says.",
+            "pt-BR":
+              "O J3 Link for Chrome foi conferido por testes, e o host dele contra um processo Node de verdade, no Linux. Não foi testado num Chrome, Edge ou Brave de verdade, nem no Windows ou no macOS, onde o app o registra no registro ou na pasta de cada navegador como a documentação deles diz.",
           },
         },
         {

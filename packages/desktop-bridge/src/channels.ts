@@ -263,6 +263,10 @@ export const IPC_CHANNELS = {
    * where it already has one, brought forward. Not answered.
    */
   openAppWindow: "j3bots:open-app-window",
+  /** `ChromeLinkRequest` (`./chromeLink`), answered with the `ChromeLinkState` after it. */
+  chromeLink: "j3bots:chrome-link",
+  /** From the main process, each time J3 Link's state changes: `ChromeLinkState`. */
+  chromeLinkChanged: "j3bots:chrome-link-changed",
 } as const;
 
 /** What the preload script puts on `window[BRIDGE_KEY]`. Its answers are decoded by the page. */
@@ -469,4 +473,8 @@ export interface DesktopBridge {
   readonly setOpenLinks: (on: boolean) => Promise<unknown>;
   /** Shows an app in a window of its own (an `AppWindowTarget`). */
   readonly openAppWindow: (target: unknown) => void;
+  /** Asks J3 Link for Chrome (a `ChromeLinkRequest`); answers its `ChromeLinkState`. */
+  readonly chromeLink: (request: unknown) => Promise<unknown>;
+  /** Calls `listener` with each `ChromeLinkState`; answers a function that stops it. */
+  readonly onChromeLink: (listener: (state: unknown) => void) => () => void;
 }

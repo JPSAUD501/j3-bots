@@ -172,7 +172,7 @@ jobs:
             echo "A release for $TAG exists already; the files are uploaded to it only if it is a draft."
             exit 0
           fi
-          notes="The desktop builds are unsigned. macOS and Windows warn before opening an unsigned app. A Mac build and the deb say when a newer version is out; the AppImage and the Windows install update themselves. Linux packages need no signature. The server installs on x64 and arm64 Linux with systemd: \`curl -fsSL https://github.com/$GH_REPO/releases/download/$TAG/install.sh | sh -s -- --version $VERSION\`. SHA256SUMS holds the SHA-256 of every other file of the release, and SHA256SUMS.sig its Ed25519 signature with the J3 Bots release key (release-keys/ in the repository), which install.sh, the server and the apps check before they trust a digest. The Android app is j3-bots-$VERSION-android-arm64.apk: install it on the phone and allow installs from the app that opens it. Its signing certificate's SHA-256 is $ANDROID_CERT_SHA256."
+          notes="The desktop builds are unsigned. macOS and Windows warn before opening an unsigned app. A Mac build and the deb say when a newer version is out; the AppImage and the Windows install update themselves. Linux packages need no signature. The server installs on x64 and arm64 Linux with systemd: \`curl -fsSL https://github.com/$GH_REPO/releases/download/$TAG/install.sh | sh -s -- --version $VERSION\`. SHA256SUMS holds the SHA-256 of every other file of the release, and SHA256SUMS.sig its Ed25519 signature with the J3 Bots release key (release-keys/ in the repository), which install.sh, the server and the apps check before they trust a digest. The Android app is j3-bots-$VERSION-android-arm64.apk: install it on the phone and allow installs from the app that opens it. Its signing certificate's SHA-256 is $ANDROID_CERT_SHA256. J3 Link for Chrome is j3-bots-$VERSION-chrome-link.zip, the extension the desktop app carries: the app's Settings, Browser, says how to load it."
           if [[ "$NIGHTLY" == true ]]; then
             gh release create "$TAG" --draft --prerelease --target "$GITHUB_SHA" \
               --title "J3 Bots $VERSION (nightly)" \
@@ -237,9 +237,12 @@ jobs:
       - name: Build the server runtime
         run: node scripts/build-release.ts --server-runtime
 
-      - name: Build the web client and the app
+      # J3 Link for Chrome (decision 0141), which the app carries for the
+      # person to load in their own browser (`extraResources`).
+      - name: Build the web client, J3 Link and the app
         run: |
           vp run --filter @j3-bots/web build
+          vp run --filter @j3-bots/chrome-link build
           vp run --filter @j3-bots/desktop build
 
       # The bundled extensions' archives, kept between runs so parallel jobs
@@ -566,15 +569,55 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # J3 Link for Chrome (decision 0141) as a zip of its own, the same files
+  # the desktop app carries, for anyone who checks or loads it by hand.
+  chrome-link:
+    name: J3 Link for Chrome
+    needs: draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Vite+
+        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
+        with:
+          node-version-file: package.json
+          run-install: true
+
+      - name: Build and zip
+        env:
+          VERSION: ${{ needs.draft.outputs.version }}
+        run: |
+          vp run --filter @j3-bots/chrome-link build
+          mkdir -p release
+          (cd apps/chrome-link/dist && zip -r -X "../../../release/j3-bots-$VERSION-chrome-link.zip" .)
+
+      - name: Hand the zip to the publish job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-chrome-link
+          path: release/*.zip
+          if-no-files-found: error
+          retention-days: 7
+
   # SHA256SUMS of every file the release publishes: the desktop packages and
   # their feed files, the server archives, the APK as `android-sign` signed it,
-  # and install.sh. Each line is `<sha256>  <name>`, as `sha256sum` writes it,
-  # sorted by name (docs/operations/releasing.md#what-verifies-a-release). Everything that
+  # J3 Link's zip, and install.sh. Each line is `<sha256>  <name>`, as
+  # `sha256sum` writes it, sorted by name (docs/operations/releasing.md#what-verifies-a-release). Everything that
   # installs a release checks a download against it, once `sign` has signed
   # it. It reads files and runs none of them.
   checksums:
     name: Checksums and install script
-    needs: [desktop, server, android-sign]
+    needs: [desktop, server, android-sign, chrome-link]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -746,7 +789,7 @@ jobs:
 
   publish:
     name: Upload to the draft
-    needs: [draft, desktop, server, android-sign, checksums, sign]
+    needs: [draft, desktop, server, android-sign, chrome-link, checksums, sign]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
