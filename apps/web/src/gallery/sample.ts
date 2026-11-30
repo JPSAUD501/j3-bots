@@ -57,6 +57,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import { ordered, previewOf, type DraftEntry } from "./entries";
 import { sampleConnectorAppRef } from "./sampleConnectorApps";
+import { scoutLittleOnes } from "./sampleLittleOnes";
 import { sampleVisuals } from "./visuals";
 
 const claude = ProviderId.make("claude-code");
@@ -209,7 +210,8 @@ export function sampleTeam(now: DateTime.Utc) {
         activity: "Checking which of the three the shop has in stock",
         activityKind: "tool",
         tool: "browser",
-        littleOnes: 0,
+        // Its turn's little ones at work: see `scoutLittle`.
+        littleOnes: 2,
       },
       {
         primary: true,
@@ -385,6 +387,8 @@ export function sampleTeam(now: DateTime.Utc) {
 
   const foldId = EntryId.make("scout-fold");
   const liveFoldId = EntryId.make("scout-live-fold");
+  // The little ones of Scout's turn under way, and what those that open did.
+  const scoutLittle = scoutLittleOnes(ago);
 
   const scoutEntries: DraftEntry[] = [
     message(
@@ -467,7 +471,7 @@ export function sampleTeam(now: DateTime.Utc) {
       turnStartedAt: ago(9),
       stepCount: 2,
       apps: [],
-      work: null,
+      work: { plan: null, littleOnes: scoutLittle.littleOnes },
       run: null,
       status: { _tag: "running" },
     },
@@ -1369,6 +1373,7 @@ export function sampleTeam(now: DateTime.Utc) {
     attachments,
     entries,
     workSteps,
+    littleOneHistories: scoutLittle.histories,
     roster,
     sections,
     routines,

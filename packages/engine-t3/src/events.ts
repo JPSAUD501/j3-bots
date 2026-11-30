@@ -747,7 +747,7 @@ export const SessionEvent = Schema.Union([
 export type SessionEvent = typeof SessionEvent.Type;
 
 /**
- * A little one's history as the engine keeps it (decision 0139): what it was
+ * A little one's history as the engine keeps it (decision 0140): what it was
  * asked, its steps, what it last said, and the little ones it handed work to.
  * What it thought is left out. Its steps carry no image: the server names
  * only the images of a turn's own steps.

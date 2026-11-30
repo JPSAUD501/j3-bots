@@ -8872,6 +8872,13 @@ function ShellSection() {
           <ShellFrame initial={{ _tag: "room", roomId: ids.fairStands }} details />
         </Frame>
         <Frame
+          label="Desktop, 1280 px: Scout's little ones; pressing one that opens shows what it did beside the conversation, read only: Checking the shop’s stock still works, the one it handed work to has ended with little ones of its own, and one of those cannot be shown. The turn's steps list every little one too"
+          width={1280}
+          height={760}
+        >
+          <ShellFrame initial={scout} />
+        </Frame>
+        <Frame
           label="Desktop, 1440 px: Scout's browser over the whole window; using the page makes Scout wait, and it carries on once the operator stops"
           width={1440}
           height={800}
@@ -8913,6 +8920,13 @@ function ShellSection() {
             height={760}
           >
             <ShellFrame initial={scout} sharedBrowser />
+          </Frame>
+          <Frame
+            label="Phone: what one of Scout's little ones did takes the whole screen"
+            width={390}
+            height={760}
+          >
+            <ShellFrame initial={scout} />
           </Frame>
           <Frame
             label="Phone: Scout's browser over the whole screen, its bar at the bottom: the tabs button lists every tab, with Undo after a close, and a swipe on the bar goes to the next tab"

@@ -84,7 +84,7 @@ const opensNow = (row: Pick<Row, "one_json" | "source" | "history_json">) =>
   isWorking(row.one_json) ? row.source !== null : row.history_json !== null;
 
 /**
- * Little ones' histories (decision 0139). The observer lists each little one
+ * Little ones' histories (decision 0140). The observer lists each little one
  * a turn's work shows, with where the engine keeps its history; this keeps
  * them in `little_ones`, says which open, saves each history as its little
  * one ends, and serves `work.littleOne`: from the engine while the little one
@@ -317,28 +317,30 @@ export const layer = Layer.effect(
       );
     });
 
-    const save = (turn: TurnKey, options: { readonly retry: boolean }) =>
-      Effect.gen(function* () {
-        const rows = (yield* unsaved(turn).pipe(Effect.orDie)).filter(
-          (row) => !saving.has(row.id) && (options.retry || !unreadable.has(row.id)),
-        );
-        if (rows.length === 0) return;
-        for (const row of rows) saving.add(row.id);
-        yield* Effect.gen(function* () {
-          for (const row of rows) yield* saveRow(row, 0);
-          yield* reshow(turn);
-        }).pipe(
-          Effect.ensuring(
-            Effect.sync(() => rows.forEach((row) => saving.delete(row.id))).pipe(
-              Effect.andThen(Effect.forEach(rows, (row) => PubSub.publish(ended, row.id))),
-            ),
+    const save = Effect.fn("LittleOnes.save")(function* (
+      turn: TurnKey,
+      options: { readonly retry: boolean },
+    ) {
+      const rows = (yield* unsaved(turn).pipe(Effect.orDie)).filter(
+        (row) => !saving.has(row.id) && (options.retry || !unreadable.has(row.id)),
+      );
+      if (rows.length === 0) return;
+      for (const row of rows) saving.add(row.id);
+      yield* Effect.gen(function* () {
+        for (const row of rows) yield* saveRow(row, 0);
+        yield* reshow(turn);
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => rows.forEach((row) => saving.delete(row.id))).pipe(
+            Effect.andThen(Effect.forEach(rows, (row) => PubSub.publish(ended, row.id))),
           ),
-          Effect.catchCause((cause) =>
-            Effect.logError("A little one's history was not saved", cause),
-          ),
-          Effect.forkIn(scope),
-        );
-      });
+        ),
+        Effect.catchCause((cause) =>
+          Effect.logError("A little one's history was not saved", cause),
+        ),
+        Effect.forkIn(scope),
+      );
+    });
 
     const follow = (id: LittleOneId) =>
       Stream.unwrap(

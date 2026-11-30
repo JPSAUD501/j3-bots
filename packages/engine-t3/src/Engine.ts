@@ -930,7 +930,7 @@ export class Engine extends Context.Service<
     ) => Stream.Stream<SessionSuggestedReply | null>;
 
     /**
-     * A little one's history as it stands (decision 0139), from where the
+     * A little one's history as it stands (decision 0140), from where the
      * engine keeps it (`EngineLittleOne.source`): the child thread it runs
      * in, read whole. Fails with `EngineUnavailable` when it cannot be read
      * now, and for a child thread the engine no longer has.

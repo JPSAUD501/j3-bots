@@ -289,7 +289,7 @@ export type LittleOneStatus = typeof LittleOneStatus.Type;
  * delegated): what clients draw as one of the bot's little ones. It has no
  * name and no conversation of its own, and never carries what it found: the
  * bot tells the result. Its history, what it was asked, what it did and what
- * it found, is read on its own with `work.littleOne` (decision 0139).
+ * it found, is read on its own with `work.littleOne` (decision 0140).
  */
 export const LittleOne = Schema.Struct({
   id: LittleOneId,

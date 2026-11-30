@@ -1599,7 +1599,7 @@ const byOrdinal = (a: Item, b: Item) => a.ordinal - b.ordinal;
 const cutText = (text: string) => cut(text, MAX_LITTLE_ONE_TEXT);
 
 /**
- * A little one's history from its child thread (decision 0139): the first
+ * A little one's history from its child thread (decision 0140): the first
  * message it was given is its task, its items' steps in their order, the
  * last `MAX_LITTLE_ONE_STEPS` of them, and the last thing it said, its
  * result once it ended. Reasoning is no step, and is left out. The little

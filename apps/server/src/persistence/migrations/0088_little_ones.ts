@@ -2,7 +2,7 @@
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
-// A little one's history can be read (decision 0139). `little_ones` keeps
+// A little one's history can be read (decision 0140). `little_ones` keeps
 // each little one a turn lists, and each one those hand work to
 // (`parent_id`): as the turn's work last showed it (`one_json`), where the
 // engine keeps its history (`source`, opaque, null when it keeps none J3 Bots

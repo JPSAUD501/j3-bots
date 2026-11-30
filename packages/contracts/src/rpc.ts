@@ -423,7 +423,7 @@ export const EntryRpcs = RpcGroup.make(
     stream: true,
   }),
   /**
-   * A little one's history while the operator has it open (decision 0139):
+   * A little one's history while the operator has it open (decision 0140):
    * the history as it stands, then again whenever it changes while the little
    * one works. The stream ends once it ended and the history the server saved
    * then was sent. `NotFound` for a little one with no `opens`.

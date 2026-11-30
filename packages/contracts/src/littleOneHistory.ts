@@ -13,7 +13,7 @@ export const MAX_LITTLE_ONE_TEXT = 32_768;
 const LittleOneText = Schema.String.check(Schema.isMaxLength(MAX_LITTLE_ONE_TEXT));
 
 /**
- * A little one's history, read only (decision 0139): what the bot asked of it,
+ * A little one's history, read only (decision 0140): what the bot asked of it,
  * the steps it took, and what it found. It is no conversation: nobody writes
  * to a little one, and what it thought is not kept.
  */

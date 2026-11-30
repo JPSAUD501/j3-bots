@@ -30,6 +30,7 @@ import { type CSSProperties, type RefObject, useEffect, useLayoutEffect, useRef 
 import { useI18n } from "../app/context";
 import { type AvatarHandle, AvatarParts, AVATAR_VIEW_BOX, painter } from "./avatar/BotAvatar";
 import { animate, reducedMotion } from "./avatar/ticker";
+import { useLittleOneOpener } from "./littleOneOpener";
 
 /** A little one's line, its own size and the bot's beside the turn, in px. */
 const ROW = 28;
@@ -275,6 +276,7 @@ export function LittleOnes({
 }: LittleOnesProps) {
   const { plural } = useI18n();
   const { shape, color } = resolveAvatar(avatar);
+  const openLittleOne = useLittleOneOpener();
   // The ones that no longer work stay drawn until the family says they are home.
   const { shown, rows, held } = useLittleRows(littleOnes, live);
   const key = shown.ones.map((one) => one.id).join("\n");
@@ -350,6 +352,9 @@ export function LittleOnes({
           shape={shape}
           failed={shown.failed.includes(one.id)}
           onPerk={() => controller.current?.perk(one.id)}
+          onOpen={
+            openLittleOne === null || one.opens !== true ? null : () => openLittleOne(one, avatar)
+          }
         />
       ))}
       <p ref={count} className="little-more" data-shown={more}>
@@ -364,26 +369,39 @@ export function LittleOnes({
 }
 
 /**
- * One little one and its line. The whole line is what opens its details: the
- * line in full, and that it failed for one that did. Nothing else: it has no
- * name, no conversation and no result of its own.
+ * One little one and its line. Hovering the line shows its details: the line
+ * in full, and that it failed for one that did. Pressing it opens what it did,
+ * for one whose history can be read (`onOpen`), and its details otherwise. It
+ * has no name and no conversation of its own.
  */
 function LittleRow({
   one,
   shape,
   failed,
   onPerk,
+  onOpen,
 }: {
   readonly one: LittleOne;
   readonly shape: AvatarShapeName;
   readonly failed: boolean;
   readonly onPerk: () => void;
+  /** Opens what it did; null for one whose history cannot be read. */
+  readonly onOpen: (() => void) | null;
 }) {
   const i18n = useI18n();
+  const words = littleOneText(one, i18n);
   return (
     <div data-little={one.id} className="little-row">
-      <Popover.Root>
+      <Popover.Root
+        onOpenChange={(open, change) => {
+          if (onOpen === null || change.reason !== "trigger-press") return;
+          // The press opens what it did in place of the details, and puts away those hovering showed.
+          if (open) change.cancel();
+          onOpen();
+        }}
+      >
         <Popover.Trigger
+          {...(onOpen === null ? {} : { "aria-label": i18n.t("littleOne.open", { label: words }) })}
           openOnHover
           delay={140}
           closeDelay={80}
@@ -403,7 +421,7 @@ function LittleRow({
               <AvatarParts shape={shape} little />
             </svg>
           </span>
-          <span className="little-words">{littleOneText(one, i18n)}</span>
+          <span className="little-words">{words}</span>
         </Popover.Trigger>
         <Popover.Portal>
           <Popover.Positioner side="top" align="start" sideOffset={4} className="z-50">

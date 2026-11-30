@@ -18,7 +18,7 @@ import {
 } from "@j3-bots/client-runtime/presentation";
 import { useLittleRows } from "@j3-bots/client-runtime/react";
 import { littleOneText } from "@j3-bots/client-runtime/wording";
-import type { Avatar, LittleOne, LittleOnes as TurnLittleOnes } from "@j3-bots/contracts";
+import type { Avatar, BotId, LittleOne, LittleOnes as TurnLittleOnes } from "@j3-bots/contracts";
 import {
   type AvatarShapeName,
   avatarBodyColor,
@@ -31,6 +31,7 @@ import {
   springs,
   type AvatarPoke,
 } from "@j3-bots/design-tokens";
+import { useNavigation } from "@react-navigation/native";
 import { type ComponentRef, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { Modal, Pressable, useWindowDimensions, View } from "react-native";
 import Animated, {
@@ -51,6 +52,8 @@ import { type AvatarHandle, LittleBody, useMoves } from "../components/avatar/Bo
 import { join } from "../components/avatar/scheduler.ts";
 import { useI18n } from "../i18n.ts";
 import { appear, useReducedMotion } from "../motion.ts";
+import type { Navigation } from "../navigation.tsx";
+import { PressScale } from "../press.tsx";
 import { Text } from "../text.tsx";
 import { OVERLAY_ELEVATION } from "../theme.ts";
 import { AnimatedView } from "./animated.ts";
@@ -81,6 +84,8 @@ function oneOf(sim: LitterSim, id: string) {
 interface LittleOnesProps {
   /** The turn's little ones, as the server tells them; null for a turn that has none. */
   readonly littleOnes: TurnLittleOnes | null;
+  /** The bot whose little ones they are. */
+  readonly botId: BotId;
   /**
    * Whether the bot's face is beside them: while the turn runs, and after it
    * while little ones it handed off are out. Without it, the family goes
@@ -113,8 +118,8 @@ const FRAME_WAIT = 400;
  * itself it splits into while part of its turn runs in parallel, each by one
  * line of what it does, four at most and a count of the rest. They come out
  * from under the bot, land by their lines and bob there; one that ends jumps
- * back up into the bot, grey first if it failed. A tap on one shows its line
- * in full.
+ * back up into the bot, grey first if it failed. A tap on one whose history
+ * can be read opens it (`littleOne`); on any other, it shows its line in full.
  *
  * The family's model (`presentation/littleOnes.ts`) is stepped on the UI
  * thread by a frame callback, on the avatars' own terms: not off screen, not
@@ -124,6 +129,7 @@ const FRAME_WAIT = 400;
  */
 export function LittleOnes({
   littleOnes,
+  botId,
   live,
   avatar,
   face,
@@ -131,6 +137,7 @@ export function LittleOnes({
   onDrawn,
 }: LittleOnesProps) {
   const { plural } = useI18n();
+  const navigation = useNavigation<Navigation>();
   const { shape, color } = resolveAvatar(avatar);
   const theme = useUniwind().theme === "dark" ? "dark" : "light";
   const reduced = useReducedMotion();
@@ -268,6 +275,14 @@ export function LittleOnes({
   const [open, setOpen] = useState<{ readonly one: LittleOne; readonly anchor: Anchor } | null>(
     null,
   );
+  /** The little one `id` perks up as a finger lands on it, where the family moves. */
+  const perk = (id: string) => {
+    if (reduced || !running) return;
+    sim.modify((current) => {
+      "worklet";
+      return perkLittle(current, id);
+    });
+  };
   const block = useAnimatedStyle(() => ({ height: Math.max(0, sim.get().height.x) }));
   const strand = useDerivedValue(() => (still.get() ? "" : litterStrands(sim.get(), PLACE)));
   const strandProps = useAnimatedProps(() => ({ d: strand.get() }));
@@ -297,14 +312,13 @@ export function LittleOnes({
           shape={shape}
           colors={littleColors(color, theme, shown.failed.includes(one.id))}
           failed={shown.failed.includes(one.id)}
-          onOpen={(anchor) => {
-            if (!reduced && running) {
-              sim.modify((current) => {
-                "worklet";
-                return perkLittle(current, one.id);
-              });
-            }
+          onShow={(anchor) => {
+            perk(one.id);
             setOpen({ one, anchor });
+          }}
+          onOpenHistory={() => {
+            perk(one.id);
+            navigation.push("littleOne", { littleOneId: one.id, botId, label: one.label });
           }}
         />
       ))}
@@ -347,7 +361,8 @@ interface Anchor {
 /**
  * One little one and its line. Its place, its size and its face come from the
  * family's model on the UI thread; its words come in as it lands and go as it
- * sets off home. The whole line is what a tap opens.
+ * sets off home. The whole line is what a tap opens: its history, for one
+ * whose history can be read, or else its line in full.
  */
 function LittleRow({
   one,
@@ -356,7 +371,8 @@ function LittleRow({
   shape,
   colors,
   failed,
-  onOpen,
+  onShow,
+  onOpenHistory,
 }: {
   readonly one: LittleOne;
   readonly sim: SharedValue<LitterSim>;
@@ -364,10 +380,14 @@ function LittleRow({
   readonly shape: AvatarShapeName;
   readonly colors: { readonly body: string; readonly rim: string };
   readonly failed: boolean;
-  readonly onOpen: (anchor: Anchor) => void;
+  /** Shows its line in full by it, for one whose history cannot be read. */
+  readonly onShow: (anchor: Anchor) => void;
+  /** Opens its history, for one with `opens`. */
+  readonly onOpenHistory: () => void;
 }) {
   const i18n = useI18n();
   const id: string = one.id;
+  const text = littleOneText(one, i18n);
   const line = useRef<ComponentRef<typeof View>>(null);
   const spot = useDerivedValue(() => {
     const mine = oneOf(sim.get(), id);
@@ -411,37 +431,79 @@ function LittleRow({
       transform: [{ translateX: shown ? withSpring(0, soft) : -6 }],
     };
   });
+  const drawn = (
+    <>
+      <AnimatedView
+        style={[
+          { width: SIZE, height: SIZE, marginHorizontal: (PARENT - SIZE) / 2 },
+          { transformOrigin: "50% 100%" },
+          body,
+        ]}
+      >
+        <LittleBody frame={frame} shape={shape} size={SIZE} body={colors.body} rim={colors.rim} />
+      </AnimatedView>
+      <AnimatedView style={words} className="min-w-0 flex-1">
+        <Text
+          numberOfLines={1}
+          className={`text-xs ${failed ? "text-muted-foreground" : "text-foreground"}`}
+        >
+          {text}
+        </Text>
+      </AnimatedView>
+    </>
+  );
   return (
     <AnimatedView
       style={[{ position: "absolute", left: 0, right: 0, top: 0, height: PLACE.row }, row]}
     >
-      <Pressable
-        ref={line}
-        accessibilityRole="button"
-        accessibilityLabel={littleOneText(one, i18n)}
-        hitSlop={{ top: 4, bottom: 4 }}
-        onPress={() => line.current?.measureInWindow((x, y) => onOpen({ x, y }))}
-        className="h-full flex-row items-center gap-2.5"
-      >
-        <AnimatedView
-          style={[
-            { width: SIZE, height: SIZE, marginHorizontal: (PARENT - SIZE) / 2 },
-            { transformOrigin: "50% 100%" },
-            body,
-          ]}
+      {one.opens === true ? (
+        <PressScale
+          depth="row"
+          frame={{ height: "100%" }}
+          accessibilityRole="button"
+          accessibilityLabel={i18n.t("littleOne.open", { label: text })}
+          hitSlop={{ top: 4, bottom: 4 }}
+          onPress={onOpenHistory}
+          className="h-full flex-row items-center gap-2.5"
         >
-          <LittleBody frame={frame} shape={shape} size={SIZE} body={colors.body} rim={colors.rim} />
-        </AnimatedView>
-        <AnimatedView style={words} className="min-w-0 flex-1">
-          <Text
-            numberOfLines={1}
-            className={`text-xs ${failed ? "text-muted-foreground" : "text-foreground"}`}
-          >
-            {littleOneText(one, i18n)}
-          </Text>
-        </AnimatedView>
-      </Pressable>
+          {drawn}
+        </PressScale>
+      ) : (
+        <Pressable
+          ref={line}
+          accessibilityRole="button"
+          accessibilityLabel={text}
+          hitSlop={{ top: 4, bottom: 4 }}
+          onPress={() => line.current?.measureInWindow((x, y) => onShow({ x, y }))}
+          className="h-full flex-row items-center gap-2.5"
+        >
+          {drawn}
+        </Pressable>
+      )}
     </AnimatedView>
+  );
+}
+
+/**
+ * A little one standing still, as by its line where its family does not
+ * move: the bot's look at a little one's size, grey for one that failed. A
+ * list of little ones outside the family, as a history's own, draws these.
+ */
+export function StillLittle({
+  avatar,
+  failed,
+}: {
+  readonly avatar: Avatar;
+  readonly failed: boolean;
+}) {
+  const { shape, color } = resolveAvatar(avatar);
+  const theme = useUniwind().theme === "dark" ? "dark" : "light";
+  const frame = useDerivedValue(() => avatarFrame(shape, stillLittle(failed), SIZE, true));
+  const colors = littleColors(color, theme, failed);
+  return (
+    <View style={{ width: SIZE, height: SIZE, marginHorizontal: (PARENT - SIZE) / 2 }}>
+      <LittleBody frame={frame} shape={shape} size={SIZE} body={colors.body} rim={colors.rim} />
+    </View>
   );
 }
 

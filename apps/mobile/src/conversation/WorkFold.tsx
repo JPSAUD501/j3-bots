@@ -68,12 +68,14 @@ import { LiveBotAvatar, useOffline } from "../components/avatar/mood.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { toneClass } from "../components/RosterRow.tsx";
 import { SwapText } from "../components/SwapText.tsx";
-import { enteringWhen, settleIn, useReducedMotion, useStep } from "../motion.ts";
+import { enteringWhen, settleIn } from "../motion.ts";
 import { useBots, usePresentation } from "../presentation.tsx";
 import { PressScale } from "../press.tsx";
 import { useImage } from "../platform/images.ts";
 import { AnimatedView } from "./animated.ts";
 import { useFileOpener } from "./FileOpener.tsx";
+import { LiveMark } from "./LiveMark.tsx";
+import { LittleOneRow } from "./LittleOneRow.tsx";
 import { LittleOnes } from "./LittleOnes.tsx";
 import { PlanCard, PlanLine } from "./PlanCard.tsx";
 
@@ -163,6 +165,7 @@ export function WorkFold({
       {author !== undefined && (row.shape !== "folded" || folding) && (
         <LittleOnes
           littleOnes={work?.littleOnes ?? null}
+          botId={author.id}
           live={row.shape !== "folded"}
           avatar={author.profile.avatar}
           face={face}
@@ -175,6 +178,19 @@ export function WorkFold({
       {open && fold !== null && fold.stepCount > 0 && (
         <AnimatedView entering={opening} exiting={closing}>
           <Steps foldId={fold.id} working={fold.status._tag === "running"} saidAt={saidAt} />
+          {/* Every little one of the turn, those that are home too, each opening what it did. */}
+          {author !== undefined && work !== null && work.littleOnes.ones.length > 0 && (
+            <View className="ms-1.5 border-s border-border ps-3">
+              {work.littleOnes.ones.map((one) => (
+                <LittleOneRow
+                  key={one.id}
+                  one={one}
+                  avatar={author.profile.avatar}
+                  botId={author.id}
+                />
+              ))}
+            </View>
+          )}
         </AnimatedView>
       )}
       {live === null && plan !== null && <PlanLine plan={plan} folding={turnEnded} />}
@@ -341,9 +357,26 @@ function Steps({
   if (state === null || state.phase === "loading") {
     return <Text className="py-2 ps-5 text-xs text-muted-foreground">{t("work.loading")}</Text>;
   }
+  return <WorkSteps steps={state.steps} working={working} saidAt={saidAt} />;
+}
+
+/**
+ * Steps as a work fold lists them, by a rule at their start: each step, steps
+ * alike in a row as one line that opens, and where the bot said something.
+ * `working`: the work they belong to has not ended (`stepText`, `stepMark`).
+ */
+export function WorkSteps({
+  steps,
+  working,
+  saidAt,
+}: {
+  readonly steps: ReadonlyArray<WorkStep>;
+  readonly working: boolean;
+  readonly saidAt: ReadonlyArray<number>;
+}) {
   return (
     <View className="ms-1.5 border-s border-border ps-3">
-      {workRows(state.steps, saidAt, working).map((row) => (
+      {workRows(steps, saidAt, working).map((row) => (
         <Row key={rowKey(row)} row={row} working={working} />
       ))}
     </View>
@@ -697,21 +730,4 @@ function PartStatus({
     case null:
       return null;
   }
-}
-
-/**
- * A small dot that breathes while something runs, stepped: 8 changes in
- * 1.4 s, so it never repaints every frame; still under reduced motion.
- */
-function LiveMark() {
-  const reduced = useReducedMotion();
-  const step = useStep(1400, 8, !reduced);
-  // 0 at rest, 1 at the breath's deepest, halfway through.
-  const depth = 1 - Math.abs(step - 4) / 4;
-  return (
-    <View
-      style={{ opacity: 1 - 0.65 * depth, transform: [{ scale: 1 - 0.3 * depth }] }}
-      className="size-1.5 rounded-pill bg-foreground/70"
-    />
-  );
 }

@@ -65,6 +65,9 @@ import type { AvatarHandle } from "./avatar/BotAvatar";
 import { LiveBotAvatar, useOffline } from "./avatar/mood";
 import { cardFace, useBotCard } from "./BotCard";
 import { CodeLines } from "./CodeLines";
+import { LiveMark } from "./LiveMark";
+import { LittleOneRow } from "./LittleOneRow";
+import { useLittleOneOpener } from "./littleOneOpener";
 import { LittleOnes } from "./LittleOnes";
 import { PlanCard, PlanLine } from "./PlanCard";
 import { toneClass } from "./RosterRow";
@@ -199,6 +202,7 @@ export function WorkFold({
   const work = fold?.work ?? null;
   const plan = shownPlan(work);
   const withFace = row.shape !== "folded" && author !== undefined;
+  const openLittleOne = useLittleOneOpener();
   return (
     <Collapsible.Root
       ref={root}
@@ -268,16 +272,59 @@ export function WorkFold({
           {steps === null ? (
             <p className="py-2 ps-5 text-xs text-muted-foreground">{t("work.loading")}</p>
           ) : (
-            <ol className="mt-1.5 flex flex-col border-s border-border ps-3 ms-1.5">
-              {workRows(steps, saidAt, working).map((row) => (
-                <Row key={rowKey(row)} row={row} working={working} onOpenImage={onOpenImage} />
+            <WorkStepRows
+              steps={steps}
+              working={working}
+              saidAt={saidAt}
+              onOpenImage={onOpenImage}
+            />
+          )}
+          {/* Every little one of the turn, those that are home too, each opening what it did. */}
+          {author !== undefined && work !== null && work.littleOnes.ones.length > 0 && (
+            <ul className="ms-1.5 flex flex-col border-s border-border ps-3">
+              {work.littleOnes.ones.map((one) => (
+                <LittleOneRow
+                  key={one.id}
+                  one={one}
+                  avatar={author.profile.avatar}
+                  onOpen={
+                    openLittleOne === null
+                      ? null
+                      : (pressed) => openLittleOne(pressed, author.profile.avatar)
+                  }
+                />
               ))}
-            </ol>
+            </ul>
           )}
         </Collapsible.Panel>
       )}
       {live === null && plan !== null && <PlanLine plan={plan} folding={turnEnded} />}
     </Collapsible.Root>
+  );
+}
+
+/**
+ * Steps as a turn's fold lists them: each in plain words, runs of steps alike
+ * as one line that opens, and where the bot said something. `working` while
+ * the work they belong to goes on (`stepMark`).
+ */
+export function WorkStepRows({
+  steps,
+  working,
+  saidAt = NOTHING_SAID,
+  onOpenImage,
+}: {
+  readonly steps: ReadonlyArray<WorkStep>;
+  readonly working: boolean;
+  readonly saidAt?: ReadonlyArray<number>;
+  readonly onOpenImage: (id: WorkImageId) => void;
+}) {
+  return (
+    <ol className="mt-1.5 flex flex-col border-s border-border ps-3 ms-1.5">
+      {workRows(steps, saidAt, working).map((row) => (
+        <Row key={rowKey(row)} row={row} working={working} onOpenImage={onOpenImage} />
+      ))}
+    </ol>
   );
 }
 
@@ -697,9 +744,4 @@ function PartStatus({
     case null:
       return null;
   }
-}
-
-/** A small dot that breathes while something runs; still under reduced motion. */
-function LiveMark() {
-  return <span aria-hidden className="live-mark size-1.5 shrink-0 rounded-pill bg-foreground/70" />;
 }
