@@ -11,7 +11,28 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as NetAddress from "effect/net/NetAddress";
 import * as Schedule from "effect/Schedule";
-import { launchServerHost } from "./ServerHost.ts";
+import { failureOf, launchServerHost } from "./ServerHost.ts";
+
+describe("why the server's browser did not start", () => {
+  it("is its sandbox when Chrome or Playwright says the sandbox failed", () => {
+    // Playwright's words for a sandbox the host blocks, as on Ubuntu 23.10 and later.
+    const playwright =
+      "Error: Target page, context or browser has been closed\nBrowser logs:\nChromium sandboxing failed!";
+    assert.strictEqual(failureOf(new Error(playwright)).reason, "sandbox");
+    assert.strictEqual(
+      failureOf(new Error("FATAL: No usable sandbox! Update your kernel")).reason,
+      "sandbox",
+    );
+  });
+
+  it("is missing libraries, or something else", () => {
+    assert.strictEqual(
+      failureOf(new Error("error while loading shared libraries: libnss3.so")).reason,
+      "libraries",
+    );
+    assert.strictEqual(failureOf(new Error("Timed out")).reason, "other");
+  });
+});
 
 /** A profile folder of the test's own, as the server keeps one under its home. */
 const tempProfile = Effect.gen(function* () {

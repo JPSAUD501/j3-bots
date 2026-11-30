@@ -45,7 +45,6 @@ import {
   type ReactNode,
   type Ref,
   type RefObject,
-  useCallback,
   useEffect,
   useEffectEvent,
   useImperativeHandle,
@@ -60,6 +59,7 @@ import { cn } from "../../lib/cn";
 import type { BrowserViewerHandle } from "../BrowserViewer";
 import { PageDialog } from "../BrowserViewer";
 import { useBrowser, usePairedDevices, useViewerTabs } from "../context";
+import { usePassingNotice } from "../notice";
 import { useOnline } from "../online";
 import { Faces } from "../Faces";
 import { useTabView, zoomableSize } from "../useTabView";
@@ -227,25 +227,6 @@ export function LiveView({
       onConversation={(botId) => close(() => onConversation(botId))}
     />
   );
-}
-
-/** How long a line saying what did not work stays, as a toast on the phone. */
-const NOTICE_FOR_MS = 4_000;
-
-/** A line saying what did not work, which passes after a few seconds, and saying one. */
-function usePassingNotice(): readonly [string | null, (text: string) => void] {
-  const [notice, setNotice] = useState<{ readonly text: string; readonly id: number } | null>(null);
-  const said = useRef(0);
-  useEffect(() => {
-    if (notice === null) return;
-    const timer = window.setTimeout(() => setNotice(null), NOTICE_FOR_MS);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-  const say = useCallback((text: string) => {
-    said.current += 1;
-    setNotice({ text, id: said.current });
-  }, []);
-  return [notice?.text ?? null, say];
 }
 
 /** Whether two lists hold the same tabs, as they were: a new list from the server need not be a change. */
@@ -456,6 +437,7 @@ function TabLive({
             state={state}
             frozen={frozen}
             onShowHere={tabView?.reopen ?? onRetry}
+            onNewTab={shared ? () => setOpened("new") : null}
           />
         )}
         {dialog !== null && (
@@ -872,7 +854,7 @@ function LiveBar({
 /**
  * What stands in the page's place: the last picture, dimmed under a calm
  * card, while the page is frozen; else how the view is coming, or why it
- * ended.
+ * ended. With no tab, from a server that shares its tabs, a new one.
  */
 function InPlace({
   tab,
@@ -880,12 +862,15 @@ function InPlace({
   state,
   frozen,
   onShowHere,
+  onNewTab,
 }: {
   readonly tab: ViewerTab | null;
   readonly loading: boolean;
   readonly state: BrowserViewState | null;
   readonly frozen: Frozen;
   readonly onShowHere: () => void;
+  /** Opens a new tab; null from a server before shared tabs, where the person opens none. */
+  readonly onNewTab: (() => void) | null;
 }) {
   const ctx = usePresentation();
   const { t } = ctx.i18n;
@@ -950,7 +935,14 @@ function InPlace({
   if (tab === null) {
     return (
       <div className="relative flex-1 bg-muted">
-        {loading ? working : message(body(t("browser.noTab")))}
+        {loading
+          ? working
+          : onNewTab === null
+            ? message(body(t("browser.noTab")))
+            : message(body(t("browser.noTabs")), {
+                label: t("browser.live.newTab"),
+                onPress: onNewTab,
+              })}
       </div>
     );
   }

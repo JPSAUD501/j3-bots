@@ -146,10 +146,14 @@ export class ServerBrowserFailed extends Schema.TaggedError<ServerBrowserFailed>
   { reason: Schema.Literals(["sandbox", "libraries", "other"]), detail: Schema.String },
 ) {}
 
-/** What a failed launch's message says of its cause. */
-const failureOf = (cause: unknown): ServerBrowserFailed => {
+/**
+ * What a failed launch's message says of its cause. Chrome says its sandbox
+ * failed in its own words ("No usable sandbox"), or Playwright says it for
+ * Chrome ("Chromium sandboxing failed").
+ */
+export const failureOf = (cause: unknown): ServerBrowserFailed => {
   const detail = String(cause).slice(0, 1_000);
-  if (/No usable sandbox|setuid sandbox|namespace/i.test(detail))
+  if (/No usable sandbox|setuid sandbox|sandboxing failed|namespace/i.test(detail))
     return new ServerBrowserFailed({ reason: "sandbox", detail });
   if (/error while loading shared libraries|cannot open shared object/i.test(detail))
     return new ServerBrowserFailed({ reason: "libraries", detail });

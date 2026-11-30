@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BrowserControl, BrowserViewState } from "@j3-bots/client-runtime";
 import {
-  botViewerTab,
+  botsTab,
+  closeFailed,
   frozenOf,
+  listedTabs,
   pointersInPicture,
   tabComputerName,
   tabFaces,
+  type ViewerTab,
   viewLiveness,
 } from "@j3-bots/client-runtime/presentation";
 import { usePageUse, useRefusedInput } from "@j3-bots/client-runtime/react";
-import { liveLine } from "@j3-bots/client-runtime/wording";
-import type { Bot, BrowserInput, BrowserTab, BrowserTabRef } from "@j3-bots/contracts";
-import { ArrowLeftIcon, ArrowRightIcon, RotateCwIcon, XIcon } from "lucide-react";
+import { liveLine, tabOpenFailed } from "@j3-bots/client-runtime/wording";
+import type { Bot, BrowserInput, BrowserTabRef } from "@j3-bots/contracts";
+import { ArrowLeftIcon, ArrowRightIcon, PlusIcon, RotateCwIcon, XIcon } from "lucide-react";
 import {
   useEffect,
   useEffectEvent,
@@ -28,11 +31,13 @@ import { DocsLink } from "../components/DocsLink";
 import { Button } from "../components/ui/button";
 import { textField } from "../components/ui/field";
 import { Kbd } from "../components/ui/kbd";
+import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../components/ui/menu";
 import { cn } from "../lib/cn";
 import { BrowserSurface } from "./BrowserSurface";
-import { useBrowser, useBrowserTabs, usePairedDevices } from "./context";
+import { useBrowser, useBrowserTabs, usePairedDevices, useViewerTabs } from "./context";
 import { Faces } from "./Faces";
 import { LEAVE_PAGE_KEY } from "./input";
+import { usePassingNotice } from "./notice";
 import { useOnline } from "./online";
 import { QuietLine } from "./QuietLine";
 import {
@@ -69,7 +74,10 @@ interface BrowserViewerProps {
  * on the tab wait, and they carry on by themselves once the person stops,
  * after a short countdown Now skips. Wait for me holds them until Continue.
  * Leaving gives the tab back at once. It follows the bot to a pop-up the
- * page opens, as a sign-in window, and back when it closes.
+ * page opens, as a sign-in window, and back when it closes. From a server
+ * that shares its tabs it shows any tab, the bot's first, and the tabs menu
+ * moves between them, opens a new one and closes the one shown; with no tab
+ * open, it offers a new one.
  */
 export function BrowserViewer({
   bot,
@@ -80,27 +88,47 @@ export function BrowserViewer({
   headingId,
   ref,
 }: BrowserViewerProps) {
-  const { t } = useI18n();
-  const tabs = useBrowserTabs(bot.id);
-  const front = tabs === null ? null : frontTab(tabs);
+  const i18n = useI18n();
+  const { t } = i18n;
+  const { source } = useBrowser();
+  // The bot's own tabs say which is its front tab, which the viewer follows.
+  const own = useBrowserTabs(bot.id);
+  const { tabs, shared } = useViewerTabs(bot.id);
+  const listed = tabs === null ? null : listedTabs(tabs, NONE_CLOSING);
+  const [problem, say] = usePassingNotice();
 
   // The tab shown: the one asked for, until the bot's front tab changes, as when the page opens a
-  // pop-up; then the front tab. A tab that closes gives way to the front tab.
+  // pop-up; then the front tab. A tab that closes gives way to the front tab, and on a server that
+  // shares its tabs, to the bot's tab or the first.
   const [asked, setAsked] = useState<BrowserTabRef | null>(target === "front" ? null : target);
+  // `asked` is a tab the person just opened, which the list may not hold yet: it is waited for.
+  const [fresh, setFresh] = useState(false);
+  const ask = (tab: BrowserTabRef | null, opened = false) => {
+    setAsked(tab);
+    setFresh(opened);
+  };
   // A tab asked for while the viewer is open, as from a help card, is shown at once.
   const [seenTarget, setSeenTarget] = useState(target);
   if (seenTarget !== target) {
     setSeenTarget(target);
-    setAsked(target === "front" ? null : target);
+    ask(target === "front" ? null : target);
   }
+  const frontRef = own === null ? null : (frontTab(own)?.ref ?? null);
   const [seenFront, setSeenFront] = useState<BrowserTabRef | null | undefined>(undefined);
-  const frontRef = front?.ref ?? null;
-  if (tabs !== null && seenFront !== frontRef) {
+  if (own !== null && seenFront !== frontRef) {
     setSeenFront(frontRef);
-    if (seenFront !== undefined && frontRef !== null) setAsked(frontRef);
+    if (seenFront !== undefined && frontRef !== null) ask(frontRef);
   }
-  const tab: BrowserTab | null =
-    (asked === null ? null : tabs?.find((each) => each.ref === asked)) ?? front;
+  const holdsAsked = listed?.some((each) => each.ref === asked) ?? false;
+  if (fresh && holdsAsked) setFresh(false);
+  const waiting = fresh && !holdsAsked;
+  const tab: ViewerTab | null =
+    listed === null || waiting
+      ? null
+      : ((asked === null ? undefined : listed.find((each) => each.ref === asked)) ??
+        listed.find((each) => each.ref === frontRef) ??
+        (shared ? (botsTab(listed, bot.id) ?? listed[0]) : undefined) ??
+        null);
   // The address follows the tab shown, so a reload shows it again and the browsing bar knows it is in view.
   const shownRef = tab?.ref ?? null;
   const keepShown = useEffectEvent((shown: BrowserTabRef) => {
@@ -109,6 +137,18 @@ export function BrowserViewer({
   useEffect(() => {
     if (shownRef !== null) keepShown(shownRef);
   }, [shownRef]);
+
+  const openTab = () => {
+    void source.openBrowserTab(null).then((result) => {
+      if (result._tag === "done") ask(result.value, true);
+      else say(tabOpenFailed(result.failure, i18n));
+    });
+  };
+  const closeTab = (closed: ViewerTab) => {
+    void source.closeBrowserTab(closed.ref).then((result) => {
+      if (closeFailed(result)) say(t("browser.grid.closeFailed"));
+    });
+  };
 
   const pane = useRef<TabPaneHandle>(null);
   const requestClose = useEffectEvent((next: () => void = onClose) => {
@@ -130,6 +170,15 @@ export function BrowserViewer({
         >
           {site || t("browser.viewer.title")}
         </h2>
+        {shared && listed !== null && (
+          <TabsMenu
+            tabs={listed}
+            shown={shownRef}
+            onShow={(each) => ask(each)}
+            onNew={openTab}
+            onCloseTab={closeTab}
+          />
+        )}
         <Button
           ref={closeButton}
           variant="ghost-muted"
@@ -140,9 +189,23 @@ export function BrowserViewer({
           <XIcon />
         </Button>
       </header>
+      {problem !== null && (
+        <p
+          role="alert"
+          className="shrink-0 border-b border-border px-3 py-1.5 text-xs text-blocked"
+        >
+          {problem}
+        </p>
+      )}
       {tab === null ? (
         <div className="relative flex min-h-0 flex-1">
-          {tabs !== null && <StageNote>{t("browser.noTab")}</StageNote>}
+          {listed !== null && !waiting && (
+            <StageNote
+              {...(shared ? { action: { label: t("browser.live.newTab"), onPress: openTab } } : {})}
+            >
+              {t(shared ? "browser.noTabs" : "browser.noTab")}
+            </StageNote>
+          )}
         </div>
       ) : (
         <TabPane
@@ -155,6 +218,65 @@ export function BrowserViewer({
         />
       )}
     </section>
+  );
+}
+
+/** No tab is closing: the wide viewer closes a tab at once, with no Undo to wait for. */
+const NONE_CLOSING: ReadonlySet<BrowserTabRef> = new Set();
+
+/**
+ * The tabs of a server that shares them, behind their count: each to show,
+ * the one shown checked, then a new tab and closing the one shown.
+ */
+function TabsMenu({
+  tabs,
+  shown,
+  onShow,
+  onNew,
+  onCloseTab,
+}: {
+  readonly tabs: ReadonlyArray<ViewerTab>;
+  readonly shown: BrowserTabRef | null;
+  readonly onShow: (tab: BrowserTabRef) => void;
+  readonly onNew: () => void;
+  readonly onCloseTab: (tab: ViewerTab) => void;
+}) {
+  const { t, plural } = useI18n();
+  const current = tabs.find((each) => each.ref === shown) ?? null;
+  return (
+    <Menu>
+      <MenuTrigger
+        render={
+          <Button
+            variant="ghost-muted"
+            size="icon"
+            aria-label={plural("browser.live.tabs", tabs.length)}
+          />
+        }
+      >
+        <span className="flex size-5 items-center justify-center rounded-sm border-2 border-current text-2xs font-semibold">
+          {tabs.length}
+        </span>
+      </MenuTrigger>
+      <MenuPopup side="bottom" align="end">
+        {tabs.map((each) => (
+          <MenuItem key={each.ref} checked={each.ref === shown} onClick={() => onShow(each.ref)}>
+            <span className="truncate">
+              {each.title === "" ? siteOf(each.url) || t("browser.panel.newTab") : each.title}
+            </span>
+          </MenuItem>
+        ))}
+        {tabs.length > 0 && <MenuSeparator />}
+        <MenuItem icon={<PlusIcon />} onClick={onNew}>
+          {t("browser.live.newTab")}
+        </MenuItem>
+        {current !== null && (
+          <MenuItem icon={<XIcon />} destructive onClick={() => onCloseTab(current)}>
+            {t("browser.live.closeTab")}
+          </MenuItem>
+        )}
+      </MenuPopup>
+    </Menu>
   );
 }
 
@@ -171,7 +293,7 @@ function TabPane({
   onLeavePage,
   ref,
 }: {
-  readonly tab: BrowserTab;
+  readonly tab: ViewerTab;
   readonly site: string;
   readonly onLeavePage: () => void;
   readonly ref: Ref<TabPaneHandle>;
@@ -183,9 +305,8 @@ function TabPane({
   useEffect(() => () => leaving.current(), []);
 
   const { source } = useBrowser();
-  const here = useSyncExternalStore(source.pairing.subscribe, source.pairing.get);
   const shared = useSyncExternalStore(source.sharedBrowser.subscribe, source.sharedBrowser.get);
-  const shown = botViewerTab(tab, here);
+  const shown = tab;
   const { stageRef, box, current: tabView } = useTabView(tab.ref);
   const state: BrowserViewState | null = tabView?.state ?? null;
   const use = usePageUse({ tab: shown, send: tabView?.view.send ?? null, shared });
@@ -349,6 +470,12 @@ function Navigation({
   const { t } = useI18n();
   const [draft, setDraft] = useState<{ readonly from: string; readonly text: string } | null>(null);
   const [bad, setBad] = useState(false);
+  // A new tab waits for an address, with the cursor in the field, as a browser's does.
+  const field = useRef<HTMLInputElement>(null);
+  const [blank] = useState(url === "");
+  useEffect(() => {
+    if (blank) field.current?.focus();
+  }, [blank]);
   // What the operator typed stays until the page goes elsewhere.
   const text = draft !== null && draft.from === url ? draft.text : url;
   const go = () => {
@@ -397,6 +524,7 @@ function Navigation({
         }}
       >
         <input
+          ref={field}
           type="url"
           inputMode="url"
           enterKeyHint="go"

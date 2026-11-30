@@ -3302,6 +3302,7 @@ export const en = {
   "browser.page": "The page on {site}",
   "browser.reconnecting": "Reconnecting…",
   "browser.noTab": "The bot has no page open.",
+  "browser.noTabs": "No tab is open.",
   "browser.gone": "This page was closed.",
   "browser.replaced": "This page is open in another window.",
   "browser.showHere": "Show it here",
