@@ -102,12 +102,27 @@ const appWindow: Feature = {
   },
   body: [
     {
-      en: "In an app’s own window, its icon sat against the window’s edge and Pin under the window’s close button. Its header now sits as far in from the edges as the main window’s, beside the window’s buttons. An app’s buttons and fields take its font and your theme’s text color, rather than the system’s.",
+      en: "In an app’s own window, its icon sat against the window’s edge and Pin under the window’s close button. Its header now sits as far in from the edges as the main window’s, beside the window’s buttons.",
       "pt-BR":
-        "Na janela própria de um app, o ícone dele ficava encostado na borda da janela e o Fixar embaixo do botão de fechar. Agora o cabeçalho fica tão afastado das bordas quanto o da janela principal, ao lado dos botões da janela. Os botões e campos de um app usam a fonte dele e a cor de texto do seu tema, em vez das do sistema.",
+        "Na janela própria de um app, o ícone dele ficava encostado na borda da janela e o Fixar embaixo do botão de fechar. Agora o cabeçalho fica tão afastado das bordas quanto o da janela principal, ao lado dos botões da janela.",
     },
   ],
   pulls: [493],
+};
+
+const appControls: Feature = {
+  title: {
+    en: "An app’s buttons and fields follow your theme",
+    "pt-BR": "Os botões e campos de um app seguem o seu tema",
+  },
+  body: [
+    {
+      en: "A button or a field a bot left plain took the system’s font and colors, so a button given only a dark background had a black label you couldn’t see. Now a button is filled in your theme’s main color with its label in the color made for it, and a field has your theme’s background, text, border and placeholder, in light and in dark. What a bot sets itself still wins.",
+      "pt-BR":
+        "Um botão ou um campo que um bot deixava sem estilo usava a fonte e as cores do sistema, então um botão com só um fundo escuro tinha um texto preto que não dava para ver. Agora um botão é preenchido com a cor principal do seu tema e o texto na cor feita para ela, e um campo tem o fundo, o texto, a borda e o texto de exemplo do seu tema, no claro e no escuro. O que um bot define por conta própria continua valendo.",
+    },
+  ],
+  pulls: [495],
 };
 
 const appsAreYours: Feature = {
@@ -189,7 +204,7 @@ export const v0_20_0: ReleaseNotes = {
     },
     {
       title: { en: "Apps", "pt-BR": "Apps" },
-      features: [appsAreYours, appWindow],
+      features: [appsAreYours, appWindow, appControls],
     },
   ],
   updating: [
@@ -318,9 +333,9 @@ export const v0_20_0: ReleaseNotes = {
       list: [
         {
           text: {
-            en: "An app whose own style gives a button a dark background and no text color of its own still draws its label dark on dark. Ask a bot to fix it: what bots are told about making apps now says which colors go together.",
+            en: "A button an app gives a light background and no text color of its own now shows a light label in the light theme, as one given a dark background did black before. Ask a bot to fix it: what bots are told about making apps now says which colors go together.",
             "pt-BR":
-              "Um app cujo estilo próprio dá a um botão um fundo escuro sem uma cor de texto própria continua desenhando o texto escuro no escuro. Peça a um bot para corrigi-lo: o que os bots aprendem sobre fazer apps agora diz quais cores combinam.",
+              "Um botão a que um app dá um fundo claro sem uma cor de texto própria agora mostra o texto claro no tema claro, como antes um com fundo escuro mostrava preto. Peça a um bot para corrigi-lo: o que os bots aprendem sobre fazer apps agora diz quais cores combinam.",
           },
         },
         {
