@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { BrowserExtensionId } from "@j3-bots/contracts";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -9,7 +10,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import { verifyCrx } from "./crx.ts";
 import { installExtensionArchive } from "./install.ts";
-import type { ExtensionManifest } from "./manifest.ts";
+import { compareVersions, type ExtensionManifest } from "./manifest.ts";
 
 // The Chrome Web Store, as J3 Bots asks it for an extension: through the
 // update service Chrome asks, in its JSON protocol 3.1, with the asking
@@ -30,6 +31,12 @@ const NOT_INSTALLED = "0.0.0.0";
 
 /** The largest package J3 Bots takes from the store. */
 const MOST_BYTES = 256 * 1024 * 1024;
+/** The largest answer the update service gives, for up to 200 extensions at once, with room. */
+const MOST_ANSWER_BYTES = 1024 * 1024;
+/** How long the update service may take to answer, whole. */
+const ASK_TIMEOUT = Duration.seconds(30);
+/** How long a package may take to download, whole. */
+const DOWNLOAD_TIMEOUT = Duration.minutes(10);
 
 /** Why Google withdrew an extension from the store, as the update service says it. */
 export const StoreWithdrawal = Schema.Literals(["malware", "policy", "unwanted"]);
@@ -167,11 +174,37 @@ export const askStore = Effect.fn("extensions.askStore")(function* (
       },
     }),
   );
-  const response = yield* client
-    .execute(request)
-    .pipe(Effect.mapError((cause) => unreachable(String(cause))));
-  if (response.status !== 200) return yield* unreachable(`It answered ${response.status}.`);
-  const text = yield* response.text.pipe(Effect.mapError((cause) => unreachable(String(cause))));
+  const text = yield* Effect.gen(function* () {
+    const response = yield* HttpClient.withScope(client)
+      .execute(request)
+      .pipe(Effect.mapError((cause) => unreachable(String(cause))));
+    if (response.status !== 200) return yield* unreachable(`It answered ${response.status}.`);
+    const chunks: Array<Uint8Array> = [];
+    let received = 0;
+    yield* response.stream.pipe(
+      Stream.mapError((cause) => unreachable(String(cause))),
+      Stream.runForEach((chunk) => {
+        received += chunk.byteLength;
+        if (received > MOST_ANSWER_BYTES)
+          return Effect.fail(unreachable("Its answer is longer than the protocol's."));
+        chunks.push(chunk);
+        return Effect.void;
+      }),
+    );
+    const bytes = new Uint8Array(received);
+    let at = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, at);
+      at += chunk.byteLength;
+    }
+    return new TextDecoder().decode(bytes);
+  }).pipe(
+    Effect.scoped,
+    Effect.timeoutOrElse({
+      duration: ASK_TIMEOUT,
+      orElse: () => Effect.fail(unreachable("It did not answer in time.")),
+    }),
+  );
   const body = text.startsWith(GUARD) ? text.slice(GUARD.length) : text;
   const answer = yield* decodeAnswer(body).pipe(
     Effect.mapError(() => unreachable("Its answer is not the update protocol's.")),
@@ -221,7 +254,13 @@ export const downloadFromStore = Effect.fn("extensions.downloadFromStore")(funct
         return Effect.void;
       }),
     );
-  }).pipe(Effect.scoped);
+  }).pipe(
+    Effect.scoped,
+    Effect.timeoutOrElse({
+      duration: DOWNLOAD_TIMEOUT,
+      orElse: () => Effect.fail(unreachable("Its package did not download in time.")),
+    }),
+  );
   if (received !== available.size) return yield* refused("It is smaller than the store said.");
   const digest = yield* Effect.promise(() => crypto.subtle.digest("SHA-256", bytes));
   const hex = [...new Uint8Array(digest)]
@@ -257,16 +296,23 @@ export type StoreFetched =
   | { readonly _tag: "current"; readonly withdrawn: StoreWithdrawal | null };
 
 /**
- * What the store has of `id` past `version` (`null` for one not installed
- * here), downloaded, verified as signed by `publisher` and unpacked into
- * `into`, its key written into its manifest. One Google withdrew is never
- * downloaded: it fails as `withdrawn` when not installed, and is `current`,
- * with why, when it is.
+ * Installs into `into` the version of `id` the store makes `available`, as
+ * downloaded, verified as signed by `publisher` and unpacked, its key
+ * written into its manifest. Only a version newer than `installed` (`null`
+ * for none), as Chromium orders them, and only a package whose manifest is
+ * that version and Manifest V3. Chromium refuses a package of a version
+ * other than the update service named, and one older than the version
+ * installed (**Read**: `MISMATCHED_VERSION` and `CANT_DOWNGRADE_VERSION` in
+ * `extensions/browser/crx_installer.cc` at Chromium
+ * ceb0caaad899b1fa84dab5848551b2b568aacc6e); J3 refuses the same version
+ * again too, which nothing would come of. So the store's answer cannot take
+ * an extension back to an older version, nor give one other than it named. Nothing is left of one refused. Answers its manifest.
  */
-export const fetchFromStore = Effect.fn("extensions.fetchFromStore")(function* (
+export const installFromStore = Effect.fn("extensions.installFromStore")(function* (
   id: BrowserExtensionId,
+  available: Extract<StoreAnswer, { readonly _tag: "available" }>,
   input: {
-    readonly version: string | null;
+    readonly installed: string | null;
     readonly into: string;
     readonly asker: StoreAsker;
     readonly publisher: string;
@@ -275,15 +321,10 @@ export const fetchFromStore = Effect.fn("extensions.fetchFromStore")(function* (
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const failed = (reason: StoreFetchFailed["reason"]) => new StoreFetchFailed({ reason });
-  const answers = yield* askStore([{ id, version: input.version }], input.asker).pipe(
-    Effect.mapError(() => failed("unreachable")),
-  );
-  const answer = answers.get(id);
-  if (answer === undefined || answer._tag === "unknown") return yield* failed("unknown");
-  if (answer.withdrawn !== null && input.version === null) return yield* failed("withdrawn");
-  if (answer._tag === "current" || answer.withdrawn !== null)
-    return { _tag: "current", withdrawn: answer.withdrawn } satisfies StoreFetched;
-  const crx = yield* downloadFromStore(id, answer, input).pipe(
+  // Not back to an older version, nor to the same one again.
+  const order = compareVersions(available.version, input.installed ?? "0");
+  if (order === null || order <= 0) return yield* failed("package");
+  const crx = yield* downloadFromStore(id, available, input).pipe(
     Effect.mapError((cause) => failed(cause.reason === "unreachable" ? "unreachable" : "package")),
   );
   const archive = `${input.into}.zip.partial`;
@@ -294,9 +335,40 @@ export const fetchFromStore = Effect.fn("extensions.fetchFromStore")(function* (
     Effect.ensuring(fs.remove(archive, { force: true }).pipe(Effect.ignore)),
   );
   // Chromium runs Manifest V3 extensions only: one of another version would load and do nothing.
-  if (manifest.manifest_version !== 3) {
+  if (
+    manifest.manifest_version !== 3 ||
+    compareVersions(manifest.version, available.version) !== 0
+  ) {
     yield* fs.remove(input.into, { recursive: true, force: true }).pipe(Effect.ignore);
     return yield* failed("package");
   }
+  return manifest;
+});
+
+/**
+ * What the store has of `id` past `version` (`null` for one not installed
+ * here), installed into `into` as `installFromStore` does. One Google
+ * withdrew is never downloaded: it fails as `withdrawn` when not installed,
+ * and is `current`, with why, when it is.
+ */
+export const fetchFromStore = Effect.fn("extensions.fetchFromStore")(function* (
+  id: BrowserExtensionId,
+  input: {
+    readonly version: string | null;
+    readonly into: string;
+    readonly asker: StoreAsker;
+    readonly publisher: string;
+  },
+) {
+  const failed = (reason: StoreFetchFailed["reason"]) => new StoreFetchFailed({ reason });
+  const answers = yield* askStore([{ id, version: input.version }], input.asker).pipe(
+    Effect.mapError(() => failed("unreachable")),
+  );
+  const answer = answers.get(id);
+  if (answer === undefined || answer._tag === "unknown") return yield* failed("unknown");
+  if (answer.withdrawn !== null && input.version === null) return yield* failed("withdrawn");
+  if (answer._tag === "current" || answer.withdrawn !== null)
+    return { _tag: "current", withdrawn: answer.withdrawn } satisfies StoreFetched;
+  const manifest = yield* installFromStore(id, answer, { ...input, installed: input.version });
   return { _tag: "fetched", manifest } satisfies StoreFetched;
 });

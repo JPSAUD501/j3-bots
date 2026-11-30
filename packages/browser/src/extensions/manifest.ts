@@ -27,6 +27,9 @@ export const ExtensionManifest = Schema.Struct({
   icons: Schema.optionalKey(Icons),
   permissions: Schema.optionalKey(Schema.Array(Schema.String)),
   host_permissions: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** What it may ask for later, with `chrome.permissions.request`. */
+  optional_permissions: Schema.optionalKey(Schema.Array(Schema.String)),
+  optional_host_permissions: Schema.optionalKey(Schema.Array(Schema.String)),
   content_scripts: Schema.optionalKey(
     Schema.Array(Schema.Struct({ matches: Schema.optionalKey(Schema.Array(Schema.String)) })),
   ),
@@ -84,21 +87,45 @@ export const unpackedExtensionIdOf = (
 /** A match pattern, as `permissions` held host access in MV2: anything with a scheme, or `<all_urls>`. */
 const isHostPattern = (entry: string) => entry === "<all_urls>" || entry.includes("://");
 
-/** The APIs an extension asks for, without the sites it asks to reach. */
-export const apiPermissionsOf = (manifest: ExtensionManifest): ReadonlyArray<string> =>
-  (manifest.permissions ?? []).filter((entry) => !isHostPattern(entry));
+/**
+ * The APIs an extension asks for, without the sites it asks to reach. What
+ * it may ask for later (`optional_permissions`) counts as asked: a press in
+ * a page, a bot's click in the server's browser among them, is the gesture
+ * `chrome.permissions.request` needs.
+ */
+export const apiPermissionsOf = (manifest: ExtensionManifest): ReadonlyArray<string> => [
+  ...new Set(
+    [...(manifest.permissions ?? []), ...(manifest.optional_permissions ?? [])].filter(
+      (entry) => !isHostPattern(entry),
+    ),
+  ),
+];
 
 /**
- * The sites an extension can read and change: what it asks for, and where
- * its content scripts run, which Chromium grants with no asking.
+ * The sites an extension can read and change: what it asks for, now or
+ * later, and where its content scripts run, which Chromium grants with no
+ * asking.
  */
 export const hostAccessOf = (manifest: ExtensionManifest): ReadonlyArray<string> => [
   ...new Set([
-    ...(manifest.permissions ?? []).filter(isHostPattern),
+    ...[...(manifest.permissions ?? []), ...(manifest.optional_permissions ?? [])].filter(
+      isHostPattern,
+    ),
     ...(manifest.host_permissions ?? []),
+    ...(manifest.optional_host_permissions ?? []),
     ...(manifest.content_scripts ?? []).flatMap((script) => script.matches ?? []),
   ]),
 ];
+
+/**
+ * The APIs Chrome gives extensions that the server's browser, Chrome for
+ * Testing, keeps from one: `userScripts` runs only once a person turns on
+ * "Allow user scripts" for the extension, and no one is there to. Every
+ * other API is there (**Verified** on Chrome for Testing 158.0.8127.88: an
+ * extension asking for each of the APIs Electron leaves out finds them all
+ * defined in its worker but this one).
+ */
+export const SERVER_BROWSER_LACKS: ReadonlySet<string> = new Set(["userScripts"]);
 
 /** What the person agreed an extension may use: its APIs and the sites it may reach. */
 export interface ExtensionAccess {
@@ -128,6 +155,35 @@ export const askedBeyond = (
     permissions: asked.permissions.filter((each) => !permissions.has(each)),
     hosts: asked.hosts.filter((each) => !hosts.has(each)),
   };
+};
+
+/**
+ * An extension's version as Chromium reads one: one to four numbers from 0
+ * to 65535, dot-separated, with no leading zeros (**Read**, `IsValidVersion`
+ * in `extensions/common/manifest_handlers` and `base::Version`). `null` for
+ * anything else.
+ */
+const versionParts = (version: string): ReadonlyArray<number> | null => {
+  const parts = version.split(".");
+  if (parts.length < 1 || parts.length > 4) return null;
+  const numbers = parts.map((part) => (/^(0|[1-9][0-9]{0,4})$/.test(part) ? Number(part) : -1));
+  return numbers.every((number) => number >= 0 && number <= 65535) ? numbers : null;
+};
+
+/**
+ * How version `a` compares with `b`, number by number as Chromium compares
+ * them, a missing number counting as 0 (`1.0` is `1.0.0`): below 0, 0 or
+ * above 0. `null` when either is not a version.
+ */
+export const compareVersions = (a: string, b: string): number | null => {
+  const left = versionParts(a);
+  const right = versionParts(b);
+  if (left === null || right === null) return null;
+  for (let at = 0; at < Math.max(left.length, right.length); at++) {
+    const difference = (left[at] ?? 0) - (right[at] ?? 0);
+    if (difference !== 0) return difference;
+  }
+  return 0;
 };
 
 /** The page an extension shows its options in, relative to its folder, if it has one. */

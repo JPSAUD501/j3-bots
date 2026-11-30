@@ -12,12 +12,14 @@ export {
   actionOf,
   apiPermissionsOf,
   askedBeyond,
+  compareVersions,
   type ExtensionAccess,
   ExtensionManifest,
   ExtensionManifestJson,
   extensionIdOf,
   hostAccessOf,
   optionsPageOf,
+  SERVER_BROWSER_LACKS,
   unpackedExtensionIdOf,
 } from "./manifest.ts";
 export {
@@ -30,5 +32,6 @@ export {
   type StoreFetched,
   StoreFetchFailed,
   fetchFromStore,
+  installFromStore,
   StoreWithdrawal,
 } from "./store.ts";

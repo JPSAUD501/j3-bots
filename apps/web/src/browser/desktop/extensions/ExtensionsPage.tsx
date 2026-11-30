@@ -129,7 +129,9 @@ function Extension({
       <div className="flex flex-col gap-0.5 text-xs text-muted-foreground">
         <p>{words.sites(extension)}</p>
         {asks !== null && <p>{asks}</p>}
-        {missing !== null && <p>{missing}</p>}
+        {missing.map((sentence) => (
+          <p key={sentence}>{sentence}</p>
+        ))}
       </div>
       <div className="-mx-1 flex flex-wrap items-center gap-1">
         <label className="flex h-8 items-center gap-2 px-1 text-xs">

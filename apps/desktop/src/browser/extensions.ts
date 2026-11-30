@@ -2,10 +2,11 @@
 // @effect-diagnostics nodeBuiltinImport:off -- an extension's icon is read by path into a picture, in Electron's own call.
 import * as NodePath from "node:path";
 import {
-  accessOf,
   actionOf,
   apiPermissionsOf,
   BUNDLED_EXTENSIONS,
+  CHROME_WEB_STORE_PUBLISHER,
+  SERVER_BROWSER_LACKS,
   ExtensionManifestJson,
   hostAccessOf,
   localizedManifest,
@@ -13,11 +14,7 @@ import {
   type ExtensionManifest,
   unpackedExtensionIdOf,
 } from "@j3-bots/browser/extensions";
-import {
-  BrowserExtensionId,
-  type BrowserStoreExtension,
-  MAX_BROWSER_STORE_EXTENSIONS,
-} from "@j3-bots/contracts";
+import { BrowserExtensionId, type BrowserStoreExtension } from "@j3-bots/contracts";
 import type { DesktopBrowserCommand } from "@j3-bots/desktop-bridge";
 import {
   type DesktopExtension,
@@ -36,7 +33,6 @@ import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import * as SubscriptionRef from "effect/SubscriptionRef";
 import {
   app,
   type BaseWindow,
@@ -55,7 +51,7 @@ import type { Language } from "../language.ts";
 import {
   askedAnew,
   type Fetched,
-  fetchInto,
+  makeStoreExtensions,
   storeExtensionOf,
   storeFolder,
 } from "./extensionStore.ts";
@@ -98,6 +94,19 @@ const MISSING_APIS = new Set([
   "tabGroups",
   "userScripts",
 ]);
+
+/**
+ * Of the APIs `permissions` names, those this browser lacks, and of them
+ * those the bots' browser on the server has, where an extension from the
+ * store runs too (`onServer`, `false` for one that does not).
+ */
+const lacksOf = (permissions: ReadonlyArray<string>, onServer: boolean) => {
+  const missing = permissions.filter((each) => MISSING_APIS.has(each)).slice(0, 200);
+  return {
+    missing,
+    onServer: onServer ? missing.filter((each) => !SERVER_BROWSER_LACKS.has(each)) : [],
+  };
+};
 
 /**
  * Where the person's choices are kept: off, pinned, the folders they loaded,
@@ -194,11 +203,16 @@ export interface BrowserExtensions {
   readonly storeExtensions: Stream.Stream<ReadonlyArray<BrowserStoreExtension>>;
 }
 
+/** What an extension came from: a store extension's withdrawal and update are the store's to say. */
+type Source =
+  | { readonly _tag: "bundled" }
+  | { readonly _tag: "unpacked"; readonly path: string }
+  | { readonly _tag: "store" };
+
 /** What is known of an extension: its manifest, read from its folder, and what it came from. */
 interface Known {
   readonly id: BrowserExtensionId;
-  /** A store extension's changes as Google withdraws it. */
-  source: DesktopExtension["source"];
+  readonly source: Source;
   readonly folder: string;
   manifest: ExtensionManifest | null;
   name: string;
@@ -271,13 +285,7 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
   const { shared } = options;
   const known = new Map<BrowserExtensionId, Known>();
   const storeRoot = storeFolder(path, options.userData);
-  /** The extensions from the store that run here, as the server is told of them. */
-  const storeRunning = yield* SubscriptionRef.make<ReadonlyArray<BrowserStoreExtension>>([]);
-  /** Something the windows show changed: they hear of it, and the server of what runs from the store. */
-  const changed = () => {
-    Effect.runSyncWith(context)(SubscriptionRef.set(storeRunning, runningFromStore()));
-    options.changed();
-  };
+  const isOn = (id: BrowserExtensionId) => !kept.get().off.includes(id);
   /** Who asks the store: the tabs' own user agent, and the Chromium their extensions run on. */
   const asker = { userAgent: shared.getUserAgent(), chromiumVersion: process.versions.chrome };
   /** Over Electron's network stack, as the tabs' pages are: the system's proxy and certificates. */
@@ -288,6 +296,36 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
       Effect.provide(FetchHttpClient.layer),
       Effect.provideService(FetchHttpClient.Fetch, netFetch),
     );
+  const store = yield* makeStoreExtensions({
+    root: storeRoot,
+    asker,
+    publisher: CHROME_WEB_STORE_PUBLISHER,
+    kept: {
+      get: () => kept.get().store,
+      set: (next) => kept.set({ ...kept.get(), store: next }),
+    },
+    isOn,
+    placed: (id) =>
+      Effect.suspend(() => {
+        const entry = known.get(id);
+        if (entry === undefined) return Effect.void;
+        return read(entry).pipe(
+          Effect.andThen(
+            Effect.suspend(() =>
+              entry.manifest !== null && unavailable === null && isOn(id)
+                ? load(entry)
+                : Effect.void,
+            ),
+          ),
+        );
+      }),
+    stop: (id) => unload(id),
+  });
+  /** Something the windows show changed: they hear of it, and the server of what runs from the store. */
+  const changed = () => {
+    store.refresh();
+    options.changed();
+  };
 
   /** Reads the extension's manifest from its folder again, in the person's language. */
   const read = Effect.fn("DesktopBrowser.extensions.read")(function* (entry: Known) {
@@ -555,8 +593,6 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     readonly answer: Deferred.Deferred<boolean>;
   } | null = null;
   let adding: DesktopExtensions["adding"] = null;
-  /** Newer versions of extensions from the store that ask for more, waiting for the person's yes. */
-  const updates = new Map<BrowserExtensionId, Fetched>();
 
   /** What the person is asked about `fetched`, from its own package. */
   const reviewOf = Effect.fn("DesktopBrowser.extensions.reviewOf")(function* (fetched: Fetched) {
@@ -576,26 +612,21 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
       hosts: hostAccessOf(fetched.manifest)
         .slice(0, 200)
         .map((each) => text(each, 1024)),
-      missing: permissions.filter((each) => MISSING_APIS.has(each)).slice(0, 200),
+      ...lacksOf(permissions, true),
     } satisfies ExtensionReview;
   });
 
   /** A store extension's entry, once its folder is in place. */
-  const storeEntry = (id: BrowserExtensionId, withdrawn: ExtensionWithdrawal | null): Known => ({
+  const storeEntry = (id: BrowserExtensionId): Known => ({
     id,
-    source: { _tag: "store", withdrawn, update: null },
-    folder: path.join(storeRoot, id),
+    source: { _tag: "store" },
+    folder: store.folderOf(id),
     manifest: null,
     name: id,
     description: "",
     icon: null,
     failed: null,
   });
-
-  const keepStore = (change: (store: KeptExtensions["store"]) => KeptExtensions["store"]) => {
-    const now = kept.get();
-    kept.set({ ...now, store: change(now.store) });
-  };
 
   /**
    * Fetches `id` from the store and asks the person about it. Answers
@@ -612,17 +643,13 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     if (review !== null) yield* Deferred.succeed(review.answer, false);
     adding = { _tag: "fetching" };
     changed();
-    const into = path.join(storeRoot, ".review", id);
-    const got = yield* fromStore(fetchInto(id, { version: null, into, asker })).pipe(
-      Effect.map((got) => (got._tag === "fetched" ? got.fetched : null)),
-      Effect.catchTag("StoreFetchFailed", (failed) => Effect.succeed(failed.reason)),
+    const got = yield* fromStore(store.fetch(id)).pipe(
+      Effect.catch((reason) => Effect.succeed(reason)),
     );
-    // Asked from no version, the store never answers that it is current.
-    if (got === null || typeof got === "string") {
-      const reason = got ?? "unknown";
-      adding = { _tag: "failed", reason };
+    if (typeof got === "string") {
+      adding = { _tag: "failed", reason: got };
       changed();
-      return reason;
+      return got;
     }
     const fetched = got;
     const answer = yield* Deferred.make<boolean>();
@@ -633,26 +660,16 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     if (review?.answer === answer) review = null;
     changed();
     if (!yes || known.has(id)) {
-      yield* fs.remove(fetched.folder, { recursive: true, force: true }).pipe(Effect.ignore);
+      yield* store.discard(fetched);
       return "declined" as const;
     }
-    const entry = storeEntry(id, null);
-    const placed = yield* fs.remove(entry.folder, { recursive: true, force: true }).pipe(
-      Effect.andThen(fs.rename(fetched.folder, entry.folder)),
-      Effect.as(true),
-      Effect.catch((cause) =>
-        Effect.logWarning("An extension from the store could not be put in place", cause).pipe(
-          Effect.as(false),
-        ),
-      ),
-    );
-    if (!placed) {
+    const entry = storeEntry(id);
+    if (!(yield* store.adopt(fetched))) {
       adding = { _tag: "failed", reason: "package" };
       changed();
       return "package" as const;
     }
     known.set(id, entry);
-    keepStore((store) => [...store.filter((each) => each.id !== id), { id, withdrawn: null }]);
     const now = kept.get();
     kept.set({ ...now, off: now.off.filter((each) => each !== id) });
     yield* read(entry);
@@ -661,78 +678,8 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     return "added" as const;
   });
 
-  /** Puts the newer version `fetched` in place of the extension's folder, and runs it if it is on. */
-  const applyUpdate = Effect.fn("DesktopBrowser.extensions.applyUpdate")(function* (
-    entry: Known,
-    fetched: Fetched,
-  ) {
-    updates.delete(entry.id);
-    unload(entry.id);
-    const old = `${entry.folder}.old`;
-    yield* fs.remove(old, { recursive: true, force: true }).pipe(
-      Effect.andThen(fs.rename(entry.folder, old)),
-      Effect.andThen(fs.rename(fetched.folder, entry.folder)),
-      Effect.andThen(fs.remove(old, { recursive: true, force: true })),
-      Effect.catch((cause) =>
-        // The old version stays, or comes back, as it was.
-        Effect.logWarning("An extension's update could not be put in place", cause).pipe(
-          Effect.andThen(fs.exists(entry.folder)),
-          Effect.flatMap((there) => (there ? Effect.void : fs.rename(old, entry.folder))),
-          Effect.ignore,
-        ),
-      ),
-    );
-    yield* read(entry);
-    if (entry.manifest !== null && isOn(entry.id) && withdrawalOf(entry) === null)
-      yield* load(entry);
-  });
-
-  const withdrawalOf = (entry: Known) =>
-    entry.source._tag === "store" ? entry.source.withdrawn : null;
-
-  /** Turns `entry` off for good: Google withdrew it from the store. */
-  const withdraw = (entry: Known, why: ExtensionWithdrawal) => {
-    if (withdrawalOf(entry) === why) return;
-    entry.source = { _tag: "store", withdrawn: why, update: null };
-    unload(entry.id);
-    updates.delete(entry.id);
-    keepStore((store) =>
-      store.map((each) => (each.id === entry.id ? { ...each, withdrawn: why } : each)),
-    );
-  };
-
-  /**
-   * Asks the store about every extension the person added from it: one
-   * Google withdrew is turned off, a newer version that asks for no more is
-   * installed, and one that asks for more waits for the person's yes.
-   */
-  const checkStore = Effect.fn("DesktopBrowser.extensions.checkStore")(function* () {
-    // As they are now: the person may add or remove one while the store answers.
-    const now = Array.from(known.values());
-    for (const entry of now) {
-      if (entry.source._tag !== "store" || entry.manifest === null) continue;
-      const into = path.join(storeRoot, ".update", entry.id);
-      const got = yield* fromStore(
-        fetchInto(entry.id, { version: entry.manifest.version, into, asker }),
-      ).pipe(Effect.option);
-      if (Option.isNone(got)) continue;
-      if (got.value._tag === "current") {
-        if (got.value.withdrawn !== null) withdraw(entry, got.value.withdrawn);
-        continue;
-      }
-      const { fetched } = got.value;
-      const anew = askedAnew(entry.manifest, fetched.manifest);
-      if (anew.permissions.length === 0 && anew.hosts.length === 0)
-        yield* applyUpdate(entry, fetched);
-      else updates.set(entry.id, fetched);
-    }
-    changed();
-  });
-
   // -------------------------------------------------------------------------
   // The person's choices
-
-  const isOn = (id: BrowserExtensionId) => !kept.get().off.includes(id);
 
   const setOn = Effect.fn("DesktopBrowser.extensions.setOn")(function* (
     id: BrowserExtensionId,
@@ -740,7 +687,7 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
   ) {
     const entry = known.get(id);
     // One Google withdrew from the store stays off.
-    if (entry === undefined || (on && withdrawalOf(entry) !== null)) return;
+    if (entry === undefined || (on && !store.mayRun(id))) return;
     const now = kept.get();
     kept.set({ ...now, off: on ? now.off.filter((each) => each !== id) : [...now.off, id] });
     if (unavailable !== null) return;
@@ -814,7 +761,6 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     if (entry === undefined || entry.source._tag === "bundled") return;
     unload(id);
     known.delete(id);
-    updates.delete(id);
     const now = kept.get();
     kept.set({
       off: now.off.filter((each) => each !== id),
@@ -822,8 +768,7 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
       unpacked: now.unpacked.filter((each) => each.id !== id),
       store: now.store.filter((each) => each.id !== id),
     });
-    if (entry.source._tag === "store")
-      yield* fs.remove(entry.folder, { recursive: true, force: true }).pipe(Effect.ignore);
+    if (entry.source._tag === "store") yield* store.forget(id);
     yield* Effect.promise(() =>
       shared.clearStorageData({ origin: `chrome-extension://${id}` }).catch(() => undefined),
     );
@@ -870,7 +815,7 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     });
   }
   for (const added of kept.get().store) {
-    if (!known.has(added.id)) known.set(added.id, storeEntry(added.id, added.withdrawn));
+    if (!known.has(added.id)) known.set(added.id, storeEntry(added.id));
   }
   for (const unpacked of kept.get().unpacked) {
     if (known.has(unpacked.id)) continue;
@@ -887,19 +832,15 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
   }
   for (const entry of known.values()) {
     yield* read(entry);
-    if (
-      unavailable === null &&
-      entry.manifest !== null &&
-      isOn(entry.id) &&
-      withdrawalOf(entry) === null
-    )
+    if (unavailable === null && entry.manifest !== null && isOn(entry.id) && store.mayRun(entry.id))
       yield* load(entry);
   }
   // Updates and withdrawals from the store: a while after the browser starts, then every day.
   if (unavailable === null)
     yield* Effect.sleep(FIRST_STORE_CHECK).pipe(
       Effect.andThen(
-        checkStore().pipe(
+        fromStore(store.check).pipe(
+          Effect.andThen(Effect.sync(changed)),
           Effect.catchCause((cause) =>
             Effect.logWarning("Asking the store for updates failed", cause),
           ),
@@ -920,46 +861,16 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
   // -------------------------------------------------------------------------
   // What the windows ask
 
-  /**
-   * The extensions from the store that run here, on and not withdrawn, with
-   * what their version asks for. What does not fit the server's limits is
-   * left out, never cut: the server's browser runs only what the person
-   * agreed to, and an agreement told in part would read as less.
-   */
-  const runningFromStore = (): ReadonlyArray<BrowserStoreExtension> =>
-    unavailable !== null
-      ? []
-      : [...known.values()]
-          .flatMap((entry) => {
-            const { manifest } = entry;
-            if (
-              entry.source._tag !== "store" ||
-              manifest === null ||
-              !isOn(entry.id) ||
-              withdrawalOf(entry) !== null
-            )
-              return [];
-            const { permissions, hosts } = accessOf(manifest);
-            const fits =
-              manifest.version.length <= 64 &&
-              permissions.length <= 200 &&
-              permissions.every((each) => each.length <= 128) &&
-              hosts.length <= 200 &&
-              hosts.every((each) => each.length <= 1024);
-            return fits ? [{ id: entry.id, version: manifest.version, permissions, hosts }] : [];
-          })
-          .slice(0, MAX_BROWSER_STORE_EXTENSIONS);
-
   /** The newer version of a store extension that waits for the person's yes, and what it asks for anew. */
-  const updateOf = (entry: Known) => {
-    const fetched = updates.get(entry.id);
-    if (fetched === undefined || entry.manifest === null) return null;
-    const anew = askedAnew(entry.manifest, fetched.manifest);
+  const updateOf = (id: BrowserExtensionId) => {
+    const update = store.updateOf(id);
+    if (update === null) return null;
+    const anew = askedAnew(update.now, update.next);
     return {
-      version: text(fetched.manifest.version, 64),
+      version: text(update.next.version, 64),
       permissions: anew.permissions.slice(0, 200).map((each) => text(each, 128)),
       hosts: anew.hosts.slice(0, 200).map((each) => text(each, 1024)),
-      missing: anew.permissions.filter((each) => MISSING_APIS.has(each)).slice(0, 200),
+      ...lacksOf(anew.permissions, true),
     };
   };
 
@@ -972,7 +883,9 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
       version: text(manifest?.version ?? "", 64),
       description: text(entry.description, 1024),
       source:
-        entry.source._tag === "store" ? { ...entry.source, update: updateOf(entry) } : entry.source,
+        entry.source._tag === "store"
+          ? { _tag: "store", withdrawn: store.withdrawalOf(entry.id), update: updateOf(entry.id) }
+          : entry.source,
       on: isOn(entry.id),
       running: running(entry.id),
       failed: entry.failed === null ? null : text(entry.failed, 1024),
@@ -983,7 +896,7 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
       hosts: (manifest === null ? [] : hostAccessOf(manifest))
         .slice(0, 200)
         .map((each) => text(each, 1024)),
-      missing: permissions.filter((each) => MISSING_APIS.has(each)).slice(0, 200),
+      ...lacksOf(permissions, entry.source._tag === "store"),
       buttonIcon:
         manifest !== null && actionOf(manifest) !== null && running(entry.id)
           ? `crx://extension-icon/${entry.id}/32/1?partition=${encodeURIComponent(BROWSER_PARTITION)}`
@@ -1074,13 +987,9 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
           if (review !== null && review.shown.id === asked.extension)
             runFork(Deferred.succeed(review.answer, asked.add));
           return;
-        case "updateExtension": {
-          const entry = known.get(asked.extension);
-          const fetched = updates.get(asked.extension);
-          if (entry === undefined || fetched === undefined) return;
-          runFork(Effect.andThen(applyUpdate(entry, fetched), Effect.sync(changed)));
+        case "updateExtension":
+          runFork(Effect.andThen(store.applyUpdate(asked.extension), Effect.sync(changed)));
           return;
-        }
         case "extensionOptions":
           openOptions(asked.extension);
           return;
@@ -1105,14 +1014,12 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     closePopup: () => {
       if (shown !== null) closePopup(shown, false);
     },
-    storeExtensions: SubscriptionRef.changes(storeRunning).pipe(
-      Stream.changesWith((before, after) => JSON.stringify(before) === JSON.stringify(after)),
-    ),
+    storeExtensions: unavailable === null ? store.running : Stream.make([]),
     addFromStorePage: (id) => Effect.runPromiseWith(context)(add(id)),
     storeStatus: (id) => {
       const entry = known.get(id);
       if (entry === undefined) return "absent";
-      if (withdrawalOf(entry) !== null) return "withdrawn";
+      if (!store.mayRun(id)) return "withdrawn";
       return isOn(id) ? "enabled" : "disabled";
     },
   } satisfies BrowserExtensions;

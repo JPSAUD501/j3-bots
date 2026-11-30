@@ -32,7 +32,7 @@ export function ExtensionReviewDialog({
     if (review !== null) command({ _tag: "answerReview", extension: review.id, add });
   };
   const asks = shown === null ? null : words.asks(shown);
-  const missing = shown === null ? null : words.missing(shown);
+  const missing = shown === null ? [] : words.missing(shown);
   return (
     <AlertDialog.Root open={review !== null} onOpenChange={(open) => !open && answer(false)}>
       <AlertDialog.Portal>
@@ -65,7 +65,11 @@ export function ExtensionReviewDialog({
                 <span className="flex flex-col gap-0.5">
                   <span>{words.sites(shown)}</span>
                   {asks !== null && <span>{asks}</span>}
-                  {missing !== null && <span className="text-muted-foreground">{missing}</span>}
+                  {missing.map((sentence) => (
+                    <span key={sentence} className="text-muted-foreground">
+                      {sentence}
+                    </span>
+                  ))}
                 </span>
               </AlertDialog.Description>
               <div className="mt-1 flex flex-wrap justify-end gap-2">

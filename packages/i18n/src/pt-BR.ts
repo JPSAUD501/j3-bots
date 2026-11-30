@@ -765,12 +765,16 @@ const sentences = {
   "desktopBrowser.extensions.sites.none": "Não pode ler nem alterar os sites que você visita",
   "desktopBrowser.extensions.asks": "Também pode: {list}",
   "desktopBrowser.extensions.missing":
-    "Este navegador não tem {list}, então as partes dela que usam isso não funcionam.",
+    "Aqui ela não pode {list}: este navegador não tem o que isso precisa, então essas partes dela não funcionam.",
+  "desktopBrowser.extensions.missingHere":
+    "Aqui ela não pode {list}: o navegador deste app não tem o que isso precisa. No navegador dos seus bots no servidor, ela pode.",
   "desktopBrowser.extensions.privateTab": "As extensões não rodam em abas privadas.",
   "desktopBrowser.extensions.noButtons": "Nenhuma extensão mostra um botão aqui.",
   "desktopBrowser.extensions.permission.activeTab": "ler e alterar a aba em que você a usa",
   "desktopBrowser.extensions.permission.alarms": "rodar em horários marcados",
   "desktopBrowser.extensions.permission.bookmarks": "ler e alterar seus favoritos",
+  "desktopBrowser.extensions.permission.browsingData":
+    "apagar dados de navegação, inclusive os logins",
   "desktopBrowser.extensions.permission.clipboardRead": "ler o que você copia",
   "desktopBrowser.extensions.permission.clipboardWrite":
     "colocar coisas na sua área de transferência",
@@ -778,15 +782,25 @@ const sentences = {
   "desktopBrowser.extensions.permission.cookies": "ler e alterar cookies",
   "desktopBrowser.extensions.permission.declarativeNetRequest":
     "bloquear ou alterar o que as páginas carregam",
+  "desktopBrowser.extensions.permission.debugger":
+    "controlar as abas por completo e ler tudo nelas, inclusive os sites em que há login",
   "desktopBrowser.extensions.permission.downloads": "gerenciar seus downloads",
   "desktopBrowser.extensions.permission.geolocation": "saber onde você está",
   "desktopBrowser.extensions.permission.history": "ler e alterar seu histórico",
+  "desktopBrowser.extensions.permission.identity": "entrar nos serviços dela com as suas contas",
+  "desktopBrowser.extensions.permission.idle": "saber quando você está longe do computador",
   "desktopBrowser.extensions.permission.management": "gerenciar suas outras extensões",
   "desktopBrowser.extensions.permission.nativeMessaging": "conversar com apps deste computador",
   "desktopBrowser.extensions.permission.notifications": "mostrar notificações",
   "desktopBrowser.extensions.permission.offscreen": "trabalhar numa página que você não vê",
+  "desktopBrowser.extensions.permission.privacy":
+    "mudar as configurações de privacidade do navegador",
+  "desktopBrowser.extensions.permission.proxy":
+    "passar tudo o que o navegador carrega por um servidor que ela escolhe",
   "desktopBrowser.extensions.permission.scripting": "rodar scripts dela nas páginas",
+  "desktopBrowser.extensions.permission.sidePanel": "mostrar um painel ao lado das páginas",
   "desktopBrowser.extensions.permission.storage": "guardar os próprios dados",
+  "desktopBrowser.extensions.permission.tabGroups": "agrupar e mover suas abas",
   "desktopBrowser.extensions.permission.tabs": "ver os endereços e títulos das suas abas",
   "desktopBrowser.extensions.permission.unlimitedStorage": "guardar dados sem limite de tamanho",
   "desktopBrowser.extensions.permission.userScripts": "rodar scripts que você adiciona",

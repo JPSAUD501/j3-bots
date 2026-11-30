@@ -30,6 +30,7 @@ const Reach = {
   permissions: Schema.Array(Text(128)).check(Schema.isMaxLength(200)),
   hosts: Schema.Array(Text(1024)).check(Schema.isMaxLength(200)),
   missing: Schema.Array(Text(128)).check(Schema.isMaxLength(200)),
+  onServer: Schema.Array(Text(128)).check(Schema.isMaxLength(200)),
 };
 
 /**
@@ -47,7 +48,8 @@ const Reach = {
  * - `permissions`: the APIs it asks for, by their manifest names;
  *   `hosts`: the sites it can read and change, as match patterns.
  * - `missing`: the APIs it asks for that this browser does not have, which
- *   it finds undefined.
+ *   it finds undefined; `onServer`: those of them it has in the bots'
+ *   browser on the server, which runs an extension from the store too.
  * - `buttonIcon`: where its toolbar button's icon is drawn from, while it
  *   runs and has a button: a `crx:` address the app answers, to which the
  *   page adds the tab's `extensionTab` as `tabId`, for the icon it set there.

@@ -3,12 +3,14 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { BrowserExtensionId } from "@j3-bots/contracts";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as TestClock from "effect/testing/TestClock";
 import { CHROME_WEB_STORE_PUBLISHER } from "./crx.ts";
 import { ExtensionManifestJson, extensionIdOf } from "./manifest.ts";
 import { askStore, downloadFromStore, fetchFromStore } from "./store.ts";
@@ -159,4 +161,58 @@ it.effect("leaves nothing behind of a package the publisher did not sign, or not
       assert.deepStrictEqual(left, []);
     }
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("takes no version older than the one installed, nor one other than the store named", () =>
+  Effect.gen(function* () {
+    const store = makeFakeStore();
+    const older = store.put(
+      pair("rsa"),
+      { manifest_version: 3, name: "T", version: "1.9" },
+      { always: true },
+    );
+    const again = store.put(
+      pair("rsa"),
+      { manifest_version: 3, name: "T", version: "2.0" },
+      { always: true },
+    );
+    const misnamed = store.put(
+      pair("rsa"),
+      { manifest_version: 3, name: "T", version: "2.0" },
+      { claims: "3.0" },
+    );
+    assert.strictEqual(reasonOf((yield* fetchWith(store, older, "2.0")).got), "package");
+    assert.strictEqual(reasonOf((yield* fetchWith(store, again, "2.0")).got), "package");
+    // A downgrade is refused before anything is downloaded.
+    assert.deepStrictEqual(store.downloads(), []);
+    const { got, left } = yield* fetchWith(store, misnamed, "1.0");
+    assert.strictEqual(reasonOf(got), "package");
+    assert.deepStrictEqual(left, []);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect(
+  "gives up on a store that never answers, and on an answer longer than the protocol's",
+  () =>
+    Effect.gen(function* () {
+      const store = makeFakeStore();
+      const id = store.put(pair("rsa"), { manifest_version: 3, name: "T", version: "2.0" });
+      store.reachable("hangs");
+      const asking = yield* askStore([{ id, version: null }], ASKER).pipe(
+        Effect.provideService(HttpClient.HttpClient, store.client),
+        Effect.result,
+        Effect.forkChild({ startImmediately: true }),
+      );
+      yield* TestClock.adjust("30 seconds");
+      const hung = yield* Fiber.join(asking);
+      assert.strictEqual(Result.isFailure(hung) ? hung.failure.reason : null, "unreachable");
+      const long = yield* askStore([{ id, version: null }], ASKER).pipe(
+        Effect.provideService(HttpClient.HttpClient, answering(" ".repeat(1024 * 1024 + 1))),
+        Effect.result,
+      );
+      assert.strictEqual(
+        Result.isFailure(long) ? long.failure.detail : null,
+        "Its answer is longer than the protocol's.",
+      );
+    }),
 );

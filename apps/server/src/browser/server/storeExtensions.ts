@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   askedBeyond,
+  askStore,
   BUNDLED_EXTENSIONS,
+  compareVersions,
   type ExtensionAccess,
   type ExtensionManifest,
   ExtensionManifestJson,
-  fetchFromStore,
+  installFromStore,
+  type StoreAnswer,
 } from "@j3-bots/browser/extensions";
 import {
   BrowserExtensionId,
@@ -16,6 +19,7 @@ import {
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -33,22 +37,32 @@ import { CHROME_VERSION } from "./chrome.ts";
 // `<home>/browser/extensions/followed.json`, so the browser runs them while
 // no desktop is connected, and forgets a desktop's once it is revoked.
 //
-// As the browser starts, each extension any desktop runs is made ready in
-// `<home>/browser/extensions/store/<id>/`. One there at a version a desktop
-// runs, within what the person agreed to, is used as it is, without asking
-// the store. Otherwise the store is asked for its newest version, which is
-// downloaded, verified as the store's and used only if it asks for nothing
-// beyond what the person agreed to on some desktop: one that asks for more
-// waits until a desktop runs it, which the person's yes there brings. One
-// Google withdrew is never downloaded, and one installed is removed. The
-// store is asked as J3 Bots itself, by name, with the Chromium the browser
-// is. An ask that fails is not repeated for an hour, and meanwhile the
-// browser runs what it has.
+// Each extension any desktop runs is kept in
+// `<home>/browser/extensions/store/<id>/`, and the browser runs it while it
+// is within what the person agreed to on some desktop. As the browser
+// starts, the store is asked about all of them in one question, as J3 Bots
+// itself, by name, with the Chromium the browser is: at most once an hour,
+// unless one is followed that it was not asked about. A newer version is
+// downloaded, verified as the store's and kept in `.next/<id>/` if it asks
+// for nothing beyond what the person agreed to; one that asks for more
+// waits until a desktop runs it, which the person's yes there brings. It
+// takes the place of the one installed as the browser next starts, never
+// under a running browser. One Google withdrew is never downloaded, and one
+// installed is removed and not run, even while no desktop is connected to
+// hear of it; once Google lifts that, it is downloaded again. The browser
+// waits for the store only so long as it starts, then runs what it has: the
+// store's answer counts from its next start.
 
-/** How long the store's answer and the package's download may take, whole. */
-const FETCH_TIMEOUT = Duration.seconds(45);
-/** How long after an ask that failed the store is asked again. */
-const RETRY_AFTER = Duration.hours(1);
+/** How long the browser, as it starts, waits for the store before it runs what it has. */
+const READY_DEADLINE = Duration.seconds(10);
+/** How often, at most, the store is asked about the same extensions, answering or not. */
+const ASK_EVERY = Duration.hours(1);
+/** In `store/`: the newer versions, verified, waiting for the browser's next start. */
+const NEXT = ".next";
+/** In `store/`: where each package is unpacked, one folder per attempt. */
+const FETCHING = ".fetch";
+/** In `store/`: an installed version moved aside while a newer one takes its place. */
+const OLD = ".old";
 
 /** Who asks the store: J3 Bots by name, for the Chromium its browser is. */
 const ASKER = { userAgent: "j3-bots", chromiumVersion: CHROME_VERSION };
@@ -85,8 +99,9 @@ export interface FollowedExtensions {
   /** The desktops heard from. */
   readonly devices: Effect.Effect<ReadonlyArray<DeviceId>>;
   /**
-   * The folders of the extensions the desktops run, each made ready first.
-   * One that cannot be is left out, and the browser runs without it.
+   * The folders of the extensions the desktops run, as the browser starts,
+   * once the store has answered or the browser can wait no longer. One that
+   * is not ready is left out, and the browser runs without it.
    */
   readonly ready: Effect.Effect<ReadonlyArray<string>>;
 }
@@ -105,9 +120,25 @@ export const makeFollowedExtensions = Effect.fn("browser.followedExtensions")(fu
   const root = path.join(input.home, "browser", "extensions");
   const file = path.join(root, "followed.json");
   const lock = yield* Semaphore.make(1);
-  /** When the store was last asked for an extension and failed, in milliseconds since the epoch. */
+  const scope = yield* Effect.scope;
+  const provided = <A, E>(
+    effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | HttpClient.HttpClient>,
+  ) =>
+    effect.pipe(
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.provideService(Path.Path, path),
+      Effect.provideService(HttpClient.HttpClient, client),
+    );
+  /** The store's last answers, and when it was last asked, and about which. */
+  let answers: ReadonlyMap<BrowserExtensionId, StoreAnswer> = new Map();
+  let askedAt: number | null = null;
+  let asked: ReadonlySet<BrowserExtensionId> = new Set();
+  /** When a package the store named last failed, by extension. */
   const failedAt = new Map<BrowserExtensionId, number>();
-
+  /** A version downloaded that asked for more than the person agreed to, by extension. */
+  const beyond = new Map<BrowserExtensionId, ExtensionManifest>();
+  /** The store being asked, and the packages fetched, which a start that could wait no longer left going. */
+  let refreshing: { readonly run: object; readonly fiber: Fiber.Fiber<void> } | null = null;
   const read = fs.readFileString(file).pipe(
     Effect.flatMap(decodeFollowed),
     Effect.orElseSucceed((): Followed => ({ devices: [] })),
@@ -136,76 +167,119 @@ export const makeFollowedExtensions = Effect.fn("browser.followedExtensions")(fu
 
   const removed = (folder: string) => fs.remove(folder, { recursive: true, force: true });
 
+  type Agreements = ReadonlyMap<BrowserExtensionId, ReadonlyArray<ExtensionAccess>>;
+  const withinOf = (agreements: ReadonlyArray<ExtensionAccess>) => (manifest: ExtensionManifest) =>
+    agreements.some((agreement) => {
+      const asked = askedBeyond(manifest, agreement);
+      return asked.permissions.length === 0 && asked.hosts.length === 0;
+    });
+  const versionOf = (manifest: Option.Option<ExtensionManifest>) =>
+    Option.match(manifest, { onNone: () => null, onSome: (one) => one.version });
+
   /**
-   * The folder of extension `id`, made ready, if a version of it within what
-   * the person agreed to (`agreed`, with the versions the desktops run) can be.
+   * Asks the store about every extension followed, in one question, unless
+   * it was asked about them all within the hour, and fetches into `.next`
+   * the newer versions within what the person agreed to.
    */
-  const readyOne = Effect.fn("browser.followedExtension")(function* (
-    id: BrowserExtensionId,
-    agreed: ReadonlyArray<ExtensionAccess & { readonly version: string }>,
+  const refresh = Effect.fn("browser.followedExtensions.refresh")(function* (
+    agreed: Agreements,
     store: string,
   ) {
-    const within = (manifest: ExtensionManifest) =>
-      agreed.some((agreement) => {
-        const beyond = askedBeyond(manifest, agreement);
-        return beyond.permissions.length === 0 && beyond.hosts.length === 0;
-      });
-    const folder = yield* files.writable(path.join(store, id));
-    const there = Option.filter(yield* installed(folder), within);
-    const keep = Option.isSome(there) ? folder : null;
-    if (Option.isSome(there) && agreed.some(({ version }) => version === there.value.version))
-      return keep;
-
     const now = yield* Clock.currentTimeMillis;
-    const failed = failedAt.get(id);
-    if (failed !== undefined && now - failed < Duration.toMillis(RETRY_AFTER)) return keep;
-
-    const into = yield* files.writable(path.join(store, ".fetch", id));
-    const got = yield* fetchFromStore(id, {
-      version: Option.match(yield* installed(folder), {
-        onNone: () => null,
-        onSome: (manifest) => manifest.version,
-      }),
-      into,
-      asker: ASKER,
-      publisher: input.publisher,
-    }).pipe(
-      Effect.provideService(FileSystem.FileSystem, fs),
-      Effect.provideService(Path.Path, path),
-      Effect.provideService(HttpClient.HttpClient, client),
-      Effect.timeoutOption(FETCH_TIMEOUT),
-      Effect.result,
-    );
-    if (got._tag === "Failure" || Option.isNone(got.success)) {
-      yield* removed(into).pipe(Effect.ignore);
-      failedAt.set(id, now);
+    const ids = [...agreed.keys()];
+    const fetching = path.join(store, FETCHING);
+    yield* removed(fetching).pipe(Effect.ignore);
+    if (
+      askedAt === null ||
+      now - askedAt >= Duration.toMillis(ASK_EVERY) ||
+      ids.some((id) => !asked.has(id))
+    ) {
+      const versions = yield* Effect.forEach(ids, (id) =>
+        Effect.map(installed(path.join(store, id)), (manifest) => ({
+          id,
+          version: versionOf(manifest),
+        })),
+      );
+      askedAt = now;
+      asked = new Set(ids);
+      const got = yield* provided(askStore(versions, ASKER)).pipe(Effect.result);
       if (got._tag === "Failure")
+        yield* Effect.logWarning(
+          "The store did not answer about the extensions the desktops run",
+          got.failure,
+        );
+      else answers = got.success;
+    }
+    for (const [id, agreements] of agreed) {
+      const answer = answers.get(id);
+      if (answer?._tag !== "available" || answer.withdrawn !== null) continue;
+      const failed = failedAt.get(id);
+      if (failed !== undefined && now - failed < Duration.toMillis(ASK_EVERY)) continue;
+      const within = withinOf(agreements);
+      const was = beyond.get(id);
+      if (was?.version === answer.version && !within(was)) continue;
+      // Not one this has, or has waiting, already.
+      const version = versionOf(yield* installed(path.join(store, id)));
+      const waiting = versionOf(yield* installed(path.join(store, NEXT, id)));
+      if (
+        [version, waiting].some(
+          (have) => have !== null && (compareVersions(have, answer.version) ?? 0) >= 0,
+        )
+      )
+        continue;
+      yield* fs.makeDirectory(fetching, { recursive: true, mode: 0o700 });
+      const attempt = yield* fs.makeTempDirectory({ directory: fetching, prefix: `${id}-` });
+      const into = path.join(attempt, id);
+      const got = yield* provided(
+        installFromStore(id, answer, {
+          installed: version,
+          into,
+          asker: ASKER,
+          publisher: input.publisher,
+        }),
+      ).pipe(Effect.result);
+      if (got._tag === "Failure") {
+        failedAt.set(id, now);
         yield* Effect.logWarning("The store did not give an extension a desktop runs", got.failure);
-      return keep;
+      } else if (!within(got.success)) beyond.set(id, got.success);
+      else {
+        failedAt.delete(id);
+        beyond.delete(id);
+        const next = path.join(store, NEXT, id);
+        yield* fs.makeDirectory(path.dirname(next), { recursive: true, mode: 0o700 });
+        yield* removed(next).pipe(Effect.andThen(fs.rename(into, next)));
+      }
+      yield* removed(attempt).pipe(Effect.ignore);
     }
-    failedAt.delete(id);
-    const answer = got.success.value;
-    if (answer._tag === "current") {
-      if (answer.withdrawn === null) return keep;
-      yield* removed(folder).pipe(Effect.ignore);
-      return null;
+  });
+
+  /** Puts the newer version waiting for `id` in place of the one installed, the browser not running. */
+  const swapIn = Effect.fn("browser.followedExtensions.swapIn")(function* (
+    id: BrowserExtensionId,
+    agreements: ReadonlyArray<ExtensionAccess>,
+    store: string,
+  ) {
+    const next = path.join(store, NEXT, id);
+    const waiting = yield* installed(next);
+    if (Option.isNone(waiting)) return;
+    const folder = path.join(store, id);
+    const version = versionOf(yield* installed(folder));
+    const newer = version === null || (compareVersions(waiting.value.version, version) ?? 0) > 0;
+    if (newer && withinOf(agreements)(waiting.value)) {
+      const old = path.join(store, OLD, id);
+      yield* fs.makeDirectory(path.dirname(old), { recursive: true, mode: 0o700 });
+      yield* removed(old);
+      if (yield* fs.exists(folder)) yield* fs.rename(folder, old);
+      yield* fs.rename(next, folder);
     }
-    if (!within(answer.manifest)) {
-      yield* removed(into).pipe(Effect.ignore);
-      return keep;
-    }
-    yield* removed(folder).pipe(Effect.andThen(fs.rename(into, folder)));
-    return folder;
+    yield* removed(next);
   });
 
   const ready = lock
     .withPermits(1)(
       Effect.gen(function* () {
         const followed = yield* read;
-        const agreed = new Map<
-          BrowserExtensionId,
-          Array<ExtensionAccess & { readonly version: string }>
-        >();
+        const agreed = new Map<BrowserExtensionId, Array<ExtensionAccess>>();
         for (const { extensions } of followed.devices)
           for (const extension of extensions) {
             if (BUNDLED.has(extension.id)) continue;
@@ -215,23 +289,65 @@ export const makeFollowedExtensions = Effect.fn("browser.followedExtensions")(fu
           }
         const store = yield* files.writable(path.join(root, "store"));
         yield* fs.makeDirectory(store, { recursive: true, mode: 0o700 });
-        // What no desktop runs any more goes, with what was left of a fetch.
-        for (const name of yield* fs.readDirectory(store))
-          if (!(isExtensionId(name) && agreed.has(name)))
-            yield* removed(path.join(store, name)).pipe(Effect.ignore);
-        const folders = yield* Effect.forEach(
-          agreed,
-          ([id, agreements]) =>
-            readyOne(id, agreements, store).pipe(
-              Effect.catch((cause) =>
-                Effect.logWarning("The server's browser runs without an extension", cause).pipe(
-                  Effect.as(null),
-                ),
-              ),
+        // A version a swap had moved aside, should the server have stopped halfway, comes back.
+        const old = path.join(store, OLD);
+        if (yield* fs.exists(old)) {
+          for (const name of yield* fs.readDirectory(old))
+            if (!(yield* fs.exists(path.join(store, name))))
+              yield* fs.rename(path.join(old, name), path.join(store, name));
+          yield* removed(old);
+        }
+        // What no desktop runs any more goes.
+        const next = path.join(store, NEXT);
+        for (const [folder, names] of [
+          [store, yield* fs.readDirectory(store)],
+          [next, (yield* fs.exists(next)) ? yield* fs.readDirectory(next) : []],
+        ] as const)
+          for (const name of names)
+            if (name !== NEXT && name !== FETCHING && !(isExtensionId(name) && agreed.has(name)))
+              yield* removed(path.join(folder, name)).pipe(Effect.ignore);
+        // The store, for as long as the browser can wait for it.
+        if (refreshing === null && agreed.size > 0) {
+          const run = {};
+          const fiber = yield* refresh(agreed, store).pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("Asking the store about the desktops' extensions failed", cause),
             ),
-          { concurrency: 4 },
-        );
-        return folders.filter((folder) => folder !== null);
+            Effect.ensuring(
+              Effect.sync(() => {
+                if (refreshing?.run === run) refreshing = null;
+              }),
+            ),
+            Effect.forkIn(scope),
+          );
+          refreshing = { run, fiber };
+        }
+        const going = refreshing;
+        const done =
+          going === null
+            ? true
+            : Option.isSome(
+                yield* Fiber.join(going.fiber).pipe(Effect.timeoutOption(READY_DEADLINE)),
+              );
+        const folders: Array<string> = [];
+        for (const [id, agreements] of agreed) {
+          const folder = path.join(store, id);
+          const answer = answers.get(id);
+          if (answer !== undefined && answer._tag !== "unknown" && answer.withdrawn !== null) {
+            yield* removed(folder).pipe(Effect.ignore);
+            yield* removed(path.join(next, id)).pipe(Effect.ignore);
+            continue;
+          }
+          if (done)
+            yield* swapIn(id, agreements, store).pipe(
+              Effect.catch((cause) =>
+                Effect.logWarning("A newer version of an extension was not put in place", cause),
+              ),
+            );
+          const manifest = yield* installed(folder);
+          if (Option.isSome(manifest) && withinOf(agreements)(manifest.value)) folders.push(folder);
+        }
+        return folders;
       }),
     )
     .pipe(

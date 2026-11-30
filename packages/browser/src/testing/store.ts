@@ -41,6 +41,9 @@ const newer = (left: string, right: string) => {
 
 interface Held {
   readonly version: string;
+  /** The version its answer names, which is `version` unless a test says otherwise. */
+  readonly claims: string;
+  readonly always: boolean;
   readonly crx: Uint8Array<ArrayBuffer>;
   readonly withdrawn: StoreWithdrawal | null;
 }
@@ -52,15 +55,22 @@ export interface FakeStore {
   readonly publisher: string;
   /**
    * Holds the extension whose key is `own`, at `manifest`'s version from now
-   * on, or `withdrawn`. Answers its id.
+   * on, or `withdrawn`. Answers its id. A store gone wrong can also be
+   * made: one whose answer `claims` a version other than its package's, or
+   * that `always` offers its version, even to a browser asking from a newer one.
    */
   readonly put: (
     own: KeyPair,
     manifest: { readonly version: string } & Record<string, unknown>,
-    options?: { readonly withdrawn?: StoreWithdrawal; readonly signed?: boolean },
+    options?: {
+      readonly withdrawn?: StoreWithdrawal;
+      readonly signed?: boolean;
+      readonly claims?: string;
+      readonly always?: boolean;
+    },
   ) => BrowserExtensionId;
-  /** Whether it answers at all. */
-  readonly reachable: (answers: boolean) => void;
+  /** Whether it answers, fails every request, never answers one, or answers each 20 seconds late. */
+  readonly reachable: (state: "answers" | "fails" | "hangs" | "slow") => void;
   /** How many times it was asked, answering or not, and the packages it served, by id. */
   readonly asks: () => number;
   readonly downloads: () => ReadonlyArray<BrowserExtensionId>;
@@ -70,21 +80,27 @@ export const makeFakeStore = (): FakeStore => {
   const signer = pair("ec");
   const held = new Map<BrowserExtensionId, Held>();
   const byName = new Map<string, BrowserExtensionId>();
-  let answering = true;
+  let state: "answers" | "fails" | "hangs" | "slow" = "answers";
   let asks = 0;
   const downloads: Array<BrowserExtensionId> = [];
-  const respond = (request: Parameters<Parameters<typeof HttpClient.make>[0]>[0], body: Response) =>
-    Effect.succeed(HttpClientResponse.fromWeb(request, body));
+  const respond = (
+    request: Parameters<Parameters<typeof HttpClient.make>[0]>[0],
+    body: Response,
+  ) => {
+    const response = Effect.succeed(HttpClientResponse.fromWeb(request, body));
+    return state === "slow" ? Effect.delay(response, "20 seconds") : response;
+  };
   const client = HttpClient.make((request) => {
     if (request.url === STORE_UPDATE_SERVICE) asks += 1;
-    if (!answering) return respond(request, new Response(null, { status: 503 }));
+    if (state === "hangs") return Effect.never;
+    if (state === "fails") return respond(request, new Response(null, { status: 503 }));
     if (request.url === STORE_UPDATE_SERVICE && request.body._tag === "Uint8Array") {
       const app = decodeAsked(new TextDecoder().decode(request.body.body)).request.app.map(
         ({ appid, version }) => {
           const one = [...held].find(([id]) => id === appid)?.[1];
           if (one === undefined) return { appid, status: "error-unknownApplication" };
           const flags = one.withdrawn === null ? {} : { _malware: "true" };
-          if (one.withdrawn !== null || !newer(one.version, version))
+          if (one.withdrawn !== null || (!one.always && !newer(one.version, version)))
             return { appid, status: "ok", updatecheck: { status: "noupdate", ...flags } };
           return {
             appid,
@@ -93,7 +109,7 @@ export const makeFakeStore = (): FakeStore => {
               status: "ok",
               urls: { url: [{ codebase: BLOBS }] },
               manifest: {
-                version: one.version,
+                version: one.claims,
                 packages: {
                   package: [
                     {
@@ -127,12 +143,18 @@ export const makeFakeStore = (): FakeStore => {
         own,
         signers: options.signed === false ? [own] : [own, signer],
       });
-      held.set(id, { version: manifest.version, crx, withdrawn: options.withdrawn ?? null });
+      held.set(id, {
+        version: manifest.version,
+        claims: options.claims ?? manifest.version,
+        always: options.always ?? false,
+        crx,
+        withdrawn: options.withdrawn ?? null,
+      });
       byName.set(`${BLOBS}${id}_${manifest.version}.crx`, id);
       return id;
     },
-    reachable: (answers) => {
-      answering = answers;
+    reachable: (next) => {
+      state = next;
     },
     asks: () => asks,
     downloads: () => [...downloads],
