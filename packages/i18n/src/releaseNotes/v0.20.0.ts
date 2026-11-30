@@ -229,6 +229,7 @@ const widgets: Feature = {
     en: "In a bot’s chat on Telegram, when the bot shows you something.",
     "pt-BR": "Na conversa de um bot no Telegram, quando o bot mostra algo a você.",
   },
+  pulls: [497],
 };
 
 export const v0_20_0: ReleaseNotes = {
