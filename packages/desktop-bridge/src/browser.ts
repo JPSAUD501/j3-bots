@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  AvatarChoice,
   BotId,
   BrowserExtensionId,
   BrowserTabIcon,
@@ -166,6 +167,30 @@ export const DesktopFormOffer = Schema.Struct({
 });
 export type DesktopFormOffer = typeof DesktopFormOffer.Type;
 
+/** A group of tabs in the strip, as the person names it (`DesktopTabGroup`). */
+export const TabGroupId = Text(64).check(Schema.isMinLength(1));
+export type TabGroupId = typeof TabGroupId.Type;
+
+/** A group's color: one of the bots' colors, so a bot's group can wear its own. */
+export const TabGroupColor = AvatarChoice.fields.color;
+export type TabGroupColor = typeof TabGroupColor.Type;
+
+/** The longest name a group of tabs takes. */
+export const MAX_TAB_GROUP_TITLE = 64;
+
+/**
+ * A group of tabs, as Chrome's: a name, which may be empty, and a color, on
+ * a chip before its tabs, which sit together in the strip. A collapsed group
+ * shows its chip alone.
+ */
+export const DesktopTabGroup = Schema.Struct({
+  id: TabGroupId,
+  title: Text(MAX_TAB_GROUP_TITLE),
+  color: TabGroupColor,
+  collapsed: Schema.Boolean,
+});
+export type DesktopTabGroup = typeof DesktopTabGroup.Type;
+
 /** A tab, as the app's windows draw it. */
 export const DesktopBrowserTab = Schema.Struct({
   ref: BrowserTabRef,
@@ -197,6 +222,8 @@ export const DesktopBrowserTab = Schema.Struct({
   internal: Schema.NullOr(BrowserInternalPage),
   /** Kept first in the strip, drawn as its icon alone; closing it takes its menu, never a key. */
   pinned: Schema.Boolean,
+  /** The group it is in, whose tabs sit together; never a pinned tab's. */
+  group: Schema.NullOr(TabGroupId),
   /** The page is playing sound now, muted or not. */
   audible: Schema.Boolean,
   /** The person muted the tab: no sound of its page is heard. */
@@ -267,6 +294,8 @@ export type DesktopDownload = typeof DesktopDownload.Type;
 export const DesktopBrowserWindow = Schema.Struct({
   id: BrowserWindowId,
   tabs: Schema.Array(BrowserTabRef),
+  /** The groups its tabs are in, in its strip's order. */
+  groups: Schema.Array(DesktopTabGroup),
   front: Schema.NullOr(BrowserTabRef),
   open: Schema.Boolean,
   focused: Schema.Boolean,
@@ -441,8 +470,11 @@ export const DesktopBrowserCommand = Schema.Union([
   /** The person asks for the browser's sign-ins: Settings opens in the main window, at its list. */
   Schema.TaggedStruct("signIns", {}),
   // The tab strip's.
-  /** Puts the tab at `index` in the strip. A pinned tab stays among the pinned, any other after them. */
-  Schema.TaggedStruct("move", { ...OnTab, index: Index }),
+  /**
+   * Puts the tab at `index` in the strip, in `group` or in none. A pinned tab
+   * stays among the pinned, any other after them; a group's tabs stay together.
+   */
+  Schema.TaggedStruct("move", { ...OnTab, index: Index, group: Schema.NullOr(TabGroupId) }),
   Schema.TaggedStruct("pin", { ...OnTab, pinned: Schema.Boolean }),
   Schema.TaggedStruct("mute", { ...OnTab, muted: Schema.Boolean }),
   /** A new tab beside it, in front, at the same address. */
@@ -451,6 +483,28 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("closeOthers", OnTab),
   /** Closes the tabs after it, but the pinned ones. */
   Schema.TaggedStruct("closeToRight", OnTab),
+  /**
+   * Puts the tab in `group`, last of it; or in a new group, whose editor
+   * opens on it (`browserEditGroup`), when `group` is null.
+   */
+  Schema.TaggedStruct("groupTab", { ...OnTab, group: Schema.NullOr(TabGroupId) }),
+  /** Takes the tab out of its group, beside it. */
+  Schema.TaggedStruct("ungroupTab", OnTab),
+  /**
+   * Changes a group: its name, its color, or whether it is collapsed. A
+   * collapsed group with the tab in front puts the next tab outside it in
+   * front, or a new tab when there is none.
+   */
+  Schema.TaggedStruct("editGroup", {
+    group: TabGroupId,
+    title: Schema.optionalKey(Text(MAX_TAB_GROUP_TITLE)),
+    color: Schema.optionalKey(TabGroupColor),
+    collapsed: Schema.optionalKey(Schema.Boolean),
+  }),
+  /** Ends a group: its tabs stay where they are, in no group. */
+  Schema.TaggedStruct("ungroup", { group: TabGroupId }),
+  /** Closes every tab of a group, and the group with them. */
+  Schema.TaggedStruct("closeGroup", { group: TabGroupId }),
   /**
    * Opens the tab's own menu in the browser's window, at `at`: where the
    * pointer is, or under the tab for one opened from the keyboard.

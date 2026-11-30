@@ -17,6 +17,7 @@ import {
   type BrowserPlacement,
   BrowserPresence,
   BrowserShortcut,
+  TabGroupId,
   BrowserSpelling,
   BrowserStill,
   BrowserTabDragOver,
@@ -115,6 +116,8 @@ export interface DesktopBrowserBridge {
   /** Calls `listener` with each ask for the saved addresses, and each one picked. */
   readonly onAutofill: (listener: (autofill: BrowserAutofill) => void) => () => void;
   readonly onShortcut: (listener: (shortcut: BrowserShortcut) => void) => () => void;
+  /** Calls `listener` with each new group whose editor the window opens; answers a function that stops it. */
+  readonly onEditGroup: (listener: (group: TabGroupId) => void) => () => void;
   /** What the address bar suggests for what is typed, the one Enter takes first. */
   readonly suggest: (request: BrowserSuggestRequest) => Promise<ReadonlyArray<BrowserSuggestion>>;
   /** The history page's visits; `null` when the app gave no answer the page understands. */
@@ -456,6 +459,7 @@ const decodeFound = Schema.decodeUnknownOption(BrowserFound);
 const decodeContextMenu = Schema.decodeUnknownOption(BrowserContextMenu);
 const decodeAutofill = Schema.decodeUnknownOption(BrowserAutofill);
 const decodeBrowserShortcut = Schema.decodeUnknownOption(BrowserShortcut);
+const decodeGroupId = Schema.decodeUnknownOption(TabGroupId);
 const decodeSuggestions = Schema.decodeUnknownOption(Schema.Array(BrowserSuggestion));
 const decodeHistoryPage = Schema.decodeUnknownOption(BrowserHistoryPage);
 const encodeCommand = Schema.encodeSync(DesktopBrowserCommand);
@@ -528,6 +532,7 @@ export const desktop: Desktop | null = Option.match(Option.fromNullOr(hostedBrid
         (listener) => bridge.onBrowserShortcut(listener),
         decodeBrowserShortcut,
       ),
+      onEditGroup: following((listener) => bridge.onBrowserEditGroup(listener), decodeGroupId),
       suggest: (request) =>
         ask(() => bridge.browserSuggest(request), decodeSuggestions).then((answer) => answer ?? []),
       history: (request) => ask(() => bridge.browserHistory(request), decodeHistoryPage),

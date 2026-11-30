@@ -279,6 +279,7 @@ describe("the desktop bridge", () => {
       onBrowserFound: call,
       onBrowserContextMenu: call,
       onBrowserShortcut: call,
+      onBrowserEditGroup: call,
       browserSuggest: call,
       browserHistory: call,
       browserPresence: call,

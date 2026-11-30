@@ -35,12 +35,30 @@ const withTabs = (...names: ReadonlyArray<string>) => {
 
 const names = (tabs: ReadonlyArray<BrowserTabRef>) => tabs.map((each) => each.replace("tab_", ""));
 
+/** Each tab of `id` by name, with the title of its group, as `name:group`. */
+const grouped = (strip: Strip, id: BrowserWindowId) =>
+  strip.order(id).map((each) => {
+    const group = strip.at(each)?.group ?? null;
+    const title = group === null ? null : (strip.groupAt(group)?.title ?? "?");
+    return title === null ? each.replace("tab_", "") : `${each.replace("tab_", "")}:${title}`;
+  });
+
+/** A new group of `tabs`, named `title`, made as the tab menu makes it. */
+const groupOf = (strip: Strip, title: string, ...tabs: ReadonlyArray<BrowserTabRef>) => {
+  const [first, ...rest] = tabs;
+  const id = first === undefined ? null : strip.group(first, null);
+  if (id === null) return assert.fail("no group was made");
+  strip.editGroup(id, { title });
+  for (const each of rest) strip.group(each, id);
+  return id;
+};
+
 describe("the tabs' order", () => {
   it("puts a dragged tab where it was let go", () => {
     const { strip, id } = withTabs("one", "two", "three");
-    strip.move(one, 2);
+    strip.move(one, 2, null);
     assert.deepStrictEqual(names(strip.order(id)), ["two", "three", "one"]);
-    strip.move(one, 0);
+    strip.move(one, 0, null);
     assert.deepStrictEqual(names(strip.order(id)), ["one", "two", "three"]);
   });
 
@@ -57,9 +75,9 @@ describe("the tabs' order", () => {
   it("keeps a moved tab on its own side of the pinned tabs", () => {
     const { strip, id } = withTabs("one", "two", "three");
     strip.pin(one, true);
-    strip.move(three, 0);
+    strip.move(three, 0, null);
     assert.deepStrictEqual(names(strip.order(id)), ["one", "three", "two"]);
-    strip.move(one, 3);
+    strip.move(one, 3, null);
     assert.deepStrictEqual(names(strip.order(id)), ["one", "three", "two"]);
   });
 
@@ -196,5 +214,129 @@ describe("the browser's windows", () => {
     strip.used(first);
     assert.deepStrictEqual(strip.byUse(), [first, second]);
     assert.strictEqual(strip.lastUsed(), first);
+  });
+});
+
+describe("groups of tabs", () => {
+  it("keeps a group's tabs together, each tab added going last of it", () => {
+    const { strip, id } = withTabs("one", "two", "three", "four");
+    groupOf(strip, "trip", two, four);
+    assert.deepStrictEqual(grouped(strip, id), ["one", "two:trip", "four:trip", "three"]);
+  });
+
+  it("gives each new group a color no other group has", () => {
+    const { strip } = withTabs("one", "two", "three");
+    const colors = [one, two, three].map((each) => {
+      const group = strip.group(each, null);
+      return group === null ? null : strip.groupAt(group)?.color;
+    });
+    assert.strictEqual(new Set(colors).size, 3);
+  });
+
+  it("puts a tab dropped into a group in it, and one dragged past its edge out of it", () => {
+    const { strip, id } = withTabs("one", "two", "three", "four");
+    const trip = groupOf(strip, "trip", two, three);
+    strip.move(four, 2, trip);
+    assert.deepStrictEqual(grouped(strip, id), ["one", "two:trip", "four:trip", "three:trip"]);
+    strip.move(two, 0, null);
+    assert.deepStrictEqual(grouped(strip, id), ["two", "one", "four:trip", "three:trip"]);
+  });
+
+  it("never splits a group: a tab of none dropped inside one goes after it", () => {
+    const { strip, id } = withTabs("one", "two", "three", "four");
+    groupOf(strip, "trip", one, two, three);
+    strip.move(four, 1, null);
+    assert.deepStrictEqual(grouped(strip, id), ["one:trip", "two:trip", "three:trip", "four"]);
+  });
+
+  it("takes a tab out beside its group, and ends the group with its last tab", () => {
+    const { strip, id } = withTabs("one", "two", "three");
+    const trip = groupOf(strip, "trip", one, two);
+    strip.ungroup(one);
+    assert.deepStrictEqual(grouped(strip, id), ["one", "two:trip", "three"]);
+    strip.ungroup(two);
+    assert.deepStrictEqual(grouped(strip, id), ["one", "two", "three"]);
+    assert.isUndefined(strip.groupAt(trip));
+    assert.lengthOf(strip.groups(id), 0);
+  });
+
+  it("puts a tab opened from a grouped tab in its group, beside it", () => {
+    const { strip, id } = withTabs("one", "two");
+    groupOf(strip, "trip", one);
+    strip.opened(ref("link"), false, one);
+    assert.deepStrictEqual(grouped(strip, id), ["one:trip", "link:trip", "two"]);
+  });
+
+  it("takes a pinned tab out of its group", () => {
+    const { strip, id } = withTabs("one", "two", "three");
+    groupOf(strip, "trip", two, three);
+    strip.pin(three, true);
+    assert.deepStrictEqual(grouped(strip, id), ["three", "one", "two:trip"]);
+  });
+
+  it("gives the front to the next tab outside a group it collapses, and opens it to show one of its tabs", () => {
+    const { strip, id } = withTabs("one", "two", "three");
+    const trip = groupOf(strip, "trip", one, two);
+    strip.put(two);
+    assert.isTrue(strip.editGroup(trip, { collapsed: true }));
+    assert.strictEqual(strip.front(id), three);
+    assert.isTrue(strip.groupAt(trip)?.collapsed);
+    strip.put(one);
+    assert.isFalse(strip.groupAt(trip)?.collapsed);
+  });
+
+  it("does not collapse a group holding the front tab when no other tab is shown", () => {
+    const { strip } = withTabs("one", "two");
+    const trip = groupOf(strip, "trip", one, two);
+    strip.put(one);
+    assert.isFalse(strip.editGroup(trip, { collapsed: true }));
+    assert.isFalse(strip.groupAt(trip)?.collapsed);
+  });
+
+  it("brings in front, as the front tab closes, the next tab not hidden in a collapsed group", () => {
+    const { strip, id } = withTabs("one", "two", "three", "four");
+    const trip = groupOf(strip, "trip", two, three);
+    strip.editGroup(trip, { collapsed: true });
+    strip.put(one);
+    strip.closed(one);
+    assert.strictEqual(strip.front(id), four);
+    assert.isTrue(strip.groupAt(trip)?.collapsed);
+  });
+
+  it("closes a group up behind the last of its tabs to close", () => {
+    const { strip } = withTabs("one", "two");
+    const trip = groupOf(strip, "trip", two);
+    strip.closed(two);
+    assert.isUndefined(strip.groupAt(trip));
+  });
+
+  it("ends a group, its tabs staying where they are", () => {
+    const { strip, id } = withTabs("one", "two", "three");
+    const trip = groupOf(strip, "trip", one, two);
+    strip.dissolve(trip);
+    assert.deepStrictEqual(grouped(strip, id), ["one", "two", "three"]);
+    assert.lengthOf(strip.groups(id), 0);
+  });
+
+  it("opens the last run's tabs in their groups again, as they were kept", () => {
+    const { strip, id } = withTabs("one", "two", "three");
+    const kept = { id: "kept-group", title: "trip", color: "teal", collapsed: true } as const;
+    strip.join(one, kept);
+    strip.join(three, kept);
+    assert.deepStrictEqual(grouped(strip, id), ["one:trip", "three:trip", "two"]);
+    assert.deepStrictEqual(strip.groups(id), [kept]);
+  });
+
+  it("keeps a group in its window: a tab moved to another leaves it, and joins none there", () => {
+    const { strip, id } = withTabs("one", "two");
+    const other = windowWith(strip, "three");
+    const trip = groupOf(strip, "trip", one, two);
+    assert.isNull(strip.group(three, trip));
+    strip.move(three, 0, trip);
+    assert.deepStrictEqual(grouped(strip, other), ["three"]);
+    strip.moveTo(two, other, 0);
+    assert.deepStrictEqual(grouped(strip, other), ["two", "three"]);
+    assert.deepStrictEqual(grouped(strip, id), ["one:trip"]);
+    assert.deepStrictEqual(strip.tabsOf(trip), [one]);
   });
 });

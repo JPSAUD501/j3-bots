@@ -54,6 +54,7 @@ const tab = (ref: BrowserTabRef, url: string): DesktopBrowserTab => ({
   formOffer: null,
   cardOffer: null,
   extensionTab: null,
+  group: null,
 });
 
 describe("where the person signs in for a bot", () => {

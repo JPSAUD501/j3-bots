@@ -24,6 +24,30 @@ const previews: Feature = {
   pulls: [541],
 };
 
+const tabGroups: Feature = {
+  title: {
+    en: "Group your tabs",
+    "pt-BR": "Agrupe as suas abas",
+  },
+  body: [
+    {
+      en: "In the desktop app’s browser, a tab’s menu adds it to a new group, with a name and a color, or to one you have. A group’s tabs sit together after its chip, over a line in its color. Drag a tab between two of a group’s tabs to add it, or past the group’s edge to take it out.",
+      "pt-BR":
+        "No navegador do app para computador, o menu de uma aba a adiciona a um grupo novo, com um nome e uma cor, ou a um que você já tem. As abas de um grupo ficam juntas depois da etiqueta dele, sobre uma linha da cor dele. Arraste uma aba entre duas abas de um grupo para adicioná-la, ou para além da borda do grupo para tirá-la.",
+    },
+    {
+      en: "A click on the chip collapses the group to the chip alone, and another opens it again. Right-click the chip to rename it, change its color, open a new tab in it, ungroup it or close it. Your groups come back as they were when the app starts again.",
+      "pt-BR":
+        "Um clique na etiqueta recolhe o grupo só na etiqueta, e outro o abre de novo. Clique com o botão direito na etiqueta para renomear o grupo, mudar a cor, abrir uma aba nova nele, desagrupá-lo ou fechá-lo. Os seus grupos voltam como estavam quando o app abre de novo.",
+    },
+  ],
+  where: {
+    en: "Right-click a tab in the desktop app’s browser.",
+    "pt-BR": "Clique com o botão direito numa aba do navegador do app para computador.",
+  },
+  pulls: [512],
+};
+
 export const v0_22_0: ReleaseNotes = {
   version: "0.22.0",
   summary: {
@@ -39,11 +63,22 @@ export const v0_22_0: ReleaseNotes = {
       },
       feature: previews,
     },
+    {
+      text: {
+        en: "Group your tabs in the desktop app’s browser, with a name and a color.",
+        "pt-BR": "Agrupe as suas abas no navegador do app para computador, com um nome e uma cor.",
+      },
+      feature: tabGroups,
+    },
   ],
   areas: [
     {
       title: { en: "Notifications", "pt-BR": "Notificações" },
       features: [previews],
+    },
+    {
+      title: { en: "The browser", "pt-BR": "O navegador" },
+      features: [tabGroups],
     },
   ],
   updating: [
@@ -68,6 +103,14 @@ export const v0_22_0: ReleaseNotes = {
           "Um celular Android que fica conectado agora recebe as notificações por essa conexão também com o app aberto, então todas aparecem do mesmo jeito.",
       },
     },
+    { heading: { en: "Rolling back", "pt-BR": "Voltando atrás" } },
+    {
+      text: {
+        en: "A desktop app put back to 0.21.2 opens your tabs again in no group, and forgets the groups.",
+        "pt-BR":
+          "Um app para computador de volta à 0.21.2 abre as suas abas de novo sem grupo, e esquece os grupos.",
+      },
+    },
   ],
   limits: [
     { heading: { en: "Not tried for real yet", "pt-BR": "Ainda não testado de verdade" } },
@@ -78,6 +121,12 @@ export const v0_22_0: ReleaseNotes = {
             en: "Notifications coming over the phone’s connection while the app is open were checked by the server’s tests, not yet on a phone.",
             "pt-BR":
               "As notificações chegando pela conexão do celular com o app aberto foram conferidas pelos testes do servidor, ainda não num celular.",
+          },
+        },
+        {
+          text: {
+            en: "Groups of tabs in the Mac and Windows builds.",
+            "pt-BR": "Os grupos de abas nas versões para Mac e Windows.",
           },
         },
       ],

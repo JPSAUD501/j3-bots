@@ -5,6 +5,7 @@ import type {
   BrowserWindowId,
   DesktopBrowserCommand,
   DesktopDownload,
+  TabGroupId,
 } from "@j3-bots/desktop-bridge";
 import * as Effect from "effect/Effect";
 import { type DownloadItem, shell, type WebContents } from "electron";
@@ -78,6 +79,8 @@ export const makeCommand = (options: {
   readonly show: (ref: BrowserTabRef) => void;
   /** The window a tab the main window's page asks for goes to: the one used last, or a new one. */
   readonly personWindow: () => BrowserWindowId;
+  /** Opens the editor of the group `group`, new, in its window. */
+  readonly editGroup: (group: TabGroupId) => void;
   /** Opens the tab's own menu in its window, `at` there. */
   readonly tabMenu: (ref: BrowserTabRef, at: { readonly x: number; readonly y: number }) => void;
   /** The person is done with the menu `menu` in a browser's window (`contextMenu`). */
@@ -143,6 +146,7 @@ export const makeCommand = (options: {
         tab.navigationAsked();
         tab.contents.loadURL(input.url).catch(() => undefined);
       }
+      return tab.ref;
     },
     Effect.catch((error) => Effect.logWarning("Opening a tab failed", error)),
   );
@@ -189,6 +193,26 @@ export const makeCommand = (options: {
         return;
       case "closeWindow":
         if (from !== "main") options.closeWindow(from);
+        return;
+      case "editGroup": {
+        const { group, ...change } = asked;
+        if (strip.editGroup(group, change)) return;
+        // Collapsed with nothing else to show, the group gives the front to a new tab, as in Chrome.
+        const last = strip.tabsOf(group).at(-1);
+        const id = last === undefined ? undefined : strip.windowOf(last);
+        if (id === undefined) return;
+        runFork(
+          opening({ url: null, private: false }, null, id).pipe(
+            Effect.andThen(() => Effect.sync(() => strip.editGroup(group, change))),
+          ),
+        );
+        return;
+      }
+      case "ungroup":
+        strip.dissolve(asked.group);
+        return;
+      case "closeGroup":
+        for (const each of strip.tabsOf(asked.group)) runFork(browser.close(each));
         return;
       case "reopen": {
         const url = strip.reopen();
@@ -326,7 +350,15 @@ export const makeCommand = (options: {
     if (strip.at(asked.tab) === undefined) return;
     switch (asked._tag) {
       case "move":
-        strip.move(asked.tab, asked.index);
+        strip.move(asked.tab, asked.index, asked.group);
+        return;
+      case "groupTab": {
+        const group = strip.group(asked.tab, asked.group);
+        if (asked.group === null && group !== null && from !== "main") options.editGroup(group);
+        return;
+      }
+      case "ungroupTab":
+        strip.ungroup(asked.tab);
         return;
       case "pin":
         strip.pin(asked.tab, asked.pinned);

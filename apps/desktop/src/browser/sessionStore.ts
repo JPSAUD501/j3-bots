@@ -2,7 +2,7 @@
 // @effect-diagnostics nodeBuiltinImport:off -- the session is written at once, the last time as the app quits, after which no fiber runs.
 import * as NodeFS from "node:fs";
 import { BrowserTabRef, DeviceId } from "@j3-bots/contracts";
-import { BrowserInternalPage } from "@j3-bots/desktop-bridge";
+import { BrowserInternalPage, DesktopTabGroup, TabGroupId } from "@j3-bots/desktop-bridge";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -27,6 +27,8 @@ const SessionTab = Schema.Struct({
   automated: Schema.Boolean,
   /** The person pinned it: it opens pinned, first of the tabs, as it was. */
   pinned: Schema.Boolean,
+  /** The group it was in, one of its window's `groups`: it opens in it again. */
+  group: Schema.NullOr(TabGroupId).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   /** The person muted it: it opens muted. */
   muted: Schema.Boolean,
   /**
@@ -44,6 +46,10 @@ export const SESSION_TABS_KEPT = 500;
 const SessionWindow = Schema.Struct({
   /** In the order its strip showed them. */
   tabs: Schema.Array(SessionTab).check(Schema.isMaxLength(SESSION_TABS_KEPT)),
+  /** The groups its tabs were in, with their names, colors and whether they were collapsed. */
+  groups: Schema.Array(DesktopTabGroup)
+    .check(Schema.isMaxLength(SESSION_TABS_KEPT))
+    .pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
   /** The tab in front in it. */
   front: Schema.NullOr(BrowserTabRef),
   /** Where it was on the screen, as it was open or as it was put away; `null` if it never showed. */
@@ -70,7 +76,7 @@ const encodeSession = Schema.encodeSync(Schema.fromJsonString(BrowserSession));
 export const readSession = (text: string): BrowserSession | null =>
   Option.getOrNull(
     Option.orElse(decodeSession(text), () =>
-      Option.map(decodeOneWindow(text), (one) => ({ windows: [{ ...one, place: null }] })),
+      Option.map(decodeOneWindow(text), (one) => ({ windows: [{ ...one, groups: [], place: null }] })),
     ),
   );
 

@@ -6,7 +6,9 @@ import {
   type BrowserWindowId,
   type DesktopBrowserCommand,
   type DesktopBrowserTab,
+  type DesktopTabGroup,
   TAB_STRIP_MAGNETISM,
+  type TabGroupId,
 } from "@j3-bots/desktop-bridge";
 import {
   EyeOffIcon,
@@ -19,6 +21,7 @@ import {
 import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  useCallback,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -37,7 +40,18 @@ import { InUse, useInUse } from "./permissions/InUse";
 import { SiteTile } from "./SiteTile";
 import { tabName } from "./state";
 import { stripMotion } from "./stripMotion";
-import { GAP, indexAt, layoutStrip, listsTabs, movedTo, type Room } from "./tabLayout";
+import {
+  GAP,
+  groupAfterMove,
+  indexAt,
+  layoutStrip,
+  listsTabs,
+  movedTo,
+  type Room,
+  type Slot,
+  type StripTab,
+} from "./tabLayout";
+import { ChipMeasure, GroupChip, GroupEditor, groupTint, useGroupName } from "./TabGroups";
 import { TabPreview } from "./TabPreview";
 import { TabSearch } from "./TabSearch";
 
@@ -49,7 +63,9 @@ import { TabSearch } from "./TabSearch";
 // window's strip, which shows where it would go (decision 0142). Its own menu
 // opens on a right-click. Pinned tabs come first, as their icon alone. A private tab
 // carries its own mark, in the text's color. In a window that fills the screen
-// the tabs reach its top edge, so a press there still finds one, as in Chrome.
+// the tabs reach its top edge, so a press there still finds one, as in Chrome. A
+// group's tabs sit together after its chip, over a line in its color; a tab
+// dragged between two of them joins it, and one dragged past its edge leaves it.
 
 /** How far the pointer goes before a press on a tab becomes a drag. */
 const DRAG_START = 5;
@@ -71,6 +87,39 @@ interface Leaving {
   readonly tab: DesktopBrowserTab;
   readonly before: BrowserTabRef | null;
 }
+
+/** The order the person asked for by a drag, and the group the dragged tab ends in. */
+interface Asked {
+  readonly order: ReadonlyArray<BrowserTabRef>;
+  readonly tab: BrowserTabRef;
+  readonly group: TabGroupId | null;
+}
+
+/** What the strip lays out for a group's chip, and the line under its tabs: never a tab's ref. */
+const chipKey = (group: TabGroupId) => `group:${group}`;
+const lineKey = (group: TabGroupId) => `line:${group}`;
+
+/**
+ * What the strip lays out for `tabs` in order: each group's chip before its
+ * first tab, at its measured width, and a collapsed group's tabs folded.
+ */
+const itemsOf = (
+  tabs: ReadonlyArray<DesktopBrowserTab>,
+  groups: ReadonlyMap<TabGroupId, DesktopTabGroup>,
+  widths: ReadonlyMap<string, number>,
+): ReadonlyArray<StripTab> => {
+  const items: Array<StripTab> = [];
+  let last: TabGroupId | null = null;
+  for (const tab of tabs) {
+    const group = tab.group === null ? undefined : groups.get(tab.group);
+    if (group !== undefined && group.id !== last) {
+      items.push({ ref: chipKey(group.id), pinned: false, chip: widths.get(group.id) ?? 24 });
+    }
+    last = group?.id ?? null;
+    items.push({ ref: tab.ref, pinned: tab.pinned, folded: group?.collapsed === true });
+  }
+  return items;
+};
 
 /** A press on a tab, and the drag it may become. */
 interface Press {
@@ -105,6 +154,7 @@ export function TabStrip({
   front,
   here,
   reachesTop = false,
+  groups,
   presence,
   command,
   onCover,
@@ -121,6 +171,8 @@ export function TabStrip({
   readonly here: BrowserWindowId | null;
   /** The window fills the screen: the tabs take presses up to its top edge. */
   readonly reachesTop?: boolean | undefined;
+  /** The groups the tabs are in. */
+  readonly groups: ReadonlyArray<DesktopTabGroup>;
   /** Who is on a tab, from the server. */
   readonly presence?: BarPresence | undefined;
   readonly command: (command: DesktopBrowserCommand) => void;
@@ -154,7 +206,7 @@ export function TabStrip({
   const [seen, setSeen] = useState(tabs);
   const [leaving, setLeaving] = useState<ReadonlyArray<Leaving>>([]);
   // The order the person asked for by a drag, drawn until the browser's comes back with it.
-  const [asked, setAsked] = useState<ReadonlyArray<BrowserTabRef> | null>(null);
+  const [asked, setAsked] = useState<Asked | null>(null);
   if (seen !== tabs) {
     const here = new Set(tabs.map((tab) => tab.ref));
     const gone = seen.flatMap((tab, index) =>
@@ -166,7 +218,14 @@ export function TabStrip({
     if (gone.length > 0 || leaving.some((each) => here.has(each.tab.ref))) {
       setLeaving((current) => [...current.filter((each) => !here.has(each.tab.ref)), ...gone]);
     }
-    if (asked !== null && (sameOrder(tabs, asked) || !sameSet(tabs, asked))) setAsked(null);
+    if (
+      asked !== null &&
+      ((sameOrder(tabs, asked.order) &&
+        tabs.find((tab) => tab.ref === asked.tab)?.group === asked.group) ||
+        !sameSet(tabs, asked.order))
+    ) {
+      setAsked(null);
+    }
   }
   useEffect(() => {
     if (asked === null) return;
@@ -176,36 +235,89 @@ export function TabStrip({
 
   const ordered = useMemo(
     () =>
-      asked === null ? tabs : asked.flatMap((ref) => tabs.find((tab) => tab.ref === ref) ?? []),
+      asked === null
+        ? tabs
+        : asked.order.flatMap((ref) => {
+            const tab = tabs.find((each) => each.ref === ref);
+            if (tab === undefined) return [];
+            return tab.ref === asked.tab ? [{ ...tab, group: asked.group }] : [tab];
+          }),
     [tabs, asked],
   );
+
+  const byId = useMemo(() => new Map(groups.map((group) => [group.id, group])), [groups]);
+  const [chipWidths, setChipWidths] = useState<ReadonlyMap<string, number>>(new Map());
+  const measured = useCallback(
+    (widths: ReadonlyMap<string, number>) =>
+      setChipWidths((current) =>
+        widths.size === current.size &&
+        [...widths].every(([id, width]) => current.get(id) === width)
+          ? current
+          : widths,
+      ),
+    [],
+  );
+  const collapsed = (group: TabGroupId) => byId.get(group)?.collapsed === true;
 
   // Closing a tab under the pointer keeps the others' width until the pointer leaves the strip.
   const [frozen, setFrozen] = useState<number | null>(null);
   const [drag, setDrag] = useState<{
     readonly ref: BrowserTabRef;
     readonly index: number;
+    readonly group: TabGroupId | null;
   } | null>(null);
   const press = useRef<Press | null>(null);
 
-  const base = layoutStrip(ordered, room, { frozen });
-  const layout = layoutStrip(
-    drag === null ? ordered : movedTo(ordered, drag.ref, drag.index),
-    room,
-    { frozen },
-  );
+  /** `order` with the dragged tab where it is held, in the group it would end in. */
+  const dragged = (order: ReadonlyArray<DesktopBrowserTab>) =>
+    drag === null
+      ? order
+      : movedTo(order, drag.ref, drag.index).map((tab) =>
+          tab.ref === drag.ref ? { ...tab, group: drag.group } : tab,
+        );
+  const shownOrder = dragged(ordered);
+  const items = itemsOf(ordered, byId, chipWidths);
+  const base = layoutStrip(items, room, { frozen });
+  const layout = layoutStrip(itemsOf(shownOrder, byId, chipWidths), room, { frozen });
   const lists = listsTabs(ordered.length, room);
 
   const drawn = useMemo(() => {
-    const all: Array<{ readonly tab: DesktopBrowserTab; readonly leaving: boolean }> = ordered.map(
-      (tab) => ({ tab, leaving: false }),
-    );
+    const all: Array<
+      | { readonly tab: DesktopBrowserTab; readonly leaving: boolean }
+      | { readonly chip: DesktopTabGroup; readonly count: number }
+    > = [];
+    let last: TabGroupId | null = null;
+    for (const tab of ordered) {
+      const group = tab.group === null ? undefined : byId.get(tab.group);
+      if (group !== undefined && group.id !== last) {
+        const count = ordered.filter((each) => each.group === group.id).length;
+        all.push({ chip: group, count });
+      }
+      last = group?.id ?? null;
+      all.push({ tab, leaving: false });
+    }
     for (const { tab, before } of leaving) {
-      const at = before === null ? -1 : all.findIndex((each) => each.tab.ref === before);
+      const at =
+        before === null ? -1 : all.findIndex((each) => "tab" in each && each.tab.ref === before);
       all.splice(at === -1 ? all.length : at, 0, { tab, leaving: true });
     }
     return all;
-  }, [ordered, leaving]);
+  }, [ordered, leaving, byId]);
+
+  /** Each group's line: from under its chip's middle to the end of its last tab drawn. */
+  const linesOf = (slots: ReadonlyArray<Slot>) => {
+    const at = new Map(slots.map((slot) => [slot.ref, slot]));
+    const lines = new Map<string, Room>();
+    for (const group of groups) {
+      const chip = at.get(chipKey(group.id));
+      const last = shownOrder.findLast((tab) => tab.group === group.id);
+      const end = last === undefined ? undefined : at.get(last.ref);
+      if (chip === undefined || end === undefined || group.collapsed) continue;
+      const start = chip.x + chip.width / 2;
+      lines.set(lineKey(group.id), { x: start, width: Math.max(0, end.x + end.width - start) });
+    }
+    return lines;
+  };
 
   const motion = useMemo(
     () =>
@@ -218,13 +330,36 @@ export function TabStrip({
 
   /** Sends every tab where it goes now; a strip that lists its tabs lays out none. */
   const arrange = () => {
-    const targets = new Map<BrowserTabRef, Room>();
+    const targets = new Map<string, Room>();
     if (lists) {
-      motion.arrange({ targets, leaving: new Set(), held: null, front: null });
+      motion.arrange({ targets, leaving: new Set(), folded: new Set(), held: null, front: null });
       return;
     }
-    for (const slot of layout.slots) targets.set(slot.ref, slot);
-    const closing = new Set<BrowserTabRef>();
+    const folded = new Set<string>();
+    for (const slot of layout.slots) {
+      targets.set(slot.ref, slot);
+      if (slot.folded) folded.add(slot.ref);
+    }
+    // A chip whose group a drag would end shrinks where it is, and comes back if the tab does.
+    for (const slot of base.slots) {
+      if (!slot.chip || targets.has(slot.ref)) continue;
+      targets.set(slot.ref, { x: slot.x, width: 0 });
+      folded.add(slot.ref);
+    }
+    const lines = linesOf(layout.slots);
+    for (const group of groups) {
+      const key = lineKey(group.id);
+      const line = lines.get(key);
+      if (line !== undefined) {
+        targets.set(key, line);
+        continue;
+      }
+      // A collapsed group's line draws in under its chip.
+      const chip = targets.get(chipKey(group.id));
+      targets.set(key, { x: chip === undefined ? 0 : chip.x + chip.width / 2, width: 0 });
+      folded.add(key);
+    }
+    const closing = new Set<string>();
     for (const { tab, before } of leaving) {
       const next = before === null ? undefined : layout.slots.find((slot) => slot.ref === before);
       targets.set(tab.ref, { x: next?.x ?? layout.width + GAP, width: 0 });
@@ -234,6 +369,7 @@ export function TabStrip({
     motion.arrange({
       targets,
       leaving: closing,
+      folded,
       held: held?.dragging === true && !held.away ? { ref: held.ref, x: held.x } : null,
       front,
     });
@@ -379,9 +515,12 @@ export function TabStrip({
     }
     if (held.away) return dragTab(held, dropped ? "drop" : "cancel");
     setDrag(null);
-    if (!dropped || held.index === held.from) return;
-    setAsked(movedTo(ordered, held.ref, held.index).map((tab) => tab.ref));
-    command({ _tag: "move", tab: held.ref, index: held.index });
+    const was = ordered.find((tab) => tab.ref === held.ref)?.group ?? null;
+    const order = movedTo(ordered, held.ref, held.index);
+    const group = groupAfterMove(order, held.ref, was, collapsed);
+    if (!dropped || (held.index === held.from && group === was)) return;
+    setAsked({ order: order.map((tab) => tab.ref), tab: held.ref, group });
+    command({ _tag: "move", tab: held.ref, index: held.index, group });
   };
 
   /** The press ends with nothing let go: a dragged tab goes back where it was. */
@@ -426,9 +565,15 @@ export function TabStrip({
       Math.max(0, base.width - width),
       Math.max(0, toStrip(layer, event.clientX) - held.grab),
     );
-    held.index = indexAt(ordered, base.slots, tab, held.x + width / 2);
-    if (drag === null || drag.index !== held.index) {
-      setDrag({ ref: held.ref, index: held.index });
+    held.index = indexAt(items, base.slots, tab, held.x + width / 2);
+    const group = groupAfterMove(
+      movedTo(ordered, held.ref, held.index),
+      held.ref,
+      tab.group,
+      collapsed,
+    );
+    if (drag === null || drag.index !== held.index || drag.group !== group) {
+      setDrag({ ref: held.ref, index: held.index, group });
     } else {
       arrange();
     }
@@ -464,7 +609,8 @@ export function TabStrip({
   const [incoming, setIncoming] = useState<number | null>(null);
   /** Where a tab dragged over the strip at `clientX` goes among the others, and where the gap is. */
   const gapAt = (ref: BrowserTabRef, clientX: number) => {
-    const others = base.slots.filter((slot) => slot.ref !== ref);
+    // A group's chip is no tab: the index is among the window's tabs.
+    const others = base.slots.filter((slot) => slot.ref !== ref && !slot.chip);
     if (layer === null || lists) return { index: others.length, x: null };
     const at = toStrip(layer, clientX);
     const index = others.filter((slot) => slot.x + slot.width / 2 < at).length;
@@ -492,7 +638,10 @@ export function TabStrip({
   const close = (tab: DesktopBrowserTab, byPointer: boolean) => {
     // Closed with the pointer, the others keep their width while it stays, so the next close button comes under it.
     const unpinned = base.slots.find(
-      (slot) => !ordered.find((each) => each.ref === slot.ref)?.pinned,
+      (slot) =>
+        !slot.chip &&
+        !slot.folded &&
+        ordered.find((each) => each.ref === slot.ref)?.pinned === false,
     );
     if (byPointer && unpinned !== undefined) setFrozen(unpinned.width);
     command({ _tag: "close", tab: tab.ref });
@@ -500,32 +649,81 @@ export function TabStrip({
 
   // -------------------------------------------------------------------------
 
-  const tabOf = (tab: DesktopBrowserTab, width: number | null, closing: boolean) => (
-    <Tab
-      key={tab.ref}
-      tab={tab}
-      width={width}
-      room={
-        width ??
-        layout.slots.find((slot) => slot.ref === tab.ref)?.width ??
-        base.slots.find((slot) => slot.ref === tab.ref)?.width ??
-        0
-      }
-      inFront={tab.ref === front}
-      reachesTop={reachesTop && !lists}
-      held={drag?.ref === tab.ref}
-      closing={closing}
-      faces={presence?.faces(tab.ref)}
-      ref={(element) => motion.tab(tab.ref, element)}
-      onShow={() => command({ _tag: "show", tab: tab.ref })}
-      onClose={(byPointer) => close(tab, byPointer)}
-      onMute={() => command({ _tag: "mute", tab: tab.ref, muted: !tab.muted })}
-      onMenu={(at) => {
-        stopPreview();
-        command({ _tag: "tabMenu", tab: tab.ref, at });
+  // The group whose editor is open, under its chip.
+  const [editing, setEditing] = useState<TabGroupId | null>(null);
+  // Its chip, once drawn: a group just made may come after the ask to edit it.
+  const [anchor, setAnchor] = useState<{
+    readonly group: TabGroupId;
+    readonly element: HTMLElement;
+  } | null>(null);
+  const editingGroup = editing === null ? undefined : byId.get(editing);
+  const editingAnchor = anchor !== null && anchor.group === editing ? anchor.element : undefined;
+  // A new tab from the editor goes last of the group, beside its last tab.
+  const editingLast =
+    editing === null ? undefined : ordered.findLast((tab) => tab.group === editing)?.ref;
+  const editorOpen =
+    editingGroup !== undefined && editingAnchor !== undefined && editingLast !== undefined;
+  // A group the person just made, from a tab's menu: its editor opens on its name.
+  useEffect(() => bridge.onEditGroup(setEditing), [bridge]);
+  useEffect(() => {
+    onCover("groupEditor", editorOpen);
+    return () => onCover("groupEditor", false);
+  }, [onCover, editorOpen]);
+  const groupName = useGroupName();
+
+  const tabOf = (tab: DesktopBrowserTab, width: number | null, closing: boolean) => {
+    const group = tab.group === null ? undefined : byId.get(tab.group);
+    return (
+      <Tab
+        key={tab.ref}
+        tab={tab}
+        width={width}
+        folded={width === null && group?.collapsed === true}
+        groupName={group === undefined ? null : groupName(group)}
+        room={
+          width ??
+          layout.slots.find((slot) => slot.ref === tab.ref)?.width ??
+          base.slots.find((slot) => slot.ref === tab.ref)?.width ??
+          0
+        }
+        inFront={tab.ref === front}
+        reachesTop={reachesTop && !lists}
+        held={drag?.ref === tab.ref}
+        closing={closing}
+        faces={presence?.faces(tab.ref)}
+        ref={(element) => motion.tab(tab.ref, element)}
+        onShow={() => command({ _tag: "show", tab: tab.ref })}
+        onClose={(byPointer) => close(tab, byPointer)}
+        onMute={() => command({ _tag: "mute", tab: tab.ref, muted: !tab.muted })}
+        onMenu={(at) => {
+          stopPreview();
+          command({ _tag: "tabMenu", tab: tab.ref, at });
+        }}
+        onPointerDown={(event) => begin(tab, event)}
+        onRest={(element) => rest(tab.ref, element)}
+      />
+    );
+  };
+
+  const chipOf = (group: DesktopTabGroup, count: number) => (
+    <GroupChip
+      key={chipKey(group.id)}
+      group={group}
+      count={count}
+      ref={(element) => {
+        motion.tab(chipKey(group.id), element);
+        if (element !== null && group.id === editing && anchor?.element !== element) {
+          setAnchor({ group: group.id, element });
+        }
       }}
-      onPointerDown={(event) => begin(tab, event)}
-      onRest={(element) => rest(tab.ref, element)}
+      onToggle={() => {
+        stopPreview();
+        command({ _tag: "editGroup", group: group.id, collapsed: !group.collapsed });
+      }}
+      onEdit={() => {
+        stopPreview();
+        setEditing(group.id);
+      }}
     />
   );
 
@@ -635,7 +833,19 @@ export function TabStrip({
               aria-hidden
               className="pointer-events-none absolute start-0 top-0 h-8.5 rounded-t-lg bg-background"
             />
-            {drawn.map(({ tab, leaving: closing }) => tabOf(tab, null, closing))}
+            {drawn.map((each) =>
+              "chip" in each ? chipOf(each.chip, each.count) : tabOf(each.tab, null, each.leaving),
+            )}
+            {/* Over the tabs, so a tab's own background never hides its group's line. */}
+            {groups.map((group) => (
+              <span
+                key={lineKey(group.id)}
+                ref={(element) => motion.tab(lineKey(group.id), element)}
+                aria-hidden
+                style={groupTint(group)}
+                className="pointer-events-none absolute start-0 bottom-0 h-0.5 rounded-full bg-(--group)"
+              />
+            ))}
             {incoming !== null && (
               <div
                 aria-hidden
@@ -661,6 +871,17 @@ export function TabStrip({
           command={command}
         />
       </div>
+      <ChipMeasure groups={groups} onMeasured={measured} />
+      {editorOpen && (
+        <GroupEditor
+          key={editingGroup.id}
+          group={editingGroup}
+          last={editingLast}
+          anchor={editingAnchor}
+          onClose={() => setEditing(null)}
+          command={command}
+        />
+      )}
       {previewed !== undefined && previewing !== null && (
         <TabPreview
           bridge={bridge}
@@ -706,6 +927,8 @@ function Tab({
   reachesTop,
   held,
   closing,
+  folded,
+  groupName,
   faces,
   ref,
   onShow,
@@ -727,6 +950,10 @@ function Tab({
   readonly held: boolean;
   /** Drawn closing: it no longer answers. */
   readonly closing: boolean;
+  /** In a collapsed group: drawn at no width, it no longer answers. */
+  readonly folded: boolean;
+  /** The name of its group, for assistive technology. */
+  readonly groupName: string | null;
   readonly faces: ReactNode;
   readonly ref: (element: HTMLDivElement | null) => void;
   readonly onShow: () => void;
@@ -750,6 +977,7 @@ function Tab({
     name,
     using,
     tab.pinned ? t("desktopBrowser.tabStrip.pinned") : null,
+    groupName === null ? null : t("desktopBrowser.tabGroups.in", { group: groupName }),
     tab.private ? t("desktopBrowser.privateHint") : null,
   ]
     .filter((part) => part !== null)
@@ -757,7 +985,9 @@ function Tab({
   return (
     <div
       ref={ref}
-      inert={closing}
+      inert={closing || folded}
+      aria-hidden={folded || undefined}
+      style={width === null ? undefined : { width }}
       onPointerDown={onPointerDown}
       onPointerEnter={(event) => {
         if (event.pointerType === "mouse") onRest(event.currentTarget);
@@ -766,12 +996,13 @@ function Tab({
         event.preventDefault();
         onMenu({ x: event.clientX, y: event.clientY });
       }}
-      style={width === null ? undefined : { width }}
       className={cn(
         // Clipped along the strip only, so its press area can reach above it.
         "group flex h-8.5 min-w-0 touch-none items-center overflow-x-clip rounded-t-lg text-sm select-none",
         width === null ? "absolute start-0 top-0" : "relative shrink-0",
         icon ? "justify-center gap-1 px-1.5" : "gap-2 ps-2.5 pe-1.5",
+        // A folded tab shrinks to nothing: its padding would keep it a sliver wide.
+        folded && "px-0",
         inFront
           ? cn("text-foreground", width !== null && "bg-background")
           : "text-muted-foreground hover:bg-muted",

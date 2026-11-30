@@ -44,6 +44,7 @@ import { PageArea } from "./PageArea";
 import type { BarPresence } from "./presence/bar";
 import { SitePrompt, SitePromptStatus } from "./permissions/SitePrompt";
 import { frontOf, tabsHere, useDesktopBrowser, windowHere } from "./state";
+import { groupAfterMove, movedTo } from "./tabLayout";
 import { TabStrip } from "./TabStrip";
 import { Toolbar } from "./Toolbar";
 
@@ -131,10 +132,16 @@ export function DesktopBrowser({
   // The tabs of this window's strip; the tab search finds every window's.
   const tabs = state === null ? [] : tabsHere(state);
   const everyTab = state?.tabs ?? [];
+  const groups = state === null ? [] : (windowHere(state)?.groups ?? []);
+  const collapsed = (group: string) => groups.some((each) => each.id === group && each.collapsed);
   const tab = state === null ? null : frontOf(state);
   // Maximized or filling the screen, its tabs reach the top edge, as Chrome's do.
   const reachesTop = state !== null && windowHere(state)?.fills === true;
   const ref = tab?.ref ?? null;
+  // The tabs the strip shows: a collapsed group's are behind its chip, as in Chrome.
+  const shown = tabs.filter(
+    (each) => each.ref === ref || each.group === null || !collapsed(each.group),
+  );
   const finding = ref !== null && findingIn === ref;
   // An extension from the store waiting for the person's yes, asked over the page.
   const review = useDesktopExtensions(extensions)?.review ?? null;
@@ -192,7 +199,7 @@ export function DesktopBrowser({
   const shortcut = useEffectEvent((pressed: BrowserShortcut) => {
     const index = TAB_SHORTCUTS[pressed];
     if (index !== undefined || pressed === "lastTab") {
-      const to = pressed === "lastTab" ? tabs.at(-1) : tabs[index ?? 0];
+      const to = pressed === "lastTab" ? shown.at(-1) : shown[index ?? 0];
       if (to !== undefined) command({ _tag: "show", tab: to.ref });
       return;
     }
@@ -210,9 +217,10 @@ export function DesktopBrowser({
         return command({ _tag: "reopen" });
       case "nextTab":
       case "previousTab": {
-        if (tabs.length === 0) return;
+        if (shown.length === 0) return;
         const step = pressed === "nextTab" ? 1 : -1;
-        const to = tabs[(at + step + tabs.length) % tabs.length];
+        const from = shown.findIndex((each) => each.ref === ref);
+        const to = shown[(from + step + shown.length) % shown.length];
         if (to !== undefined) command({ _tag: "show", tab: to.ref });
         return;
       }
@@ -247,7 +255,9 @@ export function DesktopBrowser({
       case "moveTabLater": {
         const index = at + (pressed === "moveTabEarlier" ? -1 : 1);
         if (index < 0 || index >= tabs.length) return;
-        return command({ _tag: "move", tab: ref, index });
+        // A step past a group's edge leaves it, and one between two of its tabs joins it.
+        const group = groupAfterMove(movedTo(tabs, ref, index), ref, tab.group, collapsed);
+        return command({ _tag: "move", tab: ref, index, group });
       }
       case "back":
         return command({ _tag: "back", tab: ref });
@@ -310,6 +320,7 @@ export function DesktopBrowser({
             front={ref}
             here={state?.here ?? null}
             reachesTop={reachesTop}
+            groups={groups}
             presence={presence}
             command={command}
             onCover={onCover}

@@ -97,10 +97,71 @@ const tabBox = (page: Page, name: string) =>
     return box;
   });
 
+/** How wide the strip draws the tab named `name`, folded or not: its slot, around its button. */
+const widthOf = (page: Page, name: string) =>
+  Effect.promise(() =>
+    page.evaluate(
+      (name) =>
+        [...document.querySelectorAll('[role="tablist"] [role="tab"]')]
+          .find((tab) => tab.textContent.split(" · ")[0] === name)
+          ?.parentElement?.getBoundingClientRect().width ?? -1,
+      name,
+    ),
+  );
+
 const middle = (box: { x: number; y: number; width: number; height: number }) => ({
   x: box.x + box.width / 2,
   y: box.y + box.height / 2,
 });
+
+/**
+ * The app, paired with the test's server, its browser's window open, and the
+ * fake site: what each check of the strip starts from.
+ */
+const begin = (name: string, botName: string) =>
+  Effect.gen(function* () {
+    const origin = yield* Server.origin;
+    const bot = yield* (yield* Server.Bots).create({
+      commandId: CommandId.make(`${name}-bot`),
+      draft: { name: botName, job: "" },
+    });
+    const { code } = yield* (yield* Server.Devices).startPairing;
+    const fs = yield* FileSystem.FileSystem;
+    const profile = yield* fs.makeTempDirectoryScoped({ prefix: `j3-desktop-${name}-` });
+    const server = yield* Schema.decodeEffect(ServerOrigin)(origin.origin);
+    const site = yield* fakeSite(SITE_PAGE);
+
+    const app = yield* launch(profile, [linkTo({ _tag: "pair", server, code })]);
+    const main = yield* mainWindow(app);
+    yield* pairFromLink(main);
+    yield* Effect.promise(() => main.getByText(bot.profile.name).first().click({ timeout: STEP }));
+    const page = yield* openBrowser(app, main);
+    const until = <A>(read: Effect.Effect<A>, done: (value: A) => boolean) => {
+      let last: A | undefined;
+      return read.pipe(
+        Effect.tap((value) =>
+          Effect.sync(() => {
+            last = value;
+          }),
+        ),
+        Effect.repeat({ until: done, schedule: Schedule.spaced("100 millis") }),
+        Effect.timeout(STEP),
+        // What the window showed, for the CI run's artifacts, and what was read last.
+        Effect.tapError(() =>
+          Effect.promise(() =>
+            page
+              .screenshot({ path: `${import.meta.dirname}/../smoke-failure.png` })
+              .catch(() => undefined),
+          ),
+        ),
+        Effect.catch(() => Effect.die(`Still ${JSON.stringify(last)} after ${STEP} ms`)),
+      );
+    };
+    const state = () => stateOf(main);
+    const open = (name: string) =>
+      ask(page, { _tag: "open", input: `${site}/${name}`, private: false });
+    return { app, page, site, until, state, open };
+  });
 
 it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   excludeTestServices: true,
@@ -109,49 +170,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
     "reorders by drag, pins, mutes, fits twelve tabs, keeps still under reduced motion, and keeps its tabs as its window closes",
     () =>
       Effect.gen(function* () {
-        const origin = yield* Server.origin;
-        const bot = yield* (yield* Server.Bots).create({
-          commandId: CommandId.make("tabs-bot"),
-          draft: { name: "Tabs Bot", job: "" },
-        });
-        const { code } = yield* (yield* Server.Devices).startPairing;
-        const fs = yield* FileSystem.FileSystem;
-        const profile = yield* fs.makeTempDirectoryScoped({ prefix: "j3-desktop-tabs-" });
-        const server = yield* Schema.decodeEffect(ServerOrigin)(origin.origin);
-        const site = yield* fakeSite(SITE_PAGE);
-
-        const app = yield* launch(profile, [linkTo({ _tag: "pair", server, code })]);
-        const main = yield* mainWindow(app);
-        yield* pairFromLink(main);
-        yield* Effect.promise(() =>
-          main.getByText(bot.profile.name).first().click({ timeout: STEP }),
-        );
-        const page = yield* openBrowser(app, main);
-        const until = <A>(read: Effect.Effect<A>, done: (value: A) => boolean) => {
-          let last: A | undefined;
-          return read.pipe(
-            Effect.tap((value) =>
-              Effect.sync(() => {
-                last = value;
-              }),
-            ),
-            Effect.repeat({ until: done, schedule: Schedule.spaced("100 millis") }),
-            Effect.timeout(STEP),
-            // What the window showed, for the CI run's artifacts, and what was read last.
-            Effect.tapError(() =>
-              Effect.promise(() =>
-                page
-                  .screenshot({ path: `${import.meta.dirname}/../smoke-failure.png` })
-                  .catch(() => undefined),
-              ),
-            ),
-            Effect.catch(() => Effect.die(`Still ${JSON.stringify(last)} after ${STEP} ms`)),
-          );
-        };
-        const state = () => stateOf(main);
-        const open = (name: string) =>
-          ask(page, { _tag: "open", input: `${site}/${name}`, private: false });
-
+        const { app, page, site, until, state, open } = yield* begin("tabs", "Tabs Bot");
         // About 700 pixels of strip: narrow enough for twelve tabs to shrink.
         yield* Effect.promise(async () =>
           (await app.browserWindow(page)).evaluate((window) =>
@@ -308,6 +327,88 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const kept = yield* until(state(), (now) => now.windows.every((each) => !each.open));
         assert.lengthOf(kept.tabs, 11);
         assert.strictEqual(namesOf(kept)[0], "one");
+      }),
+    240_000,
+  );
+  it.effect(
+    "groups tabs from a tab's menu, names the group, takes tabs in and out by drag, and collapses it",
+    () =>
+      Effect.gen(function* () {
+        const { page, site, until, state, open } = yield* begin("groups", "Groups Bot");
+        yield* Effect.promise(() =>
+          page.getByRole("tab", { name: "New tab" }).waitFor({ timeout: STEP }),
+        );
+        yield* Effect.promise(async () => {
+          await page.keyboard.insertText(`${site}/one`);
+          await page.keyboard.press("Enter");
+        });
+        for (const name of ["two", "three", "four"]) yield* open(name);
+        yield* until(state(), (now) => namesOf(now).join() === "one,two,three,four");
+        yield* until(stripOf(page), (names) => names.join() === "one,two,three,four");
+
+        // The tab's menu makes a group of it, and the group's editor opens on its name.
+        const groupFromMenu = (tab: string, row: string) =>
+          Effect.promise(async () => {
+            await page
+              .getByRole("tab", { name: tab })
+              .first()
+              .click({ button: "right", timeout: STEP });
+            await page.getByRole("menuitem", { name: row }).click({ timeout: STEP });
+          });
+        yield* groupFromMenu("two", "Add tab to new group");
+        yield* Effect.promise(async () => {
+          const name = page.getByRole("textbox", { name: "Name this group" });
+          await name.waitFor({ timeout: STEP });
+          await page.waitForFunction(
+            () => document.activeElement?.getAttribute("placeholder") === "Name this group",
+            null,
+            { timeout: STEP },
+          );
+          await page.keyboard.insertText("Trip");
+          await page.keyboard.press("Enter");
+          await name.waitFor({ state: "detached", timeout: STEP });
+        });
+        const made = yield* until(state(), (now) => now.groups[0]?.title === "Trip");
+        const trip = made.groups[0]?.id;
+        if (trip === undefined) return assert.fail("no group was made");
+        yield* groupFromMenu("three", "Add tab to “Trip”");
+        yield* until(state(), (now) => now.tabs.filter((tab) => tab.group === trip).length === 2);
+
+        // Four, dragged between two and three, joins the group.
+        const drag = (name: string, to: number) =>
+          Effect.gen(function* () {
+            const from = middle(yield* tabBox(page, name));
+            yield* Effect.promise(async () => {
+              await page.mouse.move(from.x, from.y);
+              await page.mouse.down();
+              await page.mouse.move(to, from.y, { steps: 16 });
+              await page.mouse.up();
+            });
+          });
+        const two = yield* tabBox(page, "two");
+        yield* drag("four", two.x + two.width + 8);
+        yield* until(
+          state(),
+          (now) =>
+            namesOf(now).join() === "one,two,four,three" && tabNamed(now, "four")?.group === trip,
+        );
+
+        // Two, dragged before one, leaves it.
+        const one = yield* tabBox(page, "one");
+        yield* drag("two", one.x + 4);
+        yield* until(
+          state(),
+          (now) =>
+            namesOf(now).join() === "two,one,four,three" && tabNamed(now, "two")?.group === null,
+        );
+
+        // Its chip collapses it: its tabs go to no width, and the chip opens it again.
+        const chip = page.getByRole("button", { name: "Trip · 2 tabs" });
+        yield* Effect.promise(() => chip.click({ timeout: STEP }));
+        yield* until(state(), (now) => now.groups[0]?.collapsed === true);
+        yield* until(widthOf(page, "three"), (width) => width < 1);
+        yield* Effect.promise(() => chip.click({ timeout: STEP }));
+        yield* until(widthOf(page, "three"), (width) => width > 40);
       }),
     240_000,
   );

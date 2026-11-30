@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { BrowserTabRef } from "@j3-bots/contracts";
 import {
   GAP,
+  groupAfterMove,
   ICON_WIDTH,
   indexAt,
   layoutStrip,
@@ -83,5 +84,108 @@ describe("where a dragged tab goes", () => {
     if (pinned === undefined || last === undefined) throw new Error("no tab");
     expect(indexAt(strip, slots, last, 0)).toBe(1);
     expect(indexAt(strip, slots, pinned, 10_000)).toBe(0);
+  });
+});
+
+describe("a strip with groups", () => {
+  const ref = (name: string) => BrowserTabRef.make(`tab_${name}`);
+  const chip = { ref: "group:trip", pinned: false, chip: 60 };
+  const [a, b, c] = [ref("a"), ref("b"), ref("c")];
+
+  it("puts a group's chip at its width before its tabs, which share what is left", () => {
+    const layout = layoutStrip(
+      [{ ref: a, pinned: false }, chip, { ref: b, pinned: false }, { ref: c, pinned: false }],
+      60 + 3 * 100 + 3 * GAP,
+    );
+    expect(layout.slots.map((slot) => [slot.x, slot.width])).toStrictEqual([
+      [0, 100],
+      [100 + GAP, 60],
+      [160 + 2 * GAP, 100],
+      [260 + 3 * GAP, 100],
+    ]);
+  });
+
+  it("draws a collapsed group as its chip alone, its tabs at no width and the room theirs no longer", () => {
+    const layout = layoutStrip(
+      [
+        { ref: a, pinned: false },
+        chip,
+        { ref: b, pinned: false, folded: true },
+        { ref: c, pinned: false, folded: true },
+      ],
+      1000,
+    );
+    expect(layout.slots.map((slot) => slot.width)).toStrictEqual([WIDEST, 60, 0, 0]);
+    expect(layout.width).toBe(WIDEST + GAP + 60);
+  });
+
+  it("counts no chip as a tab passed, and passes a collapsed group's tabs with its chip", () => {
+    const items = [
+      { ref: a, pinned: false },
+      chip,
+      { ref: b, pinned: false, folded: true },
+      { ref: c, pinned: false },
+    ];
+    const { slots } = layoutStrip(items, 1000);
+    // Past the chip's end, the moving tab is past the collapsed group's tab too.
+    expect(indexAt(items, slots, { ref: c, pinned: false }, WIDEST + GAP + 60 + GAP + 1)).toBe(2);
+    // Short of the chip's middle, it is past the first tab alone.
+    expect(indexAt(items, slots, { ref: c, pinned: false }, WIDEST + GAP + 10)).toBe(1);
+  });
+});
+
+describe("the group a dropped tab ends in", () => {
+  const ref = (name: string) => BrowserTabRef.make(`tab_${name}`);
+  const tab = (name: string, group: string | null, pinned = false) => ({
+    ref: ref(name),
+    pinned,
+    group,
+  });
+  const open = () => false;
+
+  it("joins the group it is dropped inside", () => {
+    const order = [tab("a", "trip"), tab("moving", null), tab("b", "trip")];
+    expect(groupAfterMove(order, ref("moving"), null, open)).toBe("trip");
+  });
+
+  it("stays in its group beside one of its tabs, and leaves it once past its edge", () => {
+    expect(
+      groupAfterMove(
+        [tab("a", "trip"), tab("moving", "trip"), tab("b", null)],
+        ref("moving"),
+        "trip",
+        open,
+      ),
+    ).toBe("trip");
+    expect(
+      groupAfterMove(
+        [tab("a", "trip"), tab("b", null), tab("moving", "trip")],
+        ref("moving"),
+        "trip",
+        open,
+      ),
+    ).toBeNull();
+  });
+
+  it("joins no group by touching its edge, nor a collapsed one, nor any while pinned", () => {
+    expect(
+      groupAfterMove([tab("a", "trip"), tab("moving", null)], ref("moving"), null, open),
+    ).toBeNull();
+    expect(
+      groupAfterMove(
+        [tab("a", "trip"), tab("moving", null), tab("b", "trip")],
+        ref("moving"),
+        null,
+        () => true,
+      ),
+    ).toBeNull();
+    expect(
+      groupAfterMove(
+        [tab("moving", null, true), tab("a", "trip"), tab("b", "trip")],
+        ref("moving"),
+        null,
+        open,
+      ),
+    ).toBeNull();
   });
 });
