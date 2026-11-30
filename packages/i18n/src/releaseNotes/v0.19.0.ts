@@ -197,9 +197,9 @@ const phoneTools: Feature = {
         "Na página Celular, ligue o que os seus bots podem usar: a agenda, os contatos, as fotos, onde o celular está e a área de transferência. Cada um pede ao Android o que precisa quando você o liga, e fica ligado para o seu bot principal; escolha que outros bots também podem usá-lo. Um bot pode então ler os seus eventos e criar ou mudar um, achar um contato e criar ou mudar um, ver uma foto que você tirou, saber onde o seu celular está, ou copiar um texto para você colar.",
     },
     {
-      en: "A change on the phone asks first, as the bot’s permission mode says. A bot never reads your clipboard. With the phone out of reach, the bot hears so at once, with since when, and goes on with what it was doing.",
+      en: "Each thing a bot reads or changes there shows in its work, with what it was and on which phone: “Found 2 contacts”, with their names under it. A change on the phone asks first, as the bot’s permission mode says. A bot never reads your clipboard. With the phone out of reach, the bot hears so at once, with since when, and goes on with what it was doing.",
       "pt-BR":
-        "Uma mudança no celular pergunta antes, como o modo de permissão do bot diz. Um bot nunca lê a sua área de transferência. Com o celular fora de alcance, o bot fica sabendo na hora, com desde quando, e segue com o que estava fazendo.",
+        "Cada coisa que um bot lê ou muda ali aparece no trabalho dele, com o que era e em qual celular: “Achou 2 contatos”, com os nomes embaixo. Uma mudança no celular pergunta antes, como o modo de permissão do bot diz. Um bot nunca lê a sua área de transferência. Com o celular fora de alcance, o bot fica sabendo na hora, com desde quando, e segue com o que estava fazendo.",
     },
   ],
   where: {
@@ -310,8 +310,9 @@ export const v0_19_0: ReleaseNotes = {
                 "0080 troca as tabelas de push, que nenhuma versão chegou a usar, pelas conexões dos celulares e as notificações guardadas para eles.",
             },
             {
-              en: "0081 adds what each phone lets bots use, and which bots.",
-              "pt-BR": "0081 guarda o que cada celular deixa os bots usarem, e quais bots.",
+              en: "0083 adds what each phone lets bots use, and which bots, and what each of their calls did there.",
+              "pt-BR":
+                "0083 guarda o que cada celular deixa os bots usarem, quais bots, e o que cada chamada deles fez ali.",
             },
           ],
         },

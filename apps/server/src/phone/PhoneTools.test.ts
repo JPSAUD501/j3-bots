@@ -1,18 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, it } from "@effect/vitest";
-import type { DeviceId, PhoneOutcome, PhoneServerFrame } from "@j3-bots/contracts";
-import type { SessionId } from "@j3-bots/engine-t3";
+import {
+  type DeviceId,
+  type PhoneOutcome,
+  type PhoneServerFrame,
+  WorkStep,
+  WorkStepId,
+} from "@j3-bots/contracts";
+import type { SessionId, TurnId } from "@j3-bots/engine-t3";
+import { TestEngineControl } from "@j3-bots/engine-t3/testing";
 import { PHONE_NOTES } from "@j3-bots/prompts";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 import { Devices } from "../devices/Devices.ts";
 import * as TestDomain from "../testing/domain.ts";
 import { linkPhone } from "../testing/phone.ts";
-import { createBot, engineSession } from "../testing/turns.ts";
+import { json } from "../persistence/columns.ts";
+import { createBot, engineSession, eventually, nextTurn, sendToBot } from "../testing/turns.ts";
 import { BotTools } from "../tools/BotTools.ts";
 import { ToolLists } from "../tools/ToolLists.ts";
 import { PhoneAbilities } from "./PhoneAbilities.ts";
@@ -32,15 +42,56 @@ const listsTool = (session: SessionId, tool: string) =>
     return list.tools.some(({ name }) => name === tool);
   });
 
-const useTool = (session: SessionId, tool: string, args: { readonly [key: string]: string } = {}) =>
+/** A bot's session, and the turn it is working on. */
+interface Working {
+  readonly session: SessionId;
+  readonly turnId: TurnId;
+}
+
+/** A bot working on a message from the operator. */
+const working = (botId: Parameters<typeof engineSession>[0]) =>
   Effect.gen(function* () {
-    return yield* (yield* BotTools).call({
+    const session = yield* engineSession(botId);
+    yield* sendToBot(botId, "Have a look at my phone.");
+    return { session, turnId: yield* nextTurn(botId) };
+  });
+
+/**
+ * The bot calls `tool`, in its running turn, which the engine records first;
+ * a bot with no turn, only its session, calls it outside any.
+ */
+const useTool = (
+  at: Working | SessionId,
+  tool: string,
+  args: { readonly [key: string]: string } = {},
+) =>
+  Effect.gen(function* () {
+    const sessionId = typeof at === "string" ? at : at.session;
+    const callId =
+      typeof at === "string"
+        ? null
+        : yield* (yield* TestEngineControl).toolCall({
+            sessionId,
+            turnId: at.turnId,
+            tool,
+            input: args,
+            recorded: "now",
+          });
+    const answer = yield* (yield* BotTools).call({
       requestId: `phone-${++calls}`,
-      sessionId: session,
+      sessionId,
       tool,
       arguments: args,
     });
+    return { answer, callId };
   });
+
+/** What the bot reads back from `tool`. */
+const answerOf = (
+  at: Working | SessionId,
+  tool: string,
+  args: { readonly [key: string]: string } = {},
+) => Effect.map(useTool(at, tool, args), ({ answer }) => answer);
 
 /** The next call the server sent on a link, passing over any other frame. */
 const nextCall = (next: Effect.Effect<PhoneServerFrame>) =>
@@ -58,11 +109,12 @@ const HERE = {
   at: "2026-03-14T09:30:00-03:00",
 };
 
+/** Ana, whom the phone lets use its location, at work. */
 const located = (deviceId: DeviceId) =>
   Effect.gen(function* () {
     const ana = yield* createBot("Ana");
     yield* (yield* PhoneAbilities).set(deviceId, "location", [ana.id]);
-    return { ana, session: yield* engineSession(ana.id) };
+    return { ana, at: yield* working(ana.id) };
   });
 
 it.effect(
@@ -71,13 +123,13 @@ it.effect(
     Effect.gen(function* () {
       const phone = yield* pairPhone("Pixel");
       const link = yield* linkPhone(phone);
-      const { session } = yield* located(phone);
+      const { at } = yield* located(phone);
       const bia = yield* engineSession((yield* createBot("Bia")).id);
-      assert.isTrue(yield* listsTool(session, "phone_location"));
-      assert.isFalse(yield* listsTool(session, "phone_calendar_events"));
+      assert.isTrue(yield* listsTool(at.session, "phone_location"));
+      assert.isFalse(yield* listsTool(at.session, "phone_calendar_events"));
       assert.isFalse(yield* listsTool(bia, "phone_location"));
 
-      const asked = yield* useTool(session, "phone_location").pipe(
+      const asked = yield* answerOf(at, "phone_location").pipe(
         Effect.forkScoped({ startImmediately: true }),
       );
       const call = yield* nextCall(link.next);
@@ -86,7 +138,7 @@ it.effect(
       assert.deepStrictEqual(yield* Fiber.join(asked), { _tag: "result", value: HERE });
 
       // A bridge that still lists it gets a refusal from the server.
-      assert.deepStrictEqual(yield* useTool(bia, "phone_location"), {
+      assert.deepStrictEqual(yield* answerOf(bia, "phone_location"), {
         _tag: "refused",
         message: PHONE_NOTES.notAllowed,
       });
@@ -97,7 +149,7 @@ it.effect("says why the phone did not do it, in the bot's words", () =>
   Effect.gen(function* () {
     const phone = yield* pairPhone("Pixel");
     const link = yield* linkPhone(phone);
-    const { session } = yield* located(phone);
+    const { at } = yield* located(phone);
     const answers: ReadonlyArray<readonly [PhoneOutcome, string]> = [
       [{ _tag: "failed", reason: "permission" }, PHONE_NOTES.failed.permission],
       [
@@ -111,7 +163,7 @@ it.effect("says why the phone did not do it, in the bot's words", () =>
       ],
     ];
     for (const [outcome, message] of answers) {
-      const asked = yield* useTool(session, "phone_location").pipe(
+      const asked = yield* answerOf(at, "phone_location").pipe(
         Effect.forkScoped({ startImmediately: true }),
       );
       const call = yield* nextCall(link.next);
@@ -126,12 +178,12 @@ it.effect("answers at once that a phone is out of reach, and since when", () =>
     const phone = yield* pairPhone("Pixel");
     const link = yield* linkPhone(phone);
     const heard = yield* DateTime.now;
-    const { session } = yield* located(phone);
+    const { at } = yield* located(phone);
     yield* link.hangUp;
     yield* link.ended;
     yield* TestClock.adjust(Duration.hours(1));
 
-    assert.deepStrictEqual(yield* useTool(session, "phone_location"), {
+    assert.deepStrictEqual(yield* answerOf(at, "phone_location"), {
       _tag: "refused",
       message: PHONE_NOTES.outOfReach("Pixel", DateTime.formatIso(heard)),
     });
@@ -144,10 +196,10 @@ it.effect(
     Effect.gen(function* () {
       const phone = yield* pairPhone("Pixel");
       const first = yield* linkPhone(phone);
-      const { session } = yield* located(phone);
+      const { at } = yield* located(phone);
       const unanswered = { _tag: "refused", message: PHONE_NOTES.unanswered } as const;
 
-      const dropped = yield* useTool(session, "phone_location").pipe(
+      const dropped = yield* answerOf(at, "phone_location").pipe(
         Effect.forkScoped({ startImmediately: true }),
       );
       yield* nextCall(first.next);
@@ -155,7 +207,7 @@ it.effect(
       assert.deepStrictEqual(yield* Fiber.join(dropped), unanswered);
 
       const second = yield* linkPhone(phone);
-      const slow = yield* useTool(session, "phone_location").pipe(
+      const slow = yield* answerOf(at, "phone_location").pipe(
         Effect.forkScoped({ startImmediately: true }),
       );
       const call = yield* nextCall(second.next);
@@ -175,14 +227,14 @@ it.effect(
       const galaxy = yield* pairPhone("Galaxy");
       yield* linkPhone(pixel);
       const galaxyLink = yield* linkPhone(galaxy);
-      const { ana, session } = yield* located(pixel);
+      const { ana, at } = yield* located(pixel);
       yield* (yield* PhoneAbilities).set(galaxy, "location", [ana.id]);
 
-      assert.deepStrictEqual(yield* useTool(session, "phone_location"), {
+      assert.deepStrictEqual(yield* answerOf(at, "phone_location"), {
         _tag: "refused",
         message: PHONE_NOTES.which(["Pixel", "Galaxy"]),
       });
-      const asked = yield* useTool(session, "phone_location", { phone: "galaxy" }).pipe(
+      const asked = yield* answerOf(at, "phone_location", { phone: "galaxy" }).pipe(
         Effect.forkScoped({ startImmediately: true }),
       );
       const call = yield* nextCall(galaxyLink.next);
@@ -203,7 +255,8 @@ it.effect(
       const lists = yield* ToolLists;
       const phone = yield* pairPhone("Pixel");
       const link = yield* linkPhone(phone);
-      const { ana, session } = yield* located(phone);
+      const { ana, at } = yield* located(phone);
+      const { session } = at;
       const before = yield* lists.list(session);
 
       yield* link.say({ type: "bye" });
@@ -217,4 +270,82 @@ it.effect(
       const refused = yield* abilities.set(phone, "location", [ana.id]).pipe(Effect.flip);
       assert.strictEqual(refused.reason, "phone-link-off");
     }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
+);
+
+/** The step `stepId` as the conversation keeps it, once `ready` says it is. */
+const keptStep = (stepId: WorkStepId, ready: (step: WorkStep) => boolean) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const decode = Schema.decodeUnknownEffect(json(WorkStep));
+    return yield* eventually(
+      Effect.gen(function* () {
+        const rows = yield* sql<{ readonly step_json: string }>`
+          SELECT step_json FROM work_steps WHERE step_id = ${stepId}
+        `;
+        const [row] = rows;
+        if (row === undefined) return Option.none();
+        const step = yield* decode(row.step_json);
+        return ready(step) ? Option.some(step) : Option.none();
+      }).pipe(Effect.orDie),
+    );
+  });
+
+it.effect("shows the person what a bot read on the phone, as the phone answered it", () =>
+  Effect.gen(function* () {
+    const control = yield* TestEngineControl;
+    const phone = yield* pairPhone("Pixel");
+    const link = yield* linkPhone(phone);
+    const ana = yield* createBot("Ana");
+    yield* (yield* PhoneAbilities).set(phone, "contacts", [ana.id]);
+    const at = yield* working(ana.id);
+
+    const asked = yield* useTool(at, "phone_contacts_find", { query: "Lima" }).pipe(
+      Effect.forkScoped({ startImmediately: true }),
+    );
+    const call = yield* nextCall(link.next);
+    const contact = (id: string, name: string) => ({
+      id,
+      name,
+      phones: [],
+      emails: [],
+      organization: null,
+      note: null,
+    });
+    yield* link.say({
+      type: "answer",
+      id: call.id,
+      outcome: {
+        _tag: "done",
+        value: { contacts: [contact("1", "Ana Lima"), contact("2", "Rui Lima")] },
+      },
+    });
+    const { callId } = yield* Fiber.join(asked);
+    assert.isNotNull(callId);
+    if (callId === null) return;
+
+    // The engine writes the step as the call ends, saying only what the tool asked.
+    const now = yield* DateTime.now;
+    const stepId = WorkStepId.make(callId);
+    yield* control.step({
+      sessionId: at.session,
+      turnId: at.turnId,
+      step: {
+        id: stepId,
+        kind: "tool",
+        tool: "phone",
+        label: "Used the phone",
+        status: "completed",
+        startedAt: now,
+        finishedAt: now,
+        phone: { action: "contacts.search" },
+      },
+    });
+    const step = yield* keptStep(stepId, (kept) => kept.status === "completed");
+    assert.deepStrictEqual(step.phone, {
+      action: "contacts.search",
+      phone: "Pixel",
+      about: "Ana Lima, Rui Lima",
+      count: 2,
+    });
+  }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );

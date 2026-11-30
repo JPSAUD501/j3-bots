@@ -16,7 +16,7 @@ import { useBotList } from "../presentation.tsx";
 import { Text } from "../text.tsx";
 
 /**
- * What bots can use on this phone over its link (decision 0129): a switch
+ * What bots can use on this phone over its link (decision 0131): a switch
  * for each ability, which asks Android for what it needs as it turns on, for
  * the primary bot at first; once on, the bots that can use it. The server
  * keeps which bots can use what; the phone keeps which abilities are on, and

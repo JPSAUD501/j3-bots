@@ -23,7 +23,7 @@ internal class CallFailed(val reason: String, val detail: String? = null) : Exce
 }
 
 /**
- * What a bot may use on this phone over its link (decision 0129), each only
+ * What a bot may use on this phone over its link (decision 0131), each only
  * while the person keeps it on here (`LinkStore.abilities`) and Android lets
  * the app: the answer to each `call` the server sends, as `PhoneOutcome` in
  * packages/contracts says it. Each runs off the link's thread, since some wait.

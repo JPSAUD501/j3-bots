@@ -182,7 +182,7 @@ const askAccess = async (): Promise<NotificationAccess> => {
 };
 
 /**
- * Keeps what the person turned on here for bots to use (decision 0129) in
+ * Keeps what the person turned on here for bots to use (decision 0131) in
  * the link's own store, which answers a call for any other as off: the same
  * as the server keeps, which a page that read it gives.
  */

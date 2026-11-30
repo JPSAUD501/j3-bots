@@ -97,7 +97,7 @@ class LinkStore(context: Context) {
     prefs.edit().remove(KEY_CONFIG).remove(KEY_ABILITIES).apply()
   }
 
-  /** What the person keeps on here for bots to use over the link (decision 0129), by `PhoneAbility`. */
+  /** What the person keeps on here for bots to use over the link (decision 0131), by `PhoneAbility`. */
   fun abilities(): Set<String> = prefs.getStringSet(KEY_ABILITIES, null).orEmpty().toSet()
 
   fun setAbilities(abilities: Set<String>) {

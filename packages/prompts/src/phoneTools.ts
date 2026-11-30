@@ -11,7 +11,7 @@ import {
 } from "./tools.ts";
 
 /**
- * The `phone_*` tools a bot uses its user's phone with (decision 0129),
+ * The `phone_*` tools a bot uses its user's phone with (decision 0131),
  * listed to a bot only for the abilities the person turned on for it on some
  * phone, and only while that phone's link is on. Reading runs without asking;
  * each tool that changes the phone asks first, as the bot's permission mode

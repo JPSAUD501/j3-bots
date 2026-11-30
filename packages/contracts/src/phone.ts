@@ -2,7 +2,7 @@
 import * as Schema from "effect/Schema";
 import { DeviceId, EntryId, Language, PositiveInt } from "./base.ts";
 import { EntryTarget } from "./entry.ts";
-import { type PhoneAbility } from "./phoneAbility.ts";
+import { type PhoneAbility, type PhoneAction } from "./phoneAbility.ts";
 import { NotificationKind } from "./rpc.ts";
 
 /**
@@ -202,14 +202,14 @@ export const PhoneRequest = Schema.Union([
   Schema.Struct({ action: Schema.Literal("clipboard.set"), text: someText(8_000) }),
 ]);
 export type PhoneRequest = typeof PhoneRequest.Type;
-export type PhoneAction = PhoneRequest["action"];
 
 /** What each action's answer holds when it is done. */
 export const PHONE_RESULTS = {
   "calendar.events": Schema.Struct({ events: Schema.Array(PhoneEvent) }),
   "calendar.create": Schema.Struct({ event: PhoneEvent }),
   "calendar.update": Schema.Struct({ event: PhoneEvent }),
-  "calendar.delete": Schema.Struct({}),
+  /** The event as it was before it was deleted. */
+  "calendar.delete": Schema.Struct({ event: PhoneEvent }),
   "contacts.search": Schema.Struct({ contacts: Schema.Array(PhoneContact) }),
   "contacts.create": Schema.Struct({ contact: PhoneContact }),
   "contacts.update": Schema.Struct({ contact: PhoneContact }),

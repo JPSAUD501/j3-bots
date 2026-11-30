@@ -2,7 +2,7 @@
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
-// What a phone lets bots use over its link (decision 0129).
+// What a phone lets bots use over its link, and what each call did there (decision 0131).
 export default Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
 
@@ -30,4 +30,17 @@ export default Effect.gen(function* () {
     )
   `;
   yield* sql`CREATE INDEX phone_ability_bots_bot ON phone_ability_bots (bot_id)`;
+
+  // What a bot's call to the phone did, as the phone answered it, by the
+  // engine session and the call, which is its work step's id: the engine
+  // writes the step again as it ends, and this is applied to it each time,
+  // as `connector_steps` is. It goes with the session.
+  yield* sql`
+    CREATE TABLE phone_steps (
+      session_id TEXT NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
+      call_id TEXT NOT NULL,
+      phone_json TEXT NOT NULL,
+      PRIMARY KEY (session_id, call_id)
+    )
+  `;
 });

@@ -847,7 +847,7 @@ export interface J3Client {
     readonly turnOff: () => Promise<Actions.IntentResult<TailscaleTurned>>;
   };
   /**
-   * What this phone lets bots use (decision 0129): each ability on, with its
+   * What this phone lets bots use (decision 0131): each ability on, with its
    * bots. Only the phone itself reads and changes its own.
    */
   readonly phoneAbilities: {

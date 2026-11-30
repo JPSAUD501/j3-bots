@@ -249,6 +249,31 @@ describe("a run of steps alike", () => {
     );
   });
 
+  it("says what a phone step read or wrote there, and on which phone", () => {
+    const phone = (
+      n: number,
+      fields: NonNullable<WorkStep["phone"]>,
+      status: WorkStep["status"] = "completed",
+    ) => step(n, { tool: "phone", label: "Used the phone", status, phone: fields });
+    const found = phone(1, {
+      action: "contacts.search",
+      phone: "Pixel",
+      about: "Ana Lima, Rui Lima",
+      count: 2,
+    });
+    expect(stepText(found, false, ptBR)).toBe("Achou 2 contatos");
+    expect(stepDetail(found)).toBe("Ana Lima, Rui Lima · Pixel");
+    const added = phone(2, { action: "calendar.create", phone: "Pixel", about: "Dentista" });
+    expect(stepText(added, false, ptBR)).toBe("Criou um evento na agenda");
+    expect(stepDetail(added)).toBe("Dentista · Pixel");
+    // Before the phone answered, only what the tool asks.
+    expect(stepText(phone(3, { action: "contacts.search" }, "running"), true, ptBR)).toBe(
+      "Procurando contatos",
+    );
+    expect(stepDetail(phone(3, { action: "contacts.search" }))).toBeNull();
+    expect(stepText(phone(4, { action: "unknown" }), false, ptBR)).toBe("Usou o celular");
+  });
+
   it("counts the run on a working bot's line only while its step is of the run", () => {
     const working = {
       activity: "Used the browser",

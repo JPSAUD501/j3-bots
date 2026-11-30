@@ -75,10 +75,13 @@ internal class CalendarAbility(private val context: Context) {
     return JSONObject().put("event", read(eventId))
   }
 
+  /** Deletes the event, and answers it as it was, so the person sees which went. */
   fun delete(id: String): JSONObject {
     context.require(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
-    if (resolver.delete(eventUri(idOf(id)), null, null) == 0) throw CallFailed(CallFailed.NOT_FOUND)
-    return JSONObject()
+    val eventId = idOf(id)
+    val event = read(eventId)
+    if (resolver.delete(eventUri(eventId), null, null) == 0) throw CallFailed(CallFailed.NOT_FOUND)
+    return JSONObject().put("event", event)
   }
 
   /** The event as the calendar now has it. */
