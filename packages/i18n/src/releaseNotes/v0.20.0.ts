@@ -184,6 +184,30 @@ const panel: Feature = {
   pulls: [491],
 };
 
+const answeredInTelegram: Feature = {
+  title: {
+    en: "Answer your bots from Telegram",
+    "pt-BR": "Responda aos seus bots pelo Telegram",
+  },
+  body: [
+    {
+      en: "When a bot on Telegram needs a secret, wants one kept, or needs you for a step in its browser, Telegram says so with Answer, which opens its panel there. You type a secret into the page, never into the chat, and one you keep this way is that bot’s alone until you share it in the app. A step in its browser opens its tab, filling the page, with Done under it.",
+      "pt-BR":
+        "Quando um bot no Telegram precisa de um segredo, quer guardar um ou precisa de você para um passo no navegador dele, o Telegram avisa com Responder, que abre o painel dele ali. Você digita o segredo na página, nunca na conversa, e um que você guarda assim é só daquele bot até você compartilhá-lo no app. Um passo no navegador dele abre a aba dele, ocupando a página, com Pronto embaixo.",
+    },
+    {
+      en: "A picture a bot shows comes with See it, and an app a connector opened for it with Open, each opening inside Telegram.",
+      "pt-BR":
+        "Uma imagem que um bot mostra vem com Ver, e um app que um conector abriu para ele com Abrir, cada um abrindo dentro do Telegram.",
+    },
+  ],
+  where: {
+    en: "Answer, See it and Open, in a bot’s chat on Telegram.",
+    "pt-BR": "Responder, Ver e Abrir, na conversa de um bot no Telegram.",
+  },
+  pulls: [496],
+};
+
 export const v0_20_0: ReleaseNotes = {
   version: "0.20.0",
   summary: {
@@ -212,7 +236,7 @@ export const v0_20_0: ReleaseNotes = {
   areas: [
     {
       title: { en: "Telegram", "pt-BR": "Telegram" },
-      features: [telegram, panel],
+      features: [telegram, panel, answeredInTelegram],
     },
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
@@ -333,6 +357,13 @@ export const v0_20_0: ReleaseNotes = {
         },
         {
           text: {
+            en: "Answering a bot’s secret or browser step, and seeing its pictures and connectors’ apps, in Telegram itself, checked only by tests.",
+            "pt-BR":
+              "Responder ao segredo ou ao passo no navegador de um bot, e ver as imagens dele e os apps dos conectores, no próprio Telegram, conferidos só por testes.",
+          },
+        },
+        {
+          text: {
             en: "The Telegram history and sections on Android, checked only by their types and tests.",
             "pt-BR":
               "O histórico e as seções do Telegram no Android, conferidos só pelos tipos e testes deles.",
@@ -393,9 +424,16 @@ export const v0_20_0: ReleaseNotes = {
         },
         {
           text: {
-            en: "A card of several questions, a bot asking for help in its browser and a bot asking for a secret are answered only in the app, as the card says in Telegram.",
+            en: "A card of several questions is answered only in the app, as the card says in Telegram.",
             "pt-BR":
-              "Um cartão de várias perguntas, um bot pedindo ajuda no navegador dele e um bot pedindo um segredo são respondidos só no app, como o cartão avisa no Telegram.",
+              "Um cartão de várias perguntas é respondido só no app, como o cartão avisa no Telegram.",
+          },
+        },
+        {
+          text: {
+            en: "A secret you keep from Telegram is only for the bot that asked: let other bots use it in the app.",
+            "pt-BR":
+              "Um segredo que você guarda pelo Telegram é só do bot que pediu: deixe outros bots usarem no app.",
           },
         },
         {

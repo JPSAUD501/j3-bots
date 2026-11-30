@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { createMiniAppClient, type MiniAppClient } from "@j3-bots/client-runtime";
+import { createMiniAppClient, type MiniAppClient, Network } from "@j3-bots/client-runtime";
 import { useReadable } from "@j3-bots/client-runtime/react/readable";
 import {
   type BotAppId,
   type BotId,
+  type BrowserHelpEntry,
+  type EntryId,
   MINI_APP_FRAME_PATH,
   type MiniAppPanel as Panel,
   type MiniAppPlace,
@@ -19,17 +21,25 @@ import { AppFramePage } from "../components/appFramePage";
 import { OwnWindowStage } from "../components/AppStage";
 import type { BotAppHostAccess } from "../components/apps/access";
 import { botAppBlock } from "../components/apps/deferred";
+import { browserNetwork } from "../live/network";
+import { deferred } from "../lib/deferred";
 import { useNotice } from "../live/notices";
 import { giveAppearance } from "../preferences/preferences";
 import { launchOf, onTelegramEvent, openLink, postEvent } from "./bridge";
 import { MiniAppNotice, MiniAppPanel } from "./MiniAppPanel";
+import type { MiniAppCardIntents } from "./WaitingCard";
 
 // A Mini App's page (decision 0136): what Telegram opens in a bot's Telegram
-// conversation, from its menu button or under an app's card. It acts for that
+// conversation, from its menu button or under a message. It acts for that
 // bot alone, over a socket of its own, proving itself with what Telegram
-// opened it with: a bot's panel, and the apps it made.
+// opened it with: a bot's panel, with the cards it waits on in its own
+// conversation, the apps it made, and what its Telegram messages show.
 
 const BotAppBlock = botAppBlock.Component;
+
+// Not part of the page's first load: most openings show the panel.
+const Shown = deferred(() => import("./pages").then((m) => m.MiniAppShown)).Component;
+const BrowserShown = deferred(() => import("./pages").then((m) => m.MiniAppBrowser)).Component;
 
 /** What Telegram opened the page with, read once: the page never changes its address. */
 const launch = launchOf(window.location.hash);
@@ -38,6 +48,7 @@ const platform = Layer.mergeAll(
   FetchHttpClient.layer,
   Socket.layerWebSocketConstructorGlobal,
   SecureRandom.layerWebCrypto,
+  Layer.succeed(Network, browserNetwork),
 );
 
 let started: Promise<MiniAppClient> | null = null;
@@ -50,8 +61,26 @@ const clientOf = (botId: BotId, initData: string) =>
     platform,
   }));
 
-/** What the page shows: the bot's panel, or one of the apps it made. */
-type Showing = { readonly _tag: "panel" } | { readonly _tag: "app"; readonly appId: BotAppId };
+/**
+ * What the page shows: the bot's panel, one of the apps it made, the tab of a
+ * step it waits on, or what a message of its Telegram conversation opens.
+ */
+type Showing =
+  | { readonly _tag: "panel" }
+  | { readonly _tag: "app"; readonly appId: BotAppId }
+  | { readonly _tag: "browser"; readonly entry: BrowserHelpEntry }
+  | { readonly _tag: "entry"; readonly entryId: EntryId };
+
+const showingOf = (place: MiniAppPlace): Showing => {
+  switch (place._tag) {
+    case "panel":
+      return { _tag: "panel" };
+    case "app":
+      return { _tag: "app", appId: place.appId };
+    case "entry":
+      return { _tag: "entry", entryId: place.entryId };
+  }
+};
 
 export function MiniAppLive({ place }: { readonly place: MiniAppPlace }) {
   const { t } = useI18n();
@@ -80,19 +109,19 @@ function Connected({
   const state = useReadable(client.state);
   const panel = useReadable(client.panel);
   const { say, toast } = useNotice();
-  const [showing, setShowing] = useState<Showing>(
-    place._tag === "app" ? { _tag: "app", appId: place.appId } : { _tag: "panel" },
-  );
+  const [showing, setShowing] = useState<Showing>(() => showingOf(place));
+  // The cards an answer is on its way to.
+  const [answering, setAnswering] = useState<ReadonlySet<EntryId>>(new Set());
 
-  // Telegram's Back takes an app back to the panel.
-  const inApp = showing._tag === "app";
+  // Telegram's Back takes anything but the panel back to it.
+  const away = showing._tag !== "panel";
   useEffect(() => {
-    postEvent({ eventType: "web_app_setup_back_button", eventData: { is_visible: inApp } });
-    if (!inApp) return;
+    postEvent({ eventType: "web_app_setup_back_button", eventData: { is_visible: away } });
+    if (!away) return;
     return onTelegramEvent((event) => {
       if (event._tag === "back") setShowing({ _tag: "panel" });
     });
-  }, [inApp]);
+  }, [away]);
 
   // Online again: the page tries again at once.
   useEffect(() => {
@@ -115,6 +144,43 @@ function Connected({
     };
   }, [client, say, t]);
 
+  const cards = useMemo<Omit<MiniAppCardIntents, "submitting">>(() => {
+    /** Marks the card as answered until the server took it or refused. */
+    const answer = (entryId: EntryId, taken: () => Promise<boolean>) => {
+      setAnswering((now) => new Set(now).add(entryId));
+      void taken().then((done) => {
+        setAnswering((now) => {
+          const next = new Set(now);
+          next.delete(entryId);
+          return next;
+        });
+        if (!done) say(t("miniApp.failed"));
+      });
+    };
+    return {
+      provideSecret: (entryId, values) =>
+        answer(entryId, () => client.provideSecret(entryId, values)),
+      declineSecret: (entryId) =>
+        answer(entryId, () => client.provideSecret(entryId, { _tag: "decline" })),
+      secrets: {
+        // The page does not follow the secrets' state: a save that cannot happen says why.
+        view: null,
+        add: (secret, request) => client.saveSecret(request, secret.draft),
+        addFromAsk: (asked) =>
+          client.saveSecretValues(
+            asked.request,
+            asked.values.map(({ field, value }) => ({ field, value })),
+          ),
+        sharing: false,
+      },
+      declineSecretAsk: (entryId) => answer(entryId, () => client.declineSecretAsk(entryId)),
+      openBrowserHelp: (entry) => setShowing({ _tag: "browser", entry }),
+      answerBrowserHelp: (entryId, outcome) =>
+        answer(entryId, () => client.answerBrowserHelp(entryId, outcome)),
+    };
+  }, [client, say, t]);
+  const submitting = (entryId: EntryId) => answering.has(entryId);
+
   const access = useMemo<BotAppHostAccess>(
     () => ({
       platform: "web",
@@ -134,19 +200,36 @@ function Connected({
   if (panel._tag === "loading") return <MiniAppNotice text={t("miniApp.connecting")} />;
   const stale = panel.stale || state._tag !== "connected";
   return (
-    <Shown panel={panel.value}>
+    <Faces panel={panel.value}>
       {showing._tag === "panel" ? (
-        <MiniAppPanel panel={panel.value} stale={stale} intents={intents} />
-      ) : (
+        <MiniAppPanel
+          panel={panel.value}
+          stale={stale}
+          intents={intents}
+          cards={{ ...cards, submitting }}
+        />
+      ) : showing._tag === "app" ? (
         <AppShown appId={showing.appId} panel={panel.value} access={access} />
+      ) : showing._tag === "browser" ? (
+        <BrowserShown
+          client={client}
+          entry={showing.entry}
+          onAnswer={(outcome) => {
+            cards.answerBrowserHelp(showing.entry.id, outcome);
+            setShowing({ _tag: "panel" });
+          }}
+          submitting={submitting(showing.entry.id)}
+        />
+      ) : (
+        <Shown client={client} entryId={showing.entryId} />
       )}
       {toast}
-    </Shown>
+    </Faces>
   );
 }
 
 /** What the page's parts read: the bot's face and name, and the apps it made; no roster. */
-function Shown({ panel, children }: { readonly panel: Panel; readonly children: ReactNode }) {
+function Faces({ panel, children }: { readonly panel: Panel; readonly children: ReactNode }) {
   const faces = useMemo(() => [panel.bot], [panel.bot]);
   return (
     <RosterProvider roster={[]} engine={null} apps={panel.apps}>

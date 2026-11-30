@@ -2,7 +2,7 @@
 // @effect-diagnostics globalTimers:off -- a still is taken for the apps' cards, on the platform's timers, outside any Effect program.
 import type { BrowserTabRef } from "@j3-bots/contracts";
 import type { BrowserViewHandle } from "./client.ts";
-import type { BrowserViewSize, BrowserViewState, BrowserViewStatus } from "./stores/Browser.ts";
+import type { BrowserViewSize, BrowserViewState, BrowserViewStatus } from "./stores/browserView.ts";
 
 // A still: one picture of a tab nobody here watches, for a card that shows
 // it, taken on a view of its own that closes at its first picture. The same

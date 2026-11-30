@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { SecretsFailure, SecretsHandle, SecretsView } from "@j3-bots/client-runtime";
+import type {
+  AskedValues,
+  NewSecret,
+  SecretsFailure,
+  SecretsHandle,
+  SecretsResult,
+  SecretsView,
+} from "@j3-bots/client-runtime";
 import { secretsFailureText } from "@j3-bots/client-runtime/wording";
-import type { Bot, SecretAccess } from "@j3-bots/contracts";
+import type { Bot, EntryId, SecretAccess } from "@j3-bots/contracts";
 import type * as Redacted from "effect/Redacted";
 import { type ReactNode, useId } from "react";
 import { useBots, useI18n } from "../../app/context";
@@ -26,6 +33,30 @@ export interface SecretsAccess {
   readonly view: SecretsView;
   readonly intents: SecretsIntents;
 }
+
+/** Where a card saves what the person types (`askAccessOf` for the operator's). */
+export interface SecretAskAccess {
+  /**
+   * The secrets' state, where the page follows it; null where it does not,
+   * as a Mini App's, where a save that cannot happen says why.
+   */
+  readonly view: SecretsView | null;
+  readonly add: (secret: NewSecret, request: EntryId) => Promise<SecretsResult<unknown>>;
+  readonly addFromAsk: (asked: AskedValues) => Promise<SecretsResult<unknown>>;
+  /**
+   * Whether the person may let every bot use it from here. Where not, it is
+   * the asking bot's alone, and the card says so.
+   */
+  readonly sharing: boolean;
+}
+
+/** Where a bot's ask in the app saves: the operator's secrets, which every bot may be let use. */
+export const askAccessOf = (secrets: SecretsAccess): SecretAskAccess => ({
+  view: secrets.view,
+  add: secrets.intents.add,
+  addFromAsk: secrets.intents.addFromAsk,
+  sharing: true,
+});
 
 /** Whether secrets can be added and used now; false too while their state is not known yet. */
 export const secretsReady = (view: SecretsView): boolean =>

@@ -12,6 +12,8 @@ import {
   MINI_APP_FRAME_POLICY,
   MINI_APP_PAGE,
   MINI_APP_PAGE_POLICY,
+  MINI_APP_VISUAL_FRAME_PATH,
+  MINI_APP_VISUAL_FRAME_POLICY,
   VISUAL_FRAME_PATH,
   VISUAL_FRAME_POLICY,
 } from "@j3-bots/contracts";
@@ -31,6 +33,8 @@ const policyOf = (path: string) => {
       return MINI_APP_PAGE_POLICY;
     case MINI_APP_FRAME_PATH:
       return MINI_APP_FRAME_POLICY;
+    case MINI_APP_VISUAL_FRAME_PATH:
+      return MINI_APP_VISUAL_FRAME_POLICY;
     default:
       return "frame-src 'self'";
   }
@@ -40,7 +44,7 @@ const policyOf = (path: string) => {
  * The development server frames a bot's visual, a connector's app and a
  * Telegram Mini App as the J3 Bots server does
  * (apps/server/src/web/WebClient.ts): each one's page under its own policy,
- * the Mini App's frame from a connector app's page, and every other page
+ * the Mini App's frames from a connector app's page and a visual's, and every other page
  * allowed to frame only its own origin. So a visual or an app that reaches
  * past its policy fails here as it would in production.
  */
@@ -52,6 +56,8 @@ const visualFrame = (): Plugin => ({
       response.setHeader("content-security-policy", policyOf(url.pathname));
       if (url.pathname === MINI_APP_FRAME_PATH)
         request.url = `${CONNECTOR_APP_FRAME_PATH}${url.search}`;
+      if (url.pathname === MINI_APP_VISUAL_FRAME_PATH)
+        request.url = `${VISUAL_FRAME_PATH}${url.search}`;
       next();
     });
   },

@@ -12,6 +12,7 @@ import {
   ConnectorAppViewId,
   connectorAppToolLabel,
   ConnectorId,
+  EntryId,
   Label,
   MAX_CONNECTOR_APPS_PER_TURN,
   NotFound,
@@ -60,6 +61,8 @@ export class ConnectorApps extends Context.Service<
     }) => Effect.Effect<boolean>;
     /** An app, ready to draw. */
     readonly open: (viewId: ConnectorAppViewId) => Effect.Effect<ConnectorAppView, NotFound>;
+    /** The entry that shows an app, while the app is kept. */
+    readonly entryOf: (viewId: ConnectorAppViewId) => Effect.Effect<Option.Option<EntryId>>;
     /**
      * A tool call an app asked for, made as its bot's call: one the operator
      * `allowed`, or any while the bot is in full access.
@@ -135,6 +138,15 @@ export const layer = Layer.effect(
         WHERE v.id = ${viewId}
       `,
     });
+
+    const entryRow = SqlSchema.findOneOption({
+      Request: ConnectorAppViewId,
+      Result: Schema.Struct({ entry_id: EntryId }),
+      execute: (viewId) => sql`SELECT entry_id FROM connector_app_views WHERE id = ${viewId}`,
+    });
+
+    const entryOf = (viewId: ConnectorAppViewId) =>
+      entryRow(viewId).pipe(Effect.map(Option.map((row) => row.entry_id)), Effect.orDie);
 
     const shownIn = SqlSchema.findOneOption({
       Request: ConnectorAppViewId,
@@ -361,6 +373,6 @@ export const layer = Layer.effect(
       return yield* outcome(kept ? { _tag: "kept" } : { _tag: "refused", reason: "gone" });
     });
 
-    return ConnectorApps.of({ record, open, callTool, readResource, setContext });
+    return ConnectorApps.of({ record, open, entryOf, callTool, readResource, setContext });
   }),
 ).pipe(Layer.provide(Digest.layerWebCrypto));

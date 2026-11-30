@@ -16,6 +16,7 @@ import {
   type Attachment,
   type BotAppEntry,
   type BrowserExtensionAskEntry,
+  type ConnectorAppEntry,
   type Entry,
   type MiniAppPlace,
   type QuestionAnswers,
@@ -60,6 +61,26 @@ export interface Names {
  * has none Telegram can open: no public address and no Tailscale route.
  */
 export type MiniAppPages = ((place: MiniAppPlace) => string) | null;
+
+/**
+ * Whether what Telegram shows of `entry` opens a Mini App when the server has
+ * an address for one, so `partsOf` needs `MiniAppPages`: an app the bot made,
+ * a bot's visual, a connector's app, or the notice that the bot waits in its
+ * own conversation.
+ */
+export const opensMiniApp = (entry: Entry): boolean => {
+  switch (entry._tag) {
+    case "bot-app":
+    case "connector-app":
+      return true;
+    case "message":
+      return entry.author._tag === "bot" && entry.visual !== undefined;
+    case "notice":
+      return entry.notice._tag === "waiting-in-conversation";
+    default:
+      return false;
+  }
+};
 
 const PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
@@ -353,7 +374,31 @@ export const partsOf = (
     case "message": {
       if (entry.author._tag === "operator") return [];
       const parts: Array<Part> = splitText(entry.text).map((piece) => textPart(toTelegram(piece)));
-      if (entry.visual !== undefined) parts.push(textPart(plain(t("telegram.visual"))));
+      if (entry.visual !== undefined) {
+        parts.push(
+          pages === null || entry.author._tag !== "bot"
+            ? textPart(plain(t("telegram.visual")))
+            : textPart(
+                compose([{ text: cut(entry.visual.title, 200), entity: { type: "bold" } }]),
+                {
+                  inline_keyboard: [
+                    [
+                      {
+                        text: t("telegram.visual.see"),
+                        web_app: {
+                          url: pages({
+                            _tag: "entry",
+                            botId: entry.author.botId,
+                            entryId: entry.id,
+                          }),
+                        },
+                      },
+                    ],
+                  ],
+                },
+              ),
+        );
+      }
       for (const attachment of entry.attachments) {
         parts.push(
           filePart(attachment) ??
@@ -370,7 +415,24 @@ export const partsOf = (
       return [appPart(entry, pages, i18n)];
     case "browser-extension":
       return [extensionPart(entry, names, i18n)];
+    case "connector-app":
+      return [connectorAppPart(entry, pages, i18n)];
     case "notice": {
+      // A card the bot waits on in the app is answered from its panel, where Telegram can open it.
+      if (entry.notice._tag === "waiting-in-conversation" && pages !== null) {
+        const url = pages({ _tag: "panel", botId: entry.notice.botId });
+        return [
+          textPart(
+            compose([
+              {
+                text: t("telegram.notice.waitingHere", { name: names.botName }),
+                entity: { type: "italic" },
+              },
+            ]),
+            { inline_keyboard: [[{ text: t("telegram.notice.answer"), web_app: { url } }]] },
+          ),
+        ];
+      }
       const text = noticeWords(entry.notice, names, i18n);
       return text === null ? [] : [textPart(compose([{ text, entity: { type: "italic" } }]))];
     }
@@ -394,6 +456,28 @@ const appPart = (entry: BotAppEntry, pages: MiniAppPages, i18n: I18n): Part => {
     return textPart(compose(pieces));
   }
   const url = pages({ _tag: "app", botId: entry.author.botId, appId: app.appId });
+  return textPart(compose(pieces), {
+    inline_keyboard: [[{ text: t("telegram.app.open"), web_app: { url } }]],
+  });
+};
+
+/**
+ * A connector's app the bot's reply opened: its tool and connector, and
+ * Open, which opens it in Telegram as a Mini App. Without an address
+ * Telegram can open, a line says to open it in the apps.
+ */
+const connectorAppPart = (entry: ConnectorAppEntry, pages: MiniAppPages, i18n: I18n): Part => {
+  const { t } = i18n;
+  const { app } = entry;
+  const pieces: Array<Piece> = [
+    { text: cut(app.tool, 200), entity: { type: "bold" } },
+    { text: `\n${cut(app.connector, 200)}` },
+  ];
+  if (pages === null) {
+    pieces.push({ text: `\n\n${t("telegram.app.inApp")}`, entity: { type: "italic" } });
+    return textPart(compose(pieces));
+  }
+  const url = pages({ _tag: "entry", botId: entry.author.botId, entryId: entry.id });
   return textPart(compose(pieces), {
     inline_keyboard: [[{ text: t("telegram.app.open"), web_app: { url } }]],
   });

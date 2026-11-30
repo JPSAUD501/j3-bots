@@ -4,9 +4,11 @@ import {
   ApprovalEntry,
   BotAppEntry,
   BrowserExtensionAskEntry,
+  ConnectorAppEntry,
   type Entry,
   MessageEntry,
   type MiniAppPlace,
+  NoticeEntry,
   QuestionEntry,
 } from "@j3-bots/contracts";
 import { createI18n } from "@j3-bots/i18n";
@@ -232,6 +234,98 @@ describe("an app the bot made", () => {
       "Groceries\nTap an item once it is in the cart.\n\nOpen it in the J3 Bots app.",
     );
     expect(part.keyboard).toBeNull();
+  });
+});
+
+/** Pages at a fixed address, which record each place they were asked for. */
+const recordedPages = () => {
+  const opened: Array<MiniAppPlace> = [];
+  const pages: MiniAppPages = (place) => {
+    opened.push(place);
+    return "https://bots.example.com/telegram/mini-app?bot=lia";
+  };
+  return { opened, pages };
+};
+
+const openButton = (text: string) => [
+  [{ text, web_app: { url: "https://bots.example.com/telegram/mini-app?bot=lia" } }],
+];
+
+describe("what opens in Telegram as a Mini App", () => {
+  it("shows a bot's picture by its title, with See it", () => {
+    const message = Schema.decodeSync(Schema.toCodecJson(MessageEntry))({
+      _tag: "message",
+      ...base,
+      author: { _tag: "bot", botId: "lia" },
+      text: "Here is the week.",
+      attachments: [],
+      visual: { title: "Week plan", html: "<p>Monday</p>", height: null },
+      mentions: { _tag: "bots", ids: [] },
+      delivery: { _tag: "delivered" },
+      commandId: null,
+    });
+    const { opened, pages } = recordedPages();
+    const [words, picture, ...more] = partsOf(message, names, pages, i18n);
+    expect(more).toEqual([]);
+    expect(words?._tag === "text" ? words.text.text : null).toBe("Here is the week.");
+    if (picture?._tag !== "text") throw new Error("Expected the picture's part");
+    expect(picture.text).toEqual({
+      text: "Week plan",
+      entities: [{ type: "bold", offset: 0, length: 9 }],
+    });
+    expect(picture.keyboard?.inline_keyboard).toEqual(openButton("See it"));
+    expect(opened).toEqual([{ _tag: "entry", botId: "lia", entryId: "entry-1" }]);
+
+    const withoutPages = partsOf(message, names, null, i18n);
+    expect(withoutPages.map((part) => (part._tag === "text" ? part.text.text : null))).toEqual([
+      "Here is the week.",
+      "This message has a picture, which J3 Bots shows.",
+    ]);
+  });
+
+  it("shows a connector's app by its tool and connector, with Open", () => {
+    const app = Schema.decodeSync(Schema.toCodecJson(ConnectorAppEntry))({
+      _tag: "connector-app",
+      ...base,
+      author: { _tag: "bot", botId: "lia" },
+      app: {
+        viewId: "app_0123456789abcdef",
+        connectorId: "conn_0123456789abcdef",
+        connector: "Wheelhouse",
+        tool: "stock",
+      },
+    });
+    const { opened, pages } = recordedPages();
+    const part = only(app, pages);
+    expect(part.text).toEqual({
+      text: "stock\nWheelhouse",
+      entities: [{ type: "bold", offset: 0, length: 5 }],
+    });
+    expect(part.keyboard?.inline_keyboard).toEqual(openButton("Open"));
+    expect(opened).toEqual([{ _tag: "entry", botId: "lia", entryId: "entry-1" }]);
+
+    const withoutPages = only(app);
+    expect(withoutPages.text.text).toBe("stock\nWheelhouse\n\nOpen it in the J3 Bots app.");
+    expect(withoutPages.keyboard).toBeNull();
+  });
+
+  it("answers what the bot waits on in its own conversation from its panel", () => {
+    const notice = Schema.decodeSync(Schema.toCodecJson(NoticeEntry))({
+      _tag: "notice",
+      ...base,
+      author: { _tag: "system" },
+      notice: { _tag: "waiting-in-conversation", botId: "lia" },
+      retryable: false,
+    });
+    const { opened, pages } = recordedPages();
+    const part = only(notice, pages);
+    expect(part.text.text).toBe("🦊 Lia needs you. Answer here, or in the J3 Bots app.");
+    expect(part.keyboard?.inline_keyboard).toEqual(openButton("Answer"));
+    expect(opened).toEqual([{ _tag: "panel", botId: "lia" }]);
+
+    const withoutPages = only(notice);
+    expect(withoutPages.text.text).toBe("🦊 Lia needs you in the J3 Bots app.");
+    expect(withoutPages.keyboard).toBeNull();
   });
 });
 

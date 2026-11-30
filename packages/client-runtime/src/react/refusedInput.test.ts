@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { Cell } from "../Store.ts";
-import type { BrowserRefusal } from "../stores/Browser.ts";
+import type { BrowserRefusal } from "../stores/browserView.ts";
 import { followRefusals, REFUSAL_SHOWN_MS } from "./refusedInput.ts";
 
 describe("followRefusals", () => {

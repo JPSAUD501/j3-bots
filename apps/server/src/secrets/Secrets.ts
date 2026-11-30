@@ -240,7 +240,8 @@ export class Secrets extends Context.Service<
      * Adds a secret as `id`. When `id` is added already, nothing changes and
      * `created` is false; so too when a secret of that name was added from
      * the same ask (`askedIn`, the card's entry), under another id, as a
-     * device that lost the first answer sends it again.
+     * device that lost the first answer sends it again. With `askedIn`, an
+     * `id` added already from elsewhere is `Invalid("answer")`.
      */
     readonly add: (input: {
       readonly id: SecretId;
@@ -884,7 +885,16 @@ export const layer = Layer.effect(
             return yield* new Invalid({ reason: "secret-kind" });
           }
           const [saved] = yield* readSecrets(sql, key, Option.some(input.id), known);
-          if (saved !== undefined) return { secret: saved, created: false };
+          if (saved !== undefined) {
+            if (askedIn !== null) {
+              const [same] = yield* sql`
+                SELECT 1 FROM records WHERE id = ${input.id} AND asked_in = ${askedIn}
+              `.pipe(Effect.orDie);
+              // The id is another secret's, which this ask's answer can't be.
+              if (same === undefined) return yield* new Invalid({ reason: "answer" });
+            }
+            return { secret: saved, created: false };
+          }
           const taken = yield* idNamed(sql, input.name);
           if (Option.isSome(taken)) {
             const [same] =

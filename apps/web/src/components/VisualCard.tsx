@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Dialog } from "@base-ui/react/dialog";
-import { type Visual, VISUAL_FRAME_PATH } from "@j3-bots/contracts";
+import type { Visual } from "@j3-bots/contracts";
 import {
   readVisualHeight,
   type VisualAppearance,
@@ -15,6 +15,7 @@ import { usePreferences } from "../preferences/preferences";
 import { Button } from "./ui/button";
 import { dialogBackdrop, screenDialog } from "./ui/dialog";
 import { useShownPalette } from "../themes/ThemeRuntime";
+import { VisualFramePage } from "./visualFramePage";
 
 // A bot's visual: a page it built, drawn in a frame that shares nothing with
 // the client. docs/architecture/security.md, "Visuals", says how the frame is
@@ -114,6 +115,7 @@ interface LoadingFrameProps {
  */
 function LoadingFrame({ html, title, height: measured, fill }: LoadingFrameProps) {
   const frame = useRef<HTMLIFrameElement>(null);
+  const page = useContext(VisualFramePage);
   const [state, setState] = useState<FrameState>({ _tag: "loading" });
   const loads = useRef(0);
 
@@ -138,7 +140,7 @@ function LoadingFrame({ html, title, height: measured, fill }: LoadingFrameProps
     <div className={cn("relative", fill && "min-h-0 flex-1")} style={fill ? undefined : { height }}>
       <iframe
         ref={frame}
-        src={VISUAL_FRAME_PATH}
+        src={page}
         sandbox={VISUAL_FRAME_SANDBOX}
         title={title}
         referrerPolicy="no-referrer"
@@ -205,4 +207,11 @@ export function VisualCard({ visual }: { readonly visual: Visual }) {
       </figcaption>
     </figure>
   );
+}
+
+/** A visual filling the room it is given, as a page of its own shows it, in the app's theme. */
+export function VisualFill({ visual }: { readonly visual: Visual }) {
+  const { theme: appTheme } = usePreferences();
+  const theme = useContext(VisualTheme) ?? appTheme;
+  return <VisualFrame key={theme} visual={visual} appearance={theme} fill />;
 }

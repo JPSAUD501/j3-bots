@@ -15,7 +15,7 @@ import {
 } from "@j3-bots/contracts";
 import * as DateTime from "effect/DateTime";
 import type { IntentResult } from "../intents/Actions.ts";
-import type { BrowserViewState } from "../stores/Browser.ts";
+import type { BrowserViewState } from "../stores/browserView.ts";
 import type { Synced } from "../stores/synced.ts";
 
 // A tab as the phone and the web show it (browser-ux-v2, section 4): the

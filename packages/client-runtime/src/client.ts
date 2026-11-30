@@ -148,6 +148,7 @@ import type {
 } from "./ports.ts";
 import type { Readable } from "./Store.ts";
 import * as Browser from "./stores/Browser.ts";
+import type * as BrowserView from "./stores/browserView.ts";
 import * as Connectors from "./stores/Connectors.ts";
 import * as Skills from "./stores/Skills.ts";
 import * as Themes from "./stores/Themes.ts";
@@ -513,18 +514,18 @@ export interface VoiceClient {
   readonly dictate: () => DictationHandle;
 }
 
-/** One tab of a bot's browser, shown while held. See `Browser.BrowserView`. */
+/** One tab of a bot's browser, shown while held. See `BrowserView.BrowserView`. */
 export interface BrowserViewHandle {
-  readonly state: Readable<Browser.BrowserViewState>;
-  readonly picture: Readable<Browser.BrowserPicture | null>;
-  readonly probe: Readable<Browser.BrowserProbe | null>;
-  readonly cursor: Readable<Browser.BrowserCursor | null>;
+  readonly state: Readable<BrowserView.BrowserViewState>;
+  readonly picture: Readable<BrowserView.BrowserPicture | null>;
+  readonly probe: Readable<BrowserView.BrowserProbe | null>;
+  readonly cursor: Readable<BrowserView.BrowserCursor | null>;
   /** The newest input the server refused, as the tab runs in no browser now. */
-  readonly refused: Readable<Browser.BrowserRefusal | null>;
+  readonly refused: Readable<BrowserView.BrowserRefusal | null>;
   /** Calls `listener` with each answer to a `probe`. Returns the function that stops it. */
-  readonly onProbe: (listener: (probe: Browser.BrowserProbe) => void) => () => void;
+  readonly onProbe: (listener: (probe: BrowserView.BrowserProbe) => void) => () => void;
   /** Calls `listener` with each move and click of the bot's pointer. Returns the function that stops it. */
-  readonly onCursor: (listener: (cursor: Browser.BrowserCursor) => void) => () => void;
+  readonly onCursor: (listener: (cursor: BrowserView.BrowserCursor) => void) => () => void;
   /** The picture `sequence` is drawn: the next may come. */
   readonly ack: (sequence: number) => void;
   readonly send: (input: BrowserInput) => void;
@@ -982,7 +983,7 @@ export interface J3Client {
    */
   readonly openBrowserView: (input: {
     readonly ref: BrowserTabRef;
-    readonly size: () => Browser.BrowserViewSize;
+    readonly size: () => BrowserView.BrowserViewSize;
   }) => BrowserViewHandle;
   /** The operator's secrets on the server; see `Secrets`. */
   readonly secrets: SecretsHandle;

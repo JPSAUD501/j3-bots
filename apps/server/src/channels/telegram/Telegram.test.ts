@@ -1,19 +1,32 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, it } from "@effect/vitest";
 import type { FakeMessage, FakeUser } from "@j3-bots/channel-telegram/testing";
-import { type BotId, CommandId, type Entry, type EntryId, EntryOrder } from "@j3-bots/contracts";
+import {
+  type BotId,
+  CommandId,
+  type Entry,
+  type EntryId,
+  EntryOrder,
+  MCP_APP_MIME_TYPE,
+} from "@j3-bots/contracts";
+import type { TurnId } from "@j3-bots/engine-t3";
 import { TestEngineControl } from "@j3-bots/engine-t3/testing";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
+import { BotStore } from "../../bots/BotStore.ts";
 import { Bots } from "../../bots/Bots.ts";
 import { Entries } from "../../entries/Entries.ts";
 import { Roster } from "../../roster/Roster.ts";
 import { SettingsService } from "../../settings/SettingsService.ts";
 import { TestCloudSpeech } from "../../testing/cloudSpeech.ts";
+import { fakeConnector, reachFakes } from "../../testing/connectors.ts";
 import * as TestDomain from "../../testing/domain.ts";
 import * as TestTailscale from "../../testing/tailscale.ts";
 import { TestBotApi } from "../../testing/telegram.ts";
@@ -252,6 +265,122 @@ it.effect(
       assert.strictEqual(profileCalls(), profileBefore);
     }).pipe(Effect.provide(TestDomain.layerWithTelegramAndTailscale(machine)));
   },
+);
+
+const WebAppKeyboard = Schema.Struct({
+  inline_keyboard: Schema.Array(
+    Schema.Array(
+      Schema.Struct({ text: Schema.String, web_app: Schema.Struct({ url: Schema.String }) }),
+    ),
+  ),
+});
+
+/** A message's buttons that open a Mini App: each one's label and the page it opens. */
+const pagesOf = (message: FakeMessage): ReadonlyArray<readonly [string, string]> =>
+  Option.match(Schema.decodeUnknownOption(WebAppKeyboard)(message.replyMarkup), {
+    onNone: () => [],
+    onSome: (keyboard) =>
+      keyboard.inline_keyboard.flatMap((row) =>
+        row.map((button) => [button.text, button.web_app.url] as const),
+      ),
+  });
+
+let toolCalls = 0;
+
+/** The bot, in its running turn, calls `tool`. */
+const callsInTurn = (botId: BotId, turnId: TurnId, tool: string, input: Schema.Json) =>
+  Effect.gen(function* () {
+    const sessionId = yield* engineSession(botId);
+    yield* (yield* TestEngineControl).toolCall({ sessionId, turnId, tool, input, recorded: "now" });
+    yield* (yield* BotTools).call({
+      requestId: `telegram-call-${++toolCalls}`,
+      sessionId,
+      tool,
+      arguments: input,
+    });
+  });
+
+it.effect(
+  "opens what a chat can't show from its button, at the Mini App's address: a visual, a connector's app and the card the bot waits on",
+  () => {
+    const name = "pc.example-tailnet.ts.net";
+    const machine = TestTailscale.readyMachine({
+      serve: {
+        TCP: { "443": { HTTPS: true } },
+        Web: { [`${name}:443`]: { Handlers: { "/": { Proxy: "http://127.0.0.1:3737" } } } },
+      },
+    });
+    return Effect.gen(function* () {
+      const connector = yield* fakeConnector({
+        name: "Wheelhouse",
+        tools: [
+          {
+            name: "stock",
+            inputSchema: { type: "object", properties: { model: { type: "string" } } },
+            _meta: { ui: { resourceUri: "ui://wheelhouse/stock" } },
+          },
+        ],
+        resources: (uri) =>
+          uri === "ui://wheelhouse/stock"
+            ? [{ uri, mimeType: MCP_APP_MIME_TYPE, text: "<p>Ridge 7: 2 in stock</p>" }]
+            : undefined,
+      });
+      const { fake, bot, token } = yield* onTelegram;
+      yield* connector.grant([bot.id]);
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const workspace = Option.getOrThrow(yield* (yield* BotStore).find(bot.id)).workspacePath;
+      yield* fs.makeDirectory(path.join(workspace, "files"), { recursive: true });
+      yield* fs.writeFileString(
+        path.join(workspace, "files", "stock.html"),
+        "<!doctype html><svg width=200 height=100><rect width=50 height=80 /></svg>",
+      );
+
+      yield* engineSession(bot.id);
+      fake.sendText(token, person, "Is the Ridge 7 in stock, and can you buy one?");
+      const turnId = yield* nextTurn(bot.id);
+      yield* callsInTurn(bot.id, turnId, "say", {
+        text: "Here is the stock by shop.",
+        visual: { path: "files/stock.html", title: "Ridge 7 by shop" },
+      });
+      yield* callsInTurn(bot.id, turnId, "wheelhouse__stock", { model: "Ridge 7" });
+      yield* callsInTurn(bot.id, turnId, "ask_for_secret", {
+        name: "wheelhouse-login",
+        kind: "login",
+        origin: "https://wheelhouse.example.com/login",
+        note: "To order it on your Wheelhouse account.",
+      });
+
+      const entries = yield* eventually(
+        telegramEntries(bot.id).pipe(
+          Effect.map((all) => {
+            const visual = all.find(
+              (entry) => entry._tag === "message" && entry.visual !== undefined,
+            );
+            const app = all.find((entry) => entry._tag === "connector-app");
+            return visual !== undefined && app !== undefined
+              ? Option.some({ visual, app })
+              : Option.none();
+          }),
+        ),
+      );
+      const page = (query: string) => `https://${name}/telegram/mini-app?bot=${bot.id}${query}`;
+      assert.deepStrictEqual(pagesOf(yield* sentWith(token, "Ridge 7 by shop")), [
+        ["See it", page(`&entry=${entries.visual.id}`)],
+      ]);
+      assert.deepStrictEqual(pagesOf(yield* sentWith(token, "Wheelhouse")), [
+        ["Open", page(`&entry=${entries.app.id}`)],
+      ]);
+      // The login waits in the bot's own conversation, which its panel answers.
+      assert.deepStrictEqual(pagesOf(yield* sentWith(token, "needs you")), [["Answer", page("")]]);
+    }).pipe(
+      Effect.provide(
+        TestDomain.layerWithTelegramAndTailscale(machine).pipe(Layer.provide(reachFakes)),
+      ),
+    );
+  },
+  // Its connector's secret is sealed in a vault, whose key takes a while to derive.
+  20_000,
 );
 
 /** The person sends the bot a voice message whose file holds `bytes`. Returns its message id. */

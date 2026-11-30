@@ -289,6 +289,7 @@ import { ConnectorsSection, EngineSection } from "../components/SettingsDialog";
 import type { LocalProviderSetup } from "../components/ProviderSetup";
 import { UsageSection } from "../components/UsageSection";
 import { SecretAskCard } from "../components/SecretAskCard";
+import { askAccessOf } from "../components/secrets/parts";
 import { SecretsSection } from "../components/secrets/SecretsSection";
 import { WorkFold } from "../components/WorkFold";
 import type { DictationSource } from "../components/Dictation";
@@ -2693,16 +2694,19 @@ function CardsSection() {
 
 /** A bot's ask for a secret in each state, each with secrets of its own. */
 function AskCards() {
-  const ready = useSampleSecrets({ state: "ready", now: () => SAMPLE_NOW });
-  const unreadable = useSampleSecrets({ state: "unreadable", now: () => SAMPLE_NOW });
+  const ready = askAccessOf(useSampleSecrets({ state: "ready", now: () => SAMPLE_NOW }));
+  const unreadable = askAccessOf(useSampleSecrets({ state: "unreadable", now: () => SAMPLE_NOW }));
   const [login, value, values, ...closed] = variants.asks;
   if (login === undefined || value === undefined || values === undefined) return null;
+  // In Telegram, what is saved is the asking bot's alone.
+  const inTelegram = { ...ready, view: null, sharing: false };
   return (
     <div className="flex flex-col gap-3">
       <SecretAskCard entry={login} secrets={ready} onDecline={nothing} />
       <SecretAskCard entry={value} secrets={ready} onDecline={nothing} />
       <SecretAskCard entry={values} secrets={ready} onDecline={nothing} />
       <SecretAskCard entry={value} secrets={unreadable} onDecline={nothing} />
+      <SecretAskCard entry={login} secrets={inTelegram} onDecline={nothing} />
       {closed.map((entry) => (
         <SecretAskCard key={entry.id} entry={entry} secrets={ready} onDecline={nothing} />
       ))}

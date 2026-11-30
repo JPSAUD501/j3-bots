@@ -2,7 +2,7 @@
 import { BrowserTabRef } from "@j3-bots/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import { Cell } from "./Store.ts";
-import type { BrowserPicture, BrowserViewState } from "./stores/Browser.ts";
+import type { BrowserPicture, BrowserViewState } from "./stores/browserView.ts";
 import { oneAtATime, takeStill } from "./stills.ts";
 
 const ref = BrowserTabRef.make("tab_a");
