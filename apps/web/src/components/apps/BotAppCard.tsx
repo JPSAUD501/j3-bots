@@ -26,7 +26,7 @@ import { AppFrame, type FrameWiring, useLiveFrame, useNearView } from "../AppFra
 import { type AppStageState, useAppStage } from "../AppStage";
 import { FaceOf } from "../avatar/FaceOf";
 import { Button } from "../ui/button";
-import type { BotAppServer } from "./access";
+import type { BotAppHostAccess } from "./access";
 import { AppTile, useMakerName } from "./parts";
 
 // A bot's app (decision 0131), drawn in the frame a connector's app is
@@ -69,7 +69,7 @@ export function BotAppBlock({
 }: {
   readonly app: Pick<BotAppRef, "appId" | "name" | "icon">;
   readonly madeBy: BotAppSummary["madeBy"];
-  readonly access: BotAppServer;
+  readonly access: BotAppHostAccess;
   readonly place?: BotAppPlace;
 }) {
   const { t } = useI18n();
@@ -150,7 +150,7 @@ export function BotAppBlock({
     place === "reply" && modes.includes("fullscreen") && mode !== "fullscreen"
       ? () => void stage.show(app.appId, "fullscreen")
       : undefined;
-  const openWindow = access.openWindow;
+  const { openWindow, update } = access;
   const header = (
     <AppHeader
       app={shown}
@@ -167,8 +167,8 @@ export function BotAppBlock({
   const bar =
     newer && summary !== null ? (
       <NewVersionBar summary={summary} stale={stale || status === "read-only"} onReload={reload} />
-    ) : archived ? (
-      <ArchivedBar onUnarchive={() => void access.update(app.appId, { archived: false })} />
+    ) : archived && update !== null ? (
+      <ArchivedBar onUnarchive={() => void update(app.appId, { archived: false })} />
     ) : null;
 
   return (
@@ -268,7 +268,7 @@ function AppHeader({
   readonly app: Shown;
   /** The app in the library; null until it loads. */
   readonly summary: BotAppSummary | null;
-  readonly access: BotAppServer;
+  readonly access: BotAppHostAccess;
   /** Where its data stands, once it is drawn. */
   readonly status: BotAppStatus | null;
   readonly ownWindow: boolean;
@@ -277,7 +277,8 @@ function AppHeader({
   readonly onClose?: () => void;
 }) {
   const { t } = useI18n();
-  const pinnable = summary !== null && !summary.archived;
+  const { update } = access;
+  const pinnable = summary !== null && !summary.archived && update !== null;
   const standing =
     status === "offline"
       ? t("botApp.offline")
@@ -309,7 +310,7 @@ function AppHeader({
               ? t("botApp.unpin", { name: app.name })
               : t("botApp.pin", { name: app.name })
           }
-          onClick={() => void access.update(app.id, { pinned: !summary.pinned })}
+          onClick={() => void update(app.id, { pinned: !summary.pinned })}
         >
           {summary.pinned ? <PinOffIcon /> : <PinIcon />}
         </Button>
@@ -425,7 +426,7 @@ function BotAppFrame({
   readonly shown: Shown;
   readonly view: BotAppView;
   readonly document: string;
-  readonly access: BotAppServer;
+  readonly access: BotAppHostAccess;
   readonly stage: AppStageState;
   readonly mode: ConnectorAppDisplayMode;
   /** It fills its own window. */
@@ -471,16 +472,18 @@ function BotAppFrame({
         data: handle,
         people,
         // Sent only when the person presses Send, as their own message to the bot that made it.
-        proposeMessage: (text) =>
-          now.current.bots.has(view.app.madeBy)
+        proposeMessage: (text) => {
+          const { sendMessage } = access;
+          return sendMessage !== null && now.current.bots.has(view.app.madeBy)
             ? wiring
                 .ask(
                   now.current.t("botApp.askMessage", { bot: now.current.maker, text }),
                   now.current.t("connectorApp.send"),
                   now.current.t("connectorApp.dismiss"),
                 )
-                .then((send) => (send ? access.sendMessage(view.app.madeBy, text) : false))
-            : Promise.resolve(false),
+                .then((send) => (send ? sendMessage(view.app.madeBy, text) : false))
+            : Promise.resolve(false);
+        },
         openLink: (url) =>
           wiring
             .ask(

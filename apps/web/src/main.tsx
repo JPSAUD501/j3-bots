@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import "./index.css";
 
+import { MINI_APP_PAGE } from "@j3-bots/contracts";
 import { QUICK_ACCESS_PATH, RECORDER_PATH } from "@j3-bots/desktop-bridge";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
@@ -14,10 +15,13 @@ import { makeRouter } from "./router";
 const root = document.getElementById("root");
 if (root === null) throw new Error("index.html has no #root element.");
 
+/** A Mini App's page, which Telegram opens: it is no app to install, and opens no conversation. */
+const miniApp = window.location.pathname === MINI_APP_PAGE;
+
 // Keeps the app shell for offline launch (pwa/serviceWorker.ts). Development
 // has none, browsers offer none outside a secure context (HTTPS, or
 // localhost), and the desktop app ships the shell itself.
-if (import.meta.env.PROD && desktop === null && "serviceWorker" in navigator) {
+if (import.meta.env.PROD && desktop === null && !miniApp && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").catch((error: unknown) => {
       // The app works without it; it only cannot open offline.
@@ -29,8 +33,12 @@ if (import.meta.env.PROD && desktop === null && "serviceWorker" in navigator) {
 
 // The desktop app's quick access window shows one conversation, and its
 // recorder's window only its control: links to the app and clicks on
-// notifications are the main window's to take.
-if (window.location.pathname !== QUICK_ACCESS_PATH && window.location.pathname !== RECORDER_PATH) {
+// notifications are the main window's to take, never a Mini App's.
+if (
+  window.location.pathname !== QUICK_ACCESS_PATH &&
+  window.location.pathname !== RECORDER_PATH &&
+  !miniApp
+) {
   // Before the page finishes loading: a window the service worker opened for a
   // notification click is handed the click then.
   listenForNotificationClicks(desktop);

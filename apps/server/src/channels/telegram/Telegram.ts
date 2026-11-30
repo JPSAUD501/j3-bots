@@ -10,6 +10,7 @@ import {
   type Message,
   type OutgoingFile,
   type TelegramApiFailed,
+  TELEGRAM_WEB_APP_KEYS,
   TelegramBotApi,
   type Update as TelegramUpdate,
   Update,
@@ -19,21 +20,28 @@ import {
   isTransient,
   parseBotToken,
   reactionEmoji,
+  verifyWebAppInit,
 } from "@j3-bots/channel-telegram";
 import {
   type AttachmentId,
   type BotId,
   CommandId,
   Conflict,
+  type DeviceId,
   type Entry,
   EntryId,
   type EntryTarget,
   Label,
   MAX_MESSAGE_LENGTH,
+  MINI_APP_PAGE,
+  type MiniAppPlace,
+  NotAuthenticated,
   NotFound,
+  miniAppQuery,
   type QuoteRequest,
   ReactionEmoji,
   type Sequence,
+  type ServerOrigin,
   type TelegramAccountState,
   type TelegramLink,
   type TelegramStatus,
@@ -55,6 +63,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
@@ -65,6 +74,7 @@ import { Attachments } from "../../attachments/Attachments.ts";
 import { CommandReceipts } from "../../commands/CommandReceipts.ts";
 import { DeviceAuth } from "../../auth/DeviceAuth.ts";
 import { BotStore } from "../../bots/BotStore.ts";
+import { ServerConfig } from "../../config.ts";
 import { Devices } from "../../devices/Devices.ts";
 import { Entries } from "../../entries/Entries.ts";
 import { sha256Hex } from "../../hash.ts";
@@ -75,17 +85,25 @@ import { Presence } from "../../presence/Presence.ts";
 import { Reactions } from "../../reactions/Reactions.ts";
 import { Cards, type CardAnswer } from "../../turns/Cards.ts";
 import { Pipeline } from "../../turns/Pipeline.ts";
+import { Tailscale } from "../../tailscale/Tailscale.ts";
 import { Stops } from "../../turns/Stops.ts";
 import { Voice } from "../../voice/Voice.ts";
 import { ChannelTokens, type TokenHolder } from "../tokens/ChannelTokens.ts";
 import { passageOf, relayedIn } from "./relay.ts";
-import { type Part, answerableHere, decodeChoice, partsOf, takesTypedAnswer } from "./render.ts";
+import {
+  type MiniAppPages,
+  type Part,
+  answerableHere,
+  decodeChoice,
+  partsOf,
+  takesTypedAnswer,
+} from "./render.ts";
 import { type Account, type AccountRow, type BotRow, makeStore } from "./store.ts";
 
 // Telegram, a channel to the person's bots (decision 0133). Only the server
 // talks to Telegram, over the Bot API (Bot API 10.5, **Read**), each Telegram
-// bot with its own long poll, and no address of J3 Bots ever reaches
-// Telegram: nothing of it is exposed to the internet.
+// bot with its own long poll, so nothing of J3 Bots is exposed to the
+// internet for it.
 //
 // - The hub is the person's own bot. It links their Telegram account
 //   (`/start <code>`, from a one-time link the apps show) and creates each of
@@ -98,6 +116,12 @@ import { type Account, type AccountRow, type BotRow, makeStore } from "./store.t
 //   following its changes (`changes`, scope `telegram:<botId>`), from where
 //   it last delivered: the outbox. Each entry is sent once and edited after,
 //   so a delivery cut short by a restart is completed, never repeated.
+// - A bot's panel, and each app it made, open in Telegram as a Mini App
+//   (decision 0136): a page of J3 Bots, at the server's public address or its
+//   Tailscale route, which only the person's phone opens. Telegram is given
+//   the page's address and never fetches it (**Assumed**). The page proves
+//   itself with what Telegram signed (`openMiniApp`), and acts for that bot
+//   alone (`MiniApps`).
 //
 // Updates from anyone but the linked account are read and passed over: a
 // stranger who finds a bot's username reaches nothing. Every token is in the
@@ -121,6 +145,10 @@ const DRAFT_EVERY = Duration.seconds(20);
 const OUTBOX_EVERY = Duration.minutes(1);
 /** How often the hub tries again to revoke a released bot's token Telegram did not take. */
 const REVOKE_EVERY = Duration.minutes(1);
+/** How often a bot's profile is checked again without a change of the bot: the Mini App's address may have changed. */
+const PROFILE_EVERY = Duration.minutes(5);
+/** How long after Telegram opened a Mini App its `initData` opens a session (decision 0136). */
+const MINI_APP_PROOF_LIFETIME = Duration.hours(1);
 /** How often the time of the last poll is recorded. */
 const POLLED_EVERY = Duration.minutes(10);
 /** What runs for each bot on Telegram, each in a fiber of its own. */
@@ -162,6 +190,20 @@ const suggestedUsername = (name: string): string => {
   return `${letters.length >= 2 ? letters : "My"}_j3bot`;
 };
 
+/**
+ * Telegram's public key for a Mini App's `signature`, hex, as the channel is
+ * built with it: the production key Telegram publishes. Tests sign with a key
+ * of their own (`makeWebAppSigner`).
+ */
+export class TelegramWebAppKey extends Context.Reference<string>(
+  "@j3-bots/server/channels/telegram/Telegram/TelegramWebAppKey",
+  { defaultValue: () => TELEGRAM_WEB_APP_KEYS.production },
+) {}
+
+/** The address of `place`'s Mini App page at `origin`. */
+const miniAppPage = (origin: ServerOrigin, place: MiniAppPlace): string =>
+  `${origin}${MINI_APP_PAGE}?${miniAppQuery(place)}`;
+
 export class Telegram extends Context.Service<
   Telegram,
   {
@@ -185,6 +227,22 @@ export class Telegram extends Context.Service<
      * outbox comes to it; nothing for an entry that is not undelivered.
      */
     readonly retryDelivery: (botId: BotId, entryId: EntryId) => Effect.Effect<void, NotFound>;
+    /**
+     * The linked account's device, when `initData` is what Telegram gave a
+     * Mini App of the bot's Telegram bot, opened by that account within the
+     * last hour (decision 0136); `NotAuthenticated` otherwise, and for a bot
+     * not on Telegram.
+     */
+    readonly openMiniApp: (
+      botId: BotId,
+      initData: string,
+    ) => Effect.Effect<DeviceId, NotAuthenticated>;
+    /**
+     * Completes once a Mini App session the device opened for the bot ends:
+     * the bot is taken off Telegram, or the account that opened it is no
+     * longer the linked one. At once if either already holds.
+     */
+    readonly miniAppEnded: (botId: BotId, deviceId: DeviceId) => Effect.Effect<void>;
   }
 >()("@j3-bots/server/channels/telegram/Telegram") {}
 
@@ -240,6 +298,9 @@ export const layer = Layer.effect(
     const changes = yield* ChangeLog;
     const bots = yield* BotStore;
     const presence = yield* Presence;
+    const { publicOrigin } = yield* ServerConfig;
+    const tailscale = yield* Tailscale;
+    const telegramKey = yield* TelegramWebAppKey;
     const fs = yield* FileSystem.FileSystem;
     const random = yield* SecureRandom.SecureRandom;
     const workers = yield* FiberMap.make<string>();
@@ -247,6 +308,14 @@ export const layer = Layer.effect(
     const statusChanged = SubscriptionRef.update(version, (n) => n + 1);
 
     // ----- status -------------------------------------------------------
+
+    /**
+     * Where Telegram opens the bots' Mini Apps: the server's public address,
+     * which is https, or else where Tailscale serves it. None without either.
+     */
+    const miniAppOrigin: Effect.Effect<Option.Option<ServerOrigin>> = Option.isSome(publicOrigin)
+      ? Effect.succeed(publicOrigin)
+      : tailscale.servedOrigin;
 
     const readStatus = Effect.gen(function* () {
       const hub = yield* store.hub;
@@ -282,6 +351,7 @@ export const layer = Layer.effect(
           blocked: row.blocked,
         })),
         creating: Option.match(creating, { onNone: () => null, onSome: ({ bot_id }) => bot_id }),
+        miniApps: Option.isSome(yield* miniAppOrigin),
       } satisfies TelegramStatus;
     });
 
@@ -1086,7 +1156,14 @@ export const layer = Layer.effect(
       const names = {
         botName: Option.match(bot, { onNone: () => "", onSome: (b) => b.bot.profile.name }),
       };
-      const parts = partsOf(entry, names, i18nOf(account));
+      const pages: MiniAppPages =
+        entry._tag === "bot-app"
+          ? Option.match(yield* miniAppOrigin, {
+              onNone: () => null,
+              onSome: (origin) => (place: MiniAppPlace) => miniAppPage(origin, place),
+            })
+          : null;
+      const parts = partsOf(entry, names, pages, i18nOf(account));
       const silent = yield* presence.viewed(telegramTarget(row.bot_id));
       // Whether Telegram refused a part for good, which the person may have sent again.
       let refused = false;
@@ -1299,8 +1376,9 @@ export const layer = Layer.effect(
     };
 
     /**
-     * The bot's name, title, commands and face on its Telegram bot, when they
-     * changed: its face as its still avatar, the one the apps show at rest.
+     * The bot's name, title, commands, face and menu button on its Telegram
+     * bot, when they changed: its face as its still avatar, the one the apps
+     * show at rest, and its menu button its panel, while Telegram can open it.
      */
     const syncProfile = Effect.fn("Telegram.syncProfile")(function* (
       botId: BotId,
@@ -1313,9 +1391,26 @@ export const layer = Layer.effect(
       const { name, title, avatar } = bot.value.bot.profile;
       const i18n = i18nOf(account.value);
       const photo = photoOf(botId, avatar);
+      const menu = Option.match(yield* miniAppOrigin, {
+        onNone: () => ({ type: "default" }) as const,
+        onSome: (origin) =>
+          ({
+            type: "web_app",
+            text: i18n.t("telegram.menu.panel"),
+            web_app: { url: miniAppPage(origin, { _tag: "panel", botId }) },
+          }) as const,
+      });
       // The photo as it is drawn, so a change to how avatars are drawn sends it again too.
       const digest = sha256Hex(
-        new TextEncoder().encode([name, title, i18n.locale, photo.digest].join("\u0000")),
+        new TextEncoder().encode(
+          [
+            name,
+            title,
+            i18n.locale,
+            photo.digest,
+            menu.type === "web_app" ? menu.web_app.url : menu.type,
+          ].join("\u0000"),
+        ),
       );
       if (row.value.profile_digest === digest) return;
       const calls = [
@@ -1328,6 +1423,7 @@ export const layer = Layer.effect(
         }),
         api.call(token, "setMySettings", { can_join_groups: false }),
         api.setProfilePhoto(token, { name: "avatar.jpg", type: "image/jpeg", bytes: photo.photo }),
+        api.call(token, "setChatMenuButton", { menu_button: menu }),
       ];
       for (const call of calls) {
         const got = yield* outcome(call);
@@ -1337,7 +1433,11 @@ export const layer = Layer.effect(
       yield* store.setProfileDigest(botId, digest);
     });
 
-    /** The bot's Telegram bot as the bot is, and, for one the hub made, its owner's alone. */
+    /**
+     * The bot's Telegram bot as the bot is, and, for one the hub made, its
+     * owner's alone. Checked again every few minutes too, for the Mini App's
+     * address, which changes with no change of the bot.
+     */
     const profiles = Effect.fn("Telegram.profiles")(function* (botId: BotId, token: BotToken) {
       const signals = yield* changes.subscribe;
       const row = yield* store.bot(botId);
@@ -1346,6 +1446,7 @@ export const layer = Layer.effect(
       yield* Stream.fromSubscription(signals).pipe(
         Stream.filter((changed) => changed._tag === "bot" && changed.botId === botId),
         Stream.debounce(Duration.seconds(2)),
+        Stream.merge(Stream.tick(PROFILE_EVERY)),
         Stream.runForEach(() => syncProfile(botId, token)),
       );
     }, Effect.scoped);
@@ -1785,6 +1886,56 @@ export const layer = Layer.effect(
       }
     });
 
+    // ----- Mini Apps ----------------------------------------------------
+
+    const openMiniApp = Effect.fn("Telegram.openMiniApp")(function* (
+      botId: BotId,
+      initData: string,
+    ) {
+      const row = yield* store.bot(botId);
+      const account = yield* store.account;
+      const token = yield* tokenOf(botHolder(botId)).pipe(
+        Effect.orElseSucceed(() => Option.none()),
+      );
+      if (Option.isNone(row) || Option.isNone(account) || Option.isNone(token)) {
+        return yield* new NotAuthenticated();
+      }
+      const read = verifyWebAppInit({
+        initData,
+        token: token.value,
+        now: yield* DateTime.now,
+        maxAge: MINI_APP_PROOF_LIFETIME,
+        telegramKey,
+      });
+      if (Result.isFailure(read)) {
+        yield* Effect.logInfo(`A Mini App's initData was refused as ${read.failure}`);
+        return yield* new NotAuthenticated();
+      }
+      if (read.success.user.id !== account.value.telegram_id) {
+        yield* Effect.logInfo("A Mini App was opened by someone other than the linked account");
+        return yield* new NotAuthenticated();
+      }
+      return account.value.device_id;
+    });
+
+    const miniAppEnded = (botId: BotId, deviceId: DeviceId) =>
+      SubscriptionRef.changes(version).pipe(
+        Stream.mapEffect(() =>
+          Effect.all([store.bot(botId), store.account]).pipe(
+            Effect.map(
+              ([row, account]) =>
+                Option.isNone(row) ||
+                Option.isNone(account) ||
+                account.value.device_id !== deviceId,
+            ),
+          ),
+        ),
+        Stream.filter((ended) => ended),
+        Stream.runHead,
+        Effect.asVoid,
+        Effect.orDie,
+      );
+
     // Telegram reads on for as long as the server runs, once its tokens can
     // be read at the start. Until then it waits, as its tokens' service logs.
     const start = Effect.gen(function* () {
@@ -1810,6 +1961,8 @@ export const layer = Layer.effect(
       reconnectBot,
       removeBot,
       retryDelivery,
+      openMiniApp,
+      miniAppEnded,
     });
   }),
 ).pipe(Layer.provide(SecureRandom.layerWebCrypto));

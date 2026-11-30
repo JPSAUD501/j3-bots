@@ -1,9 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "@effect/vitest";
-import { ApprovalEntry, type Entry, MessageEntry, QuestionEntry } from "@j3-bots/contracts";
+import {
+  ApprovalEntry,
+  BotAppEntry,
+  type Entry,
+  MessageEntry,
+  type MiniAppPlace,
+  QuestionEntry,
+} from "@j3-bots/contracts";
 import { createI18n } from "@j3-bots/i18n";
 import * as Schema from "effect/Schema";
-import { type Choice, decodeChoice, encodeChoice, type Part, partsOf } from "./render.ts";
+import {
+  type Choice,
+  decodeChoice,
+  encodeChoice,
+  type MiniAppPages,
+  type Part,
+  partsOf,
+} from "./render.ts";
 
 // What the person reads in a bot's Telegram conversation, and what its
 // buttons carry back.
@@ -54,8 +68,11 @@ const question = (fields: Partial<Record<keyof QuestionEntry, unknown>>) =>
     ...fields,
   });
 
-const only = (entry: Entry): Extract<Part, { readonly _tag: "text" }> => {
-  const parts = partsOf(entry, names, i18n);
+const only = (
+  entry: Entry,
+  pages: MiniAppPages = null,
+): Extract<Part, { readonly _tag: "text" }> => {
+  const parts = partsOf(entry, names, pages, i18n);
   expect(parts).toHaveLength(1);
   const [part] = parts;
   if (part?._tag !== "text") throw new Error("Expected one text part");
@@ -129,7 +146,7 @@ describe("a bot's message", () => {
       commandId: null,
     });
     expect(
-      partsOf(message, names, i18n).map((part) =>
+      partsOf(message, names, null, i18n).map((part) =>
         part._tag === "file" ? `${part.as}:${part.attachment.name}` : part.text.text,
       ),
     ).toEqual([
@@ -138,6 +155,50 @@ describe("a bot's message", () => {
       "document:scan.png",
       "video.mp4 is too big to send here. It’s in J3 Bots.",
     ]);
+  });
+});
+
+describe("an app the bot made", () => {
+  const app = Schema.decodeSync(Schema.toCodecJson(BotAppEntry))({
+    _tag: "bot-app",
+    ...base,
+    author: { _tag: "bot", botId: "lia" },
+    app: {
+      appId: "bapp_0123456789abcdef",
+      name: "Groceries",
+      icon: "list-checks",
+      version: 1,
+      note: "Tap an item once it is in the cart.",
+    },
+  });
+
+  it("opens in Telegram as a Mini App, at the page the server gives", () => {
+    const opened: Array<MiniAppPlace> = [];
+    const part = only(app, (place) => {
+      opened.push(place);
+      return "https://bots.example.com/telegram/mini-app?bot=lia&app=bapp_0123456789abcdef";
+    });
+    expect(part.text.text).toBe("Groceries\nTap an item once it is in the cart.");
+    expect(part.text.entities).toEqual([{ type: "bold", offset: 0, length: 9 }]);
+    expect(opened).toEqual([{ _tag: "app", botId: "lia", appId: "bapp_0123456789abcdef" }]);
+    expect(part.keyboard?.inline_keyboard).toEqual([
+      [
+        {
+          text: "Open",
+          web_app: {
+            url: "https://bots.example.com/telegram/mini-app?bot=lia&app=bapp_0123456789abcdef",
+          },
+        },
+      ],
+    ]);
+  });
+
+  it("says to open it in the apps when the server has no address Telegram can open", () => {
+    const part = only(app);
+    expect(part.text.text).toBe(
+      "Groceries\nTap an item once it is in the cart.\n\nOpen it in the J3 Bots app.",
+    );
+    expect(part.keyboard).toBeNull();
   });
 });
 

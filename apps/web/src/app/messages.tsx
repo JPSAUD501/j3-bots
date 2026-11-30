@@ -34,6 +34,10 @@ const loaders: Readonly<
     en: () => import("virtual:j3-bots/messages/app-window/en"),
     "pt-BR": () => import("virtual:j3-bots/messages/app-window/pt-BR"),
   },
+  "mini-app": {
+    en: () => import("virtual:j3-bots/messages/mini-app/en"),
+    "pt-BR": () => import("virtual:j3-bots/messages/mini-app/pt-BR"),
+  },
 };
 
 /** Each window's sentences in a language, fetched the first time they are read. */

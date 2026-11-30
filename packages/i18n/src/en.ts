@@ -3889,6 +3889,14 @@ export const en = {
   "telegram.away":
     "J3 Bots was off for more than a day, so what you sent here before then may not have reached it.",
   "telegram.card.answerInApp": "Answer this in the J3 Bots app.",
+  "telegram.app.open": "Open",
+  "telegram.app.inApp": "Open it in the J3 Bots app.",
+  "telegram.menu.panel": "Panel",
+  "miniApp.fromTelegram": "Open this from your bot’s chat in Telegram.",
+  "miniApp.connecting": "Connecting to J3 Bots…",
+  "miniApp.reconnecting": "Can’t reach J3 Bots. Trying again…",
+  "miniApp.ended": "This has closed. Open it again from your bot’s chat in Telegram.",
+  "miniApp.failed": "That didn’t go through. Try again.",
   "telegram.card.replyToAnswer": "Or reply to this message with an answer of your own.",
   "telegram.card.answered": "Answered: {answer}",
   "telegram.card.closed": "This was already answered or closed.",
@@ -3988,6 +3996,8 @@ export const en = {
     "Your bots stop answering on Telegram until you link an account again. Their Telegram conversations stay here.",
   "telegram.settings.bots": "Bots on Telegram",
   "telegram.settings.noBots": "None yet. Put a bot on Telegram from its details.",
+  "telegram.settings.noMiniApps":
+    "Their panels and apps open in Telegram once J3 Bots has a public https address, or Tailscale serves it.",
   "telegram.settings.turnOff": "Turn off Telegram",
   "telegram.settings.turnOffConfirm":
     "J3 Bots forgets your hub, your account and every bot’s Telegram bot. The tokens of the bots your hub made stop working, and J3 Bots forgets the others. The Telegram conversations stay here. J3 Bots can’t delete a Telegram bot: Telegram lets only you do that, with /deletebot in @BotFather.",

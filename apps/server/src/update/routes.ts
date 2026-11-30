@@ -18,7 +18,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as SqlClient from "effect/sql/SqlClient";
 import { DeviceAuth } from "../auth/DeviceAuth.ts";
-import { readText } from "../body.ts";
+import { isJson, readText } from "../body.ts";
 import { ReleaseFeed } from "../releases/ReleaseFeed.ts";
 import { SettingsService } from "../settings/SettingsService.ts";
 import { UpdateRuns } from "./UpdateRuns.ts";
@@ -47,10 +47,6 @@ const badRequest = HttpServerResponse.empty({ status: 400 });
 /** `body` as JSON with `schema`, answered with `status`. */
 const respond = <A>(schema: Schema.Codec<A, unknown>, body: A, status: number) =>
   HttpServerResponse.schemaJson(schema)(body, { status }).pipe(Effect.orDie);
-
-/** Whether a `Content-Type` header names JSON, with or without parameters. */
-const isJson = (contentType: string | undefined) =>
-  contentType?.split(";", 1)[0]?.trim().toLowerCase() === "application/json";
 
 /** The paired device a request's bearer belongs to. */
 const requestDevice = Effect.gen(function* () {

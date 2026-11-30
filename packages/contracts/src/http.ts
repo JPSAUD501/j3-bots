@@ -143,6 +143,23 @@ export const HTTP_PATHS = {
    * one. A server before 0.19 answers 404.
    */
   phoneLink: "/api/phone/link",
+  /**
+   * `POST` a `MiniAppOpen` as JSON, no credential: a Mini App's page proves
+   * itself with what Telegram gave it (decision 0136). Answers a
+   * `SocketTicketGrant` for `telegramMiniAppSocket`, or 401 with
+   * `NotAuthenticated` for a body that is not a `MiniAppOpen` or a proof
+   * that does not hold. The ticket opens no other socket.
+   */
+  telegramMiniApp: "/api/telegram/mini-app",
+  /**
+   * A Mini App's socket (`MiniAppRpcs`, JSON frames), which acts for the bot
+   * whose Mini App opened it and serves nothing else. The upgrade carries a
+   * ticket from `telegramMiniApp` in the `ticket` query parameter; one
+   * without a valid ticket is answered 401 and never becomes a socket. The
+   * server closes it when the bot is taken off Telegram or the account is
+   * unlinked, and the page proves itself again to reconnect.
+   */
+  telegramMiniAppSocket: "/api/telegram/mini-app/ws",
 } as const;
 
 /**

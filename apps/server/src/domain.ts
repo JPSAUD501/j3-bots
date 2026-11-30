@@ -6,6 +6,7 @@ import * as RecordingUploads from "./attachments/RecordingUploads.ts";
 import * as WorkImages from "./attachments/WorkImages.ts";
 import * as DeviceAuth from "./auth/DeviceAuth.ts";
 import * as Bots from "./bots/Bots.ts";
+import * as MiniApps from "./channels/telegram/MiniApps.ts";
 import * as Telegram from "./channels/telegram/Telegram.ts";
 import * as TelegramSummaries from "./channels/telegram/Summaries.ts";
 import * as BrowserHelp from "./browser/BrowserHelp.ts";
@@ -109,9 +110,10 @@ import * as WorkSteps from "./turns/WorkSteps.ts";
  * (`CloudSpeech`), the disk's free space (`DiskSpace`), the HTTP client
  * connectors' sign-ins use (`OAuthHttp`), an `McpRegistry`, the
  * `HarnessSources` J3 Bots installs harnesses from and finds the operator's
- * own with, and the `SkillRepositories` skills are installed from. Which
- * engine, browser, providers, disk, client, registry, sources and
- * repositories are the caller's: the real ones in `server.ts`, in-memory or
+ * own with, the `SkillRepositories` skills are installed from, and what
+ * `Tailscale` serves, where Telegram opens a Mini App when the server has no
+ * public address. Which engine, browser, providers, disk, client, registry,
+ * sources, repositories and Tailscale are the caller's: the real ones in `server.ts`, in-memory or
  * local ones in tests. Building it starts the turn machinery, the phone
  * worker, the reaction worker and Telegram's polls, which run for as long as
  * the layer's scope.
@@ -122,7 +124,7 @@ export const layer = Layer.mergeAll(
   Turns.layer,
   PhoneWorker.layer,
   Harnesses.layer,
-  Telegram.layer,
+  MiniApps.layer.pipe(Layer.provideMerge(Telegram.layer)),
 ).pipe(
   Layer.provideMerge(Management.layer),
   // A fill is claimed for its call's turn, through `Speech`'s turn tools; the person's are theirs.

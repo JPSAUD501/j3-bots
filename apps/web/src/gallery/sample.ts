@@ -923,6 +923,7 @@ export function sampleTeam(now: DateTime.Utc) {
       },
     ],
     creating: null,
+    miniApps: true,
   };
 
   const roomLast = lastOf(`room:${ids.newsletter}`);

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { CONNECTOR_APP_FRAME_PATH } from "@j3-bots/contracts";
 import {
   CONNECTOR_APP_FRAME_SANDBOX,
   type ConnectorAppDisplay,
@@ -28,6 +27,7 @@ import { cn } from "../lib/cn";
 import { play } from "../lib/motion";
 import { usePreferences } from "../preferences/preferences";
 import { useShownPalette } from "../themes/ThemeRuntime";
+import { AppFramePage } from "./appFramePage";
 import type { AppStageState, StageKey } from "./AppStage";
 import { MessageText } from "./MessageText";
 import { VisualTheme } from "./VisualCard";
@@ -283,6 +283,7 @@ export function AppFrame<H extends FrameHost>({
   // As a visual takes it: the gallery shows each theme side by side.
   const theme = useContext(VisualTheme) ?? appTheme;
   const { timeZone } = useClock();
+  const framePage = useContext(AppFramePage);
   const frame = useRef<HTMLIFrameElement>(null);
   const shell = useRef<HTMLDivElement>(null);
   const host = useRef<H | null>(null);
@@ -438,7 +439,7 @@ export function AppFrame<H extends FrameHost>({
         >
           <iframe
             ref={frame}
-            src={CONNECTOR_APP_FRAME_PATH}
+            src={framePage}
             sandbox={CONNECTOR_APP_FRAME_SANDBOX}
             allow=""
             title={title}

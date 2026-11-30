@@ -18,6 +18,10 @@ import * as NetAddress from "effect/net/NetAddress";
 import {
   CONNECTOR_APP_FRAME_PATH,
   CONNECTOR_APP_FRAME_POLICY,
+  MINI_APP_FRAME_PATH,
+  MINI_APP_FRAME_POLICY,
+  MINI_APP_PAGE,
+  MINI_APP_PAGE_POLICY,
   VISUAL_FRAME_PATH,
   VISUAL_FRAME_POLICY,
 } from "@j3-bots/contracts";
@@ -26,6 +30,7 @@ import * as WebClient from "./WebClient.ts";
 
 const INDEX = "<!doctype html><title>J3 Bots</title>";
 const SCRIPT = "console.log('app')";
+const APP_FRAME = "<!doctype html><title>An app's page</title>";
 /** A chunk of the size Vite writes, large enough to be worth compressing. */
 const CHUNK = Array.from({ length: 400 }, (_, i) => `export const line${i} = "${i}";`).join("\n");
 
@@ -54,7 +59,7 @@ const fixture = Effect.fn("fixture")(function* (linkedIndex: boolean) {
   yield* fs.writeFileString(path.join(root, "assets", "chunk-C5d6e7f8.js"), CHUNK);
   yield* fs.writeFileString(path.join(root, "manifest.webmanifest"), "{}");
   yield* fs.writeFileString(path.join(root, VISUAL_FRAME_PATH), "<!doctype html>");
-  yield* fs.writeFileString(path.join(root, CONNECTOR_APP_FRAME_PATH), "<!doctype html>");
+  yield* fs.writeFileString(path.join(root, CONNECTOR_APP_FRAME_PATH), APP_FRAME);
   yield* fs.symlink(path.join(secrets, "secret.txt"), path.join(root, "leak.txt"));
   yield* fs.symlink(secrets, path.join(root, "linked"));
   return root;
@@ -188,6 +193,24 @@ it.layer(NodeServices.layer)("web client", (it) => {
         assert.isUndefined(response.headers["x-frame-options"]);
       }),
     ),
+  );
+
+  it.effect(
+    "lets Telegram Web alone frame a Mini App, and its app's page, which a connector app's is",
+    () =>
+      serving(
+        Effect.gen(function* () {
+          const page = yield* get(`${MINI_APP_PAGE}?bot=b1`, "text/html");
+          assert.strictEqual(yield* page.text, INDEX);
+          assert.strictEqual(page.headers["content-security-policy"], MINI_APP_PAGE_POLICY);
+          assert.isUndefined(page.headers["x-frame-options"]);
+
+          const frame = yield* get(MINI_APP_FRAME_PATH, "text/html");
+          assert.strictEqual(yield* frame.text, APP_FRAME);
+          assert.strictEqual(frame.headers["content-security-policy"], MINI_APP_FRAME_POLICY);
+          assert.isUndefined(frame.headers["x-frame-options"]);
+        }),
+      ),
   );
 
   it.effect("names each file's media type and caches only hashed assets for good", () =>

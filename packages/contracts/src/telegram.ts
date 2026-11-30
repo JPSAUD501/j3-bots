@@ -57,7 +57,7 @@ export type TelegramHub = typeof TelegramHub.Type;
 /**
  * The person's Telegram account, linked through the hub. It speaks with the
  * operator's authority, so it is a device too (`deviceId`), which revoking
- * unlinks.
+ * unlinks. A Mini App it opens acts for one bot alone (decision 0136).
  */
 export const TelegramAccount = Schema.Struct({
   name: Label,
@@ -85,13 +85,16 @@ export type TelegramBot = typeof TelegramBot.Type;
  * Telegram as the server has it: the hub, the linked account, each bot's
  * Telegram bot, and the bot whose Telegram bot the hub is waiting to be
  * created (`creating`), until the person confirms it in Telegram or ten
- * minutes pass.
+ * minutes pass. `miniApps` says Telegram can open the bots' panels and apps
+ * (decision 0136): the server has a public https address, or Tailscale serves
+ * it. Without either a client says so where Telegram is set up.
  */
 export const TelegramStatus = Schema.Struct({
   hub: Schema.NullOr(TelegramHub),
   account: Schema.NullOr(TelegramAccount),
   bots: Schema.Array(TelegramBot),
   creating: Schema.NullOr(BotId),
+  miniApps: Schema.Boolean,
 });
 export type TelegramStatus = typeof TelegramStatus.Type;
 
@@ -185,9 +188,10 @@ export const TelegramRpcs = RpcGroup.make(
   }),
   /**
    * Turns Telegram off: forgets the hub, the linked account and every bot's
-   * Telegram bot, and deletes their tokens. The bots stay in Telegram, where
-   * the person deletes them in BotFather; their Telegram conversations stay
-   * in J3 Bots.
+   * Telegram bot. The hub revokes the tokens of the Telegram bots it made,
+   * and the server forgets the others'. The Telegram bots stay in Telegram,
+   * where the person deletes them in BotFather; their Telegram conversations
+   * stay in J3 Bots.
    */
   Rpc.make("telegram.disconnect", { error: CommandError }),
   /**

@@ -17,6 +17,7 @@ import { Route as GalleryRouteImport } from './routes/gallery'
 import { Route as BrowserRouteImport } from './routes/browser'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as TelegramMiniAppRouteImport } from './routes/telegram.mini-app'
 import { Route as AppWindowAppIdRouteImport } from './routes/app-window.$appId'
 import { Route as AppAppsIndexRouteImport } from './routes/_app/apps.index'
 import { Route as AppRoomsRoomIdRouteImport } from './routes/_app/rooms.$roomId'
@@ -52,6 +53,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => AppRoute,
+} as any)
+const TelegramMiniAppRoute = TelegramMiniAppRouteImport.update({
+  id: '/telegram/mini-app',
+  path: '/telegram/mini-app',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AppWindowAppIdRoute = AppWindowAppIdRouteImport.update({
   id: '/app-window/$appId',
@@ -91,6 +97,7 @@ export interface FileRoutesByFullPath {
   '/quick': typeof QuickRoute
   '/record': typeof RecordRoute
   '/app-window/$appId': typeof AppWindowAppIdRoute
+  '/telegram/mini-app': typeof TelegramMiniAppRoute
   '/apps/$appId': typeof AppAppsAppIdRoute
   '/bots/$botId': typeof AppBotsBotIdRoute
   '/rooms/$roomId': typeof AppRoomsRoomIdRoute
@@ -103,6 +110,7 @@ export interface FileRoutesByTo {
   '/quick': typeof QuickRoute
   '/record': typeof RecordRoute
   '/app-window/$appId': typeof AppWindowAppIdRoute
+  '/telegram/mini-app': typeof TelegramMiniAppRoute
   '/': typeof AppIndexRoute
   '/apps/$appId': typeof AppAppsAppIdRoute
   '/bots/$botId': typeof AppBotsBotIdRoute
@@ -118,6 +126,7 @@ export interface FileRoutesById {
   '/quick': typeof QuickRoute
   '/record': typeof RecordRoute
   '/app-window/$appId': typeof AppWindowAppIdRoute
+  '/telegram/mini-app': typeof TelegramMiniAppRoute
   '/_app/': typeof AppIndexRoute
   '/_app/apps/$appId': typeof AppAppsAppIdRoute
   '/_app/bots/$botId': typeof AppBotsBotIdRoute
@@ -134,6 +143,7 @@ export interface FileRouteTypes {
     | '/quick'
     | '/record'
     | '/app-window/$appId'
+    | '/telegram/mini-app'
     | '/apps/$appId'
     | '/bots/$botId'
     | '/rooms/$roomId'
@@ -146,6 +156,7 @@ export interface FileRouteTypes {
     | '/quick'
     | '/record'
     | '/app-window/$appId'
+    | '/telegram/mini-app'
     | '/'
     | '/apps/$appId'
     | '/bots/$botId'
@@ -160,6 +171,7 @@ export interface FileRouteTypes {
     | '/quick'
     | '/record'
     | '/app-window/$appId'
+    | '/telegram/mini-app'
     | '/_app/'
     | '/_app/apps/$appId'
     | '/_app/bots/$botId'
@@ -175,6 +187,7 @@ export interface RootRouteChildren {
   QuickRoute: typeof QuickRoute
   RecordRoute: typeof RecordRoute
   AppWindowAppIdRoute: typeof AppWindowAppIdRoute
+  TelegramMiniAppRoute: typeof TelegramMiniAppRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -220,6 +233,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/'
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/telegram/mini-app': {
+      id: '/telegram/mini-app'
+      path: '/telegram/mini-app'
+      fullPath: '/telegram/mini-app'
+      preLoaderRoute: typeof TelegramMiniAppRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/app-window/$appId': {
       id: '/app-window/$appId'
@@ -293,6 +313,7 @@ const rootRouteChildren: RootRouteChildren = {
   QuickRoute: QuickRoute,
   RecordRoute: RecordRoute,
   AppWindowAppIdRoute: AppWindowAppIdRoute,
+  TelegramMiniAppRoute: TelegramMiniAppRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

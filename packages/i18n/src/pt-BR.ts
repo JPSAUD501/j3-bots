@@ -3954,6 +3954,14 @@ const sentences = {
   "telegram.away":
     "O J3 Bots ficou desligado por mais de um dia, então o que você mandou aqui antes disso pode não ter chegado.",
   "telegram.card.answerInApp": "Responda isto no app do J3 Bots.",
+  "telegram.app.open": "Abrir",
+  "telegram.app.inApp": "Abra no app do J3 Bots.",
+  "telegram.menu.panel": "Painel",
+  "miniApp.fromTelegram": "Abra pelo chat do seu bot no Telegram.",
+  "miniApp.connecting": "Conectando ao J3 Bots…",
+  "miniApp.reconnecting": "Sem conexão com o J3 Bots. Tentando de novo…",
+  "miniApp.ended": "Isto foi fechado. Abra de novo pelo chat do seu bot no Telegram.",
+  "miniApp.failed": "Não deu certo. Tente de novo.",
   "telegram.card.replyToAnswer": "Ou responda a esta mensagem com uma resposta sua.",
   "telegram.card.answered": "Respondido: {answer}",
   "telegram.card.closed": "Isto já foi respondido ou fechado.",
@@ -4051,6 +4059,8 @@ const sentences = {
     "Seus bots param de responder no Telegram até você conectar uma conta de novo. As conversas do Telegram continuam aqui.",
   "telegram.settings.bots": "Bots no Telegram",
   "telegram.settings.noBots": "Nenhum ainda. Coloque um bot no Telegram pelos detalhes dele.",
+  "telegram.settings.noMiniApps":
+    "Os painéis e apps deles abrem no Telegram quando o J3 Bots tiver um endereço https público ou o Tailscale servir ele.",
   "telegram.settings.turnOff": "Desligar o Telegram",
   "telegram.settings.turnOffConfirm":
     "O J3 Bots esquece seu hub, sua conta e o bot do Telegram de cada bot. Os tokens dos bots que o seu hub criou param de funcionar, e o J3 Bots esquece os outros. As conversas do Telegram continuam aqui. O J3 Bots não consegue apagar um bot do Telegram: só você pode, com /deletebot no @BotFather.",

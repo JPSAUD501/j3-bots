@@ -61,6 +61,24 @@ const defectGuard = Layer.effect(
 const refuse = HttpServerResponse.jsonUnsafe(new NotAuthenticated(), { status: 401 });
 
 /**
+ * A socket of the request's upgrade that serves `group` with `handlers`, an
+ * RPC server of its own: each defect fails its own request alone
+ * (`DefectGuard`). It closes when its client closes it.
+ */
+export const serveRpcs = <Rpcs extends Rpc.Any, R>(
+  group: RpcGroup.RpcGroup<Rpcs>,
+  handlers: Layer.Layer<Rpc.ToHandler<Rpcs> | Rpc.Middleware<Rpcs>, never, R>,
+) =>
+  Effect.gen(function* () {
+    const { protocol, httpEffect } = yield* RpcServer.makeProtocolWithHttpEffectWebsocket;
+    yield* RpcServer.make(group.middleware(DefectGuard), { disableFatalDefects: true }).pipe(
+      Effect.provideService(RpcServer.Protocol, protocol),
+      Effect.forkScoped,
+    );
+    return yield* httpEffect;
+  }).pipe(Effect.provide([handlers, defectGuard]), Effect.provide(RpcSerialization.layerJson));
+
+/**
  * The RPC socket at `HTTP_PATHS.rpc`. The upgrade is authenticated once, with
  * the device token as a bearer or with a single-use ticket; an upgrade without
  * one is answered 401 and never becomes a socket. Each socket gets its own RPC
@@ -82,22 +100,9 @@ export const layer = <Rpcs extends Rpc.Any, R>(
       const device = yield* auth.authenticate(credential.value).pipe(Effect.option);
       if (Option.isNone(device)) return refuse;
       const deviceId = device.value;
-
-      const socket = Effect.gen(function* () {
-        const { protocol, httpEffect } = yield* RpcServer.makeProtocolWithHttpEffectWebsocket;
-        yield* RpcServer.make(group.middleware(DefectGuard), { disableFatalDefects: true }).pipe(
-          Effect.provideService(RpcServer.Protocol, protocol),
-          Effect.forkScoped,
-        );
-        return yield* httpEffect;
-      }).pipe(
-        Effect.provide([handlers, defectGuard]),
-        Effect.provideService(CurrentDevice, { id: deviceId }),
-      );
-
       return yield* Effect.raceFirst(
-        socket,
+        serveRpcs(group, handlers).pipe(Effect.provideService(CurrentDevice, { id: deviceId })),
         auth.revoked(deviceId).pipe(Effect.as(HttpServerResponse.empty())),
       );
-    }).pipe(Effect.provide(RpcSerialization.layerJson)),
+    }),
   );

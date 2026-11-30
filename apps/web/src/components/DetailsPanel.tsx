@@ -2,7 +2,6 @@
 import {
   type BotAppId,
   type BotAppSummary,
-  hasSeveralSteps,
   type Attachment,
   type Bot,
   type BotFile,
@@ -15,29 +14,23 @@ import {
   type Room,
   type Routine,
   type RoutineId,
-  type RoutineStep,
   type TelegramSummary,
 } from "@j3-bots/contracts";
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
-  CalendarClockIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-  CirclePauseIcon,
   CpuIcon,
   FileTextIcon,
   GlobeIcon,
   NotebookTextIcon,
   PencilIcon,
-  EyeIcon,
-  PlugZapIcon,
   RotateCcwIcon,
   Share2Icon,
   ShieldCheckIcon,
   SquareIcon,
   Trash2Icon,
-  WebhookIcon,
   XIcon,
 } from "lucide-react";
 import {
@@ -45,20 +38,16 @@ import {
   useEffectEvent,
   useRef,
   useState,
-  type ReactElement,
   type ReactNode,
   type Ref,
   type RefObject,
 } from "react";
 import {
-  asksYou,
   BROWSER_SETUP_DOCS,
   botStop,
   connectorsOf,
   roomStop,
   type Teammate,
-  trackCast,
-  trackTrigger,
   unarchivable,
 } from "@j3-bots/client-runtime/presentation";
 import { useBots, useI18n, usePresentation } from "../app/context";
@@ -72,7 +61,6 @@ import {
   memoryFileName,
   pairLine,
   permissionModeText,
-  routineLines,
 } from "@j3-bots/client-runtime/wording";
 import { RoomAvatar } from "./avatar/BotAvatar";
 import { LiveBotAvatar } from "./avatar/mood";
@@ -81,7 +69,7 @@ import { AppTile } from "./apps/parts";
 import { DocsLink } from "./DocsLink";
 import { FileCard } from "./FileCard";
 import { cardFace, cardRegion, useBotCard } from "./BotCard";
-import { RoutineSentence } from "./RoutineTrack";
+import { RoutineRow } from "./RoutineRow";
 import { Button } from "./ui/button";
 import { SkeletonRows } from "./ui/skeleton";
 import { Confirm } from "./ui/confirm";
@@ -646,113 +634,6 @@ function DeleteBot({ name, body, onDelete }: { name: string; body: string; onDel
       <Trash2Icon aria-hidden />
       {t("details.delete", { name })}
     </Confirm>
-  );
-}
-
-/**
- * A routine: name, schedule in words, next run, last result, and a switch to
- * pause it. The rest of the row opens its recent runs.
- */
-function RoutineRow({
-  routine,
-  onToggle,
-  onOpen,
-}: {
-  routine: Routine;
-  onToggle: (enabled: boolean) => void;
-  onOpen: () => void;
-}) {
-  const ctx = usePresentation();
-  const { pluralParts, t } = ctx.i18n;
-  const lines = routineLines(routine, ctx);
-  // A routine with several steps reads back as its sentence, with who does it.
-  const steps = hasSeveralSteps(routine.steps, routine.botId) ? routine.steps : null;
-  const Icon = !routine.enabled
-    ? CirclePauseIcon
-    : routine.trigger._tag === "webhook"
-      ? WebhookIcon
-      : routine.trigger._tag === "event"
-        ? PlugZapIcon
-        : routine.trigger._tag === "page"
-          ? EyeIcon
-          : CalendarClockIcon;
-  return (
-    <li className="flex items-center gap-1">
-      <button type="button" onClick={onOpen} title={t("routine.runs.hint")} className={rowButton}>
-        <Icon
-          aria-hidden
-          className={cn(
-            "mt-0.5 size-4 shrink-0",
-            routine.enabled ? "text-success" : "text-muted-foreground",
-          )}
-        />
-        <span className="flex min-w-0 flex-1 flex-col">
-          {steps === null ? (
-            <>
-              <span className="truncate text-sm font-medium">{routine.name}</span>
-              <span
-                className={cn("text-xs text-muted-foreground", lines.expression && "font-mono")}
-              >
-                {lines.schedule}
-              </span>
-            </>
-          ) : (
-            <>
-              <span className="flex min-w-0 items-center gap-2">
-                <span className="truncate text-sm font-medium">{routine.name}</span>
-                <RoutineCast steps={steps} />
-              </span>
-              <RoutineSentence
-                trigger={trackTrigger(routine.trigger, routine.connectorName ?? null)}
-                steps={steps}
-                className="line-clamp-2 text-xs text-muted-foreground"
-              />
-            </>
-          )}
-          {lines.status && (
-            <span
-              className={cn(
-                "text-2xs",
-                lines.status.blocked ? "text-blocked" : "text-muted-foreground",
-              )}
-            >
-              {lines.status.text}
-            </span>
-          )}
-          {lines.lastRun && (
-            // Only what went wrong is drawn in the blocked color; the run count stays quiet.
-            <span className="text-2xs text-muted-foreground">
-              {pluralParts<"routine.lastRunWithCount", ReactElement>(
-                "routine.lastRunWithCount",
-                routine.runCount,
-                {
-                  lastRun: (
-                    <span key="lastRun" className={cn(lines.lastRun.failed && "text-blocked")}>
-                      {lines.lastRun.text}
-                    </span>
-                  ),
-                },
-              )}
-            </span>
-          )}
-        </span>
-      </button>
-      <span className="shrink-0 pe-2">
-        <Switch checked={routine.enabled} onCheckedChange={onToggle} aria-label={routine.name} />
-      </span>
-    </li>
-  );
-}
-
-/** Who does a routine's steps, as small faces, and an amber dot when it stops for the operator's yes. */
-function RoutineCast({ steps }: { steps: ReadonlyArray<RoutineStep> }) {
-  return (
-    <span aria-hidden className="flex shrink-0 items-center gap-0.5">
-      {trackCast(steps).map((botId) => (
-        <FaceOf key={botId} botId={botId} size={16} />
-      ))}
-      {asksYou(steps) && <span className="ms-0.5 size-1.5 rounded-pill bg-waiting" />}
-    </span>
   );
 }
 

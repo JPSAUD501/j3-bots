@@ -125,6 +125,30 @@ const appsAreYours: Feature = {
   pulls: [493],
 };
 
+const panel: Feature = {
+  title: {
+    en: "A bot’s panel and apps, inside Telegram",
+    "pt-BR": "O painel e os apps de um bot, dentro do Telegram",
+  },
+  body: [
+    {
+      en: "Panel, beside the message field of a bot’s Telegram chat, opens the bot’s panel right there: what it is doing, with Stop while it works, its routines to turn on and off, whether it may use its browser, and the apps it made. An app’s card in Telegram has Open, which opens the app there too, with its data as in the app. The panel reaches only that bot: nothing else of J3 Bots opens from Telegram.",
+      "pt-BR":
+        "Painel, ao lado do campo de mensagem da conversa de um bot no Telegram, abre o painel do bot ali mesmo: o que ele está fazendo, com Parar enquanto trabalha, as rotinas dele para ligar e desligar, se ele pode usar o navegador e os apps que ele fez. O cartão de um app no Telegram tem Abrir, que abre o app ali também, com os dados como no app. O painel alcança só aquele bot: nada mais do J3 Bots abre pelo Telegram.",
+    },
+    {
+      en: "Telegram opens it from your server’s public https address, or from Tailscale on a phone in your tailnet. Without either, Settings → Telegram says so, and an app’s card says to open it in the app.",
+      "pt-BR":
+        "O Telegram o abre pelo endereço https público do seu servidor, ou pelo Tailscale num celular da sua tailnet. Sem nenhum dos dois, Configurações → Telegram avisa, e o cartão de um app diz para abri-lo no app.",
+    },
+  ],
+  where: {
+    en: "Panel, in a bot’s chat on Telegram.",
+    "pt-BR": "Painel, na conversa de um bot no Telegram.",
+  },
+  pulls: [491],
+};
+
 export const v0_20_0: ReleaseNotes = {
   version: "0.20.0",
   summary: {
@@ -153,7 +177,7 @@ export const v0_20_0: ReleaseNotes = {
   areas: [
     {
       title: { en: "Telegram", "pt-BR": "Telegram" },
-      features: [telegram],
+      features: [telegram, panel],
     },
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
@@ -255,6 +279,13 @@ export const v0_20_0: ReleaseNotes = {
         },
         {
           text: {
+            en: "A bot’s panel and apps opened in Telegram itself: the page, its Back button and its colors were checked only by tests, with what Telegram opens it with signed as Telegram signs it, by a key of the tests’ own.",
+            "pt-BR":
+              "O painel e os apps de um bot abertos no próprio Telegram: a página, o botão Voltar e as cores dela foram conferidos só por testes, com o que o Telegram passa para ela assinado como o Telegram assina, por uma chave dos próprios testes.",
+          },
+        },
+        {
+          text: {
             en: "The Telegram history and sections on Android, checked only by their types and tests.",
             "pt-BR":
               "O histórico e as seções do Telegram no Android, conferidos só pelos tipos e testes deles.",
@@ -311,6 +342,13 @@ export const v0_20_0: ReleaseNotes = {
             en: "A card of several questions, a bot asking for help in its browser and a bot asking for a secret are answered only in the app, as the card says in Telegram.",
             "pt-BR":
               "Um cartão de várias perguntas, um bot pedindo ajuda no navegador dele e um bot pedindo um segredo são respondidos só no app, como o cartão avisa no Telegram.",
+          },
+        },
+        {
+          text: {
+            en: "An app opened in Telegram can’t be pinned or archived there, nor propose a message to its bot: do that in the app.",
+            "pt-BR":
+              "Um app aberto no Telegram não pode ser fixado nem arquivado lá, nem propor uma mensagem ao bot: faça isso no app.",
           },
         },
         {

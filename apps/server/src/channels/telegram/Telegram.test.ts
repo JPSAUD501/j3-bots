@@ -1,20 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, it } from "@effect/vitest";
 import type { FakeMessage, FakeUser } from "@j3-bots/channel-telegram/testing";
-import {
-  type BotId,
-  CommandId,
-  type Entry,
-  type EntryId,
-  EntryOrder,
-  type TelegramStatus,
-} from "@j3-bots/contracts";
+import { type BotId, CommandId, type Entry, type EntryId, EntryOrder } from "@j3-bots/contracts";
 import { TestEngineControl } from "@j3-bots/engine-t3/testing";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { Bots } from "../../bots/Bots.ts";
 import { Entries } from "../../entries/Entries.ts";
@@ -22,7 +14,15 @@ import { Roster } from "../../roster/Roster.ts";
 import { SettingsService } from "../../settings/SettingsService.ts";
 import { TestCloudSpeech } from "../../testing/cloudSpeech.ts";
 import * as TestDomain from "../../testing/domain.ts";
+import * as TestTailscale from "../../testing/tailscale.ts";
 import { TestBotApi } from "../../testing/telegram.ts";
+import {
+  linked,
+  onTelegram,
+  person,
+  statusNow,
+  statusWhere,
+} from "../../testing/telegramAccount.ts";
 import {
   botAsks,
   command,
@@ -42,19 +42,7 @@ import { Telegram } from "./Telegram.ts";
 // Bot API on loopback: the person links their account through their hub,
 // gets a Telegram bot for a bot of theirs, and talks to it there.
 
-const person: FakeUser = { id: 424_242, is_bot: false, first_name: "Rita", language_code: "en" };
 const stranger: FakeUser = { id: 999_001, is_bot: false, first_name: "Someone" };
-
-const statusNow = Effect.gen(function* () {
-  const status = yield* Stream.runHead((yield* Telegram).status);
-  if (Option.isNone(status)) return yield* Effect.die("Telegram reports no status");
-  return status.value;
-});
-
-const statusWhere = (holds: (status: TelegramStatus) => boolean) =>
-  eventually(
-    statusNow.pipe(Effect.map((status) => (holds(status) ? Option.some(status) : Option.none()))),
-  );
 
 /** The bot's Telegram conversation, oldest first. */
 const telegramEntries = (botId: BotId) =>
@@ -102,28 +90,6 @@ const buttonsOf = (message: FakeMessage): ReadonlyArray<string> =>
     onSome: (keyboard) =>
       keyboard.inline_keyboard.flatMap((row) => row.map((button) => button.text)),
   });
-
-/** A hub set up and the person's account linked through it. */
-const linked = Effect.gen(function* () {
-  const fake = yield* TestBotApi;
-  const telegram = yield* Telegram;
-  const hub = fake.createBot({ username: "rita_hub_bot", name: "Rita's hub", canManageBots: true });
-  assert.deepStrictEqual(yield* telegram.setHub(Redacted.make(hub.token)), { _tag: "saved" });
-  const code = new URL((yield* telegram.startLink).url).searchParams.get("start") ?? "";
-  fake.sendText(hub.token, person, `/start ${code}`);
-  const status = yield* statusWhere((each) => each.account !== null);
-  return { fake, telegram, hub, code, status };
-});
-
-/** A bot of the person's with a Telegram bot the hub created, the person linked. */
-const onTelegram = Effect.gen(function* () {
-  const { fake, telegram, hub } = yield* linked;
-  const bot = yield* createBot("Lia");
-  yield* telegram.addBot(bot.id);
-  const created = fake.createManagedBot(hub.token, person, { username: "lia_j3bot", name: "Lia" });
-  yield* statusWhere((status) => status.bots.some((each) => each.botId === bot.id));
-  return { fake, hub, bot, token: created.token, telegramId: created.user.id };
-});
 
 /** The calls the hub made to revoke a managed bot's token, by that bot's id. */
 const revocationsOf = (telegramId: number) =>
@@ -239,6 +205,37 @@ it.effect("wakes the bot in its Telegram conversation, saying so, and answers th
     const app = yield* (yield* Entries).latest({ _tag: "conversation", botId: bot.id }, 50);
     assert.isFalse(app.some((entry) => entry._tag === "message" && entry.text.includes("eight")));
   }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);
+
+it.effect(
+  "opens the bot's panel from its menu button while Tailscale serves the bots, and not after",
+  () => {
+    const name = "pc.example-tailnet.ts.net";
+    const machine = TestTailscale.readyMachine({
+      serve: {
+        TCP: { "443": { HTTPS: true } },
+        Web: { [`${name}:443`]: { Handlers: { "/": { Proxy: "http://127.0.0.1:3737" } } } },
+      },
+    });
+    return Effect.gen(function* () {
+      const { fake, bot, telegramId } = yield* onTelegram;
+      const menu = yield* fake.awaitCall("setChatMenuButton");
+      assert.strictEqual(menu.botId, telegramId);
+      assert.deepStrictEqual(menu.params["menu_button"], {
+        type: "web_app",
+        text: "Panel",
+        web_app: { url: `https://${name}/telegram/mini-app?bot=${bot.id}` },
+      });
+      assert.isTrue((yield* statusNow).miniApps);
+
+      // The person turns Tailscale off: the menu button is Telegram's own again.
+      machine.serve = {};
+      yield* TestClock.adjust("5 minutes");
+      const cleared = yield* fake.awaitCall("setChatMenuButton", 2);
+      assert.deepStrictEqual(cleared.params["menu_button"], { type: "default" });
+      assert.isFalse((yield* statusNow).miniApps);
+    }).pipe(Effect.provide(TestDomain.layerWithTelegramAndTailscale(machine)));
+  },
 );
 
 /** The person sends the bot a voice message whose file holds `bytes`. Returns its message id. */

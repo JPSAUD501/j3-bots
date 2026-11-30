@@ -12,6 +12,7 @@ What a browser loads before each window of the web client can show anything, in 
 | `quick` | Quick access, the desktop app's small window |
 | `record` | The desktop app's screen recorder |
 | `app-window` | A bot app in its own window, on the desktop app |
+| `mini-app` | A bot's panel and apps, opened in Telegram (decision 0136) |
 
 The budgets live in `apps/web/bundle-budget.json`. CI's **Web budget** step builds the client and checks them:
 
@@ -24,7 +25,7 @@ The report lists each window's first load raw and gzipped against its budget, an
 
 **Over budget.** First ask whether the window needs the new code before it shows anything. A dialog, a page of Settings, a viewer or anything else opened from the app once it is up is a `deferred` component (`apps/web/src/lib/deferred.tsx`), which keeps it out of the first load. Deferring costs what moving shared code costs (below), so measure every window, not only the one it leaves; a component reached only through a module that brings more with it moves to a module of its own. If the window does need it, raise its budget by hand to the next KiB above what it measures, and say in the pull request what grew and why; `--update`, with its 2 %, is for a window's first budget.
 
-**Shared code stays shared.** Moving code every window loads behind an `import()` of its own (a contract's schemas, a store) usually makes every window's first load larger: the bundler splits the chunk the windows share around what the new chunk needs, and each window then loads both halves and the names they pass each other. Loading the bot apps' RPCs that way grew the recorder's first load by 2.7 KiB, though the schemas it took out weigh 0.9 KiB. Measure before you move it.
+**Shared code stays shared.** Moving code every window loads behind an `import()` of its own (a contract's schemas, a store) usually makes every window's first load larger: the bundler splits the chunk the windows share around what the new chunk needs, and each window then loads both halves and the names they pass each other. Loading the bot apps' RPCs that way grew the recorder's first load by 2.7 KiB, though the schemas it took out weigh 0.9 KiB. Measure before you move it. A new window that shares the app's parts does the same: the Mini App's page split five modules out of the chunk the windows start from, and every other window's first load grew by about 3 KiB gzipped, with the same bytes raw.
 
 **Only what a window uses.** `contracts`, `client-runtime` and `design-tokens` declare in their `package.json` that importing them does nothing but define (`"sideEffects"`; design-tokens' stylesheets are the exception). So a window that imports one name through a package's index loads the module that defines it, not every module the index lists. Without it, everything an index reaches went into the code all three windows share: the recorder's first load carried the conversations' store and the themes the app draws, 56 KiB it never ran. Keep it true: a module in those packages declares at its top level and runs nothing there that another module counts on, as the bundler drops a module none of whose names a window uses.
 
