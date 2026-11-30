@@ -148,6 +148,45 @@ it.effect("links the person's account through the hub's link, which works once",
   }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
 );
 
+it.effect("turns on the hub's Bot Management Mode as its token is saved", () =>
+  Effect.gen(function* () {
+    const fake = yield* TestBotApi;
+    const hub = fake.createBot({ username: "rita_hub_bot", name: "Rita's hub" });
+    yield* (yield* Telegram).setHub(Redacted.make(hub.token));
+    const turnedOn = yield* fake.awaitCall("setMySettings");
+    assert.deepStrictEqual(turnedOn.params, { can_manage_bots: true });
+    assert.isTrue((yield* statusNow).hub?.canManageBots);
+  }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);
+
+it.effect(
+  "says when Telegram does not turn on the hub's Bot Management Mode, and tries again every few minutes",
+  () =>
+    Effect.gen(function* () {
+      const fake = yield* TestBotApi;
+      const hub = fake.createBot({ username: "rita_hub_bot", name: "Rita's hub" });
+      fake.refuseNext("setMySettings", { code: 400, description: "Bad Request: not allowed" });
+      yield* (yield* Telegram).setHub(Redacted.make(hub.token));
+      assert.isFalse((yield* statusNow).hub?.canManageBots);
+      yield* TestClock.adjust("5 minutes");
+      yield* statusWhere((status) => status.hub?.canManageBots === true);
+    }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);
+
+it.effect("takes the hub's Bot Management Mode as on only once Telegram's getMe says so", () =>
+  Effect.gen(function* () {
+    const fake = yield* TestBotApi;
+    const hub = fake.createBot({
+      username: "rita_hub_bot",
+      name: "Rita's hub",
+      keepsManagementOff: true,
+    });
+    yield* (yield* Telegram).setHub(Redacted.make(hub.token));
+    yield* fake.awaitCall("setMySettings");
+    assert.isFalse((yield* statusNow).hub?.canManageBots);
+  }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);
+
 it.effect("has the hub create a bot's Telegram bot that only the person can reach", () =>
   Effect.gen(function* () {
     const { fake, bot } = yield* onTelegram;

@@ -9,15 +9,20 @@ import type {
 import type { KeyWith } from "@j3-bots/i18n";
 import * as DateTime from "effect/DateTime";
 import * as Redacted from "effect/Redacted";
-import { ExternalLinkIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, ExternalLinkIcon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { useI18n } from "../../app/context";
+import { writeClipboard } from "../../lib/clipboard";
 import { cn } from "../../lib/cn";
 import { Button } from "../ui/button";
 import { lineField } from "../ui/field";
+import { Hint } from "../ui/tooltip";
 
 /** The longest token Telegram's API takes here (`TelegramToken`). */
 const MAX_TOKEN_LENGTH = 200;
+
+/** How long Copy shows it copied, in ms. */
+const COPIED_FOR = 1500;
 
 const refusals: Record<TelegramTokenRefusal, KeyWith> = {
   "not-a-token": "telegram.refusal.notAToken",
@@ -51,6 +56,41 @@ export function TelegramLinkButton({
       <ExternalLinkIcon aria-hidden />
       {children}
     </Button>
+  );
+}
+
+/**
+ * Copies `text`, and says for a moment that it did, or that it could not.
+ * `label` names what it copies, where Copy alone would not.
+ */
+export function CopyButton({ text, label }: { readonly text: string; readonly label?: string }) {
+  const { t } = useI18n();
+  const [copied, setCopied] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (copied === null) return;
+    const timer = window.setTimeout(() => setCopied(null), COPIED_FOR);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  const name = label ?? t("telegram.copy");
+  return (
+    <Hint label={copied === false ? t("telegram.copyFailed") : name} side="bottom">
+      <Button
+        variant="ghost-muted"
+        size="icon-sm"
+        className={cn("size-7", copied === false && "text-blocked")}
+        aria-label={name}
+        onClick={() => void writeClipboard(text).then(setCopied)}
+      >
+        {copied === true ? (
+          <CheckIcon aria-hidden className="size-3.5" />
+        ) : (
+          <CopyIcon aria-hidden className="size-3.5" />
+        )}
+        <span role="status" className="sr-only">
+          {copied === false ? t("telegram.copyFailed") : ""}
+        </span>
+      </Button>
+    </Hint>
   );
 }
 

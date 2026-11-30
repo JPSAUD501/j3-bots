@@ -47,7 +47,9 @@ export interface FakeMessage {
 interface FakeBot {
   readonly user: FakeUser;
   readonly token: string;
-  readonly canManageBots: boolean;
+  canManageBots: boolean;
+  /** Telegram takes `setMySettings(can_manage_bots)` from it, yet leaves management off. */
+  readonly keepsManagementOff: boolean;
   /** The bot that manages this one, and who owns it. */
   readonly manager: { readonly botId: number; readonly owner: FakeUser } | null;
   accessRestricted: boolean;
@@ -80,11 +82,15 @@ export interface FakeRefusal {
 export interface FakeBotApi {
   /** Where the fake serves, for `layerAt`. */
   readonly origin: string;
-  /** A bot made by hand in BotFather; `canManageBots` turns on its management mode. */
+  /**
+   * A bot made by hand in BotFather; `canManageBots` turns on its management
+   * mode, which `setMySettings` turns on too, unless `keepsManagementOff`.
+   */
   readonly createBot: (input: {
     readonly username: string;
     readonly name: string;
     readonly canManageBots?: boolean;
+    readonly keepsManagementOff?: boolean;
   }) => { readonly token: string; readonly user: FakeUser };
   /**
    * The person `owner` confirms the creation of a bot managed by `managerToken`:
@@ -263,7 +269,12 @@ export const make: Effect.Effect<FakeBotApi, never, import("effect/Scope").Scope
     const tokenFor = (id: number) => `${id}:FAKE${"x".repeat(31)}${id.toString(36)}`;
 
     const addBot = (
-      input: { readonly username: string; readonly name: string; readonly canManageBots?: boolean },
+      input: {
+        readonly username: string;
+        readonly name: string;
+        readonly canManageBots?: boolean;
+        readonly keepsManagementOff?: boolean;
+      },
       manager: FakeBot["manager"],
     ): FakeBot => {
       const id = nextBotId++;
@@ -271,6 +282,7 @@ export const make: Effect.Effect<FakeBotApi, never, import("effect/Scope").Scope
         user: { id, is_bot: true, first_name: input.name, username: input.username },
         token: tokenFor(id),
         canManageBots: input.canManageBots === true,
+        keepsManagementOff: input.keepsManagementOff === true,
         manager,
         accessRestricted: false,
         revoked: false,
@@ -606,8 +618,12 @@ export const make: Effect.Effect<FakeBotApi, never, import("effect/Scope").Scope
         case "setMyName":
         case "setMyShortDescription":
         case "setMyDescription":
+        case "setMySettings": {
+          const manages = params["can_manage_bots"];
+          if (typeof manages === "boolean" && !bot.keepsManagementOff) bot.canManageBots = manages;
+          return ok(response, true);
+        }
         case "setMyCommands":
-        case "setMySettings":
         case "setMyProfilePhoto":
         case "setChatMenuButton":
           return ok(response, true);

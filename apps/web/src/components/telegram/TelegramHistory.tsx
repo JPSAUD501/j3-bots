@@ -16,19 +16,15 @@ import type {
 import {
   CircleAlertIcon,
   BanIcon,
-  CheckIcon,
   ChevronLeftIcon,
-  CopyIcon,
   ExternalLinkIcon,
   type LucideIcon,
   ReplyIcon,
   UnlinkIcon,
   XIcon,
 } from "lucide-react";
-import { type ReactNode, type Ref, type RefObject, useEffect, useState } from "react";
+import { type ReactNode, type Ref, type RefObject, useState } from "react";
 import { useI18n } from "../../app/context";
-import { writeClipboard } from "../../lib/clipboard";
-import { cn } from "../../lib/cn";
 import { useConversationView } from "../../shell/conversationView";
 import type { ConversationView, ShellIntents } from "../../shell/data";
 import { LiveBotAvatar } from "../avatar/mood";
@@ -37,10 +33,7 @@ import { Timeline, type TimelineIntents } from "../Timeline";
 import { scrollToEnd, ToLatest } from "../ToLatest";
 import { Button } from "../ui/button";
 import { Hint } from "../ui/tooltip";
-import { TelegramLinkButton } from "./parts";
-
-/** How long Copy shows it copied, in ms. */
-const COPIED_FOR = 1500;
+import { CopyButton, TelegramLinkButton } from "./parts";
 
 /** What the history does: the timeline's intents, and its own over the conversation it shows and its Telegram bot. */
 type HistoryIntents = TimelineIntents &
@@ -316,37 +309,5 @@ function NotReached({ onRetry }: { readonly onRetry: () => Promise<IntentResult>
         {t("telegram.history.sendAgain")}
       </Button>
     </p>
-  );
-}
-
-/** Copies a message's text, and says for a moment that it did, or that it could not. */
-function CopyButton({ text }: { readonly text: string }) {
-  const { t } = useI18n();
-  const [copied, setCopied] = useState<boolean | null>(null);
-  useEffect(() => {
-    if (copied === null) return;
-    const timer = window.setTimeout(() => setCopied(null), COPIED_FOR);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
-  const label = copied === false ? t("telegram.copyFailed") : t("telegram.copy");
-  return (
-    <Hint label={label} side="bottom">
-      <Button
-        variant="ghost-muted"
-        size="icon-sm"
-        className={cn("size-7", copied === false && "text-blocked")}
-        aria-label={t("telegram.copy")}
-        onClick={() => void writeClipboard(text).then(setCopied)}
-      >
-        {copied === true ? (
-          <CheckIcon aria-hidden className="size-3.5" />
-        ) : (
-          <CopyIcon aria-hidden className="size-3.5" />
-        )}
-        <span role="status" className="sr-only">
-          {copied === false ? t("telegram.copyFailed") : ""}
-        </span>
-      </Button>
-    </Hint>
   );
 }

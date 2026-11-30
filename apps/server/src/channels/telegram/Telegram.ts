@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   ALLOWED_UPDATES,
+  type BotFullInfo,
   type BotToken,
   type FileOf,
   MAX_BOT_NAME_LENGTH,
@@ -147,8 +148,12 @@ const DRAFT_EVERY = Duration.seconds(20);
 const OUTBOX_EVERY = Duration.minutes(1);
 /** How often the hub tries again to revoke a released bot's token Telegram did not take. */
 const REVOKE_EVERY = Duration.minutes(1);
-/** How often a bot's profile is checked again without a change of the bot: the Mini App's address may have changed. */
-const PROFILE_EVERY = Duration.minutes(5);
+/**
+ * How often a bot's profile is checked again without a change of the bot, as
+ * the Mini App's address may have changed, and the hub's Bot Management Mode,
+ * which the person may have turned off in BotFather.
+ */
+const CHECK_EVERY = Duration.minutes(5);
 /** How long after Telegram opened a Mini App its `initData` opens a session (decision 0136). */
 const MINI_APP_PROOF_LIFETIME = Duration.hours(1);
 /** How often the time of the last poll is recorded. */
@@ -1513,7 +1518,7 @@ export const layer = Layer.effect(
       yield* Stream.fromSubscription(signals).pipe(
         Stream.filter((changed) => changed._tag === "bot" && changed.botId === botId),
         Stream.debounce(Duration.seconds(2)),
-        Stream.merge(Stream.tick(PROFILE_EVERY)),
+        Stream.merge(Stream.tick(CHECK_EVERY)),
         Stream.runForEach(() => sync),
       );
     }, Effect.scoped);
@@ -1618,7 +1623,54 @@ export const layer = Layer.effect(
       for (const row of yield* store.bots) yield* stopBot(row.bot_id);
     });
 
-    const startHub = Effect.gen(function* () {
+    /**
+     * Turns on the hub's Bot Management Mode, with which it creates the bots'
+     * Telegram bots, when `me`, its `getMe`, says it is off (`setMySettings`,
+     * Bot API 10.5), and answers whether it is on as `getMe` then says. Off
+     * when Telegram refuses it or does not answer: the person turns it on in
+     * BotFather then, or J3 Bots tries again at the next check.
+     */
+    const turnOnManagement = Effect.fn("Telegram.turnOnManagement")(function* (
+      token: BotToken,
+      me: BotFullInfo,
+    ) {
+      if (me.can_manage_bots) return true;
+      const set = yield* outcome(api.call(token, "setMySettings", { can_manage_bots: true }));
+      if (set._tag === "failed") {
+        yield* Effect.logWarning("Telegram did not turn on the hub's Bot Management Mode").pipe(
+          Effect.annotateLogs({ reason: set.error.reason }),
+        );
+        return false;
+      }
+      const after = yield* outcome(api.call(token, "getMe", {}));
+      return after._tag === "ok" && after.value.can_manage_bots;
+    });
+
+    /**
+     * The hub's worker that keeps its Bot Management Mode on: checked every
+     * few minutes, `now` first, and turned on again whenever it is off.
+     */
+    const management = Effect.fn("Telegram.management")(function* (token: BotToken, now: boolean) {
+      if (!now) yield* Effect.sleep(CHECK_EVERY);
+      while (true) {
+        const me = yield* outcome(api.call(token, "getMe", {}));
+        if (me._tag === "ok") {
+          const on = yield* turnOnManagement(token, me.value);
+          if (yield* store.setCanManageBots(on)) yield* statusChanged;
+        }
+        yield* Effect.sleep(CHECK_EVERY);
+      }
+    });
+
+    /**
+     * Starts the hub's workers, as the server `starts`, once its token was
+     * `saved` (its Bot Management Mode just turned on, so checked again only
+     * later), or while it stays only to revoke tokens as Telegram is
+     * `turning-off`, when Bot Management is not kept on.
+     */
+    const startHub = Effect.fn("Telegram.startHub")(function* (
+      as: "starts" | "saved" | "turning-off",
+    ) {
       const token = yield* hubToken;
       if (Option.isNone(token)) return;
       yield* FiberMap.run(
@@ -1631,6 +1683,11 @@ export const layer = Layer.effect(
         ),
       );
       yield* FiberMap.run(workers, "revocations")(keep("revocations", revocations(token.value)));
+      if (as === "turning-off") return;
+      yield* FiberMap.run(
+        workers,
+        "management",
+      )(keep("management", management(token.value, as === "starts")));
     });
 
     // ----- revoking the tokens of the bots J3 Bots let go of -------------
@@ -1752,6 +1809,8 @@ export const layer = Layer.effect(
       }
       yield* tokens.put("telegram", HUB, checked.token);
       yield* FiberMap.remove(workers, "hub");
+      yield* FiberMap.remove(workers, "management");
+      const manages = yield* turnOnManagement(checked.token, checked.me);
       const at = yield* store.now;
       yield* transaction(
         Effect.gen(function* () {
@@ -1773,7 +1832,7 @@ export const layer = Layer.effect(
               created_at, updated_at
             ) VALUES (
               1, ${checked.me.id}, ${checked.username}, ${nameOf(checked.me)},
-              ${checked.me.can_manage_bots ? 1 : 0}, 'active', 0, ${at}, ${at}
+              ${manages ? 1 : 0}, 'active', 0, ${at}, ${at}
             )
             ON CONFLICT (id) DO UPDATE SET
               telegram_id = excluded.telegram_id, username = excluded.username,
@@ -1786,7 +1845,7 @@ export const layer = Layer.effect(
       ).pipe(Effect.orDie);
       if (!sameHub) yield* stopBotWorkers;
       yield* statusChanged;
-      yield* startHub;
+      yield* startHub("saved");
       return { _tag: "saved" } satisfies TelegramTokenSaved;
     });
 
@@ -1835,7 +1894,7 @@ export const layer = Layer.effect(
       for (const row of rows) yield* changes.touch({ _tag: "bot", botId: row.bot_id });
       yield* statusChanged;
       if (Option.isSome(hub) && (yield* revokePending(hub.value)) === "later") {
-        yield* startHub;
+        yield* startHub("turning-off");
         return yield* new Conflict({ reason: "telegram-unreachable" });
       }
       yield* transaction(
@@ -2069,7 +2128,7 @@ export const layer = Layer.effect(
     // be read at the start. Until then it waits, as its tokens' service logs.
     const start = Effect.gen(function* () {
       yield* Effect.forkScoped(followDeletions);
-      yield* startHub;
+      yield* startHub("starts");
       const account = yield* store.account;
       if (Option.isSome(account)) yield* watchRevocation(account.value.device_id);
       yield* startBotWorkers;

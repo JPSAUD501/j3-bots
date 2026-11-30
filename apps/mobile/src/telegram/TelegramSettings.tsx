@@ -1,31 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { IntentResult } from "@j3-bots/client-runtime";
 import { useJ3Client } from "@j3-bots/client-runtime/react";
-import type {
-  TelegramAccount,
-  TelegramBot,
-  TelegramHub,
-  TelegramLink,
-  TelegramStatus,
-} from "@j3-bots/contracts";
-import * as DateTime from "effect/DateTime";
+import type { TelegramAccount, TelegramBot, TelegramHub, TelegramStatus } from "@j3-bots/contracts";
 import { useState } from "react";
 import { View } from "react-native";
 import { BotAvatar } from "../components/avatar/BotAvatar.tsx";
-import { PendingButton, Quiet, Section, SkeletonRows } from "../components/form.tsx";
+import { Quiet, Section, SkeletonRows } from "../components/form.tsx";
 import { useConfirm } from "../confirm.tsx";
 import { useBots, usePresentation } from "../presentation.tsx";
 import { Text } from "../text.tsx";
 import { useSay } from "../toast.tsx";
 import { Button } from "../ui.tsx";
-import { hubNeedsYou, openInTelegram, stateWord, useTelegram } from "./telegram.ts";
+import { hubNeedsYou, stateWord, useTelegram } from "./telegram.ts";
+import { TelegramSetup } from "./TelegramSetup.tsx";
 import { TokenForm } from "./TokenForm.tsx";
 
 /**
- * Settings' Telegram page, on a server that has Telegram: the hub, made in
- * BotFather and pasted here; then, once there is one, the account it links,
- * the bots on Telegram with how each fares, and turning Telegram off, which
- * asks first since it forgets every token at once.
+ * Settings' Telegram page, on a server that has Telegram: setting it up,
+ * step by step (`TelegramSetup`), until the account is linked; then the hub,
+ * the account it links, the bots on Telegram with how each fares, and
+ * turning Telegram off, which asks first since it forgets every token at once.
  */
 export function TelegramSettings() {
   const telegram = useTelegram();
@@ -37,21 +31,20 @@ export function TelegramSettings() {
       </Section>
     );
   }
-  const status = telegram.value;
+  const { hub, account, bots, miniApps } = telegram.value;
+  const setUp = hub !== null && account !== null;
   return (
     <>
-      <HubSection hub={status.hub} />
-      {status.hub !== null && (
+      {setUp ? (
         <>
-          {/* A link works once: linking, or unlinking, starts from no link. */}
-          <AccountSection
-            key={status.account === null ? "unlinked" : "linked"}
-            account={status.account}
-          />
-          <BotsSection bots={status.bots} miniApps={status.miniApps} />
+          <HubSection hub={hub} />
+          <AccountSection account={account} />
         </>
+      ) : (
+        <SetupSection hub={hub} />
       )}
-      {isSetUp(status) && <TurnOffSection />}
+      {(setUp || bots.length > 0) && <BotsSection bots={bots} miniApps={miniApps} />}
+      {isSetUp(telegram.value) && <TurnOffSection />}
     </>
   );
 }
@@ -70,26 +63,27 @@ function useRun() {
   };
 }
 
+/** Setting Telegram up, while the account is not linked. */
+function SetupSection({ hub }: { readonly hub: TelegramHub | null }) {
+  const { t } = usePresentation().i18n;
+  return (
+    <Section open title={t("telegram.setup.title")}>
+      <TelegramSetup hub={hub} />
+    </Section>
+  );
+}
+
 /**
- * The hub: how to make one and its token while there is none; then its @,
- * whether it creates the bots' Telegram bots, how it fares when it does not
- * work, with the token field open when a new token fixes it, and otherwise
- * Use another hub, which opens it.
+ * The hub: its @, whether it creates the bots' Telegram bots, how it fares
+ * when it does not work, with the token field open when a new token fixes
+ * it, and otherwise Use another hub, which opens it.
  */
-function HubSection({ hub }: { readonly hub: TelegramHub | null }) {
+function HubSection({ hub }: { readonly hub: TelegramHub }) {
   const i18n = usePresentation().i18n;
   const { t } = i18n;
   const client = useJ3Client();
   const [replacing, setReplacing] = useState(false);
   const save = client.telegram.setHub;
-  if (hub === null) {
-    return (
-      <Section open title={t("telegram.settings.hub")}>
-        <Quiet>{t("telegram.settings.hubHelp")}</Quiet>
-        <TokenForm save={save} />
-      </Section>
-    );
-  }
   const trouble =
     hub.state === "active" ? null : stateWord({ state: hub.state, blocked: false }, i18n);
   return (
@@ -98,7 +92,7 @@ function HubSection({ hub }: { readonly hub: TelegramHub | null }) {
         <Text className="text-base text-foreground">
           {t("telegram.settings.hubIs", { username: hub.username })}
         </Text>
-        <Text className="text-sm text-muted-foreground">
+        <Text className={`text-sm ${hub.canManageBots ? "text-muted-foreground" : "text-blocked"}`}>
           {hub.canManageBots ? t("telegram.settings.managed") : t("telegram.settings.unmanaged")}
         </Text>
         {trouble !== null && <Text className="text-sm text-blocked">{trouble}</Text>}
@@ -122,76 +116,36 @@ function HubSection({ hub }: { readonly hub: TelegramHub | null }) {
   );
 }
 
-/**
- * The person's account: Link my account makes a link, which a second button
- * opens in Telegram (a link past its ten minutes is made again first); once
- * linked, who it is and Unlink, which asks first.
- */
-function AccountSection({ account }: { readonly account: TelegramAccount | null }) {
+/** The linked account: who it is, and Unlink, which asks first. */
+function AccountSection({ account }: { readonly account: TelegramAccount }) {
   const { t } = usePresentation().i18n;
   const client = useJ3Client();
   const confirm = useConfirm();
   const run = useRun();
-  const [link, setLink] = useState<TelegramLink | null>(null);
-  const startLink = () =>
-    client.telegram.startLink().then((result) => {
-      const started = run(result);
-      if (started !== null) setLink(started);
-      return started;
-    });
-  const openLink = async (): Promise<void> => {
-    const current =
-      link !== null && DateTime.toEpochMillis(link.expiresAt) > Date.now()
-        ? link
-        : await startLink();
-    if (current !== null) openInTelegram(current.url);
-  };
-  if (account !== null) {
-    return (
-      <Section open title={t("telegram.settings.account")}>
-        <Text className="text-base text-foreground">
-          {account.username === null
-            ? t("telegram.settings.linkedAs", { name: account.name })
-            : t("telegram.settings.linkedAsUsername", {
-                name: account.name,
-                username: account.username,
-              })}
-        </Text>
-        <View className="items-start">
-          <Button
-            variant="secondary"
-            label={t("telegram.settings.unlink")}
-            onPress={() =>
-              confirm({
-                title: t("telegram.settings.unlink"),
-                body: t("telegram.settings.unlinkConfirm"),
-                cancel: t("telegram.cancel"),
-                confirm: t("telegram.settings.unlink"),
-                onConfirm: () => void client.telegram.unlink().then(run),
-              })
-            }
-          />
-        </View>
-      </Section>
-    );
-  }
   return (
     <Section open title={t("telegram.settings.account")}>
-      <Quiet>{t("telegram.settings.linkHelp")}</Quiet>
+      <Text className="text-base text-foreground">
+        {account.username === null
+          ? t("telegram.settings.linkedAs", { name: account.name })
+          : t("telegram.settings.linkedAsUsername", {
+              name: account.name,
+              username: account.username,
+            })}
+      </Text>
       <View className="items-start">
-        {link === null ? (
-          <PendingButton
-            variant="primary"
-            label={t("telegram.settings.link")}
-            onPress={() => startLink().then(() => undefined)}
-          />
-        ) : (
-          <PendingButton
-            variant="primary"
-            label={t("telegram.settings.linkOpen")}
-            onPress={openLink}
-          />
-        )}
+        <Button
+          variant="secondary"
+          label={t("telegram.settings.unlink")}
+          onPress={() =>
+            confirm({
+              title: t("telegram.settings.unlink"),
+              body: t("telegram.settings.unlinkConfirm"),
+              cancel: t("telegram.cancel"),
+              confirm: t("telegram.settings.unlink"),
+              onConfirm: () => void client.telegram.unlink().then(run),
+            })
+          }
+        />
       </View>
     </Section>
   );

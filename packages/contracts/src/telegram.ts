@@ -43,8 +43,10 @@ export type TelegramAccountState = typeof TelegramAccountState.Type;
 /**
  * The person's own bot that links their account and creates their bots'
  * Telegram bots. `canManageBots` is Telegram's Bot Management Mode, which
- * the person turns on in BotFather: without it, each bot's Telegram bot is
- * one they make there and paste the token of.
+ * the server turns on itself once the hub's token is saved, and again
+ * whenever it finds it off: false says it could not, and until the person
+ * turns it on in BotFather, each bot's Telegram bot is one they make there
+ * and paste the token of.
  */
 export const TelegramHub = Schema.Struct({
   username: TelegramUsername,
@@ -177,7 +179,8 @@ export const TelegramRpcs = RpcGroup.make(
   Rpc.make("telegram.subscribe", { success: TelegramStatus, stream: true }),
   /**
    * Saves the hub's token, checked with Telegram first, replacing a hub there
-   * was (and unlinking the account, which was linked through it). Fails with
+   * was (and unlinking the account, which was linked through it), and turns
+   * its Bot Management Mode on, as far as Telegram lets it. Fails with
    * `secrets-unavailable` while the secrets cannot be read, and
    * `secrets-damaged` while the channels' tokens cannot.
    */

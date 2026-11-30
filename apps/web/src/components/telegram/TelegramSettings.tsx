@@ -17,13 +17,8 @@ import { Section } from "../SettingsSection";
 import { Button } from "../ui/button";
 import { Confirm } from "../ui/confirm";
 import { SkeletonRows } from "../ui/skeleton";
-import {
-  FailedLine,
-  TelegramLinkButton,
-  TokenField,
-  useHeldLink,
-  useTelegramAction,
-} from "./parts";
+import { FailedLine, TokenField, useTelegramAction } from "./parts";
+import { TelegramSetup } from "./TelegramSetup";
 
 const states: Record<TelegramAccountState, KeyWith> = {
   active: "telegram.state.active",
@@ -33,10 +28,12 @@ const states: Record<TelegramAccountState, KeyWith> = {
 };
 
 /**
- * Settings → Telegram: the hub, the bot of the person's own that links their
- * account and creates their bots' Telegram bots; the account it links; the
- * bots on Telegram and how each is doing, and the address Telegram opens
- * their panels and apps from, or why it can't; and turning it all off.
+ * Settings → Telegram: setting it up, step by step (`TelegramSetup`), until
+ * the account is linked; then the hub, the bot of the person's own that
+ * links their account and creates their bots' Telegram bots; the account it
+ * links; the bots on Telegram and how each is doing, and the address
+ * Telegram opens their panels and apps from, or why it can't; and turning it
+ * all off.
  */
 export function TelegramSettings({
   status,
@@ -49,30 +46,24 @@ export function TelegramSettings({
   const { t } = useI18n();
   if (status === null) return <SkeletonRows count={3} />;
   const { hub, account, bots, miniApps } = status;
+  const setUp = hub !== null && account !== null;
   return (
     <>
-      <Section title={t("telegram.settings.hub")}>
-        {hub === null ? (
-          <>
-            <p className="text-sm text-pretty text-muted-foreground">
-              {t("telegram.settings.hubHelp")}
-            </p>
-            <TokenField onSave={intents.setHub} />
-          </>
-        ) : (
-          <Hub hub={hub} intents={intents} />
-        )}
-      </Section>
-      {hub !== null && (
-        <Section title={t("telegram.settings.account")}>
-          {account === null ? (
-            <LinkAccount intents={intents} />
-          ) : (
+      {setUp ? (
+        <>
+          <Section title={t("telegram.settings.hub")}>
+            <Hub hub={hub} intents={intents} />
+          </Section>
+          <Section title={t("telegram.settings.account")}>
             <Linked account={account} intents={intents} />
-          )}
+          </Section>
+        </>
+      ) : (
+        <Section title={t("telegram.setup.title")}>
+          <TelegramSetup hub={hub} intents={intents} />
         </Section>
       )}
-      {(hub !== null || bots.length > 0) && (
+      {(setUp || bots.length > 0) && (
         <Section title={t("telegram.settings.bots")}>
           {bots.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t("telegram.settings.noBots")}</p>
@@ -104,7 +95,7 @@ function Hub({ hub, intents }: { readonly hub: TelegramHub; readonly intents: Te
   const stopped = hub.state !== "active";
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-0.5">
+      <div className="flex flex-col gap-1">
         <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
           <a
             href={telegramChatUrl(hub.username)}
@@ -118,7 +109,12 @@ function Hub({ hub, intents }: { readonly hub: TelegramHub; readonly intents: Te
             {t(states[hub.state])}
           </span>
         </p>
-        <p className="text-xs text-pretty text-muted-foreground">
+        <p
+          className={cn(
+            "text-xs text-pretty",
+            hub.canManageBots ? "text-muted-foreground" : "text-blocked",
+          )}
+        >
           {hub.canManageBots ? t("telegram.settings.managed") : t("telegram.settings.unmanaged")}
         </p>
       </div>
@@ -146,37 +142,6 @@ function Hub({ hub, intents }: { readonly hub: TelegramHub; readonly intents: Te
           </Button>
         </div>
       )}
-    </div>
-  );
-}
-
-/**
- * Linking the account: a one-time link to the hub's chat, made on request and
- * opened from a button of its own, since a new tab opened after a wait is one
- * a browser blocks.
- */
-function LinkAccount({ intents }: { readonly intents: TelegramIntents }) {
-  const { t } = useI18n();
-  const [link, setLink] = useHeldLink();
-  const { busy, failed, run } = useTelegramAction();
-  return (
-    <div className="flex flex-col items-start gap-3">
-      <p className="text-sm text-pretty text-muted-foreground">{t("telegram.settings.linkHelp")}</p>
-      {link === null ? (
-        <Button
-          size="sm"
-          variant="primary"
-          aria-disabled={busy}
-          onClick={() => run(intents.startLink, setLink)}
-        >
-          {t("telegram.settings.link")}
-        </Button>
-      ) : (
-        <TelegramLinkButton href={link.url} variant="primary">
-          {t("telegram.settings.linkOpen")}
-        </TelegramLinkButton>
-      )}
-      {failed && <FailedLine />}
     </div>
   );
 }

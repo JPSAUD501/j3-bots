@@ -5,6 +5,30 @@ import type { Feature, ReleaseNotes } from "./types.ts";
 // says how notes are written, and docs/operations/release-media.md how their
 // media is made.
 
+const telegramSetup: Feature = {
+  title: {
+    en: "Set Telegram up in three short steps",
+    "pt-BR": "Configure o Telegram em três passos curtos",
+  },
+  body: [
+    {
+      en: "Settings → Telegram walks you through it one step at a time: open BotFather, with a name and a username ready to copy, paste your hub’s token, and link your account. On a computer, each link to Telegram has a QR code beside it, so you can do it in Telegram on your phone, and so does Put on Telegram in a bot’s details.",
+      "pt-BR":
+        "Configurações → Telegram leva você um passo de cada vez: abra o BotFather, com um nome e um nome de usuário prontos para copiar, cole o token do seu hub e conecte a sua conta. No computador, cada link para o Telegram tem um QR code ao lado, para você fazer isso no Telegram do celular, e o Colocar no Telegram nos detalhes de um bot também.",
+    },
+    {
+      en: "You no longer turn on Bot Management in BotFather: J3 Bots turns it on for your hub itself, so your hub creates your bots’ Telegram bots. If it can’t, Settings says so, with how to turn it on yourself, and J3 Bots tries again every few minutes.",
+      "pt-BR":
+        "Você não precisa mais ligar o Bot Management no BotFather: o J3 Bots o liga sozinho no seu hub, para ele criar os bots do Telegram dos seus bots. Se não conseguir, as Configurações dizem isso, com como ligar você mesmo, e o J3 Bots tenta de novo a cada poucos minutos.",
+    },
+  ],
+  where: {
+    en: "Settings → Telegram.",
+    "pt-BR": "Configurações → Telegram.",
+  },
+  pulls: [501],
+};
+
 const serverBrowserOnTheWeb: Feature = {
   title: {
     en: "Open your bots’ browser from the web or your phone, before a bot uses it",
@@ -32,11 +56,18 @@ const serverBrowserOnTheWeb: Feature = {
 export const v0_21_0: ReleaseNotes = {
   version: "0.21.0",
   summary: {
-    en: "The web and Android apps open your bots’ browser on the server whenever you want, to start a tab of your own. It pins T3 Code 0.1.13.",
+    en: "Setting Telegram up takes three short steps, with QR codes for your phone, and J3 Bots turns on your hub’s Bot Management itself. The web and Android apps open your bots’ browser on the server whenever you want, to start a tab of your own. It pins T3 Code 0.1.13.",
     "pt-BR":
-      "Os apps web e Android abrem o navegador dos seus bots no servidor quando você quiser, para abrir uma aba sua. Ela fixa o T3 Code 0.1.13.",
+      "Configurar o Telegram leva três passos curtos, com QR codes para o celular, e o J3 Bots liga sozinho o Bot Management do seu hub. Os apps web e Android abrem o navegador dos seus bots no servidor quando você quiser, para abrir uma aba sua. Ela fixa o T3 Code 0.1.13.",
   },
   highlights: [
+    {
+      text: {
+        en: "Set Telegram up in three short steps, with QR codes for your phone.",
+        "pt-BR": "Configure o Telegram em três passos curtos, com QR codes para o celular.",
+      },
+      feature: telegramSetup,
+    },
     {
       text: {
         en: "Open your bots’ browser from the web or your phone whenever you want, and start a tab of your own.",
@@ -47,6 +78,10 @@ export const v0_21_0: ReleaseNotes = {
     },
   ],
   areas: [
+    {
+      title: { en: "Telegram", "pt-BR": "Telegram" },
+      features: [telegramSetup],
+    },
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
       features: [serverBrowserOnTheWeb],
@@ -64,9 +99,9 @@ export const v0_21_0: ReleaseNotes = {
       list: [
         {
           text: {
-            en: "The server: from the update prompt on any device, or `j3-bots update` on its machine. Either copies the databases into a snapshot first.",
+            en: "The server: from the update prompt on any device, or `j3-bots update` on its machine. Either copies the databases into a snapshot first. Once it runs, it turns on the Bot Management of a hub you set up before, if it was off.",
             "pt-BR":
-              "O servidor: pelo aviso de atualização em qualquer aparelho, ou `j3-bots update` na máquina dele. Os dois copiam os bancos de dados num snapshot antes.",
+              "O servidor: pelo aviso de atualização em qualquer aparelho, ou `j3-bots update` na máquina dele. Os dois copiam os bancos de dados num snapshot antes. Depois que ele roda, ele liga o Bot Management de um hub que você configurou antes, se estava desligado.",
           },
         },
         {
@@ -84,12 +119,19 @@ export const v0_21_0: ReleaseNotes = {
         },
       ],
     },
+    {
+      text: {
+        en: "A 0.20.0 app shows Settings → Telegram as it did, without the steps. The server turns on your hub’s Bot Management all the same, and the app shows that your hub creates your bots’ Telegram bots.",
+        "pt-BR":
+          "Um app 0.20.0 mostra Configurações → Telegram como antes, sem os passos. O servidor liga o Bot Management do seu hub do mesmo jeito, e o app mostra que o seu hub cria os bots do Telegram dos seus bots.",
+      },
+    },
     { heading: { en: "Rolling back", "pt-BR": "Voltando atrás" } },
     {
       text: {
-        en: "`j3-bots update --rollback` to 0.20.0 puts back the databases from the snapshot, and the globe shows again only while a bot is on a tab, on the web and on Android. The apps keep talking to the older server.",
+        en: "`j3-bots update --rollback` to 0.20.0 puts back the databases from the snapshot, and the globe shows again only while a bot is on a tab, on the web and on Android. Bot Management stays on for your hub in Telegram, but a 0.20.0 server that had it as off asks you for each bot’s token until you paste your hub’s token again in Settings → Telegram. The apps keep talking to the older server.",
         "pt-BR":
-          "`j3-bots update --rollback` para a 0.20.0 devolve os bancos de dados do snapshot, e o globo volta a aparecer só enquanto um bot está numa aba, na web e no Android. Os apps continuam falando com o servidor mais antigo.",
+          "`j3-bots update --rollback` para a 0.20.0 devolve os bancos de dados do snapshot, e o globo volta a aparecer só enquanto um bot está numa aba, na web e no Android. O Bot Management continua ligado no seu hub no Telegram, mas um servidor 0.20.0 que o tinha como desligado pede o token de cada bot até você colar o token do seu hub de novo em Configurações → Telegram. Os apps continuam falando com o servidor mais antigo.",
       },
     },
   ],
@@ -97,6 +139,20 @@ export const v0_21_0: ReleaseNotes = {
     { heading: { en: "Not tried for real yet", "pt-BR": "Ainda não testado de verdade" } },
     {
       list: [
+        {
+          text: {
+            en: "J3 Bots turning on a hub’s Bot Management itself was checked only by tests against a stand-in for Telegram. If Telegram doesn’t let it, Settings → Telegram says so, and you turn it on in BotFather as before.",
+            "pt-BR":
+              "O J3 Bots ligar sozinho o Bot Management de um hub foi conferido só por testes contra um substituto do Telegram. Se o Telegram não deixar, Configurações → Telegram diz isso, e você o liga no BotFather como antes.",
+          },
+        },
+        {
+          text: {
+            en: "Setting Telegram up step by step, and its QR codes, were checked by tests and not yet scanned with a phone.",
+            "pt-BR":
+              "Configurar o Telegram passo a passo, e os QR codes, foram conferidos por testes e ainda não foram escaneados com um celular.",
+          },
+        },
         {
           text: {
             en: "Opening a tab of your own in your bots’ browser from the web was checked by tests and against a server whose browser could not start, since its machine blocks Chrome’s sandbox until `j3-bots doctor` sets it up. From Android, by tests alone.",

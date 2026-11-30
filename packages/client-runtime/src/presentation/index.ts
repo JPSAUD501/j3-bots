@@ -437,12 +437,17 @@ export {
   rosterTarget,
 } from "./roster.ts";
 export {
+  BOTFATHER_URL,
+  HUB_NAME,
   rosterPreview,
+  suggestHubUsername,
+  TELEGRAM_SETUP_STEPS,
   type TelegramButton,
   telegramButton,
   telegramChatUrl,
   type TelegramPlace,
   telegramPlace,
+  type TelegramSetupStep,
 } from "./telegram.ts";
 export {
   ARRIVAL_LENGTH,
