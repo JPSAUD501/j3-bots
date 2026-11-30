@@ -346,6 +346,7 @@ export function DesktopBrowser({
           bridge={bridge}
           extensions={extensions}
           tab={tab}
+          tabs={state?.tabs ?? []}
           downloads={state?.downloads ?? []}
           downloadsUnseen={state?.downloadsUnseen ?? false}
           canReopen={state?.canReopen ?? false}

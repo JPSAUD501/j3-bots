@@ -22,6 +22,7 @@ export type PageAction =
   | { readonly _tag: "copyText"; readonly text: string }
   | { readonly _tag: "download"; readonly url: string }
   | { readonly _tag: "copyImage" }
+  | { readonly _tag: "pictureInPicture" }
   | {
       readonly _tag: "edit";
       readonly edit: "undo" | "redo" | "cut" | "copy" | "paste" | "pasteAsText" | "selectAll";
@@ -150,6 +151,13 @@ export const pageMenu = (
     separator();
   }
 
+  // As Chromium's for a video: its own controls are on it, and the window it can go in is not.
+  const video = params.mediaType === "video";
+  if (video) {
+    item(t("desktopBrowser.inPage.pictureInPicture"), { _tag: "pictureInPicture" });
+    separator();
+  }
+
   const selection = params.selectionText.trim();
   if (selection !== "") {
     // A field's own Copy is with its other edits, below.
@@ -185,7 +193,7 @@ export const pageMenu = (
     );
   }
 
-  if (link === "" && image === "" && selection === "" && !params.isEditable) {
+  if (link === "" && image === "" && !video && selection === "" && !params.isEditable) {
     item(t("desktopBrowser.back"), { _tag: "back" }, tab.canGoBack);
     item(t("desktopBrowser.forward"), { _tag: "forward" }, tab.canGoForward);
     item(t("desktopBrowser.reload"), { _tag: "reload" });

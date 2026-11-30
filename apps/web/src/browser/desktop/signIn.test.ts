@@ -44,6 +44,7 @@ const tab = (ref: BrowserTabRef, url: string): DesktopBrowserTab => ({
   pinned: false,
   audible: false,
   muted: false,
+  media: null,
   icon: null,
   asking: null,
   using: [],

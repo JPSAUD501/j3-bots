@@ -228,6 +228,12 @@ export const DesktopBrowserTab = Schema.Struct({
   audible: Schema.Boolean,
   /** The person muted the tab: no sound of its page is heard. */
   muted: Schema.Boolean,
+  /**
+   * The page's audio or video, once some has played on it: whether it plays
+   * now, and whether a video of it can go in picture in picture. Gone as the
+   * tab goes to another page.
+   */
+  media: Schema.NullOr(Schema.Struct({ playing: Schema.Boolean, video: Schema.Boolean })),
   /** Its site's icon, once the page named one the browser could draw. */
   icon: Schema.NullOr(BrowserTabIcon),
   /** What the site in it asks the person now; never while a bot is on it. */
@@ -332,6 +338,9 @@ export const ScreenshotArea = Schema.Literals(["visible", "page"]);
 export type ScreenshotArea = typeof ScreenshotArea.Type;
 /** Where a screenshot goes: the clipboard, or a file the person picks. */
 const ScreenshotTo = Schema.Literals(["clipboard", "file"]);
+/** What the person does to a page's audio and video from the browser's controls. */
+export const MediaAction = Schema.Literals(["play", "pause", "pictureInPicture"]);
+export type MediaAction = typeof MediaAction.Type;
 /** A tab's place in its window's strip, from 0, pinned tabs counted. */
 const Index = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10_000 }));
 /** A point in the page of the window that sends it, in its CSS pixels. */
@@ -494,6 +503,8 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("move", { ...OnTab, index: Index, group: Schema.NullOr(TabGroupId) }),
   Schema.TaggedStruct("pin", { ...OnTab, pinned: Schema.Boolean }),
   Schema.TaggedStruct("mute", { ...OnTab, muted: Schema.Boolean }),
+  /** Plays or pauses the page's media, or puts its video in picture in picture or takes it out. */
+  Schema.TaggedStruct("media", { ...OnTab, action: MediaAction }),
   /** A new tab beside it, in front, at the same address. */
   Schema.TaggedStruct("duplicate", OnTab),
   /** Closes the other tabs, but the pinned ones. */

@@ -115,6 +115,25 @@ const pageScreenshot: Feature = {
   pulls: [522],
 };
 
+const mediaControls: Feature = {
+  title: {
+    en: "Audio and video controls, and picture in picture",
+    "pt-BR": "Controles de áudio e vídeo, e picture in picture",
+  },
+  body: [
+    {
+      en: "Once a tab in the desktop app’s browser plays sound or video, a button comes in the bar: it lists each such tab, to play or pause it, mute it, put its video in picture in picture, or go to it. A right click on a video puts it in picture in picture too, a small window over everything else.",
+      "pt-BR":
+        "Quando uma aba do navegador do app para computador toca som ou vídeo, um botão aparece na barra: ele lista cada aba assim, para reproduzir ou pausar, silenciar, pôr o vídeo em picture in picture, ou ir até ela. Um clique com o botão direito num vídeo também o põe em picture in picture, uma janelinha por cima de tudo.",
+    },
+  ],
+  where: {
+    en: "The sound-waves button in the desktop app’s browser bar.",
+    "pt-BR": "O botão de ondas sonoras na barra do navegador do app para computador.",
+  },
+  pulls: [523],
+};
+
 export const v0_22_0: ReleaseNotes = {
   version: "0.22.0",
   summary: {
@@ -153,7 +172,7 @@ export const v0_22_0: ReleaseNotes = {
     },
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
-      features: [tabGroups, devTools, pageScreenshot],
+      features: [tabGroups, devTools, pageScreenshot, mediaControls],
     },
   ],
   updating: [
@@ -223,6 +242,13 @@ export const v0_22_0: ReleaseNotes = {
             en: "Screenshots in the Mac and Windows builds, and of pages taller than 16,384 pixels, which are cut there.",
             "pt-BR":
               "Capturas nas versões para Mac e Windows, e de páginas com mais de 16.384 pixels de altura, que são cortadas ali.",
+          },
+        },
+        {
+          text: {
+            en: "The audio and video controls and picture in picture in the Mac and Windows builds, and on real sites’ players.",
+            "pt-BR":
+              "Os controles de áudio e vídeo e o picture in picture nas versões para Mac e Windows, e nos players de sites reais.",
           },
         },
       ],

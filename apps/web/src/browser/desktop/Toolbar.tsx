@@ -17,15 +17,17 @@ import { control } from "./controls";
 import { DownloadsButton } from "./DownloadsButton";
 import { ExtensionButtons } from "./extensions/ExtensionButtons";
 import { LoadingLine } from "./LoadingLine";
+import { MediaButton } from "./MediaButton";
 import { SiteInfo } from "./permissions/SiteInfo";
 import { ScreenshotPanel } from "./ScreenshotPanel";
 
 // The browser's top bar, left to right as the design has it: back, forward,
 // reload, the address (with the site's info at its start, and at its end the
 // zoom when it is not 100%, who is on the tab and the star), the extensions'
-// buttons and their menu, the downloads, and the menu. Under it, the line of
-// a page loading. The screenshot panel hangs under the bar, and a screenshot
-// copied or saved says so for a moment before the menu.
+// buttons and their menu, the tabs' audio and video, the downloads, and the
+// menu. Under it, the line of a page loading. The screenshot panel hangs under
+// the bar, and a screenshot copied or saved says so for a moment before the
+// menu.
 
 /** How long the bar says a screenshot was copied or saved. */
 const TAKEN_SHOWN_MS = 2_500;
@@ -35,6 +37,8 @@ interface ToolbarProps {
   /** The browser's extensions, whose buttons sit beside the address. */
   readonly extensions: DesktopExtensionsBridge;
   readonly tab: DesktopBrowserTab | null;
+  /** Every tab of the window, for the controls of their audio and video. */
+  readonly tabs: ReadonlyArray<DesktopBrowserTab>;
   readonly downloads: ReadonlyArray<DesktopDownload>;
   /** A download began or ended since the person last had the list open. */
   readonly downloadsUnseen: boolean;
@@ -182,6 +186,7 @@ export function Toolbar(props: ToolbarProps) {
         command={command}
         onOpen={(open) => props.onCover("extensions", open)}
       />
+      <MediaButton tabs={props.tabs} command={command} onCover={props.onCover} />
       <DownloadsButton
         downloads={props.downloads}
         unseen={props.downloadsUnseen}
