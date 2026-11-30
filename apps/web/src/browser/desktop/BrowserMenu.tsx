@@ -161,6 +161,13 @@ export function BrowserMenu({
             shortcut: mac ? ["⌃", "Ctrl", "F"] : ["F11"],
             onClick: () => command({ _tag: "fullscreen" }),
           },
+          {
+            _tag: "item",
+            key: "devTools",
+            label: t("desktopBrowser.menu.devTools"),
+            shortcut: mac ? ["⌥", "Ctrl", "I"] : ["Ctrl", "Shift", "I"],
+            onClick: () => command({ _tag: "devTools", tab: tab.ref }),
+          },
         ],
     [
       {

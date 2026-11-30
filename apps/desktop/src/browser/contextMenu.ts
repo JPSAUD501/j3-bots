@@ -34,6 +34,8 @@ export type PageAction =
   | { readonly _tag: "reload" }
   | { readonly _tag: "savePdf" }
   | { readonly _tag: "print" }
+  /** The developer tools, on the element under the pointer. */
+  | { readonly _tag: "inspect" }
   | { readonly _tag: "ask"; readonly bot: BrowserAskable; readonly about: MenuAsked };
 
 export type PageMenuItem =
@@ -193,5 +195,8 @@ export const pageMenu = (
     separator();
     ask(t("desktopBrowser.inPage.askPage", { name }), { _tag: "page" });
   }
+  // Last in every menu, as in Chrome's.
+  separator();
+  item(t("desktopBrowser.inPage.inspect"), { _tag: "inspect" });
   return tidy(items);
 };

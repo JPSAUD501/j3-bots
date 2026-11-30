@@ -48,6 +48,30 @@ const tabGroups: Feature = {
   pulls: [512],
 };
 
+const devTools: Feature = {
+  title: {
+    en: "Developer tools in the browser",
+    "pt-BR": "Ferramentas do desenvolvedor no navegador",
+  },
+  body: [
+    {
+      en: "In the desktop app’s browser, F12 or Ctrl+Shift+I (⌥⌘I on a Mac) opens Chromium’s developer tools for the tab, in a window of their own, and so does Developer tools in the browser’s menu. Inspect, at the end of a page’s right-click menu, opens them on what is under the pointer.",
+      "pt-BR":
+        "No navegador do app para computador, F12 ou Ctrl+Shift+I (⌥⌘I no Mac) abre as ferramentas do desenvolvedor do Chromium para a aba, numa janela própria, e Ferramentas do desenvolvedor, no menu do navegador, também. Inspecionar, no fim do menu do botão direito de uma página, as abre no que está sob o ponteiro.",
+    },
+    {
+      en: "They open on a tab a bot is working in too, and the bot goes on while you watch what it does to the page.",
+      "pt-BR":
+        "Elas abrem também numa aba em que um bot está trabalhando, e o bot continua enquanto você vê o que ele faz na página.",
+    },
+  ],
+  where: {
+    en: "F12 in the desktop app’s browser.",
+    "pt-BR": "F12 no navegador do app para computador.",
+  },
+  pulls: [519],
+};
+
 export const v0_22_0: ReleaseNotes = {
   version: "0.22.0",
   summary: {
@@ -78,7 +102,7 @@ export const v0_22_0: ReleaseNotes = {
     },
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
-      features: [tabGroups],
+      features: [tabGroups, devTools],
     },
   ],
   updating: [
@@ -127,6 +151,13 @@ export const v0_22_0: ReleaseNotes = {
           text: {
             en: "Groups of tabs in the Mac and Windows builds.",
             "pt-BR": "Os grupos de abas nas versões para Mac e Windows.",
+          },
+        },
+        {
+          text: {
+            en: "The developer tools in the Mac and Windows builds, and ⌥⌘I on a Mac.",
+            "pt-BR":
+              "As ferramentas do desenvolvedor nas versões para Mac e Windows, e o ⌥⌘I no Mac.",
           },
         },
       ],
