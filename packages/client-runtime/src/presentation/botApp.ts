@@ -40,16 +40,31 @@ import { PAGE_GUARD } from "./visual.ts";
 export const BOT_APP_DATA_EXTENSION = "j3-bots/data";
 
 // Before the bot's own markup, so a bare app reads as J3 Bots does: the
-// theme's type and colors, through the variables the prelude sets. Form
-// controls take them too: Chromium gives a button or a field the system's
-// font and text color instead of the page's, so a field an app leaves bare
-// spoke another type, and its text kept the system's color in either theme.
-// The bot's own rules come after these, so any it sets win.
+// theme's type and colors, through the variables the prelude sets.
+//
+// Form controls take them too. Chromium gives a button or a field the
+// system's font and colors, not the page's, so a control an app left bare
+// spoke another type and kept the system's colors in either theme, and one
+// it gave only a dark background had a black label on it. A button is the
+// inverse pair, as J3 Bots' own main action is, so a background an app sets
+// alone keeps a light label in the light theme. A field is the page's
+// background and text, with the theme's border and placeholder. Each rule
+// is in `:where`, of no specificity, and comes first: any rule of the bot's
+// that sets the same property wins.
+const BUTTONS = "button,input:is([type=button],[type=submit],[type=reset])";
+const FIELDS =
+  "input:not([type=button],[type=submit],[type=reset],[type=checkbox],[type=radio],[type=range],[type=color],[type=file]),select,textarea";
 const BASE_STYLE =
   "html{color-scheme:light dark}" +
   "body{margin:0;font-family:var(--font-sans);font-size:var(--font-text-md-size);" +
   "line-height:var(--font-text-md-line-height);color:var(--color-text-primary);background:transparent}" +
-  "button,input,select,textarea{font:inherit;color:inherit}";
+  ":where(button,input,select,textarea){font:inherit;color:inherit;accent-color:var(--color-background-inverse)}" +
+  `:where(${BUTTONS}){background:var(--color-background-inverse);color:var(--color-text-inverse);` +
+  "border:1px solid transparent;border-radius:8px}" +
+  `:where(:is(${BUTTONS}):disabled){background:var(--color-background-disabled);color:var(--color-text-disabled)}` +
+  `:where(${FIELDS}){background:var(--color-background-primary);color:var(--color-text-primary);` +
+  "border:1px solid var(--color-border-primary);border-radius:8px}" +
+  ":where(input,textarea)::placeholder{color:var(--color-text-tertiary);opacity:1}";
 
 /**
  * A version of a bot app, ready for the client's app page (the same as a

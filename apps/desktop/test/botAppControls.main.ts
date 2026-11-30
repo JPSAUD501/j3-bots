@@ -4,7 +4,7 @@ import { app, BrowserWindow } from "electron";
 
 // A bot app's document as Chromium draws it, alone: Electron on this file, the page at
 // `J3_CHECK_PAGE` in a sandboxed window that is never shown, its profile in `J3_CHECK_PROFILE`.
-// It tells, as one JSON object on stdout, the color and type the page and each element with an
+// It tells, as one JSON object on stdout, the colors and type the page and each element with an
 // id take (botAppControls.test.ts).
 
 const page = process.env["J3_CHECK_PAGE"];
@@ -17,7 +17,14 @@ app.on("window-all-closed", () => undefined);
 const READ = `JSON.stringify(Object.fromEntries(
   [document.body, ...document.querySelectorAll("[id]")].map((element) => {
     const style = getComputedStyle(element);
-    return [element.id || "body", { color: style.color, fontFamily: style.fontFamily, fontSize: style.fontSize }];
+    return [element.id || "body", {
+      color: style.color,
+      background: style.backgroundColor,
+      border: style.borderTopColor,
+      fontFamily: style.fontFamily,
+      fontSize: style.fontSize,
+      placeholder: getComputedStyle(element, "::placeholder").color,
+    }];
   }),
 ))`;
 
