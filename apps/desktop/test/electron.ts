@@ -200,11 +200,9 @@ export const fakeSite = (page: string | ((path: string) => string)) =>
     }),
   );
 
-/** Pairs the app through the pairing link it was launched with, as the person does. */
+/** Pairs the app through the pairing link it was launched with, as the person does: Connect. */
 export const pairFromLink = (page: Page) =>
   Effect.promise(async () => {
-    await page.getByText("This pairing link is for").waitFor({ timeout: STEP });
-    await page.getByRole("button", { name: "Continue" }).click();
-    await page.getByLabel("Pairing code").waitFor({ timeout: STEP });
-    await page.getByRole("button", { name: "Pair", exact: true }).click();
+    await page.getByRole("heading", { name: "Connect to this server?" }).waitFor({ timeout: STEP });
+    await page.getByRole("button", { name: "Connect", exact: true }).click();
   });

@@ -17,6 +17,7 @@ import { ForgetSignIn } from "./Leave.tsx";
 import { LineProbe } from "./lines.tsx";
 import { Main } from "./navigation.tsx";
 import { PairingScreen } from "./screens/Pairing.tsx";
+import { listenForPairLinks } from "./pairingLinks.ts";
 import { session } from "./platform/platform.ts";
 import { i18nFor, usePreferences } from "./preferences.ts";
 import type { SessionState } from "./session.ts";
@@ -154,7 +155,7 @@ function Root() {
         <J3ClientProvider key={shown.server.origin} client={shown.client}>
           <ThemeRuntime>
             <AvatarConnection>
-              <Main />
+              <Main server={shown.server} />
             </AvatarConnection>
             <UpdatePromptModal blocked={false} />
           </ThemeRuntime>
@@ -172,6 +173,7 @@ function Root() {
 export function App() {
   const { language } = usePreferences();
   useAppUpdateFollowing();
+  useEffect(listenForPairLinks, []);
   const i18n = useMemo(() => i18nFor(language), [language]);
   const background = useColor("accent-background");
   useEffect(() => {

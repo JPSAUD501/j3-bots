@@ -2417,8 +2417,15 @@ export const en = {
   "local.moved.leftHere": "The bots you moved from this computer {when} left their data here.",
   "pairing.server": "Server: {address}",
 
-  "links.pairingServer":
-    "This pairing link is for {address}. Check that it’s your server, then continue: the next screen has its code.",
+  "links.connect.title": "Connect to this server?",
+  "links.connect.body":
+    "A link asks to connect this device to the bots at this address. Continue only if you opened it yourself.",
+  "links.connect.submit": "Connect",
+  "links.connect.connecting": "Connecting…",
+  "links.connect.cancel": "Not now",
+  "links.expired": "This link has expired or was already used. Make a new one where you got it.",
+  "links.unreadable":
+    "That link to J3 Bots can’t be opened. Make a new one in Settings → Devices and open it again.",
   "links.nameServerFirst":
     "Connect to your server and pair this device first, then open that link again.",
   "links.pairFirst": "Pair this device first. The link opens once it’s paired.",
@@ -2881,6 +2888,39 @@ export const en = {
   "settings.pair.expires": "Works once, until {time}",
   "settings.pair.failed": "No code was made. Try again.",
   "settings.pair.offline": "Available once this device is connected to J3 Bots again.",
+  "settings.apps": "Apps",
+  "settings.apps.setUp": "Set up",
+  "settings.apps.desktop": "Desktop app",
+  "settings.apps.desktop.hint": "Your bots in a window of their own on this computer.",
+  "settings.apps.desktop.opened":
+    "J3 Bots opens and asks to connect to this server. Nothing opened? Install it, then open it again.",
+  "settings.apps.android": "Android app",
+  "settings.apps.android.hint": "Your bots on your phone, with notifications.",
+  "settings.apps.android.scan":
+    "Scan this with your Android phone’s camera. The page it opens installs the app and connects it.",
+  "settings.apps.android.qr": "QR code that sets up the Android app with J3 Bots at {address}",
+  "settings.apps.android.install": "Install the app",
+  "settings.apps.android.installHow":
+    "Open the download. Android asks to let your browser install apps: allow it, go back and install. If Play Protect doesn’t know the app, the install still goes on.",
+  "settings.apps.android.connect": "Connect it to your bots",
+  "settings.apps.open": "Open J3 Bots",
+  "settings.apps.opening": "Opening…",
+  "settings.apps.download.appimage": "Download for Linux",
+  "settings.apps.download.deb": "Debian or Ubuntu package",
+  "settings.apps.download.apple-silicon": "Download for Mac",
+  "settings.apps.download.intel": "Mac with Intel",
+  "settings.apps.download.installer": "Download for Windows",
+  "settings.apps.download.apk": "Download the app",
+  "settings.apps.unsigned":
+    "The app isn’t signed yet, so your system warns before you open it the first time.",
+  "settings.apps.otherSystems": "Other systems",
+  "settings.apps.noAddress":
+    "The apps can’t connect at this address: over plain HTTP they reach only a private address. Open J3 Bots over HTTPS or at a private address, then try again.",
+  "setupAndroid.title": "J3 Bots on this phone",
+  "setupAndroid.body": "Install the app, then connect it to your bots at {address}.",
+  "setupAndroid.noCode":
+    "This page has no code to connect with. On your computer, open Settings → Devices → Android app again.",
+  "setupAndroid.notAndroid": "The app is for Android phones. Open this page on one.",
   "settings.where": "Where your bots live",
   "settings.where.local": "On this computer",
   "settings.where.server": "On a server",

@@ -462,7 +462,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   );
 
   it.effect(
-    "follows a pairing link to the screens it fills in, and a second launch's link to a bot",
+    "asks before it follows a pairing link, and follows a second launch's link to a bot",
     () =>
       Effect.gen(function* () {
         const origin = yield* Server.origin;
@@ -477,23 +477,26 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const profile = yield* fs.makeTempDirectoryScoped({ prefix: "j3-desktop-links-" });
         const server = yield* Schema.decodeEffect(ServerOrigin)(origin.origin);
 
-        // Launched for a pairing link before any server is named: the address
-        // screen shows the link's server, and continuing to it brings the
-        // pairing screen with the link's code. Nothing pairs until Pair: the
-        // code, which works once, still pairs then.
+        // Launched for a pairing link before any server is named: the app
+        // asks whether to connect to the link's server, and nothing pairs
+        // until Connect, which keeps the server and pairs with the code at
+        // once, signed in on the roster.
+        const devices = yield* Server.Devices;
+        const before = yield* devices.pairedCount;
         const app = yield* launch(profile, [linkTo({ _tag: "pair", server, code })]);
         const page = yield* mainWindow(app);
         yield* Effect.promise(async () => {
-          const address = page.getByLabel("Server address");
-          await page.getByText("This pairing link is for").waitFor({ timeout: STEP });
-          assert.strictEqual(await address.inputValue(), origin.origin);
-          await page.getByRole("button", { name: "Continue" }).click();
-          const field = page.getByLabel("Pairing code");
-          await field.waitFor({ timeout: STEP });
-          assert.strictEqual(await field.inputValue(), code);
-          await page.getByRole("button", { name: "Pair", exact: true }).click();
+          await page
+            .getByRole("heading", { name: "Connect to this server?" })
+            .waitFor({ timeout: STEP });
+          await page.getByText(origin.origin, { exact: true }).waitFor({ timeout: STEP });
+        });
+        assert.strictEqual(yield* devices.pairedCount, before);
+        yield* Effect.promise(async () => {
+          await page.getByRole("button", { name: "Connect", exact: true }).click();
           await page.getByText(bot.profile.name).first().waitFor({ timeout: STEP });
         });
+        assert.strictEqual(yield* devices.pairedCount, before + 1);
 
         // A second launch with a link to the bot hands it to the running app,
         // which opens the bot's conversation; one to a bot this server does

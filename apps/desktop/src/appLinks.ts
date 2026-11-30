@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { PairingCode, PairingLinkTarget, ServerOrigin } from "@j3-bots/contracts";
-import { AppLink, AppLinkUrl, IPC_CHANNELS } from "@j3-bots/desktop-bridge";
+import type { ServerOrigin } from "@j3-bots/contracts";
+import {
+  AppLink,
+  AppLinkUrl,
+  type ConfirmedPairing,
+  type LinkPairing,
+  inAppScheme,
+  IPC_CHANNELS,
+} from "@j3-bots/desktop-bridge";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import { app, type BrowserWindow, ipcMain, type IpcMainEvent } from "electron";
 
-// Links to the app (`j3bots://bot/<id>`, `room/<id>`, `pair?server&code`):
+// Links to the app (`j3bots://bot/<id>`, `room/<id>`, `pair?server=…#<code>`):
 // taken from the arguments a launch is given, or a second launch hands over
 // (Linux, Windows), and from the system on macOS (`open-url`), then given to
 // the window's page, which opens them as it opens a notification click.
@@ -21,15 +28,18 @@ interface ServeOptions {
 }
 
 interface AppLinks {
-  /** Takes the first link to this build among `args`, as a launch is given them. */
+  /**
+   * Takes the first argument in this build's scheme among `args`, as a launch
+   * is given them: the link it is, or an unreadable one.
+   */
   readonly receive: (args: ReadonlyArray<string>) => void;
   /**
-   * Keeps the code of the pairing link that filled in the server address
-   * screen, once the server it names is kept, for the page that loads next.
+   * Keeps the pairing the operator confirmed from a link, once the server it
+   * names is kept, for the page that loads next to pair with.
    */
-  readonly carry: (pairing: PairingLinkTarget) => void;
-  /** The code kept for `server`, once: the page that asks first takes it. */
-  readonly takeCarriedCode: (server: ServerOrigin | null) => PairingCode | null;
+  readonly carry: (pairing: LinkPairing) => void;
+  /** The pairing kept for `server`, once: the page that asks first takes it. */
+  readonly takeCarried: (server: ServerOrigin | null) => ConfirmedPairing | null;
   /** Hands links to the window's page for as long as the scope lasts. */
   readonly serve: (options: ServeOptions) => Effect.Effect<void, never, Scope.Scope>;
 }
@@ -46,17 +56,16 @@ export const start = (scheme: string): AppLinks => {
   let waiting: AppLink | null = null;
   /** Gives a link to the page, while it listens. */
   let give: ((link: AppLink) => void) | null = null;
-  let carried: PairingLinkTarget | null = null;
+  let carried: LinkPairing | null = null;
 
   const arrived = (link: AppLink) => {
     if (give === null) waiting = link;
     else give(link);
   };
   const receive = (args: ReadonlyArray<string>) => {
-    for (const arg of args) {
-      const link = decode(arg);
-      if (Option.isSome(link)) return arrived(link.value);
-    }
+    const arg = args.find((text) => inAppScheme(scheme, text));
+    if (arg === undefined) return;
+    arrived(Option.getOrElse(decode(arg), (): AppLink => ({ _tag: "unreadable" })));
   };
 
   receive(process.argv);
@@ -70,10 +79,13 @@ export const start = (scheme: string): AppLinks => {
     carry: (pairing) => {
       carried = pairing;
     },
-    takeCarriedCode: (server) => {
-      const code = carried !== null && carried.server === server ? carried.code : null;
+    takeCarried: (server) => {
+      const pairing =
+        carried !== null && carried.server === server
+          ? { code: carried.code, name: carried.name }
+          : null;
       carried = null;
-      return code;
+      return pairing;
     },
     serve: ({ window, fromApp, bringForward }) =>
       Effect.acquireRelease(

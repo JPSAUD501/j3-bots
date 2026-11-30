@@ -92,12 +92,36 @@ const googleSignIn: Feature = {
   pulls: [502],
 };
 
+const setUpAppsFromTheWeb: Feature = {
+  title: {
+    en: "Set up the desktop app and the Android app from the web",
+    "pt-BR": "Configure o app para computador e o app Android pela web",
+  },
+  body: [
+    {
+      en: "In a web browser, Settings → Devices now has Apps. Set up opens J3 Bots on your computer, which shows your server’s address and asks before it connects: press Connect and you’re in, with nothing to type. Not installed yet? The same place offers the right download for your system.",
+      "pt-BR":
+        "Num navegador web, Configurações → Dispositivos agora tem Apps. Configurar abre o J3 Bots no seu computador, que mostra o endereço do seu servidor e pergunta antes de conectar: toque em Conectar e pronto, sem digitar nada. Ainda não instalou? O mesmo lugar oferece o download certo para o seu sistema.",
+    },
+    {
+      en: "For the Android app, scan the QR code with your phone. The page it opens downloads the app, says how to install it, then opens it to connect, again asking first. Each link works once and only for a few minutes.",
+      "pt-BR":
+        "Para o app Android, escaneie o QR code com o celular. A página que ele abre baixa o app, diz como instalar e depois abre o app para conectar, também perguntando antes. Cada link funciona uma vez e só por alguns minutos.",
+    },
+  ],
+  where: {
+    en: "Settings → Devices → Apps, in the web app.",
+    "pt-BR": "Configurações → Dispositivos → Apps, no app web.",
+  },
+  pulls: [509],
+};
+
 export const v0_21_0: ReleaseNotes = {
   version: "0.21.0",
   summary: {
-    en: "Setting Telegram up takes three short steps, with QR codes for your phone, and J3 Bots turns on your hub’s Bot Management itself. The web and Android apps open your bots’ browser on the server whenever you want, to start a tab of your own, and Sign in with Google works in the desktop app’s browser on sites that took it for a robot. It pins T3 Code 0.1.13.",
+    en: "Setting Telegram up takes three short steps, with QR codes for your phone, and J3 Bots turns on your hub’s Bot Management itself. The web and Android apps open your bots’ browser on the server whenever you want, to start a tab of your own, and Sign in with Google works in the desktop app’s browser on sites that took it for a robot. The web sets up the desktop and Android apps with one link. It pins T3 Code 0.1.13.",
     "pt-BR":
-      "Configurar o Telegram leva três passos curtos, com QR codes para o celular, e o J3 Bots liga sozinho o Bot Management do seu hub. Os apps web e Android abrem o navegador dos seus bots no servidor quando você quiser, para abrir uma aba sua, e Entrar com o Google funciona no navegador do app para computador em sites que o tomavam por um robô. Ela fixa o T3 Code 0.1.13.",
+      "Configurar o Telegram leva três passos curtos, com QR codes para o celular, e o J3 Bots liga sozinho o Bot Management do seu hub. Os apps web e Android abrem o navegador dos seus bots no servidor quando você quiser, para abrir uma aba sua, e Entrar com o Google funciona no navegador do app para computador em sites que o tomavam por um robô. A web configura os apps para computador e Android com um link. Ela fixa o T3 Code 0.1.13.",
   },
   highlights: [
     {
@@ -123,6 +147,14 @@ export const v0_21_0: ReleaseNotes = {
       },
       feature: googleSignIn,
     },
+    {
+      text: {
+        en: "Set up the desktop app or the Android app from the web: one link opens it and asks before it connects to your server.",
+        "pt-BR":
+          "Configure o app para computador ou o app Android pela web: um link abre o app e pergunta antes de conectar ao seu servidor.",
+      },
+      feature: setUpAppsFromTheWeb,
+    },
   ],
   areas: [
     {
@@ -132,6 +164,10 @@ export const v0_21_0: ReleaseNotes = {
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
       features: [serverBrowserOnTheWeb, browserBatches, googleSignIn],
+    },
+    {
+      title: { en: "Apps", "pt-BR": "Apps" },
+      features: [setUpAppsFromTheWeb],
     },
   ],
   updating: [
@@ -180,6 +216,13 @@ export const v0_21_0: ReleaseNotes = {
           "O novo nome do navegador vem com o app para computador: o navegador de um app para computador 0.20.0 continua sem o botão do Google nesses sites, seja qual for a versão do servidor.",
       },
     },
+    {
+      text: {
+        en: "A desktop app still on 0.20.0 can’t follow the setup link from Settings → Devices. Update it first, or connect it as before.",
+        "pt-BR":
+          "Um app para computador ainda na 0.20.0 não segue o link de configuração de Configurações → Dispositivos. Atualize-o antes, ou conecte como antes.",
+      },
+    },
     { heading: { en: "Rolling back", "pt-BR": "Voltando atrás" } },
     {
       text: {
@@ -193,6 +236,13 @@ export const v0_21_0: ReleaseNotes = {
         en: "A desktop app put back to 0.20.0 calls its browser by its old name again, so those sites leave the Google button out again.",
         "pt-BR":
           "Um app para computador de volta à 0.20.0 volta a chamar o navegador pelo nome antigo, então esses sites voltam a não mostrar o botão do Google.",
+      },
+    },
+    {
+      text: {
+        en: "Settings → Devices then no longer offers to set up the apps. An app already connected stays connected.",
+        "pt-BR":
+          "Configurações → Dispositivos então não oferece mais configurar os apps. Um app já conectado continua conectado.",
       },
     },
   ],
@@ -233,6 +283,13 @@ export const v0_21_0: ReleaseNotes = {
             en: "Signing in with Google on Mercado Livre all the way: the button was tried up to Google’s sign-in page, without an account. The browser’s new name was checked in the desktop app as developers run it, not in an installed one.",
             "pt-BR":
               "Entrar com o Google no Mercado Livre até o fim: o botão foi testado até a página de login do Google, sem conta. O novo nome do navegador foi conferido no app para computador como os desenvolvedores o rodam, não num instalado.",
+          },
+        },
+        {
+          text: {
+            en: "The desktop app answering a setup link was tried on Linux, built from source. The web’s Apps section, macOS, Windows, the AppImage and the deb, and the Android app on a phone were checked by tests only.",
+            "pt-BR":
+              "O app para computador respondendo a um link de configuração foi testado no Linux, compilado do código-fonte. A seção Apps da web, o macOS, o Windows, o AppImage e o deb, e o app Android num celular foram conferidos só por testes.",
           },
         },
       ],

@@ -9,7 +9,12 @@ import { createRoot } from "react-dom/client";
 import { listenForAppLinks } from "./live/appLinks";
 import { desktop } from "./live/desktop";
 import { listenForNotificationClicks } from "./live/notify";
-import { LinkedPairingCode, linkedCode, takePairingCode } from "./live/pairingLink";
+import {
+  LinkedPairingCode,
+  linkedCode,
+  takeAndroidSetupCode,
+  takePairingCode,
+} from "./live/pairingLink";
 import { makeRouter } from "./router";
 
 const root = document.getElementById("root");
@@ -52,9 +57,20 @@ window.addEventListener("vite:preloadError", () => window.location.reload());
 
 // A pairing link's page (`/pair`) leaves the address bar before the router reads
 // it. The desktop app's page is its own, never a link's: the app gives it the
-// code of a pairing link that led to its server (`appLinks.ts`).
+// pairing the operator confirmed from a link to its server (`appLinks.ts`).
+// The Android setup page (`/setup/android`) keeps its path and leaves its code the same way.
+const pageCode =
+  desktop === null
+    ? (takePairingCode(window.location.href, window.history) ??
+      takeAndroidSetupCode(window.location.href, window.history))
+    : null;
+const confirmed = desktop?.pairing ?? null;
 const linked = linkedCode(
-  desktop === null ? takePairingCode(window.location.href, window.history) : desktop.pairingCode,
+  pageCode !== null
+    ? { code: pageCode, confirmedName: null }
+    : confirmed === null
+      ? null
+      : { code: confirmed.code, confirmedName: confirmed.name },
   window,
 );
 const router = makeRouter();

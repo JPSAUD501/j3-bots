@@ -14,6 +14,7 @@ import {
   ConnectResult,
   DesktopState,
   HostedBridge,
+  inAppScheme,
   LocalPairingLink,
   NotificationClick,
   NotificationRequest,
@@ -65,7 +66,7 @@ describe("the desktop bridge", () => {
       "https://j3.example.test",
       "http://[::1]:3737",
     ]) {
-      assert.isTrue(decodes(DesktopState, { ...LOCAL_OFF, server, pairingCode: null }), server);
+      assert.isTrue(decodes(DesktopState, { ...LOCAL_OFF, server, pairing: null }), server);
     }
     for (const server of [
       "http://192.0.2.10:3737/",
@@ -78,9 +79,9 @@ describe("the desktop bridge", () => {
       "192.0.2.10:3737",
       "",
     ]) {
-      assert.isFalse(decodes(DesktopState, { ...LOCAL_OFF, server, pairingCode: null }), server);
+      assert.isFalse(decodes(DesktopState, { ...LOCAL_OFF, server, pairing: null }), server);
     }
-    assert.isTrue(decodes(DesktopState, { ...LOCAL_OFF, server: null, pairingCode: null }));
+    assert.isTrue(decodes(DesktopState, { ...LOCAL_OFF, server: null, pairing: null }));
     assert.isFalse(decodes(DesktopState, {}));
   });
 
@@ -175,10 +176,13 @@ describe("the desktop bridge", () => {
     assert.isFalse(decodes(ConnectRequest, { address: "x".repeat(2049) }));
     assert.isFalse(decodes(ConnectRequest, { address: 3737 }));
     assert.isFalse(decodes(ConnectRequest, null));
-    const pairing = { server: "http://192.0.2.10:3737", code: "7KQ2M9XH4D" };
+    const pairing = { server: "http://192.0.2.10:3737", code: "7KQ2M9XH4D", name: "Desk" };
     assert.isTrue(decodes(ConnectRequest, { address: "192.0.2.10:3737", pairing }));
     assert.isFalse(
       decodes(ConnectRequest, { address: "192.0.2.10:3737", pairing: { ...pairing, code: "x" } }),
+    );
+    assert.isFalse(
+      decodes(ConnectRequest, { address: "192.0.2.10:3737", pairing: { ...pairing, name: "" } }),
     );
     assert.isTrue(decodes(OpenRequest, { sealed: "djEwAAAA" }));
     assert.isFalse(decodes(OpenRequest, { sealed: "not base64!" }));
@@ -297,7 +301,7 @@ describe("the desktop bridge", () => {
       setOpenLinks: call,
       openAppWindow: call,
     };
-    const state = { ...LOCAL_OFF, server: null, pairingCode: null };
+    const state = { ...LOCAL_OFF, server: null, pairing: null };
     assert.isTrue(decodes(HostedBridge, { state, ...calls }));
     assert.isFalse(decodes(HostedBridge, undefined));
     assert.isFalse(decodes(HostedBridge, { state: { ...state, server: "nowhere" }, ...calls }));
@@ -496,17 +500,35 @@ describe("a link to the app", () => {
     });
   });
 
-  it("fills in pairing with a server and a code read as a typed one is", () => {
+  it("asks to pair with a server, the code its fragment, read as a typed one is", () => {
     const server = encodeURIComponent("https://j3.example.test/");
-    assert.deepStrictEqual(opened(`j3bots://pair?server=${server}&code=7kq2-m9xh-4d`), {
+    assert.deepStrictEqual(opened(`j3bots://pair?server=${server}#7kq2-m9xh-4d`), {
       _tag: "pair",
       server: ServerOrigin.make("https://j3.example.test"),
       code: PairingCode.make("7KQ2M9XH4D"),
     });
   });
 
+  it("writes a pairing link that it reads back", () => {
+    const link = {
+      _tag: "pair",
+      server: ServerOrigin.make("http://192.0.2.10:3737"),
+      code: PairingCode.make("7KQ2M9XH4D"),
+    } as const;
+    const text = Schema.encodeSync(AppLinkUrl("j3bots"))(link);
+    assert.strictEqual(text, "j3bots://pair?server=http%3A%2F%2F192.0.2.10%3A3737#7KQ2M9XH4D");
+    assert.deepStrictEqual(opened(text), link);
+  });
+
+  it("tells a link in its scheme from a launch's other arguments", () => {
+    assert.isTrue(inAppScheme("j3bots", "j3bots://pair?server=x"));
+    assert.isTrue(inAppScheme("j3bots", "J3BOTS://bot/x"));
+    assert.isFalse(inAppScheme("j3bots", "j3bots-dev://bot/x"));
+    assert.isFalse(inAppScheme("j3bots", "--no-sandbox"));
+  });
+
   it("refuses what is not a link to this build", () => {
-    const code = "code=7KQ2M9XH4D";
+    const code = "#7KQ2M9XH4D";
     for (const text of [
       // Another scheme: a development build's link, the app's own pages, the web.
       "j3bots-dev://bot/bot_1",
@@ -525,15 +547,16 @@ describe("a link to the app", () => {
       "j3bots://bot:80/bot_1",
       "j3bots://settings",
       // A server that is not an http: or https: origin.
-      `j3bots://pair?server=${encodeURIComponent("ftp://j3.example.test")}&${code}`,
-      `j3bots://pair?server=${encodeURIComponent("https://j3.example.test/api")}&${code}`,
-      `j3bots://pair?server=j3.example.test&${code}`,
-      // A code missing, repeated or not a code; a parameter the link does not take.
+      `j3bots://pair?server=${encodeURIComponent("ftp://j3.example.test")}${code}`,
+      `j3bots://pair?server=${encodeURIComponent("https://j3.example.test/api")}${code}`,
+      `j3bots://pair?server=j3.example.test${code}`,
+      // A code missing, in the query, or not a code; a parameter the link does not take.
       `j3bots://pair?server=${encodeURIComponent("https://j3.example.test")}`,
-      `j3bots://pair?server=${encodeURIComponent("https://j3.example.test")}&code=12345`,
-      `j3bots://pair?server=${encodeURIComponent("https://j3.example.test")}&${code}&${code}`,
-      `j3bots://pair?server=${encodeURIComponent("https://j3.example.test")}&${code}&now=1`,
-      `j3bots://pair/x?server=${encodeURIComponent("https://j3.example.test")}&${code}`,
+      `j3bots://pair?server=${encodeURIComponent("https://j3.example.test")}&code=7KQ2M9XH4D`,
+      `j3bots://pair?server=${encodeURIComponent("https://j3.example.test")}#12345`,
+      `j3bots://pair?server=${encodeURIComponent("https://j3.example.test")}&now=1${code}`,
+      `j3bots://pair/x?server=${encodeURIComponent("https://j3.example.test")}${code}`,
+      `j3bots://user@pair?server=${encodeURIComponent("https://j3.example.test")}${code}`,
       "not a link",
     ]) {
       assert.isNull(opened(text), text);

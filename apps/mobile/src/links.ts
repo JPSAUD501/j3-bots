@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { OpenedNotification } from "@j3-bots/client-runtime/presentation";
-import { BotId, DeviceId, RoomId, RoutineId } from "@j3-bots/contracts";
+import {
+  AppPairingLink,
+  BotId,
+  DeviceId,
+  type PairingLinkTarget,
+  parseUrl,
+  RoomId,
+  RoutineId,
+} from "@j3-bots/contracts";
 import Constants from "expo-constants";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -84,3 +92,26 @@ const Scheme = Schema.String.check(Schema.isMinLength(1));
 /** The app's link scheme, which each variant has its own of (app.config.ts). */
 export const appScheme = (): string | null =>
   Option.getOrNull(Schema.decodeUnknownOption(Scheme)(Constants.expoConfig?.scheme));
+
+/**
+ * A link that asks the app to pair with a server (`<scheme>://pair?server=…#<code>`,
+ * as a web page opens it to set the app up), or one in that shape the app
+ * cannot read, as a link cut short or a wrong code: the app says so rather
+ * than open nothing.
+ */
+export type PairLink =
+  | { readonly _tag: "pair"; readonly target: PairingLinkTarget }
+  | { readonly _tag: "unreadable" };
+
+/** `url` as a pairing link under `scheme`; null when it is another link, or none of the app's. */
+export const pairLinkOf = (scheme: string, url: string): PairLink | null => {
+  const isPairing = Option.exists(
+    parseUrl(url),
+    (parsed) => parsed.protocol === `${scheme}:` && parsed.host === "pair",
+  );
+  if (!isPairing) return null;
+  return Option.match(Schema.decodeOption(AppPairingLink(scheme))(url), {
+    onNone: (): PairLink => ({ _tag: "unreadable" }),
+    onSome: (target): PairLink => ({ _tag: "pair", target }),
+  });
+};

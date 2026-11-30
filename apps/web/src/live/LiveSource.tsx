@@ -84,6 +84,7 @@ import {
 import {
   type AppLink,
   type BrowserAsk,
+  type ConnectRefusal,
   type BrowserAskable,
   CONTROLS_ROW,
   type Destination,
@@ -92,8 +93,8 @@ import {
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import { memoryFileName, updateResultLine } from "@j3-bots/client-runtime/wording";
-import { notificationText } from "@j3-bots/i18n";
-import { useI18n } from "../app/context";
+import { type I18n, notificationText } from "@j3-bots/i18n";
+import { useI18n, usePresentation } from "../app/context";
 import { askInComposer } from "../components/Composer";
 import { ConnectionBanner, updateHasDetails } from "../components/ConnectionBanner";
 import { restartingTo } from "../components/ServerUpdate";
@@ -117,7 +118,13 @@ import type { ConnectorsIntents } from "../components/connectors/screen";
 import type { ProviderSetupIntents } from "../components/ProviderSetup";
 import type { TemplateShare } from "../components/TemplateDialogs";
 import { Starting } from "../components/EmptyStates";
-import { guessDeviceName, Incompatible, Pairing, StorageFailed } from "../components/Pairing";
+import {
+  guessDeviceName,
+  Incompatible,
+  Pairing,
+  pairingFailureText,
+  StorageFailed,
+} from "../components/Pairing";
 import { ServerAddress } from "../components/ServerAddress";
 import { useHeldWhileClosing } from "../lib/useHeldWhileClosing";
 // Part of the first load: its parent lets go of the runs it reads once it has
@@ -180,7 +187,7 @@ import {
   signInAnswer,
 } from "./localGate";
 import { askLocalDevice, localMode, useLocalServer } from "./localServer";
-import { LinkedPairingCode } from "./pairingLink";
+import { type LinkedPairing, LinkedPairingCode } from "./pairingLink";
 import { signInOpening, signInUnencrypted } from "./platform";
 import { useSavesUnderWay } from "./savesUnderWay";
 
@@ -198,6 +205,10 @@ const browserExtensions =
 // when the operator asks, whose code is fetched the first time one opens; the
 // two opened most are fetched once the page is idle.
 const Onboarding = onboarding.Component;
+// A pairing link's question, which only a link to the desktop app shows.
+const ConnectFromLink = deferred(() =>
+  import("../components/ConnectFromLink").then((m) => m.ConnectFromLink),
+).Component;
 const ConnectorsDialog = deferred(
   () => import("../components/connectors/ConnectorsDialog").then((m) => m.ConnectorsDialog),
   (props) => props.opening !== null,
@@ -332,10 +343,9 @@ function MovedAwayHere({ here, moved }: { readonly here: Desktop; readonly moved
  * The desktop app's first screens, before it has a server: where the bots
  * live, where this computer can run them and the operator has not chosen,
  * then the server address screen. A link to the app that arrives first lands
- * here: a pairing link goes to the server address screen and fills in its
- * server, for the operator to check, and once that server is kept its code
- * starts the pairing screen; a link to a conversation or a room cannot open
- * yet, which the screen says.
+ * here: a pairing link asks whether to connect to its server, and once the
+ * operator says yes the app keeps that server and pairs; a link to a
+ * conversation or a room cannot open yet, which the screen says.
  */
 function FirstScreens() {
   const { t } = useI18n();
@@ -346,19 +356,52 @@ function FirstScreens() {
     () =>
       onAppLink((arrived) => {
         setLink(arrived);
-        if (arrived._tag === "pair") setWhere("address");
         return true;
       }),
     [],
   );
-  const pairing = link?._tag === "pair" ? { server: link.server, code: link.code } : null;
+  if (link?._tag === "pair" && desktop !== null) {
+    const app = desktop;
+    const { server, code } = link;
+    return (
+      <Screen>
+        <ConnectFromLink
+          // Each pairing link asks afresh.
+          key={`${server} ${code}`}
+          address={server}
+          defaultName={guessDeviceName(navigator.userAgent, t)}
+          confirmed={false}
+          onConnect={(name) =>
+            app.connect(server, { server, code, name }).then((answer) => {
+              // A server is kept, this one or one named since this page
+              // loaded: the page starts again on it, and pairs.
+              if (answer?._tag === "connected" || answer?.reason === "server-kept") {
+                window.location.reload();
+                return null;
+              }
+              return connectRefusalText(answer?.reason ?? null, t);
+            })
+          }
+          onCancel={() => setLink(null)}
+        />
+      </Screen>
+    );
+  }
+  const notice =
+    link === null
+      ? null
+      : link._tag === "unreadable"
+        ? t("links.unreadable")
+        : where === "choice"
+          ? t("links.chooseFirst")
+          : t("links.nameServerFirst");
   if (where === "choice" && desktop !== null) {
     return (
       <Screen>
         <WhereBotsLive
           onUseThisComputer={desktop.chooseThisComputer}
           onConnectToServer={() => setWhere("address")}
-          notice={link === null ? null : t("links.chooseFirst")}
+          notice={notice}
         />
       </Screen>
     );
@@ -367,19 +410,66 @@ function FirstScreens() {
     <Screen>
       <ServerAddress
         onBack={desktop?.localAvailable === true ? () => setWhere("choice") : undefined}
-        // The field starts over with each pairing link.
-        key={pairing === null ? "" : `${pairing.server} ${pairing.code}`}
-        initialAddress={pairing?.server ?? ""}
-        notice={
-          link === null
-            ? null
-            : pairing === null
-              ? t("links.nameServerFirst")
-              : t("links.pairingServer", { address: pairing.server })
-        }
-        onConnect={(address) => desktop?.connect(address, pairing) ?? Promise.resolve(null)}
+        notice={notice}
+        onConnect={(address) => desktop?.connect(address, null) ?? Promise.resolve(null)}
       />
     </Screen>
+  );
+}
+
+/** Why the app did not keep the server a pairing link names, as the link's screen says it. */
+function connectRefusalText(reason: ConnectRefusal | null, t: I18n["t"]): string {
+  switch (reason) {
+    case "needs-https":
+      return t("server.needsHttps");
+    case "unreachable":
+      return t("server.unreachable");
+    case "not-j3-bots":
+      return t("server.notJ3Bots");
+    case "not-saved":
+      return t("server.notSaved");
+    case "invalid":
+    case "server-kept":
+    case null:
+      return t("server.failed");
+  }
+}
+
+/**
+ * In the desktop app, a pairing link for the server it keeps: "Connect to
+ * this server?", and pairing with the link's code once the operator says
+ * yes, or at once when they said it before the app kept the server.
+ */
+function PairFromLink({
+  origin,
+  pairing,
+  onCancel,
+}: {
+  readonly origin: URL;
+  readonly pairing: LinkedPairing;
+  readonly onCancel: () => void;
+}) {
+  const j3 = useJ3Client();
+  const ctx = usePresentation();
+  const { t } = ctx.i18n;
+  return (
+    <ConnectFromLink
+      address={origin.origin}
+      defaultName={pairing.confirmedName ?? guessDeviceName(navigator.userAgent, t)}
+      confirmed={pairing.confirmedName !== null}
+      onConnect={(name) =>
+        j3.pair({ code: pairing.code, deviceName: name }).then((result) =>
+          result._tag === "paired"
+            ? null
+            : pairingFailureText(result.reason, ctx, {
+                invalidCode: t("links.expired"),
+                appServer: origin.origin,
+                restartable: true,
+              }),
+        )
+      }
+      onCancel={onCancel}
+    />
   );
 }
 
@@ -412,16 +502,22 @@ function Gate({ origin, children }: { origin: URL; children: ReactNode }) {
   const update = updatable(useDesktopUpdate());
   const pairing = useReadable(j3.pairing);
   const linked = use(LinkedPairingCode);
-  const linkedCode = useSyncExternalStore(linked.subscribe, linked.current);
+  const linkedPairing = useSyncExternalStore(linked.subscribe, linked.current);
   useEffect(() => linked.follow(connection), [linked, connection]);
-  // In the desktop app, a pairing link fills in the pairing screen with its
-  // code, for this server only; the operator still presses Pair. A device
-  // that holds a pairing here keeps it and is told so, whether it is
-  // connected yet or not; one whose pairing the server refused is unpaired.
+  // In the desktop app, a pairing link for this server asks whether to
+  // connect, and pairs once the operator says yes. A device that holds a
+  // pairing here keeps it and is told so, whether it is connected yet or
+  // not; one whose pairing the server refused is unpaired. A link for
+  // another server is refused: changing server is the operator's act.
   const takePairingLink = useEffectEvent((link: AppLink) => {
+    if (link._tag === "unreadable") {
+      say(t("links.unreadable"));
+      return true;
+    }
     if (link._tag !== "pair") return false;
     if (link.server !== origin.origin) say(t("links.otherServer", { address: link.server }));
-    else if (connection._tag === "unpaired" || pairing === null) linked.offer(link.code);
+    else if (connection._tag === "unpaired" || pairing === null)
+      linked.offer({ code: link.code, confirmedName: null });
     else say(t("links.alreadyPaired", { address: origin.origin }));
     return true;
   });
@@ -479,15 +575,28 @@ function Gate({ origin, children }: { origin: URL; children: ReactNode }) {
     case "starting":
       return <StartingScreen />;
     case "unpaired":
+      // The desktop app asks about a pairing link's server before it pairs.
+      if (desktop !== null && linkedPairing !== null) {
+        return (
+          <Screen>
+            <PairFromLink
+              key={linkedPairing.code}
+              origin={origin}
+              pairing={linkedPairing}
+              onCancel={linked.drop}
+            />
+          </Screen>
+        );
+      }
       return (
         <Screen>
           <Pairing
             // Its fields start over once the link's code is dropped, so a
             // page put aside holds no code for Back to bring back.
-            key={linkedCode ?? ""}
+            key={linkedPairing?.code ?? ""}
             reason={connection.reason}
             defaultName={guessDeviceName(navigator.userAgent, t)}
-            initialCode={linkedCode}
+            initialCode={linkedPairing?.code ?? null}
             address={origin.origin}
             onPair={j3.pair}
             server={desktopServer}
@@ -1372,6 +1481,7 @@ function LiveShell({
   useEffect(() => j3.onDraftChangedElsewhere(changedElsewhere), [j3]);
 
   const storedUnencrypted = useReadable(signInUnencrypted);
+  const serverVersion = useReadable(j3.server)?.version ?? null;
 
   const signIns = useReadable(j3.signIns);
   const providerSetup = localProviderSetup(j3);
@@ -1463,6 +1573,7 @@ function LiveShell({
     browserSignIns,
     connected: connection._tag === "connected",
     signInUnencrypted: storedUnencrypted,
+    serverVersion,
     personLogins,
   };
 

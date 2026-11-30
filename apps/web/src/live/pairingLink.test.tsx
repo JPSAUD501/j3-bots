@@ -4,7 +4,7 @@ import { PairingCode } from "@j3-bots/contracts";
 import { renderTestMarkup } from "../app/testRoot";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { Pairing } from "../components/Pairing";
-import { linkedCode, takePairingCode } from "./pairingLink";
+import { type LinkedPairing, linkedCode, takePairingCode } from "./pairingLink";
 
 // The stored preferences follow the system's theme, which a page reads off `window` as it loads.
 vi.mock("../preferences/preferences", () => ({
@@ -13,6 +13,7 @@ vi.mock("../preferences/preferences", () => ({
 
 const SERVER = "http://192.0.2.10:3737";
 const CODE = PairingCode.make("7KQ2M9XH4D");
+const LINKED: LinkedPairing = { code: CODE, confirmedName: null };
 
 /** The history a page's address bar is replaced through. */
 const tab = () => {
@@ -69,7 +70,7 @@ describe("a page opened from a pairing link", () => {
 
 describe("a pairing link's code as the browser connects", () => {
   const after = (states: ReadonlyArray<ConnectionState>) => {
-    const linked = linkedCode(CODE, new EventTarget());
+    const linked = linkedCode(LINKED, new EventTarget());
     for (const state of states) linked.follow(state);
     return linked.current();
   };
@@ -81,7 +82,7 @@ describe("a pairing link's code as the browser connects", () => {
         { _tag: "connecting", attempt: 1 },
         { _tag: "unpaired", reason: "signed-out" },
       ]),
-    ).toBe(CODE);
+    ).toBe(LINKED);
   });
 
   it("is dropped once the browser is connected, already paired", () => {
@@ -99,9 +100,9 @@ describe("a pairing link's code as the browser connects", () => {
 describe("a page opened from a pairing link, left and restored with Back", () => {
   it("holds no code once restored from the back/forward cache", () => {
     const page = new EventTarget();
-    const linked = linkedCode(CODE, page);
+    const linked = linkedCode(LINKED, page);
     // What the pairing screen reads each time it is told the code changed.
-    const read: Array<PairingCode | null> = [];
+    const read: Array<LinkedPairing | null> = [];
     linked.subscribe(() => read.push(linked.current()));
 
     page.dispatchEvent(new Event("pagehide"));

@@ -505,11 +505,11 @@ const program = Effect.gen(function* () {
         const { server, mode, startWithSystem, moved } = runSync(settings.get);
         event.returnValue = encodeState({
           server,
-          // The pairing screen is the main window's: a code carried to it is
-          // not spent on another window's page, as quick access's.
-          pairingCode:
+          // Pairing is the main window's: a pairing carried to it is not
+          // spent on another window's page, as quick access's.
+          pairing:
             mainContents !== null && event.sender === mainContents
-              ? links.takeCarriedCode(server)
+              ? links.takeCarried(server)
               : null,
           mode,
           localAvailable: localHost.available,
