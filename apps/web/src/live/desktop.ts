@@ -18,6 +18,7 @@ import {
   BrowserShortcut,
   BrowserSpelling,
   BrowserStill,
+  BrowserTabDragOver,
   BrowserHistoryPage,
   type BrowserHistoryRequest,
   BrowserSuggestion,
@@ -105,6 +106,8 @@ export interface DesktopBrowserBridge {
   /** Where the browser's window draws its front tab. */
   readonly place: (placement: BrowserPlacement) => void;
   readonly onStill: (listener: (still: BrowserStill) => void) => () => void;
+  /** Calls `listener` as a tab dragged from a window's strip comes over this one's, or leaves it. */
+  readonly onTabDragOver: (listener: (over: BrowserTabDragOver) => void) => () => void;
   readonly onFound: (listener: (found: BrowserFound) => void) => () => void;
   /** Calls `listener` with each menu the app asks this window to draw over a tab. */
   readonly onContextMenu: (listener: (menu: BrowserContextMenu) => void) => () => void;
@@ -445,6 +448,7 @@ const encodeKeep = Schema.encodeSync(RecordingTranscriptKeep);
 const decodeZipSize = Schema.decodeUnknownOption(Schema.Int.check(Schema.isGreaterThan(0)));
 const decodeBrowserState = Schema.decodeUnknownOption(DesktopBrowserState);
 const decodeStill = Schema.decodeUnknownOption(BrowserStill);
+const decodeTabDragOver = Schema.decodeUnknownOption(BrowserTabDragOver);
 const decodeFound = Schema.decodeUnknownOption(BrowserFound);
 const decodeContextMenu = Schema.decodeUnknownOption(BrowserContextMenu);
 const decodeBrowserShortcut = Schema.decodeUnknownOption(BrowserShortcut);
@@ -506,6 +510,10 @@ export const desktop: Desktop | null = Option.match(Option.fromNullOr(hostedBrid
         bridge.placeBrowser(placement);
       },
       onStill: following((listener) => bridge.onBrowserStill(listener), decodeStill),
+      onTabDragOver: following(
+        (listener) => bridge.onBrowserTabDragOver(listener),
+        decodeTabDragOver,
+      ),
       onFound: following((listener) => bridge.onBrowserFound(listener), decodeFound),
       onContextMenu: following(
         (listener) => bridge.onBrowserContextMenu(listener),

@@ -302,10 +302,27 @@ export const DesktopBrowserCommand = Schema.Union([
   /** The window it is asked from closes; its tabs are put away with it, for the bots on them. */
   Schema.TaggedStruct("closeWindow", {}),
   /**
-   * Moves the tab to the window `to`, last of its tabs, or to a new window
-   * (`null`); in front there, the window brought forward.
+   * Moves the tab to the window `to`, at `index` of its tabs or last, or to a
+   * new window (`null`); in front there, the window brought forward.
    */
-  Schema.TaggedStruct("moveToWindow", { ...OnTab, to: Schema.NullOr(BrowserWindowId) }),
+  Schema.TaggedStruct("moveToWindow", {
+    ...OnTab,
+    to: Schema.NullOr(BrowserWindowId),
+    index: Schema.optionalKey(Index),
+  }),
+  /**
+   * A tab dragged out of the strip of the window that sends it, which holds
+   * the pointer until it goes up (`BrowserTabDragPhase`). `at`: where the
+   * pointer is, in that page's CSS pixels, outside its window too. `anchor`:
+   * where in the window the tab is dragged in the pointer stays, in the same
+   * pixels: on the tab as it was taken.
+   */
+  Schema.TaggedStruct("dragTab", {
+    ...OnTab,
+    phase: Schema.Literals(["out", "move", "drop", "cancel"]),
+    at: Point,
+    anchor: Point,
+  }),
   Schema.TaggedStruct("close", OnTab),
   Schema.TaggedStruct("reopen", {}),
   /**
@@ -449,6 +466,24 @@ export const BrowserPlacement = Schema.Struct({
   tab: Schema.NullOr(BrowserTabRef),
 });
 export type BrowserPlacement = typeof BrowserPlacement.Type;
+
+/**
+ * From the main process: a tab dragged from another window, or out of this
+ * one's strip, is over this window's strip at `x`, in its page's CSS pixels.
+ * `drop`: it was let go there, and the page moves it in where it shows the
+ * gap, with `moveToWindow`. `null`: it left the strip.
+ */
+export const BrowserTabDragOver = Schema.NullOr(
+  Schema.Struct({ tab: BrowserTabRef, x: Pixels, drop: Schema.Boolean }),
+);
+export type BrowserTabDragOver = typeof BrowserTabDragOver.Type;
+
+/**
+ * How far above or below a window's tab strip, in CSS pixels, the pointer
+ * still counts as over it: a tab dragged that little off the strip stays in
+ * it, and one let go that near another strip goes in, as in Chrome.
+ */
+export const TAB_STRIP_MAGNETISM = 15;
 
 /** A still picture of a tab, for the page to draw while it covers the tab. */
 export const BrowserStill = Schema.Struct({

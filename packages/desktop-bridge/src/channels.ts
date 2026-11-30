@@ -215,6 +215,7 @@ export const IPC_CHANNELS = {
   browserPlace: "j3bots:browser-place",
   /** From the main process: `BrowserStill`, while the page covers the tab. */
   browserStill: "j3bots:browser-still",
+  browserTabDragOver: "j3bots:browser-tab-drag-over",
   /** From the main process: `BrowserFound`, as finding in a page goes. */
   browserFound: "j3bots:browser-found",
   /** From the main process: `BrowserContextMenu`, a page's menu or a tab's for the page to draw. */
@@ -414,6 +415,8 @@ export interface DesktopBridge {
   readonly placeBrowser: (placement: unknown) => void;
   /** Calls `listener` with each `BrowserStill`; answers a function that stops it. */
   readonly onBrowserStill: (listener: (still: unknown) => void) => () => void;
+  /** Calls `listener` with each `BrowserTabDragOver`; answers a function that stops it. */
+  readonly onBrowserTabDragOver: (listener: (over: unknown) => void) => () => void;
   /** Calls `listener` with each `BrowserFound`; answers a function that stops it. */
   readonly onBrowserFound: (listener: (found: unknown) => void) => () => void;
   /** Calls `listener` with each `BrowserContextMenu`; answers a function that stops it. */

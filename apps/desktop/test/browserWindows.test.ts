@@ -93,6 +93,75 @@ const layoutOf = (state: DesktopBrowserState) =>
     .map((window) => namesIn(state, window))
     .toSorted((a, b) => a.join().localeCompare(b.join()));
 
+const until = <A>(read: Effect.Effect<A>, done: (value: A) => boolean) =>
+  read.pipe(
+    Effect.repeat({ until: done, schedule: Schedule.spaced("100 millis") }),
+    Effect.timeout(STEP),
+  );
+
+/** Types `address` into `page`'s address bar and goes there. */
+const go = (page: Page, address: string) =>
+  Effect.promise(async () => {
+    const bar = page.getByRole("combobox", { name: "Search or type an address" });
+    await bar.first().click({ timeout: STEP });
+    await page.keyboard.insertText(address);
+    await page.keyboard.press("Enter");
+  });
+
+/**
+ * The app, paired with the test's server and its browser open on a bot
+ * named by `command`, in one window with the fake site's tabs one and two.
+ */
+const withTwoTabs = (command: string, prefix: string) =>
+  Effect.gen(function* () {
+    const origin = yield* Server.origin;
+    const bot = yield* (yield* Server.Bots).create({
+      commandId: CommandId.make(command),
+      draft: { name: "Windows Bot", job: "" },
+    });
+    const { code } = yield* (yield* Server.Devices).startPairing;
+    const fs = yield* FileSystem.FileSystem;
+    const profile = yield* fs.makeTempDirectoryScoped({ prefix });
+    const server = yield* Schema.decodeEffect(ServerOrigin)(origin.origin);
+    const site = yield* fakeSite(SITE_PAGE);
+    const app = yield* launch(profile, [linkTo({ _tag: "pair", server, code })]);
+    const main = yield* mainWindow(app);
+    yield* pairFromLink(main);
+    yield* Effect.promise(() => main.getByText(bot.profile.name).first().click({ timeout: STEP }));
+    const one = yield* openBrowser(app, main);
+    yield* go(one, `${site}/one`);
+    yield* ask(one, { _tag: "open", input: `${site}/two`, private: false });
+    const opened = yield* until(stateOf(one), (state) =>
+      ["one", "two"].every((name) => state.tabs.some((tab) => tab.title === name)),
+    );
+    return { app, bot, profile, site, one, opened };
+  });
+
+/** Where `page`'s window has its content on the screen. Every browser window loads the same page. */
+const contentOf = (app: ElectronApplication, page: Page) =>
+  Effect.promise(async () =>
+    (await app.browserWindow(page)).evaluate((window) => window.getContentBounds()),
+  );
+
+/**
+ * Moves the pointer `page` holds to `point` on the screen, at a zoom of 1. A real pointer stays
+ * where it is on the screen as the window under it moves, so its place in the page is read again
+ * from where the window is now.
+ */
+const pointerTo = (app: ElectronApplication, page: Page, point: { x: number; y: number }) =>
+  Effect.gen(function* () {
+    const content = yield* contentOf(app, page);
+    yield* Effect.promise(() => page.mouse.move(point.x - content.x, point.y - content.y));
+  });
+
+/** The middle of the strip's tab named `name` in `page`, in its CSS pixels. */
+const tabMiddle = (page: Page, name: string) =>
+  Effect.promise(async () => {
+    const box = await page.getByRole("tab", { name }).first().boundingBox({ timeout: STEP });
+    if (box === null) throw new Error(`the tab ${name} is not drawn`);
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  });
+
 it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   excludeTestServices: true,
 })("desktop browser's windows", (it) => {
@@ -100,41 +169,15 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
     "opens a second window, moves a tab to a new one, puts a bot's tab in the window used last, keeps a closed window's tabs, and opens every window again after a restart",
     () =>
       Effect.gen(function* () {
-        const origin = yield* Server.origin;
         const { tools } = yield* Server.Browser;
-        const bot = yield* (yield* Server.Bots).create({
-          commandId: CommandId.make("windows-bot"),
-          draft: { name: "Windows Bot", job: "" },
-        });
-        const { code } = yield* (yield* Server.Devices).startPairing;
-        const fs = yield* FileSystem.FileSystem;
-        const profile = yield* fs.makeTempDirectoryScoped({ prefix: "j3-desktop-windows-" });
-        const server = yield* Schema.decodeEffect(ServerOrigin)(origin.origin);
-        const site = yield* fakeSite(SITE_PAGE);
-        const until = <A>(read: Effect.Effect<A>, done: (value: A) => boolean) =>
-          read.pipe(
-            Effect.repeat({ until: done, schedule: Schedule.spaced("100 millis") }),
-            Effect.timeout(STEP),
-          );
-        /** Types `address` into `page`'s address bar and goes there. */
-        const go = (page: Page, address: string) =>
-          Effect.promise(async () => {
-            const bar = page.getByRole("combobox", { name: "Search or type an address" });
-            await bar.first().click({ timeout: STEP });
-            await page.keyboard.insertText(address);
-            await page.keyboard.press("Enter");
-          });
-
-        const first = yield* launch(profile, [linkTo({ _tag: "pair", server, code })]);
-        const main = yield* mainWindow(first);
-        yield* pairFromLink(main);
-        yield* Effect.promise(() =>
-          main.getByText(bot.profile.name).first().click({ timeout: STEP }),
-        );
-        const one = yield* openBrowser(first, main);
-        yield* go(one, `${site}/one`);
-        yield* ask(one, { _tag: "open", input: `${site}/two`, private: false });
-        const opened = yield* until(stateOf(one), (state) => state.tabs.length === 2);
+        const {
+          app: first,
+          bot,
+          profile,
+          site,
+          one,
+          opened,
+        } = yield* withTwoTabs("windows-bot", "j3-desktop-windows-");
         const two = opened.tabs.find((tab) => tab.url === `${site}/two`);
         assert.isDefined(two);
 
@@ -199,6 +242,56 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           }),
           [["one"], ["three"], ["two", "bot"]],
         );
+      }),
+    240_000,
+  );
+
+  it.effect(
+    "tears a tab dragged off the strip into a window of its own, and a window's only tab dragged onto another strip goes in there where it is let go",
+    () =>
+      Effect.gen(function* () {
+        const { app, one } = yield* withTwoTabs("drag-bot", "j3-desktop-tab-drag-");
+
+        // The tab two, dragged well below the strip and let go, gets a window of its own there.
+        const grab = yield* tabMiddle(one, "two");
+        yield* Effect.promise(async () => {
+          await one.mouse.move(grab.x, grab.y);
+          await one.mouse.down();
+          await one.mouse.move(grab.x, grab.y + 20, { steps: 4 });
+          await one.mouse.move(grab.x + 60, grab.y + 220, { steps: 8 });
+          await one.mouse.up();
+        });
+        const pages = yield* until(browserPages(app), (pages) => pages.length === 2);
+        const torn = pages.find((page) => page !== one);
+        assert.isDefined(torn);
+        yield* until(stripOf(torn), (names) => names.join() === "two");
+        yield* until(stripOf(one), (names) => names.join() === "one");
+        // It opened where it was let go: below the first window's strip, not over it.
+        const firstAt = yield* contentOf(app, one);
+        const tornAt = yield* contentOf(app, torn);
+        assert.isAbove(tornAt.y, firstAt.y + 100);
+
+        // Its only tab, dragged onto the first window's strip before the tab one, goes in there
+        // first, and the window it leaves closes.
+        // The window follows the pointer, so the pointer moves on the screen, not in its page.
+        const held = yield* tabMiddle(torn, "two");
+        const start = { x: tornAt.x + held.x, y: tornAt.y + held.y };
+        // Where the first window's strip starts.
+        const target = { x: firstAt.x + 12, y: firstAt.y + 20 };
+        yield* pointerTo(app, torn, start);
+        yield* Effect.promise(() => torn.mouse.down());
+        const steps = 10;
+        for (let step = 1; step <= steps; step += 1) {
+          yield* pointerTo(app, torn, {
+            x: start.x + ((target.x - start.x) * step) / steps,
+            y: start.y + ((target.y - start.y) * step) / steps,
+          });
+        }
+        yield* Effect.promise(() => torn.mouse.up());
+        yield* until(browserPages(app), (pages) => pages.length === 1);
+        yield* until(stripOf(one), (names) => names.join() === "two,one");
+        const state = yield* stateOf(one);
+        assert.lengthOf(state.windows, 1);
       }),
     240_000,
   );

@@ -211,9 +211,9 @@ const browserWindows: Feature = {
   },
   body: [
     {
-      en: "New window, in the browser’s menu or Ctrl+N, opens another window with tabs of its own. Move tab to new window, in a tab’s menu, gives a tab a window of its own, and searching the tabs finds a tab in any window. A bot’s new tab opens in the window you used last.",
+      en: "New window, in the browser’s menu or Ctrl+N, opens another window with tabs of its own. Drag a tab off the strip and it takes a window of its own along, as Move tab to new window in its menu does; drag it onto another window’s strip and it goes in there. Searching the tabs finds a tab in any window. A bot’s new tab opens in the window you used last.",
       "pt-BR":
-        "Nova janela, no menu do navegador ou Ctrl+N, abre outra janela com abas próprias. Mover aba para uma nova janela, no menu de uma aba, dá a ela uma janela só dela, e a busca de abas encontra uma aba em qualquer janela. Uma aba nova de um bot abre na janela que você usou por último.",
+        "Nova janela, no menu do navegador ou Ctrl+N, abre outra janela com abas próprias. Arraste uma aba para fora da faixa e ela leva uma janela só dela, como Mover aba para uma nova janela no menu dela faz; arraste-a para a faixa de outra janela e ela entra lá. A busca de abas encontra uma aba em qualquer janela. Uma aba nova de um bot abre na janela que você usou por último.",
     },
     {
       en: "Closing a window keeps its tabs open for your bots, and the globe opens it again with them; after a restart, each window comes back where it was, with its tabs. Ctrl+Shift+W closes the window you are in, a tab’s menu also opens a new tab right after it, and with the window maximized the tabs reach the top of the screen.",
@@ -225,7 +225,7 @@ const browserWindows: Feature = {
     en: "The browser’s menu and a tab’s menu, in the desktop app.",
     "pt-BR": "O menu do navegador e o menu de uma aba, no app para computador.",
   },
-  pulls: [511],
+  pulls: [511, 513],
 };
 
 export const v0_21_0: ReleaseNotes = {
@@ -468,9 +468,9 @@ export const v0_21_0: ReleaseNotes = {
         },
         {
           text: {
-            en: "More than one browser window was tried by tests on Linux, under a virtual screen with no window manager, and not yet on Windows, a Mac or a Wayland desktop.",
+            en: "More than one browser window, and dragging tabs between them, was tried by tests on Linux, under a virtual screen with no window manager, and not yet on Windows, a Mac or a Wayland desktop.",
             "pt-BR":
-              "Mais de uma janela do navegador foi testada por testes no Linux, numa tela virtual sem gerenciador de janelas, e ainda não no Windows, num Mac ou num desktop Wayland.",
+              "Mais de uma janela do navegador, e arrastar abas entre elas, foi testado por testes no Linux, numa tela virtual sem gerenciador de janelas, e ainda não no Windows, num Mac ou num desktop Wayland.",
           },
         },
       ],
@@ -478,6 +478,13 @@ export const v0_21_0: ReleaseNotes = {
     { heading: { en: "Limits of this version", "pt-BR": "Limites desta versão" } },
     {
       list: [
+        {
+          text: {
+            en: "On a Wayland desktop, a tab dragged off the strip gets its window only as you let it go, where the desktop puts it, and goes back only into its own window’s strip, since the app can’t know or set where its windows are there.",
+            "pt-BR":
+              "Num desktop Wayland, uma aba arrastada para fora da faixa só ganha a janela dela quando você a solta, onde o desktop a puser, e só volta para a faixa da própria janela, já que lá o app não consegue saber nem definir onde as janelas dele estão.",
+          },
+        },
         {
           text: {
             en: "Your bots’ browser on the server says it is headless Chrome, and Mercado Livre leaves its Google button out there too.",
