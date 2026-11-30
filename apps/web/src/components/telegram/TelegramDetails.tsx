@@ -12,6 +12,7 @@ import type { ReactNode } from "react";
 import { useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
 import type { TelegramIntents } from "../../shell/data";
+import { PairingQr } from "../PairingQr";
 import { Button } from "../ui/button";
 import { Confirm } from "../ui/confirm";
 import { SkeletonRows } from "../ui/skeleton";
@@ -119,9 +120,17 @@ export function TelegramDetails({ bot, status, intents, onSetUp, onSee }: Telegr
               {t("telegram.details.openAgain")}
             </Button>
           ) : (
-            <TelegramLinkButton href={link.url} variant="primary">
-              {t("telegram.settings.linkOpen")}
-            </TelegramLinkButton>
+            <>
+              {/* Telegram's window for a new bot, for Telegram on the phone where a mouse points. */}
+              <PairingQr
+                text={link.url}
+                label={t("telegram.linkQr")}
+                className="size-32 pointer-coarse:hidden"
+              />
+              <TelegramLinkButton href={link.url} variant="primary">
+                {t("telegram.settings.linkOpen")}
+              </TelegramLinkButton>
+            </>
           )}
         </Place>
       );

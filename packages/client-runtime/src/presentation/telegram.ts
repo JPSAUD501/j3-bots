@@ -61,6 +61,38 @@ export const telegramPlace = (status: TelegramStatus, botId: BotId): TelegramPla
   return { _tag: "not-on", managed: status.hub.canManageBots };
 };
 
+/**
+ * Settings → Telegram's setup, one step at a time, while it is not done:
+ * - `create`: making the hub in BotFather;
+ * - `paste`: pasting its token, which the server checks and turns the hub's
+ *   Bot Management Mode on with;
+ * - `link`: linking the person's account through the hub.
+ */
+export type TelegramSetupStep = "create" | "paste" | "link";
+
+export const TELEGRAM_SETUP_STEPS: ReadonlyArray<TelegramSetupStep> = ["create", "paste", "link"];
+
+/** BotFather's chat, where the person makes their hub. */
+export const BOTFATHER_URL = "https://t.me/BotFather";
+
+/** The name suggested for the hub in BotFather. */
+export const HUB_NAME = "J3 Bots";
+
+const USERNAME_LETTERS = "abcdefghijklmnopqrstuvwxyz0123456789";
+
+/**
+ * A username suggested for the hub. BotFather takes one no other bot has,
+ * ending in `bot`, so its middle is six letters and digits drawn from
+ * `draw`, which answers in [0, 1): likely free, and short to type on a phone.
+ */
+export const suggestHubUsername = (draw: () => number = Math.random): string => {
+  let middle = "";
+  for (let i = 0; i < 6; i++) {
+    middle += USERNAME_LETTERS[Math.floor(draw() * USERNAME_LETTERS.length)] ?? "0";
+  }
+  return `j3_${middle}_bot`;
+};
+
 /** The chat with a Telegram bot, as a link Telegram's app, or a browser, opens. */
 export const telegramChatUrl = (username: TelegramUsername): string =>
   `https://t.me/${encodeURIComponent(username)}`;

@@ -4083,7 +4083,7 @@ const sentences = {
   "telegram.details.creating": "Confirme o bot novo no Telegram.",
   "telegram.details.openAgain": "Abrir o Telegram de novo",
   "telegram.details.unmanaged":
-    "Crie um bot para {name} no BotFather e cole o token dele aqui: seu hub não consegue criar bots.",
+    "Crie um bot para {name} no BotFather e cole o token dele aqui: o J3 Bots não conseguiu ligar o Bot Management do seu hub.",
   "telegram.details.on": "No Telegram como @{username}.",
   "telegram.details.revokedManaged": "O token dele foi revogado. Seu hub pode dar um novo.",
   "telegram.details.revokedOwn": "O token dele foi revogado. Cole um novo do BotFather.",
@@ -4103,11 +4103,11 @@ const sentences = {
     "Converse com seus bots no Telegram, cada um num chat só dele. Nada passa pelo servidor de mais ninguém: o J3 Bots fala com o Telegram por bots que você cria.",
   "telegram.settings.hub": "Seu hub",
   "telegram.settings.hubHelp":
-    "Um bot seu conecta sua conta e cria um bot do Telegram para cada um dos seus bots. No Telegram, abra o @BotFather, mande /newbot, ligue o Bot Management Mode nas configurações dele e cole o token aqui.",
+    "Crie outro bot com /newbot no @BotFather e cole o token dele aqui. O J3 Bots liga o Bot Management dele.",
   "telegram.settings.hubIs": "@{username}",
   "telegram.settings.managed": "Cria os bots do Telegram dos seus bots.",
   "telegram.settings.unmanaged":
-    "Não consegue criar bots: ligue o Bot Management Mode dele no BotFather. Até lá, você cola o token de cada bot.",
+    "O J3 Bots não conseguiu ligar o Bot Management dele, então ele não cria bots. Ligue o Bot Management Mode dele no @BotFather; o J3 Bots também tenta de novo a cada poucos minutos. Até lá, você cola o token de cada bot.",
   "telegram.settings.replaceHub": "Usar outro hub",
   "telegram.settings.account": "Sua conta",
   "telegram.settings.linkHelp":
@@ -4131,6 +4131,27 @@ const sentences = {
   "telegram.details.removeTitle": "Tirar {name} do Telegram?",
   "telegram.settings.unlinkTitle": "Desconectar sua conta do Telegram?",
   "telegram.settings.turnOffTitle": "Desligar o Telegram?",
+  "telegram.linkQr": "O link, como QR code para o celular",
+  "telegram.setup.title": "Configurar o Telegram",
+  "telegram.setup.done": "Feito",
+  "telegram.setup.back": "Voltar",
+  "telegram.setup.create": "Crie seu hub",
+  "telegram.setup.createHelp":
+    "Seu hub é um bot do Telegram só seu. Ele conecta sua conta e cria um bot do Telegram para cada um dos seus bots.",
+  "telegram.setup.openBotFather": "Abrir o BotFather",
+  "telegram.setup.botFatherQr": "O link do BotFather, como QR code para o celular",
+  "telegram.setup.scan": "Ou escaneie com o celular.",
+  "telegram.setup.sendNewbot": "Mande /newbot.",
+  "telegram.setup.giveNames":
+    "Dê um nome a ele e depois um nome de usuário terminado em “bot”. Você pode usar estes:",
+  "telegram.setup.name": "Nome",
+  "telegram.setup.username": "Nome de usuário",
+  "telegram.setup.copyToken": "O BotFather manda o token dele. Copie.",
+  "telegram.setup.haveToken": "Já tenho o token",
+  "telegram.setup.paste": "Cole o token dele",
+  "telegram.setup.pasteHelp":
+    "O J3 Bots confere com o Telegram e liga o Bot Management do seu hub, para ele criar os bots do Telegram dos seus bots.",
+  "telegram.setup.link": "Conecte sua conta",
 } as const satisfies Catalog;
 
 export const ptBR: AddingNone<typeof sentences> = sentences;

@@ -10,8 +10,9 @@ import {
   TelegramUsername,
 } from "@j3-bots/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
-import { telegramButton, telegramPlace } from "./telegram.ts";
+import { suggestHubUsername, telegramButton, telegramPlace } from "./telegram.ts";
 
 const summary = (fields: Partial<TelegramSummary> = {}): TelegramSummary => ({
   username: TelegramUsername.make("lia_j3bot"),
@@ -88,5 +89,15 @@ describe("telegramPlace", () => {
 
   it("keeps a bot's Telegram bot in view after the hub or the account went", () => {
     expect(telegramPlace(status({ bots: [bot] }), lia)).toEqual({ _tag: "on", bot });
+  });
+});
+
+describe("suggestHubUsername", () => {
+  it("suggests a username BotFather takes, whatever is drawn", () => {
+    for (const drawn of [0, 0.5, 0.999_999]) {
+      const username = suggestHubUsername(() => drawn);
+      expect(Schema.is(TelegramUsername)(username)).toBe(true);
+      expect(username.endsWith("_bot")).toBe(true);
+    }
   });
 });

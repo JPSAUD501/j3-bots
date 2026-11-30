@@ -280,6 +280,14 @@ export const makeStore = (sql: SqlClient.SqlClient) => {
               `;
       return rows.length > 0;
     }, Effect.orDie),
+    /** Records whether the hub's Bot Management Mode is on; answers whether that changed. */
+    setCanManageBots: Effect.fn("TelegramStore.setCanManageBots")(function* (on: boolean) {
+      const rows = yield* sql`
+          UPDATE telegram_hub SET can_manage_bots = ${on ? 1 : 0}, updated_at = ${yield* now}
+          WHERE id = 1 AND can_manage_bots <> ${on ? 1 : 0} RETURNING id
+        `;
+      return rows.length > 0;
+    }, Effect.orDie),
     /** Records whether the person blocked the bot's Telegram bot; answers whether that changed. */
     setBlocked: Effect.fn("TelegramStore.setBlocked")(function* (botId: BotId, blocked: boolean) {
       const at = yield* now;

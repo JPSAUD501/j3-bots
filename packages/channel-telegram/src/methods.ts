@@ -169,6 +169,8 @@ export interface Methods {
       readonly can_join_groups?: boolean;
       readonly can_read_all_group_messages?: boolean;
       readonly supports_inline_queries?: boolean;
+      /** 10.5: lets the bot create bots it manages, what BotFather calls Bot Management Mode. */
+      readonly can_manage_bots?: boolean;
     };
     result: true;
   };

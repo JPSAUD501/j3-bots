@@ -32,11 +32,14 @@ export const statusWhere = (holds: (status: TelegramStatus) => boolean) =>
     statusNow.pipe(Effect.map((status) => (holds(status) ? Option.some(status) : Option.none()))),
   );
 
-/** A hub set up and the person's account linked through it. */
+/**
+ * A hub set up and the person's account linked through it. The hub is made
+ * as BotFather makes one, with Bot Management Mode off, which J3 Bots turns on.
+ */
 export const linked = Effect.gen(function* () {
   const fake = yield* TestBotApi;
   const telegram = yield* Telegram;
-  const hub = fake.createBot({ username: "rita_hub_bot", name: "Rita's hub", canManageBots: true });
+  const hub = fake.createBot({ username: "rita_hub_bot", name: "Rita's hub" });
   assert.deepStrictEqual(yield* telegram.setHub(Redacted.make(hub.token)), { _tag: "saved" });
   const code = new URL((yield* telegram.startLink).url).searchParams.get("start") ?? "";
   fake.sendText(hub.token, person, `/start ${code}`);
