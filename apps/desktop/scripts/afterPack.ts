@@ -2,6 +2,7 @@
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off -- a build hook electron-builder runs, outside any Effect program.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
+import { BUNDLED_EXTENSIONS } from "@j3-bots/browser/extensions";
 import { type AfterPackContext, Arch } from "electron-builder";
 import { checkServerRuntime, isPlatform, platformBuild } from "../../../scripts/release-layout.ts";
 
@@ -11,7 +12,9 @@ import { checkServerRuntime, isPlatform, platformBuild } from "../../../scripts/
 // missing, so this is what fails a build whose package would lack the input
 // hook screen recordings need, or local mode:
 // a package for a platform the server runtime is built for carries that
-// runtime, of the app's own version; any other carries none.
+// runtime, of the app's own version; any other carries none. Every package
+// carries the extensions that come with the browser (decision 0129), at
+// their pinned versions.
 
 export default function afterPack(context: AfterPackContext): void {
   const platform = `${context.electronPlatformName}-${Arch[context.arch]}`;
@@ -35,6 +38,27 @@ export default function afterPack(context: AfterPackContext): void {
     }
   }
   console.log(`  • input hook      ${platform}`);
+  const extensionsNotice = NodePath.join(
+    context.packager.getResourcesDir(context.appOutDir),
+    "bundled-extensions",
+    "NOTICE",
+  );
+  if (!NodeFS.existsSync(extensionsNotice)) {
+    throw new Error(`The ${platform} package lacks the bundled extensions' NOTICE.`);
+  }
+  for (const extension of BUNDLED_EXTENSIONS) {
+    const manifest = NodePath.join(
+      context.packager.getResourcesDir(context.appOutDir),
+      "bundled-extensions",
+      extension.id,
+      "manifest.json",
+    );
+    const text = NodeFS.existsSync(manifest) ? NodeFS.readFileSync(manifest, "utf8") : "";
+    if (!text.includes(`"version":"${extension.version}"`)) {
+      throw new Error(`The ${platform} package lacks ${extension.name} ${extension.version}.`);
+    }
+    console.log(`  • extension       ${extension.name} ${extension.version}`);
+  }
   const runtime = NodePath.join(
     context.packager.getResourcesDir(context.appOutDir),
     "server-runtime",

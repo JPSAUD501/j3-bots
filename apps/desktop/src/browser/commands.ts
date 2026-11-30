@@ -6,6 +6,7 @@ import { type DownloadItem, shell, type WebContents } from "electron";
 import { typedAddress } from "./address.ts";
 import { siteOfVisit } from "./history.ts";
 import type { HistoryStore } from "./historyStore.ts";
+import type { BrowserExtensions } from "./extensions.ts";
 import type { DesktopBrowser } from "./host.ts";
 import type { PagePermissions } from "./pagePermissions.ts";
 import type { Strip } from "./strip.ts";
@@ -86,6 +87,8 @@ export const makeCommand = (options: {
   readonly fullscreen: () => void;
   readonly changed: () => void;
   readonly runFork: (effect: Effect.Effect<void>) => void;
+  /** The extensions of the shared tabs, which carry out the person's commands on them. */
+  readonly extensions: Pick<BrowserExtensions, "command">;
 }): {
   readonly command: (asked: DesktopBrowserCommand, from: Sender) => void;
   /** A new tab in front, in the browser's window; asked again while it opens, one is enough. */
@@ -240,6 +243,15 @@ export const makeCommand = (options: {
         options.changed();
         return;
       }
+      case "setExtension":
+      case "pinExtension":
+      case "loadUnpacked":
+      case "reloadExtension":
+      case "removeExtension":
+      case "extensionOptions":
+      case "extensionPopup":
+        options.extensions.command(asked);
+        return;
       case "decideSite":
       case "resetSite": {
         // A private tab's site keeps its own decisions; with no tab, the shared tabs' are changed.

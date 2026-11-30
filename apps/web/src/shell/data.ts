@@ -95,6 +95,8 @@ import type { WhatsNewIntents } from "../components/WhatsNew";
 import type { SecretsIntents } from "../components/secrets/parts";
 import type { BookmarksWriter } from "../components/browserImport/ImportSection";
 import type { DefaultBrowserHandle } from "../browser/desktop/defaultBrowser";
+import type { DesktopBrowserBridge } from "../live/desktop";
+import type { DesktopExtensionsBridge } from "../live/desktopExtensions";
 import type { DesktopBrowserImport } from "../live/desktopImport";
 import type { ConnectorsIntents } from "../components/connectors/screen";
 import type { BotAppServer } from "../components/apps/access";
@@ -513,6 +515,8 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps"> {
   readonly spelling?: DesktopSpelling;
   /** In the desktop app, opens its browser's Site settings in the browser's window. Absent in a browser. */
   readonly openSiteSettings?: () => void;
+  /** In the desktop app, its browser's extensions. Absent in a browser. */
+  readonly browserExtensions?: DesktopBrowserExtensions;
   /**
    * In the desktop app, while the bots live on this computer: signing the
    * providers in from here. Absent elsewhere, where the command connects them.
@@ -608,6 +612,15 @@ export interface DesktopPhone {
   readonly set: (on: boolean, stopWork: boolean) => Promise<PhoneAccessChange | null>;
   /** A pairing code for a phone; `unlock` lifts the lock wrong codes set first. */
   readonly pairingLink: (unlock: boolean) => Promise<LocalPairingLink | null>;
+}
+
+/**
+ * The desktop app's browser's extensions, as Settings shows them: read apart
+ * from the browser's state, and turned on or off by its commands.
+ */
+export interface DesktopBrowserExtensions {
+  readonly extensions: DesktopExtensionsBridge;
+  readonly browser: DesktopBrowserBridge;
 }
 
 /** The languages the desktop app's browser checks spelling in, as the person types in a page. */

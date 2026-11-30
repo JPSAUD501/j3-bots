@@ -44,3 +44,4 @@ export {
   pageHostOnSocket,
   serveHostOnSocket,
 } from "./hostSocket.ts";
+export { UnzipFailed, unzip } from "./unzip.ts";

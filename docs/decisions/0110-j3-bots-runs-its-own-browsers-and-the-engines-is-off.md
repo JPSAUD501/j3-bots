@@ -1,6 +1,6 @@
 # 0110: J3 Bots runs its own browsers, and the engine's is off
 
-**Status:** Accepted for 0.16. Its hosts' identity is amended by [0112](0112-j3s-browsers-say-what-they-are.md), and where the desktop's browser shows by [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md). Amends [0109](0109-a-new-bot-can-browse-the-web-and-the-operator-turns-it-off.md): the switch it describes now gives a bot J3 Bots' browser, not the engine's. Amends [0037](0037-the-server-types-a-saved-login-into-the-bots-tab.md): the fill moves into J3 Bots' own driver. Withdraws [Proposal: a typed secret in the engine's browser](../proposals/engine-browser-secret-input.md).
+**Status:** Accepted for 0.16. Its hosts' identity is amended by [0112](0112-j3s-browsers-say-what-they-are.md), where the desktop's browser shows by [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md), and the server browser's profile and what a private tab runs by [0129](0129-j3s-browsers-run-extensions-and-ublock-origin-lite-comes-with-them.md). Amends [0109](0109-a-new-bot-can-browse-the-web-and-the-operator-turns-it-off.md): the switch it describes now gives a bot J3 Bots' browser, not the engine's. Amends [0037](0037-the-server-types-a-saved-login-into-the-bots-tab.md): the fill moves into J3 Bots' own driver. Withdraws [Proposal: a typed secret in the engine's browser](../proposals/engine-browser-secret-input.md).
 
 ## Context
 
@@ -46,11 +46,12 @@ The owner wants a browser that is well made and works with real sites, for bots 
 - The person can open a private tab on the desktop.
 - Bots never see it: it is not listed to them, and nothing of it is synced.
 - Its cookies and storage are its own, and are gone when it closes.
+- It runs no extension ([0129](0129-j3s-browsers-run-extensions-and-ublock-origin-lite-comes-with-them.md)).
 
 ### Sign-ins
 
 - **One jar, on the server.** It holds cookies, `localStorage` and, within limits, `IndexedDB`. It is sealed under a key derived from the vault's data key, so it opens with the secrets and with nothing else, and names no site on disk.
-- **Every host shares it.** Each desktop sends its changes as they happen and receives the others'. The server's browser starts from the jar each time, with no profile on disk. A host that comes back is agreed with the jar from what both held when they last agreed, so neither side's changes meanwhile are lost.
+- **Every host shares it.** Each desktop sends its changes as they happen and receives the others'. The server's browser starts from the jar each time, in a profile of its own that is thrown away when it closes ([0129](0129-j3s-browsers-run-extensions-and-ublock-origin-lite-comes-with-them.md)). A host that comes back is agreed with the jar from what both held when they last agreed, so neither side's changes meanwhile are lost.
 - **Session cookies are kept.** A host that restarts or closes when idle is no reason to sign out.
 - **Signing out wins.** The person signs out of one site or of all, everywhere at once: its cookies are removed and what its pages stored is cleared. A host that was away is signed out before anything it holds is taken back, and a cookie removed is not brought back by one that still held it.
 - **Today's sign-ins move once.** A copy of the engine's profile is read once, on the server, with no request leaving the machine, and what it holds goes into the jar. The profile is then deleted.

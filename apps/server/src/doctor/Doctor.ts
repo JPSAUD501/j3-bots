@@ -39,6 +39,7 @@ import {
 import * as Installation from "../installation.ts";
 import { socketOwner } from "../service/owner.ts";
 import * as Unit from "../service/unit.ts";
+import { type MissingExtension, missingBundledExtensions } from "../browser/server/extensions.ts";
 import { Host } from "../system/Host.ts";
 import { type PortUse, portAdvice } from "../system/Ports.ts";
 import { lingerAdvice, Systemd } from "../system/Systemd.ts";
@@ -534,13 +535,33 @@ const browserCheck = Effect.fn("doctor.browser")(function* (
     ...(needs.noFonts ? ["no font is installed, so pages would show no text"] : []),
   ];
   if (missing.length === 0) {
+    // uBlock Origin Lite comes with it (decision 0129), downloaded as it first starts.
+    const extensions = yield* missingBundledExtensions(config.home);
+    const now = DateTime.toEpochMillis(yield* DateTime.now);
+    const without = extensions
+      .map((extension) => ` ${missingExtensionLine(extension, now)}`)
+      .join("");
+    const reasons = extensions.flatMap((extension) =>
+      extension.failed === null ? [] : [extension.failed.reason],
+    );
+    const failed = reasons.length > 0;
+    const fix = reasons.every((reason) => reason === "unreachable" || reason === "timeout")
+      ? "Check that this computer reaches github.com, where it is downloaded from: the server tries again on its own."
+      : `The log says more: ${SERVICE_LOG}. The server tries again on its own.`;
     return Option.some(
       needs.downloaded
-        ? check("Browser", "ok", "The server's browser has what it needs here.")
+        ? failed
+          ? check(
+              "Browser",
+              "warning",
+              `The server's browser has what it needs here.${without}`,
+              fix,
+            )
+          : check("Browser", "ok", `The server's browser has what it needs here.${without}`)
         : check(
             "Browser",
             "ok",
-            "The server's browser may run its sandbox here, and fonts are installed. The server downloads it, about 210 MB, the first time a tab opens on it; run this again then to check its libraries.",
+            "The server's browser may run its sandbox here, and fonts are installed. The server downloads it, about 210 MB, and uBlock Origin Lite, which comes with it, the first time a tab opens on it; run this again then to check its libraries.",
           ),
     );
   }
@@ -644,6 +665,27 @@ const unavailableCheck = (
  * its own (`retryAt`): what a busy machine causes, as just after an update,
  * so a warning until its checks keep timing out.
  */
+/** Why an extension that comes with the browser did not install, as its last try left it. */
+const EXTENSION_FAILURES: Record<NonNullable<MissingExtension["failed"]>["reason"], string> = {
+  unreachable: "its download was not answered",
+  timeout: "its download did not end in time",
+  checksum: "what was downloaded is not the pinned file",
+  files: "its folder under the home could not be written",
+  install: "its archive did not unpack",
+};
+
+/** What the doctor says of an extension that comes with the browser and is not installed. */
+const missingExtensionLine = (extension: MissingExtension, now: number) => {
+  if (extension.failed === null)
+    return `${extension.name}, which comes with it, is not installed yet: the server downloads it the next time its browser starts, and the browser runs without it should that fail.`;
+  const minutes = Math.ceil((extension.failed.retryAt - now) / 60_000);
+  const when =
+    minutes > 0
+      ? `once its browser starts after ${minutes} min`
+      : "the next time its browser starts";
+  return `${extension.name}, which comes with it, did not install: ${EXTENSION_FAILURES[extension.failed.reason]}. The browser runs without it until the server tries again, ${when}.`;
+};
+
 const recheckingCheck = Effect.fn("doctor.recheckingProvider")(function* (
   harness: HarnessFacts,
   provider: string,

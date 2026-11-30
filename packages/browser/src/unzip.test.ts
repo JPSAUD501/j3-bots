@@ -59,7 +59,7 @@ const zipOf = (entries: ReadonlyArray<TestEntry>): Uint8Array => {
 };
 
 /** Unpacks a zip of `entries` into a fresh folder, inside a fresh parent: the folder and the parent. */
-const unpack = (entries: ReadonlyArray<TestEntry>) =>
+const unpack = (entries: ReadonlyArray<TestEntry>, options?: { readonly links: boolean }) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -68,7 +68,7 @@ const unpack = (entries: ReadonlyArray<TestEntry>) =>
     const into = path.join(parent, "into");
     yield* fs.makeDirectory(into);
     yield* fs.writeFile(archive, zipOf(entries));
-    const result = yield* unzip(archive, into).pipe(Effect.result);
+    const result = yield* unzip(archive, into, options).pipe(Effect.result);
     return { result, into, parent };
   });
 
@@ -134,6 +134,22 @@ describe.skipIf(process.platform === "win32")("on Unix", () => {
       const linking = yield* unpack([{ name: "chrome-linux64/out", linkTo: "../../escaped" }]);
       assert.strictEqual(linking.result._tag, "Failure");
       assert.isFalse(yield* fs.exists(path.join(linking.into, "chrome-linux64/out")));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("refuses any link in an extension's archive", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const linking = yield* unpack(
+        [
+          { name: "manifest.json", text: "{}" },
+          { name: "current", linkTo: "manifest.json" },
+        ],
+        { links: false },
+      );
+      assert.strictEqual(linking.result._tag, "Failure");
+      assert.isFalse(yield* fs.exists(path.join(linking.into, "current")));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 });

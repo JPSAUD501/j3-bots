@@ -208,6 +208,12 @@ export function BrowserMenu({
         label: t("desktopBrowser.permissions.settings"),
         onClick: () => command({ _tag: "openPage", page: "sites" }),
       },
+      {
+        _tag: "item",
+        key: "extensions",
+        label: t("desktopBrowser.extensions"),
+        onClick: () => command({ _tag: "openPage", page: "extensions" }),
+      },
       ...(onSignIns === undefined
         ? []
         : [

@@ -2,7 +2,10 @@
 
 // Where a page of the app's browser may go on the person's machine. Every
 // external protocol is refused: a bot's page cannot ask to open another app,
-// and the person's has no one to ask.
+// and the person's has no one to ask. The pages of the extensions the shared
+// tabs run (decision 0129) are let in while each is loaded; which of its
+// files a website may show is Chromium's to decide, by the extension's own
+// `web_accessible_resources`.
 
 /** The partition every shared tab of the desktop's browser lives in: the shared sign-ins. */
 export const BROWSER_PARTITION = "persist:j3-browser";
@@ -13,14 +16,26 @@ export const PRIVATE_PARTITION_PREFIX = "j3-private-";
 /** The schemes a tab's page may show. Everything else, the app's own included, stays out. */
 const PAGE_SCHEMES = new Set(["http:", "https:", "about:", "data:", "blob:"]);
 
+/** The ids of the extensions loaded in the shared tabs now. */
+const loadedExtensions = new Set<string>();
+
+/** The extension `id` is loaded in the shared tabs, or no longer is. */
+export const extensionLoaded = (id: string, loaded: boolean) => {
+  if (loaded) loadedExtensions.add(id);
+  else loadedExtensions.delete(id);
+};
+
 /**
  * Whether a tab's frame may go to `url`. A page cannot take a tab to the
- * app's own pages, to a file on the machine, or to the browser's internal
- * pages; `about:` is only `about:blank` and `about:srcdoc`.
+ * app's own pages, to a file on the machine, to the browser's internal
+ * pages, or to an extension's but a loaded one's; `about:` is only
+ * `about:blank` and `about:srcdoc`.
  */
 export const pageMayGo = (url: string): boolean => {
   const parsed = URL.parse(url);
-  if (parsed === null || !PAGE_SCHEMES.has(parsed.protocol)) return false;
+  if (parsed === null) return false;
+  if (parsed.protocol === "chrome-extension:") return loadedExtensions.has(parsed.host);
+  if (!PAGE_SCHEMES.has(parsed.protocol)) return false;
   return (
     parsed.protocol !== "about:" || parsed.pathname === "blank" || parsed.pathname === "srcdoc"
   );

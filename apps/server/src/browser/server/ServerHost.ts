@@ -211,20 +211,44 @@ const fileNameOf = (suggested: string): string => {
 };
 
 /**
+ * The switches that load `folders`, the extensions the browser runs, and no
+ * other: Playwright turns extensions off unless its own switch is left out.
+ * Chrome for Testing takes `--load-extension`, which branded Chrome ignores
+ * since 137 (**Read**, Chrome for Testing's notes on it).
+ */
+const extensionSwitches = (folders: ReadonlyArray<string>) =>
+  folders.length === 0
+    ? { args: [], ignoreDefaultArgs: [] }
+    : {
+        args: [
+          `--disable-extensions-except=${folders.join(",")}`,
+          `--load-extension=${folders.join(",")}`,
+        ],
+        ignoreDefaultArgs: ["--disable-extensions"],
+      };
+
+/**
  * Launches the browser at `executable` over a pipe, which only this process
- * holds, with one context and no profile on disk, for as long as the scope
- * lives. Sign-ins are written into it through `writeCookies` and
+ * holds, with one context, for as long as the scope lives. Its profile is
+ * the folder `profile`, emptied before it starts and removed as it closes:
+ * extensions run only in a profile of their own (`launchPersistentContext`),
+ * and nothing is kept from one start to the next, not even what a crash
+ * left. Sign-ins are written into it through `writeCookies` and
  * `writeStorage`; nothing seeds it at launch. The files a bot uploads and
  * the browser downloads live in a private temporary folder, removed with it.
  */
 export const launchServerHost = (input: {
   readonly executable: string;
   readonly platform: ChromePlatform;
+  /** The folder its profile is in, the server's own; whatever is there is removed first. */
+  readonly profile: string;
   /**
    * Where a site's icon may be fetched from: the public internet alone
    * unless said, as a check whose fake sites are on the loopback says.
    */
   readonly iconNetwork?: IconNetwork;
+  /** The folders of the extensions it runs, as `extensions.ts` installs them; none unless said. */
+  readonly extensions?: ReadonlyArray<string>;
 }): Effect.Effect<
   ServerHost,
   ServerBrowserFailed,
@@ -238,33 +262,42 @@ export const launchServerHost = (input: {
     const filesRoot = yield* fs
       .makeTempDirectoryScoped({ prefix: "j3-bots-browser-" })
       .pipe(Effect.mapError((cause) => failureOf(cause)));
-    const browser: Browser = yield* Effect.acquireRelease(
+    const profile = input.profile;
+    const emptied = fs.remove(profile, { recursive: true, force: true });
+    yield* Effect.acquireRelease(
+      Effect.andThen(emptied, fs.makeDirectory(profile, { recursive: true, mode: 0o700 })),
+      () => Effect.ignore(emptied),
+    ).pipe(Effect.mapError((cause) => failureOf(cause)));
+    const switches = extensionSwitches(input.extensions ?? []);
+    const context: BrowserContext = yield* Effect.acquireRelease(
       Effect.tryPromise({
         try: () =>
-          chromium.launch({
+          chromium.launchPersistentContext(profile, {
             executablePath: input.executable,
             headless: true,
             // Chrome's own sandbox: a host that blocks it is set up once, as
             // `j3-bots doctor` says.
             chromiumSandbox: true,
-            args: [...SERVER_BROWSER_ARGS],
+            args: [...SERVER_BROWSER_ARGS, ...switches.args],
+            ignoreDefaultArgs: switches.ignoreDefaultArgs,
+            viewport: VIEWPORT,
+            deviceScaleFactor: 1,
+            // A download stays in Playwright's own folder until the server
+            // takes it (`download.take`) or the browser closes.
+            acceptDownloads: true,
+            serviceWorkers: "allow",
           }),
         catch: failureOf,
       }),
       (opened) => Effect.promise(() => opened.close()).pipe(Effect.ignore),
     );
-    const context: BrowserContext = yield* Effect.tryPromise({
-      try: () =>
-        browser.newContext({
-          viewport: VIEWPORT,
-          deviceScaleFactor: 1,
-          // A download stays in Playwright's own folder until the server
-          // takes it (`download.take`) or the browser closes.
-          acceptDownloads: true,
-          serviceWorkers: "allow",
-        }),
-      catch: failureOf,
-    });
+    // The blank tab a profile opens with is no tab of a bot's.
+    yield* Effect.promise(() =>
+      Promise.all(context.pages().map((page) => page.close().catch(() => undefined))),
+    );
+    const browser: Browser | null = context.browser();
+    if (browser === null)
+      return yield* new ServerBrowserFailed({ reason: "other", detail: "No browser." });
     const browserCdp = yield* Effect.tryPromise({
       try: () => browser.newBrowserCDPSession(),
       catch: failureOf,

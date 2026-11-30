@@ -7,10 +7,12 @@ import type {
 import type { KeyWith } from "@j3-bots/i18n";
 import { useI18n } from "../../../app/context";
 import type { DesktopBrowserBridge } from "../../../live/desktop";
+import type { DesktopExtensionsBridge } from "../../../live/desktopExtensions";
 import type { DesktopBookmarks } from "../bookmarks/library";
 import { BookmarksPage } from "./BookmarksPage";
 import { HistoryPage } from "./HistoryPage";
 import { SitesPage } from "../permissions/SitesPage";
+import { ExtensionsPage } from "../extensions/ExtensionsPage";
 
 // The app's own pages, drawn in a tab in place of a site's: each part of the
 // browser that has one adds it here, with the name its tab and its bar show.
@@ -20,11 +22,14 @@ const PAGE_NAMES: Readonly<Record<BrowserInternalPage, KeyWith>> = {
   bookmarks: "desktopBrowser.library.bookmarks",
   history: "desktopBrowser.library.history",
   sites: "desktopBrowser.permissions.settings",
+  extensions: "desktopBrowser.extensions",
 };
 
 /** What an app's page is given: the tab it is drawn in, and the browser's commands. */
 export interface InternalPageProps {
   readonly bridge: DesktopBrowserBridge;
+  /** The browser's extensions, which the extensions page shows. */
+  readonly extensions: DesktopExtensionsBridge;
   readonly tab: DesktopBrowserTab;
   readonly command: (command: DesktopBrowserCommand) => void;
   /** The person's bookmarks; `null` while they load, and from a server that keeps none. */
@@ -49,6 +54,8 @@ export function InternalPage({
   switch (page) {
     case "sites":
       return <SitesPage {...props} />;
+    case "extensions":
+      return <ExtensionsPage {...props} />;
     case "bookmarks":
       return <BookmarksPage bookmarks={props.bookmarks} onOpen={open} />;
     case "history":

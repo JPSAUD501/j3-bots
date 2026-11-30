@@ -39,6 +39,7 @@ import {
   IPC_CHANNELS,
   CONTROLS_ROW,
 } from "@j3-bots/desktop-bridge";
+import { DesktopExtensions } from "@j3-bots/desktop-bridge/extensions";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -87,7 +88,9 @@ import { makeKept } from "./kept.ts";
 import { type DesktopBrowser, type LocalBrowserEvent, makeDesktopBrowser } from "./host.ts";
 import { linkToServer } from "./link.ts";
 import { makePagePermissions } from "./pagePermissions.ts";
-import { BROWSER_PARTITION } from "./policy.ts";
+import { makeExtensions } from "./extensions.ts";
+import { fetchThroughPage } from "./pageFetch.ts";
+import { BROWSER_PARTITION, pageMayGo } from "./policy.ts";
 import { type BrowserSession, makeSessionStore, SESSION_TABS_KEPT } from "./sessionStore.ts";
 import { tabMenuOf } from "./tabMenu.ts";
 import { makeSiteBook } from "./siteStore.ts";
@@ -110,6 +113,7 @@ const decodeHistoryRequest = Schema.decodeUnknownOption(BrowserHistoryRequest);
 const encodeHistoryPage = Schema.encodeSync(BrowserHistoryPage);
 const decodePresence = Schema.decodeUnknownOption(BrowserPresence);
 const encodeState = Schema.encodeSync(DesktopBrowserState);
+const encodeExtensions = Schema.encodeSync(DesktopExtensions);
 const encodeStill = Schema.encodeSync(BrowserStill);
 const encodeFound = Schema.encodeSync(BrowserFound);
 /** A menu as the window's page takes it, checked first: one it would refuse is drawn nowhere. */
@@ -127,7 +131,7 @@ const encodeAsk = Schema.encodeSync(BrowserAsk);
 /** The spell checker's dictionary for each language the app shows. */
 const DICTIONARIES: Readonly<Record<Locale, string>> = { en: "en-US", "pt-BR": "pt-BR" };
 
-/** How long the page's session may take to fetch an image the person asks about. */
+/** How long the page may take to fetch an image the person asks about. */
 const IMAGE_FETCH_MS = 10_000;
 
 /** An image's file extension by its type, for a name with none. */
@@ -139,29 +143,6 @@ const IMAGE_EXTENSIONS: Readonly<Record<string, string>> = {
   "image/avif": "avif",
   "image/svg+xml": "svg",
   "image/bmp": "bmp",
-};
-
-/** The body of `response`, or none once it passes `most` bytes: it stops reading there. */
-const readAtMost = async (response: Response, most: number): Promise<Uint8Array | null> => {
-  const reader = response.body?.getReader();
-  if (reader === undefined) return null;
-  const chunks: Array<Uint8Array> = [];
-  let length = 0;
-  for (let read = await reader.read(); !read.done; read = await reader.read()) {
-    length += read.value.length;
-    if (length > most) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(read.value);
-  }
-  const bytes = new Uint8Array(length);
-  let at = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, at);
-    at += chunk.length;
-  }
-  return bytes;
 };
 
 /** A name for the image at `url` of `type`: its file's, from a site's address, else "image". */
@@ -185,26 +166,24 @@ const imageName = (url: string, type: string): string => {
 };
 
 /**
- * The image at `url` as the page's own session fetches it, signed in as the
- * page is; none when it is no image, past a file's size, or cannot be had.
+ * The image at `url` as the tab's page fetches it, signed in as the page
+ * is; none when it is no image, past a file's size, or cannot be had.
+ * Refused, timed out or cut short, the bot is asked with the image's
+ * address instead.
  */
-const fetchImage = async (session: Session, url: string): Promise<AskedImage | null> => {
-  try {
-    const response = await session.fetch(url, { signal: AbortSignal.timeout(IMAGE_FETCH_MS) });
-    const type = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
-    const length = Number(response.headers.get("content-length") ?? "0");
-    if (!response.ok || !type.startsWith("image/") || length > MAX_ATTACHMENT_SIZE) {
-      await response.body?.cancel();
-      return null;
-    }
-    const bytes = await readAtMost(response, MAX_ATTACHMENT_SIZE);
-    if (bytes === null || bytes.length === 0) return null;
-    return { name: imageName(url, type), type, bytes };
-  } catch {
-    // Refused, timed out or cut short: the bot is asked with the image's address instead.
-    return null;
-  }
-};
+const fetchImage = (contents: WebContents, url: string): Effect.Effect<AskedImage | null> =>
+  Effect.map(fetchThroughPage(contents, url, MAX_ATTACHMENT_SIZE, IMAGE_FETCH_MS), (fetched) =>
+    Option.match(fetched, {
+      onNone: () => null,
+      onSome: ({ status, type, bytes }) =>
+        status < 200 || status > 299 || !type.startsWith("image/") || bytes.length === 0
+          ? null
+          : { name: imageName(url, type), type, bytes },
+    }),
+  );
+
+/** How many rows a drawn menu holds (`BrowserContextMenu`). */
+const MENU_ROWS = 64;
 
 /** How many downloads the list keeps. */
 const DOWNLOADS_KEPT = 20;
@@ -327,6 +306,7 @@ export const serveBrowser = (options: {
     // What a run before left: a bot's files the server never took.
     yield* fs.remove(scratch, { recursive: true, force: true }).pipe(Effect.ignore);
     const runFork = Effect.runForkWith(yield* Effect.context<never>());
+    const runPromise = Effect.runPromiseWith(yield* Effect.context<never>());
     const mac = process.platform === "darwin";
 
     const downloads = new Map<string, Download>();
@@ -401,6 +381,54 @@ export const serveBrowser = (options: {
       changed: () => changed(),
       toTab: (ref) => show(ref),
       appIcon: options.appIcon,
+    });
+
+    /** A tab an extension opens (`chrome.tabs.create`), the person's, at `url`: once the last run's tabs are back. */
+    const openForExtension = Effect.fn("DesktopBrowser.openForExtension")(function* (
+      url: string,
+      active: boolean,
+    ) {
+      yield* Deferred.await(restored);
+      if (url !== "" && !pageMayGo(url))
+        return yield* new BrowserHostError({
+          reason: "refused",
+          detail: "A tab cannot open that address.",
+        });
+      const tab = yield* browser.openForPerson({ private: false });
+      strip.openedByPerson(tab.ref, false, strip.front());
+      if (active) show(tab.ref);
+      else changed();
+      if (url !== "") {
+        tab.navigationAsked();
+        tab.contents.loadURL(url).catch(() => undefined);
+      }
+      return tab.contents;
+    });
+    // The extensions of the shared tabs (decision 0129), loaded before any of their pages.
+    const extensions = yield* makeExtensions({
+      shared: electronSession.fromPartition(BROWSER_PARTITION),
+      window: options.main,
+      userData,
+      language: options.language,
+      openTab: (url, active) => runPromise(openForExtension(url, active)),
+      bringToFront: (contents) => {
+        const tab = browser.tabOf(contents);
+        if (tab === undefined || tab.automated()) return false;
+        if (strip.front() !== tab.ref) show(tab.ref);
+        return true;
+      },
+      closeTab: (contents) => {
+        const tab = browser.tabOf(contents);
+        if (tab !== undefined) runFork(browser.close(tab.ref));
+      },
+      browserWindow: () => pane?.window,
+      // Only while the person is in the browser's window: an extension's ask brings nothing up over another.
+      popupAsked: (extension) => {
+        const window = pane?.window;
+        if (window !== undefined && !window.isDestroyed() && window.isFocused())
+          window.webContents.send(IPC_CHANNELS.browserExtensionPopup, extension);
+      },
+      changed: () => extensionsChanged(),
     });
 
     const browser = yield* makeDesktopBrowser({
@@ -665,6 +693,7 @@ export const serveBrowser = (options: {
         site: permissions.siteOf(tab),
         botOn: tab.automated(),
         loginOffer: browser.loginOffer(ref),
+        extensionTab: extensions.tabId(contents),
       };
     };
 
@@ -679,6 +708,25 @@ export const serveBrowser = (options: {
       history: history.revision(),
       sites: [...permissions.sites()],
     });
+
+    let extensionsScheduled = false;
+    /**
+     * Tells the windows the extensions now, once for everything that changes
+     * together: on a channel of their own, so a tab that changes does not
+     * send them again.
+     */
+    const extensionsChanged = () => {
+      if (extensionsScheduled) return;
+      extensionsScheduled = true;
+      queueMicrotask(() => {
+        extensionsScheduled = false;
+        const state = encodeExtensions(extensions.state());
+        for (const window of pane === null ? [options.main] : [options.main, pane.window]) {
+          if (!window.isDestroyed())
+            window.webContents.send(IPC_CHANNELS.browserExtensionsChanged, state);
+        }
+      });
+    };
 
     /**
      * Moves `window`'s tabs aside while it is off the screen, hidden or
@@ -796,10 +844,22 @@ export const serveBrowser = (options: {
       }
     };
 
+    /** The tab the person now has in front of them, which the server and the extensions hear of. */
+    const focusOn = (ref: BrowserTabRef | null) => {
+      extensions.looking(ref === null ? null : (browser.tab(ref)?.contents ?? null));
+      runFork(browser.focus(ref));
+    };
+
+    /** The tab in front when the windows last heard: an extension's popup is of that tab. */
+    let toldFront: BrowserTabRef | null = null;
     let scheduled = false;
     /** Tells the windows the browser's state now, and draws it. */
     const tell = () => {
       scheduled = false;
+      if (toldFront !== strip.front()) {
+        toldFront = strip.front();
+        extensions.closePopup();
+      }
       const state = encodeState(stateNow());
       for (const window of pane === null ? [options.main] : [options.main, pane.window]) {
         if (!window.isDestroyed()) window.webContents.send(IPC_CHANNELS.browserChanged, state);
@@ -925,7 +985,7 @@ export const serveBrowser = (options: {
         // Its tabs stay open, hidden, for the bots on them; their views go to the shelf first.
         browser.evacuate(window);
         pane = null;
-        runFork(browser.focus(null));
+        focusOn(null);
         changed();
       });
       window.on("closed", () => {
@@ -958,7 +1018,7 @@ export const serveBrowser = (options: {
       }
       if (shown.maximizes) shown.window.maximize();
       shown.window.show();
-      runFork(browser.focus(strip.front()));
+      focusOn(strip.front());
     };
 
     /** The browser's window has laid out its page: it shows once that page lays out the tab in front. */
@@ -982,7 +1042,7 @@ export const serveBrowser = (options: {
       const shown = openWindow();
       // A window on its way shows by itself, once its page lays out this tab.
       if (shown.revealed) bringForward(shown.window);
-      runFork(browser.focus(ref));
+      focusOn(ref);
     };
 
     // -----------------------------------------------------------------------
@@ -1001,12 +1061,13 @@ export const serveBrowser = (options: {
           case "opened": {
             const { tab, opener } = event;
             strip.opened(tab.ref, tab.private, opener);
+            if (!tab.private) extensions.tabOpened(tab.contents);
             watch(tab.ref, tab.contents);
             spellIn(tab.contents.session);
             // A page the person opened from their tab comes in front of them.
             if (opener !== null && !event.background) {
               strip.put(tab.ref);
-              runFork(browser.focus(tab.ref));
+              focusOn(tab.ref);
             }
             changed();
             return;
@@ -1039,7 +1100,7 @@ export const serveBrowser = (options: {
             held.delete(event.tab);
             refocus.delete(event.tab);
             // The person now looks at the tab that took its place, if the window shows it.
-            if (leftFront) runFork(browser.focus(lookedAt()));
+            if (leftFront) focusOn(lookedAt());
             changed();
             return;
           }
@@ -1330,8 +1391,8 @@ export const serveBrowser = (options: {
         title: contents.getTitle().slice(0, MAX_PAGE_TITLE_LENGTH),
         ...(icon === null ? {} : { icon }),
       };
-      void (
-        about._tag === "image" ? fetchImage(contents.session, about.url) : Promise.resolve(null)
+      void runPromise(
+        about._tag === "image" ? fetchImage(contents, about.url) : Effect.succeed(null),
       ).then((file) => {
         const asked = checkAsk({
           bot: bot.id,
@@ -1495,6 +1556,7 @@ export const serveBrowser = (options: {
         },
         i18n(),
       );
+      const extensionRows = extensions.menuRows(tab.contents, params);
       /** The rows that take the person to their conversation: the asks. */
       const away = new Set<MenuEntry>();
       const entries = items.map((item: PageMenuItem): MenuEntry => {
@@ -1521,7 +1583,8 @@ export const serveBrowser = (options: {
       drawMenu(
         ref,
         { x: (view.x + params.x) / zoom, y: (view.y + params.y) / zoom },
-        entries,
+        // The extensions' rows after the app's own, as many as the drawn menu holds.
+        [...entries, ...extensionRows].slice(0, MENU_ROWS),
         // The person stays on the page, but for an ask: the page has the keys again.
         (picked) => {
           if (picked === null || !away.has(picked)) focusPage(ref);
@@ -1665,6 +1728,7 @@ export const serveBrowser = (options: {
       fullscreen,
       changed,
       runFork,
+      extensions,
     });
 
     // -----------------------------------------------------------------------
@@ -1775,8 +1839,6 @@ export const serveBrowser = (options: {
       return null;
     };
 
-    const runPromise = Effect.runPromiseWith(yield* Effect.context<never>());
-
     yield* Effect.acquireRelease(
       Effect.sync(() => {
         ipcMain.on(IPC_CHANNELS.browserLink, (event, raw: unknown) => {
@@ -1787,6 +1849,9 @@ export const serveBrowser = (options: {
         });
         ipcMain.handle(IPC_CHANNELS.browserState, (event) =>
           senderOf(event) === null ? null : encodeState(stateNow()),
+        );
+        ipcMain.handle(IPC_CHANNELS.browserExtensions, (event) =>
+          senderOf(event) === null ? null : encodeExtensions(extensions.state()),
         );
         ipcMain.on(IPC_CHANNELS.browserCommand, (event, raw: unknown) => {
           const decoded = decodeCommand(raw);
@@ -1869,6 +1934,7 @@ export const serveBrowser = (options: {
         Effect.sync(() => {
           ipcMain.removeAllListeners(IPC_CHANNELS.browserLink);
           ipcMain.removeHandler(IPC_CHANNELS.browserState);
+          ipcMain.removeHandler(IPC_CHANNELS.browserExtensions);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserPresence);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserLastBot);
           ipcMain.removeHandler(IPC_CHANNELS.browserSpelling);

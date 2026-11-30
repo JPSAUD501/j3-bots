@@ -6,6 +6,7 @@ import { use, useEffect, useMemo } from "react";
 import { RosterProvider } from "../../app/context";
 import { client, server } from "../../live/client";
 import type { Desktop } from "../../live/desktop";
+import { desktopExtensions } from "../../live/desktopExtensions";
 import { themesIntents, useThemesView } from "../../live/themes";
 import { ThemeRuntime } from "../../themes/ThemeRuntime";
 import { useReportWindowControls } from "../../live/windowControls";
@@ -65,9 +66,12 @@ function WindowBrowser({
   const { source } = useBrowser();
   const view = useReadable(secrets.view);
   const logins = useBrowserLogins({ view, intents: secrets });
+  // Here whenever `app` is: both are the app's bridge, decoded.
+  if (desktopExtensions === null) return null;
   return (
     <DesktopBrowser
       bridge={app.browser}
+      extensions={desktopExtensions}
       bookmarks={source.bookmarks}
       presence={presence}
       logins={logins}

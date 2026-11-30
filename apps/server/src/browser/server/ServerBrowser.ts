@@ -17,6 +17,7 @@ import { ServerConfig } from "../../config.ts";
 import { Layout } from "../../Layout.ts";
 import { Host } from "../../system/Host.ts";
 import { chromePlatformOf, ensureChrome } from "./chrome.ts";
+import { ensureBundledExtensions } from "./extensions.ts";
 import type { BrowserHostNeeds } from "./hostNeeds.ts";
 import { launchServerHost, type ServerHost } from "./ServerHost.ts";
 
@@ -83,7 +84,7 @@ const hostStatusOf = (needs: BrowserHostNeeds): BrowserHostStatus => {
   return missing.length === 0 ? { _tag: "ready" } : { _tag: "setup-required", needs: missing };
 };
 
-/** The pinned Chrome for Testing, under the server's home. */
+/** The pinned Chrome for Testing, under the server's home, with the extensions that come with it. */
 export const layer = Layer.effect(
   ServerBrowser,
   Effect.gen(function* () {
@@ -147,7 +148,22 @@ export const layer = Layer.effect(
               }),
           ),
         );
-        return yield* launchServerHost({ executable, platform: platform.value }).pipe(
+        // uBlock Origin Lite, which comes with it (decision 0129); without it, should it not install.
+        const extensions = yield* ensureBundledExtensions({ home, files, client }).pipe(
+          Effect.provideService(FileSystem.FileSystem, fs),
+          Effect.provideService(Path.Path, path),
+        );
+        // Its profile, which holds the sign-ins written into it as it runs: under the home, where a
+        // start empties what a crash left, not in the system's temporary folder.
+        const profile = yield* files
+          .writable(path.join(home, "browser", "profile"))
+          .pipe(Effect.mapError(() => new ServerBrowserUnavailable({ reason: "failed" })));
+        return yield* launchServerHost({
+          executable,
+          platform: platform.value,
+          profile,
+          extensions,
+        }).pipe(
           Effect.provideService(FileSystem.FileSystem, fs),
           Effect.provideService(Path.Path, path),
           Effect.tap(() => learnStart(false)),

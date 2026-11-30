@@ -45,13 +45,33 @@ jobs:
       - name: Another user
         run: sudo useradd --no-create-home --shell /usr/sbin/nologin j3-other
 
-      # The browser driver's tests run on the runner's own Chrome, over fake pages
-      # the tests serve themselves.
+      # The browser tests' Chromium: Playwright's Chrome for Testing, the build
+      # the server's browser is, which loads the extensions it is given
+      # (branded Chrome ignores `--load-extension` since 137). Ubuntu's
+      # AppArmor lets only programs it names make the user namespaces Chrome's
+      # sandbox needs; the runner lets every program, as a host set up by
+      # `j3-bots doctor` lets this one.
+      - name: Cache Chrome for Testing
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/.pnpm/playwright-core@*/node_modules/playwright-core/browsers.json') }}
+
+      - name: Install Chrome for Testing
+        id: chromium
+        working-directory: apps/server
+        run: |
+          node node_modules/playwright-core/cli.js install chromium
+          echo "path=$(node -p 'require("playwright-core").chromium.executablePath()')" >> "$GITHUB_OUTPUT"
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      # The browser driver's tests run on it, over fake pages the tests serve
+      # themselves.
       - name: Test
         run: vp run test
         env:
           J3_TEST_OTHER_USER: j3-other
-          J3_TEST_CHROMIUM: /usr/bin/google-chrome
+          J3_TEST_CHROMIUM: ${{ steps.chromium.outputs.path }}
 
       # Builds the web client and fails when a window's first load grows past
       # apps/web/bundle-budget.json (docs/operations/performance.md).
@@ -147,6 +167,18 @@ jobs:
           path: ~/.cache/electron
           key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/.pnpm/electron@*/node_modules/electron/package.json') }}
 
+      # Chromium's setuid sandbox helper, installed as a package installs it:
+      # the runners refuse the sandbox's user namespaces, and the browser's
+      # extensions run only sandboxed (decision 0129). The smoke then starts
+      # the app sandboxed (apps/desktop/scripts/sandbox.ts).
+      - name: Install Electron's sandbox helper
+        working-directory: apps/desktop
+        run: |
+          node node_modules/electron/install.js
+          helper="$(dirname "$(node -p 'require("electron")')")/chrome-sandbox"
+          sudo chown root:root "$helper"
+          sudo chmod 4755 "$helper"
+
       # Builds the web client and the app, then launches it, pairs with a test
       # server on loopback and sends a bot a message.
       - name: Smoke
@@ -215,6 +247,14 @@ jobs:
         run: |
           vp run --filter @j3-bots/web build
           vp run --filter @j3-bots/desktop build
+
+      # The extensions that come with the app's browser (decision 0129), each
+      # downloaded at its pinned version and checked against its pinned
+      # SHA-256, into apps/desktop/bundled-extensions, which electron-builder
+      # takes into every package (`extraResources`).
+      - name: Ready the bundled extensions
+        working-directory: apps/desktop
+        run: node scripts/bundleExtensions.ts
 
       # Signed as a tag signs it: electron-builder skips signing for a pull
       # request unless told to, and the macOS build is signed ad hoc, with no

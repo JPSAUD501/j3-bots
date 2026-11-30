@@ -242,6 +242,14 @@ jobs:
           vp run --filter @j3-bots/web build
           vp run --filter @j3-bots/desktop build
 
+      # The extensions that come with the app's browser (decision 0129), each
+      # downloaded at its pinned version and checked against its pinned
+      # SHA-256, into apps/desktop/bundled-extensions, which electron-builder
+      # takes into every package (`extraResources`).
+      - name: Ready the bundled extensions
+        working-directory: apps/desktop
+        run: node scripts/bundleExtensions.ts
+
       # electron-builder signs nothing: no certificate is given, and on macOS
       # it would otherwise look for one in the keychain. It publishes nothing
       # either; it still writes the feed files, from its `publish` settings.

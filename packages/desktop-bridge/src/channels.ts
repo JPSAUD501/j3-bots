@@ -203,6 +203,12 @@ export const IPC_CHANNELS = {
   browserState: "j3bots:browser-state",
   /** From the main process, each time the browser changes: `DesktopBrowserState`. */
   browserChanged: "j3bots:browser-changed",
+  /** Answers `DesktopExtensions` (`./extensions`). */
+  browserExtensions: "j3bots:browser-extensions",
+  /** From the main process, each time the extensions change: `DesktopExtensions`. */
+  browserExtensionsChanged: "j3bots:browser-extensions-changed",
+  /** From the main process, to the browser's window: an extension asked to show its popup, by its id. */
+  browserExtensionPopup: "j3bots:browser-extension-popup",
   /** `DesktopBrowserCommand`. Not answered: the browser's state follows. */
   browserCommand: "j3bots:browser-command",
   /** `BrowserPlacement`: where the browser window's page draws the front tab. Not answered. */
@@ -424,6 +430,29 @@ export interface DesktopBridge {
   readonly onBrowserAsk: (listener: (ask: unknown) => void) => () => void;
   /** The languages the browser checks spelling in (a `BrowserSpelling`). */
   readonly browserSpelling: () => Promise<unknown>;
+  /** The extensions of the shared tabs (a `DesktopExtensions`), apart from the browser's state. */
+  readonly browserExtensions: () => Promise<unknown>;
+  /** Calls `listener` with each `DesktopExtensions`; answers a function that stops it. */
+  readonly onBrowserExtensions: (listener: (extensions: unknown) => void) => () => void;
+  /**
+   * The extensions' toolbar buttons (an `ExtensionActions`), which
+   * electron-chrome-extensions answers for the shared tabs itself, as its
+   * own toolbar element asks it (decision 0129).
+   */
+  readonly extensionActions: () => Promise<unknown>;
+  /** Calls `listener` each time an extension's button changes; answers a function that stops it. */
+  readonly onExtensionActions: (listener: () => void) => () => void;
+  /**
+   * Presses the button of an extension that shows no popup (an
+   * `ExtensionPress`): the extension hears it, on the tab given.
+   */
+  readonly pressExtension: (press: unknown) => void;
+  /**
+   * Calls `listener` with the id of each extension that asks to show its
+   * popup (`chrome.action.openPopup`), for the page to open it as a press of
+   * its button does; answers a function that stops it.
+   */
+  readonly onExtensionPopup: (listener: (extension: unknown) => void) => () => void;
   /** Chooses the languages the browser checks spelling in (a `BrowserSpelling`). */
   readonly setBrowserSpelling: (spelling: unknown) => Promise<unknown>;
   /** The other browsers' profiles on this computer. */

@@ -167,6 +167,18 @@ export const takeTab = (options: {
     contents.on("will-navigate", guard);
     contents.on("will-frame-navigate", guard);
     contents.on("will-redirect", guard);
+    // Those hold what the page starts. A navigation started from the app's
+    // side (`loadURL`, as an extension's `chrome.tabs.update` has its library
+    // do) passes only here, where it cannot be held: it is stopped as it
+    // starts, a turn later, so its load ends failed and the page stays where
+    // it was (verified on Electron 44: stopped within the event itself, the
+    // load is never told it ended).
+    contents.on("did-start-navigation", (details) => {
+      if (frameMayGo(details.url, details.isMainFrame)) return;
+      setImmediate(() => {
+        if (!contents.isDestroyed()) contents.stop();
+      });
+    });
     contents.on("will-attach-webview", (event) => event.preventDefault());
 
     const holding = makeInputHold((drop) => {

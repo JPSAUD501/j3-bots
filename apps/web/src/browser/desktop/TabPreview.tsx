@@ -6,6 +6,7 @@ import {
   HistoryIcon,
   type LucideIcon,
   PlusIcon,
+  PuzzleIcon,
   SlidersHorizontalIcon,
   StarIcon,
 } from "lucide-react";
@@ -29,6 +30,7 @@ const PAGE_MARKS: Readonly<Record<BrowserInternalPage | "newTab", LucideIcon>> =
   bookmarks: StarIcon,
   history: HistoryIcon,
   sites: SlidersHorizontalIcon,
+  extensions: PuzzleIcon,
   newTab: PlusIcon,
 };
 /** The space kept between the card and the window's edges. */

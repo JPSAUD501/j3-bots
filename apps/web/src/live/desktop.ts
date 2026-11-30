@@ -464,7 +464,8 @@ const encodeAppWindow = Schema.encodeSync(AppWindowTarget);
 const hosted: unknown = Reflect.get(window, BRIDGE_KEY);
 
 /** Listens through `subscribe` to what `decode` takes; answers a function that stops it. */
-const following =
+/** `subscribe`'s values that decode, to `listener`; answers a function that stops it. */
+export const following =
   <A>(
     subscribe: (listener: (value: unknown) => void) => unknown,
     decode: (value: unknown) => Option.Option<A>,

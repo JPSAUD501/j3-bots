@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   BotId,
+  BrowserExtensionId,
   BrowserTabIcon,
   BrowserSite,
   BrowserLoginOffer,
@@ -35,10 +36,11 @@ export type BrowserLink = typeof BrowserLink.Type;
 
 /**
  * A page the app draws in a tab in place of a site's: the bookmarks, the
- * history. It belongs to the tab's blank page, so going back to that page
- * shows it again; the page the tab loads meanwhile stays the person's to see.
+ * history, the site settings, the extensions. It belongs to the tab's blank
+ * page, so going back to that page shows it again; the page the tab loads
+ * meanwhile stays the person's to see.
  */
-export const BrowserInternalPage = Schema.Literals(["bookmarks", "history", "sites"]);
+export const BrowserInternalPage = Schema.Literals(["bookmarks", "history", "sites", "extensions"]);
 export type BrowserInternalPage = typeof BrowserInternalPage.Type;
 
 /**
@@ -186,6 +188,12 @@ export const DesktopBrowserTab = Schema.Struct({
   botOn: Schema.Boolean,
   /** The offer to save a login the person sent there, while it waits for an answer. */
   loginOffer: Schema.NullOr(DesktopLoginOffer),
+  /**
+   * The tab's id as the extensions know it (`chrome.tabs`), which their
+   * toolbar buttons' state is kept by; `null` for a private tab, which no
+   * extension sees.
+   */
+  extensionTab: Schema.NullOr(Schema.Int),
 });
 export type DesktopBrowserTab = typeof DesktopBrowserTab.Type;
 
@@ -240,6 +248,8 @@ const OnTab = { tab: BrowserTabRef };
 const Index = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10_000 }));
 /** A point in the page of the window that sends it, in its CSS pixels. */
 const Point = Schema.Struct({ x: Pixels, y: Pixels });
+/** A box in the page of the window that sends it, in its CSS pixels. */
+const Box = Schema.Struct({ x: Pixels, y: Pixels, width: Pixels, height: Pixels });
 
 /** The menu a window's page draws for the main process (`BrowserContextMenu`). */
 const MenuId = Text(64);
@@ -347,10 +357,33 @@ export const DesktopBrowserCommand = Schema.Union([
   }),
   /** Forgets every decision for `origin`: it asks again. `tab` as for `decideSite`. */
   Schema.TaggedStruct("resetSite", { origin: Address, tab: Schema.NullOr(BrowserTabRef) }),
+  // The extensions' (decision 0129).
+  /** Turns the extension on or off, for every shared tab. */
+  Schema.TaggedStruct("setExtension", { extension: BrowserExtensionId, on: Schema.Boolean }),
+  /** Shows the extension's button in the toolbar, or only in the extensions menu. */
+  Schema.TaggedStruct("pinExtension", { extension: BrowserExtensionId, pinned: Schema.Boolean }),
+  /** Asks the person for a folder, over the window it is asked from, and loads the extension in it. */
+  Schema.TaggedStruct("loadUnpacked", {}),
+  /** Reads an unpacked extension's folder again. */
+  Schema.TaggedStruct("reloadExtension", { extension: BrowserExtensionId }),
+  /** Removes an unpacked extension, and what it kept. */
+  Schema.TaggedStruct("removeExtension", { extension: BrowserExtensionId }),
+  /** Opens the extension's options in a new tab, in front of the person. */
+  Schema.TaggedStruct("extensionOptions", { extension: BrowserExtensionId }),
+  /**
+   * Opens the extension's popup, its page `popup` (`ExtensionActions`),
+   * under `anchor` in the window it is asked from; or closes it, when it is
+   * open there.
+   */
+  Schema.TaggedStruct("extensionPopup", {
+    extension: BrowserExtensionId,
+    popup: Text(2048),
+    anchor: Box,
+  }),
 ]);
 export type DesktopBrowserCommand = typeof DesktopBrowserCommand.Type;
 
-const Bounds = Schema.Struct({ x: Pixels, y: Pixels, width: Pixels, height: Pixels });
+const Bounds = Box;
 
 /**
  * Where the browser window's page wants the front tab drawn, in the page's
