@@ -116,6 +116,12 @@ export interface FakeBotApi {
   };
   /** The next call to `method` fails as `refusal` says. */
   readonly refuseNext: (method: string, refusal: FakeRefusal) => void;
+  /**
+   * The next call to `method` does what it does, telling whom it tells, but
+   * its answer waits until `release`: what the caller does meanwhile meets
+   * what Telegram did.
+   */
+  readonly holdNext: (method: string) => { readonly release: () => void };
   /** The token stops working, as after a revocation: every call answers 401. */
   readonly revoke: (token: string) => void;
   /** The person blocks the bot: sending to them answers 403, and the bot is told. */
@@ -138,9 +144,17 @@ export interface FakeBotApi {
   readonly tokenOf: (botId: number) => string;
 }
 
+/** Answers held until a test releases them (`holdNext`). */
+const heldUntil = new WeakMap<ServerResponse, Promise<void>>();
+
 const json = (response: ServerResponse, status: number, body: unknown) => {
-  response.writeHead(status, { "content-type": "application/json" });
-  response.end(JSON.stringify(body));
+  const answer = () => {
+    response.writeHead(status, { "content-type": "application/json" });
+    response.end(JSON.stringify(body));
+  };
+  const held = heldUntil.get(response);
+  if (held === undefined) answer();
+  else void held.then(answer);
 };
 
 const ok = (response: ServerResponse, result: unknown) => json(response, 200, { ok: true, result });
@@ -207,6 +221,7 @@ export const make: Effect.Effect<FakeBotApi, never, import("effect/Scope").Scope
       { readonly path: string; readonly bytes: Uint8Array; readonly withoutLength: boolean }
     >();
     const refusals = new Map<string, Array<FakeRefusal>>();
+    const holds = new Map<string, Array<Promise<void>>>();
     const calls: Array<FakeCall> = [];
     let callWaiters: Array<{ method: string; n: number; resolve: (call: FakeCall) => void }> = [];
     let nextBotId = 7_000_000_001;
@@ -259,6 +274,25 @@ export const make: Effect.Effect<FakeBotApi, never, import("effect/Scope").Scope
       bot.updates.push({ update_id, ...update });
       wake(bot);
       return update_id;
+    };
+
+    /**
+     * A managed bot's token replaced, by its owner in BotFather or by its
+     * manager: the old one answers 401 from now on, and the manager gets a
+     * `managed_bot` update, as Telegram sends for a token update.
+     */
+    const replaceToken = (bot: FakeBot, suffix: string): FakeBot => {
+      if (bot.manager === null) throw new Error("Only a managed bot's token is replaced");
+      const changed: FakeBot = { ...bot, token: `${bot.token}${suffix}`, waiting: [] };
+      byToken.set(changed.token, changed);
+      bots.set(changed.user.id, changed);
+      bot.revoked = true;
+      wake(bot);
+      const manager = bots.get(bot.manager.botId);
+      if (manager !== undefined) {
+        pushUpdate(manager.token, { managed_bot: { user: bot.manager.owner, bot: bot.user } });
+      }
+      return changed;
     };
 
     const sendMessage = (
@@ -341,6 +375,8 @@ export const make: Effect.Effect<FakeBotApi, never, import("effect/Scope").Scope
       const { params, file } = await readParams(request);
       if (bot.revoked) return refuse(response, 401, "Unauthorized");
       const planned = refusals.get(method)?.shift();
+      const held = holds.get(method)?.shift();
+      if (held !== undefined) heldUntil.set(response, held);
       record({ botId: bot.user.id, method, params, ...(file === undefined ? {} : { file }) });
       if (planned !== undefined) {
         return refuse(response, planned.code, planned.description, planned.retryAfter);
@@ -470,11 +506,7 @@ export const make: Effect.Effect<FakeBotApi, never, import("effect/Scope").Scope
             return refuse(response, 400, "Bad Request: bot not found");
           }
           if (method === "replaceManagedBotToken") {
-            byToken.delete(managed.token);
-            const replaced: FakeBot = { ...managed, token: `${managed.token}r` };
-            bots.set(replaced.user.id, replaced);
-            byToken.set(replaced.token, replaced);
-            return ok(response, replaced.token);
+            return ok(response, replaceToken(managed, "r").token);
           }
           return ok(response, managed.token);
         }
@@ -591,6 +623,14 @@ export const make: Effect.Effect<FakeBotApi, never, import("effect/Scope").Scope
         planned.push(refusal);
         refusals.set(method, planned);
       },
+      holdNext: (method) => {
+        let release = () => {};
+        const held = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        holds.set(method, [...(holds.get(method) ?? []), held]);
+        return { release };
+      },
       revoke: (token) => {
         const bot = botOf(token);
         bot.revoked = true;
@@ -604,20 +644,7 @@ export const make: Effect.Effect<FakeBotApi, never, import("effect/Scope").Scope
         botOf(token).blockedBy.delete(user.id);
         memberUpdate(token, user, "kicked", "member");
       },
-      changeManagedToken: (token) => {
-        const bot = botOf(token);
-        if (bot.manager === null) throw new Error("Only a managed bot's token is changed this way");
-        const changed: FakeBot = { ...bot, token: `${bot.token}c`, waiting: [] };
-        byToken.set(changed.token, changed);
-        bots.set(changed.user.id, changed);
-        bot.revoked = true;
-        wake(bot);
-        const manager = bots.get(bot.manager.botId);
-        if (manager !== undefined) {
-          pushUpdate(manager.token, { managed_bot: { user: bot.manager.owner, bot: bot.user } });
-        }
-        return changed.token;
-      },
+      changeManagedToken: (token) => replaceToken(botOf(token), "c").token,
       calls: () => [...calls],
       awaitCall: (method, n = 1) =>
         Effect.callback<FakeCall>((resume) => {

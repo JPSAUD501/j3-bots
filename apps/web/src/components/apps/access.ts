@@ -44,3 +44,16 @@ export interface BotAppAccess {
  * shows the apps adds where the Apps page opens (`show`).
  */
 export type BotAppServer = Omit<BotAppAccess, "show">;
+
+/**
+ * What drawing an app needs, wherever it is drawn: in the apps, or in a
+ * Mini App (decision 0136), which can neither change the app nor send its
+ * bot a message, so `update` and `sendMessage` are null there.
+ */
+export interface BotAppHostAccess extends Pick<
+  BotAppAccess,
+  "platform" | "open" | "data" | "operatorName" | "openLink" | "openWindow"
+> {
+  readonly update: BotAppAccess["update"] | null;
+  readonly sendMessage: BotAppAccess["sendMessage"] | null;
+}

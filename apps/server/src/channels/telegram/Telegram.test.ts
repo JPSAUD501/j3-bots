@@ -1,20 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, it } from "@effect/vitest";
 import type { FakeMessage, FakeUser } from "@j3-bots/channel-telegram/testing";
-import {
-  type BotId,
-  CommandId,
-  type Entry,
-  type EntryId,
-  EntryOrder,
-  type TelegramStatus,
-} from "@j3-bots/contracts";
+import { type BotId, CommandId, type Entry, type EntryId, EntryOrder } from "@j3-bots/contracts";
 import { TestEngineControl } from "@j3-bots/engine-t3/testing";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { Bots } from "../../bots/Bots.ts";
 import { Entries } from "../../entries/Entries.ts";
@@ -22,7 +15,15 @@ import { Roster } from "../../roster/Roster.ts";
 import { SettingsService } from "../../settings/SettingsService.ts";
 import { TestCloudSpeech } from "../../testing/cloudSpeech.ts";
 import * as TestDomain from "../../testing/domain.ts";
+import * as TestTailscale from "../../testing/tailscale.ts";
 import { TestBotApi } from "../../testing/telegram.ts";
+import {
+  linked,
+  onTelegram,
+  person,
+  statusNow,
+  statusWhere,
+} from "../../testing/telegramAccount.ts";
 import {
   botAsks,
   command,
@@ -42,19 +43,7 @@ import { Telegram } from "./Telegram.ts";
 // Bot API on loopback: the person links their account through their hub,
 // gets a Telegram bot for a bot of theirs, and talks to it there.
 
-const person: FakeUser = { id: 424_242, is_bot: false, first_name: "Rita", language_code: "en" };
 const stranger: FakeUser = { id: 999_001, is_bot: false, first_name: "Someone" };
-
-const statusNow = Effect.gen(function* () {
-  const status = yield* Stream.runHead((yield* Telegram).status);
-  if (Option.isNone(status)) return yield* Effect.die("Telegram reports no status");
-  return status.value;
-});
-
-const statusWhere = (holds: (status: TelegramStatus) => boolean) =>
-  eventually(
-    statusNow.pipe(Effect.map((status) => (holds(status) ? Option.some(status) : Option.none()))),
-  );
 
 /** The bot's Telegram conversation, oldest first. */
 const telegramEntries = (botId: BotId) =>
@@ -103,27 +92,16 @@ const buttonsOf = (message: FakeMessage): ReadonlyArray<string> =>
       keyboard.inline_keyboard.flatMap((row) => row.map((button) => button.text)),
   });
 
-/** A hub set up and the person's account linked through it. */
-const linked = Effect.gen(function* () {
-  const fake = yield* TestBotApi;
-  const telegram = yield* Telegram;
-  const hub = fake.createBot({ username: "rita_hub_bot", name: "Rita's hub", canManageBots: true });
-  assert.deepStrictEqual(yield* telegram.setHub(Redacted.make(hub.token)), { _tag: "saved" });
-  const code = new URL((yield* telegram.startLink).url).searchParams.get("start") ?? "";
-  fake.sendText(hub.token, person, `/start ${code}`);
-  const status = yield* statusWhere((each) => each.account !== null);
-  return { fake, telegram, hub, code, status };
-});
-
-/** A bot of the person's with a Telegram bot the hub created, the person linked. */
-const onTelegram = Effect.gen(function* () {
-  const { fake, telegram, hub } = yield* linked;
-  const bot = yield* createBot("Lia");
-  yield* telegram.addBot(bot.id);
-  const created = fake.createManagedBot(hub.token, person, { username: "lia_j3bot", name: "Lia" });
-  yield* statusWhere((status) => status.bots.some((each) => each.botId === bot.id));
-  return { fake, bot, token: created.token };
-});
+/** The calls the hub made to revoke a managed bot's token, by that bot's id. */
+const revocationsOf = (telegramId: number) =>
+  Effect.gen(function* () {
+    const fake = yield* TestBotApi;
+    return fake
+      .calls()
+      .filter(
+        (call) => call.method === "replaceManagedBotToken" && call.params["user_id"] === telegramId,
+      );
+  });
 
 /** The bot, in the turn its Telegram conversation woke, says `text`. */
 const botSays = (botId: BotId, text: string) =>
@@ -228,6 +206,52 @@ it.effect("wakes the bot in its Telegram conversation, saying so, and answers th
     const app = yield* (yield* Entries).latest({ _tag: "conversation", botId: bot.id }, 50);
     assert.isFalse(app.some((entry) => entry._tag === "message" && entry.text.includes("eight")));
   }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);
+
+it.effect(
+  "opens the bot's panel from its menu button while Tailscale serves the bots, and not after, touching nothing else of it",
+  () => {
+    const name = "pc.example-tailnet.ts.net";
+    const machine = TestTailscale.readyMachine({
+      serve: {
+        TCP: { "443": { HTTPS: true } },
+        Web: { [`${name}:443`]: { Handlers: { "/": { Proxy: "http://127.0.0.1:3737" } } } },
+      },
+    });
+    return Effect.gen(function* () {
+      const { fake, bot, telegramId } = yield* onTelegram;
+      const menu = yield* fake.awaitCall("setChatMenuButton");
+      assert.strictEqual(menu.botId, telegramId);
+      assert.deepStrictEqual(menu.params["menu_button"], {
+        type: "web_app",
+        text: "Panel",
+        web_app: { url: `https://${name}/telegram/mini-app?bot=${bot.id}` },
+      });
+      assert.isTrue((yield* statusNow).miniApps);
+
+      const profileCalls = () =>
+        fake.calls().filter((call) => call.botId === telegramId && call.method.startsWith("setMy"))
+          .length;
+      const profileBefore = profileCalls();
+
+      // The person turns Tailscale off: the menu button is Telegram's own
+      // again, once Telegram stops limiting the bot's calls, and nothing else
+      // of the bot is set again.
+      fake.refuseNext("setChatMenuButton", {
+        code: 429,
+        description: "Too Many Requests: retry after 3",
+        retryAfter: 3,
+      });
+      machine.serve = {};
+      yield* TestClock.adjust("5 minutes");
+      yield* fake.awaitCall("setChatMenuButton", 2);
+      yield* TestClock.adjust("3 seconds");
+      const cleared = yield* fake.awaitCall("setChatMenuButton", 3);
+      assert.deepStrictEqual(cleared.params["menu_button"], { type: "default" });
+      assert.isFalse((yield* statusNow).miniApps);
+      assert.strictEqual(profileCalls(), profileBefore);
+    }).pipe(Effect.provide(TestDomain.layerWithTelegramAndTailscale(machine)));
+  },
 );
 
 /** The person sends the bot a voice message whose file holds `bytes`. Returns its message id. */
@@ -597,6 +621,88 @@ it.effect("starts another Telegram bot's chat afresh, its messages counted from 
         ),
       ),
     );
+  }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);
+
+it.effect(
+  "takes a bot off Telegram with its token revoked, never taking it for the bot being created",
+  () =>
+    Effect.gen(function* () {
+      const { fake, hub, bot, telegramId } = yield* onTelegram;
+      const telegram = yield* Telegram;
+      const otto = yield* createBot("Otto");
+      yield* telegram.addBot(otto.id);
+      const fetched = () => fake.calls().filter((call) => call.method === "getManagedBotToken");
+      const fetchedBefore = fetched().length;
+
+      yield* telegram.removeBot(bot.id);
+      yield* fake.awaitCall("replaceManagedBotToken");
+      assert.lengthOf(yield* revocationsOf(telegramId), 1);
+      // The hub hears of the revoked bot's new token before this, its next update.
+      fake.sendText(hub.token, person, "/start aaaaaaaaaaaaaaaaaaaaaaaa");
+      yield* sentWith(hub.token, "no longer works");
+
+      const status = yield* statusNow;
+      assert.deepStrictEqual(status.bots, []);
+      assert.strictEqual(status.creating, otto.id);
+      assert.lengthOf(fetched(), fetchedBefore);
+    }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);
+
+it.effect("revokes a deleted bot's Telegram token, once Telegram answers again", () =>
+  Effect.gen(function* () {
+    const { fake, bot, telegramId } = yield* onTelegram;
+    fake.refuseNext("replaceManagedBotToken", { code: 502, description: "Bad Gateway" });
+
+    yield* (yield* Bots).remove({ commandId: command(), botId: bot.id, deleteFiles: true });
+
+    yield* eventually(
+      Effect.gen(function* () {
+        yield* TestClock.adjust("1 minute");
+        return (yield* revocationsOf(telegramId)).length >= 2 ? Option.some(true) : Option.none();
+      }),
+    );
+  }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);
+
+it.effect("turns Telegram off only once the hub revoked the tokens of the bots it made", () =>
+  Effect.gen(function* () {
+    const { fake, telegramId } = yield* onTelegram;
+    const telegram = yield* Telegram;
+    fake.refuseNext("replaceManagedBotToken", { code: 502, description: "Bad Gateway" });
+
+    const refused = yield* Effect.flip(telegram.disconnect);
+    assert.strictEqual(refused.reason, "telegram-unreachable");
+    assert.isNotNull((yield* statusNow).hub);
+
+    yield* telegram.disconnect;
+    assert.lengthOf(yield* revocationsOf(telegramId), 2);
+    assert.isNull((yield* statusNow).hub);
+  }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);
+
+it.effect("turns Telegram off with no revoked token handed back by the hub's updates", () =>
+  Effect.gen(function* () {
+    const { fake, telegramId } = yield* onTelegram;
+    const telegram = yield* Telegram;
+    const fetched = () => fake.calls().filter((call) => call.method === "getManagedBotToken");
+    const fetchedBefore = fetched().length;
+
+    // A revocation tells the hub of the bot's new token, as Telegram does,
+    // and the hub has the time to act on it before the revocation answers.
+    const held = fake.holdNext("replaceManagedBotToken");
+    const off = yield* Effect.forkChild(telegram.disconnect);
+    yield* fake.awaitCall("replaceManagedBotToken");
+    yield* TestClock.withLive(Effect.sleep("1 second"));
+    held.release();
+    yield* Fiber.join(off);
+
+    assert.lengthOf(yield* revocationsOf(telegramId), 1);
+    assert.lengthOf(fetched(), fetchedBefore);
+    assert.deepStrictEqual(yield* (yield* ChannelTokens).holders("telegram"), []);
+    const status = yield* statusNow;
+    assert.isNull(status.hub);
+    assert.deepStrictEqual(status.bots, []);
   }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
 );
 

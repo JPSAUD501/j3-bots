@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BotItem } from "@j3-bots/client-runtime/presentation";
 import { useJ3Client, useReadable } from "@j3-bots/client-runtime/react";
+import { deleteBotText } from "@j3-bots/client-runtime/wording";
 import type { Section } from "@j3-bots/contracts";
 import { useNavigation } from "@react-navigation/native";
 import {
@@ -79,7 +80,8 @@ export function BotMenu({
   readonly onClose: () => void;
   readonly onLeave: (bot: BotItem) => void;
 }) {
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const navigation = useNavigation<Navigation>();
   const placing = useBotPlacing();
   const actions = useBotActions();
@@ -269,7 +271,7 @@ export function BotMenu({
       onPress: () =>
         confirm({
           title: t("details.delete.title", { name }),
-          body: t("details.delete.body", { name }),
+          body: deleteBotText(item, i18n),
           cancel: t("details.delete.cancel", { name }),
           confirm: t("details.delete", { name }),
           onConfirm: () => {

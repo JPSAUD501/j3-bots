@@ -58,12 +58,15 @@ const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
 const listeners = new Set<() => void>();
 
 let look = storedLook();
+/** The appearance this page is given instead of its person's choice, as a Mini App is Telegram's; null for the choice. */
+let given: "light" | "dark" | null = null;
 
 function compute(): Preferences {
   const appearance = readStored(KEYS.appearance, Appearance, "system");
   const language = readStored(KEYS.language, LanguageChoice, "system");
   const themeId = Option.getOrNull(Schema.decodeUnknownOption(ThemeId)(readRaw(KEYS.theme)));
-  const theme = appearance === "system" ? (systemDark.matches ? "dark" : "light") : appearance;
+  const theme =
+    given ?? (appearance === "system" ? (systemDark.matches ? "dark" : "light") : appearance);
   return { appearance, language, themeId, theme, look };
 }
 
@@ -125,6 +128,16 @@ export function showLook(next: ThemeLook | null) {
   look = next;
   drawLook(next);
   keepLook(next);
+  refresh();
+}
+
+/**
+ * Shows this page in `appearance` whatever its person chose, as a Mini App
+ * follows Telegram's (decision 0136), or in their choice again for null.
+ * Nothing is kept: it is this page's alone.
+ */
+export function giveAppearance(appearance: "light" | "dark" | null) {
+  given = appearance;
   refresh();
 }
 

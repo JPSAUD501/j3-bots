@@ -48,7 +48,7 @@ export function TelegramSettings() {
             key={status.account === null ? "unlinked" : "linked"}
             account={status.account}
           />
-          <BotsSection bots={status.bots} />
+          <BotsSection bots={status.bots} miniApps={status.miniApps} />
         </>
       )}
       {isSetUp(status) && <TurnOffSection />}
@@ -197,8 +197,17 @@ function AccountSection({ account }: { readonly account: TelegramAccount | null 
   );
 }
 
-/** Each bot on Telegram, by its name and @, with how its Telegram bot fares. */
-function BotsSection({ bots }: { readonly bots: ReadonlyArray<TelegramBot> }) {
+/**
+ * Each bot on Telegram, by its name and @, with how its Telegram bot fares;
+ * and the address Telegram opens their panels and apps from, or why it can't.
+ */
+function BotsSection({
+  bots,
+  miniApps,
+}: {
+  readonly bots: ReadonlyArray<TelegramBot>;
+  readonly miniApps: boolean;
+}) {
   const { t } = usePresentation().i18n;
   return (
     <Section open title={t("telegram.settings.bots")}>
@@ -207,6 +216,7 @@ function BotsSection({ bots }: { readonly bots: ReadonlyArray<TelegramBot> }) {
       ) : (
         bots.map((bot) => <BotRow key={bot.botId} telegram={bot} />)
       )}
+      <Quiet>{t(miniApps ? "telegram.settings.miniApps" : "telegram.settings.noMiniApps")}</Quiet>
     </Section>
   );
 }

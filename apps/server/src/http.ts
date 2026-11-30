@@ -48,13 +48,14 @@ import { WorkImages } from "./attachments/WorkImages.ts";
 import { Themes } from "./themes/Themes.ts";
 import { DeviceAuth } from "./auth/DeviceAuth.ts";
 import { Diagnostics } from "./diagnostics/Diagnostics.ts";
-import { readBody, readText } from "./body.ts";
+import { isJson, readBody, readText } from "./body.ts";
 import { ServerConfig } from "./config.ts";
 import { Devices } from "./devices/Devices.ts";
 import * as HostSocket from "./browser/HostSocket.ts";
 import * as MediaSocket from "./browser/MediaSocket.ts";
 import * as VoiceSocket from "./voice/VoiceSocket.ts";
 import * as LinkSocket from "./phone/LinkSocket.ts";
+import * as MiniAppSocket from "./channels/telegram/MiniAppSocket.ts";
 import * as OAuthCallback from "./connectors/oauth/callback.ts";
 import * as OAuthClientMetadata from "./connectors/oauth/clientMetadata.ts";
 import * as EventWebhook from "./routines/eventWebhook.ts";
@@ -129,10 +130,6 @@ const unsupportedMediaType = HttpServerResponse.empty({ status: 415 });
 const PAIR_BODY_LIMIT = 4 * 1024;
 
 const decodePairRequest = Schema.decodeUnknownEffect(Schema.fromJsonString(PairRequest));
-
-/** Whether a `Content-Type` header names JSON, with or without parameters. */
-const isJson = (contentType: string | undefined) =>
-  contentType?.split(";", 1)[0]?.trim().toLowerCase() === "application/json";
 
 const pair = HttpRouter.add(
   "POST",
@@ -560,10 +557,14 @@ export const routes = Layer.mergeAll(
   OAuthClientMetadata.route,
 );
 
-/** Every route, the RPC, media, voice and phone sockets and the web client: what clients are served. */
+/**
+ * Every route, the RPC, media, voice, phone and Mini App sockets and the web
+ * client: what clients are served.
+ */
 export const app = Layer.mergeAll(
   routes,
   RpcSocket.layer(J3Rpcs, Rpc.handlers),
+  MiniAppSocket.routes,
   MediaSocket.route,
   HostSocket.route,
   VoiceSocket.route,

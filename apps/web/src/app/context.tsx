@@ -87,6 +87,33 @@ export function RosterProvider({
 
 export const useBot = (id: BotId): Bot | null => use(BotsContext).get(id) ?? null;
 export const useBots = (): ReadonlyMap<BotId, Bot> => use(BotsContext);
+
+/** What a face or a name of a bot shows of it, as an app's parts draw them. */
+export interface BotFace {
+  readonly id: BotId;
+  readonly profile: Pick<Bot["profile"], "name" | "avatar">;
+}
+
+const FacesContext = createContext<ReadonlyMap<BotId, BotFace> | null>(null);
+
+/**
+ * The bots a page names and draws when it has no roster, as a Mini App's
+ * has only its bot (decision 0136). Below it, `useBotFaces` reads these in
+ * place of the roster's.
+ */
+export function BotFaces({
+  faces,
+  children,
+}: {
+  readonly faces: ReadonlyArray<BotFace>;
+  readonly children: ReactNode;
+}) {
+  const byId = useMemo(() => new Map(faces.map((face) => [face.id, face] as const)), [faces]);
+  return <FacesContext value={byId}>{children}</FacesContext>;
+}
+
+/** The bots a face or a name can be drawn for: the roster's, or the ones `BotFaces` gives. */
+export const useBotFaces = (): ReadonlyMap<BotId, BotFace> => use(FacesContext) ?? use(BotsContext);
 export const useRooms = (): ReadonlyMap<RoomId, Room> => use(RoomsContext);
 /** The bot apps, null where the server keeps none or they have not loaded. */
 export const useApps = (): ReadonlyMap<BotAppId, BotAppSummary> | null => use(AppsContext);

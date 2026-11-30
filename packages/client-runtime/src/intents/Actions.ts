@@ -95,6 +95,12 @@ export const intentFailure = (cause: Cause.Cause<CommandError | NotPaired>): Int
     : { _tag: "refused", error: error.value };
 };
 
+/** A new command id, from 16 random bytes. */
+export const commandIdFrom = (
+  random: SecureRandom.SecureRandom["Service"],
+): Effect.Effect<CommandId> =>
+  random.randomBytes(16).pipe(Effect.map((bytes) => CommandId.make(Base64Url.encode(bytes))));
+
 /** The result of running a command, for a UI that shows outcomes rather than causes. */
 export const intentResult = <A>(exit: Exit.Exit<A, CommandError | NotPaired>): IntentResult<A> =>
   Exit.isSuccess(exit)
@@ -214,9 +220,7 @@ export const layer = Layer.effect(
       }
     };
 
-    const commandId = random
-      .randomBytes(16)
-      .pipe(Effect.map((bytes) => CommandId.make(Base64Url.encode(bytes))));
+    const commandId = commandIdFrom(random);
 
     return Actions.of({ state, commandId, run, entryChanged });
   }),

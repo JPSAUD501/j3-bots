@@ -35,7 +35,8 @@ const states: Record<TelegramAccountState, KeyWith> = {
 /**
  * Settings → Telegram: the hub, the bot of the person's own that links their
  * account and creates their bots' Telegram bots; the account it links; the
- * bots on Telegram and how each is doing; and turning it all off.
+ * bots on Telegram and how each is doing, and the address Telegram opens
+ * their panels and apps from, or why it can't; and turning it all off.
  */
 export function TelegramSettings({
   status,
@@ -47,7 +48,7 @@ export function TelegramSettings({
 }) {
   const { t } = useI18n();
   if (status === null) return <SkeletonRows count={3} />;
-  const { hub, account, bots } = status;
+  const { hub, account, bots, miniApps } = status;
   return (
     <>
       <Section title={t("telegram.settings.hub")}>
@@ -82,6 +83,9 @@ export function TelegramSettings({
               ))}
             </ul>
           )}
+          <p className="mt-2 text-xs text-pretty text-muted-foreground">
+            {t(miniApps ? "telegram.settings.miniApps" : "telegram.settings.noMiniApps")}
+          </p>
         </Section>
       )}
       {(hub !== null || bots.length > 0) && (

@@ -14,7 +14,9 @@ import {
   type ApprovalDecision,
   type ApprovalEntry,
   type Attachment,
+  type BotAppEntry,
   type Entry,
+  type MiniAppPlace,
   type QuestionAnswers,
   type QuestionEntry,
   cardQuestions,
@@ -52,6 +54,12 @@ export interface Names {
   readonly botName: string;
 }
 
+/**
+ * The address of a Mini App's page (decision 0136), or null when the server
+ * has none Telegram can open: no public address and no Tailscale route.
+ */
+export type MiniAppPages = ((place: MiniAppPlace) => string) | null;
+
 const PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 /** `text` as a part, with `keyboard`. */
@@ -67,12 +75,12 @@ const plain = (text: string): FormattedText => ({ text, entities: [] });
  * Pieces of text and how each is formatted, joined into one text whose
  * entities count in UTF-16 code units, as Telegram's do.
  */
-const compose = (
-  pieces: ReadonlyArray<{
-    readonly text: string;
-    readonly entity?: Omit<MessageEntity, "offset" | "length">;
-  }>,
-): FormattedText => {
+interface Piece {
+  readonly text: string;
+  readonly entity?: Omit<MessageEntity, "offset" | "length">;
+}
+
+const compose = (pieces: ReadonlyArray<Piece>): FormattedText => {
   let text = "";
   const entities: Array<MessageEntity> = [];
   for (const piece of pieces) {
@@ -290,7 +298,12 @@ const filePart = (attachment: Attachment): Part | null => {
  * person's own messages, which they wrote in Telegram, and for what only the
  * apps show, as a turn's work.
  */
-export const partsOf = (entry: Entry, names: Names, i18n: I18n): ReadonlyArray<Part> => {
+export const partsOf = (
+  entry: Entry,
+  names: Names,
+  pages: MiniAppPages,
+  i18n: I18n,
+): ReadonlyArray<Part> => {
   const { t } = i18n;
   switch (entry._tag) {
     case "message": {
@@ -309,6 +322,8 @@ export const partsOf = (entry: Entry, names: Names, i18n: I18n): ReadonlyArray<P
       return [questionPart(entry, i18n)];
     case "approval":
       return [approvalPart(entry, names, i18n)];
+    case "bot-app":
+      return [appPart(entry, pages, i18n)];
     case "notice": {
       const text = noticeWords(entry.notice, names, i18n);
       return text === null ? [] : [textPart(compose([{ text, entity: { type: "italic" } }]))];
@@ -316,6 +331,26 @@ export const partsOf = (entry: Entry, names: Names, i18n: I18n): ReadonlyArray<P
     default:
       return [];
   }
+};
+
+/**
+ * An app the bot made: its name and note, and Open, which opens it in
+ * Telegram as a Mini App. Without an address Telegram can open, a line says
+ * to open it in the apps.
+ */
+const appPart = (entry: BotAppEntry, pages: MiniAppPages, i18n: I18n): Part => {
+  const { t } = i18n;
+  const { app } = entry;
+  const pieces: Array<Piece> = [{ text: cut(app.name, 200), entity: { type: "bold" } }];
+  if (app.note !== null) pieces.push({ text: `\n${cut(app.note, 1000)}` });
+  if (pages === null) {
+    pieces.push({ text: `\n\n${t("telegram.app.inApp")}`, entity: { type: "italic" } });
+    return textPart(compose(pieces));
+  }
+  const url = pages({ _tag: "app", botId: entry.author.botId, appId: app.appId });
+  return textPart(compose(pieces), {
+    inline_keyboard: [[{ text: t("telegram.app.open"), web_app: { url } }]],
+  });
 };
 
 /**

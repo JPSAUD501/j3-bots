@@ -65,6 +65,7 @@ describe("telegramPlace", () => {
     account: null,
     bots: [],
     creating: null,
+    miniApps: true,
     ...fields,
   });
 

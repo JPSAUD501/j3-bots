@@ -125,6 +125,30 @@ const appsAreYours: Feature = {
   pulls: [493],
 };
 
+const panel: Feature = {
+  title: {
+    en: "A bot’s panel and apps, inside Telegram",
+    "pt-BR": "O painel e os apps de um bot, dentro do Telegram",
+  },
+  body: [
+    {
+      en: "Panel, beside the message field of a bot’s Telegram chat, opens the bot’s panel right there: what it is doing, with Stop while it works, its routines to turn on and off, whether it may use its browser, and the apps it made. An app’s card in Telegram has Open, which opens the app there too, with its data as in the app. The panel reaches only that bot: nothing else of J3 Bots opens from Telegram.",
+      "pt-BR":
+        "Painel, ao lado do campo de mensagem da conversa de um bot no Telegram, abre o painel do bot ali mesmo: o que ele está fazendo, com Parar enquanto trabalha, as rotinas dele para ligar e desligar, se ele pode usar o navegador e os apps que ele fez. O cartão de um app no Telegram tem Abrir, que abre o app ali também, com os dados como no app. O painel alcança só aquele bot: nada mais do J3 Bots abre pelo Telegram.",
+    },
+    {
+      en: "Telegram opens it from your server’s public https address, or from Tailscale on a phone in your tailnet. Without either, Settings → Telegram says so, and an app’s card says to open it in the app.",
+      "pt-BR":
+        "O Telegram o abre pelo endereço https público do seu servidor, ou pelo Tailscale num celular da sua tailnet. Sem nenhum dos dois, Configurações → Telegram avisa, e o cartão de um app diz para abri-lo no app.",
+    },
+  ],
+  where: {
+    en: "Panel, in a bot’s chat on Telegram.",
+    "pt-BR": "Painel, na conversa de um bot no Telegram.",
+  },
+  pulls: [491],
+};
+
 export const v0_20_0: ReleaseNotes = {
   version: "0.20.0",
   summary: {
@@ -153,7 +177,7 @@ export const v0_20_0: ReleaseNotes = {
   areas: [
     {
       title: { en: "Telegram", "pt-BR": "Telegram" },
-      features: [telegram],
+      features: [telegram, panel],
     },
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
@@ -180,15 +204,20 @@ export const v0_20_0: ReleaseNotes = {
       list: [
         {
           text: {
-            en: "The server: from the update prompt on any device, or `j3-bots update` on its machine. Either copies the databases into a snapshot first, then runs this release’s migration:",
+            en: "The server: from the update prompt on any device, or `j3-bots update` on its machine. Either copies the databases into a snapshot first, then runs this release’s migrations:",
             "pt-BR":
-              "O servidor: pelo aviso de atualização em qualquer aparelho, ou `j3-bots update` na máquina dele. Os dois copiam os bancos de dados num snapshot antes, depois rodam a migração desta versão:",
+              "O servidor: pelo aviso de atualização em qualquer aparelho, ou `j3-bots update` na máquina dele. Os dois copiam os bancos de dados num snapshot antes, depois rodam as migrações desta versão:",
           },
           items: [
             {
               en: "0084 adds Telegram: a bot’s Telegram conversation as a third place beside its conversation and the rooms, and your hub, your account and your bots’ Telegram bots, keeps a voice message’s transcript with its file, and remembers a message Telegram refused until it gets there. It rewrites the conversations’ entries and the tables of turns and wakes in place, which takes a moment on a large history.",
               "pt-BR":
                 "0084 adiciona o Telegram: a conversa de um bot no Telegram como um terceiro lugar, ao lado da conversa dele e das salas, e o seu hub, a sua conta e os bots do Telegram dos seus bots, guarda a transcrição de uma mensagem de voz junto do arquivo e lembra de uma mensagem que o Telegram recusou até ela chegar lá. Ela reescreve as entradas das conversas e as tabelas de turnos e acordares no lugar, o que leva um instante num histórico grande.",
+            },
+            {
+              en: "0085 remembers the Telegram bots J3 Bots lets go of, so the token of one your hub made is revoked and stops working.",
+              "pt-BR":
+                "0085 lembra dos bots do Telegram que o J3 Bots deixa de usar, para que o token de um que o seu hub criou seja revogado e pare de funcionar.",
             },
           ],
         },
@@ -243,9 +272,16 @@ export const v0_20_0: ReleaseNotes = {
       list: [
         {
           text: {
-            en: "A conversation on Telegram with a person writing in it: messages both ways, voice messages, quotes, forwards, taps on a card’s buttons and blocking the bot, checked only by tests against a stand-in for Telegram. Linking an account, creating a bot’s Telegram bot with its name, description and picture, and taking it off Telegram were tried against Telegram itself.",
+            en: "A conversation on Telegram with a person writing in it: messages both ways, voice messages, quotes, forwards, taps on a card’s buttons and blocking the bot, checked only by tests against a stand-in for Telegram. Linking an account, creating a bot’s Telegram bot with its name, description and picture, and taking it off Telegram were tried against Telegram itself; revoking the token of a bot taken off Telegram was checked only against the stand-in.",
             "pt-BR":
-              "Uma conversa no Telegram com uma pessoa escrevendo nela: mensagens nos dois sentidos, mensagens de voz, citações, encaminhamentos, toques nos botões de um cartão e bloquear o bot, conferidos só por testes contra um substituto do Telegram. Vincular uma conta, criar o bot do Telegram de um bot com o nome, a descrição e a foto, e tirá-lo do Telegram foram testados no próprio Telegram.",
+              "Uma conversa no Telegram com uma pessoa escrevendo nela: mensagens nos dois sentidos, mensagens de voz, citações, encaminhamentos, toques nos botões de um cartão e bloquear o bot, conferidos só por testes contra um substituto do Telegram. Vincular uma conta, criar o bot do Telegram de um bot com o nome, a descrição e a foto, e tirá-lo do Telegram foram testados no próprio Telegram; revogar o token de um bot tirado do Telegram foi conferido só contra o substituto.",
+          },
+        },
+        {
+          text: {
+            en: "A bot’s panel and apps opened in Telegram itself: the page, its Back button and its colors were checked only by tests, with what Telegram opens it with signed as Telegram signs it, by a key of the tests’ own.",
+            "pt-BR":
+              "O painel e os apps de um bot abertos no próprio Telegram: a página, o botão Voltar e as cores dela foram conferidos só por testes, com o que o Telegram passa para ela assinado como o Telegram assina, por uma chave dos próprios testes.",
           },
         },
         {
@@ -310,6 +346,13 @@ export const v0_20_0: ReleaseNotes = {
         },
         {
           text: {
+            en: "An app opened in Telegram can’t be pinned or archived there, nor propose a message to its bot: do that in the app.",
+            "pt-BR":
+              "Um app aberto no Telegram não pode ser fixado nem arquivado lá, nem propor uma mensagem ao bot: faça isso no app.",
+          },
+        },
+        {
+          text: {
             en: "A message you take over with Reply in app quotes the Telegram message, but the quote doesn’t open it.",
             "pt-BR":
               "Uma mensagem que você leva com Responder no app cita a mensagem do Telegram, mas a citação não a abre.",
@@ -317,9 +360,16 @@ export const v0_20_0: ReleaseNotes = {
         },
         {
           text: {
-            en: "Taking a bot off Telegram stops it there, but Telegram has no way to delete a bot for you: it stays in your account until you delete it with `/deletebot` in @BotFather.",
+            en: "Taking a bot off Telegram stops it there and, for one your hub made, makes its token stop working, but Telegram has no way to delete a bot for you: it stays in your account until you delete it with `/deletebot` in @BotFather.",
             "pt-BR":
-              "Tirar um bot do Telegram faz ele parar lá, mas o Telegram não tem como apagar um bot por você: ele continua na sua conta até você apagá-lo com `/deletebot` no @BotFather.",
+              "Tirar um bot do Telegram faz ele parar lá e, para um que o seu hub criou, faz o token dele parar de funcionar, mas o Telegram não tem como apagar um bot por você: ele continua na sua conta até você apagá-lo com `/deletebot` no @BotFather.",
+          },
+        },
+        {
+          text: {
+            en: "A Telegram bot you took off Telegram doesn’t come back: putting the bot on Telegram again through your hub makes it a new Telegram bot. Only a hub without Bot Management Mode takes a token you paste, which can be a new token of the one before.",
+            "pt-BR":
+              "Um bot do Telegram que você tirou do Telegram não volta: colocar o bot no Telegram de novo pelo seu hub cria um bot do Telegram novo para ele. Só um hub sem o Bot Management Mode aceita um token colado, que pode ser um token novo do bot de antes.",
           },
         },
         {

@@ -8,6 +8,10 @@ import type * as HttpIncomingMessage from "effect/http/HttpIncomingMessage";
 // buffers more than it can use, declared or chunked: a request's, and an
 // answer the server reads from a remote server.
 
+/** Whether a `Content-Type` header names JSON, with or without parameters. */
+export const isJson = (contentType: string | undefined) =>
+  contentType?.split(";", 1)[0]?.trim().toLowerCase() === "application/json";
+
 /** A body over its limit, refused before the rest of it is read. */
 class BodyTooLarge extends Schema.TaggedError<BodyTooLarge>()("BodyTooLarge", {}) {}
 

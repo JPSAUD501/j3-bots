@@ -22,6 +22,7 @@ import {
 import {
   activityTime,
   botModelName,
+  deleteBotText,
   fileSize,
   memoryFileName,
   pairLine,
@@ -35,6 +36,7 @@ import {
   type MemoryFile,
   type Routine,
   type RoutineStep,
+  type TelegramSummary,
 } from "@j3-bots/contracts";
 import { useNavigation } from "@react-navigation/native";
 import {
@@ -90,9 +92,12 @@ import { TelegramSection } from "../telegram/TelegramSection.tsx";
  */
 export function BotDetails({
   bot,
+  telegram,
   at,
 }: {
   readonly bot: Bot;
+  /** The bot's Telegram conversation as its roster row carries it, so deleting the bot names its Telegram bot. */
+  readonly telegram?: TelegramSummary | undefined;
   /** Where it opens: at its routines, as the bot's card's Routines asks. */
   readonly at?: "routines" | undefined;
 }) {
@@ -332,7 +337,7 @@ export function BotDetails({
         <DeleteButton
           label={t("details.delete", { name })}
           title={t("details.delete.title", { name })}
-          body={t("details.delete.body", { name })}
+          body={deleteBotText({ bot, telegram }, ctx.i18n)}
           cancel={t("details.delete.cancel", { name })}
           onDelete={() => actions.remove(bot)}
         />

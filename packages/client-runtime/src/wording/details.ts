@@ -14,6 +14,7 @@ import {
   type RoutineRunFailure,
   type RoutineWatch,
   type TemplatePart,
+  type TelegramSummary,
   type TemplateTooLarge,
 } from "@j3-bots/contracts";
 import type { AvatarShapeName, BotColor } from "@j3-bots/design-tokens/names";
@@ -86,6 +87,21 @@ export function templateTooLargeText(name: string, error: TemplateTooLarge, i18n
     limit: fileSize(MAX_TEMPLATE_FILE_SIZE, i18n.locale),
     part: templatePartText(error.largest, i18n),
   });
+}
+
+/**
+ * What deleting a bot takes with it. A bot on Telegram keeps its Telegram bot
+ * in the person's Telegram account, which J3 Bots has no way to delete: the
+ * person deletes it in BotFather.
+ */
+export function deleteBotText(
+  item: { readonly bot: Bot; readonly telegram?: TelegramSummary | undefined },
+  i18n: I18n,
+): string {
+  const name = item.bot.profile.name;
+  return item.telegram === undefined
+    ? i18n.t("details.delete.body", { name })
+    : i18n.t("details.delete.bodyTelegram", { name, username: item.telegram.username });
 }
 
 /** The levels of effort clients have words of their own for (`effortText`). */

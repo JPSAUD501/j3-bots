@@ -34,6 +34,7 @@ export * from "./skill.ts";
 export * from "./t3code.ts";
 export * from "./tailscale.ts";
 export * from "./telegram.ts";
+export * from "./telegramMiniApp.ts";
 export * from "./telemetry.ts";
 export * from "./template.ts";
 export * from "./theme.ts";

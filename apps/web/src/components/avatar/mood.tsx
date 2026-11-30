@@ -28,7 +28,7 @@ export function LiveBotAvatar({
   entrance = false,
   ref,
 }: {
-  readonly bot: Bot;
+  readonly bot: Pick<Bot, "id" | "state"> & { readonly profile: Pick<Bot["profile"], "avatar"> };
   readonly unread?: boolean;
   readonly lastEntry?: EntryPreview | null;
   readonly size: number;

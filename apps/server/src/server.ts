@@ -160,11 +160,15 @@ export const layer = (options: { readonly adminPipe: Option.Option<Pipe.Inherite
     // One decision for the client routes and the admin socket's report, and
     // one record of the names the client listener refused, which it reports too.
     Layer.provide(Layer.merge(WebClient.statusLayer, RefusedNames.layer)),
-    // What Tailscale serves, which the client routes, the RPC and the admin channels read.
+    // What Tailscale serves, which the client routes, the RPC, the admin
+    // channels and Telegram's Mini Apps read.
     Layer.provide(
-      Tailscale.layer.pipe(Layer.provide(TailscaleCli.layer), Layer.provide(Host.layer)),
+      Domain.layer.pipe(
+        Layer.provideMerge(
+          Tailscale.layer.pipe(Layer.provide(TailscaleCli.layer), Layer.provide(Host.layer)),
+        ),
+      ),
     ),
-    Layer.provide(Domain.layer),
     Layer.provide(
       Layer.mergeAll(
         engine,

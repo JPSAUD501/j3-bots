@@ -10,7 +10,6 @@ import {
   type PairRequest,
   type ServerInfo,
 } from "@j3-bots/contracts";
-import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -21,14 +20,12 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Random from "effect/Random";
 import * as Redacted from "effect/Redacted";
-import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import * as RpcClient from "effect/rpc/RpcClient";
-import { RpcClientError } from "effect/rpc/RpcClientError";
+import type * as RpcClient from "effect/rpc/RpcClient";
+import type { RpcClientError } from "effect/rpc/RpcClientError";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
-import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as Socket from "effect/socket/Socket";
 import {
   type CredentialEnded,
@@ -42,6 +39,7 @@ import {
 } from "../ports.ts";
 import { Cell, type Readable } from "../Store.ts";
 import * as ServerHttp from "./http.ts";
+import { connectRpcSocket, makeSessions } from "./sessions.ts";
 
 /** The client for every RPC in the contract, bound to one socket. */
 export type J3RpcClient = RpcClient.RpcClient<RpcGroup.Rpcs<typeof J3Rpcs>, RpcClientError>;
@@ -180,21 +178,6 @@ export const backoffDelay = (
   return Duration.millis(base / 2 + (random * base) / 2);
 };
 
-/** One open socket. `generation` grows with every socket, so a retry can wait for a newer one. */
-interface Session {
-  readonly client: J3RpcClient;
-  /** The pairing the socket was opened with: the server acts on its behalf. */
-  readonly pairing: DeviceId;
-  readonly generation: number;
-  /** Completes when the socket closes. */
-  readonly closed: Deferred.Deferred<void>;
-}
-
-type Slot =
-  | { readonly _tag: "closed" }
-  | { readonly _tag: "open"; readonly session: Session }
-  | { readonly _tag: "unpaired" };
-
 type Credential =
   | { readonly _tag: "loading" }
   | { readonly _tag: "none"; readonly reason: UnpairedReason }
@@ -214,8 +197,6 @@ type AttemptOutcome =
   | { readonly _tag: "offline" }
   /** The app went to the background. */
   | { readonly _tag: "background" };
-
-const isRpcClientError = Schema.is(RpcClientError);
 
 /**
  * The link to the server: pairing, the ticket handshake, the socket, and
@@ -352,9 +333,14 @@ export const layer = Layer.effect(
     const http = yield* ServerHttp.make(origin, policy.requestTimeout);
 
     const state = new Cell<ConnectionState>({ _tag: "starting" });
-    const slot = yield* SubscriptionRef.make<Slot>({ _tag: "closed" });
     const credential = yield* SubscriptionRef.make<Credential>({ _tag: "loading" });
     const pairing = new Cell<DeviceId | null>(null);
+    // Each socket is opened with a pairing, on whose behalf the server acts,
+    // and a request belongs to the pairing it started under.
+    const sessions = yield* makeSessions<J3RpcClient, DeviceId, NotPaired>({
+      current: () => pairing.get(),
+      ended: () => new NotPaired(),
+    });
     const server = new Cell<ServerInfo | null>(null);
     /**
      * Changes the credential this window holds, and the pairing it follows
@@ -372,7 +358,6 @@ export const layer = Layer.effect(
     const lifecycleState = yield* SubscriptionRef.make<LifecycleState>(yield* lifecycle.state);
     // Asks the supervisor to try now. One pending wake is enough.
     const wakes = yield* Queue.sliding<void>(1);
-    let generation = 0;
     // The pairings whose credential the server refused to this window.
     const refused = new Set<DeviceId>();
 
@@ -446,44 +431,14 @@ export const layer = Layer.effect(
     /** Opens the socket and holds it until it closes. */
     const holdSocket = (url: string, paired: DeviceId): Effect.Effect<AttemptOutcome> =>
       Effect.gen(function* () {
-        const opened = yield* Deferred.make<void>();
-        const closed = yield* Deferred.make<void>();
-        const hooks = RpcClient.ConnectionHooks.of({
-          onConnect: Deferred.succeed(opened, void 0).pipe(Effect.asVoid),
-          onDisconnect: Deferred.succeed(closed, void 0).pipe(Effect.asVoid),
-        });
-        const socket = yield* Socket.makeWebSocket(url, { openTimeout: policy.openTimeout }).pipe(
-          Effect.provideService(Socket.WebSocketConstructor, makeWebSocket),
-        );
-        const protocol = yield* RpcClient.makeProtocolSocket({
-          // One socket per attempt: the supervisor decides when to try again,
-          // with a fresh ticket.
-          retryTransientErrors: false,
-          retryPolicy: Schedule.recurs(0),
-          pingTimeout: policy.pingTimeout,
-        }).pipe(
-          Effect.provideService(Socket.Socket, socket),
-          Effect.provideService(RpcClient.ConnectionHooks, hooks),
-          Effect.provide(RpcSerialization.layerJson),
-        );
-        const client = yield* RpcClient.make(J3Rpcs).pipe(
-          Effect.provideService(RpcClient.Protocol, protocol),
-        );
-        const didOpen = yield* Deferred.await(opened).pipe(
-          Effect.as(true),
-          Effect.raceFirst(Deferred.await(closed).pipe(Effect.as(false))),
-        );
-        if (!didOpen) return { _tag: "unreachable" } as const;
-
-        generation += 1;
-        yield* SubscriptionRef.set(slot, {
-          _tag: "open",
-          session: { client, pairing: paired, generation, closed },
-        });
+        const connected = yield* connectRpcSocket(J3Rpcs, url, policy, makeWebSocket);
+        if (Option.isNone(connected)) return { _tag: "unreachable" } as const;
+        const { client, closed } = connected.value;
+        yield* sessions.open(client, paired, closed);
         state.set({ _tag: "connected" });
         yield* Deferred.await(closed);
         return { _tag: "dropped" } as const;
-      }).pipe(Effect.ensuring(SubscriptionRef.set(slot, { _tag: "closed" })), Effect.scoped);
+      }).pipe(Effect.ensuring(sessions.close), Effect.scoped);
 
     /** One attempt: protocol check, ticket, socket. */
     const attempt = (paired: DeviceCredential): Effect.Effect<AttemptOutcome> =>
@@ -555,10 +510,10 @@ export const layer = Layer.effect(
           state.set({ _tag: "unpaired", reason: current._tag === "none" ? current.reason : "new" });
           // Nothing of the server is offered to a device it no longer knows.
           server.set(null);
-          yield* SubscriptionRef.set(slot, { _tag: "unpaired" });
+          yield* sessions.end;
           yield* firstChange(credential, (next) => next !== current);
           if ((yield* SubscriptionRef.get(credential))._tag === "paired") {
-            yield* SubscriptionRef.set(slot, { _tag: "closed" });
+            yield* sessions.close;
           }
           failures = 0;
           continue;
@@ -704,77 +659,6 @@ export const layer = Layer.effect(
       return yield* end(current.credential, reason, "here");
     });
 
-    const awaitSession = (after: number) =>
-      SubscriptionRef.changes(slot).pipe(
-        Stream.filter(
-          (current) =>
-            current._tag === "unpaired" ||
-            (current._tag === "open" && current.session.generation > after),
-        ),
-        Stream.runHead,
-        Effect.flatMap((found) =>
-          Option.isSome(found) && found.value._tag === "open"
-            ? Effect.succeed(found.value.session)
-            : Effect.fail(new NotPaired()),
-        ),
-      );
-
-    const call = <A, E>(
-      use: (client: J3RpcClient) => Effect.Effect<A, E | RpcClientError>,
-    ): Effect.Effect<A, Exclude<E, RpcClientError> | NotPaired> => {
-      const run = (
-        after: number,
-        bound: DeviceId | null,
-      ): Effect.Effect<A, Exclude<E, RpcClientError> | NotPaired> =>
-        awaitSession(after).pipe(
-          Effect.flatMap((session) => {
-            if (bound !== null && session.pairing !== bound) return Effect.fail(new NotPaired());
-            return use(session.client).pipe(
-              Effect.asSome,
-              Effect.catchIf(isRpcClientError, () => Effect.succeed(Option.none<A>())),
-              // Closing the socket here, offline or for another credential,
-              // interrupts what is in flight: that is no answer either.
-              Effect.catchCauseIf(Cause.hasInterruptsOnly, () => Effect.succeed(Option.none<A>())),
-              // A request in flight when its socket closes may never be
-              // answered: the socket's end decides, not the request's.
-              Effect.raceFirst(Deferred.await(session.closed).pipe(Effect.as(Option.none<A>()))),
-              Effect.flatMap(
-                (answered): Effect.Effect<A, Exclude<E, RpcClientError> | NotPaired> =>
-                  Option.isSome(answered)
-                    ? Effect.succeed(answered.value)
-                    : run(session.generation, session.pairing),
-              ),
-            );
-          }),
-        );
-      return Effect.suspend(() => run(0, pairing.get()));
-    };
-
-    const eachSession = <E>(
-      use: (client: J3RpcClient, pairing: DeviceId) => Effect.Effect<void, E | RpcClientError>,
-    ): Effect.Effect<never, Exclude<E, RpcClientError>> =>
-      SubscriptionRef.changes(slot).pipe(
-        Stream.switchMap((current) =>
-          current._tag === "open"
-            ? Stream.fromEffect(
-                use(current.session.client, current.session.pairing).pipe(
-                  Effect.catchIf(isRpcClientError, () => Effect.void),
-                  // The server fails a request alone, with a generic defect. The
-                  // subscription starts again on the next socket.
-                  Effect.catchDefect((defect) =>
-                    Effect.logWarning(
-                      "A subscription failed; it resumes on the next socket",
-                      defect,
-                    ),
-                  ),
-                ),
-              )
-            : Stream.empty,
-        ),
-        Stream.runDrain,
-        Effect.andThen(Effect.never),
-      );
-
     const paired = SubscriptionRef.changes(credential).pipe(
       Stream.filter((current) => current._tag !== "loading"),
       Stream.runHead,
@@ -821,8 +705,8 @@ export const layer = Layer.effect(
             ),
       ),
       reconnectNow: Queue.offer(wakes, void 0).pipe(Effect.asVoid),
-      call,
-      eachSession,
+      call: sessions.call,
+      eachSession: sessions.eachSession,
       bearer: Effect.fn("Connection.bearer")(function* (held: DeviceId) {
         const current = yield* paired;
         if (current.deviceId !== held) return yield* new NotPaired();
@@ -836,7 +720,7 @@ export const layer = Layer.effect(
         return http.socketUrl(grant.ticket, path, query);
       }),
       deviceId: Effect.map(paired, (current) => current.deviceId),
-      awaitConnected: awaitSession(0).pipe(Effect.asVoid),
+      awaitConnected: sessions.next(0).pipe(Effect.asVoid),
     });
   }),
 );

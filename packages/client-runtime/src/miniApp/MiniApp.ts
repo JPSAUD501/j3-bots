@@ -1,0 +1,281 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import {
+  type BotAppId,
+  type CommandId,
+  HTTP_PATHS,
+  type MiniAppOpen,
+  type MiniAppPanel,
+  MiniAppRpcs,
+  type RoutineId,
+} from "@j3-bots/contracts";
+import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
+import * as ManagedRuntime from "effect/ManagedRuntime";
+import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
+import * as Random from "effect/Random";
+import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import type * as HttpClient from "effect/http/HttpClient";
+import type * as RpcClient from "effect/rpc/RpcClient";
+import type { RpcClientError } from "effect/rpc/RpcClientError";
+import type * as RpcGroup from "effect/rpc/RpcGroup";
+import * as Socket from "effect/socket/Socket";
+import type { BotAppDataHandle } from "../client.ts";
+import { backoffDelay, ReconnectPolicy } from "../connection/Connection.ts";
+import { commandIdFrom } from "../intents/Actions.ts";
+import * as ServerHttp from "../connection/http.ts";
+import { connectRpcSocket, makeSessions } from "../connection/sessions.ts";
+import { Cell, type Readable } from "../Store.ts";
+import { type AppRecordsRpc, makeAppRecords } from "../stores/appRecords.ts";
+import type { AppOpenResult } from "../stores/BotApps.ts";
+import { loading, markStale, ready, type Synced } from "../stores/synced.ts";
+
+// A Mini App's client (decision 0136): a page of J3 Bots that Telegram
+// opened in a bot's Telegram conversation, acting for that bot alone. It
+// holds no credential: what Telegram gave the page proves it, for as long as
+// the server takes it, and each socket is opened with a ticket for it. Once
+// the server refuses it, no socket will open again: the page is opened anew
+// from Telegram.
+
+/** The client of the Mini App socket's requests. */
+export type MiniAppRpcClient = RpcClient.RpcClient<
+  RpcGroup.Rpcs<typeof MiniAppRpcs>,
+  RpcClientError
+>;
+
+/**
+ * Where the Mini App's link to the server stands. `ended` once the server
+ * refused what Telegram gave the page: it is over an hour old, or the
+ * account was unlinked, or the bot taken off Telegram. Nothing is tried
+ * again then.
+ */
+export type MiniAppState =
+  | { readonly _tag: "connecting"; readonly attempt: number }
+  | { readonly _tag: "connected" }
+  | {
+      readonly _tag: "waiting";
+      readonly reason: "unreachable" | "dropped";
+      readonly attempt: number;
+      readonly retryAt: DateTime.Utc;
+    }
+  | { readonly _tag: "ended" };
+
+/** The server refused the Mini App's proof, so no socket will answer. */
+export class MiniAppEnded extends Schema.TaggedError<MiniAppEnded>()("MiniAppEnded", {}) {
+  override get message(): string {
+    return "The server no longer takes this Mini App's proof.";
+  }
+}
+
+/** What a platform provides to run a Mini App's client. */
+export type MiniAppPlatform =
+  | HttpClient.HttpClient
+  | Socket.WebSocketConstructor
+  | SecureRandom.SecureRandom;
+
+/** A Mini App's client, with each request answered as a promise. */
+export interface MiniAppClient {
+  readonly state: Readable<MiniAppState>;
+  /** The bot's panel, from the first socket on, marked stale while none is open. */
+  readonly panel: Readable<Synced<MiniAppPanel>>;
+  /** Each resolves true once the server took it. */
+  readonly stop: () => Promise<boolean>;
+  readonly setRoutine: (routineId: RoutineId, enabled: boolean) => Promise<boolean>;
+  readonly setBrowser: (on: boolean) => Promise<boolean>;
+  /** An app the bot made, at its newest version. */
+  readonly openApp: (appId: BotAppId) => Promise<AppOpenResult>;
+  /** The app's records, live until `release`, and the person's writes to them. */
+  readonly appData: (appId: BotAppId) => BotAppDataHandle;
+  /** Tries again at once, as when the network comes back. */
+  readonly reconnectNow: () => void;
+}
+
+/** An app's records' requests on the Mini App socket. */
+const recordsRpcOf = (client: MiniAppRpcClient): AppRecordsRpc => ({
+  subscribe: (request) => client["miniApp.app.data.subscribe"](request),
+  write: (request) => client["miniApp.app.data.write"](request),
+});
+
+type AttemptOutcome =
+  | { readonly _tag: "unreachable" }
+  | { readonly _tag: "dropped" }
+  | { readonly _tag: "refused" };
+
+/**
+ * A Mini App's client for the server at `origin`, proving itself with
+ * `open`, for as long as the scope is open: it connects at once, and follows
+ * the bot's panel.
+ */
+export const makeMiniApp = Effect.fnUntraced(function* (origin: URL, open: MiniAppOpen) {
+  const policy = yield* ReconnectPolicy;
+  const http = yield* ServerHttp.make(origin, policy.requestTimeout);
+  const makeWebSocket = yield* Socket.WebSocketConstructor;
+  const random = yield* SecureRandom.SecureRandom;
+  const scope = yield* Scope.Scope;
+
+  const state = new Cell<MiniAppState>({ _tag: "connecting", attempt: 1 });
+  const panel = new Cell<Synced<MiniAppPanel>>(loading);
+  // Every socket is the one session's: its key never changes.
+  const sessions = yield* makeSessions<MiniAppRpcClient, "session", MiniAppEnded>({
+    current: () => "session",
+    ended: () => new MiniAppEnded(),
+  });
+  // Asks the supervisor to try now. One pending wake is enough.
+  const wakes = yield* Queue.sliding<void>(1);
+
+  const attempt: Effect.Effect<AttemptOutcome> = Effect.gen(function* () {
+    const grant = yield* http.miniAppTicket(open);
+    const url = http.socketUrl(grant.ticket, HTTP_PATHS.telegramMiniAppSocket);
+    return yield* Effect.gen(function* () {
+      const connected = yield* connectRpcSocket(MiniAppRpcs, url, policy, makeWebSocket);
+      if (Option.isNone(connected)) return { _tag: "unreachable" } as const;
+      const { client, closed } = connected.value;
+      yield* sessions.open(client, "session", closed);
+      state.set({ _tag: "connected" });
+      yield* Deferred.await(closed);
+      return { _tag: "dropped" } as const;
+    }).pipe(Effect.ensuring(sessions.close), Effect.scoped);
+  }).pipe(
+    Effect.catchTags({
+      ServerUnreachable: () => Effect.succeed({ _tag: "unreachable" } as const),
+      NotAuthenticated: () => Effect.succeed({ _tag: "refused" } as const),
+    }),
+  );
+
+  const supervise = Effect.gen(function* () {
+    let failures = 0;
+    while (true) {
+      state.set({ _tag: "connecting", attempt: failures + 1 });
+      const outcome = yield* attempt;
+      if (outcome._tag === "refused") {
+        yield* sessions.end;
+        state.set({ _tag: "ended" });
+        return;
+      }
+      // A socket that was open starts the count again.
+      failures = outcome._tag === "dropped" ? 1 : failures + 1;
+      const delay = backoffDelay(failures, policy, yield* Random.next);
+      const retryAt = DateTime.addDuration(yield* DateTime.now, delay);
+      state.set({ _tag: "waiting", reason: outcome._tag, attempt: failures, retryAt });
+      const woken = yield* Queue.take(wakes).pipe(
+        Effect.as(true),
+        Effect.timeoutOrElse({ duration: delay, orElse: () => Effect.succeed(false) }),
+      );
+      if (woken) failures = 0;
+    }
+  });
+  yield* Effect.forkScoped(supervise);
+
+  // The panel is followed from the start: it is what the page shows first.
+  yield* sessions
+    .eachSession((client) =>
+      client["miniApp.subscribe"]().pipe(
+        Stream.runForEach((next) => Effect.sync(() => panel.set(ready(next)))),
+        Effect.ensuring(Effect.sync(() => panel.update(markStale))),
+      ),
+    )
+    .pipe(
+      // Its bot is gone: the server ends the session, and the page says so.
+      Effect.catchTag("NotFound", () => Effect.void),
+      Effect.forkScoped,
+    );
+
+  const commandId = commandIdFrom(random);
+
+  const records = makeAppRecords({
+    link: {
+      eachSession: (use) => sessions.eachSession((client) => use(recordsRpcOf(client))),
+      call: (use) => sessions.call((client) => use(recordsRpcOf(client))),
+    },
+    commandId,
+    random,
+    scope,
+  });
+
+  /** Runs a command until a socket answers it: true once the server took it. */
+  const command = <A, E>(send: (client: MiniAppRpcClient, id: CommandId) => Effect.Effect<A, E>) =>
+    commandId.pipe(
+      Effect.flatMap((id) => sessions.call((client) => send(client, id))),
+      Effect.as(true),
+      Effect.orElseSucceed(() => false),
+    );
+
+  return {
+    state,
+    panel,
+    stop: command((client, id) => client["miniApp.stop"]({ commandId: id })),
+    setRoutine: (routineId: RoutineId, enabled: boolean) =>
+      command((client, id) => client["miniApp.setRoutine"]({ commandId: id, routineId, enabled })),
+    setBrowser: (on: boolean) =>
+      command((client, id) => client["miniApp.setBrowser"]({ commandId: id, on })),
+    openApp: (appId: BotAppId) =>
+      sessions
+        .call((client) => client["miniApp.app.open"]({ appId }))
+        .pipe(
+          Effect.map((view): AppOpenResult => ({ _tag: "opened", view })),
+          Effect.catchTag("NotFound", () => Effect.succeed<AppOpenResult>({ _tag: "gone" })),
+          Effect.orElseSucceed((): AppOpenResult => ({ _tag: "failed" })),
+        ),
+    data: records.data,
+    reconnectNow: Queue.offer(wakes, void 0).pipe(Effect.asVoid),
+  };
+});
+
+/** `makeMiniApp`, with each request answered as a promise. */
+export const createMiniAppClient = async <E>(options: {
+  readonly origin: URL;
+  readonly open: MiniAppOpen;
+  readonly platform: Layer.Layer<MiniAppPlatform, E>;
+}): Promise<MiniAppClient> => {
+  const runtime = ManagedRuntime.make(
+    Layer.provideMerge(ServerHttp.refuseRedirects, options.platform),
+  );
+  const context = await runtime.context();
+  const run = {
+    fork: Effect.runForkWith(context),
+    promise: Effect.runPromiseWith(context),
+    sync: Effect.runSyncWith(context),
+  };
+  const scope = run.sync(Scope.make());
+  const services = run.sync(Scope.provide(makeMiniApp(options.origin, options.open), scope));
+
+  /** Runs `use` in a scope of its own, which `release` closes once. */
+  const hold = <A>(use: Effect.Effect<A, never, Scope.Scope>) => {
+    const held = run.sync(Scope.make());
+    const value = run.sync(Scope.provide(use, held));
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      run.fork(Scope.close(held, Exit.void));
+    };
+    return { value, release };
+  };
+
+  return {
+    state: services.state,
+    panel: services.panel,
+    stop: () => run.promise(services.stop),
+    setRoutine: (routineId, enabled) => run.promise(services.setRoutine(routineId, enabled)),
+    setBrowser: (on) => run.promise(services.setBrowser(on)),
+    openApp: (appId) => run.promise(services.openApp(appId)),
+    appData: (appId) => {
+      const { value, release } = hold(services.data(appId));
+      return {
+        state: value.state,
+        onChange: value.onChange,
+        write: (version, ops) => run.promise(value.write(version, ops)),
+        release,
+      };
+    },
+    reconnectNow: () => {
+      run.fork(services.reconnectNow);
+    },
+  };
+};

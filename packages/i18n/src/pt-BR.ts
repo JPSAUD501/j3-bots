@@ -1611,6 +1611,8 @@ const sentences = {
   "details.delete.title": "Excluir {name}?",
   "details.delete.body":
     "{name}, a conversa, a memória e as rotinas dele são excluídas, e isso não pode ser desfeito. Os arquivos no espaço de trabalho dele são mantidos.",
+  "details.delete.bodyTelegram":
+    "{name}, a conversa, a memória e as rotinas dele são excluídas, e isso não pode ser desfeito. Os arquivos no espaço de trabalho dele são mantidos. @{username} para de responder no Telegram, mas continua na sua conta do Telegram até você apagá-lo com /deletebot no @BotFather.",
   "details.delete.cancel": "Manter {name}",
 
   "permission.supervised": "Supervisionado",
@@ -3952,6 +3954,14 @@ const sentences = {
   "telegram.away":
     "O J3 Bots ficou desligado por mais de um dia, então o que você mandou aqui antes disso pode não ter chegado.",
   "telegram.card.answerInApp": "Responda isto no app do J3 Bots.",
+  "telegram.app.open": "Abrir",
+  "telegram.app.inApp": "Abra no app do J3 Bots.",
+  "telegram.menu.panel": "Painel",
+  "miniApp.fromTelegram": "Abra pelo chat do seu bot no Telegram.",
+  "miniApp.connecting": "Conectando ao J3 Bots…",
+  "miniApp.reconnecting": "Sem conexão com o J3 Bots. Tentando de novo…",
+  "miniApp.ended": "Isto foi fechado. Abra de novo pelo chat do seu bot no Telegram.",
+  "miniApp.failed": "Não deu certo. Tente de novo.",
   "telegram.card.replyToAnswer": "Ou responda a esta mensagem com uma resposta sua.",
   "telegram.card.answered": "Respondido: {answer}",
   "telegram.card.closed": "Isto já foi respondido ou fechado.",
@@ -4023,7 +4033,9 @@ const sentences = {
   "telegram.details.unreachable": "O Telegram não responde. O J3 Bots continua tentando.",
   "telegram.details.remove": "Tirar do Telegram",
   "telegram.details.removeConfirm":
-    "{name} para de responder no Telegram. A conversa do Telegram continua aqui, e o bot continua no Telegram até você apagar no BotFather.",
+    "{name} para de responder no Telegram, e o token de @{username} para de funcionar. A conversa do Telegram continua aqui. O J3 Bots não consegue apagar @{username}: só você pode, com /deletebot no @BotFather.",
+  "telegram.details.removeConfirmOwn":
+    "{name} para de responder no Telegram, e o J3 Bots esquece o token de @{username}. A conversa do Telegram continua aqui. Para apagar @{username}, ou fazer o token dele parar de funcionar, mande /deletebot ou /revoke para o @BotFather.",
   "telegram.settings.title": "Telegram",
   "telegram.settings.description":
     "Converse com seus bots no Telegram, cada um num chat só dele. Nada passa pelo servidor de mais ninguém: o J3 Bots fala com o Telegram por bots que você cria.",
@@ -4047,9 +4059,13 @@ const sentences = {
     "Seus bots param de responder no Telegram até você conectar uma conta de novo. As conversas do Telegram continuam aqui.",
   "telegram.settings.bots": "Bots no Telegram",
   "telegram.settings.noBots": "Nenhum ainda. Coloque um bot no Telegram pelos detalhes dele.",
+  "telegram.settings.miniApps":
+    "O Telegram abre os painéis e apps deles pelo endereço deste servidor, que ele recebe: o endereço público, ou o nome da máquina na sua tailnet.",
+  "telegram.settings.noMiniApps":
+    "Os painéis e apps deles abrem no Telegram quando o J3 Bots tiver um endereço https público ou o Tailscale servir ele. O Telegram recebe então esse endereço, incluindo o nome da máquina na sua tailnet.",
   "telegram.settings.turnOff": "Desligar o Telegram",
   "telegram.settings.turnOffConfirm":
-    "O J3 Bots esquece seu hub, sua conta e o bot do Telegram de cada bot, e apaga os tokens. As conversas do Telegram continuam aqui; os bots continuam no Telegram até você apagar no BotFather.",
+    "O J3 Bots esquece seu hub, sua conta e o bot do Telegram de cada bot. Os tokens dos bots que o seu hub criou param de funcionar, e o J3 Bots esquece os outros. As conversas do Telegram continuam aqui. O J3 Bots não consegue apagar um bot do Telegram: só você pode, com /deletebot no @BotFather.",
   "telegram.details.removeTitle": "Tirar {name} do Telegram?",
   "telegram.settings.unlinkTitle": "Desconectar sua conta do Telegram?",
   "telegram.settings.turnOffTitle": "Desligar o Telegram?",

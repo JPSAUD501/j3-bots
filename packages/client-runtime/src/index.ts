@@ -40,6 +40,15 @@ export {
   type ReconnectSettings,
   type UnpairedReason,
 } from "./connection/Connection.ts";
+export {
+  createMiniAppClient,
+  makeMiniApp,
+  type MiniAppClient,
+  MiniAppEnded,
+  type MiniAppPlatform,
+  type MiniAppRpcClient,
+  type MiniAppState,
+} from "./miniApp/MiniApp.ts";
 export { type ConnectorChanges, Connectors } from "./stores/Connectors.ts";
 export { Skills } from "./stores/Skills.ts";
 export {

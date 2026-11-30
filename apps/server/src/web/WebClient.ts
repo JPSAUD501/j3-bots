@@ -13,6 +13,10 @@ import * as Mime from "effect/http/Mime";
 import {
   CONNECTOR_APP_FRAME_PATH,
   CONNECTOR_APP_FRAME_POLICY,
+  MINI_APP_FRAME_PATH,
+  MINI_APP_FRAME_POLICY,
+  MINI_APP_PAGE,
+  MINI_APP_PAGE_POLICY,
   VISUAL_FRAME_PATH,
   VISUAL_FRAME_POLICY,
 } from "@j3-bots/contracts";
@@ -65,13 +69,33 @@ const VISUAL_FRAME_HEADERS = { "content-security-policy": VISUAL_FRAME_POLICY };
  */
 const CONNECTOR_APP_FRAME_HEADERS = { "content-security-policy": CONNECTOR_APP_FRAME_POLICY };
 
+/**
+ * A Mini App's page (decision 0136), which Telegram Web frames: framed by it
+ * alone, framing only the client's own pages.
+ */
+const MINI_APP_PAGE_HEADERS = { "content-security-policy": MINI_APP_PAGE_POLICY };
+
+/** The page a Mini App draws a bot's app in: a connector app's, which Telegram Web may frame too. */
+const MINI_APP_FRAME_HEADERS = { "content-security-policy": MINI_APP_FRAME_POLICY };
+
 /** The headers an HTML page of the client is served with. */
-const htmlHeaders = (path: string) =>
-  path === VISUAL_FRAME_PATH
-    ? VISUAL_FRAME_HEADERS
-    : path === CONNECTOR_APP_FRAME_PATH
-      ? CONNECTOR_APP_FRAME_HEADERS
-      : HTML_HEADERS;
+const htmlHeaders = (path: string) => {
+  switch (path) {
+    case VISUAL_FRAME_PATH:
+      return VISUAL_FRAME_HEADERS;
+    case CONNECTOR_APP_FRAME_PATH:
+      return CONNECTOR_APP_FRAME_HEADERS;
+    case MINI_APP_PAGE:
+      return MINI_APP_PAGE_HEADERS;
+    case MINI_APP_FRAME_PATH:
+      return MINI_APP_FRAME_HEADERS;
+    default:
+      return HTML_HEADERS;
+  }
+};
+
+/** The file a path is served from, where it is another's: the Mini App's frame is a connector app's page. */
+const fileOf = (path: string) => (path === MINI_APP_FRAME_PATH ? CONNECTOR_APP_FRAME_PATH : path);
 
 /** API paths are never the client's, so an unknown one is a 404, not the app. */
 const API_PREFIX = "/api/";
@@ -199,7 +223,7 @@ export const routes = (root: string) =>
         const url = new URL(request.url, "http://localhost");
         const decoded = decodedPath(url.pathname);
         if (Option.isNone(decoded) || decoded.value.startsWith(API_PREFIX)) return notFound;
-        const target = yield* resolve(request, url, decoded.value);
+        const target = yield* resolve(request, url, fileOf(decoded.value));
         switch (target._tag) {
           case "not-found":
             return notFound;

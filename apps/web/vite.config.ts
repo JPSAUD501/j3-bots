@@ -8,6 +8,10 @@ import react from "@vitejs/plugin-react";
 import {
   CONNECTOR_APP_FRAME_PATH,
   CONNECTOR_APP_FRAME_POLICY,
+  MINI_APP_FRAME_PATH,
+  MINI_APP_FRAME_POLICY,
+  MINI_APP_PAGE,
+  MINI_APP_PAGE_POLICY,
   VISUAL_FRAME_PATH,
   VISUAL_FRAME_POLICY,
 } from "@j3-bots/contracts";
@@ -16,26 +20,38 @@ import { bundleInputs } from "../../scripts/bundle-inputs.ts";
 import { windowMessages } from "./i18n/plugin.ts";
 import { pwa } from "./pwa/plugin.ts";
 
+/** The policy the J3 Bots server sends with the page at `path`, framing aside. */
+const policyOf = (path: string) => {
+  switch (path) {
+    case VISUAL_FRAME_PATH:
+      return VISUAL_FRAME_POLICY;
+    case CONNECTOR_APP_FRAME_PATH:
+      return CONNECTOR_APP_FRAME_POLICY;
+    case MINI_APP_PAGE:
+      return MINI_APP_PAGE_POLICY;
+    case MINI_APP_FRAME_PATH:
+      return MINI_APP_FRAME_POLICY;
+    default:
+      return "frame-src 'self'";
+  }
+};
+
 /**
- * The development server frames a bot's visual and a connector's app as the
- * J3 Bots server does (apps/server/src/web/WebClient.ts): each one's page
- * under its own policy, and every other page allowed to frame only its own
- * origin. So a visual or an app that reaches past its policy fails here as it
- * would in production.
+ * The development server frames a bot's visual, a connector's app and a
+ * Telegram Mini App as the J3 Bots server does
+ * (apps/server/src/web/WebClient.ts): each one's page under its own policy,
+ * the Mini App's frame from a connector app's page, and every other page
+ * allowed to frame only its own origin. So a visual or an app that reaches
+ * past its policy fails here as it would in production.
  */
 const visualFrame = (): Plugin => ({
   name: "j3-visual-frame",
   configureServer: (server) => {
     server.middlewares.use((request, response, next) => {
-      const path = new URL(request.url ?? "/", "http://localhost").pathname;
-      response.setHeader(
-        "content-security-policy",
-        path === VISUAL_FRAME_PATH
-          ? VISUAL_FRAME_POLICY
-          : path === CONNECTOR_APP_FRAME_PATH
-            ? CONNECTOR_APP_FRAME_POLICY
-            : "frame-src 'self'",
-      );
+      const url = new URL(request.url ?? "/", "http://localhost");
+      response.setHeader("content-security-policy", policyOf(url.pathname));
+      if (url.pathname === MINI_APP_FRAME_PATH)
+        request.url = `${CONNECTOR_APP_FRAME_PATH}${url.search}`;
       next();
     });
   },

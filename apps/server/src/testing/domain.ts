@@ -298,23 +298,34 @@ export const layerWithGitHost = Domain.layer.pipe(
   ),
 );
 
+const telegramOn = (tailscale: typeof noTailscale) =>
+  Domain.layer.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        // One fake: a layer is built once however many times it is provided.
+        storesOver(TestDatabase.layer, new Map(), noRepositories, TestTelegram.fake),
+        TestTelegram.fake,
+        listener,
+        tailscale,
+        registry,
+      ),
+    ),
+  );
+
 /**
  * The whole domain over a fake Bot API on loopback (`testing/telegram.ts`),
  * which the test drives as `TestBotApi`: as Telegram, and as the person
  * writing there.
  */
-export const layerWithTelegram = Domain.layer.pipe(
-  Layer.provideMerge(
-    Layer.mergeAll(
-      // One fake: a layer is built once however many times it is provided.
-      storesOver(TestDatabase.layer, new Map(), noRepositories, TestTelegram.fake),
-      TestTelegram.fake,
-      listener,
-      noTailscale,
-      registry,
-    ),
-  ),
-);
+export const layerWithTelegram = telegramOn(noTailscale);
+
+/**
+ * `layerWithTelegram` on a machine whose Tailscale is the fake `tailscale`,
+ * as a test sets it: where Telegram opens the bots' Mini Apps while it
+ * serves the bots.
+ */
+export const layerWithTelegramAndTailscale = (tailscale: TestTailscale.FakeTailscaleMachine) =>
+  telegramOn(TestTailscale.layerOn(tailscale).pipe(Layer.provide(listener)));
 
 /**
  * The whole domain over the database `database` gives, as one an earlier

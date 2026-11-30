@@ -213,7 +213,12 @@ function OnTelegram({
           }
           busy={remove.busy}
           title={t("telegram.details.removeTitle", { name })}
-          body={t("telegram.details.removeConfirm", { name })}
+          body={t(
+            telegram.managed
+              ? "telegram.details.removeConfirm"
+              : "telegram.details.removeConfirmOwn",
+            { name, username: telegram.username },
+          )}
           cancel={t("telegram.cancel")}
           confirm={t("telegram.details.remove")}
           onConfirm={() => remove.run(() => intents.removeBot(bot.id))}

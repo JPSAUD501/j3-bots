@@ -10,6 +10,7 @@ import {
   type Message,
   type OutgoingFile,
   type TelegramApiFailed,
+  TELEGRAM_WEB_APP_KEYS,
   TelegramBotApi,
   type Update as TelegramUpdate,
   Update,
@@ -19,21 +20,28 @@ import {
   isTransient,
   parseBotToken,
   reactionEmoji,
+  verifyWebAppInit,
 } from "@j3-bots/channel-telegram";
 import {
   type AttachmentId,
   type BotId,
   CommandId,
   Conflict,
+  type DeviceId,
   type Entry,
   EntryId,
   type EntryTarget,
   Label,
   MAX_MESSAGE_LENGTH,
+  MINI_APP_PAGE,
+  type MiniAppPlace,
+  NotAuthenticated,
   NotFound,
+  miniAppQuery,
   type QuoteRequest,
   ReactionEmoji,
   type Sequence,
+  type ServerOrigin,
   type TelegramAccountState,
   type TelegramLink,
   type TelegramStatus,
@@ -55,6 +63,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
@@ -65,6 +74,7 @@ import { Attachments } from "../../attachments/Attachments.ts";
 import { CommandReceipts } from "../../commands/CommandReceipts.ts";
 import { DeviceAuth } from "../../auth/DeviceAuth.ts";
 import { BotStore } from "../../bots/BotStore.ts";
+import { ServerConfig } from "../../config.ts";
 import { Devices } from "../../devices/Devices.ts";
 import { Entries } from "../../entries/Entries.ts";
 import { sha256Hex } from "../../hash.ts";
@@ -75,17 +85,25 @@ import { Presence } from "../../presence/Presence.ts";
 import { Reactions } from "../../reactions/Reactions.ts";
 import { Cards, type CardAnswer } from "../../turns/Cards.ts";
 import { Pipeline } from "../../turns/Pipeline.ts";
+import { Tailscale } from "../../tailscale/Tailscale.ts";
 import { Stops } from "../../turns/Stops.ts";
 import { Voice } from "../../voice/Voice.ts";
 import { ChannelTokens, type TokenHolder } from "../tokens/ChannelTokens.ts";
 import { passageOf, relayedIn } from "./relay.ts";
-import { type Part, answerableHere, decodeChoice, partsOf, takesTypedAnswer } from "./render.ts";
+import {
+  type MiniAppPages,
+  type Part,
+  answerableHere,
+  decodeChoice,
+  partsOf,
+  takesTypedAnswer,
+} from "./render.ts";
 import { type Account, type AccountRow, type BotRow, makeStore } from "./store.ts";
 
 // Telegram, a channel to the person's bots (decision 0133). Only the server
 // talks to Telegram, over the Bot API (Bot API 10.5, **Read**), each Telegram
-// bot with its own long poll, and no address of J3 Bots ever reaches
-// Telegram: nothing of it is exposed to the internet.
+// bot with its own long poll, so nothing of J3 Bots is exposed to the
+// internet for it.
 //
 // - The hub is the person's own bot. It links their Telegram account
 //   (`/start <code>`, from a one-time link the apps show) and creates each of
@@ -98,6 +116,12 @@ import { type Account, type AccountRow, type BotRow, makeStore } from "./store.t
 //   following its changes (`changes`, scope `telegram:<botId>`), from where
 //   it last delivered: the outbox. Each entry is sent once and edited after,
 //   so a delivery cut short by a restart is completed, never repeated.
+// - A bot's panel, and each app it made, open in Telegram as a Mini App
+//   (decision 0136): a page of J3 Bots, at the server's public address or its
+//   Tailscale route, which only the person's phone opens. Telegram is given
+//   the page's address and never fetches it (**Assumed**). The page proves
+//   itself with what Telegram signed (`openMiniApp`), and acts for that bot
+//   alone (`MiniApps`).
 //
 // Updates from anyone but the linked account are read and passed over: a
 // stranger who finds a bot's username reaches nothing. Every token is in the
@@ -119,6 +143,12 @@ const FAILURES_BEFORE_UNREACHABLE = 3;
 const DRAFT_EVERY = Duration.seconds(20);
 /** How often the outbox looks without a nudge. */
 const OUTBOX_EVERY = Duration.minutes(1);
+/** How often the hub tries again to revoke a released bot's token Telegram did not take. */
+const REVOKE_EVERY = Duration.minutes(1);
+/** How often a bot's profile is checked again without a change of the bot: the Mini App's address may have changed. */
+const PROFILE_EVERY = Duration.minutes(5);
+/** How long after Telegram opened a Mini App its `initData` opens a session (decision 0136). */
+const MINI_APP_PROOF_LIFETIME = Duration.hours(1);
 /** How often the time of the last poll is recorded. */
 const POLLED_EVERY = Duration.minutes(10);
 /** What runs for each bot on Telegram, each in a fiber of its own. */
@@ -160,6 +190,20 @@ const suggestedUsername = (name: string): string => {
   return `${letters.length >= 2 ? letters : "My"}_j3bot`;
 };
 
+/**
+ * Telegram's public key for a Mini App's `signature`, hex, as the channel is
+ * built with it: the production key Telegram publishes. Tests sign with a key
+ * of their own (`makeWebAppSigner`).
+ */
+export class TelegramWebAppKey extends Context.Reference<string>(
+  "@j3-bots/server/channels/telegram/Telegram/TelegramWebAppKey",
+  { defaultValue: () => TELEGRAM_WEB_APP_KEYS.production },
+) {}
+
+/** The address of `place`'s Mini App page at `origin`. */
+const miniAppPage = (origin: ServerOrigin, place: MiniAppPlace): string =>
+  `${origin}${MINI_APP_PAGE}?${miniAppQuery(place)}`;
+
 export class Telegram extends Context.Service<
   Telegram,
   {
@@ -183,6 +227,25 @@ export class Telegram extends Context.Service<
      * outbox comes to it; nothing for an entry that is not undelivered.
      */
     readonly retryDelivery: (botId: BotId, entryId: EntryId) => Effect.Effect<void, NotFound>;
+    /**
+     * The linked account's device, when `initData` is what Telegram gave a
+     * Mini App of the bot's Telegram bot, opened by that account within the
+     * last hour (decision 0136), with when that hour ends; `NotAuthenticated`
+     * otherwise, and for a bot not on Telegram.
+     */
+    readonly openMiniApp: (
+      botId: BotId,
+      initData: string,
+    ) => Effect.Effect<
+      { readonly deviceId: DeviceId; readonly provenUntil: DateTime.Utc },
+      NotAuthenticated
+    >;
+    /**
+     * Completes once a Mini App session the device opened for the bot ends:
+     * the bot is taken off Telegram, or the account that opened it is no
+     * longer the linked one. At once if either already holds.
+     */
+    readonly miniAppEnded: (botId: BotId, deviceId: DeviceId) => Effect.Effect<void>;
   }
 >()("@j3-bots/server/channels/telegram/Telegram") {}
 
@@ -238,6 +301,9 @@ export const layer = Layer.effect(
     const changes = yield* ChangeLog;
     const bots = yield* BotStore;
     const presence = yield* Presence;
+    const { publicOrigin } = yield* ServerConfig;
+    const tailscale = yield* Tailscale;
+    const telegramKey = yield* TelegramWebAppKey;
     const fs = yield* FileSystem.FileSystem;
     const random = yield* SecureRandom.SecureRandom;
     const workers = yield* FiberMap.make<string>();
@@ -245,6 +311,14 @@ export const layer = Layer.effect(
     const statusChanged = SubscriptionRef.update(version, (n) => n + 1);
 
     // ----- status -------------------------------------------------------
+
+    /**
+     * Where Telegram opens the bots' Mini Apps: the server's public address,
+     * which is https, or else where Tailscale serves it. None without either.
+     */
+    const miniAppOrigin: Effect.Effect<Option.Option<ServerOrigin>> = Option.isSome(publicOrigin)
+      ? Effect.succeed(publicOrigin)
+      : tailscale.servedOrigin;
 
     const readStatus = Effect.gen(function* () {
       const hub = yield* store.hub;
@@ -280,6 +354,7 @@ export const layer = Layer.effect(
           blocked: row.blocked,
         })),
         creating: Option.match(creating, { onNone: () => null, onSome: ({ bot_id }) => bot_id }),
+        miniApps: Option.isSome(yield* miniAppOrigin),
       } satisfies TelegramStatus;
     });
 
@@ -453,6 +528,8 @@ export const layer = Layer.effect(
       const account = yield* store.account;
       // Only the linked account's own bots: anyone can open the hub's link.
       if (Option.isNone(account) || created.user.id !== account.value.telegram_id) return;
+      // A bot J3 Bots let go of, whose token changed, never stands for the one being created.
+      if (yield* store.released(created.bot.id)) return;
       const username = usernameOf(created.bot);
       if (Option.isNone(username)) return yield* Effect.logWarning("A managed bot has no username");
       const known = (yield* store.bots).find((row) => row.telegram_id === created.bot.id);
@@ -1082,7 +1159,14 @@ export const layer = Layer.effect(
       const names = {
         botName: Option.match(bot, { onNone: () => "", onSome: (b) => b.bot.profile.name }),
       };
-      const parts = partsOf(entry, names, i18nOf(account));
+      const pages: MiniAppPages =
+        entry._tag === "bot-app"
+          ? Option.match(yield* miniAppOrigin, {
+              onNone: () => null,
+              onSome: (origin) => (place: MiniAppPlace) => miniAppPage(origin, place),
+            })
+          : null;
+      const parts = partsOf(entry, names, pages, i18nOf(account));
       const silent = yield* presence.viewed(telegramTarget(row.bot_id));
       // Whether Telegram refused a part for good, which the person may have sent again.
       let refused = false;
@@ -1295,8 +1379,52 @@ export const layer = Layer.effect(
     };
 
     /**
-     * The bot's name, title, commands and face on its Telegram bot, when they
-     * changed: its face as its still avatar, the one the apps show at rest.
+     * `call`, again after the wait Telegram asks for while it limits the
+     * bot's calls, at most three times in all: a call it still limits is
+     * tried with the next change, or the next check.
+     */
+    const paced = <A>(
+      call: Effect.Effect<A, TelegramApiFailed>,
+      tries = 3,
+    ): Effect.Effect<Outcome<A>> =>
+      Effect.gen(function* () {
+        const got = yield* outcome(call);
+        if (got._tag !== "failed" || got.error.reason !== "rate-limited" || tries <= 1) return got;
+        yield* Effect.sleep(Duration.seconds(got.error.retryAfter ?? 1));
+        return yield* paced(call, tries - 1);
+      });
+
+    /**
+     * The menu button last set on each bot's Telegram bot, by what it opens:
+     * set again only when that changes, as the Mini App's address does with
+     * no change of the bot, and once after the server starts.
+     */
+    const menus = new Map<BotId, string>();
+
+    /** The bot's menu button: its panel, while Telegram can open it, else Telegram's own. */
+    const syncMenu = Effect.fn("Telegram.syncMenu")(function* (botId: BotId, token: BotToken) {
+      const account = yield* store.account;
+      if (Option.isNone(account)) return;
+      const { menu, set } = Option.match(yield* miniAppOrigin, {
+        onNone: () => ({ menu: { type: "default" } as const, set: "default" }),
+        onSome: (origin) => {
+          const text = i18nOf(account.value).t("telegram.menu.panel");
+          const url = miniAppPage(origin, { _tag: "panel", botId });
+          return {
+            menu: { type: "web_app", text, web_app: { url } } as const,
+            set: `${text}\n${url}`,
+          };
+        },
+      });
+      if (menus.get(botId) === set) return;
+      const got = yield* paced(api.call(token, "setChatMenuButton", { menu_button: menu }));
+      if (got._tag === "ok") menus.set(botId, set);
+    });
+
+    /**
+     * The bot's name, title, commands and face on its Telegram bot, when
+     * they changed: its face as its still avatar, the one the apps show at
+     * rest.
      */
     const syncProfile = Effect.fn("Telegram.syncProfile")(function* (
       botId: BotId,
@@ -1326,23 +1454,29 @@ export const layer = Layer.effect(
         api.setProfilePhoto(token, { name: "avatar.jpg", type: "image/jpeg", bytes: photo.photo }),
       ];
       for (const call of calls) {
-        const got = yield* outcome(call);
-        // Tried again with the next change, or the next start.
+        const got = yield* paced(call);
+        // Tried again with the next change, or the next check.
         if (got._tag === "failed") return;
       }
       yield* store.setProfileDigest(botId, digest);
     });
 
-    /** The bot's Telegram bot as the bot is, and, for one the hub made, its owner's alone. */
+    /**
+     * The bot's Telegram bot as the bot is, and, for one the hub made, its
+     * owner's alone. Checked again every few minutes too, for the Mini App's
+     * address, which changes with no change of the bot.
+     */
     const profiles = Effect.fn("Telegram.profiles")(function* (botId: BotId, token: BotToken) {
       const signals = yield* changes.subscribe;
       const row = yield* store.bot(botId);
       if (Option.isSome(row) && row.value.managed) yield* restrictToOwner(row.value.telegram_id);
-      yield* syncProfile(botId, token);
+      const sync = Effect.andThen(syncProfile(botId, token), syncMenu(botId, token));
+      yield* sync;
       yield* Stream.fromSubscription(signals).pipe(
         Stream.filter((changed) => changed._tag === "bot" && changed.botId === botId),
         Stream.debounce(Duration.seconds(2)),
-        Stream.runForEach(() => syncProfile(botId, token)),
+        Stream.merge(Stream.tick(PROFILE_EVERY)),
+        Stream.runForEach(() => sync),
       );
     }, Effect.scoped);
 
@@ -1384,8 +1518,15 @@ export const layer = Layer.effect(
         keep(
           "poll",
           poll(account, token.value, (update) => onBotUpdate(botId, token.value, update)).pipe(
-            // Its Telegram bot went with the bot, deleted: so does the rest of its work.
-            Effect.andThen((ended) => (ended === "gone" ? stopBot(botId, "poll") : Effect.void)),
+            // Its Telegram bot went with the bot, deleted: so does the rest of
+            // its work, and the hub revokes its token.
+            Effect.andThen((ended) =>
+              ended === "gone"
+                ? stopBot(botId, "poll").pipe(
+                    Effect.andThen(Queue.offer(revocationNudges, undefined)),
+                  )
+                : Effect.void,
+            ),
           ),
         ),
       );
@@ -1406,6 +1547,27 @@ export const layer = Layer.effect(
         if (kind !== but) yield* FiberMap.remove(workers, `${kind}:${botId}`);
       }
     });
+
+    /**
+     * A bot deleted goes with its Telegram bot, whose row goes with it: its
+     * work stops at once, the hub revokes its token, and its Mini App
+     * sessions end, rather than when its poll next looks.
+     */
+    const followDeletions = Effect.gen(function* () {
+      const signals = yield* changes.subscribe;
+      yield* Stream.fromSubscription(signals).pipe(
+        Stream.runForEach((changed) =>
+          Effect.gen(function* () {
+            if (changed._tag !== "bot") return;
+            if (!(yield* FiberMap.has(workers, `poll:${changed.botId}`))) return;
+            if (Option.isSome(yield* store.bot(changed.botId))) return;
+            yield* stopBot(changed.botId);
+            yield* Queue.offer(revocationNudges, undefined);
+            yield* statusChanged;
+          }),
+        ),
+      );
+    }).pipe(Effect.scoped);
 
     const startBotWorkers = Effect.gen(function* () {
       if (Option.isNone(yield* store.account)) return;
@@ -1428,6 +1590,67 @@ export const layer = Layer.effect(
           poll({ _tag: "hub" }, token.value, (update) => onHubUpdate(token.value, update)),
         ),
       );
+      yield* FiberMap.run(workers, "revocations")(keep("revocations", revocations(token.value)));
+    });
+
+    // ----- revoking the tokens of the bots J3 Bots let go of -------------
+
+    const revocationNudges = yield* Queue.sliding<void>(1);
+
+    /**
+     * Revokes the token of the released managed bot `telegramId` through the
+     * hub (`replaceManagedBotToken`), dropping the new one it gives. Telegram
+     * refusing for good, as for a bot deleted in BotFather already, leaves
+     * nothing to revoke; Telegram not answering leaves it for later; a hub
+     * whose own token is refused can revoke nothing.
+     */
+    const revokeOne = Effect.fn("Telegram.revokeOne")(function* (
+      token: BotToken,
+      telegramId: number,
+    ) {
+      const replaced = yield* outcome(
+        api.call(token, "replaceManagedBotToken", { user_id: telegramId }),
+      );
+      if (replaced._tag === "ok") {
+        yield* store.revoked(telegramId);
+        return "revoked" as const;
+      }
+      if (replaced.error.reason === "unauthorized") {
+        yield* recordState({ _tag: "hub" }, "token-revoked");
+        return "hub-refused" as const;
+      }
+      if (isTransient(replaced.error)) return "later" as const;
+      yield* Effect.logWarning("Telegram did not revoke a released bot's token").pipe(
+        Effect.annotateLogs({ reason: replaced.error.reason }),
+      );
+      yield* store.revoked(telegramId);
+      return "revoked" as const;
+    });
+
+    /** The hub's worker that revokes what is pending, as soon as Telegram takes it. */
+    const revocations = Effect.fn("Telegram.revocations")(function* (token: BotToken) {
+      while (true) {
+        yield* Queue.poll(revocationNudges);
+        for (const telegramId of yield* store.pendingRevocations) {
+          const done = yield* revokeOne(token, telegramId);
+          if (done === "hub-refused") return;
+          if (done === "later") break;
+        }
+        yield* Queue.take(revocationNudges).pipe(Effect.timeoutOption(REVOKE_EVERY));
+      }
+    });
+
+    /**
+     * Revokes what is pending with the hub's `token` now: "later" while
+     * Telegram does not answer, with what it did revoke kept as revoked.
+     */
+    const revokePending = Effect.fn("Telegram.revokePending")(function* (token: BotToken) {
+      for (const telegramId of yield* store.pendingRevocations) {
+        const done = yield* revokeOne(token, telegramId);
+        if (done === "hub-refused") return "done" as const;
+        if (done === "later") return "later" as const;
+      }
+      return "done" as const;
     });
 
     // ----- what the apps ask --------------------------------------------
@@ -1441,6 +1664,8 @@ export const layer = Layer.effect(
     }) {
       yield* tokens.put("telegram", botHolder(input.botId), input.token);
       yield* stopBot(input.botId);
+      // Another Telegram bot, or another token of it: its menu button is set anew.
+      menus.delete(input.botId);
       const at = yield* store.now;
       yield* transaction(
         Effect.gen(function* () {
@@ -1525,9 +1750,26 @@ export const layer = Layer.effect(
       return { _tag: "saved" } satisfies TelegramTokenSaved;
     });
 
+    /**
+     * Turns Telegram off, in an order no update of Telegram's can undo: with
+     * the hub's token in hand, nothing reads on or answers any more, so no
+     * update can hand back the token of a bot being let go of; the account
+     * and the bots go at once, released for the hub to revoke (migration
+     * 0085); the hub revokes them; and only then is the hub forgotten. While
+     * Telegram does not answer, the hub stays, with nothing else, revoking
+     * what is left as soon as Telegram answers, and turning off again ends it.
+     */
     const disconnect = Effect.fn("Telegram.disconnect")(function* () {
       const rows = yield* store.bots;
-      yield* tokens.removeChannel("telegram");
+      // Secrets that cannot be read now leave everything as it was; a file
+      // that does not open holds no token anything can use, and starts again.
+      const hub = yield* tokenOf(HUB).pipe(
+        Effect.catchIf(
+          (error) => error.reason === "secrets-damaged",
+          () => Effect.succeed(Option.none<BotToken>()),
+        ),
+      );
+      yield* FiberMap.clear(workers);
       yield* transaction(
         Effect.gen(function* () {
           const account = yield* store.account;
@@ -1540,11 +1782,36 @@ export const layer = Layer.effect(
           yield* sql`DELETE FROM telegram_bots`;
           yield* sql`DELETE FROM telegram_creating`;
           yield* sql`DELETE FROM telegram_link_codes`;
+        }),
+      ).pipe(Effect.orDie);
+      // Tokens that cannot be deleted now are forgotten as Telegram next starts.
+      yield* Effect.forEach(rows, (row) => tokens.remove("telegram", botHolder(row.bot_id)), {
+        discard: true,
+      }).pipe(
+        Effect.catchTag("Conflict", () =>
+          Effect.logWarning("Telegram's bots' tokens could not be deleted"),
+        ),
+      );
+      for (const row of rows) yield* changes.touch({ _tag: "bot", botId: row.bot_id });
+      yield* statusChanged;
+      if (Option.isSome(hub) && (yield* revokePending(hub.value)) === "later") {
+        yield* startHub;
+        return yield* new Conflict({ reason: "telegram-unreachable" });
+      }
+      yield* transaction(
+        Effect.gen(function* () {
+          // Revoked, or with no hub to revoke them with.
+          yield* sql`UPDATE telegram_released SET revoke_pending = 0`;
           yield* sql`DELETE FROM telegram_hub`;
         }),
       ).pipe(Effect.orDie);
-      yield* FiberMap.clear(workers);
-      for (const row of rows) yield* changes.touch({ _tag: "bot", botId: row.bot_id });
+      yield* tokens
+        .removeChannel("telegram")
+        .pipe(
+          Effect.catchTag("Conflict", () =>
+            Effect.logWarning("Telegram's hub token could not be deleted"),
+          ),
+        );
       yield* statusChanged;
     });
 
@@ -1676,9 +1943,11 @@ export const layer = Layer.effect(
     const removeBot = Effect.fn("Telegram.removeBot")(function* (botId: BotId) {
       if (Option.isNone(yield* store.bot(botId))) return yield* new NotFound({ resource: "bot" });
       yield* tokens.remove("telegram", botHolder(botId));
+      // Released by the row's going (migration 0085), its token revoked by the hub.
       yield* sql`DELETE FROM telegram_bots WHERE bot_id = ${botId}`.pipe(Effect.orDie);
       yield* stopBot(botId);
       yield* botChanged(botId);
+      yield* Queue.offer(revocationNudges, undefined);
     });
 
     const retryDelivery = Effect.fn("Telegram.retryDelivery")(function* (
@@ -1703,9 +1972,63 @@ export const layer = Layer.effect(
       }
     });
 
+    // ----- Mini Apps ----------------------------------------------------
+
+    const openMiniApp = Effect.fn("Telegram.openMiniApp")(function* (
+      botId: BotId,
+      initData: string,
+    ) {
+      const row = yield* store.bot(botId);
+      const account = yield* store.account;
+      const token = yield* tokenOf(botHolder(botId)).pipe(
+        Effect.orElseSucceed(() => Option.none()),
+      );
+      if (Option.isNone(row) || Option.isNone(account) || Option.isNone(token)) {
+        return yield* new NotAuthenticated();
+      }
+      const read = verifyWebAppInit({
+        initData,
+        token: token.value,
+        now: yield* DateTime.now,
+        maxAge: MINI_APP_PROOF_LIFETIME,
+        telegramKey,
+      });
+      if (Result.isFailure(read)) {
+        yield* Effect.logDebug(`A Mini App's initData was refused as ${read.failure}`);
+        return yield* new NotAuthenticated();
+      }
+      if (read.success.user.id !== account.value.telegram_id) {
+        yield* Effect.logDebug("A Mini App was opened by someone other than the linked account");
+        return yield* new NotAuthenticated();
+      }
+      return {
+        deviceId: account.value.device_id,
+        provenUntil: DateTime.addDuration(read.success.openedAt, MINI_APP_PROOF_LIFETIME),
+      };
+    });
+
+    const miniAppEnded = (botId: BotId, deviceId: DeviceId) =>
+      SubscriptionRef.changes(version).pipe(
+        Stream.mapEffect(() =>
+          Effect.all([store.bot(botId), store.account]).pipe(
+            Effect.map(
+              ([row, account]) =>
+                Option.isNone(row) ||
+                Option.isNone(account) ||
+                account.value.device_id !== deviceId,
+            ),
+          ),
+        ),
+        Stream.filter((ended) => ended),
+        Stream.runHead,
+        Effect.asVoid,
+        Effect.orDie,
+      );
+
     // Telegram reads on for as long as the server runs, once its tokens can
     // be read at the start. Until then it waits, as its tokens' service logs.
     const start = Effect.gen(function* () {
+      yield* Effect.forkScoped(followDeletions);
       yield* startHub;
       const account = yield* store.account;
       if (Option.isSome(account)) yield* watchRevocation(account.value.device_id);
@@ -1728,6 +2051,8 @@ export const layer = Layer.effect(
       reconnectBot,
       removeBot,
       retryDelivery,
+      openMiniApp,
+      miniAppEnded,
     });
   }),
 ).pipe(Layer.provide(SecureRandom.layerWebCrypto));

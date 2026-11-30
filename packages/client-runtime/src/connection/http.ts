@@ -3,6 +3,7 @@ import {
   type DeviceToken,
   HTTP_PATHS,
   Invalid,
+  MiniAppOpen,
   NotAuthenticated,
   PairRequest,
   PairResult,
@@ -153,6 +154,30 @@ export const make = Effect.fnUntraced(function* (origin: URL, requestTimeout: Du
     );
 
   /**
+   * A ticket for a Mini App's socket, when the server takes what Telegram
+   * gave the page as its proof; `NotAuthenticated` when it does not.
+   */
+  const miniAppTicket = (request: MiniAppOpen) =>
+    HttpClientRequest.post(url(HTTP_PATHS.telegramMiniApp)).pipe(
+      HttpClientRequest.schemaBodyJson(MiniAppOpen)(request),
+      Effect.mapError(() => new ServerUnreachable()),
+      Effect.flatMap(send),
+      Effect.flatMap(
+        (response): Effect.Effect<SocketTicketGrant, NotAuthenticated | ServerUnreachable> => {
+          switch (response.status) {
+            case 200:
+              return decode(response, SocketTicketGrant);
+            case 401:
+              return decode(response, NotAuthenticated).pipe(Effect.flatMap(Effect.fail));
+            default:
+              return Effect.fail(new ServerUnreachable());
+          }
+        },
+      ),
+      answered,
+    );
+
+  /**
    * A socket's address for one ticket, the RPC socket's unless `path` names
    * another, with `query` besides: `ws:` beside `http:`, `wss:` beside `https:`.
    */
@@ -168,5 +193,5 @@ export const make = Effect.fnUntraced(function* (origin: URL, requestTimeout: Du
     return socket.toString();
   };
 
-  return { serverInfo, pair, socketTicket, socketUrl };
+  return { serverInfo, pair, socketTicket, miniAppTicket, socketUrl };
 });
