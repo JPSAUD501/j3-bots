@@ -12,6 +12,7 @@ import {
   SecretName,
 } from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Redacted from "effect/Redacted";
 import * as Scope from "effect/Scope";
 import { Browser } from "../browser/Browser.ts";
@@ -292,6 +293,48 @@ it.effect(
         [VISA],
       );
       assert.lengthOf(yield* secrets.list.pipe(Effect.orDie), 1);
+    }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect(
+  "checks the bots on the tab again after the person confirms a card, however long they took",
+  () =>
+    Effect.gen(function* () {
+      const forms = yield* PersonForms;
+      const secrets = yield* Secrets;
+      const browser = yield* Browser;
+      const bea = yield* createBot("Bea");
+      const { host, tabs } = yield* desktopWith([[`${SHOP}/checkout`, 5]], {
+        ...FILLS_FORMS,
+        cards: true,
+      });
+      const [tab] = tabs;
+      if (tab === undefined) return assert.fail("no tab");
+      const id = SecretId.make("sec_cardcccccccccccc");
+      yield* secrets
+        .add({
+          id,
+          name: SecretName.make("visa"),
+          draft: { _tag: "card", card: Redacted.make(VISA) },
+          access: { _tag: "bots", botIds: [] },
+          forYou: true,
+        })
+        .pipe(Effect.orDie);
+
+      // The person is asked on the computer, and takes their time.
+      const answer = yield* host.holdNext("tab.confirmCard");
+      const filling = yield* forms
+        .fillTab({ id, tab, device: laptop })
+        .pipe(Effect.orDie, Effect.forkChild);
+      while (!(yield* host.calls).some((call) => call.call === "tab.confirmCard")) {
+        yield* Effect.yieldNow;
+      }
+      // Meanwhile a bot the card does not allow comes onto the tab, where it could read it.
+      yield* browser.tools.snapshot(bea.id, { tab }).pipe(Effect.orDie);
+      yield* answer;
+
+      assert.deepStrictEqual(yield* Fiber.join(filling), { _tag: "refused", reason: "bots" });
+      assert.lengthOf(yield* host.formFills, 0);
     }).pipe(Effect.provide(TestDomain.layer)),
 );
 

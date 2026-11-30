@@ -11,6 +11,7 @@ import {
 import {
   AddressFields,
   addressLabel,
+  type BrowserCardConfirmResult,
   BrowserFormOffer,
   type BrowserFormFillResult,
   BrowserFormTaken,
@@ -74,6 +75,7 @@ const Seen = Schema.Union([
     type: Schema.Literal("focus"),
     kind: Schema.Literals(["address", "card"]),
     rect: Box,
+    origin: Schema.String.check(Schema.isMaxLength(2_048)),
   }),
   Schema.Struct({ type: Schema.Literal("blur") }),
   Schema.Struct({
@@ -159,8 +161,17 @@ export interface TabForms {
   /** The person turned the offer down. */
   readonly dismiss: (offer: BrowserFormOffer) => void;
   /**
+   * Asks the person whether the card `label` names may be filled into the
+   * card field they asked from (`tab.confirmCard`). A yes is good for one
+   * fill of that card there, while the field's frame keeps the origin it had
+   * when they clicked into it.
+   */
+  readonly confirmCard: (
+    label: string,
+  ) => Effect.Effect<BrowserCardConfirmResult, BrowserHostError>;
+  /**
    * Fills the form of the focused field with an address or a card the
-   * person picked (`tab.autofill`), a card once they confirm it.
+   * person picked (`tab.autofill`), a card only once they confirmed it.
    */
   readonly fill: (input: {
     readonly url: string;
@@ -179,6 +190,31 @@ const secureOrigin = (origin: string): boolean => {
   const parsed = URL.parse(origin);
   return parsed !== null && loginMayGoTo(parsed);
 };
+
+/** A frame of a tab: the debugger session it runs in, its id, and its origin. */
+export interface TabFrame {
+  readonly session: string;
+  readonly frame: string;
+  readonly origin: string;
+}
+
+/**
+ * The frame the person asked from, `asked`, among the tab's `frames` now:
+ * only while it shows the secure origin it had when they clicked into its
+ * field. A frame the page sent elsewhere since, in the same process or not,
+ * is no ask of theirs, and takes no card they confirmed for that field.
+ */
+export const frameAsked = <Frame extends TabFrame>(
+  frames: ReadonlyArray<Frame>,
+  asked: TabFrame,
+): Frame | undefined =>
+  frames.find(
+    (each) =>
+      each.session === asked.session &&
+      each.frame === asked.frame &&
+      each.origin === asked.origin &&
+      secureOrigin(each.origin),
+  );
 
 /**
  * How much of a card a frame of the page takes, as Chromium's autofill
@@ -276,11 +312,17 @@ export const watchForms = (
     const sessions = new Map<string, { readonly parent: string; readonly frame: string }>();
     /** The watching world's contexts in each session ("" the page's own), each with its frame. */
     const worlds = new Map<string, Map<number, string>>();
-    /** The field the person asked from last: its session, frame and kind. */
+    /**
+     * The field the person asked from last: its session, frame and kind, the
+     * frame's origin when they clicked, and the card they confirmed for it,
+     * which one fill uses up.
+     */
     let asked: {
       readonly session: string;
       readonly frame: string;
       readonly kind: FormKind;
+      readonly origin: string;
+      readonly confirmed: string | null;
     } | null = null;
     /** Counts the focus's moves, so a box worked out late is not shown for a field left. */
     let moves = 0;
@@ -403,10 +445,15 @@ export const watchForms = (
     });
 
     /** The person is in a field of `frame`: listed under it, once its box in the tab is known. */
-    const focused = (session: string, frame: string, kind: FormKind, rect: FieldBox) => {
+    const focused = (
+      session: string,
+      frame: string,
+      field: { readonly kind: FormKind; readonly rect: FieldBox; readonly origin: string },
+    ) => {
+      const { kind, rect, origin } = field;
       moves += 1;
       const move = moves;
-      asked = { session, frame, kind };
+      asked = { session, frame, kind, origin, confirmed: null };
       runFork(
         frameAt(session, frame).pipe(
           Effect.map((at) => {
@@ -426,7 +473,7 @@ export const watchForms = (
       if (!options.personLatest()) return;
       switch (seen.value.type) {
         case "focus": {
-          focused(session, frame, seen.value.kind, seen.value.rect);
+          focused(session, frame, seen.value);
           return;
         }
         case "blur": {
@@ -595,16 +642,33 @@ export const watchForms = (
       return found;
     });
 
+    /** The tab's frames, and the one the person asked from (`frameAsked`). */
+    const framesAsked = (at: TabFrame) =>
+      Effect.map(framesOfTab, (frames) => ({ frames, from: frameAsked(frames, at) }));
+
+    const confirmCard = Effect.fn("forms.confirmCard")(function* (label: string) {
+      const at = asked;
+      const field = { _tag: "refused", reason: "field" } satisfies BrowserCardConfirmResult;
+      if (at === null || at.kind !== "card") return field;
+      if ((yield* framesAsked(at)).from === undefined) return field;
+      if (!(yield* options.confirmCard(label)))
+        return { _tag: "refused", reason: "declined" } satisfies BrowserCardConfirmResult;
+      // For this field alone: one the person moved to while asked asks again.
+      if (asked !== at) return field;
+      asked = { ...at, confirmed: label };
+      return { _tag: "confirmed" } satisfies BrowserCardConfirmResult;
+    });
+
     /** Fills a card into the frames of the tab that may take it, the one the person asked from first. */
-    const fillCard = Effect.fn("forms.fillCard")(function* (url: string, card: CardFields) {
-      const frames = yield* framesOfTab;
+    const fillCard = Effect.fn("forms.fillCard")(function* (
+      url: string,
+      card: CardFields,
+      at: TabFrame,
+    ) {
+      const { frames, from } = yield* framesAsked(at);
       const [top] = frames;
       if (top === undefined) return yield* failed("The page gave no frames.");
-      const from =
-        asked === null || asked.kind !== "card"
-          ? top
-          : frames.find((each) => each.session === asked?.session && each.frame === asked.frame);
-      if (from === undefined || !secureOrigin(from.origin)) return refused("field");
+      if (from === undefined) return refused("field");
       // The frame the person asked from first: its focused field's form, at the page checked.
       const first = formFillResultOf(
         from === top
@@ -662,12 +726,16 @@ export const watchForms = (
       dismiss: (id) => {
         if (offered?.id === id) clearOffer();
       },
+      confirmCard,
       fill: Effect.fn("forms.fill")(function* ({ url, values }) {
         if (values._tag === "card") {
           const card = Redacted.value(values.card);
-          // Asked on this computer first, as a browser asks before it fills a card.
-          if (!(yield* options.confirmCard(cardLabel(card)))) return refused("declined");
-          return yield* fillCard(url, card);
+          // Only the card the person said yes to for this field (`confirmCard`), once.
+          const at = asked;
+          if (at === null || at.kind !== "card" || at.confirmed !== cardLabel(card))
+            return refused("declined");
+          asked = { ...at, confirmed: null };
+          return yield* fillCard(url, card, at);
         }
         const top = yield* treeOf("");
         if (Option.isNone(top)) return yield* failed("The page gave no frames.");

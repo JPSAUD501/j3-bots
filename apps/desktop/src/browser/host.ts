@@ -1279,6 +1279,13 @@ export const makeDesktopBrowser = (options: {
                     ),
                   );
           }),
+        confirmCard: ({ tab, label }) =>
+          Effect.suspend(() => {
+            const forms = entries.get(tab)?.forms;
+            return forms === null || forms === undefined
+              ? Effect.fail(new BrowserHostError({ reason: "no-tab" }))
+              : forms.confirmCard(label);
+          }),
         takeForm: ({ tab, offer }) =>
           Effect.suspend(() => {
             const taken = entries.get(tab)?.forms?.take(offer) ?? null;

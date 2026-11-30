@@ -31,7 +31,8 @@ import {
 // fills, after the person confirms it, only the frames Chromium's own
 // autofill would fill (decision 0146): from the shop's field, the shop's
 // fields alone; from the payment site's field, every frame of that site and
-// the shop's name and expiry. The card reaches
+// the shop's name and expiry; and from a field whose frame the page sends to
+// another origin while the person is asked, nothing. The card reaches
 // the tab's frames and the server, and the app's own pages only as the line
 // that names it. Needs the web client built and a display (`xvfb-run`), as
 // the smoke does. No real site is touched.
@@ -48,10 +49,16 @@ const LABEL = "Visa •••• 1111, 04/29";
 const payPage = `<!doctype html><html><head><title>Fake card field</title></head><body>
   <form><input id="number" autocomplete="cc-number" inputmode="numeric"></form></body></html>`;
 
-/** The shop, whose checkout frames `pay`'s card number field twice. */
-const shopPage = (pay: string) => (path: string) =>
-  path.startsWith("/pay")
-    ? `<!doctype html><html><head><title>Fake payment</title></head><body>
+/**
+ * The shop, whose checkout frames `pay`'s card number field twice, and whose
+ * second checkout frames `own`'s, a site of the shop's own at another origin.
+ */
+const shopPage = (pay: string, own: string) => (path: string) =>
+  path.startsWith("/again")
+    ? `<!doctype html><html><head><title>Fake second checkout</title></head><body>
+        <iframe id="own" src="${own}/number" width="300" height="60"></iframe></body></html>`
+    : path.startsWith("/pay")
+      ? `<!doctype html><html><head><title>Fake payment</title></head><body>
         <form method="post" action="/done">
           <input id="number" autocomplete="cc-number">
           <input id="holder" autocomplete="cc-name">
@@ -59,8 +66,8 @@ const shopPage = (pay: string) => (path: string) =>
           <input id="cvc" autocomplete="cc-csc">
           <button type="submit">Pay</button>
         </form></body></html>`
-    : path.startsWith("/checkout")
-      ? `<!doctype html><html><head><title>Fake checkout</title></head><body>
+      : path.startsWith("/checkout")
+        ? `<!doctype html><html><head><title>Fake checkout</title></head><body>
           <form method="post" action="/done">
             <input id="holder" autocomplete="cc-name">
             <input id="expiry" autocomplete="cc-exp">
@@ -68,11 +75,16 @@ const shopPage = (pay: string) => (path: string) =>
             <iframe id="kept" src="${pay}/number" width="300" height="60"></iframe>
             <button type="submit">Pay</button>
           </form></body></html>`
-      : `<!doctype html><html><head><title>Fake order</title></head><body><h1>Paid</h1></body></html>`;
+        : `<!doctype html><html><head><title>Fake order</title></head><body><h1>Paid</h1></body></html>`;
 
 const RECORDED = "j3CardsTestSent";
 const ASKED = "j3CardsTestAsked";
+const GATE = "j3CardsTestGate";
 const Recorded = Schema.Array(Schema.String);
+/** A question the app asked before a card's fill: its detail, and its default and cancel buttons. */
+const Asked = Schema.Array(
+  Schema.Struct({ detail: Schema.String, defaultId: Schema.Number, cancelId: Schema.Number }),
+);
 
 /** Records everything the app's main process sends the windows' pages from now on, each message as JSON. */
 const recordSentToWindows = (app: ElectronApplication) =>
@@ -98,28 +110,60 @@ const sentToWindows = (app: ElectronApplication) =>
 
 /**
  * Answers the app's question before a card is filled as the person does,
- * with its first button (Fill), and records each question's detail. No
- * display shows a system dialog under `xvfb-run` for a person to answer.
+ * with its first button (Fill), and records each question. No display shows
+ * a system dialog under `xvfb-run` for a person to answer. While a test holds
+ * the answer (`holdAnswer`), the person takes their time.
  */
 const confirmCards = (app: ElectronApplication) =>
   Effect.promise(() =>
-    app.evaluate(({ dialog }, key) => {
-      const asked: Array<string> = [];
-      Reflect.set(globalThis, key, asked);
-      const answer = (...args: Array<unknown>) => {
-        const options: unknown = args.at(-1);
-        const detail: unknown =
-          typeof options === "object" && options !== null ? Reflect.get(options, "detail") : null;
-        asked.push(typeof detail === "string" ? detail : "");
-        return Promise.resolve({ response: 0, checkboxChecked: false });
-      };
-      Reflect.set(dialog, "showMessageBox", answer);
-    }, ASKED),
+    app.evaluate(
+      ({ dialog }, keys) => {
+        const asked: Array<unknown> = [];
+        Reflect.set(globalThis, keys.asked, asked);
+        const answer = async (...args: Array<unknown>) => {
+          const options: unknown = args.at(-1);
+          const read = (key: string): unknown =>
+            typeof options === "object" && options !== null ? Reflect.get(options, key) : null;
+          asked.push({
+            detail: read("detail"),
+            defaultId: read("defaultId"),
+            cancelId: read("cancelId"),
+          });
+          const gate: unknown = Reflect.get(globalThis, keys.gate);
+          if (gate instanceof Promise) await gate;
+          return { response: 0, checkboxChecked: false };
+        };
+        Reflect.set(dialog, "showMessageBox", answer);
+      },
+      { asked: ASKED, gate: GATE },
+    ),
+  );
+
+/** The next question waits for its answer until the effect this gives runs. */
+const holdAnswer = (app: ElectronApplication) =>
+  Effect.promise(() =>
+    app.evaluate((_electron, key) => {
+      Reflect.set(
+        globalThis,
+        key,
+        new Promise<void>((release) => Reflect.set(globalThis, `${key}Release`, release)),
+      );
+    }, GATE),
+  ).pipe(
+    Effect.as(
+      Effect.promise(() =>
+        app.evaluate((_electron, key) => {
+          const release: unknown = Reflect.get(globalThis, `${key}Release`);
+          Reflect.deleteProperty(globalThis, key);
+          if (typeof release === "function") release();
+        }, GATE),
+      ),
+    ),
   );
 
 const confirmed = (app: ElectronApplication) =>
   Effect.promise(() => app.evaluate((_electron, key) => Reflect.get(globalThis, key), ASKED)).pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(Recorded)),
+    Effect.flatMap(Schema.decodeUnknownEffect(Asked)),
     Effect.orDie,
   );
 
@@ -197,7 +241,13 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         // Two sites at names under `localhost`, which Chromium answers with this computer itself
         // and keeps apart as sites, each frame of the payment site in a process of its own.
         const pay = (yield* fakeSite(payPage)).replace("//127.0.0.1:", "//pay.localhost:");
-        const shop = (yield* fakeSite(shopPage(pay))).replace("//127.0.0.1:", "//shop.localhost:");
+        // Two more origins of the shop's own site, on ports of their own.
+        const own = (yield* fakeSite(payPage)).replace("//127.0.0.1:", "//shop.localhost:");
+        const moved = (yield* fakeSite(payPage)).replace("//127.0.0.1:", "//shop.localhost:");
+        const shop = (yield* fakeSite(shopPage(pay, own))).replace(
+          "//127.0.0.1:",
+          "//shop.localhost:",
+        );
 
         const app = yield* launch(profile, [linkTo({ _tag: "pair", server, code })]);
         const main = yield* mainWindow(app);
@@ -305,8 +355,57 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           kept: CARD.number,
         });
 
-        // The person was asked before each fill, by the line that names the card.
-        assert.deepStrictEqual(yield* confirmed(app), [LABEL, LABEL]);
+        // The person clicks into a card field of a frame of another origin, and while they are
+        // asked, the page sends that frame to a third: their yes is for the field they clicked.
+        yield* go(`${shop}/again`);
+        const again = yield* pageWhere(app, (each) => each.url() === `${shop}/again`);
+        const answer = yield* holdAnswer(app);
+        yield* Effect.promise(() =>
+          again.frameLocator("#own").locator("#number").click({ timeout: STEP }),
+        );
+        const fromOwn = yield* pageWhere(app, isList);
+        yield* Effect.promise(() =>
+          fromOwn.getByRole("option", { name: LABEL }).click({ timeout: STEP }),
+        );
+        yield* confirmed(app).pipe(
+          Effect.filterOrFail(
+            (asked) => asked.length === 3,
+            () => "not asked yet",
+          ),
+          Effect.retry({ schedule: Schedule.spaced("100 millis"), times: 100 }),
+          Effect.orDie,
+        );
+        yield* Effect.promise(async () => {
+          const to = `${moved}/number`;
+          const navigated = again.waitForEvent("framenavigated", {
+            predicate: (frame) => frame.url() === to,
+            timeout: STEP,
+          });
+          await again.locator("#own").evaluate((element, src) => {
+            if (element instanceof HTMLIFrameElement) element.src = src;
+          }, to);
+          const frame = await navigated;
+          await frame.locator("#number").waitFor({ timeout: STEP });
+        });
+        yield* answer;
+        yield* Effect.promise(() =>
+          window
+            .getByText("There’s no card field to fill here anymore.")
+            .waitFor({ timeout: STEP }),
+        );
+        assert.strictEqual(
+          yield* Effect.promise(() => again.frameLocator("#own").locator("#number").inputValue()),
+          "",
+        );
+
+        // The person was asked before each fill, by the line that names the card, with Cancel
+        // the default, so an Enter meant for the list never answers Fill.
+        const asked = yield* confirmed(app);
+        assert.deepStrictEqual(
+          asked.map(({ detail }) => detail),
+          [LABEL, LABEL, LABEL],
+        );
+        for (const question of asked) assert.strictEqual(question.defaultId, question.cancelId);
         // The windows heard of the card only by that line.
         const sent = yield* sentToWindows(app);
         assert.isTrue(sent.some((message) => message.includes(LABEL)));

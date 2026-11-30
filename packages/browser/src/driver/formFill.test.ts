@@ -400,12 +400,16 @@ describe.skipIf(executablePath === undefined)("watchForms", () => {
           await page.click("button");
           await page.waitForURL(`${SITE}/done?**`);
         });
-        const kinds = seen.flatMap((message) =>
+        const asked = seen.flatMap((message) =>
           typeof message === "object" && message !== null && "kind" in message
-            ? [message.kind]
+            ? [[message.kind, "origin" in message ? message.origin : null]]
             : [],
         );
-        assert.deepStrictEqual(kinds, ["address", "card"]);
+        // Each with the frame's origin at the click, which a card is filled into only while it stays.
+        assert.deepStrictEqual(asked, [
+          ["address", SITE],
+          ["card", SITE],
+        ]);
         assert.deepInclude(seen, { type: "blur" });
         assert.deepInclude(seen, {
           type: "sent",

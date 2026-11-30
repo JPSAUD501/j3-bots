@@ -661,11 +661,13 @@ const fillAddress = (
  * as long as it lives, and hands `binding` (a function the host put in this
  * world) what it sees, as JSON:
  *
- * - `{ type: "focus", kind, rect }` when the person clicks a field that
- *   takes part of an address (`kind` "address", in the top frame alone) or
- *   of a card ("card", in any frame), or presses the down arrow in one, as a
- *   browser's own list opens: the field's box in the frame's viewport, where
- *   the host lists the saved ones. No value of the page goes with it.
+ * - `{ type: "focus", kind, rect, origin }` when the person clicks a field
+ *   that takes part of an address (`kind` "address", in the top frame alone)
+ *   or of a card ("card", in any frame), or presses the down arrow in one,
+ *   as a browser's own list opens: the field's box in the frame's viewport,
+ *   where the host lists the saved ones, and the frame's origin then, which
+ *   a card is filled into only while it stays. No value of the page goes
+ *   with it.
  * - `{ type: "blur" }` when the focus leaves that field, or the page scrolls.
  * - `{ type: "sent", origin, address, card }`, in the top frame alone, when
  *   a form is sent (a submit, Enter in a field, a click on a button): the
@@ -716,6 +718,7 @@ const watchForms = (
       type: "focus",
       kind,
       rect: { x: box.left, y: box.top, width: box.width, height: box.height },
+      origin: location.origin,
     });
   };
   const hide = () => {

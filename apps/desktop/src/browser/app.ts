@@ -543,7 +543,8 @@ export const serveBrowser = (options: {
               words.t("desktopBrowser.cards.confirm.fill"),
               words.t("desktopBrowser.cards.confirm.cancel"),
             ],
-            defaultId: 0,
+            // Cancel is the default, so an Enter meant for the list never fills the card.
+            defaultId: 1,
             cancelId: 1,
             noLink: true,
           };

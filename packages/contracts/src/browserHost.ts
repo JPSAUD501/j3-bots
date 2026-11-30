@@ -256,8 +256,8 @@ export type BrowserFormValues = typeof BrowserFormValues.Type;
  * - `refused`: nothing was put in. `field`: the focus is not on a field
  *   that the values fill, or its form has none shown. `navigated`: the page
  *   is not at the address the server checked. `loading`: the page has not
- *   finished loading. `declined`: the person did not confirm filling a card
- *   (`tab.autofill` alone).
+ *   finished loading. `declined`: the person did not confirm this card for
+ *   the field they asked from (`tab.autofill` alone).
  */
 export const BrowserFormFillResult = Schema.Union([
   Schema.TaggedStruct("filled", { fields: PositiveInt }),
@@ -266,6 +266,18 @@ export const BrowserFormFillResult = Schema.Union([
   }),
 ]);
 export type BrowserFormFillResult = typeof BrowserFormFillResult.Type;
+
+/**
+ * How `tab.confirmCard` went: the person let the card be filled into the
+ * field they asked from, or not. `field`: that field's frame is gone or
+ * shows another origin than when they clicked into it. `declined`: they
+ * said no.
+ */
+export const BrowserCardConfirmResult = Schema.Union([
+  Schema.TaggedStruct("confirmed", {}),
+  Schema.TaggedStruct("refused", { reason: Schema.Literals(["field", "declined"]) }),
+]);
+export type BrowserCardConfirmResult = typeof BrowserCardConfirmResult.Type;
 
 /** An address or a card the person sent in a tab, as `forms.take` gives it: the page's origin and the values. */
 export const BrowserFormTaken = Schema.Struct({
@@ -312,7 +324,7 @@ export type BrowserFormTaken = typeof BrowserFormTaken.Type;
  *   (`forms.read`, `forms.take`).
  * - `cards`: it fills a form with a saved card too, and offers to save one
  *   (decision 0146): what `forms` names, with a card's values, the
- *   person's fill once they confirm it on the computer.
+ *   person's fill once they confirm it on the computer (`tab.confirmCard`).
  * - `storeExtensions`: it runs extensions the person added from the Chrome
  *   Web Store, and tells which (`extensions.store`), so the server's
  *   browser runs them too (decision 0129).
@@ -918,11 +930,25 @@ export const BrowserHostRpcs = RpcGroup.make(
   /**
    * Fills the form of the field the person asked from, for the person, who
    * picked a saved address in the app (decision 0144), as `tab.fillForm`
-   * fills one, and gives the page the keys again.
+   * fills one, and gives the page the keys again. A card is filled only
+   * after the person's yes to it there (`tab.confirmCard`), into the frames
+   * Chromium's autofill would fill (decision 0146), and nothing is asked.
    */
   Rpc.make("tab.autofill", {
     payload: { ...tab, url: BrowserAddress, values: BrowserFormValues },
     success: BrowserFormFillResult,
+    error: BrowserHostError,
+  }),
+  /**
+   * Asks the person, on the computer, whether the card `label` names may be
+   * filled into the card field they asked from (decision 0146), and answers
+   * once they do, however long that takes. A yes lets the next
+   * `tab.autofill` there fill that card, once, without asking again; it
+   * lapses when they move to another field or the page moves on.
+   */
+  Rpc.make("tab.confirmCard", {
+    payload: { ...tab, label: Schema.String.check(Schema.isMaxLength(300)) },
+    success: BrowserCardConfirmResult,
     error: BrowserHostError,
   }),
   /**

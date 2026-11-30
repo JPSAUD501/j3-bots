@@ -2,6 +2,7 @@
 import {
   type AddressFields,
   BROWSER_HOST_PROTOCOL_VERSION,
+  type BrowserCardConfirmResult,
   type BrowserCookie,
   type BrowserCookieChanges,
   type BrowserCookieKey,
@@ -178,8 +179,9 @@ export interface FakePageHost extends PageHost {
    */
   readonly databasesUnreadable: (origin: string) => Effect.Effect<void>;
   /**
-   * The next sign-ins call named `call` waits, before it does anything,
-   * until the effect this gives runs.
+   * The next sign-ins call named `call`, or `tab.confirmCard`, waits, before
+   * it does anything, until the effect this gives runs: a person who takes
+   * their time to answer.
    */
   readonly holdNext: (call: string) => Effect.Effect<Effect.Effect<void>>;
   /** Every value `tab.fill` typed, in order. */
@@ -417,16 +419,18 @@ export const makeFakePageHost = (
           }),
         );
 
+    /** Waits until a test lets `call` go on, when it asked to hold it (`holdNext`). */
+    const heldBack = (call: string) =>
+      Effect.suspend(() => {
+        const held = holding.get(call);
+        holding.delete(call);
+        return held === undefined ? Effect.void : Deferred.await(held);
+      });
+
     /** A sign-ins call: recorded, then held or failed when a test asked. */
     const signInCall = (call: string): Effect.Effect<void, BrowserHostError> =>
       record(call).pipe(
-        Effect.andThen(
-          Effect.suspend(() => {
-            const held = holding.get(call);
-            holding.delete(call);
-            return held === undefined ? Effect.void : Deferred.await(held);
-          }),
-        ),
+        Effect.andThen(heldBack(call)),
         Effect.andThen(
           Effect.suspend(() =>
             failing.delete(call)
@@ -779,6 +783,13 @@ export const makeFakePageHost = (
       readLogin: ({ tab, offer }) => offeredLogin("logins.read", tab, offer, false),
       fillForm: fillForm("bot"),
       autofill: fillForm("person"),
+      // The person says yes, once a test lets them answer.
+      confirmCard: ({ tab }) =>
+        onTab("tab.confirmCard", tab, () =>
+          heldBack("tab.confirmCard").pipe(
+            Effect.as<BrowserCardConfirmResult>({ _tag: "confirmed" }),
+          ),
+        ),
       takeForm: ({ tab, offer }) => offeredForm("forms.take", tab, offer, true),
       readForm: ({ tab, offer }) => offeredForm("forms.read", tab, offer, false),
       readCookies: signInCall("cookies.read").pipe(

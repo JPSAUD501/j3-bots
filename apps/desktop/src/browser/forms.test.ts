@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vite-plus/test";
-import { cardShareOf } from "./forms.ts";
+import { cardShareOf, frameAsked } from "./forms.ts";
 
 const SHOP = "https://shop.example.test";
 const PAY = "https://pay.example.test";
@@ -25,5 +25,25 @@ describe("how much of a card a frame of the page takes", () => {
 
   it("is nothing in a third origin's frame when the person asked from another frame", () => {
     expect(cardShareOf({ origin: ADS, policy: true }, PAY, SHOP)).toBe("none");
+  });
+});
+
+describe("the frame a card the person confirmed goes into", () => {
+  const asked = { session: "pay-session", frame: "F1", origin: PAY };
+
+  it("is the frame they clicked into, while it shows the origin it had then", () => {
+    const frames = [{ session: "", frame: "TOP", origin: SHOP }, asked];
+    expect(frameAsked(frames, asked)).toBe(asked);
+  });
+
+  it("is none once the page sent that frame to another origin, in the same process or not", () => {
+    expect(frameAsked([{ ...asked, origin: ADS }], asked)).toBeUndefined();
+    expect(frameAsked([{ ...asked, frame: "F2" }], asked)).toBeUndefined();
+    expect(frameAsked([{ ...asked, session: "other" }], asked)).toBeUndefined();
+  });
+
+  it("is none for a frame of an origin a card never goes to", () => {
+    const plain = { session: "", frame: "F3", origin: "http://shop.example.test" };
+    expect(frameAsked([plain], plain)).toBeUndefined();
   });
 });

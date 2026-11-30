@@ -1020,6 +1020,7 @@ export const launchServerHost = (input: {
       // A bot's fill of a form runs here, through the tab's driver (`tabCalls.fillForm`); the
       // person's addresses are saved and filled only in the app (decision 0144).
       autofill: () => personsOnly,
+      confirmCard: () => personsOnly,
       takeForm: () => personsOnly,
       readForm: () => personsOnly,
       // It runs them itself: it is told of none.

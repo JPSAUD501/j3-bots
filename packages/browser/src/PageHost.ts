@@ -2,6 +2,7 @@
 import {
   BROWSER_DOWNLOAD_CHUNK_BYTES,
   type BrowserActOutcome,
+  type BrowserCardConfirmResult,
   type BrowserCookie,
   type BrowserCookieChanges,
   type BrowserEvaluation,
@@ -122,6 +123,10 @@ export interface PageHost {
   readonly autofill: (
     input: PageHostPayload<"tab.autofill">,
   ) => Effect.Effect<BrowserFormFillResult, BrowserHostError>;
+  /** For a host with `cards` and a person: the person's yes to a card for the field they asked from. */
+  readonly confirmCard: (
+    input: PageHostPayload<"tab.confirmCard">,
+  ) => Effect.Effect<BrowserCardConfirmResult, BrowserHostError>;
   /** For a host with `forms` and a person: the address the person chose to save from an offer. */
   readonly takeForm: (
     input: PageHostPayload<"forms.take">,
@@ -279,6 +284,7 @@ export const pageHostHandlers = (host: PageHost) =>
     "logins.read": (input) => host.readLogin(input),
     "tab.fillForm": (input) => host.fillForm(input),
     "tab.autofill": (input) => host.autofill(input),
+    "tab.confirmCard": (input) => host.confirmCard(input),
     "forms.take": (input) => host.takeForm(input),
     "forms.read": (input) => host.readForm(input),
     "cookies.read": () => host.readCookies,
@@ -398,6 +404,8 @@ export const remotePageHost = (client: PageHostClient): PageHost => ({
   readLogin: (input) => client["logins.read"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   fillForm: (input) => client["tab.fillForm"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   autofill: (input) => client["tab.autofill"](input).pipe(Effect.catchTag("RpcClientError", lost)),
+  confirmCard: (input) =>
+    client["tab.confirmCard"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   takeForm: (input) => client["forms.take"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   readForm: (input) => client["forms.read"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   readCookies: client["cookies.read"]().pipe(Effect.catchTag("RpcClientError", lost)),

@@ -14,12 +14,14 @@ import {
   type Secret,
   type SecretId,
   accessAllows,
+  cardLabel,
   loginMayGoTo,
 } from "@j3-bots/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
 import { type PersonTab, TabAccess } from "../browser/TabAccess.ts";
 import { Secrets } from "./Secrets.ts";
 
@@ -28,9 +30,10 @@ import { Secrets } from "./Secrets.ts";
 // cards"). Saving one takes what the person sent from the tab's host, never
 // from the page that asks: the desktop's window names the offer, and its page
 // never holds the values. Filling one checks the tab's committed page and the
-// bots on it, takes the tab for the person as their own use of it does, and
-// has the host fill the form the person asked from, once they confirm it for
-// a card; nothing is sent. An address or a card is for every site, so no
+// bots on it; for a card, has the person confirm it on the computer and
+// checks all of it again after their answer; takes the tab for the person as
+// their own use of it does, and has the host fill the form the person asked
+// from; nothing is sent. An address or a card is for every site, so no
 // origin of its own is checked: the person picks it on the page.
 
 export class PersonForms extends Context.Service<
@@ -109,34 +112,55 @@ export const layer = Layer.effect(
       return yield* secrets.personForms(input.kind);
     });
 
+    /**
+     * The tab, its committed page and the saved values, when the person may
+     * have them filled there now; or why not.
+     */
+    const fillable = Effect.fn("PersonForms.fillable")(function* (
+      input: { readonly id: SecretId; readonly tab: BrowserTabRef; readonly device: DeviceId },
+      kind: FormKind,
+    ) {
+      const { host, page, onIt } = yield* personTab(input.tab, input.device, kind);
+      if (page.loading) return { _tag: "refused", reason: "loading" } as const;
+      const refusal = page.loadError !== null ? "origin" : pageRefusal(page.url);
+      if (refusal !== null) return { _tag: "refused", reason: refusal } as const;
+      // Its values are opened only once the page is one it may be filled on, and read
+      // each time: one changed meanwhile must still be for the person and these bots.
+      const opened = yield* secrets.formValues(input.id);
+      if (!opened.secret.forYou || opened.values._tag !== kind)
+        return yield* new NotFound({ resource: "secret" });
+      // A bot on the tab can read the page, the values in its fields with it.
+      if (onIt.some((botId) => !accessAllows(opened.secret.access, botId)))
+        return { _tag: "refused", reason: "bots" } as const;
+      return { _tag: "fillable", host, url: page.url, values: opened.values } as const;
+    });
+
     const fillTab = Effect.fn("PersonForms.fillTab")(function* (input: {
       readonly id: SecretId;
       readonly tab: BrowserTabRef;
       readonly device: DeviceId;
     }) {
-      // Its values are opened only once the page is one it may be filled on.
       const listed = (yield* secrets.list).find((secret) => secret.id === input.id);
       const kind = listed?.kind._tag;
       if (listed === undefined || !listed.forYou || (kind !== "address" && kind !== "card"))
         return yield* new NotFound({ resource: "secret" });
-      const { host, page, onIt } = yield* personTab(input.tab, input.device, kind);
-      if (page.loading) return { _tag: "refused", reason: "loading" } satisfies PersonFormOutcome;
-      const refusal = page.loadError !== null ? "origin" : pageRefusal(page.url);
-      if (refusal !== null) return { _tag: "refused", reason: refusal } satisfies PersonFormOutcome;
-      // A bot on the tab can read the page, the values in its fields with it.
-      if (onIt.some((botId) => !accessAllows(listed.access, botId)))
-        return { _tag: "refused", reason: "bots" } satisfies PersonFormOutcome;
+      const first = yield* fillable(input, kind);
+      if (first._tag === "refused") return first satisfies PersonFormOutcome;
+      if (first.values._tag === "card") {
+        // Asked on the computer first, as a browser asks before it fills a card. The person
+        // may take as long as they like, so everything below is checked after their yes.
+        const answer = yield* first.host
+          .confirmCard({ tab: input.tab, label: cardLabel(Redacted.value(first.values.card)) })
+          .pipe(Effect.mapError(fromHost));
+        if (answer._tag === "refused") return answer satisfies PersonFormOutcome;
+      }
       // The person takes the tab, as their own input does: a bot's action there waits.
       if (!(yield* tabs.personUses(input.tab, input.device)))
         return { _tag: "refused", reason: "held" } satisfies PersonFormOutcome;
-      // Read with its values: one changed meanwhile must still be for the person and these bots.
-      const opened = yield* secrets.formValues(input.id);
-      if (!opened.secret.forYou || opened.values._tag !== kind)
-        return yield* new NotFound({ resource: "secret" });
-      if (onIt.some((botId) => !accessAllows(opened.secret.access, botId)))
-        return { _tag: "refused", reason: "bots" } satisfies PersonFormOutcome;
-      const result = yield* host
-        .autofill({ tab: input.tab, url: page.url, values: opened.values })
+      const now = yield* fillable(input, kind);
+      if (now._tag === "refused") return now satisfies PersonFormOutcome;
+      const result = yield* now.host
+        .autofill({ tab: input.tab, url: now.url, values: now.values })
         .pipe(Effect.mapError(fromHost));
       yield* Effect.logInfo(
         result._tag === "filled"
