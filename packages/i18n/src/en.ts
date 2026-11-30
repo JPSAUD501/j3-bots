@@ -3098,7 +3098,7 @@ export const en = {
   "desktop.tray.phoneOn": "Phone access on",
   "chromeLink.ask.message": "Link {browser} to J3 Bots?",
   "chromeLink.ask.detail":
-    "J3 Link in {browser} asks to share sites with J3 Bots. Each site you share there stays signed in both in {browser} and in J3 Bots, and your bots browse it signed in as you.",
+    "J3 Link in {browser} asks to share sites with J3 Bots on {server}. Each site you share there stays signed in both in {browser} and in J3 Bots, and your bots browse it signed in as you.",
   "chromeLink.ask.link": "Link",
   "chromeLink.ask.dontLink": "Don’t link",
   "settings.about": "About and updates",

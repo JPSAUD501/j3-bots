@@ -4,7 +4,7 @@ import type { BrowserCookie } from "@j3-bots/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import type { ChromeCookie } from "./cookies.ts";
 import { GATHER_MS, type Link, makeLink, MARKER_NAME, NOTHING_SAVED, type Saved } from "./link.ts";
-import type { AppMessage, ExtensionMessage } from "./protocol.ts";
+import { type AppMessage, type ExtensionMessage, MAX_MESSAGE_TO_EXTENSION } from "./protocol.ts";
 import { originsOf, siteOfHost } from "./sites.ts";
 
 // The extension's side of the link against a fake browser: cookies kept in
@@ -53,8 +53,12 @@ const fakeBrowser = (saved: Saved = NOTHING_SAVED) => {
     report(next, false, cause);
   };
 
-  const hasAccess = (domain: string) =>
-    originsOf(siteOfHost(domain)).every((origin) => granted.has(origin));
+  let failsRemovals = false;
+
+  const hasAccess = (domain: string) => {
+    const site = siteOfHost(domain);
+    return site !== undefined && originsOf(site).every((origin) => granted.has(origin));
+  };
 
   const browser = {
     kind: "chrome" as const,
@@ -97,6 +101,7 @@ const fakeBrowser = (saved: Saved = NOTHING_SAVED) => {
         );
       },
       remove: async (details: { url: string; name: string }) => {
+        if (failsRemovals) throw new Error("The browser failed the removal.");
         const url = new URL(details.url);
         for (const [key, each] of jar)
           if (
@@ -182,6 +187,15 @@ const fakeBrowser = (saved: Saved = NOTHING_SAVED) => {
     grant: (site: string) => {
       for (const origin of originsOf(site)) granted.add(origin);
     },
+    /** The browser fails each removal from now on. */
+    failRemovals: () => {
+      failsRemovals = true;
+    },
+    /** The app closes: the connection ends. */
+    appCloses: () => {
+      ended?.("ended");
+      toLink = undefined;
+    },
     /** The site's own pages set a cookie. */
     siteSets: (set: BrowserCookie) =>
       store(
@@ -196,6 +210,7 @@ const fakeBrowser = (saved: Saved = NOTHING_SAVED) => {
           sameSite: set.sameSite,
           session: set.expires === undefined,
           expirationDate: set.expires,
+          partitionKey: set.partition,
         },
         "explicit",
       ),
@@ -360,5 +375,78 @@ describe("J3 Link's side of the link", () => {
     fake.posted.length = 0;
     await link.relink();
     expect(hellos(fake.posted)).toHaveLength(1);
+  });
+
+  it("gives a partitioned cookie only when the site it is under is shared too", async () => {
+    const { fake } = await linked(["widget.test", "x.test"]);
+    fake.grant("y.test");
+    const under = (name: string, top: string): BrowserCookie => ({
+      ...cookie(name, "1", "widget.test"),
+      partition: { topLevelSite: `https://${top}`, hasCrossSiteAncestor: false },
+    });
+    fake.siteSets(under("on-x", "x.test"));
+    fake.siteSets(under("on-y", "y.test"));
+    await fake.pass(GATHER_MS);
+    expect(changes(fake.posted).flatMap(({ set }) => set.map((c) => c.name))).toEqual(["on-x"]);
+
+    fake.app({ _tag: "readCookies", call: 1 });
+    await fake.settle();
+    const answer = fake.posted.find((message) => message._tag === "cookies");
+    expect(answer?._tag === "cookies" ? answer.cookies.map((c) => c.name) : []).toEqual(["on-x"]);
+  });
+
+  it("gives a big jar in parts the browser takes, each with the sites it was read under", async () => {
+    const { fake } = await linked(["x.test"]);
+    for (let i = 0; i < 400; i++) fake.siteSets(cookie(`c${i}`, "v".repeat(4000), "x.test"));
+    await fake.pass(GATHER_MS);
+    fake.posted.length = 0;
+
+    fake.app({ _tag: "readCookies", call: 7 });
+    await fake.settle();
+    const parts = fake.posted.flatMap((message) => (message._tag === "cookies" ? [message] : []));
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts.map((part) => part.last)).toEqual(parts.map((_, at) => at === parts.length - 1));
+    expect(parts.every((part) => part.call === 7 && part.scope.join() === "x.test")).toBe(true);
+    const largest = Math.max(...parts.map((part) => JSON.stringify(part).length));
+    expect(largest).toBeLessThan(MAX_MESSAGE_TO_EXTENSION);
+    expect(parts.flatMap((part) => part.cookies)).toHaveLength(400);
+  });
+
+  it("tells the app at once when the browser fails a call", async () => {
+    const { fake } = await linked(["x.test"]);
+    fake.siteSets(cookie("sid", "a", "x.test"));
+    await fake.pass(GATHER_MS);
+    fake.failRemovals();
+    fake.app({
+      _tag: "writeCookies",
+      call: 3,
+      changes: { set: [], removed: [cookie("sid", "a", "x.test")] },
+    });
+    await fake.settle();
+    expect(fake.posted).toContainEqual({ _tag: "failed", call: 3 });
+    expect(fake.posted).not.toContainEqual({ _tag: "written", call: 3 });
+  });
+
+  it("tells the app of an Unlink it did not hear as soon as it is reached again", async () => {
+    const { fake, link } = await linked(["x.test"]);
+    const [hello] = hellos(fake.posted);
+    fake.appCloses();
+    await fake.settle();
+    fake.posted.length = 0;
+
+    await link.unlink();
+    await fake.settle();
+    expect(fake.granted()).toEqual([]);
+    expect(fake.posted).toEqual([
+      { _tag: "unheard", protocol: 1, link: hello?.link, scope: ["x.test"] },
+    ]);
+    expect((await link.view()).state).toBe("unlinked");
+
+    fake.app({ _tag: "unlink" });
+    await fake.settle();
+    expect(fake.saved()).toEqual({ ...NOTHING_SAVED, stopped: "unlinked" });
+    fake.posted.length = 0;
+    await link.start();
+    expect(fake.posted).toEqual([]);
   });
 });

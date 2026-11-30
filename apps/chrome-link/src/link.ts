@@ -16,9 +16,10 @@ import {
   type ExtensionMessage,
   LINK_PROTOCOL_VERSION,
   type LinkedBrowser,
+  partsOf,
 } from "./protocol.ts";
 import type { LinkState, LinkView } from "./popupRequest.ts";
-import { originsOf, siteOfHost } from "./sites.ts";
+import { originsOf, siteOfHost, siteOfOrigin } from "./sites.ts";
 
 // The extension's side of the link (decision 0141), over the browser's APIs
 // it is given, so a test gives fakes. It shares the cookies of the sites the
@@ -34,6 +35,9 @@ import { originsOf, siteOfHost } from "./sites.ts";
 //   is never sent to the site; it is never reported.
 // - It names each run of the browser (`browserRun`) in session storage,
 //   which the browser empties as it starts.
+// - An Unlink the app did not hear, closed or not answering, is kept and
+//   told to the app as soon as it is reached again (`unheard`), so the app
+//   does not keep a link no browser holds.
 
 /** The marker cookie's name. */
 export const MARKER_NAME = "j3-link-store";
@@ -66,6 +70,14 @@ export interface Saved {
    * pressed Unlink, said no in the app, or the app speaks another protocol.
    */
   readonly stopped?: Stopped | undefined;
+  /** An Unlink the app has not heard yet: the link, and the sites it shared. */
+  readonly unheard?: Unheard | undefined;
+}
+
+/** A link the person unlinked while the app did not hear it. */
+interface Unheard {
+  readonly link: string;
+  readonly sites: ReadonlyArray<string>;
 }
 
 /** Why the extension stopped reaching the app. */
@@ -141,9 +153,17 @@ export interface Link {
   readonly relink: () => Promise<void>;
 }
 
-/** Whether `cookie`'s own domain is of one of `sites`. */
-const isOf = (sites: ReadonlyArray<string>, cookie: BrowserCookieKey) =>
-  sites.includes(siteOfHost(cookie.domain));
+/**
+ * Whether `cookie` is of `sites`: its own domain's site, and for a
+ * partitioned one the site it is partitioned under too.
+ */
+const isOf = (sites: ReadonlyArray<string>, cookie: BrowserCookieKey) => {
+  const own = siteOfHost(cookie.domain);
+  if (own === undefined || !sites.includes(own)) return false;
+  if (cookie.partition === undefined) return true;
+  const top = siteOfOrigin(cookie.partition.topLevelSite);
+  return top !== undefined && sites.includes(top);
+};
 
 export const makeLink = (browser: LinkBrowser): Link => {
   let port: Port | undefined;
@@ -200,7 +220,7 @@ export const makeLink = (browser: LinkBrowser): Link => {
     for (const site of saved.sites) {
       for (const raw of await browser.cookies.getAll(site)) {
         const cookie = fromChrome(raw);
-        if (cookie === undefined || isMarker(saved, cookie) || !isOf([site], cookie)) continue;
+        if (cookie === undefined || isMarker(saved, cookie) || !isOf(saved.sites, cookie)) continue;
         found.set(keyText(cookie), cookie);
       }
     }
@@ -252,7 +272,7 @@ export const makeLink = (browser: LinkBrowser): Link => {
       if ("value" in change) set.push(change);
       else removed.push(change);
     gathering.clear();
-    send({ _tag: "cookiesChanged", changes: { set, removed } });
+    for (const part of partsOf({ set, removed })) send({ _tag: "cookiesChanged", changes: part });
   };
 
   const cookieChanged: Link["cookieChanged"] = ({ cookie: raw, removed, cause }) => {
@@ -282,6 +302,15 @@ export const makeLink = (browser: LinkBrowser): Link => {
     });
   };
 
+  /** Runs the app's call `call`, and tells the app at once when the browser fails it. */
+  const answerCall = async (call: number, run: () => Promise<void>) => {
+    try {
+      await run();
+    } catch {
+      send({ _tag: "failed", call });
+    }
+  };
+
   const answer = (message: AppMessage) =>
     inTurn(async () => {
       switch (message._tag) {
@@ -293,32 +322,42 @@ export const makeLink = (browser: LinkBrowser): Link => {
             port = undefined;
           }
           return;
-        case "readCookies": {
-          const saved = await withAccess(await browser.saved.read());
-          send({ _tag: "cookies", call: message.call, cookies: await readShared(saved) });
-          return;
-        }
-        case "writeCookies": {
-          const saved = await browser.saved.read();
-          const until = browser.now() + OWN_WRITE_MS;
-          for (const key of message.changes.removed) {
-            if (!isOf(saved.sites, key) || isMarker(saved, key)) continue;
-            ownWrites.set(keyText(key), { value: undefined, until });
-            await browser.cookies.remove(toChromeRemove(key));
-          }
-          for (const cookie of message.changes.set) {
-            if (!isOf(saved.sites, cookie) || isMarker(saved, cookie)) continue;
-            ownWrites.set(keyText(cookie), { value: cookie.value, until });
-            // A cookie the browser refuses stays out: the app agrees with what it holds next.
-            await browser.cookies.set(toChromeSet(cookie)).catch(() => undefined);
-          }
-          send({ _tag: "written", call: message.call });
-          return;
-        }
+        case "readCookies":
+          return answerCall(message.call, async () => {
+            const saved = await withAccess(await browser.saved.read());
+            // In parts, each with the sites it was read under: one taken away
+            // during the read is left out of both.
+            const parts = partsOf({ set: await readShared(saved), removed: [] });
+            parts.forEach(({ set }, at) =>
+              send({
+                _tag: "cookies",
+                call: message.call,
+                cookies: set,
+                scope: saved.sites,
+                last: at === parts.length - 1,
+              }),
+            );
+          });
+        case "writeCookies":
+          return answerCall(message.call, async () => {
+            const saved = await browser.saved.read();
+            const until = browser.now() + OWN_WRITE_MS;
+            for (const key of message.changes.removed) {
+              if (!isOf(saved.sites, key) || isMarker(saved, key)) continue;
+              ownWrites.set(keyText(key), { value: undefined, until });
+              await browser.cookies.remove(toChromeRemove(key));
+            }
+            for (const cookie of message.changes.set) {
+              if (!isOf(saved.sites, cookie) || isMarker(saved, cookie)) continue;
+              ownWrites.set(keyText(cookie), { value: cookie.value, until });
+              // A cookie the browser refuses stays out: the app agrees with what it holds next.
+              await browser.cookies.set(toChromeSet(cookie)).catch(() => undefined);
+            }
+            send({ _tag: "written", call: message.call });
+          });
         case "unlink":
           unlinkAnswered?.();
-          await forget();
-          return;
+          return forget();
       }
     });
 
@@ -361,10 +400,49 @@ export const makeLink = (browser: LinkBrowser): Link => {
     return run;
   };
 
+  /**
+   * Tells the app of an Unlink it did not hear, on a connection of its own,
+   * until it answers; then starts again.
+   */
+  const tellUnheard = (unheard: Unheard) => {
+    const opened = browser.connect({
+      received: (raw) => {
+        const message = decodeAppMessage(raw);
+        if (message._tag === "Some" && message.value._tag === "unlink" && port === opened)
+          void heard();
+      },
+      ended: () => {
+        if (port !== opened) return;
+        port = undefined;
+        browser.retryLater();
+      },
+    });
+    port = opened;
+    send({
+      _tag: "unheard",
+      protocol: LINK_PROTOCOL_VERSION,
+      link: unheard.link,
+      scope: unheard.sites,
+    });
+  };
+
+  /** The app heard the Unlink it missed. */
+  const heard = () =>
+    inTurn(async () => {
+      const { unheard: _unheard, ...saved } = await browser.saved.read();
+      await browser.saved.write(saved);
+      port?.disconnect();
+      port = undefined;
+    }).then(() => start());
+
   const start = (): Promise<void> =>
     inTurn(async () => {
       if (port !== undefined) return;
       let saved = await browser.saved.read();
+      if (saved.unheard !== undefined) {
+        state = saved.stopped ?? "connecting";
+        return tellUnheard(saved.unheard);
+      }
       if (saved.stopped !== undefined) {
         state = saved.stopped;
         return;
@@ -390,8 +468,11 @@ export const makeLink = (browser: LinkBrowser): Link => {
       connect(saved, run);
     });
 
-  /** Takes the extension's state and access away: the markers, then the sites' access. */
-  const forget = async () => {
+  /**
+   * Takes the extension's state and access away: the markers, then the
+   * sites' access. `unheard` is the Unlink the app has yet to hear, if any.
+   */
+  const forget = async (unheard?: Unheard) => {
     const saved = await browser.saved.read();
     gather?.cancel();
     gather = undefined;
@@ -401,7 +482,11 @@ export const makeLink = (browser: LinkBrowser): Link => {
       if (marker !== undefined) await browser.cookies.remove(toChromeRemove(marker));
     }
     await browser.permissions.remove(saved.sites.flatMap(originsOf));
-    await browser.saved.write({ ...NOTHING_SAVED, stopped: "unlinked" });
+    await browser.saved.write({
+      ...NOTHING_SAVED,
+      stopped: "unlinked",
+      ...(unheard === undefined ? {} : { unheard }),
+    });
     port?.disconnect();
     port = undefined;
     state = "unlinked";
@@ -451,17 +536,22 @@ export const makeLink = (browser: LinkBrowser): Link => {
       }),
     unlink: async () => {
       const saved = await browser.saved.read();
+      let answered = false;
       if (port !== undefined) {
         // The app hears which sites went, to ask the person about them, before the link closes.
-        const answered = new Promise<void>((resolve) => {
-          unlinkAnswered = resolve;
-          browser.later(UNLINK_ANSWER_MS, resolve);
+        const answer = new Promise<boolean>((resolve) => {
+          unlinkAnswered = () => resolve(true);
+          browser.later(UNLINK_ANSWER_MS, () => resolve(false));
         });
         send({ _tag: "unlinked", scope: saved.sites });
-        await answered;
+        answered = await answer;
         unlinkAnswered = undefined;
       }
-      await inTurn(forget);
+      // Unheard, the app is told as soon as it is reached again: now, if it is there.
+      const unheard =
+        answered || saved.link === undefined ? undefined : { link: saved.link, sites: saved.sites };
+      await inTurn(() => forget(unheard));
+      if (unheard !== undefined) await start();
     },
     relink: async () => {
       await inTurn(async () => {

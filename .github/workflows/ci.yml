@@ -336,6 +336,13 @@ jobs:
         if: ${{ !cancelled() }}
         run: vp run --filter @j3-bots/server test
 
+      # J3 Link's native messaging host as Chrome starts it, from folders
+      # whose names are not ASCII, as a Windows account's often is.
+      - name: Test J3 Link's launcher
+        if: ${{ !cancelled() }}
+        working-directory: apps/desktop
+        run: vp test run --config ../../vite.config.ts src/chromeLink/hostFiles.test.ts
+
       # The built server as the desktop app runs it, on the pinned Node: the
       # engine downloaded and started, a device over the inherited pipe, a
       # scripted turn through the engine, and a stop that leaves no process.

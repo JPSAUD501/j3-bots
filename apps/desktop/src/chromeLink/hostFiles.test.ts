@@ -5,7 +5,7 @@ import * as NodeFs from "node:fs";
 import * as NodeOs from "node:os";
 import * as NodePath from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import { posixLauncher } from "./hostFiles.ts";
+import { posixLauncher, windowsLauncher } from "./hostFiles.ts";
 
 describe("J3 Link's launcher", () => {
   it.skipIf(process.platform === "win32")(
@@ -41,6 +41,49 @@ describe("J3 Link's launcher", () => {
           "1",
           NodePath.join(appFolder, "link.json"),
           relay,
+          "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
+          "--parent-window=0",
+        ]);
+      } finally {
+        NodeFs.rmSync(folder, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.runIf(process.platform === "win32")(
+    "starts the app on Windows from folders whose names are not ASCII",
+    () => {
+      const folder = NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "j3-launcher-"));
+      try {
+        // Stands for the app: Node, under a name that is not ASCII either.
+        const appFolder = NodePath.join(folder, "Programas de João 100%");
+        NodeFs.mkdirSync(appFolder);
+        const program = NodePath.join(appFolder, "J3 Bots.exe");
+        NodeFs.copyFileSync(process.execPath, program);
+        // The person's own folder, as `userData` lies under it.
+        const hostFolder = NodePath.join(folder, "Usuários", "João", "chrome-link");
+        NodeFs.mkdirSync(hostFolder, { recursive: true });
+        NodeFs.writeFileSync(
+          NodePath.join(hostFolder, "relay.cjs"),
+          'process.stdout.write([process.env.ELECTRON_RUN_AS_NODE, process.env.J3_CHROME_LINK, __filename, ...process.argv.slice(2)].join("\\n") + "\\n");\n',
+        );
+        const launcher = NodePath.join(hostFolder, "host.bat");
+        NodeFs.writeFileSync(launcher, windowsLauncher({ program, environment: {} }));
+        // As Chrome starts a native messaging host.
+        const said = NodeChildProcess.spawnSync(
+          "cmd.exe",
+          [
+            "/d",
+            "/s",
+            "/c",
+            `""${launcher}" chrome-extension://abcdefghijklmnopabcdefghijklmnop/ --parent-window=0"`,
+          ],
+          { windowsVerbatimArguments: true },
+        );
+        expect(said.stdout.toString("utf8").split("\n").slice(0, -1)).toEqual([
+          "1",
+          NodePath.join(hostFolder, "link.json"),
+          NodePath.join(hostFolder, "relay.cjs"),
           "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
           "--parent-window=0",
         ]);

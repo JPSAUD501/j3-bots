@@ -3,8 +3,6 @@ import type { LinkHost } from "@j3-bots/browser";
 import {
   BROWSER_LINK_PROTOCOL_VERSION,
   type BrowserCookie,
-  type BrowserCookieChanges,
-  type BrowserCookieKey,
   BrowserHostError,
   type BrowserLinkEvent,
   type BrowserLinkScope,
@@ -15,7 +13,7 @@ import {
   decodeExtensionMessage,
   type ExtensionMessage,
   type LinkStatus,
-  MAX_MESSAGE_TO_EXTENSION,
+  partsOf,
 } from "@j3-bots/chrome-link/protocol";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -27,54 +25,15 @@ import * as Stream from "effect/Stream";
 // app relays the server's calls to the extension, each by a number its
 // answer names, and the extension's changes to the server. A connection
 // that closes fails the calls it had not answered; the extension's next
-// connection is another link of the same browser.
+// connection is another link of the same browser. The server's events start
+// with the sites the link shares as it subscribes, so no change after them
+// is lost to it.
 
 /** The extension's first words on a connection. */
 export type ExtensionHello = Extract<ExtensionMessage, { readonly _tag: "hello" }>;
 
 /** How long the extension has to answer a call. */
 const ANSWER_WITHIN = Duration.seconds(30);
-
-/**
- * The most bytes of a `writeCookies` the app sends in one message, under
- * what the browser takes (`MAX_MESSAGE_TO_EXTENSION`), with room for the
- * frame's own words.
- */
-const WRITE_BUDGET = MAX_MESSAGE_TO_EXTENSION - 16 * 1024;
-
-const bytesOf = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
-
-/**
- * `changes` in parts each under `budget` bytes as JSON, removals first, in
- * their order. One cookie never needs a part to itself: a cookie is a few
- * kilobytes at most, as browsers keep them.
- */
-export const partsOf = (
-  changes: BrowserCookieChanges,
-  budget: number = WRITE_BUDGET,
-): ReadonlyArray<BrowserCookieChanges> => {
-  interface Part {
-    readonly set: Array<BrowserCookie>;
-    readonly removed: Array<BrowserCookieKey>;
-  }
-  const empty = (): Part => ({ set: [], removed: [] });
-  const parts: Array<Part> = [];
-  let part = empty();
-  let size = bytesOf(part);
-  const add = (cost: number, put: (into: Part) => void) => {
-    if (size + cost > budget && (part.set.length > 0 || part.removed.length > 0)) {
-      parts.push(part);
-      part = empty();
-      size = bytesOf(part);
-    }
-    put(part);
-    size += cost;
-  };
-  for (const key of changes.removed) add(bytesOf(key) + 1, (into) => into.removed.push(key));
-  for (const cookie of changes.set) add(bytesOf(cookie) + 1, (into) => into.set.push(cookie));
-  if (part.set.length > 0 || part.removed.length > 0 || parts.length === 0) parts.push(part);
-  return parts;
-};
 
 /** The extension's end of a connection, as the listener hands it over. */
 export interface NativeConnection {
@@ -105,6 +64,18 @@ export interface ExtensionLink {
 const closedError = () =>
   new BrowserHostError({ reason: "closed", detail: "The browser's link closed." });
 
+/** A call the app made and the extension has yet to answer. */
+interface Pending<A> {
+  readonly succeed: (value: A) => void;
+  readonly fail: (error: BrowserHostError) => void;
+}
+
+/** The answer to a read: the cookies, and the sites the extension read them under. */
+interface ReadAnswer {
+  readonly cookies: ReadonlyArray<BrowserCookie>;
+  readonly scope: BrowserLinkScope;
+}
+
 /**
  * The link of `connection`, whose extension said `hello`. `scopeChanged`
  * hears each time the person shares a site more or one less, `unlinked`
@@ -121,30 +92,40 @@ export const makeExtensionLink = Effect.fn("ChromeLink.makeExtensionLink")(funct
   let scope = hello.scope;
   let calls = 0;
   let open = true;
-  const reads = new Map<number, (cookies: ReadonlyArray<BrowserCookie>) => void>();
-  const writes = new Map<number, (done: void) => void>();
-  const failures = new Set<() => void>();
+  const reads = new Map<number, Pending<ReadAnswer>>();
+  /** The parts of each read the extension sent so far. */
+  const readParts = new Map<number, Array<BrowserCookie>>();
+  const writes = new Map<number, Pending<void>>();
+  /** How to fail each call not answered yet, by its number. */
+  const failures = new Map<number, (error: BrowserHostError) => void>();
 
   /** Makes call `call` with `message`, and waits for its answer, which `answers` hears of. */
   const call = <A>(
-    answers: Map<number, (value: A) => void>,
+    answers: Map<number, Pending<A>>,
     message: (call: number) => AppMessage,
   ): Effect.Effect<A, BrowserHostError> =>
     Effect.callback<A, BrowserHostError>((resume) => {
       if (!open) return resume(Effect.fail(closedError()));
       const id = calls++;
-      const fail = () => resume(Effect.fail(closedError()));
-      failures.add(fail);
-      answers.set(id, (value) => {
+      const done = () => {
         answers.delete(id);
-        failures.delete(fail);
-        resume(Effect.succeed(value));
+        failures.delete(id);
+        readParts.delete(id);
+      };
+      const fail = (error: BrowserHostError) => {
+        done();
+        resume(Effect.fail(error));
+      };
+      failures.set(id, fail);
+      answers.set(id, {
+        succeed: (value) => {
+          done();
+          resume(Effect.succeed(value));
+        },
+        fail,
       });
       connection.post(message(id));
-      return Effect.sync(() => {
-        answers.delete(id);
-        failures.delete(fail);
-      });
+      return Effect.sync(done);
     }).pipe(
       Effect.timeoutOrElse({
         duration: ANSWER_WITHIN,
@@ -160,10 +141,19 @@ export const makeExtensionLink = Effect.fn("ChromeLink.makeExtensionLink")(funct
     if (decoded._tag === "None") return connection.close();
     const message = decoded.value;
     switch (message._tag) {
-      case "cookies":
-        return reads.get(message.call)?.(message.cookies);
+      case "cookies": {
+        const read = reads.get(message.call);
+        if (read === undefined) return;
+        const parts = [...(readParts.get(message.call) ?? []), ...message.cookies];
+        if (!message.last) return void readParts.set(message.call, parts);
+        return read.succeed({ cookies: parts, scope: message.scope });
+      }
       case "written":
-        return writes.get(message.call)?.(undefined);
+        return writes.get(message.call)?.succeed(undefined);
+      case "failed":
+        return failures.get(message.call)?.(
+          new BrowserHostError({ reason: "refused", detail: "The browser failed the call." }),
+        );
       case "cookiesChanged":
         PubSub.publishUnsafe(events, { type: "cookies.changed", changes: message.changes });
         return;
@@ -174,6 +164,7 @@ export const makeExtensionLink = Effect.fn("ChromeLink.makeExtensionLink")(funct
       case "unlinked":
         return options.unlinked(message.scope);
       case "hello":
+      case "unheard":
         // Said once, first: another is not the extension this app knows.
         return connection.close();
     }
@@ -193,8 +184,7 @@ export const makeExtensionLink = Effect.fn("ChromeLink.makeExtensionLink")(funct
     received,
     closed: () => {
       open = false;
-      for (const fail of failures) fail();
-      failures.clear();
+      for (const fail of failures.values()) fail(closedError());
     },
     host: (device) => ({
       hello: Effect.sync(() => ({
@@ -202,17 +192,21 @@ export const makeExtensionLink = Effect.fn("ChromeLink.makeExtensionLink")(funct
         device,
         cookieStore: hello.cookieStore,
         browserRun: hello.browserRun,
-        scope,
       })),
-      events: Stream.fromPubSub(events),
-      readCookies: Effect.map(
-        call(reads, (id) => ({ _tag: "readCookies", call: id })),
-        (cookies) => ({ cookies }),
+      // The sites shared as the server subscribes, then every event from then on.
+      events: Stream.unwrap(
+        Effect.map(PubSub.subscribe(events), (subscription) =>
+          Stream.concat(
+            Stream.succeed<BrowserLinkEvent>({ type: "scope.changed", scope }),
+            Stream.fromSubscription(subscription),
+          ),
+        ),
       ),
+      readCookies: call(reads, (id) => ({ _tag: "readCookies", call: id })),
       writeCookies: (changes) =>
         Effect.forEach(
           partsOf(changes),
-          (part) => call<void>(writes, (id) => ({ _tag: "writeCookies", call: id, changes: part })),
+          (part) => call(writes, (id) => ({ _tag: "writeCookies", call: id, changes: part })),
           { discard: true },
         ),
     }),

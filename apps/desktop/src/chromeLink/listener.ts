@@ -3,7 +3,7 @@
 // @effect-diagnostics globalTimers:off -- the handshake deadline is kept by Node's socket callbacks, outside any Effect program.
 import * as NodeCrypto from "node:crypto";
 import * as NodeNet from "node:net";
-import { EXTENSION_ID } from "@j3-bots/chrome-link/protocol";
+import { EXTENSION_ID, MAX_MESSAGE_TO_APP } from "@j3-bots/chrome-link/protocol";
 import * as Effect from "effect/Effect";
 import type { NativeConnection } from "./extensionLink.ts";
 import { frame, makeFrameReader } from "./framing.ts";
@@ -18,8 +18,6 @@ import { frame, makeFrameReader } from "./framing.ts";
 const MOST_HANDSHAKE = 4096;
 /** How long the host has to say its first line. */
 const HANDSHAKE_WITHIN_MS = 5000;
-/** The most bytes of one message from the extension, under the 64 MiB the browser allows. */
-const MOST_FROM_EXTENSION = 16 * 1024 * 1024;
 
 /** The only extension whose host the app answers. */
 export const EXTENSION_ORIGIN = `chrome-extension://${EXTENSION_ID}/`;
@@ -56,7 +54,7 @@ const serve = (
 ) => {
   let line = Buffer.alloc(0);
   let accepted: Accepted | undefined;
-  const reader = makeFrameReader(MOST_FROM_EXTENSION);
+  const reader = makeFrameReader(MAX_MESSAGE_TO_APP);
   const deadline = setTimeout(() => socket.destroy(), HANDSHAKE_WITHIN_MS);
 
   const connection: NativeConnection = {

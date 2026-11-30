@@ -11,8 +11,10 @@ import {
   browserFolders,
   type HostCommand,
   hostManifest,
+  LINK_FILE,
   linkFile,
   posixLauncher,
+  RELAY_FILE,
   WINDOWS_HOST_KEYS,
   windowsLauncher,
 } from "./hostFiles.ts";
@@ -31,10 +33,10 @@ export const hostPlaces = (path: Path.Path, userData: string) => {
   const folder = path.join(userData, "chrome-link");
   return {
     folder,
-    relay: path.join(folder, "relay.cjs"),
+    relay: path.join(folder, RELAY_FILE),
     launcher: path.join(folder, process.platform === "win32" ? "host.bat" : "host.sh"),
     manifest: path.join(folder, `${NATIVE_HOST_NAME}.json`),
-    linkFile: path.join(folder, "link.json"),
+    linkFile: path.join(folder, LINK_FILE),
     extension: path.join(folder, "extension"),
     links: path.join(folder, "links.json"),
   };
@@ -98,17 +100,16 @@ export const writeHost = Effect.fn("ChromeLink.writeHost")(function* (options: {
   yield* fs.writeFileString(places.linkFile, linkFile(options), { mode: 0o600 });
   yield* fs.chmod(places.linkFile, 0o600).pipe(Effect.ignore);
   yield* fs.writeFileString(places.relay, yield* fs.readFileString(options.relaySource));
-  const command: HostCommand = {
-    ...options.command,
-    relay: places.relay,
-    environment: { ...options.command.environment, J3_CHROME_LINK: places.linkFile },
-  };
   const windows = process.platform === "win32";
-  yield* fs.writeFileString(
-    places.launcher,
-    windows ? windowsLauncher(command) : posixLauncher(command),
-    { mode: 0o700 },
-  );
+  // The launcher lies beside the relay and the link file: on Windows it names them by its own folder.
+  const launcher = windows
+    ? windowsLauncher(options.command)
+    : posixLauncher({
+        ...options.command,
+        relay: places.relay,
+        environment: { ...options.command.environment, J3_CHROME_LINK: places.linkFile },
+      });
+  yield* fs.writeFileString(places.launcher, launcher, { mode: 0o700 });
   yield* fs.chmod(places.launcher, 0o700).pipe(Effect.ignore);
   const manifest = hostManifest(places.launcher);
   yield* fs.writeFileString(places.manifest, manifest);

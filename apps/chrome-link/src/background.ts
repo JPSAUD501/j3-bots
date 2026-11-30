@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 import { makeLink, NOTHING_SAVED, type Saved } from "./link.ts";
 import { decodePopupRequest } from "./popupRequest.ts";
 import { type LinkedBrowser, NATIVE_HOST_NAME } from "./protocol.ts";
-import { siteOfHost } from "./sites.ts";
+import { siteOfAccess } from "./sites.ts";
 
 // J3 Link's service worker: the link over the browser's own APIs. An open
 // connection to the app's native host keeps it running (Chrome 105 and
@@ -22,6 +22,9 @@ const SavedSchema = Schema.Struct({
   marker: Schema.optional(Schema.String),
   marked: Schema.Array(Schema.String),
   stopped: Schema.optional(Schema.Literals(["unlinked", "declined", "otherProtocol"])),
+  unheard: Schema.optional(
+    Schema.Struct({ link: Schema.String, sites: Schema.Array(Schema.String) }),
+  ),
 });
 const decodeSaved = Schema.decodeUnknownOption(SavedSchema);
 
@@ -107,16 +110,12 @@ chrome.cookies.onChanged.addListener((change) => link.cookieChanged(change));
 
 /**
  * Access the person gives a site, from the popup's Share or the browser's
- * own settings, shares it; access taken away stops sharing it. A site's own
- * name over `https:` stands for it.
+ * own settings, shares it (`siteOfAccess`: never an address or
+ * `localhost`); access taken away stops sharing it.
  */
-const siteOfOrigin = (origin: string) => {
-  const own = /^https:\/\/([^/*]+)\/\*$/.exec(origin)?.[1];
-  return own !== undefined && siteOfHost(own) === own ? own : undefined;
-};
 chrome.permissions.onAdded.addListener((granted) => {
   for (const origin of granted.origins ?? []) {
-    const site = siteOfOrigin(origin);
+    const site = siteOfAccess(origin);
     if (site !== undefined) void link.share(site);
   }
 });
