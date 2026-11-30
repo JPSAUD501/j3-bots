@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { CommandId, ServerOrigin } from "@j3-bots/contracts";
+import {
+  ExtensionManifestJson,
+  UBLOCK_ORIGIN_LITE,
+  unpackedExtensionIdOf,
+} from "@j3-bots/browser/extensions";
 import * as Server from "@j3-bots/server/testing";
 import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -20,14 +26,18 @@ import {
 } from "./electron.ts";
 
 // The extensions of the desktop app's browser (decision 0129), as the person
-// meets them: uBlock Origin Lite comes on, with its button in the toolbar. A
+// meets them. uBlock Origin Lite comes on, with its button in the toolbar. A
 // page that asks an ad server and a plain host, both on the loopback by the
 // browser's host rules, gets only the plain one; the button opens uBO Lite's
-// popup under it, which names the page's site, and focus leaving it closes it. Turned off on the extensions
-// page, it blocks nothing. Runs sandboxed where CI installs Chromium's
-// sandbox helper: without the sandbox the browser runs no extension. Needs
-// the web client built and a display (`xvfb-run`), as the smoke does. No real
-// site is touched.
+// popup under it, which names the page's site, and focus leaving it closes
+// it. Turned off on the extensions page, it blocks nothing. An extension
+// loaded unpacked, through the folder picker, cannot take a tab where the
+// browser's pages may not go, and the popup it asks to open shows as the
+// app's own, in no window of the library's; the same folder picked again is
+// refused. Runs sandboxed where CI installs Chromium's sandbox helper:
+// without the sandbox the browser runs no extension. Needs the web client
+// built and a display (`xvfb-run`), as the smoke does. No real site is
+// touched.
 
 const ADDRESS = "Search or type an address";
 const UBOL = "uBlock Origin Lite";
@@ -47,44 +57,123 @@ const askingPage = (port: number) => `<!doctype html><html><head><title>Harbor N
   ]).then((answers) => answers.join(" "));
 </script></body></html>`;
 
-/** Runs `code` in the main world of the tab showing `site`, and answers what it gives. */
-const inPage = (app: ElectronApplication, site: string, code: string) =>
+/** Runs `code` in the main world of the page whose address starts with `page`, and answers what it gives. */
+const inPage = (app: ElectronApplication, page: string, code: string) =>
   Effect.promise(() =>
     app.evaluate(
-      ({ webContents }, { site, code }) => {
-        const page = webContents
+      ({ webContents }, { page, code }) => {
+        const contents = webContents
           .getAllWebContents()
-          .find((contents) => contents.getURL().startsWith(site));
-        if (page === undefined) return Promise.resolve("");
-        const answer: Promise<unknown> = page.executeJavaScript(code);
+          .find((each) => each.getURL().startsWith(page));
+        if (contents === undefined) return Promise.resolve("");
+        const answer: Promise<unknown> = contents.executeJavaScript(code);
         // A page between two documents answers nothing.
         return answer.then(
           (value) => (typeof value === "string" ? value : JSON.stringify(value)),
           () => "",
         );
       },
-      { site, code },
+      { page, code },
     ),
   );
 
-/** The text of the extension popup the app shows, or "" while none shows. */
-const popupText = (app: ElectronApplication) =>
+/** The text of the popup `popup`, an extension's page, as the app shows it, or "" while it shows none. */
+const popupText = (app: ElectronApplication, popup: string) =>
   Effect.promise(() =>
-    app.evaluate(({ BaseWindow, WebContentsView }) => {
+    app.evaluate(({ BaseWindow, WebContentsView }, popup) => {
       for (const window of BaseWindow.getAllWindows())
         for (const view of window.contentView.children)
           if (
             view instanceof WebContentsView &&
             view.getVisible() &&
-            view.webContents.getURL().startsWith("chrome-extension://")
+            view.webContents.getURL().startsWith(popup)
           )
             return view.webContents.executeJavaScript("document.body.innerText").then(
               (text: unknown) => (typeof text === "string" ? text : ""),
               () => "",
             );
       return Promise.resolve("");
+    }, popup),
+  );
+
+/** Gives the person's focus to the browser window's page, as a click on it would. */
+const focusBrowser = (app: ElectronApplication) =>
+  Effect.promise(() =>
+    app.evaluate(({ BrowserWindow }) => {
+      for (const each of BrowserWindow.getAllWindows()) {
+        if (URL.parse(each.webContents.getURL())?.pathname !== "/browser") continue;
+        each.focus();
+        each.webContents.focus();
+      }
     }),
   );
+
+/** The desktop app, paired with the test's server, its browser open on a bot of it. */
+const openedBrowser = (args: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const bot = yield* (yield* Server.Bots).create({
+      commandId: CommandId.make(`extensions-bot-${crypto.randomUUID()}`),
+      draft: { name: "Harbor Bot", job: "" },
+    });
+    const origin = yield* Server.origin;
+    const server = yield* Schema.decodeEffect(ServerOrigin)(origin.origin);
+    const { code } = yield* (yield* Server.Devices).startPairing;
+    const fs = yield* FileSystem.FileSystem;
+    const profile = yield* fs.makeTempDirectoryScoped({ prefix: "j3-desktop-extensions-" });
+    const app = yield* launch(profile, [linkTo({ _tag: "pair", server, code }), ...args]);
+    const main = yield* mainWindow(app);
+    yield* pairFromLink(main);
+    yield* Effect.promise(() => main.getByText(bot.profile.name).first().click({ timeout: STEP }));
+    const window = yield* openBrowser(app, main);
+    const screenshot = () =>
+      Effect.promise(() =>
+        window
+          .screenshot({ path: `${import.meta.dirname}/../smoke-failure.png` })
+          .catch(() => undefined),
+      );
+    const until = <A>(read: Effect.Effect<A>, done: (value: A) => boolean) => {
+      let last: A | undefined;
+      return read.pipe(
+        Effect.tap((value) => Effect.sync(() => (last = value))),
+        Effect.repeat({ until: done, schedule: Schedule.spaced("200 millis") }),
+        Effect.timeout(STEP),
+        Effect.tapError(screenshot),
+        // What it last read, for the run's log.
+        Effect.catch(() => Effect.die(`still ${JSON.stringify(last)}`)),
+      );
+    };
+    const step = (run: (window: Page) => Promise<unknown>) =>
+      Effect.promise(() => run(window)).pipe(Effect.tapDefect(screenshot));
+    const visit = (address: string, title: string) =>
+      step(async (window) => {
+        await window.getByRole("combobox", { name: ADDRESS }).first().click({ timeout: STEP });
+        await window.keyboard.insertText(address);
+        await window.keyboard.press("Enter");
+        await window.getByRole("tab", { name: title }).waitFor({ timeout: STEP });
+      });
+    const manageExtensions = step(async (window) => {
+      await window.getByRole("button", { name: "Extensions" }).click({ timeout: STEP });
+      await window.getByRole("menuitem", { name: "Manage extensions" }).click({ timeout: STEP });
+    });
+    // The app's own first page. (Its scheme's: `URL` gives such an address no origin.)
+    const { protocol, host } = new URL(main.url());
+    const appPage = `${protocol}//${host}/`;
+    return { app, appPage, until, step, visit, manageExtensions };
+  });
+
+/** A small extension of the test's own, as a person would load it unpacked. */
+const TEST_TOOLS = {
+  "manifest.json": JSON.stringify({
+    manifest_version: 3,
+    name: "Test Tools",
+    version: "1",
+    permissions: ["tabs"],
+    action: { default_popup: "popup.html" },
+    options_page: "page.html",
+  }),
+  "popup.html": "<!doctype html><title>Test popup</title><p>Test popup here</p>",
+  "page.html": "<!doctype html><title>Test Tools page</title><p>Test Tools page</p>",
+};
 
 it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   excludeTestServices: true,
@@ -93,56 +182,14 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
     "comes with uBO Lite on, which blocks an ad server, opens its popup from its button, and blocks nothing once turned off",
     () =>
       Effect.gen(function* () {
-        const bot = yield* (yield* Server.Bots).create({
-          commandId: CommandId.make("extensions-bot"),
-          draft: { name: "Harbor Bot", job: "" },
-        });
-        const origin = yield* Server.origin;
-        const server = yield* Schema.decodeEffect(ServerOrigin)(origin.origin);
-        const { code } = yield* (yield* Server.Devices).startPairing;
-        const fs = yield* FileSystem.FileSystem;
-        const profile = yield* fs.makeTempDirectoryScoped({ prefix: "j3-desktop-extensions-" });
         let port = 0;
         const site = yield* fakeSite(() => askingPage(port));
         port = Number(new URL(site).port);
-
-        const app = yield* launch(profile, [
-          linkTo({ _tag: "pair", server, code }),
+        const { app, until, step, visit, manageExtensions } = yield* openedBrowser([
           // Both hosts the page asks, on the fake site; the browser's DNS never leaves the machine.
           "--host-resolver-rules=MAP a-ads.com 127.0.0.1, MAP harbor.example 127.0.0.1",
         ]);
-        const main = yield* mainWindow(app);
-        yield* pairFromLink(main);
-        yield* Effect.promise(() =>
-          main.getByText(bot.profile.name).first().click({ timeout: STEP }),
-        );
-        const window = yield* openBrowser(app, main);
-        const screenshot = () =>
-          Effect.promise(() =>
-            window
-              .screenshot({ path: `${import.meta.dirname}/../smoke-failure.png` })
-              .catch(() => undefined),
-          );
-        const until = <A>(read: Effect.Effect<A>, done: (value: A) => boolean) => {
-          let last: A | undefined;
-          return read.pipe(
-            Effect.tap((value) => Effect.sync(() => (last = value))),
-            Effect.repeat({ until: done, schedule: Schedule.spaced("200 millis") }),
-            Effect.timeout(STEP),
-            Effect.tapError(screenshot),
-            // What the page last said, for the run's log.
-            Effect.catch(() => Effect.die(`still ${JSON.stringify(last)}`)),
-          );
-        };
-        const step = (run: (window: Page) => Promise<unknown>) =>
-          Effect.promise(() => run(window)).pipe(Effect.tapDefect(screenshot));
-
-        yield* step(async (window) => {
-          await window.getByRole("combobox", { name: ADDRESS }).first().click({ timeout: STEP });
-          await window.keyboard.insertText(`${site}/`);
-          await window.keyboard.press("Enter");
-          await window.getByRole("tab", { name: "Harbor News" }).waitFor({ timeout: STEP });
-        });
+        yield* visit(`${site}/`, "Harbor News");
 
         // On by default: the ad server's request is blocked, the plain host's loads.
         yield* until(inPage(app, site, "asked()"), (answer) => answer === "blocked loaded");
@@ -153,25 +200,16 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* step((window) =>
           window.getByRole("button", { name: UBOL }).click({ timeout: STEP }),
         );
-        yield* until(popupText(app), (text) => text.includes("127.0.0.1"));
+        const popup = popupText(app, `chrome-extension://${UBLOCK_ORIGIN_LITE.id}/popup.html`);
+        yield* until(popup, (text) => text.includes("127.0.0.1"));
         // Focus leaving it for the window's page closes it, as a menu closes. (A click by
         // Playwright reaches the page alone and moves no focus between views; a person's does.)
-        yield* Effect.promise(() =>
-          app.evaluate(({ BrowserWindow }) => {
-            for (const each of BrowserWindow.getAllWindows()) {
-              if (URL.parse(each.webContents.getURL())?.pathname === "/browser")
-                each.webContents.focus();
-            }
-          }),
-        );
-        yield* until(popupText(app), (text) => text === "");
+        yield* focusBrowser(app);
+        yield* until(popup, (text) => text === "");
 
         // Turned off on the extensions page, it blocks nothing.
+        yield* manageExtensions;
         yield* step(async (window) => {
-          await window.getByRole("button", { name: "Extensions" }).click({ timeout: STEP });
-          await window.getByRole("menuitem", { name: "Manage extensions" }).click({
-            timeout: STEP,
-          });
           await window.getByRole("switch", { name: new RegExp(`^${UBOL}`) }).click({
             timeout: STEP,
           });
@@ -183,6 +221,106 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           await window.getByRole("button", { name: "Reload" }).first().click({ timeout: STEP });
         });
         yield* until(inPage(app, site, "asked()"), (answer) => answer === "loaded loaded");
+      }),
+    240_000,
+  );
+
+  it.effect(
+    "holds an extension loaded unpacked to where pages may go, shows the popup it asks for as its own, and refuses its folder twice",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const folder = yield* fs.makeTempDirectoryScoped({ prefix: "j3-test-tools-" });
+        for (const [name, text] of Object.entries(TEST_TOOLS))
+          yield* fs.writeFileString(path.join(folder, name), text);
+        const manifest = yield* Schema.decodeEffect(ExtensionManifestJson)(
+          TEST_TOOLS["manifest.json"],
+        );
+        const id = unpackedExtensionIdOf(folder, manifest, process.platform === "win32");
+        const own = `chrome-extension://${id}/page.html`;
+        const site = yield* fakeSite("<!doctype html><title>Calm Page</title><h1>Calm Page</h1>");
+        const { app, appPage, until, step, visit, manageExtensions } = yield* openedBrowser([]);
+        yield* visit(`${site}/`, "Calm Page");
+
+        // The folder picker answers the test's folder; what the app tells the person, it keeps.
+        yield* Effect.promise(() =>
+          app.evaluate(({ dialog }, folder) => {
+            const said: Array<string> = [];
+            Reflect.set(globalThis, "j3Said", said);
+            Object.assign(dialog, {
+              showOpenDialog: () => Promise.resolve({ canceled: false, filePaths: [folder] }),
+              showMessageBox: (...args: ReadonlyArray<unknown>) => {
+                for (const each of args) {
+                  const message: unknown =
+                    typeof each === "object" && each !== null
+                      ? Reflect.get(each, "message")
+                      : undefined;
+                  if (typeof message === "string") said.push(message);
+                }
+                return Promise.resolve({ response: 0, checkboxChecked: false });
+              },
+            });
+          }, folder),
+        );
+        const said = Effect.promise(() =>
+          app.evaluate(() => {
+            const said: unknown = Reflect.get(globalThis, "j3Said");
+            return Array.isArray(said) ? said.join("\n") : "";
+          }),
+        );
+        const loadUnpacked = Effect.andThen(
+          manageExtensions,
+          step((window) =>
+            window.getByRole("button", { name: "Load unpacked" }).click({ timeout: STEP }),
+          ),
+        );
+
+        yield* loadUnpacked;
+        yield* step(async (window) => {
+          const tools = window.getByRole("listitem").filter({ hasText: "Test Tools" });
+          await tools.getByRole("button", { name: "Options" }).click({ timeout: STEP });
+          await window.getByRole("tab", { name: "Test Tools page" }).waitFor({ timeout: STEP });
+        });
+
+        // From its own page, it asks the site's tab to a file, to a file's source and to
+        // the app's own page: each time, the tab stays on its page. (What the extension
+        // hears is no sign: the library's preload answers `undefined` for a call that failed.)
+        for (const to of ["file:///etc/hostname", "view-source:file:///etc/hostname", appPage]) {
+          yield* until(
+            inPage(
+              app,
+              own,
+              `chrome.tabs.query({}).then((tabs) => {
+                const tab = tabs.find((each) => each.url?.startsWith(${JSON.stringify(site)}));
+                return tab === undefined ? "" : chrome.tabs.update(tab.id, { url: ${JSON.stringify(to)} }).then(() => "asked");
+              })`,
+            ),
+            (answer) => answer === "asked",
+          );
+          yield* until(inPage(app, site, "location.href"), (href) => href === `${site}/`);
+        }
+
+        // The popup it asks for shows as the app's own view, and no window of the library's.
+        yield* focusBrowser(app);
+        yield* inPage(app, own, "chrome.action.openPopup().then(() => 'asked', String)");
+        const popup = popupText(app, `chrome-extension://${id}/popup.html`);
+        yield* until(popup, (text) => text.includes("Test popup here"));
+        const windows = yield* Effect.promise(() =>
+          app.evaluate(
+            ({ BrowserWindow }) =>
+              BrowserWindow.getAllWindows().filter((each) =>
+                each.webContents.getURL().startsWith("chrome-extension://"),
+              ).length,
+          ),
+        );
+        if (windows !== 0) return yield* Effect.die(`${windows} of the library's windows`);
+        yield* focusBrowser(app);
+        yield* until(popup, (text) => text === "");
+
+        // The same folder picked again is refused, plainly.
+        yield* loadUnpacked;
+        yield* until(said, (text) => text.includes("Test Tools is already here"));
       }),
     240_000,
   );

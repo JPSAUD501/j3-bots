@@ -413,13 +413,21 @@ export const serveBrowser = (options: {
       openTab: (url, active) => runPromise(openForExtension(url, active)),
       bringToFront: (contents) => {
         const tab = browser.tabOf(contents);
-        if (tab !== undefined && strip.front() !== tab.ref) show(tab.ref);
+        if (tab === undefined || tab.automated()) return false;
+        if (strip.front() !== tab.ref) show(tab.ref);
+        return true;
       },
       closeTab: (contents) => {
         const tab = browser.tabOf(contents);
         if (tab !== undefined) runFork(browser.close(tab.ref));
       },
       browserWindow: () => pane?.window,
+      // Only while the person is in the browser's window: an extension's ask brings nothing up over another.
+      popupAsked: (extension) => {
+        const window = pane?.window;
+        if (window !== undefined && !window.isDestroyed() && window.isFocused())
+          window.webContents.send(IPC_CHANNELS.browserExtensionPopup, extension);
+      },
       changed: () => extensionsChanged(),
     });
 

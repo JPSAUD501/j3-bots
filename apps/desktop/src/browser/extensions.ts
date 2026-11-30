@@ -10,6 +10,7 @@ import {
   localizedManifest,
   optionsPageOf,
   type ExtensionManifest,
+  unpackedExtensionIdOf,
 } from "@j3-bots/browser/extensions";
 import { BrowserExtensionId } from "@j3-bots/contracts";
 import type { DesktopBrowserCommand } from "@j3-bots/desktop-bridge";
@@ -23,7 +24,7 @@ import * as Schema from "effect/Schema";
 import {
   app,
   type BaseWindow,
-  type BrowserWindow,
+  BrowserWindow,
   type ContextMenuParams,
   dialog,
   type MenuItem,
@@ -193,11 +194,16 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
   readonly language: Language;
   /** Opens `url` in a new tab of the person's, in front of them when `active`. */
   readonly openTab: (url: string, active: boolean) => Promise<WebContents>;
-  /** Brings the tab whose page is `contents` in front of the person. */
-  readonly bringToFront: (contents: WebContents) => void;
+  /**
+   * Brings the tab whose page is `contents` in front of the person, unless a
+   * bot is driving it: answers whether it is in front.
+   */
+  readonly bringToFront: (contents: WebContents) => boolean;
   readonly closeTab: (contents: WebContents) => void;
   /** The browser's own window, while it is open: where the popups show. */
   readonly browserWindow: () => BrowserWindow | undefined;
+  /** An extension asked to show its popup: the browser's window opens it, as a press of its button does. */
+  readonly popupAsked: (extension: BrowserExtensionId) => void;
   readonly changed: () => void;
 }) {
   const fs = yield* FileSystem.FileSystem;
@@ -233,17 +239,42 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
 
   const running = (id: BrowserExtensionId) => shared.extensions.getExtension(id) !== null;
 
+  /**
+   * The id Chromium gives the extension in `folder` as it loads it, read from
+   * its manifest before it is: none when the folder holds no manifest this
+   * reads.
+   */
+  const idOfFolder = (folder: string) =>
+    fs.readFileString(path.join(folder, "manifest.json")).pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(ExtensionManifestJson)),
+      Effect.map((manifest) =>
+        unpackedExtensionIdOf(folder, manifest, process.platform === "win32"),
+      ),
+      Effect.option,
+    );
+
   /** Loads the extension, if it is on: answers why it did not load, or null. */
   const load = (entry: Known) =>
-    Effect.tryPromise({
-      try: () => shared.extensions.loadExtension(entry.folder, { allowFileAccess: false }),
-      catch: (cause) => (cause instanceof Error ? cause.message : String(cause)),
-    }).pipe(
+    idOfFolder(entry.folder).pipe(
+      Effect.flatMap((id) =>
+        Option.isNone(id)
+          ? Effect.fail(`No extension's manifest.json is in ${entry.folder}.`)
+          : id.value === entry.id
+            ? Effect.void
+            : // A folder whose id is not the one it had, its manifest's key changed under it, is
+              // left unloaded: it would take the place of the extension that has that id.
+              Effect.fail(`The folder now holds another extension (${id.value}).`),
+      ),
+      Effect.andThen(
+        Effect.tryPromise({
+          try: () => shared.extensions.loadExtension(entry.folder, { allowFileAccess: false }),
+          catch: (cause) => (cause instanceof Error ? cause.message : String(cause)),
+        }),
+      ),
       Effect.flatMap((loaded) =>
         loaded.id === entry.id
           ? Effect.void
-          : // A folder whose id is not the one it had: its manifest's key changed under it.
-            Effect.andThen(
+          : Effect.andThen(
               Effect.sync(() => shared.extensions.removeExtension(loaded.id)),
               Effect.fail(`The folder now holds another extension (${loaded.id}).`),
             ),
@@ -282,6 +313,8 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
   let telling = false;
   /** The tab the person has in front of them, which the library keeps as the active one. */
   let front: WebContents | null = null;
+  /** The shared tabs the library has been told of. */
+  const tabs = new WeakSet<WebContents>();
   const asTelling = (tell: () => void) => {
     telling = true;
     try {
@@ -299,7 +332,14 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
             return [contents, options.window];
           },
           selectTab: (contents) => {
-            if (!telling) options.bringToFront(contents);
+            if (telling || options.bringToFront(contents)) return;
+            // A bot's tab, which an extension may not take from it: the person's
+            // is the active one again once the library is done with its call.
+            queueMicrotask(() => {
+              const person = front;
+              if (library === null || person === null || !tabs.has(person)) return;
+              if (!person.isDestroyed()) asTelling(() => library.selectTab(person));
+            });
           },
           removeTab: (contents) => {
             if (!contents.isDestroyed()) options.closeTab(contents);
@@ -307,6 +347,20 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
         })
       : null;
   if (library !== null) ElectronChromeExtensions.handleCRXProtocol(electronSession.defaultSession);
+  // The library's own popup, a window of its own, which the app never shows: it makes one for an
+  // extension's `chrome.action.openPopup()`, and for a press the toolbar sent while it showed the
+  // button without the popup the extension had just set. Closed as it is made, before its page
+  // loads; the browser's window opens the popup instead, under its button.
+  library?.on("browser-action-popup-created", (made: unknown) => {
+    if (typeof made !== "object" || made === null) return;
+    const window: unknown = Reflect.get(made, "browserWindow");
+    if (window instanceof BrowserWindow && !window.isDestroyed()) window.destroy();
+    const extension = Schema.decodeUnknownOption(BrowserExtensionId)(
+      Reflect.get(made, "extensionId"),
+    );
+    if (Option.isSome(extension) && shown?.extension !== extension.value)
+      options.popupAsked(extension.value);
+  });
 
   // -------------------------------------------------------------------------
   // Popups
@@ -315,6 +369,8 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     readonly extension: BrowserExtensionId;
     readonly view: WebContentsView;
     readonly window: BrowserWindow;
+    /** Closes it with its window, which outlives it: taken off the window as it closes. */
+    readonly windowClosed: () => void;
   }
   /** The popup open, one at a time, as Chrome has it. */
   let shown: Popup | null = null;
@@ -324,7 +380,10 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     if (shown !== popup) return;
     shown = null;
     if (byBlur) lastClosed = { extension: popup.extension, at: millis() };
-    if (!popup.window.isDestroyed()) popup.window.contentView.removeChildView(popup.view);
+    if (!popup.window.isDestroyed()) {
+      popup.window.off("closed", popup.windowClosed);
+      popup.window.contentView.removeChildView(popup.view);
+    }
     if (!popup.view.webContents.isDestroyed()) popup.view.webContents.close();
   };
   function closePopups(which: (popup: Popup) => boolean) {
@@ -355,7 +414,12 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
         enablePreferredSizeMode: true,
       },
     });
-    const popup: Popup = { extension, view, window };
+    const popup: Popup = {
+      extension,
+      view,
+      window,
+      windowClosed: () => closePopup(popup, false),
+    };
     shown = popup;
     const contents = view.webContents;
     const layout = (width: number, height: number) => {
@@ -399,7 +463,7 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
       closePopup(popup, false);
       return { action: "deny" };
     });
-    window.once("closed", () => closePopup(popup, false));
+    window.once("closed", popup.windowClosed);
     contents.loadURL(url).catch(() => closePopup(popup, false));
   };
 
@@ -431,25 +495,22 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
     );
     const folder = picked.canceled ? undefined : picked.filePaths[0];
     if (folder === undefined) return;
+    const refuse = (message: string) =>
+      Effect.promise(() => dialog.showMessageBox({ type: "warning", message, detail: folder }));
+    const { t } = options.language.i18n();
+    // Its id first: loaded, one whose id another extension here has would take that one's place.
+    const id = yield* idOfFolder(folder);
+    if (Option.isNone(id)) return yield* refuse(t("desktopBrowser.extensions.loadFailed"));
+    const already = known.get(id.value);
+    if (already !== undefined)
+      return yield* refuse(t("desktopBrowser.extensions.alreadyLoaded", { name: already.name }));
     const loaded = yield* Effect.tryPromise({
       try: () => shared.extensions.loadExtension(folder, { allowFileAccess: false }),
       catch: (cause) => (cause instanceof Error ? cause.message : String(cause)),
     }).pipe(Effect.option);
-    if (Option.isNone(loaded)) {
-      yield* Effect.promise(() =>
-        dialog.showMessageBox({
-          type: "warning",
-          message: options.language.i18n().t("desktopBrowser.extensions.loadFailed"),
-          detail: folder,
-        }),
-      );
-      return;
-    }
-    const id = Schema.decodeOption(BrowserExtensionId)(loaded.value.id);
-    // One whose id another extension here has already stays out: it would take its place.
-    if (Option.isNone(id) || known.has(id.value)) {
-      if (Option.isSome(id) && !known.has(id.value)) shared.extensions.removeExtension(id.value);
-      return;
+    if (Option.isNone(loaded) || loaded.value.id !== id.value) {
+      if (Option.isSome(loaded)) shared.extensions.removeExtension(loaded.value.id);
+      return yield* refuse(t("desktopBrowser.extensions.loadFailed"));
     }
     const entry: Known = {
       id: id.value,
@@ -610,8 +671,6 @@ export const makeExtensions = Effect.fn("DesktopBrowser.extensions")(function* (
         },
       ];
     });
-
-  const tabs = new WeakSet<WebContents>();
 
   return {
     state: () => ({

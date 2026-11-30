@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
+import type { BrowserExtensionId } from "@j3-bots/contracts";
 import type { DesktopBrowserCommand, DesktopBrowserTab } from "@j3-bots/desktop-bridge";
 import type { DesktopExtension, ExtensionActions } from "@j3-bots/desktop-bridge/extensions";
 import { PuzzleIcon } from "lucide-react";
-import { type MouseEvent, useEffect, useRef, useState } from "react";
+import { type MouseEvent, type Ref, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useI18n } from "../../../app/context";
 import { MenuItem, MenuSeparator } from "../../../components/ui/menu";
 import { cn } from "../../../lib/cn";
@@ -18,8 +19,10 @@ import { control, popup } from "../controls";
 // (its icon, its badge, its title), and the extensions menu, which lists
 // every extension with a button and leads to their page. A press opens the
 // extension's popup under its button, which the app draws, or tells the
-// extension, when it shows none. A private tab runs no extension: there the
-// menu says so.
+// extension, when it shows none. An extension that asks to show its popup
+// (`chrome.action.openPopup`) has it opened as a press would, under the
+// extensions menu when its button is not pinned. A private tab runs no
+// extension: there the menu says so.
 
 /** What an extension's button shows on the tab `tab`: what it set there, over its defaults. */
 type Shown = ExtensionActions["actions"][number];
@@ -87,7 +90,7 @@ export function ExtensionButtons({
   const withButton = all.filter((extension) => extension.buttonIcon !== null);
   const actions = useExtensionActions(extensions);
   const trigger = useRef<HTMLButtonElement>(null);
-  if (state === null || state.unavailable !== null || all.length === 0) return null;
+  const buttons = useRef(new Map<BrowserExtensionId, HTMLButtonElement>());
   const tabId = tab?.extensionTab ?? null;
 
   const press = (extension: DesktopExtension, under: HTMLElement | null) => {
@@ -107,6 +110,17 @@ export function ExtensionButtons({
     });
   };
 
+  // Only an extension that has a popup on the tab: one with none is not pressed for it.
+  const popupAsked = useEffectEvent((id: BrowserExtensionId) => {
+    const extension = withButton.find((each) => each.id === id);
+    if (extension === undefined || tabId === null) return;
+    if ((shownOn(actions, extension, tabId)?.popup ?? "") === "") return;
+    press(extension, (extension.pinned ? buttons.current.get(id) : undefined) ?? trigger.current);
+  });
+  useEffect(() => extensions.onPopupAsked((id) => popupAsked(id)), [extensions]);
+
+  if (state === null || state.unavailable !== null || all.length === 0) return null;
+
   return (
     <>
       {tabId !== null &&
@@ -115,6 +129,10 @@ export function ExtensionButtons({
           .map((extension) => (
             <ExtensionButton
               key={extension.id}
+              ref={(button) => {
+                if (button === null) buttons.current.delete(extension.id);
+                else buttons.current.set(extension.id, button);
+              }}
               extension={extension}
               shown={shownOn(actions, extension, tabId)}
               icon={iconFor(extension, tabId, shownOn(actions, extension, tabId)?.iconModified)}
@@ -170,11 +188,13 @@ export function ExtensionButtons({
 }
 
 function ExtensionButton({
+  ref,
   extension,
   shown,
   icon,
   onPress,
 }: {
+  readonly ref: Ref<HTMLButtonElement>;
   readonly extension: DesktopExtension;
   readonly shown: Omit<Shown, "tabs"> | null;
   readonly icon: string | null;
@@ -184,6 +204,7 @@ function ExtensionButton({
   const badge = shown?.text ?? "";
   return (
     <button
+      ref={ref}
       type="button"
       className={cn(control, "relative")}
       title={title}

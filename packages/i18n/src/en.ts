@@ -707,6 +707,8 @@ export const en = {
   "desktopBrowser.extensions.manage": "Manage extensions",
   "desktopBrowser.extensions.loadUnpacked": "Load unpacked",
   "desktopBrowser.extensions.loadFailed": "That folder holds no extension this browser can load.",
+  "desktopBrowser.extensions.alreadyLoaded":
+    "{name} is already here: that folder holds the same extension.",
   "desktopBrowser.extensions.noSandbox":
     "Extensions need Chromium’s sandbox, which is off in this copy of the app, so none of them runs. Start it without --no-sandbox to use them.",
   "desktopBrowser.extensions.bundled": "Comes with J3 Bots",

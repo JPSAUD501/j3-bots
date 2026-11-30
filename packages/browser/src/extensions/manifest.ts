@@ -40,13 +40,38 @@ export type ExtensionManifest = typeof ExtensionManifest.Type;
 /** The manifest as `manifest.json` holds it, as text. */
 export const ExtensionManifestJson = Schema.fromJsonString(ExtensionManifest);
 
-/** The id Chromium gives an extension whose public key, DER `SubjectPublicKeyInfo`, is `key`. */
-export const extensionIdOf = (key: Uint8Array): BrowserExtensionId =>
+/** Chromium's id of `bytes`: the first 16 bytes of their SHA-256, each hex digit as a letter from `a`. */
+const idOfBytes = (bytes: Uint8Array): BrowserExtensionId =>
   BrowserExtensionId.make(
-    [...NodeCrypto.createHash("sha256").update(key).digest().subarray(0, 16).toString("hex")]
+    [...NodeCrypto.createHash("sha256").update(bytes).digest().subarray(0, 16).toString("hex")]
       .map((digit) => String.fromCharCode(97 + Number.parseInt(digit, 16)))
       .join(""),
   );
+
+/** The id Chromium gives an extension whose public key, DER `SubjectPublicKeyInfo`, is `key`. */
+export const extensionIdOf = (key: Uint8Array): BrowserExtensionId => idOfBytes(key);
+
+/**
+ * The id Chromium gives the extension it loads unpacked from `folder`, an
+ * absolute path, whose manifest is `manifest`: its key's, when it has one
+ * (base64, or PEM), else its folder's, the path's own bytes as the system
+ * spells it, UTF-16 on Windows with its drive letter upper-case (**Read** in
+ * Chromium's `extensions/common/extension.cc`, `InitExtensionID`, and
+ * `components/crx_file/id_util.cc`, `GenerateIdForPath`).
+ */
+export const unpackedExtensionIdOf = (
+  folder: string,
+  manifest: ExtensionManifest,
+  windows: boolean,
+): BrowserExtensionId => {
+  if (manifest.key !== undefined)
+    return idOfBytes(
+      Buffer.from(manifest.key.replaceAll(/-----[^-]+-----/g, "").replaceAll(/\s/g, ""), "base64"),
+    );
+  if (!windows) return idOfBytes(Buffer.from(folder, "utf8"));
+  const drive = /^[a-z]:/.test(folder) ? `${folder[0]?.toUpperCase()}${folder.slice(1)}` : folder;
+  return idOfBytes(Buffer.from(drive, "utf16le"));
+};
 
 /** A match pattern, as `permissions` held host access in MV2: anything with a scheme, or `<all_urls>`. */
 const isHostPattern = (entry: string) => entry === "<all_urls>" || entry.includes("://");

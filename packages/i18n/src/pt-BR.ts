@@ -708,6 +708,8 @@ const sentences = {
   "desktopBrowser.extensions.loadUnpacked": "Carregar sem compactação",
   "desktopBrowser.extensions.loadFailed":
     "Essa pasta não tem uma extensão que este navegador consiga carregar.",
+  "desktopBrowser.extensions.alreadyLoaded":
+    "{name} já está aqui: essa pasta tem a mesma extensão.",
   "desktopBrowser.extensions.noSandbox":
     "As extensões precisam da sandbox do Chromium, que está desligada nesta cópia do app, então nenhuma roda. Abra o app sem --no-sandbox para usá-las.",
   "desktopBrowser.extensions.bundled": "Vem com o J3 Bots",

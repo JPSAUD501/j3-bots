@@ -14,4 +14,5 @@ export {
   extensionIdOf,
   hostAccessOf,
   optionsPageOf,
+  unpackedExtensionIdOf,
 } from "./manifest.ts";

@@ -222,6 +222,7 @@ const bridge: DesktopBridge = {
       .invoke(EXTENSIONS_REMOTE, BROWSER_PARTITION, "browserAction.activate", press)
       .catch(() => undefined);
   },
+  onExtensionPopup: (listener) => listen(IPC_CHANNELS.browserExtensionPopup, listener),
   setBrowserSpelling: (spelling) => ipcRenderer.invoke(IPC_CHANNELS.setBrowserSpelling, spelling),
   importSources: () => ipcRenderer.invoke(IPC_CHANNELS.importSources),
   importPreview: (source) => ipcRenderer.invoke(IPC_CHANNELS.importPreview, source),

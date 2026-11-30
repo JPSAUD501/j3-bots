@@ -320,4 +320,5 @@ export const sampleDesktopExtensions = (
   actions: () => Promise.resolve({ actions: [] }),
   onActions: () => () => {},
   press: () => {},
+  onPopupAsked: () => () => {},
 });
