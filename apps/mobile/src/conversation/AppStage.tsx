@@ -101,12 +101,12 @@ export interface LiveApp {
 }
 
 /** An app the stage shows: a connector's by its view, a bot's by its id. */
-export type StageKey = ConnectorAppViewId | BotAppId;
+type StageKey = ConnectorAppViewId | BotAppId;
 
 const isBotApp = Schema.is(BotAppId);
 
 /** An app shown other than in the reply: a connector's, or a bot's. */
-export type StagedApp =
+type StagedApp =
   | {
       readonly _tag: "connector";
       readonly app: ConnectorAppRef;

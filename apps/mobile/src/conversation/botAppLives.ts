@@ -432,5 +432,3 @@ export function botAppLives(first: BotAppSurroundings, unstage: (appId: BotAppId
     },
   };
 }
-
-export type BotAppLives = ReturnType<typeof botAppLives>;

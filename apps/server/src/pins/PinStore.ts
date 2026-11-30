@@ -28,7 +28,7 @@ const isRoomId = Schema.is(RoomId);
 const isAppId = Schema.is(BotAppId);
 
 /** The key a `pins` row stores, read back; null for one no build of this server writes. */
-export const pinKeyOf = (text: string): PinKey | null => {
+const pinKeyOf = (text: string): PinKey | null => {
   const at = text.indexOf(":");
   const kind = text.slice(0, at);
   const id = text.slice(at + 1);

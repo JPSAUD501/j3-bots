@@ -61,7 +61,7 @@ export const MAX_CONNECTOR_APP_MESSAGE_LENGTH = 24 * 1024 * 1024;
 export const DENIED = -32000;
 
 /** JSON-RPC's own codes. */
-export const METHOD_NOT_FOUND = -32601;
+const METHOD_NOT_FOUND = -32601;
 export const INVALID_PARAMS = -32602;
 export const INTERNAL_ERROR = -32603;
 
@@ -195,7 +195,7 @@ const containerOf = (display: ConnectorAppDisplay): Schema.JsonObject => {
  * Where the app is drawn, as `hostContext` says it. The frame always sits
  * inside the screen's safe area, under any bar or notch, so it has no inset.
  */
-export const placeContext = (place: ConnectorAppPlace): Schema.JsonObject => ({
+const placeContext = (place: ConnectorAppPlace): Schema.JsonObject => ({
   theme: place.appearance,
   styles: {
     variables: {

@@ -32,7 +32,7 @@ import { applyWrite, namedIds } from "./appSchema.ts";
 import { BotApps } from "./BotApps.ts";
 
 /** The most writes one app takes in a second, from everyone together. */
-export const MAX_APP_WRITES_PER_SECOND = 20;
+const MAX_APP_WRITES_PER_SECOND = 20;
 
 /** An app's records, as a bot or a channel reads them. */
 export interface AppSnapshot {
