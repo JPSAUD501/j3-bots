@@ -136,4 +136,42 @@ describe("the browser's shortcuts", () => {
     assert.isFalse(shortcutIsReserved("closeTab", full));
     assert.isTrue(shortcutIsReserved("fullscreen", full));
   });
+
+  it("moves between tabs with Ctrl+PgDn and Ctrl+PgUp, and on a Mac with ⌥⌘→ and ⇧⌘]", () => {
+    assert.strictEqual(browserShortcutOf(press("PageDown", { ctrl: true }), pc), "nextTab");
+    assert.strictEqual(browserShortcutOf(press("PageUp", { ctrl: true }), mac), "previousTab");
+    assert.strictEqual(
+      browserShortcutOf(press("ArrowRight", { meta: true, alt: true }), mac),
+      "nextTab",
+    );
+    assert.strictEqual(
+      browserShortcutOf(press("{", { code: "BracketLeft", meta: true, shift: true }), mac),
+      "previousTab",
+    );
+    // Ctrl+Shift+PgDn still moves the tab itself.
+    assert.strictEqual(
+      browserShortcutOf(press("PageDown", { ctrl: true, shift: true }), pc),
+      "moveTabLater",
+    );
+  });
+
+  it("goes to the address with Alt+D and F6 as well as Ctrl+L", () => {
+    assert.strictEqual(browserShortcutOf(press("d", { alt: true }), pc), "address");
+    assert.strictEqual(browserShortcutOf(press("F6"), pc), "address");
+    assert.isNull(browserShortcutOf(press("d", { alt: true }), mac));
+  });
+
+  it("reloads from the network with Ctrl+Shift+R, Shift+F5 and Ctrl+F5", () => {
+    assert.strictEqual(
+      browserShortcutOf(press("R", { ctrl: true, shift: true }), pc),
+      "reloadSkippingCache",
+    );
+    assert.strictEqual(
+      browserShortcutOf(press("r", { meta: true, shift: true }), mac),
+      "reloadSkippingCache",
+    );
+    assert.strictEqual(browserShortcutOf(press("F5", { shift: true }), pc), "reloadSkippingCache");
+    assert.strictEqual(browserShortcutOf(press("F5", { ctrl: true }), pc), "reloadSkippingCache");
+    assert.strictEqual(browserShortcutOf(press("F5"), pc), "reload");
+  });
 });

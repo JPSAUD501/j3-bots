@@ -275,6 +275,8 @@ export function DesktopBrowser({
         return command({ _tag: "forward", tab: ref });
       case "reload":
         return command({ _tag: "reload", tab: ref });
+      case "reloadSkippingCache":
+        return command({ _tag: "reload", tab: ref, skipCache: true });
       case "stop":
         return command({ _tag: "stop", tab: ref });
       case "find":

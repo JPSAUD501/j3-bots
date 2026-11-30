@@ -61,3 +61,12 @@ export const completionKept = (text: string, rest: string, value: string): strin
     ? rest.slice(added.length)
     : "";
 };
+
+/**
+ * What Ctrl+Enter goes to for `typed`: a single word made a `.com` site,
+ * `www.` before it, as Chrome does; anything else as typed.
+ */
+export const asDotCom = (typed: string): string => {
+  const word = typed.trim();
+  return /^[\p{L}\p{N}-]+$/u.test(word) ? `www.${word}.com` : typed;
+};

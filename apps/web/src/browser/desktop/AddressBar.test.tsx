@@ -61,6 +61,7 @@ function mount(answer: (text: string) => Promise<ReadonlyArray<BrowserSuggestion
         tab={TAB}
         command={(command) => commands.push(command)}
         addressRef={addressRef}
+        mac={false}
         onCover={() => {}}
       />,
     ),
@@ -83,9 +84,12 @@ const typeIn = async (input: HTMLInputElement, text: string, inputType = "insert
   });
 };
 
-const pressEnter = (input: HTMLInputElement) =>
+const pressEnter = (
+  input: HTMLInputElement,
+  held: { readonly altKey?: boolean; readonly ctrlKey?: boolean } = {},
+) =>
   act(() => {
-    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, ...held }));
   });
 
 const SHOP_CART: BrowserSuggestion = {
@@ -204,5 +208,21 @@ describe("the address bar", () => {
     await typeIn(input, "shop");
     expect(input.value).toBe("shop.example/cart");
     expect(asked.map(({ complete }) => complete)).toEqual([true, false, false, true]);
+  });
+
+  it("opens what Alt+Enter takes in a new tab beside this one", async () => {
+    const { commands, input } = mount(() => Promise.resolve([SHOP_CART]));
+    await typeIn(input, "shop.example/ca");
+    pressEnter(input, { altKey: true });
+    expect(commands).toEqual([
+      { _tag: "open", input: "https://shop.example/cart", private: TAB.private, beside: TAB.ref },
+    ]);
+  });
+
+  it("goes to the word typed as a .com site with Ctrl+Enter, whatever is suggested", async () => {
+    const { commands, input } = mount(() => Promise.resolve([SHOP_CART]));
+    await typeIn(input, "shop");
+    pressEnter(input, { ctrlKey: true });
+    expect(commands).toEqual([{ _tag: "go", tab: TAB.ref, input: "www.shop.com" }]);
   });
 });

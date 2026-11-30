@@ -444,7 +444,8 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("go", { ...OnTab, input: Text(8192) }),
   Schema.TaggedStruct("back", OnTab),
   Schema.TaggedStruct("forward", OnTab),
-  Schema.TaggedStruct("reload", OnTab),
+  /** Loads the page again, from the network alone when `skipCache`, as Chrome's Ctrl+Shift+R does. */
+  Schema.TaggedStruct("reload", { ...OnTab, skipCache: Schema.optionalKey(Schema.Boolean) }),
   Schema.TaggedStruct("stop", OnTab),
   Schema.TaggedStruct("zoom", { ...OnTab, to: Schema.Literals(["in", "out", "reset"]) }),
   /** Finds `text` in the page, the next match (`forward`) or the one before. */
@@ -743,6 +744,7 @@ export const BrowserShortcut = Schema.Literals([
   "back",
   "forward",
   "reload",
+  "reloadSkippingCache",
   "stop",
   "find",
   "zoomIn",
@@ -797,6 +799,7 @@ const TAKES_THE_KEYS: Readonly<Record<BrowserShortcut, boolean>> = {
   back: false,
   forward: false,
   reload: false,
+  reloadSkippingCache: false,
   stop: false,
   find: true,
   zoomIn: false,
@@ -852,6 +855,7 @@ const RESERVED: Readonly<Record<BrowserShortcut, boolean>> = {
   back: false,
   forward: false,
   reload: false,
+  reloadSkippingCache: false,
   stop: false,
   find: false,
   zoomIn: false,
@@ -1004,24 +1008,39 @@ export const browserShortcutOf = (
   if (options.mac && ctrl && meta && !shift && !alt && key === "f") return "fullscreen";
   if (options.mac && meta && alt && !ctrl && !shift && pressed.code === "KeyI") return "devTools";
   if (key === "Tab" && ctrl && !alt) return shift ? "previousTab" : "nextTab";
+  // Ctrl+PgDn and Ctrl+PgUp, on a Mac too.
+  if (ctrl && !meta && !alt && !shift && (key === "PageDown" || key === "PageUp")) {
+    return key === "PageDown" ? "nextTab" : "previousTab";
+  }
   if (!command) {
     if (alt && !ctrl && !meta && !shift && !options.mac) {
       if (key === "ArrowLeft") return "back";
       if (key === "ArrowRight") return "forward";
+      if (key === "d") return "address";
     }
     if (!ctrl && !meta && !alt && !shift) {
       if (key === "F5") return "reload";
       if (key === "F12") return "devTools";
+      if (key === "F6" && !options.mac) return "address";
       if (key === "F11" && !options.mac) return "fullscreen";
       if (key === "Escape" && options.loading) return "stop";
     }
+    if (shift && !ctrl && !meta && !alt && key === "F5") return "reloadSkippingCache";
     return null;
   }
-  // A Mac shows a page's source with ⌥⌘U.
+  // A Mac shows a page's source with ⌥⌘U, and moves between tabs with ⌥⌘→ and ⌥⌘←.
   if (options.mac && alt && !shift && pressed.code === "KeyU") return "viewSource";
+  if (options.mac && alt && !shift && (key === "ArrowRight" || key === "ArrowLeft")) {
+    return key === "ArrowRight" ? "nextTab" : "previousTab";
+  }
   if (alt) return null;
   if (shift) {
+    // And with ⇧⌘] and ⇧⌘[, read by the key's place: Shift makes them braces.
+    if (options.mac && pressed.code === "BracketRight") return "nextTab";
+    if (options.mac && pressed.code === "BracketLeft") return "previousTab";
     switch (key) {
+      case "r":
+        return "reloadSkippingCache";
       case "n":
         return "newPrivateTab";
       case "w":
@@ -1063,6 +1082,8 @@ export const browserShortcutOf = (
       return "address";
     case "r":
       return "reload";
+    case "F5":
+      return "reloadSkippingCache";
     case "f":
       return "find";
     case "=":

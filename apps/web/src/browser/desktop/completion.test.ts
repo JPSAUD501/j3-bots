@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BrowserSuggestion } from "@j3-bots/desktop-bridge";
 import { describe, expect, it } from "vite-plus/test";
-import { completionKept, completionOf } from "./completion";
+import { asDotCom, completionKept, completionOf } from "./completion";
 
 const visited = (url: string): BrowserSuggestion => ({
   _tag: "visited",
@@ -55,5 +55,14 @@ describe("the completion kept while typing on", () => {
     expect(completionKept("shop", ".example", "shopx")).toBe("");
     expect(completionKept("shop", ".example", "shp")).toBe("");
     expect(completionKept("shop", ".example", "shop")).toBe("");
+  });
+});
+
+describe("Ctrl+Enter in the address", () => {
+  it("makes a single word a .com site, and leaves anything else as typed", () => {
+    expect(asDotCom("exemplo")).toBe("www.exemplo.com");
+    expect(asDotCom(" padaria-sol ")).toBe("www.padaria-sol.com");
+    expect(asDotCom("exemplo.org")).toBe("exemplo.org");
+    expect(asDotCom("pão de queijo")).toBe("pão de queijo");
   });
 });

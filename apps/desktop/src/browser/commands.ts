@@ -428,7 +428,8 @@ export const makeCommand = (options: {
         used(asked.tab);
         const failed = strip.at(asked.tab)?.failed ?? null;
         tab.navigationAsked();
-        if (failed === null) contents.reload();
+        if (failed === null && asked.skipCache === true) contents.reloadIgnoringCache();
+        else if (failed === null) contents.reload();
         else contents.loadURL(failed.url).catch(() => undefined);
         return;
       }
