@@ -119,7 +119,12 @@ describe.skipIf(executablePath === undefined)("a sign-in kept in IndexedDB", () 
         );
         const signIns = yield* makeSignIns({ jar, digests: makeDigests(key) });
         const tab = BrowserTabRef.make("tab-1");
-        const launch = { executable: executablePath, platform: "linux64" } as const;
+        // One profile folder for both, as the server keeps one under its home.
+        const launch = {
+          executable: executablePath,
+          platform: "linux64",
+          profile: path.join(folder, "profile"),
+        } as const;
 
         // The first browser: signed out, then signed in, then closed.
         const first = yield* Scope.make();
@@ -132,13 +137,18 @@ describe.skipIf(executablePath === undefined)("a sign-in kept in IndexedDB", () 
         assert.strictEqual(yield* stateOf(before, tab), "Signed in as fake-user@example.test");
         yield* onBefore.flush;
         yield* Scope.close(first, Exit.void);
+        assert.isFalse(yield* fs.exists(launch.profile));
 
-        // A fresh browser, with nothing of the first but what the jar kept.
+        // A fresh browser, with nothing of the first but what the jar kept: not even what a
+        // crash would have left in its profile.
+        yield* fs.makeDirectory(launch.profile);
+        yield* fs.writeFileString(path.join(launch.profile, "left"), "by a crash");
         const after = yield* launchServerHost(launch);
         const onAfter = yield* attached(signIns, after);
         yield* onAfter.prepare(`${origin}/`);
         yield* after.open({ tab, url: `${origin}/`, background: true, private: false });
         assert.strictEqual(yield* stateOf(after, tab), "Signed in as fake-user@example.test");
+        assert.isFalse(yield* fs.exists(path.join(launch.profile, "left")));
       }).pipe(Effect.scoped, Effect.provide([NodeServices.layer, NodeHttpServer.layerTest])),
     120_000,
   );
@@ -149,7 +159,12 @@ describe.skipIf(executablePath === undefined)("a sign-in kept in IndexedDB", () 
       Effect.gen(function* () {
         if (executablePath === undefined) return;
         const origin = yield* appSite;
-        const host = yield* launchServerHost({ executable: executablePath, platform: "linux64" });
+        const fs = yield* FileSystem.FileSystem;
+        const host = yield* launchServerHost({
+          executable: executablePath,
+          platform: "linux64",
+          profile: yield* fs.makeTempDirectoryScoped({ prefix: "j3-server-browser-profile-" }),
+        });
         const tab = BrowserTabRef.make("tab-1");
         // The app's page opens its database, at version 1, and never lets go.
         yield* host.open({ tab, url: `${origin}/`, background: true, private: false });

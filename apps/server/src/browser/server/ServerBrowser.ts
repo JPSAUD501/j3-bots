@@ -153,7 +153,17 @@ export const layer = Layer.effect(
           Effect.provideService(FileSystem.FileSystem, fs),
           Effect.provideService(Path.Path, path),
         );
-        return yield* launchServerHost({ executable, platform: platform.value, extensions }).pipe(
+        // Its profile, which holds the sign-ins written into it as it runs: under the home, where a
+        // start empties what a crash left, not in the system's temporary folder.
+        const profile = yield* files
+          .writable(path.join(home, "browser", "profile"))
+          .pipe(Effect.mapError(() => new ServerBrowserUnavailable({ reason: "failed" })));
+        return yield* launchServerHost({
+          executable,
+          platform: platform.value,
+          profile,
+          extensions,
+        }).pipe(
           Effect.provideService(FileSystem.FileSystem, fs),
           Effect.provideService(Path.Path, path),
           Effect.tap(() => learnStart(false)),

@@ -229,17 +229,19 @@ const extensionSwitches = (folders: ReadonlyArray<string>) =>
 
 /**
  * Launches the browser at `executable` over a pipe, which only this process
- * holds, with one context, for as long as the scope lives. Its profile is a
- * private temporary folder, removed with it: extensions run only in a
- * profile of their own (`launchPersistentContext`), and nothing is kept from
- * one start to the next. Sign-ins are written into it through `writeCookies`
- * and `writeStorage`; nothing seeds it at launch. The files a bot uploads
- * and the browser downloads live in another private temporary folder,
- * removed with it.
+ * holds, with one context, for as long as the scope lives. Its profile is
+ * the folder `profile`, emptied before it starts and removed as it closes:
+ * extensions run only in a profile of their own (`launchPersistentContext`),
+ * and nothing is kept from one start to the next, not even what a crash
+ * left. Sign-ins are written into it through `writeCookies` and
+ * `writeStorage`; nothing seeds it at launch. The files a bot uploads and
+ * the browser downloads live in a private temporary folder, removed with it.
  */
 export const launchServerHost = (input: {
   readonly executable: string;
   readonly platform: ChromePlatform;
+  /** The folder its profile is in, the server's own; whatever is there is removed first. */
+  readonly profile: string;
   /**
    * Where a site's icon may be fetched from: the public internet alone
    * unless said, as a check whose fake sites are on the loopback says.
@@ -260,9 +262,12 @@ export const launchServerHost = (input: {
     const filesRoot = yield* fs
       .makeTempDirectoryScoped({ prefix: "j3-bots-browser-" })
       .pipe(Effect.mapError((cause) => failureOf(cause)));
-    const profile = yield* fs
-      .makeTempDirectoryScoped({ prefix: "j3-bots-browser-profile-" })
-      .pipe(Effect.mapError((cause) => failureOf(cause)));
+    const profile = input.profile;
+    const emptied = fs.remove(profile, { recursive: true, force: true });
+    yield* Effect.acquireRelease(
+      Effect.andThen(emptied, fs.makeDirectory(profile, { recursive: true, mode: 0o700 })),
+      () => Effect.ignore(emptied),
+    ).pipe(Effect.mapError((cause) => failureOf(cause)));
     const switches = extensionSwitches(input.extensions ?? []);
     const context: BrowserContext = yield* Effect.acquireRelease(
       Effect.tryPromise({

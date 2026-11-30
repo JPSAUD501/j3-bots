@@ -13,6 +13,12 @@ import * as NetAddress from "effect/net/NetAddress";
 import * as Schedule from "effect/Schedule";
 import { launchServerHost } from "./ServerHost.ts";
 
+/** A profile folder of the test's own, as the server keeps one under its home. */
+const tempProfile = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  return yield* fs.makeTempDirectoryScoped({ prefix: "j3-server-browser-profile-" });
+});
+
 // The server's own browser against a page this test serves on the loopback:
 // nothing leaves the machine.
 
@@ -67,7 +73,11 @@ describe.skipIf(executablePath === undefined)("the server's browser", () => {
       Effect.gen(function* () {
         if (executablePath === undefined) return;
         const origin = yield* localSite;
-        const host = yield* launchServerHost({ executable: executablePath, platform: "linux64" });
+        const host = yield* launchServerHost({
+          executable: executablePath,
+          platform: "linux64",
+          profile: yield* tempProfile,
+        });
         const tab = BrowserTabRef.make("tab-1");
         yield* host.open({ tab, url: `${origin}/headers`, background: true, private: false });
         const { value } = yield* host.evaluate({
@@ -99,7 +109,11 @@ describe.skipIf(executablePath === undefined)("the server's browser", () => {
       Effect.gen(function* () {
         if (executablePath === undefined) return;
         const origin = yield* localSite;
-        const host = yield* launchServerHost({ executable: executablePath, platform: "linux64" });
+        const host = yield* launchServerHost({
+          executable: executablePath,
+          platform: "linux64",
+          profile: yield* tempProfile,
+        });
         const tab = BrowserTabRef.make("tab-1");
         const evaluate = (expression: string) =>
           Effect.map(host.evaluate({ tab, expression, awaitPromise: false }), ({ value }) => value);
@@ -129,6 +143,7 @@ describe.skipIf(executablePath === undefined)("the server's browser", () => {
         const host = yield* launchServerHost({
           executable: executablePath,
           platform: "linux64",
+          profile: yield* tempProfile,
           // The site is on the loopback, which no icon is fetched from otherwise.
           iconNetwork: "loopback-too",
         });
@@ -192,6 +207,7 @@ describe.skipIf(executablePath === undefined)("the server's browser", () => {
         const host = yield* launchServerHost({
           executable: executablePath,
           platform: "linux64",
+          profile: yield* tempProfile,
           extensions: [extension],
         });
         const tab = BrowserTabRef.make("tab-1");
