@@ -130,7 +130,12 @@ const driven = Effect.gen(function* () {
     }),
   );
   const cdp = yield* Effect.promise(() => page.context().newCDPSession(page));
-  const driver = yield* makeDriverPage({ tab: BrowserTabRef.make("tab-1"), page, cdp });
+  const driver = yield* makeDriverPage({
+    tab: BrowserTabRef.make("tab-1"),
+    page,
+    cdp,
+    passkeys: "wait",
+  });
   return { driver, page, cdp };
 });
 

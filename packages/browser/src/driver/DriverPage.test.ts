@@ -2,6 +2,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import {
   type BrowserHostError,
+  type BrowserPageState,
   type BrowserScreencastFrame,
   BrowserTabRef,
   MAX_BROWSER_SNAPSHOT_LENGTH,
@@ -13,15 +14,27 @@ import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { chromium } from "playwright-core";
+import { chromium, type Route } from "playwright-core";
 import type { OwnViewport } from "./emulation.ts";
+import type { PasskeyMode } from "./passkeys.ts";
 import { MASKED_VALUE } from "./redact.ts";
-import { makeDriverPage, type PointerDrawing, type PointerReporter } from "./DriverPage.ts";
+import {
+  type DriverPage,
+  makeDriverPage,
+  type PointerDrawing,
+  type PointerReporter,
+} from "./DriverPage.ts";
 
 /** A Chromium to drive; CI and the checks set it, and without one these tests are skipped. */
 const executablePath = process.env["J3_TEST_CHROMIUM"];
 
 const SITE = "http://site.test";
+/**
+ * A site where a page may ask for a passkey: a secure context with a name.
+ * A routed `https` page has no certificate, and Chromium refuses a passkey
+ * there at once; a loopback name is secure over `http`.
+ */
+const KEYS = "http://localhost:9";
 
 /** Fake pages, served by the test itself: nothing leaves the machine. */
 const PAGES: Readonly<Record<string, string>> = {
@@ -48,10 +61,24 @@ const PAGES: Readonly<Record<string, string>> = {
     <label>Display name <input></label>
     <iframe title="Support chat" style="display: block; margin: 120px 0 0 40px; border: 7px solid; padding: 11px 5px"
       srcdoc="<button onclick='top.document.title = &quot;sent&quot;'>Send</button>"></iframe>`,
+  "/passkey": `<title>Keys</title><script>
+    const challenge = new Uint8Array(32);
+    window.signIn = (timeout) => navigator.credentials
+      .get({ publicKey: { challenge, rpId: location.hostname, ...(timeout === undefined ? {} : { timeout }) } })
+      .then((credential) => credential.type, (error) => error.name);
+    window.register = () => navigator.credentials
+      .create({ publicKey: {
+        challenge,
+        rp: { id: location.hostname, name: "Keys" },
+        user: { id: new Uint8Array(8), name: "ada@example.com", displayName: "Ada" },
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+      } })
+      .then((credential) => credential.type, (error) => error.name);
+  </script>`,
 };
 
 /** A driver over a fresh page of a Chromium launched for the test, at Playwright's own size. */
-const drivenAt = (viewport?: OwnViewport) =>
+const drivenAt = (viewport?: OwnViewport, passkeys: PasskeyMode = "wait") =>
   Effect.gen(function* () {
     const browser = yield* Effect.acquireRelease(
       Effect.promise(() =>
@@ -63,22 +90,24 @@ const drivenAt = (viewport?: OwnViewport) =>
       (opened) => Effect.promise(() => opened.close()),
     );
     const page = yield* Effect.promise(() => browser.newPage());
-    yield* Effect.promise(() =>
-      page.route(`${SITE}/**`, async (route) => {
-        const path = new URL(route.request().url()).pathname;
-        const body = PAGES[path];
-        if (path === "/refused") return route.abort("connectionrefused");
-        return body === undefined
-          ? route.fulfill({ status: 404, body: "" })
-          : route.fulfill({ contentType: "text/html", body });
-      }),
-    );
+    // Both sites serve the same pages.
+    const serve = async (route: Route) => {
+      const path = new URL(route.request().url()).pathname;
+      const body = PAGES[path];
+      if (path === "/refused") return route.abort("connectionrefused");
+      return body === undefined
+        ? route.fulfill({ status: 404, body: "" })
+        : route.fulfill({ contentType: "text/html", body });
+    };
+    yield* Effect.promise(() => page.route(`${SITE}/**`, serve));
+    yield* Effect.promise(() => page.route(`${KEYS}/**`, serve));
     const cdp = yield* Effect.promise(() => page.context().newCDPSession(page));
     return yield* makeDriverPage({
       tab: BrowserTabRef.make("tab-1"),
       page,
       cdp,
       ...(viewport === undefined ? {} : { viewport }),
+      passkeys,
     });
   });
 const driven = drivenAt();
@@ -505,4 +534,112 @@ describe.skipIf(executablePath === undefined)("makeDriverPage", () => {
       assert.deepStrictEqual(yield* laidOut, [1280, 720, 1, false]);
     }).pipe(Effect.scoped),
   );
+  describe("a page's passkey requests", () => {
+    /** The page's state once `check` holds of its passkey, within 5 s. */
+    const passkeyWhere = (
+      driver: DriverPage,
+      check: (passkey: BrowserPageState["passkey"]) => boolean,
+    ) =>
+      Effect.gen(function* () {
+        const deadline = (yield* Clock.currentTimeMillis) + 5_000;
+        for (;;) {
+          const state = yield* driver.state;
+          if (check(state.passkey)) return state.passkey;
+          if ((yield* Clock.currentTimeMillis) > deadline)
+            throw new Error(`The passkey stayed ${JSON.stringify(state.passkey)}`);
+          yield* Effect.sleep(50);
+        }
+      });
+    const value = (driver: DriverPage, expression: string) =>
+      Effect.map(driver.evaluate({ expression, awaitPromise: true }), (result) => result.value);
+
+    it.live(
+      "says one waits for the person, and ends it as their cancel does, keeping its own script's name from the page",
+      () =>
+        Effect.gen(function* () {
+          const driver = yield* drivenAt(undefined, "wait");
+          yield* driver.navigate({ kind: "url", url: `${KEYS}/passkey` }, {});
+          // Only the watch's own script holds the binding: the page never sees it.
+          assert.deepStrictEqual(
+            yield* value(
+              driver,
+              "Object.getOwnPropertyNames(globalThis).filter((name) => name.startsWith('j3pk'))",
+            ),
+            [],
+          );
+          yield* value(driver, "(window.asked = signIn(), 0)");
+          assert.deepStrictEqual(
+            yield* passkeyWhere(driver, (passkey) => passkey?.status === "waiting"),
+            { use: "sign-in", site: "localhost", status: "waiting" },
+          );
+          yield* driver.endPasskey;
+          assert.strictEqual(yield* value(driver, "window.asked"), "NotAllowedError");
+          assert.isNull(yield* passkeyWhere(driver, (passkey) => passkey === null));
+        }).pipe(Effect.scoped),
+      60_000,
+    );
+
+    it.live(
+      "ends one at the page's own time",
+      () =>
+        Effect.gen(function* () {
+          const driver = yield* drivenAt(undefined, "wait");
+          yield* driver.navigate({ kind: "url", url: `${KEYS}/passkey` }, {});
+          const started = yield* Clock.currentTimeMillis;
+          assert.strictEqual(yield* value(driver, "signIn(1000)"), "NotAllowedError");
+          assert.isBelow((yield* Clock.currentTimeMillis) - started, 5_000);
+          assert.isNull((yield* driver.state).passkey ?? null);
+        }).pipe(Effect.scoped),
+      60_000,
+    );
+
+    it.live(
+      "lets a key answer it, as the page asked",
+      () =>
+        Effect.gen(function* () {
+          const driver = yield* drivenAt(undefined, "wait");
+          yield* driver.navigate({ kind: "url", url: `${KEYS}/passkey` }, {});
+          // A security key of DevTools' own, which answers at once.
+          const keys = yield* Effect.promise(() =>
+            driver.page.context().newCDPSession(driver.page),
+          );
+          yield* Effect.promise(() => keys.send("WebAuthn.enable", { enableUI: false }));
+          yield* Effect.promise(() =>
+            keys.send("WebAuthn.addVirtualAuthenticator", {
+              options: {
+                protocol: "ctap2",
+                transport: "usb",
+                hasResidentKey: true,
+                hasUserVerification: true,
+                isUserVerified: true,
+                automaticPresenceSimulation: true,
+              },
+            }),
+          );
+          assert.strictEqual(yield* value(driver, "register()"), "public-key");
+          assert.isNull(yield* passkeyWhere(driver, (passkey) => passkey === null));
+        }).pipe(Effect.scoped),
+      60_000,
+    );
+
+    it.live(
+      "tells the page no at once where no one could answer, and says so until the next document",
+      () =>
+        Effect.gen(function* () {
+          const driver = yield* drivenAt(undefined, "refuse");
+          yield* driver.navigate({ kind: "url", url: `${KEYS}/passkey` }, {});
+          const started = yield* Clock.currentTimeMillis;
+          assert.strictEqual(yield* value(driver, "register()"), "NotAllowedError");
+          assert.isBelow((yield* Clock.currentTimeMillis) - started, 5_000);
+          assert.deepStrictEqual((yield* driver.state).passkey, {
+            use: "register",
+            site: "localhost",
+            status: "refused",
+          });
+          yield* driver.navigate({ kind: "url", url: `${KEYS}/passkey` }, {});
+          assert.isNull((yield* driver.state).passkey ?? null);
+        }).pipe(Effect.scoped),
+      60_000,
+    );
+  });
 });

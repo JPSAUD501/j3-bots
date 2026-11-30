@@ -445,6 +445,8 @@ export const launchServerHost = (input: {
         page,
         cdp,
         viewport: { kind: "fixed", ...VIEWPORT, scale: 1 },
+        // No authenticator here, and no person at this browser: a page that asks is told no.
+        passkeys: "refuse",
       }).pipe(Scope.provide(scope));
       const files = path.join(filesRoot, yield* randomHex);
       tabs.set(ref, { driver, scope, files, icon: null });

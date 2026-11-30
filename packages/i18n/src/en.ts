@@ -789,6 +789,13 @@ export const en = {
   "desktopBrowser.permissions.allowed": "Allowed",
   "desktopBrowser.permissions.blocked": "Blocked",
   "desktopBrowser.permissions.notNow": "Not now",
+  "desktopBrowser.passkey.label": "Passkey",
+  "desktopBrowser.passkey.signIn": "{site} asks for your passkey or security key",
+  "desktopBrowser.passkey.register": "{site} wants to make a passkey",
+  "desktopBrowser.passkey.thisSite": "This site",
+  "desktopBrowser.passkey.how":
+    "Insert your security key and touch it. A passkey on your phone or saved on this computer doesn’t work here yet.",
+  "desktopBrowser.passkey.cancel": "Cancel",
   "desktopBrowser.permissions.screen.asks": "{site} wants to see your screen",
   "desktopBrowser.permissions.screen.screens": "Screens",
   "desktopBrowser.permissions.screen.windows": "Windows",
@@ -1162,6 +1169,8 @@ export const en = {
   "browserHelp.reason.passkey": "Use a passkey",
   "browserHelp.reason.other": "Do a step only you can",
   "browserHelp.onSite": "On {site}",
+  "browserHelp.passkey.where":
+    "A passkey or a security key works only in the J3 Bots app on your computer.",
   "browserHelp.done": "Done",
   "browserHelp.cantDoIt": "I can’t",
   "browserHelp.closed.done": "Done. The bot carries on.",

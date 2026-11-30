@@ -286,6 +286,8 @@ export const takeTab = (options: {
       tab: options.ref,
       page: relayed.page,
       cdp: relayed.cdp,
+      // The person at this computer answers with their key, or cancels.
+      passkeys: "wait",
     });
     // The server's hand on the page, from before its action until after it: the driver's own
     // reading of the page, its state, a snapshot or a picture, is no hand on it.

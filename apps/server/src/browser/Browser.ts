@@ -19,6 +19,7 @@ import {
   type BrowserLoadError,
   type BrowserPageState,
   type BrowserPageSnapshot,
+  type BrowserPasskey,
   type BrowserTab,
   type BrowserTabIcon,
   type BrowserTabOpener,
@@ -448,6 +449,8 @@ interface Tab {
   loading: boolean;
   loadError: BrowserLoadError | null;
   dialog: BrowserDialog | null;
+  /** The page's passkey request, as its host last reported it (decision 0145). */
+  passkey: BrowserPasskey | null;
   /** The site's icon, as its host last reported it. */
   icon: BrowserTabIcon | null;
   /** Where it runs, also while it waits for its desktop to come back. */
@@ -744,6 +747,7 @@ export const layer = Layer.effect(
         loading: false,
         loadError: null,
         dialog: null,
+        passkey: null,
         icon: null,
         where: input.where,
         bots: new Map(input.onIt.map((botId) => [botId, input.usedAt])),
@@ -809,6 +813,7 @@ export const layer = Layer.effect(
       yield* moveTo(tab, { kind: "parked" });
       tab.loading = false;
       tab.dialog = null;
+      tab.passkey = null;
       yield* bump;
     });
 
@@ -819,6 +824,7 @@ export const layer = Layer.effect(
       loading: tab.loading,
       loadError: tab.loadError,
       dialog: tab.dialog,
+      passkey: tab.passkey,
     });
 
     const learnPage = (tab: Tab, page: BrowserPageState) => {
@@ -827,6 +833,7 @@ export const layer = Layer.effect(
       tab.loading = page.loading;
       tab.loadError = page.loadError;
       tab.dialog = page.dialog;
+      tab.passkey = page.passkey ?? null;
     };
 
     /** The icon a host's event gives, if it gives one: left out, the tab keeps its own. */
@@ -1679,6 +1686,7 @@ export const layer = Layer.effect(
         onIt: yield* Effect.forEach(onItOf(tab, at), botName),
         using,
         dialog: tab.dialog,
+        passkey: tab.passkey,
       } satisfies BrowserToolTab;
     });
 

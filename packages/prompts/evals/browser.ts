@@ -231,6 +231,7 @@ export class FixtureBrowser {
             onIt: [],
             using: tab.held ? "person" : "nobody",
             dialog: null,
+            passkey: null,
           })),
         });
       case "browser_open": {

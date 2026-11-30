@@ -362,7 +362,7 @@ export const browserTools = {
     [
       "List the tabs of J3 Bots' browser that you can use: every open tab but your user's private ones and their new tabs that have no page yet, wherever it runs.",
       "Tabs are shared. Your user's tabs and other bots' are listed too, and you may use any for the work your user asked for, but prefer a tab of your own and leave others' as you found them.",
-      "Each tab says where it runs (`app` on your user's computer, `server`, or `parked`, which opens again when you use it), whether your user is looking at it, whether it is your current tab, who opened it, which bots are on it, who is using it now, and any dialog it waits on.",
+      "Each tab says where it runs (`app` on your user's computer, `server`, or `parked`, which opens again when you use it), whether your user is looking at it, whether it is your current tab, who opened it, which bots are on it, who is using it now, and any dialog or passkey request it waits on.",
     ],
     NoInput,
   ),
@@ -371,7 +371,7 @@ export const browserTools = {
     [
       "Open a new tab, at `url` or blank. It becomes your current tab.",
       "It opens in the J3 Bots app your user used last, which they may be looking at, or on the server when no app is open: use `background` unless they want to watch.",
-      "Returns the page once it is ready as `readiness` says: its tab ref, address, title, and any load error or dialog.",
+      "Returns the page once it is ready as `readiness` says: its tab ref, address, title, and any load error, dialog or passkey request.",
     ],
     BrowserOpenToolInput,
   ),
@@ -391,6 +391,7 @@ export const browserTools = {
       "Take a fresh snapshot before you act and after the page changes: a ref from an earlier snapshot, or from before the page changed, is refused.",
       "Password fields and text a page hides behind dots show as dots. Reading never waits for another bot or for your user.",
       "Returns the page, its viewport's size in CSS pixels, the tree (cut at 20,000 characters, with `truncated`), and the picture you asked for, with its size and `scale`: a point at (x, y) in the picture is at (x / scale, y / scale) in the viewport.",
+      "A page's `passkey` says it asked for a passkey or a security key: `waiting` while the browser waits for one, or `refused` when that browser has none to give and the page was told no.",
     ],
     BrowserSnapshotToolInput,
   ),

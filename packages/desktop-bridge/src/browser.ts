@@ -7,6 +7,7 @@ import {
   BrowserSite,
   BrowserFormOffer,
   BrowserLoginOffer,
+  BrowserPasskey,
   BrowserTabRef,
   DeviceId,
   DeviceToken,
@@ -260,6 +261,14 @@ export const DesktopBrowserTab = Schema.Struct({
    */
   cardOffer: Schema.NullOr(DesktopFormOffer).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(null)),
+  ),
+  /**
+   * The page's request for a passkey or a security key while it waits, where
+   * the app draws the prompt for it (decision 0145): never on Windows,
+   * whose own dialog shows. On a bot's tab too: only the person can answer.
+   */
+  passkey: Schema.NullOr(
+    Schema.Struct({ use: BrowserPasskey.fields.use, site: BrowserPasskey.fields.site }),
   ),
   /**
    * The tab's id as the extensions know it (`chrome.tabs`), which their
@@ -559,6 +568,8 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("contextMenu", { menu: MenuId, chosen: Schema.NullOr(Index) }),
   /** The person's answer to what the site in the tab asks (`SitePrompt`). */
   Schema.TaggedStruct("answerSite", { ...OnTab, prompt: Text(64), answer: SiteAnswer }),
+  /** The person cancels the passkey request the tab's page waits on: the page is told no. */
+  Schema.TaggedStruct("endPasskey", OnTab),
   /**
    * Sets what `origin` may use; `resetSite` has it ask again. `tab` names
    * the private tab the decision is for, which keeps its own; `null` is for

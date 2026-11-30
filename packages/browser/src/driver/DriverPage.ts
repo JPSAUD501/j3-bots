@@ -65,6 +65,7 @@ import {
   withoutTreeDataPayloads,
 } from "./redact.ts";
 import { imageSize, jsonBytes } from "./bytes.ts";
+import { type PasskeyMode, watchPasskeys } from "./passkeys.ts";
 
 /** What a host does with where a bot's action points. */
 export interface PointerReporter {
@@ -102,8 +103,8 @@ export interface DriverPage {
   /** The page now. */
   readonly state: Effect.Effect<BrowserPageState>;
   /**
-   * The page after each navigation, load, failed load, and dialog opened or
-   * closed, until the page closes. A title the page changes by itself shows
+   * The page after each navigation, load, failed load, dialog opened or
+   * closed, and passkey request opened or ended, until the page closes. A title the page changes by itself shows
    * with the next of these.
    */
   readonly changes: Stream.Stream<BrowserPageState>;
@@ -137,6 +138,11 @@ export interface DriverPage {
     accept: boolean,
     promptText?: string,
   ) => Effect.Effect<void, BrowserHostError>;
+  /**
+   * Ends the passkey requests the page waits on (`passkey` in its state), as
+   * the person's cancel in Chrome's own dialog does: the page is told no.
+   */
+  readonly endPasskey: Effect.Effect<void>;
   readonly screenshot: (options: {
     readonly format: "png" | "jpeg";
     readonly quality?: number | undefined;
@@ -253,13 +259,16 @@ const isTimeoutError = (error: BrowserHostError) => error.reason === "timeout";
  * is a CDP session of the page that the driver may use alone; the host
  * opens it, since only the host knows how. `viewport` is the size the page
  * has of its own, which it takes again after a viewer's: the view's it is
- * drawn in, when left out.
+ * drawn in, when left out. `passkeys` is what becomes of the page's
+ * passkey requests (`passkeys.ts`): they wait for the person at the browser,
+ * or are refused at once where no one could answer them.
  */
 export const makeDriverPage = (options: {
   readonly tab: BrowserTabRef;
   readonly page: Page;
   readonly cdp: CDPSession;
   readonly viewport?: OwnViewport;
+  readonly passkeys: PasskeyMode;
 }): Effect.Effect<DriverPage, never, Scope.Scope> =>
   Effect.gen(function* () {
     const { tab, page, cdp } = options;
@@ -280,6 +289,7 @@ export const makeDriverPage = (options: {
     };
     forget();
 
+    const passkeys = yield* watchPasskeys({ cdp, mode: options.passkeys });
     let dialog: Dialog | undefined;
     let loadError: BrowserLoadError | null = null;
     const frameSessions = new Map<Frame, Promise<CDPSession>>();
@@ -303,6 +313,7 @@ export const makeDriverPage = (options: {
       forget();
       // A new document has no dialog: one left open went with the page.
       dialog = undefined;
+      passkeys.navigated();
     };
     const onFrameDetached = (frame: Frame) => {
       forget();
@@ -383,6 +394,7 @@ export const makeDriverPage = (options: {
         loading: Option.match(document, { onNone: () => true, onSome: (read) => read.loading }),
         loadError,
         dialog: openDialog(),
+        passkey: passkeys.current(),
       };
     });
 
@@ -404,8 +416,10 @@ export const makeDriverPage = (options: {
         page.on("requestfailed", changed);
         page.on("close", onClose);
         cdp.on("Page.javascriptDialogClosed", changed);
+        const unsubscribe = passkeys.subscribe(changed);
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
+            unsubscribe();
             page.off("framenavigated", onNavigated);
             page.off("domcontentloaded", changed);
             page.off("load", changed);
@@ -1335,6 +1349,7 @@ export const makeDriverPage = (options: {
       waitFor,
       navigate,
       answerDialog,
+      endPasskey: passkeys.end,
       screenshot: (options) => shoot(options.format, options.quality),
       input,
       probe,

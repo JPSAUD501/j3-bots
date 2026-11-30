@@ -137,6 +137,24 @@ export const BrowserDialog = Schema.Struct({
 export type BrowserDialog = typeof BrowserDialog.Type;
 
 /**
+ * A page's request for a passkey or a security key (WebAuthn, decision
+ * 0145): to sign in with one (`sign-in`) or to make one (`register`), asked
+ * by a frame of `site`, the host name of its origin ("" for none).
+ *
+ * - `waiting`: the request is open, for the person at that browser to
+ *   answer with their passkey or key, or to cancel. The page waits on it.
+ * - `refused`: the browser has no passkey to give, and told the page no at
+ *   once, as cancelling Chrome's own dialog does. It stays said until the
+ *   page's next document.
+ */
+export const BrowserPasskey = Schema.Struct({
+  use: Schema.Literals(["sign-in", "register"]),
+  site: Schema.String.check(Schema.isMaxLength(253)),
+  status: Schema.Literals(["waiting", "refused"]),
+});
+export type BrowserPasskey = typeof BrowserPasskey.Type;
+
+/**
  * Where a tab runs now.
  *
  * - `desktop`: in the J3 Bots app on that computer, in its own browser.
