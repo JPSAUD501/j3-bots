@@ -54,28 +54,11 @@ export {
   withStar,
 } from "./modelPicker.ts";
 export {
-  avatarBusy,
-  avatarFace,
   type AvatarContext,
   avatarMood,
   type AvatarMood,
-  type AvatarNear,
-  avatarNearness,
-  type AvatarPoke,
-  avatarSeed,
-  type AvatarSim,
-  type AvatarState,
-  avatarStates,
-  type AvatarTraits,
-  createAvatar,
   notificationState,
-  plainTraits,
-  pointerNear,
-  pokeAvatar,
-  setAvatarState,
   speakingUntil,
-  stepAvatar,
-  stillFace,
 } from "./avatar.ts";
 export {
   createLitter,

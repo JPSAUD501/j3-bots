@@ -2,7 +2,7 @@
 /**
  * Avatars as pixels: one face of `avatar.ts` drawn onto a `Canvas`, for
  * images that cannot be SVG, such as notification images. The face is the
- * caller's: a still form from the client runtime (`stillFace`).
+ * caller's: a still form of the model (`stillFace`).
  */
 import {
   AVATAR_EYE,

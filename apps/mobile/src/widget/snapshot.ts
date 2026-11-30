@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Loaded } from "@j3-bots/client-runtime";
-import { type AvatarState, avatarMood } from "@j3-bots/client-runtime/presentation";
+import { type AvatarState } from "@j3-bots/design-tokens";
+import { avatarMood } from "@j3-bots/client-runtime/presentation";
 import type { I18n } from "@j3-bots/i18n";
 import type { Avatar, BotId, Routine, RoutineRun, RosterItem } from "@j3-bots/contracts";
 import * as DateTime from "effect/DateTime";

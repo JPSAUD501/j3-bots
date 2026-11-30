@@ -7,8 +7,8 @@
  * holds it when a notification arrives.
  */
 import type { BotId, Notification, RosterItem } from "@j3-bots/contracts";
-import { notificationState, stillFace } from "@j3-bots/client-runtime/presentation";
-import type { Themed } from "@j3-bots/design-tokens";
+import { notificationState } from "@j3-bots/client-runtime/presentation";
+import { type Themed, stillFace } from "@j3-bots/design-tokens";
 import { NOTIFICATION_ICON_SIZE } from "@j3-bots/desktop-bridge";
 
 /** The app's icon, for a notification whose avatar cannot be drawn. */

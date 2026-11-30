@@ -94,6 +94,9 @@ import {
   type Spring,
   type Themed,
   type TypeInput,
+  type AvatarPoke,
+  avatarSeed,
+  avatarStates,
 } from "@j3-bots/design-tokens";
 import * as DateTime from "effect/DateTime";
 import { PlusIcon, SettingsIcon } from "lucide-react";
@@ -123,9 +126,6 @@ import {
   type SignInView,
 } from "@j3-bots/client-runtime";
 import {
-  type AvatarPoke,
-  avatarSeed,
-  avatarStates,
   buildTimeline,
   type ConnectorsPlace,
   EVERYONE,
@@ -273,11 +273,11 @@ import { BrowserHelpCard } from "../components/BrowserHelpCard";
 import { PointerStage } from "./PointerStage";
 import { Faces } from "../browser/Faces";
 import { QuietLine } from "../browser/QuietLine";
-import type {
-  BotBrowsing,
-  PinStrip,
-  TabLine,
-  ViewerTab,
+import {
+  type BotBrowsing,
+  type PinStrip,
+  type TabLine,
+  type ViewerTab,
 } from "@j3-bots/client-runtime/presentation";
 import { BrowsingBarView } from "../browser/BrowsingBar";
 import { CardBrowsingView } from "../browser/CardBrowsing";

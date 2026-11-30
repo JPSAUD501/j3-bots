@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  type AvatarPoke,
   createLitter,
   dismissLitter,
   litterLines,
@@ -30,6 +29,7 @@ import {
   reanimatedSpring,
   resolveAvatar,
   springs,
+  type AvatarPoke,
 } from "@j3-bots/design-tokens";
 import { type ComponentRef, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { Modal, Pressable, useWindowDimensions, View } from "react-native";

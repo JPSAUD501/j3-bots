@@ -2,7 +2,6 @@
 import { Popover } from "@base-ui/react/popover";
 import type { Avatar, LittleOne, LittleOnes as TurnLittleOnes } from "@j3-bots/contracts";
 import {
-  type AvatarPoke,
   createLitter,
   dismissLitter,
   litterLines,
@@ -19,7 +18,12 @@ import {
   stillLittle,
   syncLitter,
 } from "@j3-bots/client-runtime/presentation";
-import { type AvatarShapeName, litter, resolveAvatar } from "@j3-bots/design-tokens";
+import {
+  type AvatarShapeName,
+  litter,
+  resolveAvatar,
+  type AvatarPoke,
+} from "@j3-bots/design-tokens";
 import { useLittleRows } from "@j3-bots/client-runtime/react";
 import { littleOneText } from "@j3-bots/client-runtime/wording";
 import { type CSSProperties, type RefObject, useEffect, useLayoutEffect, useRef } from "react";

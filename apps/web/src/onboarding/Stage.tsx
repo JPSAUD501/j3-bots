@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   acrossStage,
-  type AvatarState,
   type Featured,
   stageCast,
   stageLight,
   type StageScene,
 } from "@j3-bots/client-runtime/presentation";
 import type { AvatarChoice } from "@j3-bots/contracts";
-import { stage } from "@j3-bots/design-tokens";
+import { stage, type AvatarState } from "@j3-bots/design-tokens";
 import { type CSSProperties, type Ref, useEffect, useImperativeHandle, useRef } from "react";
 import { type AvatarHandle, BotAvatar } from "../components/avatar/BotAvatar";
 import { cn } from "../lib/cn";

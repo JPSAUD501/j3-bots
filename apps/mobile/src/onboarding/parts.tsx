@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  type AvatarState,
   type Featured,
   stageCast,
   type StageLight,
@@ -8,7 +7,14 @@ import {
   type StageScene,
 } from "@j3-bots/client-runtime/presentation";
 import type { AvatarChoice } from "@j3-bots/contracts";
-import { easeOutCurve, motion, reanimatedSpring, springs, stage } from "@j3-bots/design-tokens";
+import {
+  easeOutCurve,
+  motion,
+  reanimatedSpring,
+  springs,
+  stage,
+  type AvatarState,
+} from "@j3-bots/design-tokens";
 import { type ComponentRef, type ReactNode, type Ref, useEffect, useId, useRef } from "react";
 import { AccessibilityInfo, View } from "react-native";
 import Animated, {
