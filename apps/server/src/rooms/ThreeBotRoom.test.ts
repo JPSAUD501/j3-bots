@@ -172,6 +172,41 @@ const assertOneTurnPerMember = (roomId: RoomId) =>
     return { turns: turns.length, beside };
   });
 
+/**
+ * Each of the room's messages, oldest first, with the members it woke, as
+ * written: each by its name and why it was woken. Also whether every one of
+ * those wakes finished.
+ */
+const wokenBy = (roomId: RoomId, members: ReadonlyArray<Member>) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const wakes = yield* SqlSchema.findAll({
+      Request: Schema.String,
+      Result: Schema.Struct({
+        text: Schema.String,
+        bot_id: Schema.String,
+        reason: Schema.String,
+        status: Schema.String,
+      }),
+      execute: (room) => sql`
+        SELECT json_extract(e.body_json, '$.text') AS text, w.bot_id AS bot_id,
+          json_extract(w.payload_json, '$.reason') AS reason, w.status AS status
+        FROM wakes w JOIN entries e ON e.id = json_extract(w.payload_json, '$.entryId')
+        WHERE w.audience_room_id = ${room}
+        ORDER BY e.position, w.rowid
+      `,
+    })(roomId).pipe(Effect.orDie);
+    const messages: Array<{ readonly text: string; readonly woke: Array<string> }> = [];
+    for (const wake of wakes) {
+      const name = members.find((one) => one.bot.id === wake.bot_id)?.bot.profile.name;
+      const woken = `${name ?? wake.bot_id} (${wake.reason})`;
+      const last = messages.at(-1);
+      if (last?.text === wake.text) last.woke.push(woken);
+      else messages.push({ text: wake.text, woke: [woken] });
+    }
+    return { messages, finished: wakes.every((wake) => wake.status === "finished") };
+  });
+
 const NOTE = "files/launch-note.md";
 
 /** The member writes the file in its workspace, as its harness's tools would. */
@@ -261,38 +296,37 @@ it.effect(
       // asked while her turn ran, answers in her next turn and hands to Bo,
       // whose next turn writes the note. Bo's hand back wakes Hal alone, and
       // Hal's closing line, which mentions nobody, wakes the others, who say
-      // nothing.
-      assert.deepStrictEqual(ran, [
-        "Hal",
-        "Ana",
-        "Bo",
-        "Cy",
-        "Ana",
-        "Bo",
-        "Hal",
-        "Ana",
-        "Bo",
-        "Cy",
+      // nothing. Which member's turn starts when another's ends is the turn
+      // slots' to decide (`ParallelRoom.test.ts`), not this task's.
+      const woken = yield* wokenBy(room.id, members);
+      assert.deepStrictEqual(woken.messages, [
+        {
+          text: "Write the launch note.",
+          woke: ["Hal (user)", "Ana (user)", "Bo (user)", "Cy (user)"],
+        },
+        { text: "Ana, what do the beta numbers say?", woke: ["Ana (addressed)"] },
+        { text: `${FINDING} Bo, over to you.`, woke: ["Bo (addressed)"] },
+        { text: "The note is drafted. Hal, have a look.", woke: ["Hal (addressed)"] },
+        {
+          text: "The launch note is ready.",
+          woke: ["Ana (member)", "Bo (member)", "Cy (member)"],
+        },
       ]);
+      assert.isTrue(woken.finished, "a wake of the room did not finish");
+      // Each wake took one turn of the member it woke: no member answered twice.
+      assert.deepStrictEqual(
+        members.map((one) => ran.filter((name) => name === one.bot.profile.name).length),
+        [2, 3, 3, 2],
+      );
       const { turns, beside } = yield* assertOneTurnPerMember(room.id);
       assert.strictEqual(turns, 10);
       assert.isAbove(beside, 0);
       assert.deepStrictEqual(yield* noticesIn(room.id), []);
 
-      // Cy was woken by the messages to the whole room alone, and read every
-      // message, the hand-offs among them, in its two turns without a word.
+      // Cy read every message, the hand-offs among them, in its two turns
+      // without a word.
       const messages = (yield* roomEntries(room.id)).flatMap((entry) =>
         entry._tag === "message" ? [entry] : [],
-      );
-      assert.deepStrictEqual(
-        messages.map((message) => message.text),
-        [
-          "Write the launch note.",
-          "Ana, what do the beta numbers say?",
-          `${FINDING} Bo, over to you.`,
-          "The note is drafted. Hal, have a look.",
-          "The launch note is ready.",
-        ],
       );
       for (const message of messages) assert.strictEqual(message.delivery._tag, "delivered");
       const note = messages.find((message) => message.attachments.length > 0);
@@ -300,7 +334,6 @@ it.effect(
         note?.attachments.map((file) => file.name),
         ["launch-note.md"],
       );
-      assert.deepStrictEqual(yield* roomWakeStatuses(cy.bot.id, room.id), ["finished", "finished"]);
       assert.isTrue(yield* sawText(cy, "Bo, over to you."));
       assert.isTrue(yield* sawText(cy, "The launch note is ready."));
     }).pipe(Effect.provide(TestDomain.layer)),
