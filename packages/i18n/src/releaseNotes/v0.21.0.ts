@@ -201,6 +201,7 @@ const chromeLink: Feature = {
     en: "Settings → Browser → Chrome, Edge and Brave, in the desktop app.",
     "pt-BR": "Configurações → Navegador → Chrome, Edge e Brave, no app para computador.",
   },
+  pulls: [514, 516, 517],
 };
 
 export const v0_21_0: ReleaseNotes = {
