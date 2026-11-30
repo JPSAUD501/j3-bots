@@ -319,6 +319,8 @@ export function sampleDesktopBrowser(
       draw(listener);
       return () => stills.delete(listener);
     },
+    // The gallery's browser has one window: no tab is dragged over it from another.
+    onTabDragOver: () => () => {},
     onFound: (listener) => {
       found.add(listener);
       return () => found.delete(listener);

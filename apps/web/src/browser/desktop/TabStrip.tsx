@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import type { BrowserTabRef } from "@j3-bots/contracts";
-import type { DesktopBrowserCommand, DesktopBrowserTab } from "@j3-bots/desktop-bridge";
+import {
+  type BrowserTabDragOver,
+  type BrowserWindowId,
+  type DesktopBrowserCommand,
+  type DesktopBrowserTab,
+  TAB_STRIP_MAGNETISM,
+} from "@j3-bots/desktop-bridge";
 import {
   EyeOffIcon,
   LoaderCircleIcon,
@@ -39,7 +45,9 @@ import { TabSearch } from "./TabSearch";
 // the sound a page plays, the faces of who is on the tab and the close
 // button. They share the strip's width, shrink to their icons when there are
 // many, and then the strip scrolls. A tab is dragged to another place in the
-// strip, and its own menu opens on a right-click. Pinned tabs come first, as their icon alone. A private tab
+// strip; dragged off it, it leaves for a window of its own, or for another
+// window's strip, which shows where it would go (decision 0142). Its own menu
+// opens on a right-click. Pinned tabs come first, as their icon alone. A private tab
 // carries its own mark, in the text's color. In a window that fills the screen
 // the tabs reach its top edge, so a press there still finds one, as in Chrome.
 
@@ -68,6 +76,7 @@ interface Leaving {
 interface Press {
   readonly pointer: number;
   readonly ref: BrowserTabRef;
+  /** The strip, which holds the pointer while the tab is dragged, wherever it goes. */
   readonly element: HTMLElement;
   readonly start: { readonly x: number; readonly y: number };
   /** Where in the tab it was taken, in px from its start. */
@@ -75,6 +84,15 @@ interface Press {
   /** Where it stood in the strip. */
   readonly from: number;
   dragging: boolean;
+  /**
+   * Dragged off the strip: the main process takes it on from here, told where
+   * the pointer is (`dragTab`), and `anchor` is where in a window the tab goes
+   * in the pointer stays.
+   */
+  away: boolean;
+  anchor: { readonly x: number; readonly y: number };
+  /** Where the pointer was last, in the page. */
+  last: { readonly x: number; readonly y: number };
   index: number;
   /** Where the tab's start is drawn, in px from the strip's start. */
   x: number;
@@ -85,6 +103,7 @@ export function TabStrip({
   tabs,
   everyTab = tabs,
   front,
+  here,
   reachesTop = false,
   presence,
   command,
@@ -98,6 +117,8 @@ export function TabStrip({
   /** Every window's tabs, which the tab search finds. */
   readonly everyTab?: ReadonlyArray<DesktopBrowserTab> | undefined;
   readonly front: BrowserTabRef | null;
+  /** The window the strip is of, into which a tab dragged from another goes. */
+  readonly here: BrowserWindowId | null;
   /** The window fills the screen: the tabs take presses up to its top edge. */
   readonly reachesTop?: boolean | undefined;
   /** Who is on a tab, from the server. */
@@ -213,7 +234,7 @@ export function TabStrip({
     motion.arrange({
       targets,
       leaving: closing,
-      held: held?.dragging === true ? { ref: held.ref, x: held.x } : null,
+      held: held?.dragging === true && !held.away ? { ref: held.ref, x: held.x } : null,
       front,
     });
   };
@@ -310,28 +331,72 @@ export function TabStrip({
     if (event.button !== 0 || isControl(event.target)) return;
     stopPreview();
     if (tab.ref !== front) command({ _tag: "show", tab: tab.ref });
-    const element = event.currentTarget;
+    const element = strip.current;
     const drawnAt = motion.drawnAt(tab.ref);
     const from = ordered.findIndex((each) => each.ref === tab.ref);
-    if (layer === null || drawnAt === null || from === -1) return;
+    if (element === null || layer === null || drawnAt === null || from === -1) return;
+    const start = { x: event.clientX, y: event.clientY };
     press.current = {
       pointer: event.pointerId,
       ref: tab.ref,
       element,
-      start: { x: event.clientX, y: event.clientY },
+      start,
       grab: toStrip(layer, event.clientX) - drawnAt.x,
       from,
       dragging: false,
+      away: false,
+      anchor: start,
+      last: start,
       index: from,
       x: drawnAt.x,
     };
   };
 
-  const follow = (event: ReactPointerEvent<HTMLElement>) => {
+  /** Tells the main process where the tab dragged off the strip is now. */
+  const dragTab = (held: Press, phase: "out" | "move" | "drop" | "cancel") =>
+    command({ _tag: "dragTab", tab: held.ref, phase, at: held.last, anchor: held.anchor });
+
+  /**
+   * Whether the pointer at `y` has left the strip, up or down, by more than
+   * the strip's magnetism: the tab leaves it with the pointer.
+   */
+  const offStrip = (y: number) => {
+    const box = strip.current?.getBoundingClientRect();
+    return (
+      box !== undefined &&
+      (y < box.top - TAB_STRIP_MAGNETISM || y > box.bottom + TAB_STRIP_MAGNETISM)
+    );
+  };
+
+  /** The press ends where the pointer went up: let go there when `dropped`, else put back. */
+  const end = (event: Pick<PointerEvent, "pointerId">, dropped: boolean) => {
+    const held = press.current;
+    if (held === null || held.pointer !== event.pointerId) return;
+    press.current = null;
+    if (!held.dragging) return;
+    if (held.element.hasPointerCapture(held.pointer)) {
+      held.element.releasePointerCapture(held.pointer);
+    }
+    if (held.away) return dragTab(held, dropped ? "drop" : "cancel");
+    setDrag(null);
+    if (!dropped || held.index === held.from) return;
+    setAsked(movedTo(ordered, held.ref, held.index).map((tab) => tab.ref));
+    command({ _tag: "move", tab: held.ref, index: held.index });
+  };
+
+  /** The press ends with nothing let go: a dragged tab goes back where it was. */
+  const cancel = () => {
+    const held = press.current;
+    if (held !== null) end({ pointerId: held.pointer }, false);
+  };
+
+  const follow = useEffectEvent((event: PointerEvent) => {
     const held = press.current;
     if (held === null || held.pointer !== event.pointerId || layer === null) return;
     // The button went up where the strip did not hear it.
     if (event.buttons === 0) return cancel();
+    held.last = { x: event.clientX, y: event.clientY };
+    if (held.away) return dragTab(held, "move");
     const tab = ordered.find((each) => each.ref === held.ref);
     if (tab === undefined) return cancel();
     if (!held.dragging) {
@@ -339,6 +404,21 @@ export function TabStrip({
       if (moved < DRAG_START) return;
       held.dragging = true;
       held.element.setPointerCapture(event.pointerId);
+    }
+    // Off the strip, or the window's only tab, which takes its window along: the main process
+    // takes it on. In a window of its own it is the first tab, where the pointer holds it as here.
+    if (ordered.length === 1 || offStrip(event.clientY)) {
+      held.away = true;
+      const scrolled = viewport.current === null ? 0 : Math.abs(viewport.current.scrollLeft);
+      if (ordered.length > 1) {
+        held.anchor = {
+          x: layer.getBoundingClientRect().left + scrolled + held.grab,
+          y: held.start.y,
+        };
+      }
+      setDrag(null);
+      dragTab(held, "out");
+      return;
     }
     const slot = base.slots.find((each) => each.ref === held.ref);
     const width = slot?.width ?? 0;
@@ -352,31 +432,14 @@ export function TabStrip({
     } else {
       arrange();
     }
-  };
-
-  /** The press ends where the pointer went up: let go there when `dropped`, else put back. */
-  const end = (event: Pick<PointerEvent, "pointerId">, dropped: boolean) => {
-    const held = press.current;
-    if (held === null || held.pointer !== event.pointerId) return;
-    press.current = null;
-    if (!held.dragging) return;
-    if (held.element.hasPointerCapture(held.pointer)) {
-      held.element.releasePointerCapture(held.pointer);
-    }
-    setDrag(null);
-    if (!dropped || held.index === held.from) return;
-    setAsked(movedTo(ordered, held.ref, held.index).map((tab) => tab.ref));
-    command({ _tag: "move", tab: held.ref, index: held.index });
-  };
-
-  /** The press ends with nothing let go: a dragged tab goes back where it was. */
-  const cancel = () => {
-    const held = press.current;
-    if (held !== null) end({ pointerId: held.pointer }, false);
-  };
+  });
 
   // A press ends wherever the pointer goes up, on the strip or not, and Escape puts a dragged tab back.
-  const released = useEffectEvent((event: PointerEvent) => end(event, event.type === "pointerup"));
+  const released = useEffectEvent((event: PointerEvent) => {
+    const held = press.current;
+    if (held?.pointer === event.pointerId) held.last = { x: event.clientX, y: event.clientY };
+    end(event, event.type === "pointerup");
+  });
   const escaped = useEffectEvent((event: KeyboardEvent) => {
     if (event.key !== "Escape" || press.current?.dragging !== true) return;
     event.preventDefault();
@@ -384,15 +447,47 @@ export function TabStrip({
     cancel();
   });
   useEffect(() => {
+    window.addEventListener("pointermove", follow);
     window.addEventListener("pointerup", released);
     window.addEventListener("pointercancel", released);
     window.addEventListener("keydown", escaped, { capture: true });
     return () => {
+      window.removeEventListener("pointermove", follow);
       window.removeEventListener("pointerup", released);
       window.removeEventListener("pointercancel", released);
       window.removeEventListener("keydown", escaped, { capture: true });
     };
   }, []);
+
+  // A tab dragged over the strip from elsewhere: a gap shows where it would go, and let go, it
+  // goes there.
+  const [incoming, setIncoming] = useState<number | null>(null);
+  /** Where a tab dragged over the strip at `clientX` goes among the others, and where the gap is. */
+  const gapAt = (ref: BrowserTabRef, clientX: number) => {
+    const others = base.slots.filter((slot) => slot.ref !== ref);
+    if (layer === null || lists) return { index: others.length, x: null };
+    const at = toStrip(layer, clientX);
+    const index = others.filter((slot) => slot.x + slot.width / 2 < at).length;
+    const next = others[index];
+    const last = others.at(-1);
+    const x =
+      next !== undefined
+        ? next.x - GAP / 2
+        : last !== undefined
+          ? last.x + last.width + GAP / 2
+          : 0;
+    return { index, x };
+  };
+  const draggedOver = useEffectEvent((over: BrowserTabDragOver) => {
+    if (over === null) return setIncoming(null);
+    const gap = gapAt(over.tab, over.x);
+    if (!over.drop) return setIncoming(gap.x);
+    setIncoming(null);
+    if (here !== null) {
+      command({ _tag: "moveToWindow", tab: over.tab, to: here, index: gap.index });
+    }
+  });
+  useEffect(() => bridge.onTabDragOver(draggedOver), [bridge]);
 
   const close = (tab: DesktopBrowserTab, byPointer: boolean) => {
     // Closed with the pointer, the others keep their width while it stays, so the next close button comes under it.
@@ -430,11 +525,6 @@ export function TabStrip({
         command({ _tag: "tabMenu", tab: tab.ref, at });
       }}
       onPointerDown={(event) => begin(tab, event)}
-      onPointerMove={follow}
-      onLostPointerCapture={(event) => {
-        // Taken away mid-drag, as by another window coming in front: put back.
-        if (press.current?.pointer === event.pointerId) cancel();
-      }}
       onRest={(element) => rest(tab.ref, element)}
     />
   );
@@ -465,6 +555,13 @@ export function TabStrip({
         setFrozen(null);
         window.clearTimeout(previewTimer.current);
         setPreviewing(null);
+      }}
+      onLostPointerCapture={(event) => {
+        const held = press.current;
+        if (held?.pointer !== event.pointerId) return;
+        // Taken away along the strip, as by another window coming in front: put back. Off the
+        // strip the pointer is likely let go already, outside the window: it is let go there.
+        end(event, held.away);
       }}
     >
       {lists ? (
@@ -539,6 +636,13 @@ export function TabStrip({
               className="pointer-events-none absolute start-0 top-0 h-8.5 rounded-t-lg bg-background"
             />
             {drawn.map(({ tab, leaving: closing }) => tabOf(tab, null, closing))}
+            {incoming !== null && (
+              <div
+                aria-hidden
+                className="pointer-events-none absolute top-1.5 h-5.5 w-0.5 rounded-full bg-primary"
+                style={{ insetInlineStart: incoming - 1 }}
+              />
+            )}
           </div>
         </div>
       )}
@@ -609,8 +713,6 @@ function Tab({
   onMute,
   onMenu,
   onPointerDown,
-  onPointerMove,
-  onLostPointerCapture,
   onRest,
 }: {
   readonly tab: DesktopBrowserTab;
@@ -634,8 +736,6 @@ function Tab({
   /** Opens the tab's menu `at`: the pointer, or under the tab from the keyboard. */
   readonly onMenu: (at: { readonly x: number; readonly y: number }) => void;
   readonly onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
-  readonly onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
-  readonly onLostPointerCapture: (event: ReactPointerEvent<HTMLElement>) => void;
   readonly onRest: (element: HTMLElement) => void;
 }) {
   const { t } = useI18n();
@@ -659,8 +759,6 @@ function Tab({
       ref={ref}
       inert={closing}
       onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onLostPointerCapture={onLostPointerCapture}
       onPointerEnter={(event) => {
         if (event.pointerType === "mouse") onRest(event.currentTarget);
       }}

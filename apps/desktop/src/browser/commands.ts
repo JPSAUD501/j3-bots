@@ -85,6 +85,11 @@ export const makeCommand = (options: {
   readonly openWindow: () => void;
   /** Closes `id`'s window, its tabs put away with it. */
   readonly closeWindow: (id: BrowserWindowId) => void;
+  /** A tab dragged out of the strip of `from`'s window, which holds the pointer (`dragTab`). */
+  readonly dragTab: (
+    asked: Extract<DesktopBrowserCommand, { readonly _tag: "dragTab" }>,
+    from: BrowserWindowId,
+  ) => void;
   /** Settings opens in the main window, at the list of its pages, which comes forward. */
   readonly signIns: () => void;
   /** Keeps the zoom the person gave `ref`'s page for its site. */
@@ -326,9 +331,12 @@ export const makeCommand = (options: {
         if (from !== "main") options.tabMenu(asked.tab, asked.at);
         return;
       case "moveToWindow":
-        // To a new window, or to the end of another, in front there.
-        strip.moveTo(asked.tab, asked.to, null);
+        // To a new window, or to another, where it was let go or last, in front there.
+        strip.moveTo(asked.tab, asked.to, asked.index ?? null);
         show(asked.tab);
+        return;
+      case "dragTab":
+        if (from !== "main") options.dragTab(asked, from);
         return;
       default:
         break;

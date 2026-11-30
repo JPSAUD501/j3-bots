@@ -34,6 +34,7 @@ import {
   BrowserHistoryRequest,
   browserShortcutOf,
   shortcutTakesTheKeys,
+  type BrowserTabDragOver,
   DesktopBrowserCommand,
   type DesktopBrowserTab,
   DesktopBrowserState,
@@ -41,6 +42,7 @@ import {
   DesktopDownload,
   IPC_CHANNELS,
   CONTROLS_ROW,
+  TAB_STRIP_MAGNETISM,
 } from "@j3-bots/desktop-bridge";
 import { DesktopExtensions } from "@j3-bots/desktop-bridge/extensions";
 import * as Clock from "effect/Clock";
@@ -100,6 +102,7 @@ import { type BrowserSession, makeSessionStore, SESSION_TABS_KEPT } from "./sess
 import { tabMenuOf } from "./tabMenu.ts";
 import { makeSiteBook } from "./siteStore.ts";
 import { makeStrip } from "./strip.ts";
+import * as TabDrag from "./tabDrag.ts";
 import { makeZoomStore } from "./zoomStore.ts";
 
 // The desktop's browser in the app: it serves the server the main window's
@@ -278,6 +281,29 @@ interface Pane {
   readonly maximizes: boolean;
   /** It is maximized now, in full screen too, which leaves it maximized beneath: as its place is kept. */
   maximized: boolean;
+}
+
+/** A tab dragged out of a window's strip, until the pointer goes up (decision 0142). */
+interface TabDragging {
+  readonly tab: BrowserTabRef;
+  /** The window whose page holds the pointer: the one the tab was dragged out of. */
+  readonly source: Pane;
+  /** Where the tab was, for a drag called off. */
+  readonly from: { readonly window: BrowserWindowId; readonly index: number };
+  /** It was its window's only tab: the window itself follows the pointer, as in Chrome. */
+  readonly alone: boolean;
+  /** Where in the window the tab goes in the pointer stays, in its page's CSS pixels. */
+  readonly anchor: TabDrag.Point;
+  /** Where the window that follows the pointer was before, for a drag called off. */
+  readonly startedAt: Electron.Rectangle;
+  /**
+   * The window that follows the pointer; `null` where the app can neither
+   * know nor set where its windows are (Wayland, full screen): the tab gets
+   * a window of its own as it is let go instead.
+   */
+  moving: Pane | null;
+  /** The window whose strip the tab is over, and where along it. */
+  over: { readonly pane: Pane; readonly x: number } | null;
 }
 
 /** How far a new window opens from the one in front of the person, so both show. */
@@ -1141,6 +1167,8 @@ export const serveBrowser = (options: {
         // Its tabs stay open, hidden, for the bots on them; their views go to the shelf first.
         browser.evacuate(window);
         if (panes.get(id) === opened) panes.delete(id);
+        // Its page held the pointer of a drag: no more of it comes.
+        if (dragging?.source === opened) dragging = null;
         // A window whose first tab never came is gone with it.
         strip.dropEmpty(id);
         focusOn(lookedAt());
@@ -1178,7 +1206,9 @@ export const serveBrowser = (options: {
         return;
       }
       if (shown.maximizes) shown.window.maximize();
-      shown.window.show();
+      // A window a dragged tab opened shows without taking the focus from the one holding the pointer.
+      if (quietly.delete(shown.id)) shown.window.showInactive();
+      else shown.window.show();
       strip.used(shown.id);
       focusOn(strip.front(shown.id));
     };
@@ -1207,6 +1237,161 @@ export const serveBrowser = (options: {
       // A window on its way shows by itself, once its page lays out this tab.
       if (shown.revealed) bringForward(shown.window);
       focusOn(ref);
+    };
+
+    // -----------------------------------------------------------------------
+    // A tab dragged out of a strip (decision 0142)
+
+    let dragging: TabDragging | null = null;
+    /** The windows a dragged tab is opening: they show without taking the focus. */
+    const quietly = new Set<BrowserWindowId>();
+
+    /** `pane`'s page as the screen has it. */
+    const areaOf = (pane: Pane): TabDrag.PageArea<Pane> => ({
+      id: pane,
+      content: pane.window.getContentBounds(),
+      zoom: pane.window.webContents.getZoomFactor(),
+    });
+    /** How far `window`'s content is from its outer edge, which `setPosition` places. */
+    const frameOf = (window: BrowserWindow): TabDrag.Point => {
+      const outer = window.getBounds();
+      const content = window.getContentBounds();
+      return { x: content.x - outer.x, y: content.y - outer.y };
+    };
+    /** Tells `pane`'s page where the dragged tab is over its strip, or that it left. */
+    const tellOver = (pane: Pane, over: BrowserTabDragOver) => {
+      if (!pane.window.isDestroyed()) {
+        pane.window.webContents.send(IPC_CHANNELS.browserTabDragOver, over);
+      }
+    };
+    const hover = (drag: TabDragging, over: TabDragging["over"]) => {
+      if (drag.over !== null && drag.over.pane !== over?.pane) tellOver(drag.over.pane, null);
+      drag.over = over;
+      if (over !== null) tellOver(over.pane, { tab: drag.tab, x: over.x, drop: false });
+    };
+
+    /** The pointer is at `at` in the dragging page: the strip under it shows a gap, the window follows. */
+    const dragAlong = (drag: TabDragging, at: TabDrag.Point) => {
+      const source = areaOf(drag.source);
+      const moving = drag.moving;
+      if (moving === null) {
+        // Where no window's place is known, only the strip of the window holding the pointer is found.
+        const width = source.content.width / source.zoom;
+        const over = TabDrag.overStrip(at, width, CONTROLS_ROW.browserStrip);
+        hover(drag, over ? { pane: drag.source, x: at.x } : null);
+        return;
+      }
+      const point = TabDrag.onScreen(source, at);
+      // The windows on the screen but the one that follows the pointer, the one used last first.
+      const areas = strip.byUse().flatMap((id) => {
+        const pane = panes.get(id);
+        return pane === undefined || pane === moving || !pane.revealed || !onScreen(pane.window)
+          ? []
+          : [areaOf(pane)];
+      });
+      const under = TabDrag.stripUnder(point, areas, CONTROLS_ROW.browserStrip);
+      hover(
+        drag,
+        under === undefined ? null : { pane: under.id, x: TabDrag.inPage(under, point).x },
+      );
+      if (moving.window.isDestroyed()) return;
+      const corner = TabDrag.windowAt(
+        point,
+        drag.anchor,
+        moving.window.webContents.getZoomFactor(),
+      );
+      // Over a strip, the window it would leave goes below it, so the gap there shows.
+      const below =
+        under === undefined
+          ? corner.y
+          : Math.max(
+              corner.y,
+              Math.round(
+                under.content.y + (CONTROLS_ROW.browserStrip + TAB_STRIP_MAGNETISM) * under.zoom,
+              ),
+            );
+      const frame = frameOf(moving.window);
+      moving.window.setPosition(corner.x - frame.x, below - frame.y);
+    };
+
+    const dragTab = (
+      asked: Extract<DesktopBrowserCommand, { readonly _tag: "dragTab" }>,
+      from: BrowserWindowId,
+    ) => {
+      const source = panes.get(from);
+      if (source === undefined || source.window.isDestroyed()) return;
+      const { tab, phase, at, anchor } = asked;
+      if (phase === "out") {
+        const order = strip.order(from);
+        if (dragging !== null || strip.windowOf(tab) !== from) return;
+        const alone = order.length === 1;
+        const placeable = !onWayland() && !source.window.isFullScreen();
+        const drag: TabDragging = {
+          tab,
+          source,
+          from: { window: from, index: order.indexOf(tab) },
+          alone,
+          anchor,
+          startedAt: source.window.getBounds(),
+          moving: null,
+          over: null,
+        };
+        dragging = drag;
+        if (!placeable) return;
+        if (alone) {
+          // Its only tab takes the window along, at the size it has when not maximized.
+          if (source.window.isMaximized()) source.window.unmaximize();
+          drag.moving = source;
+          dragAlong(drag, at);
+          return;
+        }
+        // The tab leaves for a window of its own, as large as this one, under the pointer.
+        const zoom = source.window.webContents.getZoomFactor();
+        const corner = TabDrag.windowAt(TabDrag.onScreen(areaOf(source), at), anchor, zoom);
+        const frame = frameOf(source.window);
+        const { width, height } = source.window.getNormalBounds();
+        strip.moveTo(tab, null, null);
+        const torn = strip.windowOf(tab);
+        if (torn === undefined || torn === from) return;
+        places.set(torn, {
+          x: corner.x - frame.x,
+          y: corner.y - frame.y,
+          width,
+          height,
+          maximized: false,
+        });
+        quietly.add(torn);
+        show(tab);
+        drag.moving = panes.get(torn) ?? null;
+        return;
+      }
+      const drag = dragging;
+      if (drag === null || drag.tab !== tab || drag.source !== source) return;
+      if (phase === "move") {
+        dragAlong(drag, at);
+        return;
+      }
+      dragging = null;
+      if (phase === "drop") {
+        // Let go over a strip: its page moves the tab in where it shows the gap.
+        if (drag.over !== null) {
+          tellOver(drag.over.pane, { tab, x: drag.over.x, drop: true });
+          return;
+        }
+        // Let go elsewhere: the tab keeps the window that followed the pointer, or gets one now.
+        if (drag.moving === null && !drag.alone) strip.moveTo(tab, null, null);
+        show(tab);
+        return;
+      }
+      // Called off: the tab goes back where it was, and so does a window that followed it.
+      if (drag.over !== null) tellOver(drag.over.pane, null);
+      if (drag.moving === null) return;
+      if (drag.alone) {
+        if (!drag.moving.window.isDestroyed()) drag.moving.window.setBounds(drag.startedAt);
+        return;
+      }
+      strip.moveTo(tab, drag.from.window, drag.from.index);
+      show(tab);
     };
 
     // -----------------------------------------------------------------------
@@ -1919,6 +2104,7 @@ export const serveBrowser = (options: {
         const pane = panes.get(id);
         if (pane !== undefined && !pane.window.isDestroyed()) pane.window.close();
       },
+      dragTab,
       signIns,
       zoomed,
       savePdf,

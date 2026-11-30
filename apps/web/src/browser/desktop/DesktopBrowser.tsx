@@ -291,6 +291,7 @@ export function DesktopBrowser({
             tabs={tabs}
             everyTab={everyTab}
             front={ref}
+            here={state?.here ?? null}
             reachesTop={reachesTop}
             presence={presence}
             command={command}
