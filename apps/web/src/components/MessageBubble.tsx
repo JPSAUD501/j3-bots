@@ -24,7 +24,7 @@ import { FaceOf } from "./avatar/TeamAvatars";
 import { MessageFile } from "./FileCard";
 import { VoiceTranscript } from "./VoiceTranscript";
 import { MessageText } from "./MessageText";
-import { ReplyButton, SentQuoteComments, SentQuotes } from "./Quotes";
+import { ElsewhereQuote, ReplyButton, SentQuoteComments, SentQuotes } from "./Quotes";
 import { type OnReact, ReactButton, ReactionPills, type ReactionView } from "./Reactions";
 import { ApplyThemeOffer } from "./ApplyThemeOffer";
 import { RecordOffer, type RecordScreen } from "./RecordOffer";
@@ -177,6 +177,9 @@ export function MessageBubble({
   const shownQuotes = message.text === "" ? { placed: [], above: quotes } : sentQuotesShown(quotes);
   // The pages it asks about stand where the operator put them (decision 0123), text or none.
   const pages = message.pages ?? [];
+  // What a message from Telegram relays of others (decision 0133).
+  const forwardedFrom = message._tag === "message" ? message.forwardedFrom : undefined;
+  const repliesElsewhere = message._tag === "message" ? message.repliesElsewhere : undefined;
   // Only a bot offers, and only what this version knows.
   const recording =
     message._tag === "message" &&
@@ -288,7 +291,17 @@ export function MessageBubble({
           fromOperator ? "items-end" : "items-start",
         )}
       >
-        {(message.text !== "" || quotes.length > 0 || pages.length > 0) && (
+        {forwardedFrom !== undefined && (
+          <p className="px-1 text-2xs text-muted-foreground">
+            {forwardedFrom.name === ""
+              ? t("message.forwarded")
+              : t("message.forwardedFrom", { name: forwardedFrom.name })}
+          </p>
+        )}
+        {(message.text !== "" ||
+          quotes.length > 0 ||
+          pages.length > 0 ||
+          repliesElsewhere !== undefined) && (
           <div
             ref={bubbleRef}
             data-slot="bubble"
@@ -309,6 +322,7 @@ export function MessageBubble({
           >
             {/* One child, so a bot's text reveals with what it quotes. */}
             <div className="flex flex-col gap-1.5">
+              {repliesElsewhere !== undefined && <ElsewhereQuote reply={repliesElsewhere} />}
               {shownQuotes.above.length > 0 && <SentQuotes quotes={shownQuotes.above} />}
               {(message.text !== "" || pages.length > 0) && (
                 <MessageText

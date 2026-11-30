@@ -8,6 +8,7 @@ import {
   AttachmentId,
   BotId,
   BrowserTabRef,
+  type ElsewhereReply,
   ConnectorGlyph,
   ConnectorId,
   DeviceId,
@@ -37,6 +38,7 @@ import {
   type MemoryFile,
   type Mentions,
   type MessageDelivery,
+  type MessageOrigin,
   type Reaction,
   type Room,
   type RosterItem,
@@ -330,6 +332,8 @@ export function sampleTeam(now: DateTime.Utc) {
       mentions?: ReadonlyArray<BotId>;
       visual?: Visual;
       reactions?: ReadonlyArray<Reaction>;
+      forwardedFrom?: MessageOrigin;
+      repliesElsewhere?: ElsewhereReply;
     } = {},
   ): DraftEntry {
     return {
@@ -343,6 +347,10 @@ export function sampleTeam(now: DateTime.Utc) {
       delivery: options.delivery ?? { _tag: "delivered" },
       commandId: null,
       ...(options.visual === undefined ? {} : { visual: options.visual }),
+      ...(options.forwardedFrom === undefined ? {} : { forwardedFrom: options.forwardedFrom }),
+      ...(options.repliesElsewhere === undefined
+        ? {}
+        : { repliesElsewhere: options.repliesElsewhere }),
       // The sample stands for a server that has reactions, which sends them with every message.
       reactions: options.reactions ?? [],
     };
@@ -598,6 +606,17 @@ export function sampleTeam(now: DateTime.Utc) {
   const juniperTelegramEntries: DraftEntry[] = [
     message(operator, ago(60 * 31), "", { prefix: "tg", attachments: [attachments.voice] }),
     message(by(ids.juniper), ago(60 * 31 - 1), "Added.", { prefix: "tg" }),
+    message(operator, ago(60 * 30 - 30), "Market on Saturday, 8 to 12, by the station.", {
+      prefix: "tg",
+      forwardedFrom: { kind: "person", name: "Ana Lima" },
+    }),
+    message(operator, ago(60 * 30 - 29), "Is it still on with the rain?", {
+      prefix: "tg",
+      repliesElsewhere: {
+        origin: { kind: "channel", name: "City News" },
+        passage: "Heavy rain expected Saturday morning.",
+      },
+    }),
     message(operator, ago(60 * 30), "Remind me what’s missing at home?", { prefix: "tg" }),
     message(
       by(ids.juniper),

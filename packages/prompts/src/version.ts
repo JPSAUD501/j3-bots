@@ -152,6 +152,21 @@ const SAMPLE_WAKES: ReadonlyArray<Wake> = [
         ],
         lookingAt: null,
       },
+      // A message forwarded on Telegram, and one that replies to another chat.
+      {
+        at,
+        text: "text",
+        attachments: [],
+        lookingAt: null,
+        forwardedFrom: { kind: "person", name: "Name" },
+      },
+      {
+        at,
+        text: "text",
+        attachments: [],
+        lookingAt: null,
+        repliesElsewhere: { origin: { kind: "channel", name: "Name" }, passage: "text" },
+      },
       {
         at,
         text: "text text",

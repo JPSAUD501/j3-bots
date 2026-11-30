@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { type IndexedQuote, quoteText } from "@j3-bots/client-runtime/presentation";
-import { type Bot, MAX_QUOTE_COMMENT_LENGTH, type MessageQuote } from "@j3-bots/contracts";
+import {
+  type Bot,
+  type ElsewhereReply,
+  MAX_QUOTE_COMMENT_LENGTH,
+  type MessageQuote,
+} from "@j3-bots/contracts";
 import { type LucideIcon, Pencil, Quote, Reply, X } from "lucide-react-native";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
@@ -175,6 +180,45 @@ function QuoteBlock({
         {shown}
       </Text>
     </PressScale>
+  );
+}
+
+/**
+ * The message of another Telegram chat a message replies to (decision 0133):
+ * who wrote it, and what of it the person quoted, or that it is a message
+ * there. It goes nowhere, as no conversation here holds it.
+ */
+export function ElsewhereQuote({
+  reply,
+  ink,
+}: {
+  readonly reply: ElsewhereReply;
+  readonly ink: "text-bubble-operator-foreground" | "text-bubble-bot-foreground";
+}) {
+  const { t } = usePresentation().i18n;
+  const color = useColor(
+    ink === "text-bubble-operator-foreground"
+      ? "accent-bubble-operator-foreground"
+      : "accent-bubble-bot-foreground",
+  );
+  return (
+    <View className="gap-0.5 overflow-hidden rounded-lg px-2.5 py-1.5">
+      <View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, { backgroundColor: color, opacity: 0.09 }]}
+      />
+      {reply.origin.name !== "" && (
+        <Text numberOfLines={1} className={`text-xs font-medium ${ink}`}>
+          {reply.origin.name}
+        </Text>
+      )}
+      <Text
+        numberOfLines={2}
+        className={`text-sm ${ink} ${reply.passage === undefined ? "italic opacity-75" : "opacity-75"}`}
+      >
+        {reply.passage ?? t("quote.elsewhere")}
+      </Text>
+    </View>
   );
 }
 

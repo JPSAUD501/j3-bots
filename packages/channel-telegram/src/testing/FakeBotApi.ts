@@ -82,6 +82,16 @@ export interface FakeBotApi {
     owner: FakeUser,
     input: { readonly username: string; readonly name: string },
   ) => { readonly token: string; readonly user: FakeUser };
+  /**
+   * A person sends the bot a message of `content`, the fields beside its id,
+   * sender, chat and date: a voice message, a forward. Returns the message as
+   * Telegram gives it.
+   */
+  readonly sendMessage: (
+    token: string,
+    from: FakeUser,
+    content: Readonly<Record<string, unknown>>,
+  ) => Record<string, unknown>;
   /** A person writes to the bot. Returns the message as Telegram gives it. */
   readonly sendText: (
     token: string,
@@ -240,6 +250,23 @@ export const make: Effect.Effect<FakeBotApi, never, import("effect/Scope").Scope
       bot.updates.push({ update_id, ...update });
       wake(bot);
       return update_id;
+    };
+
+    const sendMessage = (
+      token: string,
+      from: FakeUser,
+      content: Readonly<Record<string, unknown>>,
+    ) => {
+      const bot = botOf(token);
+      const message = {
+        message_id: bot.nextMessageId++,
+        from,
+        chat: privateChat(from),
+        date: now(),
+        ...content,
+      };
+      pushUpdate(token, { message });
+      return message;
     };
 
     /** The bot's status in the person's chat changed, which only a block or an unblock does there. */
@@ -512,19 +539,8 @@ export const make: Effect.Effect<FakeBotApi, never, import("effect/Scope").Scope
         pushUpdate(managerToken, { managed_bot: { user: owner, bot: bot.user } });
         return { token: bot.token, user: bot.user };
       },
-      sendText: (token, from, text, extra = {}) => {
-        const bot = botOf(token);
-        const message = {
-          message_id: bot.nextMessageId++,
-          from,
-          chat: privateChat(from),
-          date: now(),
-          text,
-          ...extra,
-        };
-        pushUpdate(token, { message });
-        return message;
-      },
+      sendMessage,
+      sendText: (token, from, text, extra = {}) => sendMessage(token, from, { text, ...extra }),
       pushUpdate,
       tap: (token, from, messageId, data) => {
         const bot = botOf(token);

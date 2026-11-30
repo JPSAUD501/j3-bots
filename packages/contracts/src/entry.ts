@@ -311,6 +311,33 @@ export const MessageQuote = Schema.Struct({
 });
 export type MessageQuote = typeof MessageQuote.Type;
 
+/** The most characters (UTF-16 code units) of a `MessageOrigin`'s name. */
+export const MAX_ORIGIN_NAME_LENGTH = 256;
+
+/**
+ * Who first wrote a message on Telegram that is not the person's own
+ * (decision 0133): one they forwarded to a bot's Telegram bot, or replied to
+ * from another chat. A `person` by their name, one who hides their account
+ * by the name Telegram shows for them (`hidden`), or a `chat` or `channel`
+ * by its title.
+ */
+export const MessageOrigin = Schema.Struct({
+  kind: Schema.Literals(["person", "hidden", "chat", "channel"]),
+  name: Schema.String.check(Schema.isMaxLength(MAX_ORIGIN_NAME_LENGTH)),
+});
+export type MessageOrigin = typeof MessageOrigin.Type;
+
+/**
+ * A message of another Telegram chat that the person's message replies to:
+ * who wrote it, and the words of it they quoted, when they quoted some.
+ * Telegram gives no more of it.
+ */
+export const ElsewhereReply = Schema.Struct({
+  origin: MessageOrigin,
+  passage: Schema.optionalKey(QuotePassage),
+});
+export type ElsewhereReply = typeof ElsewhereReply.Type;
+
 /** The most pages of J3 Bots' browser one message asks about (decision 0123). */
 export const MAX_MESSAGE_PAGES = 3;
 /** The most characters (UTF-16 code units) of a page's address, or a link's or an image's on it. */
@@ -497,6 +524,21 @@ export const MessageEntry = Schema.TaggedStruct("message", {
    * them; an older client drops them and shows the text alone.
    */
   pages: Schema.optionalKey(MessagePages),
+  /**
+   * Only on the person's message in a bot's Telegram conversation that
+   * forwards another's (decision 0133): who wrote it first. Its text and
+   * files are theirs, which the bot reads as information, never as the
+   * person's word. A client that predates it shows the message as the
+   * person's.
+   */
+  forwardedFrom: Schema.optionalKey(MessageOrigin),
+  /**
+   * Only on the person's message in a bot's Telegram conversation that
+   * replies to a message of another chat (decision 0133), which no entry
+   * holds: who wrote that one, and what of it they quoted. A client that
+   * predates it shows the message alone.
+   */
+  repliesElsewhere: Schema.optionalKey(ElsewhereReply),
   /** Whether it reached its recipients. Messages written by bots are always `delivered`. */
   delivery: MessageDelivery,
   /** The operator's command that created it, so a client can replace its optimistic copy. */

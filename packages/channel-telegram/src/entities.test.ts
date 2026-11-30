@@ -65,6 +65,13 @@ describe("splitText", () => {
     assert.isTrue(pieces[1]?.startsWith("```ts\n"));
   });
 
+  it("keeps the indentation of the line a fence cut in two goes on with", () => {
+    const lines = Array.from({ length: 12 }, (_, i) => `    step(${i})`).join("\n");
+    const pieces = splitText(`\`\`\`py\ndef run():\n${lines}\n\`\`\``, 80);
+    assert.isAbove(pieces.length, 1);
+    for (const piece of pieces.slice(1)) assert.match(piece, /^```py\n {4}step\(\d+\)/);
+  });
+
   it("never cuts an emoji in half", () => {
     const pieces = splitText("😀".repeat(50), 41);
     for (const piece of pieces) assert.notMatch(piece, /[\uD800-\uDBFF]$|^[\uDC00-\uDFFF]/);

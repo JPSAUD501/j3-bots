@@ -2,7 +2,12 @@
 import { Popover } from "@base-ui/react/popover";
 import type { Revealed } from "@j3-bots/client-runtime";
 import { type IndexedQuote, quoteKey, quoteText } from "@j3-bots/client-runtime/presentation";
-import { type EntryId, MAX_QUOTE_COMMENT_LENGTH, type MessageQuote } from "@j3-bots/contracts";
+import {
+  type ElsewhereReply,
+  type EntryId,
+  MAX_QUOTE_COMMENT_LENGTH,
+  type MessageQuote,
+} from "@j3-bots/contracts";
 import { PencilIcon, QuoteIcon, ReplyIcon, XIcon } from "lucide-react";
 import { createContext, type ReactNode, use, useState } from "react";
 import { useBots, useI18n } from "../app/context";
@@ -67,6 +72,30 @@ export function SentQuotes({ quotes }: { readonly quotes: ReadonlyArray<MessageQ
           )}
         </div>
       ))}
+    </div>
+  );
+}
+
+/**
+ * The message of another Telegram chat a message replies to (decision 0133):
+ * who wrote it, and what of it the person quoted, or that it is a message
+ * there. It goes nowhere, as no conversation here holds it.
+ */
+export function ElsewhereQuote({ reply }: { readonly reply: ElsewhereReply }) {
+  const { t } = useI18n();
+  return (
+    <div className={quoteBlock}>
+      {reply.origin.name !== "" && (
+        <span className="truncate text-xs font-medium">{reply.origin.name}</span>
+      )}
+      <span
+        className={cn(
+          "line-clamp-2 break-words opacity-75",
+          reply.passage === undefined && "italic",
+        )}
+      >
+        {reply.passage ?? t("quote.elsewhere")}
+      </span>
     </div>
   );
 }

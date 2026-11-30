@@ -9,12 +9,14 @@ import {
   ConnectorAppTool,
   connectorAppToolLabel,
   type ConversationMention,
+  type ElsewhereReply,
   EntryId,
   type EntryTarget,
   Invalid,
   type LookingAt,
   type Mentions,
   type MessageEntry,
+  type MessageOrigin,
   type MessagePage,
   type MessageQuote,
   NotFound,
@@ -76,6 +78,7 @@ import {
   fitsEngine,
   longestFitting,
   operatorMessage,
+  relayedOf,
   operatorZone,
   quotedRef,
   ROOM_ENTRIES_READ,
@@ -643,6 +646,10 @@ export const layer = Layer.effect(
         readonly lookingAt?: LookingAt;
         readonly quotes?: ReadonlyArray<QuoteRequest>;
         readonly pages?: ReadonlyArray<MessagePage>;
+        /** Only from Telegram: who wrote what the message forwards (`MessageEntry.forwardedFrom`). */
+        readonly forwardedFrom?: MessageOrigin;
+        /** Only from Telegram: the message of another chat it replies to. */
+        readonly repliesElsewhere?: ElsewhereReply;
       },
       from: { readonly client?: TelemetryClient; readonly channel?: "telegram" } = {},
     ) {
@@ -650,6 +657,7 @@ export const layer = Layer.effect(
       if ((input.target._tag === "telegram") !== (from.channel === "telegram")) {
         return yield* new Conflict({ reason: "telegram-read-only" });
       }
+      const relayed = relayedOf(input);
       const { commandId, ...payload } = input;
       const named = input.conversationMentions ?? [];
       return yield* receipts.once({
@@ -696,7 +704,10 @@ export const layer = Layer.effect(
           // room at its widest, which it may be by then.
           const at = yield* DateTime.now;
           const base = { at, timeZone: yield* zoneOf };
-          const message = operatorMessage(at, input.text, files, placed, input.lookingAt);
+          const message = {
+            ...operatorMessage(at, input.text, files, placed, input.lookingAt),
+            ...relayed,
+          };
           const alone: Wake | null =
             room === undefined
               ? userWake(
@@ -763,6 +774,7 @@ export const layer = Layer.effect(
               ...(named.length === 0 ? {} : { conversationMentions: named }),
               ...(quotes.length === 0 ? {} : { quotes }),
               ...(pages.length === 0 ? {} : { pages }),
+              ...relayed,
               delivery:
                 behind?.unsent === true
                   ? { _tag: "pending", behindOpening: true }
@@ -1371,6 +1383,7 @@ export const layer = Layer.effect(
           message.attachmentOffsets,
           message.lookingAt,
         ),
+        ...relayedOf(message),
         ...(mentions.length === 0 ? {} : { mentions }),
         ...(quotes.length === 0 ? {} : { quotes }),
         ...(message.pages === undefined || message.pages.length === 0

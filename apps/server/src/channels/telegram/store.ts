@@ -107,9 +107,10 @@ export const makeStore = (sql: SqlClient.SqlClient) => {
   });
   const entryOfMessage = SqlSchema.findOneOption({
     Request: Schema.Struct({ botId: BotId, messageId: TelegramId }),
-    Result: Schema.Struct({ entry_id: EntryId }),
+    Result: Schema.Struct({ entry_id: EntryId, part: Schema.Int }),
     execute: ({ botId, messageId }) => sql`
-      SELECT entry_id FROM telegram_messages WHERE bot_id = ${botId} AND message_id = ${messageId}
+      SELECT entry_id, part FROM telegram_messages
+      WHERE bot_id = ${botId} AND message_id = ${messageId}
     `,
   });
   const messagesOfEntry = SqlSchema.findAll({

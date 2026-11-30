@@ -3,6 +3,8 @@ import {
   type Attachment,
   BotId,
   type ConversationMention,
+  type ElsewhereReply,
+  type MessageOrigin,
   type MessagePage,
   type MessageQuote,
   type LookingAt,
@@ -198,6 +200,19 @@ export const operatorMessage = (
   })),
   lookingAt:
     lookingAt === undefined ? null : { app: lookingAt.app, title: lookingAt.title ?? null },
+});
+
+/**
+ * What a message from Telegram relays that is not the operator's own
+ * (decision 0133), as its envelope carries it: who wrote what it forwards,
+ * and the message of another chat it replies to.
+ */
+export const relayedOf = (message: {
+  readonly forwardedFrom?: MessageOrigin;
+  readonly repliesElsewhere?: ElsewhereReply;
+}): Pick<OperatorMessage, "forwardedFrom" | "repliesElsewhere"> => ({
+  ...(message.forwardedFrom === undefined ? {} : { forwardedFrom: message.forwardedFrom }),
+  ...(message.repliesElsewhere === undefined ? {} : { repliesElsewhere: message.repliesElsewhere }),
 });
 
 /**

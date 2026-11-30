@@ -12,14 +12,9 @@ const telegram: Feature = {
   },
   body: [
     {
-      en: "Each bot can have a Telegram bot of its own: write to it there and it answers there, with its files, a draft while it writes, and buttons to answer its questions and approvals. Your own Telegram bot, the hub, links your account and creates your bots’ Telegram bots, each reachable only by you. Your server talks to Telegram itself: nothing of J3 Bots sits in between, and your server opens no port for it.",
+      en: "Each bot can have a Telegram bot of its own: write to it there and it answers there, with its files, a draft while it writes, and buttons to answer its questions and approvals. A voice message reaches it written down by the dictation service in Settings → Voice, and the app shows the words under the audio. Your own Telegram bot, the hub, links your account and creates your bots’ Telegram bots, each reachable only by you. Your server talks to Telegram itself: nothing of J3 Bots sits in between, and your server opens no port for it.",
       "pt-BR":
-        "Cada bot pode ter um bot próprio no Telegram: escreva para ele lá e ele responde lá, com os arquivos, um rascunho enquanto escreve e botões para responder às perguntas e aprovações dele. O seu próprio bot do Telegram, o hub, vincula a sua conta e cria os bots do Telegram dos seus bots, que só você consegue acessar. O seu servidor fala com o Telegram diretamente: nada do J3 Bots fica no meio, e o servidor não abre nenhuma porta para isso.",
-    },
-    {
-      en: "Send a bot a voice message and it reads what you said, written down by the dictation service you chose in Settings → Voice, with your key; the app shows the words under the audio. Without a dictation service, the bot gets the audio and knows it has no transcript.",
-      "pt-BR":
-        "Mande uma mensagem de voz a um bot e ele lê o que você disse, transcrito pelo serviço de ditado que você escolheu em Configurações → Voz, com a sua chave; o app mostra as palavras embaixo do áudio. Sem serviço de ditado, o bot recebe o áudio e sabe que ele não tem transcrição.",
+        "Cada bot pode ter um bot próprio no Telegram: escreva para ele lá e ele responde lá, com os arquivos, um rascunho enquanto escreve e botões para responder às perguntas e aprovações dele. Uma mensagem de voz chega a ele transcrita pelo serviço de ditado de Configurações → Voz, e o app mostra as palavras embaixo do áudio. O seu próprio bot do Telegram, o hub, vincula a sua conta e cria os bots do Telegram dos seus bots, que só você consegue acessar. O seu servidor fala com o Telegram diretamente: nada do J3 Bots fica no meio, e o servidor não abre nenhuma porta para isso.",
     },
     {
       en: "The chat on Telegram is a conversation of its own. In the app you read it from the Telegram button in the bot’s conversation, answer a card still waiting there, and take a message over with Reply in app to go on in the bot’s conversation. You write in it only in Telegram, and Telegram notifies you of it, so nothing notifies twice.",

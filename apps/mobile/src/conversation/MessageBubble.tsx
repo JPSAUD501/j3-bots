@@ -43,7 +43,7 @@ import { FileLongPress, MessageFile } from "./FileCard.tsx";
 import { VoiceTranscript } from "./VoiceTranscript.tsx";
 import { MessageText } from "./MessageText.tsx";
 import { QuoteComments } from "./InlineChips.tsx";
-import { BubbleQuotes } from "./QuoteCards.tsx";
+import { BubbleQuotes, ElsewhereQuote } from "./QuoteCards.tsx";
 import { useMessageActions } from "./messageActions.ts";
 import { useHighlight } from "./Quotes.tsx";
 import { ReactionPills, type ReactionTarget, useReacting } from "./Reactions.tsx";
@@ -255,6 +255,9 @@ export function MessageBubble({
   const shownQuotes = message.text === "" ? { placed: [], above: quotes } : sentQuotesShown(quotes);
   // The pages it asks about stand where the operator put them (decision 0123), text or none.
   const pages = message.pages ?? [];
+  // What a message from Telegram relays of others (decision 0133).
+  const forwardedFrom = message._tag === "message" ? message.forwardedFrom : undefined;
+  const repliesElsewhere = message._tag === "message" ? message.repliesElsewhere : undefined;
   const ink = fromOperator ? "text-bubble-operator-foreground" : "text-bubble-bot-foreground";
   const chipInk = fromOperator
     ? "accent-bubble-operator-foreground"
@@ -264,7 +267,10 @@ export function MessageBubble({
     style: AnimatedStyle,
     ref?: Ref<ComponentRef<typeof View>>,
   ): ReactNode =>
-    (message.text !== "" || quotes.length > 0 || pages.length > 0) && (
+    (message.text !== "" ||
+      quotes.length > 0 ||
+      pages.length > 0 ||
+      repliesElsewhere !== undefined) && (
       <View
         ref={ref}
         style={
@@ -277,6 +283,7 @@ export function MessageBubble({
         }`}
       >
         <Animated.View style={style} className="gap-1.5">
+          {repliesElsewhere !== undefined && <ElsewhereQuote reply={repliesElsewhere} ink={ink} />}
           <BubbleQuotes quotes={shownQuotes.above} ink={ink} />
           {(message.text !== "" || pages.length > 0) && (
             <MessageText
@@ -310,6 +317,13 @@ export function MessageBubble({
     <>
       {message._tag === "message" && message.visual !== undefined && (
         <VisualCard id={message.id} visual={message.visual} />
+      )}
+      {forwardedFrom !== undefined && (
+        <Text style={{ maxWidth: bubbleWidth }} className="px-1 text-xs text-muted-foreground">
+          {forwardedFrom.name === ""
+            ? t("message.forwarded")
+            : t("message.forwardedFrom", { name: forwardedFrom.name })}
+        </Text>
       )}
       {words(!pressable, motion.words, wordsView)}
       {/* Files placed in the text stand there; others follow it. */}

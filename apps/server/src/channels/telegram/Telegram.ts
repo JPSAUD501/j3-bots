@@ -29,7 +29,6 @@ import {
   type EntryTarget,
   Label,
   MAX_MESSAGE_LENGTH,
-  MAX_QUOTE_PASSAGE_LENGTH,
   NotFound,
   type QuoteRequest,
   ReactionEmoji,
@@ -76,6 +75,7 @@ import { Pipeline } from "../../turns/Pipeline.ts";
 import { Stops } from "../../turns/Stops.ts";
 import { Voice } from "../../voice/Voice.ts";
 import { ChannelTokens, type TokenHolder } from "../tokens/ChannelTokens.ts";
+import { passageOf, relayedIn } from "./relay.ts";
 import { type Part, answerableHere, decodeChoice, partsOf, takesTypedAnswer } from "./render.ts";
 import { type Account, type AccountRow, type BotRow, makeStore } from "./store.ts";
 
@@ -578,20 +578,35 @@ export const layer = Layer.effect(
       return { _tag: "stored", id: stored.value.id } as const;
     });
 
-    /** What a reply in Telegram quotes: the message it replies to, or the part of it it quotes. */
+    /**
+     * What a reply in Telegram quotes of its conversation: the message it
+     * replies to, or the part of it it quotes, traced to the entry's words
+     * (`passageOf`). A quote that fits no passage of the entry replies to
+     * the whole message; a reply to anything but a message quotes nothing.
+     */
     const quoteOf = Effect.fn("Telegram.quoteOf")(function* (row: BotRow, message: Message) {
       const replied = message.reply_to_message;
       if (replied === undefined) return null;
-      const entry = yield* store.entryOfMessage(row.bot_id, replied.message_id);
-      if (Option.isNone(entry)) return null;
+      const mapped = yield* store.entryOfMessage(row.bot_id, replied.message_id);
+      if (Option.isNone(mapped)) return null;
+      const found = yield* entries.find(mapped.value.entry_id);
+      if (Option.isNone(found)) return null;
+      const entry = found.value.entry;
+      if (entry._tag !== "message" || entry.author._tag === "system") return null;
       const quote = message.quote;
       const passage =
-        quote !== undefined &&
-        quote.text.trim() !== "" &&
-        quote.text.length <= MAX_QUOTE_PASSAGE_LENGTH
-          ? { passage: quote.text, start: quote.position }
-          : {};
-      return { entryId: entry.value.entry_id, ...passage } satisfies QuoteRequest;
+        quote === undefined
+          ? null
+          : passageOf({
+              entry,
+              part: mapped.value.part,
+              shown:
+                replied.text !== undefined
+                  ? { text: replied.text, entities: replied.entities ?? [] }
+                  : { text: replied.caption ?? "", entities: replied.caption_entities ?? [] },
+              quote,
+            });
+      return { entryId: entry.id, ...passage } satisfies QuoteRequest;
     });
 
     /** A typed answer to the card a reply answers, when the reply is to one that takes words. */
@@ -693,6 +708,7 @@ export const layer = Layer.effect(
             text,
             attachments: files,
             ...(quote === null ? {} : { quotes: [quote] }),
+            ...relayedIn(message),
           },
           { channel: "telegram" },
         )

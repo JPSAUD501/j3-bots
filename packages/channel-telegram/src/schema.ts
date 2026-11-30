@@ -34,8 +34,17 @@ export const BotFullInfo = Schema.Struct({
 });
 export type BotFullInfo = typeof BotFullInfo.Type;
 
-/** `Chat`, of which J3 Bots talks only in `private` ones. */
-export const Chat = Schema.Struct({ id: Id, type: Schema.String });
+/**
+ * `Chat`, of which J3 Bots talks only in `private` ones. A group's or a
+ * channel's has a title, a private one its person's name.
+ */
+export const Chat = Schema.Struct({
+  id: Id,
+  type: Schema.String,
+  title: Schema.optionalKey(Schema.String),
+  first_name: Schema.optionalKey(Schema.String),
+  last_name: Schema.optionalKey(Schema.String),
+});
 export type Chat = typeof Chat.Type;
 
 /** `MessageEntity`: a span of formatting or a recognized link in a text, in UTF-16 code units. */
@@ -78,8 +87,34 @@ export const TextQuote = Schema.Struct({
 });
 export type TextQuote = typeof TextQuote.Type;
 
-/** A message as another one points at it: only which. */
-const MessageRef = Schema.Struct({ message_id: Id });
+/** A message as a reply carries the one it replies to: which, and its words, where it has some. */
+const RepliedMessage = Schema.Struct({
+  message_id: Id,
+  text: Schema.optionalKey(Schema.String),
+  entities: Schema.optionalKey(Schema.Array(MessageEntity)),
+  caption: Schema.optionalKey(Schema.String),
+  caption_entities: Schema.optionalKey(Schema.Array(MessageEntity)),
+});
+
+/**
+ * `MessageOrigin`: who first wrote a forwarded message, or one replied to
+ * from another chat. `type` is `user` (`sender_user`), `hidden_user`
+ * (`sender_user_name`), `chat` (`sender_chat`) or `channel` (`chat`); its
+ * fields are all optional here, so a type Telegram adds later decodes, and
+ * reads as a hidden author.
+ */
+export const MessageOrigin = Schema.Struct({
+  type: Schema.String,
+  sender_user: Schema.optionalKey(User),
+  sender_user_name: Schema.optionalKey(Schema.String),
+  sender_chat: Schema.optionalKey(Chat),
+  chat: Schema.optionalKey(Chat),
+});
+export type MessageOrigin = typeof MessageOrigin.Type;
+
+/** `ExternalReplyInfo`: a message of another chat a message replies to, as far as J3 Bots reads one. */
+export const ExternalReplyInfo = Schema.Struct({ origin: MessageOrigin });
+export type ExternalReplyInfo = typeof ExternalReplyInfo.Type;
 
 /** `Message`, as far as J3 Bots reads one. */
 export const Message = Schema.Struct({
@@ -96,7 +131,9 @@ export const Message = Schema.Struct({
   audio: Schema.optionalKey(FileOf),
   video: Schema.optionalKey(FileOf),
   voice: Schema.optionalKey(FileOf),
-  reply_to_message: Schema.optionalKey(MessageRef),
+  forward_origin: Schema.optionalKey(MessageOrigin),
+  reply_to_message: Schema.optionalKey(RepliedMessage),
+  external_reply: Schema.optionalKey(ExternalReplyInfo),
   quote: Schema.optionalKey(TextQuote),
   managed_bot_created: Schema.optionalKey(Schema.Struct({ bot: User })),
 });
