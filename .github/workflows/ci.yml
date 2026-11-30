@@ -246,6 +246,7 @@ jobs:
       - name: Build the web client and the app
         run: |
           vp run --filter @j3-bots/web build
+          vp run --filter @j3-bots/chrome-link build
           vp run --filter @j3-bots/desktop build
 
       # The extensions that come with the app's browser (decision 0129), each
@@ -334,6 +335,13 @@ jobs:
       - name: Test the server
         if: ${{ !cancelled() }}
         run: vp run --filter @j3-bots/server test
+
+      # J3 Link's native messaging host as Chrome starts it, from folders
+      # whose names are not ASCII, as a Windows account's often is.
+      - name: Test J3 Link's launcher
+        if: ${{ !cancelled() }}
+        working-directory: apps/desktop
+        run: vp test run --config ../../vite.config.ts src/chromeLink/hostFiles.test.ts
 
       # The built server as the desktop app runs it, on the pinned Node: the
       # engine downloaded and started, a device over the inherited pipe, a

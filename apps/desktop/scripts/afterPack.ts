@@ -14,7 +14,7 @@ import { checkServerRuntime, isPlatform, platformBuild } from "../../../scripts/
 // a package for a platform the server runtime is built for carries that
 // runtime, of the app's own version; any other carries none. Every package
 // carries the extensions that come with the browser (decision 0129), at
-// their pinned versions.
+// their pinned versions, and J3 Link for Chrome (decision 0141).
 
 export default function afterPack(context: AfterPackContext): void {
   const platform = `${context.electronPlatformName}-${Arch[context.arch]}`;
@@ -59,6 +59,18 @@ export default function afterPack(context: AfterPackContext): void {
     }
     console.log(`  • extension       ${extension.name} ${extension.version}`);
   }
+  // J3 Link for Chrome (decision 0141), with its manifest and its license.
+  const chromeLink = NodePath.join(
+    context.packager.getResourcesDir(context.appOutDir),
+    "chrome-link",
+    "dist",
+  );
+  for (const file of ["manifest.json", "background.js", "LICENSE"]) {
+    if (!NodeFS.existsSync(NodePath.join(chromeLink, file))) {
+      throw new Error(`The ${platform} package lacks J3 Link for Chrome's ${file}.`);
+    }
+  }
+  console.log(`  • J3 Link         ${platform}`);
   const runtime = NodePath.join(
     context.packager.getResourcesDir(context.appOutDir),
     "server-runtime",

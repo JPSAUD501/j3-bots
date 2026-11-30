@@ -47,6 +47,12 @@ extraResources:
   # scripts/bundleExtensions.ts readies them: loaded from where they lie.
   - from: bundled-extensions
     to: bundled-extensions
+  # J3 Link for Chrome (decision 0141), which the app puts in a folder of its
+  # own for the person to load in their Chrome, Edge or Brave
+  # (src/chromeLink/host.ts); `vp run --filter @j3-bots/chrome-link build`
+  # builds it.
+  - from: ../chrome-link/dist
+    to: chrome-link/dist
 npmRebuild: false
 # Electron's switches built into the binary. Cookies are written encrypted
 # with the system's key store (the keychain on macOS, DPAPI on Windows, the

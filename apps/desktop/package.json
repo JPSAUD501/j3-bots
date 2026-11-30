@@ -9,18 +9,19 @@
   "main": "dist/main.mjs",
   "scripts": {
     "build": "vp pack",
-    "dev": "vp run --filter @j3-bots/web build && vp pack && node scripts/bundleExtensions.ts && node node_modules/electron/install.js && node scripts/launch.ts",
+    "dev": "vp run --filter @j3-bots/web build && vp run --filter @j3-bots/chrome-link build && vp pack && node scripts/bundleExtensions.ts && node node_modules/electron/install.js && node scripts/launch.ts",
     "typecheck": "effect-tsgo tsrs --noEmit",
     "test": "vp test run --config ../../vite.config.ts --dir src",
     "every-surface": "vp run --filter @j3-bots/web build && vp pack && node scripts/bundleExtensions.ts && node node_modules/electron/install.js && vp test run --config ../../vite.config.ts --dir every-surface",
     "smoke": "vp run --filter @j3-bots/web build && vp pack && node scripts/bundleExtensions.ts && node node_modules/electron/install.js && vp test run --config ../../vite.config.ts --dir test --no-file-parallelism",
-    "package": "vp run --filter @j3-bots/web build && vp pack && node scripts/bundleExtensions.ts && node ../../scripts/build-release.ts --server-runtime && electron-builder --publish never"
+    "package": "vp run --filter @j3-bots/web build && vp run --filter @j3-bots/chrome-link build && vp pack && node scripts/bundleExtensions.ts && node ../../scripts/build-release.ts --server-runtime && electron-builder --publish never"
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",
     "@effect/sql-sqlite-node": "catalog:",
     "@effect/vitest": "catalog:",
     "@j3-bots/browser": "workspace:*",
+    "@j3-bots/chrome-link": "workspace:*",
     "@j3-bots/client-runtime": "workspace:*",
     "@j3-bots/contracts": "workspace:*",
     "@j3-bots/design-tokens": "workspace:*",

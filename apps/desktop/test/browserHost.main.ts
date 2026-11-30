@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { BotId, type BrowserTabRef, DeviceId } from "@j3-bots/contracts";
+import { serveHostOnSocket } from "@j3-bots/browser";
+import { BotId, type BrowserTabRef, DeviceId, HTTP_PATHS } from "@j3-bots/contracts";
 import type { DesktopTab } from "../src/browser/tab.ts";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
@@ -172,8 +173,9 @@ const program = Effect.gen(function* () {
   yield* browser.openForPerson({ url: `${server}/`, private: true });
   yield* linkToServer({
     origin: server,
+    path: HTTP_PATHS.browserHost,
     token: Redacted.make("device-token-of-the-check"),
-    host: browser.hostFor(DeviceId.make("device-check")),
+    serve: (socket) => serveHostOnSocket(browser.hostFor(DeviceId.make("device-check")), socket),
     refused: Effect.succeed(false),
     onRefused: Effect.void,
   });

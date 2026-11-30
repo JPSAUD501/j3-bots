@@ -26,6 +26,8 @@ import { defineConfig } from "vite-plus";
 // The bots' pointers the browser draws in its pages (decision 0110), which the
 // web client's build bundles with the client's own pointer: `dist/presence.js`.
 // The preload script is CommonJS, the only form a sandboxed preload can be.
+// J3 Link's relay is CommonJS too, a script on its own that the browsers
+// start, which the app copies out of its build (src/chromeLink/host.ts).
 // Tests use the root configuration.
 
 /** What the main process loads from outside the bundle, beside Electron. */
@@ -96,8 +98,13 @@ export default defineConfig({
     },
     {
       ...shared(),
-      // The app's windows' preload, and the Chrome Web Store page's (decision 0129).
-      entry: { preload: "src/preload.ts", storePage: "src/browser/storePage.preload.ts" },
+      // The app's windows' preload, the Chrome Web Store page's (decision 0129), and J3 Link's
+      // relay (decision 0141), which the app runs as Node for the browsers.
+      entry: {
+        preload: "src/preload.ts",
+        storePage: "src/browser/storePage.preload.ts",
+        chromeLinkRelay: "src/chromeLink/relay.ts",
+      },
       format: "cjs",
       outDir: "dist",
       clean: false,

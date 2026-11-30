@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { serveHostOnSocket } from "@j3-bots/browser";
 import {
   BrowserHostError,
   BrowserTabRef,
@@ -54,6 +55,7 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import {
   app,
   BrowserWindow,
@@ -86,7 +88,7 @@ import { makeHistoryStore } from "./historyStore.ts";
 import { serveImport } from "./import/importer.ts";
 import { makeKept } from "./kept.ts";
 import { type DesktopBrowser, type LocalBrowserEvent, makeDesktopBrowser } from "./host.ts";
-import { linkToServer } from "./link.ts";
+import { linkToServer, type ServerLink } from "./link.ts";
 import { makePagePermissions } from "./pagePermissions.ts";
 import { makeExtensions } from "./extensions.ts";
 import { serveStorePage } from "./storePage.ts";
@@ -245,6 +247,11 @@ export interface BrowserApp {
   readonly windowOpen: () => boolean;
   /** Calls `listener` each time the browser's own window has closed. */
   readonly onWindowClosed: (listener: () => void) => void;
+  /**
+   * The server the app is signed in to, as the device it is there, while the
+   * browser is linked to it: what J3 Link's browsers dial it as.
+   */
+  readonly serverLink: SubscriptionRef.SubscriptionRef<ServerLink | null>;
 }
 
 /** The browser's own window, while it is open. */
@@ -1759,6 +1766,7 @@ export const serveBrowser = (options: {
       readonly key: string;
       readonly token: Redacted.Redacted<string>;
     } | null = null;
+    const serverLink = yield* SubscriptionRef.make<ServerLink | null>(null);
     /** Whether `server` no longer takes `token`: its socket ticket says so. */
     const refuses = (server: ServerOrigin, token: Redacted.Redacted<string>) =>
       Effect.promise(() =>
@@ -1772,7 +1780,7 @@ export const serveBrowser = (options: {
       );
     const unlink = Effect.suspend(() => {
       linkedAs = null;
-      return FiberHandle.clear(link);
+      return Effect.andThen(FiberHandle.clear(link), SubscriptionRef.set(serverLink, null));
     });
     // The tabs end as the app quits, but the person closed none of them: the server keeps them,
     // waiting for the next launch to open them again, and hears of no tab closing.
@@ -1827,19 +1835,29 @@ export const serveBrowser = (options: {
       const key = `${asked.server} ${asked.deviceId} ${asked.token}`;
       if (key === linkedAs?.key) return;
       const token = Redacted.make<string>(asked.token);
+      const host = browser.hostFor(asked.deviceId);
       linkedAs = { server: asked.server, key, token };
+      yield* SubscriptionRef.set(serverLink, {
+        server: asked.server,
+        device: asked.deviceId,
+        token,
+      });
       yield* FiberHandle.run(
         link,
         linkToServer({
           origin: asked.server,
+          path: HTTP_PATHS.browserHost,
           token,
-          host: browser.hostFor(asked.deviceId),
+          serve: (socket) => serveHostOnSocket(host, socket),
           refused: refuses(asked.server, token),
           onRefused: Effect.andThen(
             forgetSignIns,
-            Effect.sync(() => {
-              linkedAs = null;
-            }),
+            Effect.andThen(
+              Effect.sync(() => {
+                linkedAs = null;
+              }),
+              SubscriptionRef.set(serverLink, null),
+            ),
           ),
           ended: (end) => Effect.logDebug("The browser's link to the server ended", end),
         }),
@@ -1991,5 +2009,6 @@ export const serveBrowser = (options: {
       onWindowClosed: (listener) => {
         windowClosed.add(listener);
       },
+      serverLink,
     };
   });

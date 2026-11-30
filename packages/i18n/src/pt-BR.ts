@@ -3142,6 +3142,11 @@ const sentences = {
   "desktop.tray.local.restartingNow": "Bots parados · reiniciando…",
   "desktop.tray.local.failed": "Os bots não iniciaram",
   "desktop.tray.phoneOn": "Uso pelo celular ligado",
+  "chromeLink.ask.message": "Vincular o {browser} ao J3 Bots?",
+  "chromeLink.ask.detail":
+    "O J3 Link no {browser} pede para compartilhar sites com o J3 Bots em {server}. Cada site que você compartilhar lá fica com o login feito tanto no {browser} quanto no J3 Bots, e seus bots navegam nele com a sua conta.",
+  "chromeLink.ask.link": "Vincular",
+  "chromeLink.ask.dontLink": "Não vincular",
   "settings.about": "Sobre e atualizações",
 
   "diagnostics.hint":

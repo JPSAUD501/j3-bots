@@ -1,0 +1,32 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>J3 Link</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="icons/32x32.png" alt="" width="20" height="20" />
+        <h1>J3 Link</h1>
+      </header>
+      <p id="state" role="status"></p>
+      <section id="sharing" hidden>
+        <button id="share" type="button" class="primary" hidden></button>
+        <p id="cannot-share" class="hint" hidden></p>
+        <h2 id="shared-title"></h2>
+        <ul id="sites"></ul>
+        <p id="none" class="hint" hidden></p>
+        <p id="bots" class="hint"></p>
+      </section>
+      <footer>
+        <button id="relink" type="button" class="primary" hidden></button>
+        <button id="unlink" type="button" class="quiet" hidden></button>
+      </footer>
+    </main>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
