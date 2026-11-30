@@ -106,6 +106,31 @@ const signInsIn = Effect.fn(function* (
   return yield* makeSignIns({ jar, digests: makeDigests(key) }, limits);
 });
 
+/** A jar as J3 Bots before 0.21 left it: sites listed and signed out of by the names it gave them. */
+const olderJar = Effect.fn(function* (kept: {
+  readonly listed?: ReadonlyArray<string>;
+  readonly signedOut?: ReadonlyArray<string>;
+}) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const folder = yield* fs.makeTempDirectoryScoped({ prefix: "j3-signins-" });
+  const key = newKey();
+  const digests = makeDigests(key);
+  yield* Effect.gen(function* () {
+    const jar = yield* openJarFile(path.join(folder, "signins.sqlite"), key);
+    if (jar._tag !== "open") return yield* Effect.die(new Error("A new jar did not open."));
+    yield* jar.file.commit({
+      version: 1,
+      sites: {
+        set: (kept.listed ?? []).map((site) => [digests.siteId(site), site] as const),
+        removed: [],
+      },
+      signouts: (kept.signedOut ?? []).map((site) => [digests.siteId(site), 1] as const),
+    });
+  }).pipe(Effect.provide(SecureRandom.layerWebCrypto), Effect.scoped);
+  return { folder, key };
+});
+
 type Signins = Effect.Success<ReturnType<typeof signInsIn>>;
 
 /** Attaches `host` until `detach`, or the test's end. */
@@ -1094,14 +1119,59 @@ it.layer(NodeServices.layer)("the shared sign-ins", (it) => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("signing out of a linked browser's site signs out of the site the jar names", () =>
+  it.effect("J3's list and sign-out keep each site under a private suffix apart", () =>
     Effect.gen(function* () {
       const signIns = yield* signInsIn();
       const a = yield* host(EVENTS, "store-a-0000000000");
       const onA = yield* attach(signIns, a);
-      yield* siteSets(a, onA, cookie("sid", "mine", "myapp.vercel.app"));
+      yield* visits(onA, "https://myapp.vercel.app/", "tab-1");
+      yield* visits(onA, "https://otherapp.vercel.app/", "tab-2");
+      yield* siteSets(
+        a,
+        onA,
+        cookie("sid", "mine", "myapp.vercel.app"),
+        cookie("sid", "theirs", "otherapp.vercel.app"),
+      );
+      yield* settle;
+      assert.deepStrictEqual(yield* listed(signIns), ["myapp.vercel.app", "otherapp.vercel.app"]);
+
+      // A name under the site, as a page's permissions give it, is the site's.
+      yield* signIns.signOutSite("www.myapp.vercel.app");
+      assert.deepStrictEqual(yield* heldBySite(a), ["otherapp.vercel.app sid=theirs"]);
+      assert.deepStrictEqual(yield* listed(signIns), ["otherapp.vercel.app"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("a jar from before 0.21 lists the sites under a private suffix it kept as one", () =>
+    Effect.gen(function* () {
+      const older = yield* olderJar({ listed: ["vercel.app"] });
+      const signIns = yield* signInsIn(older.folder, older.key);
+      const a = yield* host(EVENTS, "store-a-0000000000");
+      yield* a.siteCookies({
+        set: [
+          cookie("sid", "mine", "myapp.vercel.app"),
+          cookie("sid", "theirs", "otherapp.vercel.app"),
+        ],
+        removed: [],
+      });
+      yield* attach(signIns, a);
+      assert.deepStrictEqual(yield* listed(signIns), ["myapp.vercel.app", "otherapp.vercel.app"]);
+
       yield* signIns.signOutSite("myapp.vercel.app");
-      assert.deepStrictEqual(yield* heldBySite(a), []);
+      assert.deepStrictEqual(yield* heldBySite(a), ["otherapp.vercel.app sid=theirs"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("a sign-out a jar from before 0.21 kept under a private suffix still holds", () =>
+    Effect.gen(function* () {
+      const older = yield* olderJar({ signedOut: ["vercel.app"] });
+      const signIns = yield* signInsIn(older.folder, older.key);
+      yield* signIns.bringIn({
+        cookies: [cookie("sid", "old", "myapp.vercel.app"), cookie("sid", "old", "y.test")],
+        origins: [],
+        sites: ["myapp.vercel.app", "y.test"],
+      });
+      assert.deepStrictEqual(yield* listed(signIns), ["y.test"]);
     }).pipe(Effect.scoped),
   );
 });

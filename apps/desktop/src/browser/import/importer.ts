@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { siteOfHost } from "@j3-bots/browser";
 import type { BrowserCookie } from "@j3-bots/contracts";
 import { IPC_CHANNELS } from "@j3-bots/desktop-bridge";
 import {
@@ -46,7 +47,7 @@ import {
   readFirefoxHistory,
 } from "./firefox.ts";
 import { browserPassword, onPath } from "./keys.ts";
-import { siteOf, sitesOf, writableCookie } from "./sites.ts";
+import { sitesOf, writableCookie } from "./sites.ts";
 import { type ChromiumBrowser, findProfiles, type FoundProfile } from "./sources.ts";
 
 // Settings → Browser's import, in the main process: the other browsers'
@@ -284,14 +285,14 @@ export const serveImport = (options: {
         const held = waiting !== null && waiting.source === asked.source && waiting.until > nowMs;
         const cookies =
           held && waiting !== null
-            ? waiting.cookies.filter((cookie) => chosen.has(siteOf(cookie.domain)))
+            ? waiting.cookies.filter((cookie) => chosen.has(siteOfHost(cookie.domain)))
             : [];
         waiting = null;
         const added = cookies.length === 0 ? [] : yield* options.browser.bringInSignIns(cookies);
         return encodeResult({
           _tag: "imported",
           history: visits.length === 0 ? 0 : options.history.imported(visits),
-          sites: new Set(added.map((cookie) => siteOf(cookie.domain))).size,
+          sites: new Set(added.map((cookie) => siteOfHost(cookie.domain))).size,
           bookmarks,
         });
       },

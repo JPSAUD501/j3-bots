@@ -30,6 +30,7 @@ import * as Semaphore from "effect/Semaphore";
 import type * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as SecureRandom from "effect/crypto/SecureRandom";
+import { registrableSiteOf, siteOfHost } from "@j3-bots/browser";
 import { Layout } from "../../Layout.ts";
 import { Secrets } from "../../secrets/Secrets.ts";
 import { cookieHeader, sameCookie } from "./sent.ts";
@@ -42,9 +43,8 @@ import {
   isEmptyStorage,
   keyOfCookie,
   makeDigests,
-  sharedSiteOfHost,
-  sharedSiteOfOrigin,
-  siteOfHost,
+  namesOfSite,
+  registrableSiteOfOrigin,
   siteOfOrigin,
   sitesOfCookie,
   storageView,
@@ -159,7 +159,7 @@ export interface SignInsHello {
   readonly privateTabs?: ReadonlyArray<BrowserPageState> | undefined;
   /**
    * The sites it covers, as a linked browser shares them
-   * (`sharedSiteOfHost`); every site when absent.
+   * (`registrableSiteOf`); every site when absent.
    */
   readonly scope?: ReadonlyArray<BrowserSite> | undefined;
 }
@@ -334,7 +334,7 @@ const originOf = (url: string): string | undefined => {
  * `localhost`.
  */
 const scopeOf = (scope: ReadonlyArray<BrowserSite>): ReadonlySet<BrowserSite> =>
-  new Set(scope.filter((site) => sharedSiteOfHost(site) === site));
+  new Set(scope.filter((site) => registrableSiteOf(site) === site));
 
 /**
  * Whether host `a` covers a cookie, or its key: the site of its own domain,
@@ -342,10 +342,10 @@ const scopeOf = (scope: ReadonlyArray<BrowserSite>): ReadonlySet<BrowserSite> =>
  */
 const covers = (a: Attached, cookie: BrowserCookieKey) => {
   if (a.sites === undefined) return true;
-  const own = sharedSiteOfHost(cookie.domain);
+  const own = registrableSiteOf(cookie.domain);
   if (own === undefined || !a.sites.has(own)) return false;
   if (cookie.partition === undefined) return true;
-  const top = sharedSiteOfOrigin(cookie.partition.topLevelSite);
+  const top = registrableSiteOfOrigin(cookie.partition.topLevelSite);
   return top !== undefined && a.sites.has(top);
 };
 
@@ -481,7 +481,11 @@ export const makeSignIns = Effect.fn("SignIns.make")(function* (
       if (origin.tooBig === true) tooBig.add(site);
       if (origin.tooBig === true || !isEmptyStorage(origin.storage)) holding.add(site);
     }
-    const sites = [...jar.contents.sites.values()].filter((site) => holding.has(site)).sort();
+    // A site is listed under its own name, or the one a jar from before 0.21 kept it by.
+    const listed = new Set(jar.contents.sites.values());
+    const sites = [...holding]
+      .filter((site) => namesOfSite(site).some((name) => listed.has(name)))
+      .sort();
     return {
       view: {
         status: "ready",
@@ -740,15 +744,17 @@ export const makeSignIns = Effect.fn("SignIns.make")(function* (
       { discard: true },
     );
 
-  /** Whether a sign-out of a site of `sites`, or of all, came after `since`. */
+  /** Whether a sign-out of a site of `sites`, under any name it was kept by, or of all, came after `since`. */
   const revokedSince = (open: Open, since: number, sites: ReadonlyArray<BrowserSite>) =>
-    [ALL_SITES, ...sites].some(
+    [ALL_SITES, ...sites.flatMap(namesOfSite)].some(
       (site) => (open.contents.signouts.get(open.digests.siteId(site)) ?? -1) > since,
     );
 
-  /** Whether a site of `sites`, or every site, was ever signed out of. */
+  /** Whether a site of `sites`, under any name it was kept by, or every site, was ever signed out of. */
   const everSignedOut = (open: Open, sites: ReadonlyArray<BrowserSite>) =>
-    [ALL_SITES, ...sites].some((site) => open.contents.signouts.has(open.digests.siteId(site)));
+    [ALL_SITES, ...sites.flatMap(namesOfSite)].some((site) =>
+      open.contents.signouts.has(open.digests.siteId(site)),
+    );
 
   /**
    * Removes from host `a` its cookies `matches` names, and the site data of
@@ -1042,7 +1048,9 @@ export const makeSignIns = Effect.fn("SignIns.make")(function* (
     const ids = [...reported.set.map(keyOfCookie), ...reported.removed].map(digests.cookieId);
     return (
       a.fences.has(ALL_SITES) ||
-      sitesOfChanges(reported).some((site) => a.fences.has(site)) ||
+      sitesOfChanges(reported)
+        .flatMap(namesOfSite)
+        .some((site) => a.fences.has(site)) ||
       ids.some((id) => a.written.has(id))
     );
   };
@@ -1139,14 +1147,11 @@ export const makeSignIns = Effect.fn("SignIns.make")(function* (
     yield* change(open, { sites: { set: [[id, site]], removed: [] } });
   });
 
-  /**
-   * Sites a linked browser shares, which the list of sites names as a tab's
-   * page does: `myapp.vercel.app` as `vercel.app`, as the jar names sites.
-   */
+  /** Sites a linked browser shares, which the list of sites names as it does a tab's page. */
   const listSites = Effect.fn("SignIns.listSites")(function* (sites: Iterable<BrowserSite>) {
     const open = openJar();
     if (open === undefined) return;
-    const set = [...new Set([...sites].map(siteOfHost))]
+    const set = [...sites]
       .map((site) => [open.digests.siteId(site), site] as const)
       .filter(([id]) => !open.contents.sites.has(id));
     if (set.length > 0) yield* change(open, { sites: { set, removed: [] } });
@@ -1158,7 +1163,8 @@ export const makeSignIns = Effect.fn("SignIns.make")(function* (
     if (open === undefined) return;
     const { contents, digests } = open;
     const all = signout === ALL_SITES;
-    const matches = (sites: ReadonlyArray<BrowserSite>) => all || sites.includes(signout);
+    const matches = (sites: ReadonlyArray<BrowserSite>) =>
+      all || sites.some((site) => namesOfSite(site).includes(signout));
     const removed: Array<readonly [Digest, Digest]> = [];
     for (const [id, cookie] of contents.cookies)
       if (matches(sitesOfCookie(cookie))) removed.push([id, digests.cookieDigest(cookie)]);
@@ -1361,8 +1367,7 @@ export const makeSignIns = Effect.fn("SignIns.make")(function* (
     } satisfies SignInsAttachment;
   });
 
-  // Named as the jar names sites: a name under it, or a linked browser's site
-  // under a private suffix, signs out of the site it belongs to.
+  // A name under a site signs out of the site it belongs to.
   const signOutSite = (site: BrowserSite) => run(signOutOf(siteOfHost(site)));
 
   const signOut = run(
