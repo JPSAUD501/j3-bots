@@ -452,6 +452,10 @@ export const DesktopBrowserCommand = Schema.Union([
   }),
   /** Asks where to save the page as a PDF, and saves it there. */
   Schema.TaggedStruct("savePdf", OnTab),
+  /** Asks where to save the page, as a web page with its files or as one file, and saves it there. */
+  Schema.TaggedStruct("savePage", OnTab),
+  /** Opens the page's source in a new tab beside it. */
+  Schema.TaggedStruct("viewSource", OnTab),
   /** The browser's window fills the screen, or stops filling it. */
   Schema.TaggedStruct("fullscreen", {}),
   Schema.TaggedStruct("openDownload", { id: Text(64) }),
@@ -733,6 +737,8 @@ export const BrowserShortcut = Schema.Literals([
   "downloads",
   "history",
   "print",
+  "savePage",
+  "viewSource",
   "botConversation",
   "bookmark",
   "bookmarksBar",
@@ -785,6 +791,8 @@ const TAKES_THE_KEYS: Readonly<Record<BrowserShortcut, boolean>> = {
   downloads: true,
   history: false,
   print: false,
+  savePage: false,
+  viewSource: false,
   botConversation: false,
   bookmark: true,
   bookmarksBar: false,
@@ -935,6 +943,8 @@ export const browserShortcutOf = (
     }
     return null;
   }
+  // A Mac shows a page's source with ⌥⌘U.
+  if (options.mac && alt && !shift && pressed.code === "KeyU") return "viewSource";
   if (alt) return null;
   if (shift) {
     switch (key) {
@@ -999,6 +1009,10 @@ export const browserShortcutOf = (
       return options.mac ? "history" : null;
     case "p":
       return "print";
+    case "s":
+      return "savePage";
+    case "u":
+      return options.mac ? null : "viewSource";
     case "[":
       return options.mac ? "back" : null;
     case "]":

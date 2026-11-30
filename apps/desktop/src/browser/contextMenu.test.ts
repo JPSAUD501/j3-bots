@@ -12,6 +12,7 @@ import {
 const i18n = createI18n("en");
 
 const NOTHING: PageMenuParams = {
+  pageURL: "https://example.com/",
   linkURL: "",
   linkText: "",
   srcURL: "",
@@ -96,8 +97,11 @@ describe("the page's menu", () => {
       "Forward",
       "Reload",
       "—",
+      "Save as…",
       "Save as PDF…",
       "Print…",
+      "—",
+      "View page source",
       "—",
       "Ask Scout about this page",
       "—",
@@ -112,6 +116,23 @@ describe("the page's menu", () => {
     });
     const inPrivate = pageMenu(NOTHING, { ...SHARED, private: true }, i18n);
     assert.notInclude(labels(inPrivate).join(" "), "Ask");
+  });
+
+  it("shows the source of a website's page only", () => {
+    const sourceOf = (pageURL: string) =>
+      pageMenu({ ...NOTHING, pageURL }, SHARED, i18n).find(
+        (item) => item._tag === "item" && item.action._tag === "viewSource",
+      );
+    assert.deepStrictEqual(sourceOf("https://example.com/a"), {
+      _tag: "item",
+      label: "View page source",
+      action: { _tag: "viewSource" },
+      enabled: true,
+    });
+    for (const pageURL of ["about:blank", "data:text/html,a", "view-source:https://example.com/"]) {
+      const item = sourceOf(pageURL);
+      assert.isFalse(item?._tag === "item" && item.enabled, pageURL);
+    }
   });
 
   it("puts the spelling suggestions first in a field, then its edits as it allows them", () => {

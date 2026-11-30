@@ -74,6 +74,7 @@ import {
   ClipboardItem,
   type ContextMenuParams,
   dialog,
+  type FileFilter,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
   ipcMain,
@@ -1834,7 +1835,6 @@ export const serveBrowser = (options: {
       }
     };
 
-    /** Asks where to save `ref`'s page as a PDF, and saves it there. */
     /**
      * Asks the page of `ref` whether it reads as an article, once it settles:
      * a site's page, and not while it shows the article.
@@ -1895,42 +1895,50 @@ export const serveBrowser = (options: {
         ),
       );
 
-    const savePdf = (ref: BrowserTabRef) => {
+    const pageFailed = (cause: unknown) =>
+      new BrowserHostError({ reason: "page", detail: String(cause).slice(0, 500) });
+
+    /**
+     * Asks where to save a file of `ref`'s page, named after its title in the
+     * downloads folder, and has `write` write it there. The person asked for
+     * the file, and is told in a dialog when it is not there.
+     */
+    const saveOfPage = <E>(
+      ref: BrowserTabRef,
+      file: {
+        /** What is saved, for the log. */
+        readonly what: string;
+        readonly extension: string;
+        readonly filters: Array<FileFilter>;
+        readonly failed: string;
+        readonly write: (contents: WebContents, to: string) => Effect.Effect<void, E>;
+      },
+    ) => {
       const tab = browser.tab(ref);
       const window = paneOf(ref)?.window;
       if (tab === undefined || window === undefined || window.isDestroyed()) return;
       const title = tab.contents.getTitle().trim();
-      const name = `${savedName(title === "" ? i18n().t("desktopBrowser.newTab") : title)}.pdf`;
+      const name = `${savedName(title === "" ? i18n().t("desktopBrowser.newTab") : title)}.${file.extension}`;
       runFork(
         Effect.gen(function* () {
-          const failed = (cause: unknown) =>
-            new BrowserHostError({ reason: "page", detail: String(cause).slice(0, 500) });
           const chosen = yield* Effect.tryPromise({
             try: () =>
               dialog.showSaveDialog(window, {
                 defaultPath: path.join(app.getPath("downloads"), name),
-                filters: [{ name: "PDF", extensions: ["pdf"] }],
+                filters: file.filters,
               }),
-            catch: failed,
+            catch: pageFailed,
           });
           if (chosen.canceled || chosen.filePath === undefined || tab.contents.isDestroyed())
             return;
-          const pdf = yield* Effect.tryPromise({
-            try: () => tab.contents.printToPDF({ printBackground: true }),
-            catch: failed,
-          });
-          yield* fs.writeFile(chosen.filePath, pdf);
+          yield* file.write(tab.contents, chosen.filePath);
         }).pipe(
-          // The person asked for the file, and is told it is not there.
           Effect.catch((error) =>
             Effect.andThen(
-              Effect.logWarning("Saving a page as a PDF failed", error),
+              Effect.logWarning(`Saving ${file.what} failed`, error),
               Effect.sync(() => {
                 if (window.isDestroyed()) return;
-                void dialog.showMessageBox(window, {
-                  type: "error",
-                  message: i18n().t("desktopBrowser.inPage.savePdfFailed"),
-                });
+                void dialog.showMessageBox(window, { type: "error", message: file.failed });
               }),
             ),
           ),
@@ -1957,8 +1965,6 @@ export const serveBrowser = (options: {
           );
         }
       };
-      const failed = (cause: unknown) =>
-        new BrowserHostError({ reason: "page", detail: String(cause).slice(0, 500) });
       runFork(
         Effect.gen(function* () {
           // Taken first: the save dialog may lie over the page.
@@ -1967,7 +1973,7 @@ export const serveBrowser = (options: {
             const image = new Blob([new Uint8Array(png)], { type: "image/png" });
             yield* Effect.tryPromise({
               try: () => clipboard.write([new ClipboardItem({ "image/png": image })]),
-              catch: failed,
+              catch: pageFailed,
             });
             return taken();
           }
@@ -1977,7 +1983,7 @@ export const serveBrowser = (options: {
                 defaultPath: path.join(app.getPath("downloads"), name),
                 filters: [{ name: "PNG", extensions: ["png"] }],
               }),
-            catch: failed,
+            catch: pageFailed,
           });
           if (chosen.canceled || chosen.filePath === undefined) return;
           yield* fs.writeFile(chosen.filePath, png);
@@ -1999,6 +2005,45 @@ export const serveBrowser = (options: {
         ),
       );
     };
+
+    /** Asks where to save `ref`'s page as a PDF, and saves it there. */
+    const savePdf = (ref: BrowserTabRef) =>
+      saveOfPage(ref, {
+        what: "a page as a PDF",
+        extension: "pdf",
+        filters: [{ name: "PDF", extensions: ["pdf"] }],
+        failed: i18n().t("desktopBrowser.inPage.savePdfFailed"),
+        write: (contents, to) =>
+          Effect.tryPromise({
+            try: () => contents.printToPDF({ printBackground: true }),
+            catch: pageFailed,
+          }).pipe(Effect.flatMap((pdf) => fs.writeFile(to, pdf))),
+      });
+
+    /**
+     * Asks where to save `ref`'s page, and saves it there: with its files in
+     * a folder beside it, or as one MHTML file. The save dialog does not say
+     * which of its types the person picked, so the name's extension tells.
+     */
+    const savePage = (ref: BrowserTabRef) =>
+      saveOfPage(ref, {
+        what: "a page",
+        extension: "html",
+        filters: [
+          { name: i18n().t("desktopBrowser.savePage.complete"), extensions: ["html", "htm"] },
+          { name: i18n().t("desktopBrowser.savePage.singleFile"), extensions: ["mhtml", "mht"] },
+        ],
+        failed: i18n().t("desktopBrowser.savePage.failed"),
+        write: (contents, to) =>
+          Effect.tryPromise({
+            try: () =>
+              contents.savePage(
+                to,
+                /^\.mht(?:ml)?$/i.test(path.extname(to)) ? "MHTML" : "HTMLComplete",
+              ),
+            catch: pageFailed,
+          }),
+      });
 
     /** `id`'s window fills the screen, or stops filling it. */
     const fullscreen = (id: BrowserWindowId) => {
@@ -2132,6 +2177,8 @@ export const serveBrowser = (options: {
         case "back":
         case "forward":
         case "reload":
+        case "savePage":
+        case "viewSource":
         case "print":
         case "savePdf":
           return command({ _tag: action._tag, tab: ref }, strip.windowOf(ref) ?? "main");
@@ -2451,6 +2498,7 @@ export const serveBrowser = (options: {
       dragTab,
       signIns,
       zoomed,
+      savePage,
       savePdf,
       screenshot,
       fullscreen,
