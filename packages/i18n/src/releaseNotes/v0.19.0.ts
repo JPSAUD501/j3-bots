@@ -448,10 +448,6 @@ export const v0_19_0: ReleaseNotes = {
                 "0083 passa o que você fixou para uma só fileira em ordem, primeiro os bots e depois as salas, como você os via.",
             },
             {
-              en: "The secrets’ 0004 lets them keep Telegram’s tokens.",
-              "pt-BR": "A 0004 dos segredos permite guardar os tokens do Telegram.",
-            },
-            {
               en: "0084 adds Telegram: a bot’s Telegram conversation as a third place beside its conversation and the rooms, and your hub, your account and your bots’ Telegram bots. It rewrites the conversations’ entries and the tables of turns and wakes in place, which takes a moment on a large history.",
               "pt-BR":
                 "0084 adiciona o Telegram: a conversa de um bot no Telegram como um terceiro lugar, ao lado da conversa dele e das salas, e o seu hub, a sua conta e os bots do Telegram dos seus bots. Ela reescreve as entradas das conversas e as tabelas de turnos e acordares no lugar, o que leva um instante num histórico grande.",
@@ -525,9 +521,9 @@ export const v0_19_0: ReleaseNotes = {
     },
     {
       text: {
-        en: "Rolling back forgets Telegram on the server: your bots stop answering there, and what was said there since the update stays only in Telegram, whose bots stay in your account. The secrets are in no snapshot, and 0.19.0 changed them to keep Telegram’s tokens, so 0.18.0 leaves them as they are and can’t read them: until you update again, Settings → Secrets says so, and no bot can use a login, a value or a connector that needs one. Updating again brings them all back, Telegram included.",
+        en: "Rolling back forgets Telegram on the server: your bots stop answering there, and what was said there since the update stays only in Telegram, whose bots stay in your account. Telegram’s tokens are kept in a file of their own, which 0.18.0 doesn’t read and the secrets don’t depend on. Updating again forgets them too, so you set Telegram up again in Settings → Telegram.",
         "pt-BR":
-          "Voltar atrás faz o servidor esquecer o Telegram: os seus bots param de responder lá, e o que foi dito lá desde a atualização fica só no Telegram, cujos bots continuam na sua conta. Os segredos não entram em nenhum snapshot, e a 0.19.0 os mudou para guardar os tokens do Telegram, então a 0.18.0 os deixa como estão e não consegue lê-los: até você atualizar de novo, Configurações → Segredos diz isso, e nenhum bot consegue usar um login, um valor ou um conector que precise de um. Atualizar de novo traz todos de volta, o Telegram incluído.",
+          "Voltar atrás faz o servidor esquecer o Telegram: os seus bots param de responder lá, e o que foi dito lá desde a atualização fica só no Telegram, cujos bots continuam na sua conta. Os tokens do Telegram ficam num arquivo só deles, que a 0.18.0 não lê e do qual os segredos não dependem. Atualizar de novo também os esquece, então você configura o Telegram de novo em Configurações → Telegram.",
       },
     },
     {

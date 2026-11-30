@@ -71,10 +71,10 @@ import { timeText } from "../../persistence/columns.ts";
 import { transactional } from "../../persistence/transaction.ts";
 import { Presence } from "../../presence/Presence.ts";
 import { Reactions } from "../../reactions/Reactions.ts";
-import { type ChannelTokenKey, Secrets, botChannelToken } from "../../secrets/Secrets.ts";
 import { Cards, type CardAnswer } from "../../turns/Cards.ts";
 import { Pipeline } from "../../turns/Pipeline.ts";
 import { Stops } from "../../turns/Stops.ts";
+import { ChannelTokens, type TokenHolder } from "../tokens/ChannelTokens.ts";
 import { type Part, answerableHere, decodeChoice, partsOf, takesTypedAnswer } from "./render.ts";
 import { type Account, type AccountRow, type BotRow, makeStore } from "./store.ts";
 
@@ -97,7 +97,11 @@ import { type Account, type AccountRow, type BotRow, makeStore } from "./store.t
 //
 // Updates from anyone but the linked account are read and passed over: a
 // stranger who finds a bot's username reaches nothing. Every token is in the
-// secrets, never in the database or a log.
+// channels' tokens (`ChannelTokens`), never in the database or a log.
+
+/** The hub's token: the channel's own account. */
+const HUB: TokenHolder = { _tag: "channel" };
+const botHolder = (botId: BotId): TokenHolder => ({ _tag: "bot", botId });
 
 /** How long a link code works. */
 const LINK_LIFETIME = Duration.minutes(10);
@@ -211,7 +215,7 @@ export const layer = Layer.effect(
     const transaction = transactional(sql);
     const store = makeStore(sql);
     const api = yield* TelegramBotApi;
-    const secrets = yield* Secrets;
+    const tokens = yield* ChannelTokens;
     const devices = yield* Devices;
     const auth = yield* DeviceAuth;
     const pipeline = yield* Pipeline;
@@ -287,9 +291,9 @@ export const layer = Layer.effect(
 
     // ----- tokens -------------------------------------------------------
 
-    const tokenOf = (key: ChannelTokenKey) =>
-      secrets.channelTokens
-        .get(key)
+    const tokenOf = (holder: TokenHolder) =>
+      tokens
+        .get("telegram", holder)
         .pipe(
           Effect.map(
             Option.flatMap((token) => Option.fromNullishOr(parseBotToken(Redacted.value(token)))),
@@ -350,7 +354,7 @@ export const layer = Layer.effect(
     // ----- the hub ------------------------------------------------------
 
     const hubToken = Effect.gen(function* () {
-      const token = yield* tokenOf("telegram:hub").pipe(Effect.orElseSucceed(() => Option.none()));
+      const token = yield* tokenOf(HUB).pipe(Effect.orElseSucceed(() => Option.none()));
       return token;
     });
 
@@ -470,7 +474,7 @@ export const layer = Layer.effect(
       }).pipe(Effect.option);
       if (Option.isNone(saved)) {
         return yield* Effect.logWarning(
-          "A managed bot's token could not be kept: the secrets cannot be written",
+          "A managed bot's token could not be kept: the channels' tokens cannot be read",
         );
       }
       if (known !== undefined) return;
@@ -1275,7 +1279,7 @@ export const layer = Layer.effect(
     });
 
     const startBot = Effect.fn("Telegram.startBot")(function* (botId: BotId) {
-      const token = yield* tokenOf(botChannelToken(botId)).pipe(
+      const token = yield* tokenOf(botHolder(botId)).pipe(
         Effect.orElseSucceed(() => Option.none()),
       );
       if (Option.isNone(token)) return;
@@ -1342,7 +1346,7 @@ export const layer = Layer.effect(
       readonly managed: boolean;
       readonly token: BotToken;
     }) {
-      yield* secrets.channelTokens.put(botChannelToken(input.botId), input.token);
+      yield* tokens.put("telegram", botHolder(input.botId), input.token);
       yield* stopBot(input.botId);
       const at = yield* store.now;
       yield* transaction(
@@ -1388,7 +1392,7 @@ export const layer = Layer.effect(
       if (!sameHub && (yield* inUse(checked.me.id, null))) {
         return { _tag: "refused", reason: "in-use" } satisfies TelegramTokenSaved;
       }
-      yield* secrets.channelTokens.put("telegram:hub", checked.token);
+      yield* tokens.put("telegram", HUB, checked.token);
       yield* FiberMap.remove(workers, "hub");
       const at = yield* store.now;
       yield* transaction(
@@ -1430,8 +1434,7 @@ export const layer = Layer.effect(
 
     const disconnect = Effect.fn("Telegram.disconnect")(function* () {
       const rows = yield* store.bots;
-      for (const row of rows) yield* secrets.channelTokens.remove(botChannelToken(row.bot_id));
-      yield* secrets.channelTokens.remove("telegram:hub");
+      yield* tokens.removeChannel("telegram");
       yield* transaction(
         Effect.gen(function* () {
           const account = yield* store.account;
@@ -1575,31 +1578,41 @@ export const layer = Layer.effect(
     });
 
     // Taking a bot off Telegram, and turning Telegram off, forget the tokens
-    // first: a vault that cannot be written then leaves everything as it was,
-    // still working, for the person to try again.
+    // first: tokens that cannot be read then leave everything as it was, for
+    // the person to try again.
     const removeBot = Effect.fn("Telegram.removeBot")(function* (botId: BotId) {
       if (Option.isNone(yield* store.bot(botId))) return yield* new NotFound({ resource: "bot" });
-      yield* secrets.channelTokens.remove(botChannelToken(botId));
+      yield* tokens.remove("telegram", botHolder(botId));
       yield* sql`DELETE FROM telegram_bots WHERE bot_id = ${botId}`.pipe(Effect.orDie);
       yield* stopBot(botId);
       yield* botChanged(botId);
     });
 
-    // Telegram reads on for as long as the server runs, from when its tokens
-    // can be read: at the start, or once the secrets can be read again.
+    // A token nothing here names any more is forgotten before anything
+    // starts: one an import left behind with the home it replaced, or one
+    // saved before a rollback.
+    const forgetUnnamed = Effect.gen(function* () {
+      const hub = yield* store.hub;
+      const named = new Set((yield* store.bots).map((row) => row.bot_id));
+      for (const holder of yield* tokens.holders("telegram")) {
+        const known = holder._tag === "channel" ? Option.isSome(hub) : named.has(holder.botId);
+        if (!known) yield* tokens.remove("telegram", holder);
+      }
+    });
+
+    // Telegram reads on for as long as the server runs, once its tokens can
+    // be read at the start. Until then it waits, as its tokens' service logs.
     const start = Effect.gen(function* () {
       yield* startHub;
       const account = yield* store.account;
       if (Option.isSome(account)) yield* watchRevocation(account.value.device_id);
       yield* startBotWorkers;
     }).pipe(Effect.catchCause((cause) => Effect.logError("Telegram did not start", cause)));
-    yield* secrets.status.pipe(
-      Stream.map(({ state }) => state === "ready"),
-      Stream.changes,
-      Stream.filter((ready) => ready),
-      Stream.runForEach(() => start),
-      Effect.forkScoped,
+    const readable = yield* forgetUnnamed.pipe(
+      Effect.as(true),
+      Effect.catchTag("Conflict", () => Effect.succeed(false)),
     );
+    if (readable) yield* Effect.forkScoped(start);
 
     return Telegram.of({
       status,

@@ -2302,7 +2302,7 @@ const sentences = {
   "local.move.body":
     "O J3 Bots grava seus bots num único arquivo, para o novo servidor importar: as conversas, a memória, as habilidades e os arquivos deles, a memória e as habilidades compartilhadas, os anexos, as rotinas, as salas e os segredos.",
   "local.move.stays":
-    "Os dispositivos pareados e os logins dos provedores ficam para trás: no novo servidor você pareia e entra de novo, e cada webhook ganha um endereço novo. Os bots daqui param assim que o arquivo estiver gravado.",
+    "Os dispositivos pareados, os logins dos provedores e o Telegram ficam para trás: no novo servidor você pareia, entra e configura o Telegram de novo, e cada webhook ganha um endereço novo. Os bots daqui param assim que o arquivo estiver gravado.",
   "local.move.passphrase": "Senha para os segredos",
   "local.move.passphrase.hint":
     "Pelo menos {min} caracteres. O novo servidor vai pedir essa senha.",

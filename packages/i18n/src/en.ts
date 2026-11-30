@@ -2271,7 +2271,7 @@ export const en = {
   "local.move.body":
     "J3 Bots writes your bots to one file, for the new server to import: their conversations, memory, skills and files, the shared memory and skills, attachments, routines, rooms and secrets.",
   "local.move.stays":
-    "Paired devices and provider sign-ins stay behind: on the new server you pair and sign in again, and each webhook gets a new address. The bots here stop once the file is written.",
+    "Paired devices, provider sign-ins and Telegram stay behind: on the new server you pair, sign in and set Telegram up again, and each webhook gets a new address. The bots here stop once the file is written.",
   "local.move.passphrase": "Passphrase for the secrets",
   "local.move.passphrase.hint": "At least {min} characters. The new server asks for it.",
   "local.move.passphrase.again": "The same passphrase again",

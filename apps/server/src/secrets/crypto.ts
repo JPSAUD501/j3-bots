@@ -14,7 +14,7 @@ import * as Redacted from "effect/Redacted";
 // - an export seals its copy under a key scrypt derives from the export's
 //   passphrase, with a random salt and the parameters the archive records;
 // - a subkey for one use of the data key's own, such as the browser's
-//   sign-ins, which HKDF-SHA256 derives from the data key and the use's name,
+//   sign-ins or the channels' tokens, which HKDF-SHA256 derives from the data key and the use's name,
 //   so what one use seals no other opens.
 //
 // The associated data still says "vault": values sealed before secrets keep
@@ -67,7 +67,7 @@ export const kdfParamsInRange = ({ n, r, p }: KdfParams): boolean =>
   128 * n * r * p <= MAX_KDF_MEMORY;
 
 /** What a subkey is for: each a key of its own. */
-export type SubkeyPurpose = "browser-sign-ins";
+export type SubkeyPurpose = "browser-sign-ins" | "channel-tokens";
 
 /** The subkey of `dataKey` for `purpose`, which the caller zeroes when done with it. */
 export const deriveSubkey = (dataKey: Uint8Array, purpose: SubkeyPurpose): Buffer =>

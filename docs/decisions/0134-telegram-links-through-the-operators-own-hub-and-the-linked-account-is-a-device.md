@@ -12,7 +12,7 @@ Every Telegram bot is made in BotFather, Telegram's own bot, by a person, who ge
 
 **The operator makes one bot of their own in BotFather, the hub, and gives J3 Bots its token. The hub links their Telegram account with a one-time link, and creates each bot's Telegram bot. The linked account is one of J3 Bots' devices.**
 
-- **The hub.** In Settings → Telegram, the operator pastes the hub's token. The server checks it with Telegram (`getMe`) before it saves it, and says why it does not take one: not a token, refused by Telegram, Telegram not answering, or already used here. The token is sealed in the server's secrets, as a record of the kind `channel` that no bot uses and no list shows; it is never written to the database or a log, never sent to a client and never shown back.
+- **The hub.** In Settings → Telegram, the operator pastes the hub's token. The server checks it with Telegram (`getMe`) before it saves it, and says why it does not take one: not a token, refused by Telegram, Telegram not answering, or already used here. The token is sealed in a file of the channels' own, `channels/tokens.sqlite`, under a key derived from the secrets' key: the secrets' own database is left as a release without Telegram reads it, so a rollback never costs a secret. No bot uses a token and no list shows one; it is never written to the database or a log, never sent to a client and never shown back.
 - **The link.** Settings gives a one-time link to the hub (`t.me/<hub>?start=<code>`), whose code is 128 random bits, kept as its hash, and works once for 10 minutes. The Telegram account that presses Start there is linked. Linking another account replaces it.
 - **The linked account is a device.** Linking makes a device for it (`Devices.mintChannel`), listed in Settings → Devices with the others; revoking it there unlinks the account, as Unlink in Settings → Telegram does. No client signs in as that device: its token is made and dropped at once, so the server keeps only a hash of a token nobody holds.
 - **The bots' Telegram bots.** A hub with Bot Management Mode on creates a bot's Telegram bot when the operator asks in that bot's details: Telegram opens its window with a suggested username, the operator confirms, and the server takes its token and restricts it to the operator (`is_access_restricted`). When the token stops working, Reconnect asks the hub for a new one. Without Bot Management Mode, the operator makes each bot's Telegram bot in BotFather and pastes its token. Each token is sealed as the hub's is. The server sets each one's name, short description and `/stop` command from the bot's profile, in the language of the operator's Telegram app.
@@ -24,7 +24,8 @@ Every Telegram bot is made in BotFather, Telegram's own bot, by a person, who ge
 - J3 Bots has no bot, key or service of its own on Telegram: each operator's bots are their own, and so is what Telegram knows of them.
 - Setting up takes the operator to BotFather once, for the hub, and to Telegram's window once per bot.
 - A hub made before Bot Management Mode, or kept without it, still works, with a token pasted for each bot.
-- Anything that can read the server's key file can read the tokens, as it can every other secret ([Security](../architecture/security.md#telegram)).
+- Anything that can read the tokens' file and the secrets' key file can read the tokens, as it can every secret ([Security](../architecture/security.md#telegram)).
+- No export carries the tokens, as none carries the browser's sign-ins: on a server the bots move to, the operator sets Telegram up again, and each bot's Telegram conversation is there.
 
 ## Alternatives considered
 

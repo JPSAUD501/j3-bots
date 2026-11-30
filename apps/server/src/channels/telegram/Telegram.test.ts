@@ -10,7 +10,6 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Bots } from "../../bots/Bots.ts";
 import { Entries } from "../../entries/Entries.ts";
-import { Secrets, botChannelToken } from "../../secrets/Secrets.ts";
 import * as TestDomain from "../../testing/domain.ts";
 import { TestBotApi } from "../../testing/telegram.ts";
 import {
@@ -24,6 +23,7 @@ import {
 } from "../../testing/turns.ts";
 import { BotTools } from "../../tools/BotTools.ts";
 import { Pipeline } from "../../turns/Pipeline.ts";
+import { ChannelTokens } from "../tokens/ChannelTokens.ts";
 import { Telegram } from "./Telegram.ts";
 
 // Telegram as a channel to the person's bots (decision 0133), against a fake
@@ -347,12 +347,13 @@ it.effect("starts another Telegram bot's chat afresh, its messages counted from 
 it.effect("forgets a deleted bot's Telegram token, which nothing uses any more", () =>
   Effect.gen(function* () {
     const { bot } = yield* onTelegram;
-    const secrets = yield* Secrets;
-    assert.isTrue(Option.isSome(yield* secrets.channelTokens.get(botChannelToken(bot.id))));
+    const tokens = yield* ChannelTokens;
+    const holder = { _tag: "bot", botId: bot.id } as const;
+    assert.isTrue(Option.isSome(yield* tokens.get("telegram", holder)));
     yield* (yield* Bots).remove({ commandId: command(), botId: bot.id, deleteFiles: true });
     yield* eventually(
-      secrets.channelTokens
-        .get(botChannelToken(bot.id))
+      tokens
+        .get("telegram", holder)
         .pipe(Effect.map((token) => (Option.isNone(token) ? Option.some(true) : Option.none()))),
     );
     assert.deepStrictEqual((yield* statusNow).bots, []);

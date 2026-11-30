@@ -157,8 +157,8 @@ export type TelegramLink = typeof TelegramLink.Type;
  * Settings → Telegram, and a bot's details. Each request is the person's
  * own, from a paired client. They are new in 0.19.0: a client calls them only
  * once a roster snapshot carries `telegram`. The requests that carry a token
- * have no command id: a token is never stored outside the secrets, and
- * saving the same one again changes nothing.
+ * have no command id: a token is never stored outside the channels' sealed
+ * tokens, and saving the same one again changes nothing.
  */
 export const TelegramRpcs = RpcGroup.make(
   /** Telegram as the server has it now, then each change. */
@@ -166,7 +166,8 @@ export const TelegramRpcs = RpcGroup.make(
   /**
    * Saves the hub's token, checked with Telegram first, replacing a hub there
    * was (and unlinking the account, which was linked through it). Fails with
-   * the secrets' conflict while they cannot be written.
+   * `secrets-unavailable` while the secrets cannot be read, and
+   * `secrets-damaged` while the channels' tokens cannot.
    */
   Rpc.make("telegram.setHub", {
     payload: { token: TelegramToken },

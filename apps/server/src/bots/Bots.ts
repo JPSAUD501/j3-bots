@@ -39,6 +39,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import { Attachments } from "../attachments/Attachments.ts";
 import { Bookmarks } from "../bookmarks/Bookmarks.ts";
 import { Browser } from "../browser/Browser.ts";
+import { ChannelTokens } from "../channels/tokens/ChannelTokens.ts";
 import { CommandReceipts } from "../commands/CommandReceipts.ts";
 import { defaultModelIn, EngineState, providerReady } from "../engine/EngineState.ts";
 import { Entries } from "../entries/Entries.ts";
@@ -47,7 +48,6 @@ import { WORKSPACE_ENTRIES } from "../home/entries.ts";
 import { Layout } from "../Layout.ts";
 import { ChangeLog } from "../persistence/ChangeLog.ts";
 import { Rooms } from "../rooms/Rooms.ts";
-import { Secrets, botChannelToken } from "../secrets/Secrets.ts";
 import { Sections } from "../sections/Sections.ts";
 import { Routines } from "../routines/Routines.ts";
 import { SettingsStore } from "../settings/SettingsStore.ts";
@@ -293,7 +293,7 @@ export const layer = Layer.effect(
     const ledger = yield* Ledger;
     const browser = yield* Browser;
     const bookmarks = yield* Bookmarks;
-    const secrets = yield* Secrets;
+    const channelTokens = yield* ChannelTokens;
     const { notify } = notices(sql, yield* Entries);
     const { requestBotRotation, providerRestored, forgetConversation } = rotationRequests(
       sql,
@@ -929,13 +929,14 @@ export const layer = Layer.effect(
               yield* sql.afterCommit(workspaces.remove(input.botId, input.deleteFiles));
               yield* sql.afterCommit(browser.withdraw(input.botId));
               yield* sql.afterCommit(bookmarks.botRemoved);
-              // Its Telegram bot's token, which nothing uses any more.
+              // Its channels' tokens, which nothing uses any more. Tokens that
+              // cannot be read now are forgotten as Telegram next starts.
               yield* sql.afterCommit(
-                secrets.channelTokens
-                  .remove(botChannelToken(input.botId))
+                channelTokens
+                  .forgetBot(input.botId)
                   .pipe(
                     Effect.catchTag("Conflict", () =>
-                      Effect.logWarning("A deleted bot's Telegram token could not be deleted").pipe(
+                      Effect.logWarning("A deleted bot's channel tokens could not be deleted").pipe(
                         Effect.annotateLogs({ botId: input.botId }),
                       ),
                     ),

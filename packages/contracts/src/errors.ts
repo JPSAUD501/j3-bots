@@ -103,6 +103,8 @@ export class Conflict extends Schema.TaggedError<Conflict>()("Conflict", {
      * A value of a secret does not open under its key, or does not read as
      * what it should be: the file was changed by hand or damaged. The server's log names the record
      * and field, never the value. Restoring the file from a backup fixes it.
+     * Telegram's requests answer it too while the channels' tokens cannot be
+     * read, which turning Telegram off starts again, empty.
      */
     "secrets-damaged",
     /** Another secret has that name already. */

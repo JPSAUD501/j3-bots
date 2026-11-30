@@ -46,6 +46,8 @@ export class Layout extends Context.Service<
     readonly attachments: string;
     /** J3 Bots' own browser's folder: its sign-ins and its binary. */
     readonly browser: string;
+    /** The channels' folder: their tokens' file. */
+    readonly channels: string;
     /**
      * The folder a command connector's npm launcher runs in, which holds only
      * an empty `package.json` (`CommandSessionOptions.launcherFolder`).
@@ -122,6 +124,7 @@ export const layer = Layer.effect(
       releaseFeed: layout.releaseFeed,
       attachments: layout.attachments,
       browser: layout.browser,
+      channels: layout.channels,
       launcherFolder: layout.launcherFolder,
       writable,
       writeFile,

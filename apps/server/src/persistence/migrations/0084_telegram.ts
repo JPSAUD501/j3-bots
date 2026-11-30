@@ -26,7 +26,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 // Then Telegram's own tables:
 // - `telegram_hub`: the person's own bot, which links their account and
 //   creates their bots' Telegram bots, and the next update it reads. Its
-//   token is in the secrets, never here.
+//   token is in the channels' own file (`ChannelTokens`), never here.
 // - `telegram_account`: the person's Telegram account, linked through the
 //   hub, the language J3 Bots writes to it in (its app's), and the device
 //   that stands for it, which revoking unlinks.
