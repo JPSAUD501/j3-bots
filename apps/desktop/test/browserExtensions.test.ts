@@ -233,7 +233,12 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         assert.strictEqual(yield* onForSite, false);
         yield* turn(true);
         yield* until(inPage(app, desk, "asked()"), (answer) => answer === "blocked loaded");
+        // Closed, its tab leaves the strip, which then has the person's alone.
         yield* tools.close(bot, { tab }).pipe(Effect.orDie);
+        yield* until(
+          step((window) => window.getByRole("tab", { name: "Harbor News" }).count()),
+          (tabs) => tabs === 1,
+        );
 
         // Turned off on the extensions page, it blocks nothing.
         yield* manageExtensions;
