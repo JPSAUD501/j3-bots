@@ -28,9 +28,9 @@ let listening = false;
 export function listenForPairLinks(): void {
   if (listening) return;
   listening = true;
-  const take = (url: string | null) => {
+  const take = (url: string | null | undefined) => {
     const scheme = appScheme();
-    const link = url === null || scheme === null ? null : pairLinkOf(scheme, url);
+    const link = typeof url !== "string" || scheme === null ? null : pairLinkOf(scheme, url);
     if (link !== null) arrived.set(link);
   };
   void Linking.getInitialURL().then(take);

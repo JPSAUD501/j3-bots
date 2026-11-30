@@ -36,6 +36,7 @@ const SURFACES: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
   ["record", ["index.html", "src/routes/record.tsx?tsr-split=component"]],
   ["app-window", ["index.html", "src/routes/app-window.$appId.tsx?tsr-split=component"]],
   ["mini-app", ["index.html", "src/routes/telegram.mini-app.tsx?tsr-split=component"]],
+  ["setup", ["index.html", "src/routes/setup.android.tsx?tsr-split=component"]],
 ]);
 /**
  * And the window's sentences in the operator's language, which it reads

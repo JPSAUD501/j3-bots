@@ -110,7 +110,7 @@ export const pairLinkOf = (scheme: string, url: string): PairLink | null => {
     (parsed) => parsed.protocol === `${scheme}:` && parsed.host === "pair",
   );
   if (!isPairing) return null;
-  return Option.match(Schema.decodeUnknownOption(AppPairingLink(scheme))(url), {
+  return Option.match(Schema.decodeOption(AppPairingLink(scheme))(url), {
     onNone: (): PairLink => ({ _tag: "unreadable" }),
     onSome: (target): PairLink => ({ _tag: "pair", target }),
   });

@@ -123,6 +123,7 @@ export {
   WindowLocks,
 } from "./ports.ts";
 export { parseServerAddress, type ServerAddressProblem } from "./serverAddress.ts";
+export { readServerInfo } from "./connection/serverInfo.ts";
 export { Cell, type Readable, waitFor } from "./Store.ts";
 export {
   oneAtATime,

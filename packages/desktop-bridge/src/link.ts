@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   appPairingLinkParts,
-  AppPairingLink,
+  appPairingLinkText,
   AppTarget,
   PairingCode,
   parseUrl,
@@ -77,7 +77,7 @@ const read = (scheme: string, text: string): Option.Option<typeof ReadAppLink.En
 
 /** `link` as a link of `scheme`. */
 const write = (scheme: string, link: typeof ReadAppLink.Encoded): string => {
-  if (link._tag === "pair") return Schema.encodeSync(AppPairingLink(scheme))(link);
+  if (link._tag === "pair") return appPairingLinkText(scheme, link);
   const { target } = link;
   return target._tag === "conversation"
     ? `${scheme}://bot/${encodeURIComponent(target.botId)}`

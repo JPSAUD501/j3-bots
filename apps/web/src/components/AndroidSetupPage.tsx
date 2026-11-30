@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { HTTP_PATHS, ServerInfo, ServerOrigin } from "@j3-bots/contracts";
+import { readServerInfo } from "@j3-bots/client-runtime";
+import { ServerOrigin } from "@j3-bots/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { use, useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -12,9 +13,8 @@ import {
 } from "../live/appSetup";
 import { LinkedPairingCode } from "../live/pairingLink";
 import { FirstScreen } from "../onboarding/parts";
-import { AndroidSteps } from "./SetUpApps";
+import { AndroidSteps } from "./AndroidSteps";
 
-const decodeInfo = Schema.decodeUnknownOption(Schema.fromJsonString(ServerInfo));
 const decodeOrigin = Schema.decodeUnknownOption(ServerOrigin);
 
 /** The release the server runs, read from `/api/server`, which needs no pairing; null until then. */
@@ -22,14 +22,10 @@ function useServerVersion(): string | null {
   const [version, setVersion] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
-    fetch(HTTP_PATHS.server)
-      .then((response) => (response.ok ? response.text() : ""))
-      .then((text) => {
-        if (current) setVersion(Option.getOrNull(Option.map(decodeInfo(text), (info) => info.version)));
-      })
-      .catch(() => {
-        // Without it, the page offers no download; the steps still say what to do.
-      });
+    // Without it, the page offers no download; the steps still say what to do.
+    void readServerInfo(new URL(window.location.origin)).then((info) => {
+      if (current) setVersion(info?.version ?? null);
+    });
     return () => {
       current = false;
     };

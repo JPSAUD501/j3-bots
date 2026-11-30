@@ -13,6 +13,7 @@ What a browser loads before each window of the web client can show anything, in 
 | `record` | The desktop app's screen recorder |
 | `app-window` | A bot app in its own window, on the desktop app |
 | `mini-app` | A bot's panel and apps, opened in Telegram (decision 0136) |
+| `setup` | The page a phone opens to set up the Android app (decision 0138) |
 
 The budgets live in `apps/web/bundle-budget.json`. CI's **Web budget** step builds the client and checks them:
 

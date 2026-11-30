@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // @vitest-environment happy-dom
-import { act } from "react";
+import { act, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
 import { createTestRoot } from "../app/testRoot";
-import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { ConnectFromLink } from "./ConnectFromLink";
+
+// The first screen's stage animates its bots, which happy-dom cannot run;
+// what it says is all these tests read.
+vi.mock("../onboarding/parts", async (actual) => ({
+  ...(await actual<typeof import("../onboarding/parts")>()),
+  FirstScreen: ({ children }: { readonly children: ReactNode }) => <div>{children}</div>,
+}));
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
