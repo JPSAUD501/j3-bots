@@ -3036,6 +3036,25 @@ const sentences = {
   "settings.phoneLink": "Celular",
   "settings.phoneLink.description":
     "A conexão deste celular com o J3 Bots, que traz as notificações dos seus bots com o app fechado.",
+  "settings.computer": "Este computador",
+  "settings.computer.description":
+    "Deixe os bots do seu servidor rodarem comandos e mexerem em arquivos neste computador.",
+  "computer.switch": "Deixar os bots usarem este computador",
+  "computer.warning":
+    "Os comandos rodam como você, com tudo o que a sua conta pode fazer. Um bot que você escolher aqui pode rodar qualquer coisa que você poderia, em qualquer lugar deste computador. As pastas abaixo limitam só as ferramentas de arquivos dos bots: um comando ainda pode ler ou mudar qualquer arquivo que você pode.",
+  "computer.status.connected": "Conectado",
+  "computer.status.connecting": "Conectando…",
+  "computer.bots.title": "Bots que podem usar",
+  "computer.bots.hint":
+    "Rodar um comando ou escrever um arquivo pergunta antes, como diz o modo de permissão de cada bot.",
+  "computer.folders.title": "Pastas para arquivos",
+  "computer.folders.hint":
+    "As ferramentas de arquivos dos bots leem, escrevem e listam arquivos só dentro destas pastas. Os comandos não ficam presos a elas.",
+  "computer.folders.none":
+    "Nenhuma pasta ainda, então as ferramentas de arquivos dos bots não alcançam nenhum arquivo aqui. Os comandos ainda alcançam.",
+  "computer.folders.add": "Adicionar uma pasta",
+  "computer.folders.remove": "Remover {folder}",
+  "computer.failed": "Essa alteração não foi salva. Tente de novo.",
   "phone.link.switch": "Ficar conectado",
   "phone.link.switch.hint":
     "Mantém uma conexão discreta com o seu próprio servidor, mostrada numa notificação fixa. Nada passa por servidores de terceiros.",

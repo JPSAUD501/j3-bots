@@ -207,6 +207,32 @@ describe("the scripted agent", () => {
     }
   });
 
+  it("calls the tool a directive names with its input, and says what it answered", async () => {
+    const host = await startHostTools();
+    const agent = await startAgent(SPEAKING_BRIDGE, host.url);
+    try {
+      const input = { command: "echo hi", timeout: 5 };
+      const encoded = Buffer.from(JSON.stringify(input), "utf8").toString("base64url");
+      const answered = JSON.stringify(input);
+      assert.deepStrictEqual(
+        await agent.prompt(`[[script:tool name=computer_run input=${encoded}]]`),
+        [
+          { server: "j3", tool: "computer_run", arguments: input, status: "completed", answered },
+          {
+            server: "j3",
+            tool: "say",
+            arguments: { text: answered, done: true },
+            status: "completed",
+            answered: JSON.stringify({ text: answered, done: true }),
+          },
+        ],
+      );
+    } finally {
+      await agent.stop();
+      host.close();
+    }
+  });
+
   it("answers through the engine's send_to_user when its bridge answers nothing", async () => {
     const host = await startHostTools();
     const agent = await startAgent(SILENT_BRIDGE, host.url);

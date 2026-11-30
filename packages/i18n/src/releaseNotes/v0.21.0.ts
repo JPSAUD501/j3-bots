@@ -276,12 +276,36 @@ const cards: Feature = {
   pulls: [531],
 };
 
+const computerLink: Feature = {
+  title: {
+    en: "Let your bots use this computer",
+    "pt-BR": "Deixe seus bots usarem este computador",
+  },
+  body: [
+    {
+      en: "With the desktop app connected to your server, Settings → This computer lets the bots you pick run commands on the computer, as you, and read, write and list files in the folders you add. It says plainly what that means first: commands can do anything your account can, anywhere on the computer; the folders limit only the bots’ file tools, and a command can still read or change any file you can.",
+      "pt-BR":
+        "Com o app para computador conectado ao seu servidor, Configurações → Este computador deixa os bots que você escolher rodarem comandos no computador, como você, e lerem, escreverem e listarem arquivos nas pastas que você adicionar. Antes, ele diz com clareza o que isso significa: os comandos podem fazer tudo o que a sua conta pode, em qualquer lugar do computador; as pastas limitam só as ferramentas de arquivos dos bots, e um comando ainda pode ler ou mudar qualquer arquivo que você pode.",
+    },
+    {
+      en: "Each command shows in the conversation as “Ran a command on” the computer, with its newest line while it runs and its output once it ends. Approvals ask first, as for anything else. Closing the window keeps the app in the tray, still connected; when the computer sleeps or the app quits, bots are told it is out of reach, and your choices come back with it. Only turning the switch off, or moving the app to another server, makes the server forget them.",
+      "pt-BR":
+        "Cada comando aparece na conversa como “Rodou um comando em” o computador, com a linha mais recente enquanto roda e a saída quando termina. As aprovações perguntam antes, como para qualquer outra coisa. Fechar a janela deixa o app na bandeja, ainda conectado; quando o computador dorme ou o app fecha, os bots ficam sabendo que ele está fora de alcance, e suas escolhas voltam com ele. Só desligar a chave, ou passar o app para outro servidor, faz o servidor esquecê-las.",
+    },
+  ],
+  where: {
+    en: "Settings → This computer, in the desktop app connected to a server.",
+    "pt-BR": "Configurações → Este computador, no app para computador conectado a um servidor.",
+  },
+  pulls: [507, 508],
+};
+
 export const v0_21_0: ReleaseNotes = {
   version: "0.21.0",
   summary: {
-    en: "Setting Telegram up takes three short steps, with QR codes for your phone, and J3 Bots turns on your hub’s Bot Management itself. Your own Chrome, Edge or Brave stays signed in to the sites you choose as J3 Bots is, with J3 Link for Chrome. The web and Android apps open your bots’ browser on the server whenever you want, to start a tab of your own. In the desktop app, the browser opens more than one window, saves and fills in your addresses and cards, and Sign in with Google works on sites that took it for a robot. The web sets up the desktop and Android apps with one link. Press a bot’s little one to see what it did. It pins T3 Code 0.1.13.",
+    en: "Bots can use your computer through the desktop app, with the bots and folders you pick. Setting Telegram up takes three short steps, with QR codes for your phone, and J3 Bots turns on your hub’s Bot Management itself. Your own Chrome, Edge or Brave stays signed in to the sites you choose as J3 Bots is, with J3 Link for Chrome. The web and Android apps open your bots’ browser on the server whenever you want, to start a tab of your own. In the desktop app, the browser opens more than one window, saves and fills in your addresses and cards, and Sign in with Google works on sites that took it for a robot. The web sets up the desktop and Android apps with one link. Press a bot’s little one to see what it did. It pins T3 Code 0.1.13.",
     "pt-BR":
-      "Configurar o Telegram leva três passos curtos, com QR codes para o celular, e o J3 Bots liga sozinho o Bot Management do seu hub. Seu próprio Chrome, Edge ou Brave fica conectado aos sites que você escolher como o J3 Bots, com o J3 Link for Chrome. Os apps web e Android abrem o navegador dos seus bots no servidor quando você quiser, para abrir uma aba sua. No app para computador, o navegador abre mais de uma janela, salva e preenche os seus endereços e cartões, e Entrar com o Google funciona em sites que o tomavam por um robô. A web configura os apps para computador e Android com um link. Toque num filhote de um bot para ver o que ele fez. Ela fixa o T3 Code 0.1.13.",
+      "Os bots podem usar o seu computador pelo app para computador, com os bots e as pastas que você escolher. Configurar o Telegram leva três passos curtos, com QR codes para o celular, e o J3 Bots liga sozinho o Bot Management do seu hub. Seu próprio Chrome, Edge ou Brave fica conectado aos sites que você escolher como o J3 Bots, com o J3 Link for Chrome. Os apps web e Android abrem o navegador dos seus bots no servidor quando você quiser, para abrir uma aba sua. No app para computador, o navegador abre mais de uma janela, salva e preenche os seus endereços e cartões, e Entrar com o Google funciona em sites que o tomavam por um robô. A web configura os apps para computador e Android com um link. Toque num filhote de um bot para ver o que ele fez. Ela fixa o T3 Code 0.1.13.",
   },
   highlights: [
     {
@@ -325,6 +349,10 @@ export const v0_21_0: ReleaseNotes = {
     },
   ],
   areas: [
+    {
+      title: { en: "Your computer", "pt-BR": "O seu computador" },
+      features: [computerLink],
+    },
     {
       title: { en: "Telegram", "pt-BR": "Telegram" },
       features: [telegramSetup],
@@ -422,9 +450,9 @@ export const v0_21_0: ReleaseNotes = {
     { heading: { en: "Rolling back", "pt-BR": "Voltando atrás" } },
     {
       text: {
-        en: "`j3-bots update --rollback` to 0.20.0 puts back the databases from the snapshot, and the globe shows again only while a bot is on a tab, on the web and on Android. Bot Management stays on for your hub in Telegram, but a 0.20.0 server that had it as off asks you for each bot’s token until you paste your hub’s token again in Settings → Telegram. The apps keep talking to the older server. A browser linked with J3 Link waits, signed in as it was, until the server is on 0.21.0 again. A 0.20.0 server can’t read the secrets 0.21.0 kept, since they can hold addresses and cards: until you update again, your bots can’t sign in with saved logins, and connectors that use a secret wait.",
+        en: "`j3-bots update --rollback` to 0.20.0 puts back the databases from the snapshot, and the globe shows again only while a bot is on a tab, on the web and on Android. Bot Management stays on for your hub in Telegram, but a 0.20.0 server that had it as off asks you for each bot’s token until you paste your hub’s token again in Settings → Telegram. The older server has no computer link: the desktop app keeps trying to connect until the server is updated again, and only the primary bot is picked again. The apps keep talking to the older server. A browser linked with J3 Link waits, signed in as it was, until the server is on 0.21.0 again. A 0.20.0 server can’t read the secrets 0.21.0 kept, since they can hold addresses and cards: until you update again, your bots can’t sign in with saved logins, and connectors that use a secret wait.",
         "pt-BR":
-          "`j3-bots update --rollback` para a 0.20.0 devolve os bancos de dados do snapshot, e o globo volta a aparecer só enquanto um bot está numa aba, na web e no Android. O Bot Management continua ligado no seu hub no Telegram, mas um servidor 0.20.0 que o tinha como desligado pede o token de cada bot até você colar o token do seu hub de novo em Configurações → Telegram. Os apps continuam falando com o servidor mais antigo. Um navegador vinculado pelo J3 Link espera, com os logins como estavam, até o servidor voltar à 0.21.0. Um servidor 0.20.0 não consegue ler os segredos que a 0.21.0 guardou, já que eles podem ter endereços e cartões: até você atualizar de novo, os seus bots não entram com logins salvos, e os conectores que usam um segredo esperam.",
+          "`j3-bots update --rollback` para a 0.20.0 devolve os bancos de dados do snapshot, e o globo volta a aparecer só enquanto um bot está numa aba, na web e no Android. O Bot Management continua ligado no seu hub no Telegram, mas um servidor 0.20.0 que o tinha como desligado pede o token de cada bot até você colar o token do seu hub de novo em Configurações → Telegram. O servidor mais antigo não tem o link do computador: o app para computador continua tentando se conectar até o servidor ser atualizado de novo, e só o bot principal volta a estar escolhido. Os apps continuam falando com o servidor mais antigo. Um navegador vinculado pelo J3 Link espera, com os logins como estavam, até o servidor voltar à 0.21.0. Um servidor 0.20.0 não consegue ler os segredos que a 0.21.0 guardou, já que eles podem ter endereços e cartões: até você atualizar de novo, os seus bots não entram com logins salvos, e os conectores que usam um segredo esperam.",
       },
     },
     {
@@ -460,6 +488,13 @@ export const v0_21_0: ReleaseNotes = {
     { heading: { en: "Not tried for real yet", "pt-BR": "Ainda não testado de verdade" } },
     {
       list: [
+        {
+          text: {
+            en: "Letting bots use your computer was tried for real on Linux only, and before its last changes, which tests alone cover: how a command’s time is kept, what it inherits from the app, which paths the file tools refuse, and the goodbye said to a server the app leaves. On Windows, running a command in Windows PowerShell and stopping it were checked by tests on a build machine, not on a real computer. On macOS it has not been tried at all yet.",
+            "pt-BR":
+              "Deixar os bots usarem o seu computador foi testado de verdade só no Linux, e antes das últimas mudanças, que só testes cobrem: como o tempo de um comando é contado, o que ele herda do app, que caminhos as ferramentas de arquivos recusam, e a despedida dita a um servidor que o app deixa. No Windows, rodar um comando no Windows PowerShell e pará-lo foram conferidos por testes numa máquina de build, não num computador de verdade. No macOS ainda não foi testado.",
+          },
+        },
         {
           text: {
             en: "J3 Bots turning on a hub’s Bot Management itself was checked only by tests against a stand-in for Telegram. If Telegram doesn’t let it, Settings → Telegram says so, and you turn it on in BotFather as before.",

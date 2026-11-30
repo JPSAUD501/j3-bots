@@ -9,6 +9,7 @@ import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
+import { isAppOnly } from "../appEnvironment.ts";
 import * as ServerChoice from "../serverChoice.ts";
 import { DesktopSettings } from "../settings.ts";
 import * as AdminChannel from "./adminChannel.ts";
@@ -63,20 +64,10 @@ export interface LocalHostOptions {
 }
 
 /**
- * Node variables the server keeps: the certificates the operator trusts
- * beyond Node's own (a company proxy's), which its harnesses and engine
- * download through.
+ * Variables of the app's environment the server must not inherit: the app's
+ * own, and the PATH, which it is given.
  */
-const NODE_KEPT = new Set(["NODE_EXTRA_CA_CERTS"]);
-
-/** The operator's say on usage data, which no `config.json` setting holds. */
-const isUsageData = (name: string) => name.startsWith("J3_TELEMETRY_");
-
-/** Variables of the app's environment the server must not inherit. */
-const isAppOnly = (name: string) =>
-  (/^(ELECTRON_|J3_|NODE_|npm_)/.test(name) && !NODE_KEPT.has(name) && !isUsageData(name)) ||
-  ["APPIMAGE", "APPDIR", "ARGV0", "OWD"].includes(name) ||
-  name.toUpperCase() === "PATH";
+const isNotInherited = (name: string) => isAppOnly(name) || name.toUpperCase() === "PATH";
 
 /**
  * The environment of a command of the server the app carries: the app's,
@@ -91,7 +82,7 @@ const commandEnvironment = (
 ): Record<string, string> => {
   const kept: Record<string, string> = {};
   for (const [name, value] of Object.entries(env)) {
-    if (value !== undefined && !isAppOnly(name)) kept[name] = value;
+    if (value !== undefined && !isNotInherited(name)) kept[name] = value;
   }
   return { ...kept, PATH: options.path, J3_HOME: options.home };
 };

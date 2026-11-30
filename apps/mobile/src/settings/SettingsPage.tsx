@@ -81,6 +81,8 @@ function PageBody({ page }: { readonly page: SettingsPage }) {
       return <NotificationsPage connected={connected} />;
     case "phone":
       return <PhoneLinkSection />;
+    case "computer":
+      return null;
     case "appearance":
       return <AppearanceSection />;
     case "voice":

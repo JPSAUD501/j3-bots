@@ -67,6 +67,7 @@ import * as Autostart from "./autostart.ts";
 import * as BrowserLaunch from "./browserLaunch.ts";
 import { inlineScriptSources, policyFor, resolveAsset } from "./assets.ts";
 import { serveBrowser } from "./browser/app.ts";
+import * as Computer from "./computer/serve.ts";
 import { isBrowserSession, setBrowserSwitches } from "./browser/host.ts";
 import { trustSystemCertificates } from "./browser/link.ts";
 import { serveChromeLinkPage } from "./chromeLink/page.ts";
@@ -701,6 +702,8 @@ const program = Effect.gen(function* () {
     relaySource: path.join(app.getAppPath(), "dist", "chromeLinkRelay.cjs"),
   });
   yield* serveChromeLinkPage({ chromeLink, main: window, fromApp });
+  // Bots on the person's server use this computer while they let them, the window closed or not.
+  yield* Computer.serve({ fromApp, window, serverLink: browserApp.serverLink });
 
   // Quit, from the tray, the menu or the system, waits for the server this
   // computer runs to stop, and for a move under way to end, its export kept
@@ -735,13 +738,14 @@ const program = Effect.gen(function* () {
   };
 
   // The window's place is saved as it closes, before it goes. While the bots
-  // run on this computer, closing the window only hides it: the app stays in
-  // the tray, and the bots keep working, until the operator quits. While the
-  // browser's own window is open it only hides too, as the browser needs its
-  // page; the app closes with the browser's window once neither shows.
+  // run on this computer, or may use it from their server, closing the window
+  // only hides it: the app stays in the tray, and the bots keep working, until
+  // the operator quits. While the browser's own window is open it only hides
+  // too, as the browser needs its page; the app closes with the browser's
+  // window once neither shows.
   const staysInTray = () => {
-    const { mode, moved } = runSync(settings.get);
-    return mode === "local" && moved === null;
+    const now = runSync(settings.get);
+    return (now.mode === "local" && now.moved === null) || Settings.computerLinkOn(now);
   };
   let saved = false;
   window.on("close", (event) => {

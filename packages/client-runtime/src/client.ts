@@ -59,6 +59,7 @@ import type {
   AddressesImported,
   BrowserTabRef,
   BrowserViewArea,
+  ComputerGrant,
   SharedBrowserTab,
   CommandId,
   Device,
@@ -1027,6 +1028,17 @@ export interface J3Client {
   readonly addresses: Readable<boolean>;
   /** See `Roster.cards`: whether the server keeps cards, which the desktop's browser fills. */
   readonly cards: Readable<boolean>;
+  /**
+   * The bots that may use this computer (decision 0143), from its desktop
+   * app, and whether the server has this at all (`Roster.computers`). Only the
+   * computer's own app reads and changes its own; `set` is refused while its
+   * link is off.
+   */
+  readonly computerBots: {
+    readonly supported: Readable<boolean>;
+    readonly read: () => Promise<Actions.IntentResult<ComputerGrant | null>>;
+    readonly set: (botIds: ReadonlyArray<BotId>) => Promise<Actions.IntentResult<ComputerGrant>>;
+  };
   /** Every tab, live while held; see `Browser.allTabs`. */
   readonly openAllBrowserTabs: () => LoadedHandle<ReadonlyArray<SharedBrowserTab>>;
   /** Opens a tab for the person, at `url` or blank; see `Browser.open`. */
@@ -1692,6 +1704,21 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
     personLogins: services.roster.personLogins,
     addresses: services.roster.addresses,
     cards: services.roster.cards,
+    computerBots: {
+      supported: services.roster.computers,
+      read: () =>
+        run.promise(
+          connection
+            .call((rpc) => rpc["computer.grant"]())
+            .pipe(Effect.exit, Effect.map(Actions.intentResult)),
+        ),
+      set: (botIds) =>
+        run.promise(
+          connection
+            .call((rpc) => rpc["computer.setBots"]({ botIds }))
+            .pipe(Effect.exit, Effect.map(Actions.intentResult)),
+        ),
+    },
     openAllBrowserTabs: () => {
       const { value, release } = hold(services.browser.allTabs);
       return { state: value, release };

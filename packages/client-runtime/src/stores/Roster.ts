@@ -177,6 +177,12 @@ export class Roster extends Context.Service<
     /** `themesOn` for `cards`: whether the server behind `client` lists cards to a client that asks. */
     readonly cardsOn: (client: J3RpcClient) => Effect.Effect<boolean>;
     /**
+     * Whether the server lets bots use a computer over its desktop app's link
+     * (`computers`, decision 0143), as its latest roster snapshot says. Only
+     * then does the desktop app offer Settings → This computer.
+     */
+    readonly computers: Readable<boolean>;
+    /**
      * Whether the server keeps the person's bot apps (`apps`, decision 0131),
      * as its latest roster snapshot says. Only then does a client show them.
      */
@@ -266,6 +272,7 @@ export const layer = Layer.effect(
     const personLogins = new Cell(false);
     const addresses = new Cell(false);
     const cards = new Cell(false);
+    const computers = new Cell(false);
     const apps = new Cell(false);
     // The strip with its version, which an arrangement names: one value, so
     // nothing ever reads the one without the other as it was with it.
@@ -320,6 +327,7 @@ export const layer = Layer.effect(
                     personLogins.set(frame.personLogins === true);
                     addresses.set(frame.addresses === true);
                     cards.set(frame.cards === true);
+                    computers.set(frame.computers === true);
                     apps.set(frame.apps === true);
                     strip.set(
                       frame.pins === undefined
@@ -514,6 +522,7 @@ export const layer = Layer.effect(
         const last = yield* waitFor(snapshotOf, (now) => now?.client === client);
         return last?.cards === true;
       }),
+      computers,
       apps,
       appsOn: Effect.fn("Roster.appsOn")(function* (client: J3RpcClient) {
         const last = yield* waitFor(snapshotOf, (now) => now?.client === client);

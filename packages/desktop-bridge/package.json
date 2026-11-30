@@ -17,6 +17,10 @@
       "types": "./src/extensions.ts",
       "import": "./src/extensions.ts"
     },
+    "./computer": {
+      "types": "./src/computer.ts",
+      "import": "./src/computer.ts"
+    },
     "./channels": {
       "types": "./src/channels.ts",
       "import": "./src/channels.ts"

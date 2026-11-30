@@ -24,6 +24,7 @@ import {
   GaugeIcon,
   GlobeIcon,
   KeyRoundIcon,
+  LaptopIcon,
   type LucideIcon,
   MessagesSquareIcon,
   MicIcon,
@@ -120,6 +121,7 @@ import {
 } from "./LocalMode";
 import { PairingQr } from "./PairingQr";
 import { TailscaleReach } from "./TailscaleReach";
+import { ComputerSettings } from "./ComputerSettings";
 import { PhoneAccessSetting } from "./PhoneAccess";
 import { Section, SwitchRow } from "./SettingsSection";
 import { SetUpApps } from "./SetUpApps";
@@ -156,6 +158,7 @@ export type SettingsIntents = Pick<
   | "signOutBrowser"
   | "providerActions"
   | "server"
+  | "computer"
   | "local"
   | "update"
   | "serverUpdate"
@@ -218,6 +221,7 @@ const pageIcons: Record<SettingsPage, LucideIcon> = {
   you: UserRoundIcon,
   notifications: BellIcon,
   phone: SmartphoneIcon,
+  computer: LaptopIcon,
   appearance: PaletteIcon,
   voice: MicIcon,
   providers: CpuIcon,
@@ -242,7 +246,7 @@ const onBotsComputer = (intents: SettingsIntents): boolean =>
 
 /**
  * Settings' pages this window has something for: where the bots live only in
- * the desktop app, Telegram only from a server that has it, About only where an update can be followed from here, the
+ * the desktop app, this computer only there and facing a server that has it, Telegram only from a server that has it, About only where an update can be followed from here, the
  * server offers its usage data switch or its diagnostics, or What's new has
  * anything to show, and voice only from a server that dictates, since this
  * window has no recognizer of its own.
@@ -260,6 +264,9 @@ const pagesFor = (
           // An Android phone's own link: the phone app's page alone.
           case "phone":
             return false;
+          // The desktop app connected to a server that has it: bots there may use this computer.
+          case "computer":
+            return intents.computer !== undefined;
           case "telegram":
             return data.telegram.supported;
           case "where":
@@ -630,6 +637,10 @@ function PageBody({
       );
     case "phone":
       return null;
+    case "computer":
+      return intents.computer === undefined ? null : (
+        <ComputerSettings computer={intents.computer} />
+      );
     case "where":
       return <WhereSection server={intents.server} local={intents.local} />;
     case "updates":

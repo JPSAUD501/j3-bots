@@ -23,6 +23,7 @@ import {
   Gauge,
   Globe,
   KeyRound,
+  Laptop,
   type LucideIcon,
   MessagesSquare,
   Mic,
@@ -51,6 +52,7 @@ const pageIcons: Record<SettingsPage, LucideIcon> = {
   you: UserRound,
   notifications: Bell,
   phone: Smartphone,
+  computer: Laptop,
   appearance: Palette,
   voice: Mic,
   providers: Cpu,
@@ -96,6 +98,9 @@ export function SettingsScreen() {
         return voice !== null || phone?.state === "ready";
       case "phone":
         return phoneLinkAvailable;
+      // A computer's own page, in its desktop app.
+      case "computer":
+        return false;
       case "telegram":
         return telegram !== null;
       default:

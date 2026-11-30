@@ -363,6 +363,14 @@ jobs:
         working-directory: apps/desktop
         run: vp test run --config ../../vite.config.ts src/chromeLink/hostFiles.test.ts
 
+      # What the desktop app does on Windows when a bot uses the computer:
+      # commands in Windows PowerShell, their tree stopped, and the file
+      # tools held to the folders the person added.
+      - name: Test the computer link
+        if: ${{ !cancelled() }}
+        working-directory: apps/desktop
+        run: vp test run --config ../../vite.config.ts src/computer
+
       # The built server as the desktop app runs it, on the pinned Node: the
       # engine downloaded and started, a device over the inherited pipe, a
       # scripted turn through the engine, and a stop that leaves no process.
