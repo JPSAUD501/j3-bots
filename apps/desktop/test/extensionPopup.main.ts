@@ -17,6 +17,14 @@ if (folder === undefined || profile === undefined)
   throw new Error("The popup check gave no extension or profile.");
 app.setPath("userData", profile);
 
+/**
+ * The window, small enough for a 1280 × 1024 screen at 150%, as CI's `xvfb-run` gives, and
+ * the button's right edge and bottom in it. Each step tells the window's area as it is then: a
+ * screen too small for the window makes it smaller, and a frame of its own, drawn where no
+ * window manager draws one, takes a row of it once it shows.
+ */
+const WINDOW = { width: 800, height: 600 };
+const BUTTON = { right: 760, top: 40 };
 /** How long each step is watched for. */
 const STEP = "2 seconds";
 const tell = (line: Record<string, unknown>) => process.stdout.write(`${JSON.stringify(line)}\n`);
@@ -27,7 +35,7 @@ const program = Effect.gen(function* () {
   yield* Effect.promise(() => app.whenReady());
   const shared = session.fromPartition("persist:popup-check");
   const extension = yield* Effect.promise(() => shared.extensions.loadExtension(folder));
-  const window = new BaseWindow({ width: 1000, height: 700, show: true });
+  const window = new BaseWindow({ width: WINDOW.width, height: WINDOW.height, show: true });
   const view = new WebContentsView({
     webPreferences: {
       session: shared,
@@ -39,8 +47,8 @@ const program = Effect.gen(function* () {
   });
   view.on("bounds-changed", () => tell({ bounds: view.getBounds() }));
   fitPopup(view, {
-    right: 960,
-    top: 40,
+    right: BUTTON.right,
+    top: BUTTON.top,
     area: () => {
       const [width = 0, height = 0] = window.getContentSize();
       return { width, height };
@@ -50,19 +58,23 @@ const program = Effect.gen(function* () {
   window.contentView.addChildView(view);
   const contents = view.webContents;
 
-  tell({ step: "open" });
+  const step = (name: string) => {
+    const [width = 0, height = 0] = window.getContentSize();
+    tell({ step: name, area: { width, height }, button: BUTTON });
+  };
+  step("open");
   yield* Effect.promise(() => contents.loadURL(`chrome-extension://${extension.id}/popup.html`));
   yield* Effect.sleep(STEP);
   // Content grows past the most a popup may take, and goes back.
-  tell({ step: "taller" });
+  step("taller");
   yield* Effect.promise(() =>
     contents.executeJavaScript("document.body.style.minHeight = '1500px'; 0"),
   );
   yield* Effect.sleep(STEP);
-  tell({ step: "back" });
+  step("back");
   yield* Effect.promise(() => contents.executeJavaScript("document.body.style.minHeight = ''; 0"));
   yield* Effect.sleep(STEP);
-  tell({ step: "done" });
+  step("done");
 });
 
 Effect.runFork(

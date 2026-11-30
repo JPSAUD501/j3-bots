@@ -32,7 +32,11 @@ const Bounds = Schema.Struct({
 type Bounds = typeof Bounds.Type;
 
 const Line = Schema.Union([
-  Schema.Struct({ step: Schema.Literals(["open", "taller", "back", "done"]) }),
+  Schema.Struct({
+    step: Schema.Literals(["open", "taller", "back", "done"]),
+    area: Schema.Struct({ width: Schema.Finite, height: Schema.Finite }),
+    button: Schema.Struct({ right: Schema.Finite, top: Schema.Finite }),
+  }),
   Schema.Struct({ bounds: Bounds }),
   Schema.Struct({ shown: Schema.Literal(true) }),
 ]);
@@ -42,9 +46,15 @@ const decodeLine = Schema.decodeUnknownSync(Schema.fromJsonString(Line));
 const SIZES_AT_MOST = 2;
 
 /** What the check's main told: whether the popup was shown, and the bounds it took in each step. */
+/** Where the popup may be in a step: the right edge it keeps to and the most it may be tall. */
+interface Place {
+  readonly right: number;
+  readonly tallest: number;
+}
+
 interface Told {
   readonly shown: boolean;
-  readonly steps: ReadonlyMap<string, ReadonlyArray<Bounds>>;
+  readonly steps: ReadonlyMap<string, { readonly place: Place; readonly bounds: Array<Bounds> }>;
 }
 
 /** Runs the check's main at `scale` and reads what it tells, until it is done. */
@@ -75,7 +85,7 @@ const popupAt = (scale: number) =>
     );
     let shown = false;
     let step = "before";
-    const steps = new Map<string, Array<Bounds>>();
+    const steps = new Map<string, { readonly place: Place; readonly bounds: Array<Bounds> }>();
     let rest = "";
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
@@ -87,9 +97,16 @@ const popupAt = (scale: number) =>
         const line = decodeLine(text);
         if ("step" in line) {
           step = line.step;
-          steps.set(step, []);
+          steps.set(step, {
+            place: {
+              // Its button's, or the window's, whichever is further left.
+              right: Math.min(line.button.right, line.area.width),
+              tallest: Math.min(600, line.area.height - line.button.top),
+            },
+            bounds: [],
+          });
         } else if ("shown" in line) shown = true;
-        else steps.get(step)?.push(line.bounds);
+        else steps.get(step)?.bounds.push(line.bounds);
       }
     });
     child.once("exit", (code) => {
@@ -103,7 +120,8 @@ const popupAt = (scale: number) =>
     return Effect.sync(() => child.kill());
   });
 
-const boundsIn = (told: Told, step: string) => told.steps.get(step) ?? [];
+const boundsIn = (told: Told, step: string) => told.steps.get(step)?.bounds ?? [];
+const placeIn = (told: Told, step: string) => told.steps.get(step)?.place;
 const lastIn = (told: Told, step: string) => boundsIn(told, step).at(-1);
 
 describe("an extension's popup", () => {
@@ -121,13 +139,16 @@ describe("an extension's popup", () => {
           }
           const open = lastIn(told, "open");
           const taller = lastIn(told, "taller");
+          const opened = placeIn(told, "open");
+          const tall = placeIn(told, "taller");
           assert.isDefined(open);
           assert.isDefined(taller);
-          // Under its button, whose right edge is at 960, and as tall as a popup may be, in the window.
-          assert.strictEqual(open.x + open.width, 960);
-          assert.isAbove(taller.height, open.height);
-          assert.isAtMost(taller.height, 600);
-          assert.strictEqual(taller.x + taller.width, 960);
+          assert.isDefined(opened);
+          assert.isDefined(tall);
+          // Under its button, and as tall as a popup may be in the window.
+          assert.strictEqual(open.x + open.width, opened.right);
+          assert.strictEqual(taller.height, tall.tallest);
+          assert.strictEqual(taller.x + taller.width, tall.right);
           // Back to the size it opened at.
           assert.deepStrictEqual(lastIn(told, "back"), open);
         }),
