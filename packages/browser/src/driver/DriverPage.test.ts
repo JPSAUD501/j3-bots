@@ -17,6 +17,7 @@ import { chromium } from "playwright-core";
 import type { OwnViewport } from "./emulation.ts";
 import { MASKED_VALUE } from "./redact.ts";
 import { makeDriverPage, type PointerDrawing, type PointerReporter } from "./DriverPage.ts";
+import { SNAPSHOT_FIXTURES } from "./snapshotFixtures.ts";
 
 /** A Chromium to drive; CI and the checks set it, and without one these tests are skipped. */
 const executablePath = process.env["J3_TEST_CHROMIUM"];
@@ -37,6 +38,7 @@ const PAGES: Readonly<Record<string, string>> = {
     <label>Password <input type="password" value="hunter-two-secret"></label>
     <p>Your password is hunter-two-secret</p>`,
   "/dialog": `<title>Dialog</title><button onclick="document.title = String(confirm('Leave?'))">Leave</button>`,
+  ...SNAPSHOT_FIXTURES,
 };
 
 /** A driver over a fresh page of a Chromium launched for the test, at Playwright's own size. */
@@ -80,6 +82,22 @@ const refOf = (tree: string, name: string) => {
 };
 
 const reason = (error: BrowserHostError) => error.reason;
+
+/**
+ * The browser's refs of what a bot can act on in a tree as Playwright writes
+ * it: every element with a role of its own, and a container that is named,
+ * shows a pointer cursor or has the focus.
+ */
+const targetsOf = (tree: string) =>
+  Array.from(
+    tree.matchAll(/^ *- '?(\S+)( ")?.*?\[ref=((?:f\d+)?e\d+)\](.*)$/gm),
+    ([line = "", role, named, ref = "", after = ""]) =>
+      role !== "generic" ||
+      named !== undefined ||
+      /\[(?:cursor=pointer|active)\]/.test(line + after)
+        ? [ref]
+        : [],
+  ).flat();
 
 describe.skipIf(executablePath === undefined)("makeDriverPage", () => {
   it.live(
@@ -337,6 +355,46 @@ describe.skipIf(executablePath === undefined)("makeDriverPage", () => {
         assert.strictEqual((yield* driver.state).dialog?.kind, "confirm");
         yield* driver.answerDialog(false);
         assert.strictEqual((yield* driver.state).title, "false");
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "keeps every element a bot can act on in its tree, by the refs it acts with",
+    () =>
+      Effect.gen(function* () {
+        const driver = yield* driven;
+        for (const path of Object.keys(SNAPSHOT_FIXTURES)) {
+          yield* driver.navigate({ kind: "url", url: `${SITE}${path}` }, {});
+          const full = yield* Effect.promise(() =>
+            driver.page.ariaSnapshot({ mode: "ai", boxes: true }),
+          );
+          const { tree } = yield* driver.snapshot({ includeImage: false });
+          const shown = new Set(
+            Array.from(tree.matchAll(/\[ref=j3-[a-z\d]+-[a-z\d]+-(\S+?)\]/g), (ref) => ref[1]),
+          );
+          const actionable = targetsOf(full);
+          assert.isAbove(actionable.length, 10, path);
+          for (const ref of actionable)
+            assert.isTrue(shown.has(ref), `${path} lost ${ref}:\n${tree}`);
+        }
+        // The refs it shows act, in the page and in a frame of it.
+        yield* driver.navigate({ kind: "url", url: `${SITE}/settings` }, {});
+        const settings = (yield* driver.snapshot({ includeImage: false })).tree;
+        yield* driver.act({
+          action: "type",
+          locator: refOf(settings, "Display name"),
+          text: "Ada",
+        });
+        yield* driver.act({ action: "type", locator: refOf(settings, "Message"), text: "Hello" });
+        assert.deepStrictEqual(
+          yield* driver.evaluate({
+            expression:
+              "[document.querySelector('#f0').value, document.querySelector('iframe').contentDocument.querySelector('input').value]",
+            awaitPromise: false,
+          }),
+          { value: ["Ada", "Hello"] },
+        );
       }).pipe(Effect.scoped),
     60_000,
   );

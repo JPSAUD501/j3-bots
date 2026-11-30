@@ -61,6 +61,7 @@ import {
   withoutTreeDataPayloads,
 } from "./redact.ts";
 import { imageSize, jsonBytes } from "./bytes.ts";
+import { compactTree } from "./compact.ts";
 
 /** What a host does with where a bot's action points. */
 export interface PointerReporter {
@@ -862,7 +863,7 @@ export const makeDriverPage = (options: {
       const image = includeImage ? yield* shoot("png", undefined) : undefined;
       if (generation !== taken) return yield* new SnapshotPageChanged();
       // `data:` payloads go before masking, which could hide the scheme behind a value's dots.
-      const redacted = withoutTreeDataPayloads(tree);
+      const redacted = withoutTreeDataPayloads(compactTree(tree));
       const masked = dotted._tag === "pattern" ? maskTree(redacted, dotted.pattern) : redacted;
       const rewritten = masked.replace(NATIVE_REF, (_match, native: string) => {
         const ref = `j3-${taken}-${native}`;

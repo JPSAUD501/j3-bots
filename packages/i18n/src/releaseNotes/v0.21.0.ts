@@ -53,6 +53,21 @@ const serverBrowserOnTheWeb: Feature = {
   pulls: [500, 503],
 };
 
+const shorterPages: Feature = {
+  title: {
+    en: "Bots read web pages with less noise",
+    "pt-BR": "Os bots leem páginas da web com menos ruído",
+  },
+  body: [
+    {
+      en: "When a bot reads a page in its browser, empty boxes and labels it would read twice are now left out, on top of what the browser already leaves out. Every button, link and field stays, so the bot acts on the page as before.",
+      "pt-BR":
+        "Quando um bot lê uma página no navegador dele, as caixas vazias e os rótulos que ele leria duas vezes agora ficam de fora, além do que o próprio navegador já deixa de fora. Todo botão, link e campo continua lá, então o bot age na página como antes.",
+    },
+  ],
+  pulls: [505],
+};
+
 export const v0_21_0: ReleaseNotes = {
   version: "0.21.0",
   summary: {
@@ -84,7 +99,7 @@ export const v0_21_0: ReleaseNotes = {
     },
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
-      features: [serverBrowserOnTheWeb],
+      features: [serverBrowserOnTheWeb, shorterPages],
     },
   ],
   updating: [
@@ -158,6 +173,13 @@ export const v0_21_0: ReleaseNotes = {
             en: "Opening a tab of your own in your bots’ browser from the web was checked by tests and against a server whose browser could not start, since its machine blocks Chrome’s sandbox until `j3-bots doctor` sets it up. From Android, by tests alone.",
             "pt-BR":
               "Abrir uma aba sua no navegador dos seus bots pela web foi conferido por testes e num servidor cujo navegador não conseguia abrir, já que a máquina dele bloqueia a sandbox do Chrome até o `j3-bots doctor` configurá-la. Pelo Android, só por testes.",
+          },
+        },
+        {
+          text: {
+            en: "Reading pages with less noise was checked by tests on made-up pages built like a shop, a documentation site, a settings page and a feed, not yet by a bot on real sites.",
+            "pt-BR":
+              "Ler páginas com menos ruído foi conferido por testes em páginas inventadas, feitas como uma loja, um site de documentação, uma página de configurações e um feed, e ainda não por um bot em sites de verdade.",
           },
         },
       ],
