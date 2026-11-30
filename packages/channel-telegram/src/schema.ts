@@ -151,6 +151,22 @@ export const CallbackQuery = Schema.Struct({
 });
 export type CallbackQuery = typeof CallbackQuery.Type;
 
+/**
+ * `WidgetQuery` (10.4): what a widget in a message the bot sent asks it, on a
+ * tap or, in the private chat, while it is on screen. `from` is the person
+ * who tapped, authenticated by Telegram. The chat and the message are there
+ * for a widget in a chat's message; `type` is `data` for what J3 Bots sends.
+ */
+export const WidgetQuery = Schema.Struct({
+  id: Schema.String,
+  from: User,
+  chat: Schema.optionalKey(Chat),
+  message_id: Schema.optionalKey(Id),
+  type: Schema.Struct({ type: Schema.String }),
+  data: Schema.String,
+});
+export type WidgetQuery = typeof WidgetQuery.Type;
+
 /** `ManagedBotUpdated`: a bot this one manages was created, or its token or owner changed (9.6). */
 export const ManagedBotUpdated = Schema.Struct({ user: User, bot: User });
 export type ManagedBotUpdated = typeof ManagedBotUpdated.Type;
@@ -195,6 +211,7 @@ export const Update = Schema.Struct({
   stopped_message_generation: Schema.optionalKey(MessageGenerationStopped),
   message_reaction: Schema.optionalKey(MessageReactionUpdated),
   my_chat_member: Schema.optionalKey(ChatMemberUpdated),
+  widget_query: Schema.optionalKey(WidgetQuery),
 });
 export type Update = typeof Update.Type;
 
@@ -223,4 +240,5 @@ export const ALLOWED_UPDATES = [
   "stopped_message_generation",
   "message_reaction",
   "my_chat_member",
+  "widget_query",
 ] as const;

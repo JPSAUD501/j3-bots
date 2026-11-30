@@ -122,6 +122,27 @@ export interface Methods {
     };
     result: true;
   };
+  /** 10.4: a message that is an HTML widget, whose code never changes once sent. */
+  sendWidget: {
+    params: {
+      readonly chat_id: number;
+      readonly html: string;
+      readonly chat_data?: string;
+      readonly allow_queries?: boolean;
+      readonly disable_notification?: boolean;
+    };
+    result: Message;
+  };
+  /** The answer to a widget's query, which only that widget receives, as its result. */
+  answerWidgetQuery: {
+    params: { readonly widget_query_id: string; readonly data?: string };
+    result: true;
+  };
+  /** A widget's state for this message, which it redraws from; its code stays. */
+  editMessageWidgetData: {
+    params: ChatMessage & { readonly chat_data?: string };
+    result: true;
+  };
   setMessageReaction: {
     params: ChatMessage & {
       readonly reaction: ReadonlyArray<{ readonly type: "emoji"; readonly emoji: string }>;
@@ -184,6 +205,9 @@ export const RESULTS: { readonly [M in MethodName]: Schema.Codec<ResultOf<M>, un
   sendMessageDraft: True,
   sendChatAction: True,
   answerCallbackQuery: True,
+  sendWidget: Message,
+  answerWidgetQuery: True,
+  editMessageWidgetData: True,
   setMessageReaction: True,
   getFile: File,
   getManagedBotToken: Schema.String,

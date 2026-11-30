@@ -16,3 +16,4 @@ export {
 } from "./i18n.ts";
 export { type NotificationNames, type NotificationText, notificationText } from "./notification.ts";
 export type { PhoneStepWords } from "./phoneSteps.ts";
+export { type WidgetSummary, widgetSummary } from "./widget.ts";

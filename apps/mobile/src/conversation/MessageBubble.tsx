@@ -50,6 +50,7 @@ import { ReactionPills, type ReactionTarget, useReacting } from "./Reactions.tsx
 import { Speaker, speakerGutter } from "./Speaker.tsx";
 import { SwipeToReply } from "./SwipeToReply.tsx";
 import { VisualCard } from "./VisualCard.tsx";
+import { WidgetSummaryCard } from "./WidgetSummaryCard.tsx";
 import { AnimatedView } from "./animated.ts";
 import { useTint } from "./tint.ts";
 import { ApplyThemeOffer } from "../themes/ApplyThemeOffer.tsx";
@@ -336,6 +337,10 @@ export function MessageBubble({
             )}
           </Fragment>
         ))}
+      {/* The widget it drew in Telegram, under its words there too. */}
+      {message._tag === "message" && message.widget !== undefined && (
+        <WidgetSummaryCard widget={message.widget} maxWidth={bubbleWidth} />
+      )}
       {offersRecording && (
         // The phone records nothing: the offer says where it can be done (decision 0098).
         <View style={{ maxWidth: bubbleWidth }} className="flex-row items-start gap-1.5 ps-1">

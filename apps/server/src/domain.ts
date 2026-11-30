@@ -8,6 +8,7 @@ import * as DeviceAuth from "./auth/DeviceAuth.ts";
 import * as Bots from "./bots/Bots.ts";
 import * as MiniApps from "./channels/telegram/MiniApps.ts";
 import * as Telegram from "./channels/telegram/Telegram.ts";
+import * as TelegramWidgets from "./channels/telegram/widgets/Widgets.ts";
 import * as TelegramSummaries from "./channels/telegram/Summaries.ts";
 import * as BrowserHelp from "./browser/BrowserHelp.ts";
 import * as Browser from "./browser/Browser.ts";
@@ -125,7 +126,9 @@ export const layer = Layer.mergeAll(
   Turns.layer,
   PhoneWorker.layer,
   Harnesses.layer,
-  MiniApps.layer.pipe(Layer.provideMerge(Telegram.layer)),
+  MiniApps.layer.pipe(
+    Layer.provideMerge(Telegram.layer.pipe(Layer.provide(TelegramWidgets.layer))),
+  ),
 ).pipe(
   Layer.provideMerge(Management.layer),
   // A fill is claimed for its call's turn, through `Speech`'s turn tools; the person's are theirs.

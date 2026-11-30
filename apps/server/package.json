@@ -70,6 +70,7 @@
   "devDependencies": {
     "@effect/vitest": "catalog:",
     "@modelcontextprotocol/client": "2.4.0",
+    "happy-dom": "catalog:",
     "jsqr": "1.4.0",
     "vite-plus": "catalog:"
   }

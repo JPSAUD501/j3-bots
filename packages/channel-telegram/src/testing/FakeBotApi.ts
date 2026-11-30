@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// @effect-diagnostics nodeBuiltinImport:off globalTimers:off globalDate:off -- A fake Bot API for tests, on Node's own HTTP server on loopback, whose long poll waits on a timer and whose messages carry the wall clock's time.
+// @effect-diagnostics nodeBuiltinImport:off globalTimers:off globalDate:off -- A fake Bot API for tests, on Node's own HTTP server on loopback, whose long poll waits on a timer, whose messages carry the wall clock's time, and which counts a widget's size with Node's zlib.
 import * as Effect from "effect/Effect";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { deflateSync } from "node:zlib";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 // A stand-in for the Bot API, for tests: an HTTP server on loopback that
 // answers the methods J3 Bots calls the way the reference says Telegram does
 // (Bot API 10.5), keeps what was sent where a test can read it, and lets a
-// test play the person: send a message, tap a button, create a managed bot,
-// stop a draft. No real token is ever needed: the fake makes its own.
+// test play the person: send a message, tap a button or a widget, create a
+// managed bot, stop a draft. No real token is ever needed: the fake makes its own.
 
 export interface FakeUser {
   readonly id: number;
@@ -35,8 +36,12 @@ export interface FakeMessage {
   text: string;
   entities: ReadonlyArray<unknown>;
   replyMarkup: unknown;
-  readonly kind: "text" | "photo" | "document" | "voice";
+  readonly kind: "text" | "photo" | "document" | "voice" | "widget";
   reaction: string | null;
+  /** A widget's code, which never changes, and its chat state; null for other kinds. */
+  readonly html: string | null;
+  chatData: string | null;
+  readonly allowQueries: boolean;
 }
 
 interface FakeBot {
@@ -57,11 +62,19 @@ interface FakeBot {
   waiting: Array<() => void>;
 }
 
+/** Where a widget's query comes from, when not the message's own chat. */
+export interface FakeQueryPlace {
+  readonly chat?: { readonly id: number; readonly type: string } | null;
+  readonly withoutMessage?: boolean;
+}
+
 /** A refusal the next call of a method gets, as Telegram words one. */
 export interface FakeRefusal {
   readonly code: number;
   readonly description: string;
   readonly retryAfter?: number;
+  /** Only this bot's call, when another bot calls the same method too. */
+  readonly token?: string;
 }
 
 export interface FakeBotApi {
@@ -101,6 +114,21 @@ export interface FakeBotApi {
   ) => Record<string, unknown>;
   /** Any update, as given, to the bot with `token`. Returns its id. */
   readonly pushUpdate: (token: string, update: Readonly<Record<string, unknown>>) => number;
+  /**
+   * A person's widget in the bot's message `messageId` asks the bot `data`,
+   * on a tap or while on screen. Returns the query's id. It comes from the
+   * message's chat, or from `where` says: another chat, as a forwarded
+   * widget's, or none, and no message, as an inline one's.
+   */
+  readonly widgetQuery: (
+    token: string,
+    from: FakeUser,
+    messageId: number,
+    data: string,
+    where?: FakeQueryPlace,
+  ) => string;
+  /** The answers given to widgets' queries, by the query's id. */
+  readonly widgetAnswers: () => ReadonlyMap<string, string | null>;
   /** A person taps a button with `data` under the bot's message `messageId`. Returns the query's id. */
   readonly tap: (token: string, from: FakeUser, messageId: number, data: string) => string;
   /**
@@ -227,6 +255,9 @@ export const make: Effect.Effect<FakeBotApi, never, import("effect/Scope").Scope
     let nextBotId = 7_000_000_001;
     let nextUserIdForFiles = 1;
     let nextQueryId = 1;
+    /** Widget queries asked and not yet answered, and the answers given. */
+    const openQueries = new Set<string>();
+    const answers = new Map<string, string | null>();
     const now = () => Math.floor(Date.now() / 1000);
 
     const tokenFor = (id: number) => `${id}:FAKE${"x".repeat(31)}${id.toString(36)}`;
@@ -355,6 +386,9 @@ export const make: Effect.Effect<FakeBotApi, never, import("effect/Scope").Scope
         replyMarkup: params["reply_markup"] ?? null,
         kind,
         reaction: null,
+        html: kind === "widget" ? String(params["html"] ?? "") : null,
+        chatData: kind === "widget" ? String(params["chat_data"] ?? "") : null,
+        allowQueries: params["allow_queries"] === true,
       };
       bot.messages.set(message.message_id, message);
       return {
@@ -374,7 +408,9 @@ export const make: Effect.Effect<FakeBotApi, never, import("effect/Scope").Scope
     ) => {
       const { params, file } = await readParams(request);
       if (bot.revoked) return refuse(response, 401, "Unauthorized");
-      const planned = refusals.get(method)?.shift();
+      const queued = refusals.get(method) ?? [];
+      const at = queued.findIndex((each) => each.token === undefined || each.token === bot.token);
+      const planned = at < 0 ? undefined : queued.splice(at, 1)[0];
       const held = holds.get(method)?.shift();
       if (held !== undefined) heldUntil.set(response, held);
       record({ botId: bot.user.id, method, params, ...(file === undefined ? {} : { file }) });
@@ -442,6 +478,52 @@ export const make: Effect.Effect<FakeBotApi, never, import("effect/Scope").Scope
           return ok(response, sendOf(bot, chatId, "document", params));
         case "sendVoice":
           return ok(response, sendOf(bot, chatId, "voice", params));
+        case "sendWidget": {
+          // As Telegram checks a widget (sendWidget; Widgets, "Limits").
+          const html = Buffer.from(String(params["html"] ?? ""), "utf8");
+          if (html.byteLength === 0 || html.byteLength > 32_768) {
+            return refuse(response, 400, "Bad Request: INPUT_MEDIA_WIDGET_TOO_LARGE");
+          }
+          if (deflateSync(html, { level: 9 }).byteLength > 4_096) {
+            return refuse(response, 400, "Bad Request: INPUT_MEDIA_WIDGET_TOO_LARGE");
+          }
+          if (Buffer.byteLength(String(params["chat_data"] ?? ""), "utf8") > 1_024) {
+            return refuse(response, 400, "Bad Request: INPUT_MEDIA_WIDGET_DATA_TOO_LARGE");
+          }
+          return ok(response, sendOf(bot, chatId, "widget", params));
+        }
+        case "answerWidgetQuery": {
+          const id = String(params["widget_query_id"] ?? "");
+          if (!openQueries.delete(id)) {
+            return refuse(
+              response,
+              400,
+              "Bad Request: query is too old and response timeout expired or query ID is invalid",
+            );
+          }
+          const data = params["data"];
+          if (typeof data === "string" && Buffer.byteLength(data, "utf8") > 1_024) {
+            openQueries.add(id);
+            return refuse(response, 400, "Bad Request: WIDGET_RESULT_TOO_LARGE");
+          }
+          answers.set(id, typeof data === "string" ? data : null);
+          return ok(response, true);
+        }
+        case "editMessageWidgetData": {
+          const kept = message();
+          if (kept === undefined || kept.kind !== "widget") {
+            return refuse(response, 400, "Bad Request: message to edit not found");
+          }
+          const data = params["chat_data"];
+          if (typeof data !== "string" || data === kept.chatData) {
+            return refuse(response, 400, "Bad Request: message is not modified");
+          }
+          if (Buffer.byteLength(data, "utf8") > 1_024) {
+            return refuse(response, 400, "Bad Request: WIDGET_DATA_TOO_LARGE");
+          }
+          kept.chatData = data;
+          return ok(response, true);
+        }
         case "editMessageText": {
           const kept = message();
           if (kept === undefined)
@@ -590,6 +672,27 @@ export const make: Effect.Effect<FakeBotApi, never, import("effect/Scope").Scope
       sendMessage,
       sendText: (token, from, text, extra = {}) => sendMessage(token, from, { text, ...extra }),
       pushUpdate,
+      widgetQuery: (token, from, messageId, data, where = {}) => {
+        const bot = botOf(token);
+        const id = `w${nextQueryId++}`;
+        const kept = bot.messages.get(messageId);
+        const chat =
+          where.chat === undefined ? { id: kept?.chatId ?? from.id, type: "private" } : where.chat;
+        openQueries.add(id);
+        pushUpdate(token, {
+          widget_query: {
+            id,
+            from,
+            ...(chat === null ? {} : { chat }),
+            ...(where.withoutMessage === true ? {} : { message_id: messageId }),
+            chat_instance: "fake",
+            type: { type: "data" },
+            data,
+          },
+        });
+        return id;
+      },
+      widgetAnswers: () => new Map(answers),
       tap: (token, from, messageId, data) => {
         const bot = botOf(token);
         const id = `q${nextQueryId++}`;

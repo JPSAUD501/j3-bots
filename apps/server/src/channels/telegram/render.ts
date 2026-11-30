@@ -21,6 +21,7 @@ import {
   type MiniAppPlace,
   type QuestionAnswers,
   type QuestionEntry,
+  type TelegramWidget,
   cardQuestions,
 } from "@j3-bots/contracts";
 import type { I18n } from "@j3-bots/i18n";
@@ -43,7 +44,9 @@ export type Part =
       readonly attachment: Attachment;
       /** A picture Telegram shows as one, or any other file. */
       readonly as: "photo" | "document";
-    };
+    }
+  /** A widget Telegram draws in a message of its own (decision 0137). */
+  | { readonly _tag: "widget"; readonly widget: TelegramWidget };
 
 /** What a button under a card answers, as its `callback_data` carries it. */
 export type Choice =
@@ -405,6 +408,9 @@ export const partsOf = (
             textPart(plain(t("telegram.sendTooBig", { name: attachment.name }))),
         );
       }
+      // Always the last part: a widget's query is checked against the
+      // entry's last message (`TelegramWidgets`), whatever comes before it.
+      if (entry.widget !== undefined) parts.push({ _tag: "widget", widget: entry.widget });
       return parts;
     }
     case "question":
