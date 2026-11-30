@@ -24,6 +24,10 @@
     "./presence": {
       "types": "./src/presence.ts",
       "import": "./src/presence.ts"
+    },
+    "./chromeLink": {
+      "types": "./src/chromeLink.ts",
+      "import": "./src/chromeLink.ts"
     }
   },
   "scripts": {

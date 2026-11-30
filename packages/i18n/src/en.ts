@@ -3096,6 +3096,11 @@ export const en = {
   "desktop.tray.local.restartingNow": "Bots stopped · restarting…",
   "desktop.tray.local.failed": "Bots couldn’t start",
   "desktop.tray.phoneOn": "Phone access on",
+  "chromeLink.ask.message": "Link {browser} to J3 Bots?",
+  "chromeLink.ask.detail":
+    "J3 Link in {browser} asks to share sites with J3 Bots. Each site you share there stays signed in both in {browser} and in J3 Bots, and your bots browse it signed in as you.",
+  "chromeLink.ask.link": "Link",
+  "chromeLink.ask.dontLink": "Don’t link",
   "settings.about": "About and updates",
 
   "diagnostics.hint": "A file that says how the server runs, for whoever helps you with a problem.",

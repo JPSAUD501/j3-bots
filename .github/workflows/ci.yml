@@ -246,6 +246,7 @@ jobs:
       - name: Build the web client and the app
         run: |
           vp run --filter @j3-bots/web build
+          vp run --filter @j3-bots/chrome-link build
           vp run --filter @j3-bots/desktop build
 
       # The extensions that come with the app's browser (decision 0129), each

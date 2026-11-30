@@ -11,8 +11,6 @@ import type * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
-import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { app, ipcMain, type IpcMainInvokeEvent, shell } from "electron";
 import {
@@ -25,6 +23,7 @@ import { appOrigin, schemeOf } from "./identity.ts";
 import { BROWSER_SWITCH } from "./browserSwitch.ts";
 import { launchCommand, runningAppImage, windowsCommandLine } from "./restart.ts";
 import { DesktopSettings } from "./settings.ts";
+import { reg, regValue } from "./windowsRegistry.ts";
 
 // The app as the system's web browser, which the person makes it from
 // Settings → Browser, and whether links in conversations open in its
@@ -76,54 +75,6 @@ const linuxEntry = Effect.fn("DefaultBrowser.linuxEntry")(function* () {
 /** The class web links open with, and the app's key among the system's browsers. */
 const WINDOWS_CLASS = app.isPackaged ? "J3BotsURL" : "J3BotsDevURL";
 const WINDOWS_CLIENT = `Software\\Clients\\StartMenuInternet\\${app.isPackaged ? "J3Bots" : "J3BotsDev"}`;
-
-/**
- * Runs Windows' own `reg.exe` to its end, from the system's folder rather
- * than wherever the path finds one; whether it succeeded, and what it printed.
- */
-const reg = Effect.fn("DefaultBrowser.reg")(
-  function* (args: ReadonlyArray<string>) {
-    const path = yield* Path.Path;
-    const systemRoot = yield* Config.option(Config.NonEmptyString("SystemRoot")).pipe(
-      Effect.orElseSucceed(() => Option.none<string>()),
-    );
-    const program = path.join(
-      Option.getOrElse(systemRoot, () => "C:\\Windows"),
-      "System32",
-      "reg.exe",
-    );
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const handle = yield* spawner.spawn(
-      ChildProcess.make(program, [...args], {
-        stdin: "ignore",
-        stderr: "ignore",
-        windowsHide: true,
-      }),
-    );
-    const [printed, code] = yield* Effect.all(
-      [handle.stdout.pipe(Stream.decodeText, Stream.mkString), handle.exitCode],
-      { concurrency: 2 },
-    );
-    return { ok: Number(code) === 0, printed };
-  },
-  Effect.scoped,
-  Effect.timeoutOption("5 seconds"),
-  Effect.map(Option.getOrElse(() => ({ ok: false, printed: "" }))),
-  Effect.orElseSucceed(() => ({ ok: false, printed: "" })),
-);
-
-/** `reg add` of one value: `name` null for the key's default value. */
-const regValue = (key: string, name: string | null, value: string) =>
-  reg([
-    "add",
-    `HKCU\\${key}`,
-    ...(name === null ? ["/ve"] : ["/v", name]),
-    "/t",
-    "REG_SZ",
-    "/d",
-    value,
-    "/f",
-  ]);
 
 const registerOnWindows = Effect.fn("DefaultBrowser.registerOnWindows")(function* () {
   const command = windowsCommandLine(launchCommand());

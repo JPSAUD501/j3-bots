@@ -65,6 +65,20 @@ export const appImageRun = <A>(start: () => A): A => {
 };
 
 /**
+ * What runs this app's executable as Node from outside it (with
+ * `ELECTRON_RUN_AS_NODE`), as J3 Link's host does (chromeLink/host.ts): the
+ * AppImage it runs from, with the environment it needs to start the same
+ * way, or the executable it runs as.
+ */
+export const nodeCommand = (): {
+  readonly program: string;
+  readonly environment: Readonly<Record<string, string>>;
+} =>
+  running === null
+    ? { program: process.execPath, environment: {} }
+    : { program: running.file, environment: running.unpacked ? UNPACK : {} };
+
+/**
  * What starts this app anew from outside it, as a link or the system's sign-in
  * does: the AppImage it runs from, whose launcher adds what it needs, or the
  * executable it runs as, which is the deb's or the installed app's; in

@@ -1,0 +1,28 @@
+{
+  "name": "@j3-bots/chrome-link",
+  "version": "0.0.0",
+  "private": true,
+  "description": "J3 Link for Chrome: keeps the sign-ins of the sites you choose in step with J3 Bots.",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    "./protocol": {
+      "types": "./src/protocol.ts",
+      "import": "./src/protocol.ts"
+    }
+  },
+  "scripts": {
+    "build": "vp pack",
+    "typecheck": "effect-tsgo tsrs --noEmit",
+    "test": "vp test run --config ../../vite.config.ts --dir src"
+  },
+  "dependencies": {
+    "@j3-bots/contracts": "workspace:*",
+    "effect": "catalog:",
+    "tldts": "7.5.0"
+  },
+  "devDependencies": {
+    "@types/chrome": "0.3.9",
+    "vite-plus": "catalog:"
+  }
+}

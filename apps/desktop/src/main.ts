@@ -69,6 +69,7 @@ import { inlineScriptSources, policyFor, resolveAsset } from "./assets.ts";
 import { serveBrowser } from "./browser/app.ts";
 import { isBrowserSession, setBrowserSwitches } from "./browser/host.ts";
 import { trustSystemCertificates } from "./browser/link.ts";
+import { serveChromeLink } from "./chromeLink/service.ts";
 import { commandSender } from "./commands.ts";
 import { transparencyHere } from "./compositing.ts";
 import { onWayland } from "./displayServer.ts";
@@ -689,6 +690,14 @@ const program = Effect.gen(function* () {
     backgroundColor: () => appearance.windowBackground(),
     language,
     appIcon: path.join(webRoot, "icon-192.png"),
+  });
+  // J3 Link for Chrome (decision 0141): the person's own browsers, linked from Settings → Browser.
+  yield* serveChromeLink({
+    main: window,
+    language,
+    serverLink: browserApp.serverLink,
+    bundled: path.join(app.getAppPath(), "..", "chrome-link", "dist"),
+    relaySource: path.join(app.getAppPath(), "dist", "chromeLinkRelay.cjs"),
   });
 
   // Quit, from the tray, the menu or the system, waits for the server this
