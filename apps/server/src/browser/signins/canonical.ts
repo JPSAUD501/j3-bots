@@ -8,6 +8,7 @@ import type {
   BrowserSite,
 } from "@j3-bots/contracts";
 import { getDomain } from "tldts";
+import { registrableSiteOf, siteOfHost } from "@j3-bots/browser";
 
 // What the shared sign-ins compare and name things by
 // (`docs/architecture/server.md`, "Sign-ins"): a cookie's key and its whole
@@ -22,16 +23,33 @@ export type Digest = string;
 /** The site everyone signs out of with "Clear data of all sites". */
 export const ALL_SITES = "*";
 
+/** The host of `origin`, when it is a web address. */
+const webHostOf = (origin: string): string | undefined => {
+  try {
+    const url = new URL(origin);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.hostname : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/** The registrable domain of `origin`, as `registrableSiteOf` names it. */
+export const registrableSiteOfOrigin = (origin: string): BrowserSite | undefined => {
+  const host = webHostOf(origin);
+  return host === undefined ? undefined : registrableSiteOf(host);
+};
+
 /**
- * The site `host` belongs to: its registrable domain by the Public Suffix
- * List, or the host itself where it has none (an address, `localhost`).
+ * The names a jar may have kept `site` under: its own, and the one J3 Bots
+ * before 0.21 gave it, by the Public Suffix List without its private names,
+ * which put every site under `vercel.app` as `vercel.app`. What a jar
+ * kept under that name, a site in the list or a sign-out, still holds for
+ * each site under it: the jar keeps names only as HMACs, so they cannot be
+ * named again.
  */
-export const siteOfHost = (host: string): BrowserSite => {
-  const bare = host
-    .replace(/^\./, "")
-    .replace(/^\[|\]$/g, "")
-    .toLowerCase();
-  return getDomain(bare, { allowPrivateDomains: false }) ?? bare;
+export const namesOfSite = (site: BrowserSite): ReadonlyArray<BrowserSite> => {
+  const before = getDomain(site, { allowPrivateDomains: false });
+  return before === null || before === site ? [site] : [site, before];
 };
 
 /**
@@ -39,14 +57,8 @@ export const siteOfHost = (host: string): BrowserSite => {
  * the sign-ins never keep.
  */
 export const siteOfOrigin = (origin: string): BrowserSite | undefined => {
-  try {
-    const url = new URL(origin);
-    return url.protocol === "http:" || url.protocol === "https:"
-      ? siteOfHost(url.hostname)
-      : undefined;
-  } catch {
-    return undefined;
-  }
+  const host = webHostOf(origin);
+  return host === undefined ? undefined : siteOfHost(host);
 };
 
 /** The sites a cookie belongs to: its own, and the one it is partitioned under. */

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { siteOfHost } from "@j3-bots/browser";
 import type { BrowserTabRef } from "@j3-bots/contracts";
 import type {
   BrowserCapture,
@@ -23,7 +24,6 @@ import {
   webContents as allWebContents,
   type WebFrameMain,
 } from "electron";
-import { getDomain } from "tldts";
 import {
   askOf,
   deviceOf,
@@ -94,11 +94,8 @@ const RELOAD_WAIT = "15 seconds";
 
 const randomId = () => Buffer.from(SecureRandom.randomBytesUnsafe(12)).toString("base64url");
 
-/** The site the person signs out of for `origin`'s data, as the server names it (`siteOfHost`). */
-const registrable = (origin: string) => {
-  const host = new URL(origin).hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  return getDomain(host, { allowPrivateDomains: false }) ?? host;
-};
+/** The site the person signs out of for `origin`'s data. */
+const siteOfOrigin = (origin: string) => siteOfHost(new URL(origin).hostname);
 
 // ---------------------------------------------------------------------------
 // The page's own objects, read through its debugger
@@ -727,11 +724,11 @@ export const makePagePermissions = (options: {
       const origin = siteOrigin(tab.contents.getURL());
       return origin === null
         ? null
-        : { origin, site: registrable(origin), rules: bookOf(tab).decisions().get(origin) ?? [] };
+        : { origin, site: siteOfOrigin(origin), rules: bookOf(tab).decisions().get(origin) ?? [] };
     },
     sites: () =>
       [...shared.decisions()]
-        .map(([origin, rules]) => ({ origin, site: registrable(origin), rules }))
+        .map(([origin, rules]) => ({ origin, site: siteOfOrigin(origin), rules }))
         .toSorted((a, b) => a.origin.localeCompare(b.origin)),
     answer: (ref, prompt, answer) => {
       const entry = followed.get(ref);

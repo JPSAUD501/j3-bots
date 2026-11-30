@@ -1,15 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BrowserCookie } from "@j3-bots/contracts";
-import { getDomain } from "tldts";
+import { siteOfHost } from "@j3-bots/browser";
 
 // Another browser's cookies by the sites they are for, as the person picks
 // the sites to bring in, and which of them J3 Bots' browser takes.
-
-/** The site a cookie's domain belongs to: its registrable domain, as Settings lists sites. */
-export const siteOf = (domain: string): string => {
-  const bare = domain.replace(/^\[|\]$/g, "").toLowerCase();
-  return getDomain(bare, { allowPrivateDomains: false }) ?? bare;
-};
 
 /**
  * Whether Chromium takes `cookie` as it is: a `SameSite=None` cookie must be
@@ -27,7 +21,7 @@ export const writableCookie = (cookie: BrowserCookie): boolean =>
 export const sitesOf = (cookies: ReadonlyArray<BrowserCookie>) => {
   const counts = new Map<string, number>();
   for (const cookie of cookies) {
-    const site = siteOf(cookie.domain);
+    const site = siteOfHost(cookie.domain);
     counts.set(site, (counts.get(site) ?? 0) + 1);
   }
   return [...counts]

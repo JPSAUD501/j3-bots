@@ -28,6 +28,7 @@ import {
   type DatabaseLimits,
   makeSignIns,
   type SignInsAttachment,
+  type SignInsHost,
 } from "./SignIns.ts";
 
 // The sync of the shared sign-ins against fake hosts in memory, over a jar
@@ -84,6 +85,8 @@ const EVENTS: BrowserHostCapabilities = {
   changeEvents: true,
 };
 const READ_ONLY_AGAIN: BrowserHostCapabilities = { cookies: true, storage: true };
+/** A browser the person linked: cookies alone, which it reports as they change. */
+const LINKED: BrowserHostCapabilities = { cookies: true, changeEvents: true };
 
 /** A new key for a jar. */
 const newKey = () => globalThis.crypto.getRandomValues(new Uint8Array(32));
@@ -103,6 +106,31 @@ const signInsIn = Effect.fn(function* (
   return yield* makeSignIns({ jar, digests: makeDigests(key) }, limits);
 });
 
+/** A jar as J3 Bots before 0.21 left it: sites listed and signed out of by the names it gave them. */
+const olderJar = Effect.fn(function* (kept: {
+  readonly listed?: ReadonlyArray<string>;
+  readonly signedOut?: ReadonlyArray<string>;
+}) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const folder = yield* fs.makeTempDirectoryScoped({ prefix: "j3-signins-" });
+  const key = newKey();
+  const digests = makeDigests(key);
+  yield* Effect.gen(function* () {
+    const jar = yield* openJarFile(path.join(folder, "signins.sqlite"), key);
+    if (jar._tag !== "open") return yield* Effect.die(new Error("A new jar did not open."));
+    yield* jar.file.commit({
+      version: 1,
+      sites: {
+        set: (kept.listed ?? []).map((site) => [digests.siteId(site), site] as const),
+        removed: [],
+      },
+      signouts: (kept.signedOut ?? []).map((site) => [digests.siteId(site), 1] as const),
+    });
+  }).pipe(Effect.provide(SecureRandom.layerWebCrypto), Effect.scoped);
+  return { folder, key };
+});
+
 type Signins = Effect.Success<ReturnType<typeof signInsIn>>;
 
 /** Attaches `host` until `detach`, or the test's end. */
@@ -112,6 +140,51 @@ const attach = Effect.fn(function* (signIns: Signins, host: FakePageHost) {
   const attached: SignInsAttachment = yield* signIns.attach(host, hello).pipe(Scope.provide(scope));
   yield* settle;
   return { ...attached, detach: Scope.close(scope, Exit.void) };
+});
+
+/**
+ * Attaches `link` as a browser the person linked, which shares only the
+ * sites of `scope`, until `detach`, or the test's end.
+ */
+const attachLinked = Effect.fn(function* (
+  signIns: Signins,
+  link: FakePageHost,
+  scope: ReadonlyArray<string>,
+  as: SignInsHost = link,
+) {
+  const scoped = yield* Scope.fork(yield* Scope.Scope);
+  const { cookieStore, browserRun } = yield* link.hello;
+  const attached: SignInsAttachment = yield* signIns
+    .attach(as, {
+      cookieStore,
+      browserRun,
+      capabilities: LINKED,
+      tabs: [],
+      scope,
+    })
+    .pipe(Scope.provide(scoped));
+  yield* settle;
+  return { ...attached, detach: Scope.close(scoped, Exit.void) };
+});
+
+/**
+ * `link` as a linked browser reads its cookies: only those of the sites it
+ * shares as it reads, which it names with them.
+ */
+const readsUnder = (link: FakePageHost, sharing: () => ReadonlyArray<string>): SignInsHost => ({
+  readCookies: Effect.map(link.readCookies, ({ cookies }) => {
+    const scope = sharing();
+    return {
+      cookies: cookies.filter((each) =>
+        scope.some((site) => each.domain === site || each.domain.endsWith(`.${site}`)),
+      ),
+      scope,
+    };
+  }),
+  writeCookies: link.writeCookies,
+  readStorage: link.readStorage,
+  writeStorage: link.writeStorage,
+  clearStorage: link.clearStorage,
 });
 
 /** Lets the sign-ins' work in the background, an origin's reconcile or a retry, run to its end. */
@@ -149,6 +222,12 @@ const tokens = (on: FakePageHost) =>
       .filter((origin) => origin.localStorage.length > 0)
       .map((origin) => `${origin.origin}=${origin.localStorage.map(({ value }) => value).join()}`)
       .sort(),
+  );
+
+/** What `host` holds, by domain, name and value. */
+const heldBySite = (on: FakePageHost) =>
+  Effect.map(on.cookies, (cookies) =>
+    cookies.map(({ domain, name, value }) => `${domain} ${name}=${value}`).sort(),
   );
 
 const writes = (on: FakePageHost) =>
@@ -832,6 +911,267 @@ it.layer(NodeServices.layer)("the shared sign-ins", (it) => {
       yield* attach(signIns, a);
       assert.deepStrictEqual(yield* held(a), ["sid=old"]);
       assert.deepStrictEqual(yield* tokens(a), ["https://y.test=t0"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "a linked browser takes and gives the cookies of the sites it shares, and no other",
+    () =>
+      Effect.gen(function* () {
+        const signIns = yield* signInsIn();
+        const a = yield* host(EVENTS, "store-a-0000000000");
+        const onA = yield* attach(signIns, a);
+        yield* siteSets(a, onA, cookie("sid", "j3", "x.test"), cookie("sid", "j3", "y.test"));
+
+        const chrome = yield* host(LINKED, "store-chrome-00000");
+        yield* chrome.siteCookies({
+          set: [cookie("pref", "dark", "x.test"), cookie("sid", "chrome", "z.test")],
+          removed: [],
+        });
+        const onChrome = yield* attachLinked(signIns, chrome, ["x.test"]);
+        // It shares x.test: the jar's cookie of it, and none of y.test's.
+        assert.deepStrictEqual(yield* heldBySite(chrome), [
+          "x.test pref=dark",
+          "x.test sid=j3",
+          "z.test sid=chrome",
+        ]);
+        // Its x.test cookie reaches the other hosts; its z.test one does not.
+        assert.deepStrictEqual(yield* heldBySite(a), [
+          "x.test pref=dark",
+          "x.test sid=j3",
+          "y.test sid=j3",
+        ]);
+        assert.deepStrictEqual(yield* listed(signIns), ["x.test"]);
+
+        // Its sites change: only a shared site's change crosses.
+        yield* siteSets(
+          chrome,
+          onChrome,
+          cookie("sid", "new", "x.test"),
+          cookie("a", "1", "z.test"),
+        );
+        assert.deepStrictEqual(yield* heldBySite(a), [
+          "x.test pref=dark",
+          "x.test sid=new",
+          "y.test sid=j3",
+        ]);
+        yield* siteSets(a, onA, cookie("sid", "again", "y.test"));
+        assert.strictEqual(
+          (yield* heldBySite(chrome)).some((held) => held.startsWith("y.test")),
+          false,
+        );
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("a cookie a linked browser lacks of a site it does not share is never removed", () =>
+    Effect.gen(function* () {
+      const signIns = yield* signInsIn();
+      const a = yield* host(EVENTS, "store-a-0000000000");
+      const onA = yield* attach(signIns, a);
+      yield* siteSets(a, onA, cookie("sid", "j3", "x.test"));
+
+      const chrome = yield* host(LINKED, "store-chrome-00000");
+      const onChrome = yield* attachLinked(signIns, chrome, ["x.test"]);
+      assert.deepStrictEqual(yield* heldBySite(chrome), ["x.test sid=j3"]);
+
+      // The person stops sharing x.test; Chrome's x.test cookie then goes.
+      yield* onChrome.rescope([]);
+      yield* settle;
+      yield* chrome.siteCookies({ set: [], removed: [keyOfCookie(cookie("sid", "j3", "x.test"))] });
+      yield* onChrome.event({
+        type: "cookies.changed",
+        changes: { set: [], removed: [keyOfCookie(cookie("sid", "j3", "x.test"))] },
+      });
+      assert.deepStrictEqual(yield* heldBySite(a), ["x.test sid=j3"]);
+
+      // Back later, in the same run of its browser, still without it.
+      yield* onChrome.detach;
+      yield* attachLinked(signIns, chrome, []);
+      assert.deepStrictEqual(yield* heldBySite(a), ["x.test sid=j3"]);
+      assert.deepStrictEqual(yield* heldBySite(chrome), []);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("a site a linked browser shares later is brought together both ways", () =>
+    Effect.gen(function* () {
+      const signIns = yield* signInsIn();
+      const a = yield* host(EVENTS, "store-a-0000000000");
+      const onA = yield* attach(signIns, a);
+      yield* siteSets(a, onA, cookie("sid", "j3", "y.test"));
+
+      const chrome = yield* host(LINKED, "store-chrome-00000");
+      yield* chrome.siteCookies({ set: [cookie("pref", "dark", "y.test")], removed: [] });
+      const onChrome = yield* attachLinked(signIns, chrome, ["x.test"]);
+      assert.deepStrictEqual(yield* heldBySite(a), ["y.test sid=j3"]);
+
+      yield* onChrome.rescope(["x.test", "y.test"]);
+      yield* settle;
+      assert.deepStrictEqual(yield* heldBySite(a), ["y.test pref=dark", "y.test sid=j3"]);
+      assert.deepStrictEqual(yield* heldBySite(chrome), ["y.test pref=dark", "y.test sid=j3"]);
+      // Listed as the sites that hold a sign-in: x.test, shared, holds none yet.
+      assert.deepStrictEqual(yield* listed(signIns), ["y.test"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("signing out of all sites clears only the shared sites on a linked browser", () =>
+    Effect.gen(function* () {
+      const signIns = yield* signInsIn();
+      const a = yield* host(EVENTS, "store-a-0000000000");
+      const onA = yield* attach(signIns, a);
+      yield* siteSets(a, onA, cookie("sid", "j3", "x.test"));
+
+      const chrome = yield* host(LINKED, "store-chrome-00000");
+      yield* chrome.siteCookies({ set: [cookie("sid", "chrome", "z.test")], removed: [] });
+      yield* attachLinked(signIns, chrome, ["x.test"]);
+      assert.deepStrictEqual(yield* heldBySite(chrome), ["x.test sid=j3", "z.test sid=chrome"]);
+
+      yield* signIns.signOut;
+      assert.deepStrictEqual(yield* heldBySite(chrome), ["z.test sid=chrome"]);
+      assert.deepStrictEqual(yield* heldBySite(a), []);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "a site a linked browser stopped sharing unheard of is left as it is, on both sides",
+    () =>
+      Effect.gen(function* () {
+        const signIns = yield* signInsIn();
+        const a = yield* host(EVENTS, "store-a-0000000000");
+        const onA = yield* attach(signIns, a);
+        yield* siteSets(a, onA, cookie("sid", "j3", "x.test"), cookie("sid", "j3", "y.test"));
+
+        const chrome = yield* host(LINKED, "store-chrome-00000");
+        let sharing: ReadonlyArray<string> = ["x.test", "y.test"];
+        const onChrome = yield* attachLinked(
+          signIns,
+          chrome,
+          sharing,
+          readsUnder(chrome, () => sharing),
+        );
+        assert.deepStrictEqual(yield* heldBySite(chrome), ["x.test sid=j3", "y.test sid=j3"]);
+        yield* onChrome.detach;
+
+        // The person stops sharing y.test while the sync is away, and the
+        // sync comes back with the sites it last heard of: Chrome's reads
+        // leave y.test's cookie out, which is no sign-out.
+        sharing = ["x.test"];
+        yield* attachLinked(
+          signIns,
+          chrome,
+          ["x.test", "y.test"],
+          readsUnder(chrome, () => sharing),
+        );
+        assert.deepStrictEqual(yield* heldBySite(a), ["x.test sid=j3", "y.test sid=j3"]);
+        yield* siteSets(a, onA, cookie("sid", "again", "y.test"));
+        assert.deepStrictEqual(yield* heldBySite(chrome), ["x.test sid=j3", "y.test sid=j3"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("a partitioned cookie crosses only when the site it is under is shared too", () =>
+    Effect.gen(function* () {
+      const signIns = yield* signInsIn();
+      const a = yield* host(EVENTS, "store-a-0000000000");
+      const onA = yield* attach(signIns, a);
+      const under = (value: string, top: string): BrowserCookie => ({
+        ...cookie("chat", value, "widget.test"),
+        partition: { topLevelSite: `https://${top}`, hasCrossSiteAncestor: false },
+      });
+      yield* siteSets(a, onA, under("on-x", "x.test"), under("on-y", "y.test"));
+
+      const chrome = yield* host(LINKED, "store-chrome-00000");
+      yield* chrome.siteCookies({ set: [under("chrome-on-z", "z.test")], removed: [] });
+      yield* attachLinked(signIns, chrome, ["widget.test", "x.test"]);
+      assert.deepStrictEqual(yield* held(chrome), ["chat=chrome-on-z", "chat=on-x"]);
+      assert.deepStrictEqual(yield* held(a), ["chat=on-x", "chat=on-y"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("a site under a private suffix is shared alone, not with its neighbours", () =>
+    Effect.gen(function* () {
+      const signIns = yield* signInsIn();
+      const a = yield* host(EVENTS, "store-a-0000000000");
+      const onA = yield* attach(signIns, a);
+      yield* siteSets(
+        a,
+        onA,
+        cookie("sid", "mine", "myapp.vercel.app"),
+        cookie("sid", "theirs", "otherapp.vercel.app"),
+      );
+
+      const chrome = yield* host(LINKED, "store-chrome-00000");
+      yield* attachLinked(signIns, chrome, ["myapp.vercel.app", "vercel.app"]);
+      assert.deepStrictEqual(yield* heldBySite(chrome), ["myapp.vercel.app sid=mine"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("a linked browser never shares an address or localhost", () =>
+    Effect.gen(function* () {
+      const signIns = yield* signInsIn();
+      const a = yield* host(EVENTS, "store-a-0000000000");
+      const onA = yield* attach(signIns, a);
+      yield* siteSets(a, onA, cookie("sid", "j3", "localhost"), cookie("sid", "j3", "127.0.0.1"));
+
+      const chrome = yield* host(LINKED, "store-chrome-00000");
+      yield* chrome.siteCookies({ set: [cookie("dev", "chrome", "localhost")], removed: [] });
+      yield* attachLinked(signIns, chrome, ["localhost", "127.0.0.1"]);
+      assert.deepStrictEqual(yield* heldBySite(chrome), ["localhost dev=chrome"]);
+      assert.deepStrictEqual(yield* heldBySite(a), ["127.0.0.1 sid=j3", "localhost sid=j3"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("J3's list and sign-out keep each site under a private suffix apart", () =>
+    Effect.gen(function* () {
+      const signIns = yield* signInsIn();
+      const a = yield* host(EVENTS, "store-a-0000000000");
+      const onA = yield* attach(signIns, a);
+      yield* visits(onA, "https://myapp.vercel.app/", "tab-1");
+      yield* visits(onA, "https://otherapp.vercel.app/", "tab-2");
+      yield* siteSets(
+        a,
+        onA,
+        cookie("sid", "mine", "myapp.vercel.app"),
+        cookie("sid", "theirs", "otherapp.vercel.app"),
+      );
+      yield* settle;
+      assert.deepStrictEqual(yield* listed(signIns), ["myapp.vercel.app", "otherapp.vercel.app"]);
+
+      // A name under the site, as a page's permissions give it, is the site's.
+      yield* signIns.signOutSite("www.myapp.vercel.app");
+      assert.deepStrictEqual(yield* heldBySite(a), ["otherapp.vercel.app sid=theirs"]);
+      assert.deepStrictEqual(yield* listed(signIns), ["otherapp.vercel.app"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("a jar from before 0.21 lists the sites under a private suffix it kept as one", () =>
+    Effect.gen(function* () {
+      const older = yield* olderJar({ listed: ["vercel.app"] });
+      const signIns = yield* signInsIn(older.folder, older.key);
+      const a = yield* host(EVENTS, "store-a-0000000000");
+      yield* a.siteCookies({
+        set: [
+          cookie("sid", "mine", "myapp.vercel.app"),
+          cookie("sid", "theirs", "otherapp.vercel.app"),
+        ],
+        removed: [],
+      });
+      yield* attach(signIns, a);
+      assert.deepStrictEqual(yield* listed(signIns), ["myapp.vercel.app", "otherapp.vercel.app"]);
+
+      yield* signIns.signOutSite("myapp.vercel.app");
+      assert.deepStrictEqual(yield* heldBySite(a), ["otherapp.vercel.app sid=theirs"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("a sign-out a jar from before 0.21 kept under a private suffix still holds", () =>
+    Effect.gen(function* () {
+      const older = yield* olderJar({ signedOut: ["vercel.app"] });
+      const signIns = yield* signInsIn(older.folder, older.key);
+      yield* signIns.bringIn({
+        cookies: [cookie("sid", "old", "myapp.vercel.app"), cookie("sid", "old", "y.test")],
+        origins: [],
+        sites: ["myapp.vercel.app", "y.test"],
+      });
+      assert.deepStrictEqual(yield* listed(signIns), ["y.test"]);
     }).pipe(Effect.scoped),
   );
 });

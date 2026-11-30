@@ -135,5 +135,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0138](0138-a-browser-batch-runs-each-step-through-its-own-tool.md) | A browser batch runs each step through its own tool | Accepted for 0.21 |
 | [0139](0139-an-app-is-set-up-from-the-web-with-a-link-it-asks-about.md) | An app is set up from the web with a link it asks about | Accepted for 0.21 |
 | [0140](0140-a-little-ones-history-is-readable-not-a-conversation.md) | A little one's history is readable, not a conversation | Accepted for 0.21 |
+| [0141](0141-the-persons-own-chrome-shares-chosen-sites-through-an-extension-the-desktop-relays.md) | The person's own Chrome shares the sites they choose, through an extension the desktop app relays | Accepted for 0.21 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

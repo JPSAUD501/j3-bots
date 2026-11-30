@@ -165,6 +165,21 @@ const littleOnesOpen: Feature = {
   pulls: [518],
 };
 
+const sitesApart: Feature = {
+  title: {
+    en: "Each app on vercel.app, github.io and the like is a site of its own",
+    "pt-BR": "Cada app no vercel.app, github.io e afins é um site à parte",
+  },
+  body: [
+    {
+      en: "Settings → Browser lists your sign-in to an app such as myapp.vercel.app on its own, and clearing its data leaves the other apps on vercel.app signed in. Before, they were all one site, vercel.app, and clearing it signed you out of every one.",
+      "pt-BR":
+        "Configurações → Navegador lista o seu login num app como myapp.vercel.app à parte, e apagar os dados dele mantém os outros apps do vercel.app conectados. Antes, todos eram um site só, vercel.app, e apagá-lo desconectava você de todos.",
+    },
+  ],
+  pulls: [514],
+};
+
 export const v0_21_0: ReleaseNotes = {
   version: "0.21.0",
   summary: {
@@ -220,7 +235,7 @@ export const v0_21_0: ReleaseNotes = {
     },
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
-      features: [serverBrowserOnTheWeb, browserBatches, googleSignIn, shorterPages],
+      features: [serverBrowserOnTheWeb, browserBatches, googleSignIn, shorterPages, sitesApart],
     },
     {
       title: { en: "Apps", "pt-BR": "Apps" },

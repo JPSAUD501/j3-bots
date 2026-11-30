@@ -126,6 +126,15 @@ export const HTTP_PATHS = {
    */
   browserHost: "/api/browser/host",
   /**
+   * The sign-in link socket (decision 0141): the desktop app dials it once
+   * for each browser the person linked on that computer, and answers
+   * `BrowserLinkRpcs` on it for that browser's extension, with the server as
+   * the caller, in Effect RPC's JSON frames, as on the page host socket. The
+   * upgrade carries the device token as a bearer; one without a valid token
+   * is answered 401 and never becomes a socket.
+   */
+  browserLink: "/api/browser/link",
+  /**
    * The voice socket, for one dictation on the server (decision 0096):
    * `VoiceClientFrame` and `VoiceServerFrame` as JSON text, the audio as
    * binary frames. The upgrade carries the device token as a bearer or a

@@ -52,6 +52,7 @@ import { isJson, readBody, readText } from "./body.ts";
 import { ServerConfig } from "./config.ts";
 import { Devices } from "./devices/Devices.ts";
 import * as HostSocket from "./browser/HostSocket.ts";
+import * as SignInLinkSocket from "./browser/SignInLinkSocket.ts";
 import * as MediaSocket from "./browser/MediaSocket.ts";
 import * as VoiceSocket from "./voice/VoiceSocket.ts";
 import * as LinkSocket from "./phone/LinkSocket.ts";
@@ -567,6 +568,7 @@ export const app = Layer.mergeAll(
   MiniAppSocket.routes,
   MediaSocket.route,
   HostSocket.route,
+  SignInLinkSocket.route,
   VoiceSocket.route,
   LinkSocket.route,
   WebClient.layer,

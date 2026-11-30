@@ -2,10 +2,12 @@
 import {
   type BrowserCookie,
   type BrowserCookieChanges,
+  type BrowserCookieKey,
+  type BrowserHostCapabilities,
   type BrowserHostError,
   type BrowserHostEvent,
-  type BrowserHostHello,
   type BrowserOriginStorage,
+  type BrowserPageState,
   type BrowserSignIns,
   type BrowserStorageWritten,
   type BrowserSite,
@@ -28,6 +30,7 @@ import * as Semaphore from "effect/Semaphore";
 import type * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as SecureRandom from "effect/crypto/SecureRandom";
+import { registrableSiteOf, siteOfHost } from "@j3-bots/browser";
 import { Layout } from "../../Layout.ts";
 import { Secrets } from "../../secrets/Secrets.ts";
 import { cookieHeader, sameCookie } from "./sent.ts";
@@ -40,7 +43,8 @@ import {
   isEmptyStorage,
   keyOfCookie,
   makeDigests,
-  siteOfHost,
+  namesOfSite,
+  registrableSiteOfOrigin,
   siteOfOrigin,
   sitesOfCookie,
   storageView,
@@ -81,6 +85,13 @@ import {
 // after a page loads, when a tab closes, every minute while a tab is open,
 // and before the host closes (`flush`).
 //
+// A host covers every site, or only those of its `scope`: a browser the
+// person linked shares the sites they chose (decision 0141). Nothing of
+// another site crosses to or from it: the jar a scoped host is reconciled
+// with holds only its sites' cookies, so a cookie it lacks of another site
+// is never taken as one it removed, and a sign-out clears only its sites
+// there.
+//
 // One change at a time: the jar and the hosts' writes go through one lock,
 // so two hosts' changes are never interleaved, and each change runs to its
 // end in the sign-ins' own scope, whoever asked for it and whether or not
@@ -117,6 +128,42 @@ export interface DatabaseLimits {
 const MIB = 1024 * 1024;
 export const DATABASE_LIMITS: DatabaseLimits = { origin: 5 * MIB, total: 64 * MIB };
 
+/** What the sign-ins call on a host: a page host's calls for sign-ins, or a linked browser's. */
+export interface SignInsHost extends Pick<
+  PageHost,
+  "writeCookies" | "readStorage" | "writeStorage" | "clearStorage"
+> {
+  /**
+   * Every cookie it holds, of the sites it covers. A scoped host says the
+   * sites it read them under: one it stopped sharing since is no longer
+   * covered, even before the sync hears of the new scope.
+   */
+  readonly readCookies: Effect.Effect<
+    {
+      readonly cookies: ReadonlyArray<BrowserCookie>;
+      readonly scope?: ReadonlyArray<BrowserSite> | undefined;
+    },
+    BrowserHostError
+  >;
+}
+
+/** What the sign-ins learn of a host as it attaches: its hello, as far as the sync reads it. */
+export interface SignInsHello {
+  readonly cookieStore?: string | undefined;
+  readonly browserRun?: string | undefined;
+  readonly capabilities: Pick<
+    BrowserHostCapabilities,
+    "cookies" | "storage" | "indexedDb" | "changeEvents"
+  >;
+  readonly tabs: ReadonlyArray<BrowserPageState>;
+  readonly privateTabs?: ReadonlyArray<BrowserPageState> | undefined;
+  /**
+   * The sites it covers, as a linked browser shares them
+   * (`registrableSiteOf`); every site when absent.
+   */
+  readonly scope?: ReadonlyArray<BrowserSite> | undefined;
+}
+
 /** What the sync of one attached host takes from its owner. */
 export interface SignInsAttachment {
   /** An event the host sent, as it came, private tabs' included. */
@@ -128,6 +175,13 @@ export interface SignInsAttachment {
    * there; it waits a few seconds at most, and never fails.
    */
   readonly prepare: (url: string) => Effect.Effect<void>;
+  /**
+   * The sites a scoped host covers now: it is reconciled again, so a site
+   * shared since is brought together with the jar, and one no longer shared
+   * is left as it is on both sides. Nothing for a host that covers every
+   * site.
+   */
+  readonly rescope: (scope: ReadonlyArray<BrowserSite>) => Effect.Effect<void>;
 }
 
 export class SignIns extends Context.Service<
@@ -135,8 +189,8 @@ export class SignIns extends Context.Service<
   {
     /** Syncs `host` with the jar until the scope closes. */
     readonly attach: (
-      host: PageHost,
-      hello: BrowserHostHello,
+      host: SignInsHost,
+      hello: SignInsHello,
     ) => Effect.Effect<SignInsAttachment, never, Scope.Scope>;
     /** The sites signed in to, now and on every change. */
     readonly view: Stream.Stream<BrowserSignIns>;
@@ -204,7 +258,7 @@ interface MutableContents extends Omit<JarContents, "version" | "migrated" | "cl
 
 /** One attached host and what the sync knows of it. */
 interface Attached {
-  readonly host: PageHost;
+  readonly host: SignInsHost;
   /** The attachment's scope, where its background work runs. */
   readonly scope: Scope.Scope;
   /** Its store's id, when it keeps one across starts. */
@@ -215,6 +269,8 @@ interface Attached {
   readonly storage: boolean;
   readonly indexedDb: boolean;
   readonly events: boolean;
+  /** The sites it covers, when not every one. */
+  sites: ReadonlySet<BrowserSite> | undefined;
   /** What it holds as of its last agreement with the jar; none until it is first reconciled. */
   baseline:
     | { readonly cookies: Map<Digest, Digest>; readonly origins: Map<Digest, OriginBaseline> }
@@ -270,6 +326,55 @@ const originOf = (url: string): string | undefined => {
   } catch {
     return undefined;
   }
+};
+
+/**
+ * The sites of `scope` that are each a site a browser can share: a
+ * registrable domain, private names included, never an address or
+ * `localhost`.
+ */
+const scopeOf = (scope: ReadonlyArray<BrowserSite>): ReadonlySet<BrowserSite> =>
+  new Set(scope.filter((site) => registrableSiteOf(site) === site));
+
+/**
+ * Whether host `a` covers a cookie, or its key: the site of its own domain,
+ * and for a partitioned one the site it is partitioned under too.
+ */
+const covers = (a: Attached, cookie: BrowserCookieKey) => {
+  if (a.sites === undefined) return true;
+  const own = registrableSiteOf(cookie.domain);
+  if (own === undefined || !a.sites.has(own)) return false;
+  if (cookie.partition === undefined) return true;
+  const top = registrableSiteOfOrigin(cookie.partition.topLevelSite);
+  return top !== undefined && a.sites.has(top);
+};
+
+/** What of `changes` host `a` covers. */
+const coveredChanges = (a: Attached, changes: BrowserCookieChanges): BrowserCookieChanges =>
+  a.sites === undefined
+    ? changes
+    : {
+        set: changes.set.filter((cookie) => covers(a, cookie)),
+        removed: changes.removed.filter((key) => covers(a, key)),
+      };
+
+/** What of `cookies` host `a` covers. */
+const coveredCookies = (a: Attached, cookies: ReadonlyArray<BrowserCookie>) =>
+  a.sites === undefined ? cookies : cookies.filter((cookie) => covers(a, cookie));
+
+/**
+ * What of a read of host `a`'s cookies it covers. A scoped host covers no
+ * more than the sites it read them under: a site it stopped sharing since
+ * the sync last heard is left out from then on, so its cookies, absent from
+ * the read, are not taken as removed. A site it shares more waits for its
+ * new scope (`rescope`).
+ */
+const coveredRead = (a: Attached, read: Effect.Success<SignInsHost["readCookies"]>) => {
+  if (a.sites !== undefined && read.scope !== undefined) {
+    const readUnder = scopeOf(read.scope);
+    a.sites = new Set([...a.sites].filter((site) => readUnder.has(site)));
+  }
+  return coveredCookies(a, read.cookies);
 };
 
 /** The changes other hosts take for what the jar took, read before the jar takes it. */
@@ -376,7 +481,11 @@ export const makeSignIns = Effect.fn("SignIns.make")(function* (
       if (origin.tooBig === true) tooBig.add(site);
       if (origin.tooBig === true || !isEmptyStorage(origin.storage)) holding.add(site);
     }
-    const sites = [...jar.contents.sites.values()].filter((site) => holding.has(site)).sort();
+    // A site is listed under its own name, or the one a jar from before 0.21 kept it by.
+    const listed = new Set(jar.contents.sites.values());
+    const sites = [...holding]
+      .filter((site) => namesOfSite(site).some((name) => listed.has(name)))
+      .sort();
     return {
       view: {
         status: "ready",
@@ -515,16 +624,24 @@ export const makeSignIns = Effect.fn("SignIns.make")(function* (
       }),
     );
 
+  /** The jar's cookies as host `a` is reconciled with them: those of the sites it covers. */
+  const jarFor = (open: Open, a: Attached): ReadonlyMap<Digest, BrowserCookie> =>
+    a.sites === undefined
+      ? open.contents.cookies
+      : new Map([...open.contents.cookies].filter(([, cookie]) => covers(a, cookie)));
+
   /** Whether host `a` takes what the jar takes now. */
   const synced = (a: Attached) => !a.broken && a.baseline !== undefined;
 
-  /** Gives every attached host but `from` cookies the jar took. */
-  const pushCookies = (open: Open, from: Attached | undefined, changes: BrowserCookieChanges) =>
+  /** Gives every attached host but `from` cookies the jar took, of the sites each covers. */
+  const pushCookies = (open: Open, from: Attached | undefined, all: BrowserCookieChanges) =>
     Effect.forEach(
-      hasCookieChanges(changes) ? [...attached].filter((a) => a !== from && a.cookies) : [],
+      hasCookieChanges(all) ? [...attached].filter((a) => a !== from && a.cookies) : [],
       (a) =>
         Effect.gen(function* () {
           if (!synced(a) || a.baseline === undefined) return;
+          const changes = coveredChanges(a, all);
+          if (!hasCookieChanges(changes)) return;
           const written = yield* hostCall("take cookies", a.host.writeCookies(changes));
           if (Option.isNone(written)) return yield* broke(a);
           const until = (yield* Clock.currentTimeMillis) + FENCE_MS;
@@ -627,15 +744,17 @@ export const makeSignIns = Effect.fn("SignIns.make")(function* (
       { discard: true },
     );
 
-  /** Whether a sign-out of a site of `sites`, or of all, came after `since`. */
+  /** Whether a sign-out of a site of `sites`, under any name it was kept by, or of all, came after `since`. */
   const revokedSince = (open: Open, since: number, sites: ReadonlyArray<BrowserSite>) =>
-    [ALL_SITES, ...sites].some(
+    [ALL_SITES, ...sites.flatMap(namesOfSite)].some(
       (site) => (open.contents.signouts.get(open.digests.siteId(site)) ?? -1) > since,
     );
 
-  /** Whether a site of `sites`, or every site, was ever signed out of. */
+  /** Whether a site of `sites`, under any name it was kept by, or every site, was ever signed out of. */
   const everSignedOut = (open: Open, sites: ReadonlyArray<BrowserSite>) =>
-    [ALL_SITES, ...sites].some((site) => open.contents.signouts.has(open.digests.siteId(site)));
+    [ALL_SITES, ...sites.flatMap(namesOfSite)].some((site) =>
+      open.contents.signouts.has(open.digests.siteId(site)),
+    );
 
   /**
    * Removes from host `a` its cookies `matches` names, and the site data of
@@ -653,7 +772,7 @@ export const makeSignIns = Effect.fn("SignIns.make")(function* (
       // way to the jar goes too.
       const read = yield* hostCall("give its cookies", a.host.readCookies);
       if (Option.isNone(read)) return yield* Effect.as(broke(a), false);
-      const gone = read.value.cookies.filter((cookie) => matches(sitesOfCookie(cookie)));
+      const gone = coveredRead(a, read.value).filter((cookie) => matches(sitesOfCookie(cookie)));
       if (gone.length > 0) {
         const written = yield* hostCall(
           "take cookies",
@@ -757,14 +876,15 @@ export const makeSignIns = Effect.fn("SignIns.make")(function* (
     if (a.cookies) {
       const read = yield* hostCall("give its cookies", a.host.readCookies);
       if (Option.isNone(read)) return yield* broke(a);
+      const host = coveredRead(a, read.value);
       const since = a.since;
       const plan = reconcileCookies({
-        jar: contents.cookies,
+        jar: jarFor(open, a),
         tombstones: contents.tombstones,
         baseline: stored?.cookies,
         restarted: stored?.run === undefined || a.run === undefined || stored.run !== a.run,
         revoked: (cookie) => kept !== undefined && revokedSince(open, since, sitesOfCookie(cookie)),
-        host: read.value.cookies,
+        host,
         now,
         digests,
       });
@@ -928,7 +1048,9 @@ export const makeSignIns = Effect.fn("SignIns.make")(function* (
     const ids = [...reported.set.map(keyOfCookie), ...reported.removed].map(digests.cookieId);
     return (
       a.fences.has(ALL_SITES) ||
-      sitesOfChanges(reported).some((site) => a.fences.has(site)) ||
+      sitesOfChanges(reported)
+        .flatMap(namesOfSite)
+        .some((site) => a.fences.has(site)) ||
       ids.some((id) => a.written.has(id))
     );
   };
@@ -941,16 +1063,16 @@ export const makeSignIns = Effect.fn("SignIns.make")(function* (
     const open = openJar();
     if (open === undefined || !synced(a) || a.baseline === undefined) return;
     const now = yield* Clock.currentTimeMillis;
-    let changes = reported;
-    if (fenced(a, reported, open.digests, now)) {
+    let changes = coveredChanges(a, reported);
+    if (fenced(a, changes, open.digests, now)) {
       // The report may be from before the sign-out or the write reached
       // the host: what the host holds now says.
       const read = yield* hostCall("give its cookies", a.host.readCookies);
       if (Option.isNone(read)) return yield* broke(a);
       changes = diffHostCookies({
         baseline: a.baseline.cookies,
-        host: read.value.cookies,
-        jar: open.contents.cookies,
+        host: coveredRead(a, read.value),
+        jar: jarFor(open, a),
         digests: open.digests,
       });
     }
@@ -998,8 +1120,8 @@ export const makeSignIns = Effect.fn("SignIns.make")(function* (
         a,
         diffHostCookies({
           baseline: a.baseline.cookies,
-          host: read.value.cookies,
-          jar: open.contents.cookies,
+          host: coveredRead(a, read.value),
+          jar: jarFor(open, a),
           digests: open.digests,
         }),
       );
@@ -1025,13 +1147,24 @@ export const makeSignIns = Effect.fn("SignIns.make")(function* (
     yield* change(open, { sites: { set: [[id, site]], removed: [] } });
   });
 
+  /** Sites a linked browser shares, which the list of sites names as it does a tab's page. */
+  const listSites = Effect.fn("SignIns.listSites")(function* (sites: Iterable<BrowserSite>) {
+    const open = openJar();
+    if (open === undefined) return;
+    const set = [...sites]
+      .map((site) => [open.digests.siteId(site), site] as const)
+      .filter(([id]) => !open.contents.sites.has(id));
+    if (set.length > 0) yield* change(open, { sites: { set, removed: [] } });
+  });
+
   /** Signs out of `signout` (a site, or every one), in the jar and on every attached host. */
   const signOutOf = Effect.fn("SignIns.signOutOf")(function* (signout: BrowserSite) {
     const open = openJar();
     if (open === undefined) return;
     const { contents, digests } = open;
     const all = signout === ALL_SITES;
-    const matches = (sites: ReadonlyArray<BrowserSite>) => all || sites.includes(signout);
+    const matches = (sites: ReadonlyArray<BrowserSite>) =>
+      all || sites.some((site) => namesOfSite(site).includes(signout));
     const removed: Array<readonly [Digest, Digest]> = [];
     for (const [id, cookie] of contents.cookies)
       if (matches(sitesOfCookie(cookie))) removed.push([id, digests.cookieDigest(cookie)]);
@@ -1081,9 +1214,10 @@ export const makeSignIns = Effect.fn("SignIns.make")(function* (
     event: () => Effect.void,
     flush: Effect.void,
     prepare: () => Effect.void,
+    rescope: () => Effect.void,
   };
 
-  const attach = Effect.fn("SignIns.attach")(function* (host: PageHost, hello: BrowserHostHello) {
+  const attach = Effect.fn("SignIns.attach")(function* (host: SignInsHost, hello: SignInsHello) {
     if (jar._tag === "keyless") return idle;
     const { capabilities } = hello;
     const { digests } = jar;
@@ -1096,6 +1230,7 @@ export const makeSignIns = Effect.fn("SignIns.make")(function* (
       storage: capabilities.storage === true,
       indexedDb: capabilities.indexedDb === true,
       events: capabilities.changeEvents === true,
+      sites: hello.scope === undefined ? undefined : scopeOf(hello.scope),
       baseline: undefined,
       since: -1,
       agreeing: -1,
@@ -1125,6 +1260,7 @@ export const makeSignIns = Effect.fn("SignIns.make")(function* (
     yield* run(
       Effect.gen(function* () {
         for (const page of hello.tabs) yield* shown(a, page.url);
+        if (a.sites !== undefined) yield* listSites(a.sites);
         yield* reconcile(a);
       }),
     );
@@ -1212,14 +1348,27 @@ export const makeSignIns = Effect.fn("SignIns.make")(function* (
           Effect.ignore,
         );
       });
+    const rescope = (scope: ReadonlyArray<BrowserSite>) =>
+      a.sites === undefined
+        ? Effect.void
+        : run(
+            Effect.gen(function* () {
+              a.sites = scopeOf(scope);
+              yield* listSites(a.sites);
+              // A host that broke is reconciled again in its own time, under the new scope.
+              if (!a.broken) yield* reconcile(a);
+            }),
+          );
     return {
       event,
       flush: a.events ? Effect.void : run(readAgain(a)),
       prepare,
+      rescope,
     } satisfies SignInsAttachment;
   });
 
-  const signOutSite = (site: BrowserSite) => run(signOutOf(site));
+  // A name under a site signs out of the site it belongs to.
+  const signOutSite = (site: BrowserSite) => run(signOutOf(siteOfHost(site)));
 
   const signOut = run(
     Effect.gen(function* () {

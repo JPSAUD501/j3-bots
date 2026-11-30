@@ -36,13 +36,22 @@ export {
   pageHostHandlers,
   remotePageHost,
 } from "./PageHost.ts";
+export {
+  type LinkHost,
+  type LinkHostClient,
+  linkHostHandlers,
+  remoteLinkHost,
+} from "./LinkHost.ts";
 export { type CdpCookieParam, cdpParamOf, cdpRemovalOf, cookieOfCdp } from "./cookies.ts";
 export { type ProfileSignIns, ProfileUnreadable, readProfileSignIns } from "./profile.ts";
 export {
   HOST_SOCKET_PING,
   HOST_SOCKET_SILENCE,
   type HostSocketEnd,
+  linkHostOnSocket,
   pageHostOnSocket,
   serveHostOnSocket,
+  serveLinkOnSocket,
 } from "./hostSocket.ts";
+export { registrableSiteOf, siteOfHost } from "./sites.ts";
 export { UnzipFailed, unzip } from "./unzip.ts";
