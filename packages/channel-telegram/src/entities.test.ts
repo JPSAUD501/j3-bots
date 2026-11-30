@@ -72,6 +72,13 @@ describe("splitText", () => {
     for (const piece of pieces.slice(1)) assert.match(piece, /^```py\n {4}step\(\d+\)/);
   });
 
+  it("cuts before inline code rather than at a space inside it", () => {
+    assert.deepStrictEqual(splitText("some words and `foo bar baz qux` end", 30), [
+      "some words and",
+      "`foo bar baz qux` end",
+    ]);
+  });
+
   it("never cuts an emoji in half", () => {
     const pieces = splitText("😀".repeat(50), 41);
     for (const piece of pieces) assert.notMatch(piece, /[\uD800-\uDBFF]$|^[\uDC00-\uDFFF]/);

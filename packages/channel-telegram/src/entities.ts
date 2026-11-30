@@ -181,10 +181,24 @@ const trimTraced = (traced: Traced, side: "start" | "end"): Traced => {
 };
 
 /**
+ * Where the inline code that `line` opens and does not close starts, or null:
+ * a run of backticks opens it, and the next run as long closes it.
+ */
+const unclosedCode = (line: string): number | null => {
+  let open: { readonly at: number; readonly length: number } | null = null;
+  for (const run of line.matchAll(/`+/g)) {
+    if (open === null) open = { at: run.index, length: run[0].length };
+    else if (run[0].length === open.length) open = null;
+  }
+  return open?.at ?? null;
+};
+
+/**
  * `text` cut into pieces Telegram takes in one message each, at most `max`
  * code units, with where each piece's code units are in `text`: at the last
  * paragraph break that fits, else the last line break, else the last space,
- * else where it must. A fence split across two pieces is closed in the first
+ * else where it must, never inside inline code when it can be before it. A
+ * fence split across two pieces is closed in the first
  * and opened in the second, so each reads as code, and the line the second
  * starts with keeps its indentation.
  */
@@ -199,6 +213,14 @@ export const splitTextTraced = (text: string, max = MAX_TEXT_LENGTH): ReadonlyAr
       (index) => index > room / 2,
     );
     let cut = at ?? room;
+    // Never inside inline code, which would leave a backtick in each piece:
+    // the cut moves before the backtick that opens it, when text comes first.
+    const inFence = (rest.text.slice(0, cut).match(/^```/gm) ?? []).length % 2 === 1;
+    if (!inFence) {
+      const lineStart = rest.text.lastIndexOf("\n", cut - 1) + 1;
+      const opensCode = unclosedCode(rest.text.slice(lineStart, cut));
+      if (opensCode !== null && lineStart + opensCode > 0) cut = lineStart + opensCode;
+    }
     // Never half of a pair of UTF-16 code units.
     const last = rest.text.charCodeAt(cut - 1);
     if (last >= 0xd800 && last <= 0xdbff) cut -= 1;

@@ -284,22 +284,17 @@ export const layerAt = (origin: string) =>
           if (declared > maxBytes) return yield* failed("too-big");
           // Counted as it comes, so a file without its length, or longer than
           // it said, stops at the limit and is never held whole.
-          const read = yield* Stream.runFoldEffect(
-            response.stream,
-            (): { readonly chunks: ReadonlyArray<Uint8Array>; readonly size: number } => ({
-              chunks: [],
-              size: 0,
-            }),
-            (held, chunk) => {
-              const size = held.size + chunk.byteLength;
-              return size > maxBytes
-                ? Effect.fail(failed("too-big"))
-                : Effect.succeed({ chunks: [...held.chunks, chunk], size });
-            },
-          );
-          const bytes = new Uint8Array(read.size);
+          const chunks: Array<Uint8Array> = [];
+          let size = 0;
+          yield* Stream.runForEach(response.stream, (chunk) => {
+            size += chunk.byteLength;
+            if (size > maxBytes) return Effect.fail(failed("too-big"));
+            chunks.push(chunk);
+            return Effect.void;
+          });
+          const bytes = new Uint8Array(size);
           let at = 0;
-          for (const chunk of read.chunks) {
+          for (const chunk of chunks) {
             bytes.set(chunk, at);
             at += chunk.byteLength;
           }

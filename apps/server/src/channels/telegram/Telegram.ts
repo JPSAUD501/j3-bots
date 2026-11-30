@@ -1273,6 +1273,28 @@ export const layer = Layer.effect(
     }, Effect.scoped);
 
     /**
+     * The photo last drawn for each bot, by what it was drawn from. Drawing and
+     * encoding one holds the event loop about 170 ms, and a bot is touched at
+     * every change of its state, so a touch that changes none of it draws
+     * nothing. Each is drawn once after the server starts, so a change to how
+     * avatars are drawn reaches Telegram after an update.
+     */
+    const drawn = new Map<
+      BotId,
+      { readonly from: string; readonly photo: Uint8Array; readonly digest: string }
+    >();
+    const photoOf = (botId: BotId, avatar: { readonly shape: string; readonly color: string }) => {
+      const face = stillFace("idle", createAvatar(avatarSeed(botId), "idle").traits);
+      const from = JSON.stringify([avatar.shape, avatar.color, face]);
+      const last = drawn.get(botId);
+      if (last?.from === from) return last;
+      const photo = renderAvatarPhoto(avatar, face, PROFILE_PHOTO_SIZE);
+      const next = { from, photo, digest: sha256Hex(photo) };
+      drawn.set(botId, next);
+      return next;
+    };
+
+    /**
      * The bot's name, title, commands and face on its Telegram bot, when they
      * changed: its face as its still avatar, the one the apps show at rest.
      */
@@ -1286,11 +1308,10 @@ export const layer = Layer.effect(
       if (Option.isNone(row) || Option.isNone(bot) || Option.isNone(account)) return;
       const { name, title, avatar } = bot.value.bot.profile;
       const i18n = i18nOf(account.value);
-      const face = stillFace("idle", createAvatar(avatarSeed(botId), "idle").traits);
-      const photo = renderAvatarPhoto(avatar, face, PROFILE_PHOTO_SIZE);
+      const photo = photoOf(botId, avatar);
       // The photo as it is drawn, so a change to how avatars are drawn sends it again too.
       const digest = sha256Hex(
-        new TextEncoder().encode([name, title, i18n.locale, sha256Hex(photo)].join("\u0000")),
+        new TextEncoder().encode([name, title, i18n.locale, photo.digest].join("\u0000")),
       );
       if (row.value.profile_digest === digest) return;
       const calls = [
@@ -1302,7 +1323,7 @@ export const layer = Layer.effect(
           commands: [{ command: "stop", description: i18n.t("telegram.command.stop") }],
         }),
         api.call(token, "setMySettings", { can_join_groups: false }),
-        api.setProfilePhoto(token, { name: "avatar.jpg", type: "image/jpeg", bytes: photo }),
+        api.setProfilePhoto(token, { name: "avatar.jpg", type: "image/jpeg", bytes: photo.photo }),
       ];
       for (const call of calls) {
         const got = yield* outcome(call);

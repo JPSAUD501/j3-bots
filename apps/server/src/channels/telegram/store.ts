@@ -177,7 +177,9 @@ export const makeStore = (sql: SqlClient.SqlClient) => {
     /**
      * Whether Telegram refused a part of `entryId` for good, as delivering it
      * found: it is kept as undelivered, waiting for the person to ask again,
-     * or forgotten once every part is there. Answers whether that changed.
+     * or forgotten once every part is there. Answers whether that changed: a
+     * part refused again while it waits is no change, and it keeps the time it
+     * was first refused.
      */
     setUndelivered: Effect.fn("TelegramStore.setUndelivered")(function* (
       botId: BotId,
@@ -190,6 +192,7 @@ export const makeStore = (sql: SqlClient.SqlClient) => {
             INSERT INTO telegram_undelivered (entry_id, bot_id, retry, failed_at)
             VALUES (${entryId}, ${botId}, 0, ${at})
             ON CONFLICT (entry_id) DO UPDATE SET retry = 0, failed_at = excluded.failed_at
+            WHERE telegram_undelivered.retry = 1
             RETURNING entry_id
           `
         : yield* sql`DELETE FROM telegram_undelivered WHERE entry_id = ${entryId} RETURNING entry_id`;

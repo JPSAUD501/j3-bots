@@ -171,32 +171,46 @@ it.effect("has the hub create a bot's Telegram bot that only the person can reac
   }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
 );
 
-it.effect("gives a bot's Telegram bot its name and face, and its face again once it changes", () =>
-  Effect.gen(function* () {
-    const { fake, bot } = yield* onTelegram;
-    const named = yield* fake.awaitCall("setMyName");
-    assert.strictEqual(named.params["name"], "Lia");
-    const first = yield* fake.awaitCall("setMyProfilePhoto");
-    assert.strictEqual(first.file?.type, "image/jpeg");
+it.effect(
+  "gives a bot's Telegram bot its name and face, and its face again only once it changes",
+  () =>
+    Effect.gen(function* () {
+      const { fake, bot, token } = yield* onTelegram;
+      const named = yield* fake.awaitCall("setMyName");
+      assert.strictEqual(named.params["name"], "Lia");
+      const first = yield* fake.awaitCall("setMyProfilePhoto");
+      assert.strictEqual(first.file?.type, "image/jpeg");
+      const profileCalls = () =>
+        fake
+          .calls()
+          .filter((call) => call.method === "setMyProfilePhoto" || call.method === "setMyName")
+          .length;
 
-    const { avatar } = bot.profile;
-    yield* (yield* Bots).update({
-      commandId: command(),
-      botId: bot.id,
-      changes: {
-        profile: { avatar: { ...avatar, color: avatar.color === "honey" ? "mint" : "honey" } },
-      },
-    });
-    // A change reaches Telegram once the bot's changes settle, two seconds on.
-    const second = yield* eventually(
-      Effect.gen(function* () {
-        yield* TestClock.adjust("1 second");
-        const photos = fake.calls().filter((call) => call.method === "setMyProfilePhoto");
-        return Option.fromUndefinedOr(photos[1]);
-      }),
-    );
-    assert.strictEqual(second.file?.type, "image/jpeg");
-  }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+      // A turn changes the bot's state, which touches the bot: its profile is as it was.
+      fake.sendText(token, person, "Still there?");
+      yield* botSays(bot.id, "Here.");
+      yield* sentWith(token, "Here.");
+      for (let settle = 0; settle < 3; settle++) yield* TestClock.adjust("2 seconds");
+      assert.strictEqual(profileCalls(), 2);
+
+      const { avatar } = bot.profile;
+      yield* (yield* Bots).update({
+        commandId: command(),
+        botId: bot.id,
+        changes: {
+          profile: { avatar: { ...avatar, color: avatar.color === "honey" ? "mint" : "honey" } },
+        },
+      });
+      // A change reaches Telegram once the bot's changes settle, two seconds on.
+      const second = yield* eventually(
+        Effect.gen(function* () {
+          yield* TestClock.adjust("1 second");
+          const photos = fake.calls().filter((call) => call.method === "setMyProfilePhoto");
+          return Option.fromUndefinedOr(photos[1]);
+        }),
+      );
+      assert.strictEqual(second.file?.type, "image/jpeg");
+    }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
 );
 
 it.effect("wakes the bot in its Telegram conversation, saying so, and answers there", () =>

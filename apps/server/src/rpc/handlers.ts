@@ -501,8 +501,9 @@ export const handlers = J3Rpcs.toLayer(
       "tailscale.turnOn": () => tailscale.turnOn,
       "tailscale.turnOff": () => tailscale.turnOff,
       // Settings → Telegram, and a bot's details. A token is checked with
-      // Telegram, kept in the secrets and never answered back; neither request
-      // that carries one has a receipt, since saving it again changes nothing.
+      // Telegram, sealed in the channels' token file (`ChannelTokens`) and
+      // never answered back; neither request that carries one has a receipt,
+      // since saving it again changes nothing.
       "telegram.subscribe": () => telegram.status,
       "telegram.setHub": ({ token }) => telegram.setHub(token),
       "telegram.disconnect": () => telegram.disconnect,
