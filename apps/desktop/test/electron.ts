@@ -206,6 +206,44 @@ export const fakeSite = (page: string | ((path: string) => string | FakeFile)) =
     }),
   );
 
+/**
+ * Gives the keys to the tab whose address starts with `address`, as a click
+ * in its page does, and presses Ctrl and `key` there as the person's own keys
+ * come: through the input the browser's shortcuts are read from.
+ */
+export const pressInPage = (app: ElectronApplication, address: string, key: string) =>
+  Effect.promise(() =>
+    app.evaluate(({ webContents }, address) => {
+      const contents = webContents
+        .getAllWebContents()
+        .find((each) => each.getURL().startsWith(address));
+      contents?.focus();
+      return webContents.getFocusedWebContents()?.getURL() ?? "";
+    }, address),
+  ).pipe(
+    Effect.filterOrFail(
+      (focused) => focused.startsWith(address),
+      () => "the page has not the keys",
+    ),
+    Effect.retry(Schedule.spaced("100 millis")),
+    Effect.timeout(STEP),
+    Effect.andThen(
+      Effect.promise(() =>
+        app.evaluate(
+          ({ webContents }, { address, key }) => {
+            const contents = webContents
+              .getAllWebContents()
+              .find((each) => each.getURL().startsWith(address));
+            for (const type of ["keyDown", "keyUp"] as const) {
+              contents?.sendInputEvent({ type, keyCode: key, modifiers: ["control"] });
+            }
+          },
+          { address, key },
+        ),
+      ),
+    ),
+  );
+
 /** Pairs the app through the pairing link it was launched with, as the person does: Connect. */
 export const pairFromLink = (page: Page) =>
   Effect.promise(async () => {

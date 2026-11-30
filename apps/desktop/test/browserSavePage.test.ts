@@ -16,6 +16,7 @@ import {
   mainWindow,
   openBrowser,
   pairFromLink,
+  pressInPage,
   STEP,
 } from "./electron.ts";
 import { makePdf } from "./pageFiles.ts";
@@ -23,14 +24,23 @@ import { makePdf } from "./pageFiles.ts";
 // Saving a page of the desktop app's browser, and showing its source: Ctrl+S
 // saves it with its files where the person picks, the page's menu saves it
 // as one MHTML file, Ctrl+U opens its source in a new tab, and a PDF is saved
-// as the PDF it is. Needs the web
-// client built and a display (`xvfb-run`), as the smoke does. No real site
-// is touched.
+// as the PDF it is. A page that takes Ctrl+S for itself keeps it, as in
+// Chrome, while Ctrl+T stays the browser's. Needs the web client built and a
+// display (`xvfb-run`), as the smoke does. No real site is touched.
 
 const PAGE = `<!doctype html><html><head><title>Saved Page</title></head>
 <body style="margin:0"><p style="height:200px;margin:0">Kept word</p>
 <iframe src="/frame" style="width:300px;height:100px"></iframe></body></html>`;
 const FRAME = `<!doctype html><html><body>Framed word</body></html>`;
+/** A site's editor that takes every Ctrl shortcut for itself but Ctrl+U, and says which it heard. */
+const EDITOR = `<!doctype html><html><head><title>Editor</title></head>
+<body><p id="heard">Heard:</p><script>
+addEventListener("keydown", (event) => {
+  if (!event.ctrlKey || event.key === "u") return;
+  event.preventDefault();
+  document.getElementById("heard").textContent += " " + event.key;
+});
+</script></body></html>`;
 
 /** Whether the file at `file` holds every one of `words`, once it is there. */
 const savedWith = (file: string, words: ReadonlyArray<string>) =>
@@ -111,7 +121,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   excludeTestServices: true,
 })("saving a page and its source in the desktop app's browser", (it) => {
   it.effect(
-    "saves the page with its files and as one file, and opens its source in a new tab",
+    "saves the page with its files and as one file, shows its source, and leaves a site its Ctrl+S",
     () =>
       Effect.gen(function* () {
         const origin = yield* Server.origin;
@@ -128,9 +138,11 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const site = yield* fakeSite((path) =>
           path === "/frame"
             ? FRAME
-            : path === "/doc.pdf"
-              ? { type: "application/pdf", body: pdf }
-              : PAGE,
+            : path === "/editor"
+              ? EDITOR
+              : path === "/doc.pdf"
+                ? { type: "application/pdf", body: pdf }
+                : PAGE,
         );
         const url = `${site}/`;
 
@@ -211,6 +223,45 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           Effect.timeout(STEP),
         );
         assert.deepStrictEqual(kept, pdf);
+
+        // A site that takes Ctrl+S keeps it: the browser asks nowhere to save. Ctrl+U, which the
+        // site leaves, is the browser's, and shows the source once the site has had Ctrl+S.
+        const editor = `${site}/editor`;
+        yield* Effect.promise(async () => {
+          await page
+            .getByRole("combobox", { name: "Search or type an address" })
+            .first()
+            .click({ timeout: STEP });
+          await page.keyboard.insertText(editor);
+          await page.keyboard.press("Enter");
+          await page.getByRole("tab", { name: "Editor" }).first().waitFor({ timeout: STEP });
+        });
+        yield* textAt(app, editor);
+        yield* Effect.promise(() =>
+          app.evaluate(({ dialog }) => {
+            dialog.showSaveDialog = () => {
+              Reflect.set(globalThis, "saveAsked", true);
+              return Promise.resolve({ canceled: true, filePath: "" });
+            };
+          }),
+        );
+        yield* pressInPage(app, editor, "S");
+        yield* pressInPage(app, editor, "U");
+        assert.include(yield* sourceOf(app, editor), "<title>Editor</title>");
+        assert.include(yield* textAt(app, editor), "Heard: s");
+        assert.isFalse(
+          yield* Effect.promise(() =>
+            app.evaluate(() => Reflect.get(globalThis, "saveAsked") === true),
+          ),
+        );
+
+        // Ctrl+T is Chrome's alone: a new tab opens though the site would take the key.
+        yield* Effect.promise(() =>
+          page.getByRole("tab", { name: "Editor" }).first().click({ timeout: STEP }),
+        );
+        const tabs = yield* Effect.promise(() => page.getByRole("tab").count());
+        yield* pressInPage(app, editor, "T");
+        yield* Effect.promise(() => page.getByRole("tab").nth(tabs).waitFor({ timeout: STEP }));
       }),
     180_000,
   );
