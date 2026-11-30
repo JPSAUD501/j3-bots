@@ -11,7 +11,7 @@ describe("a widget's link", () => {
     assert.isTrue(taken("https://example.com/flights?from=LIS"));
   });
 
-  it("is refused where openLink refuses it: another scheme, a user, Telegram's own hosts or too long", () => {
+  it("is refused where openLink refuses it: another scheme, a user, Telegram's own hosts and theirs, or too long", () => {
     for (const link of [
       "http://example.com/",
       "javascript:alert(1)",
@@ -20,6 +20,7 @@ describe("a widget's link", () => {
       "https://t.me/somebot",
       "https://TELEGRAM.me/x",
       "https://telegram.dog/x",
+      "https://www.t.me/x",
       `https://example.com/${"a".repeat(240)}`,
     ]) {
       assert.isFalse(taken(link), link);

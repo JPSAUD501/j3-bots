@@ -402,13 +402,15 @@ export const partsOf = (
               ),
         );
       }
-      if (entry.widget !== undefined) parts.push({ _tag: "widget", widget: entry.widget });
       for (const attachment of entry.attachments) {
         parts.push(
           filePart(attachment) ??
             textPart(plain(t("telegram.sendTooBig", { name: attachment.name }))),
         );
       }
+      // Always the last part: a widget's query is checked against the
+      // entry's last message (`TelegramWidgets`), whatever comes before it.
+      if (entry.widget !== undefined) parts.push({ _tag: "widget", widget: entry.widget });
       return parts;
     }
     case "question":

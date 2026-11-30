@@ -62,11 +62,19 @@ interface FakeBot {
   waiting: Array<() => void>;
 }
 
+/** Where a widget's query comes from, when not the message's own chat. */
+export interface FakeQueryPlace {
+  readonly chat?: { readonly id: number; readonly type: string } | null;
+  readonly withoutMessage?: boolean;
+}
+
 /** A refusal the next call of a method gets, as Telegram words one. */
 export interface FakeRefusal {
   readonly code: number;
   readonly description: string;
   readonly retryAfter?: number;
+  /** Only this bot's call, when another bot calls the same method too. */
+  readonly token?: string;
 }
 
 export interface FakeBotApi {
@@ -108,9 +116,17 @@ export interface FakeBotApi {
   readonly pushUpdate: (token: string, update: Readonly<Record<string, unknown>>) => number;
   /**
    * A person's widget in the bot's message `messageId` asks the bot `data`,
-   * on a tap or while on screen. Returns the query's id.
+   * on a tap or while on screen. Returns the query's id. It comes from the
+   * message's chat, or from `where` says: another chat, as a forwarded
+   * widget's, or none, and no message, as an inline one's.
    */
-  readonly widgetQuery: (token: string, from: FakeUser, messageId: number, data: string) => string;
+  readonly widgetQuery: (
+    token: string,
+    from: FakeUser,
+    messageId: number,
+    data: string,
+    where?: FakeQueryPlace,
+  ) => string;
   /** The answers given to widgets' queries, by the query's id. */
   readonly widgetAnswers: () => ReadonlyMap<string, string | null>;
   /** A person taps a button with `data` under the bot's message `messageId`. Returns the query's id. */
@@ -392,7 +408,9 @@ export const make: Effect.Effect<FakeBotApi, never, import("effect/Scope").Scope
     ) => {
       const { params, file } = await readParams(request);
       if (bot.revoked) return refuse(response, 401, "Unauthorized");
-      const planned = refusals.get(method)?.shift();
+      const queued = refusals.get(method) ?? [];
+      const at = queued.findIndex((each) => each.token === undefined || each.token === bot.token);
+      const planned = at < 0 ? undefined : queued.splice(at, 1)[0];
       const held = holds.get(method)?.shift();
       if (held !== undefined) heldUntil.set(response, held);
       record({ botId: bot.user.id, method, params, ...(file === undefined ? {} : { file }) });
@@ -654,17 +672,19 @@ export const make: Effect.Effect<FakeBotApi, never, import("effect/Scope").Scope
       sendMessage,
       sendText: (token, from, text, extra = {}) => sendMessage(token, from, { text, ...extra }),
       pushUpdate,
-      widgetQuery: (token, from, messageId, data) => {
+      widgetQuery: (token, from, messageId, data, where = {}) => {
         const bot = botOf(token);
         const id = `w${nextQueryId++}`;
         const kept = bot.messages.get(messageId);
+        const chat =
+          where.chat === undefined ? { id: kept?.chatId ?? from.id, type: "private" } : where.chat;
         openQueries.add(id);
         pushUpdate(token, {
           widget_query: {
             id,
             from,
-            chat: { id: kept?.chatId ?? from.id, type: "private" },
-            message_id: messageId,
+            ...(chat === null ? {} : { chat }),
+            ...(where.withoutMessage === true ? {} : { message_id: messageId }),
             chat_instance: "fake",
             type: { type: "data" },
             data,

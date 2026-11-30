@@ -57,12 +57,14 @@ const routineLabels = ({ t }: I18n): WidgetState => ({
   never: t("telegram.widget.never"),
   no: t("telegram.widget.refused"),
   gone: t("telegram.widget.gone"),
+  late: t("telegram.widget.late"),
   err: t("telegram.failed"),
 });
 
 const appLabels = ({ t }: I18n): WidgetState => ({
   no: t("telegram.widget.refused"),
   gone: t("telegram.widget.gone"),
+  late: t("telegram.widget.late"),
   err: t("telegram.failed"),
 });
 

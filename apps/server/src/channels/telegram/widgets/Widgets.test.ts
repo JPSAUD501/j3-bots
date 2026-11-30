@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, it } from "@effect/vitest";
-import type { FakeMessage, FakeUser } from "@j3-bots/channel-telegram/testing";
+import type { FakeMessage, FakeQueryPlace, FakeUser } from "@j3-bots/channel-telegram/testing";
 import { type BotAppId, type BotId, type Entry, EntryOrder } from "@j3-bots/contracts";
 import { TestEngineControl } from "@j3-bots/engine-t3/testing";
 import * as Effect from "effect/Effect";
@@ -8,6 +8,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as TestClock from "effect/testing/TestClock";
 import { AppData } from "../../../apps/AppData.ts";
 import { BotApps } from "../../../apps/BotApps.ts";
 import { BotStore } from "../../../bots/BotStore.ts";
@@ -185,10 +186,16 @@ const answerTo = (queryId: string) =>
   });
 
 /** The person's widget asks `data`, and the server's answer. */
-const asks = (token: string, from: FakeUser, message: FakeMessage, data: string) =>
+const asks = (
+  token: string,
+  from: FakeUser,
+  message: FakeMessage,
+  data: string,
+  where?: FakeQueryPlace,
+) =>
   Effect.gen(function* () {
     const fake = yield* TestBotApi;
-    return yield* answerTo(fake.widgetQuery(token, from, message.message_id, data));
+    return yield* answerTo(fake.widgetQuery(token, from, message.message_id, data, where));
   });
 
 /** The bot's Telegram conversation, oldest first. */
@@ -347,9 +354,71 @@ it.effect("refuses a widget's query from anyone else, and what the widget does n
     assert.deepStrictEqual(yield* asks(token, person, card, "delete"), { x: "no" });
     assert.deepStrictEqual(yield* asks(token, person, drawn, "s"), { x: "no" });
     assert.deepStrictEqual(yield* asks(token, person, words, "pause"), { x: "no" });
+    // The person, but from a group, from another private chat (a forwarded
+    // widget), or with no chat or no message to find the widget by.
+    for (const where of [
+      { chat: { id: -100_123, type: "supergroup" } },
+      { chat: { id: stranger.id, type: "private" } },
+      { chat: null },
+      { withoutMessage: true },
+    ]) {
+      assert.deepStrictEqual(
+        yield* asks(token, person, card, "pause", where),
+        { x: "no" },
+        JSON.stringify(where),
+      );
+    }
     const kept = (yield* routines.list(bot.id)).find((each) => each.id === routine.id);
     assert.isTrue(kept?.enabled);
+    assert.isFalse(fake.calls().some((call) => call.method === "editMessageWidgetData"));
   }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);
+
+it.effect(
+  "does not act on a tap that may have waited past Telegram's 15 s while nothing was read",
+  () =>
+    Effect.gen(function* () {
+      const { fake, bot, token } = yield* onTelegram;
+      const routines = yield* Routines;
+      const routine = yield* routineFor(bot.id, "Weekly list");
+      yield* inTurn(
+        bot.id,
+        Effect.sync(() => fake.sendText(token, person, "Show it")),
+        [
+          {
+            tool: "say",
+            input: {
+              text: "Here.",
+              widget: { template: "routine", routine: routine.id },
+              done: true,
+            },
+          },
+        ],
+      );
+      const card = yield* widgetMessage(token);
+      // Right after this answer, Telegram asks the bot to wait 20 s before
+      // reading again: the Pause tapped meanwhile may be past its 15 s.
+      fake.refuseNext("getUpdates", {
+        code: 429,
+        description: "Too Many Requests: retry after 20",
+        retryAfter: 20,
+        token,
+      });
+      assert.include(yield* asks(token, person, card, "s"), { on: true });
+      const tapped = fake.widgetQuery(token, person, card.message_id, "pause");
+      const answered = yield* eventually(
+        TestClock.adjust("20 seconds").pipe(
+          Effect.andThen(
+            Effect.sync(() => Option.fromUndefinedOr(fake.widgetAnswers().get(tapped))),
+          ),
+        ),
+      );
+      assert.strictEqual(answered, JSON.stringify({ x: "late" }));
+      const kept = (yield* routines.list(bot.id)).find((each) => each.id === routine.id);
+      assert.isTrue(kept?.enabled);
+      // Read again as it comes, the next tap is done.
+      assert.include(yield* asks(token, person, card, "pause"), { on: false });
+    }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
 );
 
 it.effect(

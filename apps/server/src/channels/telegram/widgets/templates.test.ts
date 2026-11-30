@@ -269,6 +269,84 @@ describe("widget templates", () => {
     assert.include(view.text(), "32 min");
   });
 
+  it("show every word of the bot's as written, and run none of it as markup", async () => {
+    const img = "<img src=x onerror=alert(1)>";
+    const svg = '"><svg onload=alert(2)>';
+    const both = `${img}${svg}`;
+    const states: ReadonlyArray<readonly [TelegramWidget["_tag"], object]> = [
+      [
+        "chart",
+        {
+          c: COLORS,
+          t: both,
+          u: both,
+          b: [
+            [both, 3],
+            [img, 1],
+          ],
+        },
+      ],
+      [
+        "scoreboard",
+        {
+          c: COLORS,
+          t: both,
+          r: [
+            [both, 9],
+            [svg, 7],
+          ],
+        },
+      ],
+      [
+        "search",
+        { c: COLORS, l: { open: "Open" }, t: both, r: [[both, "https://example.com/", both]] },
+      ],
+      ["route", { c: COLORS, t: both, n: both, f: img, o: svg, p: [40, 560, 960, 40] }],
+      ["routine", { c: COLORS, l: {}, n: both, on: false, lt: null, ls: "" }],
+      ["app", { c: COLORS, l: {}, n: both, s: both, k: [["rec_a", both, false]], m: both }],
+    ];
+    for (const [kind, state] of states) {
+      const view = mount(kind, state);
+      await settle();
+      const marked = view.document.querySelectorAll("img, [onerror], [onload]");
+      assert.strictEqual(marked.length, 0, kind);
+      assert.include(view.document.body.textContent, img, kind);
+      assert.include(view.document.body.textContent, svg, kind);
+    }
+  });
+
+  it("draw numbers only as numbers, whatever the state holds in their place", () => {
+    const view = mount("route", {
+      c: COLORS,
+      t: "Walk",
+      p: ['1"/><image href=x onerror=alert(1) x="', 2, 3, 4],
+    });
+    assert.strictEqual(view.document.querySelectorAll("image, [onerror]").length, 0);
+    assert.strictEqual(
+      view.document.querySelector("polyline")?.getAttribute("points")?.trim(),
+      "0,2 3,4",
+    );
+  });
+
+  it("take no second tap on an app's record while one waits", async () => {
+    const view = mount("app", {
+      c: COLORS,
+      n: "Shopping",
+      k: [
+        ["rec_a", "Milk", false],
+        ["rec_b", "Eggs", false],
+      ],
+    });
+    view.asked[0]?.answer("{}");
+    await settle();
+    view.buttons()[0]?.click();
+    view.buttons()[1]?.click();
+    assert.deepStrictEqual(
+      view.asked.map((each) => each.data),
+      ["s", "c1:rec_a"],
+    );
+  });
+
   it("take the bot's color for the chat's scheme, and again when it changes", () => {
     const view = mount("chart", { c: COLORS, t: "Spending", b: [["Mon", 1]] });
     const root = view.document.documentElement;

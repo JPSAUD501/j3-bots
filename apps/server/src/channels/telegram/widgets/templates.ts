@@ -21,6 +21,7 @@ const RUNTIME =
   "function P(s){try{var o=JSON.parse(s);return o&&typeof o=='object'?o:{}}catch(e){return{}}}" +
   "function E(t,c,x,p){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=String(x);if(p)p.appendChild(e);return e}" +
   "function L(k){return(D.l||{})[k]||''}" +
+  "function U(v){v=+v;return isFinite(v)?v:0}" +
   "function N(v){try{return new Intl.NumberFormat(navigator.language).format(v)}catch(e){return String(v)}}" +
   "function T(){var c=D.c||[];R.style.setProperty('--b',(W.colorScheme=='dark'?c[1]:c[0])||'var(--tg-theme-button-color)')}" +
   "function S(){D=P(W.chatData);T();V()}" +
@@ -93,7 +94,7 @@ const app = page(
     "function V(){Z.textContent='';var h=E('div','hd',null,Z);E('div','h',D.n,h);E('div','s',D.s,h);" +
     "(D.k||[]).forEach(function(i){var w=X==i[0]&&B,b=E('button','it'+(i[2]?' on':'')+(w?' wt':''),null,Z);" +
     "E('span','bx',null,b);E('span','tx',i[1],b);" +
-    "b.onclick=function(){X=i[0];Q((i[2]?'c0:':'c1:')+i[0],1)}});" +
+    "b.onclick=function(){if(B)return;X=i[0];Q((i[2]?'c0:':'c1:')+i[0],1)}});" +
     "if(D.m)E('p','s',D.m,Z);if(M)E('p','s',M,Z)}",
   true,
 );
@@ -108,7 +109,7 @@ const chart = page(
     ".c svg{width:100%;display:block}.c rect{fill:var(--b);fill-opacity:.35}.sel rect{fill-opacity:1}" +
     ".v{position:absolute;font-size:.75em;font-weight:600;color:var(--b);white-space:nowrap}" +
     ".ls{display:flex;gap:4px}.ls span{flex:1;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
-  "var I=-1;function V(){Z.textContent='';E('div','h',D.t,Z);var b=D.b||[],m=0,i;" +
+  "var I=-1;function V(){Z.textContent='';E('div','h',D.t,Z);var b=(D.b||[]).map(function(x){return[x[0],U(x[1])]}),m=0,i;" +
     "for(i=1;i<b.length;i++)if(b[i][1]>b[m][1])m=i;var top=b.length?b[m][1]:0,sel=I<0?m:I;" +
     "var r=E('div','bs',null,Z),l=E('div','ls s',null,Z);" +
     "b.forEach(function(x,j){var c=E('button','c'+(j==sel?' sel':''),null,r),h=top>0?Math.max(2,Math.round(x[1]/top*100)):2;" +
@@ -155,7 +156,7 @@ const route = page(
     ".ln{fill:none;stroke:var(--b);stroke-width:10;stroke-linecap:round;stroke-linejoin:round}" +
     ".a{fill:var(--tg-theme-bg-color);stroke:var(--b);stroke-width:8}.z{fill:var(--b)}" +
     "text{fill:var(--tg-theme-text-color);font-size:44px}",
-  "function V(){Z.textContent='';var p=D.p||[],s='',g='',i,n=p.length;" +
+  "function V(){Z.textContent='';var p=(D.p||[]).map(U),s='',g='',i,n=p.length-p.length%2;" +
     "for(i=0;i<n;i+=2)s+=p[i]+','+p[i+1]+' ';" +
     'for(i=100;i<1000;i+=200)g+=\'<line class="gr" x1="\'+i+\'" y1="-60" x2="\'+i+\'" y2="660"/>\';' +
     'for(i=100;i<600;i+=200)g+=\'<line class="gr" x1="-60" y1="\'+i+\'" x2="1060" y2="\'+i+\'"/>\';' +

@@ -3936,6 +3936,7 @@ export const en = {
   "telegram.widget.open": "Open",
   "telegram.widget.refused": "This answers only the person it was sent to.",
   "telegram.widget.gone": "This isn’t here anymore.",
+  "telegram.widget.late": "That tap arrived too late, so nothing was done. Tap again.",
   "telegram.widget.label": "Widget in Telegram",
   "telegram.widget.summary.routine": "A routine, with Run now and Pause.",
   "telegram.widget.summary.app": "Its first items, each checked with a tap.",

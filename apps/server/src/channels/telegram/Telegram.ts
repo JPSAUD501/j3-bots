@@ -100,7 +100,7 @@ import {
   takesTypedAnswer,
 } from "./render.ts";
 import { type Account, type AccountRow, type BotRow, makeStore } from "./store.ts";
-import { TelegramWidgets } from "./widgets/Widgets.ts";
+import { lateBatch, type Received, TelegramWidgets } from "./widgets/Widgets.ts";
 
 // Telegram, a channel to the person's bots (decision 0133). Only the server
 // talks to Telegram, over the Bot API (Bot API 10.5, **Read**), each Telegram
@@ -904,6 +904,7 @@ export const layer = Layer.effect(
       botId: BotId,
       token: BotToken,
       update: TelegramUpdate,
+      received: Received,
     ) {
       const found = yield* store.bot(botId);
       const account = yield* store.account;
@@ -916,6 +917,7 @@ export const layer = Layer.effect(
           row,
           account: account.value,
           query: update.widget_query,
+          received,
         });
       }
       const from =
@@ -957,24 +959,28 @@ export const layer = Layer.effect(
 
     /**
      * Reads `account`'s updates for as long as its token works and it is
-     * there, handing each to `handle`; then says which ended it.
+     * there, handing each to `handle` with when its batch came and whether
+     * it may be late ("Widgets"); then says which ended it.
      */
     const poll = Effect.fn("Telegram.poll")(function* (
       account: Account,
       token: BotToken,
-      handle: (update: TelegramUpdate) => Effect.Effect<void>,
+      handle: (update: TelegramUpdate, received: Received) => Effect.Effect<void>,
     ) {
       // Updates come by polling only: a webhook set elsewhere would take them.
       yield* outcome(api.call(token, "deleteWebhook", {}));
       let failures = 0;
       let lastPolled = 0;
       let first = true;
+      /** When the last batch came back, or null until one has. */
+      let returned: number | null = null;
       while (true) {
         const cursor =
           account._tag === "hub"
             ? Option.map(yield* store.hub, (row) => row.next_update_id)
             : Option.map(yield* store.bot(account.botId), (row) => row.next_update_id);
         if (Option.isNone(cursor)) return "gone" as const;
+        const asked = DateTime.toEpochMillis(yield* DateTime.now);
         const got = yield* outcome(
           api.call(token, "getUpdates", {
             offset: cursor.value,
@@ -1003,6 +1009,9 @@ export const layer = Layer.effect(
           continue;
         }
         failures = 0;
+        const at = DateTime.toEpochMillis(yield* DateTime.now);
+        const received: Received = { at, late: lateBatch(returned, asked) };
+        returned = at;
         yield* recordState(account, "active");
         if (account._tag === "bot") {
           const now = DateTime.toEpochMillis(yield* DateTime.now);
@@ -1019,7 +1028,7 @@ export const layer = Layer.effect(
           const update = Schema.decodeUnknownOption(Update)(raw);
           if (Option.isSome(update)) {
             // One update that fails never holds back the ones after it.
-            yield* handle(update.value).pipe(
+            yield* handle(update.value, received).pipe(
               Effect.catchCause((cause) =>
                 Effect.logError("A Telegram update was not handled", cause),
               ),
@@ -1546,7 +1555,9 @@ export const layer = Layer.effect(
       )(
         keep(
           "poll",
-          poll(account, token.value, (update) => onBotUpdate(botId, token.value, update)).pipe(
+          poll(account, token.value, (update, received) =>
+            onBotUpdate(botId, token.value, update, received),
+          ).pipe(
             // Its Telegram bot went with the bot, deleted: so does the rest of
             // its work, and the hub revokes its token.
             Effect.andThen((ended) =>

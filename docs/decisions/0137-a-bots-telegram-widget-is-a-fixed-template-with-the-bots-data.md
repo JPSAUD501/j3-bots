@@ -36,8 +36,9 @@ The question is who writes the HTML, and what a tap may do. A bot could write it
 
   Each acts only on a routine of that bot, or an app it made and that is not archived, as the Mini App's requests do ([0136](0136-a-mini-app-acts-for-the-one-bot-whose-telegram-bot-opened-it.md)). The widget is found from the message the query names: a bot's message of that Telegram conversation, whose part that message is the widget.
 - **Who may act.** Telegram delivers a widget's query from whoever taps it. The server answers every one, and acts only for the linked account, in the account's own private chat. Anyone else gets a refusal, which the widget shows in words.
-- **Answers.** Each answer carries what changed, so the widget draws it at once. The server then writes the widget's chat state again, so it shows the same when it is drawn later. The work has 12 seconds, so the answer goes within Telegram's 15.
-- **Where Telegram refuses.** A widget Telegram refuses (a group, a size, its HTML) is sent as its summary in text instead. The apps show the same summary in the conversation's read-only history, under the bot's words.
+- **Answers.** Each answer carries what changed, so the widget draws it at once. The server then writes the widget's chat state again, so it shows the same when it is drawn later. Queries are worked on beside the bot's other updates, a few at once, and the work has 12 seconds from when they came, so the answer goes within Telegram's 15.
+- **Late taps.** Telegram keeps a bot's updates for a day, so a tap made while the server was down would otherwise run when it comes back. A batch the server asked for after reading nothing for more than 15 seconds may hold such taps: they are answered as too late and not done, and the person taps again. Asking for what the widget shows is still answered.
+- **Where Telegram refuses.** A widget Telegram refuses for what it is (its size, its HTML) is sent as its summary in text instead. A blocked bot sends nothing, as for any message. The apps show the same summary in the conversation's read-only history, under the bot's words.
 
 ## Consequences
 

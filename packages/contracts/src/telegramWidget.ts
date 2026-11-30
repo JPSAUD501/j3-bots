@@ -28,8 +28,11 @@ export const MAX_WIDGET_LINK_LENGTH = 256;
 
 const words = (max: number) => Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(max));
 
-/** Telegram's own hosts, which `openLink` refuses, since `openTelegramLink` opens them. */
-const TELEGRAM_HOSTS = new Set(["t.me", "telegram.me", "telegram.dog"]);
+/**
+ * Telegram's own hosts, which `openLink` refuses, since `openTelegramLink`
+ * opens them; their subdomains are refused with them.
+ */
+const TELEGRAM_HOSTS = ["t.me", "telegram.me", "telegram.dog"];
 
 /**
  * An address a widget opens on a tap, after the person confirms it: https,
@@ -43,7 +46,11 @@ export const WidgetLink = Schema.String.check(
     if (url.protocol !== "https:") return "an https address";
     if (url.username !== "" || url.password !== "")
       return "an address with no user name or password";
-    return !TELEGRAM_HOSTS.has(url.hostname.toLowerCase()) || "an address that is not Telegram's";
+    const host = url.hostname.toLowerCase();
+    return (
+      !TELEGRAM_HOSTS.some((telegram) => host === telegram || host.endsWith(`.${telegram}`)) ||
+      "an address that is not Telegram's"
+    );
   }),
 );
 

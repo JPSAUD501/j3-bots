@@ -4000,6 +4000,7 @@ const sentences = {
   "telegram.widget.open": "Abrir",
   "telegram.widget.refused": "Isto responde só à pessoa para quem foi enviado.",
   "telegram.widget.gone": "Isto não está mais aqui.",
+  "telegram.widget.late": "Esse toque chegou tarde demais, então nada foi feito. Toque de novo.",
   "telegram.widget.label": "Widget no Telegram",
   "telegram.widget.summary.routine": "Uma rotina, com Rodar agora e Pausar.",
   "telegram.widget.summary.app": "Os primeiros itens, cada um marcado com um toque.",
