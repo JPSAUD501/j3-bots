@@ -27,8 +27,15 @@ export interface BundledExtension {
   readonly key: Uint8Array;
   /** Its licence, as its `LICENSE.txt` gives it. */
   readonly license: string;
-  /** Where the release it is pinned to is, and where it is built from: its source, for its licence. */
-  readonly source: { readonly release: string; readonly builtFrom: string };
+  /** Its source, for its licence: the files of the release it is, with their build, and its code. */
+  readonly source: {
+    /** The release's repository, its tag, and the commit the tag names. */
+    readonly release: { readonly repository: string; readonly tag: string; readonly commit: string };
+    /** Its code, at the commit that release pins. */
+    readonly code: { readonly repository: string; readonly commit: string };
+  };
+  /** The day J3 Bots first made the one change it makes to it, for its licence's notice. */
+  readonly changedOn: string;
 }
 
 const keyOf = (base64: string): Uint8Array => {
@@ -52,11 +59,20 @@ export const UBLOCK_ORIGIN_LITE: BundledExtension = {
   ),
   license: "GNU General Public License, version 3 (GPL-3.0)",
   source: {
-    release: "https://github.com/uBlockOrigin/uBOL-home/tree/2026.1124.1811",
-    // Its code and the build that makes its rulesets from the filter lists: `platform/mv3` and
-    // `tools/make-mv3.sh`.
-    builtFrom: "https://github.com/gorhill/uBlock",
+    // The release's files and their build (its `Makefile`, `.github/workflows/create_release.yml`).
+    release: {
+      repository: "https://github.com/uBlockOrigin/uBOL-home",
+      tag: "2026.1124.1811",
+      commit: "3d34aee059565540bc9d5129c14f69f6bb642b35",
+    },
+    // As the release's `uBlock` submodule pins it: `platform/mv3` and `tools/make-mv3.sh`, which
+    // make its rulesets from the filter lists.
+    code: {
+      repository: "https://github.com/gorhill/uBlock",
+      commit: "d717684ad6a2b635a192564d27c081c9365c9577",
+    },
   },
+  changedOn: "2026-11-29",
 };
 
 /** Every extension that comes with the browsers. */
