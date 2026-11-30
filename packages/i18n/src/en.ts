@@ -760,6 +760,7 @@ export const en = {
   "desktopBrowser.savePage.singleFile": "Web page, single file",
   "desktopBrowser.savePage.failed": "The page couldn't be saved.",
   "desktopBrowser.inPage.print": "Print…",
+  "desktopBrowser.inPage.translate": "Translate this page",
   "desktopBrowser.inPage.inspect": "Inspect",
   "desktopBrowser.inPage.fullscreen": "Full screen",
   "desktopBrowser.inPage.spelling": "Check spelling",

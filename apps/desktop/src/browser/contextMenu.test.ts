@@ -38,6 +38,7 @@ const SHARED: PageMenuTab = {
   private: false,
   canGoBack: true,
   canGoForward: false,
+  translates: false,
   askable: SCOUT,
 };
 
@@ -133,6 +134,18 @@ describe("the page's menu", () => {
       const item = sourceOf(pageURL);
       assert.isFalse(item?._tag === "item" && item.enabled, pageURL);
     }
+  });
+
+  it("offers to translate the page after Print, where an extension may", () => {
+    const translating = labels(pageMenu(NOTHING, { ...SHARED, translates: true }, i18n));
+    assert.strictEqual(translating[translating.indexOf("Print…") + 1], "Translate this page");
+    assert.notInclude(labels(pageMenu(NOTHING, SHARED, i18n)).join(" "), "Translate");
+    const onLink = pageMenu(
+      { ...NOTHING, linkURL: "https://example.com/a" },
+      { ...SHARED, translates: true },
+      i18n,
+    );
+    assert.notInclude(labels(onLink).join(" "), "Translate");
   });
 
   it("puts the spelling suggestions first in a field, then its edits as it allows them", () => {
