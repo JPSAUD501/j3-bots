@@ -34,7 +34,8 @@ import { useFolded } from "../screens/folded.ts";
 import { useBotPlacing } from "../screens/placing.ts";
 import { useShareBotTemplate } from "../template/share.ts";
 import { Menu, type MenuAnchor, type MenuEntry } from "./Menu.tsx";
-import { PinnedBot } from "./PinnedBots.tsx";
+import { moveEntries, type PinMoves } from "./pinMoves.ts";
+import { PinnedBot } from "./PinnedStrip.tsx";
 import { RosterRow } from "./RosterRow.tsx";
 
 /**
@@ -45,6 +46,8 @@ export interface PressedBot {
   readonly item: BotItem;
   readonly from: "row" | "pinned";
   readonly anchor: MenuAnchor;
+  /** Pressed in the Pinned strip, where it moves left or right. */
+  readonly moves?: PinMoves;
 }
 
 /** The menu's width when there is room for it: wide enough for its longest row on one line. */
@@ -55,7 +58,7 @@ type Page = "main" | "sections" | "more";
 /**
  * What the operator can do to a bot from the roster, opened by a long press
  * on its row or its pinned avatar: mark its conversation read or unread, pin
- * or unpin it, put it in a section, make it the primary bot, move it behind
+ * or unpin it, in the Pinned strip move it left or right, put it in a section, make it the primary bot, move it behind
  * the scenes, and under More what its details offer (the details, its
  * profile, sharing it as a template, a fresh start and deleting it). A bot
  * from before titles offers first to give it one. A bot behind the scenes,
@@ -172,6 +175,7 @@ export function BotMenu({
     ...reading,
     ...naming,
     ...placement,
+    ...moveEntries(pressed.moves, t),
     ...filing,
     ...(bot.primary
       ? []

@@ -7,8 +7,18 @@ import {
   useSettings,
 } from "@j3-bots/client-runtime/react";
 import type { PresentationContext } from "@j3-bots/client-runtime/wording";
-import type { J3Client } from "@j3-bots/client-runtime";
-import type { Bot, BotId, EngineStatus, Room, RoomId, RosterItem } from "@j3-bots/contracts";
+import type { J3Client, Synced } from "@j3-bots/client-runtime";
+import type {
+  Bot,
+  BotAppId,
+  BotAppLibrary,
+  BotAppSummary,
+  BotId,
+  EngineStatus,
+  Room,
+  RoomId,
+  RosterItem,
+} from "@j3-bots/contracts";
 import type { I18n } from "@j3-bots/i18n";
 import * as DateTime from "effect/DateTime";
 import { createContext, type ReactNode, use, useEffect, useMemo, useState } from "react";
@@ -30,6 +40,7 @@ function useNow(): DateTime.Utc {
 const PresentationContextValue = createContext<PresentationContext | null>(null);
 const BotsContext = createContext<ReadonlyMap<BotId, Bot>>(new Map());
 const RoomsContext = createContext<ReadonlyMap<RoomId, Room>>(new Map());
+const AppsContext = createContext<ReadonlyMap<BotAppId, BotAppSummary> | null>(null);
 
 /** The time zone the operator saved, when the device knows it; else the device's own. */
 const timeZoneOf = (saved: string | null): string =>
@@ -40,6 +51,18 @@ const botsOf = (roster: ReadonlyArray<RosterItem>): ReadonlyMap<BotId, Bot> =>
   new Map(
     roster.flatMap((item) => (item._tag === "bot" ? [[item.bot.id, item.bot] as const] : [])),
   );
+
+/**
+ * Every bot app by id, archived ones too, once the library loads from a
+ * server that keeps them; null otherwise.
+ */
+const appsOf = (
+  supported: boolean,
+  library: Synced<BotAppLibrary>,
+): ReadonlyMap<BotAppId, BotAppSummary> | null =>
+  supported && library._tag === "ready"
+    ? new Map(library.value.apps.map((app) => [app.id, app] as const))
+    : null;
 
 /**
  * Every room by id, archived ones and those behind the scenes too, so a notice or a mention
@@ -57,6 +80,7 @@ const contextOf = (input: {
   readonly bots: ReadonlyMap<BotId, Bot>;
   readonly rooms: ReadonlyMap<RoomId, Room>;
   readonly engine: EngineStatus | null;
+  readonly apps: ReadonlyMap<BotAppId, BotAppSummary> | null;
 }): PresentationContext => ({
   i18n: input.i18n,
   now: input.now,
@@ -64,6 +88,7 @@ const contextOf = (input: {
   botName: (id: BotId) => input.bots.get(id)?.profile.name ?? null,
   roomName: (id: RoomId) => input.rooms.get(id)?.name ?? null,
   aiName: (bot: Bot) => aiNameOf(input.engine, bot.model.providerId),
+  appName: (id: BotAppId) => input.apps?.get(id)?.name ?? null,
 });
 
 /**
@@ -82,6 +107,7 @@ export const presentationNow = (client: J3Client, i18n: I18n): PresentationConte
     bots: botsOf(items),
     rooms: roomsOf(items),
     engine: engine._tag === "ready" ? engine.value : null,
+    apps: appsOf(client.apps.supported.get(), client.apps.library.get()),
   });
 };
 
@@ -89,27 +115,33 @@ export const presentationNow = (client: J3Client, i18n: I18n): PresentationConte
  * What every sentence and time on screen needs: the language, the time now,
  * the operator's time zone as saved in Settings (the device's until the
  * settings are read, or when the device does not know that zone), and every
- * bot and room by id.
+ * bot, room and bot app by id.
  */
 export function PresentationProvider({ children }: { readonly children: ReactNode }) {
   const i18n = useI18n();
   const now = useNow();
   const settings = useSettings();
-  const roster = useReadable(useJ3Client().roster);
+  const client = useJ3Client();
+  const roster = useReadable(client.roster);
+  const library = useReadable(client.apps.library);
+  const appsSupported = useReadable(client.apps.supported);
   const engineStatus = useEngineStatus();
   const engine = engineStatus._tag === "ready" ? engineStatus.value : null;
   const saved = settings._tag === "ready" ? settings.value.timeZone : null;
   const timeZone = useMemo(() => timeZoneOf(saved), [saved]);
   const bots = useMemo(() => botsOf(roster._tag === "ready" ? roster.value : []), [roster]);
   const rooms = useMemo(() => roomsOf(roster._tag === "ready" ? roster.value : []), [roster]);
+  const apps = useMemo(() => appsOf(appsSupported, library), [appsSupported, library]);
   const context = useMemo(
-    () => contextOf({ i18n, now, timeZone, bots, rooms, engine }),
-    [i18n, now, timeZone, bots, rooms, engine],
+    () => contextOf({ i18n, now, timeZone, bots, rooms, engine, apps }),
+    [i18n, now, timeZone, bots, rooms, engine, apps],
   );
   return (
     <PresentationContextValue value={context}>
       <BotsContext value={bots}>
-        <RoomsContext value={rooms}>{children}</RoomsContext>
+        <RoomsContext value={rooms}>
+          <AppsContext value={apps}>{children}</AppsContext>
+        </RoomsContext>
       </BotsContext>
     </PresentationContextValue>
   );
@@ -132,3 +164,9 @@ export const useBotList = (): ReadonlyArray<Bot> => {
   const bots = useBots();
   return useMemo(() => [...bots.values()], [bots]);
 };
+
+/**
+ * Every bot app by id, archived ones too; null from a server that keeps none,
+ * and until the library loads.
+ */
+export const useApps = (): ReadonlyMap<BotAppId, BotAppSummary> | null => use(AppsContext);

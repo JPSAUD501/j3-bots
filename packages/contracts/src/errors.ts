@@ -54,6 +54,8 @@ export const Resource = Schema.Literals([
   "browser-tab",
   /** A bookmark or a folder of them, which only bookmark requests, new in 0.17.0, name. */
   "bookmark",
+  /** A bot app, which only app requests, new in 0.19.0, name. */
+  "bot-app",
 ]);
 export type Resource = typeof Resource.Type;
 
@@ -121,6 +123,22 @@ export class Conflict extends Schema.TaggedError<Conflict>()("Conflict", {
      * only a client of 0.19.0 or later sends.
      */
     "watches-full",
+    /**
+     * The app is archived: it takes no writes and no pin until it is brought
+     * back. Only app requests, new in 0.19.0, answer it.
+     */
+    "app-archived",
+    /**
+     * The Pinned strip holds as many as it takes (`MAX_PINS`). Only pin
+     * changes from a server of 0.19.0 or later answer it.
+     */
+    "pins-full",
+    /**
+     * The Pinned strip changed after the client read it (`PinsVersion`):
+     * nothing was changed. The client reads it again and arranges it from
+     * there. Only `pins.arrange`, new in 0.19.0, answers it.
+     */
+    "pins-stale",
     /** The connector's server did not answer as asked, or cannot be reached now. */
     "connector-unavailable",
     /**
@@ -296,6 +314,17 @@ export class Invalid extends Schema.TaggedError<Invalid>()("Invalid", {
      * definition. Only `theme.save`, new in 0.15.0, answers it.
      */
     "theme",
+    /**
+     * An earlier version of a bot app that cannot be restored: its data the
+     * server no longer keeps, or would not fit the app's limits. Only
+     * `app.restore`, new in 0.19.0, answers it.
+     */
+    "app-version",
+    /**
+     * A Pinned strip naming something that no longer exists. Only
+     * `pins.arrange`, new in 0.19.0, answers it.
+     */
+    "pins",
     /**
      * A change the bookmarks' tree cannot take (see `BookmarkRpcs`). Only
      * bookmark requests, new in 0.17.0, answer it.

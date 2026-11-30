@@ -60,6 +60,7 @@ import { secretClipboard } from "@j3-bots/client-runtime/presentation";
 import { desktopIcon, renderAppIcon } from "@j3-bots/design-tokens/raster";
 import { opensBrowser } from "./browserSwitch.ts";
 import * as Appearance from "./appearance.ts";
+import * as AppWindows from "./appWindows.ts";
 import * as AppLinks from "./appLinks.ts";
 import * as DefaultBrowser from "./defaultBrowser.ts";
 import * as Autostart from "./autostart.ts";
@@ -162,17 +163,17 @@ const isAborted = (error: unknown): boolean =>
   error instanceof Error && Reflect.get(error, "code") === "ERR_ABORTED";
 
 /**
- * Takes quick access's page off its window, once there is one: it shares the
- * main window's storage, and a page left on it would write to what is being
- * cleared.
+ * Takes the other windows' pages away, once there are any: quick access's off
+ * its window, and the apps' windows closed. They share the main window's
+ * storage, and a page left on one would write to what is being cleared.
  */
-let unloadQuickAccess: Effect.Effect<void> = Effect.void;
+let unloadOtherPages: Effect.Effect<void> = Effect.void;
 
 /** The page that sent `event`, as the server choice acts on it. */
 const pageOf = (event: IpcMainInvokeEvent): ServerChoice.Page => ({
   // The credential, drafts and unsent messages, all in IndexedDB. Preferences
   // in local storage (appearance, language) belong to the device and stay.
-  clearStorage: Effect.suspend(() => unloadQuickAccess).pipe(
+  clearStorage: Effect.suspend(() => unloadOtherPages).pipe(
     Effect.andThen(
       Effect.tryPromise({
         try: () => event.sender.session.clearStorageData({ storages: ["indexdb"] }),
@@ -630,6 +631,12 @@ const program = Effect.gen(function* () {
   // Before the window: its controls and background take the appearance kept
   // from the last launch, so nothing shows in the other theme before the page paints.
   const appearance = yield* Appearance.start();
+  // Linux shows a window with the icon it is given. Windows takes the
+  // executable's, the icon file with each size it draws; macOS the bundle's.
+  const windowIcon =
+    process.platform === "linux"
+      ? nativeImage.createFromBuffer(Buffer.from(renderAppIcon(desktopIcon(256))))
+      : null;
   const window = WindowControls.windowWithControls(CONTROLS_ROW.main, {
     ...placed.bounds,
     minWidth: MIN_SIZE.width,
@@ -637,11 +644,7 @@ const program = Effect.gen(function* () {
     show: false,
     title: "J3 Bots",
     backgroundColor: appearance.windowBackground(),
-    // Linux shows the window with the icon it is given. Windows takes the
-    // executable's, the icon file with each size it draws; macOS the bundle's.
-    ...(process.platform === "linux"
-      ? { icon: nativeImage.createFromBuffer(Buffer.from(renderAppIcon(desktopIcon(256)))) }
-      : {}),
+    ...(windowIcon === null ? {} : { icon: windowIcon }),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(app.getAppPath(), "dist", "preload.cjs"),
@@ -800,7 +803,14 @@ const program = Effect.gen(function* () {
     },
     reader,
   });
-  unloadQuickAccess = quickAccess.unload;
+  const appWindows = yield* AppWindows.serve({
+    appOrigin: APP_ORIGIN,
+    preload,
+    fromApp,
+    backgroundColor: () => appearance.windowBackground(),
+    icon: windowIcon,
+  });
+  unloadOtherPages = Effect.andThen(quickAccess.unload, appWindows.closeAll);
   const recorder = yield* Recorder.serve({
     main: window,
     appOrigin: APP_ORIGIN,

@@ -5,7 +5,7 @@
  * a page of its own at its path. Each one loads only the sentences its code
  * can show (i18n/plugin.ts).
  */
-export const WINDOWS = ["app", "quick", "record", "browser"] as const;
+export const WINDOWS = ["app", "quick", "record", "browser", "app-window"] as const;
 export type WebWindow = (typeof WINDOWS)[number];
 
 /**
@@ -18,6 +18,7 @@ export const WINDOW_ROUTES: Readonly<Record<WebWindow, string>> = {
   quick: "quick",
   record: "record",
   browser: "browser",
+  "app-window": "app-window",
 };
 
 /** The window a page at `pathname` is part of. */

@@ -7,6 +7,8 @@ import { AttachmentOffsets, BotFile, MessageAttachments } from "./attachment.ts"
 import { SkillRpcs } from "./skill.ts";
 import { TailscaleRpcs } from "./tailscale.ts";
 import { BookmarkRpcs } from "./bookmark.ts";
+import { BotAppRpcs } from "./botApp.ts";
+import { Pins, PinsVersion } from "./pin.ts";
 import { ThemeRpcs } from "./theme.ts";
 import { VoiceRpcs } from "./voice.ts";
 import {
@@ -186,7 +188,8 @@ import { BotTemplate, TemplateTooLarge } from "./template.ts";
 // `quoteComments`, to record the screen only once it carries
 // `screenRecordings`, writes down a recording's voice only once it carries
 // `recordingTranscripts`, offers saved themes only once it carries `themes`,
-// and bookmarks only once it carries `bookmarks` (docs/architecture/clients.md,
+// bookmarks only once it carries `bookmarks`, and bot apps only once it
+// carries `apps` (docs/architecture/clients.md,
 // "Protocol compatibility").
 // ---------------------------------------------------------------------------
 
@@ -222,7 +225,9 @@ const HistoryLimit = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 20
  * Who the operator has, and what each is doing. `sections` are every section,
  * in the operator's order: always in a snapshot from a server that has them,
  * and in a change only when the sections themselves changed, replacing the
- * ones the client holds. A section's bots change as upserted bots.
+ * ones the client holds. A section's bots change as upserted bots. `pins` is
+ * the Pinned strip in its order, sent the same way: in every snapshot from a
+ * server that has it, and in a change only when the strip changed.
  */
 export const RosterRpcs = RpcGroup.make(
   Rpc.make("roster.subscribe", {
@@ -230,6 +235,15 @@ export const RosterRpcs = RpcGroup.make(
       Schema.TaggedStruct("snapshot", {
         items: Schema.Array(RosterItem),
         sections: Schema.optionalKey(Schema.Array(Section)),
+        /**
+         * The Pinned strip, first to last, from a server that orders it
+         * (decision 0132): bots, rooms and apps together. `Bot.pinned` and
+         * `Room.pinned` say the same of each, for a client that predates it;
+         * a client that has `pins` draws the strip in this order.
+         */
+        pins: Schema.optionalKey(Pins),
+        /** The strip's version, with `pins`: what `pins.arrange` names. */
+        pinsVersion: Schema.optionalKey(PinsVersion),
         /**
          * Always `true` from a server that takes `message.send`'s
          * `conversationMentions`; a client offers `@` in a bot's
@@ -287,6 +301,12 @@ export const RosterRpcs = RpcGroup.make(
          */
         bookmarks: Schema.optionalKey(Schema.Literal(true)),
         /**
+         * Always `true` from a server that keeps bot apps (decision 0131)
+         * and serves `BotAppRpcs`; a client shows apps, their Pinned tiles
+         * and the Apps page only then.
+         */
+        apps: Schema.optionalKey(Schema.Literal(true)),
+        /**
          * Always `true` from a server that serves `secrets.matchLogins`; a
          * client tells a login it would bring in from one already saved
          * only then.
@@ -314,9 +334,26 @@ export const RosterRpcs = RpcGroup.make(
         upsert: Schema.Array(RosterItem),
         remove: Schema.Array(RosterItemKey),
         sections: Schema.optionalKey(Schema.Array(Section)),
+        /** The whole Pinned strip again, only when it changed, with its version. */
+        pins: Schema.optionalKey(Pins),
+        pinsVersion: Schema.optionalKey(PinsVersion),
       }),
     ]),
     stream: true,
+  }),
+  /**
+   * Sets the Pinned strip, first to last, as the operator arranged it: what
+   * it leaves out is unpinned. Something hidden or an archived app is left
+   * out of it, and something that no longer exists refuses the whole order
+   * (`Invalid("pins")`). `version` is the strip's version the order was made
+   * from; once the strip has changed since, nothing changes
+   * (`Conflict("pins-stale")`), and the client arranges it again from the
+   * strip as it is now. Only a server whose roster snapshot carries
+   * `pins` serves it.
+   */
+  Rpc.make("pins.arrange", {
+    payload: { ...command, pins: Pins, version: PinsVersion },
+    error: CommandError,
   }),
 );
 
@@ -464,6 +501,10 @@ export const EntryRpcs = RpcGroup.make(
    * `Conflict("card-closed")` once the card has closed, by another device's
    * answer or by expiring.
    *
+   * A bot's ask to delete an app (`bot-app-delete`) takes `bot-app-delete`,
+   * which deletes it, or a dismissal, which keeps it; either wakes the bot
+   * to say so.
+   *
    * A bot's ask for a secret (`secret-ask`) takes only a dismissal, its
    * Decline, which closes it as declined and wakes the bot to say so; it is
    * saved with `secrets.add`, or `secrets.addFromAsk` for one with `values`.
@@ -485,6 +526,11 @@ export const EntryRpcs = RpcGroup.make(
         Schema.TaggedStruct("approval", { decision: ApprovalDecision }),
         Schema.TaggedStruct("browser-help", { outcome: Schema.Literals(["done", "declined"]) }),
         Schema.TaggedStruct("connector-input", { answer: ElicitationAnswer }),
+        /**
+         * The operator's yes to a bot's `bot-app-delete`: the app, its
+         * versions and its records are deleted. Their no is `dismiss`.
+         */
+        Schema.TaggedStruct("bot-app-delete", {}),
         /**
          * The operator's yes to a bot's `connector-ask`: with the client they
          * registered for an own app, null for an address in their own network.
@@ -1875,5 +1921,6 @@ export const J3Rpcs = RosterRpcs.merge(
   VoiceRpcs,
   ThemeRpcs,
   BookmarkRpcs,
+  BotAppRpcs,
   TailscaleRpcs,
 );

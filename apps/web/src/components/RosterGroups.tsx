@@ -4,22 +4,44 @@ import { useRender } from "@base-ui/react/use-render";
 import {
   type Avatar,
   type Bot,
+  type BotAppId,
+  type BotAppSummary,
   type BotId,
+  type PinKey,
+  pinKeyText,
   type RosterItem,
   type RosterItemKey,
   type Section,
   type SectionId,
   SECTION_NAME_LENGTH,
 } from "@j3-bots/contracts";
-import { type BotItem, rosterKeyOf, rosterKeyText } from "@j3-bots/client-runtime/presentation";
+import {
+  type BotItem,
+  type PinnedTile as PinnedTileModel,
+  pinKeyOf,
+  type RoomItem,
+  rosterKeyOf,
+  rosterKeyText,
+} from "@j3-bots/client-runtime/presentation";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, TheaterIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  PinOffIcon,
+  TheaterIcon,
+} from "lucide-react";
 import { type ComponentProps, type ReactElement, type ReactNode, useState } from "react";
 import { useBots, useI18n } from "../app/context";
 import { cn } from "../lib/cn";
 import type { DataAttributes } from "../lib/dataAttributes";
 import { LiveBotAvatar } from "./avatar/mood";
+import { RoomAvatar } from "./avatar/BotAvatar";
+import { AppTile } from "./apps/parts";
+import { MenuItem, MenuSeparator } from "./ui/menu";
 import { AvatarMarks } from "./avatar/AvatarMarks";
 import { cardFace, cardRegion, useBotCard } from "./BotCard";
 import { type RosterMenuContext, RosterItemRows, SectionRowsOf, WithMenu } from "./RosterMenu";
@@ -138,34 +160,218 @@ function PinnedTile({ item, selected, render, ...props }: PinnedTileProps) {
   return useRender({ defaultTagName: "button", render, props: mergeProps<"button">(own, props) });
 }
 
-/** The pinned bots, above everything else, as a grid of large avatars. */
-export function PinnedBots({
-  items,
+/** What the Pinned strip does beyond the roster's rows: its apps, and its order. */
+/** What an app's tile in the Pinned strip leads to and does. */
+export interface PinnedApps {
+  /** The element an app's tile renders as: a link to the app's own screen. */
+  readonly appLink: (appId: BotAppId) => ReactElement;
+  /** The app open on its own screen, if one is. */
+  readonly selectedApp: BotAppId | null;
+  readonly unpinApp: (appId: BotAppId) => void;
+}
+
+export interface PinnedStripActions extends PinnedApps {
+  /** Moves a tile to `to` among those drawn; null where the server does not order the strip. */
+  readonly move: ((key: PinKey, to: number) => void) | null;
+}
+
+/**
+ * The Pinned strip, above everything else, as a grid of large tiles: bots,
+ * rooms and apps, in the order the person gave it, which they change by
+ * dragging a tile or with Move left and Move right in its menu.
+ */
+export function PinnedStrip({
+  tiles,
   selected,
   rowLink,
   menu,
+  actions,
 }: {
-  items: ReadonlyArray<BotItem>;
+  tiles: ReadonlyArray<PinnedTileModel>;
   selected: RosterItemKey | null;
   rowLink: (item: RosterItem) => ReactElement;
   menu: RosterMenuContext;
+  actions: PinnedStripActions;
+}) {
+  const { t } = useI18n();
+  const [dragged, setDragged] = useState<PinKey | null>(null);
+  const { move } = actions;
+  return (
+    <section aria-label={t("roster.pinned")} className="grid grid-cols-4 gap-1 pb-2">
+      {tiles.map((tile, index) => {
+        const key = pinKeyOf(tile);
+        const name = tile._tag === "app" ? tile.app.name : tileName(tile);
+        const moveRows =
+          move === null ? null : (
+            <MoveRows
+              onLeft={index > 0 ? () => move(key, index - 1) : null}
+              onRight={index < tiles.length - 1 ? () => move(key, index + 1) : null}
+            />
+          );
+        return (
+          <div
+            key={pinKeyText(key)}
+            className="min-w-0"
+            draggable={move !== null}
+            onDragStart={(event) => {
+              event.dataTransfer.effectAllowed = "move";
+              setDragged(key);
+            }}
+            onDragOver={(event) => {
+              if (dragged === null) return;
+              event.preventDefault();
+              event.dataTransfer.dropEffect = "move";
+            }}
+            onDrop={(event) => {
+              if (dragged === null || move === null) return;
+              event.preventDefault();
+              move(dragged, index);
+              setDragged(null);
+            }}
+            onDragEnd={() => setDragged(null)}
+          >
+            <WithMenu
+              rows={
+                <>
+                  {tile._tag === "app" ? (
+                    <MenuItem icon={<PinOffIcon />} onClick={() => actions.unpinApp(tile.app.id)}>
+                      {t("roster.unpin")}
+                    </MenuItem>
+                  ) : (
+                    <RosterItemRows item={tile.item} menu={menu} />
+                  )}
+                  {moveRows !== null && <MenuSeparator />}
+                  {moveRows}
+                </>
+              }
+              label={t("roster.menu", { name })}
+              className={cn(
+                "min-w-0",
+                dragged !== null && pinKeyText(dragged) === pinKeyText(key) && "opacity-50",
+              )}
+              buttonClassName="top-0.5 right-0.5"
+            >
+              {tile._tag === "bot" ? (
+                <PinnedTile
+                  item={tile.item}
+                  selected={isSelected(tile.item, selected)}
+                  render={rowLink(tile.item)}
+                />
+              ) : tile._tag === "room" ? (
+                <PinnedRoom
+                  item={tile.item}
+                  selected={isSelected(tile.item, selected)}
+                  render={rowLink(tile.item)}
+                />
+              ) : (
+                <PinnedApp
+                  app={tile.app}
+                  selected={actions.selectedApp === tile.app.id}
+                  render={actions.appLink(tile.app.id)}
+                />
+              )}
+            </WithMenu>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+const tileName = (tile: Exclude<PinnedTileModel, { readonly _tag: "app" }>) =>
+  tile._tag === "bot" ? tile.item.bot.profile.name : tile.item.room.name;
+
+/** Move left and Move right, for a tile's place in the strip without dragging. */
+function MoveRows({
+  onLeft,
+  onRight,
+}: {
+  onLeft: (() => void) | null;
+  onRight: (() => void) | null;
 }) {
   const { t } = useI18n();
   return (
-    <section aria-label={t("roster.pinned")} className="grid grid-cols-4 gap-1 pb-2">
-      {items.map((item) => (
-        <WithMenu
-          key={item.bot.id}
-          rows={<RosterItemRows item={item} menu={menu} />}
-          label={t("roster.menu", { name: item.bot.profile.name })}
-          className="min-w-0"
-          buttonClassName="top-0.5 right-0.5"
-        >
-          <PinnedTile item={item} selected={isSelected(item, selected)} render={rowLink(item)} />
-        </WithMenu>
-      ))}
-    </section>
+    <>
+      {onLeft !== null && (
+        <MenuItem icon={<ArrowLeftIcon />} onClick={onLeft}>
+          {t("roster.moveLeft")}
+        </MenuItem>
+      )}
+      {onRight !== null && (
+        <MenuItem icon={<ArrowRightIcon />} onClick={onRight}>
+          {t("roster.moveRight")}
+        </MenuItem>
+      )}
+    </>
   );
+}
+
+const tileClass =
+  "group/row pressable flex w-full flex-col items-center gap-1.5 rounded-lg px-1 pt-2.5 pb-2 hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent data-selected:bg-muted";
+
+interface PinnedRoomProps extends useRender.ComponentProps<"button"> {
+  readonly item: RoomItem;
+  readonly selected: boolean;
+}
+
+/** A pinned room: its members' faces, its name under them, and a dot while something is unread. */
+function PinnedRoom({ item, selected, render, ...props }: PinnedRoomProps) {
+  const { t } = useI18n();
+  const bots = useBots();
+  const { room } = item;
+  const own: ComponentProps<"button"> & DataAttributes = {
+    className: tileClass,
+    type: render ? undefined : "button",
+    "data-selected": selected ? "" : undefined,
+    "aria-current": selected ? "page" : undefined,
+    "data-roster-row": rosterKeyText(rosterKeyOf(item)),
+    children: (
+      <>
+        <span className="flex size-13 items-center justify-center">
+          <RoomAvatar members={memberAvatarsOf(item, bots)} size={52} />
+        </span>
+        <span className="flex max-w-full items-center gap-1">
+          <span className={cn("truncate text-xs", item.unread ? "font-semibold" : "font-medium")}>
+            {room.name}
+          </span>
+          {item.unread && (
+            <span className="size-1.5 shrink-0 rounded-pill bg-accent">
+              <span className="sr-only">{t("roster.unread")}</span>
+            </span>
+          )}
+        </span>
+      </>
+    ),
+  };
+  return useRender({ defaultTagName: "button", render, props: mergeProps<"button">(own, props) });
+}
+
+interface PinnedAppProps extends useRender.ComponentProps<"a"> {
+  readonly app: BotAppSummary;
+  readonly selected: boolean;
+}
+
+/** A pinned app: its mark in its maker's color with the maker's face on it, and its name. */
+function PinnedApp({ app, selected, render, ...props }: PinnedAppProps) {
+  const own: ComponentProps<"a"> & DataAttributes = {
+    className: tileClass,
+    "data-selected": selected ? "" : undefined,
+    "aria-current": selected ? "page" : undefined,
+    children: (
+      <>
+        <span className="flex size-13 items-center justify-center">
+          <AppTile
+            app={app}
+            size={46}
+            badge
+            className="[--avatar-cutout:var(--sidebar)] group-hover/row:[--avatar-cutout:var(--row-hover)] group-data-selected/row:[--avatar-cutout:var(--muted)]"
+          />
+        </span>
+        <span className="max-w-full truncate text-xs font-medium">{app.name}</span>
+      </>
+    ),
+  };
+  return useRender({ defaultTagName: "a", render, props: mergeProps<"a">(own, props) });
 }
 
 /** A section's name, being typed: Enter or leaving the field keeps it, Escape does not. */

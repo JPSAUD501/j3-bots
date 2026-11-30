@@ -4,6 +4,8 @@ import type {
   BotId,
   EntryOrder,
   EntryTarget,
+  Pins,
+  PinsVersion,
   RoomId,
   RosterItem,
   RosterItemKey,
@@ -19,6 +21,7 @@ import {
   Actions,
   type IntentResult,
   intentResult,
+  refusedWith,
   roomStopAction,
   stopAction,
 } from "../intents/Actions.ts";
@@ -149,6 +152,27 @@ export class Roster extends Context.Service<
      * login and show its key.
      */
     readonly personLogins: Readable<boolean>;
+    /**
+     * Whether the server keeps the person's bot apps (`apps`, decision 0131),
+     * as its latest roster snapshot says. Only then does a client show them.
+     */
+    readonly apps: Readable<boolean>;
+    /** `themesOn` for `apps`: whether the server behind `client` keeps bot apps. */
+    readonly appsOn: (client: J3RpcClient) => Effect.Effect<boolean>;
+    /**
+     * The Pinned strip, first to last, bots, rooms and apps together
+     * (decision 0132), or null from a server that does not order it: the
+     * client then pins as `Bot.pinned` and `Room.pinned` say.
+     */
+    readonly pins: Readable<Pins | null>;
+    /**
+     * Sets the Pinned strip to what `arrange` makes of it, first to last:
+     * what it leaves out is unpinned. Only while `pins` is not null. When
+     * another device or a bot changed the strip first, `arrange` is applied
+     * again to the strip as it is now (`Conflict("pins-stale")`), so no
+     * change is lost to another.
+     */
+    readonly arrangePins: (arrange: (pins: Pins) => Pins) => Effect.Effect<IntentResult>;
     /** Pins, hides, makes primary or moves the bot between sections. */
     readonly placeBot: (botId: BotId, placement: BotPlacement) => Effect.Effect<IntentResult<Bot>>;
     /**
@@ -192,6 +216,11 @@ const targetOf = (item: RosterItem): EntryTarget =>
     ? { _tag: "conversation", botId: item.bot.id }
     : { _tag: "room", roomId: item.room.id };
 
+/** How many times an arrangement of the Pinned strip is made before a change keeps beating it. */
+const ARRANGE_ATTEMPTS = 3;
+/** How long a refused arrangement waits to hear of the strip that beat it. */
+const STRIP_WAIT = "10 seconds";
+
 export const layer = Layer.effect(
   Roster,
   Effect.gen(function* () {
@@ -210,6 +239,14 @@ export const layer = Layer.effect(
     const sharedBrowser = new Cell(false);
     const bookmarks = new Cell(false);
     const personLogins = new Cell(false);
+    const apps = new Cell(false);
+    // The strip with its version, which an arrangement names: one value, so
+    // nothing ever reads the one without the other as it was with it.
+    const strip = new Cell<{ readonly pins: Pins; readonly version: PinsVersion } | null>(null);
+    const pins: Readable<Pins | null> = {
+      get: () => strip.get()?.pins ?? null,
+      subscribe: strip.subscribe,
+    };
     // The session whose snapshot came last, with what it said of what the server serves.
     const snapshotOf = new Cell<{
       readonly client: J3RpcClient;
@@ -218,6 +255,7 @@ export const layer = Layer.effect(
       readonly bookmarks: boolean;
       readonly loginMatches: boolean;
       readonly t3Code: boolean;
+      readonly apps: boolean;
     } | null>(null);
 
     yield* connection
@@ -249,6 +287,12 @@ export const layer = Layer.effect(
                     sharedBrowser.set(frame.sharedBrowser === true);
                     bookmarks.set(frame.bookmarks === true);
                     personLogins.set(frame.personLogins === true);
+                    apps.set(frame.apps === true);
+                    strip.set(
+                      frame.pins === undefined
+                        ? null
+                        : { pins: frame.pins, version: frame.pinsVersion ?? 0 },
+                    );
                     snapshotOf.set({
                       client,
                       themes: frame.themes === true,
@@ -256,10 +300,14 @@ export const layer = Layer.effect(
                       bookmarks: frame.bookmarks === true,
                       loginMatches: frame.loginMatches === true,
                       t3Code: frame.t3Code === true,
+                      apps: frame.apps === true,
                     });
                     return state.set(ready(frame.items));
                   }
                   if (frame.sections !== undefined) sections.set(frame.sections);
+                  if (frame.pins !== undefined) {
+                    strip.set({ pins: frame.pins, version: frame.pinsVersion ?? 0 });
+                  }
                   const current = state.get();
                   if (current._tag === "loading") return;
                   const byKey = new Map(current.value.map((item) => [keyOf(item), item]));
@@ -312,6 +360,27 @@ export const layer = Layer.effect(
       return yield* connection
         .call((client) => client["bot.update"]({ commandId, botId, ...placement }))
         .pipe(Effect.exit, Effect.map(intentResult));
+    });
+
+    const arrangePins = Effect.fn("Roster.arrangePins")(function* (arrange: (pins: Pins) => Pins) {
+      for (let attempt = 1; ; attempt++) {
+        const drawn = strip.get();
+        // A server that does not order the strip does not serve `pins.arrange`.
+        if (drawn === null) return { _tag: "failed", failure: { _tag: "unexpected" } } as const;
+        const { version } = drawn;
+        const commandId = yield* actions.commandId;
+        const result = yield* connection
+          .call((client) =>
+            client["pins.arrange"]({ commandId, pins: arrange(drawn.pins), version }),
+          )
+          .pipe(Effect.exit, Effect.map(intentResult));
+        if (attempt === ARRANGE_ATTEMPTS || !refusedWith(result, "pins-stale")) return result;
+        // The strip changed first: arrange again once this device has it.
+        const heard = yield* waitFor(strip, (now) => now !== null && now.version !== version).pipe(
+          Effect.timeoutOption(STRIP_WAIT),
+        );
+        if (heard._tag === "None") return result;
+      }
     });
 
     const markRead = Effect.fn("Roster.markRead")(function* (
@@ -394,6 +463,13 @@ export const layer = Layer.effect(
         return last?.t3Code === true;
       }),
       personLogins,
+      apps,
+      appsOn: Effect.fn("Roster.appsOn")(function* (client: J3RpcClient) {
+        const last = yield* waitFor(snapshotOf, (now) => now?.client === client);
+        return last?.apps === true;
+      }),
+      pins,
+      arrangePins,
       stop,
       stopRoom,
       forceStop,

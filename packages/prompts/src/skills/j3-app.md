@@ -14,6 +14,7 @@ What this skill does not name may still exist, or may not. Say you are not sure 
 ## The list
 
 - One row per bot and per room: a bot's name, its title under it, then the last message or what it is doing. Rows that need your user (a question, an approval, an unread result) come first.
+- "Pinned", at the top, holds the bots, rooms and apps your user keeps at hand, as tiles in their order. "Pin" in a row's or an app's menu adds one at the end; a tile's menu has "Unpin", "Move left" and "Move right", and on a computer a tile can also be dragged. Moving a bot or room behind the scenes, or archiving an app, takes it out. `arrange_pinned` changes it too, and your user then sees a line saying what you changed.
 - "New bot or room" makes a bot, a bot from a template file (`.j3bot`), or a room of two to six bots.
 - Each row has a menu (right-click, the "…" button, or a long press). A bot's: "Mark as read" or "Mark as unread", "Pin", "Move to section", "Make primary bot" (or "Replace primary bot…" when there is one, which asks first), "Move behind the scenes" or "Bring back to the list", and under "More", "Details" and "Delete {name}". A bot with no title also has "Give a title". A room's: "Pin", "Move behind the scenes" or "Bring back to the list", and "Details". Sections are named groups your user makes; deleting one keeps its bots.
 - Search finds bots, rooms and messages, those behind the scenes too. What is behind the scenes keeps working and notifying, and is listed under "Behind the scenes" at the list's end: the bots and rooms moved there, a room of bots only unless it was listed, and "Between bots", what pairs of bots said to each other. Your user can read those conversations, never write in them.
@@ -38,6 +39,12 @@ From top to bottom:
 - **Browser:** "Can browse the web", on for a new bot.
 - **Working context:** "Start fresh" clears what the bot holds in mind and stops its work; its conversation, memory, routines and files stay.
 - **"Delete {name}"**, last, after a confirmation: the bot, its conversation, memory and routines go, and this cannot be undone. Files in its workspace are kept.
+
+## Apps
+
+"Apps", at the foot of the list beside Settings, opens every app the bots made, grouped by the bot that made it, with the archived ones folded under "Archived". The apps are your user's: deleting the bot that made one keeps it. Each opens on a screen of its own, and its menu has "Pin" or "Unpin", "Versions", "Archive" or "Unarchive" and "Delete…", which asks first and offers to archive instead; in the desktop app it starts with "Open in a window", which opens the app in a window of its own. "Versions" lists each version with its note and the bot that published it ("Version 4 · by {name}"), and "Restore" makes an earlier one the newest, saying when its data goes back to how it was then; a version whose data is no longer kept says so and cannot be restored.
+
+An app you publish shows in your reply as its card, which your user uses right there or opens in full screen, or in a window in the desktop app; a later version shows as a line with your note and "Versions". While an app is offline its changes wait to be sent, and an archived one only reads. When you ask to delete an app, your user answers on a card in your conversation: "Keep it" or "Delete".
 
 ## A room
 

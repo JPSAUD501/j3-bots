@@ -10,6 +10,7 @@ import {
   type QuestionAnswers,
   type QuestionEntry,
   RoomId,
+  type BotAppDeleteEntry,
   type ConnectorAskEntry,
   type SecretAskEntry,
   type WholeQuestion,
@@ -37,6 +38,7 @@ import { SettingsStore } from "../settings/SettingsStore.ts";
 import { json, Time, timeText } from "../persistence/columns.ts";
 import { Ids } from "../Ids.ts";
 import { transactional } from "../persistence/transaction.ts";
+import { BotApps } from "../apps/BotApps.ts";
 import { ConnectorAsks } from "../connectors/ConnectorAsks.ts";
 import { SecretAsks } from "../secrets/SecretAsks.ts";
 import { askAnswer, fitsAlone, operatorZone, WIDEST_ROOM_NAME } from "./envelopes.ts";
@@ -203,6 +205,7 @@ export const layer = Layer.effect(
     const settings = yield* SettingsStore;
     const secretAsks = yield* SecretAsks;
     const connectorAsks = yield* ConnectorAsks;
+    const botApps = yield* BotApps;
     const transaction = transactional(sql);
     const { sessionLost } = sessionLoss(sql, entries, yield* Ledger, yield* WorkSteps, signals);
 
@@ -349,6 +352,20 @@ export const layer = Layer.effect(
       }
     });
 
+    /**
+     * A bot's ask to delete an app takes only a dismissal here, its Keep,
+     * which closes it and wakes the bot; the operator's yes deletes the app
+     * (`BotApps.confirmDelete`).
+     */
+    const declineAppDelete = Effect.fn("Cards.declineAppDelete")(function* (
+      card: BotAppDeleteEntry,
+      answer: CardAnswer,
+    ) {
+      if (answer._tag !== "dismiss") return yield* new Invalid({ reason: "answer" });
+      if (!(yield* botApps.declineDelete(card)))
+        return yield* new Conflict({ reason: "card-closed" });
+    });
+
     const answer = Effect.fn("Cards.answer")(function* (input: {
       readonly commandId: CommandId;
       readonly entryId: EntryId;
@@ -370,6 +387,7 @@ export const layer = Layer.effect(
           }
           if (card._tag === "secret-ask") return yield* declineSecret(card, input.answer);
           if (card._tag === "connector-ask") return yield* declineConnector(card, input.answer);
+          if (card._tag === "bot-app-delete") return yield* declineAppDelete(card, input.answer);
           return yield* answerRequest(input.entryId, input.commandId, input.answer);
         }),
       });

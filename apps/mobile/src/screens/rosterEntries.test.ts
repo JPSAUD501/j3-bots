@@ -142,7 +142,11 @@ describe("rosterSizes", () => {
 describe("rosterEntries", () => {
   it("lists the band first, even empty, then the rows, then the way behind the scenes", () => {
     const entries = rosterEntries(
-      arranged({ pinned: [bot("Ada")], main: [bot("Bo"), bot("Cy")], hidden: [bot("Di")] }),
+      arranged({
+        pinned: [{ _tag: "bot", item: bot("Ada") }],
+        main: [bot("Bo"), bot("Cy")],
+        hidden: [bot("Di")],
+      }),
       [],
       412,
       new Set(),

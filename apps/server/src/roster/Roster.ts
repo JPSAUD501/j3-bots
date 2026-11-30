@@ -2,6 +2,8 @@
 import type {
   Bot,
   Entry,
+  PinKey,
+  PinsVersion,
   Room,
   RoomId,
   RosterItem,
@@ -19,6 +21,7 @@ import { BotStore } from "../bots/BotStore.ts";
 import { Entries } from "../entries/Entries.ts";
 import { previewOf } from "../entries/preview.ts";
 import { ChangeLog, type ChangeScope } from "../persistence/ChangeLog.ts";
+import { PinStore } from "../pins/PinStore.ts";
 import { Rooms } from "../rooms/Rooms.ts";
 import { Sections } from "../sections/Sections.ts";
 import { type RoomActivity, RoomStates } from "../turns/RoomStates.ts";
@@ -30,6 +33,9 @@ export type RosterFrame =
       readonly _tag: "snapshot";
       readonly items: ReadonlyArray<RosterItem>;
       readonly sections: ReadonlyArray<Section>;
+      /** The Pinned strip, first to last (decision 0132), and its version. */
+      readonly pins: ReadonlyArray<PinKey>;
+      readonly pinsVersion: PinsVersion;
       /** `message.send` takes `conversationMentions`, so clients offer `@` in a bot's conversation. */
       readonly conversationMentions: true;
       /** `message.send` takes `quotes`, so clients offer Reply and Quote. */
@@ -48,6 +54,8 @@ export type RosterFrame =
       readonly sharedBrowser: true;
       /** The server keeps the person's bookmarks (`BookmarkRpcs`, decision 0113). */
       readonly bookmarks: true;
+      /** The server keeps bot apps (`BotAppRpcs`, decision 0131). */
+      readonly apps: true;
       /** `secrets.matchLogins` compares a login with the saved ones. */
       readonly loginMatches: true;
       /** The server connects the person's own T3 Code (`T3CodeRpcs`, `withLoopback`, decision 0116). */
@@ -61,7 +69,13 @@ export type RosterFrame =
       readonly remove: ReadonlyArray<RosterItemKey>;
       /** Every section, when the sections changed. */
       readonly sections?: ReadonlyArray<Section>;
+      /** The whole Pinned strip and its version, when it changed. */
+      readonly pins?: ReadonlyArray<PinKey>;
+      readonly pinsVersion?: PinsVersion;
     };
+
+/** The scopes the roster follows: its items, its sections and the Pinned strip. */
+type RosterScope = Exclude<ChangeScope, { readonly _tag: "routines" | "app" | "apps" }>;
 
 const itemKey = (item: RosterItem) =>
   item._tag === "bot" ? `bot:${item.bot.id}` : `room:${item.room.id}`;
@@ -126,6 +140,7 @@ export const layer = Layer.effect(
     const bots = yield* BotStore;
     const rooms = yield* Rooms;
     const sections = yield* Sections;
+    const pins = yield* PinStore;
     const entries = yield* Entries;
     const changes = yield* ChangeLog;
     const roomStates = yield* RoomStates;
@@ -174,6 +189,7 @@ export const layer = Layer.effect(
         const signals = yield* changes.subscribe;
         const snapshot = yield* items;
         const sectionsNow = yield* sections.list;
+        const pinsNow = yield* pins.strip;
         // The activity each active room was last sent with, to this subscriber.
         const sentActivity = new Map<RoomId, RoomActivity>();
         // Each item as this subscriber last got it. A change signals a bot or a
@@ -217,9 +233,17 @@ export const layer = Layer.effect(
         });
 
         /** The frame for one changed scope: the item as it is now, or its removal. */
-        const changedOf = Effect.fn("Roster.changedOf")(function* (
-          scope: Exclude<ChangeScope, { readonly _tag: "routines" }>,
-        ) {
+        const changedOf = Effect.fn("Roster.changedOf")(function* (scope: RosterScope) {
+          if (scope._tag === "pins") {
+            const strip = yield* pins.strip;
+            return {
+              _tag: "changed",
+              upsert: [],
+              remove: [],
+              pins: strip.pins,
+              pinsVersion: strip.version,
+            } satisfies RosterFrame;
+          }
           if (scope._tag === "sections") {
             return {
               _tag: "changed",
@@ -266,6 +290,8 @@ export const layer = Layer.effect(
             _tag: "snapshot",
             items: snapshot.map(sent),
             sections: sectionsNow,
+            pins: pinsNow.pins,
+            pinsVersion: pinsNow.version,
             conversationMentions: true,
             quotes: true,
             quoteComments: true,
@@ -275,14 +301,15 @@ export const layer = Layer.effect(
             themes: true,
             sharedBrowser: true,
             bookmarks: true,
+            apps: true,
             loginMatches: true,
             t3Code: true,
             personLogins: true,
           }),
           Stream.fromSubscription(signals).pipe(
             Stream.filter(
-              (scope): scope is Exclude<ChangeScope, { readonly _tag: "routines" }> =>
-                scope._tag !== "routines",
+              (scope): scope is RosterScope =>
+                scope._tag !== "routines" && scope._tag !== "app" && scope._tag !== "apps",
             ),
             Stream.mapEffect(changedOf),
             Stream.filter(
@@ -290,7 +317,8 @@ export const layer = Layer.effect(
                 frame._tag !== "changed" ||
                 frame.upsert.length > 0 ||
                 frame.remove.length > 0 ||
-                frame.sections !== undefined,
+                frame.sections !== undefined ||
+                frame.pins !== undefined,
             ),
           ),
         );

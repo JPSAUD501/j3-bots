@@ -64,7 +64,8 @@ import { Apart, Profile, ProfileLine } from "./Profile.tsx";
 import { useBotCardPress } from "../components/BotCard.tsx";
 import { Icon } from "../components/Icon.tsx";
 import type { Navigation } from "../navigation.tsx";
-import { useBots, usePresentation } from "../presentation.tsx";
+import { useApps, useBots, usePresentation } from "../presentation.tsx";
+import { AppTile } from "../apps/parts.tsx";
 import { useReducedMotion } from "../motion.ts";
 import { useSay } from "../toast.tsx";
 import { Button, Switch } from "../ui.tsx";
@@ -76,14 +77,14 @@ import { useBotPlacing } from "../screens/placing.ts";
 import { BackstageNotice } from "./BackstageNotice.tsx";
 import { useBotActions } from "./actions.ts";
 import { useOpenConnectors } from "../connectors/intents.ts";
-import { ConnectorTile, StatusWord } from "../connectors/parts.tsx";
+import { ConnectorTile, OpenRow, StatusWord } from "../connectors/parts.tsx";
 import { StopRow, useFocusAfterStop } from "./StopRow.tsx";
 
 /**
  * Answers: what is this bot, and what runs without me. Its profile, Stop
  * while it has work to stop, that it is behind the scenes while it is, its routines
  * with a switch to pause each, the files it sent, its memory, its
- * connectors, the teammates it wrote with, the model it runs on, a fresh
+ * connectors, the apps it made, the teammates it wrote with, the model it runs on, a fresh
  * start, and, last and apart, deleting it.
  */
 export function BotDetails({
@@ -112,6 +113,8 @@ export function BotDetails({
   const connectors = useConnectors();
   const pairs = usePairs();
   const teammates = pairs._tag === "ready" ? teammatesOf(bot.id, pairs.value) : [];
+  const library = useApps();
+  const apps = library === null ? [] : [...library.values()].filter((app) => app.madeBy === bot.id);
   const { name, title, job } = bot.profile;
   const mode = permissionModeText(bot.permissionMode, ctx.i18n);
   const modelName = botModelName(engine._tag === "ready" ? engine.value : null, bot);
@@ -231,6 +234,34 @@ export function BotDetails({
           <BotConnectors bot={bot} connectors={connectorsOf(connectors.value, bot.id)} />
         )}
       </Section>
+
+      {/* Only a bot that made an app has this section. */}
+      {apps.length > 0 && (
+        <Section open title={t("details.apps")}>
+          {apps.map((app) => {
+            const detail = app.archived
+              ? `${t("apps.version", { version: app.version })} · ${t("apps.archivedGroup")}`
+              : t("apps.version", { version: app.version });
+            return (
+              <OpenRow
+                key={app.id}
+                label={`${app.name}, ${detail}`}
+                onPress={() => navigation.push("app", { appId: app.id })}
+              >
+                <AppTile app={app} size={32} />
+                <View className="min-w-0 flex-1">
+                  <Text numberOfLines={1} className="text-base font-medium text-foreground">
+                    {app.name}
+                  </Text>
+                  <Text numberOfLines={1} className="text-sm text-muted-foreground">
+                    {detail}
+                  </Text>
+                </View>
+              </OpenRow>
+            );
+          })}
+        </Section>
+      )}
 
       {/* Only a bot that wrote with a teammate has this section. */}
       {teammates.length > 0 && (

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /** Small builders for tests: one entry or bot, with only what a test cares about given. */
 import {
+  BotAppId,
+  BotAppSlug,
   BotId,
   EntryId,
   EntryOrder,
@@ -9,6 +11,7 @@ import {
   pairBotIds,
   ProviderId,
   type Bot,
+  type BotAppSummary,
   type BotState,
   type EntryPreview,
   type HandoffEntry,
@@ -149,12 +152,37 @@ export function bot(
   };
 }
 
-/** What wording a moment needs, in São Paulo, with the bots' and the rooms' names by id. */
+/** A bot app `maker` made, named `name`, at version 1 unless `extra` says otherwise. */
+export function botApp(
+  name: string,
+  maker: BotId,
+  extra: Partial<BotAppSummary> = {},
+): BotAppSummary {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  return {
+    id: BotAppId.make(`bapp_${slug.replace(/-/g, "").padEnd(16, "0")}`),
+    madeBy: maker,
+    slug: BotAppSlug.make(slug),
+    name,
+    description: null,
+    icon: "list-checks",
+    version: 1,
+    note: null,
+    pinned: false,
+    archived: false,
+    createdAt: at("2026-11-01T00:00:00Z"),
+    publishedAt: at("2026-11-01T00:00:00Z"),
+    ...extra,
+  };
+}
+
+/** What wording a moment needs, in São Paulo, with the bots', the rooms' and the apps' names by id. */
 export function context(
   now: string,
   locale: Language = "en",
   names: Record<string, string> = {},
   roomNames: Record<string, string> = {},
+  appNames: Record<string, string> = {},
 ): PresentationContext {
   return {
     i18n: createI18n(locale),
@@ -163,6 +191,7 @@ export function context(
     botName: (id) => names[id] ?? null,
     aiName: () => "Claude",
     roomName: (id) => roomNames[id] ?? null,
+    appName: (id) => appNames[id] ?? null,
   };
 }
 

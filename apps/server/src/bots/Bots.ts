@@ -60,6 +60,8 @@ import { openingUnsentSql } from "../turns/openings.ts";
 import { Wakes } from "../turns/Wakes.ts";
 import { freeAvatar } from "@j3-bots/design-tokens/names";
 import { type BotChanges, BotStore, type Chooser, type StoredBot } from "./BotStore.ts";
+import { PinStore } from "../pins/PinStore.ts";
+import { BotApps } from "../apps/BotApps.ts";
 import { EngineSessions } from "./EngineSessions.ts";
 import { SKILL_FILE } from "./Templates.ts";
 import { Workspaces } from "./Workspaces.ts";
@@ -267,7 +269,9 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const store = yield* BotStore;
+    const pins = yield* PinStore;
     const rooms = yield* Rooms;
+    const apps = yield* BotApps;
     const sections = yield* Sections;
     const attachments = yield* Attachments;
     const sessions = yield* EngineSessions;
@@ -492,6 +496,12 @@ export const layer = Layer.effect(
             const at = yield* DateTime.now;
             if (change.primary === true && !before.bot.primary) yield* makePrimary(at);
             yield* store.update(input.botId, change, at, input.chooser);
+            // A hidden bot is never in the strip (decision 0132).
+            if (change.hidden ?? before.bot.hidden) {
+              yield* pins.set({ _tag: "bot", botId: input.botId }, false);
+            } else if (change.pinned !== undefined) {
+              yield* pins.set({ _tag: "bot", botId: input.botId }, change.pinned);
+            }
             yield* settingsChanged;
             // Off, its browser takes it out of every tab once the change is saved.
             if (change.browser === false && before.bot.browser) {
@@ -903,6 +913,7 @@ export const layer = Layer.effect(
               // Its routines go with it: a run of their steps that is going ends first.
               yield* stops.stopRoutineRuns(input.botId);
               yield* rooms.releaseBot(input.botId);
+              yield* apps.botRemoved(input.botId);
               // What teammates sent it and it never read will not reach it:
               // their cards say so before its wakes and inbox go.
               yield* ledger.recipientRemoved(input.botId);
@@ -946,6 +957,7 @@ export const layer = Layer.effect(
           if (refusal !== undefined) return yield* refusal;
           if (target.bot.hidden !== input.hidden) {
             yield* store.setHidden(input.botId, input.hidden, yield* DateTime.now);
+            if (input.hidden) yield* pins.set({ _tag: "bot", botId: input.botId }, false);
             yield* changes.touch({ _tag: "bot", botId: input.botId });
           }
           return { id: input.botId, hidden: input.hidden };

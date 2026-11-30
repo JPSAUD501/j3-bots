@@ -113,6 +113,7 @@ export {
   type TeamNotice,
   teamNoticeLine,
 } from "./pairs.ts";
+export { pinName, pinsLine, type PinsLine, type PinsNotice, type PinsRun } from "./pins.ts";
 export {
   deviceZoneOffer,
   eventInWords,

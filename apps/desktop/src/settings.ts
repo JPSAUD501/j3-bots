@@ -31,6 +31,13 @@ export const WindowState = Schema.Struct({
 });
 export type WindowState = typeof WindowState.Type;
 
+/** Where an app's own window last closed, by the key of the app it shows (`appWindowKey`). */
+const AppWindowPlace = Schema.Struct({
+  key: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+  place: WindowState,
+});
+export type AppWindowPlace = typeof AppWindowPlace.Type;
+
 /**
  * Where quick access was last put on a display, by the display's id: how far
  * its right and bottom edges stand from that display's work area's
@@ -57,6 +64,7 @@ const LocalDevice = Schema.Struct({ id: DeviceId, current: Schema.Boolean });
  * server the page runs on (the one the operator named, or the one on this
  * computer), the device this computer was signed in as on its own server,
  * the main window's place and the browser's own window's (`browserWindow`),
+ * and those of the apps' own windows, the latest closed last (`appWindows`),
  * the global shortcut the operator chose (`null` for the default), the
  * appearance the page last reported and its theme's window
  * colors (`windowColors`, null for the stock ones), which the windows take
@@ -86,6 +94,7 @@ export const Settings = Schema.Struct({
   localDevice: Schema.NullOr(LocalDevice),
   window: Schema.NullOr(WindowState),
   browserWindow: Schema.NullOr(WindowState),
+  appWindows: Schema.Array(AppWindowPlace),
   shortcut: Schema.NullOr(Accelerator),
   appearance: Appearance,
   windowColors: Schema.NullOr(ThemeWindowColors),
@@ -109,6 +118,7 @@ const EMPTY: Settings = {
   localDevice: null,
   window: null,
   browserWindow: null,
+  appWindows: [],
   shortcut: null,
   appearance: "system",
   windowColors: null,
@@ -132,6 +142,7 @@ const decodeMode = Schema.decodeUnknownOption(DesktopMode);
 const decodeServer = Schema.decodeUnknownOption(ServerOrigin);
 const decodeLocalDevice = Schema.decodeUnknownOption(LocalDevice);
 const decodeWindow = Schema.decodeUnknownOption(WindowState);
+const decodeAppWindows = Schema.decodeUnknownOption(Schema.Array(AppWindowPlace));
 const decodeShortcut = Schema.decodeUnknownOption(Accelerator);
 const decodeAppearance = Schema.decodeUnknownOption(Appearance);
 const decodeWindowColors = Schema.decodeUnknownOption(ThemeWindowColors);
@@ -160,6 +171,7 @@ export const decodeSettings = (
     localDevice,
     window,
     browserWindow,
+    appWindows,
     shortcut,
     appearance,
     windowColors,
@@ -185,6 +197,7 @@ export const decodeSettings = (
   const keptLocalDevice = decodeLocalDevice(localDevice);
   const keptWindow = decodeWindow(window);
   const keptBrowserWindow = decodeWindow(browserWindow);
+  const keptAppWindows = decodeAppWindows(appWindows);
   const keptShortcut = decodeShortcut(shortcut);
   const keptAppearance = decodeAppearance(appearance);
   const keptWindowColors = decodeWindowColors(windowColors);
@@ -209,6 +222,7 @@ export const decodeSettings = (
   if (browserWindow !== undefined && browserWindow !== null && Option.isNone(keptBrowserWindow)) {
     dropped.push("browserWindow");
   }
+  if (appWindows !== undefined && Option.isNone(keptAppWindows)) dropped.push("appWindows");
   if (shortcut !== undefined && shortcut !== null && Option.isNone(keptShortcut)) {
     dropped.push("shortcut");
   }
@@ -242,6 +256,7 @@ export const decodeSettings = (
       localDevice: Option.getOrNull(keptLocalDevice),
       window: Option.getOrNull(keptWindow),
       browserWindow: Option.getOrNull(keptBrowserWindow),
+      appWindows: Option.getOrElse(keptAppWindows, () => EMPTY.appWindows),
       shortcut: Option.getOrNull(keptShortcut),
       appearance: Option.getOrElse(keptAppearance, () => EMPTY.appearance),
       windowColors: Option.getOrNull(keptWindowColors),

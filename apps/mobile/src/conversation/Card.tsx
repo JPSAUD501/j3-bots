@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { CardEntry as TimelineCard } from "@j3-bots/client-runtime/presentation";
 import type { BrowserHelpEntry, NoticeEntry } from "@j3-bots/contracts";
+import { AppDeleteCard } from "./AppDeleteCard.tsx";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { BrowserHelpCard } from "./BrowserHelpCard.tsx";
 import { ConnectorAskCard } from "./ConnectorAskCard.tsx";
@@ -11,8 +12,8 @@ import { SecretAskCard } from "./SecretAskCard.tsx";
 import { SecretRequestCard } from "./SecretRequestCard.tsx";
 
 /**
- * The entries that are cards: what the bot asks of the operator, and a
- * routine's track. Notices have a line of their own.
+ * The entries that are cards: what the bot asks of the operator, a bot's
+ * ask to delete an app, and a routine's track. Notices have a line of their own.
  */
 export type CardEntry = Exclude<TimelineCard, NoticeEntry>;
 
@@ -42,6 +43,8 @@ export function Card({
       return <ConnectorInputCard entry={entry} />;
     case "connector-ask":
       return <ConnectorAskCard entry={entry} />;
+    case "bot-app-delete":
+      return <AppDeleteCard entry={entry} />;
     case "routine-change":
     case "event-routine-change":
     case "watch-routine-change":

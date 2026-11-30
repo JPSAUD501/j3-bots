@@ -593,6 +593,13 @@ export type SystemEvent =
       readonly note: string | null;
     }
   | {
+      readonly name: "bot-app-delete";
+      /** How the bot's ask to delete an app ended: deleted, or declined by its user. */
+      readonly outcome: "deleted" | "declined";
+      /** The app's name, as the card showed it. */
+      readonly app: string;
+    }
+  | {
       readonly name: "reaction";
       /**
        * Your user reacted to a message of the bot's, and these are the
@@ -753,6 +760,16 @@ const SECRET_ASK_LINES: {
     "Your ask for a secret waited too long and closed without an answer. Do not ask again on your own: end with one short `say` with `done: true` that tells your user the task waits on it, and that you will continue when they tell you to.",
 };
 
+/** What a `bot-app-delete` event says happened, and what to do now. */
+const BOT_APP_DELETE_LINES: {
+  readonly [O in Extract<SystemEvent, { readonly name: "bot-app-delete" }>["outcome"]]: string;
+} = {
+  deleted:
+    "The app named below is deleted, with its versions and its data, as you asked. Its folder in your workspace stays. Carry on, and end with a `say` with `done: true` only if your user is waiting on it.",
+  declined:
+    "Your user kept the app named below: they declined your ask to delete it. Do not ask again on your own; archive it with `archive_app` if it is only out of use.",
+};
+
 /**
  * What a `connector-ask` event says happened, and what to do now. A server
  * the operator did not allow is not asked for again on the bot's own.
@@ -808,6 +825,8 @@ const eventLine = (event: SystemEvent): string => {
       return SECRET_ASK_LINES[event.outcome];
     case "connector-ask":
       return CONNECTOR_ASK_LINES[event.outcome];
+    case "bot-app-delete":
+      return BOT_APP_DELETE_LINES[event.outcome];
     case "reaction":
       return REACTION_LINE;
     case "room-paused":
@@ -1589,6 +1608,7 @@ const writeBody = (w: EnvelopeWriter, wake: Wake): void => {
           ["note", event.note],
         ]);
       }
+      if (event.name === "bot-app-delete") w.empty("app", [["name", event.app]]);
       if (event.name === "delegated-result") w.data([["source", "delegated-task"]], event.text);
       if (event.name === "reaction") writeReactionNews(w, event.news);
       if (event.name === "room-paused") {

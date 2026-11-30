@@ -9,6 +9,8 @@ import * as Bots from "./bots/Bots.ts";
 import * as BrowserHelp from "./browser/BrowserHelp.ts";
 import * as Browser from "./browser/Browser.ts";
 import * as BrowserViewers from "./browser/BrowserViewers.ts";
+import * as AppData from "./apps/AppData.ts";
+import * as BotApps from "./apps/BotApps.ts";
 import * as BotStore from "./bots/BotStore.ts";
 import * as EngineSessions from "./bots/EngineSessions.ts";
 import * as Templates from "./bots/Templates.ts";
@@ -39,6 +41,8 @@ import * as PhoneAbilities from "./phone/PhoneAbilities.ts";
 import * as PhoneDeliveries from "./phone/PhoneDeliveries.ts";
 import * as PhoneLinks from "./phone/PhoneLinks.ts";
 import * as PhoneWorker from "./phone/PhoneWorker.ts";
+import * as Pins from "./pins/Pins.ts";
+import * as PinStore from "./pins/PinStore.ts";
 import * as Presence from "./presence/Presence.ts";
 import * as ProviderAccounts from "./providers/Accounts.ts";
 import * as ProviderChecks from "./providers/Checks.ts";
@@ -120,6 +124,8 @@ export const layer = Layer.mergeAll(
   Layer.provideMerge(
     Layer.mergeAll(
       Bots.layer,
+      AppData.layer,
+      Pins.layer,
       BrowserHelp.layer,
       ConnectorApps.layer,
       T3Code.layer,
@@ -143,6 +149,7 @@ export const layer = Layer.mergeAll(
     Layer.mergeAll(
       Memory.layer,
       Rooms.layer,
+      BotApps.layer,
       Sections.layer,
       Themes.layer,
       Bookmarks.layer,
@@ -194,6 +201,7 @@ export const layer = Layer.mergeAll(
       Attachments.layer,
       WorkImages.layer,
       BotStore.layer,
+      PinStore.layer,
     ),
   ),
   Layer.provideMerge(

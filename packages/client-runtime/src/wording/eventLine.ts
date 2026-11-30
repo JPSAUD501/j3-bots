@@ -8,6 +8,7 @@ import type {
   TeammateRun,
 } from "../presentation/eventLine.ts";
 import { teamNoticeLine } from "./pairs.ts";
+import { pinsLine } from "./pins.ts";
 import {
   eventInWords,
   eventStopText,
@@ -18,7 +19,15 @@ import {
 import type { PresentationContext } from "./status.ts";
 
 /** The glyph a line leads with when no bot's face does. */
-export type EventIcon = "routine" | "webhook" | "paused" | "deleted" | "message" | "room";
+export type EventIcon =
+  | "routine"
+  | "webhook"
+  | "paused"
+  | "deleted"
+  | "message"
+  | "room"
+  | "app"
+  | "pin";
 
 /** What a line leads with: the other bot's face, or a glyph. */
 export type EventLead =
@@ -45,6 +54,8 @@ export interface EventLineWords {
   readonly runs: ReadonlyArray<EventRun>;
   /** How it stands, when that is worth a word on the line itself. */
   readonly status: EventMark | null;
+  /** A second line under the sentence, such as what a new version of an app changed. */
+  readonly detail: string | null;
   /** The sentence and its status as one, as a screen reader reads the line. */
   readonly label: string;
 }
@@ -56,17 +67,19 @@ interface Slot<K extends string> {
 const NAME: Slot<"name"> = { key: "name" };
 const BOT: Slot<"bot"> = { key: "bot" };
 const TARGET: Slot<"target"> = { key: "target" };
+const VERSION: Slot<"version"> = { key: "version" };
 
-/** A sentence split around its values, each value a strong run. */
+/** A sentence split around its values, each value a strong run but those named `plain`. */
 const runsOf = <K extends string>(
   parts: ReadonlyArray<string | Slot<K>>,
   values: Readonly<Record<K, string>>,
+  plain: ReadonlyArray<K> = [],
 ): ReadonlyArray<EventRun> => {
   const runs: EventRun[] = [];
   let at = 0;
   for (const part of parts) {
     const text = typeof part === "string" ? part : values[part.key];
-    runs.push({ text, strong: typeof part !== "string", at });
+    runs.push({ text, strong: typeof part !== "string" && !plain.includes(part.key), at });
     at += text.length;
   }
   return runs;
@@ -139,7 +152,7 @@ const NAMES: Slot<"names"> = { key: "names" };
  * one's face. Its status counts the messages that never reached their
  * teammate.
  */
-function teammateWords(run: TeammateRun, ctx: PresentationContext): Omit<EventLineWords, "label"> {
+function teammateWords(run: TeammateRun, ctx: PresentationContext): Pieces {
   const { i18n } = ctx;
   const [first] = run.pairs;
   const sentence = i18n.pluralParts<RunKey, Slot<"names">>(runKey(run), run.entries.length, {
@@ -177,10 +190,7 @@ function teammateWords(run: TeammateRun, ctx: PresentationContext): Omit<EventLi
   };
 }
 
-function routineWords(
-  changes: RoutineChanges,
-  ctx: PresentationContext,
-): Omit<EventLineWords, "label"> {
+function routineWords(changes: RoutineChanges, ctx: PresentationContext): Pieces {
   const { i18n } = ctx;
   const [first, ...rest] = changes;
   const { change, trigger, name } = first;
@@ -225,16 +235,21 @@ function routineWords(
 export function eventLineWords(line: EventLine, ctx: PresentationContext): EventLineWords {
   const words = linePieces(line, ctx);
   const sentence = textOf(words.runs);
+  const detail = line._tag === "app-version" ? line.entry.app.note : null;
+  const said =
+    words.status === null
+      ? sentence
+      : ctx.i18n.t("eventLine.withStatus", { line: sentence, status: words.status.text });
   return {
     ...words,
-    label:
-      words.status === null
-        ? sentence
-        : ctx.i18n.t("eventLine.withStatus", { line: sentence, status: words.status.text }),
+    detail,
+    label: detail === null ? said : ctx.i18n.t("eventLine.withDetail", { line: said, detail }),
   };
 }
 
-function linePieces(line: EventLine, ctx: PresentationContext): Omit<EventLineWords, "label"> {
+type Pieces = Omit<EventLineWords, "label" | "detail">;
+
+function linePieces(line: EventLine, ctx: PresentationContext): Pieces {
   const { i18n } = ctx;
   switch (line._tag) {
     case "teammates":
@@ -326,6 +341,45 @@ function linePieces(line: EventLine, ctx: PresentationContext): Omit<EventLineWo
         lead:
           notice.botId === null || ctx.botName(notice.botId) === null
             ? { _tag: "icon", icon: "room" }
+            : { _tag: "bot", botId: notice.botId },
+        runs,
+        status: null,
+      };
+    }
+    case "app-version": {
+      // "Lia published version 3 of Shopping list", the bot's and the app's names strong.
+      const { author, app } = line.entry;
+      const bot = ctx.botName(author.botId);
+      const parts = i18n.parts<"eventLine.appVersion", Slot<"bot" | "name" | "version">>(
+        "eventLine.appVersion",
+        { bot: BOT, name: NAME, version: VERSION },
+      );
+      return {
+        lead: bot === null ? { _tag: "icon", icon: "app" } : { _tag: "bot", botId: author.botId },
+        runs: runsOf(
+          parts,
+          {
+            bot: bot ?? i18n.t("bot.unknown"),
+            name: app.name,
+            version: new Intl.NumberFormat(i18n.locale).format(app.version),
+          },
+          ["version"],
+        ),
+        status: null,
+      };
+    }
+    case "pins": {
+      const { notice } = line.entry;
+      const runs: EventRun[] = [];
+      let at = 0;
+      for (const run of pinsLine(notice, ctx).runs) {
+        runs.push({ ...run, at });
+        at += run.text.length;
+      }
+      return {
+        lead:
+          ctx.botName(notice.botId) === null
+            ? { _tag: "icon", icon: "pin" }
             : { _tag: "bot", botId: notice.botId },
         runs,
         status: null,

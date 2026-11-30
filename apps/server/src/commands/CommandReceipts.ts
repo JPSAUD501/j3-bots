@@ -46,12 +46,18 @@ export class CommandReceipts extends Context.Service<
      * `commandId`, or returns the stored result. `apply` must be the command's
      * only durable effect; work outside the database goes after it and must be
      * safe to repeat. A failure stores nothing, so the client may retry.
+     *
+     * `unkept` runs only when there is no receipt, before `apply`: a result
+     * it gives is returned without being stored, so a retry is applied. For
+     * a refusal that only says "later", which must never hide a result the
+     * command already has.
      */
     readonly once: <A, I, E, R>(input: {
       readonly commandId: CommandId;
       readonly method: string;
       readonly payload: unknown;
       readonly result: Schema.Codec<A, I>;
+      readonly unkept?: Effect.Effect<Option.Option<A>>;
       readonly apply: Effect.Effect<A, E, R>;
     }) => Effect.Effect<A, E | Conflict, R>;
   }
@@ -77,6 +83,7 @@ export const layer = Layer.effect(
       readonly method: string;
       readonly payload: unknown;
       readonly result: Schema.Codec<A, I>;
+      readonly unkept?: Effect.Effect<Option.Option<A>>;
       readonly apply: Effect.Effect<A, E, R>;
     }): Effect.Effect<A, E | Conflict, R> =>
       Effect.gen(function* () {
@@ -91,6 +98,10 @@ export const layer = Layer.effect(
             return yield* new Conflict({ reason: "command-id-reused" });
           }
           return yield* Schema.decodeEffect(codec)(stored.value.result_json).pipe(Effect.orDie);
+        }
+        if (input.unkept !== undefined) {
+          const early = yield* input.unkept;
+          if (Option.isSome(early)) return early.value;
         }
         const result = yield* input.apply;
         const text = yield* Schema.encodeEffect(codec)(result).pipe(Effect.orDie);

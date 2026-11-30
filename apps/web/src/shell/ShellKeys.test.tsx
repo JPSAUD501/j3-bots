@@ -50,6 +50,9 @@ function Harness({
           pair: null,
           openPair: () => {},
           pairLink: () => rowButton,
+          apps: null,
+          showApps: () => {},
+          appsLink: () => rowButton,
         }}
       />
     </AiSessionProvider>

@@ -252,6 +252,11 @@ export const IPC_CHANNELS = {
   makeDefaultBrowser: "j3bots:make-default-browser",
   /** `OpenLinksRequest`, answered with the `DefaultBrowserState` after it. */
   setOpenLinks: "j3bots:set-open-links",
+  /**
+   * `AppWindowTarget`: shows that app in a window of its own, made for it or,
+   * where it already has one, brought forward. Not answered.
+   */
+  openAppWindow: "j3bots:open-app-window",
 } as const;
 
 /** What the preload script puts on `window[BRIDGE_KEY]`. Its answers are decoded by the page. */
@@ -433,4 +438,6 @@ export interface DesktopBridge {
   readonly makeDefaultBrowser: () => Promise<unknown>;
   /** Whether links in conversations open in the app's browser (an `OpenLinksRequest`). */
   readonly setOpenLinks: (on: boolean) => Promise<unknown>;
+  /** Shows an app in a window of its own (an `AppWindowTarget`). */
+  readonly openAppWindow: (target: unknown) => void;
 }

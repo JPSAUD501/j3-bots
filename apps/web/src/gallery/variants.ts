@@ -26,6 +26,7 @@ import {
   type ApprovalEntry,
   type AskedPage,
   type Author,
+  type BotAppEntry,
   BotId,
   type BrowserHelpEntry,
   type BrowserStepAction,
@@ -54,6 +55,7 @@ import {
 } from "@j3-bots/contracts";
 import * as DateTime from "effect/DateTime";
 import { ids } from "./sample";
+import { sampleAppIds } from "./sampleBotApps";
 import type { SampleValues } from "./sampleSecrets";
 import { sampleVisuals } from "./visuals";
 import { GALLERY_PHOTO, GALLERY_WORK_IMAGES } from "./workImages";
@@ -1386,7 +1388,34 @@ export function galleryVariants(now: DateTime.Utc) {
       botId: ids.scout,
       roomId: ids.newsletter,
     }),
+    notice("notice-pins-changed", {
+      _tag: "pins-changed",
+      botId: ids.juniper,
+      pinned: [{ _tag: "app", appId: sampleAppIds.shopping }],
+      unpinned: [{ _tag: "room", roomId: ids.newsletter }],
+      moved: false,
+    }),
+    notice("notice-pins-moved", {
+      _tag: "pins-changed",
+      botId: ids.scout,
+      pinned: [],
+      unpinned: [],
+      moved: true,
+    }),
   ];
+  /** A later version of an app: a line that says what changed, where the first was its card. */
+  const appVersion: BotAppEntry = {
+    _tag: "bot-app",
+    ...base("app-version"),
+    author: { _tag: "bot", botId: ids.juniper },
+    app: {
+      appId: sampleAppIds.shopping,
+      name: "Shopping list",
+      icon: "shopping-cart",
+      version: 3,
+      note: "Each item has a price, and who paid.",
+    },
+  };
 
   const handoff = (
     name: string,
@@ -1544,6 +1573,7 @@ export function galleryVariants(now: DateTime.Utc) {
       ...eventRoutineChanges,
       ...watchRoutineChanges,
       ...noticeEvents,
+      appVersion,
     ].flatMap((entry) => {
       const place = placeOf(entry);
       return place._tag === "line" ? [place.line] : [];

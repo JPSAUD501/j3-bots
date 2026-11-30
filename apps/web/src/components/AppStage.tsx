@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { ConnectorAppViewId, EntryOrder, MessageEntry } from "@j3-bots/contracts";
+import {
+  BotAppId,
+  type ConnectorAppViewId,
+  type EntryOrder,
+  type MessageEntry,
+} from "@j3-bots/contracts";
 import {
   botRepliesAfter,
   type ConnectorAppDisplayMode,
@@ -18,15 +23,22 @@ import {
   useRef,
   useState,
 } from "react";
+import * as Schema from "effect/Schema";
 
-// Where a conversation shows a connector's app other than in the bot's reply
-// (decision 0093): over the conversation (`fullscreen`), or pinned at its top
+// Where a conversation shows an app other than in the bot's reply (decisions
+// 0093, 0131): over the conversation (`fullscreen`), or pinned at its top
 // while it scrolls (`pip`). One app at a time; another one asking goes back
-// to the reply. docs/architecture/clients.md, "Connector apps".
+// to the reply. An app in a window of its own has a stage of its own, which
+// it fills. docs/architecture/clients.md, "Connector apps" and "Bot apps".
+
+/** An app the stage shows: a connector's by its view, a bot's by its id. */
+export type StageKey = ConnectorAppViewId | BotAppId;
+
+const isBotApp = Schema.is(BotAppId);
 
 /** An app shown other than in the reply. */
 interface StagedApp {
-  readonly viewId: ConnectorAppViewId;
+  readonly key: StageKey;
   readonly mode: Exclude<ConnectorAppDisplayMode, "inline">;
 }
 
@@ -48,13 +60,13 @@ export interface AppStageState {
   readonly modes: ReadonlyArray<ConnectorAppDisplayMode>;
   readonly staged: StagedApp | null;
   /** Shows the app in `mode`, and returns the mode it is shown in now. */
-  readonly show: (
-    viewId: ConnectorAppViewId,
-    mode: ConnectorAppDisplayMode,
-  ) => ConnectorAppDisplayMode;
+  readonly show: (key: StageKey, mode: ConnectorAppDisplayMode) => ConnectorAppDisplayMode;
   /** What the bots said since an app went full screen, which shows over it. */
   readonly replies: ReadonlyArray<MessageEntry>;
-  /** Tells that an app was shown in `mode`, for usage data: in the reply once it opens, otherwise as it goes there. */
+  /**
+   * Tells that a connector's app was shown in `mode`, for usage data: in the
+   * reply once it opens, otherwise as it goes there. A bot's app is not counted.
+   */
   readonly shown: (mode: ConnectorAppDisplayMode) => void;
 }
 
@@ -74,6 +86,20 @@ const noStage: AppStageState = {
 const AppStageContext = createContext<AppStageState>(noStage);
 
 export const useAppStage = (): AppStageState => use(AppStageContext);
+
+const FULL_SCREEN_ONLY: ReadonlyArray<ConnectorAppDisplayMode> = ["fullscreen"];
+
+/** The stage of an app in a window of its own: the app fills it, and has no other mode. */
+const ownWindowStage: AppStageState = {
+  ...noStage,
+  modes: FULL_SCREEN_ONLY,
+  show: () => "fullscreen",
+};
+
+/** Where an app is drawn in a window of its own, as the desktop app opens one. */
+export function OwnWindowStage({ children }: { readonly children: ReactNode }) {
+  return <AppStageContext value={ownWindowStage}>{children}</AppStageContext>;
+}
 
 /**
  * The stage of one conversation's apps. A conversation mounts its own, so
@@ -128,14 +154,14 @@ export function AppStageProvider({
 
   // The same for as long as the conversation's area is, so an app's place in the reply keeps it.
   const show = useCallback(
-    (viewId: ConnectorAppViewId, mode: ConnectorAppDisplayMode): ConnectorAppDisplayMode => {
+    (key: StageKey, mode: ConnectorAppDisplayMode): ConnectorAppDisplayMode => {
       if (mode === "inline") {
-        setStaged((current) => (current?.viewId === viewId ? null : current));
+        setStaged((current) => (current?.key === key ? null : current));
         return "inline";
       }
       if (area === null) return "inline";
-      setStaged({ viewId, mode, since: latest.current });
-      shown(mode);
+      setStaged({ key, mode, since: latest.current });
+      if (!isBotApp(key)) shown(mode);
       return mode;
     },
     [area, shown],
@@ -147,7 +173,7 @@ export function AppStageProvider({
       area,
       scroller,
       modes: area === null ? INLINE_ONLY : EVERY_MODE,
-      staged: staged === null ? null : { viewId: staged.viewId, mode: staged.mode },
+      staged: staged === null ? null : { key: staged.key, mode: staged.mode },
       show,
       replies,
       shown,

@@ -438,7 +438,12 @@ export {
   filterRoster,
   firstLine,
   memberStack,
+  movePin,
   orderRoster,
+  pinKeyOf,
+  type PinnedTile,
+  type PinStrip,
+  type RoomItem,
   roomStop,
   type RoomStop,
   roomStopFailed,
@@ -597,6 +602,17 @@ export {
   MAX_CONNECTOR_APP_PIP_HEIGHT,
   MIN_CONNECTOR_APP_HEIGHT,
 } from "./connectorApp.ts";
+export {
+  BOT_APP_DATA_EXTENSION,
+  botAppDocument,
+  type BotAppDataPort,
+  botAppHost,
+  type BotAppHost,
+  type BotAppHostOptions,
+  type BotAppPeople,
+  type BotAppStatus,
+} from "./botApp.ts";
+export { appStartHeight } from "./mcpAppHost.ts";
 export { typedOrigins } from "./secrets.ts";
 export {
   readVisualHeight,

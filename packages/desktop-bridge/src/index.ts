@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  BotAppId,
   BotId,
   BrowserTabRef,
   ConnectorId,
@@ -642,9 +643,10 @@ export type ThemeWindowColors = typeof ThemeWindowColors.Type;
 
 /**
  * The heights of the top rows the windows' own controls share, in the page's
- * CSS pixels: the main window's headers and the browser's tab strip.
+ * CSS pixels: the main window's headers, the browser's tab strip, and an
+ * app's header in its own window.
  */
-export const CONTROLS_ROW = { main: 56, browserStrip: 40 } as const;
+export const CONTROLS_ROW = { main: 56, browserStrip: 40, appWindow: 44 } as const;
 
 /** The tallest top row the window's controls are drawn to fit, in the page's CSS pixels. */
 const MAX_CONTROLS_ROW = 160;
@@ -699,7 +701,8 @@ export type TrayReport = typeof TrayReport.Type;
  * A place in the main window: a bot's conversation or a room, as the tray
  * opens one, or what a conversation leads to and quick access hands over: a
  * bot's browser on a tab (`front`: the one it uses), a teammate conversation
- * at one of its messages, a routine's runs, a connector's sign-in; and what a
+ * at one of its messages, a routine's runs, a connector's sign-in, the Apps
+ * page or a bot app on its own screen, its versions open or not; and what a
  * bot's card there leads to: its details, or a new room with it.
  */
 export const Destination = Schema.Union([
@@ -712,6 +715,8 @@ export const Destination = Schema.Union([
   Schema.TaggedStruct("pair", { botIds: PairBotIds, at: Schema.NullOr(EntryId) }),
   Schema.TaggedStruct("routine", { botId: BotId, routineId: RoutineId }),
   Schema.TaggedStruct("connector", { connectorId: ConnectorId }),
+  Schema.TaggedStruct("apps", {}),
+  Schema.TaggedStruct("app", { appId: BotAppId, versions: Schema.Boolean }),
   Schema.TaggedStruct("details", { botId: BotId }),
   Schema.TaggedStruct("new-room", { members: Schema.Array(BotId) }),
 ]);
@@ -742,6 +747,25 @@ export type ShellCommand = typeof ShellCommand.Type;
 
 /** The path of the app's page the quick access window shows. */
 export const QUICK_ACCESS_PATH = "/quick";
+
+/**
+ * An app the desktop app shows in a window of its own, beside the main one,
+ * as a page asks for it: a bot's app, by its id. Each app has one window,
+ * which a second ask brings forward. Another kind of app, as a connector's,
+ * would be another member of this union.
+ */
+export const AppWindowTarget = Schema.Union([Schema.TaggedStruct("bot-app", { appId: BotAppId })]);
+export type AppWindowTarget = typeof AppWindowTarget.Type;
+
+/** The path under which the app's page shows an app in its own window. */
+const APP_WINDOW_PATH = "/app-window";
+
+/** The page of `target`'s window. */
+export const appWindowPath = (target: AppWindowTarget): string =>
+  `${APP_WINDOW_PATH}/${encodeURIComponent(target.appId)}`;
+
+/** What tells one app's window from another's: its kind and its id. */
+export const appWindowKey = (target: AppWindowTarget): string => `${target._tag}:${target.appId}`;
 
 /**
  * What the quick access window's page tells the app: whether it has what it
@@ -1084,5 +1108,6 @@ export const HostedBridge = Schema.Struct({
   defaultBrowser: Callable,
   makeDefaultBrowser: Callable,
   setOpenLinks: Callable,
+  openAppWindow: Callable,
 });
 export type HostedBridge = typeof HostedBridge.Type;

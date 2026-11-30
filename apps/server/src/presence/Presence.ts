@@ -112,6 +112,8 @@ export const notificationKindOf = (kind: Entry["_tag"]): NotificationKind | null
       return "secret-request";
     // The operator's yes before a bot adds a connector notifies as approvals do.
     case "connector-ask":
+    // So does the operator's yes before a bot deletes an app.
+    case "bot-app-delete":
       return "approval";
     case "connector-auth":
     case "connector-input":
@@ -120,6 +122,7 @@ export const notificationKindOf = (kind: Entry["_tag"]): NotificationKind | null
     case "handoff":
     case "work-fold":
     case "connector-app":
+    case "bot-app":
     case "notice":
     case "routine-change":
     case "event-routine-change":

@@ -1013,25 +1013,17 @@ it.effect(
         const sql = yield* SqlClient.SqlClient;
         assert.deepStrictEqual(
           yield* sql`
-            SELECT id, name, status, pinned, archived_at FROM rooms ORDER BY id
+            SELECT id, name, status, archived_at FROM rooms ORDER BY id
           `,
           [
-            {
-              id: "launch",
-              name: "Launch",
-              status: "active",
-              pinned: 1,
-              archived_at: null,
-            },
-            {
-              id: "old",
-              name: "Old",
-              status: "archived",
-              pinned: 0,
-              archived_at: now,
-            },
+            { id: "launch", name: "Launch", status: "active", archived_at: null },
+            { id: "old", name: "Old", status: "archived", archived_at: now },
           ],
         );
+        // The pinned room is still pinned, in the Pinned strip (migration 0083).
+        assert.deepStrictEqual(yield* sql`SELECT key, position FROM pins`, [
+          { key: "room:launch", position: 0 },
+        ]);
         assert.deepStrictEqual(
           yield* sql`SELECT room_id, bot_id, position FROM room_members ORDER BY room_id, position`,
           [
@@ -1502,4 +1494,60 @@ it.effect("moves a theme saved as preto out of the built-in Black's way, with it
       settings: [{ default_theme: "preto-3" }],
     });
   }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect(
+  "keeps a page watch's entries through the apps' migrations, and moves what was pinned into one strip",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const config = TestDatabase.configFor(path, yield* fs.makeTempDirectoryScoped());
+      const after = yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* migrate(migrationsThrough(80));
+        const bot = (id: string, pinned: number, at: string) => sql`
+          INSERT INTO bots (
+            id, name, title, avatar_shape, avatar_color, job, provider_id, model_id,
+            permission_mode, workspace_path, pinned, created_at, updated_at
+          ) VALUES (
+            ${id}, ${id}, '', 'circle', 'blue', '', 'claude', 'haiku', 'auto', ${`/bots/${id}`},
+            ${pinned}, ${at}, ${at}
+          )
+        `;
+        yield* bot("scout", 1, "2026-11-20T09:00:02.000Z");
+        yield* bot("scribe", 1, "2026-11-20T09:00:01.000Z");
+        yield* bot("keeper", 0, "2026-11-20T09:00:00.000Z");
+        yield* sql`
+          INSERT INTO rooms (id, name, pinned, created_at, updated_at)
+          VALUES ('launch', 'launch', 1, ${now}, ${now})
+        `;
+        yield* sql`INSERT INTO conversations (bot_id, created_at) VALUES ('scout', ${now})`;
+        const entry = (id: string, position: number, kind: string) => sql`
+          INSERT INTO entries (
+            id, conversation_bot_id, position, kind, author_kind, author_bot_id, body_json,
+            created_at, updated_at
+          ) VALUES (${id}, 'scout', ${position}, ${kind}, 'bot', 'scout', '{}', ${now}, ${now})
+        `;
+        yield* entry("change", 0, "watch-routine-change");
+        yield* entry("run", 1, "watch-routine-run");
+        yield* migrate(migrationsThrough(83));
+        // What 0079 allows still goes in after them, with what they add.
+        yield* entry("change-later", 2, "watch-routine-change");
+        yield* entry("app", 3, "bot-app");
+        return {
+          entries: yield* sql`SELECT id, kind FROM entries ORDER BY position`,
+          pins: yield* sql`SELECT key FROM pins ORDER BY position`,
+        };
+      }).pipe(Effect.provide(SqliteClient.layer({ filename: config.databasePath })));
+      assert.deepStrictEqual(after, {
+        entries: [
+          { id: "change", kind: "watch-routine-change" },
+          { id: "run", kind: "watch-routine-run" },
+          { id: "change-later", kind: "watch-routine-change" },
+          { id: "app", kind: "bot-app" },
+        ],
+        pins: [{ key: "bot:scribe" }, { key: "bot:scout" }, { key: "room:launch" }],
+      });
+    }).pipe(Effect.provide(NodeServices.layer)),
 );

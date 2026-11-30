@@ -367,7 +367,9 @@ export type CardAnswer =
    * client when it signs in with one; Decline is `dismiss`. No receipt keeps
    * it: a retry after a lost reply finds the card closed.
    */
-  | { readonly _tag: "connector-ask"; readonly client: OwnAppClient | null };
+  | { readonly _tag: "connector-ask"; readonly client: OwnAppClient | null }
+  /** The operator's yes to a bot's ask to delete an app; Keep is `dismiss`. */
+  | { readonly _tag: "bot-app-delete" };
 
 /** Each value travels redacted from the input to the socket and is kept nowhere. */
 export type SecretAnswer = SecretRequestAnswer;

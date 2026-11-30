@@ -164,6 +164,16 @@ export const WakePayload = Schema.Union([
     server: Schema.String,
     note: Schema.NullOr(Schema.String),
   }),
+  /**
+   * How the bot's ask to delete an app ended (`BotApps`): deleted on the
+   * operator's yes, or by them another way, or declined. `app` is the app's
+   * name on the card.
+   */
+  Schema.TaggedStruct("bot-app-delete", {
+    cardId: EntryId,
+    outcome: Schema.Literals(["deleted", "declined"]),
+    app: Schema.String,
+  }),
   /** The `user` dispatch this one follows up, whose turn delivered nothing. */
   Schema.TaggedStruct("undelivered", { dispatchId: DispatchRowId }),
   /**

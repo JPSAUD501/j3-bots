@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type {
   PairBotIds,
+  Pins,
   RosterItem,
   RosterItemKey,
   Section,
@@ -28,6 +29,9 @@ import {
 } from "react";
 import {
   arrangeRoster,
+  movePin,
+  pinKeyOf,
+  type PinStrip,
   ARRIVAL_LENGTH,
   arrivalsSettled,
   betweenBots,
@@ -52,7 +56,8 @@ import {
   Backstage,
   BackstageRow,
   memberAvatarsOf,
-  PinnedBots,
+  PinnedStrip,
+  type PinnedApps,
   SectionBlock,
 } from "./RosterGroups";
 import {
@@ -170,6 +175,15 @@ interface RosterProps {
   readonly onNewFromTemplate: () => void;
   readonly onNewRoom: () => void;
   readonly intents: RosterIntents;
+  /**
+   * The Pinned strip's order and the apps it may show; null from a server
+   * that does not order it, where the pinned bots keep the roster's order.
+   */
+  readonly strip: PinStrip | null;
+  readonly pinned: PinnedApps & {
+    /** Gives the strip the order the person dragged or moved a tile to, from the strip it is given. */
+    readonly arrange: (arrange: (pins: Pins) => Pins) => void;
+  };
   /** The sections folded on this device: the shell's, since its keys skip what they hide. */
   readonly folded: FoldedSections;
   /** The button that folds the roster to its faces, at the end of its top row; none on a phone. */
@@ -204,6 +218,8 @@ export function Roster({
   onNewFromTemplate,
   onNewRoom,
   intents,
+  strip,
+  pinned,
   folded,
   collapse,
   searchFirst = false,
@@ -221,7 +237,7 @@ export function Roster({
 
   const searching = query.trim() !== "";
   const ordered = orderRoster(items);
-  const arranged = arrangeRoster(ordered, sections ?? []);
+  const arranged = arrangeRoster(ordered, sections ?? [], strip);
   const backstagePairs = betweenBots(pairs, items);
   const menu: RosterMenuContext = {
     intents,
@@ -316,7 +332,22 @@ export function Roster({
     body = (
       <>
         {arranged.pinned.length > 0 && (
-          <PinnedBots items={arranged.pinned} selected={selected} rowLink={rowLink} menu={menu} />
+          <PinnedStrip
+            tiles={arranged.pinned}
+            selected={selected}
+            rowLink={rowLink}
+            menu={menu}
+            actions={{
+              ...pinned,
+              move:
+                strip === null
+                  ? null
+                  : (key, to) => {
+                      const shown = arranged.pinned.map(pinKeyOf);
+                      pinned.arrange((pins) => movePin(pins, shown, key, to));
+                    },
+            }}
+          />
         )}
         {arranged.main.length > 0 && list(arranged.main, "")}
         {arranged.sections.map(({ section, items: rows }, index) => (

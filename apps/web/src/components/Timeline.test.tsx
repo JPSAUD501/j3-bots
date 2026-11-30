@@ -6,6 +6,7 @@ import { renderTestMarkup } from "../app/testRoot";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { copySample, sampleSecrets } from "../gallery/sampleSecrets";
 import { type QuoteDrafting, Timeline, type TimelineIntents } from "./Timeline";
+import { sampleBotAppAccess } from "../gallery/sampleBotApps";
 
 // The stored preferences follow the system's theme, which a page reads off `window` as it loads.
 vi.mock("../preferences/preferences", () => ({
@@ -41,6 +42,8 @@ const intents: TimelineIntents = {
   connectorAskSetup: () => Promise.resolve({ _tag: "failed", failure: { _tag: "unexpected" } }),
   allowConnectorAsk: nothing,
   declineConnectorAsk: nothing,
+  botApps: sampleBotAppAccess,
+  answerAppDelete: nothing,
   connectorApp: {
     server: new URL("https://bots.example.com"),
     platform: "web",

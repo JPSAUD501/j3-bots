@@ -22,7 +22,13 @@ export interface SharedSkill {
   readonly text: string;
 }
 
-const SKILL_NAMES = ["j3-app", "j3-mcp-and-skills", "j3-routines", "j3-sending"] as const;
+const SKILL_NAMES = [
+  "j3-app",
+  "j3-bot-apps",
+  "j3-mcp-and-skills",
+  "j3-routines",
+  "j3-sending",
+] as const;
 
 /**
  * The release a build is, as the server's build writes it beside this module

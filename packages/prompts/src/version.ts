@@ -15,6 +15,7 @@ import {
   renderConnectorResultWithNonce,
   SKILL_REFUSALS,
 } from "./connectorResult.ts";
+import { type AppDataRecord, appDataCut, renderAppDataWithNonce } from "./appData.ts";
 import { type CatchUpItem, renderWakeWithNonce, type Wake } from "./envelope.ts";
 import {
   BASE_TEMPLATE,
@@ -370,6 +371,11 @@ const SAMPLE_WAKES: ReadonlyArray<Wake> = [
     kind: "system",
     event: { name: "connector-ask", outcome, server: "text", note: "text" },
   })),
+  ...(["deleted", "declined"] as const).map((outcome): Wake => ({
+    ...base,
+    kind: "system",
+    event: { name: "bot-app-delete", outcome, app: "text" },
+  })),
 ];
 
 const SAMPLE_CONNECTOR_RESULTS: ReadonlyArray<ConnectorResult> = [
@@ -537,6 +543,29 @@ const SAMPLE_ROOM_READS: ReadonlyArray<RoomRead> = [
   },
 ];
 
+const SAMPLE_APP = { id: "bapp_0", name: "Shopping", version: 2 };
+
+const SAMPLE_APP_RECORDS: ReadonlyArray<AppDataRecord> = [
+  {
+    id: "rec_0",
+    collection: "items",
+    rev: 2,
+    fields: { name: "Bread", done: false },
+    createdBy: "user",
+    updatedBy: "you",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  },
+  {
+    id: "rec_1",
+    collection: "items",
+    rev: 1,
+    fields: { name: "Apples", qty: 3 },
+    createdBy: { teammate: "bot_0" },
+    updatedBy: { teammate: "bot_0" },
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  },
+];
+
 const fingerprint = (): string => {
   const hash = createHash("sha256");
   for (const part of [
@@ -601,6 +630,10 @@ const fingerprint = (): string => {
       { at, timeZone, room: SAMPLE_ROOM, entries: SAMPLE_ROOM_ENTRIES, omitted: 1 },
       "000000000000",
     ),
+    ...[[], SAMPLE_APP_RECORDS].map((records) =>
+      renderAppDataWithNonce({ app: SAMPLE_APP, records }, "000000000000"),
+    ),
+    appDataCut(1, 2),
   ]) {
     // Length-prefixed, so moving text from one part to the next changes the hash.
     hash.update(`${part.length}:${part}`);

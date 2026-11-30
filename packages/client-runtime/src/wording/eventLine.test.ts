@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  BotAppId,
+  type BotAppEntry,
   BotId,
   ConnectorId,
   EntryId,
@@ -13,6 +15,7 @@ import {
 } from "@j3-bots/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import { at, context, handoff } from "../../test/fixtures.ts";
+import type { PinsNotice } from "./pins.ts";
 import { type EventLine, eventLineOpens, type LineSetting } from "../presentation/eventLine.ts";
 import { buildTimeline } from "../presentation/timeline.ts";
 import { eventLineWords, type EventRun, handoffMarks } from "./eventLine.ts";
@@ -219,6 +222,90 @@ describe("eventLineWords, team lines", () => {
   it("leads with a room's glyph once the bot is deleted", () => {
     const words = eventLineWords(teamLine("room-started", BotId.make("gone")), en);
     expect(words.lead).toEqual({ _tag: "icon", icon: "room" });
+  });
+});
+
+describe("eventLineWords, app lines", () => {
+  const list = BotAppId.make("bapp_shoppinglist0000");
+  const pantry = BotAppId.make("bapp_pantry0000000000");
+  const apps = { [list]: "Shopping list", [pantry]: "Pantry" };
+  const withApps = context("2026-11-20T12:00:00Z", "en", names, rooms, apps);
+  const withAppsPt = context("2026-11-20T12:00:00Z", "pt-BR", names, rooms, apps);
+  const published: BotAppEntry = {
+    _tag: "bot-app",
+    id: EntryId.make("published"),
+    order: EntryOrder.make(1),
+    author: { _tag: "bot", botId: scout },
+    createdAt: at("2026-11-20T11:00:00Z"),
+    app: {
+      appId: list,
+      name: "Shopping list",
+      icon: "shopping-basket",
+      version: 3,
+      note: "Adds quantities",
+    },
+  };
+  const pins = (notice: Omit<PinsNotice, "_tag" | "botId">, botId = scout): EventLine => ({
+    _tag: "pins",
+    entry: {
+      _tag: "notice",
+      id: EntryId.make("pins"),
+      order: EntryOrder.make(2),
+      author: { _tag: "bot", botId },
+      createdAt: at("2026-11-20T11:00:00Z"),
+      retryable: false,
+      notice: { _tag: "pins-changed", botId, ...notice },
+    },
+  });
+
+  it("tells a later version with what changed under it, and opens the app's versions", () => {
+    const line: EventLine = { _tag: "app-version", entry: published };
+    const words = eventLineWords(line, withApps);
+    expect(marked(words.runs)).toBe("*Scout* published version 3 of *Shopping list*");
+    expect(words.detail).toBe("Adds quantities");
+    expect(words.label).toBe("Scout published version 3 of Shopping list: Adds quantities");
+    expect(eventLineOpens(line, inConversation)).toEqual({ _tag: "app-versions", appId: list });
+  });
+
+  it("names what a bot pinned and unpinned as it is now, and a word for what is gone", () => {
+    expect(
+      marked(
+        eventLineWords(
+          pins({ pinned: [{ _tag: "app", appId: list }], unpinned: [], moved: false }),
+          withApps,
+        ).runs,
+      ),
+    ).toBe("*Scout* pinned *Shopping list*");
+    expect(
+      marked(
+        eventLineWords(
+          pins({
+            pinned: [],
+            unpinned: [
+              { _tag: "room", roomId: support },
+              { _tag: "app", appId: BotAppId.make("bapp_gone000000000000") },
+            ],
+            moved: false,
+          }),
+          withApps,
+        ).runs,
+      ),
+    ).toBe("*Scout* unpinned *Support* and *a deleted app*");
+    expect(
+      marked(eventLineWords(pins({ pinned: [], unpinned: [], moved: true }), withAppsPt).runs),
+    ).toBe("*Scout* reorganizou os Fixados");
+  });
+
+  it("leads with a pin's glyph once the bot is deleted", () => {
+    const words = eventLineWords(
+      pins(
+        { pinned: [{ _tag: "bot", botId: wren }], unpinned: [], moved: true },
+        BotId.make("gone"),
+      ),
+      withApps,
+    );
+    expect(words.lead).toEqual({ _tag: "icon", icon: "pin" });
+    expect(marked(words.runs)).toBe("*A deleted bot* pinned *Wren* and rearranged Pinned");
   });
 });
 

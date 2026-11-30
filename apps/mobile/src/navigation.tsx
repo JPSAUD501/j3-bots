@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type {
+  BotAppId,
   BotId,
   BrowserTabRef,
   ConnectorId,
@@ -34,6 +35,8 @@ import {
 import { type ReactElement, useState } from "react";
 import { useColorScheme } from "react-native";
 import { KeyboardProvider } from "react-native-keyboard-controller";
+import { AppScreen } from "./apps/AppScreen.tsx";
+import { AppsScreen } from "./apps/AppsScreen.tsx";
 import { ConnectorScreen } from "./connectors/ConnectorScreen.tsx";
 import { ConnectorsScreen } from "./connectors/ConnectorsScreen.tsx";
 import { SkillScreen } from "./connectors/Skills.tsx";
@@ -81,6 +84,8 @@ import { FlightHost } from "./onboarding/handoff.tsx";
  * read them, then one secret, then its form.
  * The connectors' screens open from Settings, a bot's details and a card:
  * their list, and one connector. The skills open from the same list.
+ * The bot apps open from the roster's header (`apps`), and one app from
+ * there, the Pinned strip, a bot's details and a line in a conversation.
  */
 export type Screens = {
   roster: { readonly item?: RosterItemKey | undefined } | undefined;
@@ -128,6 +133,10 @@ export type Screens = {
   };
   /** One skill, by whose it is and its name. */
   skill: { readonly scope: SkillScope; readonly name: SkillName };
+  /** Every bot app, by the bot that made it. */
+  apps: undefined;
+  /** One app on its own screen; with `versions`, its versions open over it. */
+  app: { readonly appId: BotAppId; readonly versions?: true | undefined };
 };
 
 /**
@@ -323,6 +332,13 @@ export function Main() {
                 <Stack.Screen name="connectors" component={ConnectorsScreen} />
                 <Stack.Screen name="connector" component={ConnectorScreen} />
                 <Stack.Screen name="skill" component={SkillScreen} />
+                <Stack.Screen
+                  name="apps"
+                  component={AppsScreen}
+                  options={{ title: t("apps.title") }}
+                />
+                {/* Sets its own title: the app's name and who made it. */}
+                <Stack.Screen name="app" component={AppScreen} />
               </Stack.Navigator>
             </NavigationContainer>
           </FileOpenerProvider>

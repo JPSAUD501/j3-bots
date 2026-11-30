@@ -24,6 +24,8 @@ import { BrowserTabIcon, BrowserTabRef } from "./browser.ts";
 import { ConnectorGlyph, ListingRef, SetupPageUrl } from "./connector.ts";
 import { Elicitation } from "./elicitation.ts";
 import { ThemeId } from "./theme.ts";
+import { BotAppIcon, BotAppId, BotAppName, BotAppRef } from "./botApp.ts";
+import { PinKey } from "./pin.ts";
 import { ConnectorAppRef, MAX_CONNECTOR_APPS_PER_TURN } from "./connectorApp.ts";
 import {
   EVENT_STOP_REASONS,
@@ -1064,6 +1066,38 @@ export const ConnectorAppEntry = Schema.TaggedStruct("connector-app", {
 });
 export type ConnectorAppEntry = typeof ConnectorAppEntry.Type;
 
+/**
+ * A bot app a bot published (decision 0131): part of the bot's reply, in
+ * the conversation or room the turn speaks to, where the call that published
+ * happened. Version 1 is the app's card; a later version is a line that says
+ * what changed (`app.note`). A client draws the app with `app.open`, while
+ * the app is there; a client that predates it shows the line for an entry it
+ * does not know. A routine's turn leaves none.
+ */
+export const BotAppEntry = Schema.TaggedStruct("bot-app", {
+  ...entry,
+  author: BotAuthor,
+  app: BotAppRef,
+});
+export type BotAppEntry = typeof BotAppEntry.Type;
+
+/**
+ * A bot asks the operator before it deletes an app (decision 0131), in the
+ * conversation or room its turn speaks to. Only the operator's yes
+ * (`card.answer` with `bot-app-delete`) deletes it; their no is `dismiss`.
+ * Each close wakes the bot with the outcome. The card closes as `deleted`
+ * too when the app is deleted another way, and as `withdrawn`, waking no
+ * one, when the bot that asked is deleted: the app stays. It keeps the app's
+ * name and icon from when it was written.
+ */
+export const BotAppDeleteEntry = Schema.TaggedStruct("bot-app-delete", {
+  ...entry,
+  author: BotAuthor,
+  app: Schema.Struct({ appId: BotAppId, name: BotAppName, icon: BotAppIcon }),
+  status: Schema.Literals(["pending", "deleted", "declined", "withdrawn"]),
+});
+export type BotAppDeleteEntry = typeof BotAppDeleteEntry.Type;
+
 /** How a turn ended, as the work fold shows it. */
 export const TurnEnding = Schema.Literals(["completed", "interrupted", "failed"]);
 export type TurnEnding = typeof TurnEnding.Type;
@@ -1321,6 +1355,17 @@ const notices = <Failure extends Schema.Top>(failure: Failure) =>
      * was deleted before, and nobody was told.
      */
     Schema.TaggedStruct("room-paused", { botId: Schema.NullOr(BotId), roomId: RoomId }),
+    /**
+     * Bot `botId` changed the Pinned strip (decision 0132): what it pinned
+     * and unpinned, and whether it moved what stayed. Shown where its turn
+     * speaks, so the operator sees who arranged it.
+     */
+    Schema.TaggedStruct("pins-changed", {
+      botId: BotId,
+      pinned: Schema.Array(PinKey),
+      unpinned: Schema.Array(PinKey),
+      moved: Schema.Boolean,
+    }),
     AsksBeforeActing,
   ] as const;
 
@@ -1577,6 +1622,8 @@ export const Entry = Schema.Union([
   ConnectorInputEntry,
   ConnectorAskEntry,
   ConnectorAppEntry,
+  BotAppEntry,
+  BotAppDeleteEntry,
   WorkFoldEntry,
   NoticeEntry,
   HandoffEntry,
@@ -1639,6 +1686,8 @@ export const ReceivedEntry = Schema.Union([
   ConnectorInputEntry,
   ConnectorAskEntry,
   ConnectorAppEntry,
+  BotAppEntry,
+  BotAppDeleteEntry,
   WorkFoldEntry,
   ReceivedNoticeEntry,
   HandoffEntry,
@@ -1683,6 +1732,10 @@ export const entryText = (entry: Entry): string => {
       return entry.name;
     case "connector-app":
       return entry.app.connector;
+    case "bot-app":
+      return entry.app.name;
+    case "bot-app-delete":
+      return entry.app.name;
     case "routine-change":
     case "event-routine-change":
     case "routine-run":

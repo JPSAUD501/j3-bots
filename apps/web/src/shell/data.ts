@@ -26,6 +26,7 @@ import type {
 } from "@j3-bots/client-runtime";
 import type { ConnectorsPlace, SettingsPage } from "@j3-bots/client-runtime/presentation";
 import type {
+  BotAppSummary,
   BrowserSite,
   ClientTelemetryEvent,
   SentTelemetryEvent,
@@ -48,6 +49,7 @@ import type {
   ModelChoice,
   PairBotIds,
   PairSeq,
+  Pins,
   PromptArguments,
   ProviderId,
   ReleaseVersion,
@@ -95,6 +97,7 @@ import type { BookmarksWriter } from "../components/browserImport/ImportSection"
 import type { DefaultBrowserHandle } from "../browser/desktop/defaultBrowser";
 import type { DesktopBrowserImport } from "../live/desktopImport";
 import type { ConnectorsIntents } from "../components/connectors/screen";
+import type { BotAppServer } from "../components/apps/access";
 
 /**
  * What Settings → Voice reads and changes beyond the settings themselves:
@@ -149,6 +152,17 @@ export interface ShellData {
    * menu offers them then, nor Mark as unread.
    */
   readonly sections: ReadonlyArray<Section> | null;
+  /**
+   * The Pinned strip's order, bots, rooms and apps together; null from a
+   * server that predates it, whose pinned bots keep the roster's order and
+   * whose pinned rooms stay in the list.
+   */
+  readonly pins: Pins | null;
+  /**
+   * Every bot app, archived ones too; null until they load, and from a
+   * server without them, where nothing offers apps.
+   */
+  readonly apps: ReadonlyArray<BotAppSummary> | null;
   /**
    * Whether the server takes mentions of bots and rooms in a bot's
    * conversation: only then does `@` offer them there.
@@ -264,7 +278,14 @@ interface NewBot {
 }
 
 /** What the operator can ask for from the shell. Every intent is carried out by the client runtime. */
-export interface ShellIntents extends TimelineIntents {
+export interface ShellIntents extends Omit<TimelineIntents, "botApps"> {
+  /** The bot apps; the shell adds where one opens. */
+  readonly botApps: BotAppServer;
+  /**
+   * Gives the Pinned strip the order `arrange` makes of it (`pins.arrange`),
+   * made again from the strip as it is now when another change came first.
+   */
+  readonly arrangePins: (arrange: (pins: Pins) => Pins) => void;
   readonly setRoutineEnabled: BotDetailsIntents["setRoutineEnabled"];
   /**
    * The draft's new text, with the mentions picked in it, and the keys of the

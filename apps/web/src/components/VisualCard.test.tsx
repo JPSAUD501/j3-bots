@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { copySample, sampleSecrets } from "../gallery/sampleSecrets";
 import { Timeline, type TimelineIntents } from "./Timeline";
 import { ownFrameHeight } from "./VisualCard";
+import { sampleBotAppAccess } from "../gallery/sampleBotApps";
 
 vi.mock("../preferences/preferences", () => ({
   usePreferences: () => ({ appearance: "system", language: "en", theme: "light" }),
@@ -41,6 +42,8 @@ const intents: TimelineIntents = {
   connectorAskSetup: () => Promise.resolve({ _tag: "failed", failure: { _tag: "unexpected" } }),
   allowConnectorAsk: nothing,
   declineConnectorAsk: nothing,
+  botApps: sampleBotAppAccess,
+  answerAppDelete: nothing,
   connectorApp: {
     server: new URL("https://bots.example.com"),
     platform: "web",

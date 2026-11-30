@@ -13,19 +13,23 @@ import type { EntryId } from "@j3-bots/contracts";
 import { useMemo } from "react";
 import { useI18n } from "../app/context";
 import type { ConnectorAppAccess } from "../components/ConnectorAppCard";
+import type { BotAppServer } from "../components/apps/access";
 import type { TimelineIntents } from "../components/Timeline";
+import { useBotAppServer } from "./botApps";
 import { desktop } from "./desktop";
 import { saveBytes } from "./openFile";
 
 /**
  * What a timeline's cards and messages ask of the server, the same wherever
  * the conversation shows: an answer to a question or an approval, a secret,
- * a message sent again or taken out, a reaction, a connector's request. What opens
- * another screen is left to whoever shows the timeline.
+ * a message sent again or taken out, a reaction, a connector's request, a bot
+ * app's records. What opens another screen is left to whoever shows the
+ * timeline, as where a bot app opens (`BotAppAccess.show`).
  */
 export type CardIntents = Pick<
   TimelineIntents,
   | "connectorApp"
+  | "answerAppDelete"
   | "answerQuestion"
   | "dismissQuestion"
   | "decideApproval"
@@ -44,7 +48,7 @@ export type CardIntents = Pick<
   | "allowConnectorAsk"
   | "declineConnectorAsk"
   | "routineCard"
->;
+> & { readonly botApps: BotAppServer };
 
 /** What the operator is told when their command on a routine's run did not reach it. */
 const routineFailed = {
@@ -99,8 +103,14 @@ export function useCardIntents(
       },
     };
   }, [j3, origin]);
+  const botApps = useBotAppServer(j3, say);
   return {
     connectorApp,
+    botApps,
+    answerAppDelete: (entryId, remove) =>
+      void (remove
+        ? j3.answerCard(entryId, { _tag: "bot-app-delete" })
+        : j3.answerCard(entryId, { _tag: "dismiss" })),
     // An answer too long to reach the bot leaves the card open, with what was typed, to shorten.
     answerQuestion: (entryId, answers) =>
       void j3.answerCard(entryId, { _tag: "question", answers }).then((result) => {

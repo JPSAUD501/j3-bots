@@ -24,6 +24,7 @@ import { Entries } from "../entries/Entries.ts";
 import { Ids } from "../Ids.ts";
 import { ChangeLog } from "../persistence/ChangeLog.ts";
 import { Flag, Time, timeText } from "../persistence/columns.ts";
+import { PinStore, pinnedColumn } from "../pins/PinStore.ts";
 import { transactional } from "../persistence/transaction.ts";
 import { roomRefusals } from "../turns/modeRefusals.ts";
 import { RoomStates } from "../turns/RoomStates.ts";
@@ -148,6 +149,7 @@ export const layer = Layer.effect(
     const transaction = transactional(sql);
     const changes = yield* ChangeLog;
     const receipts = yield* CommandReceipts;
+    const pins = yield* PinStore;
     const work = yield* RoomWork;
     const states = yield* RoomStates;
     const ids = yield* Ids;
@@ -155,7 +157,8 @@ export const layer = Layer.effect(
     const refusals = roomRefusals(sql, yield* Entries);
 
     const SELECT = sql.literal(`
-      SELECT id, name, status, pinned, hidden, bots_only, archived_at, created_at
+      SELECT id, name, status, ${pinnedColumn("room", "rooms")}, hidden, bots_only, archived_at,
+        created_at
       FROM rooms
     `);
     const roomRows = SqlSchema.findAll({
@@ -365,7 +368,6 @@ export const layer = Layer.effect(
           yield* sql`
             UPDATE rooms SET ${sql.update({
               name: change.name ?? room.name,
-              pinned: (change.pinned ?? room.pinned) ? 1 : 0,
               ...(change.hidden === undefined
                 ? {}
                 : { hidden: change.hidden ? 1 : 0, visibility_by_operator: 1 }),
@@ -374,6 +376,12 @@ export const layer = Layer.effect(
             })}
             WHERE id = ${room.id}
           `.pipe(Effect.orDie);
+          // A hidden room is never in the strip (decision 0132).
+          if (change.hidden ?? room.hidden) {
+            yield* pins.set({ _tag: "room", roomId: room.id }, false);
+          } else if (change.pinned !== undefined) {
+            yield* pins.set({ _tag: "room", roomId: room.id }, change.pinned);
+          }
           if (change.members !== undefined) {
             yield* writeMembers(room.id, change.members);
             const stay = new Set(change.members);
@@ -447,6 +455,7 @@ export const layer = Layer.effect(
               UPDATE rooms SET hidden = ${input.hidden ? 1 : 0}, updated_at = ${at}
               WHERE id = ${input.roomId}
             `.pipe(Effect.orDie);
+            if (input.hidden) yield* pins.set({ _tag: "room", roomId: input.roomId }, false);
             yield* changes.touch({ _tag: "room", roomId: input.roomId });
           }
           return { id: input.roomId, hidden: input.hidden };

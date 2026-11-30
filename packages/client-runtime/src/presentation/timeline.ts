@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type {
+  BotAppEntry,
   ConnectorAppRef,
   Entry,
   EntryId,
@@ -69,6 +70,11 @@ export type TimelineItem =
       readonly id: EntryId;
       readonly order: EntryOrder;
     }
+  /**
+   * A bot's app, where its first version was published (decision 0131): part
+   * of the bot's reply. Later versions are lines (`EventLine` `app-version`).
+   */
+  | { readonly kind: "bot-app"; readonly key: string; readonly entry: BotAppEntry }
   /**
    * An entry, or a notice, of a kind added after this build: one line saying
    * it needs a newer version of the app, in the entry's place.
@@ -192,7 +198,7 @@ export function buildTimeline(entries: ReadonlyArray<ConversationItem>): Timelin
  * An entry that is neither a message nor a turn's work, after the time
  * `divider` when one is due: a line when it tells something that happened,
  * joined to the line just before it when the two make one (`joinEventLines`),
- * the time then left out; otherwise a card.
+ * the time then left out; a bot's new app; otherwise a card.
  */
 function placeOther(
   items: TimelineItem[],
@@ -210,11 +216,16 @@ function placeOther(
     }
   }
   if (divider !== null) items.push(divider);
-  items.push(
-    place._tag === "card"
-      ? { kind: "card", key, entry: place.entry }
-      : { kind: "event", key, line: place.line },
-  );
+  switch (place._tag) {
+    case "card":
+      items.push({ kind: "card", key, entry: place.entry });
+      return;
+    case "app":
+      items.push({ kind: "bot-app", key, entry: place.entry });
+      return;
+    case "line":
+      items.push({ kind: "event", key, line: place.line });
+  }
 }
 
 /** The order of the entry a row shows; none for a divider or a message still on its way. */
@@ -225,6 +236,7 @@ export function rowOrder(row: TimelineItem): EntryOrder | null {
     case "message":
       return row.message._tag === "message" ? row.message.order : null;
     case "card":
+    case "bot-app":
       return row.entry.order;
     case "event":
       return latestOfLine(row.line).order;

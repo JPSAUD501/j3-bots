@@ -44,6 +44,7 @@ import {
 import { dividerTime, heldHelloText, resendLabel } from "@j3-bots/client-runtime/wording";
 import type {
   Bot,
+  BotAppId,
   BotId,
   BrowserHelpEntry,
   ConversationMention,
@@ -79,7 +80,7 @@ import {
   useState,
 } from "react";
 import { SearchX } from "lucide-react-native";
-import { AppState, useColorScheme, View } from "react-native";
+import { AppState, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { Text } from "../text.tsx";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
@@ -120,10 +121,11 @@ import { BrowsingBar } from "../browser/BrowsingBar.tsx";
 import { conversationVisuals, ConversationVisualsContext } from "./visuals.ts";
 import { EntryWidths } from "./widths.ts";
 import { ThemeBackdrop } from "../themes/ThemeBackdrop.tsx";
-import { useShownPalette } from "../themes/look.ts";
 import { useShownThemes } from "../themes/ThemeRuntime.tsx";
-import { AppStage, type PlaceBase, STAGE_MODES, useAppStageState } from "./AppStage.tsx";
-import { ConnectorAppBlock, StagedConnectorApp } from "./ConnectorAppCard.tsx";
+import { AppStage, STAGE_MODES, useAppStageState, usePlaceBase } from "./AppStage.tsx";
+import { BotAppBlock } from "./BotAppCard.tsx";
+import { ConnectorAppBlock } from "./ConnectorAppCard.tsx";
+import { StagedApp } from "./StagedApp.tsx";
 import { type TurnBot, WorkFold } from "./WorkFold.tsx";
 
 /** Whether the app is in the foreground. */
@@ -330,6 +332,8 @@ export function ConversationView({
   /** A run of teammate messages opens their conversation at the run's first message with that teammate. */
   const openPair = (pair: TeammateRunPair) =>
     navigation.push("pair", { botIds: pair.botIds, at: pair.first });
+  /** A line that says an app has a new version opens the app's own screen at its versions. */
+  const openAppVersions = (appId: BotAppId) => navigation.push("app", { appId, versions: true });
   const { state, loadOlder, reveal, markRead } = useConversation(target);
   // In a bot's conversation, its turn under way shows in the timeline, once.
   const bot = item._tag === "bot" ? item.bot : null;
@@ -448,22 +452,8 @@ export function ConversationView({
   // Where its connectors' apps are drawn, as they are told, and which one shows other than in the reply.
   const opened = useReadable(session.state);
   const server = opened._tag === "open" ? opened.origin : null;
-  const appearance = useColorScheme() === "dark" ? "dark" : "light";
-  const palette = useShownPalette(appearance);
   const themes = useShownThemes();
-  const base = useMemo<PlaceBase>(
-    () => ({
-      appearance,
-      palette,
-      locale: ctx.i18n.locale,
-      timeZone: ctx.timeZone,
-      platform: "mobile",
-      touch: true,
-      hover: false,
-      modes: STAGE_MODES,
-    }),
-    [appearance, palette, ctx.i18n.locale, ctx.timeZone],
-  );
+  const base = usePlaceBase(STAGE_MODES);
   const stage = useAppStageState({ rows, server, base });
   const fullscreen = stage.staged?.mode === "fullscreen";
 
@@ -586,6 +576,7 @@ export function ConversationView({
                                 onOpenRoutine={openRoutine}
                                 onOpenBrowser={openBrowser}
                                 onOpenPair={openPair}
+                                onOpenAppVersions={openAppVersions}
                               />
                             </View>
                           )}
@@ -647,7 +638,7 @@ export function ConversationView({
                 </EntryWidths>
               </ConversationVisualsContext>
               {/* An app shown full screen or pinned, over the list and under the composer. */}
-              <StagedConnectorApp bottom={composerHeight} />
+              <StagedApp bottom={composerHeight} />
             </AppStage>
           </OpenMention>
           {/* Over the composer, riding on the keyboard with it. */}
@@ -854,6 +845,7 @@ function Row({
   onOpenRoutine,
   onOpenBrowser,
   onOpenPair,
+  onOpenAppVersions,
 }: {
   readonly row: TimelineItem;
   /** For a turn's work, when its bot said something during the turn (`saidDuring`). */
@@ -870,6 +862,7 @@ function Row({
   readonly onOpenRoutine: (routineId: RoutineId) => void;
   readonly onOpenBrowser: (card: BrowserHelpEntry) => void;
   readonly onOpenPair: (pair: TeammateRunPair) => void;
+  readonly onOpenAppVersions: (appId: BotAppId) => void;
 }) {
   const ctx = usePresentation();
   const client = useJ3Client();
@@ -912,6 +905,12 @@ function Row({
           <ConnectorAppBlock app={row.app} />
         </AnimatedView>
       );
+    case "bot-app":
+      return (
+        <AnimatedView {...entering} className="px-4">
+          <BotAppBlock app={row.entry.app} madeBy={row.entry.author.botId} />
+        </AnimatedView>
+      );
     case "card": {
       const { entry } = row;
       return (
@@ -941,6 +940,7 @@ function Row({
             onOpenRoutine={onOpenRoutine}
             onOpenPair={onOpenPair}
             onOpenRoom={(roomId) => onOpen({ _tag: "room", roomId })}
+            onOpenAppVersions={onOpenAppVersions}
           />
         </AnimatedView>
       );
