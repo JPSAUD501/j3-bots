@@ -3,50 +3,10 @@ import type { BotId, PairBotIds } from "@j3-bots/contracts";
 import { memberStack } from "@j3-bots/client-runtime/presentation";
 import { pairOrder } from "@j3-bots/client-runtime/wording";
 import { roomAvatarShare } from "@j3-bots/design-tokens";
-import { use } from "react";
-import { useBots, usePresentation } from "../../app/context";
+import { usePresentation } from "../../app/context";
 import { CardFace } from "../BotCard";
 import { cn } from "../../lib/cn";
-import { AvatarsAsleep, BotAvatar } from "./BotAvatar";
-
-/**
- * One bot's face, still, by id: a bot deleted since is a plain disc, as its
- * name is "A deleted bot". The words beside it name the bot.
- */
-export function FaceOf({
-  botId,
-  size,
-  cutout = false,
-}: {
-  botId: BotId;
-  size: number;
-  cutout?: boolean;
-}) {
-  const bot = useBots().get(botId);
-  const asleep = use(AvatarsAsleep);
-  if (bot === undefined) {
-    return (
-      <span
-        aria-hidden
-        className={cn(
-          "inline-block shrink-0 rounded-pill bg-muted-strong",
-          cutout && "ring-2 ring-[var(--avatar-cutout,var(--background))]",
-        )}
-        style={{ width: size, height: size }}
-      />
-    );
-  }
-  return (
-    <BotAvatar
-      avatar={bot.profile.avatar}
-      seed={bot.id}
-      state={asleep ? "offline" : "idle"}
-      size={size}
-      still
-      cutout={cutout}
-    />
-  );
-}
+import { FaceOf } from "./FaceOf";
 
 /**
  * A teammate conversation's picture: its two bots overlapping, as a room's is

@@ -20,7 +20,7 @@ import { tintOf } from "../lib/botTint";
 import { cn } from "../lib/cn";
 import { play } from "../lib/motion";
 import { useFocusAfterActions } from "../lib/useFocusAfterActions";
-import { FaceOf } from "./avatar/TeamAvatars";
+import { FaceOf } from "./avatar/FaceOf";
 import { MessageFile } from "./FileCard";
 import { VoiceTranscript } from "./VoiceTranscript";
 import { MessageText } from "./MessageText";

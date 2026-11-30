@@ -12,7 +12,7 @@ import { useState } from "react";
 import { useBots, useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
 import type { TelegramIntents } from "../../shell/data";
-import { FaceOf } from "../avatar/TeamAvatars";
+import { FaceOf } from "../avatar/FaceOf";
 import { Section } from "../SettingsSection";
 import { Button } from "../ui/button";
 import { Confirm } from "../ui/confirm";

@@ -3,11 +3,12 @@
 import { AiSessionProvider } from "@j3-bots/client-runtime/react";
 import { act } from "react";
 import type { Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createTestRoot } from "../../app/testRoot";
 import { ids } from "../../gallery/sample";
 import { useSampleSource } from "../../gallery/sampleSource";
 import { Shell } from "../../shell/Shell";
+import { telegramHistory } from "./deferred";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
@@ -86,6 +87,11 @@ class WideObserver implements ResizeObserver {
 
 let root: Root;
 let container: HTMLElement;
+
+// Here when its button is pressed, as the app fetches it once the page is idle.
+beforeAll(async () => {
+  await telegramHistory.preload();
+});
 
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", WideObserver);

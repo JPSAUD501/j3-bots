@@ -19,7 +19,7 @@ import { useRender } from "@base-ui/react/use-render";
 import { type ReactElement, type ReactNode, useEffect, useState } from "react";
 import { useBots, useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
-import { FaceOf } from "../avatar/TeamAvatars";
+import { FaceOf } from "../avatar/FaceOf";
 import { Button } from "../ui/button";
 import { ConfirmDialog } from "../ui/confirm";
 import { alertDialog, dialogBackdrop, dialogTitle } from "../ui/dialog";

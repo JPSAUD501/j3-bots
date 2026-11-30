@@ -20,7 +20,8 @@ import {
 import { useBot, usePresentation } from "../app/context";
 import { tintOf } from "../lib/botTint";
 import { cn } from "../lib/cn";
-import { FaceOf, PairAvatar } from "./avatar/TeamAvatars";
+import { FaceOf } from "./avatar/FaceOf";
+import { PairAvatar } from "./avatar/TeamAvatars";
 import { Centered, Heading } from "./EmptyStates";
 import { botCorners } from "./MessageBubble";
 import { MessageText } from "./MessageText";

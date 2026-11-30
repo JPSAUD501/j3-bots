@@ -13,7 +13,7 @@ import { createContext, type ReactNode, use, useState } from "react";
 import { useBots, useI18n } from "../app/context";
 import { cn } from "../lib/cn";
 import { touchTarget } from "../lib/touchTarget";
-import { FaceOf } from "./avatar/TeamAvatars";
+import { FaceOf } from "./avatar/FaceOf";
 import { Button } from "./ui/button";
 import { textField } from "./ui/field";
 

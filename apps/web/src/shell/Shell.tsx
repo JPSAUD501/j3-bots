@@ -91,8 +91,7 @@ import { SignOutDevice } from "../components/SignOutDevice";
 import { Button } from "../components/ui/button";
 import { recordScreenIn } from "../components/RecordOffer";
 import { TelegramButton } from "../components/telegram/TelegramButton";
-import { telegramDetails } from "../components/telegram/deferred";
-import { TelegramHistory } from "../components/telegram/TelegramHistory";
+import { telegramDetails, telegramHistory } from "../components/telegram/deferred";
 import { Timeline, type TimelineIntents } from "../components/Timeline";
 import { scrollToEnd, ToLatest } from "../components/ToLatest";
 import { tintOf } from "../lib/botTint";
@@ -111,12 +110,13 @@ import { shellShortcuts, slashIsTheComposers } from "./shortcuts";
 import { setSidebarCollapsed, useSidebarChoice } from "./sidebar";
 
 // Not part of the app's first load: the first run, and a bot's Telegram
-// section in its details. The details and the
-// browser's viewer are: the shell moves focus into them as they open, and as
-// a sheet they take Escape at once.
+// section in its details and its Telegram history, fetched ahead on a server
+// that has Telegram. The details are: the shell moves focus into them as they
+// open, and as a sheet they take Escape at once.
 const Onboarding = onboarding.Component;
 const AppsScreen = appsScreen.Component;
 const TelegramDetails = telegramDetails.Component;
+const TelegramHistory = telegramHistory.Component;
 
 interface ShellNavigation {
   readonly selected: RosterItemKey | null;
@@ -205,7 +205,11 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
     [layoutRef],
   );
   // What the operator opens most once the app is up, fetched when the page is idle.
-  useEffect(() => preloadWhenIdle(settingsPanel.preload, telegramDetails.preload), []);
+  useEffect(() => preloadWhenIdle(settingsPanel.preload), []);
+  const telegramSupported = data.telegram.supported;
+  useEffect(() => {
+    if (telegramSupported) preloadWhenIdle(telegramDetails.preload, telegramHistory.preload);
+  }, [telegramSupported]);
 
   const rosterItems = data.roster ?? [];
   // The Pinned strip as the server orders it, with the apps it may show.

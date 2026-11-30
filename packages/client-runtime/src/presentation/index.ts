@@ -356,6 +356,7 @@ export {
   quoteText,
   reorderedQuotes,
   replyIn,
+  replyInApp,
   replyTo,
   rewrittenQuotes,
   sentQuotes,
@@ -453,7 +454,6 @@ export {
   rosterTarget,
 } from "./roster.ts";
 export {
-  replyInApp,
   rosterPreview,
   type TelegramButton,
   telegramButton,

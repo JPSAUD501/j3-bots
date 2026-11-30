@@ -24,7 +24,7 @@ import { useApps, useBots, useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
 import { AppFrame, type FrameWiring, useLiveFrame, useNearView } from "../AppFrame";
 import { type AppStageState, useAppStage } from "../AppStage";
-import { FaceOf } from "../avatar/TeamAvatars";
+import { FaceOf } from "../avatar/FaceOf";
 import { Button } from "../ui/button";
 import type { BotAppServer } from "./access";
 import { AppTile, useMakerName } from "./parts";

@@ -42,6 +42,16 @@ export const replyTo = (message: QuotableMessage): MessageQuote => ({
 });
 
 /**
+ * "Reply in app" on a message of a bot's Telegram conversation: a reply to it
+ * in the bot's conversation in the apps, marked as brought over from Telegram
+ * (decision 0135), where the person goes on with what was said there.
+ */
+export const replyInApp = (message: QuotableMessage): MessageQuote => ({
+  ...replyTo(message),
+  channel: "telegram",
+});
+
+/**
  * What a selection of `message`'s text, from `start` to `end`, quotes: the
  * passage, trimmed, and where it starts in the text; `too-long` past
  * `MAX_QUOTE_PASSAGE_LENGTH`; `null` when it holds only spaces.

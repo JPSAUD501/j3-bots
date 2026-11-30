@@ -74,7 +74,7 @@ import {
 } from "@j3-bots/client-runtime/wording";
 import { RoomAvatar } from "./avatar/BotAvatar";
 import { LiveBotAvatar } from "./avatar/mood";
-import { FaceOf } from "./avatar/TeamAvatars";
+import { FaceOf } from "./avatar/FaceOf";
 import { AppTile } from "./apps/parts";
 import { DocsLink } from "./DocsLink";
 import { FileCard } from "./FileCard";

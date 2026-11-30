@@ -2,7 +2,6 @@
 import type {
   BotId,
   EntryPreview,
-  MessageQuote,
   RosterItem,
   TelegramBot,
   TelegramStatus,
@@ -10,7 +9,6 @@ import type {
   TelegramUsername,
 } from "@j3-bots/contracts";
 import * as DateTime from "effect/DateTime";
-import { type QuotableMessage, replyTo } from "./quotes.ts";
 
 // A bot's Telegram conversation as the apps show it (decision 0133): the
 // button in its conversation's header, the section in its details, and which
@@ -83,13 +81,3 @@ export const rosterPreview = (
   }
   return { entry: app, telegram: false };
 };
-
-/**
- * "Reply in app" on a message of a bot's Telegram conversation: a reply to it
- * in the bot's conversation in the apps, marked as brought over from Telegram
- * (decision 0135), where the person goes on with what was said there.
- */
-export const replyInApp = (message: QuotableMessage): MessageQuote => ({
-  ...replyTo(message),
-  channel: "telegram",
-});
