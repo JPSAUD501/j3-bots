@@ -342,7 +342,11 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           await page.keyboard.insertText(`${site}/one`);
           await page.keyboard.press("Enter");
         });
-        for (const name of ["two", "three", "four"]) yield* open(name);
+        // Each in turn: opens asked together land in the order they are ready.
+        for (const name of ["two", "three", "four"]) {
+          yield* open(name);
+          yield* until(state(), (now) => tabNamed(now, name) !== undefined);
+        }
         yield* until(state(), (now) => namesOf(now).join() === "one,two,three,four");
         yield* until(stripOf(page), (names) => names.join() === "one,two,three,four");
 
@@ -368,8 +372,8 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           await page.keyboard.press("Enter");
           await name.waitFor({ state: "detached", timeout: STEP });
         });
-        const made = yield* until(state(), (now) => now.groups[0]?.title === "Trip");
-        const trip = made.groups[0]?.id;
+        const made = yield* until(state(), (now) => now.windows[0]?.groups[0]?.title === "Trip");
+        const trip = made.windows[0]?.groups[0]?.id;
         if (trip === undefined) return assert.fail("no group was made");
         yield* groupFromMenu("three", "Add tab to “Trip”");
         yield* until(state(), (now) => now.tabs.filter((tab) => tab.group === trip).length === 2);
@@ -405,7 +409,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         // Its chip collapses it: its tabs go to no width, and the chip opens it again.
         const chip = page.getByRole("button", { name: "Trip · 2 tabs" });
         yield* Effect.promise(() => chip.click({ timeout: STEP }));
-        yield* until(state(), (now) => now.groups[0]?.collapsed === true);
+        yield* until(state(), (now) => now.windows[0]?.groups[0]?.collapsed === true);
         yield* until(widthOf(page, "three"), (width) => width < 1);
         yield* Effect.promise(() => chip.click({ timeout: STEP }));
         yield* until(widthOf(page, "three"), (width) => width > 40);

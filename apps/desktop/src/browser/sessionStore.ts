@@ -76,7 +76,9 @@ const encodeSession = Schema.encodeSync(Schema.fromJsonString(BrowserSession));
 export const readSession = (text: string): BrowserSession | null =>
   Option.getOrNull(
     Option.orElse(decodeSession(text), () =>
-      Option.map(decodeOneWindow(text), (one) => ({ windows: [{ ...one, groups: [], place: null }] })),
+      Option.map(decodeOneWindow(text), (one) => ({
+        windows: [{ ...one, groups: [], place: null }],
+      })),
     ),
   );
 

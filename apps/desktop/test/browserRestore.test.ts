@@ -135,8 +135,8 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const one = (opened?.tabs ?? []).find((tab) => tab.url === `${site}/one`);
         assert.isDefined(one);
         yield* ask(main, { _tag: "groupTab", tab: one.ref, group: null });
-        const made = yield* until(stateOf(main), (state) => state?.groups.length === 1);
-        const trip = made?.groups[0]?.id;
+        const made = yield* until(stateOf(main), (state) => state?.windows[0]?.groups.length === 1);
+        const trip = made?.windows[0]?.groups[0]?.id;
         assert.isDefined(trip);
         yield* ask(main, { _tag: "groupTab", tab: three.ref, group: trip });
         yield* ask(main, { _tag: "editGroup", group: trip, title: "Trip", color: "teal" });
@@ -149,7 +149,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         // With the new tab in front, the group collapses behind its chip.
         yield* until(
           stateOf(main),
-          (state) => state?.tabs.find((tab) => tab.ref === state.front)?.url === "",
+          (state) => state?.tabs.find((tab) => tab.ref === state.windows[0]?.front)?.url === "",
         );
         yield* ask(main, { _tag: "editGroup", group: trip, collapsed: true });
         const before = yield* until(
@@ -157,7 +157,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           (state) =>
             state?.tabs[0]?.pinned === true &&
             state.tabs.some((tab) => tab.muted) &&
-            state.groups[0]?.collapsed === true &&
+            state.windows[0]?.groups[0]?.collapsed === true &&
             state.tabs.some((tab) => tab.url === "" && tab.internal === null),
         );
         const blank = (before?.tabs ?? []).filter(
@@ -174,7 +174,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             ["", false, false, "history", null],
           ],
         );
-        assert.deepStrictEqual(before?.groups, [
+        assert.deepStrictEqual(before?.windows[0]?.groups, [
           { id: trip, title: "Trip", color: "teal", collapsed: true },
         ]);
         const onSite = <T extends { readonly url: string }>(tabs: ReadonlyArray<T>) =>
@@ -213,7 +213,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             tab.group,
           ]),
         );
-        assert.deepStrictEqual(after?.groups, before?.groups);
+        assert.deepStrictEqual(after?.windows[0]?.groups, before?.windows[0]?.groups);
         const held = yield* until(
           serverTabs,
           (tabs) =>

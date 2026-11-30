@@ -307,7 +307,9 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
     if (window === undefined) return false;
     const { order } = window;
     const wasFront = window.front === ref;
-    const next = wasFront ? (nearest(order, ref, folded) ?? nearest(order, ref, () => false)) : null;
+    const next = wasFront
+      ? (nearest(order, ref, folded) ?? nearest(order, ref, () => false))
+      : null;
     const index = order.indexOf(ref);
     if (index !== -1) order.splice(index, 1);
     if (!wasFront) return false;
