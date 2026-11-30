@@ -153,6 +153,15 @@ export const HTTP_PATHS = {
    */
   phoneLink: "/api/phone/link",
   /**
+   * A computer's link (decision 0143): the desktop app dials it and keeps it
+   * open while the person lets bots use their computer,
+   * `ComputerClientFrame` and `ComputerServerFrame` as JSON text. The upgrade
+   * carries the device token as a bearer; one without a valid token is
+   * answered 401 and never becomes a socket. `COMPUTER_CLOSE_CODES` lists why
+   * the server closes one. A server before 0.21 answers 404.
+   */
+  computerLink: "/api/computer/link",
+  /**
    * `POST` a `MiniAppOpen` as JSON, no credential: a Mini App's page proves
    * itself with what Telegram gave it (decision 0136). Answers a
    * `SocketTicketGrant` for `telegramMiniAppSocket`, or 401 with

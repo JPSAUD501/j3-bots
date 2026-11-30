@@ -42,6 +42,7 @@ import { TelegramWidget } from "./telegramWidget.ts";
 import { Visual } from "./visual.ts";
 import {
   StepBrowser,
+  StepComputer,
   StepPhone,
   StepSkill,
   StepTool,
@@ -1285,6 +1286,12 @@ export const WorkStep = Schema.Struct({
    * a server, or a step, that predates it.
    */
   phone: Schema.optionalKey(StepPhone),
+  /**
+   * For a `computer` step, what it did on a computer of the person's, and
+   * once the computer answered, which computer, what about and how it ended
+   * (`StepComputer`); absent from a server, or a step, that predates it.
+   */
+  computer: Schema.optionalKey(StepComputer),
   /**
    * For a call to a connector's tool: the connector, and the tool's `_meta.ui`
    * as its server listed it (MCP Apps), null when it has none.

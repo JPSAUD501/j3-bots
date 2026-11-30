@@ -37,6 +37,11 @@ import {
   preApprovedTools,
 } from "./browserTools.ts";
 import { PHONE_NOTES, phoneToolList, renderPhoneAnswerWithNonce } from "./phoneTools.ts";
+import {
+  COMPUTER_NOTES,
+  computerToolList,
+  renderComputerAnswerWithNonce,
+} from "./computerTools.ts";
 import { sharedSkills } from "./skills.ts";
 import {
   BROWSER_HELP_REQUESTED,
@@ -656,6 +661,17 @@ const fingerprint = (): string => {
     ),
     PHONE_NOTES.outOfReach("phone", "time"),
     PHONE_NOTES.unanswered,
+    JSON.stringify(computerToolList),
+    ...Object.values(COMPUTER_NOTES.failed),
+    COMPUTER_NOTES.notAllowed,
+    COMPUTER_NOTES.which([{ id: "device", name: "computer" }]),
+    renderComputerAnswerWithNonce(
+      { computer: "computer", action: "list", json: '{"entries":[]}' },
+      "000000000000",
+    ),
+    COMPUTER_NOTES.outOfReach("computer", "time"),
+    COMPUTER_NOTES.unanswered,
+    COMPUTER_NOTES.unreadable,
     ...Object.values(BROWSER_NOTES).map((note) =>
       typeof note === "string" ? note : note("failed", 1),
     ),

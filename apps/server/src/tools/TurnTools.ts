@@ -105,6 +105,12 @@ export class CallCutOff extends Schema.TaggedError<CallCutOff>()("CallCutOff", {
 /** Where a claimed call stands, and the audience its turn works for. */
 export interface ClaimedPlace extends CallPlace {
   readonly audience: Audience;
+  /**
+   * Whether the call's turn still runs: its session's admitted turn, not
+   * finished, the call not denied. A call that takes long, as a command on a
+   * computer, stops once it does not.
+   */
+  readonly stillRunning: Effect.Effect<boolean>;
 }
 
 /** A connector tool's call to claim for its turn: who made it, under which id, and its arguments. */

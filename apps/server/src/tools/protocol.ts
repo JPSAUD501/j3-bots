@@ -97,6 +97,14 @@ export const BROWSER_CALL_DEADLINE = Duration.minutes(3);
  */
 export const PHONE_CALL_DEADLINE = Duration.seconds(45);
 
+/**
+ * How long the bridge waits for the answer to a `computer_*` call: the match
+ * of the call with its turn at its longest (`ADMISSION_DEADLINE`), the
+ * longest a command may run (`COMPUTER_RUN_SECONDS`), then the server's own
+ * wait for the computer past it, which answers first.
+ */
+export const COMPUTER_CALL_DEADLINE = Duration.minutes(11);
+
 /** Where the bridge forwards a call: `POST` a `ToolCallRequest`, answered with a `ToolCallResponse`. */
 export const TOOL_CALL_PATH = "/tools/call";
 
@@ -127,7 +135,7 @@ export const ToolCallResponse = Schema.Union([
       data: Schema.String,
     }),
   }),
-  /** What a tool returns already framed for the bot: a connector's, or a phone's. */
+  /** What a tool returns already framed for the bot: a connector's, a phone's or a computer's. */
   Schema.TaggedStruct("text", { text: Schema.String, isError: Schema.Boolean }),
   /** Why the call did nothing, in words for the bot. */
   Schema.TaggedStruct("refused", { message: Schema.String }),

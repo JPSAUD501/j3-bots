@@ -12,8 +12,8 @@ import type { SessionRowId } from "./model.ts";
 import type { WorkSteps } from "./WorkSteps.ts";
 
 // What J3 Bots adds to the work step of a bot's call to one of its tools,
-// once the call is claimed for its turn: a connector's (`ConnectorSteps`) or
-// the phone's (`PhoneSteps`). The engine writes the step itself, as the call
+// once the call is claimed for its turn: a connector's (`ConnectorSteps`),
+// the phone's (`PhoneSteps`) or a computer's (`ComputerSteps`). The engine writes the step itself, as the call
 // starts and ends, under the engine's id of the call, which the claim names.
 // So what is added is kept by the session and the call, applied to the step
 // as it is now, and applied again each time the engine writes the step.

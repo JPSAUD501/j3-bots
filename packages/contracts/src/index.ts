@@ -10,6 +10,7 @@ export * from "./browserHost.ts";
 export * from "./browserLink.ts";
 export * from "./browserTools.ts";
 export * from "./commandLine.ts";
+export * from "./computer.ts";
 export * from "./connector.ts";
 export * from "./connectorApp.ts";
 export * from "./device.ts";

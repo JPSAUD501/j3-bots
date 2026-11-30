@@ -2473,7 +2473,13 @@ export const layer = Layer.effect(
             }),
           );
           const { sessionId, turnId, callId, audience } = matched.pin;
-          return { sessionId, turnId, callId, audience };
+          return {
+            sessionId,
+            turnId,
+            callId,
+            audience,
+            stillRunning: stillAdmitted(matched.pin),
+          };
         }),
       );
     });

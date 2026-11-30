@@ -91,6 +91,7 @@ import Migration0085 from "./migrations/0085_telegram_released.ts";
 import Migration0086 from "./migrations/0086_browser_extension_asks.ts";
 import Migration0087 from "./migrations/0087_browser_batch_runs.ts";
 import Migration0088 from "./migrations/0088_little_ones.ts";
+import Migration0089 from "./migrations/0089_computer_links.ts";
 
 /**
  * Migrations go forward only. Add one by appending an entry with the next id;
@@ -183,6 +184,7 @@ const migrations = SqliteMigrator.fromRecord({
   "86_browser_extension_asks": Migration0086,
   "87_browser_batch_runs": Migration0087,
   "88_little_ones": Migration0088,
+  "89_computer_links": Migration0089,
 });
 
 const Recorded = Schema.Struct({ migration_id: Schema.Int, name: Schema.String });

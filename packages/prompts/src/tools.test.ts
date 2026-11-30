@@ -3,6 +3,7 @@ import { MAX_BROWSER_BATCH_STEPS, MAX_LABEL_LENGTH } from "@j3-bots/contracts";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 import { browserTools } from "./browserTools.ts";
+import { computerTools } from "./computerTools.ts";
 import { phoneTools } from "./phoneTools.ts";
 import {
   DECODE_OPTIONS,
@@ -25,6 +26,7 @@ describe("j3 tools", () => {
       ...Object.values(tools),
       ...Object.values(browserTools),
       ...Object.values(phoneTools),
+      ...Object.values(computerTools),
     ]) {
       const document = Schema.toJsonSchemaDocument(tool.input, DECODE_OPTIONS);
       expect(document.schema).toMatchObject({ type: "object", additionalProperties: false });

@@ -3,6 +3,7 @@ import type { BotId } from "@j3-bots/contracts";
 import type { SessionId } from "@j3-bots/engine-t3";
 import {
   browserToolList,
+  computerToolList,
   connectorSkillsDescription,
   phoneToolList,
   toolList,
@@ -21,6 +22,7 @@ import { browserSwitches } from "../browser/switches.ts";
 import { Connectors } from "../connectors/Connectors.ts";
 import { Ids } from "../Ids.ts";
 import { PhoneAbilities } from "../phone/PhoneAbilities.ts";
+import { ComputerAccess } from "../computer/ComputerAccess.ts";
 import type {
   ListedTool,
   ToolChangesRequest,
@@ -54,6 +56,9 @@ const browserTools: ReadonlyArray<ListedTool> = browserToolList.map(listed);
 /** The phone's tools, each listed to a bot that may use its ability on some phone (decision 0130). */
 const phoneTools = phoneToolList.map(({ ability, tool }) => ({ ability, tool: listed(tool) }));
 
+/** The computer's tools, listed to a bot that some computer lets use it (decision 0143). */
+const computerTools: ReadonlyArray<ListedTool> = computerToolList.map(listed);
+
 /**
  * J3 Bots' own tools for a bot: `use_connector_skill` lists the skills its
  * connectors serve in its description (decision 0089).
@@ -70,7 +75,7 @@ const ownToolsWith = (skills: Parameters<typeof connectorSkillsDescription>[1]) 
 /**
  * The tools each `j3` bridge lists for its session: J3 Bots' own, the
  * browser's while the bot's browser is on, the phone's for each ability a
- * phone lets the bot use, then the connector tools its bot is offered (`docs/architecture/server.md`, Bot tools). Each bot's list has
+ * phone lets the bot use, the computer's while a computer lets it, then the connector tools its bot is offered (`docs/architecture/server.md`, Bot tools). Each bot's list has
  * a version, which changes whenever its offered tools may have, and which no
  * other server process gives, so a bridge that outlives a restart of the
  * server also learns its list may have changed.
@@ -98,6 +103,7 @@ export const layer = Layer.effect(
     const connectors = yield* Connectors;
     const bots = yield* BotStore;
     const phones = yield* PhoneAbilities;
+    const computers = yield* ComputerAccess;
     const process = yield* (yield* Ids).make("tools");
     const changes = yield* SubscriptionRef.make<ReadonlyMap<BotId, number>>(new Map());
     yield* Stream.mergeAll(
@@ -105,6 +111,7 @@ export const layer = Layer.effect(
         connectors.toolsChanged,
         (yield* browserSwitches).pipe(Stream.map(({ botId }) => botId)),
         phones.changed,
+        computers.changed,
       ],
       { concurrency: "unbounded" },
     ).pipe(
@@ -134,12 +141,14 @@ export const layer = Layer.effect(
         caller.value.browser &&
         Option.exists(yield* bots.find(caller.value.botId), (stored) => stored.bot.browser);
       const abilities = yield* phones.abilitiesOf(caller.value.botId);
+      const usesComputer = (yield* computers.computersFor(caller.value.botId)).length > 0;
       return {
         version,
         tools: [
           ...ownToolsWith(skills),
           ...(browsing ? browserTools : []),
           ...phoneTools.flatMap(({ ability, tool }) => (abilities.has(ability) ? [tool] : [])),
+          ...(usesComputer ? computerTools : []),
           ...offered.map(({ name, description, inputSchema }) => ({
             name,
             description,

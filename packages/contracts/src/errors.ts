@@ -252,6 +252,8 @@ export class Conflict extends Schema.TaggedError<Conflict>()("Conflict", {
     "browser-address-refused",
     /** The phone's link is off, which its abilities are used over: only `phone.setAbility`, new in 0.19.0, answers it. */
     "phone-link-off",
+    /** The computer's link is off, which bots use it over: only `computer.setBots`, new in 0.21.0, answers it. */
+    "computer-link-off",
   ]),
 }) {
   override get message(): string {

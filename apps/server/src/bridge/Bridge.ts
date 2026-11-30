@@ -3,6 +3,7 @@ import type { SessionId } from "@j3-bots/engine-t3";
 import {
   browserTools,
   isConnectorTool,
+  computerTools,
   phoneTools,
   type ToolName,
   toolList,
@@ -31,6 +32,7 @@ import {
   bridgeSigner,
   CONNECTOR_CALL_DEADLINE,
   type ListedTool,
+  COMPUTER_CALL_DEADLINE,
   PHONE_CALL_DEADLINE,
   SIGNATURE_HEADER,
   TOOL_CALL_PATH,
@@ -274,6 +276,7 @@ export const serve = Effect.fn("Bridge.serve")(function* (options: {
     const reachesOut = connector || REACHES_OUT.has(call.value.name);
     const browsing = Object.hasOwn(browserTools, call.value.name);
     const onPhone = Object.hasOwn(phoneTools, call.value.name);
+    const onComputer = Object.hasOwn(computerTools, call.value.name);
     const requestId = Base64Url.encode(yield* random.randomBytes(16));
     const answer = yield* forward(signer, {
       requestId,
@@ -288,7 +291,9 @@ export const serve = Effect.fn("Bridge.serve")(function* (options: {
             ? BROWSER_CALL_DEADLINE
             : onPhone
               ? PHONE_CALL_DEADLINE
-              : FORWARD_DEADLINE,
+              : onComputer
+                ? COMPUTER_CALL_DEADLINE
+                : FORWARD_DEADLINE,
       ),
       Effect.option,
     );
@@ -304,7 +309,9 @@ export const serve = Effect.fn("Bridge.serve")(function* (options: {
               ? "J3 Bots did not answer this call, so it may or may not have taken effect in the browser. Take a snapshot before you make it again."
               : onPhone
                 ? "J3 Bots did not answer this call, so it may or may not have taken effect on the phone. Look before you make it again."
-                : "J3 Bots could not be reached. Try the call again.",
+                : onComputer
+                  ? "J3 Bots did not answer this call, so it may or may not have taken effect on the computer. Look before you make it again."
+                  : "J3 Bots could not be reached. Try the call again.",
         true,
       );
     }

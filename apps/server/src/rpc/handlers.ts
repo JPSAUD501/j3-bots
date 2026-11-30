@@ -36,6 +36,7 @@ import { Bots } from "../bots/Bots.ts";
 import { Templates } from "../bots/Templates.ts";
 import { Devices } from "../devices/Devices.ts";
 import { PhoneAbilities } from "../phone/PhoneAbilities.ts";
+import { ComputerAccess } from "../computer/ComputerAccess.ts";
 import { Entries, type EntryFrame } from "../entries/Entries.ts";
 import { ServerConfig } from "../config.ts";
 import { ConnectorSources } from "../connectors/sources/Sources.ts";
@@ -106,6 +107,7 @@ export const handlers = J3Rpcs.toLayer(
     const settings = yield* SettingsService;
     const devices = yield* Devices;
     const phoneAbilities = yield* PhoneAbilities;
+    const computerAccess = yield* ComputerAccess;
     const skills = yield* Skills;
     const themes = yield* Themes;
     const bookmarks = yield* Bookmarks;
@@ -371,6 +373,10 @@ export const handlers = J3Rpcs.toLayer(
       // Setting the same again changes nothing more: no receipt.
       "phone.abilities": () => phoneAbilities.of(device.id),
       "phone.setAbility": ({ ability, botIds }) => phoneAbilities.set(device.id, ability, botIds),
+      // Always this socket's own device: a computer lets bots use itself alone.
+      // Setting the same again changes nothing more: no receipt.
+      "computer.grant": () => computerAccess.grantOf(device.id),
+      "computer.setBots": ({ botIds }) => computerAccess.setBots(device.id, botIds),
       "provider.harnesses": () => signIns.locations,
       "provider.signIn": ({ start, ...account }) => signIns.follow(account, start),
       "provider.cancelSignIn": (account) => signIns.cancel(account),

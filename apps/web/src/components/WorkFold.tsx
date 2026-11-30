@@ -56,6 +56,8 @@ import {
   type StatusLine,
   stepDetail,
   stepMark,
+  stepOutput,
+  stepProgress,
   stepText,
   turnLine,
   workFoldTitle,
@@ -407,6 +409,8 @@ function StepRow({
         <span className="flex min-w-0 flex-1 flex-col items-start gap-1 wrap-break-word">
           <span>{stepText(step, working, i18n, phone)}</span>
           <StepDetail step={step} />
+          <StepProgress step={step} working={working} />
+          <StepOutput step={step} />
           {step.image !== undefined && <StepImage id={step.image.id} onOpen={onOpenImage} />}
         </span>
       )}
@@ -549,8 +553,57 @@ function StepDetail({ step }: { readonly step: WorkStep }) {
   if (detail === null) return null;
   return (
     <span className="w-full font-mono text-2xs whitespace-pre-wrap text-muted-foreground wrap-anywhere">
-      {step.kind === "command" ? <CodeLines text={detail} /> : detail}
+      {step.kind === "command" || step.computer?.action === "run" ? (
+        <CodeLines text={detail} />
+      ) : (
+        detail
+      )}
     </span>
+  );
+}
+
+/**
+ * While a step runs, the last line it wrote, as a command on a computer
+ * writes it: one quiet line in monospace, swapping in place as more comes.
+ */
+function StepProgress({ step, working }: { readonly step: WorkStep; readonly working: boolean }) {
+  const progress = stepProgress(step, working);
+  if (progress === null) return null;
+  return (
+    <span className="w-full truncate font-mono text-2xs text-muted-foreground">{progress}</span>
+  );
+}
+
+/**
+ * What a command on a computer wrote, once it ended, folded: how it ended
+ * when that was not with success, then its output for whoever opens it.
+ */
+function StepOutput({ step }: { readonly step: WorkStep }) {
+  const { i18n } = usePresentation();
+  const output = stepOutput(step, i18n);
+  if (output === null) return null;
+  const { text, ending } = output;
+  return (
+    <Collapsible.Root className="w-full">
+      <Collapsible.Trigger
+        disabled={text === ""}
+        className="pressable group -ms-1 flex items-center gap-1 rounded-md px-1 text-2xs text-muted-foreground enabled:hover:bg-muted"
+      >
+        {text !== "" && (
+          <ChevronRightIcon
+            aria-hidden
+            className="size-3 transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90"
+          />
+        )}
+        <span>{i18n.t("computer.step.output")}</span>
+        {ending !== null && <span className="text-blocked">· {ending}</span>}
+      </Collapsible.Trigger>
+      <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-(--duration-slide) ease-slide data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0">
+        <pre className="mt-1 max-h-64 overflow-auto rounded-md bg-muted p-2 font-mono text-2xs whitespace-pre-wrap text-muted-foreground wrap-anywhere">
+          {text}
+        </pre>
+      </Collapsible.Panel>
+    </Collapsible.Root>
   );
 }
 

@@ -3,12 +3,14 @@ import {
   type BatchStepBrowser,
   BrowserActInput,
   type BrowserStepAction,
+  type ComputerAction,
   Label,
   MAX_BROWSER_BATCH_STEPS,
   MAX_SITE_LENGTH,
   type PhoneAction,
   SkillName,
   type StepBrowser,
+  type StepComputer,
   type StepPhone,
   type StepSkill,
   type WorkStep,
@@ -59,10 +61,22 @@ const phoneToolAction: ReadonlyMap<string, PhoneAction> = new Map([
 ]);
 
 /**
+ * What each of J3 Bots' computer tools asks of the computer (decision 0143).
+ * `computer_status` reads only what the server knows, and is no step.
+ */
+const computerToolAction: ReadonlyMap<string, ComputerAction> = new Map([
+  ["computer_run", "run"],
+  ["computer_read", "read"],
+  ["computer_write", "write"],
+  ["computer_list", "list"],
+]);
+
+/**
  * J3 Bots' own tools that are steps of a bot's work, unlike the rest of them,
  * which are events of their own: those that change or read its MCP servers
- * and skills (decision 0049), its browser's (decision 0110), and its phone
- * tools (decision 0130), by their bare names in the `j3` namespace.
+ * and skills (decision 0049), its browser's (decision 0110), its phone
+ * tools (decision 0130) and its computer tools (decision 0143), by their
+ * bare names in the `j3` namespace.
  */
 const OWN_STEP_TOOLS: ReadonlyMap<string, NamedTool> = new Map([
   ["add_mcp_server", "mcp-server-added"],
@@ -91,12 +105,13 @@ const OWN_STEP_TOOLS: ReadonlyMap<string, NamedTool> = new Map([
   ...[...phoneToolAction.keys(), "phone_calendar_change", "phone_contacts_change"].map(
     (tool): readonly [string, NamedTool] => [tool, "phone"],
   ),
+  ...[...computerToolAction.keys()].map((tool): readonly [string, NamedTool] => [tool, "computer"]),
 ]);
 
 /**
  * Whether a bare `j3` tool name is a step of the bot's work: a connector's
  * tool, or one of J3 Bots' own that manages its MCP servers and skills or
- * uses its browser or the person's phone.
+ * uses its browser, the person's phone or their computer.
  */
 export const isStepTool = (tool: string): boolean =>
   isConnectorTool(tool) || OWN_STEP_TOOLS.has(tool);
@@ -222,6 +237,7 @@ const englishLabel: Record<NamedTool, string> = {
   "connector-skill": "Used a connector's skill",
   browser: "Used the browser",
   phone: "Used the phone",
+  computer: "Used a computer",
   "pull-request": "Worked on a pull request",
   issue: "Worked on an issue",
   schedule: "Managed a scheduled task",
@@ -408,6 +424,15 @@ const phoneOf = (tool: string, input: unknown): StepPhone | undefined => {
   return action === undefined ? undefined : { action };
 };
 
+/**
+ * What a call to one of J3 Bots' computer tools asks of the computer, from
+ * its name. The server adds the rest once the computer answered.
+ */
+const computerOf = (tool: string): StepComputer | undefined => {
+  const action = computerToolAction.get(tool);
+  return action === undefined ? undefined : { action };
+};
+
 /** A tool call as the engine reports it. */
 export interface ToolCall {
   /** The tool's name; a harness may give only a title, which then carries it. */
@@ -437,6 +462,7 @@ export const toolStep = (
       readonly skill?: StepSkill;
       readonly browser?: StepBrowser;
       readonly phone?: StepPhone;
+      readonly computer?: StepComputer;
     }
   | undefined => {
   if (call.viewsImage) return { kind: "tool", tool: "image", label: englishLabel.image };
@@ -474,6 +500,15 @@ export const toolStep = (
       tool: own,
       label: englishLabel[own],
       ...(phone === undefined ? {} : { phone }),
+    };
+  }
+  if (own === "computer") {
+    const computer = computerOf(tool);
+    return {
+      kind: "tool",
+      tool: own,
+      label: englishLabel[own],
+      ...(computer === undefined ? {} : { computer }),
     };
   }
   if (own !== undefined) return { kind: "tool", tool: own, label: englishLabel[own] };
