@@ -133,7 +133,7 @@ export interface RosterSectionRows {
   readonly items: ReadonlyArray<BotItem>;
 }
 
-/** A tile of the Pinned strip: a bot, a room or a bot app (decision 0130). */
+/** A tile of the Pinned strip: a bot, a room or a bot app (decision 0132). */
 export type PinnedTile =
   | { readonly _tag: "bot"; readonly item: BotItem }
   | { readonly _tag: "room"; readonly item: RoomItem }

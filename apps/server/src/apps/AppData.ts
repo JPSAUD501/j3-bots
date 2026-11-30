@@ -42,7 +42,7 @@ export interface AppSnapshot {
 }
 
 /**
- * The records of bot apps (decision 0129), and every change to them: from
+ * The records of bot apps (decision 0131), and every change to them: from
  * the operator's frames, a bot's tools, or a channel of theirs. Each write
  * applies all its operations or none, and is recorded under the app's scope
  * of the `ChangeLog`, which its subscribers resume from. `snapshot` and

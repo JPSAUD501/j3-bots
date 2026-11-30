@@ -533,7 +533,7 @@ The engine migrates its own data when a newer release first starts on it, and an
 
 ## Bot apps
 
-A bot app is the operator's: a page a bot made, which they open in J3 Bots with data they and every bot share ([decision 0129](../decisions/0129-a-bot-app-is-the-persons-made-by-a-bot-with-typed-data-every-bot-shares.md)). `BotApps` in `apps/server/src/apps` keeps the apps and their versions; `AppData` keeps their records.
+A bot app is the operator's: a page a bot made, which they open in J3 Bots with data they and every bot share ([decision 0131](../decisions/0131-a-bot-app-is-the-persons-made-by-a-bot-with-typed-data-every-bot-shares.md)). `BotApps` in `apps/server/src/apps` keeps the apps and their versions; `AppData` keeps their records.
 
 - **Publishing.** `publish_app` reads `apps/<slug>/` of the calling bot's workspace, under the same containment as an attachment. `app.json` (at most 64 KiB) must decode as `BotAppManifest` and pass `manifestProblems`: a default its field does not take, a `ref` to no collection, an order by no field. `bundleApp` puts into `index.html` every script, stylesheet, image, font and media file it refers to by a relative path inside the folder, as inline text or a data URI, each file read once, and refuses a reference to any other address, `@import`, `srcset` or a path that leaves the folder, naming it. The document must be well formed and at most `MAX_BOT_APP_BYTES` (2 MiB). The call is claimed for its turn ([Matching a call to its turn](#bot-tools)) and applied once under its receipt. A new slug makes a new app, while the bot has made fewer than 50 (`MAX_BOT_APPS_PER_BOT`); an archived app is refused; a folder the newest version already has publishes nothing (`unchanged`). The first version is a `bot-app` entry where the turn speaks, the app's card; each later one is a `bot-app` entry with its note. A routine's turn shows neither. A refusal is the problem in words, and publishes nothing.
 - **Versions.** Each version keeps its manifest, the digest of its collections (`schemaStructure`, which ignores labels and order) and of its document, its note, whether it migrated, and when it was published. A document is stored once per digest. The 20 newest versions are kept (`MAX_BOT_APP_VERSIONS`), and documents and snapshots no kept version needs are deleted with them.
@@ -545,7 +545,7 @@ A bot app is the operator's: a page a bot made, which they open in J3 Bots with 
 - **Archive and delete.** `app.update` archives an app or brings it back, and pins or unpins it ([Pinned](#pinned)); archiving unpins it, and pinning an archived one is `Conflict("app-archived")`. `app.delete` deletes an app, its versions, records, snapshots and pin. A bot's `delete_app` appends a `bot-app-delete` card where its turn speaks, with the app's name and icon, keeps the ask (`bot_app_delete_asks`), and returns the open one when the app already has one. The operator's yes is `card.answer` with `bot-app-delete`, which deletes the app; a dismissal declines. Either closes every open ask for the app and records a `bot-app-delete` system wake for each asking bot, with the outcome and the app's name; a deletion from the Apps page closes them as deleted too. A card answered once is `Conflict("card-closed")`.
 - **What clients read.** `apps.subscribe` streams the library, every app with archived ones, the most recently published first, after each change; `app.open` a version's document, manifest and whether it takes writes; `app.versions` the kept versions, each with whether restoring it brings data back. The server says it has apps with `apps: true` in the roster snapshot.
 
-The data is migration 0081: the `bot_apps`, `bot_app_versions`, `bot_app_documents`, `bot_app_records`, `bot_app_snapshots` and `bot_app_delete_asks` tables, and the `bot-app` and `bot-app-delete` entry kinds.
+The data is migration 0082: the `bot_apps`, `bot_app_versions`, `bot_app_documents`, `bot_app_records`, `bot_app_snapshots` and `bot_app_delete_asks` tables, and the `bot-app` and `bot-app-delete` entry kinds.
 
 ## Bot tools
 
@@ -798,14 +798,14 @@ A refusal changes nothing, records nothing, and tells the bot why. The call carr
 
 ## Pinned
 
-The Pinned strip is the bots, rooms and apps the operator keeps at hand, in their order ([decision 0130](../decisions/0130-the-pinned-strip-is-the-persons-and-their-bots-arrange-it.md)). `PinStore` in `apps/server/src/pins` keeps it as rows of `pins`, a key (`bot:<id>`, `room:<id>`, `app:<id>`) and a position; `Pins` arranges it.
+The Pinned strip is the bots, rooms and apps the operator keeps at hand, in their order ([decision 0132](../decisions/0132-the-pinned-strip-is-the-persons-and-their-bots-arrange-it.md)). `PinStore` in `apps/server/src/pins` keeps it as rows of `pins`, a key (`bot:<id>`, `room:<id>`, `app:<id>`) and a position; `Pins` arranges it.
 
 - **What reads it.** `Bot.pinned`, `Room.pinned` and `BotAppSummary.pinned` are read from it, so a client that predates it draws pins as before. The roster snapshot carries the strip in order (`pins`), and each change sends it whole in a changed frame.
 - **What it holds.** At most 24 (`MAX_PINS`, past which a pin is `Conflict("pins-full")`), each once, of what exists and no archived app. Triggers take a deleted bot's, room's or app's pin; archiving an app unpins it.
 - **The operator.** `pins.arrange` sets the strip whole, in order; a key that names nothing is `Invalid("pins")`, an archived app `Conflict("app-archived")`. `bot.update`, `room.update` and `app.update` with `pinned` pin one at the end, or unpin it.
 - **A bot.** `arrange_pinned` sets the strip whole, under its call's receipt, with the same checks. A change appends a `pins-changed` notice where the turn speaks, naming the bot, what it pinned, what it unpinned and whether it moved any; a routine's turn shows none. It follows no rule of who pinned what.
 
-The data is migration 0082, which moves every pinned bot and then every pinned room into `pins`, in the order clients drew them, and drops `bots.pinned` and `rooms.pinned`.
+The data is migration 0083, which moves every pinned bot and then every pinned room into `pins`, in the order clients drew them, and drops `bots.pinned` and `rooms.pinned`.
 
 ## Deleting a bot
 

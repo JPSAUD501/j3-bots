@@ -237,7 +237,7 @@ export const RosterRpcs = RpcGroup.make(
         sections: Schema.optionalKey(Schema.Array(Section)),
         /**
          * The Pinned strip, first to last, from a server that orders it
-         * (decision 0130): bots, rooms and apps together. `Bot.pinned` and
+         * (decision 0132): bots, rooms and apps together. `Bot.pinned` and
          * `Room.pinned` say the same of each, for a client that predates it;
          * a client that has `pins` draws the strip in this order.
          */
@@ -299,7 +299,7 @@ export const RosterRpcs = RpcGroup.make(
          */
         bookmarks: Schema.optionalKey(Schema.Literal(true)),
         /**
-         * Always `true` from a server that keeps bot apps (decision 0129)
+         * Always `true` from a server that keeps bot apps (decision 0131)
          * and serves `BotAppRpcs`; a client shows apps, their Pinned tiles
          * and the Apps page only then.
          */

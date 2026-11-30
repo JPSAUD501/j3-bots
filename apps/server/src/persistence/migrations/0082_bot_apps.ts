@@ -2,7 +2,7 @@
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
-// Bot apps (decision 0129). A bot publishes an app from a folder of its
+// Bot apps (decision 0131). A bot publishes an app from a folder of its
 // workspace; each publication is a version the server keeps, its document
 // stored once by digest, as a connector app's is. The app's records live
 // here, typed by the version's manifest, and every change to them is
@@ -11,7 +11,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 // An app is the operator's, as a bot is. `made_by` is the bot that made it,
 // whose folder `slug` its versions come from, and names no row of `bots`:
 // when that bot is deleted, its apps stay exactly as they were. Whether an
-// app is pinned is the Pinned strip's (`pins`, migration 0082).
+// app is pinned is the Pinned strip's (`pins`, migration 0083).
 // `data_bytes` keeps the weight of the app's records, which every write
 // checks against the app's limit.
 //

@@ -50,7 +50,7 @@ import {
 import { type BotAppShown, botAppLives, type LiveBotApp } from "./botAppLives.ts";
 
 // Where a conversation on Android shows its apps, its connectors' (decision
-// 0093) and its bots' (decision 0129, `botAppLives.ts`):
+// 0093) and its bots' (decision 0131, `botAppLives.ts`):
 // in the bot's reply, over the conversation (`fullscreen`), or pinned at its
 // top while it scrolls (`pip`), one at a time. An app's frame runs while its
 // place in the reply is drawn, or while it is shown full screen or pinned,

@@ -8,7 +8,7 @@ export type AppsPlace =
   | { readonly _tag: "app"; readonly appId: BotAppId; readonly versions: boolean };
 
 /**
- * What the client does for the person's bot apps (decision 0129), wherever
+ * What the client does for the person's bot apps (decision 0131), wherever
  * one shows: in a reply, on its own screen, on the Apps page. Each change
  * resolves true once the server took it.
  */

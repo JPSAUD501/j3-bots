@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * Bot apps (decision 0129): a small app a bot makes for its operator, such
+ * Bot apps (decision 0131): a small app a bot makes for its operator, such
  * as a shopping list, a medicine log or a scoreboard, and the data people
  * and bots keep in it together. A bot writes the app's folder in its
  * workspace (`apps/<slug>/`: `app.json`, the manifest, and `index.html`) and

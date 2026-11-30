@@ -18,7 +18,7 @@ import { Text } from "../text.tsx";
 import { useAppMenu } from "./menu.ts";
 import { AppTile } from "./parts.tsx";
 
-// Every bot app the person has, by the bot that made each (decision 0129).
+// Every bot app the person has, by the bot that made each (decision 0131).
 // An app is the person's: they open it, pin it, go back to an earlier
 // version, archive it or delete it.
 

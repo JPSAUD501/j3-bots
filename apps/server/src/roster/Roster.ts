@@ -32,7 +32,7 @@ export type RosterFrame =
       readonly _tag: "snapshot";
       readonly items: ReadonlyArray<RosterItem>;
       readonly sections: ReadonlyArray<Section>;
-      /** The Pinned strip, first to last (decision 0130). */
+      /** The Pinned strip, first to last (decision 0132). */
       readonly pins: ReadonlyArray<PinKey>;
       /** `message.send` takes `conversationMentions`, so clients offer `@` in a bot's conversation. */
       readonly conversationMentions: true;
@@ -52,7 +52,7 @@ export type RosterFrame =
       readonly sharedBrowser: true;
       /** The server keeps the person's bookmarks (`BookmarkRpcs`, decision 0113). */
       readonly bookmarks: true;
-      /** The server keeps bot apps (`BotAppRpcs`, decision 0129). */
+      /** The server keeps bot apps (`BotAppRpcs`, decision 0131). */
       readonly apps: true;
       /** `secrets.matchLogins` compares a login with the saved ones. */
       readonly loginMatches: true;

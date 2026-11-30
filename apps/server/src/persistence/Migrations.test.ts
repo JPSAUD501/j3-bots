@@ -1020,7 +1020,7 @@ it.effect(
             { id: "old", name: "Old", status: "archived", archived_at: now },
           ],
         );
-        // The pinned room is still pinned, in the Pinned strip (migration 0082).
+        // The pinned room is still pinned, in the Pinned strip (migration 0083).
         assert.deepStrictEqual(yield* sql`SELECT key, position FROM pins`, [
           { key: "room:launch", position: 0 },
         ]);
@@ -1531,7 +1531,7 @@ it.effect(
         `;
         yield* entry("change", 0, "watch-routine-change");
         yield* entry("run", 1, "watch-routine-run");
-        yield* migrate(migrationsThrough(82));
+        yield* migrate(migrationsThrough(83));
         // What 0079 allows still goes in after them, with what they add.
         yield* entry("change-later", 2, "watch-routine-change");
         yield* entry("app", 3, "bot-app");

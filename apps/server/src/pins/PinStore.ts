@@ -47,7 +47,7 @@ export const pinnedColumn = (kind: PinKey["_tag"], table: string): string =>
   `EXISTS (SELECT 1 FROM pins WHERE pins.key = '${kind}:' || ${table}.id) AS pinned`;
 
 /**
- * The Pinned strip, as the `pins` table keeps it (decision 0130). Writes run
+ * The Pinned strip, as the `pins` table keeps it (decision 0132). Writes run
  * inside the caller's transaction and signal the roster, and the bots and
  * rooms whose pin they change, once it commits. Whether something may be
  * pinned is its caller's to check.

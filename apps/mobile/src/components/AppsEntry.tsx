@@ -8,7 +8,7 @@ import { PressScale } from "../press.tsx";
 import { Icon } from "./Icon.tsx";
 
 /**
- * The way into the bot apps (decision 0129), in the roster's header beside
+ * The way into the bot apps (decision 0131), in the roster's header beside
  * Settings, heard with how many are in use. Only from a server that keeps
  * them, once they load.
  */

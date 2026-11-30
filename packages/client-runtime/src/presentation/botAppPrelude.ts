@@ -3,7 +3,7 @@ import { MCP_APPS_PROTOCOL_VERSION } from "@j3-bots/contracts";
 
 /**
  * What a bot app's document runs before the bot's own markup (decision
- * 0129): `window.j3`, the app's whole interface to J3 Bots, over the MCP Apps
+ * 0131): `window.j3`, the app's whole interface to J3 Bots, over the MCP Apps
  * extension's messages to the frame's parent. It initializes the app
  * (`ui/initialize`), reports its height, answers teardown, takes the theme,
  * and keeps the app's records as the host sends them (`j3/data/*`).

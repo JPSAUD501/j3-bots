@@ -34,7 +34,7 @@ import {
 } from "./botAppLives.ts";
 import { EntryWidths } from "./widths.ts";
 
-// A bot's app on Android (decision 0129), drawn in the frame a connector's
+// A bot's app on Android (decision 0131), drawn in the frame a connector's
 // app is drawn in, with J3 Bots' own header over it: its icon in its
 // maker's color, its name, who made it, and pin and full screen. A new
 // version is told in a line over it, with Reload; an archived app only

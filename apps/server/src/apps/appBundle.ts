@@ -9,7 +9,7 @@ import { manifestProblems } from "./appSchema.ts";
 // A bot app as its bot wrote it, `apps/<slug>/` of its workspace, made into
 // the one document a version keeps: `index.html`, with every script,
 // stylesheet, image and font it names from the folder written into it. An
-// app runs with no network (decision 0129), so a file named at an address
+// app runs with no network (decision 0131), so a file named at an address
 // is refused here, where the bot can still move it into the folder, rather
 // than failing unseen in the frame.
 

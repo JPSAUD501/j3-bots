@@ -2,7 +2,7 @@
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
-// The Pinned strip is one list, in an order (decision 0130): bots, rooms and
+// The Pinned strip is one list, in an order (decision 0132): bots, rooms and
 // apps together, which the operator and their bots arrange. It replaces the
 // `pinned` flag each bot and room kept, which had no order between them. A
 // key is `pinKeyText`'s: `bot:<id>`, `room:<id>` or `app:<id>`.

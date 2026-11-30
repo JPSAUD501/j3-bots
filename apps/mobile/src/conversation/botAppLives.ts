@@ -24,7 +24,7 @@ import {
   NativeAppFrame,
 } from "./appFrames.ts";
 
-// The frames of the person's bot apps (decision 0129) on Android: each in
+// The frames of the person's bot apps (decision 0131) on Android: each in
 // its own isolated frame (`appFrames.ts`), inside `connectorAppShell`'s
 // sandboxed page, driven by `botAppHost` over the app's records. As a
 // connector's app does (`AppStage.tsx`), a frame runs while a view holds

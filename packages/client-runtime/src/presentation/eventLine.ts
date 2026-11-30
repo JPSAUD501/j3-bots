@@ -64,9 +64,9 @@ export type RoutineChanges = readonly [RoutineChange, ...RoutineChange[]];
  * - `team`: a bot started a room on the operator's word (`room-started`), or
  *   made this bot for one (`made-for-room`); the line opens the room.
  * - `app-version`: a bot published a later version of an app (decision
- *   0129), with what changed; the line opens the app's versions. Version 1 is
+ *   0131), with what changed; the line opens the app's versions. Version 1 is
  *   the app itself, drawn where it was published (`EntryPlace` `app`).
- * - `pins`: a bot changed the Pinned strip (decision 0130).
+ * - `pins`: a bot changed the Pinned strip (decision 0132).
  */
 export type EventLine =
   | { readonly _tag: "teammates"; readonly run: TeammateRun }

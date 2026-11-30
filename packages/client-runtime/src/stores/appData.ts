@@ -12,7 +12,7 @@ import type {
 import type * as DateTime from "effect/DateTime";
 
 /**
- * A bot app's records as one device holds them (decision 0129): what the
+ * A bot app's records as one device holds them (decision 0131): what the
  * server confirmed, and the writes of this device still on their way, drawn
  * over them as if they had applied. Pure, so every client keeps it alike.
  */

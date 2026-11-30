@@ -1067,7 +1067,7 @@ export const ConnectorAppEntry = Schema.TaggedStruct("connector-app", {
 export type ConnectorAppEntry = typeof ConnectorAppEntry.Type;
 
 /**
- * A bot app a bot published (decision 0129): part of the bot's reply, in
+ * A bot app a bot published (decision 0131): part of the bot's reply, in
  * the conversation or room the turn speaks to, where the call that published
  * happened. Version 1 is the app's card; a later version is a line that says
  * what changed (`app.note`). A client draws the app with `app.open`, while
@@ -1082,7 +1082,7 @@ export const BotAppEntry = Schema.TaggedStruct("bot-app", {
 export type BotAppEntry = typeof BotAppEntry.Type;
 
 /**
- * A bot asks the operator before it deletes an app (decision 0129), in the
+ * A bot asks the operator before it deletes an app (decision 0131), in the
  * conversation or room its turn speaks to. Only the operator's yes
  * (`card.answer` with `bot-app-delete`) deletes it; their no is `dismiss`.
  * Each close wakes the bot with the outcome. The card closes as `deleted`
@@ -1355,7 +1355,7 @@ const notices = <Failure extends Schema.Top>(failure: Failure) =>
      */
     Schema.TaggedStruct("room-paused", { botId: Schema.NullOr(BotId), roomId: RoomId }),
     /**
-     * Bot `botId` changed the Pinned strip (decision 0130): what it pinned
+     * Bot `botId` changed the Pinned strip (decision 0132): what it pinned
      * and unpinned, and whether it moved what stayed. Shown where its turn
      * speaks, so the operator sees who arranged it.
      */

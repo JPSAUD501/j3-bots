@@ -1,6 +1,6 @@
-# 0130: The Pinned strip is the person's, and their bots arrange it
+# 0132: The Pinned strip is the person's, and their bots arrange it
 
-**Status:** Accepted for 0.19. Replaces the `pinned` flags of bots and rooms with one ordered strip that holds bots, rooms and apps ([0129](0129-a-bot-app-is-the-persons-made-by-a-bot-with-typed-data-every-bot-shares.md)).
+**Status:** Accepted for 0.19. Replaces the `pinned` flags of bots and rooms with one ordered strip that holds bots, rooms and apps ([0131](0131-a-bot-app-is-the-persons-made-by-a-bot-with-typed-data-every-bot-shares.md)).
 
 ## Context
 

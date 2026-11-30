@@ -34,7 +34,7 @@ const PinChangeResult = Schema.Struct({
 });
 
 /**
- * The Pinned strip (decision 0130), as the operator and their bots arrange
+ * The Pinned strip (decision 0132), as the operator and their bots arrange
  * it: whatever is in it exists, and no archived app is. A bot's change is a
  * `pins-changed` notice where its turn speaks, so the operator sees who
  * moved what.

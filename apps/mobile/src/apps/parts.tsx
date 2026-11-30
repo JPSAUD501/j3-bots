@@ -57,7 +57,7 @@ import { useBotInk } from "../conversation/tint.ts";
 import { useI18n } from "../i18n.ts";
 import { useBots } from "../presentation.tsx";
 
-// What every place that shows a bot app draws it with (decision 0129): its
+// What every place that shows a bot app draws it with (decision 0131): its
 // mark in the color of the bot that made it, and that bot's name.
 
 /** Each icon an app may have (`BOT_APP_ICONS`), drawn. */

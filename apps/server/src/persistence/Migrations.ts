@@ -84,8 +84,8 @@ import Migration0078 from "./migrations/0078_black_theme.ts";
 import Migration0079 from "./migrations/0079_page_watches.ts";
 import Migration0080 from "./migrations/0080_phone_links.ts";
 import Migration0081 from "./migrations/0081_phone_abilities.ts";
-import Migration0082 from "./migrations/0081_bot_apps.ts";
-import Migration0083 from "./migrations/0082_pins.ts";
+import Migration0082 from "./migrations/0082_bot_apps.ts";
+import Migration0083 from "./migrations/0083_pins.ts";
 
 /**
  * Migrations go forward only. Add one by appending an entry with the next id;

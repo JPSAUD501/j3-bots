@@ -151,7 +151,7 @@ export class Roster extends Context.Service<
      */
     readonly personLogins: Readable<boolean>;
     /**
-     * Whether the server keeps the person's bot apps (`apps`, decision 0129),
+     * Whether the server keeps the person's bot apps (`apps`, decision 0131),
      * as its latest roster snapshot says. Only then does a client show them.
      */
     readonly apps: Readable<boolean>;
@@ -159,7 +159,7 @@ export class Roster extends Context.Service<
     readonly appsOn: (client: J3RpcClient) => Effect.Effect<boolean>;
     /**
      * The Pinned strip, first to last, bots, rooms and apps together
-     * (decision 0130), or null from a server that does not order it: the
+     * (decision 0132), or null from a server that does not order it: the
      * client then pins as `Bot.pinned` and `Room.pinned` say.
      */
     readonly pins: Readable<Pins | null>;

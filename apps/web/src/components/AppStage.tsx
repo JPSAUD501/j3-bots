@@ -26,7 +26,7 @@ import {
 import * as Schema from "effect/Schema";
 
 // Where a conversation shows an app other than in the bot's reply (decisions
-// 0093, 0129): over the conversation (`fullscreen`), or pinned at its top
+// 0093, 0131): over the conversation (`fullscreen`), or pinned at its top
 // while it scrolls (`pip`). One app at a time; another one asking goes back
 // to the reply. docs/architecture/clients.md, "Connector apps" and "Bot apps".
 

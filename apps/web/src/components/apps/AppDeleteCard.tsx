@@ -10,7 +10,7 @@ import { Button } from "../ui/button";
 import { AppTile } from "./parts";
 
 /**
- * A bot asks before it deletes an app (decision 0129), in the words the Apps
+ * A bot asks before it deletes an app (decision 0131), in the words the Apps
  * page asks in: Delete deletes it, its records and every version; Keep
  * leaves it. Once answered, or once the app is deleted another way, the card
  * says how it ended, quietly.

@@ -29,7 +29,7 @@ import { AppData } from "./AppData.ts";
 import { BotApps } from "./BotApps.ts";
 
 /**
- * Bot apps (decision 0129) as bots make and use them through their tools,
+ * Bot apps (decision 0131) as bots make and use them through their tools,
  * and as the operator's devices and channels reach their data.
  */
 

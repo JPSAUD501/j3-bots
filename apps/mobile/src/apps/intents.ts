@@ -6,7 +6,7 @@ import { useMemo } from "react";
 import { useI18n } from "../i18n.ts";
 import { useSay } from "../toast.tsx";
 
-/** What the person does to their bot apps (decision 0129); each change resolves true once the server took it. */
+/** What the person does to their bot apps (decision 0131); each change resolves true once the server took it. */
 export interface BotAppIntents {
   readonly update: (appId: BotAppId, changes: AppChanges) => Promise<boolean>;
   readonly remove: (appId: BotAppId) => Promise<boolean>;

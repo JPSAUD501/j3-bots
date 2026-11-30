@@ -22,7 +22,7 @@ import { Button } from "../ui/button";
 import type { BotAppAccess } from "./access";
 import { AppTile, useMakerName } from "./parts";
 
-// A bot's app (decision 0129), drawn in the frame a connector's app is
+// A bot's app (decision 0131), drawn in the frame a connector's app is
 // drawn in, with J3 Bots' own header over it: its icon in its maker's color,
 // its name, who made it, and pin and full screen. The app never reloads
 // under the person: a new version is told in a line over it, with Reload; an

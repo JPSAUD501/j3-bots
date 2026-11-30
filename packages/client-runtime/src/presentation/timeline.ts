@@ -71,7 +71,7 @@ export type TimelineItem =
       readonly order: EntryOrder;
     }
   /**
-   * A bot's app, where its first version was published (decision 0129): part
+   * A bot's app, where its first version was published (decision 0131): part
    * of the bot's reply. Later versions are lines (`EventLine` `app-version`).
    */
   | { readonly kind: "bot-app"; readonly key: string; readonly entry: BotAppEntry }

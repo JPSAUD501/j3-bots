@@ -28,7 +28,7 @@ import { BotAppBlock } from "./BotAppCard";
 import { AppTile } from "./parts";
 
 // Every bot app the person has, by the bot that made each, and one app on
-// its own screen (decision 0129). An app is the person's: they pin it,
+// its own screen (decision 0131). An app is the person's: they pin it,
 // archive it, go back to an earlier version, or delete it.
 
 /**

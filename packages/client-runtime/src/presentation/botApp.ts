@@ -31,7 +31,7 @@ import {
 import { PAGE_GUARD } from "./visual.ts";
 
 /**
- * A bot app drawn (decision 0129): its document, and the host side of the
+ * A bot app drawn (decision 0131): its document, and the host side of the
  * `j3-bots/data` extension of MCP Apps it speaks, over the core every app
  * shares (`mcpAppHost.ts`). `docs/architecture/clients.md`, "Bot apps".
  */

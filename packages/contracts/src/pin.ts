@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 import { BotId, RoomId } from "./base.ts";
 import { BotAppId } from "./botApp.ts";
 
-// The Pinned strip (decision 0130): the bots, rooms and apps the operator
+// The Pinned strip (decision 0132): the bots, rooms and apps the operator
 // keeps at hand, in an order they and their bots arrange.
 
 /** The most the Pinned strip holds. */

@@ -34,7 +34,7 @@ import { VisualTheme } from "./VisualCard";
 import { Button } from "./ui/button";
 
 // The frame an app is drawn in, a connector's (decision 0093) or a bot's
-// (decision 0129): one that shares nothing with the client, in the reply's
+// (decision 0131): one that shares nothing with the client, in the reply's
 // slot, full screen over the conversation or pinned to its top, and never
 // loaded again as it moves between them. What the app asks of the operator
 // shows in the client's own lines under it. docs/architecture/clients.md.

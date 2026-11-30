@@ -97,7 +97,7 @@ export interface AppChanges {
 }
 
 /**
- * The person's bot apps (decision 0129): the library, live on every socket
+ * The person's bot apps (decision 0131): the library, live on every socket
  * of a server whose roster snapshot says it has them; each app's versions
  * and records; and the person's changes to them.
  */

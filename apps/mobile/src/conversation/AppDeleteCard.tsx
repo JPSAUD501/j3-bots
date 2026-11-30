@@ -11,7 +11,7 @@ import { Button } from "../ui.tsx";
 import { CardFrame, useOutcomeFocus, useSubmitting } from "./CardFrame.tsx";
 
 /**
- * A bot asks before it deletes an app (decision 0129), in the words the Apps
+ * A bot asks before it deletes an app (decision 0131), in the words the Apps
  * screen asks in: Delete deletes it, its records and every version; Keep it
  * leaves it. Once answered, here or elsewhere, or once the app is deleted
  * another way, the card says how it ended, quietly.

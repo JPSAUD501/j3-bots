@@ -85,7 +85,7 @@ export interface AppState {
 }
 
 /**
- * The bot apps (decision 0129): an app is the operator's, published by the
+ * The bot apps (decision 0131): an app is the operator's, published by the
  * bot that made it from a folder of its workspace, `apps/<slug>/`. Each
  * publication is a version the server keeps; one that changes the
  * collections carries the records to them, and keeps them as they were

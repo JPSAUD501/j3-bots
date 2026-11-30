@@ -2,7 +2,7 @@
 import type { Notice, PinKey } from "@j3-bots/contracts";
 import type { PresentationContext } from "./status.ts";
 
-/** A bot's change to the Pinned strip (decision 0130). */
+/** A bot's change to the Pinned strip (decision 0132). */
 export type PinsNotice = Extract<Notice, { readonly _tag: "pins-changed" }>;
 
 /** A stretch of a sentence: a name is `strong`, drawn apart from the words around it. */
