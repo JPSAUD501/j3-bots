@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { DeviceId, EntryTarget, RosterItem } from "@j3-bots/contracts";
+import type { AppTarget, DeviceId, RosterItem } from "@j3-bots/contracts";
 import type { Synced } from "../stores/synced.ts";
 
 /** A notification the operator opened: what it is about, and the pairing that received it. */
 export interface OpenedNotification {
-  readonly target: EntryTarget;
+  readonly target: AppTarget;
   readonly pairing: DeviceId;
 }
 
 /** What opening a notification does. */
 export type NotificationOpening =
   /** Opens the conversation or room it is about. */
-  | { readonly _tag: "open"; readonly target: EntryTarget }
+  | { readonly _tag: "open"; readonly target: AppTarget }
   /** The roster has not loaded yet: decide again once it has. */
   | { readonly _tag: "wait" }
   /** Opens nothing: another pairing received it, or the bot or room it is about is gone. */
@@ -20,7 +20,7 @@ export type NotificationOpening =
 const drop: NotificationOpening = { _tag: "drop" };
 const wait: NotificationOpening = { _tag: "wait" };
 
-const lists = (items: ReadonlyArray<RosterItem>, target: EntryTarget) =>
+const lists = (items: ReadonlyArray<RosterItem>, target: AppTarget) =>
   items.some((item) =>
     target._tag === "conversation"
       ? item._tag === "bot" && item.bot.id === target.botId

@@ -60,6 +60,17 @@ export class CommandReceipts extends Context.Service<
       readonly unkept?: Effect.Effect<Option.Option<A>>;
       readonly apply: Effect.Effect<A, E, R>;
     }) => Effect.Effect<A, E | Conflict, R>;
+    /**
+     * The result `method` stored under `commandId`, or none while no such
+     * command ran: for a caller that redoes work outside the database before
+     * `once` would find the receipt, as downloading the file of a message it
+     * reads a second time.
+     */
+    readonly stored: <A, I>(input: {
+      readonly commandId: CommandId;
+      readonly method: string;
+      readonly result: Schema.Codec<A, I>;
+    }) => Effect.Effect<Option.Option<A>>;
   }
 >()("@j3-bots/server/commands/CommandReceipts") {}
 
@@ -113,6 +124,16 @@ export const layer = Layer.effect(
         return result;
       }).pipe(transaction);
 
-    return CommandReceipts.of({ once });
+    const stored = Effect.fn("CommandReceipts.stored")(function* <A, I>(input: {
+      readonly commandId: CommandId;
+      readonly method: string;
+      readonly result: Schema.Codec<A, I>;
+    }) {
+      const row = yield* find(input.commandId);
+      if (Option.isNone(row) || row.value.method !== input.method) return Option.none<A>();
+      return Option.some(yield* Schema.decodeEffect(json(input.result))(row.value.result_json));
+    }, Effect.orDie);
+
+    return CommandReceipts.of({ once, stored });
   }),
 ).pipe(Layer.provide(Digest.layerWebCrypto));

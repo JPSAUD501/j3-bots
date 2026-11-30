@@ -18,6 +18,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import { BotStore } from "../bots/BotStore.ts";
+import { TelegramSummaries } from "../channels/telegram/Summaries.ts";
 import { Entries } from "../entries/Entries.ts";
 import { previewOf } from "../entries/preview.ts";
 import { ChangeLog, type ChangeScope } from "../persistence/ChangeLog.ts";
@@ -62,6 +63,8 @@ export type RosterFrame =
       readonly t3Code: true;
       /** The server saves and fills the person's logins from a desktop's browser (decision 0114). */
       readonly personLogins: true;
+      /** The server is a channel to Telegram (`TelegramRpcs`, decision 0133). */
+      readonly telegram: true;
     }
   | {
       readonly _tag: "changed";
@@ -145,6 +148,7 @@ export const layer = Layer.effect(
     const changes = yield* ChangeLog;
     const roomStates = yield* RoomStates;
     const workSteps = yield* WorkSteps;
+    const telegram = yield* TelegramSummaries;
 
     /** The last entry as the roster shows it; a work fold with the step that says what it did. */
     const preview = Effect.fn("Roster.preview")(function* (last: Entry | null) {
@@ -156,12 +160,42 @@ export const layer = Layer.effect(
     const botItem = Effect.fn("Roster.botItem")(function* (bot: Bot) {
       const summary = yield* entries.summary({ _tag: "conversation", botId: bot.id });
       const last = Option.getOrNull(summary.last);
+      const onTelegram = yield* telegram.of(bot.id);
+      if (Option.isNone(onTelegram)) {
+        return {
+          _tag: "bot",
+          bot,
+          lastEntry: yield* preview(last),
+          lastActivityAt: last?.createdAt ?? null,
+          unread: summary.unread,
+        } satisfies RosterItem;
+      }
+      // The row sorts by whichever of the bot's conversations spoke last; the
+      // unread mark stays the apps' own, since Telegram told of its messages.
+      const { username, state, blocked, unread, waiting, live } = onTelegram.value;
+      const telegramLast = Option.getOrNull(onTelegram.value.last);
+      const activity = [last?.createdAt, telegramLast?.createdAt].flatMap((at) =>
+        at === undefined ? [] : [at],
+      );
       return {
         _tag: "bot",
         bot,
         lastEntry: yield* preview(last),
-        lastActivityAt: last?.createdAt ?? null,
+        lastActivityAt: activity.reduce<DateTime.Utc | null>(
+          (latest, at) => (latest === null ? at : DateTime.max(latest, at)),
+          null,
+        ),
         unread: summary.unread,
+        telegram: {
+          username,
+          state,
+          blocked,
+          unread,
+          waiting,
+          live,
+          lastEntry: yield* preview(telegramLast),
+          lastActivityAt: telegramLast?.createdAt ?? null,
+        },
       } satisfies RosterItem;
     });
 
@@ -305,6 +339,7 @@ export const layer = Layer.effect(
             loginMatches: true,
             t3Code: true,
             personLogins: true,
+            telegram: true,
           }),
           Stream.fromSubscription(signals).pipe(
             Stream.filter(

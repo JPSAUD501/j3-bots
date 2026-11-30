@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  AppTarget,
   bareServerOrigin,
-  EntryTarget,
   normalizePairingCode,
   PairingCode,
   parseUrl,
@@ -19,7 +19,7 @@ import * as SchemaIssue from "effect/SchemaIssue";
  * a server and a code (`pair`), which never pairs by itself.
  */
 export const AppLink = Schema.Union([
-  Schema.TaggedStruct("open", { target: EntryTarget }),
+  Schema.TaggedStruct("open", { target: AppTarget }),
   Schema.TaggedStruct("pair", { server: ServerOrigin, code: PairingCode }),
 ]);
 export type AppLink = typeof AppLink.Type;

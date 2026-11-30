@@ -118,6 +118,12 @@ export interface QuoteRef {
         readonly place?: number;
       }
     | { readonly kind: "message"; readonly opening: string; readonly more: boolean };
+  /**
+   * `telegram` for a message of your Telegram conversation with your user,
+   * quoted in your own conversation (decision 0135). Left out for a quote of
+   * the same conversation.
+   */
+  readonly conversation?: "telegram";
 }
 
 /**
@@ -309,6 +315,13 @@ interface WakeBase {
   readonly timeZone: DateTime.TimeZone.Named;
   /** Empty when the session has seen everything. */
   readonly sinceLastTurn: ReadonlyArray<CatchUpItem>;
+  /**
+   * `telegram` for a wake from your Telegram conversation with your user
+   * (decision 0133): they wrote, answered or reacted there, and this turn's
+   * `say` goes there. Left out for your own conversation in J3 Bots' apps, a
+   * room, a teammate or a routine.
+   */
+  readonly channel?: "telegram";
 }
 
 export type UserWake = WakeBase & {
@@ -689,8 +702,19 @@ export const ROOM_BOTS_ONLY_CLOSING_NOTE =
 export const ROOM_NEWCOMER_LINE =
   "You were made for this room, and your user has not met you yet: if you speak, open your first message with your name and who you are, in a line and in your own voice, and ask them nothing to get to know them.";
 
+/**
+ * What a wake from your Telegram conversation says before its closing line:
+ * where your user is, and where `say` goes, which is all the channel changes
+ * for the bot (decision 0133). What to make of it is the bot's own call.
+ */
+export const TELEGRAM_LINE =
+  "Your user is in Telegram, in your Telegram conversation with them: a conversation of its own, beside your conversation in J3 Bots' apps, and what you `say` in this turn goes there. They see your messages, files and pictures there; a card you raise waits there too, and also in J3 Bots' apps.";
+
 /** The line an envelope ends with. */
 const closingLine = (wake: Wake): string =>
+  wake.channel === "telegram" ? `${TELEGRAM_LINE} ${baseClosingLine(wake)}` : baseClosingLine(wake);
+
+const baseClosingLine = (wake: Wake): string =>
   wake.kind === "room"
     ? [
         ...(wake.newcomer ? [ROOM_NEWCOMER_LINE] : []),
@@ -1297,7 +1321,7 @@ const writeOperatorMessage = (
  * quotes something.
  */
 export const QUOTES_LINE =
-  "The message above quotes these, as they were said then: a whole message is one it replies to, a passage is the words it points at. A `<quote n>` in the message stands where your user put the passage with that `n`, and a passage's `before` and `after` are the words next to it where it was said. `from` says who said each, `you` being you. A `comment` in the message is your user's word on the quote whose `n` its `quote` names.";
+  "The message above quotes these, as they were said then: a whole message is one it replies to, a passage is the words it points at. A `<quote n>` in the message stands where your user put the passage with that `n`, and a passage's `before` and `after` are the words next to it where it was said. `from` says who said each, `you` being you, and `conversation=\"telegram\"` marks one said in your Telegram conversation with your user. A `comment` in the message is your user's word on the quote whose `n` its `quote` names.";
 
 /**
  * What a message quotes, after it: a line of J3 Bots' own, then a data block
@@ -1318,6 +1342,7 @@ const writeQuotes = (w: EnvelopeWriter, quotes: ReadonlyArray<QuoteRef>): void =
         ["id", quote.id],
         ["from", typeof from === "string" ? from : from.name],
         ["from-id", typeof from === "string" ? null : from.id],
+        ["conversation", quote.conversation ?? null],
         ["at", w.time(quote.at)],
         ["part", quoted.kind === "passage" ? "passage" : "message"],
         ["before", quoted.kind === "passage" ? (quoted.before ?? null) : null],
@@ -1631,6 +1656,7 @@ const write = (
   const { iso, weekday } = isoInZone(wake.at, wake.timeZone);
   w.open("j3-wake", [
     ["kind", wake.kind],
+    ["channel", wake.channel ?? null],
     ["event", wake.kind === "system" ? wake.event.name : null],
     ["at", iso],
     ["weekday", weekday],

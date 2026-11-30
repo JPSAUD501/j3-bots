@@ -161,6 +161,18 @@ const UNSEALED: Partial<Record<(typeof CONNECTOR_FIELDS)[number], string>> = {
 const utf8 = (text: string) => Buffer.from(text, "utf8");
 
 /**
+ * Which channel token a record holds: Telegram's hub's, or the Telegram bot's
+ * of a bot of the person's.
+ */
+export type ChannelTokenKey = "telegram:hub" | `telegram:bot:${BotId}`;
+
+/** The token of `botId`'s Telegram bot, which goes when the bot is deleted. */
+export const botChannelToken = (botId: BotId): ChannelTokenKey => `telegram:bot:${botId}`;
+
+/** The one field of a channel's record. */
+const CHANNEL_TOKEN_FIELD = "token";
+
+/**
  * A value the caller gave that does not encode for the file. Its types rule
  * that out; should it happen, the defect says so without the value, which the
  * encoder's own error could carry.
@@ -373,6 +385,25 @@ export class Secrets extends Context.Service<
       readonly put: (secret: ConnectorSecret) => Effect.Effect<void, Conflict>;
       /** Deletes it. Deleting one already gone succeeds. */
       readonly remove: (id: ConnectorId) => Effect.Effect<void, Conflict>;
+    };
+    /**
+     * A channel's tokens (decision 0133): the hub's and each bot's Telegram
+     * bot's, by `ChannelTokenKey`. Not a secret of the operator's list: no
+     * bot uses one, and nothing shows one back. Each fails with the state's
+     * conflict while the secrets cannot be read.
+     */
+    readonly channelTokens: {
+      /** The token; none when it has none saved. */
+      readonly get: (
+        key: ChannelTokenKey,
+      ) => Effect.Effect<Option.Option<Redacted.Redacted<string>>, Conflict>;
+      /** Saves the token, replacing the one it had. */
+      readonly put: (
+        key: ChannelTokenKey,
+        token: Redacted.Redacted<string>,
+      ) => Effect.Effect<void, Conflict>;
+      /** Deletes it. Deleting one already gone succeeds. */
+      readonly remove: (key: ChannelTokenKey) => Effect.Effect<void, Conflict>;
     };
     /**
      * A key of `purpose`'s own, derived from the data key
@@ -1570,6 +1601,52 @@ export const layer = Layer.effect(
         }),
       );
 
+    const channelRecordId = (key: ChannelTokenKey) => `channel:${key}`;
+
+    const channelToken = (key: ChannelTokenKey) =>
+      serial(
+        Effect.gen(function* () {
+          const { sql, key: dataKey } = yield* ready;
+          const recordId = channelRecordId(key);
+          const [row] = yield* fieldsOf(sql, [recordId], [CHANNEL_TOKEN_FIELD]);
+          if (row === undefined) return Option.none<Redacted.Redacted<string>>();
+          return Option.some(Redacted.make(text(yield* openRow(dataKey, row))));
+        }),
+      );
+
+    const putChannelToken = (key: ChannelTokenKey, token: Redacted.Redacted<string>) =>
+      serial(
+        Effect.gen(function* () {
+          const { sql, key: dataKey } = yield* ready;
+          const recordId = channelRecordId(key);
+          const row = yield* sealedRow(
+            dataKey,
+            recordId,
+            CHANNEL_TOKEN_FIELD,
+            utf8(Redacted.value(token)),
+          );
+          const now = timeText(yield* DateTime.now);
+          yield* transactional(sql)(
+            Effect.gen(function* () {
+              yield* sql`
+                INSERT INTO records (id, kind, created_at, updated_at)
+                VALUES (${recordId}, 'channel', ${now}, ${now})
+                ON CONFLICT (id) DO UPDATE SET updated_at = excluded.updated_at
+              `.pipe(Effect.orDie);
+              yield* writeRows(sql, recordId, [row]);
+            }),
+          );
+        }),
+      );
+
+    const removeChannelToken = (key: ChannelTokenKey) =>
+      serial(
+        Effect.gen(function* () {
+          const { sql } = yield* ready;
+          yield* sql`DELETE FROM records WHERE id = ${channelRecordId(key)}`.pipe(Effect.orDie);
+        }),
+      );
+
     const subkey = (purpose: SubkeyPurpose) =>
       Effect.acquireRelease(
         serial(Effect.map(ready, ({ key }) => deriveSubkey(key, purpose))),
@@ -1608,6 +1685,11 @@ export const layer = Layer.effect(
         get: connectorSecret,
         put: putConnectorSecret,
         remove: removeConnectorSecret,
+      },
+      channelTokens: {
+        get: channelToken,
+        put: putChannelToken,
+        remove: removeChannelToken,
       },
     });
   }),

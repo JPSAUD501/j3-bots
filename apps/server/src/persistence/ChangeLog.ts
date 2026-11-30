@@ -13,16 +13,17 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import { Flag, timeText } from "./columns.ts";
 
 /**
- * What a change belongs to. `conversation`, `room`, `routines` and `app` (a
- * bot app's records) are recorded in the `changes` table, which their
- * subscriptions resume from; `bot`, `sections`, `pins` and `apps` only tell
- * live subscribers that a bot itself, the roster's sections, the Pinned strip
- * or the library of bot apps changed (neither the roster nor the library
- * resumes).
+ * What a change belongs to. `conversation`, `room`, `telegram` (a bot's
+ * Telegram conversation), `routines` and `app` (a bot app's records) are
+ * recorded in the `changes` table, which their subscriptions resume from;
+ * `bot`, `sections`, `pins` and `apps` only tell live subscribers that a bot
+ * itself, the roster's sections, the Pinned strip or the library of bot apps
+ * changed (neither the roster nor the library resumes).
  */
 export type ChangeScope =
   | { readonly _tag: "conversation"; readonly botId: BotId }
   | { readonly _tag: "room"; readonly roomId: RoomId }
+  | { readonly _tag: "telegram"; readonly botId: BotId }
   | { readonly _tag: "routines"; readonly botId: BotId }
   | { readonly _tag: "app"; readonly appId: BotAppId }
   | { readonly _tag: "bot"; readonly botId: BotId }

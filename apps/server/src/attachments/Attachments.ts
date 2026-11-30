@@ -433,7 +433,9 @@ export const layer = Layer.effect(
         WHERE ${
           target._tag === "conversation"
             ? sql`e.conversation_bot_id = ${target.botId}`
-            : sql`e.room_id = ${target.roomId}`
+            : target._tag === "telegram"
+              ? sql`e.telegram_bot_id = ${target.botId}`
+              : sql`e.room_id = ${target.roomId}`
         }
       `;
       return rows.map((row) => AttachmentId.make(row.id));

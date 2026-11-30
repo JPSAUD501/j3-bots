@@ -157,9 +157,25 @@ const SAMPLE_WAKES: ReadonlyArray<Wake> = [
             at,
             quoted: { kind: "message", opening: "text", more: false },
           },
+          // One brought over from the bot's Telegram conversation (decision 0135).
+          {
+            id: entryId,
+            from: "user",
+            at,
+            quoted: { kind: "passage", text: "text" },
+            conversation: "telegram",
+          },
         ],
       },
     ],
+  },
+  // The person in the bot's Telegram conversation (decision 0133).
+  {
+    ...base,
+    kind: "user",
+    channel: "telegram",
+    answer: null,
+    messages: [{ id: entryId, at, text: "text", attachments: [], lookingAt: null }],
   },
   {
     ...base,

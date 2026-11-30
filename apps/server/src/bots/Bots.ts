@@ -47,6 +47,7 @@ import { WORKSPACE_ENTRIES } from "../home/entries.ts";
 import { Layout } from "../Layout.ts";
 import { ChangeLog } from "../persistence/ChangeLog.ts";
 import { Rooms } from "../rooms/Rooms.ts";
+import { Secrets, botChannelToken } from "../secrets/Secrets.ts";
 import { Sections } from "../sections/Sections.ts";
 import { Routines } from "../routines/Routines.ts";
 import { SettingsStore } from "../settings/SettingsStore.ts";
@@ -292,6 +293,7 @@ export const layer = Layer.effect(
     const ledger = yield* Ledger;
     const browser = yield* Browser;
     const bookmarks = yield* Bookmarks;
+    const secrets = yield* Secrets;
     const { notify } = notices(sql, yield* Entries);
     const { requestBotRotation, providerRestored, forgetConversation } = rotationRequests(
       sql,
@@ -917,16 +919,28 @@ export const layer = Layer.effect(
               // What teammates sent it and it never read will not reach it:
               // their cards say so before its wakes and inbox go.
               yield* ledger.recipientRemoved(input.botId);
-              const carried = yield* attachments.ofTarget({
-                _tag: "conversation",
-                botId: input.botId,
-              });
+              const carried = [
+                ...(yield* attachments.ofTarget({ _tag: "conversation", botId: input.botId })),
+                ...(yield* attachments.ofTarget({ _tag: "telegram", botId: input.botId })),
+              ];
               yield* store.remove(input.botId);
               yield* attachments.purge(carried);
               yield* changes.touch({ _tag: "bot", botId: input.botId });
               yield* sql.afterCommit(workspaces.remove(input.botId, input.deleteFiles));
               yield* sql.afterCommit(browser.withdraw(input.botId));
               yield* sql.afterCommit(bookmarks.botRemoved);
+              // Its Telegram bot's token, which nothing uses any more.
+              yield* sql.afterCommit(
+                secrets.channelTokens
+                  .remove(botChannelToken(input.botId))
+                  .pipe(
+                    Effect.catchTag("Conflict", () =>
+                      Effect.logWarning("A deleted bot's Telegram token could not be deleted").pipe(
+                        Effect.annotateLogs({ botId: input.botId }),
+                      ),
+                    ),
+                  ),
+              );
             }),
           });
         }),

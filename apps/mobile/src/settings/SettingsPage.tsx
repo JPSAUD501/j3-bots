@@ -23,6 +23,7 @@ import { ConnectorsSection } from "../connectors/ConnectorsSection.tsx";
 import { useI18n } from "../i18n.ts";
 import type { Navigation, Screens } from "../navigation.tsx";
 import { SecretsSection } from "../secrets/SecretsSection.tsx";
+import { TelegramSettings } from "../telegram/TelegramSettings.tsx";
 import { Text } from "../text.tsx";
 import { AboutSection } from "./About.tsx";
 import { BrowserSection } from "./BrowserSettings.tsx";
@@ -97,6 +98,8 @@ function PageBody({ page }: { readonly page: SettingsPage }) {
       return <SecretsSection />;
     case "browser":
       return <BrowserSection connected={connected} />;
+    case "telegram":
+      return <TelegramSettings />;
     case "devices":
       return (
         <>

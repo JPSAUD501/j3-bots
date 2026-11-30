@@ -137,6 +137,14 @@ export class Roster extends Context.Service<
     readonly bookmarks: Readable<boolean>;
     /** `themesOn` for `bookmarks`: whether the server behind `client` keeps bookmarks. */
     readonly bookmarksOn: (client: J3RpcClient) => Effect.Effect<boolean>;
+    /**
+     * Whether the server has Telegram as a channel to the person's bots
+     * (`telegram`, decision 0133): only then is Telegram offered, and a bot's
+     * Telegram conversation shown.
+     */
+    readonly telegram: Readable<boolean>;
+    /** `themesOn` for `telegram`: whether the server behind `client` has Telegram. */
+    readonly telegramOn: (client: J3RpcClient) => Effect.Effect<boolean>;
     /** `themesOn` for `loginMatches`: whether the server behind `client` serves `secrets.matchLogins`. */
     readonly loginMatchesOn: (client: J3RpcClient) => Effect.Effect<boolean>;
     /**
@@ -238,6 +246,7 @@ export const layer = Layer.effect(
     const themes = new Cell(false);
     const sharedBrowser = new Cell(false);
     const bookmarks = new Cell(false);
+    const telegram = new Cell(false);
     const personLogins = new Cell(false);
     const apps = new Cell(false);
     // The strip with its version, which an arrangement names: one value, so
@@ -253,6 +262,7 @@ export const layer = Layer.effect(
       readonly themes: boolean;
       readonly sharedBrowser: boolean;
       readonly bookmarks: boolean;
+      readonly telegram: boolean;
       readonly loginMatches: boolean;
       readonly t3Code: boolean;
       readonly apps: boolean;
@@ -286,6 +296,7 @@ export const layer = Layer.effect(
                     themes.set(frame.themes === true);
                     sharedBrowser.set(frame.sharedBrowser === true);
                     bookmarks.set(frame.bookmarks === true);
+                    telegram.set(frame.telegram === true);
                     personLogins.set(frame.personLogins === true);
                     apps.set(frame.apps === true);
                     strip.set(
@@ -298,6 +309,7 @@ export const layer = Layer.effect(
                       themes: frame.themes === true,
                       sharedBrowser: frame.sharedBrowser === true,
                       bookmarks: frame.bookmarks === true,
+                      telegram: frame.telegram === true,
                       loginMatches: frame.loginMatches === true,
                       t3Code: frame.t3Code === true,
                       apps: frame.apps === true,
@@ -453,6 +465,11 @@ export const layer = Layer.effect(
       bookmarksOn: Effect.fn("Roster.bookmarksOn")(function* (client: J3RpcClient) {
         const last = yield* waitFor(snapshotOf, (now) => now?.client === client);
         return last?.bookmarks === true;
+      }),
+      telegram,
+      telegramOn: Effect.fn("Roster.telegramOn")(function* (client: J3RpcClient) {
+        const last = yield* waitFor(snapshotOf, (now) => now?.client === client);
+        return last?.telegram === true;
       }),
       loginMatchesOn: Effect.fn("Roster.loginMatchesOn")(function* (client: J3RpcClient) {
         const last = yield* waitFor(snapshotOf, (now) => now?.client === client);

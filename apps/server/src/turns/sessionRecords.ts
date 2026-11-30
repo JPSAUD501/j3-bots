@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { BotId, EntryId, type WorkFoldEntry } from "@j3-bots/contracts";
+import { BotId, EntryId, RoomId, type WorkFoldEntry } from "@j3-bots/contracts";
 import { type RequestResolution, TurnId, TurnOutcome } from "@j3-bots/engine-t3";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -10,7 +10,13 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Entries } from "../entries/Entries.ts";
 import { json, Time, timeText } from "../persistence/columns.ts";
 import { DISPATCH_COLUMNS, DispatchRow, type Ledger } from "./Ledger.ts";
-import { audienceOf, conversation, type SessionRowId, StoredResponse } from "./model.ts";
+import {
+  AudienceColumn,
+  audienceOf,
+  conversation,
+  type SessionRowId,
+  StoredResponse,
+} from "./model.ts";
 import { notices } from "./notices.ts";
 import type { Signals } from "./Signals.ts";
 import { stopTargets } from "./stopTargets.ts";
@@ -26,6 +32,8 @@ const LostRow = Schema.Struct({
 /** A turn as its end and its work fold need it. */
 const FoldTurn = Schema.Struct({
   engine_turn_id: TurnId,
+  audience: AudienceColumn,
+  audience_room_id: Schema.NullOr(RoomId),
   started_at: Time,
   work_fold_entry_id: Schema.NullOr(EntryId),
 });
@@ -137,7 +145,8 @@ export const sessionRecords = (
   }, Effect.orDie);
 
   /**
-   * The turn's work fold in the bot's conversation, written once: with its
+   * The turn's work fold in the bot's conversation (its Telegram
+   * conversation for a turn there, decision 0133), written once: with its
    * first step, starting as `status` (finished, for a step reported after
    * its turn ended), or as the turn ends when it was stopped or failed
    * before one.
@@ -149,7 +158,10 @@ export const sessionRecords = (
   ) {
     if (turn.work_fold_entry_id !== null) return turn.work_fold_entry_id;
     const entry = yield* entries.append({
-      target: { _tag: "conversation", botId: session.bot_id },
+      target:
+        turn.audience === "telegram"
+          ? { _tag: "telegram", botId: session.bot_id }
+          : { _tag: "conversation", botId: session.bot_id },
       entry: {
         _tag: "work-fold",
         author: { _tag: "bot", botId: session.bot_id },
@@ -310,7 +322,9 @@ export const sessionLoss = (
     Request: Schema.String,
     Result: Schema.Struct({ ...FoldTurn.fields, last_activity_at: Time }),
     execute: (sessionId) => sql`
-      SELECT engine_turn_id, started_at, work_fold_entry_id, last_activity_at FROM turns
+      SELECT engine_turn_id, audience, audience_room_id, started_at, work_fold_entry_id,
+        last_activity_at
+      FROM turns
       WHERE session_id = ${sessionId} AND finished_at IS NULL
     `,
   });

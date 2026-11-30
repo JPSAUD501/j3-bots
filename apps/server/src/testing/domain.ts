@@ -15,6 +15,7 @@ import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { ListenerStatus } from "../admin/protocol.ts";
+import type { TelegramBotApi } from "@j3-bots/channel-telegram";
 import { McpRegistry, type RegistryEntry } from "../connectors/sources/Registry.ts";
 import * as Domain from "../domain.ts";
 import * as Listener from "../listener.ts";
@@ -29,6 +30,7 @@ import * as TestCloudSpeech from "./cloudSpeech.ts";
 import * as TestDiskSpace from "./diskSpace.ts";
 import * as TestOAuth from "./oauth.ts";
 import * as TestHarnesses from "./harnesses.ts";
+import * as TestTelegram from "./telegram.ts";
 
 /** The model a bot gets by default: the first the test engine offers. */
 export const DEFAULT_MODEL = {
@@ -176,8 +178,10 @@ const storesOver = (
   database: typeof TestDatabase.layer,
   starting: StartingStatuses,
   repositories: Layer.Layer<SkillRepositories> = noRepositories,
+  telegram: Layer.Layer<TelegramBotApi> = TestTelegram.unreachable,
 ) =>
   Layer.mergeAll(
+    telegram,
     engineWith(starting),
     Layer.mergeAll(
       BasePrompt.layer,
@@ -287,6 +291,24 @@ export const layerWithGitHost = Domain.layer.pipe(
       // One host: a layer is built once however many times it is provided.
       storesOver(TestDatabase.layer, new Map(), TestGitHost.layer),
       TestGitHost.layer,
+      listener,
+      noTailscale,
+      registry,
+    ),
+  ),
+);
+
+/**
+ * The whole domain over a fake Bot API on loopback (`testing/telegram.ts`),
+ * which the test drives as `TestBotApi`: as Telegram, and as the person
+ * writing there.
+ */
+export const layerWithTelegram = Domain.layer.pipe(
+  Layer.provideMerge(
+    Layer.mergeAll(
+      // One fake: a layer is built once however many times it is provided.
+      storesOver(TestDatabase.layer, new Map(), noRepositories, TestTelegram.fake),
+      TestTelegram.fake,
       listener,
       noTailscale,
       registry,

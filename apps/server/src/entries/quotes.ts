@@ -87,7 +87,7 @@ export const quoteOf = (
 
 /**
  * The message `entryId` names, when it is a message of `target`; none
- * otherwise, so a quote across conversations or rooms finds nothing.
+ * otherwise, so a reply across conversations or rooms finds nothing.
  */
 export const messageIn = Effect.fn("quotes.messageIn")(function* (
   entries: Entries["Service"],
@@ -101,8 +101,29 @@ export const messageIn = Effect.fn("quotes.messageIn")(function* (
 });
 
 /**
+ * The message `entryId` names, when a message sent to `target` may quote it:
+ * one of `target`, or, in a bot's conversation, one of the bot's Telegram
+ * conversation (`elsewhere`), which the person brings over to go on in the
+ * app (decision 0135). Never the other way: Telegram quotes only its own.
+ */
+const quotableIn = Effect.fn("quotes.quotableIn")(function* (
+  entries: Entries["Service"],
+  target: EntryTarget,
+  entryId: EntryId,
+) {
+  const found = yield* entries.find(entryId);
+  return Option.flatMap(found, ({ target: where, entry }) => {
+    if (entry._tag !== "message") return Option.none();
+    if (sameTarget(where, target)) return Option.some({ message: entry, elsewhere: false });
+    const fromTelegram =
+      target._tag === "conversation" && where._tag === "telegram" && where.botId === target.botId;
+    return fromTelegram ? Option.some({ message: entry, elsewhere: true }) : Option.none();
+  });
+});
+
+/**
  * The operator's quotes, as the message keeps them (decision 0094): each a
- * message of `target`, quoted whole at most once among them (a reply), each
+ * message `target` may quote (`quotableIn`), quoted whole at most once among them (a reply), each
  * passage word for word in its message's text, a comment only on a passage
  * (decision 0106), and none twice. A passage placed in the message's `text`
  * keeps its place (decision 0118): within the text, never before the place
@@ -127,17 +148,20 @@ export const resolveQuotes = Effect.fn("quotes.resolve")(function* (
   }
   const quotes: Array<MessageQuote> = [];
   for (const request of requests) {
-    const message = yield* messageIn(entries, target, request.entryId);
-    const quote = Option.isSome(message)
-      ? quoteOf(
-          message.value,
-          request.passage ?? null,
-          request.comment ?? null,
-          request.start ?? null,
-        )
-      : null;
+    const found = yield* quotableIn(entries, target, request.entryId);
+    if (Option.isNone(found)) return yield* new Invalid({ reason: "quotes" });
+    const quote = quoteOf(
+      found.value.message,
+      request.passage ?? null,
+      request.comment ?? null,
+      request.start ?? null,
+    );
     if (quote === null) return yield* new Invalid({ reason: "quotes" });
-    quotes.push(request.at === undefined ? quote : { ...quote, at: request.at });
+    quotes.push({
+      ...quote,
+      ...(request.at === undefined ? {} : { at: request.at }),
+      ...(found.value.elsewhere ? { channel: "telegram" as const } : {}),
+    });
   }
   return quotes;
 });

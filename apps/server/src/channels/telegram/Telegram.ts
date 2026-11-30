@@ -1,0 +1,1616 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import {
+  ALLOWED_UPDATES,
+  type BotToken,
+  type FileOf,
+  MAX_BOT_NAME_LENGTH,
+  MAX_DOWNLOAD_BYTES,
+  MAX_SHORT_DESCRIPTION_LENGTH,
+  type Message,
+  type OutgoingFile,
+  type TelegramApiFailed,
+  TelegramBotApi,
+  type Update as TelegramUpdate,
+  Update,
+  UpdateId,
+  type User,
+  fromTelegram,
+  isTransient,
+  parseBotToken,
+  reactionEmoji,
+} from "@j3-bots/channel-telegram";
+import {
+  type AttachmentId,
+  type BotId,
+  CommandId,
+  Conflict,
+  type Entry,
+  EntryId,
+  type EntryTarget,
+  Label,
+  MAX_MESSAGE_LENGTH,
+  MAX_QUOTE_PASSAGE_LENGTH,
+  NotFound,
+  type QuoteRequest,
+  ReactionEmoji,
+  type Sequence,
+  type TelegramAccountState,
+  type TelegramLink,
+  type TelegramStatus,
+  type TelegramTokenSaved,
+  TelegramUsername,
+} from "@j3-bots/contracts";
+import { type I18n, createI18n, resolveLocale } from "@j3-bots/i18n";
+import * as Cause from "effect/Cause";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as FiberMap from "effect/FiberMap";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as Base64Url from "effect/encoding/Base64Url";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import { Attachments } from "../../attachments/Attachments.ts";
+import { CommandReceipts } from "../../commands/CommandReceipts.ts";
+import { DeviceAuth } from "../../auth/DeviceAuth.ts";
+import { BotStore } from "../../bots/BotStore.ts";
+import { Devices } from "../../devices/Devices.ts";
+import { Entries } from "../../entries/Entries.ts";
+import { sha256Hex } from "../../hash.ts";
+import { ChangeLog, scopeKey } from "../../persistence/ChangeLog.ts";
+import { timeText } from "../../persistence/columns.ts";
+import { transactional } from "../../persistence/transaction.ts";
+import { Presence } from "../../presence/Presence.ts";
+import { Reactions } from "../../reactions/Reactions.ts";
+import { type ChannelTokenKey, Secrets, botChannelToken } from "../../secrets/Secrets.ts";
+import { Cards, type CardAnswer } from "../../turns/Cards.ts";
+import { Pipeline } from "../../turns/Pipeline.ts";
+import { Stops } from "../../turns/Stops.ts";
+import { type Part, answerableHere, decodeChoice, partsOf, takesTypedAnswer } from "./render.ts";
+import { type Account, type AccountRow, type BotRow, makeStore } from "./store.ts";
+
+// Telegram, a channel to the person's bots (decision 0133). Only the server
+// talks to Telegram, over the Bot API (Bot API 10.5, **Read**), each Telegram
+// bot with its own long poll, and no address of J3 Bots ever reaches
+// Telegram: nothing of it is exposed to the internet.
+//
+// - The hub is the person's own bot. It links their Telegram account
+//   (`/start <code>`, from a one-time link the apps show) and creates each of
+//   their bots' Telegram bots as a managed bot (Bot API 9.6), which only they
+//   can talk to (`setManagedBotAccessSettings`).
+// - A bot's Telegram bot reads the person's messages into the bot's Telegram
+//   conversation, as the operator's (`Pipeline.sendMessage` with the
+//   `telegram` channel), and delivers what the bot writes there: the inbox.
+// - What is written in the bot's Telegram conversation reaches Telegram by
+//   following its changes (`changes`, scope `telegram:<botId>`), from where
+//   it last delivered: the outbox. Each entry is sent once and edited after,
+//   so a delivery cut short by a restart is completed, never repeated.
+//
+// Updates from anyone but the linked account are read and passed over: a
+// stranger who finds a bot's username reaches nothing. Every token is in the
+// secrets, never in the database or a log.
+
+/** How long a link code works. */
+const LINK_LIFETIME = Duration.minutes(10);
+/** How long the hub waits for the person to confirm a bot it creates. */
+const CREATING_LIFETIME = Duration.minutes(10);
+/** How long a long poll waits for an update (seconds). */
+const POLL_TIMEOUT_SECONDS = 25;
+/** Failed polls in a row before an account reads as unreachable. */
+const FAILURES_BEFORE_UNREACHABLE = 3;
+/** How often a draft is shown again while the bot answers: before its 30 seconds fade it. */
+const DRAFT_EVERY = Duration.seconds(20);
+/** How often the outbox looks without a nudge. */
+const OUTBOX_EVERY = Duration.minutes(1);
+/** How often the time of the last poll is recorded. */
+const POLLED_EVERY = Duration.minutes(10);
+/** What runs for each bot on Telegram, each in a fiber of its own. */
+const BOT_WORKERS = ["poll", "outbox", "drafts", "profile"] as const;
+type BotWorker = (typeof BOT_WORKERS)[number];
+/** The longest a worker that stopped on a failure waits to start again. */
+const RESTART_MAX = Duration.minutes(5);
+/** How long Telegram keeps updates nobody fetched (Bot API, Getting updates). */
+const KEPT_UPDATES = Duration.hours(24);
+/** The one draft each bot shows: drafts with the same id are animated, and a message replaces it. */
+const DRAFT_ID = 1;
+
+const telegramTarget = (botId: BotId): Extract<EntryTarget, { readonly _tag: "telegram" }> => ({
+  _tag: "telegram",
+  botId,
+});
+
+/** A name as J3 Bots keeps one, from a Telegram user's. */
+const nameOf = (user: User): string => {
+  const whole = [user.first_name, user.last_name].filter((part) => part !== undefined).join(" ");
+  return Option.getOrElse(Schema.decodeOption(Label)(whole.trim()), () => "Telegram");
+};
+
+const usernameOf = (user: { readonly username?: string }) =>
+  user.username === undefined
+    ? Option.none()
+    : Schema.decodeOption(TelegramUsername)(user.username);
+
+/**
+ * A username to suggest for a bot's Telegram bot: its name's letters and
+ * digits, and `_j3bot`, as Telegram asks a bot's username to end in `bot`.
+ * The person can change it in Telegram's window before confirming.
+ */
+const suggestedUsername = (name: string): string => {
+  const letters = name
+    .normalize("NFKD")
+    .replace(/[^A-Za-z0-9]/g, "")
+    .slice(0, 20);
+  return `${letters.length >= 2 ? letters : "My"}_j3bot`;
+};
+
+export class Telegram extends Context.Service<
+  Telegram,
+  {
+    /** Telegram as the server has it now, then each change. */
+    readonly status: Stream.Stream<TelegramStatus>;
+    readonly setHub: (
+      token: Redacted.Redacted<string>,
+    ) => Effect.Effect<TelegramTokenSaved, Conflict>;
+    readonly disconnect: Effect.Effect<void, Conflict>;
+    readonly startLink: Effect.Effect<TelegramLink, Conflict>;
+    readonly unlink: Effect.Effect<void, Conflict>;
+    readonly addBot: (botId: BotId) => Effect.Effect<TelegramLink, NotFound | Conflict>;
+    readonly setBotToken: (
+      botId: BotId,
+      token: Redacted.Redacted<string>,
+    ) => Effect.Effect<TelegramTokenSaved, NotFound | Conflict>;
+    readonly reconnectBot: (botId: BotId) => Effect.Effect<void, NotFound | Conflict>;
+    readonly removeBot: (botId: BotId) => Effect.Effect<void, NotFound | Conflict>;
+  }
+>()("@j3-bots/server/channels/telegram/Telegram") {}
+
+/** How one call to Telegram ended, in what the caller does next. */
+type Outcome<A> =
+  | { readonly _tag: "ok"; readonly value: A }
+  | { readonly _tag: "failed"; readonly error: TelegramApiFailed };
+
+const decodeFields = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Unknown));
+
+/** The kinds an update says it is, as its fields name them: never what it carries. */
+const updateKinds = (raw: unknown): string =>
+  Option.match(decodeFields(raw), {
+    onNone: () => "",
+    onSome: (fields) =>
+      Object.keys(fields)
+        .filter((key) => key !== "update_id")
+        .join(","),
+  });
+
+const outcome = <A, R>(effect: Effect.Effect<A, TelegramApiFailed, R>) =>
+  effect.pipe(
+    Effect.map((value): Outcome<A> => ({ _tag: "ok", value })),
+    Effect.catchTag("TelegramApiFailed", (error) =>
+      Effect.succeed<Outcome<A>>({ _tag: "failed", error }),
+    ),
+  );
+
+/** Why the outbox stopped delivering for now. */
+type Halt =
+  | { readonly _tag: "later"; readonly after: Duration.Duration }
+  | { readonly _tag: "blocked" }
+  | { readonly _tag: "revoked" };
+
+export const layer = Layer.effect(
+  Telegram,
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const transaction = transactional(sql);
+    const store = makeStore(sql);
+    const api = yield* TelegramBotApi;
+    const secrets = yield* Secrets;
+    const devices = yield* Devices;
+    const auth = yield* DeviceAuth;
+    const pipeline = yield* Pipeline;
+    const cards = yield* Cards;
+    const stops = yield* Stops;
+    const reactions = yield* Reactions;
+    const entries = yield* Entries;
+    const attachments = yield* Attachments;
+    const receipts = yield* CommandReceipts;
+    const changes = yield* ChangeLog;
+    const bots = yield* BotStore;
+    const presence = yield* Presence;
+    const fs = yield* FileSystem.FileSystem;
+    const random = yield* SecureRandom.SecureRandom;
+    const workers = yield* FiberMap.make<string>();
+    const version = yield* SubscriptionRef.make(0);
+    const statusChanged = SubscriptionRef.update(version, (n) => n + 1);
+
+    // ----- status -------------------------------------------------------
+
+    const readStatus = Effect.gen(function* () {
+      const hub = yield* store.hub;
+      const account = yield* store.account;
+      const now = yield* DateTime.now;
+      const creating = Option.filter(yield* store.creating, ({ expires_at }) =>
+        DateTime.isGreaterThan(expires_at, now),
+      );
+      return {
+        hub: Option.match(hub, {
+          onNone: () => null,
+          onSome: (row) => ({
+            username: row.username,
+            name: row.name,
+            canManageBots: row.can_manage_bots,
+            state: row.state,
+          }),
+        }),
+        account: Option.match(account, {
+          onNone: () => null,
+          onSome: (row) => ({
+            name: row.name,
+            username: row.username,
+            linkedAt: row.linked_at,
+            deviceId: row.device_id,
+          }),
+        }),
+        bots: (yield* store.bots).map((row) => ({
+          botId: row.bot_id,
+          username: row.username,
+          managed: row.managed,
+          state: row.state,
+          blocked: row.blocked,
+        })),
+        creating: Option.match(creating, { onNone: () => null, onSome: ({ bot_id }) => bot_id }),
+      } satisfies TelegramStatus;
+    });
+
+    const status = SubscriptionRef.changes(version).pipe(Stream.mapEffect(() => readStatus));
+
+    /** The bot's roster row and the status, once a state of its Telegram bot changed. */
+    const botChanged = (botId: BotId) =>
+      changes.touch({ _tag: "bot", botId }).pipe(Effect.andThen(statusChanged));
+
+    const recordState = Effect.fn("Telegram.recordState")(function* (
+      account: Account,
+      state: TelegramAccountState,
+    ) {
+      const changed = yield* store.setState(account, state);
+      if (!changed) return;
+      if (account._tag === "bot") yield* botChanged(account.botId);
+      else yield* statusChanged;
+    });
+
+    // ----- tokens -------------------------------------------------------
+
+    const tokenOf = (key: ChannelTokenKey) =>
+      secrets.channelTokens
+        .get(key)
+        .pipe(
+          Effect.map(
+            Option.flatMap((token) => Option.fromNullishOr(parseBotToken(Redacted.value(token)))),
+          ),
+        );
+
+    /** The token as Telegram takes it, or why it does not. */
+    const checkToken = Effect.fn("Telegram.checkToken")(function* (
+      pasted: Redacted.Redacted<string>,
+    ) {
+      const token = parseBotToken(Redacted.value(pasted));
+      if (token === null) return { _tag: "refused", reason: "not-a-token" } as const;
+      const me = yield* outcome(api.call(token, "getMe", {}));
+      if (me._tag === "failed") {
+        return {
+          _tag: "refused",
+          reason: me.error.reason === "unauthorized" ? "unauthorized" : "unreachable",
+        } as const;
+      }
+      const username = usernameOf(me.value);
+      if (!me.value.is_bot || Option.isNone(username)) {
+        return { _tag: "refused", reason: "not-a-token" } as const;
+      }
+      return { _tag: "valid", token, me: me.value, username: username.value } as const;
+    });
+
+    /** Whether a Telegram bot is already the hub or another bot's, than `except`'s. */
+    const inUse = Effect.fn("Telegram.inUse")(function* (telegramId: number, except: BotId | null) {
+      const hub = yield* store.hub;
+      if (Option.isSome(hub) && hub.value.telegram_id === telegramId) return true;
+      return (yield* store.bots).some(
+        (row) => row.telegram_id === telegramId && row.bot_id !== except,
+      );
+    });
+
+    // ----- sending ------------------------------------------------------
+
+    /**
+     * A bot's message shows no link preview: Telegram's servers would fetch
+     * every address it names to make one, a link meant to be opened once
+     * included.
+     */
+    const NO_PREVIEW = { link_preview_options: { is_disabled: true } } as const;
+
+    const i18nOf = (account: AccountRow): I18n => createI18n(account.language);
+
+    /** Text from a Telegram bot to the linked account, outside any conversation. */
+    const tell = (token: BotToken, chatId: number, text: string) =>
+      api.call(token, "sendMessage", { chat_id: chatId, text }).pipe(
+        Effect.asVoid,
+        Effect.catchTag("TelegramApiFailed", (error) =>
+          Effect.logWarning("Telegram did not take a message of J3 Bots'").pipe(
+            Effect.annotateLogs({ reason: error.reason }),
+          ),
+        ),
+      );
+
+    // ----- the hub ------------------------------------------------------
+
+    const hubToken = Effect.gen(function* () {
+      const token = yield* tokenOf("telegram:hub").pipe(Effect.orElseSucceed(() => Option.none()));
+      return token;
+    });
+
+    const watchRevocation = (deviceId: AccountRow["device_id"]) =>
+      FiberMap.run(
+        workers,
+        "account",
+      )(
+        auth
+          .revoked(deviceId)
+          .pipe(
+            Effect.andThen(
+              sql`DELETE FROM telegram_account WHERE device_id = ${deviceId}`.pipe(Effect.orDie),
+            ),
+            Effect.andThen(statusChanged),
+            Effect.andThen(stopBotWorkers),
+          ),
+      ).pipe(Effect.asVoid);
+
+    const link = Effect.fn("Telegram.link")(function* (token: BotToken, code: string, from: User) {
+      const language = resolveLocale([from.language_code ?? "en"]);
+      const i18n = createI18n(language);
+      const now = yield* DateTime.now;
+      const used = yield* sql`
+        DELETE FROM telegram_link_codes
+        WHERE code_hash = ${sha256Hex(new TextEncoder().encode(code))} AND expires_at > ${timeText(now)}
+        RETURNING code_hash
+      `.pipe(Effect.orDie);
+      if (used.length === 0) return yield* tell(token, from.id, i18n.t("telegram.linkExpired"));
+      const name = nameOf(from);
+      const username = Option.getOrNull(usernameOf(from));
+      const deviceId = yield* transaction(
+        Effect.gen(function* () {
+          const before = yield* store.account;
+          if (Option.isSome(before)) {
+            yield* auth
+              .revoke(before.value.device_id)
+              .pipe(Effect.catchTag("NotFound", () => Effect.void));
+          }
+          yield* sql`DELETE FROM telegram_account`;
+          const deviceId = yield* devices.mintChannel(
+            username === null ? `Telegram · ${name}` : `Telegram · @${username}`,
+          );
+          yield* sql`
+            INSERT INTO telegram_account (id, telegram_id, name, username, language, device_id, linked_at)
+            VALUES (1, ${from.id}, ${name}, ${username}, ${language}, ${deviceId}, ${timeText(now)})
+          `;
+          return deviceId;
+        }),
+      ).pipe(Effect.orDie);
+      yield* watchRevocation(deviceId);
+      yield* statusChanged;
+      yield* tell(token, from.id, i18n.t("telegram.linked"));
+      yield* startBotWorkers;
+    });
+
+    /**
+     * Restricts a bot the hub made to its owner, the person. Asked again at
+     * every start, so a restriction that once failed is not left undone.
+     */
+    const restrictToOwner = Effect.fn("Telegram.restrictToOwner")(function* (telegramId: number) {
+      const token = yield* hubToken;
+      if (Option.isNone(token)) return;
+      const restricted = yield* outcome(
+        api.call(token.value, "setManagedBotAccessSettings", {
+          user_id: telegramId,
+          is_access_restricted: true,
+        }),
+      );
+      if (restricted._tag === "failed") {
+        yield* Effect.logWarning("Telegram did not restrict a managed bot to its owner").pipe(
+          Effect.annotateLogs({ reason: restricted.error.reason }),
+        );
+      }
+    });
+
+    /**
+     * A bot the hub made, new, or whose token or owner changed. One already
+     * known reads on with its new token; a new one is the bot's the person is
+     * creating.
+     */
+    const onManagedBot = Effect.fn("Telegram.onManagedBot")(function* (
+      token: BotToken,
+      created: NonNullable<TelegramUpdate["managed_bot"]>,
+    ) {
+      const account = yield* store.account;
+      // Only the linked account's own bots: anyone can open the hub's link.
+      if (Option.isNone(account) || created.user.id !== account.value.telegram_id) return;
+      const username = usernameOf(created.bot);
+      if (Option.isNone(username)) return yield* Effect.logWarning("A managed bot has no username");
+      const known = (yield* store.bots).find((row) => row.telegram_id === created.bot.id);
+      const creating = yield* store.creating;
+      const now = yield* DateTime.now;
+      const pending = Option.filter(creating, ({ expires_at }) =>
+        DateTime.isGreaterThan(expires_at, now),
+      );
+      const botId = known?.bot_id ?? Option.getOrNull(Option.map(pending, ({ bot_id }) => bot_id));
+      if (botId === null) {
+        return yield* Effect.logInfo("A bot was created through the hub while none was asked for");
+      }
+      const issued = yield* outcome(
+        api.call(token, "getManagedBotToken", { user_id: created.bot.id }),
+      );
+      if (issued._tag === "failed") {
+        return yield* Effect.logWarning("Telegram gave no token for a managed bot").pipe(
+          Effect.annotateLogs({ reason: issued.error.reason }),
+        );
+      }
+      const botToken = parseBotToken(issued.value);
+      if (botToken === null) return yield* Effect.logWarning("A managed bot's token reads as none");
+      const saved = yield* saveBot({
+        botId,
+        telegramId: created.bot.id,
+        username: username.value,
+        managed: true,
+        token: botToken,
+      }).pipe(Effect.option);
+      if (Option.isNone(saved)) {
+        return yield* Effect.logWarning(
+          "A managed bot's token could not be kept: the secrets cannot be written",
+        );
+      }
+      if (known !== undefined) return;
+      const bot = yield* bots.find(botId);
+      if (Option.isSome(bot)) {
+        yield* tell(
+          token,
+          account.value.telegram_id,
+          i18nOf(account.value).t("telegram.botReady", {
+            name: bot.value.bot.profile.name,
+            username: username.value,
+          }),
+        );
+      }
+    });
+
+    const onHubUpdate = Effect.fn("Telegram.onHubUpdate")(function* (
+      token: BotToken,
+      update: TelegramUpdate,
+    ) {
+      if (update.managed_bot !== undefined) return yield* onManagedBot(token, update.managed_bot);
+      const message = update.message;
+      if (message === undefined || message.chat.type !== "private" || message.from === undefined) {
+        return;
+      }
+      const start = /^\/start(?:@\w+)?\s+([A-Za-z0-9_-]{16,64})$/.exec(message.text ?? "");
+      if (start?.[1] !== undefined) return yield* link(token, start[1], message.from);
+      const account = yield* store.account;
+      if (Option.isSome(account) && message.from.id === account.value.telegram_id) {
+        yield* tell(token, message.from.id, i18nOf(account.value).t("telegram.hubOnly"));
+      }
+    });
+
+    // ----- a bot's inbox ------------------------------------------------
+
+    const commandOf = (row: BotRow, update: TelegramUpdate) =>
+      CommandId.make(`tg:${row.telegram_id}:${update.update_id}`);
+
+    /** The file a message carries, as `getFile` names it, with what to store it as. */
+    const fileOf = (message: Message) => {
+      const photo = message.photo?.toSorted((a, b) => b.width * b.height - a.width * a.height)[0];
+      if (photo !== undefined) {
+        return { file: photo, name: `photo-${message.message_id}.jpg`, type: "image/jpeg" };
+      }
+      const voice = message.voice;
+      if (voice !== undefined) {
+        return {
+          file: voice,
+          name: `voice-${message.message_id}.ogg`,
+          type: voice.mime_type ?? "audio/ogg",
+        };
+      }
+      const file: FileOf | undefined = message.document ?? message.audio ?? message.video;
+      if (file === undefined) return null;
+      return {
+        file,
+        name: file.file_name ?? `file-${message.message_id}`,
+        type: file.mime_type ?? "application/octet-stream",
+      };
+    };
+
+    /** The file of `message`, stored as the operator's; none when it carries none or it is too big. */
+    const receiveFile = Effect.fn("Telegram.receiveFile")(function* (
+      token: BotToken,
+      message: Message,
+    ) {
+      const found = fileOf(message);
+      if (found === null) return { _tag: "none" } as const;
+      if ((found.file.file_size ?? 0) > MAX_DOWNLOAD_BYTES) return { _tag: "too-big" } as const;
+      const file = yield* outcome(api.call(token, "getFile", { file_id: found.file.file_id }));
+      if (file._tag === "failed" || file.value.file_path === undefined) {
+        return {
+          _tag: file._tag === "failed" && file.error.reason === "too-big" ? "too-big" : "failed",
+        } as const;
+      }
+      const bytes = yield* outcome(api.download(token, file.value.file_path, MAX_DOWNLOAD_BYTES));
+      if (bytes._tag === "failed") {
+        return { _tag: bytes.error.reason === "too-big" ? "too-big" : "failed" } as const;
+      }
+      const stored = yield* attachments
+        .store({ name: found.name, mediaType: found.type, bytes: bytes.value })
+        .pipe(Effect.option);
+      return Option.isSome(stored)
+        ? ({ _tag: "stored", id: stored.value.id } as const)
+        : ({ _tag: "failed" } as const);
+    });
+
+    /** What a reply in Telegram quotes: the message it replies to, or the part of it it quotes. */
+    const quoteOf = Effect.fn("Telegram.quoteOf")(function* (row: BotRow, message: Message) {
+      const replied = message.reply_to_message;
+      if (replied === undefined) return null;
+      const entry = yield* store.entryOfMessage(row.bot_id, replied.message_id);
+      if (Option.isNone(entry)) return null;
+      const quote = message.quote;
+      const passage =
+        quote !== undefined &&
+        quote.text.trim() !== "" &&
+        quote.text.length <= MAX_QUOTE_PASSAGE_LENGTH
+          ? { passage: quote.text, start: quote.position }
+          : {};
+      return { entryId: entry.value.entry_id, ...passage } satisfies QuoteRequest;
+    });
+
+    /** A typed answer to the card a reply answers, when the reply is to one that takes words. */
+    const typedAnswer = Effect.fn("Telegram.typedAnswer")(function* (
+      row: BotRow,
+      message: Message,
+      text: string,
+    ) {
+      const replied = message.reply_to_message;
+      if (replied === undefined || text.trim() === "") return Option.none();
+      const mapped = yield* store.entryOfMessage(row.bot_id, replied.message_id);
+      if (Option.isNone(mapped)) return Option.none();
+      const found = yield* entries.find(mapped.value.entry_id);
+      if (Option.isNone(found)) return Option.none();
+      const card = found.value.entry;
+      if (card._tag !== "question" || card.status._tag !== "pending" || !takesTypedAnswer(card)) {
+        return Option.none();
+      }
+      const [question] = card.whole ?? card.questions;
+      return Option.some({
+        entryId: card.id,
+        answer: {
+          _tag: "question",
+          answers: { [question.id]: { optionIds: [], text } },
+        } satisfies CardAnswer,
+      });
+    });
+
+    const onBotMessage = Effect.fn("Telegram.onBotMessage")(function* (
+      row: BotRow,
+      token: BotToken,
+      account: AccountRow,
+      update: TelegramUpdate,
+      message: Message,
+    ) {
+      const i18n = i18nOf(account);
+      const bot = yield* bots.find(row.bot_id);
+      if (Option.isNone(bot)) return;
+      const botName = bot.value.bot.profile.name;
+      const commandId = commandOf(row, update);
+      const raw = message.text ?? message.caption ?? "";
+      const entities = message.text !== undefined ? message.entities : message.caption_entities;
+      if (/^\/stop(?:@\w+)?$/.test(raw.trim())) {
+        return yield* stops
+          .stopBot({ commandId, botId: row.bot_id })
+          .pipe(Effect.catchTags({ NotFound: () => Effect.void, Conflict: () => Effect.void }));
+      }
+      // The chat's first message, which Telegram sends when the person opens it.
+      if (/^\/start(?:@\w+)?$/.test(raw.trim())) return;
+      // An update read again, after a stop between taking it and moving the
+      // cursor on: its message is in, and its file is not downloaded twice.
+      const sentBefore = yield* receipts.stored({
+        commandId,
+        method: "message.send",
+        result: EntryId,
+      });
+      if (Option.isSome(sentBefore)) {
+        return yield* store.mapMessage({
+          entryId: sentBefore.value,
+          part: 0,
+          botId: row.bot_id,
+          messageId: message.message_id,
+        });
+      }
+      const text = fromTelegram(raw, entities ?? []).slice(0, MAX_MESSAGE_LENGTH);
+      const answer = yield* typedAnswer(row, message, text);
+      if (Option.isSome(answer)) {
+        return yield* cards.answer({ commandId, ...answer.value }).pipe(
+          Effect.catchTags({
+            Conflict: () => tell(token, account.telegram_id, i18n.t("telegram.card.closed")),
+            NotFound: () => tell(token, account.telegram_id, i18n.t("telegram.card.closed")),
+            Invalid: () => tell(token, account.telegram_id, i18n.t("telegram.card.failed")),
+          }),
+        );
+      }
+      const file = yield* receiveFile(token, message);
+      if (file._tag === "too-big")
+        yield* tell(token, account.telegram_id, i18n.t("telegram.receiveTooBig"));
+      const files: ReadonlyArray<AttachmentId> = file._tag === "stored" ? [file.id] : [];
+      if (text.trim() === "" && files.length === 0) {
+        if (file._tag === "none") {
+          yield* tell(
+            token,
+            account.telegram_id,
+            i18n.t("telegram.unsupported", { name: botName }),
+          );
+        } else if (file._tag === "failed") {
+          yield* tell(token, account.telegram_id, i18n.t("telegram.sendFailed", { name: botName }));
+        }
+        return;
+      }
+      const quote = yield* quoteOf(row, message);
+      const target = telegramTarget(row.bot_id);
+      const sent = yield* pipeline
+        .sendMessage(
+          {
+            commandId,
+            target,
+            text,
+            attachments: files,
+            ...(quote === null ? {} : { quotes: [quote] }),
+          },
+          { channel: "telegram" },
+        )
+        .pipe(Effect.option);
+      if (Option.isNone(sent)) {
+        return yield* tell(
+          token,
+          account.telegram_id,
+          i18n.t("telegram.sendFailed", { name: botName }),
+        );
+      }
+      yield* store.mapMessage({
+        entryId: sent.value,
+        part: 0,
+        botId: row.bot_id,
+        messageId: message.message_id,
+      });
+      // The person read the conversation, in Telegram, up to what they wrote.
+      const written = yield* entries.find(sent.value);
+      if (Option.isSome(written)) {
+        yield* entries
+          .markRead(target, written.value.entry.order)
+          .pipe(Effect.catchTag("NotFound", () => Effect.void));
+      }
+    });
+
+    const onCallback = Effect.fn("Telegram.onCallback")(function* (
+      row: BotRow,
+      token: BotToken,
+      account: AccountRow,
+      update: TelegramUpdate,
+      callback: NonNullable<TelegramUpdate["callback_query"]>,
+    ) {
+      const i18n = i18nOf(account);
+      const answerQuery = (text?: string) =>
+        api
+          .call(token, "answerCallbackQuery", {
+            callback_query_id: callback.id,
+            ...(text === undefined ? {} : { text }),
+          })
+          .pipe(Effect.ignore);
+      const choice = callback.data === undefined ? null : decodeChoice(callback.data);
+      const messageId = callback.message?.message_id;
+      if (choice === null || messageId === undefined) return yield* answerQuery();
+      const mapped = yield* store.entryOfMessage(row.bot_id, messageId);
+      const found = Option.isNone(mapped)
+        ? Option.none()
+        : yield* entries.find(mapped.value.entry_id);
+      if (Option.isNone(found)) return yield* answerQuery(i18n.t("telegram.card.closed"));
+      const card = found.value.entry;
+      let answer: CardAnswer | null = null;
+      if (card._tag === "approval" && choice._tag === "approval") {
+        answer = { _tag: "approval", decision: choice.decision };
+      } else if (card._tag === "question" && choice._tag === "dismiss" && card.origin === "ask") {
+        answer = { _tag: "dismiss" };
+      } else if (card._tag === "question" && choice._tag === "option" && answerableHere(card)) {
+        const [question] = card.whole ?? card.questions;
+        const option = question.options[choice.index];
+        if (option !== undefined) {
+          answer = {
+            _tag: "question",
+            answers: { [question.id]: { optionIds: [option.id], text: null } },
+          };
+        }
+      }
+      if (answer === null) return yield* answerQuery(i18n.t("telegram.card.failed"));
+      const answered = yield* cards
+        .answer({ commandId: commandOf(row, update), entryId: card.id, answer })
+        .pipe(
+          Effect.as(null),
+          Effect.catchTags({
+            Conflict: () => Effect.succeed(i18n.t("telegram.card.closed")),
+            NotFound: () => Effect.succeed(i18n.t("telegram.card.closed")),
+            Invalid: () => Effect.succeed(i18n.t("telegram.card.failed")),
+          }),
+        );
+      yield* answerQuery(answered ?? undefined);
+    });
+
+    const onReaction = Effect.fn("Telegram.onReaction")(function* (
+      row: BotRow,
+      reaction: NonNullable<TelegramUpdate["message_reaction"]>,
+    ) {
+      const mapped = yield* store.entryOfMessage(row.bot_id, reaction.message_id);
+      if (Option.isNone(mapped)) return;
+      const first = reaction.new_reaction.find((each) => each.type === "emoji")?.emoji;
+      const emoji = first === undefined ? null : Schema.decodeOption(ReactionEmoji)(first);
+      if (emoji !== null && Option.isNone(emoji)) return;
+      yield* reactions
+        .react({
+          entryId: mapped.value.entry_id,
+          emoji: emoji === null ? null : emoji.value,
+          channel: "telegram",
+        })
+        .pipe(
+          Effect.catchTags({
+            NotFound: () => Effect.void,
+            Conflict: () => Effect.void,
+            Invalid: () => Effect.void,
+          }),
+        );
+    });
+
+    const onBotUpdate = Effect.fn("Telegram.onBotUpdate")(function* (
+      botId: BotId,
+      token: BotToken,
+      update: TelegramUpdate,
+    ) {
+      const found = yield* store.bot(botId);
+      const account = yield* store.account;
+      if (Option.isNone(found) || Option.isNone(account)) return;
+      const row = found.value;
+      const from =
+        update.message?.from?.id ??
+        update.callback_query?.from.id ??
+        update.message_reaction?.user?.id ??
+        update.stopped_message_generation?.chat.id ??
+        update.my_chat_member?.from.id;
+      // Strangers reach nothing; so does anything outside the private chat.
+      if (from !== account.value.telegram_id) return;
+      const chat =
+        update.message?.chat ??
+        update.callback_query?.message?.chat ??
+        update.message_reaction?.chat ??
+        update.stopped_message_generation?.chat ??
+        update.my_chat_member?.chat;
+      if (chat !== undefined && chat.type !== "private") return;
+      // The person blocked it, or unblocked it; anything else they do there
+      // says it is not blocked either.
+      const blocked = update.my_chat_member?.new_chat_member.status === "kicked";
+      if (yield* store.setBlocked(botId, blocked)) yield* botChanged(botId);
+      if (!blocked) yield* wakeOutbox(botId);
+      if (update.message !== undefined) {
+        return yield* onBotMessage(row, token, account.value, update, update.message);
+      }
+      if (update.callback_query !== undefined) {
+        return yield* onCallback(row, token, account.value, update, update.callback_query);
+      }
+      if (update.message_reaction !== undefined)
+        return yield* onReaction(row, update.message_reaction);
+      if (update.stopped_message_generation !== undefined) {
+        yield* stops
+          .stopBot({ commandId: commandOf(row, update), botId })
+          .pipe(Effect.catchTags({ NotFound: () => Effect.void, Conflict: () => Effect.void }));
+      }
+    });
+
+    // ----- polling ------------------------------------------------------
+
+    /**
+     * Reads `account`'s updates for as long as its token works and it is
+     * there, handing each to `handle`; then says which ended it.
+     */
+    const poll = Effect.fn("Telegram.poll")(function* (
+      account: Account,
+      token: BotToken,
+      handle: (update: TelegramUpdate) => Effect.Effect<void>,
+    ) {
+      // Updates come by polling only: a webhook set elsewhere would take them.
+      yield* outcome(api.call(token, "deleteWebhook", {}));
+      let failures = 0;
+      let lastPolled = 0;
+      let first = true;
+      while (true) {
+        const cursor =
+          account._tag === "hub"
+            ? Option.map(yield* store.hub, (row) => row.next_update_id)
+            : Option.map(yield* store.bot(account.botId), (row) => row.next_update_id);
+        if (Option.isNone(cursor)) return "gone" as const;
+        const got = yield* outcome(
+          api.call(token, "getUpdates", {
+            offset: cursor.value,
+            timeout: POLL_TIMEOUT_SECONDS,
+            allowed_updates: ALLOWED_UPDATES,
+          }),
+        );
+        if (got._tag === "failed") {
+          const { reason, retryAfter } = got.error;
+          if (reason === "unauthorized") {
+            yield* recordState(account, "token-revoked");
+            return "revoked" as const;
+          }
+          if (reason === "conflict") {
+            yield* recordState(account, "conflict");
+            yield* Effect.sleep(Duration.seconds(30));
+            continue;
+          }
+          failures += 1;
+          if (failures >= FAILURES_BEFORE_UNREACHABLE) yield* recordState(account, "unreachable");
+          yield* Effect.sleep(
+            reason === "rate-limited" && retryAfter !== undefined
+              ? Duration.seconds(retryAfter)
+              : Duration.seconds(Math.min(60, 2 ** failures)),
+          );
+          continue;
+        }
+        failures = 0;
+        yield* recordState(account, "active");
+        if (account._tag === "bot") {
+          const now = DateTime.toEpochMillis(yield* DateTime.now);
+          if (first) yield* awayNotice(account.botId, now);
+          if (now - lastPolled >= Duration.toMillis(POLLED_EVERY)) {
+            yield* store.polled(account.botId);
+            lastPolled = now;
+          }
+        }
+        first = false;
+        for (const raw of got.value) {
+          const id = Schema.decodeUnknownOption(UpdateId)(raw);
+          if (Option.isNone(id)) continue;
+          const update = Schema.decodeUnknownOption(Update)(raw);
+          if (Option.isSome(update)) {
+            // One update that fails never holds back the ones after it.
+            yield* handle(update.value).pipe(
+              Effect.catchCause((cause) =>
+                Effect.logError("A Telegram update was not handled", cause),
+              ),
+            );
+          } else {
+            yield* Effect.logWarning("A Telegram update did not read as one J3 Bots knows").pipe(
+              Effect.annotateLogs({ kinds: updateKinds(raw) }),
+            );
+          }
+          yield* store.setCursor(account, id.value.update_id + 1);
+        }
+      }
+    });
+
+    /**
+     * Marks the gap, once a bot's Telegram bot reads again after more than a
+     * day, where Telegram may have dropped what the person sent meanwhile: in
+     * its Telegram conversation, which the outbox says in Telegram too.
+     */
+    const awayNotice = Effect.fn("Telegram.awayNotice")(function* (botId: BotId, now: number) {
+      const row = yield* store.bot(botId);
+      if (Option.isNone(row) || row.value.polled_at === null) return;
+      const since = row.value.polled_at;
+      if (now - DateTime.toEpochMillis(since) < Duration.toMillis(KEPT_UPDATES)) return;
+      yield* entries.append({
+        target: telegramTarget(botId),
+        entry: {
+          _tag: "notice",
+          author: { _tag: "system" },
+          notice: { _tag: "telegram-gap", since },
+          retryable: false,
+        },
+      });
+    });
+
+    // ----- a bot's outbox -----------------------------------------------
+
+    const outboxNudges = new Map<BotId, Queue.Queue<void>>();
+
+    const wakeOutbox = (botId: BotId) =>
+      Effect.suspend(() => {
+        const queue = outboxNudges.get(botId);
+        return queue === undefined
+          ? Effect.void
+          : Queue.offer(queue, undefined).pipe(Effect.asVoid);
+      });
+
+    /** One part sent, as the Telegram message it became, or none when Telegram refused it for good. */
+    const sendPart = Effect.fn("Telegram.sendPart")(function* (
+      token: BotToken,
+      chatId: number,
+      part: Part,
+      silent: boolean,
+    ) {
+      const common = { chat_id: chatId, ...(silent ? { disable_notification: true } : {}) };
+      if (part._tag === "text") {
+        return yield* outcome(
+          api.call(token, "sendMessage", {
+            ...common,
+            ...NO_PREVIEW,
+            text: part.text.text,
+            entities: part.text.entities,
+            ...(part.keyboard === null || part.keyboard.inline_keyboard.length === 0
+              ? {}
+              : { reply_markup: part.keyboard }),
+          }),
+        );
+      }
+      // A file gone from the server since is passed over, as Telegram's refusal is.
+      const stored = yield* attachments.open(part.attachment.id);
+      const bytes = Option.isNone(stored)
+        ? Option.none()
+        : yield* fs.readFile(stored.value.path).pipe(Effect.option);
+      if (Option.isNone(bytes)) {
+        yield* Effect.logWarning("A file of an entry is gone; it is not sent to Telegram").pipe(
+          Effect.annotateLogs({ attachmentId: part.attachment.id }),
+        );
+        return { _tag: "ok", value: null } satisfies Outcome<null>;
+      }
+      const file: OutgoingFile = {
+        name: part.attachment.name,
+        type: part.attachment.mediaType,
+        bytes: bytes.value,
+      };
+      return yield* outcome(
+        part.as === "photo"
+          ? api.upload(token, "sendPhoto", common, file)
+          : api.upload(token, "sendDocument", common, file),
+      );
+    });
+
+    /** What the outbox does about a failed call: try later, stop, or pass over the part. */
+    const failureOf = (error: TelegramApiFailed): Halt | null => {
+      if (error.reason === "blocked") return { _tag: "blocked" };
+      if (error.reason === "unauthorized") return { _tag: "revoked" };
+      if (isTransient(error)) {
+        return {
+          _tag: "later",
+          after: Duration.seconds(error.reason === "rate-limited" ? (error.retryAfter ?? 5) : 10),
+        };
+      }
+      return null;
+    };
+
+    /**
+     * The reaction the bot left on a message the person wrote in Telegram,
+     * set there too, once it differs from the one Telegram shows.
+     */
+    const syncReaction = Effect.fn("Telegram.syncReaction")(function* (
+      token: BotToken,
+      chatId: number,
+      entry: Extract<Entry, { readonly _tag: "message" }>,
+      own: { readonly message_id: number; readonly reaction: string | null },
+    ) {
+      const mine = (entry.reactions ?? []).find((reaction) => reaction.by._tag === "bot");
+      const emoji = mine === undefined ? null : reactionEmoji(mine.emoji);
+      if (emoji === own.reaction) return { _tag: "ok", value: true } satisfies Outcome<true>;
+      const got = yield* outcome(
+        api.call(token, "setMessageReaction", {
+          chat_id: chatId,
+          message_id: own.message_id,
+          reaction: emoji === null ? [] : [{ type: "emoji", emoji }],
+        }),
+      );
+      if (got._tag === "ok") yield* store.reacted(entry.id, emoji);
+      return got;
+    });
+
+    /** Delivers one entry of the bot's Telegram conversation, as it is now. */
+    const deliverEntry = Effect.fn("Telegram.deliverEntry")(function* (
+      row: BotRow,
+      token: BotToken,
+      account: AccountRow,
+      entryId: EntryId,
+    ): Effect.fn.Return<Halt | null> {
+      const found = yield* entries.find(entryId);
+      if (Option.isNone(found) || found.value.target._tag !== "telegram") return null;
+      const { entry } = found.value;
+      const sent = yield* store.messagesOfEntry(entry.id);
+      const chatId = account.telegram_id;
+      // What the person wrote, in Telegram: only the bot's reaction on it goes back.
+      if (entry._tag === "message" && entry.author._tag === "operator") {
+        const [own] = sent;
+        if (own === undefined) return null;
+        const got = yield* syncReaction(token, chatId, entry, own);
+        return got._tag === "failed" ? failureOf(got.error) : null;
+      }
+      const bot = yield* bots.find(row.bot_id);
+      const names = {
+        botName: Option.match(bot, { onNone: () => "", onSome: (b) => b.bot.profile.name }),
+      };
+      const parts = partsOf(entry, names, i18nOf(account));
+      const silent = yield* presence.viewed(telegramTarget(row.bot_id));
+      for (const [index, part] of parts.entries()) {
+        const message = sent.find((each) => each.part === index);
+        if (message !== undefined) {
+          // A card shows how it was answered, in place.
+          if (part._tag !== "text" || (entry._tag !== "question" && entry._tag !== "approval"))
+            continue;
+          const got = yield* outcome(
+            api.call(token, "editMessageText", {
+              ...NO_PREVIEW,
+              chat_id: chatId,
+              message_id: message.message_id,
+              text: part.text.text,
+              entities: part.text.entities,
+              ...(part.keyboard === null ? {} : { reply_markup: part.keyboard }),
+            }),
+          );
+          if (
+            got._tag === "failed" &&
+            got.error.reason !== "not-modified" &&
+            got.error.reason !== "message-gone"
+          ) {
+            const halt = failureOf(got.error);
+            if (halt !== null) return halt;
+          }
+          continue;
+        }
+        const got = yield* sendPart(token, chatId, part, silent);
+        if (got._tag === "failed") {
+          const halt = failureOf(got.error);
+          if (halt !== null) return halt;
+          yield* Effect.logWarning("Telegram refused part of an entry; it is passed over").pipe(
+            Effect.annotateLogs({ entryId: entry.id, reason: got.error.reason }),
+          );
+          continue;
+        }
+        if (got.value !== null) {
+          yield* store.mapMessage({
+            entryId: entry.id,
+            part: index,
+            botId: row.bot_id,
+            messageId: got.value.message_id,
+          });
+          // It reached the person: whatever was blocked is not anymore.
+          if (row.blocked && (yield* store.setBlocked(row.bot_id, false))) {
+            yield* botChanged(row.bot_id);
+          }
+        }
+      }
+      return null;
+    });
+
+    /** Every change of the bot's Telegram conversation not yet delivered, oldest first. */
+    const deliverPending = Effect.fn("Telegram.deliverPending")(function* (
+      botId: BotId,
+      token: BotToken,
+    ): Effect.fn.Return<Halt | null> {
+      while (true) {
+        const row = yield* store.bot(botId);
+        const account = yield* store.account;
+        if (Option.isNone(row) || Option.isNone(account)) return null;
+        const page = yield* store.pendingChanges(
+          scopeKey({ _tag: "telegram", botId }),
+          row.value.delivered_seq,
+        );
+        if (page.length === 0) return null;
+        // Each entry once, at its first change, as it is now; then the page is done.
+        const seen = new Set<string>();
+        let through: Sequence = row.value.delivered_seq;
+        for (const change of page) {
+          if (!seen.has(change.entity_id)) {
+            seen.add(change.entity_id);
+            const halt = yield* deliverEntry(row.value, token, account.value, change.entity_id);
+            if (halt !== null) {
+              yield* store.delivered(botId, through);
+              return halt;
+            }
+          }
+          through = change.seq;
+        }
+        yield* store.delivered(botId, through);
+      }
+    });
+
+    const outbox = Effect.fn("Telegram.outbox")(function* (botId: BotId, token: BotToken) {
+      const nudges = yield* Queue.sliding<void>(1);
+      outboxNudges.set(botId, nudges);
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          if (outboxNudges.get(botId) === nudges) outboxNudges.delete(botId);
+        }),
+      );
+      const signals = yield* changes.subscribe;
+      const scope = scopeKey({ _tag: "telegram", botId });
+      yield* Stream.fromSubscription(signals).pipe(
+        Stream.filter((changed) => scopeKey(changed) === scope),
+        Stream.runForEach(() => Queue.offer(nudges, undefined)),
+        Effect.forkScoped,
+      );
+      while (true) {
+        yield* Queue.poll(nudges);
+        const halt = yield* deliverPending(botId, token);
+        if (halt === null) {
+          yield* Queue.take(nudges).pipe(Effect.timeoutOption(OUTBOX_EVERY));
+          continue;
+        }
+        switch (halt._tag) {
+          case "later":
+            yield* Effect.sleep(halt.after);
+            break;
+          case "blocked":
+            if (yield* store.setBlocked(botId, true)) yield* botChanged(botId);
+            // Until the person unblocks it, or something new is to go there.
+            yield* Queue.take(nudges);
+            break;
+          case "revoked":
+            return yield* recordState({ _tag: "bot", botId }, "token-revoked");
+        }
+      }
+    }, Effect.scoped);
+
+    // ----- drafts and the profile ---------------------------------------
+
+    const answering = (botId: BotId) =>
+      sql<{ readonly live: number }>`
+        SELECT EXISTS (
+          SELECT 1 FROM turns t JOIN sessions s ON s.id = t.session_id
+          WHERE s.bot_id = ${botId} AND t.audience = 'telegram' AND t.finished_at IS NULL
+        ) AS live
+      `.pipe(
+        Effect.orDie,
+        Effect.map(([row]) => row?.live === 1),
+      );
+
+    /** "Thinking…" in the chat, with a Stop button, while the bot answers there. */
+    const drafts = Effect.fn("Telegram.drafts")(function* (botId: BotId, token: BotToken) {
+      const signals = yield* changes.subscribe;
+      const nudges = yield* Queue.sliding<void>(1);
+      yield* Stream.fromSubscription(signals).pipe(
+        Stream.filter((changed) => changed._tag === "bot" && changed.botId === botId),
+        Stream.runForEach(() => Queue.offer(nudges, undefined)),
+        Effect.forkScoped,
+      );
+      let shownAt = 0;
+      while (true) {
+        const account = yield* store.account;
+        const now = DateTime.toEpochMillis(yield* DateTime.now);
+        if (Option.isSome(account) && (yield* answering(botId))) {
+          if (now - shownAt >= Duration.toMillis(DRAFT_EVERY)) {
+            yield* api
+              .call(token, "sendMessageDraft", {
+                chat_id: account.value.telegram_id,
+                draft_id: DRAFT_ID,
+                can_stop: true,
+              })
+              .pipe(Effect.ignore);
+            shownAt = now;
+          }
+          yield* Queue.take(nudges).pipe(Effect.timeoutOption(DRAFT_EVERY));
+        } else {
+          shownAt = 0;
+          yield* Queue.take(nudges);
+        }
+      }
+    }, Effect.scoped);
+
+    /** The bot's name, title and commands on its Telegram bot, when they changed. */
+    const syncProfile = Effect.fn("Telegram.syncProfile")(function* (
+      botId: BotId,
+      token: BotToken,
+    ) {
+      const row = yield* store.bot(botId);
+      const bot = yield* bots.find(botId);
+      const account = yield* store.account;
+      if (Option.isNone(row) || Option.isNone(bot) || Option.isNone(account)) return;
+      const { name, title } = bot.value.bot.profile;
+      const i18n = i18nOf(account.value);
+      const digest = sha256Hex(new TextEncoder().encode([name, title, i18n.locale].join("\u0000")));
+      if (row.value.profile_digest === digest) return;
+      const calls = [
+        api.call(token, "setMyName", { name: name.slice(0, MAX_BOT_NAME_LENGTH) }),
+        api.call(token, "setMyShortDescription", {
+          short_description: title.slice(0, MAX_SHORT_DESCRIPTION_LENGTH),
+        }),
+        api.call(token, "setMyCommands", {
+          commands: [{ command: "stop", description: i18n.t("telegram.command.stop") }],
+        }),
+        api.call(token, "setMySettings", { can_join_groups: false }),
+      ];
+      for (const call of calls) {
+        const got = yield* outcome(call);
+        // Tried again with the next change, or the next start.
+        if (got._tag === "failed") return;
+      }
+      yield* store.setProfileDigest(botId, digest);
+    });
+
+    /** The bot's Telegram bot as the bot is, and, for one the hub made, its owner's alone. */
+    const profiles = Effect.fn("Telegram.profiles")(function* (botId: BotId, token: BotToken) {
+      const signals = yield* changes.subscribe;
+      const row = yield* store.bot(botId);
+      if (Option.isSome(row) && row.value.managed) yield* restrictToOwner(row.value.telegram_id);
+      yield* syncProfile(botId, token);
+      yield* Stream.fromSubscription(signals).pipe(
+        Stream.filter((changed) => changed._tag === "bot" && changed.botId === botId),
+        Stream.debounce(Duration.seconds(2)),
+        Stream.runForEach(() => syncProfile(botId, token)),
+      );
+    }, Effect.scoped);
+
+    // ----- workers ------------------------------------------------------
+
+    /**
+     * Runs a worker until it ends by itself, as a poll whose token stopped
+     * working does. One that stops on a failure starts again: soon, then less
+     * often, at most every 5 minutes, and soon again once it ran a while.
+     */
+    const keep = Effect.fn("Telegram.keep")(function* <E, R>(
+      what: string,
+      effect: Effect.Effect<void, E, R>,
+    ) {
+      let failures = 0;
+      while (true) {
+        const started = DateTime.toEpochMillis(yield* DateTime.now);
+        const exit = yield* Effect.exit(effect);
+        if (Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause)) return;
+        const ran = DateTime.toEpochMillis(yield* DateTime.now) - started;
+        failures = ran >= Duration.toMillis(RESTART_MAX) ? 1 : failures + 1;
+        yield* Effect.logError(`Telegram's ${what} stopped, and starts again`, exit.cause);
+        yield* Effect.sleep(
+          Duration.min(Duration.seconds(2 ** Math.min(failures, 9)), RESTART_MAX),
+        );
+      }
+    });
+
+    const startBot = Effect.fn("Telegram.startBot")(function* (botId: BotId) {
+      const token = yield* tokenOf(botChannelToken(botId)).pipe(
+        Effect.orElseSucceed(() => Option.none()),
+      );
+      if (Option.isNone(token)) return;
+      const account: Account = { _tag: "bot", botId };
+      yield* FiberMap.run(
+        workers,
+        `poll:${botId}`,
+      )(
+        keep(
+          "poll",
+          poll(account, token.value, (update) => onBotUpdate(botId, token.value, update)).pipe(
+            // Its Telegram bot went with the bot, deleted: so does the rest of its work.
+            Effect.andThen((ended) => (ended === "gone" ? stopBot(botId, "poll") : Effect.void)),
+          ),
+        ),
+      );
+      yield* FiberMap.run(workers, `outbox:${botId}`)(keep("outbox", outbox(botId, token.value)));
+      yield* FiberMap.run(workers, `drafts:${botId}`)(keep("drafts", drafts(botId, token.value)));
+      yield* FiberMap.run(
+        workers,
+        `profile:${botId}`,
+      )(keep("profile", profiles(botId, token.value)));
+    });
+
+    /** Stops the bot's workers, but for `but`, the one that asks. */
+    const stopBot = Effect.fn("Telegram.stopBot")(function* (
+      botId: BotId,
+      but: BotWorker | null = null,
+    ) {
+      for (const kind of BOT_WORKERS) {
+        if (kind !== but) yield* FiberMap.remove(workers, `${kind}:${botId}`);
+      }
+    });
+
+    const startBotWorkers = Effect.gen(function* () {
+      if (Option.isNone(yield* store.account)) return;
+      for (const row of yield* store.bots) yield* startBot(row.bot_id);
+    });
+
+    const stopBotWorkers = Effect.gen(function* () {
+      for (const row of yield* store.bots) yield* stopBot(row.bot_id);
+    });
+
+    const startHub = Effect.gen(function* () {
+      const token = yield* hubToken;
+      if (Option.isNone(token)) return;
+      yield* FiberMap.run(
+        workers,
+        "hub",
+      )(
+        keep(
+          "hub",
+          poll({ _tag: "hub" }, token.value, (update) => onHubUpdate(token.value, update)),
+        ),
+      );
+    });
+
+    // ----- what the apps ask --------------------------------------------
+
+    const saveBot = Effect.fn("Telegram.saveBot")(function* (input: {
+      readonly botId: BotId;
+      readonly telegramId: number;
+      readonly username: TelegramUsername;
+      readonly managed: boolean;
+      readonly token: BotToken;
+    }) {
+      yield* secrets.channelTokens.put(botChannelToken(input.botId), input.token);
+      yield* stopBot(input.botId);
+      const at = yield* store.now;
+      yield* transaction(
+        Effect.gen(function* () {
+          const from = yield* store.newestChange;
+          yield* sql`
+            INSERT INTO telegram_conversations (bot_id, created_at) VALUES (${input.botId}, ${at})
+            ON CONFLICT (bot_id) DO NOTHING
+          `;
+          // Another Telegram bot is another chat, whose messages count from 1
+          // again: what was mapped of the one before names nothing in it.
+          const before = yield* store.bot(input.botId);
+          if (Option.isSome(before) && before.value.telegram_id !== input.telegramId) {
+            yield* sql`DELETE FROM telegram_bots WHERE bot_id = ${input.botId}`;
+          }
+          // A Telegram bot new to the bot starts with what is written from now on.
+          yield* sql`
+            INSERT INTO telegram_bots (
+              bot_id, telegram_id, username, managed, state, blocked, next_update_id,
+              delivered_seq, created_at, updated_at
+            ) VALUES (
+              ${input.botId}, ${input.telegramId}, ${input.username}, ${input.managed ? 1 : 0},
+              'active', 0, 0, ${from}, ${at}, ${at}
+            )
+            ON CONFLICT (bot_id) DO UPDATE SET
+              username = excluded.username, managed = excluded.managed, state = 'active',
+              blocked = 0, profile_digest = NULL, updated_at = excluded.updated_at
+          `;
+          // The bot has its Telegram bot: the hub waits to create none for it.
+          yield* sql`DELETE FROM telegram_creating WHERE bot_id = ${input.botId}`;
+        }),
+      ).pipe(Effect.orDie);
+      yield* botChanged(input.botId);
+      yield* startBot(input.botId);
+    });
+
+    const setHub = Effect.fn("Telegram.setHub")(function* (pasted: Redacted.Redacted<string>) {
+      const checked = yield* checkToken(pasted);
+      if (checked._tag === "refused")
+        return { _tag: "refused", reason: checked.reason } satisfies TelegramTokenSaved;
+      const hub = yield* store.hub;
+      const sameHub = Option.isSome(hub) && hub.value.telegram_id === checked.me.id;
+      if (!sameHub && (yield* inUse(checked.me.id, null))) {
+        return { _tag: "refused", reason: "in-use" } satisfies TelegramTokenSaved;
+      }
+      yield* secrets.channelTokens.put("telegram:hub", checked.token);
+      yield* FiberMap.remove(workers, "hub");
+      const at = yield* store.now;
+      yield* transaction(
+        Effect.gen(function* () {
+          // Another hub: the account was linked through the one before.
+          if (!sameHub) {
+            const account = yield* store.account;
+            if (Option.isSome(account)) {
+              yield* auth
+                .revoke(account.value.device_id)
+                .pipe(Effect.catchTag("NotFound", () => Effect.void));
+            }
+            yield* sql`DELETE FROM telegram_account`;
+            yield* sql`DELETE FROM telegram_link_codes`;
+            yield* sql`DELETE FROM telegram_creating`;
+          }
+          yield* sql`
+            INSERT INTO telegram_hub (
+              id, telegram_id, username, name, can_manage_bots, state, next_update_id,
+              created_at, updated_at
+            ) VALUES (
+              1, ${checked.me.id}, ${checked.username}, ${nameOf(checked.me)},
+              ${checked.me.can_manage_bots ? 1 : 0}, 'active', 0, ${at}, ${at}
+            )
+            ON CONFLICT (id) DO UPDATE SET
+              telegram_id = excluded.telegram_id, username = excluded.username,
+              name = excluded.name, can_manage_bots = excluded.can_manage_bots, state = 'active',
+              next_update_id = CASE WHEN telegram_hub.telegram_id = excluded.telegram_id
+                THEN telegram_hub.next_update_id ELSE 0 END,
+              updated_at = excluded.updated_at
+          `;
+        }),
+      ).pipe(Effect.orDie);
+      if (!sameHub) yield* stopBotWorkers;
+      yield* statusChanged;
+      yield* startHub;
+      return { _tag: "saved" } satisfies TelegramTokenSaved;
+    });
+
+    const disconnect = Effect.fn("Telegram.disconnect")(function* () {
+      const rows = yield* store.bots;
+      for (const row of rows) yield* secrets.channelTokens.remove(botChannelToken(row.bot_id));
+      yield* secrets.channelTokens.remove("telegram:hub");
+      yield* transaction(
+        Effect.gen(function* () {
+          const account = yield* store.account;
+          if (Option.isSome(account)) {
+            yield* auth
+              .revoke(account.value.device_id)
+              .pipe(Effect.catchTag("NotFound", () => Effect.void));
+          }
+          yield* sql`DELETE FROM telegram_account`;
+          yield* sql`DELETE FROM telegram_bots`;
+          yield* sql`DELETE FROM telegram_creating`;
+          yield* sql`DELETE FROM telegram_link_codes`;
+          yield* sql`DELETE FROM telegram_hub`;
+        }),
+      ).pipe(Effect.orDie);
+      yield* FiberMap.clear(workers);
+      for (const row of rows) yield* changes.touch({ _tag: "bot", botId: row.bot_id });
+      yield* statusChanged;
+    });
+
+    const requireHub = Effect.gen(function* () {
+      const hub = yield* store.hub;
+      if (Option.isNone(hub)) return yield* new Conflict({ reason: "telegram-not-set-up" });
+      return hub.value;
+    });
+
+    const startLink = Effect.fn("Telegram.startLink")(function* () {
+      const hub = yield* requireHub;
+      // 128 bits, in the letters a `start` parameter takes.
+      const code = Base64Url.encode(yield* random.randomBytes(16));
+      const now = yield* DateTime.now;
+      const expiresAt = DateTime.addDuration(now, LINK_LIFETIME);
+      yield* sql`
+        INSERT INTO telegram_link_codes (code_hash, expires_at)
+        VALUES (${sha256Hex(new TextEncoder().encode(code))}, ${timeText(expiresAt)})
+      `.pipe(Effect.orDie);
+      yield* sql`DELETE FROM telegram_link_codes WHERE expires_at <= ${timeText(now)}`.pipe(
+        Effect.orDie,
+      );
+      return {
+        url: `https://t.me/${hub.username}?start=${code}`,
+        expiresAt,
+      } satisfies TelegramLink;
+    });
+
+    const unlink = Effect.fn("Telegram.unlink")(function* () {
+      const account = yield* store.account;
+      if (Option.isNone(account)) return;
+      yield* auth
+        .revoke(account.value.device_id)
+        .pipe(Effect.catchTag("NotFound", () => Effect.void));
+      yield* sql`DELETE FROM telegram_account`.pipe(Effect.orDie);
+      yield* FiberMap.remove(workers, "account");
+      yield* stopBotWorkers;
+      yield* statusChanged;
+    });
+
+    const requireBot = Effect.fn("Telegram.requireBot")(function* (botId: BotId) {
+      const bot = yield* bots.find(botId);
+      if (Option.isNone(bot)) return yield* new NotFound({ resource: "bot" });
+      return bot.value.bot;
+    });
+
+    const addBot = Effect.fn("Telegram.addBot")(function* (botId: BotId) {
+      const bot = yield* requireBot(botId);
+      const hub = yield* requireHub;
+      if (Option.isNone(yield* store.account))
+        return yield* new Conflict({ reason: "telegram-not-linked" });
+      if (!hub.can_manage_bots) return yield* new Conflict({ reason: "telegram-unmanaged" });
+      const expiresAt = DateTime.addDuration(yield* DateTime.now, CREATING_LIFETIME);
+      yield* sql`
+        INSERT INTO telegram_creating (id, bot_id, expires_at) VALUES (1, ${botId}, ${timeText(expiresAt)})
+        ON CONFLICT (id) DO UPDATE SET bot_id = excluded.bot_id, expires_at = excluded.expires_at
+      `.pipe(Effect.orDie);
+      yield* statusChanged;
+      // The status stops saying so once the wait is over.
+      yield* FiberMap.run(
+        workers,
+        "creating",
+      )(Effect.sleep(CREATING_LIFETIME).pipe(Effect.andThen(statusChanged)));
+      const name = encodeURIComponent(bot.profile.name.slice(0, MAX_BOT_NAME_LENGTH));
+      return {
+        url: `https://t.me/newbot/${hub.username}/${suggestedUsername(bot.profile.name)}?name=${name}`,
+        expiresAt,
+      } satisfies TelegramLink;
+    });
+
+    const setBotToken = Effect.fn("Telegram.setBotToken")(function* (
+      botId: BotId,
+      pasted: Redacted.Redacted<string>,
+    ) {
+      yield* requireBot(botId);
+      if (Option.isNone(yield* store.account))
+        return yield* new Conflict({ reason: "telegram-not-linked" });
+      const checked = yield* checkToken(pasted);
+      if (checked._tag === "refused")
+        return { _tag: "refused", reason: checked.reason } satisfies TelegramTokenSaved;
+      if (yield* inUse(checked.me.id, botId)) {
+        return { _tag: "refused", reason: "in-use" } satisfies TelegramTokenSaved;
+      }
+      yield* saveBot({
+        botId,
+        telegramId: checked.me.id,
+        username: checked.username,
+        managed: false,
+        token: checked.token,
+      });
+      yield* statusChanged;
+      return { _tag: "saved" } satisfies TelegramTokenSaved;
+    });
+
+    const reconnectBot = Effect.fn("Telegram.reconnectBot")(function* (botId: BotId) {
+      const row = yield* store.bot(botId);
+      if (Option.isNone(row)) return yield* new NotFound({ resource: "bot" });
+      if (!row.value.managed) return yield* new Conflict({ reason: "telegram-unmanaged" });
+      yield* requireHub;
+      const token = yield* hubToken;
+      if (Option.isNone(token)) return yield* new Conflict({ reason: "telegram-not-set-up" });
+      const issued = yield* outcome(
+        api.call(token.value, "replaceManagedBotToken", { user_id: row.value.telegram_id }),
+      );
+      if (issued._tag === "failed") {
+        // The hub's own token stopped working, which its state says.
+        if (issued.error.reason === "unauthorized") {
+          yield* recordState({ _tag: "hub" }, "token-revoked");
+        }
+        return yield* new Conflict({
+          reason: isTransient(issued.error) ? "telegram-unreachable" : "telegram-refused",
+        });
+      }
+      const fresh = parseBotToken(issued.value);
+      if (fresh === null) return yield* new Conflict({ reason: "telegram-refused" });
+      yield* saveBot({
+        botId,
+        telegramId: row.value.telegram_id,
+        username: row.value.username,
+        managed: true,
+        token: fresh,
+      });
+      yield* statusChanged;
+    });
+
+    // Taking a bot off Telegram, and turning Telegram off, forget the tokens
+    // first: a vault that cannot be written then leaves everything as it was,
+    // still working, for the person to try again.
+    const removeBot = Effect.fn("Telegram.removeBot")(function* (botId: BotId) {
+      if (Option.isNone(yield* store.bot(botId))) return yield* new NotFound({ resource: "bot" });
+      yield* secrets.channelTokens.remove(botChannelToken(botId));
+      yield* sql`DELETE FROM telegram_bots WHERE bot_id = ${botId}`.pipe(Effect.orDie);
+      yield* stopBot(botId);
+      yield* botChanged(botId);
+    });
+
+    // Telegram reads on for as long as the server runs, from when its tokens
+    // can be read: at the start, or once the secrets can be read again.
+    const start = Effect.gen(function* () {
+      yield* startHub;
+      const account = yield* store.account;
+      if (Option.isSome(account)) yield* watchRevocation(account.value.device_id);
+      yield* startBotWorkers;
+    }).pipe(Effect.catchCause((cause) => Effect.logError("Telegram did not start", cause)));
+    yield* secrets.status.pipe(
+      Stream.map(({ state }) => state === "ready"),
+      Stream.changes,
+      Stream.filter((ready) => ready),
+      Stream.runForEach(() => start),
+      Effect.forkScoped,
+    );
+
+    return Telegram.of({
+      status,
+      setHub,
+      disconnect: disconnect(),
+      startLink: startLink(),
+      unlink: unlink(),
+      addBot,
+      setBotToken,
+      reconnectBot,
+      removeBot,
+    });
+  }),
+).pipe(Layer.provide(SecureRandom.layerWebCrypto));

@@ -221,6 +221,25 @@ export class Conflict extends Schema.TaggedError<Conflict>()("Conflict", {
      * or shows any more, frees a place.
      */
     "browser-full",
+    /** Telegram has no hub: its token was never saved, or Telegram was turned off. */
+    "telegram-not-set-up",
+    /** No Telegram account is linked yet. */
+    "telegram-not-linked",
+    /**
+     * The hub cannot create bots (Bot Management Mode is off in BotFather),
+     * or the bot's Telegram bot is one the person made, which the hub cannot
+     * give a new token.
+     */
+    "telegram-unmanaged",
+    /** A bot's Telegram conversation is written only in Telegram. */
+    "telegram-read-only",
+    /**
+     * Telegram refused what was asked of it: the hub's token stopped working,
+     * or the hub no longer manages that bot.
+     */
+    "telegram-refused",
+    /** Telegram did not answer, or asked to wait. Trying again may work. */
+    "telegram-unreachable",
     /** The browser that took the tab did not load its page in time. Trying again may work. */
     "browser-page-timeout",
     /** The browser that took the tab failed while it opened the page. */

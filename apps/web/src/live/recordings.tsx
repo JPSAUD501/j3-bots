@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { J3Client } from "@j3-bots/client-runtime";
 import { useReadable } from "@j3-bots/client-runtime/react";
-import type { DeviceId, EntryTarget } from "@j3-bots/contracts";
+import type { AppTarget, DeviceId } from "@j3-bots/contracts";
 import type { RecorderFace, RecordingDelivery, RecordingId } from "@j3-bots/desktop-bridge";
 import * as DateTime from "effect/DateTime";
 import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
@@ -53,19 +53,19 @@ export function useScreenRecordings({
   readonly j3: J3Client;
   readonly app: Desktop | null;
   readonly pairing: DeviceId | null;
-  readonly recipientOf: (target: EntryTarget) => RecordingRecipient | null;
-  readonly openTarget: (target: EntryTarget) => void;
+  readonly recipientOf: (target: AppTarget) => RecordingRecipient | null;
+  readonly openTarget: (target: AppTarget) => void;
   readonly say: (text: string) => void;
 }): {
   /** Opens the sheet on `target`; absent where nothing records. */
-  readonly recordScreen: ((target: EntryTarget) => void) | undefined;
+  readonly recordScreen: ((target: AppTarget) => void) | undefined;
   readonly sheet: ReactNode;
 } {
   const { t } = useI18n();
   const taken = useReadable(j3.screenRecordings);
   const [sheet, setSheet] = useState<RecordSheetFor | null>(null);
 
-  const open = (target: EntryTarget) => {
+  const open = (target: AppTarget) => {
     const recipient = recipientOf(target);
     if (pairing === null || recipient === null) return;
     setSheet({ target, pairing, recipient: recipient.name, face: recipient.face });

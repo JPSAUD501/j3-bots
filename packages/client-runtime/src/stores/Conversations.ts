@@ -10,6 +10,7 @@ import {
   DeviceId,
   EntryId,
   type EntryOrder,
+  AppTarget,
   EntryTarget,
   LookingAt,
   MAX_MESSAGE_PAGES,
@@ -69,13 +70,21 @@ import { makeKeyed } from "./keyed.ts";
 /** How many older entries one scroll back reads. */
 const HISTORY_PAGE = 50;
 
-export const targetKey = (target: EntryTarget) =>
-  target._tag === "conversation" ? `conversation:${target.botId}` : `room:${target.roomId}`;
+export const targetKey = (target: EntryTarget) => {
+  switch (target._tag) {
+    case "conversation":
+      return `conversation:${target.botId}`;
+    case "room":
+      return `room:${target.roomId}`;
+    case "telegram":
+      return `telegram:${target.botId}`;
+  }
+};
 
 const decodeBotId = Schema.decodeUnknownOption(BotId);
 const decodeRoomId = Schema.decodeUnknownOption(RoomId);
 
-/** The conversation or room `targetKey` wrote `key` for; none for anything else. */
+/** The target `targetKey` wrote `key` for; none for anything else. */
 export const keyTarget = (key: string): Option.Option<EntryTarget> => {
   const at = key.indexOf(":");
   const id = key.slice(at + 1);
@@ -84,6 +93,8 @@ export const keyTarget = (key: string): Option.Option<EntryTarget> => {
       return Option.map(decodeBotId(id), (botId) => ({ _tag: "conversation", botId }));
     case "room":
       return Option.map(decodeRoomId(id), (roomId) => ({ _tag: "room", roomId }));
+    case "telegram":
+      return Option.map(decodeBotId(id), (botId) => ({ _tag: "telegram", botId }));
     default:
       return Option.none();
   }
@@ -117,7 +128,8 @@ export type Readdressing =
 export interface OutgoingMessage {
   readonly _tag: "outgoing";
   readonly commandId: CommandId;
-  readonly target: EntryTarget;
+  /** Never a bot's Telegram conversation, which the apps only read. */
+  readonly target: AppTarget;
   readonly text: string;
   readonly attachments: ReadonlyArray<Attachment>;
   /** Where the operator placed each file in `text`; left out, they follow it. */
@@ -205,7 +217,7 @@ const StoredMessage = Schema.TaggedStruct("message", {
   commandId: CommandId,
   /** The pairing that kept it. */
   pairing: DeviceId,
-  target: EntryTarget,
+  target: AppTarget,
   text: MessageText,
   attachments: Schema.Array(Attachment),
   /** Missing from a message sent without places for its files. */
@@ -473,7 +485,7 @@ export class Conversations extends Context.Service<
      * answer: the outbox sends it all the same.
      */
     readonly send: (input: {
-      readonly target: EntryTarget;
+      readonly target: AppTarget;
       readonly text: string;
       readonly attachments?: ReadonlyArray<Attachment>;
       /** Where each file stands in `text`; left out, they follow it. */
@@ -502,7 +514,7 @@ export class Conversations extends Context.Service<
      */
     readonly enqueue: (
       input: {
-        readonly target: EntryTarget;
+        readonly target: AppTarget;
         readonly text: string;
         readonly attachments?: ReadonlyArray<Attachment>;
         readonly attachmentOffsets?: ReadonlyArray<number>;
@@ -1512,7 +1524,7 @@ export const layer = Layer.effect(
       );
 
     const outgoing = Effect.fn("Conversations.outgoing")(function* (input: {
-      readonly target: EntryTarget;
+      readonly target: AppTarget;
       readonly text: string;
       readonly attachments?: ReadonlyArray<Attachment>;
       readonly attachmentOffsets?: ReadonlyArray<number>;

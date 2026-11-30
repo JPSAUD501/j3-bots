@@ -26,7 +26,7 @@ import { Time, timeText } from "../persistence/columns.ts";
 import { transactional } from "../persistence/transaction.ts";
 import { liveRoom } from "../rooms/liveRoom.ts";
 import { TurnToolRefused } from "../tools/TurnTools.ts";
-import { type Audience, conversation } from "../turns/model.ts";
+import { type Audience, audienceOfTarget } from "../turns/model.ts";
 import { onePassAtATime, passOutcome, reconcileWithoutEngine } from "../turns/reconciler.ts";
 import { isIdle, sessionWork } from "../turns/sessionWork.ts";
 import { Ledger } from "../turns/Ledger.ts";
@@ -72,6 +72,12 @@ export class Reactions extends Context.Service<
     readonly react: (input: {
       readonly entryId: EntryId;
       readonly emoji: ReactionEmoji | null;
+      /**
+       * `telegram` for a reaction the person made in Telegram: the only way
+       * into a Telegram conversation, which refuses any other with
+       * `Conflict("telegram-read-only")`, as a Telegram reaction elsewhere.
+       */
+      readonly channel?: "telegram";
     }) => Effect.Effect<void, NotFound | Invalid | Conflict>;
     /**
      * A bot's reaction from its `react` call, in the caller's transaction:
@@ -118,7 +124,7 @@ export const layer = Layer.effect(
 
     /** The bots of a conversation or an active room; none for a room no longer active. */
     const botsOf = Effect.fn("Reactions.botsOf")(function* (target: EntryTarget) {
-      if (target._tag === "conversation") return [target.botId];
+      if (target._tag !== "room") return [target.botId];
       const room = yield* roomOf(target.roomId);
       return Option.isNone(room) ? [] : room.value.members;
     });
@@ -164,6 +170,8 @@ export const layer = Layer.effect(
     const react = Effect.fn("Reactions.react")(function* (input: {
       readonly entryId: EntryId;
       readonly emoji: ReactionEmoji | null;
+      /** Set when the person reacted in Telegram, the only place a Telegram conversation is written. */
+      readonly channel?: "telegram";
     }) {
       if (input.emoji !== null && !isOneEmoji(input.emoji)) {
         return yield* new Invalid({ reason: "reaction" });
@@ -175,6 +183,9 @@ export const layer = Layer.effect(
           if (found._tag === "missing") return yield* new NotFound({ resource: "entry" });
           if (found._tag === "not-a-message") return yield* new Invalid({ reason: "reaction" });
           const { target, message } = found;
+          if ((target._tag === "telegram") !== (input.channel === "telegram")) {
+            return yield* new Conflict({ reason: "telegram-read-only" });
+          }
           if (target._tag === "room") {
             const room = yield* roomOf(target.roomId);
             if (Option.isNone(room)) return yield* new Conflict({ reason: "room-archived" });
@@ -283,8 +294,7 @@ export const layer = Layer.effect(
           if ((yield* wakesFor(botId, message.id)).length > 0) return;
           // The wake tells it: a note left while the bot was busy would tell it twice.
           yield* notes.takeBack(botId, message.id);
-          const audience: Audience =
-            target._tag === "conversation" ? conversation : { _tag: "room", roomId: target.roomId };
+          const audience: Audience = audienceOfTarget(target);
           yield* wakes.record([
             {
               botId,

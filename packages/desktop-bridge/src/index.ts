@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  AppTarget,
   BotAppId,
   BotId,
   BrowserTabRef,
@@ -7,7 +8,6 @@ import {
   DeviceId,
   DeviceToken,
   EntryId,
-  EntryTarget,
   Label,
   Language,
   LookingAt,
@@ -606,7 +606,7 @@ export const NotificationRequest = Schema.Struct({
   body: Schema.String.check(Schema.isMaxLength(4096)),
   /** The still avatar of what it is about, or `null` for the app's icon. */
   icon: Schema.NullOr(Png),
-  target: EntryTarget,
+  target: AppTarget,
   pairing: DeviceId,
 });
 export type NotificationRequest = typeof NotificationRequest.Type;
@@ -616,7 +616,7 @@ export const CloseNotificationsRequest = Schema.Struct({ pairing: DeviceId });
 export type CloseNotificationsRequest = typeof CloseNotificationsRequest.Type;
 
 /** A click on a notification: what it was about, and the pairing that received it. */
-export const NotificationClick = Schema.Struct({ target: EntryTarget, pairing: DeviceId });
+export const NotificationClick = Schema.Struct({ target: AppTarget, pairing: DeviceId });
 export type NotificationClick = typeof NotificationClick.Type;
 
 /** The language the page shows, which the app's menus follow. */
@@ -678,7 +678,7 @@ export const AppearanceReport = Schema.Struct({
 export type AppearanceReport = typeof AppearanceReport.Type;
 
 /** A bot or room that needs the operator, as the tray lists it. */
-export const Waiting = Schema.Struct({ target: EntryTarget, name: Label });
+export const Waiting = Schema.Struct({ target: AppTarget, name: Label });
 export type Waiting = typeof Waiting.Type;
 
 /** How many bots and rooms the tray names; it counts the rest. */
@@ -706,7 +706,7 @@ export type TrayReport = typeof TrayReport.Type;
  * bot's card there leads to: its details, or a new room with it.
  */
 export const Destination = Schema.Union([
-  EntryTarget,
+  AppTarget,
   Schema.TaggedStruct("browser", {
     botId: BotId,
     // "front" first: a ref is any non-empty string, which would take "front" too.
@@ -741,7 +741,7 @@ export const ShellCommand = Schema.Union([
   Schema.TaggedStruct("sidebar", {}),
   Schema.TaggedStruct("settings", {}),
   Schema.TaggedStruct("open", { target: Destination, pairing: DeviceId }),
-  Schema.TaggedStruct("record", { target: EntryTarget, pairing: DeviceId }),
+  Schema.TaggedStruct("record", { target: AppTarget, pairing: DeviceId }),
 ]);
 export type ShellCommand = typeof ShellCommand.Type;
 

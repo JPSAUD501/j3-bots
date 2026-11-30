@@ -433,8 +433,12 @@ export const failedAs = (
 
 /** Waits for an entry of the kind to appear in the bot's conversation, and returns the latest. */
 export const awaitEntry = <T extends Entry["_tag"]>(botId: BotId, tag: T) =>
+  awaitEntryIn({ _tag: "conversation", botId }, tag);
+
+/** The latest entry of kind `tag` in `target`, once there is one. */
+const awaitEntryIn = <T extends Entry["_tag"]>(target: EntryTarget, tag: T) =>
   eventually(
-    conversation(botId).pipe(
+    history(target).pipe(
       Effect.map((entries) =>
         Option.fromNullishOr(
           entries.findLast(
@@ -626,18 +630,35 @@ export const askRegion = (
  * The bot asks the operator, in the turn it runs now, to pick one of
  * `labels`: the card its `ask` tool raises.
  */
-export const botAsks = (botId: BotId, prompt: string, labels: ReadonlyArray<string>) =>
+export const botAsks = (
+  botId: BotId,
+  prompt: string,
+  labels: ReadonlyArray<string>,
+  target: EntryTarget = { _tag: "conversation", botId },
+) =>
   Effect.gen(function* () {
     const sessionId = yield* engineSession(botId);
     const turnId = yield* nextTurn(botId);
-    return yield* ask(botId, sessionId, turnId, {
-      prompt,
-      options: labels.map((label) => ({ label, value: label.toLowerCase() })),
-      allow_custom: false,
-    });
+    return yield* ask(
+      botId,
+      sessionId,
+      turnId,
+      {
+        prompt,
+        options: labels.map((label) => ({ label, value: label.toLowerCase() })),
+        allow_custom: false,
+      },
+      target,
+    );
   });
 
-const ask = (botId: BotId, sessionId: SessionId, turnId: TurnId, args: AskArguments) =>
+const ask = (
+  botId: BotId,
+  sessionId: SessionId,
+  turnId: TurnId,
+  args: AskArguments,
+  target: EntryTarget = { _tag: "conversation", botId },
+) =>
   Effect.gen(function* () {
     yield* (yield* TestEngineControl).toolCall({
       sessionId,
@@ -652,7 +673,7 @@ const ask = (botId: BotId, sessionId: SessionId, turnId: TurnId, args: AskArgume
       tool: "ask",
       arguments: args,
     });
-    return yield* awaitEntry(botId, "question");
+    return yield* awaitEntryIn(target, "question");
   });
 
 /**

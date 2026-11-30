@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type {
+  AppTarget,
   BrowserTabRef,
   DeviceId,
-  EntryTarget,
   Language,
   PairingCode,
   PairingLinkTarget,
@@ -344,7 +344,7 @@ interface DesktopRecording {
   /** Starts recording; the app hides its windows and shows its floating control. */
   readonly start: (request: RecordingStart) => Promise<RecordingStartResult>;
   /** From quick access: shows the main window with the sheet open on `target`. */
-  readonly openInMain: (target: EntryTarget, pairing: DeviceId) => void;
+  readonly openInMain: (target: AppTarget, pairing: DeviceId) => void;
   /**
    * Calls `listener` with each recording that ends, starting with those the
    * app kept from before; answers a function that stops it.

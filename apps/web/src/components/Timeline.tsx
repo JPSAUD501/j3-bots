@@ -11,6 +11,7 @@ import type {
   Mentions,
   EntryId,
   ListingRef,
+  MessageEntry,
   MessageQuote,
   QuestionAnswers,
   ReactionEmoji,
@@ -20,7 +21,8 @@ import type {
   WorkImageId,
   WorkStep,
 } from "@j3-bots/contracts";
-import { type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { InfoIcon } from "lucide-react";
+import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import type {
   IntentResult,
   MentionLabel,
@@ -203,7 +205,24 @@ interface TimelineProps {
    * null where the operator cannot write, which shows no offer.
    */
   readonly recordScreen: RecordScreen | null;
+  /**
+   * A conversation the operator reads here and writes in elsewhere, as a
+   * bot's Telegram conversation (decision 0133): its messages take no
+   * reaction, and offer `actions` in place of React and Reply; `cardNote`
+   * stands under each question and approval that waits on the operator.
+   */
+  readonly readOnly?: ReadOnlyTimeline;
 }
+
+/** What a timeline the operator only reads offers on its messages and cards. */
+interface ReadOnlyTimeline {
+  readonly actions: (message: MessageEntry) => ReactNode;
+  readonly cardNote: string;
+}
+
+/** A question or an approval that waits on the operator's answer. */
+const awaitsAnswer = (entry: CardEntry): boolean =>
+  (entry._tag === "question" || entry._tag === "approval") && entry.status._tag === "pending";
 
 /**
  * Every entry of a conversation or room, oldest first: bubbles, cards, folds
@@ -225,6 +244,7 @@ export function Timeline({
   onOpenBot,
   quotes,
   recordScreen,
+  readOnly,
 }: TimelineProps) {
   const bots = useBots();
   const rooms = useRooms();
@@ -452,8 +472,8 @@ export function Timeline({
                     mentionable={highlighted(message, [])}
                     onOpenAttachment={intents.openAttachment}
                     onRetry={() => intents.retryMessage(message.id)}
-                    // In a room of bots only the operator's part is to read.
-                    {...(room?.botsOnly === true
+                    // In a room of bots only, and where the operator only reads, their part is to read.
+                    {...(room?.botsOnly === true || readOnly !== undefined
                       ? {}
                       : {
                           onReact: (emoji: ReactionEmoji | null) =>
@@ -468,6 +488,9 @@ export function Timeline({
                         }
                       : {})}
                     {...(recordScreen === null ? {} : { recordScreen })}
+                    {...(readOnly === undefined
+                      ? {}
+                      : { readOnlyActions: readOnly.actions(message) })}
                     submitting={submitting(message.id)}
                     openingHold={openingHold}
                   />
@@ -478,6 +501,12 @@ export function Timeline({
             return (
               <div key={item.key} data-seen-id={entry.id} className={settles}>
                 <Card entry={entry} submitting={submitting} intents={intents} secrets={secrets} />
+                {readOnly !== undefined && awaitsAnswer(entry) && (
+                  <p className="mt-1.5 flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
+                    <InfoIcon aria-hidden className="size-3.5 shrink-0" />
+                    {readOnly.cardNote}
+                  </p>
+                )}
               </div>
             );
           })}

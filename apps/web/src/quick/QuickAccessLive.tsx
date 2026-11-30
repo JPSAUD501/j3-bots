@@ -11,7 +11,7 @@ import {
   useRoutines,
   useSettings,
 } from "@j3-bots/client-runtime/react";
-import type { BotId, EntryTarget } from "@j3-bots/contracts";
+import type { AppTarget, BotId, EntryTarget } from "@j3-bots/contracts";
 import type { Destination } from "@j3-bots/desktop-bridge";
 import { use, useEffect, useEffectEvent, useLayoutEffect, useMemo, useState } from "react";
 import { OperatorTimeZone } from "../app/clock";
@@ -254,7 +254,7 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
     signInConnector: (entry) => openInMain({ _tag: "connector", connectorId: entry.connectorId }),
     // The sheet before a recording opens in the main window, which hides as it starts.
     ...(recordsScreens
-      ? { recordScreen: (asked: EntryTarget) => app.recording.openInMain(asked, pairing) }
+      ? { recordScreen: (asked: AppTarget) => app.recording.openInMain(asked, pairing) }
       : {}),
     setShown: setOnScreen,
     loadOlder: (asked) => {

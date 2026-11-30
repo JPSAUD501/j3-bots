@@ -19,6 +19,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as SqlError from "effect/sql/SqlError";
 import { ServerConfig } from "../config.ts";
 import * as SettingsStore from "../settings/SettingsStore.ts";
 import * as TestDatabase from "../testing/database.ts";
@@ -1549,5 +1550,104 @@ it.effect(
         ],
         pins: [{ key: "bot:scribe" }, { key: "bot:scout" }, { key: "room:launch" }],
       });
+    }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect(
+  "gives a bot a Telegram conversation, keeping every entry, wake and count, and one place per entry",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const config = TestDatabase.configFor(path, yield* fs.makeTempDirectoryScoped());
+      yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* migrate(migrationsThrough(83));
+        yield* sql`
+          INSERT INTO bots (
+            id, name, title, avatar_shape, avatar_color, job, provider_id, model_id,
+            permission_mode, workspace_path, created_at, updated_at
+          ) VALUES (
+            'lia', 'Lia', '', 'dome', 'cobalt', '', 'claude', 'haiku', 'auto', '/bots/lia',
+            ${now}, ${now}
+          )
+        `;
+        yield* sql`INSERT INTO conversations (bot_id, created_at) VALUES ('lia', ${now})`;
+        const entry = (id: string, position: number) => sql`
+          INSERT INTO entries (
+            id, conversation_bot_id, position, author_kind, body_json, created_at, updated_at
+          ) VALUES (${id}, 'lia', ${position}, 'operator', '{}', ${now}, ${now})
+        `;
+        yield* entry("e-kept", 0);
+        yield* entry("e-deleted", 1);
+        yield* sql`DELETE FROM entries WHERE id = 'e-deleted'`;
+        yield* sql`
+          INSERT INTO wakes (
+            id, bot_id, kind, priority, audience, payload_json, status, source_entry_id,
+            created_at, updated_at
+          ) VALUES (
+            'w-kept', 'lia', 'user', 0, 'conversation', '{}', 'pending', 'e-kept', ${now}, ${now}
+          )
+        `;
+        const [before] = yield* sql<{ readonly seq: number }>`
+          SELECT seq FROM sqlite_sequence WHERE name = 'entries'
+        `;
+
+        yield* migrate(migrationsThrough(84));
+
+        assert.deepStrictEqual(
+          yield* sql`SELECT id, conversation_bot_id, telegram_bot_id FROM entries`,
+          [{ id: "e-kept", conversation_bot_id: "lia", telegram_bot_id: null }],
+        );
+        assert.deepStrictEqual(yield* sql`SELECT id, audience, source_entry_id FROM wakes`, [
+          { id: "w-kept", audience: "conversation", source_entry_id: "e-kept" },
+        ]);
+        yield* sql`
+          INSERT INTO telegram_conversations (bot_id, created_at) VALUES ('lia', ${now})
+        `;
+        yield* sql`
+          INSERT INTO entries (
+            id, telegram_bot_id, position, author_kind, body_json, created_at, updated_at
+          ) VALUES ('e-telegram', 'lia', 0, 'operator', '{}', ${now}, ${now})
+        `;
+        // An entry's key counts on past the one deleted before.
+        const [telegramEntry] = yield* sql<{ readonly seq: number }>`
+          SELECT seq FROM entries WHERE id = 'e-telegram'
+        `;
+        assert.isAbove(telegramEntry?.seq ?? 0, before?.seq ?? Infinity);
+        yield* sql`
+          INSERT INTO wakes (
+            id, bot_id, kind, priority, audience, payload_json, status, source_entry_id,
+            created_at, updated_at
+          ) VALUES (
+            'w-telegram', 'lia', 'user', 0, 'telegram', '{}', 'pending', 'e-telegram',
+            ${now}, ${now}
+          )
+        `;
+        const refused = <A>(statement: Effect.Effect<A, SqlError.SqlError>) =>
+          Effect.map(Effect.exit(statement), (exit) => exit._tag === "Failure");
+        // Exactly one place: never none, never two.
+        assert.isTrue(
+          yield* refused(sql`
+            INSERT INTO entries (id, position, author_kind, body_json, created_at, updated_at)
+            VALUES ('e-nowhere', 0, 'operator', '{}', ${now}, ${now})
+          `),
+        );
+        assert.isTrue(
+          yield* refused(sql`
+            INSERT INTO entries (
+              id, conversation_bot_id, telegram_bot_id, position, author_kind, body_json,
+              created_at, updated_at
+            ) VALUES ('e-both', 'lia', 'lia', 5, 'operator', '{}', ${now}, ${now})
+          `),
+        );
+        // An entry still keeps its place.
+        assert.isTrue(
+          yield* refused(sql`
+            UPDATE entries SET telegram_bot_id = NULL, conversation_bot_id = 'lia', position = 9
+            WHERE id = 'e-telegram'
+          `),
+        );
+      }).pipe(Effect.provide(SqliteClient.layer({ filename: config.databasePath })));
     }).pipe(Effect.provide(NodeServices.layer)),
 );

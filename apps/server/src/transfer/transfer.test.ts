@@ -199,6 +199,14 @@ const populatedHome = Effect.gen(function* () {
       INSERT INTO devices (id, name, token_hash, paired_at)
       VALUES ('device-phone', 'Phone', 'token-hash-of-the-phone', '2026-11-01T00:00:00.000Z')
     `;
+    yield* sql`
+      INSERT INTO devices (id, name, token_hash, paired_at)
+      VALUES ('device-telegram', 'Telegram', 'token-hash-of-telegram', '2026-11-01T00:00:00.000Z')
+    `;
+    yield* sql`
+      INSERT INTO telegram_account (id, telegram_id, name, username, language, device_id, linked_at)
+      VALUES (1, 4242, 'Ana', NULL, 'en', 'device-telegram', '2026-11-01T00:00:00.000Z')
+    `;
     // Made as a client makes it, so its receipt holds its address too.
     const routine = yield* (yield* Routines).create({
       commandId: command(),
@@ -277,6 +285,11 @@ it.effect(
         assert.strictEqual(yield* workspaceOf(from.ana), layout.workspace(from.ana));
         const [devices] = yield* sql<{ readonly n: number }>`SELECT COUNT(*) AS n FROM devices`;
         assert.strictEqual(devices?.n, 0);
+        const [accounts] = yield* sql<{ readonly n: number }>`
+          SELECT COUNT(*) AS n FROM telegram_account
+        `;
+        // The linked Telegram account is a device of the server it left, and links again here.
+        assert.strictEqual(accounts?.n, 0);
         const texts = (yield* conversation(from.ana)).flatMap((entry) =>
           entry._tag === "message" ? [entry.text] : [],
         );

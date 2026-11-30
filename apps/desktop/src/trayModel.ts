@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { EntryTarget } from "@j3-bots/contracts";
+import type { AppTarget } from "@j3-bots/contracts";
 import type { LocalServerState, TrayReport } from "@j3-bots/desktop-bridge";
 import type { I18n } from "@j3-bots/i18n";
 
@@ -22,7 +22,7 @@ export interface TrayModel {
    */
   readonly summary: string;
   /** Each bot and room it names, in the roster's order. */
-  readonly entries: ReadonlyArray<{ readonly label: string; readonly target: EntryTarget }>;
+  readonly entries: ReadonlyArray<{ readonly label: string; readonly target: AppTarget }>;
   /** How many more need the operator than it names, worded; `null` when it names them all. */
   readonly more: string | null;
   /** That phones on the network reach the bots on this computer, while they do; otherwise `null`. */

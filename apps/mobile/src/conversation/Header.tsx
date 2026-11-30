@@ -12,6 +12,7 @@ import { Icon } from "../components/Icon.tsx";
 import { useLandingSpot } from "../onboarding/handoff.tsx";
 import { useBots, usePresentation } from "../presentation.tsx";
 import { itemName } from "../screens/rosterItem.ts";
+import { TelegramButton } from "../telegram/TelegramButton.tsx";
 
 /**
  * Who this is: a bot's face, its name and, under it, its title, or a room's
@@ -20,7 +21,8 @@ import { itemName } from "../screens/rosterItem.ts";
  * way and its cards; the header only says it to screen readers, once at each
  * change of state and each new line, then how the turn ended
  * (`useTurnAnnouncement`). The block with the name opens the details, where
- * Stop is while there is work to stop. Mount one per conversation, so moving
+ * Stop is while there is work to stop. At its end, a bot on Telegram has the
+ * way to its Telegram conversation. Mount one per conversation, so moving
  * to another announces nothing.
  */
 const announce = (text: string) => AccessibilityInfo.announceForAccessibility(text);
@@ -110,6 +112,9 @@ export function ConversationHeader({
           )}
         </View>
       </Pressable>
+      {item._tag === "bot" && item.telegram !== undefined && (
+        <TelegramButton botId={item.bot.id} name={name} summary={item.telegram} />
+      )}
     </View>
   );
 }

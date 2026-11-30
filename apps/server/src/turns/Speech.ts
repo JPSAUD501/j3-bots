@@ -102,9 +102,11 @@ import {
   AudienceColumn,
   audienceColumns,
   audienceOf,
+  cardTarget,
   conversation,
   DispatchRowId,
   SessionRowId,
+  toldOfWaitingCard,
 } from "./model.ts";
 import { notices } from "./notices.ts";
 import { Observer } from "./Observer.ts";
@@ -369,6 +371,21 @@ export const layer = Layer.effect(
     const turnStops = yield* Stops;
     const chains = hopCounts(sql);
     const { notify } = notices(sql, entries);
+
+    /**
+     * A secret ask's card waits in the bot's own conversation, which takes
+     * the value (decision 0133): a Telegram turn's audience is told so there,
+     * since nothing typed in Telegram should carry a secret.
+     */
+    const toldOfSecretAsk = (found: Pin) =>
+      found.audience._tag === "telegram"
+        ? notify(
+            found.botId,
+            found.audience,
+            { _tag: "waiting-in-conversation", botId: found.botId },
+            null,
+          )
+        : Effect.void;
     const readWorkspaceFile = yield* workspaceReader;
     const targetOf = liveTarget(sql);
     const roomOf = liveRoom(sql);
@@ -1267,12 +1284,13 @@ export const layer = Layer.effect(
         Effect.gen(function* () {
           // Only the operator answers it, so its card waits in the bot's own
           // conversation, also from a room turn, as an engine request's does;
-          // the room is told once a turn where to look. Its answer still
-          // wakes the bot for the audience that asked.
+          // the room is told once a turn where to look. A Telegram turn's
+          // waits in the Telegram conversation, where they are (`cardTarget`).
+          // Its answer still wakes the bot for the audience that asked.
           yield* requireTarget(found.botId, found.audience);
           yield* quiet.spoke(found.sessionId, found.turnId);
           const card = yield* entries.append({
-            target: { _tag: "conversation", botId: found.botId },
+            target: cardTarget(found.botId, found.audience),
             entry: {
               _tag: "question",
               author: { _tag: "bot", botId: found.botId },
@@ -1351,6 +1369,7 @@ export const layer = Layer.effect(
                 AND lu_entry.seq > lu_card.closed_through_seq
                 AND (
                   lu_entry.conversation_bot_id = ${found.botId}
+                  OR lu_entry.telegram_bot_id = ${found.botId}
                   ${found.audience._tag === "room" ? sql`OR lu_entry.room_id = ${found.audience.roomId}` : sql``}
                 )
             )
@@ -1456,7 +1475,7 @@ export const layer = Layer.effect(
               ${timeText(now)}
             )
           `.pipe(Effect.orDie);
-          if (found.audience._tag === "room") {
+          if (toldOfWaitingCard(found.audience)) {
             yield* notify(
               found.botId,
               found.audience,
@@ -2179,6 +2198,7 @@ export const layer = Layer.effect(
               ${timeText(DateTime.addDuration(now, SECRET_ASK_WAIT))}, ${timeText(now)}
             )
           `.pipe(Effect.orDie);
+          yield* toldOfSecretAsk(found);
           return { status: "shown", reference, note: SECRET_ASK_SHOWN } satisfies Schema.Json;
         }),
       );
@@ -2263,6 +2283,7 @@ export const layer = Layer.effect(
               ${timeText(DateTime.addDuration(now, SECRET_ASK_WAIT))}, ${timeText(now)}
             )
           `.pipe(Effect.orDie);
+          yield* toldOfSecretAsk(found);
           return {
             status: "shown",
             references,

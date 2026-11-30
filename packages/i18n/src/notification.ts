@@ -83,7 +83,9 @@ export function notificationText(
   const title = names.botTitle(notification.botId);
   const named = title === "" ? name : t("bot.nameAndTitle", { name, title });
   const { target } = notification;
-  if (target._tag === "conversation") return { title: named, body: text };
+  // The server never notifies of a Telegram conversation's entries, which
+  // Telegram tells the person of itself; one would read as the bot's own.
+  if (target._tag !== "room") return { title: named, body: text };
   const room = names.roomName(target.roomId);
   return room === null ? null : { title: room, body: t("summary.fromBot", { name: named, text }) };
 }

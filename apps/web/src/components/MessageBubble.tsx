@@ -2,7 +2,7 @@
 import type { Attachment, Avatar, BotId } from "@j3-bots/contracts";
 import { eases, springs } from "@j3-bots/design-tokens";
 import { AppWindowIcon } from "lucide-react";
-import { type RefObject, useLayoutEffect, useRef } from "react";
+import { type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
 import { messageStatus } from "@j3-bots/client-runtime";
 import {
   canReact,
@@ -121,6 +121,12 @@ interface MessageBubbleProps {
    * message. Without it, as where the operator cannot write, it shows none.
    */
   readonly recordScreen?: RecordScreen;
+  /**
+   * What the operator can do with a message of a conversation they only read
+   * here, in place of React and Reply: a bar under it that shows while the
+   * pointer is on the message or focus is in it.
+   */
+  readonly readOnlyActions?: ReactNode;
 }
 
 /** One message: the operator's on the right and dark, a bot's on the left in a tint of its color. */
@@ -144,6 +150,7 @@ export function MessageBubble({
   reply,
   sourceLit = false,
   recordScreen,
+  readOnlyActions,
 }: MessageBubbleProps) {
   const ctx = usePresentation();
   const { t } = ctx.i18n;
@@ -352,6 +359,20 @@ export function MessageBubble({
           </div>
         )}
       </div>
+      {readOnlyActions !== undefined && (
+        // Over the top of what follows, so showing it moves nothing; kept in reach of the
+        // keyboard, and shown as focus comes into it.
+        <div
+          className={cn(
+            "pointer-events-none absolute top-full z-10 -mt-1 flex opacity-0 transition-opacity duration-(--duration-fast) ease-out group-focus-within/message:pointer-events-auto group-focus-within/message:opacity-100 group-hover/message:pointer-events-auto group-hover/message:opacity-100",
+            fromOperator ? "end-0" : "start-0",
+          )}
+        >
+          <div className="flex items-center gap-0.5 rounded-pill border border-border bg-popover p-0.5 text-popover-foreground shadow-raised">
+            {readOnlyActions}
+          </div>
+        </div>
+      )}
       {recording !== null && <RecordOffer recording={recording} />}
       {offeredTheme !== null && <ApplyThemeOffer themeId={offeredTheme} />}
       {reactions !== null && (

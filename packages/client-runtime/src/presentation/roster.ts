@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  type AppTarget,
   type Bot,
   type BotAppSummary,
   type BotId,
-  type EntryTarget,
   type PinKey,
   type Pins,
   pinKeyText,
@@ -79,7 +79,7 @@ export const rosterKeyText = (key: RosterItemKey): string =>
   key._tag === "bot" ? `bot:${key.botId}` : `room:${key.roomId}`;
 
 /** The conversation or room a roster row opens. */
-export const rosterTarget = (key: RosterItemKey): EntryTarget =>
+export const rosterTarget = (key: RosterItemKey): AppTarget =>
   key._tag === "bot"
     ? { _tag: "conversation", botId: key.botId }
     : { _tag: "room", roomId: key.roomId };

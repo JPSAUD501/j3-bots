@@ -7,7 +7,7 @@ import {
   targetKey,
   type WindowContext,
 } from "@j3-bots/client-runtime";
-import type { EntryTarget } from "@j3-bots/contracts";
+import type { AppTarget } from "@j3-bots/contracts";
 import { useReadable } from "@j3-bots/client-runtime/react";
 import { useI18n } from "../app/context";
 import type { ShellData, ShellIntents } from "../shell/data";
@@ -59,7 +59,7 @@ export interface ComposerSource {
    * could not go.
    */
   readonly send: (
-    target: EntryTarget,
+    target: AppTarget,
     addressing: Addressing | undefined,
     context?: Promise<WindowContext | undefined>,
   ) => Promise<DraftSendResult>;

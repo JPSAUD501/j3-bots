@@ -60,6 +60,7 @@ import type {
   EngineStatus as EngineStatusValue,
   EntryId,
   EntryOrder,
+  AppTarget,
   EntryTarget,
   MemoryDocument,
   MemoryFile,
@@ -108,6 +109,10 @@ import type {
   T3CodeThere,
   TailscaleStatus,
   TailscaleTurned,
+  TelegramLink,
+  TelegramStatus,
+  TelegramToken,
+  TelegramTokenSaved,
 } from "@j3-bots/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -148,6 +153,7 @@ import * as Skills from "./stores/Skills.ts";
 import * as Themes from "./stores/Themes.ts";
 import * as Bookmarks from "./stores/Bookmarks.ts";
 import * as BotApps from "./stores/BotApps.ts";
+import * as Telegram from "./stores/Telegram.ts";
 import * as Conversations from "./stores/Conversations.ts";
 import * as Details from "./stores/Details.ts";
 import * as Devices from "./stores/Devices.ts";
@@ -185,13 +191,14 @@ export type Platform =
 /** Every service of the client runtime, for applications that use Effect directly. */
 export const layer = SignOut.layer.pipe(
   // Above the roster, whose snapshot says whether the server keeps themes, shares its tabs,
-  // keeps bookmarks and bot apps, compares logins and connects the person's T3 Code.
+  // keeps bookmarks and bot apps, has Telegram, compares logins and connects the person's T3 Code.
   Layer.provideMerge(
     Layer.mergeAll(
       Themes.layer,
       Browser.layer,
       Bookmarks.layer,
       BotApps.layer,
+      Telegram.layer,
       Secrets.layer,
       Connectors.layer,
     ),
@@ -459,6 +466,23 @@ export interface BotAppsClient {
   readonly openData: (appId: BotAppId) => BotAppDataHandle;
 }
 
+/** Telegram as a channel to the person's bots; see `Telegram`. */
+export interface TelegramClient {
+  readonly supported: Readable<boolean>;
+  readonly state: Readable<Synced<TelegramStatus>>;
+  readonly setHub: (token: TelegramToken) => Promise<Actions.IntentResult<TelegramTokenSaved>>;
+  readonly disconnect: () => Promise<Actions.IntentResult>;
+  readonly startLink: () => Promise<Actions.IntentResult<TelegramLink>>;
+  readonly unlink: () => Promise<Actions.IntentResult>;
+  readonly addBot: (botId: BotId) => Promise<Actions.IntentResult<TelegramLink>>;
+  readonly setBotToken: (
+    botId: BotId,
+    token: TelegramToken,
+  ) => Promise<Actions.IntentResult<TelegramTokenSaved>>;
+  readonly reconnectBot: (botId: BotId) => Promise<Actions.IntentResult>;
+  readonly removeBot: (botId: BotId) => Promise<Actions.IntentResult>;
+}
+
 /** Server state held open until `release`. */
 export interface LoadedHandle<A> {
   readonly state: Readable<Loaded<A>>;
@@ -608,7 +632,7 @@ export interface J3Client {
 
   /** `invalid` when the message breaks a limit of `message.send`: it was not sent. */
   readonly send: (input: {
-    readonly target: EntryTarget;
+    readonly target: AppTarget;
     readonly text: string;
     readonly attachments?: ReadonlyArray<Attachment>;
     readonly mentions?: Mentions;
@@ -627,7 +651,7 @@ export interface J3Client {
    */
   readonly sendWithFiles: (
     input: {
-      readonly target: EntryTarget;
+      readonly target: AppTarget;
       readonly text: string;
       readonly files: ReadonlyArray<{ readonly name: string; readonly body: Blob }>;
       readonly onProgress: (sent: number, total: number) => void;
@@ -658,14 +682,14 @@ export interface J3Client {
    * its marks place, in order (`Drafts.setText`).
    */
   readonly setDraftText: (
-    target: EntryTarget,
+    target: AppTarget,
     text: string,
     mentions?: ReadonlyArray<Drafts.DraftMention>,
     order?: ReadonlyArray<string>,
   ) => void;
   /** Adds files to the draft, placed at `at` in its text or after it, and uploads them. */
   readonly attachFiles: (
-    target: EntryTarget,
+    target: AppTarget,
     files: ReadonlyArray<{ readonly name: string; readonly body: Blob }>,
     at?: number,
   ) => void;
@@ -675,42 +699,42 @@ export interface J3Client {
    * `false` when the draft did not take it, which leaves it as it was.
    */
   readonly attachRecording: (
-    target: EntryTarget,
+    target: AppTarget,
     recording: RecordingAttachment,
     at?: number,
   ) => Promise<boolean>;
-  readonly detachFile: (target: EntryTarget, key: string) => void;
+  readonly detachFile: (target: AppTarget, key: string) => void;
   /**
    * Adds a reply or a passage to the draft's quotes (`Drafts.quote`), a
    * passage with its mark at `at` in the text where one is given: `full`
    * when it quotes all a message can, and nothing changed.
    */
   readonly quoteInDraft: (
-    target: EntryTarget,
+    target: AppTarget,
     quote: MessageQuote,
     at?: number,
   ) => "added" | "full" | "not-now";
   /** Takes the draft's quote at `index` out. */
-  readonly unquoteInDraft: (target: EntryTarget, index: number) => void;
+  readonly unquoteInDraft: (target: AppTarget, index: number) => void;
   /**
    * Adds a page of the browser the operator asks about to the draft
    * (`Drafts.askAbout`), its mark at `at` in the text or after it: `full`
    * when it asks about all the pages a message can, and nothing changed.
    */
   readonly askInDraft: (
-    target: EntryTarget,
+    target: AppTarget,
     page: AskedPage,
     at?: number,
   ) => "added" | "full" | "not-now";
   /** Takes the draft's page at `index` out, and its chip. */
-  readonly unaskInDraft: (target: EntryTarget, index: number) => void;
+  readonly unaskInDraft: (target: AppTarget, index: number) => void;
   /**
    * Sends the draft once and clears it. `addressing` is whom a room message
    * wakes, or what a message in a bot's conversation mentions; leaving it out
    * mentions nobody.
    */
   readonly sendDraft: (
-    target: EntryTarget,
+    target: AppTarget,
     addressing?: Drafts.Addressing,
     /** What goes beside it, waited for once the draft is on its way (`Drafts.send`). */
     context?: Promise<Drafts.WindowContext | undefined>,
@@ -748,9 +772,9 @@ export interface J3Client {
   /** Whether a change to a draft made here is not kept on the device yet. */
   readonly draftsSaving: Readable<boolean>;
   /** Puts back the text this window held, never kept, when another window changed the draft. */
-  readonly restoreDraft: (target: EntryTarget) => void;
+  readonly restoreDraft: (target: AppTarget) => void;
   /** Lets go of the text on offer for `restoreDraft`. */
-  readonly dismissDraftOffer: (target: EntryTarget) => void;
+  readonly dismissDraftOffer: (target: AppTarget) => void;
   /** A file's bytes, with this device's credential. */
   readonly download: (attachment: Attachment) => Promise<DownloadResult>;
   /** The bytes of an image a step of a bot's work looked at (`WorkStep.image`). */
@@ -932,6 +956,7 @@ export interface J3Client {
   readonly themes: ThemesClient;
   readonly bookmarks: BookmarksClient;
   readonly apps: BotAppsClient;
+  readonly telegram: TelegramClient;
   /** Connects the providers to an endpoint, restarting the engine. */
   readonly connectEndpoint: (
     request: ProviderConnectionRequest,
@@ -1057,6 +1082,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
         themes: yield* Themes.Themes,
         bookmarks: yield* Bookmarks.Bookmarks,
         apps: yield* BotApps.BotApps,
+        telegram: yield* Telegram.Telegram,
         voice: yield* Voice.Voice,
         drafts: yield* Drafts.Drafts,
         files: yield* Files.Files,
@@ -1077,7 +1103,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
 
   /** `sendWithFiles`: each file uploaded in turn, under the pairing followed as it began, then the message. */
   const sendingWithFiles = Effect.fnUntraced(function* (input: {
-    readonly target: EntryTarget;
+    readonly target: AppTarget;
     readonly text: string;
     readonly files: ReadonlyArray<{ readonly name: string; readonly body: Blob }>;
     readonly onProgress: (sent: number, total: number) => void;
@@ -1535,6 +1561,18 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
       move: (bookmarkId, parent, index) =>
         run.promise(services.bookmarks.move(bookmarkId, parent, index)),
       remove: (bookmarkId) => run.promise(services.bookmarks.remove(bookmarkId)),
+    },
+    telegram: {
+      supported: services.telegram.supported,
+      state: services.telegram.state,
+      setHub: (token) => run.promise(services.telegram.setHub(token)),
+      disconnect: () => run.promise(services.telegram.disconnect),
+      startLink: () => run.promise(services.telegram.startLink),
+      unlink: () => run.promise(services.telegram.unlink),
+      addBot: (botId) => run.promise(services.telegram.addBot(botId)),
+      setBotToken: (botId, token) => run.promise(services.telegram.setBotToken(botId, token)),
+      reconnectBot: (botId) => run.promise(services.telegram.reconnectBot(botId)),
+      removeBot: (botId) => run.promise(services.telegram.removeBot(botId)),
     },
     skills: {
       state: services.skills.state,

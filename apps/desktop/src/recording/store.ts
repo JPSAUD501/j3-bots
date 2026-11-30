@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // @effect-diagnostics nodeBuiltinImport:off -- Node's zlib has the CRC-32 every zip entry carries; Effect has none.
 import * as NodeZlib from "node:zlib";
-import { DeviceId, EntryTarget } from "@j3-bots/contracts";
+import { AppTarget, DeviceId } from "@j3-bots/contracts";
 import type { RecordingId, RecordingTranscript } from "@j3-bots/desktop-bridge";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -59,7 +59,7 @@ const Entry = Schema.Struct({
 
 /** What `session.json` holds. */
 const Session = Schema.Struct({
-  target: EntryTarget,
+  target: AppTarget,
   pairing: DeviceId,
   startedAt: Schema.String,
   /** The local time it started, for the zip's entries. */
@@ -103,7 +103,7 @@ export type SessionStart = Omit<Session, "finished">;
 /** A finished recording, ready to send. */
 export interface Ready {
   readonly id: RecordingId;
-  readonly target: EntryTarget;
+  readonly target: AppTarget;
   readonly pairing: DeviceId;
   readonly size: number;
   readonly startedAt: string;

@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { EntryId, RoomId, type Bot, type EntryPreview, type RosterItem } from "@j3-bots/contracts";
+import {
+  EntryId,
+  RoomId,
+  TelegramUsername,
+  type Bot,
+  type EntryPreview,
+  type RosterItem,
+} from "@j3-bots/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import { at, bot, context, plain, preview } from "../../test/fixtures.ts";
 import { noticeText, presenceLine, rosterLine } from "./status.ts";
@@ -48,6 +55,48 @@ describe("rosterLine", () => {
     expect(rosterLine(row(bot("Scout"), question), ctx)).toEqual({
       text: "Asked: Which day?",
       tone: "default",
+    });
+  });
+
+  it("speaks of whichever of a bot's two conversations spoke last, and of a card waiting in Telegram", () => {
+    const scout = bot("Scout").id;
+    const inApp = preview("2026-11-20T14:00:00Z", "message", "See you at noon.", {
+      _tag: "bot",
+      botId: scout,
+    });
+    const inTelegram = preview("2026-11-20T14:30:00Z", "message", "Booked for eight.", {
+      _tag: "bot",
+      botId: scout,
+    });
+    const onTelegram = (lastEntry: EntryPreview, waiting = false): RosterItem => ({
+      _tag: "bot",
+      bot: bot("Scout"),
+      lastEntry: inApp,
+      lastActivityAt: inApp.createdAt,
+      unread: false,
+      telegram: {
+        username: TelegramUsername.make("scout_j3bot"),
+        state: "active",
+        blocked: false,
+        unread: false,
+        waiting,
+        live: false,
+        lastEntry,
+        lastActivityAt: lastEntry.createdAt,
+      },
+    });
+    expect(rosterLine(onTelegram(inTelegram), ctx)).toEqual({
+      text: "On Telegram: Booked for eight.",
+      tone: "default",
+    });
+    const older = preview("2026-11-20T13:00:00Z", "message", "Earlier.", {
+      _tag: "bot",
+      botId: scout,
+    });
+    expect(rosterLine(onTelegram(older), ctx).text).toBe("See you at noon.");
+    expect(rosterLine(onTelegram(older, true), ctx)).toEqual({
+      text: "Waiting for you on Telegram",
+      tone: "waiting",
     });
   });
 

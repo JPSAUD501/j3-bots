@@ -1,0 +1,360 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { assert, it } from "@effect/vitest";
+import type { FakeMessage, FakeUser } from "@j3-bots/channel-telegram/testing";
+import { type BotId, type Entry, EntryOrder, type TelegramStatus } from "@j3-bots/contracts";
+import { TestEngineControl } from "@j3-bots/engine-t3/testing";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import { Bots } from "../../bots/Bots.ts";
+import { Entries } from "../../entries/Entries.ts";
+import { Secrets, botChannelToken } from "../../secrets/Secrets.ts";
+import * as TestDomain from "../../testing/domain.ts";
+import { TestBotApi } from "../../testing/telegram.ts";
+import {
+  botAsks,
+  command,
+  createBot,
+  engineSession,
+  eventually,
+  nextTurn,
+  received,
+} from "../../testing/turns.ts";
+import { BotTools } from "../../tools/BotTools.ts";
+import { Pipeline } from "../../turns/Pipeline.ts";
+import { Telegram } from "./Telegram.ts";
+
+// Telegram as a channel to the person's bots (decision 0133), against a fake
+// Bot API on loopback: the person links their account through their hub,
+// gets a Telegram bot for a bot of theirs, and talks to it there.
+
+const person: FakeUser = { id: 424_242, is_bot: false, first_name: "Rita", language_code: "en" };
+const stranger: FakeUser = { id: 999_001, is_bot: false, first_name: "Someone" };
+
+const statusNow = Effect.gen(function* () {
+  const status = yield* Stream.runHead((yield* Telegram).status);
+  if (Option.isNone(status)) return yield* Effect.die("Telegram reports no status");
+  return status.value;
+});
+
+const statusWhere = (holds: (status: TelegramStatus) => boolean) =>
+  eventually(
+    statusNow.pipe(Effect.map((status) => (holds(status) ? Option.some(status) : Option.none()))),
+  );
+
+/** The bot's Telegram conversation, oldest first. */
+const telegramEntries = (botId: BotId) =>
+  Effect.gen(function* () {
+    const page = yield* (yield* Entries).history({
+      target: { _tag: "telegram", botId },
+      before: EntryOrder.make(Number.MAX_SAFE_INTEGER),
+      limit: 500,
+    });
+    return page.entries;
+  });
+
+/** The texts of the person's messages in the bot's Telegram conversation, once there are `count`. */
+const writtenThere = (botId: BotId, count: number) =>
+  eventually(
+    telegramEntries(botId).pipe(
+      Effect.map((entries) => {
+        const texts = entries.flatMap((entry) =>
+          entry._tag === "message" && entry.author._tag === "operator" ? [entry.text] : [],
+        );
+        return texts.length >= count ? Option.some(texts) : Option.none();
+      }),
+    ),
+  );
+
+/** The first message the fake bot with `token` sent that holds `text`, once it has. */
+const sentWith = (token: string, text: string) =>
+  Effect.gen(function* () {
+    const fake = yield* TestBotApi;
+    return yield* eventually(
+      Effect.sync(() =>
+        Option.fromUndefinedOr(fake.messages(token).find((message) => message.text.includes(text))),
+      ),
+    );
+  });
+
+const Keyboard = Schema.Struct({
+  inline_keyboard: Schema.Array(Schema.Array(Schema.Struct({ text: Schema.String }))),
+});
+
+/** The labels of a message's buttons, row by row. */
+const buttonsOf = (message: FakeMessage): ReadonlyArray<string> =>
+  Option.match(Schema.decodeUnknownOption(Keyboard)(message.replyMarkup), {
+    onNone: () => [],
+    onSome: (keyboard) =>
+      keyboard.inline_keyboard.flatMap((row) => row.map((button) => button.text)),
+  });
+
+/** A hub set up and the person's account linked through it. */
+const linked = Effect.gen(function* () {
+  const fake = yield* TestBotApi;
+  const telegram = yield* Telegram;
+  const hub = fake.createBot({ username: "rita_hub_bot", name: "Rita's hub", canManageBots: true });
+  assert.deepStrictEqual(yield* telegram.setHub(Redacted.make(hub.token)), { _tag: "saved" });
+  const code = new URL((yield* telegram.startLink).url).searchParams.get("start") ?? "";
+  fake.sendText(hub.token, person, `/start ${code}`);
+  const status = yield* statusWhere((each) => each.account !== null);
+  return { fake, telegram, hub, code, status };
+});
+
+/** A bot of the person's with a Telegram bot the hub created, the person linked. */
+const onTelegram = Effect.gen(function* () {
+  const { fake, telegram, hub } = yield* linked;
+  const bot = yield* createBot("Lia");
+  yield* telegram.addBot(bot.id);
+  const created = fake.createManagedBot(hub.token, person, { username: "lia_j3bot", name: "Lia" });
+  yield* statusWhere((status) => status.bots.some((each) => each.botId === bot.id));
+  return { fake, bot, token: created.token };
+});
+
+/** The bot, in the turn its Telegram conversation woke, says `text`. */
+const botSays = (botId: BotId, text: string) =>
+  Effect.gen(function* () {
+    const sessionId = yield* engineSession(botId);
+    const turnId = yield* nextTurn(botId);
+    const args = { text, done: true };
+    yield* (yield* TestEngineControl).toolCall({
+      sessionId,
+      turnId,
+      tool: "say",
+      input: args,
+      recorded: "now",
+    });
+    yield* (yield* BotTools).call({
+      requestId: `say-${turnId}`,
+      sessionId,
+      tool: "say",
+      arguments: args,
+    });
+  });
+
+it.effect("links the person's account through the hub's link, which works once", () =>
+  Effect.gen(function* () {
+    const { fake, hub, code, status } = yield* linked;
+    assert.strictEqual(status.account?.name, "Rita");
+    yield* sentWith(hub.token, "Linked.");
+    fake.sendText(hub.token, stranger, `/start ${code}`);
+    yield* sentWith(hub.token, "no longer works");
+    assert.deepStrictEqual((yield* statusNow).account, status.account);
+  }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);
+
+it.effect("has the hub create a bot's Telegram bot that only the person can reach", () =>
+  Effect.gen(function* () {
+    const { fake, bot } = yield* onTelegram;
+    const restricted = yield* fake.awaitCall("setManagedBotAccessSettings");
+    assert.strictEqual(restricted.params["is_access_restricted"], true);
+    const status = yield* statusNow;
+    assert.deepStrictEqual(
+      status.bots.find((each) => each.botId === bot.id),
+      { botId: bot.id, username: "lia_j3bot", managed: true, state: "active", blocked: false },
+    );
+    assert.isNull(status.creating);
+  }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);
+
+it.effect("wakes the bot in its Telegram conversation, saying so, and answers there", () =>
+  Effect.gen(function* () {
+    const { fake, bot, token } = yield* onTelegram;
+    fake.sendText(token, person, "Is the table booked?");
+    assert.deepStrictEqual(yield* writtenThere(bot.id, 1), ["Is the table booked?"]);
+    const session = yield* engineSession(bot.id);
+    yield* botSays(bot.id, "Booked for eight.");
+    const woke = (yield* received(session)).find((dispatch) =>
+      dispatch.text.includes("Is the table booked?"),
+    );
+    assert.include(woke?.text, 'channel="telegram"');
+    yield* sentWith(token, "Booked for eight.");
+    const app = yield* (yield* Entries).latest({ _tag: "conversation", botId: bot.id }, 50);
+    assert.isFalse(app.some((entry) => entry._tag === "message" && entry.text.includes("eight")));
+  }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);
+
+it.effect("sends a bot's link with no preview, which Telegram would open the link to make", () =>
+  Effect.gen(function* () {
+    const { fake, bot, token } = yield* onTelegram;
+    fake.sendText(token, person, "Where do I sign?");
+    yield* writtenThere(bot.id, 1);
+    yield* botSays(bot.id, "Sign at https://example.com/sign?once=7f3a");
+    yield* sentWith(token, "https://example.com/sign");
+    const call = fake
+      .calls()
+      .find(
+        (call) =>
+          call.method === "sendMessage" &&
+          call.params["text"] === "Sign at https://example.com/sign?once=7f3a",
+      );
+    assert.deepStrictEqual(call?.params["link_preview_options"], { is_disabled: true });
+  }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);
+
+it.effect("takes a card's answer from its button and shows the answer where the buttons were", () =>
+  Effect.gen(function* () {
+    const { fake, bot, token } = yield* onTelegram;
+    fake.sendText(token, person, "Pick a region for me.");
+    yield* writtenThere(bot.id, 1);
+    const card = yield* botAsks(bot.id, "Which region?", ["Europe", "Asia"], {
+      _tag: "telegram",
+      botId: bot.id,
+    });
+    const sent = yield* sentWith(token, "Which region?");
+    assert.deepStrictEqual(buttonsOf(sent), ["Europe", "Asia", "Dismiss as a no"]);
+    fake.tap(token, person, sent.message_id, "o:1");
+    yield* eventually(
+      telegramEntries(bot.id).pipe(
+        Effect.map((entries) =>
+          Option.fromUndefinedOr(
+            entries.find(
+              (entry): entry is Extract<Entry, { readonly _tag: "question" }> =>
+                entry._tag === "question" &&
+                entry.id === card.id &&
+                entry.status._tag === "answered",
+            ),
+          ),
+        ),
+      ),
+    );
+    yield* eventually(
+      Effect.sync(() => {
+        const now = fake.messages(token).find((message) => message.message_id === sent.message_id);
+        return now !== undefined && buttonsOf(now).includes("Answered: Asia")
+          ? Option.some(now)
+          : Option.none();
+      }),
+    );
+  }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);
+
+it.effect("passes over a stranger who writes to a bot's Telegram bot", () =>
+  Effect.gen(function* () {
+    const { fake, bot, token } = yield* onTelegram;
+    fake.sendText(token, stranger, "Hello?");
+    fake.sendText(token, person, "Hi Lia");
+    assert.deepStrictEqual(yield* writtenThere(bot.id, 1), ["Hi Lia"]);
+  }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);
+
+it.effect("writes nothing into a Telegram conversation from the apps", () =>
+  Effect.gen(function* () {
+    const { bot } = yield* onTelegram;
+    const refused = yield* (yield* Pipeline)
+      .sendMessage({
+        commandId: command(),
+        target: { _tag: "telegram", botId: bot.id },
+        text: "From the app",
+        attachments: [],
+      })
+      .pipe(Effect.flip);
+    assert.strictEqual(
+      refused._tag === "Conflict" ? refused.reason : refused._tag,
+      "telegram-read-only",
+    );
+  }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);
+
+it.effect(
+  "holds what the bot says while the person blocks it, and delivers it once unblocked",
+  () =>
+    Effect.gen(function* () {
+      const { fake, bot, token } = yield* onTelegram;
+      fake.sendText(token, person, "Remind me tomorrow.");
+      yield* writtenThere(bot.id, 1);
+      fake.block(token, person);
+      yield* statusWhere((status) =>
+        status.bots.some((each) => each.botId === bot.id && each.blocked),
+      );
+      yield* botSays(bot.id, "Will do.");
+      // Tried, and refused while it is blocked.
+      yield* eventually(
+        Effect.sync(() =>
+          Option.fromUndefinedOr(
+            fake
+              .calls()
+              .find((call) => call.method === "sendMessage" && call.params["text"] === "Will do."),
+          ),
+        ),
+      );
+      assert.isFalse(fake.messages(token).some((message) => message.text === "Will do."));
+      fake.unblock(token, person);
+      yield* sentWith(token, "Will do.");
+      yield* statusWhere((status) =>
+        status.bots.some((each) => each.botId === bot.id && !each.blocked),
+      );
+    }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);
+
+it.effect("learns that a bot's Telegram bot's token was revoked", () =>
+  Effect.gen(function* () {
+    const { fake, bot, token } = yield* onTelegram;
+    fake.revoke(token);
+    yield* statusWhere((status) =>
+      status.bots.some((each) => each.botId === bot.id && each.state === "token-revoked"),
+    );
+  }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);
+
+it.effect("reads on with the new token the person gave a bot the hub made", () =>
+  Effect.gen(function* () {
+    const { fake, bot, token } = yield* onTelegram;
+    const changed = fake.changeManagedToken(token);
+    fake.sendText(changed, person, "Still there?");
+    assert.deepStrictEqual(yield* writtenThere(bot.id, 1), ["Still there?"]);
+    const status = yield* statusNow;
+    assert.strictEqual(status.bots.find((each) => each.botId === bot.id)?.state, "active");
+  }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);
+
+it.effect("starts another Telegram bot's chat afresh, its messages counted from 1 again", () =>
+  Effect.gen(function* () {
+    const { fake, bot, token } = yield* onTelegram;
+    fake.sendText(token, person, "Pick a region for me.");
+    yield* writtenThere(bot.id, 1);
+    const own = fake.createBot({ username: "lia_own_bot", name: "Lia" });
+    assert.deepStrictEqual(yield* (yield* Telegram).setBotToken(bot.id, Redacted.make(own.token)), {
+      _tag: "saved",
+    });
+    const card = yield* botAsks(bot.id, "Which region?", ["Europe", "Asia"], {
+      _tag: "telegram",
+      botId: bot.id,
+    });
+    const sent = yield* sentWith(own.token, "Which region?");
+    // The number the person's message had in the other chat.
+    assert.strictEqual(sent.message_id, 1);
+    fake.tap(own.token, person, sent.message_id, "o:0");
+    yield* eventually(
+      telegramEntries(bot.id).pipe(
+        Effect.map((entries) =>
+          Option.fromUndefinedOr(
+            entries.find(
+              (entry) =>
+                entry._tag === "question" &&
+                entry.id === card.id &&
+                entry.status._tag === "answered",
+            ),
+          ),
+        ),
+      ),
+    );
+  }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);
+
+it.effect("forgets a deleted bot's Telegram token, which nothing uses any more", () =>
+  Effect.gen(function* () {
+    const { bot } = yield* onTelegram;
+    const secrets = yield* Secrets;
+    assert.isTrue(Option.isSome(yield* secrets.channelTokens.get(botChannelToken(bot.id))));
+    yield* (yield* Bots).remove({ commandId: command(), botId: bot.id, deleteFiles: true });
+    yield* eventually(
+      secrets.channelTokens
+        .get(botChannelToken(bot.id))
+        .pipe(Effect.map((token) => (Option.isNone(token) ? Option.some(true) : Option.none()))),
+    );
+    assert.deepStrictEqual((yield* statusNow).bots, []);
+  }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);

@@ -6,6 +6,8 @@ import * as RecordingUploads from "./attachments/RecordingUploads.ts";
 import * as WorkImages from "./attachments/WorkImages.ts";
 import * as DeviceAuth from "./auth/DeviceAuth.ts";
 import * as Bots from "./bots/Bots.ts";
+import * as Telegram from "./channels/telegram/Telegram.ts";
+import * as TelegramSummaries from "./channels/telegram/Summaries.ts";
 import * as BrowserHelp from "./browser/BrowserHelp.ts";
 import * as Browser from "./browser/Browser.ts";
 import * as BrowserViewers from "./browser/BrowserViewers.ts";
@@ -100,7 +102,8 @@ import * as WorkSteps from "./turns/WorkSteps.ts";
 
 /**
  * Every service of the server's domain, over a migrated database, the server's
- * configuration, the filesystem, an `Engine`, the server's own browser
+ * configuration, the filesystem, an `Engine`, Telegram's Bot API
+ * (`TelegramBotApi`), the server's own browser
  * (`ServerBrowser`), the cloud providers dictation sends recordings to
  * (`CloudSpeech`), the disk's free space (`DiskSpace`), the HTTP client
  * connectors' sign-ins use (`OAuthHttp`), an `McpRegistry`, the
@@ -109,7 +112,8 @@ import * as WorkSteps from "./turns/WorkSteps.ts";
  * engine, browser, providers, disk, client, registry, sources and
  * repositories are the caller's: the real ones in `server.ts`, in-memory or
  * local ones in tests. Building it starts the turn machinery, the phone
- * worker and the reaction worker, which run for as long as the layer's scope.
+ * worker, the reaction worker and Telegram's polls, which run for as long as
+ * the layer's scope.
  */
 export const layer = Layer.mergeAll(
   BotTools.layer,
@@ -117,6 +121,7 @@ export const layer = Layer.mergeAll(
   Turns.layer,
   PhoneWorker.layer,
   Harnesses.layer,
+  Telegram.layer,
 ).pipe(
   Layer.provideMerge(Management.layer),
   // A fill is claimed for its call's turn, through `Speech`'s turn tools; the person's are theirs.
@@ -150,6 +155,7 @@ export const layer = Layer.mergeAll(
       Memory.layer,
       Rooms.layer,
       BotApps.layer,
+      TelegramSummaries.layer,
       Sections.layer,
       Themes.layer,
       Bookmarks.layer,

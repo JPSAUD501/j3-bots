@@ -19,6 +19,7 @@ import { rosterKeyText, type SettingsPage } from "@j3-bots/client-runtime/presen
 import { settingsPageWords } from "@j3-bots/client-runtime/wording";
 import { fontFamilies } from "@j3-bots/design-tokens";
 import {
+  CommonActions,
   DarkTheme,
   DefaultTheme,
   NavigationContainer,
@@ -50,6 +51,7 @@ import { BackstageScreen } from "./screens/Backstage.tsx";
 import { MemoryFileScreen } from "./screens/MemoryFile.tsx";
 import { NewBotScreen } from "./screens/NewBot.tsx";
 import { PairScreen } from "./screens/Pair.tsx";
+import { TelegramScreen } from "./screens/Telegram.tsx";
 import { RoomFormScreen } from "./screens/RoomForm.tsx";
 import { RoutineRunsScreen } from "./screens/RoutineRuns.tsx";
 import { SettingsScreen } from "./settings/Settings.tsx";
@@ -86,11 +88,22 @@ import { FlightHost } from "./onboarding/handoff.tsx";
  * their list, and one connector. The skills open from the same list.
  * The bot apps open from the roster's header (`apps`), and one app from
  * there, the Pinned strip, a bot's details and a line in a conversation.
+ * A bot's Telegram conversation opens over its conversation, as its details do.
  */
 export type Screens = {
-  roster: { readonly item?: RosterItemKey | undefined } | undefined;
-  /** `arriving` while the first bot travels in from the first run: the screen fades in, holding still. */
-  conversation: { readonly item: RosterItemKey; readonly arriving?: true | undefined };
+  /** `compose` asks the conversation beside the roster for its composer (`useComposeIn`). */
+  roster:
+    | { readonly item?: RosterItemKey | undefined; readonly compose?: true | undefined }
+    | undefined;
+  /**
+   * `arriving` while the first bot travels in from the first run: the screen
+   * fades in, holding still. `compose` asks for its composer (`useComposeIn`).
+   */
+  conversation: {
+    readonly item: RosterItemKey;
+    readonly arriving?: true | undefined;
+    readonly compose?: true | undefined;
+  };
   /** `at` opens a bot's details at its routines, as its card's Routines does. */
   details: { readonly item: RosterItemKey; readonly at?: "routines" };
   /**
@@ -98,6 +111,12 @@ export type Screens = {
    * message or, with `at`, at the message one of whose cards that entry is.
    */
   pair: { readonly botIds: PairBotIds; readonly at?: EntryId };
+  /**
+   * A bot's Telegram conversation, read here and written in Telegram, opened
+   * at its latest message or, with `at`, at a message of it a quote brought
+   * over to the bot's conversation.
+   */
+  telegram: { readonly botId: BotId; readonly at?: EntryId };
   shareTemplate: { readonly botId: BotId };
   newFromTemplate: undefined;
   /**
@@ -202,6 +221,38 @@ export function useReplaceWithConversation(): (item: RosterItemKey) => void {
       : navigation.replace("conversation", { item });
 }
 
+/**
+ * Takes the operator to a bot's or room's conversation with its composer
+ * taking the focus, as Reply in app does from the bot's Telegram
+ * conversation once the quote is in the draft: beside the roster, back to it
+ * where it is open under the screen that asks, closing what is over it, or
+ * else in place of that screen.
+ */
+export function useComposeIn(): (item: RosterItemKey) => void {
+  const navigation = useNavigation<Navigation>();
+  const sideBySide = useSideBySide();
+  return (item) => {
+    if (sideBySide) {
+      navigation.popTo("roster", { item, compose: true });
+      return;
+    }
+    const { routes, index } = navigation.getState();
+    const at = routes.findLastIndex((route) => {
+      // A route's params are not told apart by its name: the conversation's are those with an item.
+      const params = route.name === "conversation" ? route.params : undefined;
+      const shown = params !== undefined && "item" in params ? params.item : undefined;
+      return shown !== undefined && rosterKeyText(shown) === rosterKeyText(item);
+    });
+    const under = routes[at];
+    if (under === undefined) {
+      navigation.replace("conversation", { item, compose: true });
+      return;
+    }
+    navigation.dispatch({ ...CommonActions.setParams({ compose: true }), source: under.key });
+    if (index > at) navigation.pop(index - at);
+  };
+}
+
 /** The navigation theme in the tokens' colors, over React Navigation's own for the system's scheme. */
 function useNavigationTheme(): Theme {
   const base = useColorScheme() === "dark" ? DarkTheme : DefaultTheme;
@@ -271,6 +322,12 @@ export function Main() {
                   })}
                 />
                 <Stack.Screen name="details" component={DetailsScreen} />
+                {/* Draws its own header: the bot's name on Telegram, its @, and the way to Telegram. */}
+                <Stack.Screen
+                  name="telegram"
+                  component={TelegramScreen}
+                  options={{ headerShown: false }}
+                />
                 {/* Draws its own header: both bots' faces, their names and its menu. */}
                 <Stack.Screen name="pair" component={PairScreen} options={{ headerShown: false }} />
                 {/* Sets its own title. */}

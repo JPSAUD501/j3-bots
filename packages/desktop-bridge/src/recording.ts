@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Avatar, BotId, DeviceId, EntryTarget } from "@j3-bots/contracts";
+import { AppTarget, Avatar, BotId, DeviceId } from "@j3-bots/contracts";
 import * as Schema from "effect/Schema";
 
 // A screen recording (decision 0098): the sheet in the app's window that
@@ -75,7 +75,7 @@ export type RecorderFace = typeof RecorderFace.Type;
  * `face`: the bot's, in a conversation; `null` in a room.
  */
 export const RecordingStart = Schema.Struct({
-  target: EntryTarget,
+  target: AppTarget,
   pairing: DeviceId,
   microphone: Schema.NullOr(MicrophoneId),
   face: Schema.NullOr(RecorderFace),
@@ -90,7 +90,7 @@ export const RecordingStartResult = Schema.Literals(["started", "busy", "space",
 export type RecordingStartResult = typeof RecordingStartResult.Type;
 
 /** Asks the main window to open the sheet on `target`, from quick access or a bot's offer. */
-export const RecordingOpen = Schema.Struct({ target: EntryTarget, pairing: DeviceId });
+export const RecordingOpen = Schema.Struct({ target: AppTarget, pairing: DeviceId });
 export type RecordingOpen = typeof RecordingOpen.Type;
 
 const Pixels = Schema.Int.check(Schema.isBetween({ minimum: 2, maximum: 7680 }));
@@ -106,7 +106,7 @@ export type RecordedScreen = typeof RecordedScreen.Type;
 
 /** What the control records, which it asks for as its page loads. */
 export const RecorderJob = Schema.Struct({
-  target: EntryTarget,
+  target: AppTarget,
   pairing: DeviceId,
   microphone: Schema.NullOr(MicrophoneId),
   face: Schema.NullOr(RecorderFace),
@@ -206,7 +206,7 @@ export type RecordingId = typeof RecordingId.Type;
 export const RecordingDelivery = Schema.Union([
   Schema.TaggedStruct("ready", {
     id: RecordingId,
-    target: EntryTarget,
+    target: AppTarget,
     pairing: DeviceId,
     size: Schema.Int.check(Schema.isGreaterThan(0)),
     startedAt: Schema.DateTimeUtcFromString,
@@ -214,10 +214,10 @@ export const RecordingDelivery = Schema.Union([
     speech: Schema.NullOr(Schema.Int.check(Schema.isGreaterThan(0))),
   }),
   Schema.TaggedStruct("failed", {
-    target: EntryTarget,
+    target: AppTarget,
     reason: Schema.Literals(["screen", "microphone", "encoder", "space", "storage"]),
   }),
-  Schema.TaggedStruct("discarded", { target: EntryTarget }),
+  Schema.TaggedStruct("discarded", { target: AppTarget }),
 ]);
 export type RecordingDelivery = typeof RecordingDelivery.Type;
 

@@ -18,6 +18,7 @@ const words: Record<SettingsPage, { readonly title: KeyWith; readonly descriptio
   secrets: { title: "secrets.title", description: "settings.secrets.description" },
   browser: { title: "settings.siteSignIns", description: "settings.siteSignIns.description" },
   devices: { title: "settings.devices", description: "settings.devices.description" },
+  telegram: { title: "telegram.settings.title", description: "telegram.settings.description" },
   where: { title: "settings.where", description: "settings.where.description" },
   updates: { title: "settings.about", description: "settings.about.description" },
 };

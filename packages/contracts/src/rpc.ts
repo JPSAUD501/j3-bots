@@ -83,6 +83,7 @@ import {
   BrowserHelpEntry,
   EntryPreview,
   EntryTarget,
+  AppTarget,
   LookingAt,
   MAX_SECRET_ASK_VALUES,
   ConversationMentions,
@@ -150,6 +151,7 @@ import { PhoneAbility, PhoneAbilityGrant } from "./phoneAbility.ts";
 import { Section, SectionName } from "./section.ts";
 import { Settings, SettingsChange, TimeZone } from "./settings.ts";
 import { T3CodeRpcs } from "./t3code.ts";
+import { TelegramRpcs, TelegramSummary } from "./telegram.ts";
 import {
   ClientTelemetryEvent,
   MAX_SENT_TELEMETRY_EVENTS,
@@ -203,6 +205,11 @@ export const RosterItem = Schema.Union([
     lastActivityAt: Schema.NullOr(Schema.DateTimeUtc),
     /** The conversation has entries after the operator's read mark. */
     unread: Schema.Boolean,
+    /**
+     * The bot's Telegram conversation, when the bot has a Telegram bot: only
+     * from a server whose snapshot carries `telegram`.
+     */
+    telegram: Schema.optionalKey(TelegramSummary),
   }),
   Schema.TaggedStruct("room", {
     room: Room,
@@ -329,6 +336,14 @@ export const RosterRpcs = RpcGroup.make(
          * save and fill logins, and the "for you" switch, only then.
          */
         personLogins: Schema.optionalKey(Schema.Literal(true)),
+        /**
+         * Always `true` from a server that has Telegram as a channel
+         * (decision 0133): it serves `TelegramRpcs`, carries a bot's
+         * `telegram` summary, and serves a bot's Telegram conversation as an
+         * `EntryTarget` of its own. A client shows Telegram, and asks for a
+         * `telegram` target, only then.
+         */
+        telegram: Schema.optionalKey(Schema.Literal(true)),
       }),
       Schema.TaggedStruct("changed", {
         upsert: Schema.Array(RosterItem),
@@ -438,12 +453,13 @@ export const EntryRpcs = RpcGroup.make(
    * with `Invalid("quotes")`, writing nothing, for a quote of anything but a
    * message of the same conversation or room, a passage not in its text, the
    * same quote twice, more than one reply, or a comment on a reply. Fails
-   * with `Conflict("room-archived")` in an archived room.
+   * with `Conflict("room-archived")` in an archived room. The target is never
+   * a bot's Telegram conversation, which the person writes in in Telegram.
    */
   Rpc.make("message.send", {
     payload: {
       ...command,
-      target: EntryTarget,
+      target: AppTarget,
       text: MessageText,
       attachments: MessageAttachments,
       /**
@@ -1245,7 +1261,7 @@ export type ConnectorNotice = typeof ConnectorNotice.Type;
 
 /** An entry worth the operator's attention, added where no connected client has it in view. */
 export const Notification = Schema.Struct({
-  target: EntryTarget,
+  target: AppTarget,
   entryId: EntryId,
   /** The bot that wrote it. The operator's own entries never notify. */
   botId: BotId,
@@ -1917,6 +1933,7 @@ export const J3Rpcs = RosterRpcs.merge(
   ConnectorRpcs,
   ConnectorAppRpcs,
   T3CodeRpcs,
+  TelegramRpcs,
   SkillRpcs,
   VoiceRpcs,
   ThemeRpcs,

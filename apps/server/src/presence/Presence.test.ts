@@ -5,7 +5,7 @@ import {
   BrowserTabRef,
   CommandId,
   type DeviceId,
-  type EntryTarget,
+  type AppTarget,
   type Notification,
 } from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
@@ -23,7 +23,7 @@ import * as TestDomain from "../testing/domain.ts";
 import { linkPhone } from "../testing/phone.ts";
 import { Presence, type Viewer } from "./Presence.ts";
 
-const conversation = (botId: BotId): EntryTarget => ({ _tag: "conversation", botId });
+const conversation = (botId: BotId): AppTarget => ({ _tag: "conversation", botId });
 
 const message = (author: EntryDraft["author"], text: string): EntryDraft => ({
   _tag: "message",

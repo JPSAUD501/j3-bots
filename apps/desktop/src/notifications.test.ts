@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, describe, it } from "@effect/vitest";
-import { BotId, DeviceId, EntryId, type EntryTarget, RoomId } from "@j3-bots/contracts";
+import { type AppTarget, BotId, DeviceId, EntryId, RoomId } from "@j3-bots/contracts";
 import type { NotificationClick, NotificationRequest } from "@j3-bots/desktop-bridge";
 import { makeNotifications } from "./notifications.ts";
 
 const first = DeviceId.make("device-first");
 const second = DeviceId.make("device-second");
-const conversation: EntryTarget = { _tag: "conversation", botId: BotId.make("bot-wren") };
-const room: EntryTarget = { _tag: "room", roomId: RoomId.make("room-launch") };
+const conversation: AppTarget = { _tag: "conversation", botId: BotId.make("bot-wren") };
+const room: AppTarget = { _tag: "room", roomId: RoomId.make("room-launch") };
 
 const request = (
   entry: string,
   pairing: DeviceId,
-  target: EntryTarget = conversation,
+  target: AppTarget = conversation,
 ): NotificationRequest => ({
   entryId: EntryId.make(entry),
   title: "Wren",

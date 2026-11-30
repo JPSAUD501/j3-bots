@@ -94,6 +94,14 @@ export class Devices extends Context.Service<
      * `DeviceAuth.replaceLocal`.
      */
     readonly mint: (name: string) => Effect.Effect<PairResult>;
+    /**
+     * A device that stands for an account of the operator's outside J3 Bots
+     * that speaks with their authority, as their linked Telegram account
+     * (decision 0134): listed and revoked like any other, but no client signs
+     * in as it. Its token is made and dropped at once, so only a hash nobody
+     * holds the token of is stored.
+     */
+    readonly mintChannel: (name: string) => Effect.Effect<DeviceId>;
     /** Until when pairing is locked after failed attempts, or none while it is open. */
     readonly lockedUntil: Effect.Effect<Option.Option<DateTime.Utc>>;
     /** Lifts a lock and forgets the failed attempts counted towards one. */
@@ -161,6 +169,8 @@ export const layer = Layer.effect(
       return { deviceId, token } satisfies PairResult;
     });
     const mint = (name: string) => insert(name, true);
+    const mintChannel = (name: string) =>
+      insert(name, false).pipe(Effect.map(({ deviceId }) => deviceId));
 
     const pair = Effect.fn("Devices.pair")(function* (input: {
       readonly code: PairingCode;
@@ -257,6 +267,7 @@ export const layer = Layer.effect(
       startPairing,
       pair,
       mint,
+      mintChannel,
       lockedUntil: lockedUntilNow,
       unlock,
       list,

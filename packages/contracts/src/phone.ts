@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as Schema from "effect/Schema";
 import { DeviceId, EntryId, Language, PositiveInt } from "./base.ts";
-import { EntryTarget } from "./entry.ts";
+import { AppTarget } from "./entry.ts";
 import { type PhoneAbility, type PhoneAction } from "./phoneAbility.ts";
 import { NotificationKind } from "./rpc.ts";
 
@@ -362,7 +362,7 @@ export type PhoneClientFrame = typeof PhoneClientFrame.Type;
  */
 export const PhoneNotificationData = Schema.Struct({
   deviceId: DeviceId,
-  target: EntryTarget,
+  target: AppTarget,
   entryId: EntryId,
 });
 export type PhoneNotificationData = typeof PhoneNotificationData.Type;

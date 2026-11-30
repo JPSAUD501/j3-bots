@@ -234,7 +234,7 @@ const TurnFinished = event("turn.finished", {
 
 /** The operator sent a message. Active use is counted from these, and the features a message used. */
 const MessageSent = event("message.sent", {
-  place: Schema.Literals(["conversation", "room"]),
+  place: Schema.Literals(["conversation", "room", "telegram"]),
   mention: Schema.Boolean,
   reply: Schema.Boolean,
   quote: Schema.Boolean,

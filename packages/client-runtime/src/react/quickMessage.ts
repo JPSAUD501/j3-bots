@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { BotId, EntryId, EntryTarget } from "@j3-bots/contracts";
+import type { AppTarget, BotId, EntryId } from "@j3-bots/contracts";
 import { useState } from "react";
 import type { MessageProblem } from "../files/limits.ts";
 import type { IntentResult } from "../intents/Actions.ts";
@@ -10,7 +10,7 @@ export type QuickSendResult =
   | { readonly _tag: "invalid"; readonly problem: MessageProblem };
 
 export type QuickSend = (input: {
-  readonly target: EntryTarget;
+  readonly target: AppTarget;
   readonly text: string;
 }) => Promise<QuickSendResult>;
 

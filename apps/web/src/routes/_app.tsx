@@ -36,11 +36,13 @@ const SourceProvider =
 /**
  * What shows over the conversation: its details, and over a bot's details the
  * runs of one of its routines; or instead of the details the bot's browser, on
- * one tab or on the one the bot uses. In the address, so Back closes them and
- * they close when the conversation changes.
+ * one tab or on the one the bot uses, or its Telegram conversation's history.
+ * In the address, so Back closes them and they close when the conversation
+ * changes.
  */
 const Search = Schema.Struct({
   details: Schema.optionalKey(Schema.Boolean),
+  telegram: Schema.optionalKey(Schema.Boolean),
   routine: Schema.optionalKey(RoutineId),
   // "front" first: a ref is any non-empty string, which would take "front" too.
   browser: Schema.optionalKey(Schema.Union([Schema.Literal("front"), BrowserTabRef])),
@@ -83,7 +85,7 @@ function AppLayout() {
   const { data, intents, browser: browserSource } = useShellSource();
   const navigate = useNavigate();
   const params = useParams({ strict: false });
-  const { details, browser } = Route.useSearch();
+  const { details, browser, telegram } = Route.useSearch();
   // Where a teammate conversation opens, and whether an app's versions show: each read by its own
   // route only.
   const { at, versions } = useSearch({ strict: false });
@@ -127,7 +129,8 @@ function AppLayout() {
               : key._tag === "bot"
                 ? navigate({ to: "/bots/$botId", params: { botId: key.botId } })
                 : navigate({ to: "/rooms/$roomId", params: { roomId: key.roomId } }),
-          // The details and the browser's viewer are never open together: opening one closes the other.
+          // The details, the browser's viewer and the Telegram history are never open together:
+          // opening one closes the others.
           setDetailsOpen: (open) =>
             navigate({
               to: ".",
@@ -139,6 +142,8 @@ function AppLayout() {
                     }
                   : {},
             }),
+          telegramOpen: telegram === true && params.botId !== undefined,
+          setTelegramOpen: (open) => navigate({ to: ".", search: open ? { telegram: true } : {} }),
           browser: browser ?? null,
           setBrowser: (target) =>
             navigate({ to: ".", search: target === null ? {} : { browser: target } }),

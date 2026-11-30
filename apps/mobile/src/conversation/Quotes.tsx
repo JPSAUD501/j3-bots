@@ -9,12 +9,13 @@ import {
 } from "@j3-bots/client-runtime/presentation";
 import { useDraft, useJ3Client, useReadable } from "@j3-bots/client-runtime/react";
 import {
+  type AppTarget,
   type EntryId,
-  type EntryTarget,
   MAX_QUOTE_COMMENT_LENGTH,
   type MessageQuote,
 } from "@j3-bots/contracts";
 import { motion } from "@j3-bots/design-tokens";
+import { Reply, TextQuote } from "lucide-react-native";
 import {
   createContext,
   type ReactNode,
@@ -39,6 +40,7 @@ import { usePresentation } from "../presentation.tsx";
 import { Text, TextInput } from "../text.tsx";
 import { useSay } from "../toast.tsx";
 import { Button } from "../ui.tsx";
+import { type MessageActions, MessageActionsContext } from "./messageActions.ts";
 
 /**
  * Which message is drawn highlighted, as the source of a quote the operator
@@ -68,32 +70,38 @@ export const createHighlights = (): Highlights => {
   };
 };
 
+/** Where the messages a conversation's quotes came from are shown. */
 interface Quoting {
   /**
-   * Whether Reply and Quote part are offered here: the server takes quotes
-   * and the conversation takes messages.
+   * Shows the message `quote` came from: reads the conversation back to it,
+   * scrolls to it and highlights it once it is `shown`. One brought over
+   * from the bot's Telegram conversation is shown there.
    */
-  readonly offered: boolean;
-  /** Puts a reply to `message` in the draft and takes the operator to the composer. */
-  readonly reply: (message: QuotableMessage) => void;
-  /** Opens the sheet to pick a passage of `message` to quote. */
-  readonly quotePart: (message: QuotableMessage) => void;
-  /**
-   * Shows the message a quote came from: reads the conversation back to it,
-   * scrolls to it and highlights it once it is `shown`.
-   */
-  readonly goTo: (entryId: EntryId) => Promise<Revealed>;
+  readonly goTo: (quote: MessageQuote) => Promise<Revealed>;
   readonly highlights: Highlights;
 }
 
 const QuotingContext = createContext<Quoting | null>(null);
 
-/** What quoting a message does in this conversation. */
+/** Where this conversation shows the message a quote came from. */
 export const useQuoting = (): Quoting => {
   const quoting = use(QuotingContext);
-  if (quoting === null) throw new Error("useQuoting needs Quotes above it.");
+  if (quoting === null) throw new Error("useQuoting needs QuoteSources above it.");
   return quoting;
 };
+
+/**
+ * Where a conversation's quote cards lead: back to the message each came
+ * from, which the conversation highlights through `highlights`.
+ */
+export function QuoteSources({
+  goTo,
+  highlights,
+  children,
+}: Quoting & { readonly children: ReactNode }) {
+  const value = useMemo<Quoting>(() => ({ goTo, highlights }), [goTo, highlights]);
+  return <QuotingContext value={value}>{children}</QuotingContext>;
+}
 
 /** How long a message the operator was taken to stays highlighted before it fades. */
 const HIGHLIGHT_HOLD = 900;
@@ -145,11 +153,12 @@ export function Quotes({
   highlights,
   children,
 }: {
-  readonly target: EntryTarget;
+  readonly target: AppTarget;
+  /** Whether Reply and Quote part are offered here: the server takes quotes and the conversation takes messages. */
   readonly offered: boolean;
   /** Puts `quote` in the draft, taking the operator to the composer, and says whether it did. */
   readonly quoteIn: (quote: MessageQuote) => "added" | "full" | "not-now";
-  readonly goTo: (entryId: EntryId) => Promise<Revealed>;
+  readonly goTo: (quote: MessageQuote) => Promise<Revealed>;
   readonly highlights: Highlights;
   readonly children: ReactNode;
 }) {
@@ -163,19 +172,31 @@ export function Quotes({
     [quoteIn, say, t],
   );
   // One value while nothing it holds changes, so the conversation's rows are not all drawn again.
-  const value = useMemo<Quoting>(
-    () => ({
-      offered,
-      reply: (message) => quote(replyTo(message)),
-      quotePart: setPicking,
-      goTo,
-      highlights,
-    }),
-    [offered, quote, goTo, highlights],
+  const actions = useMemo<MessageActions>(
+    () =>
+      offered
+        ? {
+            menu: (message) => [
+              { label: t("quote.reply"), icon: Reply, onPress: () => quote(replyTo(message)) },
+              // A message of files alone has no words to quote part of.
+              ...(message.text.trim() === ""
+                ? []
+                : [
+                    {
+                      label: t("quote.quotePart"),
+                      icon: TextQuote,
+                      onPress: () => setPicking(message),
+                    },
+                  ]),
+            ],
+            swipe: (message) => quote(replyTo(message)),
+          }
+        : { menu: () => [], swipe: null },
+    [offered, quote, t],
   );
   return (
-    <QuotingContext value={value}>
-      {children}
+    <QuoteSources goTo={goTo} highlights={highlights}>
+      <MessageActionsContext value={actions}>{children}</MessageActionsContext>
       <Sheet
         open={picking !== null}
         title={t("quote.sheet.title")}
@@ -192,7 +213,7 @@ export function Quotes({
           />
         )}
       </Sheet>
-    </QuotingContext>
+    </QuoteSources>
   );
 }
 
@@ -213,7 +234,7 @@ function PassagePicker({
   message,
   onQuote,
 }: {
-  readonly target: EntryTarget;
+  readonly target: AppTarget;
   readonly message: QuotableMessage;
   readonly onQuote: (passage: MessageQuote) => void;
 }) {

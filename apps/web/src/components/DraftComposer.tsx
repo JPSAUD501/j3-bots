@@ -2,7 +2,7 @@
 import type { Addressing } from "@j3-bots/client-runtime";
 import { targetKey } from "@j3-bots/client-runtime";
 import { withComment } from "@j3-bots/client-runtime/presentation";
-import type { BotId, EntryTarget, SuggestedReply } from "@j3-bots/contracts";
+import type { AppTarget, BotId, SuggestedReply } from "@j3-bots/contracts";
 import type { RefObject } from "react";
 import type { ShellData, ShellIntents } from "../shell/data";
 import { Composer, type MentionChoices } from "./Composer";
@@ -10,7 +10,7 @@ import type { PromptMenu } from "./PromptPicker";
 
 interface DraftComposerProps {
   /** The conversation or room the draft is written to. */
-  readonly target: EntryTarget;
+  readonly target: AppTarget;
   /** Who the message goes to: a bot's or a room's name. */
   readonly recipient: string;
   readonly data: Pick<

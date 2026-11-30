@@ -71,6 +71,7 @@ import {
   AudienceColumn,
   audienceColumns,
   audienceOf,
+  cardTarget,
   conversation,
   type DispatchRowId,
   DispatchSeq,
@@ -1205,6 +1206,7 @@ export const layer = Layer.effect(
         WHERE said.seq > fold.seq AND said.kind = 'message' AND said.author_bot_id = ${botId}
           AND said.conversation_bot_id IS fold.conversation_bot_id
           AND said.room_id IS fold.room_id
+          AND said.telegram_bot_id IS fold.telegram_bot_id
           AND said.created_at > ${since}
         LIMIT 1
       `,
@@ -1304,7 +1306,7 @@ export const layer = Layer.effect(
         UPDATE turns SET work_json = ${yield* encodeWork(work)}
         WHERE session_id = ${session.id} AND engine_turn_id = ${turnId}
       `;
-      if (turn.value.audience === "conversation") {
+      if (turn.value.audience !== "room") {
         const foldId =
           turn.value.work_fold_entry_id ??
           (work === null || turn.value.quiet ? null : yield* foldOf(session, turn.value));
@@ -1547,8 +1549,17 @@ export const layer = Layer.effect(
         WHERE session_id = ${session.id} AND engine_turn_id = ${open.turnId}
         LIMIT 1
       `;
+      const turn = yield* turnAudience({ sessionId: session.id, turnId: open.turnId });
+      const audience = Option.map(turn, audienceOf);
+      // A question or an approval of a Telegram turn waits in the Telegram
+      // conversation, where its buttons answer it; a secret waits in the
+      // app, which takes the value (decision 0133).
+      const inApp = open.request._tag === "secret";
       const entry = yield* entries.append({
-        target: { _tag: "conversation", botId: session.bot_id },
+        target:
+          inApp || Option.isNone(audience)
+            ? { _tag: "conversation", botId: session.bot_id }
+            : cardTarget(session.bot_id, audience.value),
         entry: cardOf(session.bot_id, open.request),
       });
       yield* sql`
@@ -1558,11 +1569,14 @@ export const layer = Layer.effect(
           ${entry.id}, ${session.id}, ${open.requestId}, ${open.turnId}, ${open.heldCall}
         )
       `;
-      const turn = yield* turnAudience({ sessionId: session.id, turnId: open.turnId });
-      if (earlier.length === 0 && Option.isSome(turn) && turn.value.audience === "room") {
+      const toldIn = Option.filter(
+        audience,
+        (where) => where._tag === "room" || (where._tag === "telegram" && inApp),
+      );
+      if (earlier.length === 0 && Option.isSome(toldIn)) {
         yield* notify(
           session.bot_id,
-          audienceOf(turn.value),
+          toldIn.value,
           { _tag: "waiting-in-conversation", botId: session.bot_id },
           null,
         );

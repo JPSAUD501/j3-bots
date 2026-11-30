@@ -13,7 +13,7 @@ import {
 import { deliveryLine, type RefusedMentions } from "@j3-bots/client-runtime/wording";
 import type { Avatar, BotId } from "@j3-bots/contracts";
 import { reanimatedSpring, springs } from "@j3-bots/design-tokens";
-import { MonitorDot, Reply, TextQuote } from "lucide-react-native";
+import { MonitorDot } from "lucide-react-native";
 import {
   type ComponentProps,
   type ComponentRef,
@@ -42,13 +42,9 @@ import { FileLongPress, MessageFile } from "./FileCard.tsx";
 import { MessageText } from "./MessageText.tsx";
 import { QuoteComments } from "./InlineChips.tsx";
 import { BubbleQuotes } from "./QuoteCards.tsx";
-import { useHighlight, useQuoting } from "./Quotes.tsx";
-import {
-  type MessageAction,
-  ReactionPills,
-  type ReactionTarget,
-  useReacting,
-} from "./Reactions.tsx";
+import { useMessageActions } from "./messageActions.ts";
+import { useHighlight } from "./Quotes.tsx";
+import { ReactionPills, type ReactionTarget, useReacting } from "./Reactions.tsx";
 import { Speaker, speakerGutter } from "./Speaker.tsx";
 import { SwipeToReply } from "./SwipeToReply.tsx";
 import { VisualCard } from "./VisualCard.tsx";
@@ -158,9 +154,10 @@ function LineAction(props: {
  * that failed offers Send again, and one this device could not send offers
  * Delete too. A long press on a message the server keeps with its reactions
  * opens the quick bar to react to it, over its words drawn again, where they
- * can be selected. Where quotes are offered, the same menu replies to the
- * message or quotes part of it, and a swipe toward the reading direction
- * replies too. Above its words, the messages it quotes. The message a quote
+ * can be selected. The same menu holds what else the conversation does with
+ * the message (`useMessageActions`), as replying to it or quoting part of it,
+ * and a swipe toward the reading direction does what the conversation's swipe
+ * does, as reply. Above its words, the messages it quotes. The message a quote
  * leads to is highlighted for a moment. Under a bot's offer to record the
  * screen, a line saying to open the app on the computer, as a phone records
  * nothing; under a bot's offer of a theme, Apply theme.
@@ -231,26 +228,10 @@ export function MessageBubble({
       ? { entryId: message.id, reactions: message.reactions }
       : null;
   const side = fromOperator ? "end" : "start";
-  const quoting = useQuoting();
-  const quotable =
-    message._tag === "message" && quoting.offered && isQuotable(message) ? message : null;
-  const reply = quotable === null ? null : () => quoting.reply(quotable);
-  const actions: ReadonlyArray<MessageAction> =
-    quotable === null
-      ? []
-      : [
-          { label: t("quote.reply"), icon: Reply, onPress: () => quoting.reply(quotable) },
-          // A message of files alone has no words to quote part of.
-          ...(quotable.text.trim() === ""
-            ? []
-            : [
-                {
-                  label: t("quote.quotePart"),
-                  icon: TextQuote,
-                  onPress: () => quoting.quotePart(quotable),
-                },
-              ]),
-        ];
+  const { menu, swipe } = useMessageActions();
+  const quotable = message._tag === "message" && isQuotable(message) ? message : null;
+  const reply = quotable === null || swipe === null ? null : () => swipe(quotable);
+  const actions = quotable === null ? [] : menu(quotable);
   // Only a bot offers, and only what this version knows.
   const offersRecording =
     message._tag === "message" &&
@@ -318,10 +299,11 @@ export function MessageBubble({
         </Animated.View>
       </View>
     );
-  // Where the operator reacts to nothing and quotes nothing, a long press opens nothing, and
-  // selects the words in place. Where it opens the quick bar, the words are selected in the
-  // bubble drawn again over the bar's scrim, so selecting and reacting never answer the same press.
-  const pressable = reactable !== null && (reacting.offered || actions.length > 0);
+  // Where the operator reacts to nothing and the message's menu holds nothing, a long press opens
+  // nothing, and selects the words in place. Where it opens the menu, the words are selected in the
+  // bubble drawn again over its scrim, so selecting and the menu never answer the same press.
+  const reacts = reactable !== null && reacting.offered;
+  const pressable = reacts || actions.length > 0;
   const said = (
     <>
       {message._tag === "message" && message.visual !== undefined && (
@@ -350,7 +332,7 @@ export function MessageBubble({
     feelLongPress();
     messageView.current?.measureInWindow((x, y, width, height) => {
       const open = (preview: ReactionTarget["preview"]) =>
-        reacting.open({ ...reactable, anchor: { x, y, width, height }, side, preview, actions });
+        reacting.open({ reactable, anchor: { x, y, width, height }, side, preview, actions });
       const shown = wordsView.current;
       if (shown === null) {
         open(null);
@@ -369,13 +351,15 @@ export function MessageBubble({
   ) : (
     <Pressable
       ref={messageView}
+      // Each of the menu's actions is one of its own, so a screen reader reaches it without the menu.
       accessibilityActions={[
-        { name: "longpress", label: t("reaction.add") },
-        ...(reply === null ? [] : [{ name: "reply", label: t("quote.reply") }]),
+        ...(reacts ? [{ name: "longpress", label: t("reaction.add") }] : []),
+        ...actions.map((action, index) => ({ name: `action-${index}`, label: action.label })),
       ]}
       onAccessibilityAction={(event) => {
-        if (event.nativeEvent.actionName === "longpress") openBar();
-        if (event.nativeEvent.actionName === "reply") reply?.();
+        const { actionName } = event.nativeEvent;
+        if (actionName === "longpress") openBar();
+        actions.find((_, index) => actionName === `action-${index}`)?.onPress();
       }}
       onLongPress={openBar}
       className={`gap-1 self-stretch ${fromOperator ? "items-end" : "items-start"}`}

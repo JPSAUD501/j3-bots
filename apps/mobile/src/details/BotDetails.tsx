@@ -79,12 +79,13 @@ import { useBotActions } from "./actions.ts";
 import { useOpenConnectors } from "../connectors/intents.ts";
 import { ConnectorTile, OpenRow, StatusWord } from "../connectors/parts.tsx";
 import { StopRow, useFocusAfterStop } from "./StopRow.tsx";
+import { TelegramSection } from "../telegram/TelegramSection.tsx";
 
 /**
  * Answers: what is this bot, and what runs without me. Its profile, Stop
  * while it has work to stop, that it is behind the scenes while it is, its routines
  * with a switch to pause each, the files it sent, its memory, its
- * connectors, the apps it made, the teammates it wrote with, the model it runs on, a fresh
+ * connectors, the apps it made, its place on Telegram, the teammates it wrote with, the model it runs on, a fresh
  * start, and, last and apart, deleting it.
  */
 export function BotDetails({
@@ -262,6 +263,8 @@ export function BotDetails({
           })}
         </Section>
       )}
+      {/* On a server with Telegram, always: where the bot stands there, and the step that moves it on. */}
+      <TelegramSection bot={bot} />
 
       {/* Only a bot that wrote with a teammate has this section. */}
       {teammates.length > 0 && (

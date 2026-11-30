@@ -10,6 +10,7 @@ import {
   type Entry,
   EntryId,
   type QuestionEntry,
+  type AppTarget,
   type EntryTarget,
   HTTP_PATHS,
   J3Rpcs,
@@ -733,7 +734,7 @@ const createBot = (name: string) =>
  * socket it has open (`live`), with a push, since it has none (`push`), or not
  * at all.
  */
-const reachedBy = (deviceId: DeviceId, target: EntryTarget, entry: Entry) =>
+const reachedBy = (deviceId: DeviceId, target: AppTarget, entry: Entry) =>
   Effect.gen(function* () {
     const recipients = yield* (yield* Server.Presence).recipients(target, entry);
     if (recipients?.live.includes(deviceId)) return "live";

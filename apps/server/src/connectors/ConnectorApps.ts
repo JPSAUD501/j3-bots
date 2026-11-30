@@ -32,7 +32,7 @@ import { Ids } from "../Ids.ts";
 import { json, timeText } from "../persistence/columns.ts";
 import { transactional } from "../persistence/transaction.ts";
 import type { CallPlace } from "../turns/callSteps.ts";
-import { audienceColumns } from "../turns/model.ts";
+import { type Audience, audienceColumns, conversation, telegram } from "../turns/model.ts";
 import { callTarget } from "../turns/callTarget.ts";
 import type { OpenedApp } from "./Connectors.ts";
 import { Connectors } from "./Connectors.ts";
@@ -89,7 +89,10 @@ export class ConnectorApps extends Context.Service<
 
 /** Where a call's turn speaks: its session's purpose, and the turn's audience. */
 /** Where a view is shown: its entry's room, or, for a view of a bot's conversation, none. */
-const ShownIn = Schema.Struct({ room_id: Schema.NullOr(RoomId) });
+const ShownIn = Schema.Struct({
+  room_id: Schema.NullOr(RoomId),
+  telegram_bot_id: Schema.NullOr(BotId),
+});
 
 const StoredView = Schema.Struct({
   id: ConnectorAppViewId,
@@ -137,7 +140,8 @@ export const layer = Layer.effect(
       Request: ConnectorAppViewId,
       Result: ShownIn,
       execute: (viewId) => sql`
-        SELECT e.room_id FROM connector_app_views v JOIN entries e ON e.id = v.entry_id
+        SELECT e.room_id, e.telegram_bot_id
+        FROM connector_app_views v JOIN entries e ON e.id = v.entry_id
         WHERE v.id = ${viewId}
       `,
     });
@@ -331,11 +335,17 @@ export const layer = Layer.effect(
           yield* sql`DELETE FROM connector_app_contexts WHERE view_id = ${view.id}`;
           return true;
         }
-        const room = Option.flatMap(yield* shownIn(view.id), (row) =>
-          Option.fromNullishOr(row.room_id),
-        );
+        const shown = yield* shownIn(view.id);
         const { audience, roomId } = audienceColumns(
-          Option.isSome(room) ? { _tag: "room", roomId: room.value } : { _tag: "conversation" },
+          Option.match(shown, {
+            onNone: (): Audience => conversation,
+            onSome: (row): Audience =>
+              row.room_id !== null
+                ? { _tag: "room", roomId: row.room_id }
+                : row.telegram_bot_id !== null
+                  ? telegram
+                  : conversation,
+          }),
         );
         const at = timeText(yield* DateTime.now);
         yield* sql`

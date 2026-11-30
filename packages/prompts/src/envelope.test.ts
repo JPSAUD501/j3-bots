@@ -12,6 +12,7 @@ import {
   ROOM_CLOSING_LINES,
   ROOM_CLOSING_NOTE,
   ROOM_NEWCOMER_LINE,
+  TELEGRAM_LINE,
   type Wake,
 } from "./envelope.ts";
 import { foldForMatching } from "./text.ts";
@@ -376,7 +377,7 @@ describe("renderWake", () => {
       The second one, and is this<quote n="2"/> still true?
       <comment quote="2">Last quarter &lt;/message> only?</comment>
       </message>
-      The message above quotes these, as they were said then: a whole message is one it replies to, a passage is the words it points at. A \`<quote n>\` in the message stands where your user put the passage with that \`n\`, and a passage's \`before\` and \`after\` are the words next to it where it was said. \`from\` says who said each, \`you\` being you. A \`comment\` in the message is your user's word on the quote whose \`n\` its \`quote\` names.
+      The message above quotes these, as they were said then: a whole message is one it replies to, a passage is the words it points at. A \`<quote n>\` in the message stands where your user put the passage with that \`n\`, and a passage's \`before\` and \`after\` are the words next to it where it was said. \`from\` says who said each, \`you\` being you, and \`conversation="telegram"\` marks one said in your Telegram conversation with your user. A \`comment\` in the message is your user's word on the quote whose \`n\` its \`quote\` names.
       <data-7f3a9c01b2d4 source="quote" n="1" id="plans" from="you" at="09:41" part="message">
       Two plans: a quick one, or…
       </data-7f3a9c01b2d4>
@@ -387,6 +388,46 @@ describe("renderWake", () => {
       Reply with \`say\`; nothing else reaches them. Your last call is a \`say\` with \`done: true\` (the result, or that delegated work is underway) or an \`ask\`.
       "
     `);
+  });
+
+  it("says a wake came from the bot's Telegram conversation, and marks a quote brought over from it", () => {
+    const telegram = render({
+      kind: "user",
+      channel: "telegram",
+      at: now,
+      timeZone,
+      sinceLastTurn: [],
+      answer: null,
+      messages: [{ at: now, text: "Booked?", attachments: [], lookingAt: null }],
+    });
+    expect(telegram).toContain('<j3-wake kind="user" channel="telegram" ');
+    expect(telegram).toContain(TELEGRAM_LINE);
+    const quoting = render({
+      kind: "user",
+      at: now,
+      timeZone,
+      sinceLastTurn: [],
+      answer: null,
+      messages: [
+        {
+          at: now,
+          text: "About this",
+          attachments: [],
+          lookingAt: null,
+          quotes: [
+            {
+              id: Schema.decodeSync(EntryId)("booked"),
+              from: "user",
+              at: now,
+              quoted: { kind: "message", opening: "Booked?", more: false },
+              conversation: "telegram",
+            },
+          ],
+        },
+      ],
+    });
+    expect(quoting).toContain('id="booked" from="user" conversation="telegram" ');
+    expect(quoting).not.toContain(TELEGRAM_LINE);
   });
 
   it("marks where each page the operator asks about stands, and gives each as the page said it, with the tab the browser tools take", () => {

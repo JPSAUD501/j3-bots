@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { type MentionLabel, retryAction } from "@j3-bots/client-runtime";
+import { type MentionLabel, type Revealed, retryAction } from "@j3-bots/client-runtime";
 import {
   addressed,
   arrivalCounts,
@@ -72,6 +72,7 @@ import type {
 import { useIsFocused, useNavigation } from "@react-navigation/native";
 import {
   type ComponentRef,
+  type RefObject,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -144,7 +145,7 @@ function useAppActive(): boolean {
  * Whether the operator can see the conversation: its screen has the focus
  * and the app is in the foreground.
  */
-function useInView(): boolean {
+export function useInView(): boolean {
   const focused = useIsFocused();
   const active = useAppActive();
   return focused && active;
@@ -168,7 +169,7 @@ const NOTHING_SAID: ReadonlyArray<number> = [];
  * notifies and stays unread. Returns the list's viewability pairs, which
  * never change.
  */
-function useReadMark(
+export function useReadMark(
   target: EntryTarget,
   rows: ReadonlyArray<TimelineItem>,
   markRead: (order: EntryOrder) => void,
@@ -288,6 +289,69 @@ function useCardPlaceInList(
 }
 
 /**
+ * Where a conversation's connector apps are drawn, as they are told, and
+ * which one shows other than in the reply. Mount one per conversation.
+ */
+export function useConversationStage(rows: ReadonlyArray<TimelineItem>) {
+  const opened = useReadable(session.state);
+  const server = opened._tag === "open" ? opened.origin : null;
+  const base = usePlaceBase(STAGE_MODES);
+  return useAppStageState({ rows, server, base });
+}
+
+/**
+ * The widest a bubble and a card grow in a conversation's column, by the
+ * column's width.
+ */
+export function useEntryWidths(column: number) {
+  return useMemo(() => {
+    const { max, bubbleShare, cardShare } = layout.entryWidth;
+    return {
+      bubble: Math.min(max, column * bubbleShare),
+      card: Math.min(max, column * cardShare),
+      column,
+    };
+  }, [column]);
+}
+
+/**
+ * Shows one of the conversation's messages, as a quote's card leads to it:
+ * reads back to it, then scrolls to it and highlights it once the
+ * conversation draws it. Each call is a jump of its own, so the same message
+ * is shown again when asked again.
+ */
+export function useShowMessage(
+  rows: ReadonlyArray<TimelineItem>,
+  reveal: (entryId: EntryId) => Promise<Revealed>,
+  list: RefObject<LegendListRef | null>,
+) {
+  const reduced = useReducedMotion();
+  const [highlights] = useState(createHighlights);
+  const [jump, setJump] = useState<{ readonly entryId: EntryId } | null>(null);
+  const jumped = useRef(jump);
+  const show = useCallback(
+    async (entryId: EntryId) => {
+      const revealed = await reveal(entryId);
+      if (revealed === "shown") setJump({ entryId });
+      return revealed;
+    },
+    [reveal],
+  );
+  useEffect(() => {
+    if (jump === null || jumped.current === jump) return;
+    const index = rows.findIndex(
+      (row) =>
+        row.kind === "message" && row.message._tag === "message" && row.message.id === jump.entryId,
+    );
+    if (index === -1) return;
+    jumped.current = jump;
+    void list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: !reduced });
+    highlights.flash(jump.entryId);
+  }, [jump, rows, reduced, highlights, list]);
+  return { show, highlights };
+}
+
+/**
  * A bot's or room's conversation: its header, every entry oldest first with
  * the newest at the bottom, and the composer, which rides on the keyboard.
  * Mount one per conversation, keyed by it.
@@ -298,6 +362,8 @@ export function ConversationView({
   onOpenDetails,
   onOpen,
   onGone,
+  compose = false,
+  onComposed,
 }: {
   readonly item: RosterItem;
   /** On a phone, back to the roster; beside the roster there is none. */
@@ -310,6 +376,12 @@ export function ConversationView({
   readonly onOpen: (key: RosterItemKey) => void;
   /** Leaves a conversation whose bot or room was deleted. */
   readonly onGone: () => void;
+  /**
+   * The composer takes the focus once the conversation is in view, as after
+   * Reply in app put a quote in its draft; `onComposed` is told once it has.
+   */
+  readonly compose?: boolean;
+  readonly onComposed?: () => void;
 }) {
   const ctx = usePresentation();
   const { t } = ctx.i18n;
@@ -335,9 +407,14 @@ export function ConversationView({
   /** A line that says an app has a new version opens the app's own screen at its versions. */
   const openAppVersions = (appId: BotAppId) => navigation.push("app", { appId, versions: true });
   const { state, loadOlder, reveal, markRead } = useConversation(target);
-  // In a bot's conversation, its turn under way shows in the timeline, once.
+  // In a bot's conversation, its turn under way shows in the timeline, once; one it answers in
+  // Telegram shows in its Telegram conversation.
   const bot = item._tag === "bot" ? item.bot : null;
-  const turn = useMemo(() => (bot === null ? null : liveTurn(bot)), [bot]);
+  const inTelegram = item._tag === "bot" && item.telegram?.live === true;
+  const turn = useMemo(
+    () => (bot === null || inTelegram ? null : liveTurn(bot)),
+    [bot, inTelegram],
+  );
   const rows = useMemo(
     () => withLiveTurn(buildTimeline(state?.items ?? []), turn),
     [state?.items, turn],
@@ -383,14 +460,7 @@ export function ConversationView({
   // The conversation is mounted once per conversation, and so is what its visuals share.
   const [visuals] = useState(conversationVisuals);
   useEffect(() => visuals.end, [visuals]);
-  const widths = useMemo(() => {
-    const { max, bubbleShare, cardShare } = layout.entryWidth;
-    return {
-      bubble: Math.min(max, column * bubbleShare),
-      card: Math.min(max, column * cardShare),
-      column,
-    };
-  }, [column]);
+  const widths = useEntryWidths(column);
 
   const room = item._tag === "room" ? item.room : null;
   // The bots whose tabs the browsing bar tells of: a room's, those answering in it now.
@@ -449,12 +519,8 @@ export function ConversationView({
       void list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
   };
 
-  // Where its connectors' apps are drawn, as they are told, and which one shows other than in the reply.
-  const opened = useReadable(session.state);
-  const server = opened._tag === "open" ? opened.origin : null;
   const themes = useShownThemes();
-  const base = usePlaceBase(STAGE_MODES);
-  const stage = useAppStageState({ rows, server, base });
+  const stage = useConversationStage(rows);
   const fullscreen = stage.staged?.mode === "fullscreen";
 
   const archived = room !== null && room.status === "archived";
@@ -469,31 +535,24 @@ export function ConversationView({
       composerView.current?.quote(quote) ?? client.quoteInDraft(target, quote),
     [client, target],
   );
-  // The message a quote's card leads to: read back to, then scrolled to and highlighted once the
-  // conversation draws it.
-  const [lit] = useState(createHighlights);
-  // Each tap is a jump of its own, so the same message is shown again when asked again.
-  const [jump, setJump] = useState<{ readonly entryId: EntryId } | null>(null);
-  const jumped = useRef(jump);
+  // The message a quote's card leads to. One brought over from the bot's Telegram conversation is
+  // there, which opens over this one at it.
+  const { show, highlights: lit } = useShowMessage(rows, reveal, list);
   const goToQuoted = useCallback(
-    async (entryId: EntryId) => {
-      const revealed = await reveal(entryId);
-      if (revealed === "shown") setJump({ entryId });
-      return revealed;
+    (quote: MessageQuote): Promise<Revealed> => {
+      if (quote.channel !== "telegram" || target._tag !== "conversation")
+        return show(quote.entryId);
+      navigation.push("telegram", { botId: target.botId, at: quote.entryId });
+      return Promise.resolve("shown");
     },
-    [reveal],
+    [show, target, navigation],
   );
+  // Asked to, the composer takes the focus once the conversation is in view.
   useEffect(() => {
-    if (jump === null || jumped.current === jump) return;
-    const index = rows.findIndex(
-      (row) =>
-        row.kind === "message" && row.message._tag === "message" && row.message.id === jump.entryId,
-    );
-    if (index === -1) return;
-    jumped.current = jump;
-    void list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: !reduced });
-    lit.flash(jump.entryId);
-  }, [jump, rows, reduced, lit]);
+    if (!compose || !inView) return;
+    composerView.current?.focus();
+    onComposed?.();
+  }, [compose, inView, onComposed]);
   const quiet = state?.phase === "ready" && state.items.length === 0 && !writingFirst;
 
   return (
@@ -834,7 +893,7 @@ function QuietRoom({ room, bottom }: { readonly room: Room; readonly bottom: num
  * One row of the conversation: a time, a message, a card, a fold or a
  * notice, or a line for one of a kind this version does not know.
  */
-function Row({
+export function Row({
   row,
   saidAt,
   room,

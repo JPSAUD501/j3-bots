@@ -42,6 +42,8 @@ function Harness({
           detailsOpen,
           select,
           setDetailsOpen: () => {},
+          telegramOpen: false,
+          setTelegramOpen: () => {},
           browser: null,
           setBrowser: () => {},
           keepBrowser: () => {},

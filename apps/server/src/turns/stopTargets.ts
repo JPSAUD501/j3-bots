@@ -11,6 +11,7 @@ import { Time, timeText } from "../persistence/columns.ts";
 import type { WakesAfter } from "./Ledger.ts";
 import {
   type Audience,
+  type AudienceColumn,
   audienceOf,
   type DispatchSeq,
   recoveryBackoff,
@@ -399,7 +400,7 @@ export const stopTargets = (sql: SqlClient.SqlClient) => {
     wakesAfter: Effect.fn("stopTargets.wakesAfter")(function* (
       dispatch: {
         readonly bot_id: BotId;
-        readonly audience: "conversation" | "room";
+        readonly audience: AudienceColumn;
         readonly audience_room_id: RoomId | null;
         readonly seq: DispatchSeq;
       },

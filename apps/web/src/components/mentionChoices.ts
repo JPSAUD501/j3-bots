@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Addressing, Draft } from "@j3-bots/client-runtime";
-import type { Bot, BotId, EntryTarget, Room, RoomId, RosterItem } from "@j3-bots/contracts";
+import type { AppTarget, Bot, BotId, Room, RoomId, RosterItem } from "@j3-bots/contracts";
 import { addressed, conversationMentionables, named } from "@j3-bots/client-runtime/presentation";
 import { roomAvatarMembers } from "./avatar/BotAvatar";
 import type { MentionCandidate, MentionChoices } from "./Composer";
@@ -32,7 +32,7 @@ const face = (bot: Bot): MentionCandidate => ({
  * takes it (`conversationMentions`), and nothing before.
  */
 export function mentionChoicesOf(
-  target: EntryTarget,
+  target: AppTarget,
   roster: ReadonlyArray<RosterItem>,
   conversationMentions: boolean,
 ): MentionChoices | undefined {
@@ -81,7 +81,7 @@ export function conversationChoicesOf(
  * bot's conversation, the bots and rooms it mentions.
  */
 export function addressingOf(
-  target: EntryTarget,
+  target: AppTarget,
   draft: Draft,
   roster: ReadonlyArray<RosterItem>,
   choices: MentionChoices | undefined,

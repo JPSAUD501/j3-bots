@@ -13,6 +13,7 @@ import {
 import type * as DateTime from "effect/DateTime";
 import type { OpeningHold } from "../presentation/engine.ts";
 import { firstLine } from "../presentation/roster.ts";
+import { rosterPreview } from "../presentation/telegram.ts";
 import { permissionModeText } from "./details.ts";
 import { teamNoticeLine } from "./pairs.ts";
 import { pinsLine } from "./pins.ts";
@@ -256,6 +257,8 @@ export function noticeText(
       return teamNoticeLine(notice, ctx).text;
     case "pins-changed":
       return pinsLine(notice, ctx).text;
+    case "telegram-gap":
+      return t("telegram.gap", { since: timeInSentence(notice.since, ctx) });
     case "asks-before-acting": {
       const mode = permissionModeText(notice.permissionMode, ctx.i18n).name;
       return notice.permissionMode === "auto"
@@ -274,15 +277,19 @@ export function rosterLine(item: RosterItem, ctx: PresentationContext): StatusLi
   const { lastEntry } = item;
   if (item._tag === "bot") {
     const { state } = item.bot;
+    // A card in the bot's Telegram conversation waits too, and is answered here as well.
+    const waitingOnTelegram: StatusLine | null =
+      item.telegram?.waiting === true
+        ? { text: t("telegram.roster.waiting"), tone: "waiting" }
+        : null;
     switch (state._tag) {
       case "waiting":
-        return {
-          text:
-            lastEntry?.entryId === state.entryId
-              ? previewSummary(lastEntry, ctx, { owner: item.bot.id, current: true })
-              : t("roster.needsYou"),
-          tone: "waiting",
-        };
+        return lastEntry?.entryId === state.entryId
+          ? {
+              text: previewSummary(lastEntry, ctx, { owner: item.bot.id, current: true }),
+              tone: "waiting",
+            }
+          : (waitingOnTelegram ?? { text: t("roster.needsYou"), tone: "waiting" });
       case "blocked":
         return {
           text:
@@ -295,10 +302,21 @@ export function rosterLine(item: RosterItem, ctx: PresentationContext): StatusLi
       case "working":
         return turnUnderWayLine(item.bot, state, ctx);
       case "idle":
+        if (waitingOnTelegram !== null) return waitingOnTelegram;
         if (lastEntry === null && item.bot.opening) {
           return { text: t("roster.gettingReady"), tone: "default" };
         }
         break;
+    }
+    // Whichever of its two conversations spoke last.
+    const preview = rosterPreview(item);
+    if (preview?.telegram === true) {
+      return {
+        text: t("telegram.roster.last", {
+          text: previewSummary(preview.entry, ctx, { owner: item.bot.id, current: false }),
+        }),
+        tone: "default",
+      };
     }
   }
   return lastEntry

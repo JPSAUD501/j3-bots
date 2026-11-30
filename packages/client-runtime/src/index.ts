@@ -8,6 +8,7 @@ export {
   type BookmarksClient,
   type BotAppDataHandle,
   type BotAppsClient,
+  type TelegramClient,
   type ConversationHandle,
   createJ3Client,
   type DictationHandle,

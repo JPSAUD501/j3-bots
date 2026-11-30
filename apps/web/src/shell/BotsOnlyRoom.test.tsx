@@ -37,6 +37,8 @@ function Harness({ selected }: { selected: RosterItemKey }) {
           detailsOpen: false,
           select: () => {},
           setDetailsOpen: () => {},
+          telegramOpen: false,
+          setTelegramOpen: () => {},
           browser: null,
           setBrowser: () => {},
           keepBrowser: () => {},
