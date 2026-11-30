@@ -235,9 +235,9 @@ const widgets: Feature = {
 export const v0_20_0: ReleaseNotes = {
   version: "0.20.0",
   summary: {
-    en: "You can talk to each bot on Telegram, in a chat of its own that the app shows too, and the browser adds extensions from the Chrome Web Store, keeps them up to date, and runs them in your bots’ browser on the server too. It pins T3 Code 0.1.13.",
+    en: "Talk to each bot on Telegram, in a chat of its own that the app shows too, and open its panel, its apps and what it waits on from you right there. The browser adds extensions from the Chrome Web Store, keeps them up to date and runs them in your bots’ browser too, and a bot adds or removes one only when you say yes. It pins T3 Code 0.1.13.",
     "pt-BR":
-      "Você pode conversar com cada bot no Telegram, numa conversa própria que o app também mostra, e o navegador adiciona extensões da Chrome Web Store, as mantém atualizadas e as roda também no navegador dos seus bots no servidor. Ela fixa o T3 Code 0.1.13.",
+      "Converse com cada bot no Telegram, numa conversa própria que o app também mostra, e abra ali mesmo o painel dele, os apps dele e o que ele espera de você. O navegador adiciona extensões da Chrome Web Store, as mantém atualizadas e as roda também no navegador dos seus bots, e um bot só adiciona ou remove uma quando você diz sim. Ela fixa o T3 Code 0.1.13.",
   },
   highlights: [
     {
@@ -250,11 +250,34 @@ export const v0_20_0: ReleaseNotes = {
     },
     {
       text: {
+        en: "Open a bot’s panel and the apps it made inside Telegram, for that bot alone.",
+        "pt-BR":
+          "Abra o painel de um bot e os apps que ele fez dentro do Telegram, só daquele bot.",
+      },
+      feature: panel,
+    },
+    {
+      text: {
+        en: "A bot draws small widgets in its Telegram messages: a routine to run or pause, a list to check, a chart.",
+        "pt-BR":
+          "Um bot desenha pequenos widgets nas mensagens dele no Telegram: uma rotina para rodar ou pausar, uma lista para marcar, um gráfico.",
+      },
+      feature: widgets,
+    },
+    {
+      text: {
         en: "Add extensions from the Chrome Web Store, kept up to date, in your browser and your bots’.",
         "pt-BR":
           "Adicione extensões da Chrome Web Store, sempre atualizadas, no seu navegador e no dos seus bots.",
       },
       feature: storeExtensions,
+    },
+    {
+      text: {
+        en: "A bot adds or removes an extension only when you say yes.",
+        "pt-BR": "Um bot só adiciona ou remove uma extensão quando você diz sim.",
+      },
+      feature: botExtensions,
     },
   ],
   areas: [
