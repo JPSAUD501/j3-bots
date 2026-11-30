@@ -62,6 +62,7 @@ import { makeSignIns, type SignIns } from "./probe.ts";
 import { type LoginOfferShown, type TabLogins, watchLogins } from "./logins.ts";
 import { type DesktopTab, takeTab } from "./tab.ts";
 import { makeViewerArea, type ViewerArea } from "./viewerArea.ts";
+import { browserUserAgent } from "./userAgent.ts";
 
 // The desktop app's own browser (decision 0110): tabs in views of the app,
 // in one persistent partition that holds the shared sign-ins, which the J3
@@ -251,14 +252,16 @@ const adoptable = (options: object): WebContents | undefined => {
 const browserSessions = new WeakSet<Session>();
 
 /**
- * The switches the browser's Chromium starts with, set before the app is
- * ready. FedCM is off: Electron implements no account chooser for it, so a
+ * How the browser's Chromium starts, set before the app is ready (decision
+ * 0112). FedCM is off: Electron implements no account chooser for it, so a
  * page's request fails and a "Sign in with Google" button does nothing.
  * Without it the API is truthfully absent, and such buttons fall back to
- * their pop-up, as in browsers without FedCM (decision 0112).
+ * their pop-up, as in browsers without FedCM. Every session's agent names
+ * the app `J3/<version>`, in development as when packaged (`userAgent.ts`).
  */
 export const setBrowserSwitches = () => {
   app.commandLine.appendSwitch("disable-blink-features", "FedCm");
+  app.userAgentFallback = browserUserAgent(app.userAgentFallback, app.getVersion());
 };
 
 /** Whether `session` is one of the browser's: its pages are the browser's tabs, not the app's. */

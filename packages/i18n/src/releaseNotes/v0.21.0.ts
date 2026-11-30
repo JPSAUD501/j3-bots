@@ -77,12 +77,27 @@ const browserBatches: Feature = {
   pulls: [506],
 };
 
+const googleSignIn: Feature = {
+  title: {
+    en: "Sign in with Google works on sites like Mercado Livre",
+    "pt-BR": "Entrar com o Google funciona em sites como o Mercado Livre",
+  },
+  body: [
+    {
+      en: "Some sites, Mercado Livre among them, left their “Sign in with Google” button out of the desktop app’s browser: the name it gave itself had “bots” in it, so they took it for a robot. The browser now calls itself J3, and the button shows and opens Google’s sign-in, as in any other browser.",
+      "pt-BR":
+        "Alguns sites, como o Mercado Livre, não mostravam o botão “Fazer login com o Google” no navegador do app para computador: o nome com que ele se apresentava tinha “bots”, então eles o tomavam por um robô. Agora o navegador se chama J3, e o botão aparece e abre o login do Google, como em qualquer outro navegador.",
+    },
+  ],
+  pulls: [502],
+};
+
 export const v0_21_0: ReleaseNotes = {
   version: "0.21.0",
   summary: {
-    en: "Setting Telegram up takes three short steps, with QR codes for your phone, and J3 Bots turns on your hub’s Bot Management itself. The web and Android apps open your bots’ browser on the server whenever you want, to start a tab of your own. It pins T3 Code 0.1.13.",
+    en: "Setting Telegram up takes three short steps, with QR codes for your phone, and J3 Bots turns on your hub’s Bot Management itself. The web and Android apps open your bots’ browser on the server whenever you want, to start a tab of your own, and Sign in with Google works in the desktop app’s browser on sites that took it for a robot. It pins T3 Code 0.1.13.",
     "pt-BR":
-      "Configurar o Telegram leva três passos curtos, com QR codes para o celular, e o J3 Bots liga sozinho o Bot Management do seu hub. Os apps web e Android abrem o navegador dos seus bots no servidor quando você quiser, para abrir uma aba sua. Ela fixa o T3 Code 0.1.13.",
+      "Configurar o Telegram leva três passos curtos, com QR codes para o celular, e o J3 Bots liga sozinho o Bot Management do seu hub. Os apps web e Android abrem o navegador dos seus bots no servidor quando você quiser, para abrir uma aba sua, e Entrar com o Google funciona no navegador do app para computador em sites que o tomavam por um robô. Ela fixa o T3 Code 0.1.13.",
   },
   highlights: [
     {
@@ -100,6 +115,14 @@ export const v0_21_0: ReleaseNotes = {
       },
       feature: serverBrowserOnTheWeb,
     },
+    {
+      text: {
+        en: "Sign in with Google works on sites like Mercado Livre, which left the button out of the desktop app’s browser.",
+        "pt-BR":
+          "Entrar com o Google funciona em sites como o Mercado Livre, que não mostravam o botão no navegador do app para computador.",
+      },
+      feature: googleSignIn,
+    },
   ],
   areas: [
     {
@@ -108,7 +131,7 @@ export const v0_21_0: ReleaseNotes = {
     },
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
-      features: [serverBrowserOnTheWeb, browserBatches],
+      features: [serverBrowserOnTheWeb, browserBatches, googleSignIn],
     },
   ],
   updating: [
@@ -150,12 +173,26 @@ export const v0_21_0: ReleaseNotes = {
           "Um app 0.20.0 mostra Configurações → Telegram como antes, sem os passos. O servidor liga o Bot Management do seu hub do mesmo jeito, e o app mostra que o seu hub cria os bots do Telegram dos seus bots.",
       },
     },
+    {
+      text: {
+        en: "The browser’s new name comes with the desktop app: a 0.20.0 desktop app’s browser still gets no Google button on those sites, whatever its server runs.",
+        "pt-BR":
+          "O novo nome do navegador vem com o app para computador: o navegador de um app para computador 0.20.0 continua sem o botão do Google nesses sites, seja qual for a versão do servidor.",
+      },
+    },
     { heading: { en: "Rolling back", "pt-BR": "Voltando atrás" } },
     {
       text: {
         en: "`j3-bots update --rollback` to 0.20.0 puts back the databases from the snapshot, and the globe shows again only while a bot is on a tab, on the web and on Android. Bot Management stays on for your hub in Telegram, but a 0.20.0 server that had it as off asks you for each bot’s token until you paste your hub’s token again in Settings → Telegram. The apps keep talking to the older server.",
         "pt-BR":
           "`j3-bots update --rollback` para a 0.20.0 devolve os bancos de dados do snapshot, e o globo volta a aparecer só enquanto um bot está numa aba, na web e no Android. O Bot Management continua ligado no seu hub no Telegram, mas um servidor 0.20.0 que o tinha como desligado pede o token de cada bot até você colar o token do seu hub de novo em Configurações → Telegram. Os apps continuam falando com o servidor mais antigo.",
+      },
+    },
+    {
+      text: {
+        en: "A desktop app put back to 0.20.0 calls its browser by its old name again, so those sites leave the Google button out again.",
+        "pt-BR":
+          "Um app para computador de volta à 0.20.0 volta a chamar o navegador pelo nome antigo, então esses sites voltam a não mostrar o botão do Google.",
       },
     },
   ],
@@ -189,6 +226,25 @@ export const v0_21_0: ReleaseNotes = {
             en: "A bot doing several browser steps at once was checked by tests, with no bot of a real AI account using it yet.",
             "pt-BR":
               "Um bot fazendo vários passos no navegador de uma vez foi conferido por testes, sem que nenhum bot de uma conta de IA real o tenha usado ainda.",
+          },
+        },
+        {
+          text: {
+            en: "Signing in with Google on Mercado Livre all the way: the button was tried up to Google’s sign-in page, without an account. The browser’s new name was checked in the desktop app as developers run it, not in an installed one.",
+            "pt-BR":
+              "Entrar com o Google no Mercado Livre até o fim: o botão foi testado até a página de login do Google, sem conta. O novo nome do navegador foi conferido no app para computador como os desenvolvedores o rodam, não num instalado.",
+          },
+        },
+      ],
+    },
+    { heading: { en: "Limits of this version", "pt-BR": "Limites desta versão" } },
+    {
+      list: [
+        {
+          text: {
+            en: "Your bots’ browser on the server says it is headless Chrome, and Mercado Livre leaves its Google button out there too.",
+            "pt-BR":
+              "O navegador dos seus bots no servidor diz que é o Chrome headless, e o Mercado Livre também não mostra o botão do Google lá.",
           },
         },
       ],
