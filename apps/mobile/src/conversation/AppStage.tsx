@@ -17,12 +17,14 @@ import {
   type TimelineItem,
 } from "@j3-bots/client-runtime/presentation";
 import { useJ3Client } from "@j3-bots/client-runtime/react";
-import type {
-  ConnectorAppRef,
-  ConnectorAppViewId,
-  EntryOrder,
-  MessageEntry,
+import {
+  BotAppId,
+  type ConnectorAppRef,
+  type ConnectorAppViewId,
+  type EntryOrder,
+  type MessageEntry,
 } from "@j3-bots/contracts";
+import * as Schema from "effect/Schema";
 import {
   createContext,
   use,
@@ -33,8 +35,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { BackHandler, Linking } from "react-native";
+import { BackHandler, Linking, useColorScheme } from "react-native";
+import { useShownPalette } from "../themes/look.ts";
+import { useI18n } from "../i18n.ts";
 import { shareAppFiles } from "../platform/openFile.ts";
+import { useBots, usePresentation } from "../presentation.tsx";
 import {
   closeFrame,
   deliverToFrame,
@@ -42,8 +47,10 @@ import {
   listenToFrame,
   NativeAppFrame,
 } from "./appFrames.ts";
+import { type BotAppShown, botAppLives, type LiveBotApp } from "./botAppLives.ts";
 
-// Where a conversation on Android shows its connectors' apps (decision 0093):
+// Where a conversation on Android shows its apps, its connectors' (decision
+// 0093) and its bots' (decision 0129, `botAppLives.ts`):
 // in the bot's reply, over the conversation (`fullscreen`), or pinned at its
 // top while it scrolls (`pip`), one at a time. An app's frame runs while its
 // place in the reply is drawn, or while it is shown full screen or pinned,
@@ -93,31 +100,64 @@ export interface LiveApp {
   ) => void;
 }
 
-/** An app shown other than in the reply. */
-export interface StagedApp {
-  readonly app: ConnectorAppRef;
-  readonly mode: Exclude<ConnectorAppDisplayMode, "inline">;
-}
+/** An app the stage shows: a connector's by its view, a bot's by its id. */
+export type StageKey = ConnectorAppViewId | BotAppId;
+
+const isBotApp = Schema.is(BotAppId);
+
+/** An app shown other than in the reply: a connector's, or a bot's. */
+export type StagedApp =
+  | {
+      readonly _tag: "connector";
+      readonly app: ConnectorAppRef;
+      readonly mode: Exclude<ConnectorAppDisplayMode, "inline">;
+    }
+  | {
+      readonly _tag: "bot";
+      readonly app: BotAppShown;
+      readonly mode: Exclude<ConnectorAppDisplayMode, "inline">;
+    };
 
 export interface AppStageState {
   /** The modes the conversation can show an app in. */
   readonly modes: ReadonlyArray<ConnectorAppDisplayMode>;
   readonly staged: StagedApp | null;
   /** Shows the app in `mode`, and returns the mode it is shown in now. */
-  readonly show: (
-    viewId: ConnectorAppViewId,
-    mode: ConnectorAppDisplayMode,
-  ) => ConnectorAppDisplayMode;
+  readonly show: (key: StageKey, mode: ConnectorAppDisplayMode) => ConnectorAppDisplayMode;
   /** What the bots said since an app went full screen, which shows over it. */
   readonly replies: ReadonlyArray<MessageEntry>;
   /** The apps that run, by their view. */
   readonly lives: Readable<ReadonlyMap<ConnectorAppViewId, LiveApp>>;
   /** Keeps `app` running until the function it returns is called, and a while after. */
   readonly hold: (app: ConnectorAppRef) => () => void;
+  /** The bots' apps that run, by their id. */
+  readonly botLives: Readable<ReadonlyMap<BotAppId, LiveBotApp>>;
+  /** Keeps a bot's app running until the function it returns is called, and a while after. */
+  readonly holdBot: (app: BotAppShown) => () => void;
 }
 
 /** What every app of the conversation is told of where it is drawn, but its display. */
 export type PlaceBase = Omit<ConnectorAppPlace, "display">;
+
+/** Where an app on this phone is drawn, in the theme and language shown now, in `modes`. */
+export function usePlaceBase(modes: ReadonlyArray<ConnectorAppDisplayMode>): PlaceBase {
+  const ctx = usePresentation();
+  const appearance = useColorScheme() === "dark" ? "dark" : "light";
+  const palette = useShownPalette(appearance);
+  return useMemo<PlaceBase>(
+    () => ({
+      appearance,
+      palette,
+      locale: ctx.i18n.locale,
+      timeZone: ctx.timeZone,
+      platform: "mobile",
+      touch: true,
+      hover: false,
+      modes,
+    }),
+    [appearance, palette, ctx.i18n.locale, ctx.timeZone, modes],
+  );
+}
 
 type Size = { readonly width: number; readonly height: number };
 
@@ -147,7 +187,10 @@ interface Surroundings {
   readonly client: J3Client;
   readonly server: URL | null;
   readonly base: PlaceBase;
-  readonly show: AppStageState["show"];
+  readonly show: (
+    viewId: ConnectorAppViewId,
+    mode: ConnectorAppDisplayMode,
+  ) => ConnectorAppDisplayMode;
 }
 
 /**
@@ -339,9 +382,14 @@ function liveApps(first: Surroundings, unstage: (viewId: ConnectorAppViewId) => 
       };
     },
     /** Tells every app where it is shown now: `staged`'s app as staged, every other one in the reply. */
-    stage: (staged: StagedApp | null) => {
+    stage: (
+      staged: {
+        readonly viewId: ConnectorAppViewId;
+        readonly mode: Exclude<ConnectorAppDisplayMode, "inline">;
+      } | null,
+    ) => {
       for (const entry of entries.values()) {
-        const mode = staged?.app.viewId === entry.live.app.viewId ? staged.mode : "inline";
+        const mode = staged?.viewId === entry.live.app.viewId ? staged.mode : "inline";
         if (entry.mode === mode) continue;
         entry.mode = mode;
         // Shown in a mode for the first time, the app is told once its frame is laid out there.
@@ -360,6 +408,10 @@ function liveApps(first: Surroundings, unstage: (viewId: ConnectorAppViewId) => 
   };
 }
 
+/** Which app a staged one is. */
+const keyOf = (staged: StagedApp): StageKey =>
+  staged._tag === "connector" ? staged.app.viewId : staged.app.id;
+
 const INLINE_ONLY: ReadonlyArray<ConnectorAppDisplayMode> = ["inline"];
 const EVERY_MODE: ReadonlyArray<ConnectorAppDisplayMode> = ["inline", "fullscreen", "pip"];
 
@@ -367,6 +419,7 @@ const EVERY_MODE: ReadonlyArray<ConnectorAppDisplayMode> = ["inline", "fullscree
 export const STAGE_MODES = NativeAppFrame === null ? INLINE_ONLY : EVERY_MODE;
 
 const noLives = new Cell<ReadonlyMap<ConnectorAppViewId, LiveApp>>(new Map());
+const noBotLives = new Cell<ReadonlyMap<BotAppId, LiveBotApp>>(new Map());
 
 const AppStageContext = createContext<AppStageState>({
   modes: INLINE_ONLY,
@@ -375,6 +428,8 @@ const AppStageContext = createContext<AppStageState>({
   replies: [],
   lives: noLives,
   hold: () => () => undefined,
+  botLives: noBotLives,
+  holdBot: () => () => undefined,
 });
 
 export const useAppStage = (): AppStageState => use(AppStageContext);
@@ -396,9 +451,12 @@ export function useAppStageState({
   readonly base: PlaceBase;
 }): AppStageState {
   const client = useJ3Client();
-  const [staged, setStaged] = useState<(StagedApp & { readonly since: EntryOrder | null }) | null>(
-    null,
-  );
+  const i18n = useI18n();
+  const bots = useBots();
+  const [staged, setStaged] = useState<{
+    readonly app: StagedApp;
+    readonly since: EntryOrder | null;
+  } | null>(null);
 
   // What is in the conversation as an app goes full screen: only what comes after shows over it.
   const latest = useRef<EntryOrder | null>(null);
@@ -407,34 +465,52 @@ export function useAppStageState({
   }, [rows]);
 
   // What the apps reach of the conversation is set again below as it changes, and once `show` is made.
-  const [apps] = useState(() =>
-    liveApps({ client, server, base, show: () => "inline" }, (viewId) =>
-      setStaged((current) => (current?.app.viewId === viewId ? null : current)),
-    ),
+  const unstage = (key: StageKey) =>
+    setStaged((current) => (current !== null && keyOf(current.app) === key ? null : current));
+  const [apps] = useState(() => liveApps({ client, server, base, show: () => "inline" }, unstage));
+  const [botApps] = useState(() =>
+    botAppLives({ client, base, i18n, bots, show: () => "inline" }, unstage),
   );
 
   const show = useCallback(
-    (viewId: ConnectorAppViewId, mode: ConnectorAppDisplayMode): ConnectorAppDisplayMode => {
+    (key: StageKey, mode: ConnectorAppDisplayMode): ConnectorAppDisplayMode => {
       if (mode === "inline") {
-        setStaged((current) => (current?.app.viewId === viewId ? null : current));
+        setStaged((current) => (current !== null && keyOf(current.app) === key ? null : current));
         return "inline";
       }
-      const live = apps.lives.get().get(viewId);
-      if (!STAGE_MODES.includes(mode) || live === undefined) return "inline";
-      setStaged({ app: live.app, mode, since: latest.current });
+      if (!STAGE_MODES.includes(mode)) return "inline";
+      if (isBotApp(key)) {
+        const live = botApps.lives.get().get(key);
+        if (live === undefined) return "inline";
+        setStaged({ app: { _tag: "bot", app: live.app, mode }, since: latest.current });
+        return mode;
+      }
+      const live = apps.lives.get().get(key);
+      if (live === undefined) return "inline";
+      setStaged({ app: { _tag: "connector", app: live.app, mode }, since: latest.current });
       client.recordUsage({ event: "connector-app.shown", properties: { displayMode: mode } });
       return mode;
     },
-    [apps, client],
+    [apps, botApps, client],
   );
 
   useLayoutEffect(() => {
     apps.surround({ client, server, base, show });
-  }, [apps, client, server, base, show]);
-  useEffect(() => apps.stage(staged), [apps, staged]);
+    botApps.surround({ client, base, i18n, bots, show });
+  }, [apps, botApps, client, server, base, i18n, bots, show]);
+  const shownApp = staged?.app ?? null;
+  useEffect(() => {
+    apps.stage(
+      shownApp?._tag === "connector" ? { viewId: shownApp.app.viewId, mode: shownApp.mode } : null,
+    );
+    botApps.stage(
+      shownApp?._tag === "bot" ? { appId: shownApp.app.id, mode: shownApp.mode } : null,
+    );
+  }, [apps, botApps, shownApp]);
   useEffect(() => apps.endAll, [apps]);
+  useEffect(() => botApps.endAll, [botApps]);
 
-  const fullscreen = staged?.mode === "fullscreen";
+  const fullscreen = staged?.app.mode === "fullscreen";
   useEffect(() => {
     if (!fullscreen) return;
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -447,12 +523,14 @@ export function useAppStageState({
   return useMemo<AppStageState>(
     () => ({
       modes: STAGE_MODES,
-      staged: staged === null ? null : { app: staged.app, mode: staged.mode },
+      staged: staged?.app ?? null,
       show,
-      replies: staged?.mode === "fullscreen" ? botRepliesAfter(rows, staged.since) : [],
+      replies: staged?.app.mode === "fullscreen" ? botRepliesAfter(rows, staged.since) : [],
       lives: apps.lives,
       hold: apps.hold,
+      botLives: botApps.lives,
+      holdBot: botApps.hold,
     }),
-    [staged, show, rows, apps],
+    [staged, show, rows, apps, botApps],
   );
 }

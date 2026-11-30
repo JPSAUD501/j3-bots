@@ -4,11 +4,14 @@ import {
   ARRIVAL_LENGTH,
   arrivalsSettled,
   betweenBots,
-  type BotItem,
   filterPairs,
   filterRoster,
+  movePin,
   noArrivals,
   orderRoster,
+  pinKeyOf,
+  type PinnedTile,
+  type PinStrip,
   ROOM_MEMBERS,
   rosterArrivals,
   rosterKeyOf,
@@ -44,7 +47,10 @@ import { BotMenu, type PressedBot } from "../components/BotMenu.tsx";
 import { PairMenu, type PressedPair } from "../components/PairMenu.tsx";
 import { type PressedRoom, RoomMenu } from "../components/RoomMenu.tsx";
 import { Menu, type MenuAnchor, type MenuEntry } from "../components/Menu.tsx";
-import { PinnedBots } from "../components/PinnedBots.tsx";
+import { AppsEntry } from "../components/AppsEntry.tsx";
+import { PinnedAppMenu, type PressedApp } from "../components/PinnedAppMenu.tsx";
+import type { PinMoves } from "../components/pinMoves.ts";
+import { PinnedStrip } from "../components/PinnedStrip.tsx";
 import {
   keptScroll,
   listScroll,
@@ -191,6 +197,9 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
   const client = useJ3Client();
   const roster = useReadable(client.roster);
   const sections = useReadable(client.sections);
+  const pins = useReadable(client.pins);
+  const appsSupported = useReadable(client.apps.supported);
+  const library = useReadable(client.apps.library);
   const pairs = usePairs();
   const folded = useFolded();
   const sectionActions = useSectionActions();
@@ -253,6 +262,14 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
   );
   // The pairs come with the roster's bots, and wait for them; until they are read there are none.
   const allPairs = pairs._tag === "ready" ? pairs.value : [];
+  // The Pinned strip in the person's order, with the apps once they load; null from an older server.
+  const strip: PinStrip | null =
+    pins === null
+      ? null
+      : {
+          pins,
+          apps: appsSupported && library._tag === "ready" ? library.value.apps : null,
+        };
   const entries =
     roster._tag === "loading" || sizes === null
       ? null
@@ -264,7 +281,7 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
             titleLines,
           )
         : rosterEntries(
-            arrangeRoster(orderRoster(roster.value), sections ?? []),
+            arrangeRoster(orderRoster(roster.value), sections ?? [], strip),
             betweenBots(allPairs, roster.value),
             width,
             folded,
@@ -281,13 +298,55 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
   const [pressedSection, setPressedSection] = useState<PressedSection | null>(null);
   const [pressedPair, setPressedPair] = useState<PressedPair | null>(null);
   const [pressedRoom, setPressedRoom] = useState<PressedRoom | null>(null);
+  const [pressedApp, setPressedApp] = useState<PressedApp | null>(null);
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
   const listed = new Set(entries?.map((entry) => entry.key));
   if ([...leaving].some((key) => !listed.has(key))) {
     setLeaving(new Set([...leaving].filter((key) => listed.has(key))));
   }
   if (entries === null) return <Connecting />;
-  const openBot = (item: BotItem) => openConversation({ _tag: "bot", botId: item.bot.id });
+  const openTile = (tile: PinnedTile) => {
+    switch (tile._tag) {
+      case "bot":
+        openConversation({ _tag: "bot", botId: tile.item.bot.id });
+        return;
+      case "room":
+        openConversation({ _tag: "room", roomId: tile.item.room.id });
+        return;
+      case "app":
+        navigation.push("app", { appId: tile.app.id });
+    }
+  };
+  /**
+   * Where a tile moves from its menu, among the tiles drawn. The whole strip
+   * goes, with what this phone does not draw (behind the scenes, archived,
+   * not loaded) kept in its place (`movePin`).
+   */
+  const movesOf = (tiles: ReadonlyArray<PinnedTile>, tile: PinnedTile): PinMoves | undefined => {
+    if (pins === null) return undefined;
+    const shown = tiles.map(pinKeyOf);
+    const key = pinKeyOf(tile);
+    const at = tiles.indexOf(tile);
+    const to = (place: number) => () => void client.arrangePins(movePin(pins, shown, key, place));
+    return {
+      left: at > 0 ? to(at - 1) : null,
+      right: at < tiles.length - 1 ? to(at + 1) : null,
+    };
+  };
+  const pressTile = (tiles: ReadonlyArray<PinnedTile>, tile: PinnedTile, anchor: MenuAnchor) => {
+    const moves = movesOf(tiles, tile);
+    const more = moves === undefined ? {} : { moves };
+    switch (tile._tag) {
+      case "bot":
+        setPressed({ item: tile.item, from: "pinned", anchor, ...more });
+        return;
+      case "room":
+        setPressedRoom({ item: tile.item, from: "pinned", anchor, ...more });
+        return;
+      case "app":
+        setPressedApp({ app: tile.app, anchor, ...more });
+    }
+  };
   // Folding a section fades its rows out as the rows under it close up; opening it, they fade in.
   const fold = (section: Section) => {
     if (!folded.has(section.id)) {
@@ -368,6 +427,7 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
           <Icon icon={Plus} size={22} color="accent-foreground" />
         </PressScale>
         <BrowserButton selected={selected?._tag === "bot" ? selected.botId : null} />
+        <AppsEntry />
         <SettingsEntry />
       </View>
       <Menu
@@ -441,6 +501,7 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
               ),
             })}
       />
+      <PinnedAppMenu pressed={pressedApp} onClose={() => setPressedApp(null)} />
       <PairMenu pressed={pressedPair} onClose={() => setPressedPair(null)} />
       <AvatarHold held={scrolling}>
         <RowMoves motion={motion} leaving={leaving} entering={entering}>
@@ -471,15 +532,15 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
                 case "pinned":
                   return (
                     <AvatarRow rows={onScreen} rowKey={entry.key}>
-                      <PinnedBots
-                        bots={entry.bots}
+                      <PinnedStrip
+                        tiles={entry.tiles}
                         columns={entry.columns}
                         width={width}
                         height={entry.height}
                         cell={entry.cell}
                         selectedKey={selectedText}
-                        onOpen={openBot}
-                        onMenu={(item, anchor) => setPressed({ item, from: "pinned", anchor })}
+                        onOpen={openTile}
+                        onMenu={(tile, anchor) => pressTile(entry.tiles, tile, anchor)}
                       />
                     </AvatarRow>
                   );
@@ -501,7 +562,7 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
                             onMenu={(anchor) =>
                               item._tag === "bot"
                                 ? setPressed({ item, from: "row", anchor })
-                                : setPressedRoom({ item, anchor })
+                                : setPressedRoom({ item, from: "row", anchor })
                             }
                           />
                         )}

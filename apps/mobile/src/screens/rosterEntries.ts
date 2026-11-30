@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   type ArrangedRoster,
-  type BotItem,
   pairKeyText,
+  type PinnedTile,
   rosterKeyOf,
   rosterKeyText,
 } from "@j3-bots/client-runtime/presentation";
@@ -10,12 +10,12 @@ import type { RosterItem, Section, SectionId, TeammatePair } from "@j3-bots/cont
 import { layout } from "@j3-bots/design-tokens";
 import type { TextLines } from "../lines.tsx";
 
-/** A pinned bot's avatar, which stands larger than a row's. */
+/** A pinned tile's avatar or mark, which stands larger than a row's. */
 export const PIN_AVATAR = 64;
 
-/** Geometry of the pinned bots' band, in px. */
+/** Geometry of the Pinned strip's band, in px. */
 const pin = {
-  /** The least width a pinned bot takes, so a name of a few words fits under its avatar. */
+  /** The least width a tile takes, so a name of a few words fits under its avatar. */
   minWidth: 88,
   rowGap: 12,
   top: 4,
@@ -41,7 +41,7 @@ export interface RosterSizes {
   readonly empty: number;
   /** The row that opens the bots and rooms behind the scenes, at the end of the list. */
   readonly backstage: number;
-  /** A pinned bot: its avatar, the gap under it and one line of name. */
+  /** A pinned tile: its avatar or mark, the gap under it and one line of name. */
   readonly pinCell: number;
 }
 
@@ -64,17 +64,18 @@ export const rosterSizes = (lines: TextLines): RosterSizes => ({
  */
 export type RosterEntry =
   /**
-   * The pinned bots, as large avatars in a band at the top, in `columns`
-   * per line. The band is always listed, with no height while nothing is
-   * pinned, so a bot pinned first pops in rather than the band fading in.
+   * The Pinned strip, bots, rooms and apps as large tiles in a band at the
+   * top, in `columns` per line. The band is always listed, with no height
+   * while nothing is pinned, so a tile pinned first pops in rather than the
+   * band fading in.
    */
   | {
       readonly kind: "pinned";
       readonly key: "pinned";
       readonly height: number;
-      readonly bots: ReadonlyArray<BotItem>;
+      readonly tiles: ReadonlyArray<PinnedTile>;
       readonly columns: number;
-      /** Each bot's height in the band. */
+      /** Each tile's height in the band. */
       readonly cell: number;
     }
   | {
@@ -131,11 +132,11 @@ export type RosterEntry =
       readonly pairs: number;
     };
 
-/** How many pinned bots stand side by side in a list `width` px wide. */
+/** How many pinned tiles stand side by side in a list `width` px wide. */
 export const pinColumns = (width: number): number =>
   Math.max(1, Math.floor((width - 2 * pin.inset) / pin.minWidth));
 
-/** How tall the band of `count` pinned bots is, `columns` to a line, each `cell` tall. */
+/** How tall the band of `count` pinned tiles is, `columns` to a line, each `cell` tall. */
 export const pinnedHeight = (count: number, columns: number, cell: number): number => {
   if (count === 0) return 0;
   const lines = Math.ceil(count / columns);
@@ -215,7 +216,7 @@ const sectionEntries = (
 };
 
 /**
- * What the roster lists in a list `width` px wide: the pinned bots' band,
+ * What the roster lists in a list `width` px wide: the Pinned strip's band,
  * the rows in no section, each section in the operator's order, and the way
  * behind the scenes last, to the bots and rooms there and the pairs of bots
  * that wrote each other (`betweenBots`). `folded` are the sections folded on
@@ -234,7 +235,7 @@ export const rosterEntries = (
     kind: "pinned",
     key: "pinned",
     height: pinnedHeight(arranged.pinned.length, columns, sizes.pinCell),
-    bots: arranged.pinned,
+    tiles: arranged.pinned,
     columns,
     cell: sizes.pinCell,
   };

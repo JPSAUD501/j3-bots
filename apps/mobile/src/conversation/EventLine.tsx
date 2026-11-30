@@ -14,13 +14,15 @@ import {
   routineChangeDetail,
   teammateChoice,
 } from "@j3-bots/client-runtime/wording";
-import type { BotId, RoomId, RoutineId } from "@j3-bots/contracts";
+import type { BotAppId, BotId, RoomId, RoutineId } from "@j3-bots/contracts";
 import {
   CalendarClock,
   ChevronRight,
   CirclePause,
+  LayoutGrid,
   type LucideIcon,
   MessagesSquare,
+  Pin,
   Trash2,
   UsersRound,
   Webhook,
@@ -42,6 +44,8 @@ const icons: Record<EventIcon, LucideIcon> = {
   deleted: Trash2,
   message: MessagesSquare,
   room: UsersRound,
+  app: LayoutGrid,
+  pin: Pin,
 };
 
 /**
@@ -51,8 +55,9 @@ const icons: Record<EventIcon, LucideIcon> = {
  * teammate messages, their conversation at the run's first message, or, with
  * several teammates, a sheet to pick which; the routines of a line that tells
  * several, in a sheet; a routine, over its bot's details; the room a bot
- * started, or made this bot for, unless the line is in that room. The rest
- * only tell. A line that opens is pressed anywhere across its row, edge to
+ * started, or made this bot for, unless the line is in that room; an app's
+ * new version, the app's versions. The rest only tell, and a new version's
+ * note shows under its line. A line that opens is pressed anywhere across its row, edge to
  * edge: a row that wide is easy to hit at 32 dp, and its target never reaches
  * into the next row.
  */
@@ -62,6 +67,7 @@ export function EventLine({
   onOpenRoutine,
   onOpenPair,
   onOpenRoom,
+  onOpenAppVersions,
 }: {
   readonly line: Line;
   /** The room the line is in; null in a bot's conversation. */
@@ -70,6 +76,7 @@ export function EventLine({
   /** Opens a teammate conversation at the run's first message with that teammate. */
   readonly onOpenPair: (pair: TeammateRunPair) => void;
   readonly onOpenRoom: (roomId: RoomId) => void;
+  readonly onOpenAppVersions: (appId: BotAppId) => void;
 }) {
   const ctx = usePresentation();
   const { t } = ctx.i18n;
@@ -98,12 +105,23 @@ export function EventLine({
             if (opens._tag === "routine") onOpenRoutine(opens.routineId);
             else if (opens._tag === "pair") onOpenPair(opens.pair);
             else if (opens._tag === "room") onOpenRoom(opens.roomId);
+            else if (opens._tag === "app-versions") onOpenAppVersions(opens.appId);
             else setOpen(true);
           }}
           className="min-h-8 flex-row items-center justify-center gap-1.5 px-4 active:bg-muted"
         >
           {sentence}
         </PressScale>
+      )}
+      {words.detail !== null && (
+        <Text
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          numberOfLines={2}
+          className="px-6 pb-1 text-center text-2xs text-muted-foreground"
+        >
+          {words.detail}
+        </Text>
       )}
       {opens?._tag === "routines" && (
         <Sheet open={open} title={title} onClose={() => setOpen(false)}>
@@ -137,6 +155,7 @@ const hints = {
   routine: "eventLine.opensRoutine",
   routines: "eventLine.opensRoutines",
   room: "eventLine.opensRoom",
+  "app-versions": "eventLine.opensAppVersions",
 } as const satisfies Record<NonNullable<EventLineOpens>["_tag"], string>;
 
 function Sentence({ words }: { readonly words: EventLineWords }) {

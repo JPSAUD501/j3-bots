@@ -40,6 +40,11 @@ interface Confirmation {
    */
   readonly tone?: "destructive" | "primary";
   readonly onConfirm: () => void;
+  /**
+   * A third answer, between the two, that does something gentler than the
+   * one that acts, as Archive does in place of Delete.
+   */
+  readonly alternative?: { readonly label: string; readonly onPress: () => void };
 }
 
 /** What a name dialog asks for: a short name, as for a section, typed or changed. */
@@ -121,6 +126,17 @@ export function Confirmations({ children }: { readonly children: ReactNode }) {
                 cancel={asked.confirmation.cancel}
                 confirm={asked.confirmation.confirm}
                 tone={asked.confirmation.tone ?? "destructive"}
+                {...(asked.confirmation.alternative === undefined
+                  ? {}
+                  : {
+                      alternative: {
+                        label: asked.confirmation.alternative.label,
+                        onPress: () => {
+                          close();
+                          asked.confirmation.alternative?.onPress();
+                        },
+                      },
+                    })}
                 onCancel={close}
                 onConfirm={() => {
                   close();
@@ -159,6 +175,7 @@ function Panel({
   confirm,
   tone,
   ready = true,
+  alternative,
   onCancel,
   onConfirm,
   children,
@@ -169,6 +186,7 @@ function Panel({
   readonly tone: "destructive" | "primary";
   /** Whether the answer that acts can be given yet. */
   readonly ready?: boolean;
+  readonly alternative?: Confirmation["alternative"];
   readonly onCancel: () => void;
   readonly onConfirm: () => void;
   /** What the dialog says or asks under its title. */
@@ -203,6 +221,14 @@ function Panel({
       <View className="flex-row flex-wrap justify-end gap-2 pt-4">
         {/* Each takes its share of the row it is on, so answers that wrap stack evenly. */}
         <Button grow variant="secondary" label={cancel} onPress={onCancel} />
+        {alternative !== undefined && (
+          <Button
+            grow
+            variant="secondary"
+            label={alternative.label}
+            onPress={alternative.onPress}
+          />
+        )}
         <Button grow variant={tone} label={confirm} disabled={!ready} onPress={onConfirm} />
       </View>
     </Animated.View>
