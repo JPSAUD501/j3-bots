@@ -23,14 +23,15 @@ import * as Option from "effect/Option";
 import { type PersonTab, TabAccess } from "../browser/TabAccess.ts";
 import { Secrets } from "./Secrets.ts";
 
-// The person's own addresses in a desktop's browser (decision 0144;
-// `docs/architecture/server.md`, "The person's addresses"). Saving one takes
-// what the person sent from the tab's host, never from the page that asks:
-// the desktop's window names the offer, and its page never holds the values.
-// Filling one checks the tab's committed page and the bots on it, takes the
-// tab for the person as their own use of it does, and has the host fill the
-// form the person asked from; nothing is sent. An address is for every site,
-// so no origin of its own is checked: the person picks it on the page.
+// The person's own addresses and cards in a desktop's browser (decisions
+// 0144 and 0146; `docs/architecture/server.md`, "The person's addresses and
+// cards"). Saving one takes what the person sent from the tab's host, never
+// from the page that asks: the desktop's window names the offer, and its page
+// never holds the values. Filling one checks the tab's committed page and the
+// bots on it, takes the tab for the person as their own use of it does, and
+// has the host fill the form the person asked from, once they confirm it for
+// a card; nothing is sent. An address or a card is for every site, so no
+// origin of its own is checked: the person picks it on the page.
 
 export class PersonForms extends Context.Service<
   PersonForms,
@@ -66,7 +67,7 @@ export class PersonForms extends Context.Service<
   }
 >()("@j3-bots/server/secrets/PersonForms") {}
 
-/** Why an address is not filled on the page at `url`, or null when it may be. */
+/** Why an address or a card is not filled on the page at `url`, or null when it may be. */
 const pageRefusal = (url: string): "origin" | "insecure" | null => {
   const parsed = URL.parse(url);
   if (parsed === null || (parsed.protocol !== "http:" && parsed.protocol !== "https:"))
@@ -87,9 +88,10 @@ export const layer = Layer.effect(
     const secrets = yield* Secrets;
     const tabs = yield* TabAccess;
 
-    const personTab = (tab: BrowserTabRef, device: DeviceId) =>
+    /** The person's tab, whose host fills forms with `kind`, and with an address at least. */
+    const personTab = (tab: BrowserTabRef, device: DeviceId, kind: FormKind = "address") =>
       Effect.flatMap(
-        tabs.personTab(tab, device, "forms"),
+        tabs.personTab(tab, device, kind === "card" ? "cards" : "forms"),
         Option.match({
           onNone: () => Effect.fail(new NotFound({ resource: "browser-tab" })),
           onSome: (found: PersonTab) => Effect.succeed(found),
@@ -101,10 +103,10 @@ export const layer = Layer.effect(
       readonly kind: FormKind;
       readonly device: DeviceId;
     }) {
-      const { page } = yield* personTab(input.tab, input.device);
-      // The addresses `secrets.fillFormTab` would fill on the committed page.
+      const { page } = yield* personTab(input.tab, input.device, input.kind);
+      // The addresses or cards `secrets.fillFormTab` would fill on the committed page.
       if (page.loadError !== null || pageRefusal(page.url) !== null) return [];
-      return yield* secrets.personAddresses;
+      return yield* secrets.personForms(input.kind);
     });
 
     const fillTab = Effect.fn("PersonForms.fillTab")(function* (input: {
@@ -112,39 +114,38 @@ export const layer = Layer.effect(
       readonly tab: BrowserTabRef;
       readonly device: DeviceId;
     }) {
-      const { host, page, onIt } = yield* personTab(input.tab, input.device);
       // Its values are opened only once the page is one it may be filled on.
       const listed = (yield* secrets.list).find((secret) => secret.id === input.id);
-      if (listed === undefined || !listed.forYou || listed.kind._tag !== "address")
+      const kind = listed?.kind._tag;
+      if (listed === undefined || !listed.forYou || (kind !== "address" && kind !== "card"))
         return yield* new NotFound({ resource: "secret" });
+      const { host, page, onIt } = yield* personTab(input.tab, input.device, kind);
       if (page.loading) return { _tag: "refused", reason: "loading" } satisfies PersonFormOutcome;
       const refusal = page.loadError !== null ? "origin" : pageRefusal(page.url);
       if (refusal !== null) return { _tag: "refused", reason: refusal } satisfies PersonFormOutcome;
-      // A bot on the tab can read the page, the address in its fields with it.
+      // A bot on the tab can read the page, the values in its fields with it.
       if (onIt.some((botId) => !accessAllows(listed.access, botId)))
         return { _tag: "refused", reason: "bots" } satisfies PersonFormOutcome;
       // The person takes the tab, as their own input does: a bot's action there waits.
       if (!(yield* tabs.personUses(input.tab, input.device)))
         return { _tag: "refused", reason: "held" } satisfies PersonFormOutcome;
       // Read with its values: one changed meanwhile must still be for the person and these bots.
-      const opened = yield* secrets.addressValues(input.id);
-      if (!opened.secret.forYou) return yield* new NotFound({ resource: "secret" });
+      const opened = yield* secrets.formValues(input.id);
+      if (!opened.secret.forYou || opened.values._tag !== kind)
+        return yield* new NotFound({ resource: "secret" });
       if (onIt.some((botId) => !accessAllows(opened.secret.access, botId)))
         return { _tag: "refused", reason: "bots" } satisfies PersonFormOutcome;
       const result = yield* host
-        .autofill({
-          tab: input.tab,
-          url: page.url,
-          values: { _tag: "address", address: opened.address },
-        })
+        .autofill({ tab: input.tab, url: page.url, values: opened.values })
         .pipe(Effect.mapError(fromHost));
       yield* Effect.logInfo(
         result._tag === "filled"
-          ? "An address was filled for the person"
-          : "An address was not filled",
+          ? "A form was filled for the person"
+          : "A form was not filled for the person",
       ).pipe(
         Effect.annotateLogs({
           secretId: input.id,
+          kind,
           ...(result._tag === "filled" ? { fields: result.fields } : { reason: result.reason }),
         }),
       );
@@ -163,7 +164,7 @@ export const layer = Layer.effect(
         .pipe(Effect.mapError(fromHost));
       if (pageRefusal(read.origin) !== null)
         return yield* new NotFound({ resource: "browser-tab" });
-      return yield* secrets.matchAddress(read.values.address);
+      return yield* secrets.matchForm(read.values);
     });
 
     const saveFromTab = Effect.fn("PersonForms.saveFromTab")(function* (input: {
@@ -179,10 +180,10 @@ export const layer = Layer.effect(
       const taken = yield* host
         .takeForm({ tab: input.tab, offer: input.offer })
         .pipe(Effect.mapError(fromHost));
-      // An address sent where none is filled is not kept either.
+      // An address or a card sent where none is filled is not kept either.
       if (pageRefusal(taken.origin) !== null)
         return yield* new NotFound({ resource: "browser-tab" });
-      return yield* secrets.keepAddressForPerson({ id: input.id, address: taken.values.address });
+      return yield* secrets.keepFormForPerson({ id: input.id, values: taken.values });
     });
 
     return PersonForms.of({ entriesForTab, fillTab, matchOffer, saveFromTab });

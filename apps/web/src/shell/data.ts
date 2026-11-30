@@ -260,6 +260,8 @@ export interface ShellData {
   readonly personLogins: boolean;
   /** The server keeps addresses the person fills forms with (decision 0144). */
   readonly addresses: boolean;
+  /** The server keeps cards the person fills forms with (decision 0146). */
+  readonly cards: boolean;
   /** Every paired device; null until they load. */
   readonly devices: ReadonlyArray<Device> | null;
   /** The turns bots spent recently, read while Settings is open. */

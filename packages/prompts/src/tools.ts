@@ -1099,7 +1099,7 @@ const FillCredentialInput = toolInput({
 const FillFormInput = toolInput({
   secret: described(
     text(1, 200),
-    "The address's name or reference, exactly as `list_secrets` gives it.",
+    "The address's or card's name or reference, exactly as `list_secrets` gives it.",
   ),
 });
 
@@ -1786,7 +1786,7 @@ export const tools = {
   list_secrets: define(
     "list_secrets",
     [
-      "List the secrets your user lets you use: each one's reference, whether it is a login, a single value or an address, and for a login the exact origins (scheme, host and port) it is for. Never a value.",
+      "List the secrets your user lets you use: each one's reference, whether it is a login, a single value, an address or a payment card, and for a login the exact origins (scheme, host and port) it is for. Never a value.",
       "Returns `unavailable` while their secrets cannot be read: tell them to open Secrets in their app, and go on with what does not need one.",
     ],
     NoInput,
@@ -1806,8 +1806,8 @@ export const tools = {
   fill_form: define(
     "fill_form",
     [
-      "Fill a form in your current browser tab with an address from your user's secrets, without ever seeing it.",
-      "The field that has focus picks the form: each field of that form that asks for part of an address and is empty takes its part, and the focused field takes its part whatever it holds. The parts are the name (whole, or split into first, middle and last), organization, street lines, neighborhood, city, state or region, postal code, country, phone and email. A separate house number field is left as it is.",
+      "Fill a form in your current browser tab with an address or a payment card from your user's secrets, without ever seeing it.",
+      "The field that has focus picks the form: each field of that form that asks for part of the address or card and is empty takes its part, and the focused field takes its part whatever it holds. An address's parts are the name (whole, or split into first, middle and last), organization, street lines, neighborhood, city, state or region, postal code, country, phone and email; a separate house number field is left as it is. A card's parts are its number, the name on it and its expiry date; its security code is never saved, so that field is left for your user.",
       "Only a field of the page itself counts, not one in a frame inside it. While it fills, other actions on the tab wait. Nothing is sent: the form stays on the page as filled.",
       "The server checks the page's address, not your account of it. A refused fill is final for that tab in this turn.",
       "Returns `filled` with how many fields took a value, or `refused` with the reason. Never a value.",
@@ -2139,18 +2139,18 @@ export const FORM_NOTES: Readonly<Record<FormFillRefusal | "filled", string>> = 
   "no-access":
     "Your browser is off, so nothing was filled. Your user can turn it on in your details.",
   "unknown-secret":
-    "No address of that name is one you may use. Nothing was filled. Check `list_secrets`.",
+    "No address or card of that name is one you may use. Nothing was filled. Check `list_secrets`.",
   "no-tab": "You have no browser tab open. Nothing was filled.",
   held: "Your user is using the tab. Nothing was filled. Try again once they stop.",
   bots: "Another bot used this tab recently and may not use this secret, so nothing was filled, and this tab takes no fill in this turn. Open the page in a new tab of your own to fill it.",
   loading:
     "The page was still loading. Nothing was filled, and this tab takes no fill in this turn.",
   insecure:
-    "The page is plain http on another computer, which would send the address unencrypted. Nothing was filled, and this tab takes no fill in this turn.",
+    "The page is plain http on another computer, which would send it unencrypted. Nothing was filled, and this tab takes no fill in this turn.",
   origin:
-    "The page is not a web page an address is filled into. Nothing was filled, and this tab takes no fill in this turn.",
+    "The page is not a web page a form is filled into. Nothing was filled, and this tab takes no fill in this turn.",
   field:
-    "The focus was not on a field of the page that asks for part of an address, or its form has none shown. Nothing was filled, and this tab takes no fill in this turn.",
+    "The focus was not on a field of the page that asks for part of it, or its form has none shown. Nothing was filled, and this tab takes no fill in this turn.",
   navigated:
     "The page changed while it was being filled. Nothing was filled, and this tab takes no fill in this turn.",
   "refused-before": "A fill was already refused on this tab in this turn. Nothing was filled.",

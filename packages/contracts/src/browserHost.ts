@@ -34,10 +34,10 @@ import {
 } from "./browserTools.ts";
 import {
   FillField,
+  FormValues,
   LoginFillFields,
   LoginPassword,
   LoginUsername,
-  SavedAddress,
   SiteOrigin,
 } from "./secrets.ts";
 
@@ -243,32 +243,31 @@ export type BrowserLoginTaken = typeof BrowserLoginTaken.Type;
 export const MAX_BROWSER_FILL_LENGTH = 10_000;
 
 // ---------------------------------------------------------------------------
-// Filling a form with a saved address (decision 0144)
+// Filling a form with a saved address or card (decisions 0144 and 0146)
 
-/** What a form is filled with: a saved address's values. */
-export const BrowserFormValues = Schema.Union([
-  Schema.TaggedStruct("address", { address: SavedAddress }),
-]);
+/** What a form is filled with: a saved address's values, or a card's. */
+export const BrowserFormValues = FormValues;
 export type BrowserFormValues = typeof BrowserFormValues.Type;
 
 /**
  * How `tab.fillForm` and `tab.autofill` went.
  *
  * - `filled`: `fields` of the form took a value.
- * - `refused`: nothing was put in. `field`: the focus is not on a field of
- *   the top frame that the values fill, or its form has none shown.
- *   `navigated`: the page is not at the address the server checked.
- *   `loading`: the page has not finished loading.
+ * - `refused`: nothing was put in. `field`: the focus is not on a field
+ *   that the values fill, or its form has none shown. `navigated`: the page
+ *   is not at the address the server checked. `loading`: the page has not
+ *   finished loading. `declined`: the person did not confirm filling a card
+ *   (`tab.autofill` alone).
  */
 export const BrowserFormFillResult = Schema.Union([
   Schema.TaggedStruct("filled", { fields: PositiveInt }),
   Schema.TaggedStruct("refused", {
-    reason: Schema.Literals(["field", "navigated", "loading"]),
+    reason: Schema.Literals(["field", "navigated", "loading", "declined"]),
   }),
 ]);
 export type BrowserFormFillResult = typeof BrowserFormFillResult.Type;
 
-/** An address the person sent in a tab, as `forms.take` gives it: the page's origin and the values. */
+/** An address or a card the person sent in a tab, as `forms.take` gives it: the page's origin and the values. */
 export const BrowserFormTaken = Schema.Struct({
   origin: SiteOrigin,
   values: BrowserFormValues,
@@ -311,6 +310,9 @@ export type BrowserFormTaken = typeof BrowserFormTaken.Type;
  *   (`tab.fillForm`) and, for a host whose app has a person, the person's
  *   (`tab.autofill`), whose app also offers to save an address they send
  *   (`forms.read`, `forms.take`).
+ * - `cards`: it fills a form with a saved card too, and offers to save one
+ *   (decision 0146): what `forms` names, with a card's values, the
+ *   person's fill once they confirm it on the computer.
  * - `storeExtensions`: it runs extensions the person added from the Chrome
  *   Web Store, and tells which (`extensions.store`), so the server's
  *   browser runs them too (decision 0129).
@@ -340,6 +342,7 @@ export const BrowserHostCapabilities = Schema.Struct({
   emulation: Schema.optionalKey(Schema.Literal(true)),
   logins: Schema.optionalKey(Schema.Literal(true)),
   forms: Schema.optionalKey(Schema.Literal(true)),
+  cards: Schema.optionalKey(Schema.Literal(true)),
   storeExtensions: Schema.optionalKey(Schema.Literal(true)),
   extensionChanges: Schema.optionalKey(Schema.Literal(true)),
   extensionSites: Schema.optionalKey(Schema.Literal(true)),

@@ -11,7 +11,15 @@ import {
 import { at } from "@j3-bots/client-runtime/testing";
 import * as Redacted from "effect/Redacted";
 import { describe, expect, it } from "vite-plus/test";
-import { askedSecret, askedValues, editChanges, newSecret, type TypedSecret } from "./drafts";
+import {
+  askedSecret,
+  askedValues,
+  cardChanges,
+  editChanges,
+  newCard,
+  newSecret,
+  type TypedSecret,
+} from "./drafts";
 
 const scout = BotId.make("scout");
 const ask = (secret: SecretAskEntry["secret"]): SecretAskEntry => ({
@@ -36,6 +44,8 @@ const opened = (draft: SecretDraft) => {
       return { _tag: "value", value: Redacted.value(draft.value) };
     case "address":
       return { _tag: "address", address: Redacted.value(draft.address) };
+    case "card":
+      return { _tag: "card", card: Redacted.value(draft.card) };
     case "login":
       return {
         _tag: "login",
@@ -184,6 +194,59 @@ describe("the values a bot's ask for several saves", () => {
     expect(askedValues(valuesAsk, asked, typed, false)).toEqual({
       _tag: "invalid",
       problem: { _tag: "value", field: secretRequestFieldId(1) },
+    });
+  });
+});
+
+describe("a card the person adds", () => {
+  const forNoBot = { _tag: "bots", botIds: [] } as const;
+
+  it("keeps its number's digits alone and its expiry as a month and a four-digit year", () => {
+    const added = newCard(
+      "visa",
+      { number: "4111 1111-1111 1111", holder: "  Ana Souza ", expiry: "4 / 29" },
+      forNoBot,
+      true,
+    );
+    if (added._tag !== "ready") throw new Error("expected a card");
+    expect(added.value.forYou).toBe(true);
+    expect(opened(added.value.draft)).toEqual({
+      _tag: "card",
+      card: {
+        number: "4111111111111111",
+        holder: "Ana Souza",
+        expiryMonth: "04",
+        expiryYear: "2029",
+      },
+    });
+  });
+
+  it("may have no expiry, and says which field stops it", () => {
+    const typed = { number: "4111111111111111", holder: "", expiry: "" };
+    expect(newCard("visa", typed, forNoBot, true)._tag).toBe("ready");
+    const problem = (change: Partial<typeof typed>) => {
+      const added = newCard("visa", { ...typed, ...change }, forNoBot, true);
+      return added._tag === "invalid" ? added.problem : null;
+    };
+    // A digit off fails the check every card number carries.
+    expect(problem({ number: "4111111111111112" })).toBe("cardNumber");
+    expect(problem({ expiry: "13/29" })).toBe("expiry");
+    expect(problem({ expiry: "04" })).toBe("expiry");
+  });
+
+  it("is changed whole, with its name", () => {
+    const changes = cardChanges("work-card", {
+      number: "5555555555554444",
+      holder: "Ana Souza",
+      expiry: "12/2030",
+    });
+    if (changes._tag !== "ready") throw new Error("expected changes");
+    expect(changes.value.name).toBe("work-card");
+    expect(changes.value.card === undefined ? null : Redacted.value(changes.value.card)).toEqual({
+      number: "5555555555554444",
+      holder: "Ana Souza",
+      expiryMonth: "12",
+      expiryYear: "2030",
     });
   });
 });

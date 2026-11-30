@@ -9,9 +9,11 @@ import {
   BrowserTabRef,
   DeviceId,
   DeviceToken,
+  FormKind,
   Profile,
   ServerOrigin,
 } from "@j3-bots/contracts";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 // The desktop app's own browser (decision 0110), as its window shows it: the
@@ -213,6 +215,14 @@ export const DesktopBrowserTab = Schema.Struct({
   loginOffer: Schema.NullOr(DesktopLoginOffer),
   /** The offer to save an address the person sent there, while it waits for an answer. */
   formOffer: Schema.NullOr(DesktopFormOffer),
+  /**
+   * The offer to save a card the person sent there (decision 0146), while it
+   * waits for an answer: apart from an address's, which a page before cards
+   * would name as one. An app before it sends none.
+   */
+  cardOffer: Schema.NullOr(DesktopFormOffer).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(null)),
+  ),
   /**
    * The tab's id as the extensions know it (`chrome.tabs`), which their
    * toolbar buttons' state is kept by; `null` for a private tab, which no
@@ -568,11 +578,13 @@ export const BrowserContextMenu = Schema.Struct({
 export type BrowserContextMenu = typeof BrowserContextMenu.Type;
 
 /**
- * From the main process, for the person's saved addresses (decision 0144):
+ * From the main process, for the person's saved addresses and cards
+ * (decisions 0144 and 0146):
  *
- * - `asked`: the person is in a field of `tab`'s page that an address fills.
- *   The page answers with the addresses to list (`showAutofill`), or not at
- *   all when there are none.
+ * - `asked`: the person is in a field of `tab`'s page that an address fills,
+ *   or a card does, as `kind` says. The page answers with the ones to list
+ *   (`showAutofill`), or not at all when there are none. A page before cards
+ *   reads a card's ask as nothing.
  * - `picked`: the person picked the row `row` of the list for `ask`. The
  *   page has the server fill it into the tab.
  */
@@ -580,7 +592,7 @@ export const BrowserAutofill = Schema.Union([
   Schema.TaggedStruct("asked", {
     ask: AutofillAsk,
     tab: BrowserTabRef,
-    kind: Schema.Literal("address"),
+    kind: FormKind,
   }),
   Schema.TaggedStruct("picked", { ask: AutofillAsk, tab: BrowserTabRef, row: Index }),
 ]);

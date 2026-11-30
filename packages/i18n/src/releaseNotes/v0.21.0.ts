@@ -252,12 +252,36 @@ const addresses: Feature = {
   pulls: [515],
 };
 
+const cards: Feature = {
+  title: {
+    en: "Your browser fills in your cards, once you confirm",
+    "pt-BR": "Seu navegador preenche os seus cartões, depois que você confirma",
+  },
+  body: [
+    {
+      en: "After you pay with a card in the desktop app’s browser, it asks to save it in Secrets, without its security code, which is never saved. The next time you click into a card field, even one a payment service shows inside the shop’s page, your cards show in a list under it: pick one, confirm with Touch ID on a Mac that has it or with Fill, and the card fills in where Chrome would fill it. Then type the security code and pay.",
+      "pt-BR":
+        "Depois que você paga com um cartão no navegador do app para computador, ele pergunta se quer salvá-lo em Segredos, sem o código de segurança, que nunca é salvo. Na próxima vez que você clicar num campo de cartão, mesmo num que um serviço de pagamento mostra dentro da página da loja, os seus cartões aparecem numa lista embaixo dele: escolha um, confirme com o Touch ID num Mac que tenha ou com Preencher, e o cartão é preenchido onde o Chrome o preencheria. Aí digite o código de segurança e pague.",
+    },
+    {
+      en: "You can also add and edit cards in Settings → Secrets, and bring them in from Chrome, Chromium, Edge or Brave on Linux and macOS in Settings → Browser. A bot you allow can fill a form with one of your cards too, without ever seeing it.",
+      "pt-BR":
+        "Você também pode adicionar e editar cartões em Configurações → Segredos, e trazê-los do Chrome, Chromium, Edge ou Brave no Linux e no macOS em Configurações → Navegador. Um bot que você permitir também pode preencher um formulário com um dos seus cartões, sem nunca vê-lo.",
+    },
+  ],
+  where: {
+    en: "The desktop app’s browser, and Settings → Secrets.",
+    "pt-BR": "O navegador do app para computador, e Configurações → Segredos.",
+  },
+  pulls: [531],
+};
+
 export const v0_21_0: ReleaseNotes = {
   version: "0.21.0",
   summary: {
-    en: "Setting Telegram up takes three short steps, with QR codes for your phone, and J3 Bots turns on your hub’s Bot Management itself. Your own Chrome, Edge or Brave stays signed in to the sites you choose as J3 Bots is, with J3 Link for Chrome. The web and Android apps open your bots’ browser on the server whenever you want, to start a tab of your own. In the desktop app, the browser opens more than one window, saves and fills in your addresses, and Sign in with Google works on sites that took it for a robot. The web sets up the desktop and Android apps with one link. Press a bot’s little one to see what it did. It pins T3 Code 0.1.13.",
+    en: "Setting Telegram up takes three short steps, with QR codes for your phone, and J3 Bots turns on your hub’s Bot Management itself. Your own Chrome, Edge or Brave stays signed in to the sites you choose as J3 Bots is, with J3 Link for Chrome. The web and Android apps open your bots’ browser on the server whenever you want, to start a tab of your own. In the desktop app, the browser opens more than one window, saves and fills in your addresses and cards, and Sign in with Google works on sites that took it for a robot. The web sets up the desktop and Android apps with one link. Press a bot’s little one to see what it did. It pins T3 Code 0.1.13.",
     "pt-BR":
-      "Configurar o Telegram leva três passos curtos, com QR codes para o celular, e o J3 Bots liga sozinho o Bot Management do seu hub. Seu próprio Chrome, Edge ou Brave fica conectado aos sites que você escolher como o J3 Bots, com o J3 Link for Chrome. Os apps web e Android abrem o navegador dos seus bots no servidor quando você quiser, para abrir uma aba sua. No app para computador, o navegador abre mais de uma janela, salva e preenche os seus endereços, e Entrar com o Google funciona em sites que o tomavam por um robô. A web configura os apps para computador e Android com um link. Toque num filhote de um bot para ver o que ele fez. Ela fixa o T3 Code 0.1.13.",
+      "Configurar o Telegram leva três passos curtos, com QR codes para o celular, e o J3 Bots liga sozinho o Bot Management do seu hub. Seu próprio Chrome, Edge ou Brave fica conectado aos sites que você escolher como o J3 Bots, com o J3 Link for Chrome. Os apps web e Android abrem o navegador dos seus bots no servidor quando você quiser, para abrir uma aba sua. No app para computador, o navegador abre mais de uma janela, salva e preenche os seus endereços e cartões, e Entrar com o Google funciona em sites que o tomavam por um robô. A web configura os apps para computador e Android com um link. Toque num filhote de um bot para ver o que ele fez. Ela fixa o T3 Code 0.1.13.",
   },
   highlights: [
     {
@@ -316,6 +340,7 @@ export const v0_21_0: ReleaseNotes = {
         sitesApart,
         browserWindows,
         addresses,
+        cards,
       ],
     },
     {
@@ -389,17 +414,17 @@ export const v0_21_0: ReleaseNotes = {
     },
     {
       text: {
-        en: "An app older than 0.21 doesn’t list your addresses in Secrets, and its browser neither saves nor fills them. Your logins and other secrets show there as before.",
+        en: "An app older than 0.21 doesn’t list your addresses and cards in Secrets, and its browser neither saves nor fills them. Your logins and other secrets show there as before.",
         "pt-BR":
-          "Um app anterior à 0.21 não lista os seus endereços em Segredos, e o navegador dele não os salva nem preenche. Os seus logins e outros segredos aparecem lá como antes.",
+          "Um app anterior à 0.21 não lista os seus endereços e cartões em Segredos, e o navegador dele não os salva nem preenche. Os seus logins e outros segredos aparecem lá como antes.",
       },
     },
     { heading: { en: "Rolling back", "pt-BR": "Voltando atrás" } },
     {
       text: {
-        en: "`j3-bots update --rollback` to 0.20.0 puts back the databases from the snapshot, and the globe shows again only while a bot is on a tab, on the web and on Android. Bot Management stays on for your hub in Telegram, but a 0.20.0 server that had it as off asks you for each bot’s token until you paste your hub’s token again in Settings → Telegram. The apps keep talking to the older server. A browser linked with J3 Link waits, signed in as it was, until the server is on 0.21.0 again. A 0.20.0 server can’t read the secrets 0.21.0 kept, since they can hold addresses: until you update again, your bots can’t sign in with saved logins, and connectors that use a secret wait.",
+        en: "`j3-bots update --rollback` to 0.20.0 puts back the databases from the snapshot, and the globe shows again only while a bot is on a tab, on the web and on Android. Bot Management stays on for your hub in Telegram, but a 0.20.0 server that had it as off asks you for each bot’s token until you paste your hub’s token again in Settings → Telegram. The apps keep talking to the older server. A browser linked with J3 Link waits, signed in as it was, until the server is on 0.21.0 again. A 0.20.0 server can’t read the secrets 0.21.0 kept, since they can hold addresses and cards: until you update again, your bots can’t sign in with saved logins, and connectors that use a secret wait.",
         "pt-BR":
-          "`j3-bots update --rollback` para a 0.20.0 devolve os bancos de dados do snapshot, e o globo volta a aparecer só enquanto um bot está numa aba, na web e no Android. O Bot Management continua ligado no seu hub no Telegram, mas um servidor 0.20.0 que o tinha como desligado pede o token de cada bot até você colar o token do seu hub de novo em Configurações → Telegram. Os apps continuam falando com o servidor mais antigo. Um navegador vinculado pelo J3 Link espera, com os logins como estavam, até o servidor voltar à 0.21.0. Um servidor 0.20.0 não consegue ler os segredos que a 0.21.0 guardou, já que eles podem ter endereços: até você atualizar de novo, os seus bots não entram com logins salvos, e os conectores que usam um segredo esperam.",
+          "`j3-bots update --rollback` para a 0.20.0 devolve os bancos de dados do snapshot, e o globo volta a aparecer só enquanto um bot está numa aba, na web e no Android. O Bot Management continua ligado no seu hub no Telegram, mas um servidor 0.20.0 que o tinha como desligado pede o token de cada bot até você colar o token do seu hub de novo em Configurações → Telegram. Os apps continuam falando com o servidor mais antigo. Um navegador vinculado pelo J3 Link espera, com os logins como estavam, até o servidor voltar à 0.21.0. Um servidor 0.20.0 não consegue ler os segredos que a 0.21.0 guardou, já que eles podem ter endereços e cartões: até você atualizar de novo, os seus bots não entram com logins salvos, e os conectores que usam um segredo esperam.",
       },
     },
     {
@@ -461,6 +486,13 @@ export const v0_21_0: ReleaseNotes = {
             en: "Saving and filling your addresses was checked by tests on made-up pages in Chrome. Bringing addresses in from another browser was checked by tests on made-up profiles. Neither has been tried on real shops or sign-up forms yet.",
             "pt-BR":
               "Salvar e preencher os seus endereços foi conferido por testes em páginas inventadas no Chrome. Trazer endereços de outro navegador foi conferido por testes em perfis inventados. Nenhum dos dois foi testado ainda em lojas ou cadastros de verdade.",
+          },
+        },
+        {
+          text: {
+            en: "Saving and filling your cards, a payment service’s card fields inside a shop’s page included, was checked by tests on made-up pages in the desktop app. Bringing cards in from Chrome was checked by tests on made-up profiles, and Touch ID not at all, since no Mac ran the tests. None of it has been tried on a real shop yet.",
+            "pt-BR":
+              "Salvar e preencher os seus cartões, incluindo os campos de cartão de um serviço de pagamento dentro da página de uma loja, foi conferido por testes em páginas inventadas no app para computador. Trazer cartões do Chrome foi conferido por testes em perfis inventados, e o Touch ID não foi conferido, já que nenhum Mac rodou os testes. Nada disso foi testado ainda numa loja de verdade.",
           },
         },
         {
@@ -550,6 +582,41 @@ export const v0_21_0: ReleaseNotes = {
             en: "On the phone, Settings → Secrets shows an address and renames it; you change its fields on the web or the desktop app.",
             "pt-BR":
               "No celular, Configurações → Segredos mostra um endereço e o renomeia; você muda os campos dele na web ou no app para computador.",
+          },
+        },
+        {
+          text: {
+            en: "Before a card is filled, Windows and Linux ask with J3 Bots’ own question, not Windows Hello or the system’s lock.",
+            "pt-BR":
+              "Antes de preencher um cartão, o Windows e o Linux perguntam com a pergunta do próprio J3 Bots, não com o Windows Hello nem com o bloqueio do sistema.",
+          },
+        },
+        {
+          text: {
+            en: "Clicking into the shop’s own card field doesn’t fill a payment service’s fields inside the page, as in Chrome: click into the service’s own card number field instead.",
+            "pt-BR":
+              "Clicar no campo de cartão da própria loja não preenche os campos de um serviço de pagamento dentro da página, como no Chrome: clique no campo do número do cartão do próprio serviço.",
+          },
+        },
+        {
+          text: {
+            en: "A bot fills a card only into the page itself, not into a payment service’s fields inside it.",
+            "pt-BR":
+              "Um bot só preenche um cartão na própria página, não nos campos de um serviço de pagamento dentro dela.",
+          },
+        },
+        {
+          text: {
+            en: "Cards can’t be brought in from Firefox, nor from any browser on Windows, nor the cards of your Google account. On a Mac, bringing in sign-ins and cards may ask for your Keychain twice.",
+            "pt-BR":
+              "Não dá para trazer cartões do Firefox, nem de nenhum navegador no Windows, nem os cartões da sua conta Google. Num Mac, trazer logins e cartões pode pedir o seu Keychain duas vezes.",
+          },
+        },
+        {
+          text: {
+            en: "On the phone, Settings → Secrets shows a card and renames it; you change it on the web or the desktop app.",
+            "pt-BR":
+              "No celular, Configurações → Segredos mostra um cartão e o renomeia; você o muda na web ou no app para computador.",
           },
         },
       ],

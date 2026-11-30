@@ -107,8 +107,9 @@ function SecretForm({
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<SecretsFailure | null>(null);
   const login = kind === "login";
-  // An address's fields are changed on a computer: here, its name.
+  // An address's or a card's fields are changed on a computer: here, its name.
   const address = kind === "address";
+  const card = kind === "card";
   const hasTotp = secret?.kind._tag === "login" && secret.kind.hasTotp;
   const secretName = secretNameOf(name);
   const origins = typedOrigins(sites);
@@ -208,6 +209,8 @@ function SecretForm({
       />
       {address ? (
         <Text className="text-sm text-muted-foreground">{t("secrets.address.editElsewhere")}</Text>
+      ) : card ? (
+        <Text className="text-sm text-muted-foreground">{t("secrets.card.editElsewhere")}</Text>
       ) : login ? (
         <>
           <TextField

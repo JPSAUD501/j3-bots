@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
-import type { AddressFields } from "@j3-bots/contracts";
+import type { AddressFields, CardFields } from "@j3-bots/contracts";
 import type {
   ImportBrowser,
   ImportedBookmark,
@@ -52,21 +52,33 @@ export type AddressesWriter = (
 ) => Promise<{ readonly added: number } | null>;
 
 /**
+ * Saves cards brought in to the server's secrets, for the person (decision
+ * 0146): how many it saved, or `null` when it could not.
+ */
+export type CardsWriter = (
+  cards: ReadonlyArray<CardFields>,
+) => Promise<{ readonly added: number } | null>;
+
+/**
  * In the desktop app, bringing another browser's data into its browser: the
  * person picks a profile of another browser on this computer, sees what it
  * holds, and chooses what comes in. Its sign-ins are read only once they ask
  * for them, as the system may ask them first, and come in site by site.
  * Bookmarks are offered only where the server keeps them (`bookmarks`), and
- * addresses where it keeps them and the secrets can be used (`addresses`).
+ * addresses and cards where it keeps them and the secrets can be used
+ * (`addresses`, `cards`). A card's number is read only when the person
+ * brings cards in, as the system may ask them first, as for sign-ins.
  */
 export function ImportSection({
   bridge,
   bookmarks,
   addresses,
+  cards,
 }: {
   readonly bridge: DesktopBrowserImport;
   readonly bookmarks: BookmarksWriter | null;
   readonly addresses: AddressesWriter | null;
+  readonly cards: CardsWriter | null;
 }) {
   const { t } = useI18n();
   const labelId = useId();
@@ -124,6 +136,7 @@ export function ImportSection({
               source={chosen}
               bookmarks={bookmarks}
               addresses={addresses}
+              cards={cards}
             />
           )}
         </>
@@ -149,6 +162,12 @@ interface Brought {
   readonly sites: number;
   /** How saving the addresses went: how many were saved, or `null` when none could be; absent while none were brought. */
   readonly addresses?: { readonly added: number | null };
+  /**
+   * How bringing the cards went: how many were saved, `null` when none
+   * could be, or `kept` when the system kept the browser's key; absent while
+   * none were brought.
+   */
+  readonly cards?: { readonly added: number | null } | "kept";
 }
 
 /** What one profile holds, and bringing in what the person chose of it. */
@@ -157,11 +176,13 @@ function SourceImport({
   source,
   bookmarks,
   addresses,
+  cards,
 }: {
   readonly bridge: DesktopBrowserImport;
   readonly source: ImportSource;
   readonly bookmarks: BookmarksWriter | null;
   readonly addresses: AddressesWriter | null;
+  readonly cards: CardsWriter | null;
 }) {
   const i18n = useI18n();
   const { t } = i18n;
@@ -170,6 +191,8 @@ function SourceImport({
   const [history, setHistory] = useState(true);
   const [withBookmarks, setWithBookmarks] = useState(true);
   const [withAddresses, setWithAddresses] = useState(true);
+  // Payment cards come in only when the person ticks them.
+  const [withCards, setWithCards] = useState(false);
   const [signIns, setSignIns] = useState<SignInsStep>({ _tag: "idle" });
   const [sites, setSites] = useState<ReadonlySet<string>>(new Set());
   const [run, setRun] = useState<Run>({ _tag: "idle" });
@@ -194,10 +217,26 @@ function SourceImport({
   // Offered until they are saved: what is saved already, a second run would not save again.
   const offersAddresses =
     addresses !== null && preview.addresses > 0 && (brought?.addresses?.added ?? null) === null;
+  const cardsSaved =
+    brought?.cards !== undefined && brought.cards !== "kept" && brought.cards.added !== null;
+  const offersCards =
+    cards !== null &&
+    preview.cards > 0 &&
+    (preview.cardsReach === "open" || preview.cardsReach === "ask") &&
+    !cardsSaved;
+  // Cards the app cannot read here: said, never offered.
+  const cardsOutOfReach =
+    cards !== null &&
+    preview.cards > 0 &&
+    (preview.cardsReach === "protected" || preview.cardsReach === "no-tool")
+      ? preview.cardsReach
+      : null;
   const chosenHistory = offersHistory && history;
   const chosenBookmarks = offersBookmarks && withBookmarks;
   const chosenAddresses = offersAddresses && withAddresses;
-  const nothingChosen = !chosenHistory && !chosenBookmarks && !chosenAddresses && sites.size === 0;
+  const chosenCards = offersCards && withCards;
+  const nothingChosen =
+    !chosenHistory && !chosenBookmarks && !chosenAddresses && !chosenCards && sites.size === 0;
   const readSignIns = () => {
     setSignIns({ _tag: "reading" });
     void bridge.signIns(source.id).then((read) => setSignIns(read ?? { _tag: "unreadable" }));
@@ -212,6 +251,7 @@ function SourceImport({
         history: chosenHistory,
         sites: [...sites],
         addresses: chosenAddresses,
+        cards: chosenCards,
       })
       .then(async (result): Promise<Run> => {
         if (result === null || result._tag === "unreadable") return { _tag: "failed" };
@@ -233,12 +273,21 @@ function SourceImport({
             : result.addresses.length === 0
               ? { added: 0 }
               : await addresses(result.addresses);
+        const cardsSaved =
+          result.cards === null || cards === null
+            ? null
+            : result.cards._tag === "kept"
+              ? ("kept" as const)
+              : result.cards.cards.length === 0
+                ? { added: 0 }
+                : { added: (await cards(result.cards.cards))?.added ?? null };
         // What was not ticked keeps Bring in; with nothing of it, the button goes, and focus,
         // which was on it, goes to what came, in the same step, before the dialog takes it back.
         const buttonGoes =
           !(offersHistory && !chosenHistory) &&
           !(offersBookmarks && !chosenBookmarks) &&
-          !(offersAddresses && !chosenAddresses);
+          !(offersAddresses && !chosenAddresses) &&
+          !(offersCards && !chosenCards);
         flushSync(() => {
           setBrought((before) => ({
             history: chosenHistory
@@ -257,6 +306,11 @@ function SourceImport({
               : before?.addresses === undefined
                 ? {}
                 : { addresses: before.addresses }),
+            ...(cardsSaved !== null
+              ? { cards: cardsSaved }
+              : before?.cards === undefined
+                ? {}
+                : { cards: before.cards }),
           }));
           // The sign-ins read were brought in or dropped: picking more sites reads them again.
           setSignIns({ _tag: "idle" });
@@ -281,13 +335,14 @@ function SourceImport({
     offersHistory ||
     offersBookmarks ||
     offersAddresses ||
+    offersCards ||
     (signIns._tag === "sites" && signIns.sites.length > 0);
 
   return (
     <div className="flex flex-col gap-3 rounded-md border border-border p-3">
       {/* Always there, so what is brought in is announced as it comes, and focus can rest on it. */}
       <div ref={resultLine} role="status" tabIndex={-1} className="outline-none empty:sr-only">
-        {brought !== null && <BroughtLines brought={brought} />}
+        {brought !== null && <BroughtLines brought={brought} browser={browser} />}
       </div>
       {offersHistory && (
         <CheckLine checked={history} onChange={setHistory}>
@@ -310,6 +365,27 @@ function SourceImport({
       {offersAddresses && withAddresses && (
         <p className="text-2xs text-muted-foreground">
           {t("desktopBrowser.import.addressesForYou")}
+        </p>
+      )}
+      {offersCards && (
+        <CheckLine checked={withCards} onChange={setWithCards}>
+          {i18n.plural("desktopBrowser.import.cards", preview.cards)}
+        </CheckLine>
+      )}
+      {offersCards && withCards && (
+        <p className="text-2xs text-muted-foreground">
+          {preview.cardsReach === "ask" && `${t("desktopBrowser.import.cardsAsk", { browser })} `}
+          {t("desktopBrowser.import.cardsForYou")}
+        </p>
+      )}
+      {cardsOutOfReach !== null && (
+        <p className="text-xs text-muted-foreground">
+          {t(
+            cardsOutOfReach === "protected"
+              ? "desktopBrowser.import.cardsProtected"
+              : "desktopBrowser.import.cardsNoTool",
+            { browser },
+          )}
         </p>
       )}
       <div className="flex flex-col gap-2">
@@ -478,7 +554,13 @@ function SitePicker({
 }
 
 /** What the runs brought in, where the choices they took were. */
-function BroughtLines({ brought }: { readonly brought: Brought }) {
+function BroughtLines({
+  brought,
+  browser,
+}: {
+  readonly brought: Brought;
+  readonly browser: string;
+}) {
   const i18n = useI18n();
   const { t } = i18n;
   const said = [
@@ -492,11 +574,24 @@ function BroughtLines({ brought }: { readonly brought: Brought }) {
     brought.addresses?.added != null && brought.addresses.added > 0
       ? i18n.plural("desktopBrowser.import.done.addresses", brought.addresses.added)
       : null,
+    brought.cards !== undefined &&
+    brought.cards !== "kept" &&
+    brought.cards.added !== null &&
+    brought.cards.added > 0
+      ? i18n.plural("desktopBrowser.import.done.cards", brought.cards.added)
+      : null,
   ].filter((line) => line !== null);
   const addressesFailed = brought.addresses !== undefined && brought.addresses.added === null;
+  const cardsFailed =
+    brought.cards !== undefined && brought.cards !== "kept" && brought.cards.added === null;
+  const cardsKept = brought.cards === "kept";
   return (
     <div className="flex flex-col gap-1">
-      {said.length === 0 && brought.bookmarks?.complete !== false && !addressesFailed ? (
+      {said.length === 0 &&
+      brought.bookmarks?.complete !== false &&
+      !addressesFailed &&
+      !cardsFailed &&
+      !cardsKept ? (
         <span className="text-xs text-muted-foreground">
           {t("desktopBrowser.import.done.nothing")}
         </span>
@@ -521,6 +616,14 @@ function BroughtLines({ brought }: { readonly brought: Brought }) {
       {addressesFailed && (
         <span className="text-2xs text-blocked">
           {t("desktopBrowser.import.done.addressesFailed")}
+        </span>
+      )}
+      {cardsFailed && (
+        <span className="text-2xs text-blocked">{t("desktopBrowser.import.done.cardsFailed")}</span>
+      )}
+      {cardsKept && (
+        <span className="text-2xs text-muted-foreground">
+          {t("desktopBrowser.import.done.cardsKept", { browser })}
         </span>
       )}
     </div>

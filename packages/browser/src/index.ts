@@ -15,13 +15,18 @@ export {
 export { hostErrorOf } from "./driver/errors.ts";
 export { withoutBoxes, withoutFrameBoxes } from "./driver/frameBoxes.ts";
 export { asksForPassword, fillSignIn, watchSignIns } from "./driver/pageScripts.ts";
-export { formFillResultOf } from "./driver/formFill.ts";
+export { formFillResultOf, pageValues } from "./driver/formFill.ts";
 export {
   type AddressPart,
   addressPartOf,
-  fillAddressDeclaration,
+  cardFrameDeclaration,
+  type CardPart,
+  cardPartOf,
+  fillCardFrameDeclaration,
+  fillFormDeclaration,
   type PageAddress,
-  watchAddressesSource,
+  type PageCard,
+  watchFormsSource,
 } from "./driver/formScripts.ts";
 export type { OwnViewport } from "./driver/emulation.ts";
 export { fetchIconFile, type IconFetch, type IconNetwork, makeIconFetch } from "./iconFetch.ts";

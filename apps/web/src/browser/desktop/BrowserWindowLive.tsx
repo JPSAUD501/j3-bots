@@ -12,7 +12,7 @@ import { ThemeRuntime } from "../../themes/ThemeRuntime";
 import { useReportWindowControls } from "../../live/windowControls";
 import { BrowserProvider, useBrowser } from "../context";
 import { DesktopBrowser } from "./DesktopBrowser";
-import { useBrowserAddresses } from "./addresses";
+import { useBrowserForms } from "./forms";
 import { useBrowserLogins } from "./logins";
 import { useBarPresence } from "./presence/bar";
 import { usePageNamer } from "./internal/InternalPage";
@@ -67,7 +67,7 @@ function WindowBrowser({
   const { source } = useBrowser();
   const view = useReadable(secrets.view);
   const logins = useBrowserLogins({ view, intents: secrets });
-  const addresses = useBrowserAddresses({ view, intents: secrets });
+  const forms = useBrowserForms({ view, intents: secrets });
   // Here whenever `app` is: both are the app's bridge, decoded.
   if (desktopExtensions === null) return null;
   return (
@@ -77,7 +77,7 @@ function WindowBrowser({
       bookmarks={source.bookmarks}
       presence={presence}
       logins={logins}
-      addresses={addresses}
+      forms={forms}
       // The person's sign-ins are kept in the main window's settings.
       onSignIns={() => app.browser.command({ _tag: "signIns" })}
     />

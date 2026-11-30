@@ -11,6 +11,7 @@ import Migration0001 from "./migrations/0001_initial.ts";
 import Migration0002 from "./migrations/0002_secrets.ts";
 import Migration0003 from "./migrations/0003_for_you.ts";
 import Migration0004 from "./migrations/0004_addresses.ts";
+import Migration0005 from "./migrations/0005_cards.ts";
 
 // The secrets' files as they are on the disk (docs/architecture/server.md,
 // "Secrets"): their database and its migrations, the key file and the key
@@ -29,6 +30,7 @@ export const migrations = SqliteMigrator.fromRecord({
   "2_secrets": Migration0002,
   "3_for_you": Migration0003,
   "4_addresses": Migration0004,
+  "5_cards": Migration0005,
 });
 
 /** The first line of the key file, which says what the second holds. */

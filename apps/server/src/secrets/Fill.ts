@@ -9,6 +9,7 @@ import {
   FillRefusal,
   type FormFill,
   FormFillOutcome,
+  type FormKind,
   FormFillRefusal,
   type Secret,
   type SecretName,
@@ -55,10 +56,12 @@ import { Secrets } from "./Secrets.ts";
 // and the tab's text all lack it (`docs/architecture/security.md`, "Filling a
 // login").
 //
-// A bot's `fill_form` fills a saved address the same way (decision 0144;
-// "Filling a form"): pinned, the tab held, the page checked, then the host
-// fills the focused field's form (`tab.fillForm`). An address is for every
-// site, so the page needs only be one a secret is filled on.
+// A bot's `fill_form` fills a saved address or card the same way (decisions
+// 0144 and 0146; "Filling a form"): pinned, the tab held, the page checked,
+// then the host fills the focused field's form (`tab.fillForm`). An address
+// or a card is for every site, so the page needs only be one a secret is
+// filled on. The bot's access to it is the person's say: a bot's fill of a
+// card asks no one.
 
 /** What a fill asks, from a bot's `fill_credential`. */
 export interface FillRequest {
@@ -105,7 +108,7 @@ interface Seen {
   typed: boolean;
 }
 
-/** What a form's fill saw, for its step: the page's origin and the address, once known. */
+/** What a form's fill saw, for its step: the page's origin and the address or card, once known. */
 interface FormSeen {
   origin: SiteOrigin | null;
   secret: Secret | null;
@@ -184,10 +187,20 @@ const WORDS: Record<FillOutcome["_tag"], string> = {
 const encodeOutcome = Schema.encodeEffect(Schema.toCodecJson(FillOutcome));
 const decodeOutcome = Schema.decodeUnknownEffect(Schema.toCodecJson(FillOutcome));
 
-const FORM_WORDS: Record<FormFillOutcome["_tag"], string> = {
-  filled: "Filled a form with a saved address",
-  refused: "Did not fill a form with a saved address",
+const FORM_WORDS: Record<FormKind, Record<FormFillOutcome["_tag"], string>> = {
+  address: {
+    filled: "Filled a form with a saved address",
+    refused: "Did not fill a form with a saved address",
+  },
+  card: {
+    filled: "Filled a form with a saved card",
+    refused: "Did not fill a form with a saved card",
+  },
 };
+
+/** The kind of form secret a fill used: an address until one is known. */
+const formKindOf = (secret: Secret | null): FormKind =>
+  secret?.kind._tag === "card" ? "card" : "address";
 
 const encodeFormOutcome = Schema.encodeEffect(Schema.toCodecJson(FormFillOutcome));
 const decodeFormOutcome = Schema.decodeUnknownEffect(Schema.toCodecJson(FormFillOutcome));
@@ -459,7 +472,7 @@ export const layer = Layer.effect(
     );
 
     // -----------------------------------------------------------------------
-    // A saved address, into the focused field's form (`fill_form`)
+    // A saved address or card, into the focused field's form (`fill_form`)
 
     /** The secrets the bot may use, for a form's fill. */
     const usableForForm = (botId: BotId) =>
@@ -469,15 +482,18 @@ export const layer = Layer.effect(
         ),
       );
 
-    /** The address named `name` among `secrets`, the bot's: `unknown-secret` when none is. */
-    const addressNamed = (all: ReadonlyArray<Secret>, name: string) => {
-      const found = all.find((secret) => secret.name === name && secret.kind._tag === "address");
+    /** The address or card named `name` among `secrets`, the bot's: `unknown-secret` when none is. */
+    const formNamed = (all: ReadonlyArray<Secret>, name: string) => {
+      const found = all.find(
+        (secret) =>
+          secret.name === name && (secret.kind._tag === "address" || secret.kind._tag === "card"),
+      );
       return found === undefined
         ? Effect.fail(formRefused("unknown-secret"))
         : Effect.succeed(found);
     };
 
-    /** The fill itself, once the bot and the address are known to allow it: how many fields took a value. */
+    /** The fill itself, once the bot and the address or card are known to allow it: how many fields took a value. */
     const fillFormTab = Effect.fn("CredentialFills.fillFormTab")(function* (
       request: FormFillRequest,
       claim: Claimed,
@@ -494,10 +510,11 @@ export const layer = Layer.effect(
       const { url, origin } = page;
       seen.origin = origin;
       const botId = request.caller.botId;
-      seen.secret = yield* addressNamed(yield* usableForForm(botId), name);
+      seen.secret = yield* formNamed(yield* usableForForm(botId), name);
       // A host before 0.21 has no form's fill.
-      if (!(yield* tabs.fillsForms(tab))) return yield* formRefused("unavailable");
-      const { address, secret } = yield* secrets.addressValues(seen.secret.id).pipe(
+      const kind = seen.secret.kind._tag === "card" ? "card" : "address";
+      if (!(yield* tabs.fillsForms(tab, kind))) return yield* formRefused("unavailable");
+      const { values, secret } = yield* secrets.formValues(seen.secret.id).pipe(
         Effect.catchTags({
           NotFound: () => Effect.fail(formRefused("unknown-secret")),
           Conflict: () => Effect.fail(formRefused("unavailable")),
@@ -509,23 +526,23 @@ export const layer = Layer.effect(
       if (hold.onIt.some((other) => !accessAllows(secret.access, other)))
         return yield* formRefused("bots");
       // Again right before filling, as for a login.
-      const still = yield* addressNamed(yield* usableForForm(botId), name);
+      const still = yield* formNamed(yield* usableForForm(botId), name);
       if (still.id !== secret.id) return yield* formRefused("unknown-secret");
       if (!(yield* claim.stillOpen)) return yield* formRefused("stopped");
       if (yield* hold.preempted) return yield* formRefused("held");
       // The host fills only at `url`: a page that moved since is filled with nothing.
-      const filled = yield* hold.host
-        .fillForm({ tab, url, values: { _tag: "address", address } })
-        .pipe(
-          // Its reason only: the detail of a page's failure could quote a field.
-          Effect.tapError((error) =>
-            Effect.logWarning(
-              "A browser host did not finish a form's fill; some fields may be filled",
-            ).pipe(Effect.annotateLogs({ reason: error.reason })),
-          ),
-          Effect.mapError(() => formRefused("unavailable")),
-        );
-      if (filled._tag === "refused") return yield* formRefused(filled.reason);
+      const filled = yield* hold.host.fillForm({ tab, url, values }).pipe(
+        // Its reason only: the detail of a page's failure could quote a field.
+        Effect.tapError((error) =>
+          Effect.logWarning(
+            "A browser host did not finish a form's fill; some fields may be filled",
+          ).pipe(Effect.annotateLogs({ reason: error.reason })),
+        ),
+        Effect.mapError(() => formRefused("unavailable")),
+      );
+      // A person's confirmation is asked on their own fill alone: a host that asks one here failed.
+      if (filled._tag === "refused")
+        return yield* formRefused(filled.reason === "declined" ? "unavailable" : filled.reason);
       seen.filled = true;
       return filled.fields;
     }, Effect.scoped);
@@ -538,7 +555,7 @@ export const layer = Layer.effect(
     ) {
       const name = Option.getOrNull(nameFromBot(request.secret));
       if (name === null) return yield* formRefused("unknown-secret");
-      yield* addressNamed(yield* usableForForm(request.caller.botId), name);
+      yield* formNamed(yield* usableForForm(request.caller.botId), name);
       const current = yield* tabs.toolTab(request.caller.botId, undefined);
       if (Option.isNone(current)) return yield* formRefused("no-tab");
       const tab = current.value.ref;
@@ -575,7 +592,7 @@ export const layer = Layer.effect(
       const formFill: FormFill = {
         name: request.secret,
         secretId: seen.secret?.id ?? null,
-        kind: "address",
+        kind: formKindOf(seen.secret),
         origin: seen.origin,
         outcome,
       };
@@ -583,18 +600,19 @@ export const layer = Layer.effect(
         id: WorkStepId.make(`fill:${request.requestId}`),
         kind: "tool",
         tool: "form",
-        label: FORM_WORDS[outcome._tag],
+        label: FORM_WORDS[formKindOf(seen.secret)][outcome._tag],
         status: outcome._tag === "filled" ? "completed" : "failed",
         startedAt,
         finishedAt: yield* DateTime.now,
         formFill,
       });
       yield* Effect.logInfo(
-        outcome._tag === "filled" ? "A saved address was filled" : "A saved address was not filled",
+        outcome._tag === "filled" ? "A saved form was filled" : "A saved form was not filled",
       ).pipe(
         Effect.annotateLogs({
           botId: request.caller.botId,
           secretId: seen.secret?.id ?? null,
+          kind: formKindOf(seen.secret),
           outcome: outcome._tag,
           fields: outcome._tag === "filled" ? outcome.fields : null,
           reason: outcome._tag === "refused" ? outcome.reason : null,
@@ -629,7 +647,7 @@ export const layer = Layer.effect(
           })
           .pipe(
             Effect.catchCause(() =>
-              Effect.logWarning("Where an address was used last could not be recorded").pipe(
+              Effect.logWarning("Where a saved form was used last could not be recorded").pipe(
                 Effect.annotateLogs({ secretId: secret.id }),
               ),
             ),

@@ -24,8 +24,9 @@ import {
 // The person's own addresses in the desktop's browser: they send a checkout
 // form on a fake shop on this computer, at a name under `localhost`, the
 // strip offers to save the address, and it is saved in Secrets for them and
-// no bot; back on the checkout, a click into a field lists it under the
-// field, and the row picked fills the form. The address reaches the tab's
+// no bot, and the card the form held is offered after it; back on the
+// checkout, a click into a field lists it under the field, and the row
+// picked fills the form. The address reaches the tab's
 // page and the server, and the app's own pages only as the line that names
 // it. Needs the web client built and a display (`xvfb-run`), as the smoke
 // does. No real site is touched.
@@ -182,6 +183,11 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* Effect.promise(async () => {
           await offer.getByText("Ana Souza, 12 Example Street").waitFor({ timeout: STEP });
           await offer.getByRole("button", { name: "Save" }).click();
+          // The card the same form held is offered next; the person keeps it out, and then
+          // reads that the address was saved.
+          const card = window.getByRole("region", { name: "Save card" });
+          await card.getByText("Visa •••• 1111").waitFor({ timeout: STEP });
+          await card.getByRole("button", { name: "Not now" }).click();
           await window.getByText("Address saved.", { exact: false }).waitFor({ timeout: STEP });
         });
 
@@ -194,7 +200,8 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         if (kept === undefined) return assert.fail("no address saved");
         assert.isTrue(kept.forYou);
         assert.deepStrictEqual(kept.access, { _tag: "bots", botIds: [] });
-        const values = yield* secrets.addressValues(kept.id).pipe(Effect.orDie);
+        const { values } = yield* secrets.formValues(kept.id).pipe(Effect.orDie);
+        if (values._tag !== "address") return assert.fail("not an address");
         assert.deepStrictEqual(Redacted.value(values.address), {
           name: "Ana Souza",
           organization: "",

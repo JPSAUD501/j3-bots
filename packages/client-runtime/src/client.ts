@@ -55,6 +55,7 @@ import type {
   FormSaveOutcome,
   PersonFormOutcome,
   SavedAddress,
+  SavedCard,
   AddressesImported,
   BrowserTabRef,
   BrowserViewArea,
@@ -290,6 +291,8 @@ export interface SecretsHandle {
   ) => Promise<Secrets.SecretsResult<PersonFillOutcome>>;
   /** See `Secrets.revealAddress`. */
   readonly revealAddress: (id: SecretId) => Promise<Secrets.SecretsResult<SavedAddress>>;
+  /** See `Secrets.revealCard`. */
+  readonly revealCard: (id: SecretId) => Promise<Secrets.SecretsResult<SavedCard>>;
   /** See `Secrets.autofillForTab`. */
   readonly autofillForTab: (
     tab: BrowserTabRef,
@@ -315,6 +318,10 @@ export interface SecretsHandle {
   /** See `Secrets.importAddresses`. */
   readonly importAddresses: (
     addresses: ReadonlyArray<SavedAddress>,
+  ) => Promise<Secrets.SecretsResult<AddressesImported>>;
+  /** See `Secrets.importCards`. */
+  readonly importCards: (
+    cards: ReadonlyArray<SavedCard>,
   ) => Promise<Secrets.SecretsResult<AddressesImported>>;
 }
 
@@ -1018,6 +1025,8 @@ export interface J3Client {
   readonly personLogins: Readable<boolean>;
   /** See `Roster.addresses`: whether the server keeps addresses, which the desktop's browser fills. */
   readonly addresses: Readable<boolean>;
+  /** See `Roster.cards`: whether the server keeps cards, which the desktop's browser fills. */
+  readonly cards: Readable<boolean>;
   /** Every tab, live while held; see `Browser.allTabs`. */
   readonly openAllBrowserTabs: () => LoadedHandle<ReadonlyArray<SharedBrowserTab>>;
   /** Opens a tab for the person, at `url` or blank; see `Browser.open`. */
@@ -1544,11 +1553,13 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
       accountsForTab: (tab) => run.promise(services.secrets.accountsForTab(tab)),
       fillTab: (tab, id) => run.promise(services.secrets.fillTab(tab, id)),
       revealAddress: (id) => run.promise(services.secrets.revealAddress(id)),
+      revealCard: (id) => run.promise(services.secrets.revealCard(id)),
       autofillForTab: (tab, kind) => run.promise(services.secrets.autofillForTab(tab, kind)),
       fillFormTab: (tab, id) => run.promise(services.secrets.fillFormTab(tab, id)),
       matchFormOffer: (tab, offer) => run.promise(services.secrets.matchFormOffer(tab, offer)),
       saveFormFromTab: (tab, offer) => run.promise(services.secrets.saveFormFromTab(tab, offer)),
       importAddresses: (addresses) => run.promise(services.secrets.importAddresses(addresses)),
+      importCards: (cards) => run.promise(services.secrets.importCards(cards)),
     },
     signIns: services.providerSetup.signIns,
     signIn: (account, openPage) => fire(services.providerSetup.signIn(account, openPage)),
@@ -1680,6 +1691,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
     sharedBrowser: services.roster.sharedBrowser,
     personLogins: services.roster.personLogins,
     addresses: services.roster.addresses,
+    cards: services.roster.cards,
     openAllBrowserTabs: () => {
       const { value, release } = hold(services.browser.allTabs);
       return { state: value, release };

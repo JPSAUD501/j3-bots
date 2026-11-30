@@ -91,6 +91,8 @@ export function SecretField({
   maxLength,
   describedBy,
   autoComplete = "off",
+  inputMode,
+  placeholder,
 }: {
   readonly label: string;
   readonly value: string;
@@ -102,6 +104,8 @@ export function SecretField({
   readonly maxLength?: number;
   readonly describedBy?: string;
   readonly autoComplete?: "off" | "current-password";
+  readonly inputMode?: "numeric";
+  readonly placeholder?: string;
 }) {
   const id = useId();
   const hintId = useId();
@@ -119,6 +123,8 @@ export function SecretField({
         value={value}
         maxLength={maxLength}
         autoComplete={autoComplete}
+        inputMode={inputMode}
+        placeholder={placeholder}
         spellCheck={false}
         aria-invalid={invalid}
         aria-describedby={described === "" ? undefined : described}

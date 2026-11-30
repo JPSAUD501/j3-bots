@@ -14,6 +14,7 @@ import {
 } from "@j3-bots/client-runtime";
 import {
   type AddressFields,
+  type CardFields,
   Conflict,
   DeviceId,
   type EntryId,
@@ -43,7 +44,8 @@ export type SampleValues =
       readonly totp: string | null;
     }
   | { readonly _tag: "value"; readonly value: string }
-  | { readonly _tag: "address"; readonly address: AddressFields };
+  | { readonly _tag: "address"; readonly address: AddressFields }
+  | { readonly _tag: "card"; readonly card: CardFields };
 
 interface Options {
   readonly state: SecretsState;
@@ -73,19 +75,28 @@ const changedValues = (values: SampleValues, changes: SecretChanges): SampleValu
   const read = (value: Redacted.Redacted<string> | undefined, kept: string) =>
     value === undefined ? kept : Redacted.value(value);
   const forLogin = [changes.origins, changes.username, changes.password, changes.totp];
+  const forLoginChanged = forLogin.some((change) => change !== undefined);
   if (values._tag === "value") {
-    if (forLogin.some((change) => change !== undefined) || changes.address !== undefined)
-      return null;
+    if (forLoginChanged || changes.address !== undefined || changes.card !== undefined) return null;
     return { _tag: "value", value: read(changes.value, values.value) };
   }
   if (values._tag === "address") {
-    if (forLogin.some((change) => change !== undefined) || changes.value !== undefined) return null;
+    if (forLoginChanged || changes.value !== undefined || changes.card !== undefined) return null;
     return {
       _tag: "address",
       address: changes.address === undefined ? values.address : Redacted.value(changes.address),
     };
   }
-  if (changes.value !== undefined || changes.address !== undefined) return null;
+  if (values._tag === "card") {
+    if (forLoginChanged || changes.value !== undefined || changes.address !== undefined)
+      return null;
+    return {
+      _tag: "card",
+      card: changes.card === undefined ? values.card : Redacted.value(changes.card),
+    };
+  }
+  if (changes.value !== undefined || changes.address !== undefined || changes.card !== undefined)
+    return null;
   return {
     _tag: "login",
     username: read(changes.username, values.username),
@@ -161,6 +172,8 @@ export function sampleSecrets({ state, secrets = [], onSaved, now }: Options): S
           return { _tag: "value", value: Redacted.value(draft.value) };
         case "address":
           return { _tag: "address", address: Redacted.value(draft.address) };
+        case "card":
+          return { _tag: "card", card: Redacted.value(draft.card) };
       }
     })();
     saved.set(secret.id, { secret, values });
@@ -245,7 +258,11 @@ export function sampleSecrets({ state, secrets = [], onSaved, now }: Options): S
       if (closed !== null) return closed;
       const values = saved.get(id)?.values;
       const value =
-        values === undefined || values._tag === "address" || field === "address"
+        values === undefined ||
+        values._tag === "address" ||
+        values._tag === "card" ||
+        field === "address" ||
+        field === "card"
           ? null
           : values._tag === "value"
             ? field === "value"
@@ -271,6 +288,17 @@ export function sampleSecrets({ state, secrets = [], onSaved, now }: Options): S
         lastReveal: { at: now(), deviceId: DeviceId.make("sample-device"), field: "address" },
       }));
       return done(Redacted.make(values.address));
+    },
+    revealCard: (id) => {
+      const closed = unavailable();
+      if (closed !== null) return closed;
+      const values = saved.get(id)?.values;
+      if (values?._tag !== "card") return gone();
+      void replace(id, (secret) => ({
+        ...secret,
+        lastReveal: { at: now(), deviceId: DeviceId.make("sample-device"), field: "card" },
+      }));
+      return done(Redacted.make(values.card));
     },
     totpPreview: (id) => {
       const closed = unavailable();
@@ -337,6 +365,27 @@ export function sampleSecrets({ state, secrets = [], onSaved, now }: Options): S
         });
       }
       return done({ added, unchanged: addresses.length - added });
+    },
+    importCards: (cards) => {
+      const closed = unavailable();
+      if (closed !== null) return closed;
+      const kept = [...saved.values()].flatMap(({ values }) =>
+        values._tag === "card" ? [values.card.number] : [],
+      );
+      let added = 0;
+      for (const card of cards) {
+        const { number } = Redacted.value(card);
+        if (kept.includes(number)) continue;
+        kept.push(number);
+        added += 1;
+        store({
+          name: SecretName.make(`imported-card-${added}`),
+          draft: { _tag: "card", card },
+          access: { _tag: "bots", botIds: [] },
+          forYou: true,
+        });
+      }
+      return done({ added, unchanged: cards.length - added });
     },
   };
 }

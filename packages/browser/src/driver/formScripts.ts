@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Functions that run in an isolated world of a page's top frame, for saved
-// addresses (decision 0144). The host sends each one's source, so none may use
-// anything outside its own body: the fill and the watcher take the classifier,
-// `addressPartOf`, as their first argument, composed by the sources below.
+// Functions that run in an isolated world of a page's frame, for saved
+// addresses and cards (decisions 0144 and 0146). The host sends each one's
+// source, so none may use anything outside its own body: the fills and the
+// watcher take the classifiers, `addressPartOf` and `cardPartOf`, as
+// arguments, composed by the sources below.
 //
 // As in `pageScripts.ts`, the page's own names are declared here for this module
 // alone: a program that imports the driver, such as the server's, has no DOM
@@ -36,6 +37,7 @@ interface FormControl extends FormElement {
 
 interface FormInput extends FormControl {
   readonly type: string;
+  readonly maxLength: number;
   readonly readOnly: boolean;
   readonly placeholder: string;
 }
@@ -109,6 +111,8 @@ declare const addEventListener: (
 ) => void;
 declare const self: unknown;
 declare const top: unknown;
+declare const innerWidth: number;
+declare const innerHeight: number;
 
 /**
  * The part of an address a form's field takes. `street` is the whole street
@@ -274,6 +278,227 @@ export const addressPartOf = (field: unknown): AddressPart | null => {
 };
 
 /**
+ * The part of a card a form's field takes: `expiry` is month and year in one
+ * field ("04/29"), `month` and `year` each apart.
+ */
+export type CardPart = "number" | "holder" | "expiry" | "month" | "year";
+
+/** A card as the fill takes it and the watcher reports it: `CardFields` in the page, a part the fill leaves alone empty. */
+export interface PageCard {
+  readonly number: string;
+  readonly holder: string;
+  readonly expiryMonth: string;
+  readonly expiryYear: string;
+}
+
+/**
+ * The part of a card `field` takes, or null for an element that takes none,
+ * as `addressPartOf` reads an address's: the `autocomplete` attribute first,
+ * then what names the field, in English, Portuguese and Spanish. A card's
+ * security code is never one: no card here keeps it.
+ */
+export const cardPartOf = (field: unknown): CardPart | null => {
+  if (!(field instanceof HTMLInputElement) && !(field instanceof HTMLSelectElement)) return null;
+  if (
+    field instanceof HTMLInputElement &&
+    !["text", "tel", "number", "search", ""].includes(field.type)
+  )
+    return null;
+  const tokens = (field.getAttribute("autocomplete") ?? "")
+    .toLowerCase()
+    .trim()
+    .split(/\s+/)
+    .filter(
+      (token) =>
+        token !== "" && !token.startsWith("section-") && !["shipping", "billing"].includes(token),
+    );
+  const token = tokens.at(-1);
+  if (token !== undefined) {
+    const byToken: Readonly<Record<string, CardPart>> = {
+      "cc-number": "number",
+      "cc-name": "holder",
+      "cc-exp": "expiry",
+      "cc-exp-month": "month",
+      "cc-exp-year": "year",
+    };
+    const named = byToken[token];
+    if (named !== undefined) return named;
+    // Any other token a browser knows names something else: a security code, an address, a login.
+    if (
+      /^(cc-|tel|email|name|given-name|family-name|street|address|postal|country|bday|one-time|username|current-password|new-password|organization)/.test(
+        token,
+      )
+    )
+      return null;
+  }
+  const said = [
+    field.name,
+    field.id,
+    ...Array.from(field.labels ?? [], (label) => label.innerText),
+    field instanceof HTMLSelectElement ? "" : field.placeholder,
+    field.getAttribute("aria-label") ?? "",
+  ].join(" ");
+  const text = said
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ");
+  if (
+    /\b(cvv2?|cvc2?|csc|cid|security ?code|codigo de seguranca|codigo de seguridad|card ?code|verification)\b/.test(
+      text,
+    )
+  )
+    return null;
+  const card =
+    /\b(card|cc|cartao|tarjeta|credit|credito|debit|debito|payment|pagamento|pago)\b/.test(text);
+  const expiring =
+    /\b(exp|expir\w*|expiry|validade|valido|vencimento|vencimiento|valid ?thru|valid ?until)\b/.test(
+      text,
+    );
+  if (/\b(card ?number|cardnumber|ccnumber|cc ?num|ccnum)\b/.test(text)) return "number";
+  if (
+    /\b(card ?holder|cardholder|name on (the )?card|holder ?name|titular|nome impresso|nombre (en la )?tarjeta|cc ?name)\b/.test(
+      text,
+    )
+  )
+    return "holder";
+  if (card && /\b(name|nome|nombre)\b/.test(text)) return "holder";
+  if (card && /\b(number|numero|num)\b/.test(text)) return "number";
+  if (expiring || card) {
+    if (/\b(month|mes|mm)\b/.test(text) && !/\b(year|ano|yy|yyyy|aa|aaaa)\b/.test(text))
+      return "month";
+    if (/\b(year|ano|yy|yyyy|aa|aaaa)\b/.test(text) && !/\b(month|mes|mm)\b/.test(text))
+      return "year";
+    if (expiring) return "expiry";
+  }
+  if (/\bmm ?(yy|yyyy|aa|aaaa)\b/.test(text)) return "expiry";
+  return null;
+};
+
+/**
+ * Fills a card's fields with `card`, in one call with the checks that it
+ * may. In the frame the person asked from (`focused`), the focus must be on
+ * a field that takes part of a card, and the fields filled are its form's,
+ * or those of its document outside any form; at `url`, when one is given,
+ * the frame is that page, loaded. In another frame of the page (not
+ * `focused`), every card field its document shows takes its part. A part
+ * `card` leaves empty is left alone: the host gives a frame only what it
+ * may fill there. A field shown and enabled that is empty takes its part,
+ * the focused one whatever it holds; the page hears an input and a change,
+ * as from a browser's own autofill. Nothing is sent. Answers how many
+ * fields took a value, or why none did.
+ */
+const fillCard = (
+  partOf: (field: unknown) => CardPart | null,
+  url: string | null,
+  card: PageCard,
+  focusedOnly: boolean,
+): number | "field" | "navigated" | "loading" => {
+  if (url !== null && location.href !== url) return "navigated";
+  if (url !== null && document.readyState !== "complete") return "loading";
+  let focused = document.activeElement;
+  while (focused?.shadowRoot?.activeElement) focused = focused.shadowRoot.activeElement;
+  let scope: Array<unknown>;
+  if (focusedOnly) {
+    if (!(focused instanceof HTMLInputElement) && !(focused instanceof HTMLSelectElement))
+      return "field";
+    if (partOf(focused) === null) return "field";
+    const root = focused.getRootNode();
+    scope =
+      focused.form !== null
+        ? Array.from(focused.form.elements)
+        : root instanceof Document || root instanceof ShadowRoot
+          ? Array.from(root.querySelectorAll("input, select")).filter(
+              (element) =>
+                (element instanceof HTMLInputElement || element instanceof HTMLSelectElement) &&
+                element.form === null,
+            )
+          : [focused];
+  } else {
+    if (document.readyState === "loading") return "loading";
+    scope = Array.from(document.querySelectorAll("input, select"));
+  }
+  const shown = (field: FormInput | FormSelect) => {
+    if (field.disabled) return false;
+    if (field instanceof HTMLInputElement && field.readOnly) return false;
+    const box = field.getBoundingClientRect();
+    return box.width >= 1 && box.height >= 1 && getComputedStyle(field).visibility === "visible";
+  };
+  const told = (field: FormElement) => {
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  const month = card.expiryMonth;
+  const year = card.expiryYear;
+  let filled = 0;
+  for (const element of scope) {
+    if (!(element instanceof HTMLInputElement) && !(element instanceof HTMLSelectElement)) continue;
+    const part = partOf(element);
+    if (part === null || !shown(element)) continue;
+    if (element instanceof HTMLSelectElement) {
+      const chosen = element.options[element.selectedIndex];
+      if (element !== focused && element.selectedIndex > 0 && chosen?.defaultSelected !== true)
+        continue;
+      const wanted =
+        part === "month" && month !== ""
+          ? [month, String(Number(month))]
+          : part === "year" && year !== ""
+            ? [year, year.slice(2)]
+            : [];
+      if (wanted.length === 0) continue;
+      const option = Array.from(element.options).find(
+        (each) => wanted.includes(each.value.trim()) || wanted.includes(each.text.trim()),
+      );
+      if (option === undefined) continue;
+      element.value = option.value;
+      told(element);
+      filled += 1;
+      continue;
+    }
+    if (element !== focused && element.value !== "") continue;
+    const short = element.maxLength > 0 && element.maxLength <= 5;
+    const fourDigitYear = /yyyy|aaaa/i.test(element.placeholder);
+    const value =
+      part === "number"
+        ? card.number
+        : part === "holder"
+          ? card.holder
+          : month === "" || year === ""
+            ? ""
+            : part === "month"
+              ? month
+              : part === "year"
+                ? element.maxLength === 2 || /^(yy|aa)$/i.test(element.placeholder.trim())
+                  ? year.slice(2)
+                  : year
+                : short && !element.placeholder.includes("/")
+                  ? `${month}${year.slice(2)}`
+                  : `${month}/${fourDigitYear ? year : year.slice(2)}`;
+    if (value === "") continue;
+    element.value = value;
+    told(element);
+    if (element.value !== "") filled += 1;
+  }
+  return filled === 0 ? "field" : filled;
+};
+
+/**
+ * What the host needs to know of a frame before it gives the frame any of a
+ * card: whether the page lets it be filled (its permissions policy allows
+ * `autofill`), and whether it is shown (a frame of no size is not).
+ */
+const cardFrame = (): { readonly policy: boolean; readonly shown: boolean } => {
+  const policy: unknown = Reflect.get(document, "featurePolicy");
+  const allows: unknown =
+    typeof policy === "object" && policy !== null ? Reflect.get(policy, "allowsFeature") : null;
+  return {
+    policy: typeof allows === "function" && Reflect.apply(allows, policy, ["autofill"]) === true,
+    shown: innerWidth >= 1 && innerHeight >= 1,
+  };
+};
+
+/**
  * Fills the form of the focused field with `address`, in one call with the
  * checks that it may: the page is at `url`, loaded, and its focus is on a
  * field (through open shadow roots) that takes part of an address. The
@@ -432,34 +657,45 @@ const fillAddress = (
 };
 
 /**
- * Watches the top frame's document for the person's address fields, for as
- * long as it lives, and hands `binding` (a function the host put in this
+ * Watches a frame's document for the person's address and card fields, for
+ * as long as it lives, and hands `binding` (a function the host put in this
  * world) what it sees, as JSON:
  *
- * - `{ type: "focus", rect }` when the person clicks a field that takes part
- *   of an address, or presses the down arrow in one, as a browser's own list
- *   opens: the field's box in the viewport, where the host lists the saved
- *   addresses. No value of the page goes with it.
+ * - `{ type: "focus", kind, rect }` when the person clicks a field that
+ *   takes part of an address (`kind` "address", in the top frame alone) or
+ *   of a card ("card", in any frame), or presses the down arrow in one, as a
+ *   browser's own list opens: the field's box in the frame's viewport, where
+ *   the host lists the saved ones. No value of the page goes with it.
  * - `{ type: "blur" }` when the focus leaves that field, or the page scrolls.
- * - `{ type: "sent", origin, address }` when a form is sent (a submit, Enter
- *   in a field, a click on a button) holding a street and a city or postal
- *   code: the address it holds, from its fields shown, for the host to offer
- *   to save. The host decides whether the person sent it.
+ * - `{ type: "sent", origin, address, card }`, in the top frame alone, when
+ *   a form is sent (a submit, Enter in a field, a click on a button): the
+ *   address it holds, when it holds a street and a city or postal code, and
+ *   the card, when it holds a card number, from its fields shown, for the
+ *   host to offer to save. The host decides whether the person sent it.
  */
-const watchAddresses = (partOf: (field: unknown) => AddressPart | null, binding: string): void => {
-  if (self !== top) return;
+const watchForms = (
+  addressPartOf: (field: unknown) => AddressPart | null,
+  cardPartOf: (field: unknown) => CardPart | null,
+  binding: string,
+): void => {
+  const atTop = self === top;
+  const partOf = addressPartOf;
   const send = (message: unknown) => {
     const to: unknown = Reflect.get(globalThis, binding);
     if (typeof to === "function") Reflect.apply(to, undefined, [JSON.stringify(message)]);
   };
+  /** The field the person is in, and the kind of saved values it takes. */
   const fieldOf = (event: FormDomEvent) => {
     const target = event.composedPath()[0] ?? event.target;
-    return (target instanceof HTMLInputElement ||
-      target instanceof HTMLTextAreaElement ||
-      target instanceof HTMLSelectElement) &&
-      partOf(target) !== null
-      ? target
-      : null;
+    if (
+      !(target instanceof HTMLInputElement) &&
+      !(target instanceof HTMLTextAreaElement) &&
+      !(target instanceof HTMLSelectElement)
+    )
+      return null;
+    if (cardPartOf(target) !== null) return { field: target, kind: "card" as const };
+    if (atTop && partOf(target) !== null) return { field: target, kind: "address" as const };
+    return null;
   };
   let focused: FormElement | null = null;
   const deepActive = () => {
@@ -467,13 +703,18 @@ const watchAddresses = (partOf: (field: unknown) => AddressPart | null, binding:
     while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
     return active;
   };
-  const show = (field: FormInput | FormTextArea | FormSelect) => {
+  const show = (asked: {
+    readonly field: FormInput | FormTextArea | FormSelect;
+    readonly kind: "address" | "card";
+  }) => {
+    const { field, kind } = asked;
     if (field instanceof HTMLSelectElement || field.disabled || field.readOnly) return;
     const box = field.getBoundingClientRect();
     if (box.width < 1 || box.height < 1) return;
     focused = field;
     send({
       type: "focus",
+      kind,
       rect: { x: box.left, y: box.top, width: box.width, height: box.height },
     });
   };
@@ -512,6 +753,7 @@ const watchAddresses = (partOf: (field: unknown) => AddressPart | null, binding:
     return "";
   };
   const report = (from: unknown) => {
+    if (!atTop) return;
     const element = from instanceof Element ? from : null;
     const form = element?.closest("form") ?? null;
     const scope = Array.from(
@@ -520,6 +762,7 @@ const watchAddresses = (partOf: (field: unknown) => AddressPart | null, binding:
         : document.querySelectorAll("input, select, textarea"),
     );
     const parts = new Map<AddressPart, string>();
+    const cardParts = new Map<CardPart, string>();
     for (const each of scope) {
       if (
         !(each instanceof HTMLInputElement) &&
@@ -528,6 +771,17 @@ const watchAddresses = (partOf: (field: unknown) => AddressPart | null, binding:
       )
         continue;
       if (form === null && each.form !== null) continue;
+      const cardPart = cardPartOf(each);
+      if (cardPart !== null) {
+        const cardBox = each.getBoundingClientRect();
+        const said =
+          each instanceof HTMLSelectElement
+            ? (each.options[each.selectedIndex]?.value ?? "")
+            : each.value;
+        if (!each.disabled && cardBox.width >= 1 && cardBox.height >= 1 && said.trim() !== "")
+          if (!cardParts.has(cardPart)) cardParts.set(cardPart, said.trim());
+        continue;
+      }
       const part = partOf(each);
       const box = each.getBoundingClientRect();
       if (part === null || each.disabled || box.width < 1 || box.height < 1) continue;
@@ -543,10 +797,34 @@ const watchAddresses = (partOf: (field: unknown) => AddressPart | null, binding:
       if (said !== "" && !parts.has(part)) parts.set(part, said);
     }
     const part = (name: AddressPart) => parts.get(name) ?? "";
+    const cardPart = (name: CardPart) => cardParts.get(name) ?? "";
     const street = [part("street"), part("line2"), part("line3")]
       .filter((line) => line !== "")
       .join("\n");
-    if (street === "" || (part("city") === "" && part("postal") === "")) return;
+    const digits = cardPart("number").replace(/[\s-]/g, "");
+    // A month and a year, from one field ("04/29", "0429", "04/2029") or two.
+    const [joinedMonth = "", joinedYear = ""] =
+      /^(\d{1,2})\s*[/\-.]?\s*(\d{2}|\d{4})$/
+        .exec(cardPart("expiry").replace(/\s/g, ""))
+        ?.slice(1) ?? [];
+    const rawMonth = cardPart("month") || joinedMonth;
+    const rawYear = cardPart("year") || joinedYear;
+    const expiryMonth = /^\d{1,2}$/.test(rawMonth) ? rawMonth.padStart(2, "0") : "";
+    const expiryYear = /^\d{2}$/.test(rawYear)
+      ? `20${rawYear}`
+      : /^\d{4}$/.test(rawYear)
+        ? rawYear
+        : "";
+    const card = /^\d{12,19}$/.test(digits)
+      ? {
+          number: digits,
+          holder: cardPart("holder"),
+          expiryMonth: expiryMonth !== "" && expiryYear !== "" ? expiryMonth : "",
+          expiryYear: expiryMonth !== "" && expiryYear !== "" ? expiryYear : "",
+        }
+      : null;
+    const hasAddress = street !== "" && (part("city") !== "" || part("postal") !== "");
+    if (!hasAddress && card === null) return;
     const name =
       part("name") ||
       [part("given"), part("additional"), part("family")].filter((each) => each !== "").join(" ");
@@ -555,18 +833,21 @@ const watchAddresses = (partOf: (field: unknown) => AddressPart | null, binding:
       type: "sent",
       // The document's origin, read in this world, where the page cannot change what it reads.
       origin: location.origin,
-      address: {
-        name,
-        organization: part("organization"),
-        streetAddress: street,
-        neighborhood: part("neighborhood"),
-        city: part("city"),
-        region: part("region"),
-        postalCode: part("postal"),
-        country,
-        phone: part("phone"),
-        email: part("email"),
-      },
+      card,
+      address: !hasAddress
+        ? null
+        : {
+            name,
+            organization: part("organization"),
+            streetAddress: street,
+            neighborhood: part("neighborhood"),
+            city: part("city"),
+            region: part("region"),
+            postalCode: part("postal"),
+            country,
+            phone: part("phone"),
+            email: part("email"),
+          },
     });
   };
   // Once the focus has moved: a click on the next field asked for it already.
@@ -584,9 +865,9 @@ const watchAddresses = (partOf: (field: unknown) => AddressPart | null, binding:
     "mousedown",
     (event) => {
       if (!event.isTrusted) return;
-      const field = fieldOf(event);
-      if (field === null) hide();
-      else show(field);
+      const asked = fieldOf(event);
+      if (asked === null) hide();
+      else show(asked);
     },
     true,
   );
@@ -604,8 +885,8 @@ const watchAddresses = (partOf: (field: unknown) => AddressPart | null, binding:
       if (!event.isTrusted) return;
       if (event.key === "Enter" && event.target instanceof HTMLInputElement) report(event.target);
       if (event.key === "ArrowDown") {
-        const field = fieldOf(event);
-        if (field !== null) show(field);
+        const asked = fieldOf(event);
+        if (asked !== null) show(asked);
       }
     },
     true,
@@ -623,9 +904,24 @@ const watchAddresses = (partOf: (field: unknown) => AddressPart | null, binding:
   );
 };
 
-/** `fillAddress` with its classifier, as a declaration `Runtime.callFunctionOn` calls with `(url, address)`. */
-export const fillAddressDeclaration = `function (url, address) { return (${fillAddress.toString()})(${addressPartOf.toString()}, url, address); }`;
+/**
+ * The fill of the frame the person or a bot is in, as a declaration
+ * `Runtime.callFunctionOn` calls with `(url, values)`: `values` an address's
+ * (`{ _tag: "address", address }`) or a card's (`{ _tag: "card", card }`),
+ * as `FormValues` holds them opened.
+ */
+export const fillFormDeclaration = `function (url, values) { return values._tag === "card" ? (${fillCard.toString()})(${cardPartOf.toString()}, url, values.card, true) : (${fillAddress.toString()})(${addressPartOf.toString()}, url, values.address); }`;
 
-/** `watchAddresses` with its classifier, as a script for a world that holds `binding`. */
-export const watchAddressesSource = (binding: string): string =>
-  `(${watchAddresses.toString()})(${addressPartOf.toString()}, ${JSON.stringify(binding)})`;
+/**
+ * A card's fill of another frame of the page, as a declaration
+ * `Runtime.callFunctionOn` calls with `(card, focused)`: the parts of
+ * `card` the frame may take, and whether the person asked from it.
+ */
+export const fillCardFrameDeclaration = `function (card, focused) { return (${fillCard.toString()})(${cardPartOf.toString()}, null, card, focused); }`;
+
+/** `cardFrame`, as a declaration `Runtime.callFunctionOn` calls with no argument. */
+export const cardFrameDeclaration = `function () { return (${cardFrame.toString()})(); }`;
+
+/** `watchForms` with its classifiers, as a script for a world that holds `binding`. */
+export const watchFormsSource = (binding: string): string =>
+  `(${watchForms.toString()})(${addressPartOf.toString()}, ${cardPartOf.toString()}, ${JSON.stringify(binding)})`;

@@ -11,7 +11,8 @@ import type { BrowserViewState, J3Client } from "@j3-bots/client-runtime";
  * are the person's, which the server keeps. `signOutSite` clears what a
  * site keeps in the browser, in its settings.
  * `personLogins` says whether the server saves and fills the person's own
- * logins in a desktop's browser, and `addresses` their addresses.
+ * logins in a desktop's browser, `addresses` their addresses and `cards`
+ * their cards.
  */
 export type BrowserSource = Pick<
   J3Client,
@@ -24,6 +25,7 @@ export type BrowserSource = Pick<
   | "sharedBrowser"
   | "personLogins"
   | "addresses"
+  | "cards"
   | "devices"
   | "bookmarks"
   | "signOutSite"

@@ -60,7 +60,7 @@ import { followIcon } from "./icons.ts";
 import { BROWSER_PARTITION, PRIVATE_PARTITION_PREFIX, pageMayGo } from "./policy.ts";
 import { makeTabDrawing, type TabDrawing } from "./presence.ts";
 import { makeSignIns, type SignIns } from "./probe.ts";
-import { type FieldBox, type FormOfferShown, type TabForms, watchForms } from "./forms.ts";
+import { type FieldAsked, type FormOfferShown, type TabForms, watchForms } from "./forms.ts";
 import { type LoginOfferShown, type TabLogins, watchLogins } from "./logins.ts";
 import { type DesktopTab, takeTab } from "./tab.ts";
 import { makeViewerArea, type ViewerArea } from "./viewerArea.ts";
@@ -94,7 +94,7 @@ export type LocalBrowserEvent =
    * `box` in the page's viewport, or left it (null): where the app lists the
    * saved addresses (decision 0144).
    */
-  | { readonly type: "addressField"; readonly tab: BrowserTabRef; readonly box: FieldBox | null };
+  | { readonly type: "formField"; readonly tab: BrowserTabRef; readonly asked: FieldAsked | null };
 
 /** The desktop's browser, for the server's link and for the app's own view of it. */
 export interface DesktopBrowser {
@@ -381,6 +381,11 @@ export const makeDesktopBrowser = (options: {
    * for a site. Left out, the host says nothing of them.
    */
   readonly extensions?: Pick<PageHost, "readExtensions" | "extensionSite">;
+  /**
+   * Whether the person, asked on this computer, lets a saved card be filled
+   * into `tab`'s page (decision 0146): the card named by `label`.
+   */
+  readonly confirmCard: (tab: BrowserTabRef, label: string) => Effect.Effect<boolean>;
 }): Effect.Effect<DesktopBrowser, BrowserHostError, Scope.Scope> =>
   Effect.gen(function* () {
     const hostScope = yield* Effect.scope;
@@ -904,7 +909,8 @@ export const makeDesktopBrowser = (options: {
               : yield* watchForms(contents, {
                   personLatest: tab.personLatest,
                   changed: () => run(tellApp({ type: "offered", tab: tab.ref })),
-                  field: (box) => run(tellApp({ type: "addressField", tab: tab.ref, box })),
+                  field: (asked) => run(tellApp({ type: "formField", tab: tab.ref, asked })),
+                  confirmCard: (label) => options.confirmCard(tab.ref, label),
                   mintId: () => randomId(),
                 }).pipe(Scope.provide(scope)),
           ended: false,
@@ -1154,6 +1160,7 @@ export const makeDesktopBrowser = (options: {
               logins: true,
               snapshotBoxes: true,
               forms: true,
+              cards: true,
               ...(options.storeExtensions === undefined
                 ? {}
                 : { storeExtensions: true, extensionChanges: true }),

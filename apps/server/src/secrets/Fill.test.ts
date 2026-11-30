@@ -660,7 +660,11 @@ describe("filling a saved address", () => {
         // The host got the address itself, for the tab: the one place a value goes.
         const fills = yield* at.host.formFills;
         assert.deepStrictEqual(
-          fills.map((one) => [one.tab, one.by, Redacted.value(one.values.address)]),
+          fills.map((one) => [
+            one.tab,
+            one.by,
+            one.values._tag === "address" && Redacted.value(one.values.address),
+          ]),
           [[at.tab, "bot", ADDRESS]],
         );
         yield* givenBack(at.tab);
@@ -694,7 +698,7 @@ describe("filling a saved address", () => {
         for (const value of Object.values(ADDRESS).flatMap((field) => field.split("\n"))) {
           if (value !== "BR") assert.notInclude(said, value);
         }
-        assert.isTrue(logged.some((line) => line.includes("A saved address was filled")));
+        assert.isTrue(logged.some((line) => line.includes("A saved form was filled")));
       }).pipe(Effect.provide(Layer.merge(domain, recordLogs))),
   );
 

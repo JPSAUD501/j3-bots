@@ -4,6 +4,7 @@ import type { BrowserCookie } from "@j3-bots/contracts";
 import { IPC_CHANNELS } from "@j3-bots/desktop-bridge";
 import {
   type ImportedBookmark,
+  type ImportedCards,
   ImportPreview,
   ImportRequest,
   ImportResult,
@@ -27,6 +28,7 @@ import type { ImportedVisit } from "../history.ts";
 import type { HistoryStore } from "../historyStore.ts";
 import type { DesktopBrowser } from "../host.ts";
 import { readChromiumAddresses, readFirefoxAddresses } from "./addresses.ts";
+import { chromiumCards, readChromiumCards } from "./cards.ts";
 import { linkCount } from "./bookmarks.ts";
 import {
   chromiumCookies,
@@ -53,8 +55,10 @@ import { type ChromiumBrowser, findProfiles, type FoundProfile } from "./sources
 
 // Settings → Browser's import, in the main process: the other browsers'
 // profiles are found and read only as the person asks, and their sign-ins
-// only once the person asks for them. Their addresses go to the page only
-// when the person brings them in, for the server to save in Secrets. Cookies never reach the page: they wait
+// only once the person asks for them. Their addresses and cards go to the
+// page only when the person brings them in, for the server to save in
+// Secrets; a card's number is opened only then, under the same key as the
+// sign-ins. Cookies never reach the page: they wait
 // here, in memory, until the person picks the sites to bring in, and are
 // dropped once brought in, or after a while.
 
@@ -94,13 +98,7 @@ const signInsReach = Effect.fn("BrowserImport.signInsReach")(function* (
   const stored = yield* readChromiumCookies(profile.folder, nowMs);
   if (Option.isNone(stored) || stored.value.rows.length === 0)
     return "none" satisfies ImportSignInsReach;
-  const versions = keyVersionsOf(stored.value);
-  const keyed =
-    system === "darwin" ? versions.has("v10") || versions.has("v11") : versions.has("v11");
-  if (!keyed) return "open" satisfies ImportSignInsReach;
-  if (system === "linux" && !(yield* onPath("secret-tool")))
-    return "no-tool" satisfies ImportSignInsReach;
-  return "ask" satisfies ImportSignInsReach;
+  return yield* reachOf(keyVersionsOf(stored.value), system);
 });
 
 /** The keys `browser`'s values open with, asked of the system where it keeps one. */
@@ -119,6 +117,57 @@ const keysFor = Effect.fn("BrowserImport.keysFor")(function* (
   const keys: CookieKeys =
     system === "darwin" ? { v10: key, v11: null } : { v10: fallback, v11: key };
   return { _tag: "keys", keys } as const;
+});
+
+/** Whether a Chromium profile's values under `versions` open without asking the system for a key. */
+const reachOf = Effect.fn("BrowserImport.reachOf")(function* (
+  versions: ReadonlySet<string>,
+  system: "linux" | "darwin",
+) {
+  const keyed =
+    system === "darwin" ? versions.has("v10") || versions.has("v11") : versions.has("v11");
+  const reach: ImportSignInsReach = !keyed
+    ? "open"
+    : system === "linux" && !(yield* onPath("secret-tool"))
+      ? "no-tool"
+      : "ask";
+  return reach;
+});
+
+/** A profile's cards as its preview says them: how many, and whether they can be read. */
+interface CardsReach {
+  readonly count: number;
+  readonly reach: ImportSignInsReach;
+}
+
+const NO_CARDS: CardsReach = { count: 0, reach: "none" };
+
+/** How many cards `profile` keeps, and whether they can be read: counted, never opened. */
+const cardsReach = Effect.fn("BrowserImport.cardsReach")(function* (
+  profile: FoundProfile,
+  system: System,
+) {
+  if (profile.browser === "firefox") return NO_CARDS;
+  const stored = yield* readChromiumCards(profile.folder);
+  if (Option.isNone(stored)) return NO_CARDS;
+  const count = stored.value.rows.length;
+  // Windows' app-bound encryption: only the browser itself opens them.
+  if (system === "win32") return { count, reach: "protected" } satisfies CardsReach;
+  return { count, reach: yield* reachOf(keyVersionsOf(stored.value), system) } satisfies CardsReach;
+});
+
+/** `profile`'s cards, opened with its browser's key, asked of the system where it keeps one. */
+const readCards = Effect.fn("BrowserImport.readCards")(function* (
+  profile: FoundProfile,
+  system: System,
+) {
+  if (profile.browser === "firefox" || system === "win32")
+    return { _tag: "kept" } satisfies ImportedCards;
+  const stored = yield* readChromiumCards(profile.folder);
+  if (Option.isNone(stored)) return { _tag: "read", cards: [] } satisfies ImportedCards;
+  const keys = yield* keysFor(profile.browser, system, keyVersionsOf(stored.value));
+  if (keys._tag !== "keys") return { _tag: "kept" } satisfies ImportedCards;
+  return { _tag: "read", cards: chromiumCards(stored.value, keys.keys) } satisfies ImportedCards;
 });
 
 /** `profile`'s sign-ins, its browser's key asked of the system where it keeps one. */
@@ -227,7 +276,7 @@ export const serveImport = (options: {
         const profile = profileOf(raw);
         if (Option.isNone(profile)) return encodePreview({ _tag: "unreadable" });
         const nowMs = yield* Clock.currentTimeMillis;
-        const [bookmarks, history, signIns, addresses] = yield* Effect.all([
+        const [bookmarks, history, signIns, addresses, cards] = yield* Effect.all([
           readBookmarks(profile.value),
           readHistory(profile.value),
           signInsReach(profile.value, system, nowMs),
@@ -237,6 +286,15 @@ export const serveImport = (options: {
               Effect.as(Effect.logWarning("Reading another browser's addresses failed", error), []),
             ),
           ),
+          // As with addresses: a profile whose cards cannot be counted still offers the rest.
+          cardsReach(profile.value, system).pipe(
+            Effect.catch((error) =>
+              Effect.as(
+                Effect.logWarning("Reading another browser's cards failed", error),
+                NO_CARDS,
+              ),
+            ),
+          ),
         ]);
         return encodePreview({
           _tag: "read",
@@ -244,6 +302,8 @@ export const serveImport = (options: {
           history: history.length,
           signIns,
           addresses: addresses.length,
+          cards: cards.count,
+          cardsReach: cards.reach,
         });
       },
       Effect.catch((error) =>
@@ -296,6 +356,7 @@ export const serveImport = (options: {
           ? yield* readHistory(profile.value)
           : [];
         const addresses = asked.addresses ? yield* readAddresses(profile.value) : null;
+        const cards = asked.cards ? yield* readCards(profile.value, system) : null;
         const chosen = new Set(asked.sites);
         const held = waiting !== null && waiting.source === asked.source && waiting.until > nowMs;
         const cookies =
@@ -310,6 +371,7 @@ export const serveImport = (options: {
           sites: new Set(added.map((cookie) => siteOfHost(cookie.domain))).size,
           bookmarks,
           addresses,
+          cards,
         });
       },
       Effect.catch((error) =>

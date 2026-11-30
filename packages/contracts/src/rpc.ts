@@ -136,7 +136,9 @@ import {
   FormOfferMatch,
   FormSaveOutcome,
   ImportedAddress,
+  ImportedCard,
   MAX_IMPORTED_ADDRESSES,
+  MAX_IMPORTED_CARDS,
   AddressesImported,
   LoginAccount,
   LoginCandidate,
@@ -147,6 +149,7 @@ import {
   PersonFillOutcome,
   PersonFormOutcome,
   SavedAddress,
+  SavedCard,
   Secret,
   SecretAccess,
   SecretChanges,
@@ -365,6 +368,14 @@ export const RosterRpcs = RpcGroup.make(
          * bots `fill_form`. A client shows addresses only then.
          */
         addresses: Schema.optionalKey(Schema.Literal(true)),
+        /**
+         * Always `true` from a server that keeps cards (decision 0146): it
+         * lists them to a client that asks (`secrets.list` with
+         * `withCards`), serves `secrets.revealCard` and
+         * `secrets.importCards`, and takes `card` wherever a form's kind
+         * goes. A client shows cards only then.
+         */
+        cards: Schema.optionalKey(Schema.Literal(true)),
         /**
          * Always `true` from a server that has Telegram as a channel
          * (decision 0133): it serves `TelegramRpcs`, carries a bot's
@@ -1558,12 +1569,18 @@ export const SecretsRpcs = RpcGroup.make(
   Rpc.make("secrets.status", { success: SecretsStatus, stream: true }),
   /**
    * Every secret, by name, without its values. Addresses only with
-   * `withAddresses`, which a client sends once the roster says `addresses`:
-   * a client before them cannot read the kind, and an older server's
-   * `secrets.list` takes no payload.
+   * `withAddresses`, which a client sends once the roster says `addresses`,
+   * and cards only with `withCards`, once it says `cards`: a client before
+   * them cannot read the kind, and an older server's `secrets.list` takes no
+   * payload.
    */
   Rpc.make("secrets.list", {
-    payload: Schema.NullishOr(Schema.Struct({ withAddresses: Schema.optionalKey(Schema.Boolean) })),
+    payload: Schema.NullishOr(
+      Schema.Struct({
+        withAddresses: Schema.optionalKey(Schema.Boolean),
+        withCards: Schema.optionalKey(Schema.Boolean),
+      }),
+    ),
     success: Schema.Array(Secret),
     error: CommandError,
   }),
@@ -1585,6 +1602,16 @@ export const SecretsRpcs = RpcGroup.make(
   Rpc.make("secrets.revealAddress", {
     payload: { id: SecretId },
     success: SavedAddress,
+    error: CommandError,
+  }),
+  /**
+   * A card's values, for the operator to see and change, recorded as
+   * `secrets.reveal` records a value (field `card`). Fails with
+   * `NotFound("secret")` for a secret that is no card.
+   */
+  Rpc.make("secrets.revealCard", {
+    payload: { id: SecretId },
+    success: SavedCard,
     error: CommandError,
   }),
   /**
@@ -1797,6 +1824,16 @@ export const SecretsRpcs = RpcGroup.make(
     payload: {
       addresses: Schema.Array(ImportedAddress).check(Schema.isMaxLength(MAX_IMPORTED_ADDRESSES)),
     },
+    success: AddressesImported,
+    error: CommandError,
+  }),
+  /**
+   * Saves cards the person's Settings brought in from another browser, for
+   * them and no bot, as `secrets.importAddresses` saves addresses: a card
+   * saved already, by its number, is kept once.
+   */
+  Rpc.make("secrets.importCards", {
+    payload: { cards: Schema.Array(ImportedCard).check(Schema.isMaxLength(MAX_IMPORTED_CARDS)) },
     success: AddressesImported,
     error: CommandError,
   }),

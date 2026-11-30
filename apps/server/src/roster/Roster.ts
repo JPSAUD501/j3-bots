@@ -69,6 +69,8 @@ export type RosterFrame =
       readonly telegram: true;
       /** The server keeps and fills the person's addresses, listed on request (decision 0144). */
       readonly addresses: true;
+      /** The server keeps and fills the person's cards, listed on request (decision 0146). */
+      readonly cards: true;
     }
   | {
       readonly _tag: "changed";
@@ -347,6 +349,7 @@ export const layer = Layer.effect(
             personLogins: true,
             telegram: true,
             addresses: true,
+            cards: true,
           }),
           Stream.fromSubscription(signals).pipe(
             Stream.filter(

@@ -4,6 +4,8 @@ import { makeFakePageHost } from "@j3-bots/browser/testing";
 import {
   type AddressFields,
   type BrowserFormOffer,
+  type BrowserHostHello,
+  type CardFields,
   BrowserTabRef,
   DeviceId,
   SecretId,
@@ -36,17 +38,35 @@ const HOME: AddressFields = {
   email: "",
 };
 
+/** A made-up card: a test number no bank issues. */
+const VISA: CardFields = {
+  number: "4111111111111111",
+  holder: "ANA SOUZA",
+  expiryMonth: "04",
+  expiryYear: "2029",
+};
+
+const FILLS_FORMS: BrowserHostHello["capabilities"] = {
+  screencast: true,
+  input: true,
+  nativeView: true,
+  forms: true,
+};
+
 /**
  * The person's desktop, whose app fills forms, with a tab of theirs open at
  * each of `pages`, each with the fields an address fills in the form the
  * focus is in (`null`: none); the tabs, in order.
  */
-const desktopWith = (pages: ReadonlyArray<readonly [string, number | null]>) =>
+const desktopWith = (
+  pages: ReadonlyArray<readonly [string, number | null]>,
+  capabilities = FILLS_FORMS,
+) =>
   Effect.gen(function* () {
     const browser = yield* Browser;
     const host = yield* makeFakePageHost({
       host: { kind: "desktop", device: laptop },
-      capabilities: { screencast: true, input: true, nativeView: true, forms: true },
+      capabilities,
     });
     yield* browser
       .attachHost(host, yield* host.hello.pipe(Effect.orDie))
@@ -59,7 +79,7 @@ const desktopWith = (pages: ReadonlyArray<readonly [string, number | null]>) =>
       yield* host.serve(url, {
         title: "Checkout",
         tree: "",
-        ...(fields === null ? {} : { addressForm: fields }),
+        ...(fields === null ? {} : { addressForm: fields, cardForm: 3 }),
       });
       const ref = BrowserTabRef.make(`person-tab-${index}`);
       yield* browser.openForPerson({ device: laptop, ref, url }).pipe(Effect.orDie);
@@ -92,8 +112,8 @@ it.effect(
       assert.deepStrictEqual(added.secret.kind, { _tag: "address" });
       assert.deepStrictEqual(added.secret.access, { _tag: "bots", botIds: [] });
       assert.deepStrictEqual(yield* secrets.usableBy(bot.id).pipe(Effect.orDie), []);
-      const kept = yield* secrets.addressValues(added.secret.id).pipe(Effect.orDie);
-      assert.deepStrictEqual(Redacted.value(kept.address), HOME);
+      const { values } = yield* secrets.formValues(added.secret.id).pipe(Effect.orDie);
+      assert.deepStrictEqual(values._tag === "address" && Redacted.value(values.address), HOME);
 
       // The offer was taken; a retry under the same id changes nothing.
       const again = yield* save("sec_formbbbbbbbbbbbb", first).pipe(Effect.flip);
@@ -191,7 +211,7 @@ it.effect(
         (yield* host.formFills).map((one) => [
           one.tab,
           one.by,
-          Redacted.value(one.values.address).name,
+          one.values._tag === "address" && Redacted.value(one.values.address).name,
         ]),
         [[checkout, "person", "home"]],
       );
@@ -228,5 +248,77 @@ it.effect("fills no address into a tab while a bot the address does not allow is
     yield* browser.tools.snapshot(bea.id, { tab }).pipe(Effect.orDie);
     assert.deepStrictEqual(yield* fill, { _tag: "refused", reason: "bots" });
     assert.lengthOf(yield* host.formFills, 1);
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect(
+  "saves the card the person sent and fills it again only where their desktop's app fills cards",
+  () =>
+    Effect.gen(function* () {
+      const forms = yield* PersonForms;
+      const secrets = yield* Secrets;
+      const { host, tabs } = yield* desktopWith([[`${SHOP}/checkout`, 5]], {
+        ...FILLS_FORMS,
+        cards: true,
+      });
+      const [tab] = tabs;
+      if (tab === undefined) return assert.fail("no tab");
+
+      const offer = yield* host.sendForm(tab, { origin: SHOP, card: VISA });
+      assert.strictEqual(yield* forms.matchOffer({ tab, offer, device: laptop }), "new");
+      const added = yield* forms
+        .saveFromTab({ id: SecretId.make("sec_cardaaaaaaaaaaaa"), tab, offer, device: laptop })
+        .pipe(Effect.orDie);
+      assert.deepStrictEqual(added.secret.kind, { _tag: "card" });
+      assert.isTrue(added.secret.forYou);
+
+      // Listed and filled as a card, never as an address.
+      const id = added.secret.id;
+      assert.deepStrictEqual(yield* forms.entriesForTab({ tab, kind: "card", device: laptop }), [
+        { id, label: "Visa •••• 1111, 04/29" },
+      ]);
+      assert.deepStrictEqual(
+        yield* forms.entriesForTab({ tab, kind: "address", device: laptop }),
+        [],
+      );
+      assert.deepStrictEqual(yield* forms.fillTab({ id, tab, device: laptop }).pipe(Effect.orDie), {
+        _tag: "filled",
+        fields: 3,
+      });
+      assert.deepStrictEqual(
+        (yield* host.formFills).map(
+          (one) => one.values._tag === "card" && Redacted.value(one.values.card),
+        ),
+        [VISA],
+      );
+      assert.lengthOf(yield* secrets.list.pipe(Effect.orDie), 1);
+    }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("offers no card at all on a desktop whose app fills only addresses", () =>
+  Effect.gen(function* () {
+    const forms = yield* PersonForms;
+    const secrets = yield* Secrets;
+    const { host, tabs } = yield* desktopWith([[`${SHOP}/checkout`, 5]]);
+    const [tab] = tabs;
+    if (tab === undefined) return assert.fail("no tab");
+    const id = SecretId.make("sec_cardbbbbbbbbbbbb");
+    yield* secrets
+      .add({
+        id,
+        name: SecretName.make("visa"),
+        draft: { _tag: "card", card: Redacted.make(VISA) },
+        access: { _tag: "bots", botIds: [] },
+        forYou: true,
+      })
+      .pipe(Effect.orDie);
+
+    const listed = yield* forms
+      .entriesForTab({ tab, kind: "card", device: laptop })
+      .pipe(Effect.flip);
+    assert.strictEqual(listed._tag === "NotFound" ? listed.resource : listed._tag, "browser-tab");
+    const fill = yield* forms.fillTab({ id, tab, device: laptop }).pipe(Effect.flip);
+    assert.strictEqual(fill._tag === "NotFound" ? fill.resource : fill._tag, "browser-tab");
+    assert.lengthOf(yield* host.formFills, 0);
   }).pipe(Effect.provide(TestDomain.layer)),
 );
