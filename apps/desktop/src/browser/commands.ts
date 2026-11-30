@@ -488,7 +488,13 @@ export const makeCommand = (options: {
       case "viewSource": {
         // Only a website's page has a source to show; the tab of it is the person's.
         const source = `view-source:${contents.getURL()}`;
-        if (pageMayGo(source)) open({ url: source, private: tab.private }, asked.tab);
+        if (pageMayGo(source)) {
+          open(
+            { url: source, private: tab.private },
+            asked.tab,
+            strip.windowOf(asked.tab) ?? windowFor(from),
+          );
+        }
         return;
       }
       case "answerSite":
