@@ -44,7 +44,7 @@ import { useDefaultBrowser } from "../browser/desktop/defaultBrowser";
 import { type LinkOpener, LinkOpenerContext } from "../components/linkOpener";
 import { type LittleOneOpener, LittleOneOpenerContext } from "../components/littleOneOpener";
 import { LittleOneSheet } from "../components/LittleOneSheet";
-import { useDesktopBrowserHere } from "../browser/desktop/state";
+import { inFrontOfPerson, useDesktopBrowserHere } from "../browser/desktop/state";
 import { desktop } from "../live/desktop";
 import { desktopDefaultBrowser } from "../live/desktopImport";
 import { BrowsingBar } from "../browser/BrowsingBar";
@@ -346,7 +346,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   const tabsInView = (botId: BotId, tab: BrowserTabRef) =>
     botId === viewerFront ||
     (browserTarget !== null && browserTarget === tab) ||
-    (desktopBrowser?.windowFocused === true && desktopBrowser.front === tab);
+    (desktopBrowser !== null && inFrontOfPerson(desktopBrowser, tab));
   /**
    * Opens the tab a bot is on: in the desktop browser's window, in front, when it runs there;
    * otherwise in the viewer, over the bot's conversation. `"front"` opens the viewer at the bot's

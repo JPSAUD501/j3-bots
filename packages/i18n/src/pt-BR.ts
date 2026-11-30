@@ -521,6 +521,7 @@ const sentences = {
   "desktopBrowser.tabs": "Abas",
   "desktopBrowser.newTab": "Nova aba",
   "desktopBrowser.newPrivateTab": "Nova aba privada",
+  "desktopBrowser.newWindow": "Nova janela",
   "desktopBrowser.closeTab": "Fechar aba",
   "desktopBrowser.private": "Privada",
   "desktopBrowser.held": "Um bot está entrando aqui. A página volta para você em instantes.",
@@ -593,6 +594,7 @@ const sentences = {
 
   // Below, a block per part of the browser, each with keys under its own prefix.
   // The tab strip: desktopBrowser.tabStrip.*
+  "desktopBrowser.tabStrip.newTabAfter": "Nova aba depois desta",
   "desktopBrowser.tabStrip.duplicate": "Duplicar",
   "desktopBrowser.tabStrip.pin": "Fixar",
   "desktopBrowser.tabStrip.unpin": "Desafixar",
@@ -601,6 +603,7 @@ const sentences = {
   "desktopBrowser.tabStrip.unmute": "Ativar o som da aba",
   "desktopBrowser.tabStrip.closeOthers": "Fechar as outras abas",
   "desktopBrowser.tabStrip.closeAfter": "Fechar as abas depois desta",
+  "desktopBrowser.tabStrip.toNewWindow": "Mover aba para uma nova janela",
   "desktopBrowser.tabStrip.search": "Buscar abas",
   "desktopBrowser.tabStrip.search.field": "Buscar nas suas abas",
   "desktopBrowser.tabStrip.search.none": "Nenhuma aba encontrada",

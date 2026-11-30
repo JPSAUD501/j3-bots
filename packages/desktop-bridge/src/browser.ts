@@ -44,6 +44,15 @@ export const BrowserInternalPage = Schema.Literals(["bookmarks", "history", "sit
 export type BrowserInternalPage = typeof BrowserInternalPage.Type;
 
 /**
+ * One of the browser's windows (decision 0142), for as long as it holds a
+ * tab, open on the screen or put away; never one of another launch's.
+ */
+export const BrowserWindowId = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).pipe(
+  Schema.brand("BrowserWindowId"),
+);
+export type BrowserWindowId = typeof BrowserWindowId.Type;
+
+/**
  * What a site may be allowed to use, and the person decides once for it:
  * the camera, the microphone, where the computer is, notifications, what
  * the clipboard holds, and MIDI devices. A screen and a device are chosen
@@ -222,17 +231,35 @@ export const DesktopDownload = Schema.Struct({
 export type DesktopDownload = typeof DesktopDownload.Type;
 
 /**
- * The browser now. `front` is the tab in front, which the browser's window
- * shows while it is open; `windowOpen` whether that window is open,
- * `windowFocused` whether it is the window the person is using. `canReopen`:
- * a closed tab can be opened again. `downloadsUnseen`: a download began or
- * ended since the person last had the downloads list open.
+ * One of the browser's windows (decision 0142): its tabs in its strip's
+ * order and the one in front, which it shows while it is open. `open`: on
+ * the person's screen, or on its way there; otherwise put away, its tabs
+ * still running for the bots on them. `focused`: the window the person is
+ * using. `fills`: maximized, or filling the screen, so its tabs reach the
+ * screen's top edge.
+ */
+export const DesktopBrowserWindow = Schema.Struct({
+  id: BrowserWindowId,
+  tabs: Schema.Array(BrowserTabRef),
+  front: Schema.NullOr(BrowserTabRef),
+  open: Schema.Boolean,
+  focused: Schema.Boolean,
+  fills: Schema.Boolean,
+});
+export type DesktopBrowserWindow = typeof DesktopBrowserWindow.Type;
+
+/**
+ * The browser now. `tabs`: every tab, window by window, each in its strip's
+ * order; `windows`: the windows, in the order they were made, which say which
+ * tab is in which. `here`: the window whose page this is, `null` in any other
+ * of the app's pages. `canReopen`: a closed tab can be opened again.
+ * `downloadsUnseen`: a download began or ended since the person last had the
+ * downloads list open.
  */
 export const DesktopBrowserState = Schema.Struct({
   tabs: Schema.Array(DesktopBrowserTab),
-  front: Schema.NullOr(BrowserTabRef),
-  windowOpen: Schema.Boolean,
-  windowFocused: Schema.Boolean,
+  windows: Schema.Array(DesktopBrowserWindow),
+  here: Schema.NullOr(BrowserWindowId),
   canReopen: Schema.Boolean,
   downloads: Schema.Array(DesktopDownload),
   downloadsUnseen: Schema.Boolean,
@@ -244,7 +271,7 @@ export const DesktopBrowserState = Schema.Struct({
 export type DesktopBrowserState = typeof DesktopBrowserState.Type;
 
 const OnTab = { tab: BrowserTabRef };
-/** A tab's place in its strip, from 0, pinned tabs counted. */
+/** A tab's place in its window's strip, from 0, pinned tabs counted. */
 const Index = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10_000 }));
 /** A point in the page of the window that sends it, in its CSS pixels. */
 const Point = Schema.Struct({ x: Pixels, y: Pixels });
@@ -260,11 +287,25 @@ const MenuId = Text(64);
  * that shows a tab opens the browser's window, or brings it forward.
  */
 export const DesktopBrowserCommand = Schema.Union([
-  /** A new tab in front, at what was typed (an address or words to search), or blank. */
+  /**
+   * A new tab in front, at what was typed (an address or words to search), or
+   * blank: in the window it is asked from, beside `beside` when given; asked
+   * from another of the app's pages, in the window used last.
+   */
   Schema.TaggedStruct("open", {
     input: Schema.optionalKey(Text(8192)),
     private: Schema.Boolean,
+    beside: Schema.optionalKey(BrowserTabRef),
   }),
+  /** A new window of the browser, on a new tab, in front of the person. */
+  Schema.TaggedStruct("newWindow", {}),
+  /** The window it is asked from closes; its tabs are put away with it, for the bots on them. */
+  Schema.TaggedStruct("closeWindow", {}),
+  /**
+   * Moves the tab to the window `to`, last of its tabs, or to a new window
+   * (`null`); in front there, the window brought forward.
+   */
+  Schema.TaggedStruct("moveToWindow", { ...OnTab, to: Schema.NullOr(BrowserWindowId) }),
   Schema.TaggedStruct("close", OnTab),
   Schema.TaggedStruct("reopen", {}),
   /**
@@ -272,7 +313,7 @@ export const DesktopBrowserCommand = Schema.Union([
    * tab in front, or a new tab.
    */
   Schema.TaggedStruct("openPage", { page: BrowserInternalPage }),
-  /** Puts the tab in front, in the browser's window. */
+  /** Puts the tab in front of its window, which opens for it or comes forward. */
   Schema.TaggedStruct("show", OnTab),
   /** What the person typed in the address bar: an address, or words to search. */
   Schema.TaggedStruct("go", { ...OnTab, input: Text(8192) }),
@@ -314,9 +355,10 @@ export const DesktopBrowserCommand = Schema.Union([
   /** The person turned down the tab's offer to save a login. */
   Schema.TaggedStruct("dismissLoginOffer", { ...OnTab, offer: BrowserLoginOffer }),
   /**
-   * The browser's window, as J3 Browser opens it: it comes forward, restored
-   * if it was minimized, when it is open; otherwise it opens with its tabs,
-   * the one in front still in front, or with a new tab when there is none.
+   * The browser, as J3 Bots' globe and J3 Browser open it: the window used
+   * last comes forward, restored if it was minimized, when one is open;
+   * otherwise every window put away opens again with its tabs, each with the
+   * one in front still in front, or a new window on a new tab when there is none.
    */
   Schema.TaggedStruct("openWindow", {}),
   /** The person asks for the browser's sign-ins: Settings opens in the main window, at its list. */
@@ -455,6 +497,8 @@ export type BrowserFound = typeof BrowserFound.Type;
 export const BrowserShortcut = Schema.Literals([
   "newTab",
   "newPrivateTab",
+  "newWindow",
+  "closeWindow",
   "closeTab",
   "reopenTab",
   "nextTab",
@@ -503,6 +547,8 @@ export type BrowserShortcut = typeof BrowserShortcut.Type;
 const TAKES_THE_KEYS: Readonly<Record<BrowserShortcut, boolean>> = {
   newTab: true,
   newPrivateTab: true,
+  newWindow: false,
+  closeWindow: false,
   closeTab: false,
   reopenTab: false,
   nextTab: false,
@@ -674,6 +720,8 @@ export const browserShortcutOf = (
     switch (key) {
       case "n":
         return "newPrivateTab";
+      case "w":
+        return "closeWindow";
       case "t":
         return "reopenTab";
       case "k":
@@ -699,6 +747,8 @@ export const browserShortcutOf = (
   switch (key) {
     case "t":
       return "newTab";
+    case "n":
+      return "newWindow";
     case "w":
       return "closeTab";
     case "l":

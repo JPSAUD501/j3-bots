@@ -29,6 +29,7 @@ import {
   type BrowserMenuRow,
   BrowserSuggestRequest,
   type BrowserVisitor,
+  BrowserWindowId,
   BrowserHistoryPage,
   BrowserHistoryRequest,
   browserShortcutOf,
@@ -36,6 +37,7 @@ import {
   DesktopBrowserCommand,
   type DesktopBrowserTab,
   DesktopBrowserState,
+  type DesktopBrowserWindow,
   DesktopDownload,
   IPC_CHANNELS,
   CONTROLS_ROW,
@@ -74,7 +76,7 @@ import {
 import { electronFetch } from "../electronFetch.ts";
 import { onWayland } from "../displayServer.ts";
 import type { Language } from "../language.ts";
-import { DesktopSettings } from "../settings.ts";
+import { DesktopSettings, type WindowState } from "../settings.ts";
 import { BROWSER_NAME, browserIconFile, markBrowserWindow } from "../browserLaunch.ts";
 import { commandSender } from "../commands.ts";
 import { opensMenuFromKeys, windowWithControls } from "../windowControls.ts";
@@ -101,11 +103,11 @@ import { makeStrip } from "./strip.ts";
 import { makeZoomStore } from "./zoomStore.ts";
 
 // The desktop's browser in the app: it serves the server the main window's
-// page is signed in to, and the browser's own window shows its tabs: the tab
-// in front drawn as a view over the window's page where the page says, or as
-// a still picture while the page lies over it. The tabs live on while the
-// window is closed, hidden, for the bots on them; the window opens with them
-// again.
+// page is signed in to, and the browser's own windows show its tabs (decision
+// 0142): each window's tab in front drawn as a view over its page where the
+// page says, or as a still picture while the page lies over it. A window's
+// tabs live on while it is put away, hidden, for the bots on them; the window
+// opens with them again.
 
 const decodeLink = Schema.decodeUnknownOption(BrowserLink);
 const decodeRef = Schema.decodeUnknownOption(BrowserTabRef);
@@ -230,7 +232,7 @@ const stillOf = (image: NativeImage) =>
  */
 const STILL_WAIT_MS = 150;
 
-/** The longest the browser's window waits for its page to lay out its tab before it shows anyway. */
+/** The longest a browser's window waits for its page to lay out its tab before it shows anyway. */
 const REVEAL_WAIT = "5 seconds";
 
 /** Where a window's page has laid nothing out yet. */
@@ -241,11 +243,11 @@ export interface BrowserApp {
   readonly browser: DesktopBrowser;
   /** Opens `url`, a web link the system handed the app, in a tab of the person's own, in front. */
   readonly openFromSystem: (url: string) => void;
-  /** The browser in its own window, as J3 Browser opens it (`openWindow` among the commands). */
+  /** The browser in its windows, as J3 Browser opens it (`openWindow` among the commands). */
   readonly openWindow: () => void;
-  /** Whether the browser's own window is open, or on its way. */
+  /** Whether one of the browser's windows is open, or on its way. */
   readonly windowOpen: () => boolean;
-  /** Calls `listener` each time the browser's own window has closed. */
+  /** Calls `listener` each time the last of the browser's open windows has closed. */
   readonly onWindowClosed: (listener: () => void) => void;
   /**
    * The server the app is signed in to, as the device it is there, while the
@@ -254,8 +256,10 @@ export interface BrowserApp {
   readonly serverLink: SubscriptionRef.SubscriptionRef<ServerLink | null>;
 }
 
-/** The browser's own window, while it is open. */
+/** One of the browser's windows, while it is open. */
 interface Pane {
+  /** The window of the strip it shows. */
+  readonly id: BrowserWindowId;
   readonly window: BrowserWindow;
   placement: BrowserPlacement;
   /** The tab drawn as a still picture while the page covers it. */
@@ -272,7 +276,12 @@ interface Pane {
   revealed: boolean;
   /** It was maximized as it last closed, and is again as it shows. */
   readonly maximizes: boolean;
+  /** It is maximized now, in full screen too, which leaves it maximized beneath: as its place is kept. */
+  maximized: boolean;
 }
+
+/** How far a new window opens from the one in front of the person, so both show. */
+const CASCADE = 32;
 
 /**
  * Serves the desktop's browser for as long as the scope lives. `main` is
@@ -339,10 +348,13 @@ export const serveBrowser = (options: {
           .filter((download) => !download.private)
           .map(({ entry, file, seen }) => ({ entry, file, seen })),
       });
-    /** The browser's own window, while it is open or on its way. */
-    let pane: Pane | null = null;
-    /** Where the browser's window was as it last closed, kept between launches. */
+    /** The browser's open windows, and those on their way, by the strip each shows. */
+    const panes = new Map<BrowserWindowId, Pane>();
+    /** Where a browser's window was as it last closed, kept between launches: where a new one opens. */
     let windowPlace = (yield* settings.get).browserWindow;
+    /** Where each window put away was as it closed, to open there again. */
+    const places = new Map<BrowserWindowId, WindowState>();
+    let windowsMade = 0;
     /** The tabs a bot is typing a saved login into, by how many fills run there: each shows as a still. */
     const held = new Map<BrowserTabRef, number>();
     /**
@@ -350,8 +362,10 @@ export const serveBrowser = (options: {
      * that had them as the hold began, and one a menu over it took them from.
      */
     const refocus = new Set<BrowserTabRef>();
-    const strip = makeStrip(() => changed());
-    const { order } = strip;
+    const strip = makeStrip(
+      () => changed(),
+      () => BrowserWindowId.make((windowsMade += 1)),
+    );
     /** The last picture of each tab, made small, for its preview in the strip. */
     const previews = new Map<BrowserTabRef, string>();
     /**
@@ -361,8 +375,24 @@ export const serveBrowser = (options: {
     const unseen = new Set<BrowserTabRef>();
     /** The tabs whose picture is taken once their page settles. */
     const settling = yield* FiberMap.make<BrowserTabRef>();
-    /** What hears that the browser's own window has closed. */
+    /** What hears that the last of the browser's open windows has closed. */
     const windowClosed = new Set<() => void>();
+
+    /** The open window that shows `ref`'s strip, if it is open. */
+    const paneOf = (ref: BrowserTabRef): Pane | undefined => {
+      const id = strip.windowOf(ref);
+      return id === undefined ? undefined : panes.get(id);
+    };
+    /** The open window the person used last: the focused one, while one is. */
+    const lastPane = (): Pane | undefined => {
+      for (const id of strip.byUse()) {
+        const pane = panes.get(id);
+        if (pane !== undefined && !pane.window.isDestroyed()) return pane;
+      }
+      return undefined;
+    };
+    /** The window a tab the person opens from elsewhere goes to: the one used last, or a new one. */
+    const personWindow = () => strip.lastUsed() ?? strip.newWindow();
 
     /** Whether `window` is on the person's screen: shown, and not minimized. */
     const onScreen = (window: BrowserWindow) =>
@@ -376,12 +406,16 @@ export const serveBrowser = (options: {
       window.focus();
     };
 
-    /** Whether the person has `ref` in front of them: in front, in the browser's window on their screen. */
-    const inSight = (ref: BrowserTabRef) =>
-      pane !== null &&
-      strip.front() === ref &&
-      pane.placement.bounds !== null &&
-      onScreen(pane.window);
+    /** Whether the person has `ref` in front of them: in front of its window, open on their screen. */
+    const inSight = (ref: BrowserTabRef) => {
+      const pane = paneOf(ref);
+      return (
+        pane !== undefined &&
+        strip.front(pane.id) === ref &&
+        pane.placement.bounds !== null &&
+        onScreen(pane.window)
+      );
+    };
     const permissions = makePagePermissions({
       shared: yield* makeSiteBook(path.join(userData, "browser-sites.json")),
       tabOf: (contents) => browser.tabOf(contents),
@@ -403,7 +437,8 @@ export const serveBrowser = (options: {
           detail: "A tab cannot open that address.",
         });
       const tab = yield* browser.openForPerson({ private: false });
-      strip.openedByPerson(tab.ref, false, strip.front());
+      const into = personWindow();
+      strip.openedByPerson(tab.ref, false, strip.front(into), into);
       if (active) show(tab.ref);
       else changed();
       if (url !== "") {
@@ -421,18 +456,19 @@ export const serveBrowser = (options: {
       openTab: (url, active) => runPromise(openForExtension(url, active)),
       bringToFront: (contents) => {
         const tab = browser.tabOf(contents);
-        if (tab === undefined || tab.automated()) return false;
-        if (strip.front() !== tab.ref) show(tab.ref);
+        const id = tab === undefined ? undefined : strip.windowOf(tab.ref);
+        if (tab === undefined || id === undefined || tab.automated()) return false;
+        if (strip.front(id) !== tab.ref) show(tab.ref);
         return true;
       },
       closeTab: (contents) => {
         const tab = browser.tabOf(contents);
         if (tab !== undefined) runFork(browser.close(tab.ref));
       },
-      browserWindow: () => pane?.window,
-      // Only while the person is in the browser's window: an extension's ask brings nothing up over another.
+      browserWindow: () => lastPane()?.window,
+      // Only while the person is in a browser's window: an extension's ask brings nothing up over another.
       popupAsked: (extension) => {
-        const window = pane?.window;
+        const window = lastPane()?.window;
         if (window !== undefined && !window.isDestroyed() && window.isFocused())
           window.webContents.send(IPC_CHANNELS.browserExtensionPopup, extension);
       },
@@ -464,7 +500,7 @@ export const serveBrowser = (options: {
       ...(onWayland()
         ? {
             onScreen: () =>
-              (pane === null ? [options.main] : [options.main, pane.window]).filter(onScreen),
+              [options.main, ...[...panes.values()].map((pane) => pane.window)].filter(onScreen),
           }
         : {}),
       scratch,
@@ -599,46 +635,66 @@ export const serveBrowser = (options: {
      */
     const sessionNow = (): BrowserSession | null => {
       if (restoring) return null;
-      const tabs = order
-        .flatMap((ref) => {
-          const tab = browser.tab(ref);
-          const at = strip.at(ref);
-          if (tab === undefined || at === undefined || tab.private || tab.contents.isDestroyed())
-            return [];
-          const url = shownUrl(tab.contents).slice(0, 8192);
-          // The app's own page the tab shows, as the tab shows it: on its blank page alone.
-          const internal = url === "" ? at.internal : null;
-          // A new tab that never went anywhere leaves nothing to open again, as in Chrome.
-          if (url === "" && internal === null) return [];
+      let room = SESSION_TABS_KEPT;
+      const windows = strip
+        .byUse()
+        .toReversed()
+        .flatMap((id) => {
+          const tabs = strip
+            .order(id)
+            .flatMap((ref) => {
+              const tab = browser.tab(ref);
+              const at = strip.at(ref);
+              if (
+                tab === undefined ||
+                at === undefined ||
+                tab.private ||
+                tab.contents.isDestroyed()
+              )
+                return [];
+              const url = shownUrl(tab.contents).slice(0, 8192);
+              // The app's own page the tab shows, as the tab shows it: on its blank page alone.
+              const internal = url === "" ? at.internal : null;
+              // A new tab that never went anywhere leaves nothing to open again, as in Chrome.
+              if (url === "" && internal === null) return [];
+              return [
+                {
+                  ref,
+                  url,
+                  internal,
+                  automated: tab.automated(),
+                  pinned: at.pinned,
+                  muted: tab.contents.isAudioMuted(),
+                  device: browser.heardBy(ref),
+                },
+              ];
+            })
+            .slice(0, room);
+          room -= tabs.length;
+          // A window with only private tabs, or none that went anywhere, leaves nothing to open.
+          if (tabs.length === 0) return [];
+          const front = strip.front(id);
           return [
             {
-              ref,
-              url,
-              internal,
-              automated: tab.automated(),
-              pinned: at.pinned,
-              muted: tab.contents.isAudioMuted(),
-              device: browser.heardBy(ref),
+              tabs,
+              front: front !== null && tabs.some((tab) => tab.ref === front) ? front : null,
+              place: placeOf(id),
             },
           ];
-        })
-        .slice(0, SESSION_TABS_KEPT);
-      const front = strip.front();
-      return {
-        tabs,
-        front: front !== null && tabs.some((tab) => tab.ref === front) ? front : null,
-      };
+        });
+      return { windows };
     };
     const tabsKept = yield* makeSessionStore(
       path.join(userData, "browser-session.json"),
       sessionNow,
     );
     /** Whether the last run's tabs are still being opened again: what is open meanwhile is not all. */
-    let restoring = tabsKept.saved !== null && tabsKept.saved.tabs.length > 0;
+    let restoring =
+      tabsKept.saved !== null && tabsKept.saved.windows.some((kept) => kept.tabs.length > 0);
     /** The app is quitting: a window held back to save its place lets the quit go on after. */
     let appQuitting = false;
-    /** A tab was shown to the person while the last run's came back: it keeps the front. */
-    let shownWhileRestoring = false;
+    /** The tab last shown to the person while the last run's came back: its window stays the one used last. */
+    let shownWhileRestoring: BrowserTabRef | null = null;
     /** Done once they are, or at once when none were kept. */
     const restored = yield* Deferred.make<void>();
     if (!restoring) Deferred.doneUnsafe(restored, Effect.void);
@@ -655,15 +711,16 @@ export const serveBrowser = (options: {
     };
 
     /**
-     * Whether `ref`'s page is drawn as a view now, in front of a window on screen: not the app's
+     * Whether `ref`'s page is drawn as a view now, in front of its window on screen: not the app's
      * own page, a new tab's or one that failed, drawn by the window in its place.
      */
     const drawn = (ref: BrowserTabRef) => {
       const tab = browser.tab(ref);
+      const pane = paneOf(ref);
       return (
-        pane !== null &&
+        pane !== undefined &&
         tab !== undefined &&
-        strip.front() === ref &&
+        strip.front(pane.id) === ref &&
         pane.still !== ref &&
         !pane.placement.covered &&
         pane.placement.bounds !== null &&
@@ -723,17 +780,46 @@ export const serveBrowser = (options: {
       };
     };
 
-    const stateNow = (): DesktopBrowserState => ({
-      tabs: order.flatMap((ref) => tabNow(ref) ?? []),
-      front: strip.front(),
-      windowOpen: pane !== null,
-      windowFocused: pane?.window.isFocused() ?? false,
-      canReopen: strip.canReopen(),
-      downloads: [...downloads.values()].map((download) => download.entry).toReversed(),
-      downloadsUnseen: [...downloads.values()].some((download) => !download.seen),
-      history: history.revision(),
-      sites: [...permissions.sites()],
-    });
+    /** `id`'s window as the pages draw it: its tabs that the state lists, and whether it is open. */
+    const windowNow = (id: BrowserWindowId, listed: ReadonlySet<BrowserTabRef>) => {
+      const pane = panes.get(id);
+      const open = pane !== undefined && !pane.window.isDestroyed();
+      const front = strip.front(id);
+      return {
+        id,
+        tabs: strip.order(id).filter((ref) => listed.has(ref)),
+        front: front !== null && listed.has(front) ? front : null,
+        open,
+        focused: open && pane.window.isFocused(),
+        fills: open && (pane.window.isMaximized() || pane.window.isFullScreen()),
+      } satisfies DesktopBrowserWindow;
+    };
+
+    /** The browser now, as the page of `here`'s window reads it, or another of the app's pages (`null`). */
+    const stateNow = (): ((here: BrowserWindowId | null) => DesktopBrowserState) => {
+      const tabs = strip.all().flatMap((ref) => tabNow(ref) ?? []);
+      const listed = new Set(tabs.map((tab) => tab.ref));
+      const windows = strip.windows().map((id) => windowNow(id, listed));
+      const rest = {
+        tabs,
+        windows,
+        canReopen: strip.canReopen(),
+        downloads: [...downloads.values()].map((download) => download.entry).toReversed(),
+        downloadsUnseen: [...downloads.values()].some((download) => !download.seen),
+        history: history.revision(),
+        sites: [...permissions.sites()],
+      };
+      return (here) => ({ ...rest, here });
+    };
+
+    /** The app's windows that draw the browser: the main window, and each of the browser's open. */
+    const pagesNow = (): ReadonlyArray<{
+      readonly window: BrowserWindow;
+      readonly here: BrowserWindowId | null;
+    }> => [
+      { window: options.main, here: null },
+      ...[...panes.values()].map((pane) => ({ window: pane.window, here: pane.id })),
+    ];
 
     let extensionsScheduled = false;
     /**
@@ -747,7 +833,7 @@ export const serveBrowser = (options: {
       queueMicrotask(() => {
         extensionsScheduled = false;
         const state = encodeExtensions(extensions.state());
-        for (const window of pane === null ? [options.main] : [options.main, pane.window]) {
+        for (const { window } of pagesNow()) {
           if (!window.isDestroyed())
             window.webContents.send(IPC_CHANNELS.browserExtensionsChanged, state);
         }
@@ -779,94 +865,97 @@ export const serveBrowser = (options: {
       window.on("leave-full-screen", changed);
     };
 
-    /** Draws the front tab where the browser window's page asked, and hides every other. */
-    const draw = () => {
-      // A still is of the tab in front: one that is no longer, or closed, has none.
-      if (pane !== null && pane.still !== null && strip.front() !== pane.still) pane.still = null;
-      for (const ref of order) {
-        const at = strip.at(ref);
-        const tab = browser.tab(ref);
-        if (at === undefined || tab === undefined) continue;
-        if (pane === null) {
-          browser.hide(ref);
-          continue;
+    /** Draws `ref` in `pane`, its window, where the window's page asked, or hides it. */
+    const drawIn = (pane: Pane, ref: BrowserTabRef) => {
+      const at = strip.at(ref);
+      const tab = browser.tab(ref);
+      if (at === undefined || tab === undefined) return;
+      const { bounds } = pane.placement;
+      // A page in full screen fills its window, over the window's own page.
+      const filling = pane.filling === ref && pane.window.isFullScreen();
+      // Something of the window over it, or a bot typing a login into it: a still, and no input.
+      const covered = pane.placement.covered || held.has(ref);
+      const shows =
+        strip.front(pane.id) === ref &&
+        onScreen(pane.window) &&
+        bounds !== null &&
+        at.failed === null &&
+        shownUrl(tab.contents) !== "";
+      if (shows && covered) {
+        if (pane.still === ref) return;
+        pane.still = ref;
+        const covering = ++pane.coverings;
+        const { window } = pane;
+        // A view that has not drawn its page, as a new tab's whose page came while something
+        // lay over it, has no picture of it: the window draws nothing of the page until it is
+        // uncovered.
+        if (unseen.has(ref)) return;
+        // The picture first, then the view goes: the page never shows a hole.
+        // Either way, only while it is still to be covered: what covered it may be gone by then.
+        const stillCovered = () =>
+          panes.get(pane.id) === pane &&
+          !window.isDestroyed() &&
+          pane.still === ref &&
+          pane.coverings === covering;
+        const cover = () => {
+          if (stillCovered()) browser.cover(ref);
+        };
+        // A page that arrived but has not painted yet gives its picture only once it paints,
+        // which a slow page takes seconds to (verified on Linux, Electron 44): while it loads,
+        // its view, with nothing drawn, waits no longer than that over the window, and the
+        // picture follows.
+        if (tab.contents.isLoading()) {
+          runFork(Effect.andThen(Effect.sleep(STILL_WAIT_MS), Effect.sync(cover)));
         }
-        const { bounds } = pane.placement;
-        // A page in full screen fills its window, over the window's own page.
-        const filling = pane.filling === ref && pane.window.isFullScreen();
-        // Something of the window over it, or a bot typing a login into it: a still, and no input.
-        const covered = pane.placement.covered || held.has(ref);
-        const shows =
-          strip.front() === ref &&
-          onScreen(pane.window) &&
-          bounds !== null &&
-          at.failed === null &&
-          shownUrl(tab.contents) !== "";
-        if (shows && covered) {
-          if (pane.still !== ref) {
-            pane.still = ref;
-            const covering = ++pane.coverings;
-            const { window } = pane;
-            // A view that has not drawn its page, as a new tab's whose page came while something
-            // lay over it, has no picture of it: the window draws nothing of the page until it is
-            // uncovered.
-            if (unseen.has(ref)) continue;
-            // The picture first, then the view goes: the page never shows a hole.
-            // Either way, only while it is still to be covered: what covered it may be gone by then.
-            const stillCovered = () =>
-              pane !== null &&
-              pane.window === window &&
-              !window.isDestroyed() &&
-              pane.still === ref &&
-              pane.coverings === covering;
-            const cover = () => {
-              if (stillCovered()) browser.cover(ref);
-            };
-            // A page that arrived but has not painted yet gives its picture only once it paints,
-            // which a slow page takes seconds to (verified on Linux, Electron 44): while it loads,
-            // its view, with nothing drawn, waits no longer than that over the window, and the
-            // picture follows.
-            if (tab.contents.isLoading()) {
-              runFork(Effect.andThen(Effect.sleep(STILL_WAIT_MS), Effect.sync(cover)));
-            }
-            void tab.contents.capturePage().then((image) => {
-              keepPreview(ref, image);
-              if (!stillCovered()) return;
-              // A view that has not painted yet gives an empty picture: the page keeps what it has.
-              if (!image.isEmpty()) {
-                window.webContents.send(
-                  IPC_CHANNELS.browserStill,
-                  encodeStill({ tab: ref, image: stillOf(image) }),
-                );
-              }
-              cover();
-            }, cover);
+        void tab.contents.capturePage().then((image) => {
+          keepPreview(ref, image);
+          if (!stillCovered()) return;
+          // A view that has not painted yet gives an empty picture: the page keeps what it has.
+          if (!image.isEmpty()) {
+            window.webContents.send(
+              IPC_CHANNELS.browserStill,
+              encodeStill({ tab: ref, image: stillOf(image) }),
+            );
           }
-          continue;
-        }
-        if (pane.still === ref) pane.still = null;
-        if (!shows || bounds === null) {
-          browser.hide(ref);
-          continue;
-        }
-        // The page's CSS pixels, in the window's own: the page may be zoomed.
-        const scale = pane.window.webContents.getZoomFactor();
-        const { width, height } = pane.window.getContentBounds();
-        unseen.delete(ref);
-        browser.show(
-          ref,
-          pane.window,
-          filling
-            ? { x: 0, y: 0, width, height }
-            : {
-                x: Math.round(bounds.x * scale),
-                y: Math.round(bounds.y * scale),
-                width: Math.max(0, Math.round(bounds.width * scale)),
-                height: Math.max(0, Math.round(bounds.height * scale)),
-              },
-        );
-        // Someone typing in the page as a bot's fill began has the keys there again.
-        if (refocus.delete(ref) && pane.window.isFocused()) tab.contents.focus();
+          cover();
+        }, cover);
+        return;
+      }
+      if (pane.still === ref) pane.still = null;
+      if (!shows || bounds === null) {
+        browser.hide(ref);
+        return;
+      }
+      // The page's CSS pixels, in the window's own: the page may be zoomed.
+      const scale = pane.window.webContents.getZoomFactor();
+      const { width, height } = pane.window.getContentBounds();
+      unseen.delete(ref);
+      browser.show(
+        ref,
+        pane.window,
+        filling
+          ? { x: 0, y: 0, width, height }
+          : {
+              x: Math.round(bounds.x * scale),
+              y: Math.round(bounds.y * scale),
+              width: Math.max(0, Math.round(bounds.width * scale)),
+              height: Math.max(0, Math.round(bounds.height * scale)),
+            },
+      );
+      // Someone typing in the page as a bot's fill began has the keys there again.
+      if (refocus.delete(ref) && pane.window.isFocused()) tab.contents.focus();
+    };
+
+    /** Draws each open window's tab in front where its page asked, and hides every other tab. */
+    const draw = () => {
+      for (const pane of panes.values()) {
+        // A still is of the tab in front: one that is no longer, or gone elsewhere, has none.
+        if (pane.still !== null && strip.front(pane.id) !== pane.still) pane.still = null;
+      }
+      for (const ref of strip.all()) {
+        const pane = paneOf(ref);
+        if (pane === undefined) browser.hide(ref);
+        else drawIn(pane, ref);
       }
     };
 
@@ -876,23 +965,34 @@ export const serveBrowser = (options: {
       runFork(browser.focus(ref));
     };
 
-    /** The tab in front when the windows last heard: an extension's popup is of that tab. */
+    /**
+     * The tab the person looks at: the one in front of the open window they
+     * used last, while that window shows it.
+     */
+    const lookedAt = () => {
+      const pane = lastPane();
+      return pane === undefined || pane.placement.bounds === null ? null : strip.front(pane.id);
+    };
+
+    /** The tab the person looked at when the windows last heard: an extension's popup is of that tab. */
     let toldFront: BrowserTabRef | null = null;
     let scheduled = false;
     /** Tells the windows the browser's state now, and draws it. */
     const tell = () => {
       scheduled = false;
-      if (toldFront !== strip.front()) {
-        toldFront = strip.front();
+      const looked = lookedAt();
+      if (toldFront !== looked) {
+        toldFront = looked;
         extensions.closePopup();
       }
-      const state = encodeState(stateNow());
-      for (const window of pane === null ? [options.main] : [options.main, pane.window]) {
-        if (!window.isDestroyed()) window.webContents.send(IPC_CHANNELS.browserChanged, state);
+      const stateFor = stateNow();
+      for (const { window, here } of pagesNow()) {
+        if (!window.isDestroyed())
+          window.webContents.send(IPC_CHANNELS.browserChanged, encodeState(stateFor(here)));
       }
       draw();
       if (!restoring) tabsKept.changed();
-      closeIfEmpty();
+      closeEmpty();
     };
     /** Tells the windows the browser changed, once for everything that changes together. */
     const changed = () => {
@@ -906,26 +1006,48 @@ export const serveBrowser = (options: {
     if (onWayland()) shelveWhileAway(options.main);
 
     /**
-     * The browser's window closes once its last tab has closed, as a
-     * browser's window does. Its page has already heard of it, with the
+     * A window closes once its last tab has closed or gone to another window,
+     * as a browser's window does. Its page has already heard of it, with the
      * window still open.
      */
-    const closeIfEmpty = () => {
-      if (pane === null || !pane.revealed || order.length > 0) return;
-      pane.window.close();
+    const closeEmpty = () => {
+      for (const pane of panes.values()) {
+        if (pane.revealed && strip.order(pane.id).length === 0) pane.window.close();
+      }
     };
 
-    /** The tab the person looks at: none while the browser's window shows none. */
-    const lookedAt = () => ((pane?.placement.bounds ?? null) === null ? null : strip.front());
-
     // -----------------------------------------------------------------------
-    // The browser's own window
+    // The browser's own windows
 
-    const openWindow = (): Pane => {
-      if (pane !== null) return pane;
-      // Where it last closed, whole on a display there now.
+    /**
+     * Where `id`'s window opens: where it was as it was put away; for a new
+     * one, a step from the window in front of the person, so both show, or
+     * where a browser's window last closed.
+     */
+    const openingPlace = (id: BrowserWindowId): WindowState | null => {
+      const kept = places.get(id);
+      if (kept !== undefined) return kept;
+      const beside = lastPane();
+      if (beside === undefined || beside.window.isDestroyed()) return windowPlace;
+      const { x, y, width, height } = beside.window.getNormalBounds();
+      return { x: x + CASCADE, y: y + CASCADE, width, height, maximized: false };
+    };
+
+    /** Where `id`'s window is on the screen, or was as it was put away; `null` if it never showed. */
+    const placeOf = (id: BrowserWindowId): WindowState | null => {
+      const pane = panes.get(id);
+      if (pane === undefined || pane.window.isDestroyed() || !pane.revealed)
+        return places.get(id) ?? null;
+      return { ...pane.window.getNormalBounds(), maximized: pane.maximized };
+    };
+
+    /** Opens `id`'s window, or answers it where it is open or on its way. */
+    const openWindow = (id: BrowserWindowId): Pane => {
+      const open = panes.get(id);
+      if (open !== undefined) return open;
+      // Where it was, whole on a display there now.
       const placed = openingBounds(
-        windowPlace,
+        openingPlace(id),
         screen.getAllDisplays().map((display) => display.workArea),
         BROWSER_WINDOW_SIZE,
       );
@@ -949,6 +1071,7 @@ export const serveBrowser = (options: {
         },
       });
       const opened: Pane = {
+        id,
         window,
         placement: NOWHERE,
         still: null,
@@ -956,8 +1079,9 @@ export const serveBrowser = (options: {
         filling: null,
         revealed: false,
         maximizes: placed.maximized,
+        maximized: placed.maximized,
       };
-      pane = opened;
+      panes.set(id, opened);
       markBrowserWindow(window, browserIcon);
       // Shown once its page lays out its tab in front (`laidOut`); a page that cannot, as it is,
       // and one that has not in a while all the same, so the window is never kept from sight.
@@ -967,19 +1091,24 @@ export const serveBrowser = (options: {
       shelveWhileAway(window);
       // A page that loads again starts with nothing laid out.
       window.webContents.on("did-start-navigation", (details) => {
-        if (pane !== opened || !details.isMainFrame || details.isSameDocument) return;
+        if (panes.get(id) !== opened || !details.isMainFrame || details.isSameDocument) return;
         opened.placement = NOWHERE;
         draw();
       });
-      window.on("focus", changed);
+      window.on("focus", () => {
+        strip.used(id);
+        focusOn(lookedAt());
+        changed();
+      });
       window.on("blur", changed);
       // Maximized, as it is kept: in full screen too, which leaves it maximized beneath.
-      let maximized = placed.maximized;
       window.on("maximize", () => {
-        maximized = true;
+        opened.maximized = true;
+        changed();
       });
       window.on("unmaximize", () => {
-        if (!window.isFullScreen()) maximized = false;
+        if (!window.isFullScreen()) opened.maximized = false;
+        changed();
       });
       let placeSaved = false;
       window.on("close", (event) => {
@@ -987,8 +1116,9 @@ export const serveBrowser = (options: {
         // goes, so a quit does not end the app first; one that never showed keeps the place it had.
         if (opened.revealed && !placeSaved) {
           event.preventDefault();
-          windowPlace = { ...window.getNormalBounds(), maximized };
-          const kept = windowPlace;
+          const kept: WindowState = { ...window.getNormalBounds(), maximized: opened.maximized };
+          places.set(id, kept);
+          windowPlace = kept;
           runFork(
             settings
               .update((now) => ({ ...now, browserWindow: kept }))
@@ -1010,11 +1140,14 @@ export const serveBrowser = (options: {
         }
         // Its tabs stay open, hidden, for the bots on them; their views go to the shelf first.
         browser.evacuate(window);
-        pane = null;
-        focusOn(null);
+        if (panes.get(id) === opened) panes.delete(id);
+        // A window whose first tab never came is gone with it.
+        strip.dropEmpty(id);
+        focusOn(lookedAt());
         changed();
       });
       window.on("closed", () => {
+        if (panes.size > 0) return;
         for (const listener of windowClosed) listener();
       });
       window
@@ -1025,47 +1158,52 @@ export const serveBrowser = (options: {
       return opened;
     };
 
-    /** A page in full screen no longer fills the window: it closed. */
+    /** A page in full screen no longer fills its window: it closed, or went to another. */
     const stopFilling = (ref: BrowserTabRef) => {
-      if (pane === null || pane.filling !== ref) return;
-      pane.filling = null;
-      if (!pane.window.isDestroyed() && pane.window.isFullScreen())
-        pane.window.setFullScreen(false);
+      for (const pane of panes.values()) {
+        if (pane.filling !== ref) continue;
+        pane.filling = null;
+        if (!pane.window.isDestroyed() && pane.window.isFullScreen())
+          pane.window.setFullScreen(false);
+      }
     };
 
-    /** Puts the browser's window on the person's screen, in front, as it was when it last closed. */
+    /** Puts a browser's window on the person's screen, in front, as it was when it last closed. */
     const reveal = (shown: Pane) => {
       if (shown.revealed || shown.window.isDestroyed()) return;
       shown.revealed = true;
       // Every tab closed while it was on its way: there is nothing to show it for.
-      if (order.length === 0) {
+      if (strip.order(shown.id).length === 0) {
         shown.window.close();
         return;
       }
       if (shown.maximizes) shown.window.maximize();
       shown.window.show();
-      focusOn(strip.front());
+      strip.used(shown.id);
+      focusOn(strip.front(shown.id));
     };
 
-    /** The browser's window has laid out its page: it shows once that page lays out the tab in front. */
+    /** A browser's window has laid out its page: it shows once that page lays out its tab in front. */
     const laidOut = (shown: Pane) => {
       if (shown.revealed || shown.placement.bounds === null) return;
-      if (shown.placement.tab === strip.front()) reveal(shown);
+      if (shown.placement.tab === strip.front(shown.id)) reveal(shown);
     };
 
     /**
-     * Puts `ref` in front in the browser's window, which opens for it, or
-     * comes forward where it is open: from the main window, as from a bot's
-     * tab, the person is taken to the tab.
+     * Puts `ref` in front of its window, which opens for it, or comes forward
+     * where it is open: from the main window, as from a bot's tab, the person
+     * is taken to the tab.
      */
     const show = (ref: BrowserTabRef) => {
-      if (strip.at(ref) === undefined) return;
-      if (restoring) shownWhileRestoring = true;
+      const id = strip.windowOf(ref);
+      if (id === undefined) return;
+      if (restoring) shownWhileRestoring = ref;
       // The tab that leaves the front is kept as it looked, for its preview.
-      const leaving = strip.front();
+      const leaving = strip.front(id);
       if (leaving !== null && leaving !== ref) capturePreview(leaving);
       strip.put(ref);
-      const shown = openWindow();
+      strip.used(id);
+      const shown = openWindow(id);
       // A window on its way shows by itself, once its page lays out this tab.
       if (shown.revealed) bringForward(shown.window);
       focusOn(ref);
@@ -1117,7 +1255,7 @@ export const serveBrowser = (options: {
           }
           case "closed": {
             permissions.closed(event.tab);
-            const leftFront = strip.closed(event.tab);
+            const left = strip.closed(event.tab);
             previews.delete(event.tab);
             unseen.delete(event.tab);
             returning.delete(event.tab);
@@ -1126,7 +1264,7 @@ export const serveBrowser = (options: {
             held.delete(event.tab);
             refocus.delete(event.tab);
             // The person now looks at the tab that took its place, if the window shows it.
-            if (leftFront) focusOn(lookedAt());
+            if (left?.wasFront === true) focusOn(lookedAt());
             changed();
             return;
           }
@@ -1254,18 +1392,21 @@ export const serveBrowser = (options: {
           contents.executeJavaScript("document.exitFullscreen()").catch(() => undefined);
           return;
         }
-        if (pane === null) return;
+        const pane = paneOf(ref);
+        if (pane === undefined) return;
         pane.filling = ref;
         changed();
       });
       contents.on("leave-html-full-screen", () => {
+        const pane = paneOf(ref);
         if (pane?.filling !== ref) return;
         pane.filling = null;
         changed();
       });
       contents.on("context-menu", (_event, params) => openMenu(ref, params));
       contents.on("found-in-page", (_event, result) => {
-        if (pane === null || pane.window.isDestroyed()) return;
+        const pane = paneOf(ref);
+        if (pane === undefined || pane.window.isDestroyed()) return;
         pane.window.webContents.send(
           IPC_CHANNELS.browserFound,
           encodeFound({
@@ -1288,16 +1429,18 @@ export const serveBrowser = (options: {
           },
           { mac, loading: contents.isLoading() },
         );
-        if (shortcut === null || pane === null || pane.window.isDestroyed()) return;
+        const pane = paneOf(ref);
+        if (shortcut === null || pane === undefined || pane.window.isDestroyed()) return;
         event.preventDefault();
         // What it opens has the keys: Escape closes the downloads list, not the page.
         if (shortcutTakesTheKeys(shortcut)) pane.window.webContents.focus();
         pane.window.webContents.send(IPC_CHANNELS.browserShortcut, encodeShortcut(shortcut));
       });
       // As in the window's own page: its window has no menu bar for Alt to show.
-      opensMenuFromKeys(contents, () =>
-        pane === null || pane.window.isDestroyed() ? null : pane.window,
-      );
+      opensMenuFromKeys(contents, () => {
+        const pane = paneOf(ref);
+        return pane === undefined || pane.window.isDestroyed() ? null : pane.window;
+      });
     };
 
     yield* browser.local.pipe(Stream.runForEach(follow), Effect.forkScoped);
@@ -1312,7 +1455,7 @@ export const serveBrowser = (options: {
     /** Asks where to save `ref`'s page as a PDF, and saves it there. */
     const savePdf = (ref: BrowserTabRef) => {
       const tab = browser.tab(ref);
-      const window = pane?.window;
+      const window = paneOf(ref)?.window;
       if (tab === undefined || window === undefined || window.isDestroyed()) return;
       const title = tab.contents.getTitle().trim();
       const name = `${savedName(title === "" ? i18n().t("desktopBrowser.newTab") : title)}.pdf`;
@@ -1353,9 +1496,9 @@ export const serveBrowser = (options: {
       );
     };
 
-    /** The browser's window fills the screen, or stops filling it. */
-    const fullscreen = () => {
-      const window = pane?.window;
+    /** `id`'s window fills the screen, or stops filling it. */
+    const fullscreen = (id: BrowserWindowId) => {
+      const window = panes.get(id)?.window;
       if (window !== undefined && !window.isDestroyed())
         window.setFullScreen(!window.isFullScreen());
     };
@@ -1368,7 +1511,12 @@ export const serveBrowser = (options: {
       runFork(
         Effect.gen(function* () {
           const tab = yield* browser.openForPerson({ private: isPrivate });
-          strip.openedByPerson(tab.ref, tab.private, opener);
+          strip.openedByPerson(
+            tab.ref,
+            tab.private,
+            opener,
+            strip.windowOf(opener) ?? personWindow(),
+          );
           yield* browser.personUsed(tab.ref);
           tab.navigationAsked();
           tab.contents.loadURL(url).catch(() => undefined);
@@ -1480,7 +1628,7 @@ export const serveBrowser = (options: {
         case "reload":
         case "print":
         case "savePdf":
-          return command({ _tag: action._tag, tab: ref }, "window");
+          return command({ _tag: action._tag, tab: ref }, strip.windowOf(ref) ?? "main");
         case "ask":
           return ask(ref, action.bot, action.about);
       }
@@ -1510,14 +1658,15 @@ export const serveBrowser = (options: {
       readonly done: (picked: MenuEntry | null) => void;
     } | null = null;
 
-    /** Has the browser's window draw `entries` as a menu over `ref`, opening `at`, in its page's CSS pixels. */
+    /** Has `ref`'s window draw `entries` as a menu over it, opening `at`, in its page's CSS pixels. */
     const drawMenu = (
       ref: BrowserTabRef,
       at: { readonly x: number; readonly y: number },
       entries: ReadonlyArray<MenuEntry>,
       done: (picked: MenuEntry | null) => void,
     ) => {
-      if (pane === null || pane.window.isDestroyed() || entries.length === 0) return;
+      const pane = paneOf(ref);
+      if (pane === undefined || pane.window.isDestroyed() || entries.length === 0) return;
       const before = drawnMenu;
       menus += 1;
       const id = `menu-${menus}`;
@@ -1558,7 +1707,8 @@ export const serveBrowser = (options: {
     /** Gives `ref`'s page the keys again, at once if it is drawn, else once it is. */
     const focusPage = (ref: BrowserTabRef) => {
       const tab = browser.tab(ref);
-      if (pane === null || tab === undefined || !pane.window.isFocused()) return;
+      const pane = paneOf(ref);
+      if (pane === undefined || tab === undefined || !pane.window.isFocused()) return;
       if (drawn(ref)) tab.contents.focus();
       else refocus.add(ref);
     };
@@ -1569,7 +1719,8 @@ export const serveBrowser = (options: {
      */
     const openMenu = (ref: BrowserTabRef, params: ContextMenuParams) => {
       const tab = browser.tab(ref);
-      if (tab === undefined || pane === null || pane.window.isDestroyed()) return;
+      const pane = paneOf(ref);
+      if (tab === undefined || pane === undefined || pane.window.isDestroyed()) return;
       if (!tab.personLed()) return;
       const { navigationHistory } = tab.contents;
       const items = pageMenu(
@@ -1618,42 +1769,51 @@ export const serveBrowser = (options: {
       );
     };
 
-    // The shared tabs the last run left open again, in their order, with the one in front of the
-    // person in front again, unless the person put another in front meanwhile: a link the app
-    // was launched with, or a tab asked for from the main window.
+    // The shared tabs the last run left open again, in their windows and order, each window put
+    // away where it was, with its tab in front in front again. A tab the person was shown
+    // meanwhile, as a link the app was launched with, keeps its window the one used last.
     if (tabsKept.saved !== null) {
       const saved = tabsKept.saved;
       yield* Effect.gen(function* () {
-        for (const kept of saved.tabs) {
-          if (kept.url !== "") returning.set(kept.ref, kept.url);
-          const tab = yield* browser
-            .restore({
-              ref: kept.ref,
-              url: kept.url,
-              automated: kept.automated,
-              device: kept.device,
-            })
-            .pipe(
-              Effect.catch((error) =>
-                Effect.as(
-                  Effect.logWarning("A tab of the last run did not open again", error),
-                  null,
+        for (const keptWindow of saved.windows) {
+          const id = strip.newWindow();
+          if (keptWindow.place !== null) places.set(id, keptWindow.place);
+          for (const kept of keptWindow.tabs) {
+            if (kept.url !== "") returning.set(kept.ref, kept.url);
+            const tab = yield* browser
+              .restore({
+                ref: kept.ref,
+                url: kept.url,
+                automated: kept.automated,
+                device: kept.device,
+              })
+              .pipe(
+                Effect.catch((error) =>
+                  Effect.as(
+                    Effect.logWarning("A tab of the last run did not open again", error),
+                    null,
+                  ),
                 ),
-              ),
-            );
-          if (tab === null) {
-            returning.delete(kept.ref);
-            continue;
+              );
+            if (tab === null) {
+              returning.delete(kept.ref);
+              continue;
+            }
+            strip.openedByPerson(tab.ref, false, null, id);
+            // Each goes last, so a pinned one is last of the pinned: the pinned come first, as kept.
+            if (kept.pinned) strip.pin(tab.ref, true);
+            if (kept.internal !== null) strip.showPage(tab.ref, kept.internal);
+            if (kept.muted) tab.contents.setAudioMuted(true);
           }
-          strip.opened(tab.ref, false, null);
-          // Each goes last, so a pinned one is last of the pinned: the pinned come first, as kept.
-          if (kept.pinned) strip.pin(tab.ref, true);
-          if (kept.internal !== null) strip.showPage(tab.ref, kept.internal);
-          if (kept.muted) tab.contents.setAudioMuted(true);
+          if (keptWindow.front !== null && strip.windowOf(keptWindow.front) === id) {
+            strip.put(keptWindow.front);
+          }
+          // One whose tabs all failed to open again is gone.
+          strip.dropEmpty(id);
         }
-        if (!shownWhileRestoring && saved.front !== null && strip.at(saved.front) !== undefined) {
-          strip.put(saved.front);
-        }
+        const shownWindow =
+          shownWhileRestoring === null ? undefined : strip.windowOf(shownWhileRestoring);
+        if (shownWindow !== undefined) strip.used(shownWindow);
       }).pipe(
         Effect.ensuring(
           Effect.andThen(
@@ -1674,9 +1834,10 @@ export const serveBrowser = (options: {
     /** Opens `ref`'s own menu `at`, in the browser's window. */
     const tabMenu: Parameters<typeof makeCommand>[0]["tabMenu"] = (ref, at) => {
       const tab = tabNow(ref);
-      if (tab === null) return;
-      const every = order.flatMap((each) => tabNow(each) ?? []);
-      const entries = tabMenuOf(tab, every, strip.canReopen(), options.language.i18n());
+      const id = strip.windowOf(ref);
+      if (tab === null || id === undefined) return;
+      const here = strip.order(id).flatMap((each) => tabNow(each) ?? []);
+      const entries = tabMenuOf(tab, here, strip.canReopen(), options.language.i18n());
       drawMenu(
         ref,
         at,
@@ -1687,7 +1848,7 @@ export const serveBrowser = (options: {
                 _tag: "item",
                 label: entry.label,
                 enabled: entry.enabled,
-                run: () => command(entry.command, "window"),
+                run: () => command(entry.command, id),
               },
         ),
         () => undefined,
@@ -1695,23 +1856,28 @@ export const serveBrowser = (options: {
     };
 
     /**
-     * The browser's window, as J3 Browser opens it, once the last run's tabs
-     * are open again: the window comes forward when it is open (one on its way
-     * shows by itself); otherwise it opens on the tab in front, or on a new
-     * tab when there is none.
+     * The browser, as J3 Browser opens it, once the last run's tabs are open
+     * again: the window used last comes forward when one is open (one on its
+     * way shows by itself); otherwise every window put away opens again on its
+     * tab in front, the one used last last, so it is in front of the others;
+     * or a new window on a new tab when there is none.
      */
     const openOwnWindow = () =>
       runFork(
         Deferred.await(restored).pipe(
           Effect.andThen(
             Effect.sync(() => {
-              if (pane !== null) {
-                if (pane.revealed) bringForward(pane.window);
+              const open = lastPane();
+              if (open !== undefined) {
+                if (open.revealed) bringForward(open.window);
                 return;
               }
-              const inFront = strip.front() ?? order[0];
-              if (inFront === undefined) openFirstTab();
-              else show(inFront);
+              const away = strip.byUse().toReversed();
+              if (away.length === 0) return openFirstTab();
+              for (const id of away) {
+                const inFront = strip.front(id) ?? strip.order(id)[0];
+                if (inFront !== undefined) show(inFront);
+              }
             }),
           ),
         ),
@@ -1745,9 +1911,14 @@ export const serveBrowser = (options: {
       history,
       clearCache: () => electronSession.fromPartition(BROWSER_PARTITION).clearCache(),
       show,
+      personWindow,
       tabMenu,
       menuDone,
       openWindow: openOwnWindow,
+      closeWindow: (id) => {
+        const pane = panes.get(id);
+        if (pane !== undefined && !pane.window.isDestroyed()) pane.window.close();
+      },
       signIns,
       zoomed,
       savePdf,
@@ -1871,8 +2042,9 @@ export const serveBrowser = (options: {
     const senderOf = (event: IpcMainEvent | IpcMainInvokeEvent): Sender | null => {
       if (!options.fromApp(event)) return null;
       if (!options.main.isDestroyed() && options.main.webContents === event.sender) return "main";
-      if (pane !== null && !pane.window.isDestroyed() && pane.window.webContents === event.sender)
-        return "window";
+      for (const pane of panes.values()) {
+        if (!pane.window.isDestroyed() && pane.window.webContents === event.sender) return pane.id;
+      }
       return null;
     };
 
@@ -1884,9 +2056,10 @@ export const serveBrowser = (options: {
           if (senderOf(event) !== "main" || Option.isNone(decoded)) return;
           runFork(linkTo(decoded.value));
         });
-        ipcMain.handle(IPC_CHANNELS.browserState, (event) =>
-          senderOf(event) === null ? null : encodeState(stateNow()),
-        );
+        ipcMain.handle(IPC_CHANNELS.browserState, (event) => {
+          const from = senderOf(event);
+          return from === null ? null : encodeState(stateNow()(from === "main" ? null : from));
+        });
         ipcMain.handle(IPC_CHANNELS.browserExtensions, (event) =>
           senderOf(event) === null ? null : encodeExtensions(extensions.state()),
         );
@@ -1901,10 +2074,12 @@ export const serveBrowser = (options: {
           const image = previews.get(decoded.value);
           return image === undefined ? null : encodeStill({ tab: decoded.value, image });
         });
-        // Only the browser window's page lays out a tab.
+        // Only a browser window's page lays out a tab, its own.
         ipcMain.on(IPC_CHANNELS.browserPlace, (event, raw: unknown) => {
           const decoded = decodePlacement(raw);
-          if (pane === null || senderOf(event) !== "window" || Option.isNone(decoded)) return;
+          const from = senderOf(event);
+          const pane = from === null || from === "main" ? undefined : panes.get(from);
+          if (pane === undefined || Option.isNone(decoded)) return;
           pane.placement = decoded.value;
           laidOut(pane);
           draw();
@@ -1945,7 +2120,7 @@ export const serveBrowser = (options: {
           const decoded = decodeSuggest(raw);
           if (senderOf(event) === null || Option.isNone(decoded)) return null;
           // The tab typed on is where the person already is: no row offers to go to it.
-          const shared = order.flatMap((ref) => {
+          const shared = strip.all().flatMap((ref) => {
             const tab = ref === decoded.value.on ? null : tabNow(ref);
             return tab === null || tab.private ? [] : [tab];
           });
@@ -2005,7 +2180,7 @@ export const serveBrowser = (options: {
         command({ _tag: "open", input: url, private: false }, "main");
       },
       openWindow: openOwnWindow,
-      windowOpen: () => pane !== null,
+      windowOpen: () => panes.size > 0,
       onWindowClosed: (listener) => {
         windowClosed.add(listener);
       },

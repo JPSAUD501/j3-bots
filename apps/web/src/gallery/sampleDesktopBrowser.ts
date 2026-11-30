@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { BotId, BrowserTabRef } from "@j3-bots/contracts";
-import type {
-  BrowserContextMenu,
-  BrowserFound,
-  BrowserVisit,
-  BrowserVisitor,
-  BrowserStill,
-  BrowserSuggestion,
-  DesktopBrowserCommand,
-  DesktopBrowserState,
-  DesktopBrowserTab,
+import {
+  type BrowserContextMenu,
+  type BrowserFound,
+  type BrowserVisit,
+  type BrowserVisitor,
+  type BrowserStill,
+  type BrowserSuggestion,
+  BrowserWindowId,
+  type DesktopBrowserCommand,
+  type DesktopBrowserState,
+  type DesktopBrowserTab,
 } from "@j3-bots/desktop-bridge";
 import type { DesktopBrowserBridge } from "../live/desktop";
 import type { DesktopExtensionsBridge } from "../live/desktopExtensions";
@@ -21,6 +22,56 @@ import type { DesktopExtensions } from "@j3-bots/desktop-bridge/extensions";
 // never part of the window's page.
 
 export const sampleTabRef = (name: string) => BrowserTabRef.make(`tab_desktop_${name}`);
+
+/** The gallery's browser has one window, whose page the gallery draws. */
+const SAMPLE_WINDOW = BrowserWindowId.make(1);
+
+/**
+ * The gallery's browser with `tabs`, in order, in its one window, and
+ * `front` in front of it; `rest` sets the rest of the state.
+ */
+export const sampleBrowserState = (
+  tabs: ReadonlyArray<DesktopBrowserTab>,
+  front: BrowserTabRef | null,
+  rest: Partial<Omit<DesktopBrowserState, "tabs" | "windows" | "here">> = {},
+): DesktopBrowserState => ({
+  tabs,
+  windows: [
+    {
+      id: SAMPLE_WINDOW,
+      tabs: tabs.map((tab) => tab.ref),
+      front,
+      open: true,
+      focused: false,
+      fills: false,
+    },
+  ],
+  here: SAMPLE_WINDOW,
+  canReopen: false,
+  downloads: [],
+  downloadsUnseen: false,
+  history: 0,
+  sites: [],
+  ...rest,
+});
+
+/** The tab in front of the gallery's one window. */
+const frontIn = (state: DesktopBrowserState) => state.windows[0]?.front ?? null;
+
+/** `state` with `tabs` in its window, `front` in front: the window's own tabs follow. */
+const withTabs = (
+  state: DesktopBrowserState,
+  tabs: ReadonlyArray<DesktopBrowserTab>,
+  front: BrowserTabRef | null = frontIn(state),
+): DesktopBrowserState => ({
+  ...state,
+  tabs,
+  windows: state.windows.map((window) => ({
+    ...window,
+    tabs: tabs.map((tab) => tab.ref),
+    front,
+  })),
+});
 
 /** The invented bakery's icon, as the browser draws a site's: 32 pixels a side. */
 const BAKERY_ICON =
@@ -162,7 +213,8 @@ export function sampleDesktopBrowser(
   const stills = new Set<(still: BrowserStill) => void>();
   // The page in front, drawn.
   const draw = (listener: (still: BrowserStill) => void) => {
-    if (state.front !== null) listener({ tab: state.front, image: PAGE_DRAWING });
+    const front = frontIn(state);
+    if (front !== null) listener({ tab: front, image: PAGE_DRAWING });
   };
   const set = (next: DesktopBrowserState) => {
     state = next;
@@ -182,17 +234,17 @@ export function sampleDesktopBrowser(
           canGoBack: false,
           private: asked.private,
         });
-        set({ ...state, tabs: [...state.tabs, tab], front: tab.ref });
+        set(withTabs(state, [...state.tabs, tab], tab.ref));
         return;
       }
       case "close": {
         const tabs = state.tabs.filter((tab) => tab.ref !== asked.tab);
-        const front = state.front === asked.tab ? (tabs.at(-1)?.ref ?? null) : state.front;
-        set({ ...state, tabs, front, canReopen: true });
+        const front = frontIn(state) === asked.tab ? (tabs.at(-1)?.ref ?? null) : frontIn(state);
+        set({ ...withTabs(state, tabs, front), canReopen: true });
         return;
       }
       case "show":
-        set({ ...state, front: asked.tab });
+        set(withTabs(state, state.tabs, asked.tab));
         return;
       case "zoom":
         onTab(asked.tab, (tab) => ({
@@ -217,7 +269,7 @@ export function sampleDesktopBrowser(
         if (moved === undefined) return;
         const others = state.tabs.filter((tab) => tab.ref !== asked.tab);
         others.splice(Math.min(asked.index, others.length), 0, moved);
-        set({ ...state, tabs: others });
+        set(withTabs(state, others));
         return;
       }
       case "go":
@@ -229,8 +281,9 @@ export function sampleDesktopBrowser(
         }));
         return;
       case "openPage": {
-        if (state.front !== null) {
-          onTab(state.front, (tab) => ({ ...tab, url: "", title: "", internal: asked.page }));
+        const front = frontIn(state);
+        if (front !== null) {
+          onTab(front, (tab) => ({ ...tab, url: "", title: "", internal: asked.page }));
         }
         return;
       }

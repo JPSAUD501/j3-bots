@@ -35,7 +35,7 @@ import {
 import { PageArea } from "./PageArea";
 import type { BarPresence } from "./presence/bar";
 import { SitePrompt, SitePromptStatus } from "./permissions/SitePrompt";
-import { frontOf, useDesktopBrowser } from "./state";
+import { frontOf, tabsHere, useDesktopBrowser, windowHere } from "./state";
 import { TabStrip } from "./TabStrip";
 import { Toolbar } from "./Toolbar";
 
@@ -117,8 +117,12 @@ export function DesktopBrowser({
   );
   const command = useCallback((asked: DesktopBrowserCommand) => bridge.command(asked), [bridge]);
 
-  const tabs = state?.tabs ?? [];
+  // The tabs of this window's strip; the tab search finds every window's.
+  const tabs = state === null ? [] : tabsHere(state);
+  const everyTab = state?.tabs ?? [];
   const tab = state === null ? null : frontOf(state);
+  // Maximized or filling the screen, its tabs reach the top edge, as Chrome's do.
+  const reachesTop = state !== null && windowHere(state)?.fills === true;
   const ref = tab?.ref ?? null;
   const finding = ref !== null && findingIn === ref;
   // An extension from the store waiting for the person's yes, asked over the page.
@@ -181,6 +185,10 @@ export function DesktopBrowser({
         return command({ _tag: "open", private: false });
       case "newPrivateTab":
         return command({ _tag: "open", private: true });
+      case "newWindow":
+        return command({ _tag: "newWindow" });
+      case "closeWindow":
+        return command({ _tag: "closeWindow" });
       case "reopenTab":
         return command({ _tag: "reopen" });
       case "nextTab":
@@ -281,7 +289,9 @@ export function DesktopBrowser({
           <TabStrip
             bridge={bridge}
             tabs={tabs}
+            everyTab={everyTab}
             front={ref}
+            reachesTop={reachesTop}
             presence={presence}
             command={command}
             onCover={onCover}

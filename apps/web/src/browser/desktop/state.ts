@@ -5,6 +5,7 @@ import type {
   BrowserStill,
   DesktopBrowserState,
   DesktopBrowserTab,
+  DesktopBrowserWindow,
 } from "@j3-bots/desktop-bridge";
 import type { BrowserTabRef } from "@j3-bots/contracts";
 import { siteOf } from "@j3-bots/client-runtime/presentation";
@@ -76,9 +77,27 @@ export const downloadsShown = (
   state.downloadsUnseen ||
   state.downloads.some((download) => download.state === "progressing");
 
-/** The tab in front, if any. */
-export const frontOf = (state: DesktopBrowserState) =>
-  state.tabs.find((tab) => tab.ref === state.front) ?? null;
+/** The browser's window whose page this is; `null` in another of the app's pages. */
+export const windowHere = (state: DesktopBrowserState): DesktopBrowserWindow | null =>
+  state.windows.find((each) => each.id === state.here) ?? null;
+
+/** The tabs of the window whose page this is, in its strip's order. */
+export const tabsHere = (state: DesktopBrowserState): ReadonlyArray<DesktopBrowserTab> => {
+  const here = windowHere(state);
+  if (here === null) return [];
+  const byRef = new Map(state.tabs.map((tab) => [tab.ref, tab]));
+  return here.tabs.flatMap((ref) => byRef.get(ref) ?? []);
+};
+
+/** The tab in front in the window whose page this is, if any. */
+export const frontOf = (state: DesktopBrowserState): DesktopBrowserTab | null => {
+  const front = windowHere(state)?.front ?? null;
+  return front === null ? null : (state.tabs.find((tab) => tab.ref === front) ?? null);
+};
+
+/** Whether `tab` is in front of the browser's window the person is using. */
+export const inFrontOfPerson = (state: DesktopBrowserState, tab: BrowserTabRef): boolean =>
+  state.windows.some((each) => each.focused && each.front === tab);
 
 /**
  * What a tab is called: its page's title, its site, or a new tab. `named`

@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BrowserTabRef } from "@j3-bots/contracts";
-import type { DesktopBrowserCommand, DesktopDownload } from "@j3-bots/desktop-bridge";
+import type {
+  BrowserWindowId,
+  DesktopBrowserCommand,
+  DesktopDownload,
+} from "@j3-bots/desktop-bridge";
 import * as Effect from "effect/Effect";
 import { type DownloadItem, shell, type WebContents } from "electron";
 import { typedAddress } from "./address.ts";
@@ -11,11 +15,11 @@ import type { DesktopBrowser } from "./host.ts";
 import type { PagePermissions } from "./pagePermissions.ts";
 import type { Strip } from "./strip.ts";
 
-// What the person asks of the browser: from its window's toolbar, menu, tab
-// strip and shortcuts, and from the main window's page.
+// What the person asks of the browser: from its windows' toolbars, menus, tab
+// strips and shortcuts, and from the main window's page.
 
-/** The window a command came from: the main window's page, or the browser's own window's. */
-export type Sender = "main" | "window";
+/** The window a command came from: the main window's page, or that of one of the browser's windows. */
+export type Sender = "main" | BrowserWindowId;
 
 /** The zoom steps a browser takes, in percent. */
 const ZOOM_STEPS = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500];
@@ -69,53 +73,63 @@ export const makeCommand = (options: {
   readonly history: HistoryStore;
   /** Empties the shared tabs' cache: the pages' files kept to load them faster. */
   readonly clearCache: () => Promise<void>;
-  /** Puts the tab in front, in the browser's window, which opens for it or comes forward. */
+  /** Puts the tab in front of its window, which opens for it or comes forward. */
   readonly show: (ref: BrowserTabRef) => void;
-  /** Opens the tab's own menu in the browser's window, `at` there. */
+  /** The window a tab the main window's page asks for goes to: the one used last, or a new one. */
+  readonly personWindow: () => BrowserWindowId;
+  /** Opens the tab's own menu in its window, `at` there. */
   readonly tabMenu: (ref: BrowserTabRef, at: { readonly x: number; readonly y: number }) => void;
-  /** The person is done with the menu `menu` in the browser's window (`contextMenu`). */
+  /** The person is done with the menu `menu` in a browser's window (`contextMenu`). */
   readonly menuDone: (menu: string, chosen: number | null) => void;
-  /** Opens the browser's window, or brings it forward. */
+  /** Opens the browser's windows, or brings the one used last forward (`openWindow`). */
   readonly openWindow: () => void;
+  /** Closes `id`'s window, its tabs put away with it. */
+  readonly closeWindow: (id: BrowserWindowId) => void;
   /** Settings opens in the main window, at the list of its pages, which comes forward. */
   readonly signIns: () => void;
   /** Keeps the zoom the person gave `ref`'s page for its site. */
   readonly zoomed: (ref: BrowserTabRef, contents: WebContents) => void;
   /** Asks where to save `ref`'s page as a PDF, and saves it there. */
   readonly savePdf: (ref: BrowserTabRef) => void;
-  /** The browser's window fills the screen, or stops filling it. */
-  readonly fullscreen: () => void;
+  /** `id`'s window fills the screen, or stops filling it. */
+  readonly fullscreen: (id: BrowserWindowId) => void;
   readonly changed: () => void;
   readonly runFork: (effect: Effect.Effect<void>) => void;
   /** The extensions of the shared tabs, which carry out the person's commands on them. */
   readonly extensions: Pick<BrowserExtensions, "command">;
 }): {
   readonly command: (asked: DesktopBrowserCommand, from: Sender) => void;
-  /** A new tab in front, in the browser's window; asked again while it opens, one is enough. */
+  /** A new window on a new tab, in front; asked again while it opens, one is enough. */
   readonly openFirstTab: () => void;
 } => {
   const { browser, permissions, strip, downloads, show, runFork } = options;
+  /** The window a tab asked for from `from` goes to: that window, or for the main window's page the one used last. */
+  const windowFor = (from: Sender) => (from === "main" ? options.personWindow() : from);
   /** The app's page `ref` shows now, if any. */
   const internalOf = (ref: BrowserTabRef) => {
     const tab = browser.tab(ref);
     return tab !== undefined && blankPage(tab.contents) ? (strip.at(ref)?.internal ?? null) : null;
   };
   /**
-   * A new tab of the person's, in front, beside `beside` when there is one,
-   * at `url` or blank. Only a private tab's copy is opened from it, to share
-   * its partition: a copy of a shared tab is the person's alone, with no bot
-   * on it.
+   * A new tab of the person's, in front of `into`, beside `beside` when it is
+   * there, at `url` or blank. Only a private tab's copy is opened from it, to
+   * share its partition: a copy of a shared tab is the person's alone, with
+   * no bot on it.
    */
   const opening = Effect.fn("DesktopBrowser.openForPerson")(
     function* (
       input: { readonly url: string | null; readonly private: boolean },
       beside: BrowserTabRef | null,
+      into: BrowserWindowId,
     ) {
-      const tab = yield* browser.openForPerson({
-        private: input.private,
-        ...(beside !== null && input.private ? { opener: beside } : {}),
-      });
-      strip.openedByPerson(tab.ref, tab.private, beside);
+      const tab = yield* browser
+        .openForPerson({
+          private: input.private,
+          ...(beside !== null && input.private ? { opener: beside } : {}),
+        })
+        // A new window its first tab never came to is gone with it.
+        .pipe(Effect.onError(() => Effect.sync(() => strip.dropEmpty(into))));
+      strip.openedByPerson(tab.ref, tab.private, beside, into);
       show(tab.ref);
       if (input.url !== null) {
         tab.navigationAsked();
@@ -131,18 +145,20 @@ export const makeCommand = (options: {
     firstTab = true;
     runFork(
       Effect.ensuring(
-        opening({ url: null, private: false }, null),
+        opening({ url: null, private: false }, null, strip.newWindow()),
         Effect.sync(() => {
           firstTab = false;
         }),
       ),
     );
   };
-  /** Closes the tabs that `which` picks, but the pinned ones. */
+  /** Closes the tabs of `ref`'s window that `which` picks, but the pinned ones. */
   const closeMany = (ref: BrowserTabRef, which: (index: number, at: number) => boolean): void => {
-    const at = strip.order.indexOf(ref);
+    const id = strip.windowOf(ref);
+    const order = id === undefined ? [] : [...strip.order(id)];
+    const at = order.indexOf(ref);
     if (at === -1) return;
-    for (const [index, each] of [...strip.order].entries()) {
+    for (const [index, each] of order.entries()) {
       if (each !== ref && which(index, at) && strip.at(each)?.pinned !== true) {
         runFork(browser.close(each));
       }
@@ -154,23 +170,33 @@ export const makeCommand = (options: {
       case "open": {
         const { input } = asked;
         const url = input === undefined || input.trim() === "" ? null : typedAddress(input);
-        open({ url, private: asked.private }, null);
+        // Beside a tab, in that tab's window.
+        const beside = asked.beside ?? null;
+        const besideIn = beside === null ? undefined : strip.windowOf(beside);
+        open({ url, private: asked.private }, beside, besideIn ?? windowFor(from));
         return;
       }
+      case "newWindow":
+        open({ url: null, private: false }, null, strip.newWindow());
+        return;
+      case "closeWindow":
+        if (from !== "main") options.closeWindow(from);
+        return;
       case "reopen": {
         const url = strip.reopen();
-        if (url !== undefined) open({ url, private: false }, null);
+        if (url !== undefined) open({ url, private: false }, null, windowFor(from));
         return;
       }
       case "openPage": {
         const { page } = asked;
-        const showing = strip.order.find((ref) => internalOf(ref) === page);
+        const showing = strip.all().find((ref) => internalOf(ref) === page);
         if (showing !== undefined) {
           show(showing);
           return;
         }
         // A new tab in front takes the page; any other tab keeps its own.
-        const inFront = strip.front();
+        const into = windowFor(from);
+        const inFront = strip.front(into);
         const blank = inFront === null ? undefined : browser.tab(inFront);
         if (
           inFront !== null &&
@@ -186,7 +212,7 @@ export const makeCommand = (options: {
         runFork(
           Effect.gen(function* () {
             const tab = yield* browser.openForPerson({ private: false });
-            strip.openedByPerson(tab.ref, false, null);
+            strip.openedByPerson(tab.ref, false, null, into);
             strip.showPage(tab.ref, page);
             show(tab.ref);
           }).pipe(Effect.catch((error) => Effect.logWarning("Opening a page failed", error))),
@@ -200,11 +226,11 @@ export const makeCommand = (options: {
         options.signIns();
         return;
       case "contextMenu":
-        // Only the browser's window draws a menu.
-        if (from === "window") options.menuDone(asked.menu, asked.chosen);
+        // Only a browser's window draws a menu.
+        if (from !== "main") options.menuDone(asked.menu, asked.chosen);
         return;
       case "fullscreen":
-        options.fullscreen();
+        if (from !== "main") options.fullscreen(from);
         return;
       case "dismissLoginOffer":
         browser.dismissLoginOffer(asked.tab, asked.offer);
@@ -297,7 +323,12 @@ export const makeCommand = (options: {
         closeMany(asked.tab, (index, at) => index > at);
         return;
       case "tabMenu":
-        if (from === "window") options.tabMenu(asked.tab, asked.at);
+        if (from !== "main") options.tabMenu(asked.tab, asked.at);
+        return;
+      case "moveToWindow":
+        // To a new window, or to the end of another, in front there.
+        strip.moveTo(asked.tab, asked.to, null);
+        show(asked.tab);
         return;
       default:
         break;
@@ -338,7 +369,11 @@ export const makeCommand = (options: {
       case "duplicate": {
         const url = strip.at(asked.tab)?.failed?.url ?? (contents.getURL() || null);
         if (url === null || url === "about:blank") return;
-        open({ url, private: tab.private }, asked.tab);
+        open(
+          { url, private: tab.private },
+          asked.tab,
+          strip.windowOf(asked.tab) ?? windowFor(from),
+        );
         return;
       }
       case "mute":

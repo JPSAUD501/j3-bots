@@ -26,6 +26,16 @@ describe("the browser's shortcuts", () => {
     assert.strictEqual(browserShortcutOf(press("T", { ctrl: true, shift: true }), pc), "reopenTab");
   });
 
+  it("opens a window with N and closes it with Shift and W, as Chrome does", () => {
+    assert.strictEqual(browserShortcutOf(press("n", { ctrl: true }), pc), "newWindow");
+    assert.strictEqual(browserShortcutOf(press("n", { meta: true }), mac), "newWindow");
+    assert.strictEqual(browserShortcutOf(press("w", { ctrl: true }), pc), "closeTab");
+    assert.strictEqual(
+      browserShortcutOf(press("W", { meta: true, shift: true }), mac),
+      "closeWindow",
+    );
+  });
+
   it("goes to a tab by its number, and to the last with 9", () => {
     assert.strictEqual(browserShortcutOf(press("3", { ctrl: true }), pc), "tab3");
     assert.strictEqual(browserShortcutOf(press("9", { ctrl: true }), pc), "lastTab");
