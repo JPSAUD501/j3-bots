@@ -7,14 +7,14 @@ import type { Feature, ReleaseNotes } from "./types.ts";
 
 const serverBrowserOnTheWeb: Feature = {
   title: {
-    en: "Open your bots’ browser from the web, before a bot uses it",
-    "pt-BR": "Abra o navegador dos seus bots pela web, antes de um bot usá-lo",
+    en: "Open your bots’ browser from the web or your phone, before a bot uses it",
+    "pt-BR": "Abra o navegador dos seus bots pela web ou pelo celular, antes de um bot usá-lo",
   },
   body: [
     {
-      en: "In a web browser, the globe by Settings now always opens your bots’ browser on the server, even when no bot is on a tab. Start a tab of your own with New tab, type an address and use the page, in a wide window or a narrow one.",
+      en: "In a web browser and in the Android app, the globe by Settings now always opens your bots’ browser on the server, even when no bot is on a tab. Start a tab of your own with New tab, type an address and use the page, in a wide window, a narrow one or on your phone.",
       "pt-BR":
-        "Num navegador web, o globo ao lado de Configurações agora sempre abre o navegador dos seus bots no servidor, mesmo quando nenhum bot está numa aba. Abra uma aba sua com Nova aba, digite um endereço e use a página, numa janela larga ou estreita.",
+        "Num navegador web e no app Android, o globo ao lado de Configurações agora sempre abre o navegador dos seus bots no servidor, mesmo quando nenhum bot está numa aba. Abra uma aba sua com Nova aba, digite um endereço e use a página, numa janela larga, numa estreita ou no celular.",
     },
     {
       en: "In a wide window, the tab count at the top lists every tab, yours and the bots’, with New tab and Close this tab. When no browser can open a tab, it says why and what would let it.",
@@ -23,24 +23,25 @@ const serverBrowserOnTheWeb: Feature = {
     },
   ],
   where: {
-    en: "The globe by Settings, in the web app.",
-    "pt-BR": "O globo ao lado de Configurações, no app web.",
+    en: "The globe by Settings, in the web app and the Android app.",
+    "pt-BR": "O globo ao lado de Configurações, no app web e no app Android.",
   },
-  pulls: [500],
+  pulls: [500, 503],
 };
 
 export const v0_21_0: ReleaseNotes = {
   version: "0.21.0",
   summary: {
-    en: "The web app opens your bots’ browser on the server whenever you want, to start a tab of your own. It pins T3 Code 0.1.13.",
+    en: "The web and Android apps open your bots’ browser on the server whenever you want, to start a tab of your own. It pins T3 Code 0.1.13.",
     "pt-BR":
-      "O app web abre o navegador dos seus bots no servidor quando você quiser, para abrir uma aba sua. Ela fixa o T3 Code 0.1.13.",
+      "Os apps web e Android abrem o navegador dos seus bots no servidor quando você quiser, para abrir uma aba sua. Ela fixa o T3 Code 0.1.13.",
   },
   highlights: [
     {
       text: {
-        en: "Open your bots’ browser from the web whenever you want, and start a tab of your own.",
-        "pt-BR": "Abra o navegador dos seus bots pela web quando quiser, e comece uma aba sua.",
+        en: "Open your bots’ browser from the web or your phone whenever you want, and start a tab of your own.",
+        "pt-BR":
+          "Abra o navegador dos seus bots pela web ou pelo celular quando quiser, e comece uma aba sua.",
       },
       feature: serverBrowserOnTheWeb,
     },
@@ -86,9 +87,9 @@ export const v0_21_0: ReleaseNotes = {
     { heading: { en: "Rolling back", "pt-BR": "Voltando atrás" } },
     {
       text: {
-        en: "`j3-bots update --rollback` to 0.20.0 puts back the databases from the snapshot, and the web app’s globe shows again only while a bot is on a tab. The apps keep talking to the older server.",
+        en: "`j3-bots update --rollback` to 0.20.0 puts back the databases from the snapshot, and the globe shows again only while a bot is on a tab, on the web and on Android. The apps keep talking to the older server.",
         "pt-BR":
-          "`j3-bots update --rollback` para a 0.20.0 devolve os bancos de dados do snapshot, e o globo do app web volta a aparecer só enquanto um bot está numa aba. Os apps continuam falando com o servidor mais antigo.",
+          "`j3-bots update --rollback` para a 0.20.0 devolve os bancos de dados do snapshot, e o globo volta a aparecer só enquanto um bot está numa aba, na web e no Android. Os apps continuam falando com o servidor mais antigo.",
       },
     },
   ],
@@ -98,9 +99,9 @@ export const v0_21_0: ReleaseNotes = {
       list: [
         {
           text: {
-            en: "Opening a tab of your own in your bots’ browser from the web was checked by tests, and against a server whose browser could not start, since its machine blocks Chrome’s sandbox until `j3-bots doctor` sets it up.",
+            en: "Opening a tab of your own in your bots’ browser from the web was checked by tests and against a server whose browser could not start, since its machine blocks Chrome’s sandbox until `j3-bots doctor` sets it up. From Android, by tests alone.",
             "pt-BR":
-              "Abrir uma aba sua no navegador dos seus bots pela web foi conferido por testes, e num servidor cujo navegador não conseguia abrir, já que a máquina dele bloqueia a sandbox do Chrome até o `j3-bots doctor` configurá-la.",
+              "Abrir uma aba sua no navegador dos seus bots pela web foi conferido por testes e num servidor cujo navegador não conseguia abrir, já que a máquina dele bloqueia a sandbox do Chrome até o `j3-bots doctor` configurá-la. Pelo Android, só por testes.",
           },
         },
       ],
