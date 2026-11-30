@@ -160,6 +160,15 @@ export const HTTP_PATHS = {
    * unlinked, and the page proves itself again to reconnect.
    */
   telegramMiniAppSocket: "/api/telegram/mini-app/ws",
+  /**
+   * A Mini App's view of the tab of a step its bot waits on in its browser:
+   * the media socket of `browser`, for that tab alone. The upgrade carries a
+   * ticket from `miniApp.browserHelp.view` in the `ticket` query parameter,
+   * and `BrowserViewQuery`, whose `ref` must be the card's tab; one without a
+   * valid ticket is answered 401. It closes once the card does, or the Mini
+   * App's session ends.
+   */
+  telegramMiniAppBrowser: "/api/telegram/mini-app/browser",
 } as const;
 
 /**

@@ -78,7 +78,7 @@ import type { BotAppAccess } from "./apps/access";
 import { AppDeleteCard } from "./apps/AppDeleteCard";
 import { ExtensionAskCard } from "./ExtensionAskCard";
 import { botAppBlock } from "./apps/deferred";
-import type { SecretsAccess } from "./secrets/parts";
+import { askAccessOf, type SecretsAccess } from "./secrets/parts";
 import { TimeDivider } from "./TimeDivider";
 import { type TurnBot, WorkFold } from "./WorkFold";
 
@@ -586,7 +586,7 @@ function Card({
       return (
         <SecretAskCard
           entry={entry}
-          secrets={secrets}
+          secrets={askAccessOf(secrets)}
           onDecline={() => intents.declineSecretAsk(entry.id)}
           submitting={submitting(entry.id)}
         />

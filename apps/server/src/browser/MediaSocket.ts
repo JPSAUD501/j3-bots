@@ -6,7 +6,9 @@ import {
   BROWSER_CLOSE_CODES,
   BrowserClientFrame,
   BrowserServerFrame,
+  type BrowserTabRef,
   BrowserViewQuery,
+  type DeviceId,
   HTTP_PATHS,
   NotAuthenticated,
 } from "@j3-bots/contracts";
@@ -92,6 +94,43 @@ const linkOf = Effect.fnUntraced(function* (
 });
 
 /**
+ * A media socket for `deviceId`, once its credential held: the upgrade, then
+ * the tab its query names, while `allowed` takes it. A query that does not
+ * decode, or names a tab `allowed` refuses, closes as `invalid`.
+ */
+export const serveView = Effect.fnUntraced(function* (
+  request: HttpServerRequest.HttpServerRequest,
+  deviceId: DeviceId,
+  allowed: (ref: BrowserTabRef) => boolean,
+) {
+  const viewers = yield* BrowserViewers;
+  if (request.headers["upgrade"]?.toLowerCase() !== "websocket") {
+    return HttpServerResponse.empty({ status: 426 });
+  }
+  const query = Option.filter(decodeQuery(queryOf(request)), (each) => allowed(each.ref));
+  const transport = transportOf(request);
+  yield* Effect.scoped(
+    Effect.gen(function* () {
+      const link = yield* linkOf(yield* request.upgrade, transport);
+      if (Option.isNone(query)) {
+        return yield* link.close(BROWSER_CLOSE_CODES.invalid, "invalid");
+      }
+      yield* viewers.connect({
+        deviceId,
+        ref: query.value.ref,
+        size: {
+          maxWidth: query.value.maxWidth ?? DEFAULT_VIEW_SIZE.maxWidth,
+          maxHeight: query.value.maxHeight ?? DEFAULT_VIEW_SIZE.maxHeight,
+          quality: query.value.quality ?? DEFAULT_VIEW_SIZE.quality,
+        },
+        link,
+      });
+    }),
+  ).pipe(Effect.ignore);
+  return HttpServerResponse.empty();
+});
+
+/**
  * The media socket at `HTTP_PATHS.browser`, authenticated as the RPC socket
  * is, before the upgrade: a device token as a bearer or a one-use ticket. The
  * client gate's `Host` check runs before it, as before every route. Nothing a
@@ -103,34 +142,10 @@ export const route = HttpRouter.add(
   Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
     const auth = yield* DeviceAuth;
-    const viewers = yield* BrowserViewers;
     const credential = credentialOf(request);
     if (Option.isNone(credential)) return refuse;
     const device = yield* auth.authenticate(credential.value).pipe(Effect.option);
     if (Option.isNone(device)) return refuse;
-    if (request.headers["upgrade"]?.toLowerCase() !== "websocket") {
-      return HttpServerResponse.empty({ status: 426 });
-    }
-    const query = decodeQuery(queryOf(request));
-    const transport = transportOf(request);
-    yield* Effect.scoped(
-      Effect.gen(function* () {
-        const link = yield* linkOf(yield* request.upgrade, transport);
-        if (Option.isNone(query)) {
-          return yield* link.close(BROWSER_CLOSE_CODES.invalid, "invalid");
-        }
-        yield* viewers.connect({
-          deviceId: device.value,
-          ref: query.value.ref,
-          size: {
-            maxWidth: query.value.maxWidth ?? DEFAULT_VIEW_SIZE.maxWidth,
-            maxHeight: query.value.maxHeight ?? DEFAULT_VIEW_SIZE.maxHeight,
-            quality: query.value.quality ?? DEFAULT_VIEW_SIZE.quality,
-          },
-          link,
-        });
-      }),
-    ).pipe(Effect.ignore);
-    return HttpServerResponse.empty();
+    return yield* serveView(request, device.value, () => true);
   }),
 );

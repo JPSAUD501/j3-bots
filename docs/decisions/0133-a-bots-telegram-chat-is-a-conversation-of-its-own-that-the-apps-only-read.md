@@ -25,7 +25,7 @@ A Telegram chat cannot carry everything a conversation in the apps shows: a room
 
 - The bot has two histories with the operator. The opening line of the history says so, and the bot remembers both.
 - A routine, a room or a teammate never speaks in the Telegram conversation; only a turn that Telegram started does. A bot that wants to reach the operator on Telegram from elsewhere cannot, for now.
-- A card with several questions, help in the bot's browser and a request for a secret are answered in the apps only.
+- A card with several questions is answered in the apps only. Help in the bot's browser and a request for a secret are answered in the apps, or in the bot's panel, which Telegram opens as a Mini App ([0136](0136-a-mini-app-acts-for-the-one-bot-whose-telegram-bot-opened-it.md)).
 - What summarizes a conversation for a new session (`digestOf`) reads the bot's conversation in the apps, not its Telegram conversation, and usage data counts a turn there as a conversation's.
 - The apps have no message search, so neither conversation can be searched.
 

@@ -3914,6 +3914,7 @@ export const en = {
   "telegram.receiveTooBig": "That file is over 20 MB, more than a bot on Telegram can receive.",
   "telegram.sendTooBig": "{name} is too big to send here. It’s in J3 Bots.",
   "telegram.visual": "This message has a picture, which J3 Bots shows.",
+  "telegram.visual.see": "See it",
   "telegram.away":
     "J3 Bots was off for more than a day, so what you sent here before then may not have reached it.",
   "telegram.card.answerInApp": "Answer this in the J3 Bots app.",
@@ -3925,6 +3926,10 @@ export const en = {
   "miniApp.reconnecting": "Can’t reach J3 Bots. Trying again…",
   "miniApp.ended": "This has closed. Open it again from your bot’s chat in Telegram.",
   "miniApp.failed": "That didn’t go through. Try again.",
+  "miniApp.waiting": "Waiting for you",
+  "miniApp.secretAsk.only": "Only {name} can use it. Let other bots use it in the J3 Bots app.",
+  "miniApp.shownGone": "This is no longer here.",
+  "miniApp.browser.closed": "This step is over.",
   "telegram.card.replyToAnswer": "Or reply to this message with an answer of your own.",
   "telegram.card.answered": "Answered: {answer}",
   "telegram.card.closed": "This was already answered or closed.",
@@ -3932,6 +3937,8 @@ export const en = {
   "telegram.sendFailed": "That didn’t reach {name}. Try sending it again.",
   "telegram.notice.failed": "Couldn’t finish replying. J3 Bots has the details.",
   "telegram.notice.waiting": "{name} needs you in the J3 Bots app.",
+  "telegram.notice.waitingHere": "{name} needs you. Answer here, or in the J3 Bots app.",
+  "telegram.notice.answer": "Answer",
   // Telegram in J3 Bots' apps: the conversation header's button, the
   // read-only history, a bot's details and Settings → Telegram.
   "telegram.copy": "Copy",

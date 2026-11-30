@@ -12,7 +12,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { ExternalLinkIcon, KeyRoundIcon } from "lucide-react";
 import { useId, useState } from "react";
-import { useBots, useI18n } from "../app/context";
+import { useBotFaces, useI18n } from "../app/context";
 import { cn } from "../lib/cn";
 import { touchTarget } from "../lib/touchTarget";
 import { type FocusWatch, useFocusAfterActions } from "../lib/useFocusAfterActions";
@@ -29,8 +29,8 @@ import {
   asText,
   MAX_LENGTH,
   Problem,
+  type SecretAskAccess,
   SecretField,
-  type SecretsAccess,
   secretsReady,
   Sentence,
   SwitchLine,
@@ -44,7 +44,7 @@ const referenceOf = (name: string): string =>
 
 interface SecretAskCardProps {
   readonly entry: SecretAskEntry;
-  readonly secrets: SecretsAccess;
+  readonly secrets: SecretAskAccess;
   readonly onDecline: () => void;
   /** A decline is on its way: the card takes no second one. */
   readonly submitting?: boolean;
@@ -67,7 +67,7 @@ export function SecretAskCard({
   const i18n = useI18n();
   const { t } = i18n;
   const outcomeId = useId();
-  const bots = useBots();
+  const bots = useBotFaces();
   const botName = bots.get(entry.author.botId)?.profile.name ?? t("bot.unknown");
   const pending = entry.status._tag === "pending";
   const { target, actions } = useFocusAfterActions<HTMLElement>(pending);
@@ -123,7 +123,7 @@ export function SecretAskCard({
               />
             </p>
           )}
-          {secrets.view._tag === "ready" && !secretsReady(secrets.view) ? (
+          {secrets.view !== null && secrets.view._tag === "ready" && !secretsReady(secrets.view) ? (
             <div className="flex flex-col gap-3" {...actions}>
               <p className="text-sm text-muted-foreground">{t("ask.unavailable")}</p>
               <div className="flex justify-end">
@@ -257,7 +257,7 @@ function AskForm({
   focusWatch,
 }: {
   readonly entry: SecretAskEntry;
-  readonly secrets: SecretsAccess;
+  readonly secrets: SecretAskAccess;
   readonly botName: string;
   readonly reference: string;
   readonly onDecline: () => void;
@@ -287,7 +287,7 @@ function AskForm({
     setTried(null);
     setSaving(true);
     setFailure(null);
-    void secrets.intents.add(secret.value, entry.id).then(
+    void secrets.add(secret.value, entry.id).then(
       (result) => {
         setSaving(false);
         if (result._tag === "failed") setFailure(result.failure);
@@ -351,7 +351,13 @@ function AskForm({
           describedBy={problemId}
         />
       )}
-      <SwitchLine label={t("ask.everyBot")} checked={everyBot} onChange={setEveryBot} />
+      {secrets.sharing ? (
+        <SwitchLine label={t("ask.everyBot")} checked={everyBot} onChange={setEveryBot} />
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          {t("miniApp.secretAsk.only", { name: botName })}
+        </p>
+      )}
       <p className="text-xs text-muted-foreground">{t("ask.unseen", { name: botName })}</p>
       <Problem id={problemId}>
         {tried !== null ? t(problemKey[tried]) : failure === null ? null : failureText(failure)}
@@ -391,7 +397,7 @@ function ValuesForm({
 }: {
   readonly entry: SecretAskEntry;
   readonly asked: ReadonlyArray<SecretAskValue>;
-  readonly secrets: SecretsAccess;
+  readonly secrets: SecretAskAccess;
   readonly botName: string;
   readonly onDecline: () => void;
   readonly submitting: boolean;
@@ -417,7 +423,7 @@ function ValuesForm({
     setTried(null);
     setSaving(true);
     setFailure(null);
-    void secrets.intents.addFromAsk(values.value).then(
+    void secrets.addFromAsk(values.value).then(
       (result) => {
         setSaving(false);
         if (result._tag === "failed") setFailure(result.failure);
@@ -452,7 +458,13 @@ function ValuesForm({
           describedBy={problemId}
         />
       ))}
-      <SwitchLine label={t("ask.everyBot.values")} checked={everyBot} onChange={setEveryBot} />
+      {secrets.sharing ? (
+        <SwitchLine label={t("ask.everyBot.values")} checked={everyBot} onChange={setEveryBot} />
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          {t("miniApp.secretAsk.only", { name: botName })}
+        </p>
+      )}
       <p className="text-xs text-muted-foreground">{t("ask.unseen.values", { name: botName })}</p>
       <Problem id={problemId}>
         {tried !== null

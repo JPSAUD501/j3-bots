@@ -10,6 +10,11 @@ import { LiveBotAvatar } from "../components/avatar/mood";
 import { RoutineRow } from "../components/RoutineRow";
 import { Button } from "../components/ui/button";
 import { Switch } from "../components/ui/switch";
+import { deferred } from "../lib/deferred";
+import type { MiniAppCardIntents } from "./WaitingCard";
+
+// Not part of the page's first load: the panel shows a card only while the bot waits on one.
+const WaitingCard = deferred(() => import("./pages").then((m) => m.WaitingCard)).Component;
 
 /** What the person can do from the panel, each of its bot. */
 export interface MiniAppPanelIntents {
@@ -21,22 +26,25 @@ export interface MiniAppPanelIntents {
 
 /**
  * A bot's panel in Telegram (decision 0136): what it is doing, with Stop
- * while it works, its routines to turn on and off, whether it may use its
- * browser, and the apps it made. `stale` while the panel waits for a socket,
- * showing what it last had.
+ * while it works, the cards it waits on in its own conversation, its
+ * routines to turn on and off, whether it may use its browser, and the apps
+ * it made. `stale` while the panel waits for a socket, showing what it last
+ * had.
  */
 export function MiniAppPanel({
   panel,
   stale,
   intents,
+  cards,
 }: {
   readonly panel: Panel;
   readonly stale: boolean;
   readonly intents: MiniAppPanelIntents;
+  readonly cards: MiniAppCardIntents;
 }) {
   const ctx = usePresentation();
   const { t } = ctx.i18n;
-  const { bot, routines, apps } = panel;
+  const { bot, waiting, routines, apps } = panel;
   const { name, title } = bot.profile;
   // The panel does not know which AI the bot thinks with: the line names none.
   const doing = stateLine(bot.state, () => null, ctx);
@@ -72,6 +80,18 @@ export function MiniAppPanel({
           </Button>
         )}
       </section>
+
+      {waiting.length > 0 && (
+        <Section title={t("miniApp.waiting")}>
+          <ul className="flex flex-col gap-3">
+            {waiting.map((card) => (
+              <li key={card.id}>
+                <WaitingCard card={card} cards={cards} />
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
 
       <Section title={t("details.routines")}>
         {routines.length === 0 ? (

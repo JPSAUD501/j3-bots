@@ -15,7 +15,7 @@ import {
   type SecretChanges,
   type SecretDraft,
   type SecretField,
-  SecretId,
+  type SecretId,
   type SecretName,
   type SecretRequestFieldId,
   type SecretsStatus,
@@ -27,7 +27,6 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import type { RpcClientError } from "effect/rpc/RpcClientError";
@@ -35,6 +34,7 @@ import { Connection, type J3RpcClient, type NotPaired } from "../connection/Conn
 import { Cell, type Readable } from "../Store.ts";
 import { Roster } from "./Roster.ts";
 import { latestRead } from "./Settings.ts";
+import { newSecretId } from "./secretId.ts";
 
 /**
  * The operator's secrets as this client shows them: `loading` until the
@@ -184,15 +184,6 @@ const secretsResult = <A>(exit: Exit.Exit<A, CommandError | NotPaired>): Secrets
   };
 };
 
-const ID_ALPHABET = "abcdefghijklmnopqrstuvwxyz234567";
-const ID_LENGTH = 24;
-
-/** A new secret's id, from `bytes` random bytes: 120 bits, in the alphabet the contract takes. */
-const secretIdOf = (bytes: Uint8Array): SecretId =>
-  Schema.decodeSync(SecretId)(
-    `sec_${Array.from(bytes.subarray(0, ID_LENGTH), (byte) => ID_ALPHABET.charAt(byte & 31)).join("")}`,
-  );
-
 export const layer = Layer.effect(
   Secrets,
   Effect.gen(function* () {
@@ -276,7 +267,7 @@ export const layer = Layer.effect(
     ): Effect.Effect<SecretsResult<A>> =>
       connection.call(use).pipe(Effect.exit, Effect.map(secretsResult));
 
-    const newId = random.randomBytes(ID_LENGTH).pipe(Effect.map(secretIdOf));
+    const newId = newSecretId(random);
 
     return Secrets.of({
       view,

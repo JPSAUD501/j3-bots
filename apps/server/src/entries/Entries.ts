@@ -198,6 +198,14 @@ export class Entries extends Context.Service<
       target: EntryTarget,
       kind: K,
     ) => Effect.Effect<ReadonlyArray<Extract<Entry, { readonly _tag: K }>>>;
+    /**
+     * The cards of `kinds` in a target still waiting for an answer (a status
+     * of `pending`), oldest first.
+     */
+    readonly pending: <K extends Entry["_tag"]>(
+      target: EntryTarget,
+      kinds: ReadonlyArray<K>,
+    ) => Effect.Effect<ReadonlyArray<Extract<Entry, { readonly _tag: K }>>>;
     /** Moves the operator's read mark forward to `through`. */
     readonly markRead: (target: EntryTarget, through: EntryOrder) => Effect.Effect<void, NotFound>;
     /**
@@ -715,6 +723,31 @@ export const layer = Layer.effect(
         found.filter((entry): entry is Extract<Entry, { readonly _tag: K }> => entry._tag === kind),
       );
 
+    const allPending = Effect.fn("Entries.pending")(function* (
+      target: EntryTarget,
+      kinds: ReadonlyArray<Entry["_tag"]>,
+    ) {
+      if (kinds.length === 0) return [];
+      // A card's status is a word on the oldest kinds, a tagged value on the rest.
+      const rows = yield* sql`
+        SELECT ${sql.literal(ENTRY_COLUMNS)} FROM entries
+        WHERE ${targetColumn(target)} AND ${sql.in("kind", kinds)}
+          AND 'pending' IN (
+            json_extract(body_json, '$.status'), json_extract(body_json, '$.status._tag')
+          )
+        ORDER BY position
+      `;
+      const decoded = yield* Schema.decodeUnknownEffect(Schema.Array(EntryRow))(rows);
+      return yield* toEntries(decoded);
+    }, Effect.orDie);
+
+    const pending = <K extends Entry["_tag"]>(target: EntryTarget, kinds: ReadonlyArray<K>) =>
+      Effect.map(allPending(target, kinds), (found) =>
+        found.filter((entry): entry is Extract<Entry, { readonly _tag: K }> =>
+          kinds.some((kind) => kind === entry._tag),
+        ),
+      );
+
     return Entries.of({
       append,
       update,
@@ -723,6 +756,7 @@ export const layer = Layer.effect(
       history,
       latest,
       ofKind,
+      pending,
       markRead,
       markUnread,
       summary,

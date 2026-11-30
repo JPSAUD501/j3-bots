@@ -3,7 +3,7 @@ import type { BotId } from "@j3-bots/contracts";
 import type { I18n } from "@j3-bots/i18n";
 import type { IntentFailure } from "../intents/Actions.ts";
 import type { Frozen, TabLine } from "../presentation/browserTabs.ts";
-import type { BrowserRefusal } from "../stores/Browser.ts";
+import type { BrowserRefusal } from "../stores/browserView.ts";
 
 /**
  * Why a new tab did not open, and what the person can do about it, where

@@ -14,6 +14,8 @@ import {
   CONNECTOR_APP_FRAME_PATH,
   CONNECTOR_APP_FRAME_POLICY,
   MINI_APP_FRAME_PATH,
+  MINI_APP_VISUAL_FRAME_PATH,
+  MINI_APP_VISUAL_FRAME_POLICY,
   MINI_APP_FRAME_POLICY,
   MINI_APP_PAGE,
   MINI_APP_PAGE_POLICY,
@@ -78,6 +80,9 @@ const MINI_APP_PAGE_HEADERS = { "content-security-policy": MINI_APP_PAGE_POLICY 
 /** The page a Mini App draws a bot's app in: a connector app's, which Telegram Web may frame too. */
 const MINI_APP_FRAME_HEADERS = { "content-security-policy": MINI_APP_FRAME_POLICY };
 
+/** The page a Mini App draws a bot's visual in: a visual's, which Telegram Web may frame too. */
+const MINI_APP_VISUAL_FRAME_HEADERS = { "content-security-policy": MINI_APP_VISUAL_FRAME_POLICY };
+
 /** The headers an HTML page of the client is served with. */
 const htmlHeaders = (path: string) => {
   switch (path) {
@@ -89,13 +94,27 @@ const htmlHeaders = (path: string) => {
       return MINI_APP_PAGE_HEADERS;
     case MINI_APP_FRAME_PATH:
       return MINI_APP_FRAME_HEADERS;
+    case MINI_APP_VISUAL_FRAME_PATH:
+      return MINI_APP_VISUAL_FRAME_HEADERS;
     default:
       return HTML_HEADERS;
   }
 };
 
-/** The file a path is served from, where it is another's: the Mini App's frame is a connector app's page. */
-const fileOf = (path: string) => (path === MINI_APP_FRAME_PATH ? CONNECTOR_APP_FRAME_PATH : path);
+/**
+ * The file a path is served from, where it is another's: a Mini App's frames
+ * are a connector app's page and a visual's.
+ */
+const fileOf = (path: string) => {
+  switch (path) {
+    case MINI_APP_FRAME_PATH:
+      return CONNECTOR_APP_FRAME_PATH;
+    case MINI_APP_VISUAL_FRAME_PATH:
+      return VISUAL_FRAME_PATH;
+    default:
+      return path;
+  }
+};
 
 /** API paths are never the client's, so an unknown one is a 404, not the app. */
 const API_PREFIX = "/api/";

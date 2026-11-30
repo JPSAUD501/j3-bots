@@ -11,13 +11,13 @@ import * as ClientRuntime from "../src/client.ts";
 import { Connection } from "../src/connection/Connection.ts";
 import { Actions } from "../src/intents/Actions.ts";
 import { waitFor } from "../src/Store.ts";
-import {
-  Browser,
-  type BrowserView,
-  type BrowserViewSize,
-  type BrowserViewState,
-  type BrowserViewStatus,
-} from "../src/stores/Browser.ts";
+import { Browser } from "../src/stores/Browser.ts";
+import type {
+  BrowserView,
+  BrowserViewSize,
+  BrowserViewState,
+  BrowserViewStatus,
+} from "../src/stores/browserView.ts";
 import * as TestPlatform from "./platform.ts";
 
 // A client's view of a bot's tab, against the real server's media socket over

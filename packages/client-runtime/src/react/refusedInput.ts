@@ -2,7 +2,7 @@
 // @effect-diagnostics globalTimers:off -- a React hook, which runs on the platform's timers, outside any Effect program.
 import { useEffect, useState } from "react";
 import type { Readable } from "../Store.ts";
-import type { BrowserRefusal } from "../stores/Browser.ts";
+import type { BrowserRefusal } from "../stores/browserView.ts";
 
 /** How long the live view's line says input was not sent, after the last refusal. */
 export const REFUSAL_SHOWN_MS = 4_000;

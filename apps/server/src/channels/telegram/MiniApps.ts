@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   type BotId,
+  type BrowserTabRef,
   type DeviceId,
+  type EntryId,
   type MiniAppOpen,
   NotAuthenticated,
   SocketTicket,
@@ -34,10 +36,25 @@ export interface MiniAppSession {
   readonly provenUntil: DateTime.Utc;
 }
 
+/**
+ * The tab of a step a session's bot waits on in its browser, which a ticket
+ * of `MiniApps.viewTicket` opens to the session alone.
+ */
+export interface MiniAppTab {
+  readonly session: MiniAppSession;
+  readonly entryId: EntryId;
+  readonly ref: BrowserTabRef;
+}
+
 /** The session the Mini App socket's requests act for. */
 export class CurrentMiniApp extends Context.Service<CurrentMiniApp, MiniAppSession>()(
   "@j3-bots/server/channels/telegram/MiniApps/CurrentMiniApp",
 ) {}
+
+/** What a ticket opens: the Mini App socket, or the view of one tab. */
+type Opens =
+  | { readonly _tag: "socket"; readonly session: MiniAppSession }
+  | { readonly _tag: "view"; readonly tab: MiniAppTab };
 
 /** How long a ticket opens the socket, as a paired device's does. */
 const TICKET_LIFETIME_MILLIS = 60_000;
@@ -54,6 +71,13 @@ export class MiniApps extends Context.Service<
     /** The session a ticket was given for. A ticket works once, and on no other socket. */
     readonly authenticate: (ticket: string) => Effect.Effect<MiniAppSession, NotAuthenticated>;
     /**
+     * A ticket for the Mini App's view of a tab (`HTTP_PATHS.telegramMiniAppBrowser`),
+     * for the session alone. It works once, within a minute, and on no other socket.
+     */
+    readonly viewTicket: (tab: MiniAppTab) => Effect.Effect<SocketTicketGrant>;
+    /** The tab a view's ticket was given for. */
+    readonly authenticateView: (ticket: string) => Effect.Effect<MiniAppTab, NotAuthenticated>;
+    /**
      * Completes once the session ends: its device is revoked, the account is
      * unlinked, its bot is taken off Telegram, or the hour of what Telegram
      * opened it with is over, after which the page proves itself anew or
@@ -69,31 +93,50 @@ export const layer = Layer.effect(
     const telegram = yield* Telegram;
     const auth = yield* DeviceAuth;
     const random = yield* SecureRandom.SecureRandom;
-    const tickets = new Map<
-      string,
-      { readonly session: MiniAppSession; readonly expiresAt: number }
-    >();
+    const tickets = new Map<string, { readonly opens: Opens; readonly expiresAt: number }>();
+
+    const grant = Effect.fn("MiniApps.grant")(function* (opens: Opens) {
+      const now = yield* Clock.currentTimeMillis;
+      for (const [value, ticket] of tickets) if (ticket.expiresAt <= now) tickets.delete(value);
+      const ticket = SocketTicket.make(Base64Url.encode(yield* random.randomBytes(32)));
+      const expiresAt = now + TICKET_LIFETIME_MILLIS;
+      tickets.set(ticket, { opens, expiresAt });
+      return { ticket, expiresAt: DateTime.makeUnsafe(expiresAt) } satisfies SocketTicketGrant;
+    });
+
+    /** What a ticket opens, once: it is spent whatever it opens. */
+    const redeem = Effect.fn("MiniApps.redeem")(function* (value: string) {
+      const ticket = tickets.get(value);
+      tickets.delete(value);
+      if (ticket === undefined || ticket.expiresAt <= (yield* Clock.currentTimeMillis)) {
+        return yield* new NotAuthenticated();
+      }
+      return ticket.opens;
+    });
 
     const open = Effect.fn("MiniApps.open")(function* (request: MiniAppOpen) {
       const { deviceId, provenUntil } = yield* telegram.openMiniApp(
         request.botId,
         request.initData,
       );
-      const now = yield* Clock.currentTimeMillis;
-      for (const [value, ticket] of tickets) if (ticket.expiresAt <= now) tickets.delete(value);
-      const ticket = SocketTicket.make(Base64Url.encode(yield* random.randomBytes(32)));
-      const expiresAt = now + TICKET_LIFETIME_MILLIS;
-      tickets.set(ticket, { session: { botId: request.botId, deviceId, provenUntil }, expiresAt });
-      return { ticket, expiresAt: DateTime.makeUnsafe(expiresAt) } satisfies SocketTicketGrant;
+      return yield* grant({
+        _tag: "socket",
+        session: { botId: request.botId, deviceId, provenUntil },
+      });
     });
 
     const authenticate = Effect.fn("MiniApps.authenticate")(function* (value: string) {
-      const ticket = tickets.get(value);
-      tickets.delete(value);
-      if (ticket === undefined || ticket.expiresAt <= (yield* Clock.currentTimeMillis)) {
-        return yield* new NotAuthenticated();
-      }
-      return ticket.session;
+      const opens = yield* redeem(value);
+      if (opens._tag !== "socket") return yield* new NotAuthenticated();
+      return opens.session;
+    });
+
+    const viewTicket = (tab: MiniAppTab) => grant({ _tag: "view", tab });
+
+    const authenticateView = Effect.fn("MiniApps.authenticateView")(function* (value: string) {
+      const opens = yield* redeem(value);
+      if (opens._tag !== "view") return yield* new NotAuthenticated();
+      return opens.tab;
     });
 
     const ended = (session: MiniAppSession) =>
@@ -105,6 +148,6 @@ export const layer = Layer.effect(
         ),
       ]);
 
-    return MiniApps.of({ open, authenticate, ended });
+    return MiniApps.of({ open, authenticate, viewTicket, authenticateView, ended });
   }),
 ).pipe(Layer.provide(SecureRandom.layerWebCrypto));

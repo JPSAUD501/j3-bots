@@ -6,8 +6,10 @@ import * as Layer from "effect/Layer";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Socket from "effect/socket/Socket";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { makeMiniApp, type MiniAppState } from "../src/miniApp/MiniApp.ts";
+import { alwaysForeground, Network } from "../src/ports.ts";
 import { type Readable, waitFor } from "../src/Store.ts";
 import type { Synced } from "../src/stores/synced.ts";
 
@@ -16,12 +18,14 @@ import type { Synced } from "../src/stores/synced.ts";
 // test holds in Telegram's place. The server is set up on the test clock;
 // the client runs on the wall's, as its sockets do.
 
-/** The server, and Node's own `fetch` and `WebSocket` to reach it. */
+/** The server, and Node's own `fetch` and `WebSocket` to reach it, always online. */
 const world = Layer.mergeAll(
   Server.miniAppLayer,
   FetchHttpClient.layer,
   Socket.layerWebSocketConstructorGlobal,
   SecureRandom.layerWebCrypto,
+  alwaysForeground,
+  Layer.succeed(Network, Network.of({ status: Effect.succeed("online"), changes: Stream.never })),
 );
 
 /** The bot's Mini App, opened by the person in Telegram now. */

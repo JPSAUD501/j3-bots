@@ -22,19 +22,24 @@ The page needs a way to the server. The linked account is a device ([0134](0134-
   - what the bot is doing, with Stop;
   - its routines, each turned on or off;
   - its browser, on or off;
-  - the apps it made, opened, with their data.
+  - the apps it made, opened, with their data;
+  - the cards it waits on in its own conversation that a chat in Telegram can't answer ([0133](0133-a-bots-telegram-chat-is-a-conversation-of-its-own-that-the-apps-only-read.md)): a secret it needs, a secret it asks to have saved, and a step in its browser;
+  - what a message of its Telegram conversation shows that a chat can't: a visual, and a connector's app its reply opened, run there.
+
+  A request that names an entry acts only on one of the session's bot: a card it waits on in its own conversation, or an entry of its Telegram conversation, which a connector's app's requests are checked against too. A secret saved there is the asking bot's alone; the apps can share it with more. The tab of a step in the browser is shown on a socket of its own, opened by a ticket the session asks for, which works once within a minute, shows that one tab and no other, and closes once the card does or the session ends. A connector's app there can't propose a message, since the person writes to the bot in Telegram.
 
   What it is sent of the bot is what the panel shows: its name, title and face, its state, whether Stop ends something, and whether its browser is on. Not its suggested reply, which is words of its conversation, nor its job, model or settings.
 
-  A session never reaches Settings, devices, pairing, secrets, another bot, a room, or the bot's conversation in the apps. The main socket refuses a session's ticket.
+  A session never reaches Settings, devices, pairing, a secret other than the one a card asks for, another bot, a room, or the bot's conversation in the apps beyond the cards it waits on there. The main socket refuses a session's ticket, and the view's ticket opens nothing else.
 - **Where the page is.** The server's `publicOrigin` when it is https, otherwise its Tailscale route ([0117](0117-reach-from-anywhere-through-tailscale-serve.md)). Telegram is given that address, a tailnet machine's name with it, and Settings → Telegram says so. With neither, the server shows no Mini App: no menu button, no button under a card, and Settings → Telegram says what is missing.
-- **Framing.** Telegram Web shows a Mini App in a frame, so only the Mini App's page, and the frames it opens, may be framed, and only by `https://web.telegram.org`. Every other page keeps `frame-ancestors 'none'`.
+- **Framing.** Telegram Web shows a Mini App in a frame, so only the Mini App's page, and the frames it opens (an app, a connector's app, a visual), may be framed, and only by `https://web.telegram.org`. Every other page keeps `frame-ancestors 'none'`.
 - **No script of Telegram's.** The page reads `initData` from the address Telegram opened it with, and speaks Telegram's events through a bridge of its own. It loads nothing from telegram.org, so no third party's script runs with the session.
 
 ## Consequences
 
 - A Telegram token that leaks reaches no more than it did: it can still read that bot's chat on Telegram, but it can't open a session.
-- An `initData` is a bearer proof for an hour. It lives in the page's address, which the page sends only to J3 Bots, but a copy of it opens a session for that hour. The session is still only the bot's.
+- An `initData` is a bearer proof for an hour. It lives in the page's address, which the page sends only to J3 Bots, but a copy of it opens a session for that hour. The session is still only the bot's, but it can answer the cards the bot waits on: give the bot a value it asks for, which no request reads back, and see and take the tab of a step in its browser while that card waits.
+- Nothing the person types in Telegram carries a secret: a value goes only into the Mini App's page, to the server, as in the apps.
 - A Tailscale route opens only on a phone in the same tailnet. Telegram itself never fetches the page (**Assumed**): it opens on the phone, in Telegram's web view.
 - What the panel offers is a list of its own, which grows only by adding a request to `MiniAppRpcs`.
 

@@ -20,6 +20,8 @@ import {
   CONNECTOR_APP_FRAME_POLICY,
   MINI_APP_FRAME_PATH,
   MINI_APP_FRAME_POLICY,
+  MINI_APP_VISUAL_FRAME_PATH,
+  MINI_APP_VISUAL_FRAME_POLICY,
   MINI_APP_PAGE,
   MINI_APP_PAGE_POLICY,
   VISUAL_FRAME_PATH,
@@ -31,6 +33,7 @@ import * as WebClient from "./WebClient.ts";
 const INDEX = "<!doctype html><title>J3 Bots</title>";
 const SCRIPT = "console.log('app')";
 const APP_FRAME = "<!doctype html><title>An app's page</title>";
+const VISUAL_FRAME = "<!doctype html><title>A visual's page</title>";
 /** A chunk of the size Vite writes, large enough to be worth compressing. */
 const CHUNK = Array.from({ length: 400 }, (_, i) => `export const line${i} = "${i}";`).join("\n");
 
@@ -58,7 +61,7 @@ const fixture = Effect.fn("fixture")(function* (linkedIndex: boolean) {
   yield* fs.writeFileString(path.join(root, "assets", "index-B1x2y3z4.js"), SCRIPT);
   yield* fs.writeFileString(path.join(root, "assets", "chunk-C5d6e7f8.js"), CHUNK);
   yield* fs.writeFileString(path.join(root, "manifest.webmanifest"), "{}");
-  yield* fs.writeFileString(path.join(root, VISUAL_FRAME_PATH), "<!doctype html>");
+  yield* fs.writeFileString(path.join(root, VISUAL_FRAME_PATH), VISUAL_FRAME);
   yield* fs.writeFileString(path.join(root, CONNECTOR_APP_FRAME_PATH), APP_FRAME);
   yield* fs.symlink(path.join(secrets, "secret.txt"), path.join(root, "leak.txt"));
   yield* fs.symlink(secrets, path.join(root, "linked"));
@@ -196,7 +199,7 @@ it.layer(NodeServices.layer)("web client", (it) => {
   );
 
   it.effect(
-    "lets Telegram Web alone frame a Mini App, and its app's page, which a connector app's is",
+    "lets Telegram Web alone frame a Mini App, and its pages for a connector app and a visual",
     () =>
       serving(
         Effect.gen(function* () {
@@ -209,6 +212,14 @@ it.layer(NodeServices.layer)("web client", (it) => {
           assert.strictEqual(yield* frame.text, APP_FRAME);
           assert.strictEqual(frame.headers["content-security-policy"], MINI_APP_FRAME_POLICY);
           assert.isUndefined(frame.headers["x-frame-options"]);
+
+          const visual = yield* get(MINI_APP_VISUAL_FRAME_PATH, "text/html");
+          assert.strictEqual(yield* visual.text, VISUAL_FRAME);
+          assert.strictEqual(
+            visual.headers["content-security-policy"],
+            MINI_APP_VISUAL_FRAME_POLICY,
+          );
+          assert.isUndefined(visual.headers["x-frame-options"]);
         }),
       ),
   );

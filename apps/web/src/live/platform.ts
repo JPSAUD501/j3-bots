@@ -36,6 +36,7 @@ import { systemTimeZone } from "../lib/timeZone";
 import { type CredentialCell, type CredentialCodec, makeCredentialStore } from "./credentialStore";
 import { type Desktop, desktop } from "./desktop";
 import { identityLayer } from "./identity";
+import { browserNetwork, connectivityEvents } from "./network";
 import * as Idb from "./idb";
 import { sealedCredential, storedProtection, type TokenSealer } from "./sealedCredential";
 import { credentialRecord, plainCredential } from "./storedCredential";
@@ -319,19 +320,6 @@ const browserTransfer = FileTransfer.of({
       return Effect.sync(() => xhr.abort());
     }),
   ),
-});
-
-const statusNow = (): NetworkStatus => (navigator.onLine ? "online" : "offline");
-
-/** The page's own `online` and `offline` events. */
-const connectivityEvents = Stream.merge(
-  Stream.fromEventListener(window, "online"),
-  Stream.fromEventListener(window, "offline"),
-);
-
-const browserNetwork = Network.of({
-  status: Effect.sync(statusNow),
-  changes: connectivityEvents.pipe(Stream.map(statusNow)),
 });
 
 const statusOf = (online: boolean | null): NetworkStatus =>

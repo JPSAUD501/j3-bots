@@ -5,13 +5,23 @@ import { assert, it } from "@effect/vitest";
 import { type BotToken, parseBotToken } from "@j3-bots/channel-telegram";
 import { makeWebAppSigner, type WebAppSigner } from "@j3-bots/channel-telegram/testing";
 import {
+  BROWSER_CLOSE_CODES,
   type BotAppId,
   type BotId,
+  type BrowserTabRef,
+  type ConnectorAppEntry,
+  EntryOrder,
   HTTP_PATHS,
   J3Rpcs,
+  MCP_APP_MIME_TYPE,
   MiniAppRpcs,
+  type SecretDraft,
+  SecretId,
+  secretRequestFieldId,
+  SiteOrigin,
   SocketTicketGrant,
 } from "@j3-bots/contracts";
+import type { SessionId, TurnId } from "@j3-bots/engine-t3";
 import { TestEngineControl } from "@j3-bots/engine-t3/testing";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -24,6 +34,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
+import * as Redacted from "effect/Redacted";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as HttpClient from "effect/http/HttpClient";
@@ -39,12 +50,23 @@ import { BotApps } from "../../apps/BotApps.ts";
 import { DeviceAuth } from "../../auth/DeviceAuth.ts";
 import { BotStore } from "../../bots/BotStore.ts";
 import { Bots } from "../../bots/Bots.ts";
+import { Entries } from "../../entries/Entries.ts";
 import * as Http from "../../http.ts";
 import { Routines } from "../../routines/Routines.ts";
+import { Secrets } from "../../secrets/Secrets.ts";
 import * as Ports from "../../system/Ports.ts";
+import { botOpens } from "../../testing/browser.ts";
+import { fakeConnector, reachFakes } from "../../testing/connectors.ts";
 import * as TestDomain from "../../testing/domain.ts";
 import { onTelegram, person } from "../../testing/telegramAccount.ts";
-import { command, createBot, engineSession, nextTurn, sendToBot } from "../../testing/turns.ts";
+import {
+  awaitEntry,
+  command,
+  createBot,
+  engineSession,
+  nextTurn,
+  sendToBot,
+} from "../../testing/turns.ts";
 import * as TestUpdates from "../../testing/update.ts";
 import { BotTools } from "../../tools/BotTools.ts";
 import * as RefusedNames from "../../web/RefusedNames.ts";
@@ -165,6 +187,26 @@ const SHOPPING = {
 
 let calls = 0;
 
+/** The bot, in its running turn, calls `tool`: what the tool answers it. */
+const callsInTurn = (sessionId: SessionId, turnId: TurnId, tool: string, input: Schema.Json) =>
+  Effect.gen(function* () {
+    yield* (yield* TestEngineControl).toolCall({ sessionId, turnId, tool, input, recorded: "now" });
+    return yield* (yield* BotTools).call({
+      requestId: `mini-app-call-${++calls}`,
+      sessionId,
+      tool,
+      arguments: input,
+    });
+  });
+
+/** The bot, woken by `text` from its operator in its own conversation: its session and turn. */
+const workingOn = (botId: BotId, text: string) =>
+  Effect.gen(function* () {
+    const sessionId = yield* engineSession(botId);
+    yield* sendToBot(botId, text);
+    return { sessionId, turnId: yield* nextTurn(botId) };
+  });
+
 /** The bot, working on a message, publishes an app of its own: the app's id. */
 const appBy = (botId: BotId) =>
   Effect.gen(function* () {
@@ -176,23 +218,8 @@ const appBy = (botId: BotId) =>
     yield* fs.writeFileString(path.join(folder, "app.json"), JSON.stringify(SHOPPING));
     yield* fs.writeFileString(path.join(folder, "index.html"), "<!doctype html><ul></ul>");
 
-    const sessionId = yield* engineSession(botId);
-    yield* sendToBot(botId, "Make us a shopping list.");
-    const turnId = yield* nextTurn(botId);
-    const input = { slug: "shopping" };
-    yield* (yield* TestEngineControl).toolCall({
-      sessionId,
-      turnId,
-      tool: "publish_app",
-      input,
-      recorded: "now",
-    });
-    yield* (yield* BotTools).call({
-      requestId: `mini-app-publish-${++calls}`,
-      sessionId,
-      tool: "publish_app",
-      arguments: input,
-    });
+    const { sessionId, turnId } = yield* workingOn(botId, "Make us a shopping list.");
+    yield* callsInTurn(sessionId, turnId, "publish_app", { slug: "shopping" });
     const { apps } = yield* (yield* BotApps).library;
     const app = apps.find((each) => each.madeBy === botId);
     return app?.id ?? assert.fail("the bot published no app");
@@ -433,6 +460,291 @@ it.effect("acts only on its own bot's routines and apps", () =>
     const ottoRoutine = (yield* routines.list(otto.id)).find((each) => each.id === ottos.id);
     assert.isTrue(ottoRoutine?.enabled);
   }).pipe(Effect.scoped, Effect.provide(server)),
+);
+
+const LOGIN_ASK = {
+  name: "example-work",
+  kind: "login",
+  origin: "https://example.com/login",
+  note: "To read the invoices on your Example account.",
+};
+
+const loginDraft: SecretDraft = {
+  _tag: "login",
+  origins: [SiteOrigin.make("https://example.com")],
+  username: Redacted.make("username-value@example.com"),
+  password: Redacted.make("login-password-value"),
+  totp: null,
+};
+
+/** The bot asks its operator, in its own conversation, for a login: the card it waits on. */
+const asksForLogin = (botId: BotId) =>
+  Effect.gen(function* () {
+    const { sessionId, turnId } = yield* workingOn(botId, "Find last month's invoice on Example.");
+    yield* callsInTurn(sessionId, turnId, "ask_for_secret", LOGIN_ASK);
+    return yield* awaitEntry(botId, "secret-ask");
+  });
+
+/** The bot, its mail's sign-in open in a tab of its own, asks its operator to sign in: the card. */
+const asksToSignIn = (botId: BotId) =>
+  Effect.gen(function* () {
+    yield* botOpens(botId, "https://mail.example.com/signin");
+    const { sessionId, turnId } = yield* workingOn(botId, "Has the invoice from Lena arrived?");
+    yield* callsInTurn(sessionId, turnId, "request_browser_help", {
+      reason: "login",
+      note: "Sign in to your mail, so I can find the invoice.",
+    });
+    return yield* awaitEntry(botId, "browser-help");
+  });
+
+/** A request a test expects the server to refuse. */
+type Refusable = Effect.Effect<unknown, { readonly _tag: string }>;
+
+/** The tag of the failure `effect` ends with, or "success". */
+const outcomeOf = <A, E extends { readonly _tag: string }, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.map(Effect.exit(effect), failureTag);
+
+it.effect("lists the cards its bot waits on in its own conversation, and answers only those", () =>
+  Effect.gen(function* () {
+    const { bot, token } = yield* onTelegram;
+    const otto = yield* createBot("Otto");
+    const lias = yield* asksForLogin(bot.id);
+    const ottos = yield* asksForLogin(otto.id);
+
+    const client = yield* miniAppClient((yield* opened(bot.id, yield* initData(token))).ticket);
+    const panel = Option.getOrThrow(yield* Stream.runHead(client["miniApp.subscribe"]()));
+    assert.deepStrictEqual(
+      panel.waiting.map((card) => card.id),
+      [lias.id],
+    );
+
+    const id = SecretId.make("sec_aaaaaaaaaaaaaaaa");
+    const refusals: Readonly<Record<string, Refusable>> = {
+      // Another bot's card.
+      save: client["miniApp.secretAsk.save"]({ entryId: ottos.id, id, draft: loginDraft }),
+      saveValues: client["miniApp.secretAsk.saveValues"]({
+        entryId: ottos.id,
+        values: [
+          {
+            field: secretRequestFieldId(0),
+            id,
+            value: Redacted.make("a-token-value"),
+          },
+        ],
+      }),
+      decline: client["miniApp.secretAsk.decline"]({ commandId: command(), entryId: ottos.id }),
+      // Its own bot's card, as a card of another kind.
+      provide: client["miniApp.secret.provide"]({
+        entryId: lias.id,
+        answer: { _tag: "provide", value: Redacted.make("a-token-value") },
+      }),
+      answer: client["miniApp.browserHelp.answer"]({
+        commandId: command(),
+        entryId: lias.id,
+        outcome: "declined",
+      }),
+      view: client["miniApp.browserHelp.view"]({ entryId: lias.id }),
+      // Not what its Telegram conversation shows.
+      shown: client["miniApp.shown"]({ entryId: lias.id }),
+    };
+    for (const [name, refused] of Object.entries(refusals)) {
+      assert.strictEqual(yield* outcomeOf(refused), "NotFound", name);
+    }
+    assert.deepStrictEqual(yield* (yield* Secrets).list, []);
+    assert.strictEqual((yield* awaitEntry(otto.id, "secret-ask")).status._tag, "pending");
+
+    // Saved from Telegram, it is the asking bot's alone.
+    yield* client["miniApp.secretAsk.save"]({ entryId: lias.id, id, draft: loginDraft });
+    const [saved, ...more] = yield* (yield* Secrets).list;
+    assert.deepStrictEqual(more, []);
+    assert.deepStrictEqual(saved?.access, { _tag: "bots", botIds: [bot.id] });
+    const after = Option.getOrThrow(yield* Stream.runHead(client["miniApp.subscribe"]()));
+    assert.deepStrictEqual(after.waiting, []);
+  }).pipe(Effect.scoped, Effect.provide(server)),
+);
+
+/** What a Mini App's view of a tab received: a message, or the code it was closed with. */
+type Viewed =
+  | { readonly _tag: "message"; readonly gone: boolean }
+  | { readonly _tag: "closed"; readonly code: number };
+
+/** A Mini App's view of `ref` with `ticket`, open in the test's scope: what it receives, in order. */
+const viewOf = (ticket: string, ref: BrowserTabRef) =>
+  Effect.gen(function* () {
+    const url = yield* socketUrl(HTTP_PATHS.telegramMiniAppBrowser, ticket);
+    const socket = yield* Socket.makeWebSocket(`${url}&ref=${encodeURIComponent(ref)}`).pipe(
+      Effect.provide(NodeSocket.layerWebSocketConstructor),
+    );
+    const reader = yield* socket.reader;
+    const received = yield* Queue.unbounded<Viewed>();
+    yield* Stream.fromEffectRepeat(reader.pull).pipe(
+      Stream.flatMap((chunks) => Stream.fromIterable(chunks)),
+      Stream.runForEach((chunk) =>
+        Queue.offer(received, {
+          _tag: "message",
+          gone: typeof chunk === "string" && chunk.includes('"type":"gone"'),
+        }),
+      ),
+      Effect.catch((error) =>
+        Queue.offer(received, {
+          _tag: "closed",
+          code: error.reason._tag === "SocketCloseError" ? error.reason.code : 0,
+        }),
+      ),
+      Effect.forkScoped,
+    );
+    return Queue.take(received);
+  });
+
+/** Waits until `next` gives the view's close. */
+const closedView = (next: Effect.Effect<Viewed>) =>
+  Effect.gen(function* () {
+    while (true) {
+      const viewed = yield* next;
+      if (viewed._tag === "closed") return viewed.code;
+    }
+  });
+
+it.effect(
+  "shows the tab its bot waits on, and no other, with a ticket of its own, until the card closes",
+  () =>
+    Effect.gen(function* () {
+      const { bot, token } = yield* onTelegram;
+      const otto = yield* createBot("Otto");
+      const lias = yield* asksToSignIn(bot.id);
+      const ottos = yield* asksToSignIn(otto.id);
+      const client = yield* miniAppClient((yield* opened(bot.id, yield* initData(token))).ticket);
+      const view = client["miniApp.browserHelp.view"]({ entryId: lias.id });
+
+      assert.strictEqual(
+        yield* outcomeOf(client["miniApp.browserHelp.view"]({ entryId: ottos.id })),
+        "NotFound",
+      );
+      assert.strictEqual(
+        yield* outcomeOf(
+          client["miniApp.browserHelp.answer"]({
+            commandId: command(),
+            entryId: ottos.id,
+            outcome: "declined",
+          }),
+        ),
+        "NotFound",
+      );
+
+      // A view's ticket opens no Mini App socket, and a Mini App socket's no view.
+      const forSocket = yield* view;
+      const onSocket = yield* HttpClient.get(
+        `${HTTP_PATHS.telegramMiniAppSocket}?ticket=${encodeURIComponent(forSocket.ticket)}`,
+      );
+      assert.strictEqual(onSocket.status, 401);
+      const socketTicket = yield* opened(bot.id, yield* initData(token));
+      const onView = yield* HttpClient.get(
+        `${HTTP_PATHS.telegramMiniAppBrowser}?ticket=${encodeURIComponent(socketTicket.ticket)}&ref=${encodeURIComponent(lias.tab)}`,
+      );
+      assert.strictEqual(onView.status, 401);
+
+      // Another tab, even its own bot's, with a ticket for the card's.
+      const elsewhere = yield* viewOf((yield* view).ticket, ottos.tab);
+      assert.strictEqual(yield* closedView(elsewhere), BROWSER_CLOSE_CODES.invalid);
+
+      const shown = yield* viewOf((yield* view).ticket, lias.tab);
+      assert.deepStrictEqual(yield* shown, { _tag: "message", gone: false });
+      yield* client["miniApp.browserHelp.answer"]({
+        commandId: command(),
+        entryId: lias.id,
+        outcome: "declined",
+      });
+      yield* closedView(shown).pipe(Effect.timeout("5 seconds"));
+      assert.strictEqual(yield* outcomeOf(view), "NotFound");
+    }).pipe(Effect.scoped, Effect.provide(server)),
+);
+
+/** A shop's connector, whose `stock` opens an app. */
+const shop = fakeConnector({
+  name: "Wheelhouse",
+  tools: [
+    {
+      name: "stock",
+      inputSchema: { type: "object", properties: { model: { type: "string" } } },
+      _meta: { ui: { resourceUri: "ui://wheelhouse/stock" } },
+    },
+  ],
+  resources: (uri) =>
+    uri === "ui://wheelhouse/stock"
+      ? [{ uri, mimeType: MCP_APP_MIME_TYPE, text: "<p>Ridge 7: 2 in stock</p>" }]
+      : undefined,
+});
+
+/** The connector apps the bot's Telegram conversation shows, oldest first. */
+const telegramApps = (botId: BotId) =>
+  Effect.gen(function* () {
+    const page = yield* (yield* Entries).history({
+      target: { _tag: "telegram", botId },
+      before: EntryOrder.make(Number.MAX_SAFE_INTEGER),
+      limit: 500,
+    });
+    return page.entries.filter(
+      (entry): entry is ConnectorAppEntry => entry._tag === "connector-app",
+    );
+  });
+
+it.effect(
+  "opens and runs only the connector apps its bot's Telegram conversation shows",
+  () =>
+    Effect.gen(function* () {
+      const connector = yield* shop;
+      const { fake, bot, token } = yield* onTelegram;
+      const otto = yield* createBot("Otto");
+      yield* connector.grant([bot.id, otto.id]);
+      const stock = { model: "Ridge 7" };
+
+      // Asked on Telegram, the bot shows the app there.
+      const sessionId = yield* engineSession(bot.id);
+      fake.sendText(token, person, "Is the Ridge 7 in stock?");
+      yield* callsInTurn(sessionId, yield* nextTurn(bot.id), "wheelhouse__stock", stock);
+      const [lias] = yield* telegramApps(bot.id);
+      assert.isDefined(lias);
+      if (lias === undefined) return;
+      // Another bot's, in its own conversation.
+      const working = yield* workingOn(otto.id, "Is the Ridge 7 in stock?");
+      yield* callsInTurn(working.sessionId, working.turnId, "wheelhouse__stock", stock);
+      const ottos = yield* awaitEntry(otto.id, "connector-app");
+
+      const client = yield* miniAppClient((yield* opened(bot.id, yield* initData(token))).ticket);
+      assert.deepStrictEqual(yield* client["miniApp.shown"]({ entryId: lias.id }), {
+        _tag: "connector-app",
+        app: lias.app,
+      });
+      const view = yield* client["miniApp.connectorApp.open"]({ viewId: lias.app.viewId });
+      assert.strictEqual(view.html, "<p>Ridge 7: 2 in stock</p>");
+
+      const { viewId } = ottos.app;
+      const refusals: Readonly<Record<string, Refusable>> = {
+        shown: client["miniApp.shown"]({ entryId: ottos.id }),
+        open: client["miniApp.connectorApp.open"]({ viewId }),
+        callTool: client["miniApp.connectorApp.callTool"]({
+          viewId,
+          name: "stock",
+          arguments: stock,
+          allowed: true,
+        }),
+        readResource: client["miniApp.connectorApp.readResource"]({
+          viewId,
+          uri: "ui://wheelhouse/stock",
+        }),
+        setContext: client["miniApp.connectorApp.setContext"]({
+          viewId,
+          context: { text: "Ridge 7 picked.", structured: null },
+        }),
+      };
+      for (const [name, refused] of Object.entries(refusals)) {
+        assert.strictEqual(yield* outcomeOf(refused), "NotFound", name);
+      }
+      // Only the bots' own calls reached the shop.
+      assert.strictEqual((yield* connector.calls).length, 2);
+    }).pipe(Effect.scoped, Effect.provide(server.pipe(Layer.provide(reachFakes)))),
+  // Its connector's secret is sealed in a vault, whose key takes a while to derive.
+  20_000,
 );
 
 it.effect("closes the session's socket once its bot is taken off Telegram", () =>

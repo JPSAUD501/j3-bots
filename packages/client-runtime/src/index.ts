@@ -46,7 +46,10 @@ export {
   type MiniAppClient,
   MiniAppEnded,
   type MiniAppPlatform,
+  type MiniAppAskedValue,
+  type MiniAppConnectorApps,
   type MiniAppRpcClient,
+  type MiniAppShownResult,
   type MiniAppState,
 } from "./miniApp/MiniApp.ts";
 export { type ConnectorChanges, Connectors } from "./stores/Connectors.ts";
@@ -277,8 +280,8 @@ export {
   type WhatsNewView,
   whatsNewStore,
 } from "./whatsNew/WhatsNew.ts";
+export { Browser } from "./stores/Browser.ts";
 export {
-  Browser,
   type BrowserControl,
   type BrowserCursor,
   type BrowserPicture,
@@ -288,4 +291,4 @@ export {
   type BrowserViewSize,
   type BrowserViewState,
   type BrowserViewStatus,
-} from "./stores/Browser.ts";
+} from "./stores/browserView.ts";
