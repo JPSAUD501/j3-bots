@@ -261,6 +261,25 @@ export const make: Effect.Effect<FakeBotApi, never, import("effect/Scope").Scope
       return update_id;
     };
 
+    /**
+     * A managed bot's token replaced, by its owner in BotFather or by its
+     * manager: the old one answers 401 from now on, and the manager gets a
+     * `managed_bot` update, as Telegram sends for a token update.
+     */
+    const replaceToken = (bot: FakeBot, suffix: string): FakeBot => {
+      if (bot.manager === null) throw new Error("Only a managed bot's token is replaced");
+      const changed: FakeBot = { ...bot, token: `${bot.token}${suffix}`, waiting: [] };
+      byToken.set(changed.token, changed);
+      bots.set(changed.user.id, changed);
+      bot.revoked = true;
+      wake(bot);
+      const manager = bots.get(bot.manager.botId);
+      if (manager !== undefined) {
+        pushUpdate(manager.token, { managed_bot: { user: bot.manager.owner, bot: bot.user } });
+      }
+      return changed;
+    };
+
     const sendMessage = (
       token: string,
       from: FakeUser,
@@ -470,11 +489,7 @@ export const make: Effect.Effect<FakeBotApi, never, import("effect/Scope").Scope
             return refuse(response, 400, "Bad Request: bot not found");
           }
           if (method === "replaceManagedBotToken") {
-            byToken.delete(managed.token);
-            const replaced: FakeBot = { ...managed, token: `${managed.token}r` };
-            bots.set(replaced.user.id, replaced);
-            byToken.set(replaced.token, replaced);
-            return ok(response, replaced.token);
+            return ok(response, replaceToken(managed, "r").token);
           }
           return ok(response, managed.token);
         }
@@ -604,20 +619,7 @@ export const make: Effect.Effect<FakeBotApi, never, import("effect/Scope").Scope
         botOf(token).blockedBy.delete(user.id);
         memberUpdate(token, user, "kicked", "member");
       },
-      changeManagedToken: (token) => {
-        const bot = botOf(token);
-        if (bot.manager === null) throw new Error("Only a managed bot's token is changed this way");
-        const changed: FakeBot = { ...bot, token: `${bot.token}c`, waiting: [] };
-        byToken.set(changed.token, changed);
-        bots.set(changed.user.id, changed);
-        bot.revoked = true;
-        wake(bot);
-        const manager = bots.get(bot.manager.botId);
-        if (manager !== undefined) {
-          pushUpdate(manager.token, { managed_bot: { user: bot.manager.owner, bot: bot.user } });
-        }
-        return changed.token;
-      },
+      changeManagedToken: (token) => replaceToken(botOf(token), "c").token,
       calls: () => [...calls],
       awaitCall: (method, n = 1) =>
         Effect.callback<FakeCall>((resume) => {

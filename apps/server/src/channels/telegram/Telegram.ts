@@ -119,6 +119,8 @@ const FAILURES_BEFORE_UNREACHABLE = 3;
 const DRAFT_EVERY = Duration.seconds(20);
 /** How often the outbox looks without a nudge. */
 const OUTBOX_EVERY = Duration.minutes(1);
+/** How often the hub tries again to revoke a released bot's token Telegram did not take. */
+const REVOKE_EVERY = Duration.minutes(1);
 /** How often the time of the last poll is recorded. */
 const POLLED_EVERY = Duration.minutes(10);
 /** What runs for each bot on Telegram, each in a fiber of its own. */
@@ -453,6 +455,8 @@ export const layer = Layer.effect(
       const account = yield* store.account;
       // Only the linked account's own bots: anyone can open the hub's link.
       if (Option.isNone(account) || created.user.id !== account.value.telegram_id) return;
+      // A bot J3 Bots let go of, whose token changed, never stands for the one being created.
+      if (yield* store.released(created.bot.id)) return;
       const username = usernameOf(created.bot);
       if (Option.isNone(username)) return yield* Effect.logWarning("A managed bot has no username");
       const known = (yield* store.bots).find((row) => row.telegram_id === created.bot.id);
@@ -1384,8 +1388,15 @@ export const layer = Layer.effect(
         keep(
           "poll",
           poll(account, token.value, (update) => onBotUpdate(botId, token.value, update)).pipe(
-            // Its Telegram bot went with the bot, deleted: so does the rest of its work.
-            Effect.andThen((ended) => (ended === "gone" ? stopBot(botId, "poll") : Effect.void)),
+            // Its Telegram bot went with the bot, deleted: so does the rest of
+            // its work, and the hub revokes its token.
+            Effect.andThen((ended) =>
+              ended === "gone"
+                ? stopBot(botId, "poll").pipe(
+                    Effect.andThen(Queue.offer(revocationNudges, undefined)),
+                  )
+                : Effect.void,
+            ),
           ),
         ),
       );
@@ -1428,6 +1439,67 @@ export const layer = Layer.effect(
           poll({ _tag: "hub" }, token.value, (update) => onHubUpdate(token.value, update)),
         ),
       );
+      yield* FiberMap.run(workers, "revocations")(keep("revocations", revocations(token.value)));
+    });
+
+    // ----- revoking the tokens of the bots J3 Bots let go of -------------
+
+    const revocationNudges = yield* Queue.sliding<void>(1);
+
+    /**
+     * Revokes the token of the released managed bot `telegramId` through the
+     * hub (`replaceManagedBotToken`), dropping the new one it gives. Telegram
+     * refusing for good, as for a bot deleted in BotFather already, leaves
+     * nothing to revoke; Telegram not answering leaves it for later; a hub
+     * whose own token is refused can revoke nothing.
+     */
+    const revokeOne = Effect.fn("Telegram.revokeOne")(function* (
+      token: BotToken,
+      telegramId: number,
+    ) {
+      const replaced = yield* outcome(
+        api.call(token, "replaceManagedBotToken", { user_id: telegramId }),
+      );
+      if (replaced._tag === "ok") {
+        yield* store.revoked(telegramId);
+        return "revoked" as const;
+      }
+      if (replaced.error.reason === "unauthorized") {
+        yield* recordState({ _tag: "hub" }, "token-revoked");
+        return "hub-refused" as const;
+      }
+      if (isTransient(replaced.error)) return "later" as const;
+      yield* Effect.logWarning("Telegram did not revoke a released bot's token").pipe(
+        Effect.annotateLogs({ reason: replaced.error.reason }),
+      );
+      yield* store.revoked(telegramId);
+      return "revoked" as const;
+    });
+
+    /** The hub's worker that revokes what is pending, as soon as Telegram takes it. */
+    const revocations = Effect.fn("Telegram.revocations")(function* (token: BotToken) {
+      while (true) {
+        yield* Queue.poll(revocationNudges);
+        for (const telegramId of yield* store.pendingRevocations) {
+          const done = yield* revokeOne(token, telegramId);
+          if (done === "hub-refused") return;
+          if (done === "later") break;
+        }
+        yield* Queue.take(revocationNudges).pipe(Effect.timeoutOption(REVOKE_EVERY));
+      }
+    });
+
+    /** Revokes `telegramIds` now, failing while Telegram does not answer. */
+    const revokeNow = Effect.fn("Telegram.revokeNow")(function* (
+      telegramIds: ReadonlyArray<number>,
+    ) {
+      const token = yield* tokenOf(HUB);
+      if (Option.isNone(token)) return;
+      for (const telegramId of new Set(telegramIds)) {
+        const done = yield* revokeOne(token.value, telegramId);
+        if (done === "hub-refused") return;
+        if (done === "later") return yield* new Conflict({ reason: "telegram-unreachable" });
+      }
     });
 
     // ----- what the apps ask --------------------------------------------
@@ -1527,6 +1599,12 @@ export const layer = Layer.effect(
 
     const disconnect = Effect.fn("Telegram.disconnect")(function* () {
       const rows = yield* store.bots;
+      // The tokens of the bots the hub made are revoked while there is a hub
+      // to revoke them with: Telegram not answering leaves everything as it was.
+      yield* revokeNow([
+        ...rows.filter((row) => row.managed).map((row) => row.telegram_id),
+        ...(yield* store.pendingRevocations),
+      ]);
       yield* tokens.removeChannel("telegram");
       yield* transaction(
         Effect.gen(function* () {
@@ -1538,6 +1616,8 @@ export const layer = Layer.effect(
           }
           yield* sql`DELETE FROM telegram_account`;
           yield* sql`DELETE FROM telegram_bots`;
+          // Revoked above, or nothing to revoke them with any more.
+          yield* sql`UPDATE telegram_released SET revoke_pending = 0`;
           yield* sql`DELETE FROM telegram_creating`;
           yield* sql`DELETE FROM telegram_link_codes`;
           yield* sql`DELETE FROM telegram_hub`;
@@ -1676,9 +1756,11 @@ export const layer = Layer.effect(
     const removeBot = Effect.fn("Telegram.removeBot")(function* (botId: BotId) {
       if (Option.isNone(yield* store.bot(botId))) return yield* new NotFound({ resource: "bot" });
       yield* tokens.remove("telegram", botHolder(botId));
+      // Released by the row's going (migration 0085), its token revoked by the hub.
       yield* sql`DELETE FROM telegram_bots WHERE bot_id = ${botId}`.pipe(Effect.orDie);
       yield* stopBot(botId);
       yield* botChanged(botId);
+      yield* Queue.offer(revocationNudges, undefined);
     });
 
     const retryDelivery = Effect.fn("Telegram.retryDelivery")(function* (

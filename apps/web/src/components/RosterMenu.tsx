@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BotPlacement, RoomChanges, SectionChanges } from "@j3-bots/client-runtime";
+import { deleteBotText } from "@j3-bots/client-runtime/wording";
 import type {
   AppTarget,
   Bot,
@@ -75,7 +76,7 @@ export interface RosterIntents {
 /** A question a menu row asks before it acts, shown once the menu has closed. */
 export type RosterQuestion =
   | { readonly _tag: "replace-primary"; readonly bot: Bot }
-  | { readonly _tag: "delete-bot"; readonly bot: Bot }
+  | { readonly _tag: "delete-bot"; readonly item: Extract<RosterItem, { readonly _tag: "bot" }> }
   | { readonly _tag: "delete-section"; readonly section: Section };
 
 /** What every roster menu needs to know about the roster around it. */
@@ -236,7 +237,7 @@ function BotRows({
         <MenuItem
           icon={<Trash2Icon />}
           destructive
-          onClick={() => menu.ask({ _tag: "delete-bot", bot })}
+          onClick={() => menu.ask({ _tag: "delete-bot", item })}
         >
           {t("details.delete", { name })}
         </MenuItem>
@@ -417,7 +418,8 @@ export function RosterQuestionDialog({
   /** The primary bot as the roster has it now, which the question names. */
   primary: Bot | null;
 }) {
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const open = question !== null;
   const onOpenChange = (next: boolean) => {
     if (!next) onClose();
@@ -443,16 +445,16 @@ export function RosterQuestionDialog({
       );
     }
     case "delete-bot": {
-      const name = question.bot.profile.name;
+      const name = question.item.bot.profile.name;
       return (
         <ConfirmDialog
           open={open}
           onOpenChange={onOpenChange}
           title={t("details.delete.title", { name })}
-          body={t("details.delete.body", { name })}
+          body={deleteBotText(question.item, i18n)}
           cancel={t("details.delete.cancel", { name })}
           confirm={t("details.delete", { name })}
-          onConfirm={() => intents.deleteBot(question.bot.id)}
+          onConfirm={() => intents.deleteBot(question.item.bot.id)}
         />
       );
     }

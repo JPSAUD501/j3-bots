@@ -1096,6 +1096,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
                 />
               ) : undefined
             }
+            telegramSummary={item.telegram}
             onClose={close}
             headingRef={detailsHeadingRef}
             headingId={detailsHeadingId}

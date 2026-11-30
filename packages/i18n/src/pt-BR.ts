@@ -1611,6 +1611,8 @@ const sentences = {
   "details.delete.title": "Excluir {name}?",
   "details.delete.body":
     "{name}, a conversa, a memória e as rotinas dele são excluídas, e isso não pode ser desfeito. Os arquivos no espaço de trabalho dele são mantidos.",
+  "details.delete.bodyTelegram":
+    "{name}, a conversa, a memória e as rotinas dele são excluídas, e isso não pode ser desfeito. Os arquivos no espaço de trabalho dele são mantidos. @{username} para de responder no Telegram, mas continua na sua conta do Telegram até você apagá-lo com /deletebot no @BotFather.",
   "details.delete.cancel": "Manter {name}",
 
   "permission.supervised": "Supervisionado",
@@ -4023,7 +4025,9 @@ const sentences = {
   "telegram.details.unreachable": "O Telegram não responde. O J3 Bots continua tentando.",
   "telegram.details.remove": "Tirar do Telegram",
   "telegram.details.removeConfirm":
-    "{name} para de responder no Telegram. A conversa do Telegram continua aqui, e o bot continua no Telegram até você apagar no BotFather.",
+    "{name} para de responder no Telegram, e o token de @{username} para de funcionar. A conversa do Telegram continua aqui. O J3 Bots não consegue apagar @{username}: só você pode, com /deletebot no @BotFather.",
+  "telegram.details.removeConfirmOwn":
+    "{name} para de responder no Telegram, e o J3 Bots esquece o token de @{username}. A conversa do Telegram continua aqui. Para apagar @{username}, ou fazer o token dele parar de funcionar, mande /deletebot ou /revoke para o @BotFather.",
   "telegram.settings.title": "Telegram",
   "telegram.settings.description":
     "Converse com seus bots no Telegram, cada um num chat só dele. Nada passa pelo servidor de mais ninguém: o J3 Bots fala com o Telegram por bots que você cria.",
@@ -4049,7 +4053,7 @@ const sentences = {
   "telegram.settings.noBots": "Nenhum ainda. Coloque um bot no Telegram pelos detalhes dele.",
   "telegram.settings.turnOff": "Desligar o Telegram",
   "telegram.settings.turnOffConfirm":
-    "O J3 Bots esquece seu hub, sua conta e o bot do Telegram de cada bot, e apaga os tokens. As conversas do Telegram continuam aqui; os bots continuam no Telegram até você apagar no BotFather.",
+    "O J3 Bots esquece seu hub, sua conta e o bot do Telegram de cada bot. Os tokens dos bots que o seu hub criou param de funcionar, e o J3 Bots esquece os outros. As conversas do Telegram continuam aqui. O J3 Bots não consegue apagar um bot do Telegram: só você pode, com /deletebot no @BotFather.",
   "telegram.details.removeTitle": "Tirar {name} do Telegram?",
   "telegram.settings.unlinkTitle": "Desconectar sua conta do Telegram?",
   "telegram.settings.turnOffTitle": "Desligar o Telegram?",

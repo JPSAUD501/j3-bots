@@ -122,8 +122,19 @@ const onTelegram = Effect.gen(function* () {
   yield* telegram.addBot(bot.id);
   const created = fake.createManagedBot(hub.token, person, { username: "lia_j3bot", name: "Lia" });
   yield* statusWhere((status) => status.bots.some((each) => each.botId === bot.id));
-  return { fake, bot, token: created.token };
+  return { fake, hub, bot, token: created.token, telegramId: created.user.id };
 });
+
+/** The calls the hub made to revoke a managed bot's token, by that bot's id. */
+const revocationsOf = (telegramId: number) =>
+  Effect.gen(function* () {
+    const fake = yield* TestBotApi;
+    return fake
+      .calls()
+      .filter(
+        (call) => call.method === "replaceManagedBotToken" && call.params["user_id"] === telegramId,
+      );
+  });
 
 /** The bot, in the turn its Telegram conversation woke, says `text`. */
 const botSays = (botId: BotId, text: string) =>
@@ -597,6 +608,63 @@ it.effect("starts another Telegram bot's chat afresh, its messages counted from 
         ),
       ),
     );
+  }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);
+
+it.effect(
+  "takes a bot off Telegram with its token revoked, never taking it for the bot being created",
+  () =>
+    Effect.gen(function* () {
+      const { fake, hub, bot, telegramId } = yield* onTelegram;
+      const telegram = yield* Telegram;
+      const otto = yield* createBot("Otto");
+      yield* telegram.addBot(otto.id);
+      const fetched = () => fake.calls().filter((call) => call.method === "getManagedBotToken");
+      const fetchedBefore = fetched().length;
+
+      yield* telegram.removeBot(bot.id);
+      yield* fake.awaitCall("replaceManagedBotToken");
+      assert.lengthOf(yield* revocationsOf(telegramId), 1);
+      // The hub hears of the revoked bot's new token before this, its next update.
+      fake.sendText(hub.token, person, "/start aaaaaaaaaaaaaaaaaaaaaaaa");
+      yield* sentWith(hub.token, "no longer works");
+
+      const status = yield* statusNow;
+      assert.deepStrictEqual(status.bots, []);
+      assert.strictEqual(status.creating, otto.id);
+      assert.lengthOf(fetched(), fetchedBefore);
+    }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);
+
+it.effect("revokes a deleted bot's Telegram token, once Telegram answers again", () =>
+  Effect.gen(function* () {
+    const { fake, bot, telegramId } = yield* onTelegram;
+    fake.refuseNext("replaceManagedBotToken", { code: 502, description: "Bad Gateway" });
+
+    yield* (yield* Bots).remove({ commandId: command(), botId: bot.id, deleteFiles: true });
+
+    yield* eventually(
+      Effect.gen(function* () {
+        yield* TestClock.adjust("1 minute");
+        return (yield* revocationsOf(telegramId)).length >= 2 ? Option.some(true) : Option.none();
+      }),
+    );
+  }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);
+
+it.effect("turns Telegram off only once the hub revoked the tokens of the bots it made", () =>
+  Effect.gen(function* () {
+    const { fake, telegramId } = yield* onTelegram;
+    const telegram = yield* Telegram;
+    fake.refuseNext("replaceManagedBotToken", { code: 502, description: "Bad Gateway" });
+
+    const refused = yield* Effect.flip(telegram.disconnect);
+    assert.strictEqual(refused.reason, "telegram-unreachable");
+    assert.isNotNull((yield* statusNow).hub);
+
+    yield* telegram.disconnect;
+    assert.lengthOf(yield* revocationsOf(telegramId), 2);
+    assert.isNull((yield* statusNow).hub);
   }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
 );
 

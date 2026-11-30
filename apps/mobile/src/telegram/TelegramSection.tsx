@@ -178,7 +178,12 @@ function OnTelegram({ bot, telegram }: { readonly bot: Bot; readonly telegram: T
           onPress={() =>
             confirm({
               title: t("telegram.details.remove"),
-              body: t("telegram.details.removeConfirm", { name }),
+              body: t(
+                telegram.managed
+                  ? "telegram.details.removeConfirm"
+                  : "telegram.details.removeConfirmOwn",
+                { name, username: telegram.username },
+              ),
               cancel: t("telegram.cancel"),
               confirm: t("telegram.details.remove"),
               onConfirm: () => void client.telegram.removeBot(bot.id).then(run),

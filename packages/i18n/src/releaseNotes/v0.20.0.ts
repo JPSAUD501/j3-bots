@@ -180,15 +180,20 @@ export const v0_20_0: ReleaseNotes = {
       list: [
         {
           text: {
-            en: "The server: from the update prompt on any device, or `j3-bots update` on its machine. Either copies the databases into a snapshot first, then runs this release’s migration:",
+            en: "The server: from the update prompt on any device, or `j3-bots update` on its machine. Either copies the databases into a snapshot first, then runs this release’s migrations:",
             "pt-BR":
-              "O servidor: pelo aviso de atualização em qualquer aparelho, ou `j3-bots update` na máquina dele. Os dois copiam os bancos de dados num snapshot antes, depois rodam a migração desta versão:",
+              "O servidor: pelo aviso de atualização em qualquer aparelho, ou `j3-bots update` na máquina dele. Os dois copiam os bancos de dados num snapshot antes, depois rodam as migrações desta versão:",
           },
           items: [
             {
               en: "0084 adds Telegram: a bot’s Telegram conversation as a third place beside its conversation and the rooms, and your hub, your account and your bots’ Telegram bots, keeps a voice message’s transcript with its file, and remembers a message Telegram refused until it gets there. It rewrites the conversations’ entries and the tables of turns and wakes in place, which takes a moment on a large history.",
               "pt-BR":
                 "0084 adiciona o Telegram: a conversa de um bot no Telegram como um terceiro lugar, ao lado da conversa dele e das salas, e o seu hub, a sua conta e os bots do Telegram dos seus bots, guarda a transcrição de uma mensagem de voz junto do arquivo e lembra de uma mensagem que o Telegram recusou até ela chegar lá. Ela reescreve as entradas das conversas e as tabelas de turnos e acordares no lugar, o que leva um instante num histórico grande.",
+            },
+            {
+              en: "0085 remembers the Telegram bots J3 Bots lets go of, so the token of one your hub made is revoked and stops working.",
+              "pt-BR":
+                "0085 lembra dos bots do Telegram que o J3 Bots deixa de usar, para que o token de um que o seu hub criou seja revogado e pare de funcionar.",
             },
           ],
         },
@@ -243,9 +248,9 @@ export const v0_20_0: ReleaseNotes = {
       list: [
         {
           text: {
-            en: "A conversation on Telegram with a person writing in it: messages both ways, voice messages, quotes, forwards, taps on a card’s buttons and blocking the bot, checked only by tests against a stand-in for Telegram. Linking an account, creating a bot’s Telegram bot with its name, description and picture, and taking it off Telegram were tried against Telegram itself.",
+            en: "A conversation on Telegram with a person writing in it: messages both ways, voice messages, quotes, forwards, taps on a card’s buttons and blocking the bot, checked only by tests against a stand-in for Telegram. Linking an account, creating a bot’s Telegram bot with its name, description and picture, and taking it off Telegram were tried against Telegram itself; revoking the token of a bot taken off Telegram was checked only against the stand-in.",
             "pt-BR":
-              "Uma conversa no Telegram com uma pessoa escrevendo nela: mensagens nos dois sentidos, mensagens de voz, citações, encaminhamentos, toques nos botões de um cartão e bloquear o bot, conferidos só por testes contra um substituto do Telegram. Vincular uma conta, criar o bot do Telegram de um bot com o nome, a descrição e a foto, e tirá-lo do Telegram foram testados no próprio Telegram.",
+              "Uma conversa no Telegram com uma pessoa escrevendo nela: mensagens nos dois sentidos, mensagens de voz, citações, encaminhamentos, toques nos botões de um cartão e bloquear o bot, conferidos só por testes contra um substituto do Telegram. Vincular uma conta, criar o bot do Telegram de um bot com o nome, a descrição e a foto, e tirá-lo do Telegram foram testados no próprio Telegram; revogar o token de um bot tirado do Telegram foi conferido só contra o substituto.",
           },
         },
         {
@@ -317,9 +322,9 @@ export const v0_20_0: ReleaseNotes = {
         },
         {
           text: {
-            en: "Taking a bot off Telegram stops it there, but Telegram has no way to delete a bot for you: it stays in your account until you delete it with `/deletebot` in @BotFather.",
+            en: "Taking a bot off Telegram stops it there and, for one your hub made, makes its token stop working, but Telegram has no way to delete a bot for you: it stays in your account until you delete it with `/deletebot` in @BotFather.",
             "pt-BR":
-              "Tirar um bot do Telegram faz ele parar lá, mas o Telegram não tem como apagar um bot por você: ele continua na sua conta até você apagá-lo com `/deletebot` no @BotFather.",
+              "Tirar um bot do Telegram faz ele parar lá e, para um que o seu hub criou, faz o token dele parar de funcionar, mas o Telegram não tem como apagar um bot por você: ele continua na sua conta até você apagá-lo com `/deletebot` no @BotFather.",
           },
         },
         {

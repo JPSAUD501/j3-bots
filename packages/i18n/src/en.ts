@@ -1602,6 +1602,8 @@ export const en = {
   "details.delete.title": "Delete {name}?",
   "details.delete.body":
     "{name}, its conversation, memory and routines are deleted, and this can’t be undone. Files in its workspace are kept.",
+  "details.delete.bodyTelegram":
+    "{name}, its conversation, memory and routines are deleted, and this can’t be undone. Files in its workspace are kept. @{username} stops answering on Telegram, but stays in your Telegram account until you delete it with /deletebot in @BotFather.",
   "details.delete.cancel": "Keep {name}",
 
   "permission.supervised": "Supervised",
@@ -3960,7 +3962,9 @@ export const en = {
   "telegram.details.unreachable": "Telegram isn’t answering. J3 Bots keeps trying.",
   "telegram.details.remove": "Take off Telegram",
   "telegram.details.removeConfirm":
-    "{name} stops answering on Telegram. Its Telegram conversation stays here, and the bot stays in Telegram until you delete it in BotFather.",
+    "{name} stops answering on Telegram, and @{username}’s token stops working. Its Telegram conversation stays here. J3 Bots can’t delete @{username}: Telegram lets only you do that, with /deletebot in @BotFather.",
+  "telegram.details.removeConfirmOwn":
+    "{name} stops answering on Telegram, and J3 Bots forgets @{username}’s token. Its Telegram conversation stays here. To delete @{username}, or stop its token working, send /deletebot or /revoke to @BotFather.",
   "telegram.settings.title": "Telegram",
   "telegram.settings.description":
     "Talk to your bots in Telegram, each in a chat of its own. Nothing goes through anyone else’s server: J3 Bots talks to Telegram with bots you make.",
@@ -3986,7 +3990,7 @@ export const en = {
   "telegram.settings.noBots": "None yet. Put a bot on Telegram from its details.",
   "telegram.settings.turnOff": "Turn off Telegram",
   "telegram.settings.turnOffConfirm":
-    "J3 Bots forgets your hub, your account and every bot’s Telegram bot, and deletes their tokens. The Telegram conversations stay here; the bots stay in Telegram until you delete them in BotFather.",
+    "J3 Bots forgets your hub, your account and every bot’s Telegram bot. The tokens of the bots your hub made stop working, and J3 Bots forgets the others. The Telegram conversations stay here. J3 Bots can’t delete a Telegram bot: Telegram lets only you do that, with /deletebot in @BotFather.",
   "telegram.details.removeTitle": "Take {name} off Telegram?",
   "telegram.settings.unlinkTitle": "Unlink your Telegram account?",
   "telegram.settings.turnOffTitle": "Turn off Telegram?",

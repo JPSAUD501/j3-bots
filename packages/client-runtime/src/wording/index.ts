@@ -41,6 +41,7 @@ export {
   avatarShapeText,
   botColorText,
   botModelName,
+  deleteBotText,
   effortText,
   memoryEditProblemText,
   memoryFileName,

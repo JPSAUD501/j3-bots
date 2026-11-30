@@ -16,6 +16,7 @@ import {
   type Routine,
   type RoutineId,
   type RoutineStep,
+  type TelegramSummary,
 } from "@j3-bots/contracts";
 import {
   ArchiveIcon,
@@ -66,6 +67,7 @@ import { ConnectorTile, StatusWord } from "./connectors/parts";
 import { useFocusAfterStop } from "./focusAfterStop";
 import {
   activityTime,
+  deleteBotText,
   fileSize,
   memoryFileName,
   pairLine,
@@ -297,6 +299,8 @@ interface BotDetailsProps {
   readonly stopShortcut: { readonly label: string; readonly aria: string };
   /** Where the bot stands with Telegram, from a server that has it (`TelegramDetails`). */
   readonly telegram?: ReactNode;
+  /** The bot's Telegram conversation as its roster row carries it, so deleting the bot names its Telegram bot. */
+  readonly telegramSummary?: TelegramSummary | undefined;
   readonly onClose: () => void;
   readonly headingRef?: RefObject<HTMLHeadingElement | null>;
   readonly headingId?: string;
@@ -322,6 +326,7 @@ export function BotDetails({
   intents,
   stopShortcut,
   telegram,
+  telegramSummary,
   onClose,
   headingRef,
   headingId,
@@ -573,7 +578,11 @@ export function BotDetails({
 
       {/* Last and on its own, so the one action that cannot be undone is never next to another. */}
       <Apart>
-        <DeleteBot name={name} onDelete={intents.deleteBot} />
+        <DeleteBot
+          name={name}
+          body={deleteBotText({ bot, telegram: telegramSummary }, i18n)}
+          onDelete={intents.deleteBot}
+        />
       </Apart>
     </PanelFrame>
   );
@@ -623,13 +632,13 @@ function BotConnectors({
  * Deleting a bot asks first, naming what goes and what stays; the intent is
  * emitted only once the operator confirms. Cancel is where focus starts.
  */
-function DeleteBot({ name, onDelete }: { name: string; onDelete: () => void }) {
+function DeleteBot({ name, body, onDelete }: { name: string; body: string; onDelete: () => void }) {
   const { t } = useI18n();
   return (
     <Confirm
       trigger={<Button size="sm" variant="destructive-outline" />}
       title={t("details.delete.title", { name })}
-      body={t("details.delete.body", { name })}
+      body={body}
       cancel={t("details.delete.cancel", { name })}
       confirm={t("details.delete", { name })}
       onConfirm={onDelete}

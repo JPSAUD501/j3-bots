@@ -15,7 +15,7 @@ import type * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { Flag, Time, timeText } from "../../persistence/columns.ts";
 
-// Telegram's tables (migration 0084), read and written in J3 Bots' terms.
+// Telegram's tables (migrations 0084 and 0085), read and written in J3 Bots' terms.
 // Every read and write is the server's own database: a failure is a defect.
 
 /** An id Telegram gives: at most 52 significant bits, which a number holds exactly. */
@@ -137,6 +137,20 @@ export const makeStore = (sql: SqlClient.SqlClient) => {
       ORDER BY seq LIMIT 100
     `,
   });
+  const pendingRevocations = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: Schema.Struct({ telegram_id: TelegramId }),
+    execute: () => sql`
+      SELECT telegram_id FROM telegram_released WHERE revoke_pending = 1 ORDER BY telegram_id
+    `,
+  });
+  const released = SqlSchema.findAll({
+    Request: TelegramId,
+    Result: Schema.Struct({ telegram_id: TelegramId }),
+    execute: (telegramId) => sql`
+      SELECT telegram_id FROM telegram_released WHERE telegram_id = ${telegramId}
+    `,
+  });
   const newestChange = SqlSchema.findOne({
     Request: Schema.Void,
     Result: Schema.Struct({ seq: Schema.NullOr(Sequence) }),
@@ -157,6 +171,23 @@ export const makeStore = (sql: SqlClient.SqlClient) => {
     /** The changes of `scope` after `after`, oldest first, a page at a time. */
     pendingChanges: (scope: string, after: Sequence) =>
       pendingChanges({ scope, after }).pipe(Effect.orDie),
+    /** The Telegram ids of the managed bots J3 Bots let go of whose tokens are still to be revoked. */
+    pendingRevocations: pendingRevocations(undefined).pipe(
+      Effect.orDie,
+      Effect.map((rows) => rows.map((row) => row.telegram_id)),
+    ),
+    /** Whether J3 Bots let go of the Telegram bot `telegramId`. */
+    released: (telegramId: number) =>
+      released(telegramId).pipe(
+        Effect.orDie,
+        Effect.map((rows) => rows.length > 0),
+      ),
+    /** Nothing is left to revoke of the released Telegram bot `telegramId`. */
+    revoked: (telegramId: number) =>
+      sql`UPDATE telegram_released SET revoke_pending = 0 WHERE telegram_id = ${telegramId}`.pipe(
+        Effect.asVoid,
+        Effect.orDie,
+      ),
     /** The newest change: where a new Telegram bot starts delivering from. */
     newestChange: newestChange(undefined).pipe(
       Effect.orDie,
