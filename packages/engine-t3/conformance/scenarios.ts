@@ -352,6 +352,52 @@ export const scenarios = (it: Methods) => {
     }),
   );
 
+  it.effect(
+    "answers a steer sent as its turn ends, before the turn it went to ends",
+    () =>
+      Effect.gen(function* () {
+        const bench = yield* Bench;
+        const { sessionId, events, key } = yield* session("ending-steer");
+        // Sent on the turn's last words, the steer reaches it running, as the
+        // engine ends it, or after: where that falls depends on the machine,
+        // so the turns linger from none to longer than a steer takes to arrive.
+        for (const [round, linger] of [0, 20, 40, 40, 60, 80, 120].entries()) {
+          const last = { _tag: "speak", text: `Last-${round}`, linger } as const;
+          const ending = yield* dispatchTurn({
+            ...(yield* start(key(`last-${round}`), last)),
+            sessionId,
+          });
+          yield* events.next("turn-started", (event) => event.turnId === ending.turnId);
+          yield* bench.perform({ sessionId, turnId: ending.turnId, act: last });
+          yield* events.next("host-speech", (event) => event.text === last.text);
+
+          const answer = { _tag: "speak", text: `Answer-${round}` } as const;
+          const sent = yield* dispatchTurn({
+            ...(yield* steer(key(`answer-${round}`), answer, ending.turnId)),
+            sessionId,
+          });
+          if (sent.disposition._tag === "steered") {
+            yield* bench.readSteers({ sessionId, turnId: sent.turnId });
+          } else {
+            yield* events.next("turn-started", (event) => event.turnId === sent.turnId);
+          }
+          yield* bench.perform({ sessionId, turnId: sent.turnId, act: answer });
+          const spoken = yield* events.next("host-speech", (event) => event.text === answer.text);
+          // The turn the answer went to is still open for it: its end comes after.
+          assert.isFalse(
+            events.seen.some(
+              (event) => event._tag === "turn-finished" && event.turnId === sent.turnId,
+            ),
+            `round ${round}: ${turnLevel(events.seen).join(", ")}`,
+          );
+          assert.strictEqual(spoken.turnId, sent.turnId);
+          yield* finished(events, sent.turnId);
+        }
+      }),
+    // Seven rounds of two turns each.
+    300_000,
+  );
+
   it.effect("refuses a steer into a stopped turn on every repeat, applying nothing", () =>
     Effect.gen(function* () {
       const engine = yield* Engine;

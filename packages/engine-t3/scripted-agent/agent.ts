@@ -460,6 +460,8 @@ const STEP_COMMANDS = ["git status", "pnpm test", "pnpm lint", "git diff --stat"
  * - `question`: asks one multiple-choice question and repeats the answer.
  * - `speak`: answers `text` as a bot does (`answer`): J3 Bots' `say` with
  *   `done: true` when the agent has it, the engine's `send_to_user` otherwise.
+ *   With `linger`, it waits that many ms after the answer before the turn
+ *   ends: a message sent on the answer then reaches the turn as it ends.
  * - `steps`: thinks for `think` ms (default 2000), runs `count` commands
  *   (default 3) of `each` ms (default 4000), then answers `text` as `speak`
  *   does. For a turn's work as a client shows it while it runs.
@@ -611,6 +613,7 @@ const SCRIPTS: Record<string, (turn: Turn) => Promise<StopReason>> = {
   },
   speak: async (turn) => {
     await answer(turn, turn.args.get("text") ?? "A message from the scripted agent.");
+    await sleep(Number(turn.args.get("linger") ?? "0"), turn.signal);
     reportUsage(turn);
     return turn.signal.aborted ? "cancelled" : "end_turn";
   },

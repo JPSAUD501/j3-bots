@@ -591,6 +591,41 @@ describe("serve, as the desktop app runs it", () => {
     { timeout: Duration.toMillis(WITHIN) * 2 },
   );
 
+  // The pipe is opened before the server starts, and nothing reads it until
+  // the admin channel serves: a close in between ends only the channel.
+  it.live.skipIf(!Socket.hasAdminSocket(process.platform))(
+    "goes on without the admin pipe its parent closed while it started",
+    () =>
+      Effect.gen(function* () {
+        const admin = yield* AdminClient.AdminClient;
+        const path = yield* Path.Path;
+        const { home, env } = yield* newHome;
+        const server = yield* spawnChild(
+          process.execPath,
+          [SERVER, "serve", "--admin-fd", "3", "--exit-with-stdin"],
+          env,
+          "overlapped",
+        );
+        const end = server.child.stdio[3];
+        if (!(end instanceof NodeNet.Socket)) return assert.fail("the child has no pipe at fd 3");
+        end.destroy();
+
+        // The admin socket answers once the server serves.
+        const status = yield* admin.status(path.join(home, HOME_ENTRIES.adminSocket)).pipe(
+          Effect.flatMap((found) => Effect.fromOption(found)),
+          Effect.retry(Schedule.spaced("200 millis")),
+          Effect.timeout(WITHIN),
+        );
+        assert.strictEqual(status.pid, server.child.pid, server.output());
+        assert.include(server.output(), "The admin pipe closed; the server goes on without it");
+
+        server.child.stdin?.end();
+        assert.strictEqual(yield* server.exited, 0, server.output());
+        yield* assertReleased(home);
+      }).pipe(Effect.scoped, Effect.provide(services)),
+    { timeout: Duration.toMillis(WITHIN) * 2 },
+  );
+
   it.live(
     "stops when asked on the admin channel, though stdin is still open",
     () =>

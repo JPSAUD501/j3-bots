@@ -1899,6 +1899,16 @@ describe("what a running turn takes from outside it", () => {
     ]);
   });
 
+  it("counts a turn whose end is held as one a Stop still ends", () => {
+    const mirror = emptyMirror();
+    applyEvent(mirror, run("completed", 1));
+    const held = new Set(["run-1"]);
+    assert.deepStrictEqual(runnableTurns(mirror, held), [TurnId.make("run-1")]);
+    assert.isFalse(nothingToStop(mirror, at, held));
+    assert.deepStrictEqual(runnableTurns(mirror), []);
+    assert.isTrue(nothingToStop(mirror, at));
+  });
+
   it("tells a held turn's end once the steer turned out not to restart it", () => {
     const mirror = emptyMirror();
     applyEvent(mirror, run("running", 1));

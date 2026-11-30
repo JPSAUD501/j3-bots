@@ -19,8 +19,11 @@ export type Act =
   | { readonly _tag: "approval" }
   /** Asks one multiple-choice question, then ends the turn. */
   | { readonly _tag: "question" }
-  /** Speaks to the user through the engine's own tool, then ends the turn. */
-  | { readonly _tag: "speak"; readonly text: string }
+  /**
+   * Speaks to the user through the engine's own tool, then ends the turn,
+   * `linger` ms later on an agent that runs on its own.
+   */
+  | { readonly _tag: "speak"; readonly text: string; readonly linger?: number }
   /**
    * Asks the operator for a secret, then ends the turn: one value, or the
    * named `fields` in order, each masked unless it says otherwise.

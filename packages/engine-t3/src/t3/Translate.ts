@@ -2645,7 +2645,12 @@ export const replacement = (
   };
 };
 
-/** The turn running or waiting in the session, if any: for the best-effort busy check. */
+/**
+ * The turn running or waiting in the session, if any: for the best-effort
+ * busy check. A run whose end a steer holds is not one: the engine queues a
+ * start behind a run the steer starts again, and holding the operator's
+ * message back for a steer it may never apply would refuse it for nothing.
+ */
 export const activeTurn = (mirror: Mirror): Option.Option<TurnId> =>
   Option.map(Option.fromNullishOr(runsInOrder(mirror).find((run) => !isEnded(run))), turnIdOf);
 
@@ -2673,11 +2678,16 @@ export const queuedRuns = (mirror: Mirror) =>
  * one. A run the engine starts, or queues, on its own (a provider
  * notification, a background task's completion, a scheduled task) is among
  * them as soon as the engine created it, before any event tells of it as a
- * turn, and also when no event will.
+ * turn, and also when no event will. A run whose end is `held` counts too: a
+ * steer on its way may start it again, and its subscriber still holds it as
+ * running.
  */
-export const runnableTurns = (mirror: Mirror): ReadonlyArray<TurnId> =>
+export const runnableTurns = (
+  mirror: Mirror,
+  held: ReadonlySet<string> = NONE_HELD,
+): ReadonlyArray<TurnId> =>
   runsInOrder(mirror)
-    .filter((run) => run.status === "queued" || ACTIVE_RUN.has(run.status))
+    .filter((run) => run.status === "queued" || ACTIVE_RUN.has(run.status) || held.has(run.id))
     .map(turnIdOf);
 
 /**
@@ -2692,15 +2702,20 @@ const isNothingToStop = (work: MirroredWork) =>
  * has not ended, other than those waiting in the queue, which a Stop cancels
  * one by one; no background work the engine counts as pending, and none
  * it may count, a tool whose persistence no read of the item could decide;
- * no continuation the engine will start on its own. A refusal of a Stop's
+ * no continuation the engine will start on its own; no run whose end is
+ * `held`, which a steer on its way may start again. A refusal of a Stop's
  * command is moot only then.
  */
-export const nothingToStop = (mirror: Mirror, now: DateTime.Utc): boolean => {
+export const nothingToStop = (
+  mirror: Mirror,
+  now: DateTime.Utc,
+  held: ReadonlySet<string> = NONE_HELD,
+): boolean => {
   const waiting = new Set(queuedRuns(mirror).map((run) => run.id));
   return (
     !runsInOrder(mirror).some(
       (run) =>
-        (!isEnded(run) && !waiting.has(run.id)) ||
+        ((!isEnded(run) || held.has(run.id)) && !waiting.has(run.id)) ||
         (isEnded(run) && continuationOf(mirror, run, now) !== null),
     ) && isNothingToStop(backgroundWorkOf(mirror))
   );
