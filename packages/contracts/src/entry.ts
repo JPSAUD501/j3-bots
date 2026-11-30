@@ -37,7 +37,15 @@ import {
 } from "./routine.ts";
 import { CredentialFill, SiteOrigin } from "./secrets.ts";
 import { Visual } from "./visual.ts";
-import { StepBrowser, StepSkill, StepTool, TurnWork, WorkRun, WorkStepKind } from "./work.ts";
+import {
+  StepBrowser,
+  StepPhone,
+  StepSkill,
+  StepTool,
+  TurnWork,
+  WorkRun,
+  WorkStepKind,
+} from "./work.ts";
 
 /** Where entries live: a bot's conversation with the operator, or a room. */
 export const EntryTarget = Schema.Union([
@@ -1142,6 +1150,12 @@ export const WorkStep = Schema.Struct({
    * and for a browser J3 Bots does not drive.
    */
   browser: Schema.optionalKey(StepBrowser),
+  /**
+   * For a `phone` step, what it did on the person's phone, and once the phone
+   * answered, which phone, what about and how many (`StepPhone`); absent from
+   * a server, or a step, that predates it.
+   */
+  phone: Schema.optionalKey(StepPhone),
   /**
    * For a call to a connector's tool: the connector, and the tool's `_meta.ui`
    * as its server listed it (MCP Apps), null when it has none.

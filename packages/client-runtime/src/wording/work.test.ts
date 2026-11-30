@@ -9,6 +9,7 @@ import {
   WorkStepId,
 } from "@j3-bots/contracts";
 import { describe, expect, it } from "vite-plus/test";
+import { phoneStepWords } from "@j3-bots/i18n/phone-steps";
 import { at, context, plain } from "../../test/fixtures.ts";
 import { workRows } from "../presentation/workRuns.ts";
 import {
@@ -247,6 +248,34 @@ describe("a run of steps alike", () => {
     expect(stepText(step(2, { browser: { action: "unknown" } }), false, ptBR)).toBe(
       "Usou o navegador",
     );
+  });
+
+  it("says what a phone step read or wrote there, and on which phone", () => {
+    const phone = (
+      n: number,
+      fields: NonNullable<WorkStep["phone"]>,
+      status: WorkStep["status"] = "completed",
+    ) => step(n, { tool: "phone", label: "Used the phone", status, phone: fields });
+    const found = phone(1, {
+      action: "contacts.search",
+      phone: "Pixel",
+      about: "Ana Lima, Rui Lima",
+      count: 2,
+    });
+    const words = phoneStepWords("pt-BR");
+    expect(stepText(found, false, ptBR, words)).toBe("Achou 2 contatos");
+    expect(stepDetail(found)).toBe("Ana Lima, Rui Lima · Pixel");
+    const added = phone(2, { action: "calendar.create", phone: "Pixel", about: "Dentista" });
+    expect(stepText(added, false, ptBR, words)).toBe("Criou um evento na agenda");
+    expect(stepDetail(added)).toBe("Dentista · Pixel");
+    // Before the phone answered, only what the tool asks.
+    expect(stepText(phone(3, { action: "contacts.search" }, "running"), true, ptBR, words)).toBe(
+      "Procurando contatos",
+    );
+    expect(stepDetail(phone(3, { action: "contacts.search" }))).toBeNull();
+    expect(stepText(phone(4, { action: "unknown" }), false, ptBR, words)).toBe("Usou o celular");
+    // Until its words load, it says it used the phone.
+    expect(stepText(found, false, ptBR)).toBe("Usou o celular");
   });
 
   it("counts the run on a working bot's line only while its step is of the run", () => {

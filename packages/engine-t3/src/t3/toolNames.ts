@@ -4,8 +4,10 @@ import {
   type BrowserStepAction,
   Label,
   MAX_SITE_LENGTH,
+  type PhoneAction,
   SkillName,
   type StepBrowser,
+  type StepPhone,
   type StepSkill,
   type WorkStep,
   type WorkTool,
@@ -40,10 +42,25 @@ const split = (name: string): { readonly server: string | null; readonly tool: s
 const isConnectorTool = (tool: string): boolean => tool.indexOf("__") > 0;
 
 /**
+ * What each of J3 Bots' phone tools asks of the phone (decision 0130), for
+ * those whose input says no more; `phone_calendar_change` and
+ * `phone_contacts_change` say it with their `action`.
+ */
+const phoneToolAction: ReadonlyMap<string, PhoneAction> = new Map([
+  ["phone_calendar_events", "calendar.events"],
+  ["phone_contacts_find", "contacts.search"],
+  ["phone_photos_find", "photos.search"],
+  ["phone_photo", "photos.get"],
+  ["phone_photo_save", "photos.save"],
+  ["phone_location", "location.current"],
+  ["phone_clipboard_set", "clipboard.set"],
+]);
+
+/**
  * J3 Bots' own tools that are steps of a bot's work, unlike the rest of them,
  * which are events of their own: those that change or read its MCP servers
- * and skills (decision 0049), and its browser's (decision 0110), by their
- * bare names in the `j3` namespace.
+ * and skills (decision 0049), its browser's (decision 0110), and its phone
+ * tools (decision 0130), by their bare names in the `j3` namespace.
  */
 const OWN_STEP_TOOLS: ReadonlyMap<string, NamedTool> = new Map([
   ["add_mcp_server", "mcp-server-added"],
@@ -68,12 +85,15 @@ const OWN_STEP_TOOLS: ReadonlyMap<string, NamedTool> = new Map([
     "browser_dialog",
     "browser_close",
   ].map((tool): readonly [string, NamedTool] => [tool, "browser"]),
+  ...[...phoneToolAction.keys(), "phone_calendar_change", "phone_contacts_change"].map(
+    (tool): readonly [string, NamedTool] => [tool, "phone"],
+  ),
 ]);
 
 /**
  * Whether a bare `j3` tool name is a step of the bot's work: a connector's
  * tool, or one of J3 Bots' own that manages its MCP servers and skills or
- * uses its browser.
+ * uses its browser or the person's phone.
  */
 export const isStepTool = (tool: string): boolean =>
   isConnectorTool(tool) || OWN_STEP_TOOLS.has(tool);
@@ -198,6 +218,7 @@ const englishLabel: Record<NamedTool, string> = {
   connector: "Used a connector",
   "connector-skill": "Used a connector's skill",
   browser: "Used the browser",
+  phone: "Used the phone",
   "pull-request": "Worked on a pull request",
   issue: "Worked on an issue",
   schedule: "Managed a scheduled task",
@@ -310,6 +331,42 @@ const browserOf = (tool: string, input: unknown): StepBrowser | undefined => {
   return action === undefined ? undefined : withSite(action);
 };
 
+const ChangeCall = Schema.Struct({ action: Schema.optional(Schema.String) });
+const decodeChangeCall = Schema.decodeUnknownOption(ChangeCall);
+
+/** What each change tool's `action` asks of the phone. */
+const changeAction: ReadonlyMap<string, ReadonlyMap<string, PhoneAction>> = new Map([
+  [
+    "phone_calendar_change",
+    new Map<string, PhoneAction>([
+      ["create", "calendar.create"],
+      ["update", "calendar.update"],
+      ["delete", "calendar.delete"],
+    ]),
+  ],
+  [
+    "phone_contacts_change",
+    new Map<string, PhoneAction>([
+      ["create", "contacts.create"],
+      ["update", "contacts.update"],
+    ]),
+  ],
+]);
+
+/**
+ * What a call to one of J3 Bots' phone tools asks of the phone, from its name
+ * and, for a change, its `action`. None when the input does not say which
+ * change it is, as for a call still being written. The server adds the rest
+ * once the phone answered.
+ */
+const phoneOf = (tool: string, input: unknown): StepPhone | undefined => {
+  const plain = phoneToolAction.get(tool);
+  if (plain !== undefined) return { action: plain };
+  const given = Option.getOrUndefined(decodeChangeCall(input))?.action;
+  const action = given === undefined ? undefined : changeAction.get(tool)?.get(given);
+  return action === undefined ? undefined : { action };
+};
+
 /** A tool call as the engine reports it. */
 export interface ToolCall {
   /** The tool's name; a harness may give only a title, which then carries it. */
@@ -338,6 +395,7 @@ export const toolStep = (
       readonly label: string | null;
       readonly skill?: StepSkill;
       readonly browser?: StepBrowser;
+      readonly phone?: StepPhone;
     }
   | undefined => {
   if (call.viewsImage) return { kind: "tool", tool: "image", label: englishLabel.image };
@@ -366,6 +424,15 @@ export const toolStep = (
       tool: own,
       label: englishLabel[own],
       ...(browser === undefined ? {} : { browser }),
+    };
+  }
+  if (own === "phone") {
+    const phone = phoneOf(tool, call.input);
+    return {
+      kind: "tool",
+      tool: own,
+      label: englishLabel[own],
+      ...(phone === undefined ? {} : { phone }),
     };
   }
   if (own !== undefined) return { kind: "tool", tool: own, label: englishLabel[own] };

@@ -92,9 +92,16 @@ class LinkStore(context: Context) {
     return prefs.edit().putString(KEY_CONFIG, json.toString()).commit()
   }
 
-  /** The link is off: nothing is kept of it. */
+  /** The link is off: nothing is kept of it, nor of what bots may use over it. */
   fun clear() {
-    prefs.edit().remove(KEY_CONFIG).apply()
+    prefs.edit().remove(KEY_CONFIG).remove(KEY_ABILITIES).apply()
+  }
+
+  /** What the person keeps on here for bots to use over the link (decision 0130), by `PhoneAbility`. */
+  fun abilities(): Set<String> = prefs.getStringSet(KEY_ABILITIES, null).orEmpty().toSet()
+
+  fun setAbilities(abilities: Set<String>) {
+    prefs.edit().putStringSet(KEY_ABILITIES, abilities).apply()
   }
 
   /** Keeps a goodbye to say for `config` once a network can carry it; false when it could not be kept. */
@@ -168,6 +175,7 @@ class LinkStore(context: Context) {
     const val PREFS = "j3_phone_link"
     const val KEY_CONFIG = "config"
     const val KEY_GOODBYE = "goodbye"
+    const val KEY_ABILITIES = "abilities"
     const val KEYSTORE = "AndroidKeyStore"
     const val KEY_ALIAS = "j3_phone_link_token"
     const val TRANSFORMATION = "AES/GCM/NoPadding"

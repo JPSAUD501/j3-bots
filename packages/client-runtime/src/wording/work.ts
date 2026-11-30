@@ -5,6 +5,7 @@ import type {
   CredentialFill,
   FillField,
   StepBrowser,
+  StepPhone,
   StepSkill,
   StepSummary,
   StepTool,
@@ -15,7 +16,7 @@ import type {
   WorkRun,
   WorkTool,
 } from "@j3-bots/contracts";
-import type { I18n, KeyWith } from "@j3-bots/i18n";
+import type { I18n, KeyWith, PhoneStepWords } from "@j3-bots/i18n";
 import { firstLine } from "../presentation/roster.ts";
 import type { WorkRunRow } from "../presentation/workRuns.ts";
 import type { PresentationContext } from "./status.ts";
@@ -36,6 +37,7 @@ const toolWords: Record<WorkTool, { readonly did: Phrase; readonly doing: Phrase
   connector: { did: "tool.connector.did", doing: "tool.connector.doing" },
   "connector-skill": { did: "tool.connectorSkill.did", doing: "tool.connectorSkill.doing" },
   browser: { did: "tool.browser.did", doing: "tool.browser.doing" },
+  phone: { did: "tool.phone.did", doing: "tool.phone.doing" },
   "pull-request": { did: "tool.pullRequest.did", doing: "tool.pullRequest.doing" },
   issue: { did: "tool.issue.did", doing: "tool.issue.doing" },
   schedule: { did: "tool.schedule.did", doing: "tool.schedule.doing" },
@@ -153,8 +155,13 @@ function stepWords(
   running: boolean,
   i18n: I18n,
   browser?: StepBrowser,
+  phone?: { readonly step: StepPhone; readonly words: PhoneStepWords },
 ): string {
   const { t } = i18n;
+  // A phone step that says what it did, in words loaded apart; else it says only that it used the phone.
+  if (tool === "phone" && phone !== undefined && phone.step.action !== "unknown") {
+    return phone.words.text(phone.step.action, running, phone.step.count);
+  }
   // A browser step that says what it did; one that does not says only that it used the browser.
   if (tool === "browser" && browser !== undefined && browser.action !== "unknown") {
     const words = browserWords[browser.action];
@@ -182,9 +189,16 @@ export function fillText(fill: CredentialFill, i18n: I18n): string {
  * A step as its row in the work fold says it, in plain words (`stepWords`),
  * or as its login's fill (`fillText`). `turnRuns`: the fold's turn has not
  * ended. Once it has, a step still running, work the turn handed off, reads
- * as done with the turn.
+ * as done with the turn. A phone step says what it did there with `phone`'s
+ * words, loaded apart (`@j3-bots/i18n/phone-steps`); without them, that it
+ * used the phone.
  */
-export function stepText(step: WorkStep, turnRuns: boolean, i18n: I18n): string {
+export function stepText(
+  step: WorkStep,
+  turnRuns: boolean,
+  i18n: I18n,
+  phone?: PhoneStepWords,
+): string {
   if (step.fill !== undefined) return fillText(step.fill, i18n);
   return stepWords(
     step.kind,
@@ -194,6 +208,9 @@ export function stepText(step: WorkStep, turnRuns: boolean, i18n: I18n): string 
     stepMark(step, turnRuns) === "running",
     i18n,
     step.browser,
+    step.phone === undefined || phone === undefined
+      ? undefined
+      : { step: step.phone, words: phone },
   );
 }
 
@@ -213,13 +230,18 @@ export function stepMark(
 /**
  * What a step worked on, as it was given: the command, the path, the search
  * or the address, for whoever opens the step to see it; for a browser step,
- * the site it went to. None for any other tool, whose words already say it,
- * and for a login's fill, which says its own.
+ * the site it went to; for a phone step, what it read or wrote there and on
+ * which phone. None for any other tool, whose words already say it, and for
+ * a login's fill, which says its own.
  */
 export function stepDetail(step: WorkStep): string | null {
   if (step.fill !== undefined) return null;
-  if (step.kind === "tool") return step.browser?.site ?? null;
-  return step.label;
+  if (step.kind !== "tool") return step.label;
+  if (step.phone !== undefined) {
+    const said = [step.phone.about, step.phone.phone].filter((part) => part !== undefined);
+    return said.length === 0 ? null : said.join(" · ");
+  }
+  return step.browser?.site ?? null;
 }
 
 /**

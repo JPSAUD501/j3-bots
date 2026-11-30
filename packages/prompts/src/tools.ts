@@ -1447,7 +1447,7 @@ export const tools = {
   phone_status: define(
     "phone_status",
     [
-      "See whether your user's phone can be reached: each Android phone whose J3 Bots app keeps its link to the server on, by name, whether that link is connected now (`connected`), and since when it has been connected or out of reach (`since`).",
+      "See whether your user's phone can be reached: each Android phone whose J3 Bots app keeps its link to the server on, by id and name, whether that link is connected now (`connected`), and since when it has been connected or out of reach (`since`).",
       "Your messages reach a connected phone as notifications while the app is closed; a phone out of reach gets them once it connects again, within the hour. An empty list means no phone has its link on.",
     ],
     NoInput,

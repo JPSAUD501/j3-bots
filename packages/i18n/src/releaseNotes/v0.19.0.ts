@@ -184,12 +184,37 @@ const phoneLink: Feature = {
   },
 };
 
+const phoneTools: Feature = {
+  title: {
+    en: "Your bots can use your phone’s calendar, contacts, photos and location",
+    "pt-BR":
+      "Os seus bots podem usar a agenda, os contatos, as fotos e a localização do seu celular",
+  },
+  body: [
+    {
+      en: "On the Phone page, turn on what your bots may use: the calendar, the contacts, the photos, where the phone is, and the clipboard. Each asks Android for what it needs as you turn it on, and is on for your primary bot; pick which other bots may use it too. A bot can then read your events and add or change one, a repeating one just that once or every time, find a contact and add or change one, look at a photo you took or save an image to a J3 Bots album, know where your phone is, or copy a text for you to paste.",
+      "pt-BR":
+        "Na página Celular, ligue o que os seus bots podem usar: a agenda, os contatos, as fotos, onde o celular está e a área de transferência. Cada um pede ao Android o que precisa quando você o liga, e fica ligado para o seu bot principal; escolha que outros bots também podem usá-lo. Um bot pode então ler os seus eventos e criar ou mudar um, um que se repete só daquela vez ou em todas, achar um contato e criar ou mudar um, ver uma foto que você tirou ou salvar uma imagem num álbum J3 Bots, saber onde o seu celular está, ou copiar um texto para você colar.",
+    },
+    {
+      en: "Each thing a bot reads or changes there shows in its work, with what it was and on which phone: “Found 2 contacts”, with their names under it. A change on the phone asks first, as the bot’s permission mode says, and leaves what WhatsApp or another app syncs to a contact as that app has it. A bot can copy to your clipboard but can’t read what you copy: Android lets only the app you’re using read it. With the phone out of reach, the bot hears so at once, with since when, and goes on with what it was doing.",
+      "pt-BR":
+        "Cada coisa que um bot lê ou muda ali aparece no trabalho dele, com o que era e em qual celular: “Achou 2 contatos”, com os nomes embaixo. Uma mudança no celular pergunta antes, como o modo de permissão do bot diz, e deixa o que o WhatsApp ou outro app sincroniza num contato como esse app deixou. Um bot pode copiar para a sua área de transferência, mas não consegue ler o que você copia: o Android deixa só o app que você está usando ler. Com o celular fora de alcance, o bot fica sabendo na hora, com desde quando, e segue com o que estava fazendo.",
+    },
+  ],
+  where: {
+    en: "Settings → Phone → What bots can use, on the Android app, with Stay connected on.",
+    "pt-BR":
+      "Configurações → Celular → O que os bots podem usar, no app Android, com Ficar conectado ligado.",
+  },
+};
+
 export const v0_19_0: ReleaseNotes = {
   version: "0.19.0",
   summary: {
-    en: "Dark mode is a soft charcoal, with pure black kept as a theme of its own, the browser always opens in its own window, a bot can watch a part of a page for you, Android notifications come straight from your own server, and each release now opens as a page of what it brought, with pictures, the first time you open the app after an update. It pins T3 Code 0.1.13.",
+    en: "Dark mode is a soft charcoal, with pure black kept as a theme of its own, the browser always opens in its own window, a bot can watch a part of a page for you, Android notifications come straight from your own server, your bots can use your phone’s calendar, contacts, photos and location, and each release now opens as a page of what it brought, with pictures, the first time you open the app after an update. It pins T3 Code 0.1.13.",
     "pt-BR":
-      "O modo escuro é um carvão suave, com o preto puro guardado como um tema próprio, o navegador sempre abre numa janela própria, um bot pode vigiar uma parte de uma página para você, as notificações no Android vêm direto do seu servidor, e cada versão agora abre como uma página do que ela trouxe, com imagens, na primeira vez que você abre o app depois de uma atualização. Ela fixa o T3 Code 0.1.13.",
+      "O modo escuro é um carvão suave, com o preto puro guardado como um tema próprio, o navegador sempre abre numa janela própria, um bot pode vigiar uma parte de uma página para você, as notificações no Android vêm direto do seu servidor, os seus bots podem usar a agenda, os contatos, as fotos e a localização do seu celular, e cada versão agora abre como uma página do que ela trouxe, com imagens, na primeira vez que você abre o app depois de uma atualização. Ela fixa o T3 Code 0.1.13.",
   },
   highlights: [
     {
@@ -245,7 +270,7 @@ export const v0_19_0: ReleaseNotes = {
     },
     {
       title: { en: "Phone", "pt-BR": "Celular" },
-      features: [phoneLink],
+      features: [phoneLink, phoneTools],
     },
     {
       title: { en: "Updates", "pt-BR": "Atualizações" },
@@ -283,6 +308,11 @@ export const v0_19_0: ReleaseNotes = {
               en: "0080 replaces the push tables, which no build ever used, with the phones’ connections and the notifications kept for them.",
               "pt-BR":
                 "0080 troca as tabelas de push, que nenhuma versão chegou a usar, pelas conexões dos celulares e as notificações guardadas para eles.",
+            },
+            {
+              en: "0081 adds what each phone lets bots use, and which bots, and what each of their calls did there.",
+              "pt-BR":
+                "0081 guarda o que cada celular deixa os bots usarem, quais bots, e o que cada chamada deles fez ali.",
             },
           ],
         },
@@ -379,9 +409,9 @@ export const v0_19_0: ReleaseNotes = {
         },
         {
           text: {
-            en: "The phone’s connection on a real phone: the server’s side is tested, the Android side only compiled. What it costs in battery over a day is not measured yet, and the makers’ extra battery steps come from their own guides.",
+            en: "The phone’s connection, and what bots use on the phone, on a real phone: the server’s side is tested, the Android side only compiled. What it costs in battery over a day is not measured yet, and the makers’ extra battery steps come from their own guides.",
             "pt-BR":
-              "A conexão do celular num celular de verdade: o lado do servidor é testado, o lado do Android só foi compilado. Quanto ela gasta de bateria ao longo de um dia ainda não foi medido, e os passos de bateria a mais de cada fabricante vêm dos guias deles.",
+              "A conexão do celular, e o que os bots usam no celular, num celular de verdade: o lado do servidor é testado, o lado do Android só foi compilado. Quanto ela gasta de bateria ao longo de um dia ainda não foi medido, e os passos de bateria a mais de cada fabricante vêm dos guias deles.",
           },
         },
       ],
@@ -422,6 +452,13 @@ export const v0_19_0: ReleaseNotes = {
             en: "On an iPhone, the app shows notifications only while it is open: the phone connection is Android’s.",
             "pt-BR":
               "No iPhone, o app mostra notificações só enquanto está aberto: a conexão do celular é do Android.",
+          },
+        },
+        {
+          text: {
+            en: "A bot uses only an Android phone, and saves an image to it only on Android 10 or later.",
+            "pt-BR":
+              "Um bot usa só um celular Android, e salva uma imagem nele só no Android 10 ou mais novo.",
           },
         },
         {

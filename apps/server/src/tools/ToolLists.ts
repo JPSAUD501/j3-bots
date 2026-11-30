@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BotId } from "@j3-bots/contracts";
 import type { SessionId } from "@j3-bots/engine-t3";
-import { browserToolList, connectorSkillsDescription, toolList } from "@j3-bots/prompts";
+import {
+  browserToolList,
+  connectorSkillsDescription,
+  phoneToolList,
+  toolList,
+} from "@j3-bots/prompts";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -15,6 +20,7 @@ import { EngineSessions } from "../bots/EngineSessions.ts";
 import { browserSwitches } from "../browser/switches.ts";
 import { Connectors } from "../connectors/Connectors.ts";
 import { Ids } from "../Ids.ts";
+import { PhoneAbilities } from "../phone/PhoneAbilities.ts";
 import type {
   ListedTool,
   ToolChangesRequest,
@@ -45,6 +51,9 @@ const ownTools: ReadonlyArray<ListedTool> = toolList.map(listed);
 /** The browser's tools, listed after J3 Bots' own to a bot whose browser is on (decision 0110). */
 const browserTools: ReadonlyArray<ListedTool> = browserToolList.map(listed);
 
+/** The phone's tools, each listed to a bot that may use its ability on some phone (decision 0130). */
+const phoneTools = phoneToolList.map(({ ability, tool }) => ({ ability, tool: listed(tool) }));
+
 /**
  * J3 Bots' own tools for a bot: `use_connector_skill` lists the skills its
  * connectors serve in its description (decision 0089).
@@ -60,8 +69,8 @@ const ownToolsWith = (skills: Parameters<typeof connectorSkillsDescription>[1]) 
 
 /**
  * The tools each `j3` bridge lists for its session: J3 Bots' own, the
- * browser's while the bot's browser is on, then the connector tools its bot
- * is offered (`docs/architecture/server.md`, Bot tools). Each bot's list has
+ * browser's while the bot's browser is on, the phone's for each ability a
+ * phone lets the bot use, then the connector tools its bot is offered (`docs/architecture/server.md`, Bot tools). Each bot's list has
  * a version, which changes whenever its offered tools may have, and which no
  * other server process gives, so a bridge that outlives a restart of the
  * server also learns its list may have changed.
@@ -88,11 +97,16 @@ export const layer = Layer.effect(
     const sessions = yield* EngineSessions;
     const connectors = yield* Connectors;
     const bots = yield* BotStore;
+    const phones = yield* PhoneAbilities;
     const process = yield* (yield* Ids).make("tools");
     const changes = yield* SubscriptionRef.make<ReadonlyMap<BotId, number>>(new Map());
-    yield* Stream.merge(
-      connectors.toolsChanged,
-      (yield* browserSwitches).pipe(Stream.map(({ botId }) => botId)),
+    yield* Stream.mergeAll(
+      [
+        connectors.toolsChanged,
+        (yield* browserSwitches).pipe(Stream.map(({ botId }) => botId)),
+        phones.changed,
+      ],
+      { concurrency: "unbounded" },
     ).pipe(
       Stream.runForEach((botId) =>
         SubscriptionRef.update(changes, (counts) =>
@@ -119,11 +133,13 @@ export const layer = Layer.effect(
       const browsing =
         caller.value.browser &&
         Option.exists(yield* bots.find(caller.value.botId), (stored) => stored.bot.browser);
+      const abilities = yield* phones.abilitiesOf(caller.value.botId);
       return {
         version,
         tools: [
           ...ownToolsWith(skills),
           ...(browsing ? browserTools : []),
+          ...phoneTools.flatMap(({ ability, tool }) => (abilities.has(ability) ? [tool] : [])),
           ...offered.map(({ name, description, inputSchema }) => ({
             name,
             description,

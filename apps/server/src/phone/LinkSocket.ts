@@ -2,13 +2,12 @@
 import {
   HTTP_PATHS,
   NotAuthenticated,
+  PHONE_ANSWER_LENGTH,
   PHONE_CLOSE_CODES,
-  PhoneClientFrame,
   PhoneServerFrame,
 } from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -19,20 +18,15 @@ import { DeviceAuth } from "../auth/DeviceAuth.ts";
 import { credentialOf } from "../RpcSocket.ts";
 import { LinkClosed, type PhoneConnection, PhoneLinks } from "./PhoneLinks.ts";
 
-const decodeClientFrame = Schema.decodeUnknownOption(Schema.fromJsonString(PhoneClientFrame));
 const encodeServerFrame = Schema.encodeSync(Schema.fromJsonString(PhoneServerFrame));
 
 const refuse = HttpServerResponse.jsonUnsafe(new NotAuthenticated(), { status: 401 });
 
 /**
- * The longest frame a phone says: each is a few dozen characters. A longer
- * one ends the link, below the limit every socket has (`MAX_SOCKET_MESSAGE_BYTES`).
- */
-const MAX_FRAME_LENGTH = 1_024;
-
-/**
- * The phone's end of an upgraded socket. A frame that does not decode is
- * passed over; one longer than `MAX_FRAME_LENGTH` hangs up.
+ * The phone's end of an upgraded socket. A frame in binary, or longer than
+ * any answer may be (`PHONE_ANSWER_LENGTH`), ends the link, below the limit
+ * every socket has (`MAX_SOCKET_MESSAGE_BYTES`); `PhoneLinks` holds each
+ * frame to what its kind may be.
  */
 const connectionOf = Effect.fnUntraced(function* (socket: Socket.Socket) {
   const writer = yield* socket.writer;
@@ -43,11 +37,9 @@ const connectionOf = Effect.fnUntraced(function* (socket: Socket.Socket) {
     close: (code) => writer.write(new Socket.CloseEvent(code)).pipe(Effect.ignore),
     incoming: Stream.fromEffectRepeat(reader.pull).pipe(
       Stream.flatMap((chunks) => Stream.fromIterable(chunks)),
-      Stream.takeWhile((chunk) => chunk.length <= MAX_FRAME_LENGTH),
-      Stream.filterMap((chunk) =>
-        typeof chunk === "string"
-          ? Result.fromOption(decodeClientFrame(chunk), () => undefined)
-          : Result.failVoid,
+      Stream.takeWhile(
+        (chunk): chunk is string =>
+          typeof chunk === "string" && chunk.length <= PHONE_ANSWER_LENGTH.image,
       ),
       Stream.catchCause(() => Stream.empty),
     ),

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { Label, OpenLiterals, PositiveInt, SkillName } from "./base.ts";
+import { Label, NonNegativeInt, OpenLiterals, PositiveInt, SkillName } from "./base.ts";
+import { PHONE_ACTIONS } from "./phoneAbility.ts";
 
 /**
  * A tool J3 Bots names in its own words, wherever the operator meets it: a
@@ -22,6 +23,8 @@ import { Label, OpenLiterals, PositiveInt, SkillName } from "./base.ts";
  * - `connector-skill`: loads a skill a connector serves (decision 0089); the
  *   step's `skill` names the skill and the connector.
  * - `browser`: drives a web page in a browser.
+ * - `phone`: reads or changes something on the person's phone over its link
+ *   (decision 0130); the step's `phone` says what.
  * - `pull-request`, `issue`: works on a code host's pull request or issue.
  * - `schedule`: the engine's own scheduled tasks.
  * - `device`: a phone or tablet simulator.
@@ -47,6 +50,7 @@ export const WorkTool = Schema.Literals([
   "connector",
   "connector-skill",
   "browser",
+  "phone",
   "pull-request",
   "issue",
   "schedule",
@@ -157,6 +161,31 @@ export const StepBrowser = Schema.Struct({
   ),
 });
 export type StepBrowser = typeof StepBrowser.Type;
+
+/** The longest a `phone` step's `about` is: a longer one is cut, with an ellipsis. */
+export const MAX_PHONE_STEP_ABOUT = 200;
+
+/**
+ * What a `phone` step did on the person's phone, so they see what a bot read
+ * there or wrote: the action (`PhoneAction`), and, once the phone answered,
+ * the phone by its device's name, what it was about in a line, and how many
+ * it read. `about` is what the phone itself answered where it said: the
+ * titles of the events read, the names of the contacts found, the event or
+ * contact as the phone keeps it after a change, the photo's file name, the
+ * album a search kept to; the words a search looked for when it found
+ * nothing; the text a bot copied. A location step says none of where the
+ * phone is. An action added after this build decodes as `unknown`, which a
+ * client words as using the phone.
+ */
+export const StepPhone = Schema.Struct({
+  action: OpenLiterals(PHONE_ACTIONS),
+  phone: Schema.optionalKey(Label),
+  about: Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(MAX_PHONE_STEP_ABOUT)),
+  ),
+  count: Schema.optionalKey(NonNegativeInt),
+});
+export type StepPhone = typeof StepPhone.Type;
 
 /**
  * The steps a running turn's work is on now, as one: what they are and how

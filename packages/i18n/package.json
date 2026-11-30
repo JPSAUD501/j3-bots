@@ -13,6 +13,10 @@
       "types": "./src/catalogs.ts",
       "import": "./src/catalogs.ts"
     },
+    "./phone-steps": {
+      "types": "./src/phoneSteps.ts",
+      "import": "./src/phoneSteps.ts"
+    },
     "./release-notes": {
       "types": "./src/releaseNotes/index.ts",
       "import": "./src/releaseNotes/index.ts"

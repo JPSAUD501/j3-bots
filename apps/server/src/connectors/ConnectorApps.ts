@@ -31,7 +31,7 @@ import { Entries } from "../entries/Entries.ts";
 import { Ids } from "../Ids.ts";
 import { json, timeText } from "../persistence/columns.ts";
 import { transactional } from "../persistence/transaction.ts";
-import type { CallPlace } from "../turns/ConnectorSteps.ts";
+import type { CallPlace } from "../turns/callSteps.ts";
 import { type Audience, AudienceColumn, audienceColumns, audienceOf } from "../turns/model.ts";
 import { liveTarget } from "../turns/liveTarget.ts";
 import type { OpenedApp } from "./Connectors.ts";

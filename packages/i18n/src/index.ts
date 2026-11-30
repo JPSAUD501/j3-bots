@@ -15,3 +15,4 @@ export {
   resolveLocale,
 } from "./i18n.ts";
 export { type NotificationNames, type NotificationText, notificationText } from "./notification.ts";
+export type { PhoneStepWords } from "./phoneSteps.ts";

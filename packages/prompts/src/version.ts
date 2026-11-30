@@ -29,6 +29,7 @@ import {
   type RoomReadEntry,
 } from "./roomRead.ts";
 import { BROWSER_NOTES, browserToolList, preApprovedTools } from "./browserTools.ts";
+import { PHONE_NOTES, phoneToolList, renderPhoneAnswerWithNonce } from "./phoneTools.ts";
 import { sharedSkills } from "./skills.ts";
 import {
   BROWSER_HELP_REQUESTED,
@@ -545,6 +546,16 @@ const fingerprint = (): string => {
     CONNECTORS_TEMPLATE,
     JSON.stringify(toolList),
     JSON.stringify(browserToolList),
+    JSON.stringify(phoneToolList),
+    ...Object.values(PHONE_NOTES.failed),
+    PHONE_NOTES.notAllowed,
+    PHONE_NOTES.which([{ id: "device", name: "phone" }]),
+    renderPhoneAnswerWithNonce(
+      { phone: "phone", action: "contacts.search", json: '{"contacts":[]}' },
+      "000000000000",
+    ),
+    PHONE_NOTES.outOfReach("phone", "time"),
+    PHONE_NOTES.unanswered,
     ...Object.values(BROWSER_NOTES).map((note) =>
       typeof note === "string" ? note : note("failed", 1),
     ),

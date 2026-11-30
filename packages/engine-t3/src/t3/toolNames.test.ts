@@ -53,6 +53,24 @@ describe("toolStep", () => {
     expect(toolStep(call("mcp__t3-code__preview_navigate"))?.browser).toBeUndefined();
   });
 
+  it("says what a phone step asks of the phone, as far as its call says", () => {
+    const phone = (name: string, input: unknown) => toolStep(call(`mcp__j3__${name}`, { input }));
+    expect(phone("phone_contacts_find", { query: "Ana" })).toMatchObject({
+      tool: "phone",
+      phone: { action: "contacts.search" },
+    });
+    expect(phone("phone_calendar_change", { action: "delete", id: "7" })?.phone).toEqual({
+      action: "calendar.delete",
+    });
+    expect(phone("phone_contacts_change", { action: "update", id: "3" })?.phone).toEqual({
+      action: "contacts.update",
+    });
+    // A change whose input does not say which yet says only that it used the phone.
+    expect(phone("phone_calendar_change", {})).toMatchObject({ tool: "phone" });
+    expect(phone("phone_calendar_change", {})?.phone).toBeUndefined();
+    expect(phone("phone_contacts_change", { action: "delete" })?.phone).toBeUndefined();
+  });
+
   it("keeps a pasted secret out of the step a `request_secret` call becomes", () => {
     const pasted = "ghp_FictionalPastedSecret";
     for (const name of ["t3-code.request_secret", "mcp__t3-code__request_secret"]) {

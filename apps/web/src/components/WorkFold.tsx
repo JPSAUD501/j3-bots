@@ -37,7 +37,7 @@ import {
   type WorkRunRow,
   workRows,
 } from "@j3-bots/client-runtime/presentation";
-import { useTurnRow } from "@j3-bots/client-runtime/react";
+import { usePhoneStepWords, useTurnRow } from "@j3-bots/client-runtime/react";
 import { resolveAvatar, springs } from "@j3-bots/design-tokens";
 import { useBots, usePresentation } from "../app/context";
 import { cn } from "../lib/cn";
@@ -327,6 +327,7 @@ function StepRow({
   readonly onOpenImage: (id: WorkImageId) => void;
 }) {
   const { i18n } = usePresentation();
+  const phone = usePhoneStepWords(i18n.locale, step.phone !== undefined);
   const Icon = stepIcon[step.kind];
   return (
     <li className={cn("flex min-h-7 items-start gap-2 py-1 text-xs", quiet && "opacity-60")}>
@@ -335,7 +336,7 @@ function StepRow({
         <FillLine fill={step.fill} />
       ) : (
         <span className="flex min-w-0 flex-1 flex-col items-start gap-1 wrap-break-word">
-          <span>{stepText(step, working, i18n)}</span>
+          <span>{stepText(step, working, i18n, phone)}</span>
           <StepDetail step={step} />
           {step.image !== undefined && <StepImage id={step.image.id} onOpen={onOpenImage} />}
         </span>

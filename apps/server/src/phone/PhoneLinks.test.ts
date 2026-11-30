@@ -3,11 +3,14 @@ import { assert, it } from "@effect/vitest";
 import {
   type BotId,
   CommandId,
+  PHONE_ANSWER_LENGTH,
   PHONE_CLOSE_CODES,
+  PHONE_FRAME_LENGTH,
   PHONE_LINK_PROTOCOL_VERSION,
   PHONE_SILENCE_SECONDS,
 } from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 import { DeviceAuth } from "../auth/DeviceAuth.ts";
@@ -17,6 +20,7 @@ import { Entries } from "../entries/Entries.ts";
 import { SettingsService } from "../settings/SettingsService.ts";
 import * as TestDomain from "../testing/domain.ts";
 import { linkPhone, openLink } from "../testing/phone.ts";
+import { PhoneLinks } from "./PhoneLinks.ts";
 import { PhoneWorker } from "./PhoneWorker.ts";
 
 const createBot = (name: string) =>
@@ -217,6 +221,45 @@ it.effect("keeps one link of a phone waiting for its hello at a time, the newest
 
     yield* second.say({ type: "hello", protocol: PHONE_LINK_PROTOCOL_VERSION, language: "en" });
     yield* second.settled;
+  }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
+);
+
+it.effect("passes over a frame it cannot read, and ends the link on one that long", () =>
+  Effect.gen(function* () {
+    const link = yield* linkPhone(yield* pairPhone);
+    yield* link.sayText("x".repeat(PHONE_FRAME_LENGTH));
+    yield* link.settled;
+    yield* link.sayText("x".repeat(PHONE_FRAME_LENGTH + 1));
+    assert.strictEqual(yield* link.closed, PHONE_CLOSE_CODES.invalid);
+  }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
+);
+
+it.effect("takes a long answer only to a call that waits for one that long", () =>
+  Effect.gen(function* () {
+    const links = yield* PhoneLinks;
+    const phone = yield* pairPhone;
+    const link = yield* linkPhone(phone);
+    const longer = (length: number) => ({ jpeg: "x".repeat(length) });
+
+    const photo = yield* links
+      .call(phone, { action: "photos.get", id: "photo-1" })
+      .pipe(Effect.forkScoped({ startImmediately: true }));
+    const asked = yield* link.nextCall;
+    const image = longer(PHONE_ANSWER_LENGTH.text);
+    yield* link.say({ type: "answer", id: asked.id, outcome: { _tag: "done", value: image } });
+    assert.deepStrictEqual(yield* Fiber.join(photo), image);
+
+    const location = yield* links
+      .call(phone, { action: "location.current" })
+      .pipe(Effect.forkScoped({ startImmediately: true }));
+    const located = yield* link.nextCall;
+    yield* link.say({
+      type: "answer",
+      id: located.id,
+      outcome: { _tag: "done", value: longer(PHONE_ANSWER_LENGTH.text) },
+    });
+    assert.strictEqual(yield* link.closed, PHONE_CLOSE_CODES.invalid);
+    assert.strictEqual((yield* Effect.flip(Fiber.join(location))).reason, "unanswered");
   }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );
 

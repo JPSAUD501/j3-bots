@@ -16,6 +16,9 @@ import android.os.HandlerThread
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -38,6 +41,10 @@ import org.json.JSONObject
  * the phone (`GoodbyeJob` says it later when it cannot now), and for good
  * when the server no longer knows the phone. Until the config is read, as
  * the service starts, nothing dials.
+ *
+ * A `call` from the server, for something a bot asked to use on the phone
+ * (`Abilities`), runs on threads of its own, with the phone held awake until
+ * it is answered on the link it came on.
  */
 class PhoneLinkService : Service() {
   private lateinit var thread: HandlerThread
@@ -45,6 +52,9 @@ class PhoneLinkService : Service() {
   private lateinit var store: LinkStore
   private lateinit var notices: Notices
   private lateinit var wakeLock: PowerManager.WakeLock
+  private lateinit var abilities: Abilities
+  private lateinit var calls: ExecutorService
+  private lateinit var callLock: PowerManager.WakeLock
   private var config: LinkConfig? = null
   private var socket: WebSocket? = null
   private var connected = false
@@ -88,6 +98,10 @@ class PhoneLinkService : Service() {
       getSystemService(PowerManager::class.java)
         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "j3bots:phone-link")
         .apply { setReferenceCounted(false) }
+    abilities = Abilities(this)
+    calls = Executors.newFixedThreadPool(CALL_THREADS)
+    callLock =
+      getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "j3bots:phone-call")
     getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network, handler)
     running = this
   }
@@ -129,6 +143,7 @@ class PhoneLinkService : Service() {
     socket = null
     if (wakeLock.isHeld) wakeLock.release()
     LinkState.set(LinkState.Status.OFF)
+    calls.shutdownNow()
     thread.quitSafely()
     super.onDestroy()
   }
@@ -283,6 +298,28 @@ class PhoneLinkService : Service() {
     }
   }
 
+  /**
+   * Does what the server asked, with the abilities on now, and answers on
+   * the link it came on; a link gone meanwhile hears nothing, and the server
+   * tells the bot so.
+   */
+  private fun answer(webSocket: WebSocket, id: String, request: JSONObject) {
+    val on = store.abilities()
+    callLock.acquire(CALL_AWAKE_MILLIS)
+    try {
+      calls.execute {
+        try {
+          webSocket.send(abilities.answer(id, request, on))
+        } finally {
+          if (callLock.isHeld) callLock.release()
+        }
+      }
+    } catch (_: RejectedExecutionException) {
+      // The service is ending.
+      if (callLock.isHeld) callLock.release()
+    }
+  }
+
   private inner class Listener : WebSocketListener() {
     override fun onOpen(webSocket: WebSocket, response: Response) {
       handler.post {
@@ -318,6 +355,12 @@ class PhoneLinkService : Service() {
             // Said even of one that could not be read: it never will be.
             if (id.isNotEmpty()) webSocket.send(LinkClient.received(id))
           }
+          "call" -> {
+            val id = frame.optString("id")
+            val request = frame.optJSONObject("request")
+            if (leaving || id.isEmpty() || request == null) return@post
+            answer(webSocket, id, request)
+          }
         }
       }
     }
@@ -343,6 +386,10 @@ class PhoneLinkService : Service() {
     private const val AWAKE_MILLIS = 30_000L
     private const val GOODBYE_MILLIS = 10_000L
     private const val MAX_BACKOFF_MILLIS = 5 * 60_000L
+    /** Calls run side by side, so a slow one (a location fix) does not hold the next. */
+    private const val CALL_THREADS = 2
+    /** Past the server's wait for an answer. */
+    private const val CALL_AWAKE_MILLIS = 30_000L
 
     /** The service while it runs, in this process, for the ping alarm (`PingReceiver`). */
     @Volatile private var running: PhoneLinkService? = null

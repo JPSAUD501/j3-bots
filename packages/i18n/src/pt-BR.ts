@@ -1114,6 +1114,8 @@ const sentences = {
   "browser.step.dialog.doing": "Respondendo a um aviso da página",
   "browser.step.close.did": "Fechou uma aba",
   "browser.step.close.doing": "Fechando uma aba",
+  "tool.phone.did": "Usou o celular",
+  "tool.phone.doing": "Usando o celular",
   "run.did": "{did} {count} vezes",
   "run.doing": "{doing} · {count} vezes",
   "run.commands": "Rodou {count} comandos",
@@ -2632,6 +2634,25 @@ const sentences = {
     "Num Xiaomi, também: Configurações › Apps › J3 Bots, ponha a Economia de bateria em Sem restrições e ative a Inicialização automática.",
   "phone.battery.motorola":
     "Num Motorola, também: Configurações › Apps › J3 Bots › Uso da bateria pelo app, e escolha Sem restrições.",
+  "phone.abilities.title": "O que os bots podem usar",
+  "phone.abilities.hint":
+    "Só os bots que você escolher, pela conexão deste celular. Alterações perguntam antes, como diz o modo de permissão de cada bot.",
+  "phone.abilities.bots": "Bots que podem usar",
+  "phone.abilities.refused":
+    "O Android não permitiu. Permita nas configurações do app e ligue de novo.",
+  "phone.abilities.failed": "Essa alteração não foi salva. Tente de novo.",
+  "phone.ability.calendar": "Agenda",
+  "phone.ability.calendar.hint": "Ver, criar, alterar e apagar eventos.",
+  "phone.ability.contacts": "Contatos",
+  "phone.ability.contacts.hint": "Encontrar, criar e alterar contatos.",
+  "phone.ability.photos": "Fotos",
+  "phone.ability.photos.hint": "Encontrar fotos, vê-las e salvar imagens num álbum J3 Bots.",
+  "phone.ability.location": "Localização",
+  "phone.ability.location.hint":
+    "Saber onde este celular está. O Android pede para permitir o tempo todo, já que o app costuma ficar fechado.",
+  "phone.ability.clipboard": "Área de transferência",
+  "phone.ability.clipboard.hint":
+    "Copiar texto para você colar. Os bots não conseguem ler o que você copia: o Android deixa só o app que você está usando ler.",
   "settings.notifications.browser.default": "Este navegador não mostra nenhuma até você permitir.",
   "settings.notifications.browser.granted": "Este navegador mostra notificações.",
   "settings.notifications.browser.denied":

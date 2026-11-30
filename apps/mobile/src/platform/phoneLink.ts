@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { NotificationKind } from "@j3-bots/contracts";
+import type { NotificationKind, PhoneAbility } from "@j3-bots/contracts";
 import { createI18n, type I18n } from "@j3-bots/i18n";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { type NativeModule, requireOptionalNativeModule } from "expo";
 import { useEffect, useState } from "react";
-import { AppState, Linking, PermissionsAndroid, Platform } from "react-native";
+import { AppState, Linking, type Permission, PermissionsAndroid, Platform } from "react-native";
 import { appScheme } from "../links.ts";
 import { shownLanguage, subscribePreferences } from "../preferences.ts";
 import type { Session } from "../session.ts";
@@ -42,6 +42,7 @@ declare class PhoneLinkModule extends NativeModule<{ onStatus: (status: unknown)
   batteryExempt(): boolean;
   askBatteryExemption(): void;
   notificationsAllowed(): boolean;
+  setAbilities(abilities: ReadonlyArray<PhoneAbility>): void;
 }
 
 /** The app's own module, on Android only. */
@@ -178,6 +179,76 @@ const askAccess = async (): Promise<NotificationAccess> => {
   }
   await Linking.openSettings();
   return "blocked";
+};
+
+/**
+ * Keeps what the person turned on here for bots to use (decision 0130) in
+ * the link's own store, which answers a call for any other as off: the same
+ * as the server keeps, which a page that read it gives.
+ */
+export const keepAbilities = (abilities: ReadonlyArray<PhoneAbility>): void =>
+  native?.setAbilities(abilities);
+
+/** Whether Android lets the app use an ability: allowed, or refused now or for good. */
+export type AbilityAccess = "granted" | "refused" | "blocked";
+
+const version = typeof Platform.Version === "number" ? Platform.Version : 0;
+const { PERMISSIONS } = PermissionsAndroid;
+
+/**
+ * The permissions each ability asks Android for, in the dialogs asked one
+ * after another, and those of each that are enough: either, for photos on
+ * Android 14 and later, where the person may pick only some.
+ */
+const askedFor = (ability: PhoneAbility): ReadonlyArray<ReadonlyArray<Permission>> => {
+  switch (ability) {
+    case "calendar":
+      return [[PERMISSIONS.READ_CALENDAR, PERMISSIONS.WRITE_CALENDAR]];
+    case "contacts":
+      return [[PERMISSIONS.READ_CONTACTS, PERMISSIONS.WRITE_CONTACTS]];
+    case "photos":
+      if (version >= 34) {
+        return [[PERMISSIONS.READ_MEDIA_IMAGES, PERMISSIONS.READ_MEDIA_VISUAL_USER_SELECTED]];
+      }
+      return [[version >= 33 ? PERMISSIONS.READ_MEDIA_IMAGES : PERMISSIONS.READ_EXTERNAL_STORAGE]];
+    case "location":
+      // Android asks for location all the time only after it is allowed while the app is open.
+      return version >= 29
+        ? [
+            [PERMISSIONS.ACCESS_FINE_LOCATION, PERMISSIONS.ACCESS_COARSE_LOCATION],
+            [PERMISSIONS.ACCESS_BACKGROUND_LOCATION],
+          ]
+        : [[PERMISSIONS.ACCESS_FINE_LOCATION, PERMISSIONS.ACCESS_COARSE_LOCATION]];
+    case "clipboard":
+      return [];
+  }
+};
+
+/** Which of a dialog's permissions are enough: one of them for photos and location, else all. */
+const enough = (ability: PhoneAbility, answers: ReadonlyArray<string>): boolean => {
+  const granted = answers.filter((answer) => answer === PermissionsAndroid.RESULTS.GRANTED);
+  return ability === "photos" || ability === "location"
+    ? granted.length > 0
+    : granted.length === answers.length;
+};
+
+/**
+ * Asks Android for what the ability needs, in its dialogs. Once refused for
+ * good, Android shows no dialog: it opens the app's page in the system's
+ * settings instead.
+ */
+export const askAbility = async (ability: PhoneAbility): Promise<AbilityAccess> => {
+  for (const dialog of askedFor(ability)) {
+    const answered = await PermissionsAndroid.requestMultiple([...dialog]);
+    const answers = dialog.map((permission) => answered[permission] ?? "denied");
+    if (enough(ability, answers)) continue;
+    if (answers.includes(PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN)) {
+      await Linking.openSettings();
+      return "blocked";
+    }
+    return "refused";
+  }
+  return "granted";
 };
 
 /** The link as the Celular page shows it, and what the person can do there. */

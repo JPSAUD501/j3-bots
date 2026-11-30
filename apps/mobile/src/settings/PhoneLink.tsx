@@ -5,6 +5,7 @@ import * as DateTime from "effect/DateTime";
 import { Platform, View } from "react-native";
 import { Problem, Quiet, Section, SwitchRow } from "../components/form.tsx";
 import { type PhoneLink, usePhoneLink } from "../platform/phoneLink.ts";
+import { PhoneAbilitiesSection } from "./PhoneAbilities.tsx";
 import { usePresentation } from "../presentation.tsx";
 import { Button } from "../ui.tsx";
 
@@ -25,9 +26,10 @@ const makerStep = (): KeyWith | null => {
 
 /**
  * The Celular page: the switch that keeps this phone connected to its
- * server, which brings it notifications, with where the connection stands,
- * and what Android still needs for them to arrive: notifications allowed,
- * and the app left out of battery optimization.
+ * server, which brings it notifications, with where the connection stands;
+ * once on, what bots can use over it, and what Android still needs for
+ * notifications to arrive: notifications allowed, and the app left out of
+ * battery optimization.
  */
 export function PhoneLinkSection() {
   const link = usePhoneLink();
@@ -67,6 +69,7 @@ function PhoneLinkForm({ link }: { readonly link: PhoneLink }) {
         )}
         <Problem>{link.failed ? t("phone.link.failed") : null}</Problem>
       </Section>
+      {status.on && status.status !== "unreadable" && <PhoneAbilitiesSection />}
       {status.on && link.notifications !== "granted" && (
         <Section open title={t("phone.notifications.title")}>
           <View className="items-start gap-1.5">

@@ -20,6 +20,7 @@ import * as Connectors from "./connectors/Connectors.ts";
 import * as ConnectorAsks from "./connectors/ConnectorAsks.ts";
 import * as ConnectorInputs from "./connectors/ConnectorInputs.ts";
 import * as ConnectorSteps from "./turns/ConnectorSteps.ts";
+import * as PhoneSteps from "./turns/PhoneSteps.ts";
 import * as ConnectorAuth from "./connectors/oauth/ConnectorAuth.ts";
 import * as OAuthSignIns from "./connectors/oauth/signIns.ts";
 import * as T3Code from "./connectors/T3Code.ts";
@@ -34,6 +35,7 @@ import * as Memory from "./memory/Memory.ts";
 import * as Pairs from "./pairs/Pairs.ts";
 import * as MemoryFiles from "./memory/MemoryFiles.ts";
 import * as ChangeLog from "./persistence/ChangeLog.ts";
+import * as PhoneAbilities from "./phone/PhoneAbilities.ts";
 import * as PhoneDeliveries from "./phone/PhoneDeliveries.ts";
 import * as PhoneLinks from "./phone/PhoneLinks.ts";
 import * as PhoneWorker from "./phone/PhoneWorker.ts";
@@ -154,6 +156,7 @@ export const layer = Layer.mergeAll(
       ConnectorAsks.layer,
       ConnectorInputs.layer,
       ConnectorSteps.layer,
+      PhoneSteps.layer,
     ),
   ),
   Layer.provideMerge(Layer.mergeAll(Workspaces.layer, Stops.roomWorkLayer, Scheduler.layer)),
@@ -205,6 +208,7 @@ export const layer = Layer.mergeAll(
   // A device as the list shows it says whether its phone's link is open.
   Layer.provideMerge(Devices.layer.pipe(Layer.provideMerge(PhoneLinks.layer))),
   Layer.provideMerge(ProviderAccounts.layer),
+  // DeviceAuth takes what a revoked phone let bots use with its link.
   Layer.provideMerge(
     Layer.mergeAll(
       Ids.layer,
@@ -222,6 +226,6 @@ export const layer = Layer.mergeAll(
       Readiness.layer,
       DeviceAuth.layer,
       ConnectorSources.layer,
-    ),
+    ).pipe(Layer.provideMerge(PhoneAbilities.layer)),
   ),
 );

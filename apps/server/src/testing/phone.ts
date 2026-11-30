@@ -3,7 +3,7 @@ import {
   type DeviceId,
   type Language,
   PHONE_LINK_PROTOCOL_VERSION,
-  type PhoneClientFrame,
+  PhoneClientFrame,
   type PhoneServerFrame,
 } from "@j3-bots/contracts";
 import type * as Cause from "effect/Cause";
@@ -11,16 +11,23 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { LinkClosed, type PhoneConnection, PhoneLinks } from "../phone/PhoneLinks.ts";
+
+const encodeClientFrame = Schema.encodeSync(Schema.fromJsonString(PhoneClientFrame));
 
 /** A phone's link, without the socket: what the server sent on it, and what the phone says. */
 interface TestLink {
   readonly say: (frame: PhoneClientFrame) => Effect.Effect<void>;
+  /** The phone says a frame as it is written, whether or not it decodes. */
+  readonly sayText: (text: string) => Effect.Effect<void>;
   /** The next frame the server sent, as it arrives. */
   readonly next: Effect.Effect<PhoneServerFrame>;
   /** The next `notify` the server sent, passing over any other frame. */
   readonly nextNotification: Effect.Effect<Extract<PhoneServerFrame, { readonly type: "notify" }>>;
+  /** The next `call` the server sent, passing over any other frame. */
+  readonly nextCall: Effect.Effect<Extract<PhoneServerFrame, { readonly type: "call" }>>;
   /** Every frame sent so far and not taken yet. */
   readonly pending: Effect.Effect<ReadonlyArray<PhoneServerFrame>>;
   /** The phone hangs up. */
@@ -38,7 +45,7 @@ export const openLink = (deviceId: DeviceId) =>
   Effect.gen(function* () {
     const links = yield* PhoneLinks;
     const sent = yield* Queue.unbounded<PhoneServerFrame>();
-    const incoming = yield* Queue.unbounded<PhoneClientFrame, Cause.Done>();
+    const incoming = yield* Queue.unbounded<string, Cause.Done>();
     const closed = yield* Deferred.make<number>();
     const connection: PhoneConnection = {
       send: (frame) =>
@@ -53,15 +60,23 @@ export const openLink = (deviceId: DeviceId) =>
     const served = yield* links
       .serve(deviceId, connection)
       .pipe(Effect.forkScoped({ startImmediately: true }));
-    const say = (frame: PhoneClientFrame) => Queue.offer(incoming, frame).pipe(Effect.asVoid);
+    const sayText = (text: string) => Queue.offer(incoming, text).pipe(Effect.asVoid);
+    const say = (frame: PhoneClientFrame) => sayText(encodeClientFrame(frame));
     const pending = Queue.clear(sent);
     return {
       say,
+      sayText,
       next: Queue.take(sent),
       nextNotification: Effect.gen(function* () {
         while (true) {
           const frame = yield* Queue.take(sent);
           if (frame.type === "notify") return frame;
+        }
+      }),
+      nextCall: Effect.gen(function* () {
+        while (true) {
+          const frame = yield* Queue.take(sent);
+          if (frame.type === "call") return frame;
         }
       }),
       pending,

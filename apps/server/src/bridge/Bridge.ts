@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { SessionId } from "@j3-bots/engine-t3";
-import { browserTools, isConnectorTool, type ToolName, toolList } from "@j3-bots/prompts";
+import {
+  browserTools,
+  isConnectorTool,
+  phoneTools,
+  type ToolName,
+  toolList,
+} from "@j3-bots/prompts";
 import type * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -25,6 +31,7 @@ import {
   bridgeSigner,
   CONNECTOR_CALL_DEADLINE,
   type ListedTool,
+  PHONE_CALL_DEADLINE,
   SIGNATURE_HEADER,
   TOOL_CALL_PATH,
   TOOL_CHANGES_PATH,
@@ -266,6 +273,7 @@ export const serve = Effect.fn("Bridge.serve")(function* (options: {
     const connector = isConnectorTool(call.value.name) || ASKS_CONNECTOR.has(call.value.name);
     const reachesOut = connector || REACHES_OUT.has(call.value.name);
     const browsing = Object.hasOwn(browserTools, call.value.name);
+    const onPhone = Object.hasOwn(phoneTools, call.value.name);
     const requestId = Base64Url.encode(yield* random.randomBytes(16));
     const answer = yield* forward(signer, {
       requestId,
@@ -274,7 +282,13 @@ export const serve = Effect.fn("Bridge.serve")(function* (options: {
       arguments: call.value.arguments ?? {},
     }).pipe(
       Effect.timeout(
-        reachesOut ? CONNECTOR_CALL_DEADLINE : browsing ? BROWSER_CALL_DEADLINE : FORWARD_DEADLINE,
+        reachesOut
+          ? CONNECTOR_CALL_DEADLINE
+          : browsing
+            ? BROWSER_CALL_DEADLINE
+            : onPhone
+              ? PHONE_CALL_DEADLINE
+              : FORWARD_DEADLINE,
       ),
       Effect.option,
     );
@@ -288,7 +302,9 @@ export const serve = Effect.fn("Bridge.serve")(function* (options: {
             ? "J3 Bots did not answer this call, so it may or may not have taken effect. Check `list_mcp_servers` or `list_skills` before you make it again."
             : browsing
               ? "J3 Bots did not answer this call, so it may or may not have taken effect in the browser. Take a snapshot before you make it again."
-              : "J3 Bots could not be reached. Try the call again.",
+              : onPhone
+                ? "J3 Bots did not answer this call, so it may or may not have taken effect on the phone. Look before you make it again."
+                : "J3 Bots could not be reached. Try the call again.",
         true,
       );
     }
@@ -298,7 +314,7 @@ export const serve = Effect.fn("Bridge.serve")(function* (options: {
       case "image":
         return {
           content: [
-            { type: "text", text: encodeLine(answer.value.value) },
+            { type: "text", text: answer.value.text },
             { type: "image", data: answer.value.image.data, mimeType: answer.value.image.mimeType },
           ],
           isError: false,

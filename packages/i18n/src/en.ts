@@ -1112,6 +1112,8 @@ export const en = {
   "browser.step.dialog.doing": "Answering a message from the page",
   "browser.step.close.did": "Closed a tab",
   "browser.step.close.doing": "Closing a tab",
+  "tool.phone.did": "Used the phone",
+  "tool.phone.doing": "Using the phone",
   "run.did": "{did} {count} times",
   "run.doing": "{doing} · {count} times",
   "run.commands": "Ran {count} commands",
@@ -2595,6 +2597,25 @@ export const en = {
     "On a Xiaomi phone, also: Settings › Apps › J3 Bots, set Battery saver to No restrictions and turn Autostart on.",
   "phone.battery.motorola":
     "On a Motorola phone, also: Settings › Apps › J3 Bots › App battery usage, and choose Unrestricted.",
+  "phone.abilities.title": "What bots can use",
+  "phone.abilities.hint":
+    "Only the bots you choose, over this phone’s connection. Changes ask first, as each bot’s permission mode says.",
+  "phone.abilities.bots": "Bots that can use it",
+  "phone.abilities.refused":
+    "Android didn’t allow it. Allow it in the app’s settings, then turn it on again.",
+  "phone.abilities.failed": "That change didn’t save. Try again.",
+  "phone.ability.calendar": "Calendar",
+  "phone.ability.calendar.hint": "See, add, change and delete events.",
+  "phone.ability.contacts": "Contacts",
+  "phone.ability.contacts.hint": "Find, add and change contacts.",
+  "phone.ability.photos": "Photos",
+  "phone.ability.photos.hint": "Find photos, look at them, and save images to a J3 Bots album.",
+  "phone.ability.location": "Location",
+  "phone.ability.location.hint":
+    "Know where this phone is. Android asks you to allow it all the time, since the app is usually closed.",
+  "phone.ability.clipboard": "Clipboard",
+  "phone.ability.clipboard.hint":
+    "Copy text for you to paste. Bots can’t read what you copy: Android lets only the app you’re using read it.",
   "settings.notifications.browser.default": "This browser shows none until you allow them.",
   "settings.notifications.browser.granted": "This browser shows notifications.",
   "settings.notifications.browser.denied":
