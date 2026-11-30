@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, it } from "@effect/vitest";
-import { unpackedExtensionIdOf } from "./manifest.ts";
+import { accessOf, askedBeyond, unpackedExtensionIdOf } from "./manifest.ts";
 
 // The ids Electron 44.10.1 gave these two folders as it loaded them
 // unpacked, on Linux: one with no key, one with this key.
@@ -23,4 +23,21 @@ it("names an unpacked extension as Chromium does: by its folder, or by its key",
     unpackedExtensionIdOf("C:\\elsewhere", { ...manifest, key: pem }, true),
     "ddjfmhhaopmcajebdlgpdmlekmmfphai",
   );
+});
+
+it("counts what a version asks for beyond the person's agreement, a site asked as another pattern too", () => {
+  const next = {
+    ...manifest,
+    permissions: ["storage", "tabs", "https://a.test/*"],
+    host_permissions: ["https://b.test/*"],
+    content_scripts: [{ matches: ["https://*.b.test/*"] }],
+  };
+  assert.deepStrictEqual(
+    askedBeyond(next, {
+      permissions: ["storage"],
+      hosts: ["https://a.test/*", "https://b.test/*"],
+    }),
+    { permissions: ["tabs"], hosts: ["https://*.b.test/*"] },
+  );
+  assert.deepStrictEqual(askedBeyond(next, accessOf(next)), { permissions: [], hosts: [] });
 });

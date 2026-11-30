@@ -13,11 +13,13 @@ import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as HttpClient from "effect/http/HttpClient";
+import { CHROME_WEB_STORE_PUBLISHER } from "@j3-bots/browser/extensions";
 import { ServerConfig } from "../../config.ts";
 import { Layout } from "../../Layout.ts";
 import { Host } from "../../system/Host.ts";
 import { chromePlatformOf, ensureChrome } from "./chrome.ts";
 import { ensureBundledExtensions } from "./extensions.ts";
+import { type FollowedExtensions, makeFollowedExtensions } from "./storeExtensions.ts";
 import type { BrowserHostNeeds } from "./hostNeeds.ts";
 import { launchServerHost, type ServerHost } from "./ServerHost.ts";
 
@@ -56,6 +58,11 @@ export class ServerBrowser extends Context.Service<
      * Linux, where it needs no setup; none in local mode.
      */
     readonly hostStatus: Stream.Stream<Option.Option<BrowserHostStatus>>;
+    /**
+     * The extensions from the Chrome Web Store the person's desktops run,
+     * which the browser runs too from its next start (decision 0129).
+     */
+    readonly storeExtensions: Omit<FollowedExtensions, "ready">;
   }
 >()("@j3-bots/server/browser/server/ServerBrowser") {}
 
@@ -123,9 +130,23 @@ export const layer = Layer.effect(
     /** Checks the host again once a start of the browser shows what it lacked, or that it lacks nothing. */
     const learnStart = (refusedSandbox: boolean) =>
       Ref.set(sandboxRefused, refusedSandbox).pipe(Effect.andThen(checkHost));
+    const followed = yield* makeFollowedExtensions({
+      home,
+      files,
+      client,
+      publisher: CHROME_WEB_STORE_PUBLISHER,
+    }).pipe(
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.provideService(Path.Path, path),
+    );
 
     return ServerBrowser.of({
       hostStatus: SubscriptionRef.changes(hostStatus),
+      storeExtensions: {
+        heard: followed.heard,
+        forget: followed.forget,
+        devices: followed.devices,
+      },
       launch: Effect.gen(function* () {
         if (off) return yield* new ServerBrowserUnavailable({ reason: "off" });
         if (Option.isNone(platform))
@@ -148,11 +169,13 @@ export const layer = Layer.effect(
               }),
           ),
         );
-        // uBlock Origin Lite, which comes with it (decision 0129); without it, should it not install.
-        const extensions = yield* ensureBundledExtensions({ home, files, client }).pipe(
+        // uBlock Origin Lite, which comes with it, and the extensions from the store the person's
+        // desktops run (decision 0129); without one, should it not be ready.
+        const bundled = yield* ensureBundledExtensions({ home, files, client }).pipe(
           Effect.provideService(FileSystem.FileSystem, fs),
           Effect.provideService(Path.Path, path),
         );
+        const extensions = [...bundled, ...(yield* followed.ready)];
         // Its profile, which holds the sign-ins written into it as it runs: under the home, where a
         // start empties what a crash left, not in the system's temporary folder.
         const profile = yield* files

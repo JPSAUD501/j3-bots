@@ -40,13 +40,21 @@ export type ExtensionManifest = typeof ExtensionManifest.Type;
 /** The manifest as `manifest.json` holds it, as text. */
 export const ExtensionManifestJson = Schema.fromJsonString(ExtensionManifest);
 
-/** Chromium's id of `bytes`: the first 16 bytes of their SHA-256, each hex digit as a letter from `a`. */
-const idOfBytes = (bytes: Uint8Array): BrowserExtensionId =>
+/**
+ * The id Chromium writes for `prefix`, the first 16 bytes of the SHA-256 of
+ * an extension's key: each hex digit as a letter from `a` to `p`.
+ */
+export const extensionIdOfPrefix = (prefix: Uint8Array): BrowserExtensionId =>
   BrowserExtensionId.make(
-    [...NodeCrypto.createHash("sha256").update(bytes).digest().subarray(0, 16).toString("hex")]
-      .map((digit) => String.fromCharCode(97 + Number.parseInt(digit, 16)))
+    [...prefix]
+      .flatMap((byte) => [byte >> 4, byte & 0xf])
+      .map((digit) => String.fromCharCode(97 + digit))
       .join(""),
   );
+
+/** Chromium's id of `bytes`: that of the first 16 bytes of their SHA-256. */
+const idOfBytes = (bytes: Uint8Array): BrowserExtensionId =>
+  extensionIdOfPrefix(NodeCrypto.createHash("sha256").update(bytes).digest().subarray(0, 16));
 
 /** The id Chromium gives an extension whose public key, DER `SubjectPublicKeyInfo`, is `key`. */
 export const extensionIdOf = (key: Uint8Array): BrowserExtensionId => idOfBytes(key);
@@ -91,6 +99,36 @@ export const hostAccessOf = (manifest: ExtensionManifest): ReadonlyArray<string>
     ...(manifest.content_scripts ?? []).flatMap((script) => script.matches ?? []),
   ]),
 ];
+
+/** What the person agreed an extension may use: its APIs and the sites it may reach. */
+export interface ExtensionAccess {
+  readonly permissions: ReadonlyArray<string>;
+  readonly hosts: ReadonlyArray<string>;
+}
+
+/** What an extension may use, as its manifest asks. */
+export const accessOf = (manifest: ExtensionManifest): ExtensionAccess => ({
+  permissions: apiPermissionsOf(manifest),
+  hosts: hostAccessOf(manifest),
+});
+
+/**
+ * What `manifest` asks for beyond `agreed`: the APIs and sites the person
+ * has not agreed to, as written, so a site asked anew as another pattern
+ * counts as new.
+ */
+export const askedBeyond = (
+  manifest: ExtensionManifest,
+  agreed: ExtensionAccess,
+): ExtensionAccess => {
+  const permissions = new Set(agreed.permissions);
+  const hosts = new Set(agreed.hosts);
+  const asked = accessOf(manifest);
+  return {
+    permissions: asked.permissions.filter((each) => !permissions.has(each)),
+    hosts: asked.hosts.filter((each) => !hosts.has(each)),
+  };
+};
 
 /** The page an extension shows its options in, relative to its folder, if it has one. */
 export const optionsPageOf = (manifest: ExtensionManifest): string | null =>

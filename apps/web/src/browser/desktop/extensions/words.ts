@@ -42,12 +42,15 @@ const hostOfPattern = (pattern: string) => {
   return match?.[1] ?? pattern;
 };
 
+/** What an extension can reach: one added, one under review, or a newer version of one. */
+type Reach = Pick<DesktopExtension, "permissions" | "hosts" | "missing">;
+
 export function useExtensionWords() {
   const { t, locale } = useI18n();
   const list = new Intl.ListFormat(locale, { type: "conjunction" });
   return {
     /** What sites the extension can read and change, in a sentence. */
-    sites: (extension: DesktopExtension) => {
+    sites: (extension: Reach) => {
       if (extension.hosts.length === 0) return t("desktopBrowser.extensions.sites.none");
       if (extension.hosts.some((host) => EVERY_SITE.test(host)))
         return t("desktopBrowser.extensions.sites.all");
@@ -55,7 +58,7 @@ export function useExtensionWords() {
       return t("desktopBrowser.extensions.sites.some", { sites: list.format(hosts) });
     },
     /** What else it can do, from the APIs it asks for, in a sentence; `null` for none. */
-    asks: (extension: DesktopExtension) => {
+    asks: (extension: Reach) => {
       const words = [
         ...new Set(
           extension.permissions.map((permission) => {
@@ -69,7 +72,7 @@ export function useExtensionWords() {
         : t("desktopBrowser.extensions.asks", { list: list.format(words) });
     },
     /** The APIs it asks for that this browser does not have, in a sentence; `null` for none. */
-    missing: (extension: DesktopExtension) =>
+    missing: (extension: Reach) =>
       extension.missing.length === 0
         ? null
         : t("desktopBrowser.extensions.missing", { list: list.format(extension.missing) }),

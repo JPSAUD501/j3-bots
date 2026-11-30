@@ -710,7 +710,7 @@ export const en = {
   // The extensions of the shared tabs: desktopBrowser.extensions.*
   "desktopBrowser.extensions": "Extensions",
   "desktopBrowser.extensions.description":
-    "Extensions run in every tab you and your bots share, never in a private tab. uBlock Origin Lite comes with J3 Bots and blocks ads and trackers.",
+    "Extensions run in every tab you and your bots share, never in a private tab. uBlock Origin Lite comes with J3 Bots and blocks ads and trackers. Those you add from the Chrome Web Store run in your bots’ browser on the server too.",
   "desktopBrowser.extensions.manage": "Manage extensions",
   "desktopBrowser.extensions.loadUnpacked": "Load unpacked",
   "desktopBrowser.extensions.loadFailed": "That folder holds no extension this browser can load.",
@@ -729,6 +729,37 @@ export const en = {
   "desktopBrowser.extensions.remove.title": "Remove {name}?",
   "desktopBrowser.extensions.remove.detail":
     "What it kept in this browser is deleted. Its folder stays as it is.",
+  "desktopBrowser.extensions.store": "From the Chrome Web Store",
+  "desktopBrowser.extensions.store.add": "Add from the Chrome Web Store",
+  "desktopBrowser.extensions.store.placeholder": "An extension’s link or id",
+  "desktopBrowser.extensions.store.submit": "Add",
+  "desktopBrowser.extensions.store.fetching": "Getting it…",
+  "desktopBrowser.extensions.store.or": "Or find one and press its Add button in",
+  "desktopBrowser.extensions.store.open": "the Chrome Web Store",
+  "desktopBrowser.extensions.store.notStore":
+    "That isn’t a Chrome Web Store link or an extension id.",
+  "desktopBrowser.extensions.store.unknown":
+    "The Chrome Web Store has no such extension for this browser.",
+  "desktopBrowser.extensions.store.withdrawn":
+    "Google took this extension down from the Chrome Web Store.",
+  "desktopBrowser.extensions.store.unreachable":
+    "The Chrome Web Store didn’t answer. Try again in a moment.",
+  "desktopBrowser.extensions.store.package":
+    "This extension can’t be added: its package isn’t the store’s, or this browser can’t run it (it runs Manifest V3 only).",
+  "desktopBrowser.extensions.store.installed": "That extension is here already.",
+  "desktopBrowser.extensions.review.title": "Add {name}?",
+  "desktopBrowser.extensions.review.from": "Version {version}, from the Chrome Web Store",
+  "desktopBrowser.extensions.review.add": "Add extension",
+  "desktopBrowser.extensions.withdrawn.malware":
+    "Google took this extension down from the Chrome Web Store as malware, so it’s off and stays off.",
+  "desktopBrowser.extensions.withdrawn.policy":
+    "Google took this extension down from the Chrome Web Store for breaking its rules, so it’s off and stays off.",
+  "desktopBrowser.extensions.withdrawn.unwanted":
+    "Google took this extension down from the Chrome Web Store as unwanted software, so it’s off and stays off.",
+  "desktopBrowser.extensions.update": "Version {version} asks for more:",
+  "desktopBrowser.extensions.update.install": "Update",
+  "desktopBrowser.extensions.remove.store":
+    "What it kept in this browser is deleted, with the extension.",
   "desktopBrowser.extensions.sites.all": "Can read and change every site you visit",
   "desktopBrowser.extensions.sites.some": "Can read and change {sites}",
   "desktopBrowser.extensions.sites.none": "Can’t read or change the sites you visit",

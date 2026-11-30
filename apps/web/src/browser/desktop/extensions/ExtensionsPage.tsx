@@ -1,20 +1,34 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { DesktopExtension } from "@j3-bots/desktop-bridge/extensions";
+import type {
+  DesktopExtension,
+  DesktopExtensions,
+  ExtensionAddFailure,
+  ExtensionWithdrawal,
+} from "@j3-bots/desktop-bridge/extensions";
+import type { KeyWith } from "@j3-bots/i18n";
 import { PuzzleIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { useI18n } from "../../../app/context";
+import { cn } from "../../../lib/cn";
 import { Button } from "../../../components/ui/button";
 import { ConfirmDialog } from "../../../components/ui/confirm";
+import { lineField } from "../../../components/ui/field";
 import { Switch } from "../../../components/ui/switch";
 import { useDesktopExtensions } from "../../../live/desktopExtensions";
 import type { InternalPageProps } from "../internal/InternalPage";
 import { useExtensionWords } from "./words";
 
 // The extensions of the shared tabs, each with what it can reach, to turn
-// on or off, show in the toolbar, or open the options of. One the person
-// loaded from a folder can be read again from it, or removed.
+// on or off, show in the toolbar, or open the options of. More come from the
+// Chrome Web Store, by its own button or by a link or id pasted here (decision
+// 0129); one from the store, or loaded from a folder, can be removed.
 
-export function ExtensionsPage({ extensions: bridge, command }: InternalPageProps) {
+const STORE = "https://chromewebstore.google.com";
+
+/** A newer version of an extension from the store, as its source names it. */
+type StoreUpdate = NonNullable<Extract<DesktopExtension["source"], { _tag: "store" }>["update"]>;
+
+export function ExtensionsPage({ extensions: bridge, tab, command }: InternalPageProps) {
   const { t } = useI18n();
   const extensions = useDesktopExtensions(bridge);
   const runs = extensions?.unavailable === null;
@@ -38,6 +52,13 @@ export function ExtensionsPage({ extensions: bridge, command }: InternalPageProp
           <p className="rounded-lg bg-muted p-3 text-sm">
             {t("desktopBrowser.extensions.noSandbox")}
           </p>
+        )}
+        {runs && (
+          <FromStore
+            adding={extensions.adding}
+            command={command}
+            onStore={() => command({ _tag: "go", tab: tab.ref, input: STORE })}
+          />
         )}
         <ul className="flex flex-col gap-3">
           {(extensions?.extensions ?? []).map((extension) => (
@@ -65,6 +86,8 @@ function Extension({
   const asks = words.asks(extension);
   const missing = words.missing(extension);
   const { source } = extension;
+  const withdrawn = source._tag === "store" ? source.withdrawn : null;
+  const update = source._tag === "store" ? source.update : null;
   return (
     <li className="flex flex-col gap-2 rounded-lg border border-border p-3 text-sm">
       <div className="flex items-start gap-3">
@@ -84,17 +107,21 @@ function Extension({
           <p className="truncate text-xs text-muted-foreground">
             {source._tag === "bundled"
               ? t("desktopBrowser.extensions.bundled")
-              : t("desktopBrowser.extensions.unpacked", { path: source.path })}
+              : source._tag === "store"
+                ? t("desktopBrowser.extensions.store")
+                : t("desktopBrowser.extensions.unpacked", { path: source.path })}
           </p>
         </div>
         <Switch
-          checked={extension.on}
-          readOnly={!runs}
+          checked={extension.on && withdrawn === null}
+          readOnly={!runs || withdrawn !== null}
           aria-labelledby={`${id}-name`}
           onCheckedChange={(on) => command({ _tag: "setExtension", extension: extension.id, on })}
         />
       </div>
-      {extension.failed !== null && extension.on && (
+      {withdrawn !== null && <p className="text-blocked">{t(WITHDRAWALS[withdrawn])}</p>}
+      {update !== null && <Update extension={extension} update={update} command={command} />}
+      {extension.failed !== null && extension.on && withdrawn === null && (
         <p className="text-blocked">
           {t("desktopBrowser.extensions.failed", { reason: extension.failed })}
         </p>
@@ -127,15 +154,17 @@ function Extension({
           </Button>
         )}
         {source._tag === "unpacked" && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={!runs}
+            onClick={() => command({ _tag: "reloadExtension", extension: extension.id })}
+          >
+            {t("desktopBrowser.extensions.reload")}
+          </Button>
+        )}
+        {source._tag !== "bundled" && (
           <>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={!runs}
-              onClick={() => command({ _tag: "reloadExtension", extension: extension.id })}
-            >
-              {t("desktopBrowser.extensions.reload")}
-            </Button>
             <Button size="sm" variant="destructive-outline" onClick={() => setRemoving(true)}>
               {t("desktopBrowser.extensions.remove")}
             </Button>
@@ -143,7 +172,11 @@ function Extension({
               open={removing}
               onOpenChange={setRemoving}
               title={t("desktopBrowser.extensions.remove.title", { name: extension.name })}
-              body={t("desktopBrowser.extensions.remove.detail")}
+              body={t(
+                source._tag === "store"
+                  ? "desktopBrowser.extensions.remove.store"
+                  : "desktopBrowser.extensions.remove.detail",
+              )}
               cancel={t("desktopBrowser.extensions.cancel")}
               confirm={t("desktopBrowser.extensions.remove")}
               onConfirm={() => command({ _tag: "removeExtension", extension: extension.id })}
@@ -152,5 +185,116 @@ function Extension({
         )}
       </div>
     </li>
+  );
+}
+
+/** Adds an extension from the Chrome Web Store by its link or id, or goes to the store. */
+function FromStore({
+  adding,
+  command,
+  onStore,
+}: {
+  readonly adding: DesktopExtensions["adding"];
+  readonly command: InternalPageProps["command"];
+  readonly onStore: () => void;
+}) {
+  const { t } = useI18n();
+  const id = useId();
+  const [from, setFrom] = useState("");
+  const fetching = adding?._tag === "fetching";
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (from.trim() === "" || fetching) return;
+    command({ _tag: "addExtension", from: from.trim().slice(0, 2048) });
+  };
+  return (
+    <form className="flex flex-col gap-1.5 text-sm" onSubmit={submit}>
+      <label htmlFor={id} className="font-medium">
+        {t("desktopBrowser.extensions.store.add")}
+      </label>
+      <div className="flex gap-2">
+        <input
+          id={id}
+          value={from}
+          onChange={(event) => setFrom(event.target.value)}
+          placeholder={t("desktopBrowser.extensions.store.placeholder")}
+          aria-invalid={adding?._tag === "failed" || undefined}
+          className={cn(lineField, "min-w-0 flex-1 px-3")}
+          spellCheck={false}
+          autoComplete="off"
+        />
+        <Button type="submit" disabled={from.trim() === "" || fetching}>
+          {fetching
+            ? t("desktopBrowser.extensions.store.fetching")
+            : t("desktopBrowser.extensions.store.submit")}
+        </Button>
+      </div>
+      <p aria-live="polite" className="text-xs text-muted-foreground">
+        {adding?._tag === "failed" ? (
+          <span className="text-blocked">{t(FAILURES[adding.reason])}</span>
+        ) : (
+          <>
+            {t("desktopBrowser.extensions.store.or")}{" "}
+            <button
+              type="button"
+              className="text-foreground underline underline-offset-2"
+              onClick={onStore}
+            >
+              {t("desktopBrowser.extensions.store.open")}
+            </button>
+          </>
+        )}
+      </p>
+    </form>
+  );
+}
+
+/** Why an extension could not be added from the store, in the person's words. */
+const FAILURES: Readonly<Record<ExtensionAddFailure, KeyWith>> = {
+  notStore: "desktopBrowser.extensions.store.notStore",
+  unknown: "desktopBrowser.extensions.store.unknown",
+  withdrawn: "desktopBrowser.extensions.store.withdrawn",
+  unreachable: "desktopBrowser.extensions.store.unreachable",
+  package: "desktopBrowser.extensions.store.package",
+  installed: "desktopBrowser.extensions.store.installed",
+};
+
+/** Why Google withdrew an extension, as the page says it. */
+const WITHDRAWALS: Readonly<Record<ExtensionWithdrawal, KeyWith>> = {
+  malware: "desktopBrowser.extensions.withdrawn.malware",
+  policy: "desktopBrowser.extensions.withdrawn.policy",
+  unwanted: "desktopBrowser.extensions.withdrawn.unwanted",
+};
+
+/** A newer version from the store that asks for more than this one, waiting for the person's yes. */
+function Update({
+  extension,
+  update,
+  command,
+}: {
+  readonly extension: DesktopExtension;
+  readonly update: StoreUpdate;
+  readonly command: InternalPageProps["command"];
+}) {
+  const { t } = useI18n();
+  const words = useExtensionWords();
+  const asks = words.asks(update);
+  return (
+    <div className="flex items-start gap-3 rounded-md bg-muted p-2.5">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <p>{t("desktopBrowser.extensions.update", { version: update.version })}</p>
+        <p className="text-xs text-muted-foreground">
+          {update.hosts.length > 0 && words.sites(update)}
+          {update.hosts.length > 0 && asks !== null && " · "}
+          {asks}
+        </p>
+      </div>
+      <Button
+        size="sm"
+        onClick={() => command({ _tag: "updateExtension", extension: extension.id })}
+      >
+        {t("desktopBrowser.extensions.update.install")}
+      </Button>
+    </div>
   );
 }

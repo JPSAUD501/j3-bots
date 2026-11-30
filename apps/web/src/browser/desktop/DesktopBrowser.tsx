@@ -8,7 +8,7 @@ import {
 } from "@j3-bots/desktop-bridge";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { DesktopBrowserBridge } from "../../live/desktop";
-import type { DesktopExtensionsBridge } from "../../live/desktopExtensions";
+import { type DesktopExtensionsBridge, useDesktopExtensions } from "../../live/desktopExtensions";
 import { toggleBarShown, useBarShown } from "./bookmarks/barShown";
 import { BookmarksBar } from "./bookmarks/BookmarksBar";
 import { BookmarkStar } from "./bookmarks/BookmarkStar";
@@ -22,6 +22,7 @@ import {
 } from "./bookmarks/library";
 import { onMac } from "./controls";
 import { DrawnMenu } from "./DrawnMenu";
+import { ExtensionReviewDialog } from "./extensions/ExtensionReview";
 import { FindBar } from "./FindBar";
 import {
   type BrowserLogins,
@@ -120,6 +121,8 @@ export function DesktopBrowser({
   const tab = state === null ? null : frontOf(state);
   const ref = tab?.ref ?? null;
   const finding = ref !== null && findingIn === ref;
+  // An extension from the store waiting for the person's yes, asked over the page.
+  const review = useDesktopExtensions(extensions)?.review ?? null;
   const newTab = tab === null || (tab.url === "" && tab.internal === null);
 
   /** Keeps the page in front on the bar if it is not kept yet, and opens the star's editor on it. */
@@ -349,7 +352,7 @@ export function DesktopBrowser({
           bridge={bridge}
           extensions={extensions}
           tab={tab}
-          covered={held || covering.size > 0 || editingStar !== null}
+          covered={held || covering.size > 0 || editingStar !== null || review !== null}
           strip={
             tab !== null && (
               <>
@@ -387,6 +390,7 @@ export function DesktopBrowser({
         />
       </div>
       <DrawnMenu bridge={bridge} tabs={tabs} command={command} onCover={onCover} />
+      <ExtensionReviewDialog review={review} command={command} />
     </div>
   );
 }

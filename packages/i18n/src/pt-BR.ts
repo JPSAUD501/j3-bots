@@ -710,7 +710,7 @@ const sentences = {
   // The extensions of the shared tabs: desktopBrowser.extensions.*
   "desktopBrowser.extensions": "Extensões",
   "desktopBrowser.extensions.description":
-    "As extensões rodam em todas as abas que você e seus bots compartilham, nunca numa aba privada. O uBlock Origin Lite vem com o J3 Bots e bloqueia anúncios e rastreadores.",
+    "As extensões rodam em todas as abas que você e seus bots compartilham, nunca numa aba privada. O uBlock Origin Lite vem com o J3 Bots e bloqueia anúncios e rastreadores. As que você adiciona da Chrome Web Store rodam também no navegador dos seus bots no servidor.",
   "desktopBrowser.extensions.manage": "Gerenciar extensões",
   "desktopBrowser.extensions.loadUnpacked": "Carregar sem compactação",
   "desktopBrowser.extensions.loadFailed":
@@ -730,6 +730,36 @@ const sentences = {
   "desktopBrowser.extensions.remove.title": "Remover {name}?",
   "desktopBrowser.extensions.remove.detail":
     "O que ela guardou neste navegador é apagado. A pasta dela fica como está.",
+  "desktopBrowser.extensions.store": "Da Chrome Web Store",
+  "desktopBrowser.extensions.store.add": "Adicionar da Chrome Web Store",
+  "desktopBrowser.extensions.store.placeholder": "O link ou o id de uma extensão",
+  "desktopBrowser.extensions.store.submit": "Adicionar",
+  "desktopBrowser.extensions.store.fetching": "Buscando…",
+  "desktopBrowser.extensions.store.or": "Ou encontre uma e aperte o botão de adicionar dela na",
+  "desktopBrowser.extensions.store.open": "Chrome Web Store",
+  "desktopBrowser.extensions.store.notStore":
+    "Isso não é um link da Chrome Web Store nem o id de uma extensão.",
+  "desktopBrowser.extensions.store.unknown":
+    "A Chrome Web Store não tem essa extensão para este navegador.",
+  "desktopBrowser.extensions.store.withdrawn": "O Google tirou essa extensão da Chrome Web Store.",
+  "desktopBrowser.extensions.store.unreachable":
+    "A Chrome Web Store não respondeu. Tente de novo daqui a pouco.",
+  "desktopBrowser.extensions.store.package":
+    "Não dá para adicionar essa extensão: o pacote dela não é o da loja, ou este navegador não consegue rodá-la (ele roda só Manifest V3).",
+  "desktopBrowser.extensions.store.installed": "Essa extensão já está aqui.",
+  "desktopBrowser.extensions.review.title": "Adicionar {name}?",
+  "desktopBrowser.extensions.review.from": "Versão {version}, da Chrome Web Store",
+  "desktopBrowser.extensions.review.add": "Adicionar extensão",
+  "desktopBrowser.extensions.withdrawn.malware":
+    "O Google tirou essa extensão da Chrome Web Store por ser malware, então ela está desligada e assim fica.",
+  "desktopBrowser.extensions.withdrawn.policy":
+    "O Google tirou essa extensão da Chrome Web Store por quebrar as regras dela, então ela está desligada e assim fica.",
+  "desktopBrowser.extensions.withdrawn.unwanted":
+    "O Google tirou essa extensão da Chrome Web Store por ser software indesejado, então ela está desligada e assim fica.",
+  "desktopBrowser.extensions.update": "A versão {version} pede mais:",
+  "desktopBrowser.extensions.update.install": "Atualizar",
+  "desktopBrowser.extensions.remove.store":
+    "O que ela guardou neste navegador é apagado junto com a extensão.",
   "desktopBrowser.extensions.sites.all": "Pode ler e alterar todos os sites que você visita",
   "desktopBrowser.extensions.sites.some": "Pode ler e alterar {sites}",
   "desktopBrowser.extensions.sites.none": "Não pode ler nem alterar os sites que você visita",

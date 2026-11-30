@@ -24,6 +24,7 @@ import {
   type BrowserHostHello,
   type BrowserLoginOffer,
   BrowserPageState,
+  type BrowserStoreExtension,
   type BrowserTabIcon,
   BrowserTabRef,
   type DeviceId,
@@ -346,6 +347,12 @@ export const makeDesktopBrowser = (options: {
   readonly iconNetwork?: IconNetwork;
   /** What the pages may use. */
   readonly permissions: BrowserPermissions;
+  /**
+   * The extensions from the Chrome Web Store that run in the shared tabs, as
+   * they change: the server is told of them (`extensions.store`). Left out,
+   * the host has none to tell.
+   */
+  readonly storeExtensions?: Stream.Stream<ReadonlyArray<BrowserStoreExtension>>;
 }): Effect.Effect<DesktopBrowser, BrowserHostError, Scope.Scope> =>
   Effect.gen(function* () {
     const hostScope = yield* Effect.scope;
@@ -1088,6 +1095,7 @@ export const makeDesktopBrowser = (options: {
               icons: true,
               emulation: true,
               logins: true,
+              ...(options.storeExtensions === undefined ? {} : { storeExtensions: true }),
             },
             ...(cookieStore === undefined ? {} : { cookieStore }),
             browserRun,
@@ -1333,6 +1341,8 @@ export const makeDesktopBrowser = (options: {
             if (ofThem(contents.getURL())) contents.reload();
           }
         }),
+        storeExtensions:
+          options.storeExtensions ?? Stream.fail(new BrowserHostError({ reason: "unsupported" })),
       };
     };
 

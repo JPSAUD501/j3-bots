@@ -366,8 +366,17 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("loadUnpacked", {}),
   /** Reads an unpacked extension's folder again. */
   Schema.TaggedStruct("reloadExtension", { extension: BrowserExtensionId }),
-  /** Removes an unpacked extension, and what it kept. */
+  /** Removes an extension the person added or loaded, and what it kept. */
   Schema.TaggedStruct("removeExtension", { extension: BrowserExtensionId }),
+  /**
+   * Fetches an extension from the Chrome Web Store, by its page's link or
+   * its id, and asks the person about it (`ExtensionReview`).
+   */
+  Schema.TaggedStruct("addExtension", { from: Text(2048) }),
+  /** The person's answer about the extension under review: add it, or not. */
+  Schema.TaggedStruct("answerReview", { extension: BrowserExtensionId, add: Schema.Boolean }),
+  /** Installs the newer version of an extension from the store that asks for more. */
+  Schema.TaggedStruct("updateExtension", { extension: BrowserExtensionId }),
   /** Opens the extension's options in a new tab, in front of the person. */
   Schema.TaggedStruct("extensionOptions", { extension: BrowserExtensionId }),
   /**

@@ -248,6 +248,9 @@ export const makeCommand = (options: {
       case "loadUnpacked":
       case "reloadExtension":
       case "removeExtension":
+      case "addExtension":
+      case "answerReview":
+      case "updateExtension":
       case "extensionOptions":
       case "extensionPopup":
         options.extensions.command(asked);
