@@ -597,7 +597,7 @@ it.effect("lets any bot publish an app's next version, also once its maker is de
     const folder = path.join(workspace, "apps", "list");
     const html = yield* fs.readFileString(path.join(folder, "index.html"));
     assert.include(html, "ul { margin: 0; }");
-    const manifest = Schema.decodeSync(Schema.fromJsonString(BotAppManifest))(
+    const manifest = yield* Schema.decodeEffect(Schema.fromJsonString(BotAppManifest))(
       yield* fs.readFileString(path.join(folder, "app.json")),
     );
     assert.strictEqual(manifest.name, "Shopping");

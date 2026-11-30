@@ -438,7 +438,7 @@ export const layer = Layer.effect(
       yield* sql`
         INSERT INTO bot_app_snapshots (app_id, version, records_json, taken_at)
         VALUES (${appId}, ${version}, ${encodeSnapshot(kept)}, ${timeText(at)})
-      `.pipe(Effect.orDie);
+      `;
       yield* sql`
         DELETE FROM bot_app_snapshots
         WHERE app_id = ${appId} AND version IN (
@@ -448,8 +448,8 @@ export const layer = Layer.effect(
           )
           WHERE upto > ${MAX_SNAPSHOT_BYTES} AND version <> ${version}
         )
-      `.pipe(Effect.orDie);
-    });
+      `;
+    }, Effect.orDie);
 
     /** Replaces the app's records, telling its data's subscribers to read them all again. */
     const replaceRecords = Effect.fn("BotApps.replaceRecords")(function* (
