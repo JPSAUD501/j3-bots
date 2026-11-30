@@ -25,8 +25,9 @@ import { makePdf } from "./pageFiles.ts";
 // saves it with its files where the person picks, the page's menu saves it
 // as one MHTML file, Ctrl+U opens its source in a new tab, and a PDF is saved
 // as the PDF it is. A page that takes Ctrl+S for itself keeps it, as in
-// Chrome, while Ctrl+T stays the browser's. Needs the web client built and a
-// display (`xvfb-run`), as the smoke does. No real site is touched.
+// Chrome, while Ctrl+T stays the browser's; Alt+D and Ctrl+PgUp from the page
+// work as in Chrome. Needs the web client built and a display (`xvfb-run`),
+// as the smoke does. No real site is touched.
 
 const PAGE = `<!doctype html><html><head><title>Saved Page</title></head>
 <body style="margin:0"><p style="height:200px;margin:0">Kept word</p>
@@ -262,6 +263,27 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const tabs = yield* Effect.promise(() => page.getByRole("tab").count());
         yield* pressInPage(app, editor, "T");
         yield* Effect.promise(() => page.getByRole("tab").nth(tabs).waitFor({ timeout: STEP }));
+
+        // Chrome's other keys, from the page: Alt+D puts the keys in the address, and Ctrl+PgUp
+        // shows the tab before.
+        const editorTab = page.getByRole("tab", { name: "Editor" }).first();
+        yield* Effect.promise(() => editorTab.click({ timeout: STEP }));
+        yield* pressInPage(app, editor, "D", ["alt"]);
+        yield* Effect.promise(() =>
+          page
+            .getByRole("combobox", { name: "Search or type an address" })
+            .first()
+            .and(page.locator(":focus"))
+            .waitFor({ timeout: STEP }),
+        );
+        yield* Effect.promise(() => editorTab.click({ timeout: STEP }));
+        yield* pressInPage(app, editor, "PageUp");
+        yield* Effect.promise(() =>
+          page
+            .getByRole("tab", { name: "Editor", selected: false })
+            .first()
+            .waitFor({ timeout: STEP }),
+        );
       }),
     180_000,
   );

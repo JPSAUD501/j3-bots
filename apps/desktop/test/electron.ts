@@ -208,10 +208,16 @@ export const fakeSite = (page: string | ((path: string) => string | FakeFile)) =
 
 /**
  * Gives the keys to the tab whose address starts with `address`, as a click
- * in its page does, and presses Ctrl and `key` there as the person's own keys
- * come: through the input the browser's shortcuts are read from.
+ * in its page does, and presses `key` there with `held` (Ctrl unless said)
+ * as the person's own keys come: through the input the browser's shortcuts
+ * are read from.
  */
-export const pressInPage = (app: ElectronApplication, address: string, key: string) =>
+export const pressInPage = (
+  app: ElectronApplication,
+  address: string,
+  key: string,
+  held: ReadonlyArray<"control" | "alt" | "shift" | "meta"> = ["control"],
+) =>
   Effect.promise(() =>
     app.evaluate(({ webContents }, address) => {
       const contents = webContents
@@ -230,15 +236,15 @@ export const pressInPage = (app: ElectronApplication, address: string, key: stri
     Effect.andThen(
       Effect.promise(() =>
         app.evaluate(
-          ({ webContents }, { address, key }) => {
+          ({ webContents }, { address, key, held }) => {
             const contents = webContents
               .getAllWebContents()
               .find((each) => each.getURL().startsWith(address));
             for (const type of ["keyDown", "keyUp"] as const) {
-              contents?.sendInputEvent({ type, keyCode: key, modifiers: ["control"] });
+              contents?.sendInputEvent({ type, keyCode: key, modifiers: [...held] });
             }
           },
-          { address, key },
+          { address, key, held },
         ),
       ),
     ),
