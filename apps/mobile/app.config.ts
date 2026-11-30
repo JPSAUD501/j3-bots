@@ -170,11 +170,11 @@ export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
       ],
       // Added by dependencies, used by nothing the app does. Notifications
       // vibrate through their channel, which needs no permission. The phone's
-      // link asks for what it uses itself (modules/phone-link).
+      // link asks for what it uses itself (modules/phone-link), the gallery
+      // through READ_EXTERNAL_STORAGE up to Android 12.
       blockedPermissions: [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.VIBRATE",
-        "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
       ],
     },

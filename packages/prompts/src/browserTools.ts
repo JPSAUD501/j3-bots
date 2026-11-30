@@ -15,6 +15,7 @@ import {
   MAX_BROWSER_TYPE_LENGTH,
 } from "@j3-bots/contracts";
 import * as Schema from "effect/Schema";
+import { preApprovedPhoneTools } from "./phoneTools.ts";
 import {
   define,
   described,
@@ -371,12 +372,14 @@ export const browserToolList: ReadonlyArray<McpTool> = Object.values(browserTool
 
 /**
  * The `j3` tools that run without asking, in every permission mode: J3 Bots'
- * own but those that ask, and every browser tool. A bot without the browser
- * is never listed the browser tools, and is refused a call to one.
+ * own but those that ask, every browser tool, and the phone tools that only
+ * read. A bot without the browser, or without an ability on a phone, is never
+ * listed its tools, and is refused a call to one.
  */
 export const preApprovedTools: ReadonlyArray<string> = [
   ...preApprovedOwnTools,
   ...browserToolList.map((tool) => tool.name),
+  ...preApprovedPhoneTools,
 ];
 
 /** Why no browser can run a bot's tab: why the server's cannot, or that it is off. */

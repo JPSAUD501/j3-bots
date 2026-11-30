@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package dev.j3bots.phonelink
+
+import android.Manifest
+import android.content.ContentUris
+import android.content.Context
+import android.content.pm.PackageManager
+import android.database.Cursor
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import android.util.Base64
+import java.io.ByteArrayOutputStream
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * The phone's gallery, through Android's media store: the photos the app may
+ * see (on Android 14 and later, maybe only those the person picked), found by
+ * when they were taken and by album, and one sent at most `EDGE` pixels on
+ * its longer side.
+ */
+internal class PhotosAbility(private val context: Context) {
+  private val resolver = context.contentResolver
+
+  fun search(request: JSONObject): JSONObject {
+    requireAccess()
+    val conditions = ArrayList<String>()
+    val args = ArrayList<String>()
+    request.text("from")?.let {
+      conditions += "${MediaStore.Images.Media.DATE_TAKEN} >= ?"
+      args += Moments.parse(it).toString()
+    }
+    request.text("to")?.let {
+      conditions += "${MediaStore.Images.Media.DATE_TAKEN} <= ?"
+      args += Moments.parse(it).toString()
+    }
+    request.text("album")?.let {
+      conditions += "${MediaStore.Images.Media.BUCKET_DISPLAY_NAME} = ?"
+      args += it
+    }
+    val limit = request.getInt("limit")
+    val photos = JSONArray()
+    resolver
+      .query(
+        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+        COLUMNS,
+        conditions.joinToString(" AND ").ifEmpty { null },
+        args.toTypedArray().ifEmpty { null },
+        "${MediaStore.Images.Media.DATE_TAKEN} DESC, ${MediaStore.Images.Media.DATE_ADDED} DESC",
+      )
+      ?.use { cursor -> while (cursor.moveToNext() && photos.length() < limit) photos.put(photoOf(cursor)) }
+    return JSONObject().put("photos", photos)
+  }
+
+  fun get(id: String): JSONObject {
+    requireAccess()
+    val photoId = id.toLongOrNull() ?: throw CallFailed(CallFailed.NOT_FOUND)
+    val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, photoId)
+    val photo =
+      resolver.query(uri, COLUMNS, null, null, null)?.use { cursor -> if (cursor.moveToFirst()) photoOf(cursor) else null }
+        ?: throw CallFailed(CallFailed.NOT_FOUND)
+    return JSONObject().put("photo", photo).put("jpeg", Base64.encodeToString(jpegOf(uri), Base64.NO_WRAP))
+  }
+
+  private fun requireAccess() {
+    val granted = { permission: String -> context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED }
+    val allowed =
+      when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
+          granted(Manifest.permission.READ_MEDIA_IMAGES) || granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> granted(Manifest.permission.READ_MEDIA_IMAGES)
+        else -> granted(Manifest.permission.READ_EXTERNAL_STORAGE)
+      }
+    if (!allowed) throw CallFailed(CallFailed.PERMISSION)
+  }
+
+  private fun photoOf(cursor: Cursor): JSONObject {
+    // Taken, or added when the phone does not know: the store keeps that one in seconds.
+    val taken = if (cursor.isNull(2) || cursor.getLong(2) == 0L) cursor.getLong(3) * 1_000 else cursor.getLong(2)
+    return JSONObject()
+      .put("id", cursor.getLong(0).toString())
+      .put("name", cursor.getString(1).orEmpty())
+      .put("takenAt", Moments.format(taken))
+      .put("width", cursor.getInt(4))
+      .put("height", cursor.getInt(5))
+      .put("album", nullable(cursor.getString(6)))
+  }
+
+  /** The photo as a JPEG at most `EDGE` on its longer side, turned upright. */
+  private fun jpegOf(uri: Uri): ByteArray {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    val longer = maxOf(bounds.outWidth, bounds.outHeight)
+    if (longer <= 0) throw CallFailed(CallFailed.FAILED, "The photo could not be read.")
+    var sample = 1
+    while (longer / (sample * 2) >= EDGE) sample *= 2
+    val decoded =
+      resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
+        ?: throw CallFailed(CallFailed.FAILED, "The photo could not be read.")
+    val scale = EDGE.toFloat() / maxOf(decoded.width, decoded.height)
+    val turn = resolver.openInputStream(uri)?.use { degreesOf(ExifInterface(it)) } ?: 0
+    val matrix = Matrix().apply {
+      if (scale < 1f) postScale(scale, scale)
+      if (turn != 0) postRotate(turn.toFloat())
+    }
+    val upright =
+      if (matrix.isIdentity) decoded else Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+    return ByteArrayOutputStream().use { out ->
+      upright.compress(Bitmap.CompressFormat.JPEG, QUALITY, out)
+      if (upright !== decoded) upright.recycle()
+      decoded.recycle()
+      out.toByteArray()
+    }
+  }
+
+  private fun degreesOf(exif: ExifInterface): Int =
+    when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+      ExifInterface.ORIENTATION_ROTATE_90 -> 90
+      ExifInterface.ORIENTATION_ROTATE_180 -> 180
+      ExifInterface.ORIENTATION_ROTATE_270 -> 270
+      else -> 0
+    }
+
+  private companion object {
+    /** PHONE_PHOTO_EDGE in packages/contracts. */
+    const val EDGE = 1_024
+    const val QUALITY = 85
+
+    val COLUMNS =
+      arrayOf(
+        MediaStore.Images.Media._ID,
+        MediaStore.Images.Media.DISPLAY_NAME,
+        MediaStore.Images.Media.DATE_TAKEN,
+        MediaStore.Images.Media.DATE_ADDED,
+        MediaStore.Images.Media.WIDTH,
+        MediaStore.Images.Media.HEIGHT,
+        MediaStore.Images.Media.BUCKET_DISPLAY_NAME,
+      )
+  }
+}

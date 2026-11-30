@@ -1,0 +1,61 @@
+# 0129: A bot uses the phone over its link, with what the person turns on there
+
+**Status:** Accepted for 0.19. Builds on [0128](0128-the-android-app-keeps-its-own-link-to-the-server-and-notifications-come-over-it.md).
+
+## Context
+
+The Android app keeps a link of its own to its server ([0128](0128-the-android-app-keeps-its-own-link-to-the-server-and-notifications-come-over-it.md)), open while the app is closed. A bot working for the person often needs what only the phone has: their calendar, their contacts, a photo they took, where they are, or a way to hand them a text to paste. There is no other way for a bot to reach these, and the link is already the phone's own channel to its own server, with no third party in between.
+
+What a phone holds is the person's most private data. A bot should reach only what the person turned on, on that phone, for the bots they chose, and a change on the phone should ask first, as every change a bot makes does.
+
+## Decision
+
+**A bot uses five abilities of an Android phone over its link: its calendar, its contacts, its photos, its location, and its clipboard, which a bot only writes to. Each works only once the person turns it on, on the phone, in Settings, Phone, for the bots they choose, with the primary bot chosen at first. A phone out of reach is answered as such at once, and the bot's turn goes on.**
+
+### The abilities
+
+`PhoneAbility` in `packages/contracts`, and the bot tools that use each (`phoneTools.ts` in `packages/prompts`):
+
+| Ability | Reads | Changes, which ask first |
+|---|---|---|
+| `calendar` | `phone_calendar_events`: the events of every calendar the phone shows that overlap a stretch of time, each occurrence of a repeating one | `phone_calendar_change`: create, update (the event whole) or delete one event, a repeating one as a whole |
+| `contacts` | `phone_contacts_find`: by name, number, email address or company | `phone_contacts_change`: create one on the phone, or change one; a change applies to the contact's first entry, so what another app syncs to it stays |
+| `photos` | `phone_photos_find`, by when a photo was taken and by album, newest first; `phone_photo`, one photo as an image at most 1,024 pixels on its longer side | none |
+| `location` | `phone_location`: a new fix within 12 seconds, or else the last one the phone knows, with when it was | none |
+| `clipboard` | none: a bot never reads it | `phone_clipboard_set`: copy a text for the person to paste |
+
+Saving a photo to the gallery is left out: it needs a file the bot has to reach the phone first, which the link does not carry yet.
+
+### Who may use what
+
+- **On the phone.** The Phone page lists the five, each with a switch. Turning one on asks Android for what it needs, in Android's own dialogs; location asks to be allowed all the time, since the app is usually closed when a bot asks. Once on, the page lists the bots, the primary one chosen, and the person picks the others.
+- **On the server.** It keeps, for each phone, the abilities on and the bots that may use each (`phone_abilities`, `phone_ability_bots`, migration 0081), set only by the phone itself (`phone.abilities`, `phone.setAbility`). They last while the phone's link is on: turning the link off, or revoking the device, takes them all. A deleted bot leaves the list.
+- **For a bot.** `ToolLists` lists a phone tool to a bot only while some phone lets it use that ability, and moves its list's version whenever that changes, so the tools come and go without a new session. `BotTools` checks again at each call. A bot that may use an ability on two phones names one with `phone`.
+- **On the phone, again.** The phone keeps the abilities on for itself too, and answers a call for any other with `off`; Android answers for what it no longer allows, which the bot reads as `permission`.
+
+### The calls
+
+- **On the link.** The server sends `call`, with an id and the request (`PhoneRequest`, one action of one ability); the phone answers `answer` with the same id: done, with what the action returns (`PHONE_RESULTS`, which the server decodes), or failed and why (`PhoneFailure`: `off`, `permission`, `not-found`, `unavailable`, `failed`). An answer may be up to 2 MiB, for a photo; every other frame keeps its limit of 1,024 characters.
+- **Out of reach.** With no link of the phone open, the call is answered at once: the phone has been out of reach since it was last heard from, and nothing was done. Nothing waits for the phone, and nothing is kept to do later.
+- **No answer.** The server waits 20 seconds. A link that drops first, or a phone that does not answer in time, is answered as maybe done: the bot looks before it tries again.
+- **Changes ask first.** The tools that change something on the phone are not pre-approved: the harness asks as the bot's permission mode says, and the server claims the call for its turn before it sends it, so it acts once and only for a running turn. Reading is pre-approved, as the bot's own reading tools are.
+- **On the phone**, a call runs on threads of the service's own, with the phone held awake until it is answered.
+
+### Later
+
+Saving a file to the phone, opening an app on it, and what a phone tells the server on its own (a notification it showed, a message it got) are each a decision of their own; the link's tagged frames leave room for them.
+
+## Costs
+
+- **The person's data reaches the bot's model.** What a bot reads on the phone goes into its context, and so to the AI provider its account is with. The switches and the choice of bots are the person's control over that; nothing reaches a bot they did not choose.
+- **Location all the time.** Android asks for it plainly, and the person may refuse; the ability is then off. While on, a bot may know where the phone is whenever it asks.
+- **Behavior on a real phone is not tried yet.** That Android lets the service read location, contacts, the calendar and the gallery, and write the clipboard, while the app is closed, with these permissions, is **Assumed** from Android's documentation, not tried on a device. So is how long a fix takes.
+- **Nothing on iOS**, where the app keeps no link.
+
+## Rejected
+
+**Every bot, once on.** Simpler, but a bot the person made for one job would reach their contacts and location too.
+
+**Asking on the phone at each call.** The person would have to answer on the phone while talking to a bot elsewhere, and a routine could never use it. A change still asks, where the bot's permission mode says to.
+
+**Waiting for a phone out of reach.** The turn would hang for as long as the phone is away, with nothing to tell the person meanwhile.

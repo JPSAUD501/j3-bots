@@ -20,6 +20,7 @@ export * from "./link.ts";
 export * from "./memory.ts";
 export * from "./pair.ts";
 export * from "./phone.ts";
+export * from "./phoneAbility.ts";
 export * from "./provider.ts";
 export * from "./room.ts";
 export * from "./routine.ts";

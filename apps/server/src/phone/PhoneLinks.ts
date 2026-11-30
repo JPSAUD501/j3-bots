@@ -5,26 +5,50 @@ import {
   PHONE_CLOSE_CODES,
   PHONE_LINK_PROTOCOL_VERSION,
   PHONE_SILENCE_SECONDS,
+  PhoneCallId,
   type PhoneClientFrame,
+  PhoneFailure,
   type PhoneNotificationId,
+  type PhoneOutcome,
+  type PhoneRequest,
   type PhoneServerFrame,
 } from "@j3-bots/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
+import { Ids } from "../Ids.ts";
 import { timeText } from "../persistence/columns.ts";
 import { Signals } from "../turns/Signals.ts";
+import { PhoneAbilities } from "./PhoneAbilities.ts";
 
 /** How long a link may stay open before its `hello`. */
 const HELLO_WAIT = Duration.seconds(30);
 
+/**
+ * How long a call waits for the phone's answer: within the bridge's own
+ * wait for the tool's answer, so the bot always hears how it ended.
+ */
+const CALL_WAIT = Duration.seconds(20);
+
 /** The link went away while something was being sent on it. */
 export class LinkClosed extends Schema.TaggedError<LinkClosed>()("LinkClosed", {}) {}
+
+/**
+ * A call the phone did not do: as its answer says why (`PhoneFailure`), or
+ * `out-of-reach` when no link of the phone is open, or `unanswered` when its
+ * link dropped or it did not answer in time, so it may or may not have done it.
+ */
+export class PhoneCallFailed extends Schema.TaggedError<PhoneCallFailed>()("PhoneCallFailed", {
+  reason: Schema.Union([PhoneFailure, Schema.Literals(["out-of-reach", "unanswered"])]),
+  detail: Schema.optionalKey(Schema.String),
+}) {}
 
 /** The phone's end of one open link. */
 export interface PhoneConnection {
@@ -50,6 +74,8 @@ interface OpenLink {
 interface Held extends OpenLink {
   readonly close: (code: number) => Effect.Effect<void>;
   readonly since: DateTime.Utc;
+  /** The calls sent on this link that wait for the phone's answer, by id. */
+  readonly calls: Map<PhoneCallId, Deferred.Deferred<PhoneOutcome, LinkClosed>>;
 }
 
 /** Why a link ends from this side, with the code it closes with. */
@@ -64,7 +90,8 @@ const SAID_GOODBYE = 1000;
  * replaces the older, which is closed. Open links live in memory; that the
  * link is on, the language its app shows and when it was last heard from are
  * kept in `phone_links`, from the first `hello` until a `bye` or the device's
- * revocation (`DeviceAuth.revoke`).
+ * revocation (`DeviceAuth.revoke`). A call asks the phone to do one thing
+ * a bot asked for, and waits for its answer on the same link.
  */
 export class PhoneLinks extends Context.Service<
   PhoneLinks,
@@ -79,6 +106,15 @@ export class PhoneLinks extends Context.Service<
     readonly open: Effect.Effect<ReadonlyArray<OpenLink>>;
     /** Since when the device's link has been open, or null while none is. */
     readonly openSince: (deviceId: DeviceId) => Effect.Effect<DateTime.Utc | null>;
+    /**
+     * Asks the phone to do `request` on its open link, and answers what the
+     * phone did, its value still to decode as its action's result
+     * (`PHONE_RESULTS`). It never waits for a link to open.
+     */
+    readonly call: (
+      deviceId: DeviceId,
+      request: PhoneRequest,
+    ) => Effect.Effect<Schema.Json, PhoneCallFailed>;
   }
 >()("@j3-bots/server/phone/PhoneLinks") {}
 
@@ -87,6 +123,8 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const signals = yield* Signals;
+    const ids = yield* Ids;
+    const abilities = yield* PhoneAbilities;
     const links = new Map<DeviceId, Held>();
     /** Each device's link that has not said `hello` yet: one at a time, the newest. */
     const greeting = new Map<DeviceId, Held>();
@@ -117,6 +155,7 @@ export const layer = Layer.effect(
         close: connection.close,
         sent: new Set(),
         since: yield* DateTime.now,
+        calls: new Map(),
       };
       let greeted = false;
       // A device cannot hold links open without a `hello`, one after another, for `HELLO_WAIT` each.
@@ -153,10 +192,20 @@ export const layer = Layer.effect(
             return yield* sql`
                 DELETE FROM phone_deliveries WHERE id = ${frame.id} AND device_id = ${deviceId}
               `.pipe(Effect.asVoid, Effect.orDie);
-          case "bye":
-            // Its deliveries go with it.
+          case "answer": {
+            yield* heard(deviceId);
+            const waiting = link.calls.get(frame.id);
+            link.calls.delete(frame.id);
+            if (waiting !== undefined) yield* Deferred.succeed(waiting, frame.outcome);
+            return;
+          }
+          case "bye": {
+            // Its deliveries and its abilities go with it.
+            const bots = yield* abilities.botsOn(deviceId);
             yield* sql`DELETE FROM phone_links WHERE device_id = ${deviceId}`.pipe(Effect.orDie);
+            yield* abilities.announce(bots);
             return yield* new Ended({ code: SAID_GOODBYE });
+          }
         }
       });
 
@@ -177,9 +226,13 @@ export const layer = Layer.effect(
       yield* Effect.raceFirst(frames, greetedInTime).pipe(
         Effect.catchTag("Ended", ({ code }) => connection.close(code)),
         Effect.ensuring(
-          Effect.sync(() => {
+          Effect.gen(function* () {
             if (links.get(deviceId) === link) links.delete(deviceId);
             if (greeting.get(deviceId) === link) greeting.delete(deviceId);
+            // No answer comes now: each call still waiting hears so at once.
+            for (const waiting of link.calls.values())
+              yield* Deferred.fail(waiting, new LinkClosed());
+            link.calls.clear();
           }),
         ),
       );
@@ -189,6 +242,27 @@ export const layer = Layer.effect(
 
     const openSince = (deviceId: DeviceId) => Effect.sync(() => links.get(deviceId)?.since ?? null);
 
-    return PhoneLinks.of({ serve, open, openSince });
+    const call = Effect.fn("PhoneLinks.call")(function* (
+      deviceId: DeviceId,
+      request: PhoneRequest,
+    ) {
+      const link = links.get(deviceId);
+      if (link === undefined) return yield* new PhoneCallFailed({ reason: "out-of-reach" });
+      const id = PhoneCallId.make(yield* ids.make("call"));
+      const answer = yield* Deferred.make<PhoneOutcome, LinkClosed>();
+      link.calls.set(id, answer);
+      const outcome = yield* link.send({ type: "call", id, request }).pipe(
+        Effect.andThen(Deferred.await(answer)),
+        Effect.timeoutOption(CALL_WAIT),
+        Effect.ensuring(Effect.sync(() => link.calls.delete(id))),
+        Effect.catchTag("LinkClosed", () => Effect.succeedNone),
+      );
+      if (Option.isNone(outcome)) return yield* new PhoneCallFailed({ reason: "unanswered" });
+      if (outcome.value._tag === "done") return outcome.value.value;
+      const { reason, detail } = outcome.value;
+      return yield* new PhoneCallFailed(detail === undefined ? { reason } : { reason, detail });
+    });
+
+    return PhoneLinks.of({ serve, open, openSince, call });
   }),
 );

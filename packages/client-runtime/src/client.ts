@@ -48,6 +48,8 @@ import type {
   CommandId,
   Device,
   DeviceId,
+  PhoneAbility,
+  PhoneAbilityGrant,
   DeviceToken,
   EngineStatus as EngineStatusValue,
   EntryId,
@@ -844,6 +846,18 @@ export interface J3Client {
     readonly turnOn: () => Promise<Actions.IntentResult<TailscaleTurned>>;
     readonly turnOff: () => Promise<Actions.IntentResult<TailscaleTurned>>;
   };
+  /**
+   * What this phone lets bots use (decision 0129): each ability on, with its
+   * bots. Only the phone itself reads and changes its own.
+   */
+  readonly phoneAbilities: {
+    readonly read: () => Promise<Actions.IntentResult<ReadonlyArray<PhoneAbilityGrant>>>;
+    /** On for `botIds`, or off with null; answers the abilities as they are then. */
+    readonly set: (
+      ability: PhoneAbility,
+      botIds: ReadonlyArray<BotId> | null,
+    ) => Promise<Actions.IntentResult<ReadonlyArray<PhoneAbilityGrant>>>;
+  };
 
   /** Each AI account's sign-in, as this client follows it, by provider id; see `ProviderSetup`. */
   readonly signIns: Readable<ReadonlyMap<ProviderId, ProviderSetup.SignInView>>;
@@ -1348,6 +1362,20 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
       run.promise(
         services.devices.startPairing.pipe(Effect.exit, Effect.map(Actions.intentResult)),
       ),
+    phoneAbilities: {
+      read: () =>
+        run.promise(
+          connection
+            .call((rpc) => rpc["phone.abilities"]())
+            .pipe(Effect.exit, Effect.map(Actions.intentResult)),
+        ),
+      set: (ability, botIds) =>
+        run.promise(
+          connection
+            .call((rpc) => rpc["phone.setAbility"]({ ability, botIds }))
+            .pipe(Effect.exit, Effect.map(Actions.intentResult)),
+        ),
+    },
     tailscale: {
       status: () =>
         run.promise(

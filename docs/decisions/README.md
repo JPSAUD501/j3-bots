@@ -123,5 +123,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0126](0126-j3-browsers-icon-is-the-mark-with-a-bots-pointer.md) | J3 Browser's icon is the mark with a bot's pointer over it | Accepted for 0.19 |
 | [0127](0127-a-routine-watches-a-part-of-a-page-and-runs-when-it-changes.md) | A routine watches a part of a page, and runs when it changes | Accepted for 0.19 |
 | [0128](0128-the-android-app-keeps-its-own-link-to-the-server-and-notifications-come-over-it.md) | The Android app keeps its own link to the server, and notifications come over it | Accepted for 0.19 |
+| [0129](0129-a-bot-uses-the-phone-over-its-link-with-what-the-person-turns-on-there.md) | A bot uses the phone over its link, with what the person turns on there | Accepted for 0.19 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

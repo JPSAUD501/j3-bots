@@ -151,6 +151,17 @@ export {
   preApprovedTools,
   type ServerBrowserProblem,
 } from "./browserTools.ts";
+export {
+  PHONE_CONTACTS_DEFAULT,
+  PHONE_EVENTS_DAYS,
+  PHONE_EVENTS_DEFAULT,
+  PHONE_NOTES,
+  PHONE_PHOTOS_DEFAULT,
+  type PhoneToolInput,
+  type PhoneToolName,
+  phoneToolList,
+  phoneTools,
+} from "./phoneTools.ts";
 export { sharedSkills } from "./skills.ts";
 export { defuseTags } from "./text.ts";
 export { THEME_GUIDE } from "./themeGuide.ts";

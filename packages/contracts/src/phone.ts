@@ -2,6 +2,7 @@
 import * as Schema from "effect/Schema";
 import { DeviceId, EntryId, Language, PositiveInt } from "./base.ts";
 import { EntryTarget } from "./entry.ts";
+import { type PhoneAbility } from "./phoneAbility.ts";
 import { NotificationKind } from "./rpc.ts";
 
 /**
@@ -32,6 +33,248 @@ export const PhoneNotificationId = Schema.String.check(
 ).pipe(Schema.brand("PhoneNotificationId"));
 export type PhoneNotificationId = typeof PhoneNotificationId.Type;
 
+/** One call to a phone, which its answer names. */
+export const PhoneCallId = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)).pipe(
+  Schema.brand("PhoneCallId"),
+);
+export type PhoneCallId = typeof PhoneCallId.Type;
+
+/** A moment as a phone reads and writes it: ISO 8601 to the minute or finer, with its offset. */
+export const PhoneDateTime = Schema.String.check(
+  Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/),
+);
+export type PhoneDateTime = typeof PhoneDateTime.Type;
+
+/** A day, as an all-day event's start and end are: ISO 8601, `YYYY-MM-DD`. */
+export const PhoneDate = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/));
+
+/** An item's id on the phone (an event's, a contact's, a photo's), as the phone gave it. */
+export const PhoneItemId = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64));
+
+const text = (maximum: number) => Schema.String.check(Schema.isMaxLength(maximum));
+const someText = (maximum: number) =>
+  Schema.String.check(Schema.isTrimmed(), Schema.isMinLength(1), Schema.isMaxLength(maximum));
+
+/**
+ * When an event is: from `start` to `end`, moments with their offset, or for
+ * an all-day event the first day and the day after the last.
+ */
+const EventTime = {
+  allDay: Schema.Boolean,
+  start: Schema.String,
+  end: Schema.String,
+};
+
+const isDateTime = Schema.is(PhoneDateTime);
+const isDate = Schema.is(PhoneDate);
+
+/** Whether `start` and `end` are what `allDay` says they are: days, or moments. */
+const timesFit = (event: {
+  readonly allDay: boolean;
+  readonly start: string;
+  readonly end: string;
+}) =>
+  event.allDay
+    ? (isDate(event.start) && isDate(event.end)) ||
+      "An all-day event's `start` and `end` are days, YYYY-MM-DD, `end` the day after its last."
+    : (isDateTime(event.start) && isDateTime(event.end)) ||
+      "An event's `start` and `end` are moments with their offset, as 2026-03-14T09:30:00-03:00.";
+
+/** One event of the phone's calendars. */
+export const PhoneEvent = Schema.Struct({
+  id: PhoneItemId,
+  /** The calendar it is in, by the name the phone shows. */
+  calendar: Schema.String,
+  title: Schema.String,
+  ...EventTime,
+  location: Schema.NullOr(Schema.String),
+  notes: Schema.NullOr(Schema.String),
+});
+export type PhoneEvent = typeof PhoneEvent.Type;
+
+/** A new event, or what changes of one. */
+export const PhoneEventDraft = Schema.Struct({
+  /** The calendar, by the name the phone shows; the phone's own when left out. */
+  calendar: Schema.optionalKey(someText(200)),
+  title: someText(500),
+  ...EventTime,
+  location: Schema.optionalKey(text(500)),
+  notes: Schema.optionalKey(text(4_000)),
+}).check(Schema.makeFilter(timesFit));
+export type PhoneEventDraft = typeof PhoneEventDraft.Type;
+
+const LabeledValue = <F extends Schema.Struct.Fields>(fields: F) =>
+  Schema.Struct({ ...fields, label: Schema.NullOr(Schema.String) });
+
+/** One contact on the phone: its name, numbers, addresses and what else it says. */
+export const PhoneContact = Schema.Struct({
+  id: PhoneItemId,
+  name: Schema.String,
+  phones: Schema.Array(LabeledValue({ number: Schema.String })),
+  emails: Schema.Array(LabeledValue({ address: Schema.String })),
+  organization: Schema.NullOr(Schema.String),
+  note: Schema.NullOr(Schema.String),
+});
+export type PhoneContact = typeof PhoneContact.Type;
+
+const Numbers = Schema.Array(someText(64)).check(Schema.isMaxLength(20));
+const Addresses = Schema.Array(someText(320)).check(Schema.isMaxLength(20));
+
+/** A new contact. */
+export const PhoneContactDraft = Schema.Struct({
+  name: someText(200),
+  phones: Schema.optionalKey(Numbers),
+  emails: Schema.optionalKey(Addresses),
+  organization: Schema.optionalKey(text(200)),
+  note: Schema.optionalKey(text(4_000)),
+});
+export type PhoneContactDraft = typeof PhoneContactDraft.Type;
+
+/** What changes of a contact: a list given takes the place of the one it has. */
+export const PhoneContactChanges = Schema.Struct({
+  name: Schema.optionalKey(someText(200)),
+  phones: Schema.optionalKey(Numbers),
+  emails: Schema.optionalKey(Addresses),
+  organization: Schema.optionalKey(text(200)),
+  note: Schema.optionalKey(text(4_000)),
+});
+export type PhoneContactChanges = typeof PhoneContactChanges.Type;
+
+/** One photo in the phone's gallery. */
+export const PhonePhoto = Schema.Struct({
+  id: PhoneItemId,
+  name: Schema.String,
+  /** When it was taken, or added when the phone does not know. */
+  takenAt: PhoneDateTime,
+  width: Schema.Int,
+  height: Schema.Int,
+  album: Schema.NullOr(Schema.String),
+});
+export type PhonePhoto = typeof PhonePhoto.Type;
+
+/** The most a phone sends of one photo: its longer side, in pixels, as a JPEG. */
+export const PHONE_PHOTO_EDGE = 1_024;
+
+/** At most this many items in one answer: events, contacts or photos. */
+export const PHONE_LIST_LIMIT = { events: 100, contacts: 25, photos: 50 } as const;
+
+const limit = (maximum: number) => Schema.Int.check(Schema.isBetween({ minimum: 1, maximum }));
+
+/**
+ * What a `call` asks of a phone, one action of one ability. Changes name the
+ * item by the id the phone gave it.
+ */
+export const PhoneRequest = Schema.Union([
+  Schema.Struct({
+    action: Schema.Literal("calendar.events"),
+    from: PhoneDateTime,
+    to: PhoneDateTime,
+    search: Schema.optionalKey(someText(200)),
+    limit: limit(PHONE_LIST_LIMIT.events),
+  }),
+  Schema.Struct({ action: Schema.Literal("calendar.create"), event: PhoneEventDraft }),
+  Schema.Struct({
+    action: Schema.Literal("calendar.update"),
+    id: PhoneItemId,
+    event: PhoneEventDraft,
+  }),
+  Schema.Struct({ action: Schema.Literal("calendar.delete"), id: PhoneItemId }),
+  Schema.Struct({
+    action: Schema.Literal("contacts.search"),
+    query: someText(200),
+    limit: limit(PHONE_LIST_LIMIT.contacts),
+  }),
+  Schema.Struct({ action: Schema.Literal("contacts.create"), contact: PhoneContactDraft }),
+  Schema.Struct({
+    action: Schema.Literal("contacts.update"),
+    id: PhoneItemId,
+    changes: PhoneContactChanges,
+  }),
+  Schema.Struct({
+    action: Schema.Literal("photos.search"),
+    from: Schema.optionalKey(PhoneDateTime),
+    to: Schema.optionalKey(PhoneDateTime),
+    album: Schema.optionalKey(someText(200)),
+    limit: limit(PHONE_LIST_LIMIT.photos),
+  }),
+  Schema.Struct({ action: Schema.Literal("photos.get"), id: PhoneItemId }),
+  Schema.Struct({ action: Schema.Literal("location.current") }),
+  Schema.Struct({ action: Schema.Literal("clipboard.set"), text: someText(8_000) }),
+]);
+export type PhoneRequest = typeof PhoneRequest.Type;
+export type PhoneAction = PhoneRequest["action"];
+
+/** What each action's answer holds when it is done. */
+export const PHONE_RESULTS = {
+  "calendar.events": Schema.Struct({ events: Schema.Array(PhoneEvent) }),
+  "calendar.create": Schema.Struct({ event: PhoneEvent }),
+  "calendar.update": Schema.Struct({ event: PhoneEvent }),
+  "calendar.delete": Schema.Struct({}),
+  "contacts.search": Schema.Struct({ contacts: Schema.Array(PhoneContact) }),
+  "contacts.create": Schema.Struct({ contact: PhoneContact }),
+  "contacts.update": Schema.Struct({ contact: PhoneContact }),
+  "photos.search": Schema.Struct({ photos: Schema.Array(PhonePhoto) }),
+  "photos.get": Schema.Struct({
+    photo: PhonePhoto,
+    /** The photo as a JPEG at most `PHONE_PHOTO_EDGE` on its longer side, in base64. */
+    jpeg: Schema.String,
+  }),
+  "location.current": Schema.Struct({
+    latitude: Schema.Number.check(Schema.isBetween({ minimum: -90, maximum: 90 })),
+    longitude: Schema.Number.check(Schema.isBetween({ minimum: -180, maximum: 180 })),
+    /** How far off it may be, in meters, when the phone knows. */
+    accuracyMeters: Schema.NullOr(Schema.Number),
+    /** When the phone knew it: now, or its last fix when it could get no new one. */
+    at: PhoneDateTime,
+  }),
+  "clipboard.set": Schema.Struct({}),
+} satisfies { readonly [A in PhoneAction]: Schema.Top };
+export type PhoneResult<A extends PhoneAction> = (typeof PHONE_RESULTS)[A]["Type"];
+
+/** The ability each action uses, which the person turned on for the bot that asks. */
+export const PHONE_ACTION_ABILITY: { readonly [A in PhoneAction]: PhoneAbility } = {
+  "calendar.events": "calendar",
+  "calendar.create": "calendar",
+  "calendar.update": "calendar",
+  "calendar.delete": "calendar",
+  "contacts.search": "contacts",
+  "contacts.create": "contacts",
+  "contacts.update": "contacts",
+  "photos.search": "photos",
+  "photos.get": "photos",
+  "location.current": "location",
+  "clipboard.set": "clipboard",
+};
+
+/**
+ * Why a phone did not do what a call asked. `off`: the ability is off on the
+ * phone. `permission`: Android does not let the app use it now. `not-found`:
+ * no such event, contact, photo or calendar. `unavailable`: the phone cannot
+ * now, as with its location turned off. `failed`: anything else.
+ */
+export const PhoneFailure = Schema.Literals([
+  "off",
+  "permission",
+  "not-found",
+  "unavailable",
+  "failed",
+]);
+export type PhoneFailure = typeof PhoneFailure.Type;
+
+/**
+ * How a call ended on the phone: done, with what its action answers
+ * (`PHONE_RESULTS`), which the server decodes, or not, and why, with a short
+ * detail in English for the bot.
+ */
+export const PhoneOutcome = Schema.Union([
+  Schema.TaggedStruct("done", { value: Schema.Json }),
+  Schema.TaggedStruct("failed", {
+    reason: PhoneFailure,
+    detail: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
+  }),
+]);
+export type PhoneOutcome = typeof PhoneOutcome.Type;
+
 /**
  * What a phone's link says, as JSON text (`HTTP_PATHS.phoneLink`). `hello`
  * comes first, once: the link's version and the language the app shows, which
@@ -39,15 +282,18 @@ export type PhoneNotificationId = typeof PhoneNotificationId.Type;
  * the phone is awake. `received` once the phone has taken a notification,
  * shown or, with notifications blocked on the phone, passed over: its
  * delivery ends. `bye` when the person turns the link off: the server stops
- * keeping notifications for the phone.
+ * keeping notifications for the phone. `answer` once the phone has done what
+ * a `call` asked, or could not.
  *
- * The server passes over a frame it does not know.
+ * The server passes over a frame it does not know, and an answer to no call
+ * it waits on.
  */
 export const PhoneClientFrame = Schema.Union([
   Schema.Struct({ type: Schema.Literal("hello"), protocol: PositiveInt, language: Language }),
   Schema.Struct({ type: Schema.Literal("ping") }),
   Schema.Struct({ type: Schema.Literal("received"), id: PhoneNotificationId }),
   Schema.Struct({ type: Schema.Literal("bye") }),
+  Schema.Struct({ type: Schema.Literal("answer"), id: PhoneCallId, outcome: PhoneOutcome }),
 ]);
 export type PhoneClientFrame = typeof PhoneClientFrame.Type;
 
@@ -70,7 +316,9 @@ export type PhoneNotificationData = typeof PhoneNotificationData.Type;
  * phone said: its title and body, the kind that names its Android channel,
  * and what a tap opens. The phone shows it under its entry, so a later one
  * about the same entry, or the same one sent again on a new link, takes the
- * place of the one still shown.
+ * place of the one still shown. `call` asks the phone to do one thing a bot
+ * asked for, with an ability the person turned on there; the phone answers
+ * it with an `answer` of the same id.
  *
  * A phone passes over a frame it does not know.
  */
@@ -84,6 +332,7 @@ export const PhoneServerFrame = Schema.Union([
     body: Schema.String,
     data: PhoneNotificationData,
   }),
+  Schema.Struct({ type: Schema.Literal("call"), id: PhoneCallId, request: PhoneRequest }),
 ]);
 export type PhoneServerFrame = typeof PhoneServerFrame.Type;
 

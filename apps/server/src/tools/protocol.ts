@@ -90,6 +90,13 @@ export const CONNECTOR_CALL_DEADLINE = Duration.minutes(61);
  */
 export const BROWSER_CALL_DEADLINE = Duration.minutes(3);
 
+/**
+ * How long the bridge waits for the answer to a `phone_*` call: the match of
+ * a change with its turn at its longest (`ADMISSION_DEADLINE`), then the
+ * server's own wait for the phone, which answers first.
+ */
+export const PHONE_CALL_DEADLINE = Duration.seconds(45);
+
 /** Where the bridge forwards a call: `POST` a `ToolCallRequest`, answered with a `ToolCallResponse`. */
 export const TOOL_CALL_PATH = "/tools/call";
 

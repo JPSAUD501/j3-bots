@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  type BotId,
   DeviceId,
   NotAuthenticated,
   NotFound,
@@ -21,6 +22,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { transactional } from "../persistence/transaction.ts";
+import { PhoneAbilities } from "../phone/PhoneAbilities.ts";
 
 /** How a socket upgrade proves which device it is. */
 export type SocketCredential =
@@ -84,6 +86,7 @@ export const layer = Layer.effect(
   DeviceAuth,
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
+    const abilities = yield* PhoneAbilities;
     const transaction = transactional(sql);
     const digest = yield* Digest.Digest;
     const random = yield* SecureRandom.SecureRandom;
@@ -185,15 +188,18 @@ export const layer = Layer.effect(
     ): Effect.Effect<A, E, R> =>
       Effect.gen(function* () {
         const at = DateTime.formatIso(yield* DateTime.now);
-        const [revoked, result] = yield* Effect.gen(function* () {
+        const [revoked, released, result] = yield* Effect.gen(function* () {
           const rows = yield* mark(at).pipe(Effect.orDie);
-          // A revoked phone is never notified again: its link's row, and the
-          // notifications kept for it, go with it.
+          // A revoked phone is never notified again, nor used by a bot: its
+          // link's row goes, and the notifications and abilities kept for it with it.
+          const bots: Array<BotId> = [];
           for (const { id } of rows) {
+            bots.push(...(yield* abilities.botsOn(id)));
             yield* sql`DELETE FROM phone_links WHERE device_id = ${id}`.pipe(Effect.orDie);
           }
-          return [rows, yield* effect] as const;
+          return [rows, bots, yield* effect] as const;
         }).pipe(transaction);
+        yield* abilities.announce(released);
         for (const { id } of revoked) {
           for (const [value, ticket] of tickets) if (ticket.deviceId === id) tickets.delete(value);
           const revocation = revocations.get(id);

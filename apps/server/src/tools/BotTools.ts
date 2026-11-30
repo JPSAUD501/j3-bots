@@ -15,6 +15,9 @@ import {
   MAX_BOOKMARKS,
   OTHER_BOOKMARKS,
   MAX_THEME_BACKGROUND_SIZE,
+  PHONE_RESULTS,
+  type PhoneAbility,
+  PhoneRequest,
   Profile,
   type Room,
   RoomId,
@@ -36,6 +39,13 @@ import {
   inputCapRefusal,
   isConnectorTool,
   MANAGEMENT_REFUSED,
+  PHONE_CONTACTS_DEFAULT,
+  PHONE_EVENTS_DAYS,
+  PHONE_EVENTS_DEFAULT,
+  PHONE_NOTES,
+  PHONE_PHOTOS_DEFAULT,
+  type PhoneToolName,
+  phoneTools,
   THEME_GUIDE,
   THEME_NOTES,
   type ToolInput,
@@ -69,6 +79,8 @@ import {
 import { ConnectorInputs } from "../connectors/ConnectorInputs.ts";
 import { type CallPlace, ConnectorSteps } from "../turns/ConnectorSteps.ts";
 import { Memory } from "../memory/Memory.ts";
+import { type AbilityPhone, PhoneAbilities } from "../phone/PhoneAbilities.ts";
+import { type PhoneCallFailed, PhoneLinks } from "../phone/PhoneLinks.ts";
 import { Rooms } from "../rooms/Rooms.ts";
 import { Routines } from "../routines/Routines.ts";
 import { CredentialFills } from "../secrets/Fill.ts";
@@ -244,6 +256,8 @@ export const layer = Layer.effect(
     const themes = yield* Themes;
     const bookmarks = yield* Bookmarks;
     const browser = yield* Browser;
+    const phoneAbilities = yield* PhoneAbilities;
+    const phoneLinks = yield* PhoneLinks;
     const readWorkspaceFile = yield* workspaceReader;
 
     /** What a bot's read of a connector reaches: the operator, when the connector's server asks for something. */
@@ -1082,6 +1096,268 @@ export const layer = Layer.effect(
     const isBrowserToolName = (name: string): name is BrowserToolName =>
       Object.hasOwn(browserHandlers, name);
 
+    /**
+     * The phone a bot's call reaches: the one it named, or the only one that
+     * lets it use the ability. Refused when none does, or the bot must say which.
+     */
+    const phoneFor = Effect.fn("BotTools.phoneFor")(function* (
+      botId: BotId,
+      ability: PhoneAbility,
+      named: string | undefined,
+    ) {
+      const phones = yield* phoneAbilities.phonesFor(botId, ability);
+      const [only] = phones;
+      if (only === undefined) return yield* new Refused({ reason: PHONE_NOTES.notAllowed });
+      if (named === undefined && phones.length === 1) return only;
+      const wanted = named?.toLocaleLowerCase();
+      const found = phones.find((phone) => phone.name.toLocaleLowerCase() === wanted);
+      if (found === undefined) {
+        return yield* new Refused({ reason: PHONE_NOTES.which(phones.map(({ name }) => name)) });
+      }
+      return found;
+    });
+
+    /** Why a phone did nothing, or may not have, as the bot reads it. */
+    const phoneRefusal = (phone: AbilityPhone, failed: PhoneCallFailed): Refused => {
+      switch (failed.reason) {
+        case "out-of-reach":
+          return new Refused({
+            reason: PHONE_NOTES.outOfReach(phone.name, DateTime.formatIso(phone.heardAt)),
+          });
+        case "unanswered":
+          return new Refused({ reason: PHONE_NOTES.unanswered });
+        default: {
+          const said = PHONE_NOTES.failed[failed.reason];
+          return new Refused({
+            reason: failed.detail === undefined ? said : `${said} ${failed.detail}`,
+          });
+        }
+      }
+    };
+
+    /**
+     * Asks the phone to do `request`, checked as the link carries it, and
+     * answers its result as `R` reads it, ready for the bot.
+     */
+    const askPhone = Effect.fnUntraced(function* <R extends Schema.Codec<unknown, unknown>>(
+      phone: AbilityPhone,
+      request: typeof PhoneRequest.Encoded,
+      result: R,
+    ) {
+      const checked = yield* Schema.decodeEffect(PhoneRequest)(request, DECODE_OPTIONS).pipe(
+        Effect.mapError((error) => new Refused({ reason: error.message })),
+      );
+      const value = yield* phoneLinks
+        .call(phone.deviceId, checked)
+        .pipe(Effect.mapError((failed) => phoneRefusal(phone, failed)));
+      const read = yield* Schema.decodeEffect(result)(value).pipe(
+        Effect.mapError(
+          () =>
+            new Refused({
+              reason:
+                "The phone answered in a way this J3 Bots does not read: the app on it may need an update.",
+            }),
+        ),
+      );
+      return { read, json: yield* encodeJson(result)(read).pipe(Effect.orDie) };
+    });
+
+    /** A phone tool's answer: the phone it reaches, then what it does there. */
+    const phoneHandler = <N extends PhoneToolName>(
+      tool: N,
+      run: (
+        input: (typeof phoneTools)[N]["input"]["Type"],
+        phone: AbilityPhone,
+        call: Call,
+      ) => Effect.Effect<Answered, Refused | TurnToolRetry>,
+    ) =>
+      framedHandler(phoneTools[tool].input, (input, call) =>
+        Effect.gen(function* () {
+          const phone = yield* phoneFor(call.caller.botId, phoneTools[tool].ability, input.phone);
+          // A change is claimed for its turn first, as its permission mode let it run, and once.
+          if (phoneTools[tool].asks) yield* claim(tool, call);
+          return yield* run(input, phone, call);
+        }),
+      );
+
+    const result = (value: Schema.Json): Answered => ({ _tag: "result", value });
+
+    /** An event as `phone_calendar_change` gives it, as the phone takes it. */
+    const draftOf = (
+      event: NonNullable<(typeof phoneTools)["phone_calendar_change"]["input"]["Type"]["event"]>,
+    ) => ({
+      ...(event.calendar === undefined ? {} : { calendar: event.calendar }),
+      title: event.title,
+      allDay: event.all_day ?? false,
+      start: event.start,
+      end: event.end,
+      ...(event.location === undefined ? {} : { location: event.location }),
+      ...(event.notes === undefined ? {} : { notes: event.notes }),
+    });
+
+    /** Each field of a contact `phone_contacts_change` names, as the phone takes it. */
+    const contactFieldsOf = (
+      input: (typeof phoneTools)["phone_contacts_change"]["input"]["Type"],
+    ) => ({
+      ...(input.name === undefined ? {} : { name: input.name }),
+      ...(input.phones === undefined ? {} : { phones: input.phones }),
+      ...(input.emails === undefined ? {} : { emails: input.emails }),
+      ...(input.organization === undefined ? {} : { organization: input.organization }),
+      ...(input.note === undefined ? {} : { note: input.note }),
+    });
+
+    const phoneHandlers: {
+      readonly [N in PhoneToolName]: (
+        call: Call,
+      ) => Effect.Effect<Answered, Refused | TurnToolRetry>;
+    } = {
+      phone_calendar_events: phoneHandler("phone_calendar_events", (input, phone) =>
+        Effect.gen(function* () {
+          const from = input.from ?? DateTime.formatIso(yield* DateTime.now);
+          // A `from` that is no moment is refused as the request is checked.
+          const to =
+            input.to ??
+            Option.match(DateTime.make(from), {
+              onNone: () => from,
+              onSome: (start) =>
+                DateTime.formatIso(DateTime.add(start, { days: PHONE_EVENTS_DAYS })),
+            });
+          const { json } = yield* askPhone(
+            phone,
+            {
+              action: "calendar.events",
+              from,
+              to,
+              ...(input.search === undefined ? {} : { search: input.search }),
+              limit: input.limit ?? PHONE_EVENTS_DEFAULT,
+            },
+            PHONE_RESULTS["calendar.events"],
+          );
+          return result(json);
+        }),
+      ),
+      phone_calendar_change: phoneHandler("phone_calendar_change", (input, phone) =>
+        Effect.gen(function* () {
+          // The tool's own check makes sure each action has what it needs.
+          const { action, id, event } = input;
+          if (action === "delete" && id !== undefined) {
+            yield* askPhone(
+              phone,
+              { action: "calendar.delete", id },
+              PHONE_RESULTS["calendar.delete"],
+            );
+            return result({ status: "deleted" });
+          }
+          if (action === "update" && id !== undefined && event !== undefined) {
+            const { json } = yield* askPhone(
+              phone,
+              { action: "calendar.update", id, event: draftOf(event) },
+              PHONE_RESULTS["calendar.update"],
+            );
+            return result(json);
+          }
+          if (action === "create" && event !== undefined) {
+            const { json } = yield* askPhone(
+              phone,
+              { action: "calendar.create", event: draftOf(event) },
+              PHONE_RESULTS["calendar.create"],
+            );
+            return result(json);
+          }
+          return yield* new Refused({ reason: "That action needs `id` or `event`." });
+        }),
+      ),
+      phone_contacts_find: phoneHandler("phone_contacts_find", (input, phone) =>
+        Effect.map(
+          askPhone(
+            phone,
+            {
+              action: "contacts.search",
+              query: input.query,
+              limit: input.limit ?? PHONE_CONTACTS_DEFAULT,
+            },
+            PHONE_RESULTS["contacts.search"],
+          ),
+          ({ json }) => result(json),
+        ),
+      ),
+      phone_contacts_change: phoneHandler("phone_contacts_change", (input, phone) =>
+        Effect.gen(function* () {
+          // The tool's own check makes sure each action has what it needs.
+          const { action, id, name } = input;
+          if (action === "update" && id !== undefined) {
+            const { json } = yield* askPhone(
+              phone,
+              { action: "contacts.update", id, changes: contactFieldsOf(input) },
+              PHONE_RESULTS["contacts.update"],
+            );
+            return result(json);
+          }
+          if (action === "create" && name !== undefined) {
+            const { json } = yield* askPhone(
+              phone,
+              { action: "contacts.create", contact: { ...contactFieldsOf(input), name } },
+              PHONE_RESULTS["contacts.create"],
+            );
+            return result(json);
+          }
+          return yield* new Refused({ reason: "Creating needs `name`; updating needs `id`." });
+        }),
+      ),
+      phone_photos_find: phoneHandler("phone_photos_find", (input, phone) =>
+        Effect.map(
+          askPhone(
+            phone,
+            {
+              action: "photos.search",
+              ...(input.from === undefined ? {} : { from: input.from }),
+              ...(input.to === undefined ? {} : { to: input.to }),
+              ...(input.album === undefined ? {} : { album: input.album }),
+              limit: input.limit ?? PHONE_PHOTOS_DEFAULT,
+            },
+            PHONE_RESULTS["photos.search"],
+          ),
+          ({ json }) => result(json),
+        ),
+      ),
+      // The photo goes to the bot as an image beside what the gallery says of it.
+      phone_photo: phoneHandler("phone_photo", (input, phone) =>
+        Effect.gen(function* () {
+          const { read } = yield* askPhone(
+            phone,
+            { action: "photos.get", id: input.id },
+            PHONE_RESULTS["photos.get"],
+          );
+          return {
+            _tag: "image",
+            value: yield* encodeJson(PHONE_RESULTS["photos.get"].fields.photo)(read.photo).pipe(
+              Effect.orDie,
+            ),
+            image: { mimeType: "image/jpeg", data: read.jpeg },
+          } as const;
+        }),
+      ),
+      phone_location: phoneHandler("phone_location", (_input, phone) =>
+        Effect.map(
+          askPhone(phone, { action: "location.current" }, PHONE_RESULTS["location.current"]),
+          ({ json }) => result(json),
+        ),
+      ),
+      phone_clipboard_set: phoneHandler("phone_clipboard_set", (input, phone) =>
+        Effect.as(
+          askPhone(
+            phone,
+            { action: "clipboard.set", text: input.text },
+            PHONE_RESULTS["clipboard.set"],
+          ),
+          result({ status: "copied" }),
+        ),
+      ),
+    };
+
+    const isPhoneToolName = (name: string): name is PhoneToolName =>
+      Object.hasOwn(phoneHandlers, name);
+
     /** The answers of browser calls that change a page, by session and request. */
     interface BrowserAnswer {
       readonly answer: Deferred.Deferred<Answered, Refused>;
@@ -1164,6 +1440,7 @@ export const layer = Layer.effect(
         const run = browserHandlers[tool](call);
         return BROWSER_CHANGES.has(tool) ? oncePerRequest(tool, call, run) : run;
       }
+      if (isPhoneToolName(tool)) return phoneHandlers[tool](call);
       if (isConnectorTool(tool)) {
         return connectorCall(tool, call).pipe(
           Effect.map(({ text, isError }) => ({ _tag: "text", text, isError })),
