@@ -417,10 +417,11 @@
   }
 }
 
-/* A row's inline padding, `px-*`, plus the room the window's controls take at its sides. */
+/* A row's inline padding, `px-*`, plus the room the window's controls take at its sides. Its
+   steps are `px-*`'s, a half step included: a step it did not take would leave no room at all. */
 @utility window-px-* {
-  padding-inline-start: calc(var(--spacing) * --value(integer) + var(--controls-start));
-  padding-inline-end: calc(var(--spacing) * --value(integer) + var(--controls-end));
+  padding-inline-start: calc(var(--spacing) * --value(number) + var(--controls-start));
+  padding-inline-end: calc(var(--spacing) * --value(number) + var(--controls-end));
 }
 
 /*

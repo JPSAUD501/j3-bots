@@ -351,7 +351,7 @@ interface PinnedAppProps extends useRender.ComponentProps<"a"> {
   readonly selected: boolean;
 }
 
-/** A pinned app: its mark in its maker's color with the maker's face on it, and its name. */
+/** A pinned app: its mark in its maker's color, and its name. */
 function PinnedApp({ app, selected, render, ...props }: PinnedAppProps) {
   const own: ComponentProps<"a"> & DataAttributes = {
     className: tileClass,
@@ -360,12 +360,7 @@ function PinnedApp({ app, selected, render, ...props }: PinnedAppProps) {
     children: (
       <>
         <span className="flex size-13 items-center justify-center">
-          <AppTile
-            app={app}
-            size={46}
-            badge
-            className="[--avatar-cutout:var(--sidebar)] group-hover/row:[--avatar-cutout:var(--row-hover)] group-data-selected/row:[--avatar-cutout:var(--muted)]"
-          />
+          <AppTile app={app} size={46} />
         </span>
         <span className="max-w-full truncate text-xs font-medium">{app.name}</span>
       </>

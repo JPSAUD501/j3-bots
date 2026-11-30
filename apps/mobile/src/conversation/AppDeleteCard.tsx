@@ -43,7 +43,7 @@ export function AppDeleteCard({ entry }: { readonly entry: BotAppDeleteEntry }) 
   return (
     <CardFrame icon={Trash2} title={t("appDelete.title", { name })} attention={pending}>
       <View className="flex-row items-center gap-3">
-        <AppTile app={{ icon: entry.app.icon, madeBy }} size={36} ground="surface" />
+        <AppTile app={{ icon: entry.app.icon, madeBy }} size={36} />
         <Text numberOfLines={1} className="min-w-0 flex-1 text-base font-medium text-foreground">
           {name}
         </Text>

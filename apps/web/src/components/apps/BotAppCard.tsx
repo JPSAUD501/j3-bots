@@ -31,8 +31,8 @@ import { AppTile, useMakerName } from "./parts";
 
 // A bot's app (decision 0131), drawn in the frame a connector's app is
 // drawn in, with J3 Bots' own header over it: its icon in its maker's color,
-// its name, who made it, and pin, its own window on the desktop app, and full
-// screen. The app never reloads under the person: a new version is told in a
+// its name, and pin, its own window on the desktop app, and full screen. The
+// app is the person's: who made it shows in its versions, not over it. The app never reloads under the person: a new version is told in a
 // line over it, with Reload; an app out of view takes the new version as it
 // comes back.
 // docs/architecture/clients.md, "Bot apps".
@@ -251,7 +251,7 @@ export function BotAppBlock({
 }
 
 /**
- * Whose app it is and what the person can do with it, outside the frame,
+ * Which app it is and what the person can do with it, outside the frame,
  * where the app cannot reach. In the app's own window it is the window's top
  * row, which the window's controls share.
  */
@@ -277,23 +277,27 @@ function AppHeader({
   readonly onClose?: () => void;
 }) {
   const { t } = useI18n();
-  const maker = useMakerName(app.madeBy);
   const pinnable = summary !== null && !summary.archived;
+  const standing =
+    status === "offline"
+      ? t("botApp.offline")
+      : status === "read-only"
+        ? t("botApp.readOnly")
+        : null;
   return (
     <figcaption
       className={cn(
         "flex shrink-0 items-center gap-2.5 border-b border-border",
-        ownWindow ? "window-row h-11 window-px-2.5" : "min-h-11 px-2.5",
+        // In its own window, as far in from the window's edges as the main window's rows.
+        ownWindow ? "window-row h-11 window-px-3" : "min-h-11 px-2.5",
       )}
     >
       <AppTile app={app} size={28} />
       <span className="flex min-w-0 flex-1 flex-col leading-tight">
         <span className="truncate text-sm font-medium text-foreground">{app.name}</span>
-        <span className="truncate text-2xs text-muted-foreground">
-          {t("botApp.by", { bot: maker })}
-          {status === "offline" && <> · {t("botApp.offline")}</>}
-          {status === "read-only" && <> · {t("botApp.readOnly")}</>}
-        </span>
+        {standing !== null && (
+          <span className="truncate text-2xs text-muted-foreground">{standing}</span>
+        )}
       </span>
       {pinnable && (
         <Button
@@ -505,7 +509,7 @@ function BotAppFrame({
   return (
     <AppFrame
       stageKey={view.app.id}
-      title={t("botApp.title", { name: shown.name, bot: maker })}
+      title={shown.name}
       header={
         <StagedHeader shown={shown} appId={view.app.id} stage={stage} mode={mode} modes={modes} />
       }
@@ -526,7 +530,7 @@ function BotAppFrame({
   );
 }
 
-/** The header over an app full screen or pinned: its name and maker, and the way back to the reply. */
+/** The header over an app full screen or pinned: its name, and the way back to the reply. */
 function StagedHeader({
   shown,
   appId,
@@ -541,15 +545,11 @@ function StagedHeader({
   readonly modes: ReadonlyArray<ConnectorAppDisplayMode>;
 }) {
   const { t } = useI18n();
-  const maker = useMakerName(shown.madeBy);
   return (
     <div className="flex min-h-11 items-center gap-2.5 border-b border-border px-2.5">
       <AppTile app={shown} size={28} />
-      <span className="flex min-w-0 flex-1 flex-col leading-tight">
-        <span className="truncate text-sm font-medium text-foreground">{shown.name}</span>
-        <span className="truncate text-2xs text-muted-foreground">
-          {t("botApp.by", { bot: maker })}
-        </span>
+      <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
+        {shown.name}
       </span>
       {mode === "pip" && modes.includes("fullscreen") && (
         <Button
