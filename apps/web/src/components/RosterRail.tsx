@@ -165,15 +165,15 @@ interface RailAppProps extends useRender.ComponentProps<"a"> {
   readonly selected: boolean;
 }
 
-/** A pinned app on the rail: its mark with its maker's face, which opens it. */
+/** A pinned app on the rail: its mark, which opens it. */
 function RailApp({ app, selected, render, ...props }: RailAppProps) {
   const own: ComponentProps<"a"> & DataAttributes = {
     "aria-label": app.name,
     "aria-current": selected ? "page" : undefined,
     "data-selected": selected ? "" : undefined,
     className:
-      "pressable flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent data-selected:bg-muted [--avatar-cutout:var(--sidebar)]",
-    children: <AppTile app={app} size={32} badge />,
+      "pressable flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent data-selected:bg-muted",
+    children: <AppTile app={app} size={32} />,
   };
   return useRender({ defaultTagName: "a", render, props: mergeProps<"a">(own, props) });
 }

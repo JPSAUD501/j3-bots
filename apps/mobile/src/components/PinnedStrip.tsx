@@ -285,7 +285,7 @@ function PinnedApp({
   readonly onOpen?: () => void;
   readonly onMenu?: (anchor: MenuAnchor) => void;
 }) {
-  const { pressed, props } = useTilePress(onOpen, onMenu);
+  const { props } = useTilePress(onOpen, onMenu);
   return (
     <PressScale
       {...props}
@@ -300,12 +300,7 @@ function PinnedApp({
         style={{ width: PIN_AVATAR, height: PIN_AVATAR }}
         className="items-center justify-center"
       >
-        <AppTile
-          app={app}
-          size={APP_MARK}
-          badge
-          ground={selected || pressed ? "muted" : "background"}
-        />
+        <AppTile app={app} size={APP_MARK} />
       </View>
       <Text numberOfLines={1} className="max-w-full text-sm font-medium text-foreground">
         {app.name}

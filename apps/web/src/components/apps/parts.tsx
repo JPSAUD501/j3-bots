@@ -4,7 +4,6 @@ import { useBots, useI18n } from "../../app/context";
 import { tintOf } from "../../lib/botTint";
 import { cn } from "../../lib/cn";
 import { deferred } from "../../lib/deferred";
-import { FaceOf } from "../avatar/FaceOf";
 
 // The icons are fetched the first time an app is drawn: a roster with no app
 // pinned loads none of them.
@@ -21,18 +20,15 @@ export function useMakerName(madeBy: BotId): string {
 
 /**
  * An app's mark: its icon on a rounded square in the color of the bot that
- * made it, neutral once that bot is deleted. With `badge`, the maker's face
- * sits on its corner, as on a Pinned tile, where it says whose app it is.
+ * made it, neutral once that bot is deleted.
  */
 export function AppTile({
   app,
   size,
-  badge = false,
   className,
 }: {
   app: Pick<BotAppSummary, "icon" | "madeBy">;
   size: number;
-  badge?: boolean;
   className?: string;
 }) {
   const maker = useBots().get(app.madeBy);
@@ -40,18 +36,13 @@ export function AppTile({
     <span
       aria-hidden
       className={cn(
-        "relative inline-flex shrink-0 items-center justify-center rounded-[28%] bg-[color-mix(in_oklab,var(--tint)_16%,var(--background))] text-(--tint)",
+        "inline-flex shrink-0 items-center justify-center rounded-[28%] bg-[color-mix(in_oklab,var(--tint)_16%,var(--background))] text-(--tint)",
         tintOf(maker?.profile.avatar ?? null),
         className,
       )}
       style={{ width: size, height: size }}
     >
       <AppGlyph icon={app.icon} size={size * 0.48} />
-      {badge && (
-        <span className="absolute -end-1 -bottom-1 inline-flex">
-          <FaceOf botId={app.madeBy} size={Math.round(size * 0.38)} cutout />
-        </span>
-      )}
     </span>
   );
 }

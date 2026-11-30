@@ -52,7 +52,6 @@ import {
   Wrench,
 } from "lucide-react-native";
 import { View } from "react-native";
-import { type AvatarGround, BotAvatar } from "../components/avatar/BotAvatar.tsx";
 import { useBotInk } from "../conversation/tint.ts";
 import { useI18n } from "../i18n.ts";
 import { useBots } from "../presentation.tsx";
@@ -123,61 +122,37 @@ export function useMakerName(madeBy: BotId): string {
 
 /**
  * An app's mark: its icon on a rounded square washed in the color of the
- * bot that made it, neutral once that bot is deleted. With `badge`, the
- * maker's face sits on its corner, as on a Pinned tile, where it says whose
- * app it is; `ground` is what the tile sits on, which the face's cutout takes.
+ * bot that made it, neutral once that bot is deleted.
  */
 export function AppTile({
   app,
   size,
-  badge = false,
-  ground = "background",
 }: {
   readonly app: Pick<BotAppSummary, "icon" | "madeBy">;
   readonly size: number;
-  readonly badge?: boolean;
-  readonly ground?: AvatarGround;
 }) {
   const maker = useBots().get(app.madeBy) ?? null;
   const ink = useBotInk(maker?.profile.avatar ?? null);
   const Glyph = appIcons[app.icon];
-  const face = Math.round(size * 0.42);
   return (
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={{ width: size, height: size }}
+      className="items-center justify-center overflow-hidden bg-background"
+      style={{ width: size, height: size, borderRadius: size * 0.28 }}
     >
       <View
-        className="items-center justify-center overflow-hidden bg-background"
-        style={{ width: size, height: size, borderRadius: size * 0.28 }}
-      >
-        <View
-          style={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: ink,
-            opacity: 0.16,
-          }}
-        />
-        <Glyph size={Math.round(size * 0.48)} color={ink} />
-      </View>
-      {badge && maker !== null && (
-        <View style={{ position: "absolute", right: -4, bottom: -4 }}>
-          <BotAvatar
-            avatar={maker.profile.avatar}
-            seed={maker.id}
-            state="idle"
-            size={face}
-            ground={ground}
-            cutout
-            still
-          />
-        </View>
-      )}
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: ink,
+          opacity: 0.16,
+        }}
+      />
+      <Glyph size={Math.round(size * 0.48)} color={ink} />
     </View>
   );
 }

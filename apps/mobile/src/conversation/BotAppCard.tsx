@@ -36,7 +36,7 @@ import { EntryWidths } from "./widths.ts";
 
 // A bot's app on Android (decision 0131), drawn in the frame a connector's
 // app is drawn in, with J3 Bots' own header over it: its icon in its
-// maker's color, its name, who made it, and pin and full screen. A new
+// maker's color, its name, and pin and full screen. A new
 // version is told in a line over it, with Reload; an archived app only
 // reads, with Unarchive. docs/architecture/clients.md, "Bot apps".
 
@@ -163,16 +163,14 @@ export function BotAppBlock({
 
 /** A bot's app full screen over the conversation, with the bot's new reply over its lower part. */
 export function FullScreenBotApp({ app }: { readonly app: BotAppShown }) {
-  const { t } = useI18n();
   const { show, replies } = useAppStage();
-  const maker = useMakerName(app.madeBy);
   const live = useHeldBotApp(app, true);
   const state = useLiveState(live, app);
   return (
     <AnimatedView
       entering={settleIn(springs.soft)}
       className="flex-1"
-      accessibilityLabel={t("botApp.title", { name: app.name, bot: maker })}
+      accessibilityLabel={app.name}
     >
       <StagedHeader app={app} onClose={() => void show(app.id, "inline")} />
       {live !== null && state.frame !== null ? (
@@ -223,9 +221,9 @@ export function PinnedBotApp({ app }: { readonly app: BotAppShown }) {
 const OWN_SCREEN: ReadonlyArray<ConnectorAppDisplayMode> = ["fullscreen"];
 
 /**
- * An app on its own screen, filling it, under who made it and, as its card
- * in a reply says, whether it is offline or read-only, a newer version, or
- * that it is archived. It runs while the screen is open.
+ * An app on its own screen, filling it, under what its card in a reply says:
+ * whether it is offline or read-only, a newer version, or that it is
+ * archived. It runs while the screen is open.
  */
 export function OwnBotApp({ app }: { readonly app: BotAppSummary }) {
   const { t } = useI18n();
@@ -250,21 +248,22 @@ export function OwnBotApp({ app }: { readonly app: BotAppSummary }) {
   useEffect(() => lives.endAll, [lives]);
   const live = useReadable(lives.lives).get(app.id) ?? null;
   const state = useLiveState(live, shown);
-  const maker = useMakerName(madeBy);
   const status = state.frame === null ? null : state.status;
-  const by = t("botApp.by", { bot: maker });
+  const standing =
+    status === "offline"
+      ? t("botApp.offline")
+      : status === "read-only"
+        ? t("botApp.readOnly")
+        : null;
   return (
     <View className="flex-1">
-      <View className="flex-row items-center gap-2 border-b border-border px-4 py-2">
-        <AppTile app={app} size={20} />
-        <Text numberOfLines={1} className="min-w-0 flex-1 text-xs text-muted-foreground">
-          {status === "offline"
-            ? `${by} · ${t("botApp.offline")}`
-            : status === "read-only"
-              ? `${by} · ${t("botApp.readOnly")}`
-              : by}
-        </Text>
-      </View>
+      {standing !== null && (
+        <View className="border-b border-border px-4 py-2">
+          <Text numberOfLines={1} className="text-xs text-muted-foreground">
+            {standing}
+          </Text>
+        </View>
+      )}
       {live !== null && (
         <AppBar
           summary={app}
@@ -286,7 +285,7 @@ export function OwnBotApp({ app }: { readonly app: BotAppSummary }) {
   );
 }
 
-/** Whose app it is and what the person can do with it, outside the frame, where the app cannot reach. */
+/** Which app it is and what the person can do with it, outside the frame, where the app cannot reach. */
 function AppHeader({
   app,
   summary,
@@ -302,7 +301,6 @@ function AppHeader({
   readonly onExpand?: () => void;
 }) {
   const { t } = useI18n();
-  const maker = useMakerName(app.madeBy);
   const pinnable = summary !== null && !summary.archived;
   const state =
     status === "offline"
@@ -312,16 +310,16 @@ function AppHeader({
         : null;
   return (
     <View className="min-h-11 flex-row items-center gap-2.5 border-b border-border pl-2.5">
-      <AppTile app={app} size={28} ground="surface" />
+      <AppTile app={app} size={28} />
       <View className="min-w-0 flex-1">
         <Text numberOfLines={1} className="text-sm font-medium text-foreground">
           {app.name}
         </Text>
-        <Text numberOfLines={1} className="text-2xs text-muted-foreground">
-          {state === null
-            ? t("botApp.by", { bot: maker })
-            : `${t("botApp.by", { bot: maker })} · ${state}`}
-        </Text>
+        {state !== null && (
+          <Text numberOfLines={1} className="text-2xs text-muted-foreground">
+            {state}
+          </Text>
+        )}
       </View>
       {pinnable && (
         <HeaderButton
@@ -345,7 +343,7 @@ function AppHeader({
   );
 }
 
-/** The header over an app full screen or pinned: its name and maker, and the way back to the reply. */
+/** The header over an app full screen or pinned: its name, and the way back to the reply. */
 function StagedHeader({
   app,
   onExpand,
@@ -356,18 +354,12 @@ function StagedHeader({
   readonly onClose: () => void;
 }) {
   const { t } = useI18n();
-  const maker = useMakerName(app.madeBy);
   return (
     <View className="min-h-11 flex-row items-center gap-2.5 border-b border-border bg-surface pl-2.5">
-      <AppTile app={app} size={28} ground="surface" />
-      <View className="min-w-0 flex-1">
-        <Text numberOfLines={1} className="text-sm font-medium text-foreground">
-          {app.name}
-        </Text>
-        <Text numberOfLines={1} className="text-2xs text-muted-foreground">
-          {t("botApp.by", { bot: maker })}
-        </Text>
-      </View>
+      <AppTile app={app} size={28} />
+      <Text numberOfLines={1} className="min-w-0 flex-1 text-sm font-medium text-foreground">
+        {app.name}
+      </Text>
       {onExpand !== undefined && (
         <HeaderButton
           icon={Maximize2}
@@ -474,7 +466,6 @@ function BotAppFrame({
   readonly height: number | null;
   readonly madeBy: BotId;
 }) {
-  const { t } = useI18n();
   const maker = useMakerName(madeBy);
   if (NativeAppFrame === null || state.frame === null) return null;
   return (
@@ -484,7 +475,7 @@ function BotAppFrame({
         onLayout={({ nativeEvent: { layout } }) =>
           live.placed(mode, { width: layout.width, height: layout.height })
         }
-        accessibilityLabel={t("botApp.title", { name: live.app.name, bot: maker })}
+        accessibilityLabel={live.app.name}
       >
         <NativeAppFrame appKey={state.frame.key} document={state.frame.page} style={{ flex: 1 }} />
       </View>

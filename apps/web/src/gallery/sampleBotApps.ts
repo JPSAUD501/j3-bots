@@ -125,7 +125,7 @@ const listHtml = (title: string) => `<!doctype html>
   small { margin-inline-start: auto; opacity: .7; }
   form { display: flex; gap: 8px; }
   input[type=text] { flex: 1; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--color-border-primary, #ccc); background: transparent; color: inherit; }
-  button { padding: 6px 12px; border-radius: 8px; border: 0; background: var(--color-text-primary, #222); color: var(--color-background-primary, #fff); }
+  button { padding: 6px 12px; border-radius: 8px; border: 0; background: var(--color-background-inverse, #222); color: var(--color-text-inverse, #fff); }
 </style></head><body>
 <h1>${title}</h1>
 <ul id="list"></ul>

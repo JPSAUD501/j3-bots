@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { Dialog } from "@base-ui/react/dialog";
-import type { BotAppId, BotAppSummary, BotAppVersion, BotId } from "@j3-bots/contracts";
+import type { BotAppId, BotAppSummary, BotAppVersion } from "@j3-bots/contracts";
 import {
   AppWindowIcon,
   ArchiveIcon,
@@ -28,9 +28,9 @@ import type { AppsPlace, BotAppAccess } from "./access";
 import { BotAppBlock } from "./BotAppCard";
 import { AppTile } from "./parts";
 
-// Every bot app the person has, by the bot that made each, and one app on
-// its own screen (decision 0131). An app is the person's: they pin it,
-// archive it, go back to an earlier version, or delete it.
+// Every bot app the person has, and one app on its own screen (decision
+// 0131). An app is the person's, so the list is theirs, not each maker's:
+// they pin an app, archive it, go back to an earlier version, or delete it.
 
 /**
  * The Apps screen, in place of a conversation: the list, or one app on its
@@ -89,38 +89,6 @@ function ScreenHeader({
   );
 }
 
-/** A maker's apps, or the archived ones, under one heading. */
-interface AppGroup {
-  readonly key: string;
-  /** The maker, for its face; null for the archived group. */
-  readonly botId: BotId | null;
-  readonly apps: ReadonlyArray<BotAppSummary>;
-}
-
-/**
- * The apps in use by the bot that made each, in the library's order (most
- * recently published first), so the maker of the latest comes first; the
- * archived ones after, together.
- */
-const groupsOf = (apps: ReadonlyArray<BotAppSummary>): ReadonlyArray<AppGroup> => {
-  const makers = new Map<BotId, Array<BotAppSummary>>();
-  for (const app of apps) {
-    if (app.archived) continue;
-    const list = makers.get(app.madeBy) ?? [];
-    list.push(app);
-    makers.set(app.madeBy, list);
-  }
-  const groups: Array<AppGroup> = [...makers].map(([botId, list]) => ({
-    key: botId,
-    botId,
-    apps: list,
-  }));
-  const archived = apps.filter((app) => app.archived);
-  return archived.length === 0
-    ? groups
-    : [...groups, { key: "archived", botId: null, apps: archived }];
-};
-
 function AppsList({
   apps,
   access,
@@ -135,7 +103,9 @@ function AppsList({
   const { t } = useI18n();
   const [deleting, setDeleting] = useState<BotAppSummary | null>(null);
   const [archivedOpen, setArchivedOpen] = useState(false);
-  const groups = apps === null ? [] : groupsOf(apps);
+  // In the library's order, most recently published first; the archived ones after, folded.
+  const inUse = apps?.filter((app) => !app.archived) ?? [];
+  const archived = apps?.filter((app) => app.archived) ?? [];
   return (
     <section aria-label={t("apps.title")} className="flex min-h-0 flex-1 flex-col">
       <div className="@tablet:hidden">
@@ -152,9 +122,14 @@ function AppsList({
           ) : apps.length === 0 ? (
             <p className="py-8 text-sm text-muted-foreground">{t("apps.empty")}</p>
           ) : (
-            groups.map((group) =>
-              group.botId === null ? (
-                <section key={group.key} aria-label={t("apps.archivedGroup")} className="mt-5">
+            <>
+              {inUse.length > 0 && (
+                <div className="mt-4">
+                  <AppRows apps={inUse} access={access} appLink={appLink} onDelete={setDeleting} />
+                </div>
+              )}
+              {archived.length > 0 && (
+                <section aria-label={t("apps.archivedGroup")} className="mt-5">
                   <button
                     type="button"
                     aria-expanded={archivedOpen}
@@ -166,53 +141,23 @@ function AppsList({
                     ) : (
                       <ChevronRightIcon aria-hidden className="size-3.5" />
                     )}
-                    {t("apps.archivedGroup")} · {group.apps.length}
+                    {t("apps.archivedGroup")} · {archived.length}
                   </button>
                   {archivedOpen && (
                     <AppRows
-                      apps={group.apps}
+                      apps={archived}
                       access={access}
                       appLink={appLink}
                       onDelete={setDeleting}
                     />
                   )}
                 </section>
-              ) : (
-                <MakerGroup key={group.key} botId={group.botId}>
-                  <AppRows
-                    apps={group.apps}
-                    access={access}
-                    appLink={appLink}
-                    onDelete={setDeleting}
-                  />
-                </MakerGroup>
-              ),
-            )
+              )}
+            </>
           )}
         </div>
       </div>
       <DeleteAppDialog app={deleting} access={access} onClose={() => setDeleting(null)} />
-    </section>
-  );
-}
-
-/** One maker's apps, under its face and name; a deleted bot's under the words for one. */
-function MakerGroup({
-  botId,
-  children,
-}: {
-  readonly botId: BotId;
-  readonly children: ReactElement;
-}) {
-  const { t } = useI18n();
-  const name = useBots().get(botId)?.profile.name ?? t("bot.unknown");
-  return (
-    <section aria-label={name} className="mt-5">
-      <h3 className="flex items-center gap-2 py-1 text-xs font-medium text-muted-foreground">
-        <FaceOf botId={botId} size={18} />
-        {name}
-      </h3>
-      {children}
     </section>
   );
 }

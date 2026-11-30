@@ -95,6 +95,36 @@ const answeredOnTheEnd: Feature = {
   pulls: [490],
 };
 
+const appWindow: Feature = {
+  title: {
+    en: "An app’s window keeps clear of the window’s buttons",
+    "pt-BR": "A janela de um app não fica embaixo dos botões da janela",
+  },
+  body: [
+    {
+      en: "In an app’s own window, its icon sat against the window’s edge and Pin under the window’s close button. Its header now sits as far in from the edges as the main window’s, beside the window’s buttons. An app’s buttons and fields take its font and your theme’s text color, rather than the system’s.",
+      "pt-BR":
+        "Na janela própria de um app, o ícone dele ficava encostado na borda da janela e o Fixar embaixo do botão de fechar. Agora o cabeçalho fica tão afastado das bordas quanto o da janela principal, ao lado dos botões da janela. Os botões e campos de um app usam a fonte dele e a cor de texto do seu tema, em vez das do sistema.",
+    },
+  ],
+  pulls: [493],
+};
+
+const appsAreYours: Feature = {
+  title: {
+    en: "An app is yours, whichever bot made it",
+    "pt-BR": "Um app é seu, seja qual for o bot que o fez",
+  },
+  body: [
+    {
+      en: "An app’s header, card and tile no longer name the bot that made it, and the Apps page shows every app in one list instead of one per bot. Who made each version still shows in Versions, and a bot’s details list the apps it made.",
+      "pt-BR":
+        "O cabeçalho, o cartão e o ícone de um app não dizem mais qual bot o fez, e a página Apps mostra todos os apps numa lista só, em vez de uma por bot. Quem fez cada versão continua aparecendo em Versões, e os detalhes de um bot listam os apps que ele fez.",
+    },
+  ],
+  pulls: [493],
+};
+
 export const v0_20_0: ReleaseNotes = {
   version: "0.20.0",
   summary: {
@@ -132,6 +162,10 @@ export const v0_20_0: ReleaseNotes = {
     {
       title: { en: "Bots and conversations", "pt-BR": "Bots e conversas" },
       features: [answeredOnTheEnd],
+    },
+    {
+      title: { en: "Apps", "pt-BR": "Apps" },
+      features: [appsAreYours, appWindow],
     },
   ],
   updating: [
@@ -229,6 +263,13 @@ export const v0_20_0: ReleaseNotes = {
         },
         {
           text: {
+            en: "The header of an app’s window, checked in the styles the build makes and not yet in a window open on Windows, Linux or the Mac.",
+            "pt-BR":
+              "O cabeçalho da janela de um app, conferido nos estilos que o build gera e ainda não numa janela aberta no Windows, no Linux ou no Mac.",
+          },
+        },
+        {
+          text: {
             en: "Extension popups, checked on Linux at 100%, 125% and 150%, and not yet on Windows, where they jumped, or on the Mac.",
             "pt-BR":
               "Os pop-ups das extensões, conferidos no Linux em 100%, 125% e 150%, e ainda não no Windows, onde eles pulavam, nem no Mac.",
@@ -239,6 +280,13 @@ export const v0_20_0: ReleaseNotes = {
     { heading: { en: "Limits of this version", "pt-BR": "Limites desta versão" } },
     {
       list: [
+        {
+          text: {
+            en: "An app whose own style gives a button a dark background and no text color of its own still draws its label dark on dark. Ask a bot to fix it: what bots are told about making apps now says which colors go together.",
+            "pt-BR":
+              "Um app cujo estilo próprio dá a um botão um fundo escuro sem uma cor de texto própria continua desenhando o texto escuro no escuro. Peça a um bot para corrigi-lo: o que os bots aprendem sobre fazer apps agora diz quais cores combinam.",
+          },
+        },
         {
           text: {
             en: "An edit you make to a message in Telegram doesn’t reach the bot: it keeps the message as you first sent it.",

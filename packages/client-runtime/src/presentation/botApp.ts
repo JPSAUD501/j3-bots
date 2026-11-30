@@ -40,11 +40,16 @@ import { PAGE_GUARD } from "./visual.ts";
 export const BOT_APP_DATA_EXTENSION = "j3-bots/data";
 
 // Before the bot's own markup, so a bare app reads as J3 Bots does: the
-// theme's type and colors, through the variables the prelude sets.
+// theme's type and colors, through the variables the prelude sets. Form
+// controls take them too: Chromium gives a button or a field the system's
+// font and text color instead of the page's, so a field an app leaves bare
+// spoke another type, and its text kept the system's color in either theme.
+// The bot's own rules come after these, so any it sets win.
 const BASE_STYLE =
   "html{color-scheme:light dark}" +
   "body{margin:0;font-family:var(--font-sans);font-size:var(--font-text-md-size);" +
-  "line-height:var(--font-text-md-line-height);color:var(--color-text-primary);background:transparent}";
+  "line-height:var(--font-text-md-line-height);color:var(--color-text-primary);background:transparent}" +
+  "button,input,select,textarea{font:inherit;color:inherit}";
 
 /**
  * A version of a bot app, ready for the client's app page (the same as a
