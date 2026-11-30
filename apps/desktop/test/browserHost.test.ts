@@ -275,6 +275,21 @@ const echoHeaders = (request: HttpServerRequest.HttpServerRequest) =>
     contentType: "text/html",
   });
 
+/**
+ * A shop's sign-in page that leaves out its "Sign in with Google" button for
+ * an agent with "bot" in it, as Mercado Livre's does (decision 0112).
+ */
+const shopSignIn = (request: HttpServerRequest.HttpServerRequest) =>
+  HttpServerResponse.text(
+    page(
+      "Sign in",
+      /bot/i.test(request.headers["user-agent"] ?? "")
+        ? `<p id="google">none</p>`
+        : `<button id="google">Sign in with Google</button>`,
+    ),
+    { contentType: "text/html" },
+  );
+
 /** Whose hand a visit, or a tab a page opened, was in, as the check's main says (`/hand`). */
 const Hand = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("visit"), url: Schema.String, byBot: Schema.Boolean }),
@@ -310,6 +325,7 @@ const playServer = Effect.gen(function* () {
         return HttpServerResponse.empty();
       }
       if (path === "/headers") return echoHeaders(request);
+      if (path === "/shop-sign-in") return shopSignIn(request);
       // The icon comes only to a request without the sign-in: the host fetches icons with none.
       if (path === "/bakery.svg" && request.headers["cookie"] !== undefined)
         return HttpServerResponse.empty({ status: 403 });
@@ -979,7 +995,12 @@ describe.skipIf(process.platform !== "linux" || process.env["DISPLAY"] === undef
               })`,
             ),
           );
-          assert.match(seen.agent, /Chrome\/\d+\.\d+\.\d+\.\d+ Electron\/\d+/);
+          // It names the app J3, never with "bot" in it, and Chromium and Electron as they are.
+          assert.match(
+            seen.agent,
+            /\(KHTML, like Gecko\) J3\/\d+\.\d+\.\d+ Chrome\/\d+\.\d+\.\d+\.\d+ Electron\/\d+/,
+          );
+          assert.notMatch(seen.agent, /bot/i);
           assert.strictEqual(hello.browser.userAgent, seen.agent);
           assert.include(seen.brands, "Chromium");
           assert.notInclude(seen.brands, "Google Chrome");
@@ -990,6 +1011,12 @@ describe.skipIf(process.platform !== "linux" || process.env["DISPLAY"] === undef
           assert.isFalse(seen.webdriver);
           // FedCM is absent, so a "Sign in with Google" button falls back to its pop-up.
           assert.isFalse(seen.fedCm);
+          // A shop that keeps its sign-in from crawlers offers it to this browser.
+          yield* host.navigate({ tab: person, to: { kind: "url", url: `${site}/shop-sign-in` } });
+          assert.strictEqual(
+            yield* evaluate(person, `document.getElementById("google").textContent`),
+            "Sign in with Google",
+          );
 
           // While a bot is on it, the page and a frame of another site in it say so.
           yield* host.navigate({ tab: person, to: { kind: "url", url: `${site}/automated` } });

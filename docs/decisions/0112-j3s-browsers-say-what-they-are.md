@@ -1,6 +1,6 @@
 # 0112: J3's browsers say what they are
 
-**Status:** Accepted for 0.17. Amends [0110](0110-j3-bots-runs-its-own-browsers-and-the-engines-is-off.md): its hosts no longer present themselves as Google Chrome. Where its sign-in tab opens is amended by [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md).
+**Status:** Accepted for 0.17. Amends [0110](0110-j3-bots-runs-its-own-browsers-and-the-engines-is-off.md): its hosts no longer present themselves as Google Chrome. Where its sign-in tab opens is amended by [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md). The app's name in the desktop's user agent is `J3/<version>` from 0.21.
 
 ## Context
 
@@ -18,8 +18,9 @@ The W3C WebDriver spec sets `navigator.webdriver` "when the user agent is under 
 
 ### The desktop's browser
 
-- **Its own identity.** Electron's user agent, unchanged, in requests and to the page's script alike, with Electron's own client-hint brands. Electron puts the app's name and version in it. That name is true, so it stays.
-  - **Verified** on Linux with Electron 44.10.1: the agent is `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.7977.169 Electron/44.10.1 Safari/537.36`. That run was unpackaged; a packaged build is **Assumed** to add the app's name and version, as Electron builds its default from the app's name.
+- **Its own identity.** Electron's user agent, in requests and to the page's script alike, with Electron's own client-hint brands. It names the platform, Chromium's version and Electron's as they are. Between the engine and `Chrome/`, Electron puts the app's name and version: the package's in development (`@j3-bots/desktop/0.0.0`), the product's when packaged. J3 makes that one token `J3/<version>`, the same in every build, and changes nothing else (`apps/desktop/src/browser/userAgent.ts`, set as `app.userAgentFallback` before the app is ready, so every session sends it).
+  - **Why not the name Electron gives.** Both say "bots", and sites read "bot" in an agent as a crawler's. Mercado Livre's sign-in page leaves out its "Sign in with Google" button for an agent with "bot" in it: its server leaves Google's client id out of the page, and the button loads Google's script only with one (**Verified** on 2026-12-01: the same page in Chrome for Testing showed the button with Chrome's agent and lost it with only `bots` added to that agent, and the desktop showed it once its token was `J3/`). So a token of J3's never contains "bot". `J3` is the app's own name, so the browser still says what it is.
+  - **Verified** on Linux with Electron 44.10.1, unpackaged: the agent is `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) J3/0.0.0 Chrome/152.0.7977.169 Electron/44.10.1 Safari/537.36`. A packaged build is **Assumed** to send the same with its release's version: the token is made from `app.getVersion()`, whatever name Electron put there.
   - The brands are `Not?A_Brand` and `Chromium`, with no Google Chrome.
   - A navigation carries no `sec-ch-ua` headers.
 - **Nothing added to its requests.** The extra navigation hints are gone.
@@ -51,12 +52,14 @@ The W3C WebDriver spec sets `navigator.webdriver` "when the user agent is under 
   - When Google refuses, J3 gets around nothing. For Google's data, a connector is the way both companies sanction.
 - **A session the person started may be refused** later, when it is used in a browser that says it is automated. **Assumed**: some sites will challenge such a session or sign it out.
 - **Some sites refuse `Electron/`** in a user agent. That is their answer to what the browser is.
+- **Mercado Livre leaves its Google button out for the server's browser too**, whose agent says `HeadlessChrome` (**Verified** on 2026-12-01). That is what it is, so it stays.
 - **Google may serve its lite sign-in page** to an `Electron/` agent, with fewer options, passkeys among them (**Assumed**, from published third-party tests: [Otter Mail #110](https://github.com/otterware-app/otter-mail/pull/110)).
 
 ## Rejected
 
 - **Presenting as Google Chrome**, as 0.16 did. It is a claim J3 cannot make truthfully. On the evidence above, it is also the identity Google refuses.
 - **Electron's agent sent only to Google's sign-in hosts**, as some Electron apps do. A page would then see one identity in its script and another in its requests.
+- **Leaving the app's token out**, so the agent reads as plain Electron. The app's name is true and worth giving; only the word "bots" in it misled sites.
 - **Copying `chrome.app` and Chrome's other page APIs** so Google takes the browser for Chrome. It is a disguise.
 - **Hiding automation on the server**, as 0.16 did. Its pages are always driven by a bot.
 - **`navigator.webdriver` true on every desktop tab.** A tab only the person uses has no automation driving it, so saying it does would be untrue, and it would keep the person from signing in honestly.
