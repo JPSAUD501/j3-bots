@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  type BatchStepBrowser,
   BrowserActInput,
   type BrowserStepAction,
   Label,
+  MAX_BROWSER_BATCH_STEPS,
   MAX_SITE_LENGTH,
   type PhoneAction,
   SkillName,
@@ -80,6 +82,7 @@ const OWN_STEP_TOOLS: ReadonlyMap<string, NamedTool> = new Map([
     "browser_navigate",
     "browser_snapshot",
     "browser_act",
+    "browser_batch",
     "browser_evaluate",
     "browser_wait_for",
     "browser_dialog",
@@ -314,6 +317,7 @@ const siteOf = (address: string): string | undefined => {
  * input does not say which action it was, as for a call still being written.
  */
 const browserOf = (tool: string, input: unknown): StepBrowser | undefined => {
+  if (tool === "browser_batch") return batchOf(input);
   const call = Option.getOrUndefined(decodeBrowserCall(input));
   const site = call?.url === undefined ? undefined : siteOf(call.url);
   const withSite = (action: BrowserStepAction): StepBrowser =>
@@ -329,6 +333,43 @@ const browserOf = (tool: string, input: unknown): StepBrowser | undefined => {
   }
   const action = browserToolAction.get(tool);
   return action === undefined ? undefined : withSite(action);
+};
+
+/** The tool each step of `browser_batch` stands for. */
+const batchStepTool: ReadonlyMap<string, string> = new Map([
+  ["navigate", "browser_navigate"],
+  ["act", "browser_act"],
+  ["wait", "browser_wait_for"],
+  ["dialog", "browser_dialog"],
+]);
+
+const decodeBatchCall = Schema.decodeUnknownOption(
+  Schema.Struct({ steps: Schema.Array(Schema.Unknown) }),
+);
+const decodeBatchStep = Schema.decodeUnknownOption(Schema.Struct({ step: Schema.String }));
+
+/**
+ * A `browser_batch` call's steps, each as a call to the tool it stands for
+ * would say it. Without them when a step does not say what it does, as in a
+ * call still being written, or there are more than a batch runs.
+ */
+const batchOf = (input: unknown): StepBrowser => {
+  const call = Option.getOrUndefined(decodeBatchCall(input));
+  if (call === undefined || call.steps.length > MAX_BROWSER_BATCH_STEPS) return { action: "batch" };
+  const steps: Array<BatchStepBrowser> = [];
+  for (const given of call.steps) {
+    const kind = Option.getOrUndefined(decodeBatchStep(given))?.step;
+    const tool = kind === undefined ? undefined : batchStepTool.get(kind);
+    const browser = tool === undefined ? undefined : browserOf(tool, given);
+    if (browser === undefined) return { action: "batch" };
+    steps.push(
+      browser.site === undefined
+        ? { action: browser.action }
+        : { action: browser.action, site: browser.site },
+    );
+  }
+  const [first, ...rest] = steps;
+  return first === undefined ? { action: "batch" } : { action: "batch", steps: [first, ...rest] };
 };
 
 const ChangeCall = Schema.Struct({ action: Schema.optional(Schema.String) });

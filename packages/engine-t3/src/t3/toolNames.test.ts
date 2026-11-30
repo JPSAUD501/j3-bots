@@ -53,6 +53,35 @@ describe("toolStep", () => {
     expect(toolStep(call("mcp__t3-code__preview_navigate"))?.browser).toBeUndefined();
   });
 
+  it("lists a browser batch's steps as each one's own tool would say it", () => {
+    const batch = (input: unknown) => toolStep(call("mcp__j3__browser_batch", { input }))?.browser;
+    expect(
+      batch({
+        tab: "t1",
+        steps: [
+          { step: "navigate", url: "https://www.shop.example/cart" },
+          { step: "act", action: "click", locator: "aria-ref=e4", snapshot: true },
+          { step: "wait", text: "Added" },
+          { step: "navigate", go: "back" },
+          { step: "dialog", accept: true },
+        ],
+      }),
+    ).toEqual({
+      action: "batch",
+      steps: [
+        { action: "navigate", site: "shop.example" },
+        { action: "click" },
+        { action: "wait" },
+        { action: "back" },
+        { action: "dialog" },
+      ],
+    });
+    // A step that does not say what it does yet, as in a call still being written, leaves the batch unlisted.
+    expect(batch({ steps: [{ step: "act" }] })).toEqual({ action: "batch" });
+    expect(batch({ steps: [{ step: "scroll" }] })).toEqual({ action: "batch" });
+    expect(batch({ steps: [] })).toEqual({ action: "batch" });
+  });
+
   it("says what a phone step asks of the phone, as far as its call says", () => {
     const phone = (name: string, input: unknown) => toolStep(call(`mcp__j3__${name}`, { input }));
     expect(phone("phone_contacts_find", { query: "Ana" })).toMatchObject({

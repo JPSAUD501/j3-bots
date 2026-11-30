@@ -18,6 +18,7 @@ import type {
 } from "@j3-bots/contracts";
 import type { I18n, KeyWith, PhoneStepWords } from "@j3-bots/i18n";
 import { firstLine } from "../presentation/roster.ts";
+import type { BatchStepMark, BatchStop } from "../presentation/browserBatch.ts";
 import type { WorkRunRow } from "../presentation/workRuns.ts";
 import type { PresentationContext } from "./status.ts";
 
@@ -82,6 +83,7 @@ const browserWords: Record<BrowserStepAction, { readonly did: Phrase; readonly d
   wait: { did: "browser.step.wait.did", doing: "browser.step.wait.doing" },
   dialog: { did: "browser.step.dialog.did", doing: "browser.step.dialog.doing" },
   close: { did: "browser.step.close.did", doing: "browser.step.close.doing" },
+  batch: { did: "tool.browser.did", doing: "tool.browser.doing" },
 };
 
 /** The tool's words, or none for a tool this build cannot name. */
@@ -164,6 +166,11 @@ function stepWords(
   }
   // A browser step that says what it did; one that does not says only that it used the browser.
   if (tool === "browser" && browser !== undefined && browser.action !== "unknown") {
+    // A batch that names its steps counts them: "Used the browser · 6 steps".
+    if (browser.action === "batch" && browser.steps !== undefined) {
+      const count = browser.steps.length;
+      return i18n.plural(running ? "browser.step.batch.doing" : "browser.step.batch.did", count);
+    }
     const words = browserWords[browser.action];
     return t(running ? words.doing : words.did);
   }
@@ -372,6 +379,36 @@ export function runText(run: WorkRunRow, i18n: I18n): string {
   if (first.kind === "read" && files > 1) return t("run.reads", { count: files });
   if (first.kind === "edit" && files > 1) return t("run.edits", { count: files });
   return t("run.did", { did: words(false), count });
+}
+
+/** Where a browser batch stopped short, on its line: "step 3 failed", "stopped at step 3". */
+export function batchStopText(stop: BatchStop, i18n: I18n): string {
+  return i18n.t(stop.why === "failed" ? "browser.batch.failedAt" : "browser.batch.stoppedAt", {
+    step: stop.at,
+  });
+}
+
+/**
+ * What a batch's step that did not finish says beside it: why the batch
+ * stopped there, "You used the tab", or that it did not run; null for a
+ * step with any other mark.
+ */
+export function batchMarkText(
+  mark: BatchStepMark,
+  stop: BatchStop | null,
+  i18n: I18n,
+): string | null {
+  const { t } = i18n;
+  if (mark === "notRun") return t("browser.batch.notRun");
+  if (mark !== "stopped") return null;
+  switch (stop?.why) {
+    case "person":
+      return t("browser.batch.person");
+    case "time":
+      return t("browser.batch.time");
+    default:
+      return t("browser.batch.stopped");
+  }
 }
 
 /** How many of a run's steps failed, "2 failed", or null when none did. */

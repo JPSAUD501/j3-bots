@@ -2,6 +2,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Label, NonNegativeInt, OpenLiterals, PositiveInt, SkillName } from "./base.ts";
+import { MAX_BROWSER_BATCH_STEPS } from "./browserTools.ts";
 import { PHONE_ACTIONS } from "./phoneAbility.ts";
 
 /**
@@ -121,7 +122,8 @@ export type StepSkill = typeof StepSkill.Type;
  * one, `navigate` went to an address, `back`, `forward` and `reload` moved
  * the page, `look` read it, the actions of `browser_act` by their own names,
  * `evaluate` ran a script there, `wait` waited for it, `dialog` answered one
- * of its dialogs and `close` closed a tab.
+ * of its dialogs, `close` closed a tab and `batch` ran several of these in
+ * one call.
  */
 export const BrowserStepAction = Schema.Literals([
   "tabs",
@@ -143,22 +145,51 @@ export const BrowserStepAction = Schema.Literals([
   "wait",
   "dialog",
   "close",
+  "batch",
 ]);
 export type BrowserStepAction = typeof BrowserStepAction.Type;
 
 /** The longest a site's name is: a host name's limit. */
 export const MAX_SITE_LENGTH = 253;
 
+/** The site a browser step went to: its host without `www.`. */
+const StepSite = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(MAX_SITE_LENGTH));
+
+/** One step of a batch: its action, and the site it went to when it named an address. */
+export const BatchStepBrowser = Schema.Struct({
+  action: OpenLiterals(BrowserStepAction.literals),
+  site: Schema.optionalKey(StepSite),
+});
+export type BatchStepBrowser = typeof BatchStepBrowser.Type;
+
+/**
+ * How far a batch got, as the server saw it: how many of its steps finished
+ * (`done`), and, when it stopped short, why the step after them did not:
+ * it `failed`, the person took the tab before it ran (`person`), or the
+ * call's time ran out (`time`). Nothing after that step ran. A reason added
+ * after this build decodes as `unknown`, which a client says as stopped.
+ */
+export const BatchRan = Schema.Struct({
+  done: NonNegativeInt.check(Schema.isLessThanOrEqualTo(MAX_BROWSER_BATCH_STEPS)),
+  stopped: Schema.optionalKey(OpenLiterals(["failed", "person", "time"])),
+});
+export type BatchRan = typeof BatchRan.Type;
+
 /**
  * A `browser` step's action, and the site it went to when the step named an
- * address: its host without `www.`. An action added after this build decodes
- * as `unknown`, which a client words as using the browser.
+ * address. A `batch` lists its steps, read from its call, and once it ran,
+ * how far it got (`ran`), which the server adds; absent while it runs, and
+ * when the server could not tell which call was the step's. An
+ * action added after this build decodes as `unknown`, which a client words
+ * as using the browser.
  */
 export const StepBrowser = Schema.Struct({
   action: OpenLiterals(BrowserStepAction.literals),
-  site: Schema.optionalKey(
-    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(MAX_SITE_LENGTH)),
+  site: Schema.optionalKey(StepSite),
+  steps: Schema.optionalKey(
+    Schema.NonEmptyArray(BatchStepBrowser).check(Schema.isMaxLength(MAX_BROWSER_BATCH_STEPS)),
   ),
+  ran: Schema.optionalKey(BatchRan),
 });
 export type StepBrowser = typeof StepBrowser.Type;
 

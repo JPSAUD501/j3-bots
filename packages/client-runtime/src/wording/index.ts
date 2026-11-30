@@ -141,6 +141,8 @@ export { windowText, type WindowText } from "./usage.ts";
 export { type Announcement, turnAnnouncement, turnLine } from "./turn.ts";
 export { littleOneText, planStepText, planTitle } from "./plan.ts";
 export {
+  batchMarkText,
+  batchStopText,
   fillDetail,
   fillText,
   runFailedText,

@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { assert, it } from "@effect/vitest";
+import { BotId, type BrowserPageState, BrowserTabRef } from "@j3-bots/contracts";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Ref from "effect/Ref";
+import * as TestClock from "effect/testing/TestClock";
+import { type BatchPlanStep, type BatchTab, type BatchTools, runBatch } from "./batch.ts";
+import { BrowserToolRefused } from "./Browser.ts";
+
+const ana = BotId.make("bot-ana");
+const tab = BrowserTabRef.make("tab-1");
+const page = (url: string): BrowserPageState => ({
+  tab,
+  url,
+  title: "",
+  loading: false,
+  loadError: null,
+  dialog: null,
+});
+
+const go = (url: string, snapshot = false): BatchPlanStep => ({
+  _tag: "navigate",
+  snapshot,
+  input: { url },
+});
+const click = (locator: string, snapshot = false): BatchPlanStep => ({
+  _tag: "act",
+  snapshot,
+  action: { action: "click", locator },
+});
+const waitFor = (text: string): BatchPlanStep => ({
+  _tag: "wait",
+  snapshot: false,
+  input: { text },
+});
+
+/**
+ * Tools that note each call, as "navigate <url>", "click <locator>", "wait
+ * <text>" and "read"; refuse the ones `refused` names with its text; and never
+ * end the ones `hanging` names. The page is wherever the last navigation went.
+ */
+const tools = (
+  calls: Array<string>,
+  refused: ReadonlyMap<string, string> = new Map(),
+  hanging: ReadonlySet<string> = new Set(),
+): BatchTools => {
+  let at = "about:blank";
+  const call = <A>(name: string, value: () => A) =>
+    Effect.suspend(() => {
+      calls.push(name);
+      const text = refused.get(name);
+      if (text !== undefined) return Effect.fail(new BrowserToolRefused({ text }));
+      return hanging.has(name) ? Effect.never : Effect.sync(value);
+    });
+  return {
+    navigate: (_botId, input) =>
+      call(`navigate ${input.url ?? ""}`, () => {
+        at = input.url ?? at;
+        return page(at);
+      }),
+    act: (_botId, _tab, action) =>
+      call(`${action.action} ${"locator" in action ? (action.locator ?? "") : ""}`, () => ({})),
+    waitFor: (_botId, input) => call(`wait ${input.text ?? ""}`, () => ({})),
+    dialog: (_botId, input) => call(`dialog ${String(input.accept)}`, () => page(at)),
+    snapshot: () =>
+      call("read", () => ({
+        ...page(at),
+        tree: `- link "Home" [ref=e1] (${at})`,
+        truncated: false,
+      })),
+  };
+};
+
+const onTab = (personHolds: Effect.Effect<boolean> = Effect.succeed(false)): BatchTab => ({
+  ref: tab,
+  personHolds,
+  page: Effect.succeed(page("https://shop.example/known")),
+});
+
+const end = Duration.toMillis(Duration.minutes(2));
+
+it.effect("runs its steps in order, says each, and reads the page after the last", () =>
+  Effect.gen(function* () {
+    const calls: Array<string> = [];
+    const done = yield* runBatch(
+      tools(calls),
+      ana,
+      onTab(),
+      [go("https://shop.example/"), click("aria-ref=e4", true), waitFor("Added")],
+      end,
+    );
+    assert.deepStrictEqual(calls, [
+      "navigate https://shop.example/",
+      "click aria-ref=e4",
+      "read",
+      "wait Added",
+      "read",
+    ]);
+    assert.deepStrictEqual(done.result.steps, [
+      "1. navigate: at https://shop.example/",
+      "2. click: done",
+      "3. wait: done",
+    ]);
+    assert.deepStrictEqual(
+      done.result.snapshots?.map((snapshot) => snapshot.after),
+      [2],
+    );
+    assert.strictEqual(done.result.page.tree, '- link "Home" [ref=e1] (https://shop.example/)');
+    assert.isUndefined(done.result.stopped);
+    assert.deepStrictEqual(done.ran, { done: 3 });
+  }),
+);
+
+it.effect("stops at the first step that fails, and runs nothing after it", () =>
+  Effect.gen(function* () {
+    const calls: Array<string> = [];
+    const done = yield* runBatch(
+      tools(calls, new Map([["click aria-ref=e9", "No element matches aria-ref=e9."]])),
+      ana,
+      onTab(),
+      [go("https://shop.example/"), click("aria-ref=e9"), waitFor("Added"), click("aria-ref=e2")],
+      end,
+    );
+    assert.deepStrictEqual(calls, ["navigate https://shop.example/", "click aria-ref=e9", "read"]);
+    assert.strictEqual(done.result.steps[1], "2. click: failed. No element matches aria-ref=e9.");
+    assert.include(done.result.stopped ?? "", "Step 2 of 4 failed");
+    assert.include(done.result.stopped ?? "", "3 to 4");
+    assert.deepStrictEqual(done.ran, { done: 1, stopped: "failed" });
+  }),
+);
+
+it.effect("stops before a step once the person holds the tab", () =>
+  Effect.gen(function* () {
+    const calls: Array<string> = [];
+    const holds = yield* Ref.make(false);
+    const batchTools = tools(calls);
+    const done = yield* runBatch(
+      {
+        ...batchTools,
+        // The person takes the tab while the first step runs.
+        navigate: (botId, input) =>
+          Effect.tap(batchTools.navigate(botId, input), () => Ref.set(holds, true)),
+      },
+      ana,
+      onTab(Ref.get(holds)),
+      [go("https://shop.example/"), click("aria-ref=e4")],
+      end,
+    );
+    assert.deepStrictEqual(calls, ["navigate https://shop.example/", "read"]);
+    assert.deepStrictEqual(done.result.steps, ["1. navigate: at https://shop.example/"]);
+    assert.include(done.result.stopped ?? "", "before step 2 of 2");
+    assert.deepStrictEqual(done.ran, { done: 1, stopped: "person" });
+  }),
+);
+
+it.effect("stops a step that outlasts the batch's time, and says it may have taken effect", () =>
+  Effect.gen(function* () {
+    const calls: Array<string> = [];
+    const fiber = yield* runBatch(
+      tools(calls, new Map(), new Set(["click aria-ref=e4"])),
+      ana,
+      onTab(),
+      [go("https://shop.example/"), click("aria-ref=e4"), waitFor("Added")],
+      end,
+    ).pipe(Effect.forkChild);
+    yield* Effect.yieldNow;
+    yield* TestClock.adjust(Duration.millis(end));
+    const done = yield* Fiber.join(fiber);
+    assert.deepStrictEqual(calls, ["navigate https://shop.example/", "click aria-ref=e4", "read"]);
+    assert.strictEqual(done.result.steps[1], "2. click: did not finish in time.");
+    assert.include(done.result.stopped ?? "", "may or may not have taken effect");
+    assert.deepStrictEqual(done.ran, { done: 1, stopped: "time" });
+  }),
+);
+
+it.effect("starts no step without time left for it", () =>
+  Effect.gen(function* () {
+    const calls: Array<string> = [];
+    const done = yield* runBatch(tools(calls), ana, onTab(), [go("https://shop.example/")], 1_000);
+    assert.deepStrictEqual(calls, ["read"]);
+    assert.deepStrictEqual(done.result.steps, []);
+    assert.deepStrictEqual(done.ran, { done: 0, stopped: "time" });
+  }),
+);
+
+it.effect(
+  "gives the page it knows, and why it could not read it, when the last read is refused",
+  () =>
+    Effect.gen(function* () {
+      const calls: Array<string> = [];
+      const done = yield* runBatch(
+        tools(calls, new Map([["read", "The tab closed."]])),
+        ana,
+        onTab(),
+        [go("https://shop.example/")],
+        end,
+      );
+      assert.deepStrictEqual(done.result.page, {
+        ...page("https://shop.example/known"),
+        unread: "The tab closed.",
+      });
+      assert.deepStrictEqual(done.ran, { done: 1 });
+    }),
+);

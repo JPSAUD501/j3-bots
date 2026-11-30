@@ -150,9 +150,11 @@ export {
   roomReadFits,
 } from "./roomRead.ts";
 export {
+  BATCH_NOTES,
   BOOKMARK_NOTES,
   BROWSER_NOTES,
   EXTENSION_NOTES,
+  type BrowserBatchStep,
   type BrowserToolInput,
   browserToolList,
   browserTools,

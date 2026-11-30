@@ -8,6 +8,7 @@ import {
   BotId,
   BrowserAction,
   BrowserActResult,
+  BrowserBatchResult,
   BrowserDoneResult,
   BrowserEvaluateResult,
   BrowserExtensionId,
@@ -47,6 +48,7 @@ import {
   APP_SHOWN_LINE,
   BOOKMARK_NOTES,
   BROWSER_NOTES,
+  type BrowserBatchStep,
   browserTools,
   DECODE_OPTIONS,
   EXTENSION_NOTES,
@@ -89,6 +91,7 @@ import { Bookmarks } from "../bookmarks/Bookmarks.ts";
 import { BOOKMARKS_FOUND, BOOKMARKS_LISTED, readingFor } from "../bookmarks/reading.ts";
 import { BotStore } from "../bots/BotStore.ts";
 import { Browser, type BrowserToolRefused } from "../browser/Browser.ts";
+import type { BatchPlanStep } from "../browser/batch.ts";
 import { ExtensionAsks } from "../browser/ExtensionAsks.ts";
 import { ServerBrowser } from "../browser/server/ServerBrowser.ts";
 import type { CardFailure } from "../browser/server/storeExtensions.ts";
@@ -105,6 +108,7 @@ import {
 import { ConnectorInputs } from "../connectors/ConnectorInputs.ts";
 import type { CallPlace } from "../turns/callSteps.ts";
 import { ConnectorSteps } from "../turns/ConnectorSteps.ts";
+import { BrowserBatches } from "../turns/BrowserBatches.ts";
 import { PhoneSteps } from "../turns/PhoneSteps.ts";
 import { Memory } from "../memory/Memory.ts";
 import { type AbilityPhone, PhoneAbilities } from "../phone/PhoneAbilities.ts";
@@ -165,6 +169,7 @@ const BROWSER_CHANGES: ReadonlySet<BrowserToolName> = new Set([
   "browser_open",
   "browser_navigate",
   "browser_act",
+  "browser_batch",
   "browser_evaluate",
   "browser_dialog",
   "browser_close",
@@ -361,6 +366,7 @@ export const layer = Layer.effect(
     const browser = yield* Browser;
     const phoneAbilities = yield* PhoneAbilities;
     const phoneSteps = yield* PhoneSteps;
+    const browserBatches = yield* BrowserBatches;
     const random = yield* SecureRandom.SecureRandom;
     const phoneLinks = yield* PhoneLinks;
     const readWorkspaceFile = yield* workspaceReader;
@@ -1384,6 +1390,37 @@ export const layer = Layer.effect(
 
     const decodeAction = Schema.decodeUnknownEffect(BrowserAction);
 
+    /** A batch's step as it runs, its action checked as `browser_act` checks one. */
+    const planStep = (step: BrowserBatchStep, i: number): Effect.Effect<BatchPlanStep, Refused> => {
+      const snapshot = step.snapshot ?? false;
+      switch (step.step) {
+        case "navigate": {
+          const { step: _, snapshot: _snapshot, ...input } = step;
+          return Effect.succeed({ _tag: "navigate", input, snapshot });
+        }
+        case "act": {
+          const { step: _, snapshot: _snapshot, ...flat } = step;
+          return decodeAction(flat, DECODE_OPTIONS).pipe(
+            Effect.mapError(
+              (error) =>
+                new Refused({
+                  reason: `Nothing ran: step ${i + 1} is not right. ${error.message}`,
+                }),
+            ),
+            Effect.map((action) => ({ _tag: "act", action, snapshot }) as const),
+          );
+        }
+        case "wait": {
+          const { step: _, snapshot: _snapshot, ...input } = step;
+          return Effect.succeed({ _tag: "wait", input, snapshot });
+        }
+        case "dialog": {
+          const { step: _, snapshot: _snapshot, ...input } = step;
+          return Effect.succeed({ _tag: "dialog", input, snapshot });
+        }
+      }
+    };
+
     const browserHandlers: {
       readonly [N in BrowserToolName]: (
         call: Call,
@@ -1431,6 +1468,35 @@ export const layer = Layer.effect(
             .act(botId, tab, action)
             .pipe(Effect.mapError((refused) => new Refused({ reason: refused.text })));
           const value = yield* encodeJson(BrowserActResult)(done).pipe(Effect.orDie);
+          return { _tag: "result", value } as const;
+        }),
+      ),
+      // Every step is checked before any runs. The call is claimed for its turn, so its step
+      // can say how far it got; one no turn of the session holds, as a subagent's, runs all
+      // the same, and its step says only what it was to do.
+      browser_batch: framedHandler(browserTools.browser_batch.input, (input, call) =>
+        Effect.gen(function* () {
+          const botId = yield* browsing(call.caller);
+          const steps = yield* Effect.forEach(input.steps, planStep);
+          const place = yield* turnTools
+            .claimConnectorCall({
+              tool: "browser_batch",
+              requestId: call.requestId,
+              caller: call.caller,
+              arguments: call.arguments,
+            })
+            .pipe(
+              Effect.asSome,
+              Effect.catchTags({
+                TurnEnded: () => Effect.succeedNone,
+                CallCutOff: (error) => new Refused({ reason: error.message }),
+              }),
+            );
+          const done = yield* browser.tools
+            .batch(botId, input.tab, steps)
+            .pipe(Effect.mapError((refused) => new Refused({ reason: refused.text })));
+          if (Option.isSome(place)) yield* browserBatches.ran(place.value, done.ran);
+          const value = yield* encodeJson(BrowserBatchResult)(done.result).pipe(Effect.orDie);
           return { _tag: "result", value } as const;
         }),
       ),

@@ -32,6 +32,9 @@ import {
   type RefObject,
 } from "react";
 import {
+  type BatchParts,
+  batchParts,
+  type BatchStepMark,
   shownPlan,
   type WorkRow,
   type WorkRunRow,
@@ -44,6 +47,8 @@ import { cn } from "../lib/cn";
 import { play } from "../lib/motion";
 import { touchTarget } from "../lib/touchTarget";
 import {
+  batchMarkText,
+  batchStopText,
   fillDetail,
   fillText,
   runFailedText,
@@ -299,8 +304,14 @@ function Row({
 }) {
   const { t } = usePresentation().i18n;
   switch (row._tag) {
-    case "step":
-      return <StepRow step={row.step} working={working} onOpenImage={onOpenImage} />;
+    case "step": {
+      const batch = batchParts(row.step);
+      return batch === null ? (
+        <StepRow step={row.step} working={working} onOpenImage={onOpenImage} />
+      ) : (
+        <BatchRow step={row.step} batch={batch} working={working} onOpenImage={onOpenImage} />
+      );
+    }
     case "run":
       return <RunRow run={row} working={working} onOpenImage={onOpenImage} />;
     case "said":
@@ -318,19 +329,30 @@ function StepRow({
   step,
   working,
   quiet = false,
+  part,
   onOpenImage,
 }: {
   readonly step: WorkStep;
   readonly working: boolean;
   /** Listed inside a run it does not count in, as an update of the plan: dimmed. */
   readonly quiet?: boolean;
+  /**
+   * For a step of a browser batch, its mark there in place of the step's own,
+   * and in words why it did not finish; one that did not run is dimmed.
+   */
+  readonly part?: { readonly mark: BatchStepMark; readonly note: string | null };
   readonly onOpenImage: (id: WorkImageId) => void;
 }) {
   const { i18n } = usePresentation();
   const phone = usePhoneStepWords(i18n.locale, step.phone !== undefined);
   const Icon = stepIcon[step.kind];
   return (
-    <li className={cn("flex min-h-7 items-start gap-2 py-1 text-xs", quiet && "opacity-60")}>
+    <li
+      className={cn(
+        "flex min-h-7 items-start gap-2 py-1 text-xs",
+        (quiet || part?.mark === "notRun") && "opacity-60",
+      )}
+    >
       <Icon aria-hidden className="mt-px size-3.5 shrink-0 text-muted-foreground" />
       {step.fill !== undefined ? (
         <FillLine fill={step.fill} />
@@ -341,7 +363,68 @@ function StepRow({
           {step.image !== undefined && <StepImage id={step.image.id} onOpen={onOpenImage} />}
         </span>
       )}
-      <StepStatus step={step} working={working} />
+      {part === undefined ? <StepStatus step={step} working={working} /> : <PartStatus {...part} />}
+    </li>
+  );
+}
+
+/**
+ * A browser batch as one line, "Used the browser · 6 steps", with where it
+ * stopped short, "step 3 failed", which opens to each of its steps by its
+ * own words, marked as it ran: done, failed, stopped and why, or not run.
+ */
+function BatchRow({
+  step,
+  batch,
+  working,
+  onOpenImage,
+}: {
+  readonly step: WorkStep;
+  readonly batch: BatchParts;
+  readonly working: boolean;
+  readonly onOpenImage: (id: WorkImageId) => void;
+}) {
+  const { i18n } = usePresentation();
+  const { stop } = batch;
+  return (
+    <li className="py-0.5 text-xs">
+      <Collapsible.Root>
+        <Collapsible.Trigger
+          className={cn(
+            "pressable group -ms-1 flex min-h-7 w-full items-start gap-2 rounded-md px-1 py-1 text-start hover:bg-muted",
+            touchTarget,
+          )}
+        >
+          <WrenchIcon aria-hidden className="mt-px size-3.5 shrink-0 text-muted-foreground" />
+          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 wrap-break-word">
+            <span>{stepText(step, working, i18n)}</span>
+            {stop !== null && (
+              <span className={stop.why === "failed" ? "text-blocked" : "text-muted-foreground"}>
+                · {batchStopText(stop, i18n)}
+              </span>
+            )}
+          </span>
+          {/* Where it stopped short, the line says how it stands. */}
+          {stop === null && <StepStatus step={step} working={working} />}
+          <ChevronRightIcon
+            aria-hidden
+            className="mt-px size-3.5 shrink-0 text-muted-foreground transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90"
+          />
+        </Collapsible.Trigger>
+        <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-(--duration-slide) ease-slide data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0">
+          <ol className="ms-1.5 flex flex-col border-s border-border ps-3">
+            {batch.parts.map((part) => (
+              <StepRow
+                key={part.n}
+                step={part.step}
+                working={working}
+                part={{ mark: part.mark, note: batchMarkText(part.mark, stop, i18n) }}
+                onOpenImage={onOpenImage}
+              />
+            ))}
+          </ol>
+        </Collapsible.Panel>
+      </Collapsible.Root>
     </li>
   );
 }
@@ -584,6 +667,33 @@ function StepStatus({ step, working }: { step: WorkStep; working: boolean }) {
           aria-label={t("work.stepDone")}
         />
       );
+    case null:
+      return null;
+  }
+}
+
+/** A batch's step's mark (`batchParts`): done or failed, or in words why it did not finish. */
+function PartStatus({
+  mark,
+  note,
+}: {
+  readonly mark: BatchStepMark;
+  readonly note: string | null;
+}) {
+  const { t } = usePresentation().i18n;
+  switch (mark) {
+    case "completed":
+      return (
+        <CheckIcon
+          className="size-3.5 shrink-0 text-muted-foreground"
+          aria-label={t("work.stepDone")}
+        />
+      );
+    case "failed":
+      return <XIcon className="size-3.5 shrink-0 text-blocked" aria-label={t("work.stepFailed")} />;
+    case "stopped":
+    case "notRun":
+      return <span className="shrink-0 text-2xs text-muted-foreground">{note}</span>;
     case null:
       return null;
   }

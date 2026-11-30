@@ -95,6 +95,7 @@ import { Wakes } from "./Wakes.ts";
 import { WorkSteps } from "./WorkSteps.ts";
 import { WorkImages } from "../attachments/WorkImages.ts";
 import { annotate } from "./ConnectorSteps.ts";
+import { annotateBatch } from "./BrowserBatches.ts";
 import { annotatePhone } from "./PhoneSteps.ts";
 import { endedTurnWork, sameWork, shownWork, WorkColumn } from "./turnWork.ts";
 import { EngineState } from "../engine/EngineState.ts";
@@ -1169,6 +1170,7 @@ export const layer = Layer.effect(
 
     const withConnector = annotate(sql);
     const withPhone = annotatePhone(sql);
+    const withBatch = annotateBatch(sql);
 
     /** Whether the fold holds the step already: a step is written again as it changes. */
     const stepKept = SqlSchema.findAll({
@@ -1242,14 +1244,18 @@ export const layer = Layer.effect(
               stepId: shown.id,
               given: viewedImage,
             });
-      // What J3 Bots added to a connector's or the phone's call stays as the engine writes it again.
+      // What J3 Bots added to a connector's, the phone's or a batch's step stays as the engine
+      // writes it again.
       const work = yield* withConnector(
         session.id,
         Option.match(image, {
           onNone: (): WorkStep => shown,
           onSome: (id): WorkStep => ({ ...shown, image: { id } }),
         }),
-      ).pipe(Effect.flatMap((step) => withPhone(session.id, step)));
+      ).pipe(
+        Effect.flatMap((step) => withPhone(session.id, step)),
+        Effect.flatMap((step) => withBatch(session.id, step)),
+      );
       yield* sql`
         INSERT INTO work_steps (entry_id, step_id, position, step_json)
         VALUES (

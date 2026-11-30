@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  type BatchRan,
   EntryId,
   EntryOrder,
   LittleOneId,
   type LittleOne,
   type TurnWork,
   type WorkFoldEntry,
+  type WorkStep,
+  WorkStepId,
 } from "@j3-bots/contracts";
 import { at, bot } from "@j3-bots/client-runtime/testing";
 import { renderTestMarkup } from "../app/testRoot";
@@ -164,5 +167,53 @@ describe("a turn's row", () => {
     );
     expect(html).not.toContain("Reply to the question");
     expect(html).toContain("Checking prices");
+  });
+});
+
+describe("a browser batch's line", () => {
+  const batch = (ran: BatchRan): WorkStep => ({
+    id: WorkStepId.make("batch"),
+    kind: "tool",
+    tool: "browser",
+    label: "Used the browser",
+    status: "completed",
+    startedAt: started,
+    finishedAt: at("2026-11-20T10:01:00Z"),
+    browser: {
+      action: "batch",
+      steps: [
+        { action: "navigate", site: "shop.example" },
+        { action: "click" },
+        { action: "type" },
+        { action: "press" },
+      ],
+      ran,
+    },
+  });
+  const opened = (step: WorkStep) =>
+    renderTestMarkup(
+      <RosterProvider roster={[]} engine={null}>
+        <WorkFold
+          fold={fold({ plan: null, littleOnes: { ones: [], working: 0, total: 0 } }, false)}
+          live={null}
+          steps={[step]}
+          defaultOpen
+          onOpenChange={() => {}}
+          onOpenImage={() => {}}
+        />
+      </RosterProvider>,
+    );
+
+  it("counts its steps, and says where it stopped short and why", () => {
+    const html = opened(batch({ done: 2, stopped: "failed" }));
+    expect(html).toContain("Used the browser · 4 steps");
+    expect(html).toContain("step 3 failed");
+  });
+
+  it("says nothing of a stop when every step ran", () => {
+    const html = opened(batch({ done: 4 }));
+    expect(html).toContain("Used the browser · 4 steps");
+    expect(html).not.toContain("failed");
+    expect(html).not.toContain("stopped");
   });
 });

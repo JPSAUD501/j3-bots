@@ -30,6 +30,7 @@ import {
   type RoomReadEntry,
 } from "./roomRead.ts";
 import {
+  BATCH_NOTES,
   BROWSER_NOTES,
   browserToolList,
   EXTENSION_NOTES,
@@ -658,6 +659,9 @@ const fingerprint = (): string => {
     ...Object.values(BROWSER_NOTES).map((note) =>
       typeof note === "string" ? note : note("failed", 1),
     ),
+    BATCH_NOTES.failed(2, 4),
+    BATCH_NOTES.unfinished(2, 4),
+    BATCH_NOTES.stopped(2, 4, BATCH_NOTES.outOfTime),
     ...Object.values(EXTENSION_NOTES).map((note) =>
       typeof note === "string" ? note : note("text", "add", false),
     ),

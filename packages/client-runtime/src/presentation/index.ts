@@ -554,6 +554,13 @@ export {
   shownLittleOnes,
   shownPlan,
 } from "./turnWork.ts";
+export {
+  type BatchPart,
+  batchParts,
+  type BatchParts,
+  type BatchStepMark,
+  type BatchStop,
+} from "./browserBatch.ts";
 export { saidDuring, type WorkRow, type WorkRunRow, workRows } from "./workRuns.ts";
 export {
   type BotSpend,

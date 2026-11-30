@@ -14,6 +14,8 @@ import { at, context, plain } from "../../test/fixtures.ts";
 import { workRows } from "../presentation/workRuns.ts";
 import {
   activityText,
+  batchMarkText,
+  batchStopText,
   fillDetail,
   runFailedText,
   runningLine,
@@ -248,6 +250,26 @@ describe("a run of steps alike", () => {
     expect(stepText(step(2, { browser: { action: "unknown" } }), false, ptBR)).toBe(
       "Usou o navegador",
     );
+  });
+
+  it("counts a browser batch's steps, and says where it stopped short and why", () => {
+    const steps = [{ action: "navigate" }, { action: "click" }, { action: "type" }] as const;
+    const batch = (status: WorkStep["status"]) =>
+      step(1, { status, browser: { action: "batch", steps: [...steps] } });
+    expect(stepText(batch("completed"), false, ctx.i18n)).toBe("Used the browser · 3 steps");
+    expect(stepText(batch("running"), true, ptBR)).toBe("Usando o navegador · 3 passos");
+    // One whose call did not name its steps says only that it used the browser.
+    expect(stepText(step(2, { browser: { action: "batch" } }), false, ctx.i18n)).toBe(
+      "Used the browser",
+    );
+    expect(batchStopText({ at: 2, why: "failed" }, ctx.i18n)).toBe("step 2 failed");
+    expect(batchStopText({ at: 3, why: "person" }, ptBR)).toBe("parou no passo 3");
+    const person = { at: 2, why: "person" } as const;
+    expect(batchMarkText("stopped", person, ctx.i18n)).toBe("You used the tab");
+    expect(batchMarkText("stopped", { at: 2, why: "time" }, ctx.i18n)).toBe("Out of time");
+    expect(batchMarkText("stopped", { at: 2, why: "unknown" }, ctx.i18n)).toBe("Stopped");
+    expect(batchMarkText("notRun", person, ptBR)).toBe("Não rodou");
+    expect(batchMarkText("completed", null, ctx.i18n)).toBeNull();
   });
 
   it("says what a phone step read or wrote there, and on which phone", () => {
