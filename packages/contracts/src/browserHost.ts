@@ -25,6 +25,7 @@ import {
   BrowserPageSnapshot,
   BrowserPageState,
   BrowserReadiness,
+  BrowserViewport,
   BrowserWaitCondition,
   MAX_BROWSER_EXPRESSION_LENGTH,
   MAX_BROWSER_TIMEOUT_MS,
@@ -273,6 +274,10 @@ export const MAX_BROWSER_FILL_LENGTH = 10_000;
  * - `extensionSites`: it says which extensions it runs and, for one with a
  *   switch of its own for a site, whether it is on there
  *   (`extensions.read`), and turns that switch (`extensions.site`).
+ * - `snapshotBoxes`: its snapshot's tree carries boxes only when `boxes`
+ *   asks for them, with what a frame holds in the viewport's coordinates,
+ *   and it says the viewport and its picture's scale. A host without it
+ *   gives boxes always, what a frame holds in the frame's own.
  */
 export const BrowserHostCapabilities = Schema.Struct({
   screencast: Schema.optionalKey(Schema.Literal(true)),
@@ -292,6 +297,7 @@ export const BrowserHostCapabilities = Schema.Struct({
   storeExtensions: Schema.optionalKey(Schema.Literal(true)),
   extensionChanges: Schema.optionalKey(Schema.Literal(true)),
   extensionSites: Schema.optionalKey(Schema.Literal(true)),
+  snapshotBoxes: Schema.optionalKey(Schema.Literal(true)),
 });
 export type BrowserHostCapabilities = typeof BrowserHostCapabilities.Type;
 
@@ -630,7 +636,7 @@ export const BrowserScreencastFrame = Schema.Struct({
   frame: NonNegativeInt,
   jpeg: Schema.Uint8ArrayFromBase64,
   /** The page's size in CSS pixels: the space input coordinates are in. */
-  viewport: Schema.Struct({ width: NonNegativeInt, height: NonNegativeInt }),
+  viewport: BrowserViewport,
 });
 export type BrowserScreencastFrame = typeof BrowserScreencastFrame.Type;
 
@@ -684,7 +690,7 @@ export const BrowserHostRpcs = RpcGroup.make(
    * changes: a later snapshot of the same document keeps it.
    */
   Rpc.make("tab.snapshot", {
-    payload: { ...tab, includeImage: Schema.Boolean },
+    payload: { ...tab, includeImage: Schema.Boolean, boxes: Schema.optionalKey(Schema.Boolean) },
     success: BrowserPageSnapshot,
     error: BrowserHostError,
   }),

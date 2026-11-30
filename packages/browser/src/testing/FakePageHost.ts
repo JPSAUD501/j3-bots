@@ -35,6 +35,7 @@ import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { addressOf } from "../driver/address.ts";
+import { withoutBoxes } from "../driver/frameBoxes.ts";
 import type { PageHost, PageHostPayload } from "../PageHost.ts";
 
 /**
@@ -522,17 +523,18 @@ export const makeFakePageHost = (
             Effect.as(found.state),
           ),
         ),
-      snapshot: ({ tab }) =>
+      snapshot: ({ tab, boxes }) =>
         onTab("tab.snapshot", tab, (found) =>
           Effect.sync(() => {
-            const tree = (pages.get(found.state.url) ?? BLANK).tree.replace(
-              NATIVE_REF,
-              (_match, native: string) => {
-                const ref = `fake-${found.generation}-${native}`;
-                found.refs.add(ref);
-                return `[ref=${ref}]`;
-              },
-            );
+            const served = (pages.get(found.state.url) ?? BLANK).tree;
+            // A page's tree is served with its boxes, as a host without `snapshotBoxes` always gives them.
+            const shown =
+              capabilities.snapshotBoxes === true && boxes !== true ? withoutBoxes(served) : served;
+            const tree = shown.replace(NATIVE_REF, (_match, native: string) => {
+              const ref = `fake-${found.generation}-${native}`;
+              found.refs.add(ref);
+              return `[ref=${ref}]`;
+            });
             return { ...found.state, tree, truncated: false };
           }),
         ),

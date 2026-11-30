@@ -222,12 +222,28 @@ export const BrowserLoadError = Schema.Struct({
 });
 export type BrowserLoadError = typeof BrowserLoadError.Type;
 
-/** A picture of the page, base64 in `data`, in device pixels. */
+/** A page's viewport in CSS pixels: the space `x` and `y`, and a snapshot's boxes, are in. */
+export const BrowserViewport = Schema.Struct({ width: NonNegativeInt, height: NonNegativeInt });
+export type BrowserViewport = typeof BrowserViewport.Type;
+
+/** A picture's size in its own pixels, and how they map onto the page's CSS pixels. */
+export const BrowserImageSize = Schema.Struct({
+  width: NonNegativeInt,
+  height: NonNegativeInt,
+  /**
+   * Its pixels per CSS pixel of the page: the point at (x, y) in it is at
+   * (x / scale, y / scale) in the viewport. Left out by a host that does not
+   * say.
+   */
+  scale: Schema.optionalKey(Schema.Finite.check(Schema.isGreaterThan(0))),
+});
+export type BrowserImageSize = typeof BrowserImageSize.Type;
+
+/** A picture of the page's viewport, base64 in `data`. */
 export const BrowserImage = Schema.Struct({
   mimeType: Schema.Literals(["image/png", "image/jpeg"]),
   data: Schema.String.check(Schema.isBase64()),
-  width: NonNegativeInt,
-  height: NonNegativeInt,
+  ...BrowserImageSize.fields,
 });
 export type BrowserImage = typeof BrowserImage.Type;
 
@@ -247,13 +263,17 @@ export type BrowserPageState = typeof BrowserPageState.Type;
  * a bot can act on carries `[ref=…]`. Refs work until the page changes or
  * the next snapshot. A password field's value, and any text the page hides
  * behind dots, shows as `••••••••`; a `data:` address keeps only its type.
+ * With `boxes`, each element also carries `[box=x,y,width,height]`, in the
+ * viewport's CSS pixels, what a frame holds included.
  */
 export const BrowserPageSnapshot = Schema.Struct({
   ...BrowserPageState.fields,
   tree: Schema.String.check(Schema.isMaxLength(MAX_BROWSER_SNAPSHOT_LENGTH)),
   /** The tree was longer, and was cut. */
   truncated: Schema.Boolean,
-  /** With `includeImage`: the page as it looks, at most 1280 pixels wide. */
+  /** Left out by a host that does not say. */
+  viewport: Schema.optionalKey(BrowserViewport),
+  /** With `includeImage`: the viewport as it looks, at most 1280 pixels wide. */
   image: Schema.optionalKey(BrowserImage),
 });
 export type BrowserPageSnapshot = typeof BrowserPageSnapshot.Type;
@@ -302,6 +322,8 @@ export const BrowserSnapshotInput = Schema.Struct({
   ...tabField,
   /** Also return a picture of the page. */
   includeImage: Schema.optionalKey(Schema.Boolean),
+  /** Also give each element's box in the tree. */
+  boxes: Schema.optionalKey(Schema.Boolean),
 });
 export type BrowserSnapshotInput = typeof BrowserSnapshotInput.Type;
 
@@ -418,8 +440,10 @@ export type BrowserTabsResult = typeof BrowserTabsResult.Type;
 export const BrowserTabResult = Schema.Struct({ ...BrowserPageState.fields, ...noticeField });
 export type BrowserTabResult = typeof BrowserTabResult.Type;
 
+/** What `browser_snapshot` returns: the page, and the picture's size, which goes beside it. */
 export const BrowserSnapshotResult = Schema.Struct({
   ...BrowserPageSnapshot.fields,
+  image: Schema.optionalKey(BrowserImageSize),
   ...noticeField,
 });
 export type BrowserSnapshotResult = typeof BrowserSnapshotResult.Type;
@@ -446,6 +470,7 @@ export const BrowserBatchPage = Schema.Struct({
   ...BrowserPageState.fields,
   tree: Schema.optionalKey(BrowserPageSnapshot.fields.tree),
   truncated: Schema.optionalKey(Schema.Boolean),
+  viewport: BrowserPageSnapshot.fields.viewport,
   unread: Schema.optionalKey(Schema.String),
 });
 export type BrowserBatchPage = typeof BrowserBatchPage.Type;

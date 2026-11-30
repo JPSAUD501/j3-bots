@@ -1109,6 +1109,7 @@ export const makeDesktopBrowser = (options: {
               icons: true,
               emulation: true,
               logins: true,
+              snapshotBoxes: true,
               ...(options.storeExtensions === undefined
                 ? {}
                 : { storeExtensions: true, extensionChanges: true }),

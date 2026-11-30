@@ -325,6 +325,53 @@ it.effect(
     }).pipe(Effect.provide(TestDomain.layer)),
 );
 
+/** A shop whose tree carries boxes, with a frame. */
+const boxedShop = {
+  title: "Shop",
+  tree: [
+    '- button "Buy" [ref=e1] [box=10,20,30,40]',
+    "- iframe [ref=e2] [box=0,100,300,200]:",
+    '  - button "Chat" [ref=f1e1] [box=5,5,40,20]',
+  ].join("\n"),
+};
+
+it.effect(
+  "takes the boxes out of an older desktop's tree unless asked, and those in its frames always",
+  () =>
+    Effect.gen(function* () {
+      const browser = yield* Browser;
+      const bot = yield* createBot("Ana");
+      // A desktop without `snapshotBoxes` gives boxes always, and a frame's in the frame's own viewport.
+      const { host } = yield* desktop(laptop);
+      yield* host.serve("https://shop.example.test/", boxedShop);
+      const ref = yield* open(bot.id, "https://shop.example.test/");
+      const plain = yield* browser.tools.snapshot(bot.id, { tab: ref }).pipe(Effect.orDie);
+      assert.notInclude(plain.tree, "[box=");
+      const boxed = yield* browser.tools
+        .snapshot(bot.id, { tab: ref, boxes: true })
+        .pipe(Effect.orDie);
+      assert.include(boxed.tree, "[box=10,20,30,40]");
+      assert.include(boxed.tree, "[box=0,100,300,200]");
+      assert.notInclude(boxed.tree, "[box=5,5,40,20]");
+    }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("asks a desktop that places its boxes for them only when the bot does", () =>
+  Effect.gen(function* () {
+    const browser = yield* Browser;
+    const bot = yield* createBot("Ana");
+    const { host } = yield* desktop(laptop, { screencast: true, input: true, snapshotBoxes: true });
+    yield* host.serve("https://shop.example.test/", boxedShop);
+    const ref = yield* open(bot.id, "https://shop.example.test/");
+    const plain = yield* browser.tools.snapshot(bot.id, { tab: ref }).pipe(Effect.orDie);
+    assert.notInclude(plain.tree, "[box=");
+    const boxed = yield* browser.tools
+      .snapshot(bot.id, { tab: ref, boxes: true })
+      .pipe(Effect.orDie);
+    assert.include(boxed.tree, "[box=5,5,40,20]");
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
 it.effect("keeps the server's browser to its cap by parking the tab used least recently", () =>
   Effect.gen(function* () {
     const bot = yield* createBot("Ana");

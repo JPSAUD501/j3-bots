@@ -196,7 +196,8 @@ export const driverTabCalls = (
   return {
     navigate: ({ tab, to, readiness, timeoutMs }) =>
       on(tab, (driver) => driver.navigate(to, { readiness, timeoutMs })),
-    snapshot: ({ tab, includeImage }) => on(tab, (driver) => driver.snapshot({ includeImage })),
+    snapshot: ({ tab, includeImage, boxes }) =>
+      on(tab, (driver) => driver.snapshot({ includeImage, boxes })),
     act: ({ tab, action }) =>
       on(tab, (driver) =>
         driver.act(action, {
