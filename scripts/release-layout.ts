@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalFetch:off -- a build script run by plain Node, outside any Effect program.
+// @effect-diagnostics nodeBuiltinImport:off globalConsole:off -- a build script run by plain Node, outside any Effect program.
 //
 // What `pnpm release` builds for each platform, and the folder the server
 // runs from in both of its forms
@@ -24,6 +24,7 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
+import { download } from "./download.ts";
 import { readZipEntries } from "./zip.ts";
 
 // ---------------------------------------------------------------------------
@@ -215,12 +216,10 @@ export const unpackNode = (
   };
 };
 
-/** Downloads `pin` from nodejs.org. */
+/** Downloads `pin` from nodejs.org, asking again when the answer looks passing (`download`). */
 export const downloadNode = async (pin: NodePin): Promise<Uint8Array> => {
   console.log(`Downloading ${pin.url}`);
-  const response = await fetch(pin.url);
-  if (!response.ok) throw new Error(`${pin.url} answered ${response.status}.`);
-  return new Uint8Array(await response.arrayBuffer());
+  return download(pin.url);
 };
 
 // ---------------------------------------------------------------------------
