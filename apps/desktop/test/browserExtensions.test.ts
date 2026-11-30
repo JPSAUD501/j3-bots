@@ -109,10 +109,10 @@ const focusBrowser = (app: ElectronApplication) =>
   );
 
 /** The desktop app, paired with the test's server, its browser open on a bot of it. */
-const openedBrowser = (args: ReadonlyArray<string>) =>
+const openedBrowser = (command: string, args: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const bot = yield* (yield* Server.Bots).create({
-      commandId: CommandId.make(`extensions-bot-${crypto.randomUUID()}`),
+      commandId: CommandId.make(command),
       draft: { name: "Harbor Bot", job: "" },
     });
     const origin = yield* Server.origin;
@@ -185,10 +185,13 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         let port = 0;
         const site = yield* fakeSite(() => askingPage(port));
         port = Number(new URL(site).port);
-        const { app, until, step, visit, manageExtensions } = yield* openedBrowser([
-          // Both hosts the page asks, on the fake site; the browser's DNS never leaves the machine.
-          "--host-resolver-rules=MAP a-ads.com 127.0.0.1, MAP harbor.example 127.0.0.1",
-        ]);
+        const { app, until, step, visit, manageExtensions } = yield* openedBrowser(
+          "extensions-bot",
+          [
+            // Both hosts the page asks, on the fake site; the browser's DNS never leaves the machine.
+            "--host-resolver-rules=MAP a-ads.com 127.0.0.1, MAP harbor.example 127.0.0.1",
+          ],
+        );
         yield* visit(`${site}/`, "Harbor News");
 
         // On by default: the ad server's request is blocked, the plain host's loads.
@@ -240,7 +243,10 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const id = unpackedExtensionIdOf(folder, manifest, process.platform === "win32");
         const own = `chrome-extension://${id}/page.html`;
         const site = yield* fakeSite("<!doctype html><title>Calm Page</title><h1>Calm Page</h1>");
-        const { app, appPage, until, step, visit, manageExtensions } = yield* openedBrowser([]);
+        const { app, appPage, until, step, visit, manageExtensions } = yield* openedBrowser(
+          "unpacked-bot",
+          [],
+        );
         yield* visit(`${site}/`, "Calm Page");
 
         // The folder picker answers the test's folder; what the app tells the person, it keeps.

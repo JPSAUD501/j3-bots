@@ -30,7 +30,11 @@ export interface BundledExtension {
   /** Its source, for its licence: the files of the release it is, with their build, and its code. */
   readonly source: {
     /** The release's repository, its tag, and the commit the tag names. */
-    readonly release: { readonly repository: string; readonly tag: string; readonly commit: string };
+    readonly release: {
+      readonly repository: string;
+      readonly tag: string;
+      readonly commit: string;
+    };
     /** Its code, at the commit that release pins. */
     readonly code: { readonly repository: string; readonly commit: string };
   };
