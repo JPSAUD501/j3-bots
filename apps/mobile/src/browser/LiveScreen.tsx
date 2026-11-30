@@ -402,6 +402,7 @@ function TabLive({
               state={state}
               frozen={frozen}
               onShowHere={onRetry}
+              onNewTab={shared ? () => setOpened("new") : null}
             />
           )}
           {showsPage && !following && followed !== null && (
@@ -774,7 +775,7 @@ function LiveBar({
 /**
  * What stands in the page's place: the last picture, dimmed under a calm
  * card, while the page is frozen; else how the view is coming, or why it
- * ended.
+ * ended. With no tab, from a server that shares its tabs, a new one.
  */
 function InPlace({
   tab,
@@ -782,12 +783,15 @@ function InPlace({
   state,
   frozen,
   onShowHere,
+  onNewTab,
 }: {
   readonly tab: ViewerTab | null;
   readonly loading: boolean;
   readonly state: BrowserViewState | null;
   readonly frozen: Frozen;
   readonly onShowHere: () => void;
+  /** Opens a new tab; null from a server before shared tabs, where the person opens none. */
+  readonly onNewTab: (() => void) | null;
 }) {
   const ctx = usePresentation();
   const { t } = ctx.i18n;
@@ -842,8 +846,13 @@ function InPlace({
       <View className="absolute inset-0 items-center justify-center">
         <Working />
       </View>
-    ) : (
+    ) : onNewTab === null ? (
       message(<Body>{t("browser.noTab")}</Body>)
+    ) : (
+      message(<Body>{t("browser.noTabs")}</Body>, {
+        label: t("browser.live.newTab"),
+        onPress: onNewTab,
+      })
     );
   }
   switch (state?.status._tag) {
