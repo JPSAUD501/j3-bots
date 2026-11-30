@@ -1,4 +1,4 @@
-# 0138: An app is set up from the web with a link it asks about
+# 0139: An app is set up from the web with a link it asks about
 
 **Status:** Accepted for 0.21. Changes how the desktop app takes a pairing link, which until now only filled in its screens.
 
