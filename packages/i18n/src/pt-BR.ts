@@ -3357,6 +3357,7 @@ const sentences = {
   "browser.page": "A página em {site}",
   "browser.reconnecting": "Reconectando…",
   "browser.noTab": "O bot não tem nenhuma página aberta.",
+  "browser.noTabs": "Nenhuma aba aberta.",
   "browser.gone": "Esta página foi fechada.",
   "browser.replaced": "Esta página está aberta em outra janela.",
   "browser.showHere": "Mostrar aqui",

@@ -15,10 +15,14 @@ import { TabDot, type TabMark } from "./TabDot";
  * The way into the browser, in the roster's footer above Settings: a row in
  * the whole roster, its globe alone on the rail. In the desktop app it opens
  * the app's browser in its own window, or brings that window forward, and a
- * right-click offers a new tab or a private one. Elsewhere there is no
- * browser of the person's own: the globe shows while a bot is on a tab and
- * opens the viewer at it, the selected bot's when it browses. Its dot says a
- * bot is on a tab, as the one on a bot's card does.
+ * right-click offers a new tab or a private one. Elsewhere it opens the
+ * viewer at the tab a bot is on, the selected bot's when it browses. On a
+ * server that shares its tabs it always shows, so the person can open the
+ * server's browser and start a tab of their own: with no bot on a tab, it
+ * opens the viewer on the selected bot's conversation, or the first bot's.
+ * From a server before shared tabs, which gives the person no tab of their
+ * own, it shows only while a bot is on a tab. Its dot says a bot is on a
+ * tab, as the one on a bot's card does.
  */
 export function BrowserEntry({
   bots,
@@ -37,17 +41,19 @@ export function BrowserEntry({
     readonly tabs: ReadonlySet<BrowserTabRef>;
   } | null;
   readonly compact: boolean;
-  /** Opens the viewer at the tab a bot is on. */
-  readonly onSee: (botId: BotId, tab: BrowserTabRef) => void;
+  /** Opens the viewer over a bot's conversation, at a tab or at the bot's front tab. */
+  readonly onSee: (botId: BotId, tab: BrowserTabRef | "front") => void;
 }) {
   const { t } = useI18n();
-  const { tabs } = useViewerTabs(selected ?? bots[0]?.id ?? null);
+  // The viewer opens over a bot's conversation: the one shown, else the first bot's.
+  const host = selected ?? bots[0]?.id ?? null;
+  const { tabs, shared } = useViewerTabs(host);
   // In the desktop app, the bots on the tabs its window shows; elsewhere, on any tab.
   const shown =
     tabs === null ? [] : desktop === null ? tabs : tabs.filter((tab) => desktop.tabs.has(tab.ref));
   const on = bots.flatMap((bot) => botBrowsing(shown, bot.id) ?? []);
   const first = on.find((each) => each.botId === selected) ?? on[0];
-  if (desktop === null && first === undefined) return null;
+  if (desktop === null && first === undefined && !(shared && host !== null)) return null;
   const onIt = first === undefined ? undefined : bots.find((bot) => bot.id === first.botId);
   const onTab =
     onIt === undefined ? undefined : t("browser.header.onTab", { name: onIt.profile.name });
@@ -59,6 +65,7 @@ export function BrowserEntry({
   const open = () => {
     if (desktop !== null) desktop.bridge.command({ _tag: "openWindow" });
     else if (first !== undefined) onSee(first.botId, first.tab.ref);
+    else if (host !== null) onSee(host, "front");
   };
   const globe = (
     <span className="relative inline-flex">

@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// @vitest-environment happy-dom
+import { AiSessionProvider } from "@j3-bots/client-runtime/react";
+import { type BotId, type BrowserTabRef, Conflict } from "@j3-bots/contracts";
+import { act, useState } from "react";
+import type { Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { createTestRoot } from "../app/testRoot";
+import { ids } from "../gallery/sample";
+import { sampleBrowser } from "../gallery/sampleBrowser";
+import { useSampleSource } from "../gallery/sampleSource";
+import { Shell } from "../shell/Shell";
+import type { BrowserSource } from "./source";
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
+}
+
+// The stored preferences follow the system's theme, which a page reads off `window` as it loads.
+vi.mock("../preferences/preferences", () => ({
+  usePreferences: () => ({ appearance: "system", language: "en", theme: "light" }),
+}));
+vi.mock("../lib/motion", () => ({ reducedMotion: () => true, play: () => null }));
+
+// The web app against a server whose only browser is its own, as with no desktop app connected:
+// it shares its tabs, and no bot is on one yet.
+
+const rowButton = <button type="button" />;
+
+/** The app on a bot's conversation, whose address keeps the browser open as the shell asks. */
+function Harness({ browser }: { readonly browser: BrowserSource }) {
+  const source = useSampleSource({ sharedBrowser: true });
+  const [botId, setBotId] = useState<BotId>(ids.juniper);
+  const [target, setTarget] = useState<BrowserTabRef | "front" | null>(null);
+  return (
+    <AiSessionProvider>
+      <Shell
+        data={source.data}
+        intents={source.intents}
+        browser={browser}
+        keyboard={false}
+        navigation={{
+          selected: { _tag: "bot", botId },
+          detailsOpen: false,
+          select: () => {},
+          setDetailsOpen: () => {},
+          telegramOpen: false,
+          setTelegramOpen: () => {},
+          browser: target,
+          setBrowser: setTarget,
+          keepBrowser: setTarget,
+          openBrowserOf: (bot, tab) => {
+            setBotId(bot);
+            setTarget(tab);
+          },
+          rowLink: () => rowButton,
+          pair: null,
+          openPair: () => {},
+          pairLink: () => rowButton,
+          apps: null,
+          showApps: () => {},
+          appsLink: () => rowButton,
+        }}
+      />
+    </AiSessionProvider>
+  );
+}
+
+/** Every element observed is `width` wide: the shell takes the layout of a window that wide. */
+const observerAt = (width: number) =>
+  class implements ResizeObserver {
+    readonly #callback: ResizeObserverCallback;
+    constructor(callback: ResizeObserverCallback) {
+      this.#callback = callback;
+    }
+    observe(target: Element) {
+      const size = { inlineSize: width, blockSize: 800 };
+      const entry: ResizeObserverEntry = {
+        target,
+        contentRect: DOMRectReadOnly.fromRect({ width, height: 800 }),
+        borderBoxSize: [size],
+        contentBoxSize: [size],
+        devicePixelContentBoxSize: [size],
+      };
+      queueMicrotask(() => this.#callback([entry], this));
+    }
+    unobserve() {}
+    disconnect() {}
+  };
+
+let root: Root;
+let container: HTMLElement;
+
+beforeEach(() => {
+  // As a browser without Web Locks, and without a visual viewport: happy-dom has neither.
+  Object.defineProperty(navigator, "locks", { configurable: true, get: () => undefined });
+  vi.stubGlobal("visualViewport", null);
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createTestRoot(container);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  globalThis.IS_REACT_ACT_ENVIRONMENT = undefined;
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(navigator, "locks");
+});
+
+/** Lets what was asked settle: the viewer's code arriving, a tab opening, the shell measuring. */
+const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+
+const button = (name: string, within: ParentNode = document) => {
+  const found = [...within.querySelectorAll("button")].find(
+    (each) => each.getAttribute("aria-label") === name || each.textContent?.trim() === name,
+  );
+  if (found === undefined) throw new Error(`No button named "${name}".`);
+  return found;
+};
+
+/** The browser over the shell: the wide viewer or the live view. */
+const viewer = () => {
+  const dialog = document.querySelector<HTMLElement>("section[aria-labelledby]");
+  if (dialog === null) throw new Error("The browser is not open.");
+  return dialog;
+};
+
+/** The browser, once its code has come: the app fetches it as it first opens. */
+const viewerOpened = async () => {
+  for (let tries = 0; tries < 100; tries++) {
+    const dialog = document.querySelector<HTMLElement>("section[aria-labelledby]");
+    if (dialog !== null) return dialog;
+    await settle();
+  }
+  return viewer();
+};
+
+/** The app at `width`, on a server whose browser has no tab, with the browser opened from the globe. */
+const openFromGlobe = async (width: number, browser: BrowserSource) => {
+  vi.stubGlobal("ResizeObserver", observerAt(width));
+  await act(async () => root.render(<Harness browser={browser} />));
+  await settle();
+  act(() => button("Open browser").click());
+  return viewerOpened();
+};
+
+describe("the server's browser on the web, with no bot on a tab", () => {
+  it("opens from the globe in a wide window, and New tab opens a tab to type an address in", async () => {
+    const open = await openFromGlobe(1600, sampleBrowser([], { shared: true }));
+    expect(open.textContent).toContain("No tab is open.");
+
+    act(() => button("New tab", open).click());
+    await settle();
+    const address = viewer().querySelector<HTMLInputElement>("input[aria-label='Address']");
+    expect(address?.value).toBe("");
+    expect(document.activeElement).toBe(address);
+    // The tabs menu counts the tab, and offers another and closing this one.
+    act(() => button("1 tab", viewer()).click());
+    await settle();
+    const menu = document.querySelector<HTMLElement>("[data-slot='menu-popup']");
+    expect(menu?.textContent).toContain("New tab");
+    expect(menu?.textContent).toContain("Close this tab");
+  });
+
+  it("opens from the globe in a phone's window, and New tab opens the address typed", async () => {
+    const open = await openFromGlobe(400, sampleBrowser([], { shared: true }));
+    expect(open.textContent).toContain("No tab is open.");
+
+    act(() => button("New tab", open).click());
+    await settle();
+    const field = document.querySelector<HTMLInputElement>("input[type='url']");
+    if (field === null) throw new Error("New tab asks for no address.");
+    act(() => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      set?.call(field, "example.com");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => field.form?.requestSubmit());
+    await settle();
+    expect(viewer().textContent).not.toContain("No tab is open.");
+    expect(button("1 tab", viewer())).toBeDefined();
+  });
+
+  it("says why when no browser can open a tab, and what would let it", async () => {
+    const refusing: BrowserSource = {
+      ...sampleBrowser([], { shared: true }),
+      openBrowserTab: () =>
+        Promise.resolve({
+          _tag: "failed",
+          failure: { _tag: "refused", error: new Conflict({ reason: "browser-unavailable" }) },
+        }),
+    };
+    const open = await openFromGlobe(1600, refusing);
+    act(() => button("New tab", open).click());
+    await settle();
+    expect(viewer().querySelector("[role='alert']")?.textContent).toBe(
+      "No browser can open a tab now. Open J3 Bots on a computer, or set up the server’s browser.",
+    );
+  });
+});

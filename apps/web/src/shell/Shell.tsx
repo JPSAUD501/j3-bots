@@ -131,8 +131,11 @@ interface ShellNavigation {
   readonly browser: BrowserTabRef | "front" | null;
   /** Opens the viewer, closing the details, or closes it. */
   readonly setBrowser: (target: BrowserTabRef | "front" | null) => void;
-  /** Opens a bot's conversation with its browser at `tab`, from anywhere: a room, a bot's card. */
-  readonly openBrowserOf: (botId: BotId, tab: BrowserTabRef) => void;
+  /**
+   * Opens a bot's conversation with its browser at `tab`, or at the bot's front tab, from
+   * anywhere: a room, a bot's card, the globe.
+   */
+  readonly openBrowserOf: (botId: BotId, tab: BrowserTabRef | "front") => void;
   /**
    * The tab the open browser shows now, kept in the address in place of the
    * one it opened on, so a reload shows it again. Not a step Back goes through.
@@ -319,10 +322,15 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
     (desktopBrowser?.windowFocused === true && desktopBrowser.front === tab);
   /**
    * Opens the tab a bot is on: in the desktop browser's window, in front, when it runs there;
-   * otherwise in the viewer, over the bot's conversation.
+   * otherwise in the viewer, over the bot's conversation. `"front"` opens the viewer at the bot's
+   * front tab, or at any tab while the bot is on none.
    */
-  const seeTab = (botId: BotId, tab: BrowserTabRef, opensOn: "tabs" | null) => {
-    if (desktop !== null && desktopBrowser?.tabs.some((each) => each.ref === tab) === true) {
+  const seeTab = (botId: BotId, tab: BrowserTabRef | "front", opensOn: "tabs" | null) => {
+    if (
+      desktop !== null &&
+      tab !== "front" &&
+      desktopBrowser?.tabs.some((each) => each.ref === tab) === true
+    ) {
       desktop.browser.command({ _tag: "show", tab });
       return;
     }
