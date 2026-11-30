@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  type Bot,
   type BotAppId,
   HTTP_PATHS,
   MAX_MINI_APP_INIT_DATA,
   MiniAppOpen,
+  type MiniAppBot,
   type MiniAppPanel,
   MiniAppRpcs,
   NotAuthenticated,
@@ -38,6 +40,19 @@ import { CurrentMiniApp, MiniApps } from "./MiniApps.ts";
 // request reaches another bot, a room, Settings, devices or secrets.
 
 const operator = { _tag: "operator" } as const;
+
+/** What the panel shows of `bot`, and nothing else of it. */
+export const miniAppBotOf = (bot: Bot): MiniAppBot => ({
+  id: bot.id,
+  profile: { name: bot.profile.name, title: bot.profile.title, avatar: bot.profile.avatar },
+  state: bot.state,
+  stoppable:
+    bot.state._tag === "thinking" ||
+    bot.state._tag === "working" ||
+    bot.settingsHeld ||
+    bot.forceStop,
+  browser: bot.browser,
+});
 
 /** Room for `MiniAppOpen`'s JSON around the most `initData` the server reads. */
 const OPEN_BODY_LIMIT = MAX_MINI_APP_INIT_DATA + 1024;
@@ -83,7 +98,7 @@ export const handlers = MiniAppRpcs.toLayer(
       if (Option.isNone(bot)) return yield* new NotFound({ resource: "bot" });
       const { apps } = yield* botApps.library;
       return {
-        bot: bot.value.bot,
+        bot: miniAppBotOf(bot.value.bot),
         routines: yield* routines.list(botId),
         apps: apps.filter((app) => app.madeBy === botId && !app.archived),
       } satisfies MiniAppPanel;

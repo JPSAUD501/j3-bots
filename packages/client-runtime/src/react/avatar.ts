@@ -48,7 +48,7 @@ function useUntil(until: number | null): boolean {
  * whether this client can see the server at all (`useAsleep`).
  */
 export function useAvatarMood(
-  bot: Bot,
+  bot: Pick<Bot, "id" | "state">,
   options: {
     readonly unread: boolean;
     readonly lastEntry: EntryPreview | null;

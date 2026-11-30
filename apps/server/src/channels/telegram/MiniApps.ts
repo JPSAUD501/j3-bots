@@ -10,6 +10,7 @@ import {
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -23,10 +24,14 @@ import { Telegram } from "./Telegram.ts";
 // ticket for the Mini App socket, which opens no other, and the socket closes
 // when the session ends.
 
-/** A Mini App's session: the bot it acts for, and the linked account's device that opened it. */
+/**
+ * A Mini App's session: the bot it acts for, the linked account's device
+ * that opened it, and when what Telegram opened it with stops proving it.
+ */
 export interface MiniAppSession {
   readonly botId: BotId;
   readonly deviceId: DeviceId;
+  readonly provenUntil: DateTime.Utc;
 }
 
 /** The session the Mini App socket's requests act for. */
@@ -50,7 +55,9 @@ export class MiniApps extends Context.Service<
     readonly authenticate: (ticket: string) => Effect.Effect<MiniAppSession, NotAuthenticated>;
     /**
      * Completes once the session ends: its device is revoked, the account is
-     * unlinked, or its bot is taken off Telegram. At once if it already has.
+     * unlinked, its bot is taken off Telegram, or the hour of what Telegram
+     * opened it with is over, after which the page proves itself anew or
+     * Telegram opens it again. At once if it already has.
      */
     readonly ended: (session: MiniAppSession) => Effect.Effect<void>;
   }
@@ -68,12 +75,15 @@ export const layer = Layer.effect(
     >();
 
     const open = Effect.fn("MiniApps.open")(function* (request: MiniAppOpen) {
-      const deviceId = yield* telegram.openMiniApp(request.botId, request.initData);
+      const { deviceId, provenUntil } = yield* telegram.openMiniApp(
+        request.botId,
+        request.initData,
+      );
       const now = yield* Clock.currentTimeMillis;
       for (const [value, ticket] of tickets) if (ticket.expiresAt <= now) tickets.delete(value);
       const ticket = SocketTicket.make(Base64Url.encode(yield* random.randomBytes(32)));
       const expiresAt = now + TICKET_LIFETIME_MILLIS;
-      tickets.set(ticket, { session: { botId: request.botId, deviceId }, expiresAt });
+      tickets.set(ticket, { session: { botId: request.botId, deviceId, provenUntil }, expiresAt });
       return { ticket, expiresAt: DateTime.makeUnsafe(expiresAt) } satisfies SocketTicketGrant;
     });
 
@@ -87,10 +97,13 @@ export const layer = Layer.effect(
     });
 
     const ended = (session: MiniAppSession) =>
-      Effect.raceFirst(
+      Effect.raceAllFirst([
         auth.revoked(session.deviceId),
         telegram.miniAppEnded(session.botId, session.deviceId),
-      );
+        Effect.flatMap(DateTime.now, (now) =>
+          Effect.sleep(Duration.max(DateTime.distance(now, session.provenUntil), Duration.zero)),
+        ),
+      ]);
 
     return MiniApps.of({ open, authenticate, ended });
   }),

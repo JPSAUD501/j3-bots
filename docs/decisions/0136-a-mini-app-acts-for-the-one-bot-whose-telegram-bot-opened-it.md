@@ -17,15 +17,17 @@ The page needs a way to the server. The linked account is a device ([0134](0134-
   - its `signature`, made with Telegram's own Ed25519 key, the production key Telegram publishes, for that bot's id.
 
   It must also have been opened within the last hour, and by the linked account (`user.id`). The token is not enough on its own, and that is on purpose. The hub can read the token of every bot it made, and anything that reads the tokens' file and the secrets' key can read them all ([Security](../architecture/security.md#telegram)). Telegram's signature can't be made with any of them.
-- **The session.** A proof gives a ticket for the Mini App socket, which works once within a minute. The socket is the session: it is held in memory only and ends when the page closes, when the linked device is revoked or the account unlinked, and when the bot is taken off Telegram. A page that reconnects proves itself again, with the same `initData` while it is under an hour old; after that, Telegram opens the page anew.
+- **The session.** A proof gives a ticket for the Mini App socket, which works once within a minute. The socket is the session: it is held in memory only and ends when the page closes, when the linked device is revoked or the account unlinked, when the bot is taken off Telegram or deleted, and when the `initData` it was opened with is an hour old. A page that reconnects proves itself again, with the same `initData` while it is under an hour old; after that, Telegram opens the page anew. So a page left open, as Telegram Web keeps one, holds no socket past the hour its proof is good for.
 - **The scope is the socket's own requests.** The Mini App socket serves `MiniAppRpcs` and nothing else, and none of them names a bot: each acts on the session's bot. They cover:
   - what the bot is doing, with Stop;
   - its routines, each turned on or off;
   - its browser, on or off;
   - the apps it made, opened, with their data.
 
+  What it is sent of the bot is what the panel shows: its name, title and face, its state, whether Stop ends something, and whether its browser is on. Not its suggested reply, which is words of its conversation, nor its job, model or settings.
+
   A session never reaches Settings, devices, pairing, secrets, another bot, a room, or the bot's conversation in the apps. The main socket refuses a session's ticket.
-- **Where the page is.** The server's `publicOrigin` when it is https, otherwise its Tailscale route ([0117](0117-reach-from-anywhere-through-tailscale-serve.md)). With neither, the server shows no Mini App: no menu button, no button under a card, and Settings → Telegram says what is missing.
+- **Where the page is.** The server's `publicOrigin` when it is https, otherwise its Tailscale route ([0117](0117-reach-from-anywhere-through-tailscale-serve.md)). Telegram is given that address, a tailnet machine's name with it, and Settings → Telegram says so. With neither, the server shows no Mini App: no menu button, no button under a card, and Settings → Telegram says what is missing.
 - **Framing.** Telegram Web shows a Mini App in a frame, so only the Mini App's page, and the frames it opens, may be framed, and only by `https://web.telegram.org`. Every other page keeps `frame-ancestors 'none'`.
 - **No script of Telegram's.** The page reads `initData` from the address Telegram opened it with, and speaks Telegram's events through a bridge of its own. It loads nothing from telegram.org, so no third party's script runs with the session.
 

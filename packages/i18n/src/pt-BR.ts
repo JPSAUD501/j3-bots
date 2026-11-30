@@ -4059,8 +4059,10 @@ const sentences = {
     "Seus bots param de responder no Telegram até você conectar uma conta de novo. As conversas do Telegram continuam aqui.",
   "telegram.settings.bots": "Bots no Telegram",
   "telegram.settings.noBots": "Nenhum ainda. Coloque um bot no Telegram pelos detalhes dele.",
+  "telegram.settings.miniApps":
+    "O Telegram abre os painéis e apps deles pelo endereço deste servidor, que ele recebe: o endereço público, ou o nome da máquina na sua tailnet.",
   "telegram.settings.noMiniApps":
-    "Os painéis e apps deles abrem no Telegram quando o J3 Bots tiver um endereço https público ou o Tailscale servir ele.",
+    "Os painéis e apps deles abrem no Telegram quando o J3 Bots tiver um endereço https público ou o Tailscale servir ele. O Telegram recebe então esse endereço, incluindo o nome da máquina na sua tailnet.",
   "telegram.settings.turnOff": "Desligar o Telegram",
   "telegram.settings.turnOffConfirm":
     "O J3 Bots esquece seu hub, sua conta e o bot do Telegram de cada bot. Os tokens dos bots que o seu hub criou param de funcionar, e o J3 Bots esquece os outros. As conversas do Telegram continuam aqui. O J3 Bots não consegue apagar um bot do Telegram: só você pode, com /deletebot no @BotFather.",

@@ -20,7 +20,7 @@ import {
   XIcon,
 } from "lucide-react";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useApps, useBots, useI18n } from "../../app/context";
+import { useApps, useBotFaces, useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
 import { AppFrame, type FrameWiring, useLiveFrame, useNearView } from "../AppFrame";
 import { type AppStageState, useAppStage } from "../AppStage";
@@ -444,7 +444,7 @@ function BotAppFrame({
   readonly onLeft: () => void;
 }) {
   const { t } = useI18n();
-  const bots = useBots();
+  const bots = useBotFaces();
   const maker = useMakerName(view.app.madeBy);
   // What the app reads of the moment: the language and the people as they are when it asks,
   // without making it another host.

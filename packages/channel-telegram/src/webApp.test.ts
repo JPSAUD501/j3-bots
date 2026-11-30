@@ -62,6 +62,18 @@ describe("verifyWebAppInit", () => {
     assert.strictEqual(refusalOf(verify(initData)), "forged");
   });
 
+  it("refuses one Telegram signed for the bot whose hash another token made", () => {
+    // The same bot, so Telegram's signature holds: only the `hash` is wrong.
+    const notItsToken = tokenOf("7000000001:BBZz9yX8w7v6u5t4s3r2q1p0oNmLkJiHgFe");
+    const initData = telegram.initData({
+      token: BOT,
+      user: ANA,
+      openedAt: NOW,
+      hashedWith: notItsToken,
+    });
+    assert.strictEqual(refusalOf(verify(initData)), "forged");
+  });
+
   it("refuses one made with the bot's token but not signed by Telegram", () => {
     // Whoever holds the token can make the `hash`: only Telegram's key makes the `signature`.
     const someoneElse = makeWebAppSigner();

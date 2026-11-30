@@ -199,7 +199,7 @@ function AccountSection({ account }: { readonly account: TelegramAccount | null 
 
 /**
  * Each bot on Telegram, by its name and @, with how its Telegram bot fares;
- * and, unless `miniApps`, why Telegram cannot open their panels and apps.
+ * and the address Telegram opens their panels and apps from, or why it can't.
  */
 function BotsSection({
   bots,
@@ -216,7 +216,7 @@ function BotsSection({
       ) : (
         bots.map((bot) => <BotRow key={bot.botId} telegram={bot} />)
       )}
-      {!miniApps && <Quiet>{t("telegram.settings.noMiniApps")}</Quiet>}
+      <Quiet>{t(miniApps ? "telegram.settings.miniApps" : "telegram.settings.noMiniApps")}</Quiet>
     </Section>
   );
 }

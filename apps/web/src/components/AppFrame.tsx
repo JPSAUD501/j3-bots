@@ -21,7 +21,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useBots, useI18n } from "../app/context";
+import { useBotFaces, useI18n } from "../app/context";
 import { useClock } from "../app/clock";
 import { cn } from "../lib/cn";
 import { play } from "../lib/motion";
@@ -468,7 +468,7 @@ export function AppFrame<H extends FrameHost>({
  */
 function ReplySheet({ stage }: { readonly stage: AppStageState }) {
   const { t } = useI18n();
-  const bots = useBots();
+  const bots = useBotFaces();
   const latest = stage.replies.at(-1) ?? null;
   const [hidden, setHidden] = useState<string | null>(null);
   const sheet = useRef<HTMLDivElement>(null);

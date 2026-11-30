@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { createMiniAppClient, type MiniAppClient } from "@j3-bots/client-runtime";
-import { useReadable } from "@j3-bots/client-runtime/react";
+import { useReadable } from "@j3-bots/client-runtime/react/readable";
 import {
   type BotAppId,
   type BotId,
   MINI_APP_FRAME_PATH,
   type MiniAppPanel as Panel,
   type MiniAppPlace,
-  type RosterItem,
   type RoutineId,
 } from "@j3-bots/contracts";
 import * as Layer from "effect/Layer";
@@ -15,7 +14,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Socket from "effect/socket/Socket";
 import { type ReactNode, use, useEffect, useMemo, useState } from "react";
-import { RosterProvider, useI18n } from "../app/context";
+import { BotFaces, RosterProvider, useI18n } from "../app/context";
 import { AppFramePage } from "../components/appFramePage";
 import { OwnWindowStage } from "../components/AppStage";
 import type { BotAppHostAccess } from "../components/apps/access";
@@ -146,17 +145,12 @@ function Connected({
   );
 }
 
-/** What the page's parts read of the bot: it, and the apps it made. */
+/** What the page's parts read: the bot's face and name, and the apps it made; no roster. */
 function Shown({ panel, children }: { readonly panel: Panel; readonly children: ReactNode }) {
-  const roster = useMemo(
-    (): ReadonlyArray<RosterItem> => [
-      { _tag: "bot", bot: panel.bot, lastEntry: null, lastActivityAt: null, unread: false },
-    ],
-    [panel.bot],
-  );
+  const faces = useMemo(() => [panel.bot], [panel.bot]);
   return (
-    <RosterProvider roster={roster} engine={null} apps={panel.apps}>
-      {children}
+    <RosterProvider roster={[]} engine={null} apps={panel.apps}>
+      <BotFaces faces={faces}>{children}</BotFaces>
     </RosterProvider>
   );
 }

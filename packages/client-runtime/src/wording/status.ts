@@ -300,7 +300,7 @@ export function rosterLine(item: RosterItem, ctx: PresentationContext): StatusLi
         };
       case "thinking":
       case "working":
-        return turnUnderWayLine(item.bot, state, ctx);
+        return turnUnderWayLine(state, () => ctx.aiName(item.bot), ctx);
       case "idle":
         if (waitingOnTelegram !== null) return waitingOnTelegram;
         if (lastEntry === null && item.bot.opening) {
@@ -344,15 +344,15 @@ export function heldHelloText(name: string, hold: OpeningHold, ctx: TimeContext)
  * in a first contact, quiet long enough to look stalled, or the step it is on.
  */
 function turnUnderWayLine(
-  bot: Bot,
   state: Extract<Bot["state"], { readonly _tag: "thinking" | "working" }>,
+  aiName: () => string | null,
   ctx: PresentationContext,
 ): StatusLine {
   const { t } = ctx.i18n;
   if (state.typing) return { text: t("presence.typing"), tone: "default" };
   // A retry that works leaves no trace: the line goes back to the turn's step.
   if (state.retrying) {
-    const ai = ctx.aiName(bot);
+    const ai = aiName();
     return {
       text: ai === null ? t("presence.retryingUnnamed") : t("presence.retrying", { ai }),
       tone: "waiting",
@@ -370,17 +370,28 @@ function turnUnderWayLine(
  * nothing: null.
  */
 export function presenceLine(bot: Bot, ctx: PresentationContext): StatusLine | null {
+  return stateLine(bot.state, () => ctx.aiName(bot), ctx);
+}
+
+/**
+ * What a bot in `state` is doing now, in one line, as `presenceLine` says
+ * it: `aiName` names the AI it thinks with, null where that is not known.
+ */
+export function stateLine(
+  state: Bot["state"],
+  aiName: () => string | null,
+  ctx: PresentationContext,
+): StatusLine | null {
   const { t } = ctx.i18n;
-  const { state } = bot;
   switch (state._tag) {
     case "thinking":
     case "working":
-      return turnUnderWayLine(bot, state, ctx);
+      return turnUnderWayLine(state, aiName, ctx);
     case "waiting":
       return { text: t("presence.waiting"), tone: "waiting" };
     case "blocked":
       return {
-        text: failureText(state.failure, state.retryAt, ctx.aiName(bot), ctx),
+        text: failureText(state.failure, state.retryAt, aiName(), ctx),
         tone: "blocked",
       };
     case "idle":

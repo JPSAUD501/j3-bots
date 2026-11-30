@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { botStop } from "@j3-bots/client-runtime/presentation";
-import { presenceLine } from "@j3-bots/client-runtime/wording";
+import { stateLine } from "@j3-bots/client-runtime/wording";
 import type { BotAppId, MiniAppPanel as Panel, RoutineId } from "@j3-bots/contracts";
 import { GlobeIcon, SquareIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -39,8 +38,8 @@ export function MiniAppPanel({
   const { t } = ctx.i18n;
   const { bot, routines, apps } = panel;
   const { name, title } = bot.profile;
-  const doing = presenceLine(bot, ctx);
-  const stop = botStop(bot);
+  // The panel does not know which AI the bot thinks with: the line names none.
+  const doing = stateLine(bot.state, () => null, ctx);
   return (
     <main className="flex min-h-dvh flex-col bg-background pb-6">
       {stale && (
@@ -66,7 +65,7 @@ export function MiniAppPanel({
             {doing.text}
           </p>
         )}
-        {stop !== "hidden" && (
+        {bot.stoppable && (
           <Button className="mt-4" onClick={intents.stop}>
             <SquareIcon aria-hidden className="fill-current" />
             {t("details.stop")}
@@ -98,7 +97,7 @@ export function MiniAppPanel({
               {t("details.browser.use")}
             </label>
             <p className="text-xs text-muted-foreground">{t("details.browser.hint", { name })}</p>
-            {bot.browser && stop !== "hidden" && (
+            {bot.browser && bot.stoppable && (
               <p className="text-xs text-muted-foreground">
                 {t("details.browser.offStops", { name })}
               </p>

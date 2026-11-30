@@ -116,6 +116,12 @@ export interface FakeBotApi {
   };
   /** The next call to `method` fails as `refusal` says. */
   readonly refuseNext: (method: string, refusal: FakeRefusal) => void;
+  /**
+   * The next call to `method` does what it does, telling whom it tells, but
+   * its answer waits until `release`: what the caller does meanwhile meets
+   * what Telegram did.
+   */
+  readonly holdNext: (method: string) => { readonly release: () => void };
   /** The token stops working, as after a revocation: every call answers 401. */
   readonly revoke: (token: string) => void;
   /** The person blocks the bot: sending to them answers 403, and the bot is told. */
@@ -138,9 +144,17 @@ export interface FakeBotApi {
   readonly tokenOf: (botId: number) => string;
 }
 
+/** Answers held until a test releases them (`holdNext`). */
+const heldUntil = new WeakMap<ServerResponse, Promise<void>>();
+
 const json = (response: ServerResponse, status: number, body: unknown) => {
-  response.writeHead(status, { "content-type": "application/json" });
-  response.end(JSON.stringify(body));
+  const answer = () => {
+    response.writeHead(status, { "content-type": "application/json" });
+    response.end(JSON.stringify(body));
+  };
+  const held = heldUntil.get(response);
+  if (held === undefined) answer();
+  else void held.then(answer);
 };
 
 const ok = (response: ServerResponse, result: unknown) => json(response, 200, { ok: true, result });
@@ -207,6 +221,7 @@ export const make: Effect.Effect<FakeBotApi, never, import("effect/Scope").Scope
       { readonly path: string; readonly bytes: Uint8Array; readonly withoutLength: boolean }
     >();
     const refusals = new Map<string, Array<FakeRefusal>>();
+    const holds = new Map<string, Array<Promise<void>>>();
     const calls: Array<FakeCall> = [];
     let callWaiters: Array<{ method: string; n: number; resolve: (call: FakeCall) => void }> = [];
     let nextBotId = 7_000_000_001;
@@ -360,6 +375,8 @@ export const make: Effect.Effect<FakeBotApi, never, import("effect/Scope").Scope
       const { params, file } = await readParams(request);
       if (bot.revoked) return refuse(response, 401, "Unauthorized");
       const planned = refusals.get(method)?.shift();
+      const held = holds.get(method)?.shift();
+      if (held !== undefined) heldUntil.set(response, held);
       record({ botId: bot.user.id, method, params, ...(file === undefined ? {} : { file }) });
       if (planned !== undefined) {
         return refuse(response, planned.code, planned.description, planned.retryAfter);
@@ -605,6 +622,14 @@ export const make: Effect.Effect<FakeBotApi, never, import("effect/Scope").Scope
         const planned = refusals.get(method) ?? [];
         planned.push(refusal);
         refusals.set(method, planned);
+      },
+      holdNext: (method) => {
+        let release = () => {};
+        const held = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        holds.set(method, [...(holds.get(method) ?? []), held]);
+        return { release };
       },
       revoke: (token) => {
         const bot = botOf(token);

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BotAppSummary, BotId } from "@j3-bots/contracts";
-import { useBots, useI18n } from "../../app/context";
+import { useBotFaces, useI18n } from "../../app/context";
 import { tintOf } from "../../lib/botTint";
 import { cn } from "../../lib/cn";
 import { deferred } from "../../lib/deferred";
@@ -15,7 +15,7 @@ const AppGlyph = deferred(() => import("./glyphs").then((module) => module.AppGl
  */
 export function useMakerName(madeBy: BotId): string {
   const { t } = useI18n();
-  return useBots().get(madeBy)?.profile.name ?? t("eventLine.deletedBot");
+  return useBotFaces().get(madeBy)?.profile.name ?? t("eventLine.deletedBot");
 }
 
 /**
@@ -31,7 +31,7 @@ export function AppTile({
   size: number;
   className?: string;
 }) {
-  const maker = useBots().get(app.madeBy);
+  const maker = useBotFaces().get(app.madeBy);
   return (
     <span
       aria-hidden

@@ -367,6 +367,13 @@ export const v0_20_0: ReleaseNotes = {
         },
         {
           text: {
+            en: "A Telegram bot you took off Telegram doesn’t come back: putting the bot on Telegram again through your hub makes it a new Telegram bot. Only a hub without Bot Management Mode takes a token you paste, which can be a new token of the one before.",
+            "pt-BR":
+              "Um bot do Telegram que você tirou do Telegram não volta: colocar o bot no Telegram de novo pelo seu hub cria um bot do Telegram novo para ele. Só um hub sem o Bot Management Mode aceita um token colado, que pode ser um token novo do bot de antes.",
+          },
+        },
+        {
+          text: {
             en: "The store’s page shows Google’s notice asking you to switch to Chrome, since the browser says it is J3 Bots. Its Add to Chrome button works through Google’s own interface for Chrome, which Google may change: should it stop working, paste the extension’s link on the extensions page.",
             "pt-BR":
               "A página da loja mostra o aviso do Google pedindo para mudar para o Chrome, já que o navegador diz que é o J3 Bots. O botão de instalar dela funciona pela interface do próprio Google para o Chrome, que o Google pode mudar: se ele parar de funcionar, cole o link da extensão na página de extensões.",

@@ -26,6 +26,10 @@
       "types": "./src/react/index.ts",
       "import": "./src/react/index.ts"
     },
+    "./react/readable": {
+      "types": "./src/react/readable.ts",
+      "import": "./src/react/readable.ts"
+    },
     "./testing": {
       "types": "./test/fixtures.ts",
       "import": "./test/fixtures.ts"

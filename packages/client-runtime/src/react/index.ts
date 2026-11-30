@@ -46,6 +46,7 @@ import { type RecentTurnsState, turnsNotRead } from "../stores/Usage.ts";
 import type { WorkStepsState } from "../stores/WorkSteps.ts";
 import { AiSessionProvider } from "./aiConnect.ts";
 import { holding, type Releasable } from "./held.ts";
+import { useReadable, useSelected } from "./readable.ts";
 
 // Thin bindings: every decision lives in the runtime. A hook reads a
 // `Readable` and returns what it holds; intents are called on the client.
@@ -71,14 +72,7 @@ export const useJ3Client = (): J3Client => {
   return client;
 };
 
-export const useReadable = <A>(readable: Readable<A>): A =>
-  useSyncExternalStore(readable.subscribe, readable.get, readable.get);
-
-/** Part of a `Readable`. `select` must return a value already held, never a new object. */
-export const useSelected = <A, B>(readable: Readable<A>, select: (value: A) => B): B => {
-  const get = () => select(readable.get());
-  return useSyncExternalStore(readable.subscribe, get, get);
-};
+export { useReadable, useSelected };
 
 export const useConnection = () => useReadable(useJ3Client().connection);
 export const useEngineStatus = () => useReadable(useJ3Client().engine);

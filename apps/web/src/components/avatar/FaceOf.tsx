@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BotId } from "@j3-bots/contracts";
 import { use } from "react";
-import { useBots } from "../../app/context";
+import { useBotFaces } from "../../app/context";
 import { cn } from "../../lib/cn";
 import { AvatarsAsleep, BotAvatar } from "./BotAvatar";
 
@@ -18,7 +18,7 @@ export function FaceOf({
   size: number;
   cutout?: boolean;
 }) {
-  const bot = useBots().get(botId);
+  const bot = useBotFaces().get(botId);
   const asleep = use(AvatarsAsleep);
   if (bot === undefined) {
     return (

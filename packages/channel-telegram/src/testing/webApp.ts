@@ -20,6 +20,12 @@ export interface WebAppSigner {
     readonly user: WebAppUser;
     readonly openedAt: DateTime.Utc;
     readonly startParam?: string;
+    /**
+     * The token the `hash` is made with, when not `token`: Telegram's
+     * signature then holds for the bot and the `hash` does not, as only a
+     * test of the `hash` alone needs.
+     */
+    readonly hashedWith?: BotToken;
   }) => string;
 }
 
@@ -37,7 +43,7 @@ export const makeWebAppSigner = (): WebAppSigner => {
       .join("\n");
   return {
     telegramKey,
-    initData: ({ token, user, openedAt, startParam }) => {
+    initData: ({ token, user, openedAt, startParam, hashedWith = token }) => {
       const secretToken = Redacted.value(token);
       const botId = secretToken.slice(0, secretToken.indexOf(":"));
       const fields: Record<string, string> = {
@@ -51,7 +57,9 @@ export const makeWebAppSigner = (): WebAppSigner => {
         Buffer.from(`${botId}:WebAppData\n${checkString(fields)}`),
         privateKey,
       ).toString("base64url");
-      const secret = NodeCrypto.createHmac("sha256", "WebAppData").update(secretToken).digest();
+      const secret = NodeCrypto.createHmac("sha256", "WebAppData")
+        .update(Redacted.value(hashedWith))
+        .digest();
       fields["hash"] = NodeCrypto.createHmac("sha256", secret)
         .update(checkString(fields))
         .digest("hex");

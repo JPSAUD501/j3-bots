@@ -21,6 +21,7 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
@@ -37,6 +38,7 @@ import { AppData } from "../../apps/AppData.ts";
 import { BotApps } from "../../apps/BotApps.ts";
 import { DeviceAuth } from "../../auth/DeviceAuth.ts";
 import { BotStore } from "../../bots/BotStore.ts";
+import { Bots } from "../../bots/Bots.ts";
 import * as Http from "../../http.ts";
 import { Routines } from "../../routines/Routines.ts";
 import * as Ports from "../../system/Ports.ts";
@@ -298,6 +300,53 @@ it.effect("refuses every request of the apps' socket", () =>
   }).pipe(Effect.scoped, Effect.provide(server)),
 );
 
+/** A frame of the panel as the socket sends it: its bot with whatever fields it has. */
+const PanelChunk = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.TaggedStruct("Chunk", {
+      values: Schema.Array(Schema.Struct({ bot: Schema.Record(Schema.String, Schema.Unknown) })),
+    }),
+  ),
+);
+const decodeFields = Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.Unknown));
+
+it.effect("sends of its bot only what the panel shows", () =>
+  Effect.gen(function* () {
+    const { bot, token } = yield* onTelegram;
+    const socket = yield* rawSocket((yield* opened(bot.id, yield* initData(token))).ticket);
+    yield* socket.send(
+      JSON.stringify({
+        _tag: "Request",
+        id: "1",
+        tag: "miniApp.subscribe",
+        payload: null,
+        headers: [],
+      }),
+    );
+    let sent = Option.none<Readonly<Record<string, unknown>>>();
+    while (Option.isNone(sent)) {
+      const frame = yield* socket.next;
+      if (frame.includes('"_tag":"Exit"')) assert.fail(`the panel ended: ${frame}`);
+      sent = Option.flatMap(PanelChunk(frame), (chunk) =>
+        Option.fromNullishOr(chunk.values[0]?.bot),
+      );
+    }
+    // Not its conversation (a suggested reply), its job, its model or its settings.
+    assert.deepStrictEqual(Object.keys(sent.value).sort(), [
+      "browser",
+      "id",
+      "profile",
+      "state",
+      "stoppable",
+    ]);
+    assert.deepStrictEqual(Object.keys(decodeFields(sent.value["profile"])).sort(), [
+      "avatar",
+      "name",
+      "title",
+    ]);
+  }).pipe(Effect.scoped, Effect.provide(server)),
+);
+
 it.effect("acts only on its own bot's routines and apps", () =>
   Effect.gen(function* () {
     const { bot, token } = yield* onTelegram;
@@ -395,6 +444,35 @@ it.effect("closes the session's socket once its bot is taken off Telegram", () =
     // Telegram's initData still holds for the hour, but the bot is no longer there.
     assert.strictEqual(yield* statusOfOpen(bot.id, yield* initData(token)), 401);
   }).pipe(Effect.scoped, Effect.provide(server)),
+);
+
+it.effect("closes the session's socket once its bot is deleted", () =>
+  Effect.gen(function* () {
+    const { bot, token } = yield* onTelegram;
+    const socket = yield* rawSocket((yield* opened(bot.id, yield* initData(token))).ticket);
+    yield* (yield* Bots).remove({ commandId: command(), botId: bot.id, deleteFiles: true });
+    yield* Fiber.join(socket.closed).pipe(Effect.timeout("5 seconds"));
+    const status = yield* (yield* Telegram).status.pipe(Stream.runHead);
+    assert.deepStrictEqual(
+      Option.map(status, (each) => each.bots.map((row) => row.botId)),
+      Option.some([]),
+    );
+  }).pipe(Effect.scoped, Effect.provide(server)),
+);
+
+it.effect("closes the session's socket once the hour of what Telegram opened it with is over", () =>
+  Effect.gen(function* () {
+    const { bot, token } = yield* onTelegram;
+    const lately = yield* initData(token, { ago: Duration.minutes(59) });
+    const socket = yield* rawSocket((yield* opened(bot.id, lately)).ticket);
+    yield* TestClock.adjust("2 minutes");
+    yield* Fiber.join(socket.closed).pipe(Effect.timeout("5 seconds"));
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(server),
+    // A page opened an hour before needs a clock past its start: set before the server starts.
+    (test) => Effect.andThen(TestClock.setTime(Date.UTC(2026, 10, 30, 9)), test),
+  ),
 );
 
 it.effect("ends a session once the account that opened it is unlinked", () =>

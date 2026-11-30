@@ -91,6 +91,7 @@ export {
   type PresentationContext,
   presenceLine,
   rosterLine,
+  stateLine,
   type StatusLine,
   usageLimitText,
 } from "./status.ts";

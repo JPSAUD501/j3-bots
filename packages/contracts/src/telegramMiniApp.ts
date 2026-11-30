@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import { BotId, CommandId, PositiveInt, RoutineId, Sequence } from "./base.ts";
-import { Bot } from "./bot.ts";
+import { BotState, Profile } from "./bot.ts";
 import {
   AppDataFrame,
   AppWriteOps,
@@ -99,12 +99,31 @@ export const miniAppPlaceOf = (query: URLSearchParams): MiniAppPlace | null => {
 };
 
 /**
- * The bot as its panel shows it: the bot, which says what it is doing and
- * whether its browser is on, its routines, and the apps it made that are
- * not archived, most recently published first.
+ * The bot as its panel shows it, and no more of it: who it is, what it is
+ * doing, whether Stop ends something now (a turn under way, work its
+ * settings wait for, or work its AI ignores), and whether its browser is on.
+ * Nothing of its conversation, its job, its model or its settings
+ * (decision 0136).
+ */
+export const MiniAppBot = Schema.Struct({
+  id: BotId,
+  profile: Schema.Struct({
+    name: Profile.fields.name,
+    title: Profile.fields.title,
+    avatar: Profile.fields.avatar,
+  }),
+  state: BotState,
+  stoppable: Schema.Boolean,
+  browser: Schema.Boolean,
+});
+export type MiniAppBot = typeof MiniAppBot.Type;
+
+/**
+ * The bot's panel: the bot, its routines, and the apps it made that are not
+ * archived, most recently published first.
  */
 export const MiniAppPanel = Schema.Struct({
-  bot: Bot,
+  bot: MiniAppBot,
   routines: Schema.Array(Routine),
   apps: Schema.Array(BotAppSummary),
 });

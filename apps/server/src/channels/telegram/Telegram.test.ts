@@ -4,6 +4,7 @@ import type { FakeMessage, FakeUser } from "@j3-bots/channel-telegram/testing";
 import { type BotId, CommandId, type Entry, type EntryId, EntryOrder } from "@j3-bots/contracts";
 import { TestEngineControl } from "@j3-bots/engine-t3/testing";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -208,7 +209,7 @@ it.effect("wakes the bot in its Telegram conversation, saying so, and answers th
 );
 
 it.effect(
-  "opens the bot's panel from its menu button while Tailscale serves the bots, and not after",
+  "opens the bot's panel from its menu button while Tailscale serves the bots, and not after, touching nothing else of it",
   () => {
     const name = "pc.example-tailnet.ts.net";
     const machine = TestTailscale.readyMachine({
@@ -228,12 +229,27 @@ it.effect(
       });
       assert.isTrue((yield* statusNow).miniApps);
 
-      // The person turns Tailscale off: the menu button is Telegram's own again.
+      const profileCalls = () =>
+        fake.calls().filter((call) => call.botId === telegramId && call.method.startsWith("setMy"))
+          .length;
+      const profileBefore = profileCalls();
+
+      // The person turns Tailscale off: the menu button is Telegram's own
+      // again, once Telegram stops limiting the bot's calls, and nothing else
+      // of the bot is set again.
+      fake.refuseNext("setChatMenuButton", {
+        code: 429,
+        description: "Too Many Requests: retry after 3",
+        retryAfter: 3,
+      });
       machine.serve = {};
       yield* TestClock.adjust("5 minutes");
-      const cleared = yield* fake.awaitCall("setChatMenuButton", 2);
+      yield* fake.awaitCall("setChatMenuButton", 2);
+      yield* TestClock.adjust("3 seconds");
+      const cleared = yield* fake.awaitCall("setChatMenuButton", 3);
       assert.deepStrictEqual(cleared.params["menu_button"], { type: "default" });
       assert.isFalse((yield* statusNow).miniApps);
+      assert.strictEqual(profileCalls(), profileBefore);
     }).pipe(Effect.provide(TestDomain.layerWithTelegramAndTailscale(machine)));
   },
 );
@@ -662,6 +678,31 @@ it.effect("turns Telegram off only once the hub revoked the tokens of the bots i
     yield* telegram.disconnect;
     assert.lengthOf(yield* revocationsOf(telegramId), 2);
     assert.isNull((yield* statusNow).hub);
+  }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
+);
+
+it.effect("turns Telegram off with no revoked token handed back by the hub's updates", () =>
+  Effect.gen(function* () {
+    const { fake, telegramId } = yield* onTelegram;
+    const telegram = yield* Telegram;
+    const fetched = () => fake.calls().filter((call) => call.method === "getManagedBotToken");
+    const fetchedBefore = fetched().length;
+
+    // A revocation tells the hub of the bot's new token, as Telegram does,
+    // and the hub has the time to act on it before the revocation answers.
+    const held = fake.holdNext("replaceManagedBotToken");
+    const off = yield* Effect.forkChild(telegram.disconnect);
+    yield* fake.awaitCall("replaceManagedBotToken");
+    yield* TestClock.withLive(Effect.sleep("1 second"));
+    held.release();
+    yield* Fiber.join(off);
+
+    assert.lengthOf(yield* revocationsOf(telegramId), 1);
+    assert.lengthOf(fetched(), fetchedBefore);
+    assert.deepStrictEqual(yield* (yield* ChannelTokens).holders("telegram"), []);
+    const status = yield* statusNow;
+    assert.isNull(status.hub);
+    assert.deepStrictEqual(status.bots, []);
   }).pipe(Effect.provide(TestDomain.layerWithTelegram)),
 );
 

@@ -3996,8 +3996,10 @@ export const en = {
     "Your bots stop answering on Telegram until you link an account again. Their Telegram conversations stay here.",
   "telegram.settings.bots": "Bots on Telegram",
   "telegram.settings.noBots": "None yet. Put a bot on Telegram from its details.",
+  "telegram.settings.miniApps":
+    "Telegram opens their panels and apps from this server’s address, which it is given: its public address, or its machine’s name in your tailnet.",
   "telegram.settings.noMiniApps":
-    "Their panels and apps open in Telegram once J3 Bots has a public https address, or Tailscale serves it.",
+    "Their panels and apps open in Telegram once J3 Bots has a public https address, or Tailscale serves it. Telegram is then given that address, a tailnet machine’s name included.",
   "telegram.settings.turnOff": "Turn off Telegram",
   "telegram.settings.turnOffConfirm":
     "J3 Bots forgets your hub, your account and every bot’s Telegram bot. The tokens of the bots your hub made stop working, and J3 Bots forgets the others. The Telegram conversations stay here. J3 Bots can’t delete a Telegram bot: Telegram lets only you do that, with /deletebot in @BotFather.",
