@@ -4,7 +4,7 @@ import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { WidgetLink } from "./telegramWidget.ts";
 
-const taken = (link: string) => Exit.isSuccess(Schema.decodeUnknownExit(WidgetLink)(link));
+const taken = (link: string) => Exit.isSuccess(Schema.decodeExit(WidgetLink)(link));
 
 describe("a widget's link", () => {
   it("is an https address Telegram's openLink opens", () => {
