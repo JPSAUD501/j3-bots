@@ -237,14 +237,6 @@ export const v0_21_0: ReleaseNotes = {
     },
     {
       text: {
-        en: "Sign in with Google works on sites like Mercado Livre, which left the button out of the desktop app’s browser.",
-        "pt-BR":
-          "Entrar com o Google funciona em sites como o Mercado Livre, que não mostravam o botão no navegador do app para computador.",
-      },
-      feature: googleSignIn,
-    },
-    {
-      text: {
         en: "Set up the desktop app or the Android app from the web: one link opens it and asks before it connects to your server.",
         "pt-BR":
           "Configure o app para computador ou o app Android pela web: um link abre o app e pergunta antes de conectar ao seu servidor.",
