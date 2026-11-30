@@ -95,6 +95,7 @@ import {
   type Part,
   answerableHere,
   decodeChoice,
+  opensMiniApp,
   partsOf,
   takesTypedAnswer,
 } from "./render.ts";
@@ -1159,13 +1160,13 @@ export const layer = Layer.effect(
       const names = {
         botName: Option.match(bot, { onNone: () => "", onSome: (b) => b.bot.profile.name }),
       };
-      const pages: MiniAppPages =
-        entry._tag === "bot-app"
-          ? Option.match(yield* miniAppOrigin, {
-              onNone: () => null,
-              onSome: (origin) => (place: MiniAppPlace) => miniAppPage(origin, place),
-            })
-          : null;
+      // Where Telegram is asked to open a Mini App, read only for what opens one.
+      const pages: MiniAppPages = opensMiniApp(entry)
+        ? Option.match(yield* miniAppOrigin, {
+            onNone: () => null,
+            onSome: (origin) => (place: MiniAppPlace) => miniAppPage(origin, place),
+          })
+        : null;
       const parts = partsOf(entry, names, pages, i18nOf(account));
       const silent = yield* presence.viewed(telegramTarget(row.bot_id));
       // Whether Telegram refused a part for good, which the person may have sent again.

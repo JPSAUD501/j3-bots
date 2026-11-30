@@ -52,13 +52,14 @@ import { BotStore } from "../../bots/BotStore.ts";
 import { Bots } from "../../bots/Bots.ts";
 import { Entries } from "../../entries/Entries.ts";
 import * as Http from "../../http.ts";
+import { Rooms } from "../../rooms/Rooms.ts";
 import { Routines } from "../../routines/Routines.ts";
 import { Secrets } from "../../secrets/Secrets.ts";
 import * as Ports from "../../system/Ports.ts";
 import { botOpens } from "../../testing/browser.ts";
 import { fakeConnector, reachFakes } from "../../testing/connectors.ts";
 import * as TestDomain from "../../testing/domain.ts";
-import { onTelegram, person } from "../../testing/telegramAccount.ts";
+import { onTelegram, person, statusWhere } from "../../testing/telegramAccount.ts";
 import {
   awaitEntry,
   command,
@@ -66,6 +67,7 @@ import {
   engineSession,
   nextTurn,
   sendToBot,
+  turnEnded,
 } from "../../testing/turns.ts";
 import * as TestUpdates from "../../testing/update.ts";
 import { BotTools } from "../../tools/BotTools.ts";
@@ -307,6 +309,24 @@ it.effect("gives a ticket that opens the Mini App socket once, and no other sock
   }).pipe(Effect.scoped, Effect.provide(server)),
 );
 
+it.effect("keeps a bot's last eight tickets, dropping the oldest for a ninth", () =>
+  Effect.gen(function* () {
+    const { bot, token } = yield* onTelegram;
+    const data = yield* initData(token);
+    const grants: Array<SocketTicketGrant> = [];
+    for (let index = 0; index < 9; index++) grants.push(yield* opened(bot.id, data));
+    const [oldest, next] = grants;
+    if (oldest === undefined || next === undefined) return assert.fail("no tickets");
+    const dropped = yield* HttpClient.get(
+      `${HTTP_PATHS.telegramMiniAppSocket}?ticket=${encodeURIComponent(oldest.ticket)}`,
+    );
+    assert.strictEqual(dropped.status, 401);
+    // The next still opens the socket.
+    const panel = yield* Stream.runHead((yield* miniAppClient(next.ticket))["miniApp.subscribe"]());
+    assert.isTrue(Option.isSome(panel));
+  }).pipe(Effect.scoped, Effect.provide(server)),
+);
+
 it.effect("refuses every request of the apps' socket", () =>
   Effect.gen(function* () {
     const { bot, token } = yield* onTelegram;
@@ -518,8 +538,32 @@ it.effect("lists the cards its bot waits on in its own conversation, and answers
       [lias.id],
     );
 
+    // Lia's own card, as if it were in her Telegram conversation or in a room.
+    const entries = yield* Entries;
+    const { id: _id, order: _order, createdAt: _createdAt, ...card } = lias;
+    const inTelegram = yield* entries.append({
+      target: { _tag: "telegram", botId: bot.id },
+      entry: card,
+    });
+    const room = yield* (yield* Rooms).create({
+      commandId: command(),
+      name: "Launch",
+      members: [bot.id, otto.id],
+    });
+    const inRoom = yield* entries.append({
+      target: { _tag: "room", roomId: room.id },
+      entry: card,
+    });
+
     const id = SecretId.make("sec_aaaaaaaaaaaaaaaa");
     const refusals: Readonly<Record<string, Refusable>> = {
+      // Its own bot's card, in another conversation.
+      inTelegram: client["miniApp.secretAsk.save"]({
+        entryId: inTelegram.id,
+        id,
+        draft: loginDraft,
+      }),
+      inRoom: client["miniApp.secretAsk.decline"]({ commandId: command(), entryId: inRoom.id }),
       // Another bot's card.
       save: client["miniApp.secretAsk.save"]({ entryId: ottos.id, id, draft: loginDraft }),
       saveValues: client["miniApp.secretAsk.saveValues"]({
@@ -693,22 +737,40 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const connector = yield* shop;
-      const { fake, bot, token } = yield* onTelegram;
+      const { fake, hub, bot, token } = yield* onTelegram;
       const otto = yield* createBot("Otto");
+      yield* (yield* Telegram).addBot(otto.id);
+      const ottoToken = fake.createManagedBot(hub.token, person, {
+        username: "otto_j3bot",
+        name: "Otto",
+      }).token;
+      yield* statusWhere((status) => status.bots.some((one) => one.botId === otto.id));
       yield* connector.grant([bot.id, otto.id]);
       const stock = { model: "Ridge 7" };
 
-      // Asked on Telegram, the bot shows the app there.
-      const sessionId = yield* engineSession(bot.id);
-      fake.sendText(token, person, "Is the Ridge 7 in stock?");
-      yield* callsInTurn(sessionId, yield* nextTurn(bot.id), "wheelhouse__stock", stock);
-      const [lias] = yield* telegramApps(bot.id);
-      assert.isDefined(lias);
-      if (lias === undefined) return;
-      // Another bot's, in its own conversation.
-      const working = yield* workingOn(otto.id, "Is the Ridge 7 in stock?");
+      // Asked on Telegram, each bot shows the app there.
+      const showsOnTelegram = (botId: BotId, botToken: string) =>
+        Effect.gen(function* () {
+          const sessionId = yield* engineSession(botId);
+          fake.sendText(botToken, person, "Is the Ridge 7 in stock?");
+          const turnId = yield* nextTurn(botId);
+          yield* callsInTurn(sessionId, turnId, "wheelhouse__stock", stock);
+          yield* callsInTurn(sessionId, turnId, "say", { text: "Two are in stock.", done: true });
+          yield* (yield* TestEngineControl).finishTurn({
+            sessionId,
+            turnId,
+            outcome: { _tag: "completed" },
+          });
+          yield* turnEnded(botId);
+          const [shown] = yield* telegramApps(botId);
+          return shown ?? assert.fail("the bot showed no app on Telegram");
+        });
+      const lias = yield* showsOnTelegram(bot.id, token);
+      const ottos = yield* showsOnTelegram(otto.id, ottoToken);
+      // Lia's own, in her conversation in the apps.
+      const working = yield* workingOn(bot.id, "Is the Ridge 7 in stock?");
       yield* callsInTurn(working.sessionId, working.turnId, "wheelhouse__stock", stock);
-      const ottos = yield* awaitEntry(otto.id, "connector-app");
+      const liasInApp = yield* awaitEntry(bot.id, "connector-app");
 
       const client = yield* miniAppClient((yield* opened(bot.id, yield* initData(token))).ticket);
       assert.deepStrictEqual(yield* client["miniApp.shown"]({ entryId: lias.id }), {
@@ -718,30 +780,37 @@ it.effect(
       const view = yield* client["miniApp.connectorApp.open"]({ viewId: lias.app.viewId });
       assert.strictEqual(view.html, "<p>Ridge 7: 2 in stock</p>");
 
-      const { viewId } = ottos.app;
-      const refusals: Readonly<Record<string, Refusable>> = {
-        shown: client["miniApp.shown"]({ entryId: ottos.id }),
-        open: client["miniApp.connectorApp.open"]({ viewId }),
-        callTool: client["miniApp.connectorApp.callTool"]({
-          viewId,
-          name: "stock",
-          arguments: stock,
-          allowed: true,
-        }),
-        readResource: client["miniApp.connectorApp.readResource"]({
-          viewId,
-          uri: "ui://wheelhouse/stock",
-        }),
-        setContext: client["miniApp.connectorApp.setContext"]({
-          viewId,
-          context: { text: "Ridge 7 picked.", structured: null },
-        }),
-      };
-      for (const [name, refused] of Object.entries(refusals)) {
-        assert.strictEqual(yield* outcomeOf(refused), "NotFound", name);
+      // Each is refused: one of its own bot's in another conversation, and
+      // one of another bot's in that bot's Telegram conversation.
+      for (const [whose, entry] of [
+        ["in the apps", liasInApp],
+        ["another bot's", ottos],
+      ] as const) {
+        const { viewId } = entry.app;
+        const refusals: Readonly<Record<string, Refusable>> = {
+          shown: client["miniApp.shown"]({ entryId: entry.id }),
+          open: client["miniApp.connectorApp.open"]({ viewId }),
+          callTool: client["miniApp.connectorApp.callTool"]({
+            viewId,
+            name: "stock",
+            arguments: stock,
+            allowed: true,
+          }),
+          readResource: client["miniApp.connectorApp.readResource"]({
+            viewId,
+            uri: "ui://wheelhouse/stock",
+          }),
+          setContext: client["miniApp.connectorApp.setContext"]({
+            viewId,
+            context: { text: "Ridge 7 picked.", structured: null },
+          }),
+        };
+        for (const [name, refused] of Object.entries(refusals)) {
+          assert.strictEqual(yield* outcomeOf(refused), "NotFound", `${whose}: ${name}`);
+        }
       }
       // Only the bots' own calls reached the shop.
-      assert.strictEqual((yield* connector.calls).length, 2);
+      assert.strictEqual((yield* connector.calls).length, 3);
     }).pipe(Effect.scoped, Effect.provide(server.pipe(Layer.provide(reachFakes)))),
   // Its connector's secret is sealed in a vault, whose key takes a while to derive.
   20_000,

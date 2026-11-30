@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   BotId,
-  type Conflict,
+  Conflict,
   EntryId,
   Invalid,
   NotFound,
@@ -66,8 +66,9 @@ export class SecretAsks extends Context.Service<
      * Adds a secret, as `secrets.add` does; with `request`, it answers that
      * bot's ask, whose name and kind it must have: the card closes as saved,
      * its bot may use the secret whatever `access` says, and it is woken. A
-     * card already closed another way stays as it is, and the secret is
-     * added all the same, since the operator typed it.
+     * card closed already, declined, expired or saved, is
+     * `Conflict("card-closed")`, and nothing is added: a page left open, or
+     * an answer sent again, adds no secret no card asks for.
      */
     readonly add: (input: {
       readonly id: SecretId;
@@ -81,7 +82,7 @@ export class SecretAsks extends Context.Service<
      * Answers a bot's ask for several values (`values`): each is added as a
      * single value under the name the card gives it, its bot may use them
      * whatever `access` says, and the card closes as saved and wakes it once
-     * every one is. Every value must be given, once.
+     * every one is. Every value must be given, once, while the card waits.
      */
     readonly addFromAsk: (input: {
       readonly request: EntryId;
@@ -193,6 +194,21 @@ export const layer = Layer.effect(
 
     const saving = Semaphore.makeUnsafe(1);
 
+    /**
+     * `Conflict("card-closed")` once the ask is closed: declined, expired, or
+     * saved already, so nothing is added with no card it answers. Under
+     * `saving`, so a sweep can't close it between this and the save.
+     */
+    const stillOpen = (entryId: EntryId) =>
+      sql<{ readonly entry_id: string }>`
+        SELECT entry_id FROM secret_asks WHERE entry_id = ${entryId} AND closed_at IS NULL
+      `.pipe(
+        Effect.orDie,
+        Effect.flatMap(([open]) =>
+          open === undefined ? Effect.fail(new Conflict({ reason: "card-closed" })) : Effect.void,
+        ),
+      );
+
     const add = Effect.fn("SecretAsks.add")(function* (input: {
       readonly id: SecretId;
       readonly name: SecretName;
@@ -225,6 +241,7 @@ export const layer = Layer.effect(
       // secret a save added after the sweep looked.
       return yield* saving.withPermit(
         Effect.gen(function* () {
+          yield* stillOpen(card.id);
           const { secret } = yield* secrets.add({ ...input, access, askedIn: card.id });
           yield* transaction(close(card.id, "saved"));
           return secret;
@@ -275,6 +292,7 @@ export const layer = Layer.effect(
       // gave is not added twice when they send them again.
       return yield* saving.withPermit(
         Effect.gen(function* () {
+          yield* stillOpen(card.id);
           const added: Array<Secret> = [];
           for (const answer of answers) {
             const { secret } = yield* secrets.add({

@@ -134,6 +134,19 @@ const nextWake = (botId: BotId, sessionId: SessionId, previous: TurnId) =>
     return { turnId, text: (yield* received(sessionId)).at(-1)?.text ?? "" };
   });
 
+const CLIENT_ID = "client-id-value";
+const CLIENT_SECRET = "client-secret-value";
+
+const VALUES_ASK = {
+  kind: "values",
+  values: [
+    { name: "builds-client-id", label: "Client ID", shown: true },
+    { name: "builds-client-secret", label: "Client secret" },
+  ],
+  setup: "https://builds.example.com/settings/api-clients",
+  note: "The build server signs a service in with a client of its own.",
+};
+
 const statusOf = (botId: BotId) =>
   awaitEntry(botId, "secret-ask").pipe(Effect.map((card) => card.status._tag));
 
@@ -229,7 +242,7 @@ it.effect("closes an ask the operator declines once, and wakes the bot to say so
 );
 
 it.effect(
-  "closes an ask nobody answered once its wait is over, and keeps a secret saved after",
+  "closes an ask nobody answered once its wait is over, and saves nothing for it after",
   () =>
     Effect.gen(function* () {
       const { bot, session, turnId, card } = yield* askedScene;
@@ -240,15 +253,69 @@ it.effect(
       const { text } = yield* nextWake(bot.id, session, turnId);
       assert.include(text, "waited too long");
 
-      // The operator typed it all the same: it is saved, and the card stays as it closed.
-      yield* save(card.id);
+      // A page left open sends the answer after: no card waits for it.
+      const late = yield* Effect.exit(save(card.id));
+      assert.isTrue(Exit.isFailure(late));
+      if (Exit.isFailure(late)) assert.include(JSON.stringify(late.cause), "card-closed");
       assert.strictEqual(yield* statusOf(bot.id), "expired");
-      const listed = yield* (yield* Secrets).list;
-      assert.deepStrictEqual(
-        listed.map((secret) => secret.name),
-        ["example-work"],
-      );
+      assert.deepStrictEqual(yield* (yield* Secrets).list, []);
     }).pipe(Effect.provide(domain)),
+);
+
+it.effect("saves nothing for an ask the operator declined, sent again after", () =>
+  Effect.gen(function* () {
+    const { bot, session, turnId } = yield* scene;
+    yield* callTool(session, turnId, "ask_for_secret", VALUES_ASK);
+    const card = yield* awaitEntry(bot.id, "secret-ask");
+    yield* (yield* Cards).answer({
+      commandId: command(),
+      entryId: card.id,
+      answer: { _tag: "dismiss" },
+    });
+    const late = yield* Effect.exit(
+      (yield* SecretAsks).addFromAsk({
+        request: card.id,
+        access: { _tag: "bots", botIds: [] },
+        values: [
+          {
+            field: secretRequestFieldId(0),
+            id: SecretId.make("sec_bbbbbbbbbbbbbbbb"),
+            value: Redacted.make(CLIENT_ID),
+          },
+          {
+            field: secretRequestFieldId(1),
+            id: SecretId.make("sec_cccccccccccccccc"),
+            value: Redacted.make(CLIENT_SECRET),
+          },
+        ],
+      }),
+    );
+    assert.isTrue(Exit.isFailure(late));
+    if (Exit.isFailure(late)) assert.include(JSON.stringify(late.cause), "card-closed");
+    assert.strictEqual(yield* statusOf(bot.id), "declined");
+    assert.deepStrictEqual(yield* (yield* Secrets).list, []);
+  }).pipe(Effect.provide(domain)),
+);
+
+it.effect("refuses an answer under another secret's id, and leaves the card waiting", () =>
+  Effect.gen(function* () {
+    const secrets = yield* Secrets;
+    yield* secrets.add({
+      id: SecretId.make("sec_aaaaaaaaaaaaaaaa"),
+      name: SecretName.make("example-home"),
+      draft: loginDraft,
+      access: { _tag: "bots", botIds: [] },
+    });
+    const { bot, card } = yield* askedScene;
+    const answer = yield* Effect.exit(save(card.id));
+    assert.isTrue(Exit.isFailure(answer));
+    if (Exit.isFailure(answer)) assert.include(JSON.stringify(answer.cause), '"answer"');
+    assert.strictEqual(yield* statusOf(bot.id), "pending");
+    assert.deepStrictEqual(
+      (yield* secrets.list).map((secret) => secret.name),
+      ["example-home"],
+    );
+  }).pipe(Effect.provide(domain)),
 );
 
 it.effect(
@@ -326,19 +393,6 @@ it.effect("shows no card for a name another secret has, nor for a login without 
     assert.isEmpty((yield* conversation(bot.id)).filter((entry) => entry._tag === "secret-ask"));
   }).pipe(Effect.provide(domain)),
 );
-
-const CLIENT_ID = "client-id-value";
-const CLIENT_SECRET = "client-secret-value";
-
-const VALUES_ASK = {
-  kind: "values",
-  values: [
-    { name: "builds-client-id", label: "Client ID", shown: true },
-    { name: "builds-client-secret", label: "Client secret" },
-  ],
-  setup: "https://builds.example.com/settings/api-clients",
-  note: "The build server signs a service in with a client of its own.",
-};
 
 it.effect(
   "asks for a service's client ID and secret on one card, saves each as a secret, and gives the bot both references",

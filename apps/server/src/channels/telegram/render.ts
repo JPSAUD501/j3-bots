@@ -62,6 +62,26 @@ export interface Names {
  */
 export type MiniAppPages = ((place: MiniAppPlace) => string) | null;
 
+/**
+ * Whether what Telegram shows of `entry` opens a Mini App when the server has
+ * an address for one, so `partsOf` needs `MiniAppPages`: an app the bot made,
+ * a bot's visual, a connector's app, or the notice that the bot waits in its
+ * own conversation.
+ */
+export const opensMiniApp = (entry: Entry): boolean => {
+  switch (entry._tag) {
+    case "bot-app":
+    case "connector-app":
+      return true;
+    case "message":
+      return entry.author._tag === "bot" && entry.visual !== undefined;
+    case "notice":
+      return entry.notice._tag === "waiting-in-conversation";
+    default:
+      return false;
+  }
+};
+
 const PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 /** `text` as a part, with `keyboard`. */

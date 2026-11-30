@@ -59,6 +59,16 @@ type Opens =
 /** How long a ticket opens the socket, as a paired device's does. */
 const TICKET_LIFETIME_MILLIS = 60_000;
 
+/**
+ * The most tickets of one bot's Mini Apps not yet spent: a page asks for one
+ * as it opens a socket, so a few cover a page and its reconnects. Another
+ * drops that bot's oldest.
+ */
+const MAX_UNSPENT_TICKETS = 8;
+
+const botOf = (opens: Opens): BotId =>
+  opens._tag === "socket" ? opens.session.botId : opens.tab.session.botId;
+
 export class MiniApps extends Context.Service<
   MiniApps,
   {
@@ -97,7 +107,16 @@ export const layer = Layer.effect(
 
     const grant = Effect.fn("MiniApps.grant")(function* (opens: Opens) {
       const now = yield* Clock.currentTimeMillis;
-      for (const [value, ticket] of tickets) if (ticket.expiresAt <= now) tickets.delete(value);
+      const botId = botOf(opens);
+      const unspent: Array<string> = [];
+      for (const [value, ticket] of tickets) {
+        if (ticket.expiresAt <= now) tickets.delete(value);
+        else if (botOf(ticket.opens) === botId) unspent.push(value);
+      }
+      // Oldest first, as the map keeps them in the order they were given.
+      for (const value of unspent.slice(0, Math.max(0, unspent.length - MAX_UNSPENT_TICKETS + 1))) {
+        tickets.delete(value);
+      }
       const ticket = SocketTicket.make(Base64Url.encode(yield* random.randomBytes(32)));
       const expiresAt = now + TICKET_LIFETIME_MILLIS;
       tickets.set(ticket, { opens, expiresAt });
