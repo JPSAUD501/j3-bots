@@ -44,7 +44,7 @@ import { ChangeLog } from "../persistence/ChangeLog.ts";
 import { Flag, json, Time, timeText } from "../persistence/columns.ts";
 import { PinStore, pinnedColumn } from "../pins/PinStore.ts";
 import { callTarget, changeTarget } from "../turns/callTarget.ts";
-import type { CallPlace } from "../turns/ConnectorSteps.ts";
+import type { CallPlace } from "../turns/callSteps.ts";
 import { Wakes } from "../turns/Wakes.ts";
 import { bundleApp } from "./appBundle.ts";
 import { writeAppFolder } from "./appFolder.ts";

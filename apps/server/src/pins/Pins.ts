@@ -20,7 +20,7 @@ import { CommandReceipts } from "../commands/CommandReceipts.ts";
 import { Entries } from "../entries/Entries.ts";
 import { Rooms } from "../rooms/Rooms.ts";
 import { changeTarget } from "../turns/callTarget.ts";
-import type { CallPlace } from "../turns/ConnectorSteps.ts";
+import type { CallPlace } from "../turns/callSteps.ts";
 import { type PinChange, PinStore } from "./PinStore.ts";
 
 /** Who arranges the strip: the operator, or a bot from a call of its turn. */

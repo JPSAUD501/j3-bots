@@ -78,7 +78,6 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as SecureRandom from "effect/crypto/SecureRandom";
 import { AppData } from "../apps/AppData.ts";
 import { BotApps } from "../apps/BotApps.ts";
 import { Bookmarks } from "../bookmarks/Bookmarks.ts";
