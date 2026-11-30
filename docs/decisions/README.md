@@ -131,5 +131,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0134](0134-telegram-links-through-the-operators-own-hub-and-the-linked-account-is-a-device.md) | Telegram links through the operator's own hub, and the linked account is a device | Accepted for 0.20, narrowed by 0136 |
 | [0135](0135-a-message-from-telegram-goes-on-in-the-app-as-a-reply.md) | A message from Telegram goes on in the app as a reply | Accepted for 0.20 |
 | [0136](0136-a-mini-app-acts-for-the-one-bot-whose-telegram-bot-opened-it.md) | A Mini App acts for the one bot whose Telegram bot opened it | Accepted for 0.20 |
+| [0137](0137-a-bots-telegram-widget-is-a-fixed-template-with-the-bots-data.md) | A bot's Telegram widget is a fixed template with the bot's data | Accepted for 0.20 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

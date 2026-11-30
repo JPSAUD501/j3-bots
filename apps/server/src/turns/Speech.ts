@@ -59,6 +59,7 @@ import { Entries } from "../entries/Entries.ts";
 import { messageIn, quoteOf } from "../entries/quotes.ts";
 import { Reactions } from "../reactions/Reactions.ts";
 import { Ids } from "../Ids.ts";
+import { widgetPreparer } from "../channels/telegram/widgets/prepare.ts";
 import { Themes } from "../themes/Themes.ts";
 import { ChangeLog } from "../persistence/ChangeLog.ts";
 import { json, timeText } from "../persistence/columns.ts";
@@ -395,6 +396,7 @@ export const layer = Layer.effect(
     const reads = roomReads(sql, entries, bots, settings);
     const botStates = yield* BotStates;
     const firstContact = inFirstContact(sql);
+    const prepareWidget = yield* widgetPreparer;
 
     const engineSessionOf = SqlSchema.findOneOption({
       Request: Schema.String,
@@ -1133,6 +1135,15 @@ export const layer = Layer.effect(
         Effect.gen(function* () {
           const shown =
             input.visual === undefined ? null : yield* workspaceVisual(found.botId, input.visual);
+          // Telegram draws a widget; nowhere else has one.
+          if (input.widget !== undefined && audience._tag !== "telegram") {
+            return yield* new TurnToolRefused({
+              reason:
+                "Nothing was sent: a widget goes only in your Telegram conversation, and this turn speaks elsewhere.",
+            });
+          }
+          const widget =
+            input.widget === undefined ? null : yield* prepareWidget(found.botId, input.widget);
           const read = yield* workspaceFiles(found.botId, input.attachments ?? []);
           const following = yield* paced(found, input.text);
           // The file lock, then the transaction: the order every writer of the
@@ -1179,6 +1190,7 @@ export const layer = Layer.effect(
                     delivery: { _tag: "delivered" },
                     commandId: null,
                     ...(shown === null ? {} : { visual: shown }),
+                    ...(widget === null ? {} : { widget }),
                     ...(offer === undefined ? {} : { offer }),
                   },
                 });

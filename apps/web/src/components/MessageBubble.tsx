@@ -19,6 +19,7 @@ import { deliveryLine, type RefusedMentions } from "@j3-bots/client-runtime/word
 import { tintOf } from "../lib/botTint";
 import { cn } from "../lib/cn";
 import { play } from "../lib/motion";
+import { deferred } from "../lib/deferred";
 import { useFocusAfterActions } from "../lib/useFocusAfterActions";
 import { FaceOf } from "./avatar/FaceOf";
 import { MessageFile } from "./FileCard";
@@ -31,6 +32,11 @@ import { RecordOffer, type RecordScreen } from "./RecordOffer";
 import { SpeakerFace, SpeakerName, speakerGutter } from "./Speaker";
 import { VisualCard } from "./VisualCard";
 import { Button } from "./ui/button";
+
+// A widget is only ever in a bot's Telegram conversation, which most sessions never open.
+const WidgetSummaryCard = deferred(() =>
+  import("./WidgetSummaryCard").then((card) => card.WidgetSummaryCard),
+).Component;
 
 // On the speaker's side, the bottom corner tightens, pointing at who spoke, and so does the top
 // corner where a bubble meets the one above it in a group.
@@ -356,6 +362,10 @@ export function MessageBubble({
               )}
             </Fragment>
           ))}
+        {/* The widget it drew in Telegram, under its words there too. */}
+        {message._tag === "message" && message.widget !== undefined && (
+          <WidgetSummaryCard widget={message.widget} />
+        )}
         {(reacting !== null || reply !== undefined) && (
           // Beside the bubble's last line: before the operator's, after a bot's, React nearest.
           <div

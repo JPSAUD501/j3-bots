@@ -208,6 +208,29 @@ const answeredInTelegram: Feature = {
   pulls: [496],
 };
 
+const widgets: Feature = {
+  title: {
+    en: "Small widgets in a bot’s Telegram messages",
+    "pt-BR": "Pequenos widgets nas mensagens de um bot no Telegram",
+  },
+  body: [
+    {
+      en: "Under its words in Telegram, a bot can draw something small inside the message: one of its routines with Run now and Pause, the first items of a list in an app it made, checked with a tap, a chart, a scoreboard, search results to open, or a sketch of a route. They take the chat’s colors and the bot’s, stay current while on screen, and only your taps do anything.",
+      "pt-BR":
+        "Embaixo das palavras dele no Telegram, um bot pode desenhar algo pequeno dentro da mensagem: uma das rotinas dele com Rodar agora e Pausar, os primeiros itens de uma lista num app que ele fez, marcados com um toque, um gráfico, um placar, resultados de uma busca para abrir ou o esboço de um trajeto. Eles usam as cores da conversa e as do bot, ficam atualizados enquanto estão na tela, e só os seus toques fazem alguma coisa.",
+    },
+    {
+      en: "The app’s history of the Telegram chat shows each one as what it held, in words.",
+      "pt-BR":
+        "O histórico da conversa do Telegram no app mostra cada um como o que ele tinha, em palavras.",
+    },
+  ],
+  where: {
+    en: "In a bot’s chat on Telegram, when the bot shows you something.",
+    "pt-BR": "Na conversa de um bot no Telegram, quando o bot mostra algo a você.",
+  },
+};
+
 export const v0_20_0: ReleaseNotes = {
   version: "0.20.0",
   summary: {
@@ -236,7 +259,7 @@ export const v0_20_0: ReleaseNotes = {
   areas: [
     {
       title: { en: "Telegram", "pt-BR": "Telegram" },
-      features: [telegram, panel, answeredInTelegram],
+      features: [telegram, panel, answeredInTelegram, widgets],
     },
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
@@ -364,6 +387,13 @@ export const v0_20_0: ReleaseNotes = {
         },
         {
           text: {
+            en: "Widgets in a bot’s Telegram messages: they have never been sent to Telegram itself. Their pages were checked only by tests, in a stand-in for the place Telegram runs them, and the server’s side only against a stand-in for Telegram.",
+            "pt-BR":
+              "Os widgets nas mensagens de um bot no Telegram: eles nunca foram enviados ao próprio Telegram. As páginas deles foram conferidas só por testes, num substituto do lugar onde o Telegram as roda, e o lado do servidor só contra um substituto do Telegram.",
+          },
+        },
+        {
+          text: {
             en: "The Telegram history and sections on Android, checked only by their types and tests.",
             "pt-BR":
               "O histórico e as seções do Telegram no Android, conferidos só pelos tipos e testes deles.",
@@ -434,6 +464,13 @@ export const v0_20_0: ReleaseNotes = {
             en: "A secret you keep from Telegram is only for the bot that asked: let other bots use it in the app.",
             "pt-BR":
               "Um segredo que você guarda pelo Telegram é só do bot que pediu: deixe outros bots usarem no app.",
+          },
+        },
+        {
+          text: {
+            en: "Widgets show only in a bot’s own chat with you, not in a group. A scoreboard, a chart and a route are drawn as the bot sent them: they don’t change afterwards.",
+            "pt-BR":
+              "Os widgets aparecem só na conversa de um bot com você, não num grupo. Um placar, um gráfico e um trajeto ficam como o bot os mandou: eles não mudam depois.",
           },
         },
         {

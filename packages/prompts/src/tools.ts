@@ -23,7 +23,13 @@ import {
   MAX_VISUAL_BYTES,
   MAX_VISUAL_HEIGHT,
   MAX_VISUAL_TITLE_LENGTH,
+  MAX_WIDGET_BARS,
+  MAX_WIDGET_POINTS,
+  MAX_WIDGET_RESULTS,
+  MAX_WIDGET_ROWS,
+  MAX_WIDGET_TITLE_LENGTH,
   MIN_VISUAL_HEIGHT,
+  MIN_WIDGET_POINTS,
   ModelId,
   OperatorName,
   PAGE_WATCH_CEILING_MINUTES,
@@ -39,6 +45,10 @@ import {
   ThemeId,
   ThemeName,
   ThemeSeed,
+  WidgetBar,
+  WidgetPoint,
+  WidgetResult,
+  WidgetScore,
 } from "@j3-bots/contracts";
 import { THEME_CSS_MAX_LENGTH, visualVariables } from "@j3-bots/design-tokens";
 import * as Effect from "effect/Effect";
@@ -171,6 +181,61 @@ const SayVisual = Schema.Struct({
   ),
 });
 
+const widgetTitle = described(text(1, MAX_WIDGET_TITLE_LENGTH), "What it shows, in a few words.");
+
+/** A widget of `say`, by its template: what J3 Bots draws, and the data it is drawn from. */
+const SayWidget = Schema.Union([
+  Schema.Struct({
+    template: Schema.Literal("routine"),
+    routine: described(Id, "The id of one of your routines, as `list_routines` gives it."),
+  }),
+  Schema.Struct({
+    template: Schema.Literal("app"),
+    app: described(Id, "The id of an app you made, as `list_apps` gives it."),
+    collection: described(AppCollectionName, "The collection whose records it lists."),
+    label_field: described(text(1, 64), "The text field each record is shown by."),
+    check_field: described(text(1, 64), "The boolean field a tap turns on or off."),
+  }),
+  Schema.Struct({
+    template: Schema.Literal("chart"),
+    title: widgetTitle,
+    unit: Schema.optionalKey(described(text(1, 8), "What the values count, such as R$ or km.")),
+    bars: Schema.Array(WidgetBar).check(Schema.isMinLength(1), Schema.isMaxLength(MAX_WIDGET_BARS)),
+  }),
+  Schema.Struct({
+    template: Schema.Literal("scoreboard"),
+    title: widgetTitle,
+    rows: Schema.Array(WidgetScore).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_WIDGET_ROWS),
+    ),
+  }),
+  Schema.Struct({
+    template: Schema.Literal("search"),
+    query: described(text(1, MAX_WIDGET_TITLE_LENGTH), "What was searched for."),
+    results: Schema.Array(WidgetResult).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_WIDGET_RESULTS),
+    ),
+  }),
+  Schema.Struct({
+    template: Schema.Literal("route"),
+    title: widgetTitle,
+    points: described(
+      Schema.Array(WidgetPoint).check(
+        Schema.isMinLength(MIN_WIDGET_POINTS),
+        Schema.isMaxLength(MAX_WIDGET_POINTS),
+      ),
+      "The path's points, in order.",
+    ),
+    from: Schema.optionalKey(described(text(1, 24), "The name of its start.")),
+    to: Schema.optionalKey(described(text(1, 24), "The name of its end.")),
+    note: Schema.optionalKey(
+      described(text(1, 80), "A line under the title, such as how long it takes."),
+    ),
+  }),
+]);
+
 const SayInput = toolInput({
   text: described(
     text(1, MAX_SPOKEN_TEXT),
@@ -186,6 +251,12 @@ const SayInput = toolInput({
     described(
       SayVisual,
       "A page shown above this message: a chart, a table, a diagram or a mockup. Your text then says what it means, without describing it.",
+    ),
+  ),
+  widget: Schema.optionalKey(
+    described(
+      SayWidget,
+      "Only in your Telegram conversation: a small block Telegram draws inside this message, from a J3 Bots template and your data, in your user's Telegram theme and your color. Its data and labels hold at most 1,024 bytes. `routine`: one of your routines, with Run now and Pause, current while it is on screen. `app`: the first records of a collection of an app you made, each checked or unchecked with a tap, current while it is on screen. `chart`: up to 12 bars. `scoreboard`: up to 8 names and scores. `search`: up to 5 results, each opened in the browser on a tap once your user confirms. `route`: a sketch of a path through its points, with no map under it. Your text is the message's; the apps show the widget as a summary under it.",
     ),
   ),
   to: Schema.optionalKey(

@@ -38,6 +38,7 @@ import {
   WatchTrigger,
 } from "./routine.ts";
 import { CredentialFill, SiteOrigin } from "./secrets.ts";
+import { TelegramWidget } from "./telegramWidget.ts";
 import { Visual } from "./visual.ts";
 import {
   StepBrowser,
@@ -550,6 +551,13 @@ export const MessageEntry = Schema.TaggedStruct("message", {
    * message.
    */
   visual: Schema.optionalKey(Visual),
+  /**
+   * Only on a bot's message in its Telegram conversation: a widget Telegram
+   * draws in the message (`TelegramWidget`, decision 0137), which the apps
+   * show as a summary under its words. A client that predates it shows the
+   * words alone.
+   */
+  widget: Schema.optionalKey(TelegramWidget),
   /**
    * What a bot's message offers the operator under its words
    * (`MessageOffer`). Absent from every other message, and from a server that

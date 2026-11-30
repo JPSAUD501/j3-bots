@@ -182,7 +182,11 @@ describe("a bot's message", () => {
     });
     expect(
       partsOf(message, names, null, i18n).map((part) =>
-        part._tag === "file" ? `${part.as}:${part.attachment.name}` : part.text.text,
+        part._tag === "file"
+          ? `${part.as}:${part.attachment.name}`
+          : part._tag === "text"
+            ? part.text.text
+            : `widget:${part.widget._tag}`,
       ),
     ).toEqual([
       "Here.",

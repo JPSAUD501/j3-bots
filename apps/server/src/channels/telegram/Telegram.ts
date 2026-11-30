@@ -100,6 +100,7 @@ import {
   takesTypedAnswer,
 } from "./render.ts";
 import { type Account, type AccountRow, type BotRow, makeStore } from "./store.ts";
+import { TelegramWidgets } from "./widgets/Widgets.ts";
 
 // Telegram, a channel to the person's bots (decision 0133). Only the server
 // talks to Telegram, over the Bot API (Bot API 10.5, **Read**), each Telegram
@@ -305,6 +306,7 @@ export const layer = Layer.effect(
     const { publicOrigin } = yield* ServerConfig;
     const tailscale = yield* Tailscale;
     const telegramKey = yield* TelegramWebAppKey;
+    const widgets = yield* TelegramWidgets;
     const fs = yield* FileSystem.FileSystem;
     const random = yield* SecureRandom.SecureRandom;
     const workers = yield* FiberMap.make<string>();
@@ -907,6 +909,15 @@ export const layer = Layer.effect(
       const account = yield* store.account;
       if (Option.isNone(found) || Option.isNone(account)) return;
       const row = found.value;
+      // A widget's query is answered whoever sent it: with a refusal, but for the linked account.
+      if (update.widget_query !== undefined) {
+        return yield* widgets.answer({
+          token,
+          row,
+          account: account.value,
+          query: update.widget_query,
+        });
+      }
       const from =
         update.message?.from?.id ??
         update.callback_query?.from.id ??
@@ -1060,7 +1071,7 @@ export const layer = Layer.effect(
     const sendPart = Effect.fn("Telegram.sendPart")(function* (
       token: BotToken,
       chatId: number,
-      part: Part,
+      part: Exclude<Part, { readonly _tag: "widget" }>,
       silent: boolean,
     ) {
       const common = { chat_id: chatId, ...(silent ? { disable_notification: true } : {}) };
@@ -1202,7 +1213,19 @@ export const layer = Layer.effect(
           }
           continue;
         }
-        const got = yield* sendPart(token, chatId, part, silent);
+        const got =
+          part._tag === "widget"
+            ? yield* outcome(
+                widgets.send({
+                  token,
+                  chatId,
+                  botId: row.bot_id,
+                  widget: part.widget,
+                  i18n: i18nOf(account),
+                  silent,
+                }),
+              )
+            : yield* sendPart(token, chatId, part, silent);
         if (got._tag === "failed") {
           const halt = failureOf(got.error);
           if (halt !== null) return halt;

@@ -39,6 +39,27 @@ export const PROFILE_PHOTO_SIZE = 640;
 /** The most characters of a deep link's `start` parameter: `A-Za-z0-9_-`. */
 export const MAX_START_PARAMETER_LENGTH = 64;
 
+/**
+ * The most bytes of a widget's HTML (`sendWidget`, 10.4), and the most it
+ * may take compressed by zlib at level 9, as the server counts it (Widgets,
+ * "Counting the size"). Node's zlib can count a few dozen bytes apart from
+ * the server's, so J3 Bots keeps its templates well under the second.
+ */
+export const MAX_WIDGET_HTML_BYTES = 32_768;
+export const MAX_WIDGET_COMPRESSED_BYTES = 4_096;
+
+/** The most bytes of a widget's `chat_data` or `public_data`, and of an answer to its query. */
+export const MAX_WIDGET_DATA_BYTES = 1_024;
+
+/** The most bytes of what a widget asks the bot (`TelegramWidget.request`, `WidgetQuery.data`). */
+export const MAX_WIDGET_QUERY_BYTES = 64;
+
+/** How long a widget's query waits for `answerWidgetQuery`, and how long its id holds. */
+export const WIDGET_ANSWER_SECONDS = 15;
+
+/** How often, at most, a widget on screen asks again without a tap (Widgets, "Requests to the bot"). */
+export const WIDGET_BACKGROUND_SECONDS = 5;
+
 /** How long Telegram keeps updates nobody fetched (Getting updates). */
 export const UPDATE_RETENTION_HOURS = 24;
 

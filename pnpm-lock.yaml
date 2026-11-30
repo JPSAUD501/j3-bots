@@ -531,6 +531,9 @@ importers:
       '@modelcontextprotocol/client':
         specifier: 2.4.0
         version: 2.4.0
+      happy-dom:
+        specifier: 'catalog:'
+        version: 21.0.4
       jsqr:
         specifier: 1.4.0
         version: 1.4.0
