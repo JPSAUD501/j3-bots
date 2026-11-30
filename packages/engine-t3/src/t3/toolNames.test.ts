@@ -100,6 +100,17 @@ describe("toolStep", () => {
     expect(phone("phone_contacts_change", { action: "delete" })?.phone).toBeUndefined();
   });
 
+  it("says what a computer step asks of the computer, and keeps its status out of the work", () => {
+    const computer = (name: string) =>
+      toolStep(call(`mcp__j3__${name}`, { input: { command: "ls" } }));
+    expect(computer("computer_run")).toMatchObject({
+      tool: "computer",
+      computer: { action: "run" },
+    });
+    expect(computer("computer_write")?.computer).toEqual({ action: "write" });
+    expect(isStepTool("computer_status")).toBe(false);
+  });
+
   it("keeps a pasted secret out of the step a `request_secret` call becomes", () => {
     const pasted = "ghp_FictionalPastedSecret";
     for (const name of ["t3-code.request_secret", "mcp__t3-code__request_secret"]) {

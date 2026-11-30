@@ -24,6 +24,8 @@ import {
   type StatusLine,
   stepDetail,
   stepMark,
+  stepOutput,
+  stepProgress,
   stepText,
   turnLine,
   workFoldTitle,
@@ -336,6 +338,7 @@ function FaceLine({
 const styles = StyleSheet.create({
   above: { zIndex: 1 },
   quiet: { opacity: 0.6 },
+  turned: { transform: [{ rotate: "90deg" }] },
 });
 
 /** The steps fade in as the fold opens and out as it closes; at once under reduced motion. */
@@ -455,6 +458,8 @@ function StepRow({
             {stepText(step, working, i18n, phone)}
           </Text>
           <StepDetail step={step} />
+          <StepProgress step={step} working={working} />
+          <StepOutput step={step} />
           {step.image !== undefined && <StepImage id={step.image.id} />}
         </View>
       )}
@@ -603,6 +608,60 @@ function StepDetail({ step }: { readonly step: WorkStep }) {
     <Text selectable face="mono" className="text-2xs text-muted-foreground">
       {detail}
     </Text>
+  );
+}
+
+/**
+ * While a step runs, the last line it wrote, as a command on a computer
+ * writes it: one quiet line in monospace, swapping in place as more comes.
+ */
+function StepProgress({ step, working }: { readonly step: WorkStep; readonly working: boolean }) {
+  const progress = stepProgress(step, working);
+  if (progress === null) return null;
+  return (
+    <Text numberOfLines={1} face="mono" className="text-2xs text-muted-foreground">
+      {progress}
+    </Text>
+  );
+}
+
+/**
+ * What a command on a computer wrote, once it ended, folded: how it ended
+ * when that was not with success, then its output for whoever opens it.
+ */
+function StepOutput({ step }: { readonly step: WorkStep }) {
+  const { i18n } = usePresentation();
+  const [open, setOpen] = useState(false);
+  const output = stepOutput(step, i18n);
+  if (output === null) return null;
+  const { text, ending } = output;
+  return (
+    <View className="w-full gap-1">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open, disabled: text === "" }}
+        disabled={text === ""}
+        onPress={() => setOpen((was) => !was)}
+        className="flex-row items-center gap-1"
+      >
+        {text !== "" && (
+          <View style={open ? styles.turned : undefined}>
+            <Icon icon={ChevronRight} size={12} color="accent-muted-foreground" />
+          </View>
+        )}
+        <Text className="text-2xs text-muted-foreground">{i18n.t("computer.step.output")}</Text>
+        {ending !== null && <Text className="text-2xs text-blocked">· {ending}</Text>}
+      </Pressable>
+      {open && (
+        <Text
+          selectable
+          face="mono"
+          className="rounded-md bg-muted p-2 text-2xs text-muted-foreground"
+        >
+          {text}
+        </Text>
+      )}
+    </View>
   );
 }
 

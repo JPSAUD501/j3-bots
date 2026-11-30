@@ -18,11 +18,16 @@ import {
   BrowserTabsResult,
   type BrowserToolName,
   CommandId,
+  COMPUTER_RESULTS,
+  COMPUTER_RUN_SECONDS,
+  ComputerRequest,
   type FillOutcome,
   type PinKey,
   PinsVersion,
   MAX_BOOKMARKS,
   OTHER_BOOKMARKS,
+  MAX_COMPUTER_STEP_ABOUT,
+  MAX_COMPUTER_STEP_OUTPUT,
   MAX_PHONE_STEP_ABOUT,
   MAX_THEME_BACKGROUND_SIZE,
   PHONE_RESULTS,
@@ -38,6 +43,7 @@ import {
   type Secret,
   type SavedTheme,
   secretReference,
+  type StepComputer,
   type StepPhone,
   type ThemeDefinition,
 } from "@j3-bots/contracts";
@@ -50,6 +56,9 @@ import {
   BROWSER_NOTES,
   type BrowserBatchStep,
   browserTools,
+  COMPUTER_NOTES,
+  type ComputerToolName,
+  computerTools,
   DECODE_OPTIONS,
   EXTENSION_NOTES,
   FILL_NOTES,
@@ -63,6 +72,7 @@ import {
   PHONE_PHOTOS_DEFAULT,
   type PhoneToolName,
   phoneTools,
+  renderComputerAnswer,
   renderPhoneAnswer,
   THEME_GUIDE,
   THEME_NOTES,
@@ -110,6 +120,9 @@ import type { CallPlace } from "../turns/callSteps.ts";
 import { ConnectorSteps } from "../turns/ConnectorSteps.ts";
 import { BrowserBatches } from "../turns/BrowserBatches.ts";
 import { PhoneSteps } from "../turns/PhoneSteps.ts";
+import { ComputerSteps } from "../turns/ComputerSteps.ts";
+import { type BotComputer, ComputerAccess } from "../computer/ComputerAccess.ts";
+import { type ComputerCallFailed, ComputerLinks } from "../computer/ComputerLinks.ts";
 import { Memory } from "../memory/Memory.ts";
 import { type AbilityPhone, PhoneAbilities } from "../phone/PhoneAbilities.ts";
 import { type PhoneCallFailed, PhoneLinks } from "../phone/PhoneLinks.ts";
@@ -133,6 +146,7 @@ import { type Caller, Management, type ManagementRefused } from "./Management.ts
 import type { ToolCallRequest, ToolCallResponse } from "./protocol.ts";
 import {
   CallCutOff,
+  type ClaimedPlace,
   RoomReadResult,
   type TurnToolCall,
   TurnToolRefused,
@@ -254,6 +268,26 @@ const found = (names: ReadonlyArray<string>, sought: string | undefined): PhoneS
   ...(names.length > 0 ? about(...names) : about(sought)),
 });
 
+/** What a computer step says once the computer answered, but for its action and its computer. */
+type ComputerSeen = Omit<StepComputer, "action" | "computer">;
+
+/** A text cut to `limit` characters at its end, between characters, with an ellipsis. */
+const cutEnd = (text: string, limit: number): string =>
+  text.length <= limit ? text : `${text.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/, "")}…`;
+
+/** A computer step's `about`: the command or the path, on one line, cut to fit; none when empty. */
+const computerAbout = (text: string): ComputerSeen => {
+  const line = text.replace(/\s+/gu, " ").trim();
+  return line === "" ? {} : { about: cutEnd(line, MAX_COMPUTER_STEP_ABOUT) };
+};
+
+/** The end of a command's output, as its step keeps it: at most `MAX_COMPUTER_STEP_OUTPUT`. */
+const outputEnd = (output: string): string => {
+  if (output.length <= MAX_COMPUTER_STEP_OUTPUT) return output;
+  // Cut between characters, never inside one.
+  return `…${output.slice(output.length - MAX_COMPUTER_STEP_OUTPUT + 1).replace(/^[\uDC00-\uDFFF]/, "")}`;
+};
+
 /** A fill's outcome as the bot reads it: a status and fixed words, never a value. */
 const fillAnswer = (outcome: FillOutcome): Schema.Json =>
   outcome._tag === "filled"
@@ -369,6 +403,9 @@ export const layer = Layer.effect(
     const browserBatches = yield* BrowserBatches;
     const random = yield* SecureRandom.SecureRandom;
     const phoneLinks = yield* PhoneLinks;
+    const computerAccess = yield* ComputerAccess;
+    const computerLinks = yield* ComputerLinks;
+    const computerSteps = yield* ComputerSteps;
     const readWorkspaceFile = yield* workspaceReader;
     const botApps = yield* BotApps;
     const extensionAsks = yield* ExtensionAsks;
@@ -2079,6 +2116,196 @@ export const layer = Layer.effect(
     const isPhoneToolName = (name: string): name is PhoneToolName =>
       Object.hasOwn(phoneHandlers, name);
 
+    /**
+     * The computer a bot's call reaches: the one it named, by its id or a
+     * name no other has, or the only one that lets it. Refused when none
+     * does, or the bot must say which, by id.
+     */
+    const computerFor = Effect.fn("BotTools.computerFor")(function* (
+      botId: BotId,
+      named: string | undefined,
+    ) {
+      const computers = yield* computerAccess.computersFor(botId);
+      const [only] = computers;
+      if (only === undefined) return yield* new Refused({ reason: COMPUTER_NOTES.notAllowed });
+      if (named === undefined && computers.length === 1) return only;
+      const wanted = named?.toLocaleLowerCase();
+      const byId = computers.find(({ deviceId }) => deviceId === named);
+      const byName = computers.filter(({ name }) => name.toLocaleLowerCase() === wanted);
+      const [found, other] = byId === undefined ? byName : [byId];
+      if (found === undefined || other !== undefined) {
+        const which = computers.map(({ deviceId, name }) => ({ id: deviceId, name }));
+        return yield* new Refused({ reason: COMPUTER_NOTES.which(which) });
+      }
+      return found;
+    });
+
+    /** Why a computer did nothing, or may not have, as the bot reads it. */
+    const computerRefusal = (computer: BotComputer, failed: ComputerCallFailed): Refused => {
+      switch (failed.reason) {
+        case "out-of-reach":
+          return new Refused({
+            reason: COMPUTER_NOTES.outOfReach(computer.name, DateTime.formatIso(computer.heardAt)),
+          });
+        // Stopped as its turn ended: no turn reads it, and it may have been part done.
+        case "unanswered":
+        case "stopped":
+          return new Refused({ reason: COMPUTER_NOTES.unanswered });
+        default: {
+          const said = COMPUTER_NOTES.failed[failed.reason];
+          return new Refused({
+            reason: failed.detail === undefined ? said : `${said} ${failed.detail}`,
+          });
+        }
+      }
+    };
+
+    /** A computer call claimed for its turn: the computer it reaches, and where its step is. */
+    interface ComputerCall {
+      readonly computer: BotComputer;
+      readonly place: ClaimedPlace;
+    }
+
+    /**
+     * Asks the computer to do `request`, checked as the link carries it, and
+     * answers what it did, framed as data for the bot. Its step says what it
+     * is about from the start, the last line a command wrote while it runs,
+     * and once the computer answered, what `seen` reads of the result.
+     */
+    const askComputer = Effect.fnUntraced(function* <R extends Schema.Codec<unknown, unknown>>(
+      { computer, place }: ComputerCall,
+      request: typeof ComputerRequest.Encoded,
+      result: R,
+      about: string,
+      seen: (read: R["Type"]) => ComputerSeen,
+    ) {
+      const step = {
+        action: request.action,
+        computer: computer.name,
+        ...computerAbout(about),
+      } satisfies StepComputer;
+      const checked = yield* Schema.decodeEffect(ComputerRequest)(request, DECODE_OPTIONS).pipe(
+        Effect.mapError((error) => new Refused({ reason: error.message })),
+      );
+      yield* computerSteps.told(place, step);
+      const read = yield* computerLinks
+        .call(computer.deviceId, checked, {
+          output: (text) => computerSteps.progress(place, text),
+          wanted: place.stillRunning,
+        })
+        .pipe(
+          Effect.mapError((failed) => computerRefusal(computer, failed)),
+          Effect.flatMap((value) =>
+            Schema.decodeEffect(result)(value).pipe(
+              Effect.mapError(() => new Refused({ reason: COMPUTER_NOTES.unreadable })),
+            ),
+          ),
+        );
+      yield* computerSteps.told(place, { ...step, ...seen(read) });
+      const value = yield* encodeJson(result)(read).pipe(Effect.orDie);
+      const text = yield* renderComputerAnswer({
+        computer: computer.name,
+        action: request.action,
+        json: encodeLine(value),
+      }).pipe(Effect.provideService(SecureRandom.SecureRandom, random));
+      return { _tag: "text", text, isError: false } satisfies Answered;
+    });
+
+    /** The `computer_*` tools that reach a computer: every one but `computer_status`. */
+    type ComputerCallTool = Exclude<ComputerToolName, "computer_status">;
+
+    /**
+     * A computer tool's answer: the computer it reaches, then what it does
+     * there. Every call is claimed for its turn first, so it acts once, only
+     * for a running turn, and its step can say what it did; a command or a
+     * write, only as the bot's permission mode let it run.
+     */
+    const computerHandler = <N extends ComputerCallTool>(
+      tool: N,
+      run: (
+        input: (typeof computerTools)[N]["input"]["Type"],
+        at: ComputerCall,
+      ) => Effect.Effect<Answered, Refused>,
+    ) =>
+      framedHandler(computerTools[tool].input, (input, call) =>
+        Effect.gen(function* () {
+          const computer = yield* computerFor(call.caller.botId, input.computer);
+          const place = yield* claim(tool, call);
+          return yield* run(input, { computer, place });
+        }),
+      );
+
+    const computerHandlers: {
+      readonly [N in ComputerToolName]: (
+        call: Call,
+      ) => Effect.Effect<Answered, Refused | TurnToolRetry>;
+    } = {
+      computer_status: handler(computerTools.computer_status.input, (_input, { caller }) =>
+        Effect.gen(function* () {
+          const computers = yield* computerAccess.computersFor(caller.botId);
+          const listed: Array<Schema.Json> = [];
+          for (const { deviceId, name, setup, heardAt } of computers) {
+            const open = yield* computerLinks.openSince(deviceId);
+            listed.push({
+              id: deviceId,
+              name,
+              connected: open !== null,
+              since: DateTime.formatIso(open ?? heardAt),
+              system: setup.system,
+              shell: setup.shell,
+              home: setup.home,
+              folders: [...setup.folders],
+            });
+          }
+          return { computers: listed } satisfies Schema.Json;
+        }),
+      ),
+      computer_run: computerHandler("computer_run", (input, at) =>
+        askComputer(
+          at,
+          {
+            action: "run",
+            command: input.command,
+            ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
+            seconds: input.timeout ?? COMPUTER_RUN_SECONDS.default,
+          },
+          COMPUTER_RESULTS.run,
+          input.command,
+          ({ exitCode, output }) => ({ exitCode, output: outputEnd(output) }),
+        ),
+      ),
+      computer_read: computerHandler("computer_read", (input, at) =>
+        askComputer(
+          at,
+          { action: "read", path: input.path },
+          COMPUTER_RESULTS.read,
+          input.path,
+          () => ({}),
+        ),
+      ),
+      computer_write: computerHandler("computer_write", (input, at) =>
+        askComputer(
+          at,
+          { action: "write", path: input.path, content: input.content },
+          COMPUTER_RESULTS.write,
+          input.path,
+          () => ({}),
+        ),
+      ),
+      computer_list: computerHandler("computer_list", (input, at) =>
+        askComputer(
+          at,
+          { action: "list", path: input.path },
+          COMPUTER_RESULTS.list,
+          input.path,
+          ({ entries }) => ({ count: entries.length }),
+        ),
+      ),
+    };
+
+    const isComputerToolName = (name: string): name is ComputerToolName =>
+      Object.hasOwn(computerHandlers, name);
+
     /** The answers of browser calls that change a page, by session and request. */
     interface BrowserAnswer {
       readonly answer: Deferred.Deferred<Answered, Refused | TurnToolRetry>;
@@ -2168,6 +2395,7 @@ export const layer = Layer.effect(
         return BROWSER_CHANGES.has(tool) ? oncePerRequest(tool, call, run) : run;
       }
       if (isPhoneToolName(tool)) return phoneHandlers[tool](call);
+      if (isComputerToolName(tool)) return computerHandlers[tool](call);
       if (isConnectorTool(tool)) {
         return connectorCall(tool, call).pipe(
           Effect.map(({ text, isError }) => ({ _tag: "text", text, isError })),

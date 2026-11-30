@@ -28,6 +28,7 @@ import { hashDeviceToken } from "../auth/DeviceAuth.ts";
 import { Ids } from "../Ids.ts";
 import { Flag, Time, timeText } from "../persistence/columns.ts";
 import { PhoneLinks } from "../phone/PhoneLinks.ts";
+import { ComputerLinks } from "../computer/ComputerLinks.ts";
 
 /** Crockford base32 in upper case, as `PairingCode` takes it. */
 const CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -54,6 +55,8 @@ const DeviceRow = Schema.Struct({
   last_seen_at: Schema.NullOr(Time),
   /** When the phone's link was last heard from, for a phone whose link is on. */
   phone_heard_at: Schema.NullOr(Time),
+  /** When the computer's link was last heard from, for a computer whose link is on. */
+  computer_heard_at: Schema.NullOr(Time),
 });
 
 /** A device paired and not revoked, and whether it is a phone whose link is on. */
@@ -73,7 +76,7 @@ const PairedRow = Schema.Struct({ id: DeviceId, phone_linked: Flag });
  * minutes, and only the operator on the host lifts the lock sooner (`unlock`,
  * through the admin socket). Codes, failures and the lock live in memory, so
  * a restart of the server forgets them. Whether a phone's link is on, and
- * whether it is open now, is `PhoneLinks`'.
+ * whether it is open now, is `PhoneLinks`'; a computer's, `ComputerLinks`'.
  */
 export class Devices extends Context.Service<
   Devices,
@@ -128,6 +131,7 @@ export const layer = Layer.effect(
     const digest = yield* Digest.Digest;
     const ids = yield* Ids;
     const links = yield* PhoneLinks;
+    const computerLinks = yield* ComputerLinks;
     const codes = new Map<string, number>();
     let failures: ReadonlyArray<number> = [];
     let lockedUntil = 0;
@@ -136,8 +140,11 @@ export const layer = Layer.effect(
       Request: Schema.Void,
       Result: DeviceRow,
       execute: () => sql`
-        SELECT d.id, d.name, d.paired_at, d.last_seen_at, p.heard_at AS phone_heard_at
-        FROM devices d LEFT JOIN phone_links p ON p.device_id = d.id
+        SELECT d.id, d.name, d.paired_at, d.last_seen_at, p.heard_at AS phone_heard_at,
+          c.heard_at AS computer_heard_at
+        FROM devices d
+        LEFT JOIN phone_links p ON p.device_id = d.id
+        LEFT JOIN computer_links c ON c.device_id = d.id
         WHERE d.revoked_at IS NULL ORDER BY d.paired_at, d.id
       `,
     });
@@ -215,6 +222,8 @@ export const layer = Layer.effect(
       const devices: Array<Device> = [];
       for (const row of rows) {
         const open = row.phone_heard_at === null ? null : yield* links.openSince(row.id);
+        const computerOpen =
+          row.computer_heard_at === null ? null : yield* computerLinks.openSince(row.id);
         devices.push({
           id: row.id,
           name: row.name,
@@ -229,6 +238,14 @@ export const layer = Layer.effect(
                   open === null
                     ? { connected: false, since: row.phone_heard_at }
                     : { connected: true, since: open },
+              }),
+          ...(row.computer_heard_at === null
+            ? {}
+            : {
+                computer:
+                  computerOpen === null
+                    ? { connected: false, since: row.computer_heard_at }
+                    : { connected: true, since: computerOpen },
               }),
         });
       }

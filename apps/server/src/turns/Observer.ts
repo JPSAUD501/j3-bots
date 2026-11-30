@@ -98,6 +98,7 @@ import { annotate } from "./ConnectorSteps.ts";
 import { annotateBatch } from "./BrowserBatches.ts";
 import { annotatePhone } from "./PhoneSteps.ts";
 import { LittleOnes, toldOnes } from "./LittleOnes.ts";
+import { annotateComputer } from "./ComputerSteps.ts";
 import { endedTurnWork, sameWork, shownWork, WorkColumn } from "./turnWork.ts";
 import { EngineState } from "../engine/EngineState.ts";
 import { Telemetry } from "../telemetry/Telemetry.ts";
@@ -1185,6 +1186,7 @@ export const layer = Layer.effect(
     const withConnector = annotate(sql);
     const withPhone = annotatePhone(sql);
     const withBatch = annotateBatch(sql);
+    const withComputer = annotateComputer(sql);
 
     /** Whether the fold holds the step already: a step is written again as it changes. */
     const stepKept = SqlSchema.findAll({
@@ -1258,8 +1260,8 @@ export const layer = Layer.effect(
               stepId: shown.id,
               given: viewedImage,
             });
-      // What J3 Bots added to a connector's, the phone's or a batch's step stays as the engine
-      // writes it again.
+      // What J3 Bots added to a connector's, the phone's, a batch's or a computer's step stays as
+      // the engine writes it again.
       const work = yield* withConnector(
         session.id,
         Option.match(image, {
@@ -1269,6 +1271,7 @@ export const layer = Layer.effect(
       ).pipe(
         Effect.flatMap((step) => withPhone(session.id, step)),
         Effect.flatMap((step) => withBatch(session.id, step)),
+        Effect.flatMap((step) => withComputer(session.id, step)),
       );
       yield* sql`
         INSERT INTO work_steps (entry_id, step_id, position, step_json)

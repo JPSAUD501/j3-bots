@@ -149,6 +149,8 @@ export {
   runText,
   stepDetail,
   stepMark,
+  stepOutput,
+  stepProgress,
   stepText,
   workFoldTitle,
 } from "./work.ts";

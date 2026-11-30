@@ -173,6 +173,14 @@ export {
   phoneTools,
   renderPhoneAnswer,
 } from "./phoneTools.ts";
+export {
+  COMPUTER_NOTES,
+  type ComputerToolInput,
+  type ComputerToolName,
+  computerToolList,
+  computerTools,
+  renderComputerAnswer,
+} from "./computerTools.ts";
 export { sharedSkills } from "./skills.ts";
 export { defuseTags } from "./text.ts";
 export { THEME_GUIDE } from "./themeGuide.ts";

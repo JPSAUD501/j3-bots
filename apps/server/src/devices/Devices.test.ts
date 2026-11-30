@@ -7,6 +7,8 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as TestClock from "effect/testing/TestClock";
+import * as ComputerAccess from "../computer/ComputerAccess.ts";
+import * as ComputerLinks from "../computer/ComputerLinks.ts";
 import * as Ids from "../Ids.ts";
 import * as PhoneAbilities from "../phone/PhoneAbilities.ts";
 import * as PhoneLinks from "../phone/PhoneLinks.ts";
@@ -16,8 +18,10 @@ import * as Devices from "./Devices.ts";
 
 const devices = Devices.layer.pipe(
   Layer.provide(
-    PhoneLinks.layer.pipe(
-      Layer.provideMerge(Layer.mergeAll(Ids.layer, Signals.layer, PhoneAbilities.layer)),
+    Layer.mergeAll(PhoneLinks.layer, ComputerLinks.layer).pipe(
+      Layer.provideMerge(
+        Layer.mergeAll(Ids.layer, Signals.layer, PhoneAbilities.layer, ComputerAccess.layer),
+      ),
     ),
   ),
   Layer.provideMerge(TestDatabase.layer),

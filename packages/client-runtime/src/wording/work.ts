@@ -2,9 +2,11 @@
 import type {
   ActivityKind,
   BrowserStepAction,
+  ComputerAction,
   CredentialFill,
   FillField,
   StepBrowser,
+  StepComputer,
   StepPhone,
   StepSkill,
   StepSummary,
@@ -39,6 +41,7 @@ const toolWords: Record<WorkTool, { readonly did: Phrase; readonly doing: Phrase
   "connector-skill": { did: "tool.connectorSkill.did", doing: "tool.connectorSkill.doing" },
   browser: { did: "tool.browser.did", doing: "tool.browser.doing" },
   phone: { did: "tool.phone.did", doing: "tool.phone.doing" },
+  computer: { did: "tool.computer.did", doing: "tool.computer.doing" },
   "pull-request": { did: "tool.pullRequest.did", doing: "tool.pullRequest.doing" },
   issue: { did: "tool.issue.did", doing: "tool.issue.doing" },
   schedule: { did: "tool.schedule.did", doing: "tool.schedule.doing" },
@@ -84,6 +87,17 @@ const browserWords: Record<BrowserStepAction, { readonly did: Phrase; readonly d
   dialog: { did: "browser.step.dialog.did", doing: "browser.step.dialog.doing" },
   close: { did: "browser.step.close.did", doing: "browser.step.close.doing" },
   batch: { did: "tool.browser.did", doing: "tool.browser.doing" },
+};
+
+/** What a computer step did there, and on which computer: `{computer}`. */
+const computerWords: Record<
+  ComputerAction,
+  { readonly did: KeyWith<"computer">; readonly doing: KeyWith<"computer"> }
+> = {
+  run: { did: "computer.step.run.did", doing: "computer.step.run.doing" },
+  read: { did: "computer.step.read.did", doing: "computer.step.read.doing" },
+  write: { did: "computer.step.write.did", doing: "computer.step.write.doing" },
+  list: { did: "computer.step.list.did", doing: "computer.step.list.doing" },
 };
 
 /** The tool's words, or none for a tool this build cannot name. */
@@ -158,8 +172,14 @@ function stepWords(
   i18n: I18n,
   browser?: StepBrowser,
   phone?: { readonly step: StepPhone; readonly words: PhoneStepWords },
+  computer?: StepComputer,
 ): string {
   const { t } = i18n;
+  // A computer step that says what it did and where; else it says only that it used a computer.
+  if (tool === "computer" && computer?.computer !== undefined && computer.action !== "unknown") {
+    const words = computerWords[computer.action];
+    return t(running ? words.doing : words.did, { computer: computer.computer });
+  }
   // A phone step that says what it did, in words loaded apart; else it says only that it used the phone.
   if (tool === "phone" && phone !== undefined && phone.step.action !== "unknown") {
     return phone.words.text(phone.step.action, running, phone.step.count);
@@ -218,6 +238,7 @@ export function stepText(
     step.phone === undefined || phone === undefined
       ? undefined
       : { step: step.phone, words: phone },
+    step.computer,
   );
 }
 
@@ -238,17 +259,50 @@ export function stepMark(
  * What a step worked on, as it was given: the command, the path, the search
  * or the address, for whoever opens the step to see it; for a browser step,
  * the site it went to; for a phone step, what it read or wrote there and on
- * which phone. None for any other tool, whose words already say it, and for
- * a login's fill, which says its own.
+ * which phone; for a computer step, the command it ran or the path it used,
+ * its words already naming the computer. None for any other tool, whose
+ * words already say it, and for a login's fill, which says its own.
  */
 export function stepDetail(step: WorkStep): string | null {
   if (step.fill !== undefined) return null;
   if (step.kind !== "tool") return step.label;
+  if (step.computer !== undefined) return step.computer.about ?? null;
   if (step.phone !== undefined) {
     const said = [step.phone.about, step.phone.phone].filter((part) => part !== undefined);
     return said.length === 0 ? null : said.join(" · ");
   }
   return step.browser?.site ?? null;
+}
+
+/**
+ * What a running step last said of how far it got, on one line: the last line
+ * a command on a computer wrote, or a connector's progress. Null once it ran,
+ * or once its turn ended (`turnRuns`), when it is no longer going on.
+ */
+export function stepProgress(step: WorkStep, turnRuns: boolean): string | null {
+  return stepMark(step, turnRuns) === "running" ? (step.progress ?? null) : null;
+}
+
+/**
+ * What a command a bot ran on a computer wrote, once it ended, for whoever
+ * opens it: the end of its output, and how it ended in words when that was
+ * not with success. Null for any other step, and for one that wrote nothing
+ * and ended well.
+ */
+export function stepOutput(
+  step: WorkStep,
+  i18n: I18n,
+): { readonly text: string; readonly ending: string | null } | null {
+  const computer = step.computer;
+  if (computer === undefined || step.status === "running") return null;
+  const { exitCode, output = "" } = computer;
+  const ending =
+    exitCode === undefined || exitCode === 0
+      ? null
+      : exitCode === null
+        ? i18n.t("computer.step.stopped")
+        : i18n.t("computer.step.exitCode", { code: exitCode });
+  return output === "" && ending === null ? null : { text: output, ending };
 }
 
 /**

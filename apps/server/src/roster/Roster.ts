@@ -57,6 +57,8 @@ export type RosterFrame =
       readonly bookmarks: true;
       /** The server keeps bot apps (`BotAppRpcs`, decision 0131). */
       readonly apps: true;
+      /** The server serves the computer link (`HTTP_PATHS.computerLink`, decision 0143). */
+      readonly computers: true;
       /** `secrets.matchLogins` compares a login with the saved ones. */
       readonly loginMatches: true;
       /** The server connects the person's own T3 Code (`T3CodeRpcs`, `withLoopback`, decision 0116). */
@@ -337,6 +339,7 @@ export const layer = Layer.effect(
             sharedBrowser: true,
             bookmarks: true,
             apps: true,
+            computers: true,
             loginMatches: true,
             t3Code: true,
             personLogins: true,

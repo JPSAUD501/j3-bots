@@ -150,6 +150,7 @@ import {
   TotpPreview,
 } from "./secrets.ts";
 import { PhoneAbility, PhoneAbilityGrant } from "./phoneAbility.ts";
+import { ComputerGrant } from "./computer.ts";
 import { Section, SectionName } from "./section.ts";
 import { Settings, SettingsChange, TimeZone } from "./settings.ts";
 import { T3CodeRpcs } from "./t3code.ts";
@@ -192,8 +193,9 @@ import { BotTemplate, TemplateTooLarge } from "./template.ts";
 // `quoteComments`, to record the screen only once it carries
 // `screenRecordings`, writes down a recording's voice only once it carries
 // `recordingTranscripts`, offers saved themes only once it carries `themes`,
-// bookmarks only once it carries `bookmarks`, and bot apps only once it
-// carries `apps` (docs/architecture/clients.md,
+// bookmarks only once it carries `bookmarks`, bot apps only once it
+// carries `apps`, and the desktop app lets bots use its computer only once it
+// carries `computers` (docs/architecture/clients.md,
 // "Protocol compatibility").
 // ---------------------------------------------------------------------------
 
@@ -288,6 +290,12 @@ export const RosterRpcs = RpcGroup.make(
          * screen recording's voice through it only then.
          */
         recordingTranscripts: Schema.optionalKey(Schema.Literal(true)),
+        /**
+         * Always `true` from a server that serves the computer link
+         * (`HTTP_PATHS.computerLink`, decision 0143); the desktop app offers
+         * to let bots use its computer only then.
+         */
+        computers: Schema.optionalKey(Schema.Literal(true)),
         /**
          * Always `true` from a server that serves `ThemeRpcs` and takes
          * `say`'s theme offer; a client offers saved themes, the server's
@@ -1374,6 +1382,23 @@ export const ClientRpcs = RpcGroup.make(
       botIds: Schema.NullOr(Schema.Array(BotId).check(Schema.isMaxLength(1_000))),
     },
     success: Schema.Array(PhoneAbilityGrant),
+    error: Conflict,
+  }),
+  /**
+   * What the server keeps of this computer (decision 0143): since when its
+   * link has been on, and the bots that may use it; null while its link is
+   * off. Only the desktop app on that computer reads it.
+   */
+  Rpc.make("computer.grant", { success: Schema.NullOr(ComputerGrant) }),
+  /**
+   * The bots that may use this computer, which take the place of those it
+   * had. A bot that gains or loses it sees its tools change from its next
+   * model call. Fails with `Conflict("computer-link-off")` while the
+   * computer's link is off: the bots use it over its link.
+   */
+  Rpc.make("computer.setBots", {
+    payload: { botIds: Schema.Array(BotId).check(Schema.isMaxLength(1_000)) },
+    success: ComputerGrant,
     error: Conflict,
   }),
 );

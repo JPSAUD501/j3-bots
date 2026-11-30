@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Label, NonNegativeInt, OpenLiterals, PositiveInt, SkillName } from "./base.ts";
 import { MAX_BROWSER_BATCH_STEPS } from "./browserTools.ts";
+import { COMPUTER_ACTIONS } from "./computer.ts";
 import { PHONE_ACTIONS } from "./phoneAbility.ts";
 
 /**
@@ -26,6 +27,8 @@ import { PHONE_ACTIONS } from "./phoneAbility.ts";
  * - `browser`: drives a web page in a browser.
  * - `phone`: reads or changes something on the person's phone over its link
  *   (decision 0130); the step's `phone` says what.
+ * - `computer`: runs a command or works on files on a computer of the
+ *   person's over its link (decision 0143); the step's `computer` says what.
  * - `pull-request`, `issue`: works on a code host's pull request or issue.
  * - `schedule`: the engine's own scheduled tasks.
  * - `device`: a phone or tablet simulator.
@@ -52,6 +55,7 @@ export const WorkTool = Schema.Literals([
   "connector-skill",
   "browser",
   "phone",
+  "computer",
   "pull-request",
   "issue",
   "schedule",
@@ -217,6 +221,33 @@ export const StepPhone = Schema.Struct({
   count: Schema.optionalKey(NonNegativeInt),
 });
 export type StepPhone = typeof StepPhone.Type;
+
+/** The longest a `computer` step's `about` is: a longer one is cut, with an ellipsis. */
+export const MAX_COMPUTER_STEP_ABOUT = 500;
+
+/** The most of a command's output a `computer` step keeps: its end. */
+export const MAX_COMPUTER_STEP_OUTPUT = 8 * 1024;
+
+/**
+ * What a `computer` step did on a computer of the person's (decision 0143):
+ * the action (`ComputerAction`), and once the computer answered, the
+ * computer by its device's name; what it was about, the command run or the
+ * path worked on; for a command, how it ended (`exitCode`, null when it was
+ * stopped) and the end of its output, which a client shows folded under the
+ * step; for a listing, how many entries. An action added after this build
+ * decodes as `unknown`, which a client words as using the computer.
+ */
+export const StepComputer = Schema.Struct({
+  action: OpenLiterals(COMPUTER_ACTIONS),
+  computer: Schema.optionalKey(Label),
+  about: Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(MAX_COMPUTER_STEP_ABOUT)),
+  ),
+  exitCode: Schema.optionalKey(Schema.NullOr(Schema.Int)),
+  output: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(MAX_COMPUTER_STEP_OUTPUT))),
+  count: Schema.optionalKey(NonNegativeInt),
+});
+export type StepComputer = typeof StepComputer.Type;
 
 /**
  * The steps a running turn's work is on now, as one: what they are and how

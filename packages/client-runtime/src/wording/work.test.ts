@@ -22,6 +22,8 @@ import {
   runText,
   stepDetail,
   stepMark,
+  stepOutput,
+  stepProgress,
   stepText,
   workDoneText,
   workFoldTitle,
@@ -298,6 +300,47 @@ describe("a run of steps alike", () => {
     expect(stepText(phone(4, { action: "unknown" }), false, ptBR, words)).toBe("Usou o celular");
     // Until its words load, it says it used the phone.
     expect(stepText(found, false, ptBR)).toBe("Usou o celular");
+  });
+
+  it("says what a computer step did and on which computer, its last line while it runs, and its output once it ended", () => {
+    const computer = (
+      n: number,
+      fields: NonNullable<WorkStep["computer"]>,
+      more: Partial<WorkStep> = {},
+    ) => step(n, { tool: "computer", label: "Used a computer", computer: fields, ...more });
+    const running = computer(
+      1,
+      { action: "run", computer: "Studio PC", about: "npm test" },
+      { status: "running", progress: "✓ links" },
+    );
+    expect(stepText(running, true, ptBR)).toBe("Rodando um comando em Studio PC");
+    expect(stepDetail(running)).toBe("npm test");
+    expect(stepProgress(running, true)).toBe("✓ links");
+    // Once its turn ended, it is no longer going on.
+    expect(stepProgress(running, false)).toBeNull();
+    expect(stepOutput(running, ptBR)).toBeNull();
+
+    const failed = computer(2, {
+      action: "run",
+      computer: "Studio PC",
+      about: "npm test",
+      exitCode: 1,
+      output: "1 failed\n",
+    });
+    expect(stepText(failed, false, ptBR)).toBe("Rodou um comando em Studio PC");
+    expect(stepOutput(failed, ptBR)).toEqual({
+      text: "1 failed\n",
+      ending: "Terminou com o código 1",
+    });
+    const stopped = computer(3, { action: "run", computer: "Studio PC", exitCode: null });
+    expect(stepOutput(stopped, ptBR)).toEqual({ text: "", ending: "Parou antes de terminar" });
+    const quiet = computer(4, { action: "run", computer: "Studio PC", exitCode: 0, output: "" });
+    expect(stepOutput(quiet, ptBR)).toBeNull();
+
+    const read = computer(5, { action: "read", computer: "Studio PC", about: "notes.md" });
+    expect(stepText(read, false, ptBR)).toBe("Leu um arquivo em Studio PC");
+    // Before the server said which computer, only that it used one.
+    expect(stepText(computer(6, { action: "run" }), false, ptBR)).toBe("Usou um computador");
   });
 
   it("counts the run on a working bot's line only while its step is of the run", () => {

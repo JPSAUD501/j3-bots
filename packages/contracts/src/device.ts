@@ -12,6 +12,16 @@ export const PhoneLinkState = Schema.Struct({
 });
 export type PhoneLinkState = typeof PhoneLinkState.Type;
 
+/**
+ * Where a computer's link stands (decision 0143), as a phone's does: open
+ * now, or gone since the server last heard from it.
+ */
+export const ComputerLinkState = Schema.Struct({
+  connected: Schema.Boolean,
+  since: Schema.DateTimeUtc,
+});
+export type ComputerLinkState = typeof ComputerLinkState.Type;
+
 /** A paired client. */
 export const Device = Schema.Struct({
   id: DeviceId,
@@ -30,6 +40,11 @@ export const Device = Schema.Struct({
    * device, and from a server before 0.19.
    */
   phone: Schema.optionalKey(PhoneLinkState),
+  /**
+   * The computer's link, for a desktop app that lets bots use its computer.
+   * Absent for any other device, and from a server before 0.21.
+   */
+  computer: Schema.optionalKey(ComputerLinkState),
 });
 export type Device = typeof Device.Type;
 

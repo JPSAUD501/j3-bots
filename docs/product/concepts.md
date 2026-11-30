@@ -90,6 +90,8 @@ The bots live where J3 Bots runs. The operator chooses where in the desktop app'
 
 **A server.** J3 Bots runs as a service on a machine that stays on, and every device pairs with it: a browser, a phone, or the desktop app connected to it. The interface says "Connect to a server" and, in Settings, "On a server".
 
+**Using a computer.** The desktop app connected to a server can let bots use the computer it runs on: run commands in its shell, as the person, and read and write files in the folders they add. The person turns it on and picks the bots in Settings, "This computer"; a computer asleep, off or with the app closed is out of reach, and the bots are told so ([0143](../decisions/0143-a-bot-uses-a-computer-over-the-desktop-apps-link-with-the-bots-the-person-picks-there.md)). The interface says "Let bots use this computer" and, for a bot's step, "Ran a command on *computer*".
+
 The interface never calls the machine J3 Bots runs on a "host": it is "this computer" or "a server".
 
 ## What bots keep

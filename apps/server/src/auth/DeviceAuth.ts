@@ -23,6 +23,7 @@ import type * as SqlError from "effect/sql/SqlError";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { transactional } from "../persistence/transaction.ts";
 import { PhoneAbilities } from "../phone/PhoneAbilities.ts";
+import { ComputerAccess } from "../computer/ComputerAccess.ts";
 
 /** How a socket upgrade proves which device it is. */
 export type SocketCredential =
@@ -57,8 +58,9 @@ export class DeviceAuth extends Context.Service<
     /** A ticket for a client that cannot send an `Authorization` header on an upgrade. */
     readonly issueTicket: (deviceId: DeviceId) => Effect.Effect<SocketTicketGrant>;
     /**
-     * Refuses the device's token from now on, turns its phone's link off in
-     * the same transaction, and closes its sockets, that link's among them. Succeeds if already revoked.
+     * Refuses the device's token from now on, turns its phone's or its
+     * computer's link off in the same transaction, and closes its sockets,
+     * that link's among them. Succeeds if already revoked.
      */
     readonly revoke: (deviceId: DeviceId) => Effect.Effect<void, NotFound>;
     /**
@@ -87,6 +89,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const abilities = yield* PhoneAbilities;
+    const computers = yield* ComputerAccess;
     const transaction = transactional(sql);
     const digest = yield* Digest.Digest;
     const random = yield* SecureRandom.SecureRandom;
@@ -191,15 +194,20 @@ export const layer = Layer.effect(
         const [revoked, released, result] = yield* Effect.gen(function* () {
           const rows = yield* mark(at).pipe(Effect.orDie);
           // A revoked phone is never notified again, nor used by a bot: its
-          // link's row goes, and the notifications and abilities kept for it with it.
+          // link's row goes, and the notifications and abilities kept for it
+          // with it. A revoked computer is used by no bot either.
           const bots: Array<BotId> = [];
+          const computerBots: Array<BotId> = [];
           for (const { id } of rows) {
             bots.push(...(yield* abilities.botsOn(id)));
+            computerBots.push(...(yield* computers.botsOn(id)));
             yield* sql`DELETE FROM phone_links WHERE device_id = ${id}`.pipe(Effect.orDie);
+            yield* sql`DELETE FROM computer_links WHERE device_id = ${id}`.pipe(Effect.orDie);
           }
-          return [rows, bots, yield* effect] as const;
+          return [rows, { bots, computerBots }, yield* effect] as const;
         }).pipe(transaction);
-        yield* abilities.announce(released);
+        yield* abilities.announce(released.bots);
+        yield* computers.announce(released.computerBots);
         for (const { id } of revoked) {
           for (const [value, ticket] of tickets) if (ticket.deviceId === id) tickets.delete(value);
           const revocation = revocations.get(id);
