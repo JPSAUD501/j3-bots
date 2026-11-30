@@ -99,7 +99,7 @@ import { type Download, makeCommand, type Sender, zoomPage } from "./commands.ts
 import { type MenuAsked, type PageAction, type PageMenuItem, pageMenu } from "./contextMenu.ts";
 import { mediaOf, type PageMedia, pictureInPictureAt } from "./media.ts";
 import { makePageReader } from "./reader.ts";
-import { savedName } from "./files.ts";
+import { savedAs, savedName } from "./files.ts";
 import type { FormOfferShown } from "./forms.ts";
 import { screenshotOf } from "./screenshot.ts";
 import { HISTORY_FILE, HISTORY_FILE_OF_016, historyPage, suggestionsFor } from "./history.ts";
@@ -154,6 +154,10 @@ const encodeShortcut = Schema.encodeSync(BrowserShortcut);
 const encodeSuggestions = Schema.encodeSync(Schema.Array(BrowserSuggestion));
 const decodeLastBot = Schema.decodeUnknownOption(BrowserLastBot);
 const decodeSpelling = Schema.decodeUnknownOption(BrowserSpelling);
+const decodeType = Schema.decodeUnknownOption(Schema.String);
+
+/** The isolated world Save page as reads a page's type in, apart from the page's own scripts. */
+const SAVE_WORLD = 1_712;
 const encodeSpelling = Schema.encodeSync(BrowserSpelling);
 /** An ask as the main window's page takes it, checked first: an address too long for it is none. */
 const checkAsk = Schema.decodeUnknownOption(BrowserAsk);
@@ -1918,7 +1922,11 @@ export const serveBrowser = (options: {
       const window = paneOf(ref)?.window;
       if (tab === undefined || window === undefined || window.isDestroyed()) return;
       const title = tab.contents.getTitle().trim();
-      const name = `${savedName(title === "" ? i18n().t("desktopBrowser.newTab") : title)}.${file.extension}`;
+      const named = savedName(title === "" ? i18n().t("desktopBrowser.newTab") : title);
+      // A PDF's title is often its file's name, extension and all.
+      const name = named.toLowerCase().endsWith(`.${file.extension}`)
+        ? named
+        : `${named}.${file.extension}`;
       runFork(
         Effect.gen(function* () {
           const chosen = yield* Effect.tryPromise({
@@ -2021,11 +2029,11 @@ export const serveBrowser = (options: {
       });
 
     /**
-     * Asks where to save `ref`'s page, and saves it there: with its files in
-     * a folder beside it, or as one MHTML file. The save dialog does not say
+     * Asks where to save `ref`'s HTML page, and saves it there: with its files
+     * in a folder beside it, or as one MHTML file. The save dialog does not say
      * which of its types the person picked, so the name's extension tells.
      */
-    const savePage = (ref: BrowserTabRef) =>
+    const savePageWhole = (ref: BrowserTabRef) =>
       saveOfPage(ref, {
         what: "a page",
         extension: "html",
@@ -2044,6 +2052,56 @@ export const serveBrowser = (options: {
             catch: pageFailed,
           }),
       });
+
+    /** Asks where to save the file `ref` shows, as a PDF or a picture, and saves it there as it is. */
+    const saveFile = (ref: BrowserTabRef, extension: string) =>
+      saveOfPage(ref, {
+        what: "a page's file",
+        extension,
+        filters: [{ name: extension.toUpperCase(), extensions: [extension] }],
+        failed: i18n().t("desktopBrowser.savePage.failed"),
+        write: (contents, to) =>
+          Effect.tryPromise({
+            try: async () => {
+              // Fetched again in the tab's own session, with its cookies, as Chrome saves it.
+              const response = await contents.session.fetch(contents.getURL());
+              if (!response.ok) throw new Error(`HTTP ${response.status}`);
+              return new Uint8Array(await response.arrayBuffer());
+            },
+            catch: pageFailed,
+          }).pipe(Effect.flatMap((bytes) => fs.writeFile(to, bytes))),
+      });
+
+    /**
+     * Saves `ref`'s page as Chrome's Save page as does: an HTML page with its
+     * files, and anything else, as a PDF or a picture, as the file it is. Its
+     * type is read where the page's own scripts cannot change what it says.
+     */
+    const savePage = (ref: BrowserTabRef) => {
+      const tab = browser.tab(ref);
+      if (tab === undefined) return;
+      runFork(
+        Effect.tryPromise({
+          try: () =>
+            tab.contents.executeJavaScriptInIsolatedWorld(SAVE_WORLD, [
+              { code: "document.contentType" },
+            ]),
+          catch: pageFailed,
+        }).pipe(
+          Effect.map((type) =>
+            savedAs(
+              Option.getOrElse(decodeType(type), () => ""),
+              tab.contents.getURL(),
+            ),
+          ),
+          // A page that does not answer is saved as a page, as before.
+          Effect.orElseSucceed(() => savedAs("", "")),
+          Effect.map((how) =>
+            how._tag === "page" ? savePageWhole(ref) : saveFile(ref, how.extension),
+          ),
+        ),
+      );
+    };
 
     /** `id`'s window fills the screen, or stops filling it. */
     const fullscreen = (id: BrowserWindowId) => {

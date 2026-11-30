@@ -18,10 +18,12 @@ import {
   pairFromLink,
   STEP,
 } from "./electron.ts";
+import { makePdf } from "./pageFiles.ts";
 
 // Saving a page of the desktop app's browser, and showing its source: Ctrl+S
 // saves it with its files where the person picks, the page's menu saves it
-// as one MHTML file, and Ctrl+U opens its source in a new tab. Needs the web
+// as one MHTML file, Ctrl+U opens its source in a new tab, and a PDF is saved
+// as the PDF it is. Needs the web
 // client built and a display (`xvfb-run`), as the smoke does. No real site
 // is touched.
 
@@ -122,7 +124,14 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const profile = yield* fs.makeTempDirectoryScoped({ prefix: "j3-desktop-save-" });
         const saved = yield* fs.makeTempDirectoryScoped({ prefix: "j3-desktop-saved-" });
         const server = yield* Schema.decodeEffect(ServerOrigin)(origin.origin);
-        const site = yield* fakeSite((path) => (path === "/frame" ? FRAME : PAGE));
+        const pdf = makePdf(["A saved PDF."]);
+        const site = yield* fakeSite((path) =>
+          path === "/frame"
+            ? FRAME
+            : path === "/doc.pdf"
+              ? { type: "application/pdf", body: pdf }
+              : PAGE,
+        );
         const url = `${site}/`;
 
         const app = yield* launch(profile, [linkTo({ _tag: "pair", server, code })]);
@@ -180,6 +189,28 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* Effect.promise(() =>
           page.getByRole("tab", { name: "Saved Page", selected: false }).waitFor({ timeout: STEP }),
         );
+
+        // A PDF: Ctrl+S saves the PDF itself, not the viewer's page.
+        yield* Effect.promise(async () => {
+          await page
+            .getByRole("combobox", { name: "Search or type an address" })
+            .first()
+            .click({ timeout: STEP });
+          await page.keyboard.insertText(`${site}/doc.pdf`);
+          await page.keyboard.press("Enter");
+          await page.getByRole("tab", { name: "doc.pdf" }).first().waitFor({ timeout: STEP });
+        });
+        yield* savesTo(app, `${saved}/doc.pdf`);
+        yield* Effect.promise(() => page.keyboard.press("Control+S"));
+        const kept = yield* fs.readFile(`${saved}/doc.pdf`).pipe(
+          Effect.filterOrFail(
+            (bytes) => bytes.length === pdf.length,
+            () => "short",
+          ),
+          Effect.retry(Schedule.spaced("100 millis")),
+          Effect.timeout(STEP),
+        );
+        assert.deepStrictEqual(kept, pdf);
       }),
     180_000,
   );
