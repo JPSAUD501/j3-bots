@@ -452,6 +452,12 @@ export const makeCommand = (options: {
       case "print":
         contents.print();
         return;
+      case "devTools":
+        // Looking at the page, not using it: a bot on the tab goes on, its
+        // driver beside the tools on the page's debugger.
+        if (contents.isDevToolsOpened()) contents.closeDevTools();
+        else contents.openDevTools({ mode: "detach" });
+        return;
       case "savePdf":
         options.savePdf(asked.tab);
         return;

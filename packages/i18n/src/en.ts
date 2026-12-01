@@ -554,6 +554,7 @@ export const en = {
   "desktopBrowser.menu.zoomOut": "Zoom out",
   "desktopBrowser.menu.find": "Find in page",
   "desktopBrowser.menu.print": "Print",
+  "desktopBrowser.menu.devTools": "Developer tools",
   "desktopBrowser.menu.history": "History",
   "desktopBrowser.menu.signIns": "Sites you signed in to",
   "desktopBrowser.find": "Find in page",
@@ -726,6 +727,7 @@ export const en = {
   "desktopBrowser.inPage.savePdf": "Save as PDF…",
   "desktopBrowser.inPage.savePdfFailed": "The page couldn't be saved as a PDF.",
   "desktopBrowser.inPage.print": "Print…",
+  "desktopBrowser.inPage.inspect": "Inspect",
   "desktopBrowser.inPage.fullscreen": "Full screen",
   "desktopBrowser.inPage.spelling": "Check spelling",
   "desktopBrowser.inPage.spelling.hint":

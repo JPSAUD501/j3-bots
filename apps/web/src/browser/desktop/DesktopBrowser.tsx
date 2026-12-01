@@ -274,6 +274,8 @@ export function DesktopBrowser({
         return command({ _tag: "zoom", tab: ref, to: "reset" });
       case "print":
         return command({ _tag: "print", tab: ref });
+      case "devTools":
+        return command({ _tag: "devTools", tab: ref });
       case "fullscreen":
         return command({ _tag: "fullscreen" });
       case "botConversation":
@@ -290,6 +292,7 @@ export function DesktopBrowser({
       const found = browserShortcutOf(
         {
           key: event.key,
+          code: event.code,
           ctrl: event.ctrlKey,
           meta: event.metaKey,
           shift: event.shiftKey,

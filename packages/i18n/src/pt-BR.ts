@@ -551,6 +551,7 @@ const sentences = {
   "desktopBrowser.menu.zoomOut": "Afastar",
   "desktopBrowser.menu.find": "Buscar na página",
   "desktopBrowser.menu.print": "Imprimir",
+  "desktopBrowser.menu.devTools": "Ferramentas do desenvolvedor",
   "desktopBrowser.menu.history": "Histórico",
   "desktopBrowser.menu.signIns": "Sites em que você entrou",
   "desktopBrowser.find": "Buscar na página",
@@ -728,6 +729,7 @@ const sentences = {
   "desktopBrowser.inPage.savePdf": "Salvar como PDF…",
   "desktopBrowser.inPage.savePdfFailed": "Não foi possível salvar a página como PDF.",
   "desktopBrowser.inPage.print": "Imprimir…",
+  "desktopBrowser.inPage.inspect": "Inspecionar",
   "desktopBrowser.inPage.fullscreen": "Tela cheia",
   "desktopBrowser.inPage.spelling": "Verificar ortografia",
   "desktopBrowser.inPage.spelling.hint":

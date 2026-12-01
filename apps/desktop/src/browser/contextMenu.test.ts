@@ -53,6 +53,8 @@ describe("the page's menu", () => {
       "Download linked file",
       "Copy link",
       "Ask Scout about this link",
+      "—",
+      "Inspect",
     ]);
     const copy = items.find((item) => item._tag === "item" && item.label === "Copy link");
     assert.deepStrictEqual(copy?._tag === "item" ? copy.action : null, {
@@ -69,6 +71,8 @@ describe("the page's menu", () => {
       "—",
       "Download linked file",
       "Copy link",
+      "—",
+      "Inspect",
     ]);
     const open = inPrivate[0];
     assert.deepStrictEqual(open?._tag === "item" ? open.action : null, {
@@ -96,8 +100,11 @@ describe("the page's menu", () => {
       "Print…",
       "—",
       "Ask Scout about this page",
+      "—",
+      "Inspect",
     ]);
-    assert.deepStrictEqual(items.at(-1)?._tag === "item" ? items.at(-1) : null, {
+    const ask = items.find((item) => item._tag === "item" && item.label.startsWith("Ask"));
+    assert.deepStrictEqual(ask?._tag === "item" ? ask : null, {
       _tag: "item",
       label: "Ask Scout about this page",
       action: { _tag: "ask", bot: SCOUT, about: { _tag: "page" } },
@@ -132,6 +139,8 @@ describe("the page's menu", () => {
       "Paste",
       "Paste as plain text",
       "Select all",
+      "—",
+      "Inspect",
     ]);
     const enabled = items.flatMap((item) =>
       item._tag === "item" && item.enabled ? [item.label] : [],
@@ -143,6 +152,7 @@ describe("the page's menu", () => {
       "Paste",
       "Paste as plain text",
       "Select all",
+      "Inspect",
     ]);
   });
 
@@ -158,6 +168,8 @@ describe("the page's menu", () => {
       "Copy",
       "Search for “A selection long enough that it…”",
       "Ask Scout about this",
+      "—",
+      "Inspect",
     ]);
     const search = items[1];
     assert.deepStrictEqual(search?._tag === "item" ? search.action : null, {

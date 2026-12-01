@@ -1718,6 +1718,7 @@ export const serveBrowser = (options: {
         const shortcut = browserShortcutOf(
           {
             key: input.key,
+            code: input.code,
             ctrl: input.control,
             meta: input.meta,
             shift: input.shift,
@@ -1925,6 +1926,9 @@ export const serveBrowser = (options: {
         case "print":
         case "savePdf":
           return command({ _tag: action._tag, tab: ref }, strip.windowOf(ref) ?? "main");
+        case "inspect":
+          // Opens the developer tools where they last were, on the element under the pointer.
+          return contents.inspectElement(params.x, params.y);
         case "ask":
           return ask(ref, action.bot, action.about);
       }

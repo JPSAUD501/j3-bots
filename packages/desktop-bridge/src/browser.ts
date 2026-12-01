@@ -419,6 +419,8 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("find", { ...OnTab, text: Text(1024), forward: Schema.Boolean }),
   Schema.TaggedStruct("stopFinding", OnTab),
   Schema.TaggedStruct("print", OnTab),
+  /** Opens the page's developer tools, in a window of their own, or closes them. */
+  Schema.TaggedStruct("devTools", OnTab),
   /** Asks where to save the page as a PDF, and saves it there. */
   Schema.TaggedStruct("savePdf", OnTab),
   /** The browser's window fills the screen, or stops filling it. */
@@ -702,6 +704,7 @@ export const BrowserShortcut = Schema.Literals([
   "moveTabLater",
   "searchTabs",
   "fullscreen",
+  "devTools",
 ]);
 export type BrowserShortcut = typeof BrowserShortcut.Type;
 
@@ -752,6 +755,7 @@ const TAKES_THE_KEYS: Readonly<Record<BrowserShortcut, boolean>> = {
   moveTabLater: false,
   searchTabs: true,
   fullscreen: false,
+  devTools: false,
 };
 
 /** Whether `shortcut` opens browser controls that need the window's page to have the keys. */
@@ -840,6 +844,11 @@ export type BrowserHistoryPage = typeof BrowserHistoryPage.Type;
 export interface PressedKey {
   /** The key's value (`KeyboardEvent.key`). */
   readonly key: string;
+  /**
+   * Where the key is on the keyboard (`KeyboardEvent.code`), for a Mac's
+   * ⌥ shortcuts: Option makes the key's value another character.
+   */
+  readonly code: string;
   readonly ctrl: boolean;
   readonly meta: boolean;
   readonly shift: boolean;
@@ -870,8 +879,9 @@ export const browserShortcutOf = (
   const { ctrl, meta, shift, alt } = pressed;
   const key = pressed.key.length === 1 ? pressed.key.toLowerCase() : pressed.key;
   const command = options.mac ? meta && !ctrl : ctrl && !meta;
-  // A Mac's window fills the screen with ⌃⌘F.
+  // A Mac's window fills the screen with ⌃⌘F, and opens the developer tools with ⌥⌘I.
   if (options.mac && ctrl && meta && !shift && !alt && key === "f") return "fullscreen";
+  if (options.mac && meta && alt && !ctrl && !shift && pressed.code === "KeyI") return "devTools";
   if (key === "Tab" && ctrl && !alt) return shift ? "previousTab" : "nextTab";
   if (!command) {
     if (alt && !ctrl && !meta && !shift && !options.mac) {
@@ -880,6 +890,7 @@ export const browserShortcutOf = (
     }
     if (!ctrl && !meta && !alt && !shift) {
       if (key === "F5") return "reload";
+      if (key === "F12") return "devTools";
       if (key === "F11" && !options.mac) return "fullscreen";
       if (key === "Escape" && options.loading) return "stop";
     }
@@ -902,6 +913,8 @@ export const browserShortcutOf = (
         return "bookmarks";
       case "a":
         return "searchTabs";
+      case "i":
+        return options.mac ? null : "devTools";
       case "PageUp":
         return "moveTabEarlier";
       case "PageDown":

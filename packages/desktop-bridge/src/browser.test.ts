@@ -4,6 +4,7 @@ import { browserShortcutOf, type PressedKey } from "./browser.ts";
 
 const press = (key: string, held: Partial<Omit<PressedKey, "key">> = {}): PressedKey => ({
   key,
+  code: "",
   ctrl: false,
   meta: false,
   shift: false,
@@ -83,5 +84,18 @@ describe("the browser's shortcuts", () => {
       "fullscreen",
     );
     assert.strictEqual(browserShortcutOf(press("f", { meta: true }), mac), "find");
+  });
+
+  it("opens the developer tools with F12 and Ctrl+Shift+I, and with ⌥⌘I on a Mac", () => {
+    assert.strictEqual(browserShortcutOf(press("F12"), pc), "devTools");
+    assert.strictEqual(browserShortcutOf(press("F12"), mac), "devTools");
+    assert.strictEqual(browserShortcutOf(press("I", { ctrl: true, shift: true }), pc), "devTools");
+    assert.isNull(browserShortcutOf(press("I", { meta: true, shift: true }), mac));
+    // Option makes I another character on a Mac: the key's place is what tells it.
+    assert.strictEqual(
+      browserShortcutOf(press("ˆ", { meta: true, alt: true, code: "KeyI" }), mac),
+      "devTools",
+    );
+    assert.isNull(browserShortcutOf(press("i", { ctrl: true, alt: true, code: "KeyI" }), pc));
   });
 });
