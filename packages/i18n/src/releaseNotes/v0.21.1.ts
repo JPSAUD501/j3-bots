@@ -16,6 +16,7 @@ const androidOpensAgain: Feature = {
         "Depois de atualizar para a 0.21.0, o app Android fechava assim que abria, ao desenhar os rostos dos seus bots. Ele abre de novo, com o seu pareamento, rascunhos e configurações como estavam.",
     },
   ],
+  pulls: [538],
 };
 
 export const v0_21_1: ReleaseNotes = {
