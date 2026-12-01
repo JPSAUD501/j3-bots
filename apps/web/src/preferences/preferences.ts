@@ -84,15 +84,24 @@ function applyThemeColor({ appearance, theme }: Preferences) {
   }
 }
 
+/** Draws `preferences` on this page: the class of its appearance, and the browser's chrome. */
+function apply(preferences: Preferences) {
+  const root = document.documentElement;
+  root.classList.toggle("dark", preferences.theme === "dark");
+  root.classList.toggle("light", preferences.theme === "light");
+  applyThemeColor(preferences);
+}
+
+// The page is drawn from what this reads, not left as index.html painted it:
+// another page of this app, as the main window, may have changed the look in
+// between, before this listened for it.
 let snapshot = compute();
-applyThemeColor(snapshot);
+drawLook(look);
+apply(snapshot);
 
 function refresh() {
   snapshot = compute();
-  const root = document.documentElement;
-  root.classList.toggle("dark", snapshot.theme === "dark");
-  root.classList.toggle("light", snapshot.theme === "light");
-  applyThemeColor(snapshot);
+  apply(snapshot);
   for (const listener of listeners) listener();
 }
 
