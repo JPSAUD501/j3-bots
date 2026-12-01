@@ -61,6 +61,12 @@ export interface PasskeyReach {
    * A reach whose frames run without it ignores it.
    */
   readonly release: (frame: string) => void;
+  /**
+   * The name of the watch's binding, told before the watch adds it: its
+   * calls are the watch's alone. A reach whose CDP session another client
+   * shares keeps them from that client.
+   */
+  readonly bound: (binding: string) => void;
 }
 
 const ignore = () => undefined;
@@ -140,6 +146,12 @@ export const sessionReach = (cdp: CDPSession): PasskeyReach => {
     send: (session, command) =>
       session === "" ? toPage(command) : post(session, command.method, command.params),
     listen: (listener) => {
+      /** A frame left, and the frames within it with it: their sessions went through its own. */
+      const leave = (frame: string) => {
+        parents.delete(frame);
+        for (const [child, parent] of parents) if (parent === frame) leave(child);
+        listener.left(frame);
+      };
       const heard = (session: string, method: string, params: unknown) => {
         switch (method) {
           case "Target.receivedMessageFromTarget": {
@@ -161,8 +173,7 @@ export const sessionReach = (cdp: CDPSession): PasskeyReach => {
           case "Target.detachedFromTarget": {
             const detached = Option.getOrUndefined(decodeSession(params));
             if (detached === undefined || !parents.has(detached.sessionId)) return;
-            parents.delete(detached.sessionId);
-            listener.left(detached.sessionId);
+            leave(detached.sessionId);
             return;
           }
           default:
@@ -188,6 +199,8 @@ export const sessionReach = (cdp: CDPSession): PasskeyReach => {
       };
     },
     release: (frame) => void post(frame, "Runtime.runIfWaitingForDebugger", {}).catch(ignore),
+    // A binding's calls reach only the session that added it, the watch's own.
+    bound: () => undefined,
   };
 };
 
@@ -207,20 +220,34 @@ const REFUSAL =
  * host hears when a request for a passkey opens and when it ends. A call
  * for anything else, and a passkey offered in a field's suggestions
  * (`mediation: "conditional"`), which waits by design, go on as the page
- * made them.
+ * made them. Where no one could answer (`refuse`), the script itself ends
+ * a request as it opens, needing nothing of the page's nor of the host.
  *
  * The host ends a request by calling the wrapped `get` with `key`, which
  * only it and the script know: that ends a request of that document alone,
- * as the page's own signal could. The script takes the built-ins it uses
- * before the page's script runs, and builds what it tells the host with
- * none of them, so a page that replaces one learns nothing it could tell
- * the host. Its source shows as a proxy's, `function () { [native code] }`,
- * where the browser's names the function: a page's script that looks can
- * tell, and nothing pretends otherwise.
+ * as the page's own signal could. The secrets are constants of the
+ * script's alone, which no function's source holds, and the proxies'
+ * handlers have no prototype, so a trap a page defines on
+ * `Object.prototype` never runs with the browser's own function. The
+ * script takes the built-ins it uses before the page's script runs, and
+ * builds what it tells the host with none of them, so a page that
+ * replaces one learns nothing it could tell the host. Its source shows as
+ * a proxy's, `function () { [native code] }`, where the browser's names
+ * the function: a page's script that looks can tell, and nothing pretends
+ * otherwise.
  */
-const passkeyScript = (binding: string, nonce: string, key: string): string => `(() => {
-  const tell = globalThis[${JSON.stringify(binding)}];
-  try { delete globalThis[${JSON.stringify(binding)}]; } catch {}
+const passkeyScript = (options: {
+  readonly binding: string;
+  readonly nonce: string;
+  readonly key: string;
+  readonly mode: PasskeyMode;
+}): string => `(() => {
+  "use strict";
+  const NONCE = ${JSON.stringify(options.nonce)};
+  const KEY = ${JSON.stringify(options.key)};
+  const REFUSE = ${JSON.stringify(options.mode === "refuse")};
+  const tell = globalThis[${JSON.stringify(options.binding)}];
+  try { delete globalThis[${JSON.stringify(options.binding)}]; } catch {}
   if (typeof tell !== "function" || typeof CredentialsContainer !== "function") return;
   const proto = CredentialsContainer.prototype;
   const place = location;
@@ -236,16 +263,19 @@ const passkeyScript = (binding: string, nonce: string, key: string): string => `
   const open = { __proto__: null };
   let count = 0;
   const say = (text) => { try { tell(text); } catch {} };
+  const refuse = (controller) =>
+    apply(abort, controller, [new Refusal(${JSON.stringify(REFUSAL)}, "NotAllowedError")]);
   // What the browser reads of an options object: each member read once, as it reads it.
   const viewed = (value, read) =>
     value !== null && (typeof value === "object" || typeof value === "function")
-      ? new Wrap({ __proto__: null }, { get: (_, name) => read(name, get(value, name)) })
+      ? new Wrap({ __proto__: null }, { __proto__: null, get: (_, name) => read(name, get(value, name)) })
       : value;
   const watched = (use, original) => new Wrap(original, {
+    __proto__: null,
     apply(target, self, args) {
-      if (args.length === 2 && args[0] === ${JSON.stringify(key)}) {
+      if (args.length === 2 && args[0] === KEY) {
         const controller = open[args[1]];
-        if (controller !== undefined) apply(abort, controller, [new Refusal(${JSON.stringify(REFUSAL)}, "NotAllowedError")]);
+        if (controller !== undefined) refuse(controller);
         return undefined;
       }
       if (args.length === 0) return apply(target, self, args);
@@ -266,11 +296,15 @@ const passkeyScript = (binding: string, nonce: string, key: string): string => `
       const asked = apply(target, self, args);
       if (!keyed || mediation === "conditional") return asked;
       const id = ++count;
+      say(NONCE + " open " + id + " " + use + " " + place.origin);
+      if (REFUSE) {
+        refuse(controller);
+        return asked;
+      }
       open[id] = controller;
-      say(${JSON.stringify(nonce)} + " open " + id + " " + use + " " + place.origin);
       const closed = () => {
         delete open[id];
-        say(${JSON.stringify(nonce)} + " closed " + id);
+        say(NONCE + " closed " + id);
       };
       apply(then, asked, [closed, closed]);
       return asked;
@@ -346,7 +380,7 @@ export const watchPasskeys = (options: {
     const binding = randomText(12);
     const nonce = randomText(16);
     const key = randomText(16);
-    const script = passkeyScript(binding, nonce, key);
+    const script = passkeyScript({ binding, nonce, key, mode });
     const decodeCall = Schema.decodeUnknownOption(
       Schema.Union([
         Schema.Tuple([
@@ -415,9 +449,9 @@ export const watchPasskeys = (options: {
       }
       const [, , id, use, origin] = call;
       const request: Open = { session, context, id, use, site: siteOf(origin) };
+      // The script has ended it already.
       if (mode === "refuse") {
         refused = { use, site: request.site, status: "refused" };
-        end(request);
         changed();
         return;
       }
@@ -446,6 +480,7 @@ export const watchPasskeys = (options: {
         ).map((command) => reach.send(session, command)),
       );
 
+    reach.bound(binding);
     const stop = reach.listen({
       event: (session, method, params) => {
         switch (method) {

@@ -272,7 +272,10 @@ export const takeTab = (options: {
         for (const frame of frames) tell(frame);
       });
 
+    /** The driver's passkey bindings: the page's debugger is shared with Playwright, which must not hear their calls. */
+    const passkeyBindings = new Set<string>();
     const relayed = yield* relayPage(contents, {
+      ownBinding: (name) => passkeyBindings.has(name),
       sending: (method, params) => {
         if (NAVIGATING.test(method)) navigationAsked = true;
         if (!presses(method, params)) return () => undefined;
@@ -317,6 +320,9 @@ export const takeTab = (options: {
       },
       // The driver's Playwright lets each frame run.
       release: () => undefined,
+      bound: (binding) => {
+        passkeyBindings.add(binding);
+      },
     };
     const driving = yield* makeDriverPage({
       tab: options.ref,

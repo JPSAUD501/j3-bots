@@ -713,6 +713,54 @@ describe.skipIf(executablePath === undefined)("makeDriverPage", () => {
     );
 
     it.live(
+      "never runs a trap a page puts on Object.prototype, so the page gets neither the browser's function nor the script",
+      () =>
+        Effect.gen(function* () {
+          const driver = yield* drivenAt(undefined, "refuse");
+          yield* driver.navigate({ kind: "url", url: `${KEYS}/passkey` }, {});
+          assert.deepStrictEqual(
+            yield* value(
+              driver,
+              `(() => {
+                const traps = ["getOwnPropertyDescriptor", "ownKeys", "has", "getPrototypeOf",
+                  "isExtensible", "defineProperty", "deleteProperty", "construct"];
+                const trapped = [];
+                for (const trap of traps)
+                  Object.defineProperty(Object.prototype, trap, {
+                    configurable: true,
+                    value(...args) {
+                      trapped.push([trap, String(args[0]), String(this.apply), String(this.get)]);
+                      return Reflect[trap](...args);
+                    },
+                  });
+                let asked;
+                try {
+                  for (const wrapped of [navigator.credentials.get, navigator.credentials.create]) {
+                    Object.getOwnPropertyDescriptor(wrapped, "name");
+                    Reflect.ownKeys(wrapped);
+                    Reflect.has(wrapped, "name");
+                    Object.getPrototypeOf(wrapped);
+                    Object.isExtensible(wrapped);
+                  }
+                  asked = navigator.credentials.get({
+                    publicKey: { challenge: new Uint8Array(32), rpId: location.hostname },
+                  });
+                } finally {
+                  for (const trap of traps) delete Object.prototype[trap];
+                }
+                return asked.then(
+                  (credential) => [trapped, credential.type],
+                  (error) => [trapped, error.name],
+                );
+              })()`,
+            ),
+            [[], "NotAllowedError"],
+          );
+        }).pipe(Effect.scoped),
+      60_000,
+    );
+
+    it.live(
       "keeps the page's own signal, from any frame, and fails a call as the browser would",
       () =>
         Effect.gen(function* () {

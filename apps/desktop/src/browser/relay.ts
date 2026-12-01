@@ -27,6 +27,8 @@ export interface RelayHooks {
    * the page has answered it, or failed to.
    */
   readonly sending: (method: string, params: Readonly<Record<string, unknown>>) => () => void;
+  /** Whether a binding on the page is the host's own, whose calls Playwright never hears. */
+  readonly ownBinding: (name: string) => boolean;
 }
 
 /** A tab's page, as the driver drives it. */
@@ -133,6 +135,7 @@ export const relayPage = (
           userAgent: () => contents.getUserAgent(),
           // Downloads are placed by the host itself (`will-download`).
           setDownloadDirectory: () => undefined,
+          ownBinding: hooks.ownBinding,
         },
         (message) => socket.send(message),
         () => socket.close(),
