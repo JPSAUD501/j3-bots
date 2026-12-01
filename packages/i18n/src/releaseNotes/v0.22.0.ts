@@ -166,6 +166,7 @@ const preparingOnAndroid: Feature = {
         "No Android, uma aba nova que você abre na visão ao vivo diz “Preparando o navegador…” até abrir, como na web. A primeira espera o servidor baixar o navegador, o que pode levar minutos numa máquina pequena.",
     },
   ],
+  pulls: [549],
 };
 
 export const v0_22_0: ReleaseNotes = {
