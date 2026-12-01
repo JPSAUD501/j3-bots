@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { targetKey } from "@j3-bots/client-runtime/presentation";
-import type { AppTarget, DeviceId, EntryId } from "@j3-bots/contracts";
+import type { AppTarget, DeviceId } from "@j3-bots/contracts";
 import {
   NotificationActed,
   type NotificationClick,
@@ -8,8 +8,10 @@ import {
 } from "@j3-bots/desktop-bridge";
 import * as Schema from "effect/Schema";
 
-// The notifications the app shows on the system's screen, kept by the entry
-// they are about and the pairing that received them, so a click opens what
+// The notifications the app shows on the system's screen, kept by what they
+// are about (a bot's messages by their conversation or room, the newest in
+// place of the one before, and a card by its entry) and the pairing that
+// received them, so a click opens what
 // one was about, a reply or Mark as read reaches the page, a pairing that
 // ends takes its own off the screen, and a conversation read anywhere takes
 // back what it showed of it.
@@ -37,7 +39,7 @@ export type Display = (
 ) => Displayed | null;
 
 export interface Notifications {
-  /** Shows `request`, in place of what was shown for its entry. */
+  /** Shows `request`, in place of what was shown for its conversation (a message) or its entry (a card). */
   readonly show: (request: NotificationRequest) => void;
   /** Closes what `pairing`, which ended, received. The page sends nothing more for it. */
   readonly closeOf: (pairing: DeviceId) => void;
@@ -58,27 +60,42 @@ export interface Notifications {
  */
 const isActed = Schema.is(NotificationActed);
 
+/**
+ * What a notification is kept under: a message's conversation or room on the
+ * pairing that received it, or a card's entry.
+ */
+const keyOf = (request: NotificationRequest) =>
+  request.message
+    ? `message:${request.pairing}:${targetKey(request.target)}`
+    : `entry:${request.entryId}`;
+
 export const makeNotifications = (
   display: Display,
   open: (click: NotificationClick) => void,
   act: (acted: NotificationActed) => void,
+  /**
+   * Takes from the system's own list whatever is left of the messages of
+   * `target` (a `targetKey`), shown or not still held here (macOS's
+   * `Notification.removeGroup`).
+   */
+  forgetGroup: (target: string) => void = () => undefined,
 ): Notifications => {
   interface Shown {
     readonly displayed: Displayed;
     readonly pairing: DeviceId;
     readonly target: string;
   }
-  const shown = new Map<EntryId, Shown>();
+  const shown = new Map<string, Shown>();
 
-  /** Takes the entry's notification off the screen, if it is still `which`. */
-  const remove = (entryId: EntryId, which?: Shown) => {
-    const current = shown.get(entryId);
+  /** Takes the notification kept under `key` off the screen, if it is still `which`. */
+  const remove = (key: string, which?: Shown) => {
+    const current = shown.get(key);
     if (current === undefined || (which !== undefined && current !== which)) return;
-    shown.delete(entryId);
+    shown.delete(key);
     current.displayed.close();
   };
   const closeWhere = (closes: (entry: Shown) => boolean) => {
-    for (const [entryId, entry] of shown) if (closes(entry)) remove(entryId);
+    for (const [key, entry] of shown) if (closes(entry)) remove(key);
   };
 
   /**
@@ -97,32 +114,32 @@ export const makeNotifications = (
 
   return {
     show: (request) => {
-      remove(request.entryId);
+      const key = keyOf(request);
+      remove(key);
       let entry: Shown | undefined;
       const displayed = display(request, {
         clicked: () => {
-          if (entry !== undefined) remove(request.entryId, entry);
+          if (entry !== undefined) remove(key, entry);
           open({ target: request.target, pairing: request.pairing });
         },
         acted: (action) => {
-          if (entry !== undefined) remove(request.entryId, entry);
+          if (entry !== undefined) remove(key, entry);
           const done = acted(request, action);
           if (done !== null) act(done);
         },
         gone: () => {
-          if (entry !== undefined && shown.get(request.entryId) === entry) {
-            shown.delete(request.entryId);
-          }
+          if (entry !== undefined && shown.get(key) === entry) shown.delete(key);
         },
       });
       if (displayed === null) return;
       entry = { displayed, pairing: request.pairing, target: targetKey(request.target) };
-      shown.set(request.entryId, entry);
+      shown.set(key, entry);
     },
     closeOf: (pairing) => closeWhere((entry) => entry.pairing === pairing),
     takeBack: (target) => {
       const key = targetKey(target);
       closeWhere((entry) => entry.target === key);
+      forgetGroup(key);
     },
     closeAll: () => closeWhere(() => true),
   };

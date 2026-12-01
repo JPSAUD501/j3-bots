@@ -132,18 +132,29 @@ describe("fromWorker", () => {
 
 describe("answerNotification", () => {
   const readThrough = EntryOrder.make(7);
-  /** Answers `done` in a window following `pairing`, with a server that takes a message when `sends`. */
-  const answer = async (done: NotificationActed, pairing: DeviceId | null, sends = true) => {
+  /**
+   * Answers `done` in a window following `pairing`, with a server that takes
+   * a message when `sends` is true, and that a message never reaches when it
+   * is `"unreachable"`.
+   */
+  const answer = async (
+    done: NotificationActed,
+    pairing: DeviceId | null,
+    sends: boolean | "unreachable" = true,
+  ) => {
     const calls: Array<string> = [];
     await answerNotification(done, pairing, {
       send: (target, text) => {
         calls.push(`send ${target._tag} ${text}`);
-        return Promise.resolve(sends);
+        return sends === "unreachable"
+          ? Promise.reject(new Error("The connection closed."))
+          : Promise.resolve(sends);
       },
       markRead: (target, through) => {
         calls.push(`read ${target._tag} ${through}`);
         return Promise.resolve();
       },
+      unsent: () => calls.push("unsent"),
     });
     return calls;
   };
@@ -162,8 +173,9 @@ describe("answerNotification", () => {
     ).toEqual(["read room 7"]);
   });
 
-  it("reads nothing for a reply the server did not take", async () => {
-    expect(await answer(reply, newer, false)).toEqual(["send room Ship it"]);
+  it("says a reply the server did not take, or never got, was not sent, and reads nothing", async () => {
+    expect(await answer(reply, newer, false)).toEqual(["send room Ship it", "unsent"]);
+    expect(await answer(reply, newer, "unreachable")).toEqual(["send room Ship it", "unsent"]);
   });
 
   it("does nothing for a notification another pairing received", async () => {

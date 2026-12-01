@@ -141,9 +141,9 @@ const answerFromComputer: Feature = {
   },
   body: [
     {
-      en: "On a Mac or a Windows computer, the desktop app’s notification of a bot’s message has Mark as read, and Reply while notifications show what the bot wrote. A reply goes as a message you wrote in the app, and the conversation is read up to the message you saw, so one the bot wrote meanwhile stays unread.",
+      en: "On a Mac or a Windows computer, the desktop app’s notification of a bot’s message has Mark as read, and Reply while notifications show what the bot wrote. A reply goes as a message you wrote in the app, and the conversation is read up to the message you saw, so one the bot wrote meanwhile stays unread. If a reply can’t be sent, the app says so. The desktop app keeps one notification for each conversation or room, the newest in place of the one before.",
       "pt-BR":
-        "Num Mac ou num computador com Windows, a notificação do app para computador de uma mensagem de um bot tem Marcar como lida, e Responder enquanto as notificações mostram o que o bot escreveu. A resposta vai como uma mensagem que você escreveu no app, e a conversa fica lida até a mensagem que você viu, então uma que o bot escreveu nesse meio-tempo continua não lida.",
+        "Num Mac ou num computador com Windows, a notificação do app para computador de uma mensagem de um bot tem Marcar como lida, e Responder enquanto as notificações mostram o que o bot escreveu. A resposta vai como uma mensagem que você escreveu no app, e a conversa fica lida até a mensagem que você viu, então uma que o bot escreveu nesse meio-tempo continua não lida. Se uma resposta não puder ser enviada, o app avisa. O app para computador mantém uma notificação para cada conversa ou sala, a mais nova no lugar da anterior.",
     },
     {
       en: "In Chrome and other Chromium browsers, the installed web app’s notification has Mark as read. A browser keeps one notification for each conversation or room, the newest in place of the one before, with the face of the bot that wrote. Once you read a conversation anywhere, its notifications leave your computer.",

@@ -18,6 +18,7 @@ import {
   nativeImage,
   Notification,
 } from "electron";
+import { targetKey } from "@j3-bots/client-runtime/presentation";
 import { type Display, makeNotifications } from "./notifications.ts";
 
 // Native notifications: the page decides what to show, as in a browser, and
@@ -50,6 +51,19 @@ const actionsOf = ({ actions }: NotificationRequest) =>
           ? {}
           : { hasReply: true, replyPlaceholder: actions.reply.placeholder }),
       };
+
+/**
+ * macOS keeps a bot's messages in one thread of Notification Center per
+ * conversation or room, by their `groupId`, so a conversation read anywhere
+ * takes back with `Notification.removeGroup` whatever is left of it there,
+ * including what the app no longer holds (**Read** in Electron 44:
+ * `groupId` maps to `threadIdentifier`, `removeGroup` is `@platform darwin`).
+ */
+const groups = process.platform === "darwin";
+
+/** The options that keep a bot's messages together, where the system groups them. */
+const groupOf = (request: NotificationRequest) =>
+  groups && request.message ? { groupId: targetKey(request.target) } : {};
 
 interface Options {
   readonly window: BrowserWindow;
@@ -85,6 +99,7 @@ export const listen = ({ window, fromApp, bringForward, appIcon }: Options) =>
           body: request.body,
           icon: avatar === null || avatar.isEmpty() ? fallback : avatar,
           ...actionsOf(request),
+          ...groupOf(request),
         });
         notification.on("click", on.clicked);
         // Mark as read is the one action, so its index is 0.
@@ -92,7 +107,13 @@ export const listen = ({ window, fromApp, bringForward, appIcon }: Options) =>
           if (details.actionIndex === 0) on.acted({ _tag: "read" });
         });
         notification.on("reply", (details) => on.acted({ _tag: "reply", text: details.reply }));
-        notification.on("close", on.gone);
+        // A toast that times out on Windows moves to the Action Center, where
+        // it can still be clicked or answered: the app keeps it, to take it
+        // back from there and to hear what is done with it. It is gone once
+        // the operator dismisses it or the system takes it away.
+        notification.on("close", (details) => {
+          if (details.reason !== "timedOut") on.gone();
+        });
         notification.on("failed", on.gone);
         notification.show();
         return notification;
@@ -109,6 +130,9 @@ export const listen = ({ window, fromApp, bringForward, appIcon }: Options) =>
         (acted) => {
           if (window.isDestroyed()) return;
           window.webContents.send(IPC_CHANNELS.notificationActed, encodeActed(acted));
+        },
+        (target) => {
+          if (groups) Notification.removeGroup(target);
         },
       );
       // Only a page that actually loads in the window's main frame replaces

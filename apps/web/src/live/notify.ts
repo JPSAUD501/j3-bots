@@ -57,12 +57,19 @@ async function activeServiceWorker(): Promise<ServiceWorkerRegistration | null> 
   return registration?.active ? registration : null;
 }
 
-/** Notifications this page showed itself, where there is no service worker. */
-const shownByPage = new Set<{
-  readonly notification: Notification;
-  readonly pairing: DeviceId;
-  readonly target: string;
-}>();
+/**
+ * Notifications this page showed itself, where there is no service worker,
+ * by their tag. One that takes the place of another of its tag fires no
+ * `close` for the one before, so it takes its place here too.
+ */
+const shownByPage = new Map<
+  string,
+  {
+    readonly notification: Notification;
+    readonly pairing: DeviceId;
+    readonly target: string;
+  }
+>();
 
 const decodeReceived = Schema.decodeUnknownOption(
   Schema.Struct({ target: AppTarget, pairing: DeviceId }),
@@ -158,6 +165,7 @@ export async function showNotification(
       icon: shown.icon,
       target: shown.target,
       pairing: shown.pairing,
+      message: shown.kind === "message",
       actions: shown.actions,
     });
     return;
@@ -196,8 +204,10 @@ export async function showNotification(
   // Shown from the page at once, and listed before a pairing that ends could look.
   const notification = new Notification(shown.title, options);
   const entry = { notification, pairing: shown.pairing, target: targetKey(shown.target) };
-  shownByPage.add(entry);
-  notification.addEventListener("close", () => shownByPage.delete(entry));
+  shownByPage.set(tag, entry);
+  notification.addEventListener("close", () => {
+    if (shownByPage.get(tag) === entry) shownByPage.delete(tag);
+  });
   notification.addEventListener("click", () => {
     window.focus();
     clicked({ target: shown.target, pairing: shown.pairing });
@@ -214,7 +224,7 @@ export async function showNotification(
  */
 export async function closeNotificationsOf(ended: DeviceId, app: Desktop | null): Promise<void> {
   app?.closeNotifications(ended);
-  for (const entry of shownByPage) {
+  for (const entry of shownByPage.values()) {
     if (entry.pairing === ended) entry.notification.close();
   }
   const registration = await activeServiceWorker();
@@ -232,7 +242,7 @@ export async function takeBackNotifications(target: AppTarget, app: Desktop | nu
     return;
   }
   const key = targetKey(target);
-  for (const entry of shownByPage) {
+  for (const entry of shownByPage.values()) {
     if (entry.target === key) entry.notification.close();
   }
   const registration = await activeServiceWorker();
@@ -264,6 +274,8 @@ export interface NotificationAnswering {
   readonly send: (target: AppTarget, text: string) => Promise<boolean>;
   /** Reads `target` up to `through`: the read mark never moves back. */
   readonly markRead: (target: AppTarget, through: EntryOrder) => Promise<void>;
+  /** Tells the operator their reply was not sent. */
+  readonly unsent: () => void;
 }
 
 /**
@@ -272,8 +284,8 @@ export interface NotificationAnswering {
  * that ended belongs to nobody here. A reply is sent, with a fresh command
  * id, and once the server took it the conversation is read up to the message
  * the notification showed, never past it, so one the bot wrote meanwhile
- * stays unread; a reply the server did not take reads nothing. Mark as read
- * reads up to the same place.
+ * stays unread; a reply the server did not take, or never got, reads nothing
+ * and is said not to have been sent. Mark as read reads up to the same place.
  */
 export async function answerNotification(
   done: NotificationActed,
@@ -281,6 +293,13 @@ export async function answerNotification(
   answering: NotificationAnswering,
 ): Promise<void> {
   if (pairing === null || done.pairing !== pairing) return;
-  if (done._tag === "reply" && !(await answering.send(done.target, done.text))) return;
+  if (done._tag === "reply") {
+    // One that never reached the server was not sent either.
+    const sent = await answering.send(done.target, done.text).catch(() => false);
+    if (!sent) {
+      answering.unsent();
+      return;
+    }
+  }
   await answering.markRead(done.target, done.readThrough);
 }

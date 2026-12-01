@@ -208,6 +208,8 @@ export const en = {
   "notification.notSent.gone": "This conversation is no longer there.",
   "notification.notSent.refused":
     "The server did not take it. Open the conversation to send it from there.",
+  "notification.replyNotSent":
+    "Your reply wasn’t sent. Open the conversation to send it from there.",
 
   "time.yesterday": "Yesterday",
   "time.yesterdayAt": "Yesterday at {time}",

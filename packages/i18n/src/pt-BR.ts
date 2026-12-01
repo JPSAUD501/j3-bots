@@ -204,6 +204,7 @@ const sentences = {
   "notification.notSent": "Resposta não enviada",
   "notification.notSent.gone": "Esta conversa não existe mais.",
   "notification.notSent.refused": "O servidor não aceitou. Abra a conversa para enviar de lá.",
+  "notification.replyNotSent": "Sua resposta não foi enviada. Abra a conversa para enviá-la de lá.",
 
   "time.yesterday": "Ontem",
   "time.yesterdayAt": "Ontem às {time}",

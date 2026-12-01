@@ -629,8 +629,14 @@ export type NotificationActions = typeof NotificationActions.Type;
  * the pairing that received it, and what it offers beside a click.
  */
 export const NotificationRequest = Schema.Struct({
-  /** The entry it is about: the app shows one notification per entry. */
+  /** The entry it is about. */
   entryId: EntryId,
+  /**
+   * A bot's message: the app shows one notification per conversation or
+   * room, the newest message's in place of the one before (decision 0147).
+   * Anything else, a card, shows one per entry.
+   */
+  message: Schema.Boolean,
   title: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1024)),
   body: Schema.String.check(Schema.isMaxLength(4096)),
   /** The still avatar of the bot that wrote, or `null` for the app's icon. */

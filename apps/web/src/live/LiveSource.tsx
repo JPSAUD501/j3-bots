@@ -1336,11 +1336,11 @@ function LiveShell({
       )[0] ?? null;
     const content = notificationText(notification, { botName, botTitle, roomName }, i18n);
     if (content === null) return;
-    // A bot's message offers Mark as read, and Reply while previews are on,
-    // since a reply answers words the operator read. Both read up to the
-    // message shown, so only with its place, which an older server leaves out.
+    // A bot's message offers Mark as read, and Reply when it shows what the
+    // bot wrote, since a reply answers words the operator read. Both read up
+    // to the message shown, so only with its place, which an older server
+    // leaves out.
     const { order, target: about } = notification;
-    const previews = settings._tag === "ready" && settings.value.notifications.previews;
     const replyTo = about._tag === "room" ? roomName(about.roomId) : botName(notification.botId);
     const actions: NotificationActions | null =
       notification.kind !== "message" || order === undefined
@@ -1349,7 +1349,7 @@ function LiveShell({
             readThrough: order,
             markRead: t("notification.markRead"),
             reply:
-              previews && replyTo !== null
+              notification.preview !== null && replyTo !== null
                 ? { placeholder: t("notification.replyTo", { name: replyTo }) }
                 : null,
           };
@@ -1399,9 +1399,12 @@ function LiveShell({
   // A reply or Mark as read from a notification, in the desktop app or, for
   // Mark as read, through the browser's service worker.
   const answer = useEffectEvent((done: NotificationActed) => {
-    void answerNotification(done, stillPaired() ? pairing : null, {
+    answerNotification(done, stillPaired() ? pairing : null, {
       send: (to, text) => j3.send({ target: to, text }).then((sent) => sent._tag === "done"),
       markRead: (to, through) => j3.markRosterRead(to, through).then(rosterChanged),
+      unsent: () => say(t("notification.replyNotSent")),
+    }).catch(() => {
+      if (stillPaired()) say(t("roster.changeFailed"));
     });
   });
   useEffect(() => onNotificationAction(answer), []);
