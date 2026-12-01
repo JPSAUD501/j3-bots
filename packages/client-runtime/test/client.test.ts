@@ -1945,7 +1945,7 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
   );
 
   it.effect(
-    "has no socket open on the server in the background, so its phone's link is told, and opens one when the app returns",
+    "has no socket open on the server in the background, and opens one when the app returns",
     () =>
       Effect.gen(function* () {
         const { views } = yield* Taps;
@@ -1953,7 +1953,6 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
         const lifecycle = yield* TestPlatform.TestLifecycle;
         yield* pairAndConnect;
         const deviceId = yield* connection.deviceId;
-        yield* Server.linkPhone(deviceId);
         const courier = yield* createBot("Courier");
         const target: EntryTarget = { _tag: "conversation", botId: courier };
         const said = yield* botSays(courier, "Back soon");
@@ -1961,9 +1960,10 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
         // Each socket reports the view as it opens.
         yield* Queue.take(views);
 
+        // Nothing reaches it while it is away: it keeps no socket, and no link.
         yield* lifecycle.set("background");
         yield* reachedBy(deviceId, target, said).pipe(
-          Effect.repeat({ until: (way) => way === "phone", schedule: Schedule.spaced("5 millis") }),
+          Effect.repeat({ until: (way) => way === "none", schedule: Schedule.spaced("5 millis") }),
         );
         assert.deepStrictEqual(connection.state.get(), { _tag: "background" });
 
