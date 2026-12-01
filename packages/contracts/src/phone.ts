@@ -384,9 +384,11 @@ export type PhoneOutcome = typeof PhoneOutcome.Type;
  *
  * With `messaging` on both sides: `reply` is a message the person wrote in a
  * notification, sent as one written in the app would be, under its own
- * command id, so one the phone sends again is sent once; it also marks the
- * conversation read up to it. The server answers it with `replied` or
- * `unsent`. `read` marks the conversation or room read up to `through`, as
+ * command id, so one the phone sends again is sent once. With `readThrough`,
+ * the last message the notification showed, it also marks the conversation
+ * read up to that one, never past it: a message written meanwhile that the
+ * phone has not shown yet stays unread. The server answers it with `replied`
+ * or `unsent`. `read` marks the conversation or room read up to `through`, as
  * Mark as read in a notification does.
  *
  * The server passes over a frame it does not know, and an answer to no call
@@ -408,6 +410,7 @@ export const PhoneClientFrame = Schema.Union([
     id: CommandId,
     target: AppTarget,
     text: MessageText.check(Schema.isPattern(/\S/)),
+    readThrough: Schema.optionalKey(EntryOrder),
   }),
   Schema.Struct({ type: Schema.Literal("read"), target: AppTarget, through: EntryOrder }),
 ]);

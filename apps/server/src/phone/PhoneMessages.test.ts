@@ -13,6 +13,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
+import { DeviceAuth } from "../auth/DeviceAuth.ts";
 import { Bots } from "../bots/Bots.ts";
 import { Devices } from "../devices/Devices.ts";
 import { Entries } from "../entries/Entries.ts";
@@ -21,6 +22,7 @@ import { SettingsService } from "../settings/SettingsService.ts";
 import * as TestDomain from "../testing/domain.ts";
 import { linkPhone } from "../testing/phone.ts";
 import { PhoneFaces } from "./PhoneFaces.ts";
+import { PhoneMessages } from "./PhoneMessages.ts";
 import { PhoneWorker } from "./PhoneWorker.ts";
 
 const createBot = (name: string) =>
@@ -73,7 +75,7 @@ const delivered = Effect.gen(function* () {
 });
 
 /** How far the bot's conversation is read. */
-const readThrough = (botId: BotId) =>
+const readMark = (botId: BotId) =>
   SqlClient.SqlClient.use(
     (sql) => sql<{ readonly through: number | null }>`
       SELECT read_through_order AS through FROM conversations WHERE bot_id = ${botId}
@@ -149,17 +151,26 @@ it.effect("tells a phone that shows conversations who wrote what, and an older a
   }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );
 
-it.effect("sends a reply once however often the phone says it, and reads up to it", () =>
+it.effect("sends a reply once however often the phone says it, and reads what it showed", () =>
   Effect.gen(function* () {
     const scout = yield* createBot("Scout");
-    const link = yield* linkMessaging(yield* pairPhone("Phone"));
-    yield* says(scout.id, "Ship it?");
+    const phone = yield* pairPhone("Phone");
+    const link = yield* linkMessaging(phone);
+    const asked = yield* says(scout.id, "Ship it?");
     yield* link.nextNotification;
+    // Written as the person replies, and not shown on the phone yet.
+    const later = yield* says(scout.id, "Or wait for the review?");
 
     // Longer than any other frame a phone says.
     const text = `Yes. ${"Ship it. ".repeat(PHONE_FRAME_LENGTH / 4)}`;
     const id = CommandId.make("reply-1");
-    const reply = { type: "reply", id, target: conversation(scout.id), text } as const;
+    const reply = {
+      type: "reply",
+      id,
+      target: conversation(scout.id),
+      text,
+      readThrough: asked.order,
+    } as const;
     yield* link.say(reply);
     assert.deepStrictEqual(yield* link.nextOf("replied"), { type: "replied", id });
     // The phone did not hear it, and says it again on its next link.
@@ -168,7 +179,37 @@ it.effect("sends a reply once however often the phone says it, and reads up to i
 
     const [sent, ...more] = yield* written(scout.id);
     assert.deepStrictEqual([sent?.text, more], [text, []]);
-    assert.strictEqual(yield* readThrough(scout.id), sent?.position);
+    // Read up to what the phone showed: the later message still reaches it, unread.
+    assert.strictEqual(yield* readMark(scout.id), asked.order);
+    assert.deepStrictEqual(yield* deliveriesOf(phone), [later.id]);
+
+    // A reply that names nothing it showed reads nothing.
+    const quiet = CommandId.make("reply-2");
+    yield* link.say({ type: "reply", id: quiet, target: conversation(scout.id), text: "Later." });
+    assert.deepStrictEqual(yield* link.nextOf("replied"), { type: "replied", id: quiet });
+    assert.strictEqual(yield* readMark(scout.id), asked.order);
+  }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
+);
+
+it.effect("does nothing a phone said once it is revoked", () =>
+  Effect.gen(function* () {
+    const scout = yield* createBot("Scout");
+    const phone = yield* pairPhone("Phone");
+    const asked = yield* says(scout.id, "Ship it?");
+    yield* (yield* DeviceAuth).revoke(phone);
+
+    // As the queue still held them when the revocation came.
+    const messages = yield* PhoneMessages;
+    const target = conversation(scout.id);
+    yield* messages.handle({
+      deviceId: phone,
+      frame: { type: "reply", id: CommandId.make("reply-late"), target, text: "Yes." },
+    });
+    yield* messages.handle({
+      deviceId: phone,
+      frame: { type: "read", target, through: asked.order },
+    });
+    assert.deepStrictEqual([yield* written(scout.id), yield* readMark(scout.id)], [[], null]);
   }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );
 
@@ -209,7 +250,7 @@ it.effect("takes back what phones show of a conversation read on one, until each
     yield* reader.say({ type: "read", target: conversation(scout.id), through: entry.order });
     const dismissal = yield* reader.nextOf("dismiss");
     assert.deepStrictEqual(
-      [dismissal.target, dismissal.through, yield* readThrough(scout.id)],
+      [dismissal.target, dismissal.through, yield* readMark(scout.id)],
       [conversation(scout.id), entry.order, entry.order],
     );
     // An app before dismissals is told nothing of it.

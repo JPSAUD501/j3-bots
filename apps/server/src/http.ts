@@ -426,6 +426,17 @@ const themeBackground = HttpRouter.add(
   }),
 );
 
+/**
+ * Whether an `If-None-Match` header names `key`: one of its entity tags,
+ * weak or strong, as RFC 9110 compares them for a GET, or `*`.
+ */
+const etagMatches = (header: string | undefined, key: string) =>
+  header !== undefined &&
+  header
+    .split(",")
+    .map((tag) => tag.trim().replace(/^W\//, ""))
+    .some((tag) => tag === "*" || tag === `"${key}"`);
+
 /** A face's path: a bot's or a room's, by its id. */
 const FaceParams = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("bot"), id: BotId }),
@@ -443,17 +454,30 @@ const phoneFace = HttpRouter.add(
       params.value.kind === "bot"
         ? { _tag: "conversation", botId: params.value.id }
         : { _tag: "room", roomId: params.value.id };
-    const face = yield* (yield* PhoneFaces).draw(target);
+    const faces = yield* PhoneFaces;
+    const key =
+      target._tag === "conversation"
+        ? yield* faces.botKey(target.botId)
+        : yield* faces.roomKey(target.roomId);
+    if (Option.isNone(key)) return HttpServerResponse.empty({ status: 404 });
+    const headers = {
+      etag: `"${key.value}"`,
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'none'; sandbox",
+      // The phone keeps each face under its key, which a `notify` names.
+      "cache-control": "private, no-cache",
+    };
+    // The face the phone already has: nothing to draw or send.
+    if (
+      etagMatches((yield* HttpServerRequest.HttpServerRequest).headers["if-none-match"], key.value)
+    ) {
+      return HttpServerResponse.empty({ status: 304, headers });
+    }
+    const face = yield* faces.draw(target);
     if (Option.isNone(face)) return HttpServerResponse.empty({ status: 404 });
     return HttpServerResponse.uint8Array(face.value.png, {
       contentType: "image/png",
-      headers: {
-        etag: `"${face.value.key}"`,
-        "x-content-type-options": "nosniff",
-        "content-security-policy": "default-src 'none'; sandbox",
-        // The phone keeps each face under its key, which a `notify` names.
-        "cache-control": "private, no-cache",
-      },
+      headers: { ...headers, etag: `"${face.value.key}"` },
     });
   }),
 );

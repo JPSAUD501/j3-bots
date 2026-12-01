@@ -204,6 +204,17 @@ it.layer(served((config) => config))("http", (it) => {
       // A PNG's signature.
       const png = new Uint8Array(yield* found.arrayBuffer);
       assert.deepStrictEqual([...png.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);
+      // The face the phone has, by its key: nothing sent again.
+      const askedAgain = (etag: string) =>
+        HttpClient.execute(
+          HttpClientRequest.get(`${HTTP_PATHS.phoneFaces}/bot/${scout.id}`).pipe(
+            HttpClientRequest.bearerToken(token),
+            HttpClientRequest.setHeader("if-none-match", etag),
+          ),
+        );
+      const kept = yield* askedAgain(`"${key}"`);
+      assert.deepStrictEqual([kept.status, kept.headers["etag"]], [304, `"${key}"`]);
+      assert.strictEqual((yield* askedAgain('"an-older-face"')).status, 200);
 
       for (const path of ["bot/bot_gone", "room/room_gone", `person/${scout.id}`]) {
         assert.strictEqual((yield* face(path)).status, 404);

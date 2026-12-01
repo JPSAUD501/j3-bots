@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { PhoneUnsentReason } from "@j3-bots/contracts";
+import { DeviceId, type PhoneUnsentReason } from "@j3-bots/contracts";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import * as SqlSchema from "effect/sql/SqlSchema";
 import { Entries } from "../entries/Entries.ts";
 import { failureTag } from "../logs/failureTag.ts";
 import { Pipeline } from "../turns/Pipeline.ts";
@@ -15,9 +18,11 @@ import { type PhoneInbound, PhoneLinks } from "./PhoneLinks.ts";
  * a time as its link brings it. A reply is sent as a message the person
  * wrote in the app, under the command id the phone gave it, so one the phone
  * says again, as it does on its next link until it hears an answer, is sent
- * once; it marks the conversation read up to it, as replying in Telegram
- * does, and the phone hears `replied`, or `unsent` with why. Mark as read
- * moves the read mark, which takes what every phone shows of it back.
+ * once; it marks the conversation read up to the last message the
+ * notification showed (`readThrough`), never past it, and the phone hears
+ * `replied`, or `unsent` with why. Mark as read moves the read mark, which
+ * takes what every phone shows of it back. A phone revoked since it said
+ * either has nothing of it done.
  */
 export class PhoneMessages extends Context.Service<
   PhoneMessages,
@@ -33,8 +38,17 @@ export const layer = Layer.effect(
     const links = yield* PhoneLinks;
     const pipeline = yield* Pipeline;
     const entries = yield* Entries;
+    const sql = yield* SqlClient.SqlClient;
+
+    const paired = SqlSchema.findOneOption({
+      Request: DeviceId,
+      Result: Schema.Struct({ id: DeviceId }),
+      execute: (id) => sql`SELECT id FROM devices WHERE id = ${id} AND revoked_at IS NULL`,
+    });
 
     const handle = Effect.fn("PhoneMessages.handle")(function* ({ deviceId, frame }: PhoneInbound) {
+      // What a link heard before its device was revoked waits no longer.
+      if (Option.isNone(yield* paired(deviceId).pipe(Effect.orDie))) return;
       if (frame.type === "read") {
         return yield* entries
           .markRead(frame.target, frame.through)
@@ -58,11 +72,11 @@ export const layer = Layer.effect(
           }),
         );
       if (Option.isNone(sent)) return;
-      // The person read the conversation up to what they wrote.
-      const written = yield* entries.find(sent.value);
-      if (Option.isSome(written)) {
+      // The person read what the notification showed, and no more: a
+      // message it had not shown yet stays unread.
+      if (frame.readThrough !== undefined) {
         yield* entries
-          .markRead(frame.target, written.value.entry.order)
+          .markRead(frame.target, frame.readThrough)
           .pipe(Effect.catchTag("NotFound", () => Effect.void));
       }
       yield* links.tell(deviceId, { type: "replied", id: frame.id });
