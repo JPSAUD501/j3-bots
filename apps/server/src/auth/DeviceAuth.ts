@@ -197,17 +197,19 @@ export const layer = Layer.effect(
           // link's row goes, and the notifications and abilities kept for it
           // with it. A revoked computer is used by no bot either.
           const bots: Array<BotId> = [];
-          const computerBots: Array<BotId> = [];
+          let computerGone = false;
           for (const { id } of rows) {
             bots.push(...(yield* abilities.botsOn(id)));
-            computerBots.push(...(yield* computers.botsOn(id)));
             yield* sql`DELETE FROM phone_links WHERE device_id = ${id}`.pipe(Effect.orDie);
-            yield* sql`DELETE FROM computer_links WHERE device_id = ${id}`.pipe(Effect.orDie);
+            const gone = yield* sql`
+              DELETE FROM computer_links WHERE device_id = ${id} RETURNING device_id
+            `.pipe(Effect.orDie);
+            if (gone.length > 0) computerGone = true;
           }
-          return [rows, { bots, computerBots }, yield* effect] as const;
+          return [rows, { bots, computerGone }, yield* effect] as const;
         }).pipe(transaction);
         yield* abilities.announce(released.bots);
-        yield* computers.announce(released.computerBots);
+        if (released.computerGone) yield* computers.announce;
         for (const { id } of revoked) {
           for (const [value, ticket] of tickets) if (ticket.deviceId === id) tickets.delete(value);
           const revocation = revocations.get(id);

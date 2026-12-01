@@ -17,13 +17,8 @@ import { type ComputerConnection, ComputerLinks, LinkClosed } from "../computer/
 
 const encodeClientFrame = Schema.encodeSync(Schema.fromJsonString(ComputerClientFrame));
 
-/** A computer as a desktop app on Linux says it is, with one folder for the file tools. */
-const LINUX_SETUP: ComputerSetup = {
-  system: "linux",
-  shell: "/bin/bash",
-  home: "/home/ana",
-  folders: ["/home/ana/projects"],
-};
+/** A computer as a desktop app on Linux says it is. */
+const LINUX_SETUP: ComputerSetup = { system: "linux", shell: "/bin/bash", home: "/home/ana" };
 
 /** A computer's link, without the socket: what the server sent on it, and what the computer says. */
 interface TestComputerLink {

@@ -351,7 +351,7 @@ describe("the settings file", () => {
     screenAsked: false,
     browserSpelling: null,
     openLinks: false,
-    computerLink: { on: null, folders: [], byeTo: null },
+    computerLink: { off: false, byeTo: null },
   } as const;
   const NONE = {
     mode: null,
@@ -371,7 +371,7 @@ describe("the settings file", () => {
     screenAsked: false,
     browserSpelling: null,
     openLinks: false,
-    computerLink: { on: null, folders: [], byeTo: null },
+    computerLink: { off: false, byeTo: null },
   } as const;
 
   it("reads the server, the window, the shortcut, the appearance, starting with the system, phone access, the update channel and updating by itself each on its own", () => {
@@ -528,7 +528,7 @@ describe("the settings file", () => {
         screenAsked: false,
         browserSpelling: null,
         openLinks: false,
-        computerLink: { on: null, folders: [], byeTo: null },
+        computerLink: { off: false, byeTo: null },
       },
     );
   });

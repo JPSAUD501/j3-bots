@@ -1181,8 +1181,6 @@ export const HostedBridge = Schema.Struct({
   setOpenLinks: Callable,
   computerLink: Callable,
   setComputerLink: Callable,
-  addComputerFolder: Callable,
-  removeComputerFolder: Callable,
   openAppWindow: Callable,
   chromeLink: Callable,
   onChromeLink: Callable,

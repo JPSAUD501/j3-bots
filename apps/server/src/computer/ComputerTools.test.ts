@@ -50,14 +50,6 @@ const pairComputer = (name: string) =>
     return (yield* devices.pair({ code, name })).deviceId;
   });
 
-/** Ana, the primary bot, which a computer linked for the first time lets use it. */
-const primaryBot = Effect.gen(function* () {
-  const ana = yield* createBot("Ana");
-  const sql = yield* SqlClient.SqlClient;
-  yield* sql`UPDATE bots SET is_primary = 1 WHERE id = ${ana.id}`;
-  return ana;
-});
-
 const listsTool = (session: SessionId, tool: string) =>
   Effect.gen(function* () {
     const list = yield* (yield* ToolLists).list(session);
@@ -110,17 +102,23 @@ const ran = (output: string, exitCode: number | null = 0) => ({
 });
 
 it.effect(
-  "lets the primary bot use a computer linked for the first time, and only the bots chosen there",
+  "lists the computer's tools to every bot, sessions already open too, once a computer's link is on",
   () =>
     Effect.gen(function* () {
-      const ana = yield* primaryBot;
+      const lists = yield* ToolLists;
+      const ana = yield* createBot("Ana");
       const bia = yield* createBot("Bia");
-      const computer = yield* pairComputer("Studio PC");
-      const link = yield* linkComputer(computer);
       const at = yield* working(ana.id);
       const biaSession = yield* engineSession(bia.id);
-      assert.isTrue(yield* listsTool(at.session, "computer_run"));
+      const before = yield* lists.list(biaSession);
       assert.isFalse(yield* listsTool(biaSession, "computer_run"));
+
+      const computer = yield* pairComputer("Studio PC");
+      const link = yield* linkComputer(computer);
+      const changed = yield* lists.changes({ sessionId: biaSession, since: before.version });
+      assert.isTrue(Option.exists(changed, ({ version }) => version !== before.version));
+      assert.isTrue(yield* listsTool(biaSession, "computer_run"));
+      assert.isTrue(yield* listsTool(at.session, "computer_run"));
 
       const asked = yield* startTool(at, "computer_run", { command: "npm test" });
       const call = yield* link.nextCall;
@@ -135,20 +133,14 @@ it.effect(
         action: "run",
         value: ran("12 passed\n"),
       });
-
-      // Bia is chosen there too, and Ana is left out.
-      yield* (yield* ComputerAccess).setBots(computer, [bia.id]);
-      assert.isTrue(yield* listsTool(biaSession, "computer_run"));
-      assert.isFalse(yield* listsTool(at.session, "computer_run"));
     }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );
 
 it.effect(
-  "answers at once that a computer is out of reach, keeps the choice, and works again once it is back",
+  "answers at once that a computer is out of reach, keeps it, and works again once it is back",
   () =>
     Effect.gen(function* () {
-      const access = yield* ComputerAccess;
-      const ana = yield* primaryBot;
+      const ana = yield* createBot("Ana");
       const computer = yield* pairComputer("Studio PC");
       const first = yield* linkComputer(computer);
       const heard = yield* DateTime.now;
@@ -163,7 +155,6 @@ it.effect(
         message: COMPUTER_NOTES.outOfReach("Studio PC", DateTime.formatIso(heard)),
       });
       assert.isTrue(yield* listsTool(at.session, "computer_list"));
-      assert.deepStrictEqual((yield* access.grantOf(computer))?.botIds, [ana.id]);
 
       const second = yield* linkComputer(computer);
       const asked = yield* startTool(at, "computer_list", { path: "/home/ana/projects" });
@@ -175,12 +166,12 @@ it.effect(
 );
 
 it.effect(
-  "forgets the computer and its bots once the person turns bots off there, and lists the tools again without it",
+  "forgets the computer once the person turns bots off there, and lists the tools again without it",
   () =>
     Effect.gen(function* () {
       const access = yield* ComputerAccess;
       const lists = yield* ToolLists;
-      const ana = yield* primaryBot;
+      const ana = yield* createBot("Ana");
       const computer = yield* pairComputer("Studio PC");
       const link = yield* linkComputer(computer);
       const at = yield* working(ana.id);
@@ -191,9 +182,7 @@ it.effect(
       const changed = yield* lists.changes({ sessionId: at.session, since: before.version });
       assert.isTrue(Option.exists(changed, ({ version }) => version !== before.version));
       assert.isFalse(yield* listsTool(at.session, "computer_run"));
-      assert.isNull(yield* access.grantOf(computer));
-      const refused = yield* access.setBots(computer, [ana.id]).pipe(Effect.flip);
-      assert.strictEqual(refused.reason, "computer-link-off");
+      assert.deepStrictEqual(yield* access.computers, []);
       assert.deepStrictEqual(yield* useTool(at, "computer_run", { command: "ls" }), {
         _tag: "refused",
         message: COMPUTER_NOTES.notAllowed,
@@ -202,12 +191,12 @@ it.effect(
 );
 
 it.effect(
-  "forgets a computer that only says goodbye without letting the primary bot use it first",
+  "forgets a computer that only says goodbye without listing its tools to the bots first",
   () =>
     Effect.gen(function* () {
       const access = yield* ComputerAccess;
       const lists = yield* ToolLists;
-      const ana = yield* primaryBot;
+      const ana = yield* createBot("Ana");
       const studio = yield* pairComputer("Studio PC");
       const laptop = yield* pairComputer("Laptop");
       // The person turned bots on and off on the laptop while it could not reach the server.
@@ -218,7 +207,10 @@ it.effect(
       const leaving = yield* openComputerLink(laptop);
       yield* leaving.say({ type: "bye" });
       assert.strictEqual(yield* leaving.closedWith, 1000);
-      assert.isNull(yield* access.grantOf(laptop));
+      assert.deepStrictEqual(
+        (yield* access.computers).map(({ deviceId }) => deviceId),
+        [studio],
+      );
       assert.strictEqual((yield* lists.list(at.session)).version, before.version);
 
       // A goodbye from a computer with its link still open ends that link too.
@@ -226,13 +218,13 @@ it.effect(
       yield* again.say({ type: "bye" });
       assert.strictEqual(yield* again.closedWith, 1000);
       yield* open.ended;
-      assert.isNull(yield* access.grantOf(studio));
+      assert.deepStrictEqual(yield* access.computers, []);
     }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );
 
 it.effect("tells the computer to stop a command once its turn ends", () =>
   Effect.gen(function* () {
-    const ana = yield* primaryBot;
+    const ana = yield* createBot("Ana");
     const computer = yield* pairComputer("Studio PC");
     const link = yield* linkComputer(computer);
     const at = yield* working(ana.id);
@@ -256,7 +248,7 @@ it.effect("tells the computer to stop a command once its turn ends", () =>
 
 it.effect("tells the computer to stop a command it did not answer for in time", () =>
   Effect.gen(function* () {
-    const ana = yield* primaryBot;
+    const ana = yield* createBot("Ana");
     const computer = yield* pairComputer("Studio PC");
     const link = yield* linkComputer(computer);
     const at = yield* working(ana.id);
@@ -278,7 +270,7 @@ it.effect("tells the computer to stop a command it did not answer for in time", 
 
 it.effect("tells several computers apart by name or id", () =>
   Effect.gen(function* () {
-    const ana = yield* primaryBot;
+    const ana = yield* createBot("Ana");
     const studio = yield* pairComputer("Studio PC");
     const laptop = yield* pairComputer("Laptop");
     yield* linkComputer(studio);
@@ -307,7 +299,7 @@ it.effect("tells several computers apart by name or id", () =>
 
 it.effect("says why the computer did not do it, in the bot's words", () =>
   Effect.gen(function* () {
-    const ana = yield* primaryBot;
+    const ana = yield* createBot("Ana");
     const computer = yield* pairComputer("Studio PC");
     const link = yield* linkComputer(computer);
     const at = yield* working(ana.id);
@@ -317,11 +309,11 @@ it.effect("says why the computer did not do it, in the bot's words", () =>
     yield* link.say({
       type: "answer",
       id: call.id,
-      outcome: { _tag: "failed", reason: "outside" },
+      outcome: { _tag: "failed", reason: "not-found" },
     });
     assert.deepStrictEqual(yield* Fiber.join(asked.answer), {
       _tag: "refused",
-      message: COMPUTER_NOTES.failed.outside,
+      message: COMPUTER_NOTES.failed["not-found"],
     });
   }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );
@@ -349,7 +341,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const control = yield* TestEngineControl;
-      const ana = yield* primaryBot;
+      const ana = yield* createBot("Ana");
       const computer = yield* pairComputer("Studio PC");
       const link = yield* linkComputer(computer);
       const at = yield* working(ana.id);

@@ -245,9 +245,6 @@ const bridge: DesktopBridge = {
   setOpenLinks: (on) => ipcRenderer.invoke(IPC_CHANNELS.setOpenLinks, { on }),
   computerLink: () => ipcRenderer.invoke(IPC_CHANNELS.computerLink),
   setComputerLink: (on) => ipcRenderer.invoke(IPC_CHANNELS.setComputerLink, { on }),
-  addComputerFolder: () => ipcRenderer.invoke(IPC_CHANNELS.addComputerFolder),
-  removeComputerFolder: (folder) =>
-    ipcRenderer.invoke(IPC_CHANNELS.removeComputerFolder, { folder }),
   openAppWindow: (target) => ipcRenderer.send(IPC_CHANNELS.openAppWindow, target),
   chromeLink: (request) => ipcRenderer.invoke(IPC_CHANNELS.chromeLink, request),
   onChromeLink: (listener) => listen(IPC_CHANNELS.chromeLinkChanged, listener),

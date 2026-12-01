@@ -72,13 +72,23 @@ const ownToolsWith = (skills: Parameters<typeof connectorSkillsDescription>[1]) 
           : tool,
       );
 
+/** A change to every bot's tools, as a computer's link comes or goes. */
+const EVERY_BOT = Symbol("every bot");
+
+interface Changes {
+  readonly each: ReadonlyMap<BotId, number>;
+  readonly all: number;
+}
+
 /**
  * The tools each `j3` bridge lists for its session: J3 Bots' own, the
  * browser's while the bot's browser is on, the phone's for each ability a
- * phone lets the bot use, the computer's while a computer lets it, then the connector tools its bot is offered (`docs/architecture/server.md`, Bot tools). Each bot's list has
- * a version, which changes whenever its offered tools may have, and which no
- * other server process gives, so a bridge that outlives a restart of the
- * server also learns its list may have changed.
+ * phone lets the bot use, the computer's while some computer's link is on,
+ * then the connector tools its bot is offered (`docs/architecture/server.md`,
+ * Bot tools). Each bot's list has a version, which changes whenever its
+ * offered tools may have, and which no other server process gives, so a
+ * bridge that outlives a restart of the server also learns its list may have
+ * changed.
  */
 export class ToolLists extends Context.Service<
   ToolLists,
@@ -105,26 +115,27 @@ export const layer = Layer.effect(
     const phones = yield* PhoneAbilities;
     const computers = yield* ComputerAccess;
     const process = yield* (yield* Ids).make("tools");
-    const changes = yield* SubscriptionRef.make<ReadonlyMap<BotId, number>>(new Map());
-    yield* Stream.mergeAll(
-      [
-        connectors.toolsChanged,
-        (yield* browserSwitches).pipe(Stream.map(({ botId }) => botId)),
-        phones.changed,
-        computers.changed,
-      ],
-      { concurrency: "unbounded" },
-    ).pipe(
-      Stream.runForEach((botId) =>
-        SubscriptionRef.update(changes, (counts) =>
-          new Map(counts).set(botId, (counts.get(botId) ?? 0) + 1),
+    // How often each bot's tools may have changed, and every bot's at once (`all`).
+    const changes = yield* SubscriptionRef.make<Changes>({ each: new Map(), all: 0 });
+    const changed: ReadonlyArray<Stream.Stream<BotId | typeof EVERY_BOT>> = [
+      connectors.toolsChanged,
+      (yield* browserSwitches).pipe(Stream.map(({ botId }) => botId)),
+      phones.changed,
+      computers.changed.pipe(Stream.as(EVERY_BOT)),
+    ];
+    yield* Stream.mergeAll(changed, { concurrency: "unbounded" }).pipe(
+      Stream.runForEach((changed) =>
+        SubscriptionRef.update(changes, ({ each, all }) =>
+          changed === EVERY_BOT
+            ? { each, all: all + 1 }
+            : { each: new Map(each).set(changed, (each.get(changed) ?? 0) + 1), all },
         ),
       ),
       Effect.forkScoped,
     );
 
-    const versionOf = (counts: ReadonlyMap<BotId, number>, botId: BotId) =>
-      `${process}.${counts.get(botId) ?? 0}`;
+    const versionOf = ({ each, all }: Changes, botId: BotId) =>
+      `${process}.${each.get(botId) ?? 0}.${all}`;
 
     const list = Effect.fn("ToolLists.list")(function* (sessionId: SessionId) {
       const caller = yield* sessions.ofEngineSession(sessionId);
@@ -141,7 +152,7 @@ export const layer = Layer.effect(
         caller.value.browser &&
         Option.exists(yield* bots.find(caller.value.botId), (stored) => stored.bot.browser);
       const abilities = yield* phones.abilitiesOf(caller.value.botId);
-      const usesComputer = (yield* computers.computersFor(caller.value.botId)).length > 0;
+      const usesComputer = (yield* computers.computers).length > 0;
       return {
         version,
         tools: [

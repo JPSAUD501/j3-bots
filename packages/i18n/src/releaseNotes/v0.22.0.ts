@@ -212,6 +212,30 @@ const savePage: Feature = {
   pulls: [527],
 };
 
+const computerForEveryBot: Feature = {
+  title: {
+    en: "Every bot can use your computer, from the start",
+    "pt-BR": "Todos os bots podem usar o seu computador, desde o começo",
+  },
+  body: [
+    {
+      en: "The desktop app connected to your server now lets every bot run commands and use files on the computer it runs on, without anything to set up: no bots to pick, no folders to add. The file tools reach what commands do, anywhere your account can. Your bots’ permission mode still asks before a command or a write, unless you let them act without asking.",
+      "pt-BR":
+        "O app para computador conectado ao seu servidor agora deixa todos os bots rodarem comandos e usarem arquivos no computador em que ele roda, sem nada para configurar: nenhum bot para escolher, nenhuma pasta para adicionar. As ferramentas de arquivos chegam onde os comandos chegam, em qualquer lugar que a sua conta alcança. O modo de permissão dos seus bots continua perguntando antes de um comando ou de uma escrita, a não ser que você os deixe agir sem perguntar.",
+    },
+    {
+      en: "While it is on, the app stays in the tray when you close its window. Turn it off and it stays off.",
+      "pt-BR":
+        "Enquanto está ligado, o app fica na bandeja quando você fecha a janela. Desligue e ele continua desligado.",
+    },
+  ],
+  where: {
+    en: "Settings → This computer → Let bots use this computer.",
+    "pt-BR": "Configurações → Este computador → Deixar os bots usarem este computador.",
+  },
+  pulls: [550],
+};
+
 export const v0_22_0: ReleaseNotes = {
   version: "0.22.0",
   summary: {
@@ -249,6 +273,10 @@ export const v0_22_0: ReleaseNotes = {
       features: [previews, androidConversations, answerFromComputer],
     },
     {
+      title: { en: "Your computer", "pt-BR": "O seu computador" },
+      features: [computerForEveryBot],
+    },
+    {
       title: { en: "The browser", "pt-BR": "O navegador" },
       features: [
         tabGroups,
@@ -283,12 +311,26 @@ export const v0_22_0: ReleaseNotes = {
           "Um celular Android que fica conectado agora recebe as notificações por essa conexão também com o app aberto, então todas aparecem do mesmo jeito.",
       },
     },
+    {
+      text: {
+        en: "Let bots use this computer comes on in the desktop app connected to a server, for every bot, unless you turned it off there after adding folders. To keep your computer to yourself, turn it off in Settings → This computer. Update the desktop app and the server together: an app on 0.22.0 doesn’t link to a server on 0.21, and an app on 0.21 can’t load its list of bots from a server on 0.22.0.",
+        "pt-BR":
+          "Deixar os bots usarem este computador é ligado no app para computador conectado a um servidor, para todos os bots, a não ser que você o tenha desligado ali depois de adicionar pastas. Para manter o seu computador só para você, desligue em Configurações → Este computador. Atualize o app para computador e o servidor juntos: um app na 0.22.0 não se conecta a um servidor na 0.21, e um app na 0.21 não carrega a lista de bots de um servidor na 0.22.0.",
+      },
+    },
     { heading: { en: "Rolling back", "pt-BR": "Voltando atrás" } },
     {
       text: {
         en: "A desktop app put back to 0.21.2 opens your tabs again in no group, and forgets the groups.",
         "pt-BR":
           "Um app para computador de volta à 0.21.2 abre as suas abas de novo sem grupo, e esquece os grupos.",
+      },
+    },
+    {
+      text: {
+        en: "A desktop app put back to 0.21.2 has Let bots use this computer off: turn it on there and pick the bots and the folders again. `j3-bots update --rollback` puts back the bots each computer let use it, from the snapshot.",
+        "pt-BR":
+          "Um app para computador de volta à 0.21.2 fica com Deixar os bots usarem este computador desligado: ligue de novo ali e escolha os bots e as pastas outra vez. `j3-bots update --rollback` devolve os bots que cada computador deixava usá-lo, do snapshot.",
       },
     },
   ],
@@ -370,6 +412,13 @@ export const v0_22_0: ReleaseNotes = {
             en: "Saving a page and seeing its source in the Mac and Windows builds, and ⌥⌘U on a Mac.",
             "pt-BR":
               "Salvar uma página e ver o código-fonte nas versões para Mac e Windows, e o ⌥⌘U no Mac.",
+          },
+        },
+        {
+          text: {
+            en: "Every bot using a computer from the start, and the file tools anywhere on it, were checked by tests on Linux, not yet on a Mac or a Windows computer.",
+            "pt-BR":
+              "Todos os bots usando um computador desde o começo, e as ferramentas de arquivos em qualquer lugar dele, foram conferidos por testes no Linux, ainda não num Mac nem num computador com Windows.",
           },
         },
       ],
