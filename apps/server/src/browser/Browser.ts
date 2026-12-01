@@ -533,6 +533,18 @@ export const layer = Layer.effect(
     /** Each bot's current tab: the one it last opened or used. */
     const current = new Map<BotId, BrowserTabRef>();
     const graces = new Map<HostKey, Fiber.Fiber<void>>();
+    /**
+     * The tabs a desktop's hello did not name that the server forgot rather than parked, as a
+     * person's tab with no address: by the host that held them. Nobody closed them, so one the
+     * desktop tells it opened again is its own, not one to close.
+     */
+    const letGo = new Map<BrowserTabRef, HostKey>();
+    /** Whether `ref`, which the server no longer knows, is one `key`'s hello let go. */
+    const takenBack = (ref: BrowserTabRef, key: HostKey) => {
+      if (letGo.get(ref) !== key) return false;
+      letGo.delete(ref);
+      return true;
+    };
     const version = yield* SubscriptionRef.make(0);
     const pointers = yield* PubSub.unbounded<BotPointer>();
     const notAddedHub = yield* PubSub.unbounded<NotAdded>();
@@ -950,7 +962,7 @@ export const layer = Layer.effect(
         switch (event.type) {
           case "tab.opened": {
             const known = tabs.get(event.page.tab);
-            if (known === undefined && event.restored === true)
+            if (known === undefined && event.restored === true && !takenBack(event.page.tab, key))
               return yield* entry.host.close(event.page.tab).pipe(Effect.ignore);
             if (known === undefined)
               return yield* adoptUnknown(
@@ -1117,7 +1129,8 @@ export const layer = Layer.effect(
         const known = tabs.get(page.tab);
         if (known === undefined) {
           // A tab the desktop opened again that closed while it was away stays closed.
-          if (restored.has(page.tab)) yield* host.close(page.tab).pipe(Effect.ignore);
+          if (restored.has(page.tab) && !takenBack(page.tab, key))
+            yield* host.close(page.tab).pipe(Effect.ignore);
           else yield* adoptUnknown(hello, page, null, isPrivate, helloIcon(hello, page.tab));
           continue;
         }
@@ -1131,10 +1144,15 @@ export const layer = Layer.effect(
         if (hello.capabilities.icons === true) known.icon = helloIcon(hello, page.tab);
         yield* moveTo(known, whereOfHello(hello));
       }
-      // Tabs that waited for this desktop and that it no longer holds are parked.
+      // Tabs that waited for this desktop and that it no longer holds are parked. One parking
+      // forgets is kept as let go, in case the desktop was still opening it again; what an
+      // earlier hello let go and this one does not name is gone.
+      for (const [ref, from] of letGo) if (from === key) letGo.delete(ref);
       for (const tab of tabs.values())
-        if (keyOfWhere(tab.where) === key && !held.some(({ page }) => page.tab === tab.ref))
+        if (keyOfWhere(tab.where) === key && !held.some(({ page }) => page.tab === tab.ref)) {
+          if (!forBots(tab) && !tab.private) letGo.set(tab.ref, key);
           yield* park(tab);
+        }
       yield* bump;
       const ended = yield* Deferred.make<void>();
       // What the sign-ins take of its events, in order, apart from the

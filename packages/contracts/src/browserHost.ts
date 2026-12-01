@@ -431,9 +431,10 @@ export const BrowserHostHello = Schema.Struct({
   /**
    * The refs among `tabs` the host opened again as it started, from the
    * shared tabs it held when it last ran as this device: a desktop app that
-   * restarted. The server takes back a ref it knows, parked or waiting, and
-   * closes one it no longer knows, which was closed while the host was away,
-   * rather than take it as the person's new tab. Left out, none was.
+   * restarted. The server takes back a ref it knows, parked or waiting, and one
+   * it let go because this host's last hello did not name it, and closes any
+   * other it no longer knows, which was closed while the host was away, rather
+   * than take it as the person's new tab. Left out, none was.
    */
   restored: Schema.optionalKey(Schema.Array(BrowserTabRef)),
 });
