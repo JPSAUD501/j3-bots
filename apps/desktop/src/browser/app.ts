@@ -250,6 +250,12 @@ const STILL_WAIT_MS = 150;
 
 /** The longest a browser's window waits for its page to lay out its tab before it shows anyway. */
 const REVEAL_WAIT = "5 seconds";
+/**
+ * How long the link to the server waits for the last run's tabs to be open again, each under its
+ * ref, before it dials all the same: a tab that never comes back keeps the browser off the server
+ * no longer than this.
+ */
+const RESTORE_WAIT = "10 seconds";
 
 /** Where a window's page has laid nothing out yet. */
 const NOWHERE: BrowserPlacement = { bounds: null, covered: false, tab: null };
@@ -2276,6 +2282,27 @@ export const serveBrowser = (options: {
         ),
       ),
     );
+    /** Until the last run's tabs are open again, each under its ref, or `RESTORE_WAIT` passed. */
+    const untilRestored = Deferred.await(restored).pipe(
+      Effect.timeoutOption(RESTORE_WAIT),
+      Effect.flatMap(
+        Option.match({
+          onSome: () => Effect.void,
+          onNone: () =>
+            Effect.suspend(() =>
+              Effect.logWarning(
+                "The browser links to the server before the last run's tabs are all open again",
+                {
+                  missing: (tabsKept.saved?.windows ?? [])
+                    .flatMap((kept) => kept.tabs)
+                    .filter((kept) => browser.tab(kept.ref) === undefined)
+                    .map((kept) => kept.ref),
+                },
+              ),
+            ),
+        }),
+      ),
+    );
     const linkTo = Effect.fn("DesktopBrowser.linkTo")(function* (asked: BrowserLink) {
       if (asked === null) {
         const was = linkedAs;
@@ -2299,12 +2326,11 @@ export const serveBrowser = (options: {
         token,
       });
       // Dialed once the last run's tabs are open again: the server takes the tabs its hello names
-      // as all this desktop holds, and lets the others go. One still opening would be lost there,
-      // as a tab on the app's own page, with no address, that it forgets rather than keeps.
+      // as all this desktop holds, and lets the others go.
       yield* FiberHandle.run(
         link,
         Effect.andThen(
-          Deferred.await(restored),
+          untilRestored,
           linkToServer({
             origin: asked.server,
             path: HTTP_PATHS.browserHost,
