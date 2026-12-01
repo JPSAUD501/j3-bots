@@ -559,6 +559,8 @@ export const serveBrowser = (options: {
 
     const browser = yield* makeDesktopBrowser({
       permissions,
+      // A bot sees and acts on the page itself: the article over it goes before the bot's step.
+      driving: (tab) => Effect.suspend(() => leaveReader(tab.ref, tab.contents)),
       // A card is filled once the person says so here: with Touch ID where this Mac has it, or
       // in a question over the window that shows the tab.
       confirmCard: (ref, label) =>
@@ -1552,10 +1554,7 @@ export const serveBrowser = (options: {
           case "automated": {
             // A bot drives the page itself: the article over it gives way.
             const tab = browser.tab(event.tab);
-            if (event.automated && reading.get(event.tab) === true && tab !== undefined) {
-              reading.set(event.tab, false);
-              runFork(pageReader.hide(tab.contents));
-            }
+            if (event.automated && tab !== undefined) runFork(leaveReader(event.tab, tab.contents));
             changed();
             return;
           }
@@ -1844,6 +1843,15 @@ export const serveBrowser = (options: {
         ).pipe(Effect.asVoid),
       );
     };
+
+    /** Takes the article away from over `ref`'s page, where it shows: a bot is to have the page. */
+    const leaveReader = (ref: BrowserTabRef, contents: WebContents): Effect.Effect<void> =>
+      Effect.suspend(() => {
+        if (reading.get(ref) !== true) return Effect.void;
+        reading.set(ref, false);
+        changed();
+        return pageReader.hide(contents);
+      });
 
     /** Shows the article of `ref`'s page over it, or the page again: never while a bot drives it. */
     const readIn = (ref: BrowserTabRef, on: boolean) => {

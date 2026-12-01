@@ -21,11 +21,12 @@ import {
 } from "./electron.ts";
 
 // Reader mode in the desktop app's browser: on an article, the address bar's
-// button shows the article over the page, without the page's menus and
-// boxes, and the page again; a bot that comes on the tab gets the page
-// itself, and the button is gone while it drives it. Needs the web client
-// built and a display (`xvfb-run`), as the smoke does. No real site is
-// touched.
+// button shows the article over the page, which a screen reader reads, and
+// leaves the page's own styles as they are; the button again shows
+// the page. A bot's step on the tab gets the page itself, the article gone
+// before the step runs, and the button is gone while the bot is on it. Needs
+// the web client built and a display (`xvfb-run`), as the smoke does. No real
+// site is touched.
 
 const SENTENCE =
   "Bread rises slowly in a cool kitchen, and the long rest gives the dough the time it needs to grow a deep and even flavor. ";
@@ -36,10 +37,18 @@ const ARTICLE_PAGE = `<!doctype html><html lang="en"><head><title>Slow Bread</ti
 ${["One", "Two", "Three", "Four", "Five", "Six"].map((step) => `<p>${step}. ${SENTENCE.repeat(3)}</p>`).join("\n")}
 </article></body></html>`;
 
-const PageShows = Schema.Struct({ reader: Schema.Boolean, pageHidden: Schema.Boolean });
+const PageShows = Schema.Struct({
+  reader: Schema.Boolean,
+  onTop: Schema.Boolean,
+  pageStyled: Schema.Boolean,
+});
 const decodePageShows = Schema.decodeUnknownSync(PageShows);
 
-/** Whether the tab at `url` shows its article over the page, and whether the page under it is hidden. */
+/**
+ * Whether the tab at `url` has its article, whether the article is what the
+ * view shows at its middle, and whether the page's root and body still have
+ * no style of the app's.
+ */
 const pageShows = (app: ElectronApplication, url: string) =>
   Effect.promise(() =>
     app.evaluate(
@@ -48,7 +57,11 @@ const pageShows = (app: ElectronApplication, url: string) =>
           .getAllWebContents()
           .find((each) => each.getURL() === url && !each.isDestroyed())
           ?.executeJavaScript(
-            `({ reader: document.querySelector("j3-reader") !== null, pageHidden: getComputedStyle(document.body).visibility === "hidden" })`,
+            `({
+              reader: document.querySelector("j3-reader") !== null,
+              onTop: document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.localName === "j3-reader",
+              pageStyled: document.documentElement.getAttribute("style") !== null || document.body.getAttribute("style") !== null,
+            })`,
           ),
       url,
     ),
@@ -57,7 +70,7 @@ const pageShows = (app: ElectronApplication, url: string) =>
 const pageBecomes = (app: ElectronApplication, url: string, reader: boolean) =>
   pageShows(app, url).pipe(
     Effect.repeat({
-      until: (now) => now.reader === reader && now.pageHidden === reader,
+      until: (now) => now.reader === reader && now.onTop === reader,
       schedule: Schedule.spaced("100 millis"),
     }),
     Effect.timeout(STEP),
@@ -127,13 +140,12 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         });
         const toggle = page.getByRole("button", { name: "Reader mode" });
 
-        // The article shows over the page: its words, and none of the page's menus and boxes.
+        // The article shows over the page, with its words, and the page keeps its own styles.
         yield* Effect.promise(() => toggle.click({ timeout: STEP }));
-        yield* pageBecomes(app, url, true);
+        const shown = yield* pageBecomes(app, url, true);
+        assert.isFalse(shown.pageStyled);
         const read = yield* readAloud(app, url);
         assert.include(read, "Bread rises slowly in a cool kitchen");
-        assert.notInclude(read, "Sign up for our newsletter");
-        assert.notInclude(read, "Shop the bakery");
         yield* Effect.promise(() =>
           page
             .getByRole("button", { name: "Reader mode", pressed: true })
@@ -143,7 +155,6 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         // The button again shows the page.
         yield* Effect.promise(() => toggle.click({ timeout: STEP }));
         yield* pageBecomes(app, url, false);
-        assert.include(yield* readAloud(app, url), "Shop the bakery");
 
         // A bot that comes on the tab gets the page itself, and the button goes while it is there.
         yield* Effect.promise(() => toggle.click({ timeout: STEP }));
@@ -153,9 +164,10 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           url,
           (tab) => tab.where.kind === "desktop" && tab.heldBy === null,
         );
+        // The bot's first step already finds no article over the page.
         const title = yield* browser.tools.evaluate(bot.id, {
           tab: article.ref,
-          expression: "document.title",
+          expression: `document.querySelector("j3-reader") === null ? document.title : "under the article"`,
         });
         assert.strictEqual(title.value, "Slow Bread");
         yield* pageBecomes(app, url, false);

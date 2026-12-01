@@ -105,12 +105,8 @@ h1.title { font-size: 36px; line-height: 1.2; margin: 0 0 12px; font-weight: 700
 }
 `;
 
-/** The article over the page while it shows, and how the page's own root and body were. */
-let shown: {
-  readonly host: HTMLElement;
-  readonly root: string;
-  readonly body: string;
-} | null = null;
+/** The article over the page while it shows. */
+let shown: HTMLElement | null = null;
 
 /** Sets each of `styles` on `element` as `!important`, as a page's policy against style attributes allows. */
 const style = (element: HTMLElement, styles: Readonly<Record<string, string>>) => {
@@ -126,14 +122,8 @@ const paragraph = (className: string, text: string) => {
   return element;
 };
 
-/** The page's body: none on a page that has only a root, or a frameset. */
-const pageBody = (): HTMLElement | null => document.body;
-
 const hide = () => {
-  if (shown === null) return;
-  shown.host.remove();
-  document.documentElement.style.setProperty("overflow", shown.root);
-  pageBody()?.style.setProperty("visibility", shown.body);
+  shown?.remove();
   shown = null;
 };
 
@@ -148,12 +138,18 @@ const show = () => {
 
   const host = document.createElement("j3-reader");
   host.setAttribute("tabindex", "-1");
+  // A modal view over the page: a screen reader reads the article, not the page left under it.
+  host.setAttribute("role", "dialog");
+  host.setAttribute("aria-modal", "true");
+  host.setAttribute("aria-label", article.title || document.title);
   style(host, {
     display: "block",
     position: "fixed",
     inset: "0",
     "z-index": "2147483647",
     overflow: "auto",
+    // Its scroll stops at its ends, rather than go on to the page's.
+    "overscroll-behavior": "contain",
     outline: "none",
     margin: "0",
     padding: "0",
@@ -184,15 +180,8 @@ const show = () => {
   page.append(body);
   shadow.append(page);
 
-  shown = {
-    host,
-    root: document.documentElement.style.getPropertyValue("overflow"),
-    body: pageBody()?.style.getPropertyValue("visibility") ?? "",
-  };
-  // The page under it neither scrolls nor shows: finding in the page finds the article's words.
-  style(document.documentElement, { overflow: "hidden" });
-  const under = pageBody();
-  if (under !== null) style(under, { visibility: "hidden" });
+  // The page under it is left as it is, its styles its own: the article, opaque, covers the view.
+  shown = host;
   document.documentElement.append(host);
   // The keys scroll the article.
   host.focus({ preventScroll: true });
