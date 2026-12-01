@@ -95,6 +95,7 @@ import { searchFor } from "./address.ts";
 import { makeAutofillMenu } from "./autofillMenu.ts";
 import { type Download, makeCommand, type Sender, zoomPage } from "./commands.ts";
 import { type MenuAsked, type PageAction, type PageMenuItem, pageMenu } from "./contextMenu.ts";
+import { mediaOf, type PageMedia, pictureInPictureAt } from "./media.ts";
 import { savedName } from "./files.ts";
 import type { FormOfferShown } from "./forms.ts";
 import { screenshotOf } from "./screenshot.ts";
@@ -426,6 +427,10 @@ export const serveBrowser = (options: {
     const unseen = new Set<BrowserTabRef>();
     /** The tabs whose picture is taken once their page settles. */
     const settling = yield* FiberMap.make<BrowserTabRef>();
+    /** The audio and video of each tab's page, once some has played there. */
+    const media = new Map<BrowserTabRef, PageMedia>();
+    /** The tabs whose media is being read again, as some starts or stops. */
+    const mediaReads = yield* FiberMap.make<BrowserTabRef>();
     /** What hears that the last of the browser's open windows has closed. */
     const windowClosed = new Set<() => void>();
 
@@ -890,6 +895,7 @@ export const serveBrowser = (options: {
         group: at.group,
         audible: contents.isCurrentlyAudible(),
         muted: contents.isAudioMuted(),
+        media: media.get(ref) ?? null,
         icon: browser.icon(ref),
         asking: permissions.asking(ref),
         using: [...permissions.using(ref)],
@@ -1554,6 +1560,8 @@ export const serveBrowser = (options: {
             unseen.delete(event.tab);
             returning.delete(event.tab);
             runFork(FiberMap.remove(settling, event.tab));
+            runFork(FiberMap.remove(mediaReads, event.tab));
+            media.delete(event.tab);
             stopFilling(event.tab);
             autofill.hide(event.tab);
             held.delete(event.tab);
@@ -1600,6 +1608,21 @@ export const serveBrowser = (options: {
         changed();
       });
       contents.on("audio-state-changed", changed);
+      // Chromium says when a player starts or stops, not which: the page says what plays now.
+      const readMedia = () =>
+        runFork(
+          FiberMap.run(
+            mediaReads,
+            ref,
+            Effect.map(mediaOf(contents), (now) => {
+              if (Option.isNone(now)) return;
+              media.set(ref, now.value);
+              changed();
+            }),
+          ).pipe(Effect.asVoid),
+        );
+      contents.on("media-started-playing", readMedia);
+      contents.on("media-paused", readMedia);
       contents.on("page-title-updated", (_event, title) => {
         const url = shownUrl(contents);
         // The title a page settles on names it in the history.
@@ -1635,6 +1658,9 @@ export const serveBrowser = (options: {
       });
       contents.on("did-navigate", (_event, url) => {
         strip.pending(ref, null);
+        // The page that played is gone, and its media with it.
+        runFork(FiberMap.remove(mediaReads, ref));
+        media.delete(ref);
         if (url !== "about:blank") strip.navigated(ref, url);
         // A site's first page after a launch takes the zoom the person kept for it; Chromium
         // holds it for the site's next pages while the app runs. A private tab keeps none:
@@ -1987,6 +2013,8 @@ export const serveBrowser = (options: {
         case "learnWord":
           contents.session.addWordToSpellCheckerDictionary(action.word);
           return;
+        case "pictureInPicture":
+          return runFork(pictureInPictureAt(contents, params.x, params.y));
         case "back":
         case "forward":
         case "reload":

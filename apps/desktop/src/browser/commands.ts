@@ -16,6 +16,7 @@ import type { HistoryStore } from "./historyStore.ts";
 import type { BrowserExtensions } from "./extensions.ts";
 import type { DesktopBrowser } from "./host.ts";
 import type { PagePermissions } from "./pagePermissions.ts";
+import { mediaAction } from "./media.ts";
 import type { Strip } from "./strip.ts";
 
 // What the person asks of the browser: from its windows' toolbars, menus, tab
@@ -432,6 +433,10 @@ export const makeCommand = (options: {
       case "mute":
         contents.setAudioMuted(asked.muted);
         options.changed();
+        return;
+      case "media":
+        // Like muting, it plays with the page's sound and video, not with the page: the bots go on.
+        runFork(mediaAction(contents, asked.action));
         return;
       case "stop":
         contents.stop();

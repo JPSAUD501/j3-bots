@@ -177,4 +177,13 @@ describe("the page's menu", () => {
       text,
     });
   });
+
+  it("puts a video in picture in picture, instead of the page's own actions", () => {
+    const items = pageMenu({ ...NOTHING, mediaType: "video" }, SHARED, i18n);
+    assert.deepStrictEqual(labels(items), ["Picture in picture", "—", "Inspect"]);
+    const first = items[0];
+    assert.deepStrictEqual(first?._tag === "item" ? first.action : null, {
+      _tag: "pictureInPicture",
+    });
+  });
 });

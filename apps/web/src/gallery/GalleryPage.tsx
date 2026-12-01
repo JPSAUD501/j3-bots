@@ -8556,7 +8556,7 @@ function DesktopBrowserSection() {
           />
         </Frame>
         <Frame
-          label="Many tabs: the pinned first, as their icons; one plays sound and one is muted; the others share the width down to their icons, and then the strip scrolls"
+          label="Many tabs: the pinned first, as their icons; one plays sound and one is muted, so the bar has the media button; the others share the width down to their icons, and then the strip scrolls"
           width={700}
           height={240}
         >
@@ -8572,6 +8572,7 @@ function DesktopBrowserSection() {
                 title: "Live · Corner Radio",
                 pinned: true,
                 audible: true,
+                media: { playing: true, video: false },
               }),
               sampleDesktopTab("orders"),
               sampleDesktopTab("video", {
@@ -8579,6 +8580,7 @@ function DesktopBrowserSection() {
                 title: "Bread at home · Videos",
                 audible: true,
                 muted: true,
+                media: { playing: true, video: true },
               }),
               ...[
                 "news",
