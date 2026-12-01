@@ -1,6 +1,6 @@
 # 0143: A bot uses a computer over the desktop app's link, with the bots the person picks there
 
-**Status:** Accepted for 0.21. Follows [0130](0130-a-bot-uses-the-phone-over-its-link-with-what-the-person-turns-on-there.md), which gives a bot the phone the same way.
+**Status:** Accepted for 0.21. Follows [0130](0130-a-bot-uses-the-phone-over-its-link-with-what-the-person-turns-on-there.md), which gives a bot the phone the same way. Its switch that starts off, the bots the person picks and the folders for the file tools are superseded by [0148](0148-links-are-on-by-default-for-every-bot.md) in 0.22: the switch is on until the person turns it off, every bot may use the computer, and the file tools reach what commands do.
 
 ## Context
 

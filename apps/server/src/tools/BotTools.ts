@@ -2146,14 +2146,11 @@ export const layer = Layer.effect(
 
     /**
      * The computer a bot's call reaches: the one it named, by its id or a
-     * name no other has, or the only one that lets it. Refused when none
-     * does, or the bot must say which, by id.
+     * name no other has, or the only one whose link is on. Refused when none
+     * is, or the bot must say which, by id.
      */
-    const computerFor = Effect.fn("BotTools.computerFor")(function* (
-      botId: BotId,
-      named: string | undefined,
-    ) {
-      const computers = yield* computerAccess.computersFor(botId);
+    const computerFor = Effect.fn("BotTools.computerFor")(function* (named: string | undefined) {
+      const computers = yield* computerAccess.computers;
       const [only] = computers;
       if (only === undefined) return yield* new Refused({ reason: COMPUTER_NOTES.notAllowed });
       if (named === undefined && computers.length === 1) return only;
@@ -2257,7 +2254,7 @@ export const layer = Layer.effect(
     ) =>
       framedHandler(computerTools[tool].input, (input, call) =>
         Effect.gen(function* () {
-          const computer = yield* computerFor(call.caller.botId, input.computer);
+          const computer = yield* computerFor(input.computer);
           const place = yield* claim(tool, call);
           return yield* run(input, { computer, place });
         }),
@@ -2268,9 +2265,9 @@ export const layer = Layer.effect(
         call: Call,
       ) => Effect.Effect<Answered, Refused | TurnToolRetry>;
     } = {
-      computer_status: handler(computerTools.computer_status.input, (_input, { caller }) =>
+      computer_status: handler(computerTools.computer_status.input, () =>
         Effect.gen(function* () {
-          const computers = yield* computerAccess.computersFor(caller.botId);
+          const computers = yield* computerAccess.computers;
           const listed: Array<Schema.Json> = [];
           for (const { deviceId, name, setup, heardAt } of computers) {
             const open = yield* computerLinks.openSince(deviceId);
@@ -2282,7 +2279,6 @@ export const layer = Layer.effect(
               system: setup.system,
               shell: setup.shell,
               home: setup.home,
-              folders: [...setup.folders],
             });
           }
           return { computers: listed } satisfies Schema.Json;

@@ -153,11 +153,7 @@ export const layer = Layer.effect(
     /** Each device's link that has not said `hello` yet: one at a time, the newest. */
     const greeting = new Map<DeviceId, Held>();
 
-    /**
-     * Keeps what the computer said of itself. A computer linked for the first
-     * time lets the primary bot use it, as a phone's ability is turned on for
-     * it first; the person picks the others.
-     */
+    /** Keeps what the computer said of itself, and answers whether it was linked only now. */
     const greet = Effect.fn("ComputerLinks.greet")(
       function* (deviceId: DeviceId, setup: ComputerSetup) {
         const at = timeText(yield* DateTime.now);
@@ -169,12 +165,7 @@ export const layer = Layer.effect(
           ON CONFLICT (device_id) DO NOTHING
           RETURNING device_id
         `;
-        if (added.length > 0) {
-          yield* sql`
-            INSERT INTO computer_bots (device_id, bot_id)
-            SELECT ${deviceId}, id FROM bots WHERE is_primary = 1
-          `;
-        } else {
+        if (added.length === 0) {
           yield* sql`
             UPDATE computer_links SET setup_json = ${text}, heard_at = ${at}
             WHERE device_id = ${deviceId}
@@ -206,14 +197,10 @@ export const layer = Layer.effect(
       greeting.set(deviceId, link);
       if (waitingBefore !== undefined) yield* waitingBefore.close(COMPUTER_CLOSE_CODES.replaced);
 
-      // Its bots see the computer's tools come or go with what it says of itself.
-      const announceBots = Effect.flatMap(access.botsOn(deviceId), access.announce);
-
-      // The computer and the bots chosen for it are forgotten; an open link of the device goes too.
+      // The computer is forgotten; an open link of the device goes too.
       const forget = Effect.gen(function* () {
-        const bots = yield* access.botsOn(deviceId);
         yield* sql`DELETE FROM computer_links WHERE device_id = ${deviceId}`.pipe(Effect.orDie);
-        yield* access.announce(bots);
+        yield* access.announce;
         const open = links.get(deviceId);
         if (open !== undefined && open !== link) yield* open.close(COMPUTER_CLOSE_CODES.replaced);
         return yield* new Ended({ code: SAID_GOODBYE });
@@ -222,7 +209,7 @@ export const layer = Layer.effect(
       const handle = Effect.fnUntraced(function* (frame: ComputerClientFrame) {
         if (!greeted) {
           // A computer that only says goodbye says nothing of itself first: a `hello` would let
-          // the primary bot use a computer the server had forgotten, only to forget it again.
+          // the bots use a computer the server had forgotten, only to forget it again.
           if (frame.type === "bye") return yield* forget;
           if (frame.type !== "hello") {
             return yield* new Ended({ code: COMPUTER_CLOSE_CODES.invalid });
@@ -236,12 +223,11 @@ export const layer = Layer.effect(
           const older = links.get(deviceId);
           links.set(deviceId, link);
           if (older !== undefined) yield* older.close(COMPUTER_CLOSE_CODES.replaced);
-          if (added) yield* announceBots;
+          if (added) yield* access.announce;
           return;
         }
         switch (frame.type) {
           case "hello":
-          case "setup":
             yield* greet(deviceId, frame.setup);
             return;
           case "ping":

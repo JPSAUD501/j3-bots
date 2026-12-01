@@ -5,15 +5,10 @@ import {
   type ComputerSetup,
   type ComputerSystem,
   HTTP_PATHS,
-  MAX_COMPUTER_FOLDERS,
   MAX_COMPUTER_PATH,
 } from "@j3-bots/contracts";
 import { IPC_CHANNELS } from "@j3-bots/desktop-bridge";
-import {
-  ComputerFolderRequest,
-  type ComputerLinkState,
-  ComputerOnRequest,
-} from "@j3-bots/desktop-bridge/computer";
+import { type ComputerLinkState, ComputerOnRequest } from "@j3-bots/desktop-bridge/computer";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FiberHandle from "effect/FiberHandle";
@@ -22,25 +17,24 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { type BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from "electron";
+import { ipcMain, type IpcMainInvokeEvent } from "electron";
 import type { ServerLink } from "../browser/link.ts";
 import { electronFetch } from "../electronFetch.ts";
 import { computerLinkOn, DesktopSettings, leftComputerLink, type Settings } from "../settings.ts";
 import { linkComputer, type LinkOptions, sayBye } from "./link.ts";
 import { shellFor } from "./run.ts";
 
-// Settings → This computer (decision 0143): whether bots may use this
-// computer, and the folders the file tools work in, kept by the app; the
-// link to the server while they may, for as long as the app runs, its window
-// closed or not; and the `bye` that turning it off says, said again until
-// the server hears it.
+// Settings → This computer (decisions 0143 and 0148): bots may use this
+// computer unless the person turned it off, which the app keeps; the link to
+// the server while they may, for as long as the app runs, its window closed
+// or not; and the `bye` said as they stop using it from a server, said again
+// until that server hears it.
 
 /** How long a `bye` the server did not hear waits before it is said again: at first, and at most. */
 const FIRST_BYE_RETRY = Duration.seconds(2);
 const BYE_RETRY = Duration.minutes(5);
 
 const decodeOn = Schema.decodeUnknownOption(ComputerOnRequest);
-const decodeFolder = Schema.decodeUnknownOption(ComputerFolderRequest);
 
 const systemOf = (platform: NodeJS.Platform): ComputerSystem =>
   platform === "win32" ? "windows" : platform === "darwin" ? "macos" : "linux";
@@ -75,8 +69,6 @@ const sameWanted = (a: Wanted | null, b: Wanted | null) =>
 
 export const serve = Effect.fn("desktop.computer")(function* (options: {
   readonly fromApp: (event: IpcMainInvokeEvent) => boolean;
-  /** The window a folder is picked over. */
-  readonly window: BrowserWindow;
   /** The server the app is signed in to, as the device it is there (`BrowserApp.serverLink`). */
   readonly serverLink: SubscriptionRef.SubscriptionRef<ServerLink | null>;
 }) {
@@ -84,23 +76,13 @@ export const serve = Effect.fn("desktop.computer")(function* (options: {
   const runPromise = Effect.runPromiseWith(yield* Effect.context<never>());
   const platform = process.platform;
   const shell = shellFor(platform, process.env);
-  const home = NodeOs.homedir();
   const connected = yield* SubscriptionRef.make(false);
 
-  const setupOf = (now: Settings): ComputerSetup => ({
+  const setup: ComputerSetup = {
     system: systemOf(platform),
     shell: shell.program.slice(0, MAX_COMPUTER_PATH),
-    home,
-    folders: now.computerLink.folders,
-  });
-  const setups = settings.changes.pipe(
-    Stream.map(setupOf),
-    Stream.changesWith(
-      (a, b) =>
-        a.folders.length === b.folders.length &&
-        a.folders.every((folder, at) => folder === b.folders[at]),
-    ),
-  );
+    home: NodeOs.homedir(),
+  };
 
   /** Whether `signedIn`'s server no longer takes its token: its socket ticket says so. */
   const refuses = (signedIn: ServerLink) =>
@@ -117,8 +99,7 @@ export const serve = Effect.fn("desktop.computer")(function* (options: {
   const linkOptions = (signedIn: ServerLink): LinkOptions => ({
     origin: signedIn.server,
     token: signedIn.token,
-    setups,
-    setup: Effect.map(settings.get, setupOf),
+    setup,
     shell,
     connected: (up) => SubscriptionRef.set(connected, up),
   });
@@ -169,23 +150,28 @@ export const serve = Effect.fn("desktop.computer")(function* (options: {
     ),
     Effect.forkScoped,
   );
-  // Leaving the server, for another or for the bots on this computer, turns it off there, and
-  // its `bye` is said at once with the device the app was signed in as: the page has forgotten
-  // it by now. One the app never signed in to since it started is said when it signs in again.
+  // Once bots stop using this computer from a server, it is owed a `bye`. The person turning
+  // it off is said on the link's own turn, below. Leaving the server, for another or for the
+  // bots on this computer, is said at once with the device the app was signed in as there:
+  // the page has forgotten it by now. One the app never signed in to since it started is said
+  // when it signs in again.
   yield* settings.changes.pipe(
-    Stream.filter((now) => leftComputerLink(now) !== now),
-    Stream.runForEach((now) =>
+    Stream.zipWithPrevious,
+    Stream.runForEach(([previous, now]) =>
       Effect.gen(function* () {
-        const left = now.computerLink.on;
+        if (Option.isNone(previous)) return;
+        const before = previous.value;
+        if (leftComputerLink(before, now) === now || before.server === null) return;
         yield* settings
-          .update(leftComputerLink)
+          .update((current) => leftComputerLink(before, current))
           .pipe(
             Effect.catch((error) =>
               Effect.logWarning("Saving that bots no longer use this computer failed", error),
             ),
           );
-        const device = left === null ? undefined : lastSignedIn.get(left);
-        if (device !== undefined) yield* Effect.forkScoped(payBye(device));
+        const left = now.mode !== "remote" || now.server !== before.server;
+        const device = lastSignedIn.get(before.server);
+        if (left && device !== undefined) yield* Effect.forkScoped(payBye(device));
       }),
     ),
     Effect.forkScoped,
@@ -207,7 +193,6 @@ export const serve = Effect.fn("desktop.computer")(function* (options: {
     return {
       available: now.mode === "remote" && now.server !== null,
       on: computerLinkOn(now),
-      folders: now.computerLink.folders,
       connected: computerLinkOn(now) && (yield* SubscriptionRef.get(connected)),
     } satisfies ComputerLinkState;
   });
@@ -221,46 +206,9 @@ export const serve = Effect.fn("desktop.computer")(function* (options: {
     Option.match(decodeOn(request), {
       onNone: () => state,
       onSome: ({ on }) =>
-        saved("whether bots may use this computer")((current) => {
-          if (current.mode !== "remote" || current.server === null) return current;
-          const link = current.computerLink;
-          return on
-            ? { ...current, computerLink: { ...link, on: current.server } }
-            : link.on === null
-              ? current
-              : // Only turning it off says `bye`: the server forgets the computer and its bots.
-                { ...current, computerLink: { ...link, on: null, byeTo: link.on } };
-        }),
-    });
-
-  const addFolder = Effect.gen(function* () {
-    const picked = yield* Effect.promise(() =>
-      dialog.showOpenDialog(options.window, { properties: ["openDirectory", "createDirectory"] }),
-    );
-    const [folder] = picked.filePaths;
-    if (picked.canceled || folder === undefined || folder.length > MAX_COMPUTER_PATH) {
-      return yield* state;
-    }
-    return yield* saved("a folder for the file tools")((current) => {
-      const { folders } = current.computerLink;
-      if (folders.includes(folder) || folders.length >= MAX_COMPUTER_FOLDERS) return current;
-      return {
-        ...current,
-        computerLink: { ...current.computerLink, folders: [...folders, folder] },
-      };
-    });
-  });
-
-  const removeFolder = (request: unknown) =>
-    Option.match(decodeFolder(request), {
-      onNone: () => state,
-      onSome: ({ folder }) =>
-        saved("the folders for the file tools")((current) => ({
+        saved("whether bots may use this computer")((current) => ({
           ...current,
-          computerLink: {
-            ...current.computerLink,
-            folders: current.computerLink.folders.filter((kept) => kept !== folder),
-          },
+          computerLink: { ...current.computerLink, off: !on },
         })),
     });
 
@@ -272,19 +220,11 @@ export const serve = Effect.fn("desktop.computer")(function* (options: {
       ipcMain.handle(IPC_CHANNELS.setComputerLink, (event, request: unknown) =>
         options.fromApp(event) ? runPromise(setOn(request)) : null,
       );
-      ipcMain.handle(IPC_CHANNELS.addComputerFolder, (event) =>
-        options.fromApp(event) ? runPromise(addFolder) : null,
-      );
-      ipcMain.handle(IPC_CHANNELS.removeComputerFolder, (event, request: unknown) =>
-        options.fromApp(event) ? runPromise(removeFolder(request)) : null,
-      );
     }),
     () =>
       Effect.sync(() => {
         ipcMain.removeHandler(IPC_CHANNELS.computerLink);
         ipcMain.removeHandler(IPC_CHANNELS.setComputerLink);
-        ipcMain.removeHandler(IPC_CHANNELS.addComputerFolder);
-        ipcMain.removeHandler(IPC_CHANNELS.removeComputerFolder);
       }),
   );
 });

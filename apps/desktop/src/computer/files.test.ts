@@ -7,7 +7,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import { listFolder, readFile, writeFile } from "./files.ts";
 
-/** A folder the person added, and another beside it they did not. */
+/** A folder of the person's, and another beside it. */
 const folders = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -16,7 +16,6 @@ const folders = Effect.gen(function* () {
   const other = path.join(root, "other");
   yield* fs.makeDirectory(added);
   yield* fs.makeDirectory(other);
-  yield* fs.writeFileString(path.join(other, "secret.txt"), "not for bots");
   return { fs, path, added, other };
 });
 
@@ -27,67 +26,34 @@ const reasonOf = <A, R>(effect: Effect.Effect<A, { readonly reason: string }, R>
   );
 
 describe("the file tools a bot uses on this computer", () => {
-  it.effect("write a new file in a new folder within an added folder, and read it back", () =>
+  it.effect("write a new file in a new folder, and read it back", () =>
     Effect.gen(function* () {
       const { path, added } = yield* folders;
       const file = path.join(added, "notes", "today.md");
-      const written = yield* writeFile([added], file, "olá\n");
+      const written = yield* writeFile(file, "olá\n");
       assert.deepStrictEqual(written, { path: file, size: 5 });
-      const read = yield* readFile([added], file);
+      const read = yield* readFile(file);
       assert.deepStrictEqual(read, { path: file, size: 5, content: "olá\n" });
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
-  it.effect("refuse a path that climbs out of the added folders", () =>
+  it.effect("refuse a path that is not absolute", () =>
     Effect.gen(function* () {
-      const { path, added, other } = yield* folders;
-      const climbing = path.join(added, "..", "other", "secret.txt");
-      assert.strictEqual(yield* reasonOf(readFile([added], climbing)), "outside");
-      assert.strictEqual(yield* reasonOf(writeFile([added], climbing, "x")), "outside");
-      assert.strictEqual(yield* reasonOf(listFolder([added], other)), "outside");
-      assert.strictEqual(yield* reasonOf(readFile([added], "secret.txt")), "outside");
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-  );
-
-  it.effect("refuse a link within an added folder that leads out of it", () =>
-    Effect.gen(function* () {
-      const { fs, path, added, other } = yield* folders;
-      yield* fs.symlink(other, path.join(added, "door"));
-      yield* fs.symlink(path.join(other, "secret.txt"), path.join(added, "secret.txt"));
-      assert.strictEqual(
-        yield* reasonOf(readFile([added], path.join(added, "secret.txt"))),
-        "outside",
-      );
-      assert.strictEqual(
-        yield* reasonOf(writeFile([added], path.join(added, "door", "new.txt"), "x")),
-        "outside",
-      );
-      assert.isFalse(yield* fs.exists(path.join(other, "new.txt")));
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-  );
-
-  it.effect("refuse to write through a link that leads out to something not there yet", () =>
-    Effect.gen(function* () {
-      const { fs, path, added, other } = yield* folders;
-      // The file a write would make, and the folder it would make it in, both outside.
-      const outsideFile = path.join(other, "authorized_keys");
-      const outsideFolder = path.join(other, "new");
-      yield* fs.symlink(outsideFile, path.join(added, "notes.md"));
-      yield* fs.symlink(outsideFolder, path.join(added, "drafts"));
-      assert.strictEqual(
-        yield* reasonOf(writeFile([added], path.join(added, "notes.md"), "key")),
-        "outside",
-      );
-      assert.strictEqual(
-        yield* reasonOf(writeFile([added], path.join(added, "drafts", "today.md"), "x")),
-        "outside",
-      );
-      assert.strictEqual(
-        yield* reasonOf(readFile([added], path.join(added, "notes.md"))),
-        "outside",
-      );
-      assert.isFalse(yield* fs.exists(outsideFile));
-      assert.isFalse(yield* fs.exists(outsideFolder));
+      yield* folders;
+      const refusals = [
+        yield* Effect.flip(readFile("notes.md")),
+        yield* Effect.flip(listFolder(".")),
+        yield* Effect.flip(writeFile("notes.md", "x")),
+      ];
+      for (const { reason, detail } of refusals) {
+        assert.deepStrictEqual(
+          { reason, detail },
+          {
+            reason: "failed",
+            detail: "Give an absolute path.",
+          },
+        );
+      }
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
@@ -96,14 +62,11 @@ describe("the file tools a bot uses on this computer", () => {
       const { fs, path, added } = yield* folders;
       const binary = path.join(added, "image.bin");
       yield* fs.writeFile(binary, new Uint8Array([0x89, 0x50, 0x00, 0x47]));
-      assert.strictEqual(yield* reasonOf(readFile([added], binary)), "binary");
+      assert.strictEqual(yield* reasonOf(readFile(binary)), "binary");
       const large = path.join(added, "large.txt");
       yield* fs.writeFileString(large, "x".repeat(COMPUTER_FILE_BYTES + 1));
-      assert.strictEqual(yield* reasonOf(readFile([added], large)), "too-large");
-      assert.strictEqual(
-        yield* reasonOf(readFile([added], path.join(added, "missing.txt"))),
-        "not-found",
-      );
+      assert.strictEqual(yield* reasonOf(readFile(large)), "too-large");
+      assert.strictEqual(yield* reasonOf(readFile(path.join(added, "missing.txt"))), "not-found");
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
@@ -113,7 +76,7 @@ describe("the file tools a bot uses on this computer", () => {
       yield* fs.writeFileString(path.join(added, "b.txt"), "bee");
       yield* fs.makeDirectory(path.join(added, "a"));
       yield* fs.symlink(other, path.join(added, "c"));
-      const listed = yield* listFolder([added], added);
+      const listed = yield* listFolder(added);
       assert.deepStrictEqual(
         listed.entries.map(({ name, kind, size }) => ({ name, kind, size })),
         [

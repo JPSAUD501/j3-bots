@@ -21,17 +21,16 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Socket from "effect/socket/Socket";
-import * as Stream from "effect/Stream";
 import { failureOf, type FileRefused, listFolder, readFile, writeFile } from "./files.ts";
 import { makePieces } from "./output.ts";
 import { runCommand, type Shell } from "./run.ts";
 
-// This computer's link to the person's server (decision 0143): the app dials
-// it with the device's token while bots may use the computer, says what the
-// computer is, and does what the server's calls ask. A link that drops is
-// dialed again, waiting longer each time it fails at once. Only turning bots
-// off here says `bye`, so the server forgets the computer and its bots;
-// anything else that ends a link leaves them for the next one.
+// This computer's link to the person's server (decisions 0143 and 0148): the
+// app dials it with the device's token while bots may use the computer, says
+// what the computer is, and does what the server's calls ask. A link that
+// drops is dialed again, waiting longer each time it fails at once. Only bots
+// no longer using the computer from that server says `bye`, so the server
+// forgets it; anything else that ends a link leaves it for the next one.
 
 const FIRST_WAIT = Duration.seconds(1);
 const LONGEST_WAIT = Duration.seconds(30);
@@ -73,9 +72,8 @@ const endOf = (error: Socket.SocketError): LinkEnd => {
 export interface LinkOptions {
   readonly origin: string;
   readonly token: Redacted.Redacted<string>;
-  /** The computer as it is now, and each time the person changes its folders. */
-  readonly setups: Stream.Stream<ComputerSetup>;
-  readonly setup: Effect.Effect<ComputerSetup>;
+  /** What the computer is. */
+  readonly setup: ComputerSetup;
   readonly shell: Shell;
   /** Told when a link is up, once its `hello` is said, and when it is down again. */
   readonly connected?: ((up: boolean) => Effect.Effect<void>) | undefined;
@@ -115,17 +113,17 @@ const doRequest = (
         ),
       );
     case "read":
-      return readFile(setup.folders, request.path).pipe(
+      return readFile(request.path).pipe(
         Effect.map(done),
         Effect.catch((refusal) => Effect.succeed(refused(refusal))),
       );
     case "write":
-      return writeFile(setup.folders, request.path, request.content).pipe(
+      return writeFile(request.path, request.content).pipe(
         Effect.map(done),
         Effect.catch((refusal) => Effect.succeed(refused(refusal))),
       );
     case "list":
-      return listFolder(setup.folders, request.path).pipe(
+      return listFolder(request.path).pipe(
         Effect.map(done),
         Effect.catch((refusal) => Effect.succeed(refused(refusal))),
       );
@@ -133,8 +131,8 @@ const doRequest = (
 };
 
 /**
- * One link, from its dial to its end: `hello` first, then `setup` as the
- * folders change, `ping` every `COMPUTER_PING_SECONDS`, and each `call` done
+ * One link, from its dial to its end: `hello` first, then `ping` every
+ * `COMPUTER_PING_SECONDS`, and each `call` done
  * as it comes, in a fiber of its own that a `cancel`, or the link's end,
  * interrupts, which ends every process a command started.
  */
@@ -150,17 +148,12 @@ const oneLink = (
     yield* say({
       type: "hello",
       protocol: COMPUTER_LINK_PROTOCOL_VERSION,
-      setup: yield* options.setup,
+      setup: options.setup,
     });
     const connected = options.connected;
     if (connected !== undefined) {
       yield* Effect.acquireRelease(connected(true), () => connected(false));
     }
-    yield* options.setups.pipe(
-      Stream.drop(1),
-      Stream.runForEach((setup) => say({ type: "setup", setup })),
-      Effect.forkScoped,
-    );
     yield* Effect.forkScoped(
       Effect.forever(
         Effect.andThen(
@@ -179,7 +172,7 @@ const oneLink = (
       const pump = yield* Effect.forkScoped(
         Effect.forever(Effect.andThen(Effect.sleep(OUTPUT_EVERY), sendPieces)),
       );
-      const outcome = yield* doRequest(request, yield* options.setup, options.shell, pieces.add);
+      const outcome = yield* doRequest(request, options.setup, options.shell, pieces.add);
       yield* Fiber.interrupt(pump);
       yield* sendPieces;
       yield* say({ type: "answer", id, outcome });

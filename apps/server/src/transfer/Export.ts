@@ -119,7 +119,6 @@ const copyDatabase = Effect.fn("transfer.copyDatabase")(function* (
       copy`DELETE FROM phone_abilities`,
       copy`DELETE FROM phone_deliveries`,
       copy`DELETE FROM phone_links`,
-      copy`DELETE FROM computer_bots`,
       copy`DELETE FROM computer_links`,
       copy`DELETE FROM devices`,
       copy`DELETE FROM command_receipts`,

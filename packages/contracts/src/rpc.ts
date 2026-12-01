@@ -163,7 +163,6 @@ import {
   TotpPreview,
 } from "./secrets.ts";
 import { PhoneAbility, PhoneAbilityGrant } from "./phoneAbility.ts";
-import { ComputerGrant } from "./computer.ts";
 import { Section, SectionName } from "./section.ts";
 import { Settings, SettingsChange, TimeZone } from "./settings.ts";
 import { T3CodeRpcs } from "./t3code.ts";
@@ -1419,23 +1418,6 @@ export const ClientRpcs = RpcGroup.make(
       botIds: Schema.NullOr(Schema.Array(BotId).check(Schema.isMaxLength(1_000))),
     },
     success: Schema.Array(PhoneAbilityGrant),
-    error: Conflict,
-  }),
-  /**
-   * What the server keeps of this computer (decision 0143): since when its
-   * link has been on, and the bots that may use it; null while its link is
-   * off. Only the desktop app on that computer reads it.
-   */
-  Rpc.make("computer.grant", { success: Schema.NullOr(ComputerGrant) }),
-  /**
-   * The bots that may use this computer, which take the place of those it
-   * had. A bot that gains or loses it sees its tools change from its next
-   * model call. Fails with `Conflict("computer-link-off")` while the
-   * computer's link is off: the bots use it over its link.
-   */
-  Rpc.make("computer.setBots", {
-    payload: { botIds: Schema.Array(BotId).check(Schema.isMaxLength(1_000)) },
-    success: ComputerGrant,
     error: Conflict,
   }),
 );

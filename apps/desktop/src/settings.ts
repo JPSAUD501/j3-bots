@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { ComputerFolders, DeviceId, Language, UpdateChannel } from "@j3-bots/contracts";
+import { DeviceId, Language, UpdateChannel } from "@j3-bots/contracts";
 import {
   Accelerator,
   Appearance,
@@ -60,15 +60,25 @@ const LocalDevice = Schema.Struct({ id: DeviceId, current: Schema.Boolean });
 
 /**
  * Whether bots may use this computer, over its own link to the server the app
- * is connected to (decision 0143): the server they may use it from (`on`),
- * none until the person turns it on, so connecting to another server leaves
- * it off there; the folders the file tools work in, none until they add one;
- * and the server still owed the `bye` that turning it off says (`byeTo`),
- * when it could not be reached then, so it forgets the computer once it can.
+ * is connected to (decision 0148): on unless the person turned it off
+ * (`off`), on any server; and the server still owed the `bye` said as bots
+ * stop using it from there (`byeTo`), when it could not be reached then, so
+ * it forgets the computer once it can.
  */
 const ComputerLinkSettings = Schema.Struct({
+  off: Schema.Boolean,
+  byeTo: Schema.NullOr(ServerOrigin),
+});
+type ComputerLinkSettings = typeof ComputerLinkSettings.Type;
+
+/**
+ * The computer link as 0.21 kept it: the server bots could use the computer
+ * from, none until the person turned it on, and the folders its file tools
+ * worked in, which only the person added.
+ */
+const ComputerLinkOf021 = Schema.Struct({
   on: Schema.NullOr(ServerOrigin),
-  folders: ComputerFolders,
+  folders: Schema.Array(Schema.String),
   byeTo: Schema.NullOr(ServerOrigin),
 });
 
@@ -149,7 +159,7 @@ const EMPTY: Settings = {
   screenAsked: false,
   browserSpelling: null,
   openLinks: false,
-  computerLink: { on: null, folders: [], byeTo: null },
+  computerLink: { off: false, byeTo: null },
 };
 
 const decodeStored = Schema.decodeUnknownOption(
@@ -168,30 +178,42 @@ const decodeChannel = Schema.decodeUnknownOption(UpdateChannel);
 const decodeMoved = Schema.decodeUnknownOption(MovedAway);
 const decodeQuickAccess = Schema.decodeUnknownOption(Schema.Array(QuickAccessPlace));
 const decodeSpelling = Schema.decodeUnknownOption(Schema.Array(Language));
-const decodeComputerLink = Schema.decodeUnknownOption(ComputerLinkSettings);
+const decodeComputerLinkNow = Schema.decodeUnknownOption(ComputerLinkSettings);
+const decodeComputerLinkOf021 = Schema.decodeUnknownOption(ComputerLinkOf021);
+
+/**
+ * The computer link as kept now, or as 0.21 kept it: on, as it is now by
+ * default, unless it was off there with folders added, which only someone
+ * who had it on did, before turning it off or leaving that server.
+ */
+const decodeComputerLink = (stored: unknown): Option.Option<ComputerLinkSettings> =>
+  Option.orElse(decodeComputerLinkNow(stored), () =>
+    Option.map(decodeComputerLinkOf021(stored), ({ on, folders, byeTo }) => ({
+      off: on === null && folders.length > 0,
+      byeTo,
+    })),
+  );
 const encodeFile = Schema.encodeEffect(Schema.fromJsonString(Settings));
 
 /**
- * Whether bots may use this computer now: the person turned it on for the
- * server the app is connected to, and the app is not running the bots itself,
- * on this computer, where they already work as the person.
+ * Whether bots may use this computer now: the app is connected to a server,
+ * not running the bots itself, on this computer, where they already work as
+ * the person, and the person did not turn it off.
  */
 export const computerLinkOn = (settings: Settings): boolean =>
-  settings.mode === "remote" &&
-  settings.server !== null &&
-  settings.computerLink.on === settings.server;
+  settings.mode === "remote" && settings.server !== null && !settings.computerLink.off;
 
 /**
- * `settings` once the app left the server bots may use this computer from,
- * for another server or for the bots on this computer: off there, owing it
- * the `bye` turning it off says, so it forgets the computer and its bots
- * rather than keep them out of reach. Unchanged while the app is on that
- * server, or bots may not use the computer.
+ * `after`, owing the `bye` to the server bots used this computer from in
+ * `before`, once they no longer may from there: the person turned it off, or
+ * the app left that server, for another or for the bots on this computer. So
+ * it forgets the computer rather than keep it out of reach. Unchanged
+ * otherwise.
  */
-export const leftComputerLink = (settings: Settings): Settings => {
-  const { on } = settings.computerLink;
-  if (on === null || computerLinkOn(settings)) return settings;
-  return { ...settings, computerLink: { ...settings.computerLink, on: null, byeTo: on } };
+export const leftComputerLink = (before: Settings, after: Settings): Settings => {
+  if (!computerLinkOn(before) || before.server === null) return after;
+  if (computerLinkOn(after) && after.server === before.server) return after;
+  return { ...after, computerLink: { ...after.computerLink, byeTo: before.server } };
 };
 
 /**

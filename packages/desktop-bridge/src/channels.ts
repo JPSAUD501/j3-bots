@@ -269,14 +269,10 @@ export const IPC_CHANNELS = {
   makeDefaultBrowser: "j3bots:make-default-browser",
   /** `OpenLinksRequest`, answered with the `DefaultBrowserState` after it. */
   setOpenLinks: "j3bots:set-open-links",
-  /** Answers `ComputerLinkState`: whether bots may use this computer (decision 0143). */
+  /** Answers `ComputerLinkState`: whether bots may use this computer (decision 0148). */
   computerLink: "j3bots:computer-link",
   /** `ComputerOnRequest`, answered with the `ComputerLinkState` after it. */
   setComputerLink: "j3bots:set-computer-link",
-  /** Asks the person for a folder the file tools work in; answers the `ComputerLinkState` after it. */
-  addComputerFolder: "j3bots:add-computer-folder",
-  /** `ComputerFolderRequest`, answered with the `ComputerLinkState` after it. */
-  removeComputerFolder: "j3bots:remove-computer-folder",
   /**
    * `AppWindowTarget`: shows that app in a window of its own, made for it or,
    * where it already has one, brought forward. Not answered.
@@ -509,10 +505,6 @@ export interface DesktopBridge {
   readonly computerLink: () => Promise<unknown>;
   /** Lets bots use this computer, or stops them (a `ComputerOnRequest`). */
   readonly setComputerLink: (on: boolean) => Promise<unknown>;
-  /** Asks the person for a folder the file tools work in. */
-  readonly addComputerFolder: () => Promise<unknown>;
-  /** Takes a folder away from the file tools (a `ComputerFolderRequest`). */
-  readonly removeComputerFolder: (folder: string) => Promise<unknown>;
   /** Shows an app in a window of its own (an `AppWindowTarget`). */
   readonly openAppWindow: (target: unknown) => void;
   /** Asks J3 Link for Chrome (a `ChromeLinkRequest`); answers its `ChromeLinkState`. */

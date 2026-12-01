@@ -307,8 +307,6 @@ describe("the desktop bridge", () => {
       setOpenLinks: call,
       computerLink: call,
       setComputerLink: call,
-      addComputerFolder: call,
-      removeComputerFolder: call,
       openAppWindow: call,
       chromeLink: call,
       onChromeLink: call,

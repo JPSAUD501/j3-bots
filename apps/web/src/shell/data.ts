@@ -112,16 +112,6 @@ import type { BotAppServer } from "../components/apps/access";
  * the services' keys and OpenRouter's models, and a dictation with this
  * device's microphone for its test.
  */
-/**
- * Settings → This computer: the switch and the folders, which the desktop app
- * keeps, and the bots that may use it, which the server keeps.
- */
-export interface ComputerIntents extends DesktopComputer {
-  readonly bots: () => Promise<ReadonlyArray<BotId> | null>;
-  /** Answers the bots as the server has them then, or null when it did not save. */
-  readonly setBots: (botIds: ReadonlyArray<BotId>) => Promise<ReadonlyArray<BotId> | null>;
-}
-
 export type VoiceSettingsIntents = Pick<
   VoiceClient,
   "openCloudKeys" | "cloudModels" | "setCloudKey" | "dictate"
@@ -563,10 +553,10 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps"> {
   readonly shortcut?: DesktopShortcut;
   /**
    * In the desktop app connected to a server that has it, whether bots may
-   * use this computer (decision 0143). Absent in a browser, on this
-   * computer's own server, and facing a server without it.
+   * use this computer (decision 0148), which the app keeps. Absent in a
+   * browser, on this computer's own server, and facing a server without it.
    */
-  readonly computer?: ComputerIntents;
+  readonly computer?: DesktopComputer;
   /** In the desktop app, what quick access reads of the window in front. Absent in a browser. */
   readonly lookingAt?: DesktopLookingAt;
   /** In the desktop app, the languages its browser checks spelling in. Absent in a browser. */

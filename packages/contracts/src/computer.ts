@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as Schema from "effect/Schema";
-import { BotId, PositiveInt } from "./base.ts";
+import { PositiveInt } from "./base.ts";
 
-// The computer link (decision 0143): the desktop app on a person's computer
-// keeps a link of its own to their server, as an Android phone does
-// (decision 0128), and the bots they chose run commands and work on files
-// there through it.
+// The computer link (decisions 0143 and 0148): the desktop app on a person's
+// computer keeps a link of its own to their server, as an Android phone does
+// (decision 0128), and their bots run commands and work on files there
+// through it.
 
 /**
  * The computer link's own version, apart from `PROTOCOL_VERSION`: an app and
@@ -43,25 +43,17 @@ export const ComputerPath = Schema.String.check(
   Schema.isMaxLength(MAX_COMPUTER_PATH),
 );
 
-/** The most folders a person adds for the file tools. */
-export const MAX_COMPUTER_FOLDERS = 32;
-
-/** The folders the file tools work in, as the person added them. */
-export const ComputerFolders = Schema.Array(ComputerPath).check(
-  Schema.isMaxLength(MAX_COMPUTER_FOLDERS),
-);
-
 /**
  * What a computer says of itself: its system, the shell a command runs in
  * (`powershell` on Windows, the person's login shell elsewhere, by its path),
- * the person's home folder, where a command runs when it names none, and the
- * folders the file tools work in.
+ * and the person's home folder, where a command runs when it names none.
+ * An app from before 0.22 also says the folders it kept its file tools to,
+ * which the server passes over.
  */
 export const ComputerSetup = Schema.Struct({
   system: ComputerSystem,
   shell: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(MAX_COMPUTER_PATH)),
   home: ComputerPath,
-  folders: ComputerFolders,
 });
 export type ComputerSetup = typeof ComputerSetup.Type;
 
@@ -91,7 +83,7 @@ export const COMPUTER_OUTPUT_PIECE = 2_000;
 
 /**
  * The longest frame a computer's link says, in characters, but an answer to a
- * call: a hello with every folder fits. A longer one ends the link.
+ * call. A longer one ends the link.
  */
 export const COMPUTER_FRAME_LENGTH = 64 * 1024;
 
@@ -106,7 +98,7 @@ const someText = (maximum: number) =>
 
 /**
  * Each thing a bot asks of a computer: run a command, or read, write or list
- * within the folders the person added. A work step that used a computer says
+ * a file or folder. A work step that used a computer says
  * which it was (`StepComputer`).
  */
 export const COMPUTER_ACTIONS = ["run", "read", "write", "list"] as const;
@@ -116,8 +108,8 @@ export type ComputerAction = typeof ComputerAction.Type;
 /**
  * What a `call` asks of a computer. `run` runs `command` in the computer's
  * shell, in `cwd` or the home folder, for at most `seconds`. `read`, `write`
- * and `list` work on `path` only within the folders the person added, which
- * the computer checks, links followed.
+ * and `list` work on `path`, an absolute path, anywhere the person's account
+ * reaches, as a command does.
  */
 export const ComputerRequest = Schema.Union([
   Schema.Struct({
@@ -179,14 +171,12 @@ export type ComputerResult<A extends ComputerAction> = (typeof COMPUTER_RESULTS)
 
 /**
  * Why a computer did not do what a call asked. `off`: the person turned bots
- * off there since. `outside`: the path is not within the folders they added.
- * `not-found`: no such file or folder. `too-large`: a file larger than
+ * off there since. `not-found`: no such file or folder. `too-large`: a file larger than
  * `COMPUTER_FILE_BYTES`. `binary`: a file that is not text. `failed`:
  * anything else, as a command that could not start.
  */
 export const ComputerFailure = Schema.Literals([
   "off",
-  "outside",
   "not-found",
   "too-large",
   "binary",
@@ -211,12 +201,11 @@ export type ComputerOutcome = typeof ComputerOutcome.Type;
 /**
  * What a computer's link says, as JSON text (`HTTP_PATHS.computerLink`).
  * `hello` comes first, once: the link's version and the computer's setup.
- * `setup` when the folders change. `ping` every `COMPUTER_PING_SECONDS`.
+ * `ping` every `COMPUTER_PING_SECONDS`.
  * `output` while a command runs: the newest of what it wrote, which the
  * person sees on the step. `answer` once the computer has done what a `call`
  * asked, or could not. `bye` when the person turns bots off there, or the app
- * leaves the server: the server forgets the computer and the bots chosen for
- * it, and closes the link. A link that only says goodbye says `bye` first, in
+ * leaves the server: the server forgets the computer, and closes the link. A link that only says goodbye says `bye` first, in
  * place of the `hello`.
  *
  * The server passes over a frame it does not know.
@@ -227,7 +216,6 @@ export const ComputerClientFrame = Schema.Union([
     protocol: PositiveInt,
     setup: ComputerSetup,
   }),
-  Schema.Struct({ type: Schema.Literal("setup"), setup: ComputerSetup }),
   Schema.Struct({ type: Schema.Literal("ping") }),
   Schema.Struct({
     type: Schema.Literal("output"),
@@ -269,13 +257,3 @@ export const COMPUTER_CLOSE_CODES = {
   silent: 4408,
   invalid: 1008,
 } as const;
-
-/**
- * What the server keeps of this computer, for its own app: since when its
- * link has been on, and the bots that may use it.
- */
-export const ComputerGrant = Schema.Struct({
-  linkedAt: Schema.DateTimeUtc,
-  botIds: Schema.Array(BotId).check(Schema.isMaxLength(1_000)),
-});
-export type ComputerGrant = typeof ComputerGrant.Type;

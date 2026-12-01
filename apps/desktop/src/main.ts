@@ -704,7 +704,7 @@ const program = Effect.gen(function* () {
   });
   yield* serveChromeLinkPage({ chromeLink, main: window, fromApp });
   // Bots on the person's server use this computer while they let them, the window closed or not.
-  yield* Computer.serve({ fromApp, window, serverLink: browserApp.serverLink });
+  yield* Computer.serve({ fromApp, serverLink: browserApp.serverLink });
 
   // Quit, from the tray, the menu or the system, waits for the server this
   // computer runs to stop, and for a move under way to end, its export kept
