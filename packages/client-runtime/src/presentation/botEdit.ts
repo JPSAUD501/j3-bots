@@ -106,9 +106,8 @@ export function botPatch(bot: Bot, edits: BotEdits, engine: EngineStatus | null)
     if (edit === null) continue;
     const trimmed = edit.trim();
     if (trimmed === bot.profile[field]) continue;
-    // A title, once a bot has one, is never taken away: it says what the bot
-    // is for (decision 0101). A bot from before titles saves without one.
-    const decoded = field === "title" && trimmed === "" ? Option.none() : decoders[field](trimmed);
+    // A title emptied takes the bot's away (decision 0149).
+    const decoded = decoders[field](trimmed);
     if (Option.isNone(decoded)) invalid.add(field);
     else profile[field] = decoded.value;
   }

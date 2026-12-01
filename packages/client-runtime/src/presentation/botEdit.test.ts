@@ -64,11 +64,11 @@ describe("botPatch", () => {
     });
   });
 
-  it("refuses to empty a title the bot has, and saves a bot that never had one", () => {
+  it("empties a title the bot has, and saves a bot that never had one", () => {
     const titled = { ...scout, profile: { ...scout.profile, title: "Research" } };
     expect(botPatch(titled, { ...noBotEdits, title: "  " }, null)).toEqual({
-      _tag: "invalid",
-      fields: new Set(["title"]),
+      _tag: "changes",
+      changes: { profile: { title: "" } },
     });
     expect(botPatch(scout, { ...noBotEdits, title: "", permissionMode: "auto" }, null)).toEqual({
       _tag: "changes",

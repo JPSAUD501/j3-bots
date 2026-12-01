@@ -940,7 +940,7 @@ export const layer = Layer.effect(
                     commandId: commandIdOf(call.requestId),
                     draft: {
                       name: input.name,
-                      title: input.title,
+                      ...(input.title === undefined ? {} : { title: input.title }),
                       ...(input.job === undefined ? {} : { job: input.job }),
                       hidden: !input.listed,
                       ...(input.model === undefined ? {} : modelSettingsOf(input.model)),

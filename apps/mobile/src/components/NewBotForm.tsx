@@ -21,10 +21,9 @@ type FormState =
 /**
  * A name, a title, a look, whether the bot becomes the primary one, and
  * whether it stays behind the scenes; the bot asks the rest itself. The name
- * makes it a person and the title says what it is for, so Create needs both;
- * pressed with a name and no title, it says the title is missing. The look
- * starts as the one the server would give it, which sits apart from the bots
- * there are. It runs on the model a new bot gets unless the operator picks
+ * makes it a person, and the title, which the field invites but Create does
+ * not need, says what it is for (decision 0149). The look starts as the one
+ * the server would give it, which sits apart from the bots there are. It runs on the model a new bot gets unless the operator picks
  * another, with its effort and speed. `onCreated` gets the new bot once it
  * exists.
  */
@@ -39,8 +38,6 @@ export function NewBotForm(props: {
   const client = useJ3Client();
   const [name, setName] = useState("");
   const [title, setTitle] = useState("");
-  // Said once Create was pressed without a title, until one is typed.
-  const [titleMissing, setTitleMissing] = useState(false);
   const [primary, setPrimary] = useState(false);
   const [hidden, setHidden] = useState(false);
   const bots = useBots();
@@ -63,7 +60,7 @@ export function NewBotForm(props: {
       : (picked ?? freeAvatar([...bots.values()].map((bot) => bot.profile.avatar)));
   const trimmed = name.trim();
   const trimmedTitle = title.trim();
-  const ready = trimmed !== "" && trimmedTitle !== "" && state._tag !== "creating";
+  const ready = trimmed !== "" && state._tag !== "creating";
   return (
     <View className="gap-4">
       <TextField
@@ -84,10 +81,8 @@ export function NewBotForm(props: {
         placeholder={t("newBot.titleField.placeholder")}
         maxLength={PROFILE_LIMITS.title}
         readOnly={state._tag === "creating"}
-        error={titleMissing ? t("editBot.title.required") : null}
         onChange={(text) => {
           setTitle(text);
-          setTitleMissing(false);
           props.onTypedChange?.(trimmed !== "" || text.trim() !== "");
         }}
       />
@@ -130,9 +125,8 @@ export function NewBotForm(props: {
         <Button
           variant="primary"
           label={t("firstRun.create.submit")}
-          disabled={trimmed === "" || state._tag === "creating"}
+          disabled={!ready}
           onPress={() => {
-            if (trimmedTitle === "") setTitleMissing(true);
             if (!ready) return;
             setState({ _tag: "creating", avatar });
             const draft = {

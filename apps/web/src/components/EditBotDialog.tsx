@@ -103,7 +103,7 @@ export function EditBotForm({
     return fieldProblem === null ? null : (
       <p id={errorIds[field]} className="text-xs text-blocked">
         {fieldProblem === "required"
-          ? t(field === "title" ? "editBot.title.required" : "editBot.name.required")
+          ? t("editBot.name.required")
           : t("editBot.tooLong", { max: PROFILE_LIMITS[field] })}
       </p>
     );

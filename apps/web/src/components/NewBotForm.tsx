@@ -21,8 +21,9 @@ import { Checkbox } from "./ui/checkbox";
 import { lineField } from "./ui/field";
 
 /**
- * What the form creates: a name and a title, whether the bot becomes the
- * primary one or stays behind the scenes, and its look.
+ * What the form creates: a name and a title, empty when none was typed,
+ * whether the bot becomes the primary one or stays behind the scenes, and
+ * its look.
  */
 export interface NewBot {
   readonly name: string;
@@ -60,11 +61,11 @@ type FormState =
 /**
  * A name, a title, a look, whether the bot becomes the primary one and
  * whether it stays behind the scenes; the bot asks the rest itself. The name
- * makes it a person and the title says what it is for, so Create needs both.
- * The look starts as the one the server would give it, which sits apart from
- * the bots there are. Create stays focusable while it cannot act, and
- * pressing it then does nothing, as in pairing and the composer; pressed
- * with a name and no title, it says the title is missing.
+ * makes it a person, and the title, which the field invites but Create does
+ * not need, says what it is for (decision 0149). The look starts as the one
+ * the server would give it, which sits apart from the bots there are. Create
+ * stays focusable while it cannot act, and pressing it then does nothing, as
+ * in pairing and the composer.
  */
 export function NewBotForm({
   bots,
@@ -78,13 +79,10 @@ export function NewBotForm({
   const { t } = useI18n();
   const nameId = useId();
   const titleId = useId();
-  const titleErrorId = useId();
   const hideHintId = useId();
   const modelId = useId();
   const [name, setName] = useState("");
   const [title, setTitle] = useState("");
-  // Said once Create was pressed without a title, until one is typed.
-  const [titleMissing, setTitleMissing] = useState(false);
   const [primary, setPrimary] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [picked, setPicked] = useState<AvatarChoice | null>(null);
@@ -105,9 +103,7 @@ export function NewBotForm({
       : (picked ?? freeAvatar(bots.map((bot) => bot.profile.avatar)));
   const trimmed = name.trim();
   const trimmedTitle = title.trim();
-  // With a name, Create acts: it creates, or says the title is missing.
-  const pressable = trimmed !== "" && state._tag !== "creating";
-  const ready = pressable && trimmedTitle !== "";
+  const ready = trimmed !== "" && state._tag !== "creating";
   const unsaved = trimmed !== "" || trimmedTitle !== "";
   useEffect(() => {
     if (!unsaved || onUnsavedChange === undefined) return;
@@ -119,7 +115,6 @@ export function NewBotForm({
       className={cn("flex flex-col gap-3", className)}
       onSubmit={(event) => {
         event.preventDefault();
-        if (pressable && trimmedTitle === "") setTitleMissing(true);
         if (!ready) return;
         setState({ _tag: "creating", avatar });
         // A created bot opens, which takes the form off the screen: until then it stays
@@ -157,19 +152,10 @@ export function NewBotForm({
         value={title}
         maxLength={PROFILE_LIMITS.title}
         autoComplete="off"
-        onChange={(event) => {
-          setTitle(event.currentTarget.value);
-          setTitleMissing(false);
-        }}
+        onChange={(event) => setTitle(event.currentTarget.value)}
         placeholder={t("newBot.titleField.placeholder")}
         className={lineField}
-        {...(titleMissing ? { "aria-invalid": true, "aria-describedby": titleErrorId } : {})}
       />
-      {titleMissing && (
-        <p id={titleErrorId} className="text-xs text-blocked">
-          {t("editBot.title.required")}
-        </p>
-      )}
       <AvatarPicker
         value={avatar}
         onChange={setPicked}
@@ -220,7 +206,7 @@ export function NewBotForm({
       </p>
       <div className="flex flex-wrap justify-end gap-2">
         <Button onClick={onCancel}>{t("newBot.cancel")}</Button>
-        <Button type="submit" variant="primary" aria-disabled={!pressable}>
+        <Button type="submit" variant="primary" aria-disabled={!ready}>
           {t("firstRun.create.submit")}
         </Button>
       </div>

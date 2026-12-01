@@ -128,7 +128,7 @@ function EditBotForm({
     return fieldProblem === null
       ? null
       : fieldProblem === "required"
-        ? t(field === "title" ? "editBot.title.required" : "editBot.name.required")
+        ? t("editBot.name.required")
         : t("editBot.tooLong", { max: PROFILE_LIMITS[field] });
   };
 

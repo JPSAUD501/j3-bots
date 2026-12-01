@@ -332,10 +332,13 @@ describe("templateStart", () => {
     ).toEqual({ template, model: template.model });
   });
 
-  it("creates a bot from a template with no title only once the operator gives one", () => {
+  it("creates a bot from a template with no title with the one the operator gives, or none", () => {
     const untitled = { ...template, profile: { ...template.profile, title: "" } };
     const start = templateStart(untitled, engine(provider("claude", "claude-code", ready, "opus")));
-    expect(templateSubmission(untitled, start, noTemplatePicks, "  ")).toBeNull();
+    expect(templateSubmission(untitled, start, noTemplatePicks, "  ")).toEqual({
+      template: untitled,
+      model: template.model,
+    });
     expect(templateSubmission(untitled, start, noTemplatePicks, " Market research ")).toEqual({
       template: { ...untitled, profile: { ...untitled.profile, title: "Market research" } },
       model: template.model,
@@ -344,10 +347,10 @@ describe("templateStart", () => {
     expect(
       templateSubmission(template, start, noTemplatePicks, "Other")?.template.profile.title,
     ).toBe("Research");
-    // A title of spaces alone is none: the operator is asked, and their title is the one used.
+    // A title of spaces alone is none: the operator is offered the field, and their title is the one used.
     const blank = { ...template, profile: { ...template.profile, title: "   " } };
     expect(templateAsksTitle(blank)).toBe(true);
-    expect(templateSubmission(blank, start, noTemplatePicks, "")).toBeNull();
+    expect(templateSubmission(blank, start, noTemplatePicks, "")?.template.profile.title).toBe("");
     expect(
       templateSubmission(blank, start, noTemplatePicks, "Market research")?.template.profile.title,
     ).toBe("Market research");

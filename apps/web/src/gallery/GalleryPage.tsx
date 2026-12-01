@@ -1288,7 +1288,7 @@ const longTitled = team.roster.flatMap((item) =>
 function RosterSection() {
   return (
     <Section title="Roster rows">
-      <Labeled label="Each bot's name over its title, then its status line; a room, and Moss, a bot from before titles, in two lines">
+      <Labeled label="Each bot's name over its title, then its status line; a room, and Moss, a bot with no title, in two lines">
         <ul className="flex w-(--layout-roster-width) max-w-full flex-col gap-px rounded-md bg-sidebar p-2">
           {team.roster.map((item, index) => (
             <li key={item._tag === "bot" ? item.bot.id : item.room.id}>
@@ -3599,7 +3599,7 @@ function ComposerDemo({
 function ComposerSection() {
   return (
     <Section title="Conversation header and composer">
-      <Labeled label="Headers: a working bot, a waiting bot and a blocked bot, each its face and its name over its title; Moss, a bot from before titles, by its name alone; a room with work under way, the same room while its work stops, a room at rest. None offers Stop: it is in the details">
+      <Labeled label="Headers: a working bot, a waiting bot and a blocked bot, each its face and its name over its title; Moss, a bot with no title, by its name alone; a room with work under way, the same room while its work stops, a room at rest. None offers Stop: it is in the details">
         <div className="flex flex-col gap-2">
           {(
             [

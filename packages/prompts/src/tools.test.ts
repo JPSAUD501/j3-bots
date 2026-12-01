@@ -65,10 +65,10 @@ describe("j3 tools", () => {
     expect(accepts("list_teammates", { all: true })).toBe(false);
   });
 
-  it("makes a bot only with a title and a place, and a room in its default place", () => {
+  it("makes a bot with a title or none, never a blank one, in a place, and a room in its default place", () => {
     const bot = { name: "Lia", title: "Bakery competitors", listed: true };
     expect(accepts("create_bot", bot)).toBe(true);
-    expect(accepts("create_bot", { name: "Lia", listed: true })).toBe(false);
+    expect(accepts("create_bot", { name: "Lia", listed: true })).toBe(true);
     expect(accepts("create_bot", { ...bot, title: "  " })).toBe(false);
     expect(accepts("create_bot", { name: "Lia", title: "Bakery competitors" })).toBe(false);
     const room = { name: "Launch", members: ["bot_1"], kickoff: "Let's start.", with_user: true };

@@ -62,7 +62,7 @@ type Page = "main" | "sections" | "more";
  * or unpin it, in the Pinned strip move it left or right, put it in a section, make it the primary bot, move it behind
  * the scenes, and under More what its details offer (the details, its
  * profile, sharing it as a template, a fresh start and deleting it). A bot
- * from before titles offers first to give it one. A bot behind the scenes,
+ * with no title offers first to give it one. A bot behind the scenes,
  * which a search finds, offers Bring back to the list in place of Pin and
  * Move behind the scenes. The system's Back on a page a row opened goes back
  * to the first page. Sections and Mark as unread are offered once the roster
@@ -162,7 +162,7 @@ export function BotMenu({
               },
             },
       ];
-  // A bot from before titles: the way to give it one, until it has one.
+  // A bot with no title: the way to give it one, until it has one.
   const naming: ReadonlyArray<MenuEntry> =
     bot.profile.title === ""
       ? [
