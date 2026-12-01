@@ -33,6 +33,7 @@ import {
   type SecretRequestAnswer,
   type Sequence,
 } from "@j3-bots/contracts";
+import { targetKey } from "../presentation/targetKey.ts";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -69,17 +70,6 @@ import { makeKeyed } from "./keyed.ts";
 
 /** How many older entries one scroll back reads. */
 const HISTORY_PAGE = 50;
-
-export const targetKey = (target: EntryTarget) => {
-  switch (target._tag) {
-    case "conversation":
-      return `conversation:${target.botId}`;
-    case "room":
-      return `room:${target.roomId}`;
-    case "telegram":
-      return `telegram:${target.botId}`;
-  }
-};
 
 const decodeBotId = Schema.decodeUnknownOption(BotId);
 const decodeRoomId = Schema.decodeUnknownOption(RoomId);

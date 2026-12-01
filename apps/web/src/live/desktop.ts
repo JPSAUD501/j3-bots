@@ -50,6 +50,7 @@ import {
   type MovedAway,
   UseThisComputerResult,
   NetworkState,
+  NotificationActed,
   NotificationClick,
   type NotificationRequest,
   PhoneAccess,
@@ -202,8 +203,15 @@ export interface Desktop {
   readonly notify: (request: NotificationRequest) => void;
   /** Closes the notifications `pairing`, which ended, received. */
   readonly closeNotifications: (pairing: DeviceId) => void;
+  /** Closes the notifications of `target`, which was read. */
+  readonly takeBackNotifications: (target: AppTarget) => void;
   /** Calls `listener` with each notification the operator clicks; answers a function that stops it. */
   readonly onNotificationClick: (listener: (click: NotificationClick) => void) => () => void;
+  /**
+   * Calls `listener` with each reply or Mark as read from a notification;
+   * answers a function that stops it.
+   */
+  readonly onNotificationAction: (listener: (acted: NotificationActed) => void) => () => void;
   /**
    * Calls `listener` with each link to the app the operator follows, starting
    * with one that arrived before; answers a function that stops it.
@@ -426,6 +434,7 @@ const decodeOpen = Schema.decodeUnknownOption(OpenResult);
 const decodeNetwork = Schema.decodeUnknownOption(NetworkState);
 const decodeStatus = Schema.decodeUnknownOption(UpdateStatus);
 const decodeClick = Schema.decodeUnknownOption(NotificationClick);
+const decodeActed = Schema.decodeUnknownOption(NotificationActed);
 const decodeLink = Schema.decodeUnknownOption(AppLink);
 const decodeCommand = Schema.decodeUnknownOption(ShellCommand);
 const decodeCue = Schema.decodeUnknownOption(QuickAccessCue);
@@ -602,9 +611,20 @@ export const desktop: Desktop | null = Option.match(Option.fromNullOr(hostedBrid
     closeNotifications: (pairing) => {
       bridge.closeNotifications({ pairing });
     },
+    takeBackNotifications: (target) => {
+      bridge.takeBackNotifications({ target });
+    },
     onNotificationClick: (listener) => {
       const stop: unknown = bridge.onNotificationClick((click: unknown) =>
         Option.map(decodeClick(click), listener),
+      );
+      return () => {
+        if (typeof stop === "function") stop();
+      };
+    },
+    onNotificationAction: (listener) => {
+      const stop: unknown = bridge.onNotificationAction((acted: unknown) =>
+        Option.map(decodeActed(acted), listener),
       );
       return () => {
         if (typeof stop === "function") stop();

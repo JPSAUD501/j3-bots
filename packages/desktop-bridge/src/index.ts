@@ -8,9 +8,11 @@ import {
   DeviceId,
   DeviceToken,
   EntryId,
+  EntryOrder,
   Label,
   Language,
   LookingAt,
+  MessageText,
   PairBotIds,
   PairingCode,
   RoutineId,
@@ -607,21 +609,66 @@ export const Png = Schema.Uint8Array.check(
 );
 
 /**
+ * What a bot's message's notification offers beside a click, worded in the
+ * page's language: Mark as read, and Reply while previews are on. The app
+ * shows them where the system's notifications take them (macOS and Windows).
+ */
+export const NotificationActions = Schema.Struct({
+  /** The place of the message it shows: a reply or Mark as read reads up to it, never past. */
+  readThrough: EntryOrder,
+  /** Mark as read's label. */
+  markRead: Label,
+  /** Reply, with its field's placeholder; `null` while previews are off. */
+  reply: Schema.NullOr(Schema.Struct({ placeholder: Label })),
+});
+export type NotificationActions = typeof NotificationActions.Type;
+
+/**
  * A notification the page shows, as it asks the app to put it on the
  * system's screen: its text and icon, the conversation or room it is about,
- * and the pairing that received it.
+ * the pairing that received it, and what it offers beside a click.
  */
 export const NotificationRequest = Schema.Struct({
-  /** The entry it is about: the app shows one notification per entry. */
+  /** The entry it is about. */
   entryId: EntryId,
+  /**
+   * A bot's message: the app shows one notification per conversation or
+   * room, the newest message's in place of the one before (decision 0147).
+   * Anything else, a card, shows one per entry.
+   */
+  message: Schema.Boolean,
   title: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1024)),
   body: Schema.String.check(Schema.isMaxLength(4096)),
-  /** The still avatar of what it is about, or `null` for the app's icon. */
+  /** The still avatar of the bot that wrote, or `null` for the app's icon. */
   icon: Schema.NullOr(Png),
   target: AppTarget,
   pairing: DeviceId,
+  /** `null` for a card, which only a click opens, and for a message whose place the server did not say. */
+  actions: Schema.NullOr(NotificationActions),
 });
 export type NotificationRequest = typeof NotificationRequest.Type;
+
+/**
+ * What the operator did from a notification's actions, as the main process
+ * hands it to the page: a reply, whose text the page sends as a message
+ * written in the app, or Mark as read. Either reads the conversation or room
+ * up to the message the notification showed (`readThrough`), and only while
+ * the page still follows the pairing that received it.
+ */
+export const NotificationActed = Schema.Union([
+  Schema.TaggedStruct("reply", {
+    target: AppTarget,
+    pairing: DeviceId,
+    readThrough: EntryOrder,
+    text: MessageText.check(Schema.isMinLength(1)),
+  }),
+  Schema.TaggedStruct("read", { target: AppTarget, pairing: DeviceId, readThrough: EntryOrder }),
+]);
+export type NotificationActed = typeof NotificationActed.Type;
+
+/** A conversation or room read, whose notifications the page asks the app to take back. */
+export const TakeBackNotificationsRequest = Schema.Struct({ target: AppTarget });
+export type TakeBackNotificationsRequest = typeof TakeBackNotificationsRequest.Type;
 
 /** A pairing that ended, whose notifications the page asks the app to close. */
 export const CloseNotificationsRequest = Schema.Struct({ pairing: DeviceId });
@@ -1044,7 +1091,9 @@ export const HostedBridge = Schema.Struct({
   reportSaving: Callable,
   notify: Callable,
   closeNotifications: Callable,
+  takeBackNotifications: Callable,
   onNotificationClick: Callable,
+  onNotificationAction: Callable,
   onAppLink: Callable,
   reportLanguage: Callable,
   reportAppearance: Callable,

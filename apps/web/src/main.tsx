@@ -8,7 +8,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { listenForAppLinks } from "./live/appLinks";
 import { desktop } from "./live/desktop";
-import { listenForNotificationClicks } from "./live/notify";
+import { listenForNotificationClicks } from "./live/notificationAnswers";
 import {
   LinkedPairingCode,
   linkedCode,

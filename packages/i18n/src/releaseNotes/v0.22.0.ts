@@ -134,6 +134,26 @@ const mediaControls: Feature = {
   pulls: [523],
 };
 
+const answerFromComputer: Feature = {
+  title: {
+    en: "Reply and mark as read from a notification on your computer",
+    "pt-BR": "Responda e marque como lida pela notificação no computador",
+  },
+  body: [
+    {
+      en: "On a Mac or a Windows computer, the desktop app’s notification of a bot’s message has Mark as read, and Reply while notifications show what the bot wrote. A reply goes as a message you wrote in the app, and the conversation is read up to the message you saw, so one the bot wrote meanwhile stays unread. If a reply can’t be sent, the app says so. The desktop app keeps one notification for each conversation or room, the newest in place of the one before.",
+      "pt-BR":
+        "Num Mac ou num computador com Windows, a notificação do app para computador de uma mensagem de um bot tem Marcar como lida, e Responder enquanto as notificações mostram o que o bot escreveu. A resposta vai como uma mensagem que você escreveu no app, e a conversa fica lida até a mensagem que você viu, então uma que o bot escreveu nesse meio-tempo continua não lida. Se uma resposta não puder ser enviada, o app avisa. O app para computador mantém uma notificação para cada conversa ou sala, a mais nova no lugar da anterior.",
+    },
+    {
+      en: "In Chrome and other Chromium browsers, the installed web app’s notification has Mark as read. A browser keeps one notification for each conversation or room, the newest in place of the one before, with the face of the bot that wrote. Once you read a conversation anywhere, its notifications leave your computer.",
+      "pt-BR":
+        "No Chrome e em outros navegadores Chromium, a notificação do app web instalado tem Marcar como lida. O navegador mantém uma notificação para cada conversa ou sala, a mais nova no lugar da anterior, com o rosto do bot que escreveu. Depois que você lê uma conversa em qualquer lugar, as notificações dela saem do seu computador.",
+    },
+  ],
+  pulls: [547],
+};
+
 export const v0_22_0: ReleaseNotes = {
   version: "0.22.0",
   summary: {
@@ -168,7 +188,7 @@ export const v0_22_0: ReleaseNotes = {
   areas: [
     {
       title: { en: "Notifications", "pt-BR": "Notificações" },
-      features: [previews, androidConversations],
+      features: [previews, androidConversations, answerFromComputer],
     },
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
@@ -222,6 +242,20 @@ export const v0_22_0: ReleaseNotes = {
             en: "The Android app’s conversation notifications, their faces, Reply, Mark as read and what a locked phone shows were built and compiled, not yet tried on a phone.",
             "pt-BR":
               "As notificações de conversa do app Android, os rostos, Responder, Marcar como lida e o que um celular bloqueado mostra foram feitos e compilados, ainda não testados num celular.",
+          },
+        },
+        {
+          text: {
+            en: "Reply and Mark as read in the desktop app’s notifications were checked by tests, not yet on a Mac or a Windows computer.",
+            "pt-BR":
+              "Responder e Marcar como lida nas notificações do app para computador foram conferidos por testes, ainda não num Mac nem num computador com Windows.",
+          },
+        },
+        {
+          text: {
+            en: "Mark as read in a browser’s notification, and notifications leaving once their conversation is read, were checked by tests, not yet in a browser.",
+            "pt-BR":
+              "Marcar como lida na notificação do navegador, e as notificações saindo depois que a conversa é lida, foram conferidos por testes, ainda não num navegador.",
           },
         },
         {

@@ -80,8 +80,8 @@ import {
   type ConversationState,
   Conversations,
   messageStatus,
-  targetKey,
 } from "../src/stores/Conversations.ts";
+import { targetKey } from "../src/presentation/targetKey.ts";
 import { Details, memorySaveKey } from "../src/stores/Details.ts";
 import { Devices } from "../src/stores/Devices.ts";
 import { type DraftFile, Drafts, type WindowContext } from "../src/stores/Drafts.ts";

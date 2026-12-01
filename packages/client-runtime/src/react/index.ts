@@ -37,7 +37,8 @@ import type {
 import { type ActionState, cardAction } from "../intents/Actions.ts";
 import type { Readable } from "../Store.ts";
 import type { BrowserViewSize } from "../stores/browserView.ts";
-import { type ConversationState, type Revealed, targetKey } from "../stores/Conversations.ts";
+import { targetKey } from "../presentation/targetKey.ts";
+import type { ConversationState, Revealed } from "../stores/Conversations.ts";
 import type { Draft } from "../stores/Drafts.ts";
 import type { RoutineRuns } from "../stores/Details.ts";
 import type { Loaded } from "../stores/reads.ts";

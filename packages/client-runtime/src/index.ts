@@ -147,8 +147,8 @@ export {
   type Readdressing,
   type Revealed,
   type SecretAnswer,
-  targetKey,
 } from "./stores/Conversations.ts";
+export { targetKey } from "./presentation/targetKey.ts";
 export {
   type BotChanges,
   type BotDraft,

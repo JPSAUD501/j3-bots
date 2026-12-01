@@ -1330,6 +1330,13 @@ export const Notification = Schema.Struct({
   botId: BotId,
   kind: NotificationKind,
   /**
+   * The entry's place in its conversation or room: what `entries.markRead`
+   * takes, so a reply or Mark as read from the notification reads up to the
+   * entry it showed and never past it. Absent from a server that predates
+   * it, where a client offers neither.
+   */
+  order: Schema.optionalKey(EntryOrder),
+  /**
    * The first line of the entry's text, at most `PREVIEW_LENGTH` characters:
    * the message, the question or the action. Null when the operator does not
    * allow previews, or when the entry has no text of its own, and always for

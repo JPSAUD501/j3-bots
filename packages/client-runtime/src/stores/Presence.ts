@@ -7,7 +7,7 @@ import * as PubSub from "effect/PubSub";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { Connection } from "../connection/Connection.ts";
-import { targetKey } from "./Conversations.ts";
+import { targetKey } from "../presentation/targetKey.ts";
 
 /** What the operator is looking at, and the pairing it was set under. */
 interface View {
