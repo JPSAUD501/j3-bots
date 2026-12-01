@@ -326,6 +326,7 @@ describe("the desktop bridge", () => {
     const png = pngOf(192, 192);
     const request = {
       entryId: "entry-1",
+      message: true,
       title: "Wren",
       body: "The draft is ready.",
       icon: png,
