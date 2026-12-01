@@ -300,6 +300,7 @@ const phoneForEveryBot: Feature = {
     en: "Settings → Phone → What bots can use, in the Android app.",
     "pt-BR": "Configurações → Celular → O que os bots podem usar, no app Android.",
   },
+  pulls: [551],
 };
 
 export const v0_22_0: ReleaseNotes = {
