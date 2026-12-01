@@ -2,8 +2,10 @@
 import {
   CloseNotificationsRequest,
   IPC_CHANNELS,
+  NotificationActed,
   NotificationClick,
   NotificationRequest,
+  TakeBackNotificationsRequest,
 } from "@j3-bots/desktop-bridge";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -21,11 +23,33 @@ import { type Display, makeNotifications } from "./notifications.ts";
 // Native notifications: the page decides what to show, as in a browser, and
 // the main process shows it with the system's own notifications rather than
 // Chromium's web `Notification`, so a click can restore a minimized window
-// and bring it forward wherever it is.
+// and bring it forward wherever it is, and a bot's message can take a reply
+// or Mark as read where the system's notifications have actions.
 
 const decodeRequest = Schema.decodeUnknownOption(NotificationRequest);
 const decodeClose = Schema.decodeUnknownOption(CloseNotificationsRequest);
+const decodeTakeBack = Schema.decodeUnknownOption(TakeBackNotificationsRequest);
 const encodeClick = Schema.encodeSync(NotificationClick);
+const encodeActed = Schema.encodeSync(NotificationActed);
+
+/**
+ * Whether the system's notifications here take actions and a reply: Electron
+ * offers `actions` and `hasReply` on macOS and Windows, and neither on Linux
+ * (**Read** in Electron 44's `NotificationConstructorOptions`, `@platform
+ * darwin,win32`).
+ */
+const withActions = process.platform === "darwin" || process.platform === "win32";
+
+/** The options that show what a notification offers beside a click, where the system has them. */
+const actionsOf = ({ actions }: NotificationRequest) =>
+  !withActions || actions === null
+    ? {}
+    : {
+        actions: [{ type: "button" as const, text: actions.markRead }],
+        ...(actions.reply === null
+          ? {}
+          : { hasReply: true, replyPlaceholder: actions.reply.placeholder }),
+      };
 
 interface Options {
   readonly window: BrowserWindow;
@@ -60,18 +84,33 @@ export const listen = ({ window, fromApp, bringForward, appIcon }: Options) =>
           title: request.title,
           body: request.body,
           icon: avatar === null || avatar.isEmpty() ? fallback : avatar,
+          ...actionsOf(request),
         });
         notification.on("click", on.clicked);
+        // Mark as read is the one action, so its index is 0.
+        notification.on("action", (details) => {
+          if (details.actionIndex === 0) on.acted({ _tag: "read" });
+        });
+        notification.on("reply", (details) => on.acted({ _tag: "reply", text: details.reply }));
         notification.on("close", on.gone);
         notification.on("failed", on.gone);
         notification.show();
         return notification;
       };
-      const notifications = makeNotifications(display, (click) => {
-        if (window.isDestroyed()) return;
-        bringForward();
-        window.webContents.send(IPC_CHANNELS.notificationClicked, encodeClick(click));
-      });
+      const notifications = makeNotifications(
+        display,
+        (click) => {
+          if (window.isDestroyed()) return;
+          bringForward();
+          window.webContents.send(IPC_CHANNELS.notificationClicked, encodeClick(click));
+        },
+        // Handed to the page where it is, without bringing it forward: the
+        // operator answered from the notification to stay where they were.
+        (acted) => {
+          if (window.isDestroyed()) return;
+          window.webContents.send(IPC_CHANNELS.notificationActed, encodeActed(acted));
+        },
+      );
       // Only a page that actually loads in the window's main frame replaces
       // it: a navigation the window refuses, such as a file dropped outside
       // the composer, leaves the page and its notifications as they were.
@@ -86,12 +125,17 @@ export const listen = ({ window, fromApp, bringForward, appIcon }: Options) =>
         const decoded = decodeClose(request);
         if (fromApp(event) && Option.isSome(decoded)) notifications.closeOf(decoded.value.pairing);
       });
+      ipcMain.on(IPC_CHANNELS.takeBackNotifications, (event, request: unknown) => {
+        const decoded = decodeTakeBack(request);
+        if (fromApp(event) && Option.isSome(decoded)) notifications.takeBack(decoded.value.target);
+      });
       return { notifications, pageReplaced };
     }),
     ({ notifications, pageReplaced }) =>
       Effect.sync(() => {
         ipcMain.removeAllListeners(IPC_CHANNELS.notify);
         ipcMain.removeAllListeners(IPC_CHANNELS.closeNotifications);
+        ipcMain.removeAllListeners(IPC_CHANNELS.takeBackNotifications);
         app.off("will-quit", notifications.closeAll);
         if (!window.isDestroyed()) window.webContents.off("did-navigate", pageReplaced);
         notifications.closeAll();

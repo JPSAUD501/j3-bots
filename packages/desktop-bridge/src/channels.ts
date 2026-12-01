@@ -50,8 +50,12 @@ export const IPC_CHANNELS = {
   notify: "j3bots:notify",
   /** `CloseNotificationsRequest`: closes those a pairing that ended received. Not answered. */
   closeNotifications: "j3bots:close-notifications",
+  /** `TakeBackNotificationsRequest`: closes those of a conversation or room read. Not answered. */
+  takeBackNotifications: "j3bots:take-back-notifications",
   /** From the main process, as the operator clicks a notification: `NotificationClick`. */
   notificationClicked: "j3bots:notification-clicked",
+  /** From the main process, as the operator replies or marks read from one: `NotificationActed`. */
+  notificationActed: "j3bots:notification-acted",
   /** The page listens for links now: the main process sends what waited. Not answered. */
   appLinksWanted: "j3bots:app-links-wanted",
   /** From the main process, as the operator follows a link to the app: `AppLink`. */
@@ -312,8 +316,15 @@ export interface DesktopBridge {
   readonly notify: (request: unknown) => void;
   /** Closes the notifications a pairing that ended received (a `CloseNotificationsRequest`). */
   readonly closeNotifications: (request: unknown) => void;
+  /** Closes the notifications of a conversation or room that was read (a `TakeBackNotificationsRequest`). */
+  readonly takeBackNotifications: (request: unknown) => void;
   /** Calls `listener` with each notification the operator clicks; answers a function that stops it. */
   readonly onNotificationClick: (listener: (click: unknown) => void) => () => void;
+  /**
+   * Calls `listener` with each reply or Mark as read from a notification (a
+   * `NotificationActed`); answers a function that stops it.
+   */
+  readonly onNotificationAction: (listener: (acted: unknown) => void) => () => void;
   /**
    * Calls `listener` with each link to the app the operator follows, starting
    * with any that arrived before; answers a function that stops it.

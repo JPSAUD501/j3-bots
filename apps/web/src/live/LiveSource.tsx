@@ -34,6 +34,7 @@ import type {
   PairBotIds,
   Room,
   RoomId,
+  RosterItem,
   RoutineId,
 } from "@j3-bots/contracts";
 import { TEMPLATE_FILE_EXTENSION, TEMPLATE_MEDIA_TYPE, templateFileText } from "@j3-bots/contracts";
@@ -89,6 +90,8 @@ import {
   CONTROLS_ROW,
   type Destination,
   type MovedAway,
+  type NotificationActed,
+  type NotificationActions,
 } from "@j3-bots/desktop-bridge";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
@@ -142,11 +145,14 @@ import type {
 import { runShellAction } from "../shell/commands";
 import { ShellSourceProvider } from "../shell/source";
 import {
+  answerNotification,
   closeNotificationsOf,
   closeNotificationsOutside,
-  onNotificationClick,
+  readSince,
   showNotification,
+  takeBackNotifications,
 } from "./notify";
+import { onNotificationAction, onNotificationClick } from "./notificationAnswers";
 import { loadRasterizer, notificationIcon, systemTheme } from "./notificationIcon";
 import { onAppLink } from "./appLinks";
 import { useAttachments } from "./attachments";
@@ -1330,6 +1336,23 @@ function LiveShell({
       )[0] ?? null;
     const content = notificationText(notification, { botName, botTitle, roomName }, i18n);
     if (content === null) return;
+    // A bot's message offers Mark as read, and Reply while previews are on,
+    // since a reply answers words the operator read. Both read up to the
+    // message shown, so only with its place, which an older server leaves out.
+    const { order, target: about } = notification;
+    const previews = settings._tag === "ready" && settings.value.notifications.previews;
+    const replyTo = about._tag === "room" ? roomName(about.roomId) : botName(notification.botId);
+    const actions: NotificationActions | null =
+      notification.kind !== "message" || order === undefined
+        ? null
+        : {
+            readThrough: order,
+            markRead: t("notification.markRead"),
+            reply:
+              previews && replyTo !== null
+                ? { placeholder: t("notification.replyTo", { name: replyTo }) }
+                : null,
+          };
     // In the theme the system is in as it shows, since the system draws it.
     // The desktop app overrides the theme Electron reports, which may reach
     // `prefers-color-scheme`, so there the app says which one the system is in.
@@ -1342,8 +1365,10 @@ function LiveShell({
             ...content,
             icon,
             entryId: notification.entryId,
+            kind: notification.kind,
             target: notification.target,
             pairing,
+            actions,
           },
           () => j3.pairing.get(),
           desktop,
@@ -1371,6 +1396,28 @@ function LiveShell({
     if (opening._tag === "open") openTarget(opening.target);
   });
   useEffect(() => onNotificationClick(openClicked), []);
+  // A reply or Mark as read from a notification, in the desktop app or, for
+  // Mark as read, through the browser's service worker.
+  const answer = useEffectEvent((done: NotificationActed) => {
+    void answerNotification(done, stillPaired() ? pairing : null, {
+      send: (to, text) => j3.send({ target: to, text }).then((sent) => sent._tag === "done"),
+      markRead: (to, through) => j3.markRosterRead(to, through).then(rosterChanged),
+    });
+  });
+  useEffect(() => onNotificationAction(answer), []);
+  // What was shown of a conversation or room leaves the screen once it is
+  // read, here or on another device: the roster follows every read mark.
+  const rosterBefore = useRef<ReadonlyArray<RosterItem> | null>(null);
+  useEffect(() => {
+    const before = rosterBefore.current;
+    rosterBefore.current = roster;
+    if (before === null || roster === null) return;
+    for (const read of readSince(before, roster)) {
+      takeBackNotifications(read, desktop).catch(() => {
+        // The browser would not list them; they close when the operator dismisses them.
+      });
+    }
+  }, [roster]);
   useEffect(() => preloadWhenIdle(newBotDialog.preload, editBotDialog.preload), []);
   useEffect(() => {
     const waiting = waitingClick.current;

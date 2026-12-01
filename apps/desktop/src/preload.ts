@@ -60,11 +60,19 @@ const bridge: DesktopBridge = {
   reportSaving: (saving) => ipcRenderer.send(IPC_CHANNELS.saving, { saving }),
   notify: (request) => ipcRenderer.send(IPC_CHANNELS.notify, request),
   closeNotifications: (request) => ipcRenderer.send(IPC_CHANNELS.closeNotifications, request),
+  takeBackNotifications: (request) => ipcRenderer.send(IPC_CHANNELS.takeBackNotifications, request),
   onNotificationClick: (listener) => {
     const forward = (_event: unknown, click: unknown) => listener(click);
     ipcRenderer.on(IPC_CHANNELS.notificationClicked, forward);
     return () => {
       ipcRenderer.removeListener(IPC_CHANNELS.notificationClicked, forward);
+    };
+  },
+  onNotificationAction: (listener) => {
+    const forward = (_event: unknown, acted: unknown) => listener(acted);
+    ipcRenderer.on(IPC_CHANNELS.notificationActed, forward);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.notificationActed, forward);
     };
   },
   onAppLink: (listener) => {

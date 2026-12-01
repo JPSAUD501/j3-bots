@@ -6,7 +6,7 @@
  * open across a server upgrade, whose old build's files are gone, already
  * holds it when a notification arrives.
  */
-import type { BotId, Notification, RosterItem } from "@j3-bots/contracts";
+import type { Notification, RosterItem } from "@j3-bots/contracts";
 import { notificationState } from "@j3-bots/client-runtime/presentation";
 import { type Themed, stillFace } from "@j3-bots/design-tokens";
 import { NOTIFICATION_ICON_SIZE } from "@j3-bots/desktop-bridge";
@@ -48,33 +48,23 @@ export const iconUrl = (png: Uint8Array | null) => {
 };
 
 /**
- * The icon of `notification`, in `theme`, as a PNG. A bot's conversation
- * shows the bot that wrote, still, in the state the notification gives it
- * (`notificationState`); a room shows its first two members, as the roster
- * does. `null`, for the app's icon, when there is no avatar to draw,
- * as for a room whose members are all gone from the roster, or when the
- * rasterizer could not be fetched.
+ * The icon of `notification`, in `theme`, as a PNG: the bot that wrote,
+ * still, in the state the notification gives it (`notificationState`), in a
+ * room as in its conversation, as a messaging app shows who wrote. `null`,
+ * for the app's icon, when there is no avatar to draw, as for a bot gone from
+ * the roster, or when the rasterizer could not be fetched.
  */
 export async function notificationIcon(
   notification: Notification,
   roster: ReadonlyArray<RosterItem>,
   theme: keyof Themed,
 ): Promise<Uint8Array | null> {
-  const bots = roster.flatMap((row) => (row._tag === "bot" ? [row.bot] : []));
-  const bot = (id: BotId) => bots.find((candidate) => candidate.id === id);
-  const { target } = notification;
+  const writer = roster.flatMap((row) =>
+    row._tag === "bot" && row.bot.id === notification.botId ? [row.bot] : [],
+  )[0];
+  if (writer === undefined) return null;
   const draw = await loadRasterizer();
   if (draw === null) return null;
-  if (target._tag === "conversation") {
-    const writer = bot(notification.botId);
-    if (writer === undefined) return null;
-    const face = stillFace(notificationState(notification, writer.state));
-    return draw.renderStillAvatar(writer.profile.avatar, face, theme, ICON_SIZE);
-  }
-  const room = roster.flatMap((row) =>
-    row._tag === "room" && row.room.id === target.roomId ? [row.room] : [],
-  )[0];
-  const members = (room?.members ?? []).flatMap((id) => bot(id)?.profile.avatar ?? []);
-  if (members.length === 0) return null;
-  return draw.renderStillRoomAvatar(members, stillFace("idle"), theme, ICON_SIZE);
+  const face = stillFace(notificationState(notification, writer.state));
+  return draw.renderStillAvatar(writer.profile.avatar, face, theme, ICON_SIZE);
 }

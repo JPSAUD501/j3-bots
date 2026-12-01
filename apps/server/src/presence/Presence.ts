@@ -315,6 +315,7 @@ export const layer = Layer.effect(
           target,
           entryId: entry.id,
           botId: made.botId,
+          order: entry.order,
           kind: made.kind,
           preview: previewText(entry, notifications),
           connector: connectorCard(entry),

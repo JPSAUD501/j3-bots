@@ -381,6 +381,7 @@ export {
   type NotificationOpening,
   type OpenedNotification,
 } from "./notificationOpening.ts";
+export { targetKey } from "./targetKey.ts";
 export { assembleAnswers, optionDescription, type QuestionDraft } from "./question.ts";
 export {
   blankRoomForm,

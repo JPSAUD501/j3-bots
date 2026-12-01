@@ -188,6 +188,7 @@ const sentences = {
   "notification.routineYesAsks": "{name} espera o seu sim: {question}",
   "notification.routineFailed": "{name} parou na etapa de {bot}",
   "notification.routineFailedAlone": "{name} parou numa etapa",
+  "notification.replyTo": "Responder para {name}",
   "notification.channel.message": "Mensagens",
   "notification.channel.question": "Perguntas",
   "notification.channel.approval": "Aprovações",

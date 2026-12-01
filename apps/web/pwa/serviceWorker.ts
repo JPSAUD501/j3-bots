@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { HTTP_PATHS, MINI_APP_PAGE } from "@j3-bots/contracts";
-import { NOTIFICATION_CLICK } from "./notificationClick.ts";
+import {
+  NOTIFICATION_CLICK,
+  NOTIFICATION_READ,
+  NOTIFICATION_READ_ACTION,
+} from "./notificationClick.ts";
 
 /**
  * The service worker's source, for one build. It exists so the installed app
@@ -25,7 +29,10 @@ import { NOTIFICATION_CLICK } from "./notificationClick.ts";
  * focuses one, the focused one first, then a visible one, or opens one, and
  * tells it which conversation or room the notification is about and which
  * pairing received it. The window opens it only if it still follows that
- * pairing.
+ * pairing. Mark as read, on a message's notification, goes to a window of the
+ * app without focusing it, which reads the conversation up to the message the
+ * notification showed; with no window open, it opens the app as a click does,
+ * which reads the conversation by opening it.
  */
 /**
  * How long a page load waits for the network before the kept page answers: a
@@ -41,6 +48,8 @@ export function serviceWorkerSource(version: string, shell: ReadonlyArray<string
     page: "/index.html",
     navigationWait: NAVIGATION_WAIT_MS,
     notificationClick: NOTIFICATION_CLICK,
+    notificationRead: NOTIFICATION_READ,
+    readAction: NOTIFICATION_READ_ACTION,
     // Every API path sits under /api/, beside the socket and attachments. A
     // Mini App's page is opened in Telegram, and works only online: it is
     // the server's to answer, with the policy that lets Telegram Web frame it.
@@ -136,15 +145,21 @@ self.addEventListener("fetch", (event) => {
   }
 });
 
-// A notification the app showed carries { target, pairing }: the conversation
-// or room it is about, and the pairing that received it. The window decides
-// whether to open it, so a window opened for the click starts at the app's
-// root, not at the target.
+// A notification the app showed carries { target, pairing, order }: the
+// conversation or room it is about, the pairing that received it, and, for a
+// message, its place. The window decides whether to open it, so a window
+// opened for the click starts at the app's root, not at the target. Mark as
+// read goes to an open window as it is, unfocused, which reads up to that
+// place; with none open, it does what a click does.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const data = event.notification.data;
   if (data === null || typeof data !== "object") return;
   const click = { type: CONFIG.notificationClick, target: data.target, pairing: data.pairing };
+  const read =
+    event.action === CONFIG.readAction
+      ? { type: CONFIG.notificationRead, target: data.target, pairing: data.pairing, order: data.order }
+      : null;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
       const open =
@@ -154,6 +169,7 @@ self.addEventListener("notificationclick", (event) => {
       if (open === undefined) {
         return self.clients.openWindow("/").then((opened) => opened?.postMessage(click));
       }
+      if (read !== null) return open.postMessage(read);
       return open.focus().then((focused) => focused.postMessage(click));
     }),
   );

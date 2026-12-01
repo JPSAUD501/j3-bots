@@ -217,7 +217,9 @@ describe("the desktop bridge", () => {
       reportSaving: call,
       notify: call,
       closeNotifications: call,
+      takeBackNotifications: call,
       onNotificationClick: call,
+      onNotificationAction: call,
       onAppLink: call,
       reportLanguage: call,
       reportAppearance: call,
@@ -329,6 +331,7 @@ describe("the desktop bridge", () => {
       icon: png,
       target: { _tag: "conversation", botId: "bot-wren" },
       pairing: "device-1",
+      actions: null,
     };
     assert.isTrue(decodes(NotificationRequest, request));
     assert.isTrue(decodes(NotificationRequest, { ...request, icon: null }));

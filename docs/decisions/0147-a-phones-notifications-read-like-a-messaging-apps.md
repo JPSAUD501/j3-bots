@@ -43,7 +43,8 @@ On a locked phone the notification is private (`VISIBILITY_PRIVATE`), with a pub
 ### Desktop and the web
 
 - **The desktop app** replies from the notification on macOS and Windows, where Electron's notifications take a reply (`hasReply`), with Mark as read; Linux gets neither. A reply goes as a message sent from the app.
-- **The web** shows one notification per conversation or room (its `tag`), with the face of the bot that wrote, and Mark as read where the browser has actions (Chromium). No inline reply: browsers have none.
+- **The web** shows one notification per conversation or room (its `tag`), with the face of the bot that wrote, and Mark as read where the browser has actions (Chromium), through the service worker, which hands it to an open window of the app, or opens the app on the conversation when none is. No inline reply: browsers have none.
+- **Read up to what was shown.** A notification on a client's socket names its entry's place (`order`, optional, so protocol 11 stands), which a reply or Mark as read reads up to, never past. Against a server that sends none, the desktop and the web offer neither.
 - **Taken back** once the roster says the conversation is read: the roster's `unread` flag already follows each read mark live, so no new event and no new protocol is needed.
 
 ## Costs

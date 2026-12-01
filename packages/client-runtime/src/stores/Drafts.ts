@@ -48,7 +48,8 @@ import {
   sentQuotes,
   unquotedAt,
 } from "../presentation/quotes.ts";
-import { Conversations, keyTarget, type MentionLabel, targetKey } from "./Conversations.ts";
+import { targetKey } from "../presentation/targetKey.ts";
+import { Conversations, keyTarget, type MentionLabel } from "./Conversations.ts";
 import { UsageData } from "./UsageData.ts";
 
 /**

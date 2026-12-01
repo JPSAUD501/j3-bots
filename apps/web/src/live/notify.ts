@@ -1,21 +1,50 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { OpenedNotification } from "@j3-bots/client-runtime/presentation";
-import { AppTarget, DeviceId, type EntryId } from "@j3-bots/contracts";
+import { type OpenedNotification, targetKey } from "@j3-bots/client-runtime/presentation";
+import {
+  AppTarget,
+  DeviceId,
+  type EntryId,
+  type EntryOrder,
+  type NotificationKind,
+  type RosterItem,
+} from "@j3-bots/contracts";
+import type { NotificationActed, NotificationActions } from "@j3-bots/desktop-bridge";
 import type { NotificationText } from "@j3-bots/i18n";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { NOTIFICATION_CLICK } from "../../pwa/notificationClick";
+import { NOTIFICATION_READ_ACTION } from "../../pwa/notificationClick";
 import type { Desktop } from "./desktop";
+import { clicked } from "./notificationAnswers";
 import { iconUrl } from "./notificationIcon";
 
 interface ShownNotification extends NotificationText, OpenedNotification {
-  /**
-   * The entry it is about, its tag: every window of the browser shows the
-   * notifications the server sends, and the browser keeps one per tag.
-   */
+  /** The entry it is about. */
   readonly entryId: EntryId;
-  /** The still avatar of what it is about as a PNG, or `null` for the app's icon (`notificationIcon`). */
+  /**
+   * What kind of entry it is about. A bot's messages show as one notification
+   * per conversation or room, the newest in place of the older; every other
+   * kind shows one per entry.
+   */
+  readonly kind: NotificationKind;
+  /** The still avatar of the bot that wrote as a PNG, or `null` for the app's icon (`notificationIcon`). */
   readonly icon: Uint8Array | null;
+  /**
+   * What a message's notification offers beside a click, or `null` for a card
+   * and for a message whose place the server did not say. The desktop app
+   * shows them where the system's notifications take them; a browser shows
+   * Mark as read where it shows actions, through the service worker.
+   */
+  readonly actions: NotificationActions | null;
+}
+
+/**
+ * `showNotification`'s options with what TypeScript's DOM library leaves out:
+ * `actions`, which a service worker's notification takes in Chromium, and
+ * `renotify`, which alerts again when a notification replaces one of its tag.
+ */
+interface WorkerNotificationOptions extends NotificationOptions {
+  readonly actions?: ReadonlyArray<{ readonly action: string; readonly title: string }>;
+  readonly renotify?: boolean;
 }
 
 /**
@@ -29,28 +58,22 @@ async function activeServiceWorker(): Promise<ServiceWorkerRegistration | null> 
 }
 
 /** Notifications this page showed itself, where there is no service worker. */
-const shownByPage = new Set<{ readonly notification: Notification; readonly pairing: DeviceId }>();
+const shownByPage = new Set<{
+  readonly notification: Notification;
+  readonly pairing: DeviceId;
+  readonly target: string;
+}>();
 
-const handlers = new Set<(click: OpenedNotification) => void>();
-/** A click no window handled yet, as in a window opened for it that is still starting. */
-let pending: OpenedNotification | null = null;
-
-function clicked(click: OpenedNotification) {
-  if (handlers.size === 0) {
-    pending = click;
-    return;
-  }
-  for (const handle of handlers) handle(click);
-}
-
-const decodePairing = Schema.decodeUnknownOption(Schema.Struct({ pairing: DeviceId }));
+const decodeReceived = Schema.decodeUnknownOption(
+  Schema.Struct({ target: AppTarget, pairing: DeviceId }),
+);
 
 /** A notification the browser shows: what it carries, and how it leaves the screen. */
 type Shown = Pick<Notification, "data" | "close">;
 
 /** Whether `notification` was received under `pairing`, as its data says. */
 const receivedUnder = (notification: Shown, pairing: DeviceId) => {
-  const from = decodePairing(notification.data);
+  const from = decodeReceived(notification.data);
   return Option.isSome(from) && from.value.pairing === pairing;
 };
 
@@ -70,18 +93,49 @@ export function closeReceivedUnder(notifications: Iterable<Shown>, pairing: Devi
  */
 export function closeReceivedOutside(notifications: Iterable<Shown>, pairing: DeviceId): void {
   for (const notification of notifications) {
-    const from = decodePairing(notification.data);
+    const from = decodeReceived(notification.data);
     if (Option.isSome(from) && from.value.pairing !== pairing) notification.close();
   }
 }
 
+/** Closes those of `notifications` about `target`, and only those. */
+export function closeAbout(notifications: Iterable<Shown>, target: AppTarget): void {
+  const key = targetKey(target);
+  for (const notification of notifications) {
+    const about = decodeReceived(notification.data);
+    if (Option.isSome(about) && targetKey(about.value.target) === key) notification.close();
+  }
+}
+
+/**
+ * The conversations and rooms read between `before` and `after`, two of the
+ * roster's states: unread in the one, listed and read in the other. A read
+ * mark that moves on any device clears `unread`, so this is when what the app
+ * showed of one is taken back. A row that only appears, or was read already,
+ * is none: a notification can arrive before the roster says its conversation
+ * is unread, and stays.
+ */
+export function readSince(
+  before: ReadonlyArray<RosterItem>,
+  after: ReadonlyArray<RosterItem>,
+): ReadonlyArray<AppTarget> {
+  const keyOf = (row: RosterItem): AppTarget =>
+    row._tag === "bot"
+      ? { _tag: "conversation", botId: row.bot.id }
+      : { _tag: "room", roomId: row.room.id };
+  const unread = new Set(before.filter((row) => row.unread).map((row) => targetKey(keyOf(row))));
+  return after
+    .filter((row) => !row.unread && unread.has(targetKey(keyOf(row))))
+    .map((row) => keyOf(row));
+}
+
 /**
  * Shows a notification. The desktop app (`app`) shows it with the system's
- * own notifications, and hands a click back to this window. Elsewhere it goes
- * through the service worker where there is one, since some browsers
- * (Android's) show none otherwise, and from the page where there is not. A
- * click focuses a window of the app and hands it the click: the service
- * worker's window through its message, this one directly.
+ * own notifications, and hands a click, a reply or Mark as read back to this
+ * window. Elsewhere it goes through the service worker where there is one,
+ * since some browsers (Android's) show none otherwise, and from the page where
+ * there is not. A click focuses a window of the app and hands it the click:
+ * the service worker's window through its message, this one directly.
  *
  * `currentPairing` is the pairing the page follows now. Showing takes a while,
  * and a pairing that ends meanwhile closes what it received before this one
@@ -104,26 +158,44 @@ export async function showNotification(
       icon: shown.icon,
       target: shown.target,
       pairing: shown.pairing,
+      actions: shown.actions,
     });
     return;
   }
-  const options: NotificationOptions = {
+  // A conversation's messages share its tag, so the newest takes the place
+  // of the one before and alerts again; a card keeps its own.
+  const message = shown.kind === "message";
+  const tag = message ? targetKey(shown.target) : shown.entryId;
+  const options: WorkerNotificationOptions = {
     body: shown.body,
-    tag: shown.entryId,
+    tag,
     icon: iconUrl(shown.icon),
-    data: { target: shown.target, pairing: shown.pairing },
+    data: {
+      target: shown.target,
+      pairing: shown.pairing,
+      ...(shown.actions === null ? {} : { order: shown.actions.readThrough }),
+    },
+    ...(message ? { renotify: true } : {}),
   };
   const registration = await activeServiceWorker();
   if (ended()) return;
   if (registration !== null) {
-    await registration.showNotification(shown.title, options);
+    await registration.showNotification(
+      shown.title,
+      shown.actions === null
+        ? options
+        : {
+            ...options,
+            actions: [{ action: NOTIFICATION_READ_ACTION, title: shown.actions.markRead }],
+          },
+    );
     if (!ended()) return;
-    closeReceivedUnder(await registration.getNotifications({ tag: shown.entryId }), shown.pairing);
+    closeReceivedUnder(await registration.getNotifications({ tag }), shown.pairing);
     return;
   }
   // Shown from the page at once, and listed before a pairing that ends could look.
   const notification = new Notification(shown.title, options);
-  const entry = { notification, pairing: shown.pairing };
+  const entry = { notification, pairing: shown.pairing, target: targetKey(shown.target) };
   shownByPage.add(entry);
   notification.addEventListener("close", () => shownByPage.delete(entry));
   notification.addEventListener("click", () => {
@@ -150,6 +222,24 @@ export async function closeNotificationsOf(ended: DeviceId, app: Desktop | null)
 }
 
 /**
+ * Takes back what was shown of `target`, which was read: on any device, since
+ * the roster follows every read mark. What another pairing received is gone
+ * already, closed as that pairing ended.
+ */
+export async function takeBackNotifications(target: AppTarget, app: Desktop | null): Promise<void> {
+  if (app !== null) {
+    app.takeBackNotifications(target);
+    return;
+  }
+  const key = targetKey(target);
+  for (const entry of shownByPage) {
+    if (entry.target === key) entry.notification.close();
+  }
+  const registration = await activeServiceWorker();
+  if (registration !== null) closeAbout(await registration.getNotifications(), target);
+}
+
+/**
  * Closes every notification another pairing received, once a window first
  * knows the pairing it follows, `first`. A window that was closed while it
  * swept a pairing that ended leaves that pairing's on screen; the next window
@@ -168,39 +258,29 @@ export async function closeNotificationsOutside(
   if (currentPairing() === first) closeReceivedOutside(shown, first);
 }
 
-const decodeClick = Schema.decodeUnknownOption(
-  Schema.Struct({
-    type: Schema.Literal(NOTIFICATION_CLICK),
-    target: AppTarget,
-    pairing: DeviceId,
-  }),
-);
-
-/**
- * Listens for the notification clicks the service worker, or the desktop app
- * (`app`), hands to this window. Called once, as the page starts: a window the
- * service worker opens for a click gets the click as soon as it loads, before
- * the app is ready to act on it, and it waits until then.
- */
-export function listenForNotificationClicks(app: Desktop | null): void {
-  app?.onNotificationClick(clicked);
-  if (!("serviceWorker" in navigator)) return;
-  navigator.serviceWorker.addEventListener("message", (event: MessageEvent<unknown>) => {
-    const click = decodeClick(event.data);
-    if (Option.isSome(click)) clicked({ target: click.value.target, pairing: click.value.pairing });
-  });
+/** What answering a notification does with the server. */
+export interface NotificationAnswering {
+  /** Sends `text` to `target` as a message written in the app; whether the server took it. */
+  readonly send: (target: AppTarget, text: string) => Promise<boolean>;
+  /** Reads `target` up to `through`: the read mark never moves back. */
+  readonly markRead: (target: AppTarget, through: EntryOrder) => Promise<void>;
 }
 
 /**
- * Calls `handle` with each notification click, starting with one that
- * arrived before anything handled it. Returns the function that stops.
+ * Does what the operator did from a notification, in a window that follows
+ * `pairing`: only one received under that pairing, since an action of one
+ * that ended belongs to nobody here. A reply is sent, with a fresh command
+ * id, and once the server took it the conversation is read up to the message
+ * the notification showed, never past it, so one the bot wrote meanwhile
+ * stays unread; a reply the server did not take reads nothing. Mark as read
+ * reads up to the same place.
  */
-export function onNotificationClick(handle: (click: OpenedNotification) => void): () => void {
-  handlers.add(handle);
-  if (pending !== null) {
-    const click = pending;
-    pending = null;
-    handle(click);
-  }
-  return () => handlers.delete(handle);
+export async function answerNotification(
+  done: NotificationActed,
+  pairing: DeviceId | null,
+  answering: NotificationAnswering,
+): Promise<void> {
+  if (pairing === null || done.pairing !== pairing) return;
+  if (done._tag === "reply" && !(await answering.send(done.target, done.text))) return;
+  await answering.markRead(done.target, done.readThrough);
 }

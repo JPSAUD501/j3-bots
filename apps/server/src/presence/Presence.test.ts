@@ -122,6 +122,7 @@ it.effect("notifies every socket of what a bot adds where no socket looks, and n
       entryId: card.id,
       botId: quill.id,
       kind: "question",
+      order: card.order,
       preview: "Ship it?",
       connector: null,
       browserHelp: null,

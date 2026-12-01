@@ -191,6 +191,7 @@ export const en = {
   "notification.routineYesAsks": "{name} waits for your yes: {question}",
   "notification.routineFailed": "{name} stopped at {bot}’s step",
   "notification.routineFailedAlone": "{name} stopped at a step",
+  "notification.replyTo": "Reply to {name}",
   "notification.channel.message": "Messages",
   "notification.channel.question": "Questions",
   "notification.channel.approval": "Approvals",
