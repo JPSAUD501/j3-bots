@@ -63,6 +63,7 @@ import * as Path from "effect/Path";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
@@ -450,6 +451,19 @@ export const serveBrowser = (options: {
     const reading = new Map<BrowserTabRef, boolean>();
     /** The tabs whose page is being asked whether it reads as an article. */
     const readerChecks = yield* FiberMap.make<BrowserTabRef>();
+    /**
+     * Each tab's turn to show or take away its article, one change at a time:
+     * a bot's step waits out one under way, as the article taken away as the
+     * bot came on, or shown as the person asked just before.
+     */
+    const readerTurns = new Map<BrowserTabRef, Semaphore.Semaphore>();
+    const readerTurn = (ref: BrowserTabRef) => {
+      const held = readerTurns.get(ref);
+      if (held !== undefined) return Semaphore.withPermit(held);
+      const made = Semaphore.makeUnsafe(1);
+      readerTurns.set(ref, made);
+      return Semaphore.withPermit(made);
+    };
     /** What hears that the last of the browser's open windows has closed. */
     const windowClosed = new Set<() => void>();
 
@@ -1593,6 +1607,7 @@ export const serveBrowser = (options: {
             media.delete(event.tab);
             runFork(FiberMap.remove(readerChecks, event.tab));
             reading.delete(event.tab);
+            readerTurns.delete(event.tab);
             stopFilling(event.tab);
             autofill.hide(event.tab);
             held.delete(event.tab);
@@ -1846,35 +1861,39 @@ export const serveBrowser = (options: {
 
     /** Takes the article away from over `ref`'s page, where it shows: a bot is to have the page. */
     const leaveReader = (ref: BrowserTabRef, contents: WebContents): Effect.Effect<void> =>
-      Effect.suspend(() => {
-        if (reading.get(ref) !== true) return Effect.void;
-        reading.set(ref, false);
-        changed();
-        return pageReader.hide(contents);
-      });
+      readerTurn(ref)(Effect.suspend(() => leaveShown(ref, contents)));
+
+    /** Takes the article away, in the tab's turn: taken as away only once it is gone. */
+    const leaveShown = (ref: BrowserTabRef, contents: WebContents): Effect.Effect<void> =>
+      reading.get(ref) !== true
+        ? Effect.void
+        : Effect.andThen(
+            pageReader.hide(contents),
+            Effect.sync(() => {
+              if (reading.has(ref)) reading.set(ref, false);
+              changed();
+            }),
+          );
 
     /** Shows the article of `ref`'s page over it, or the page again: never while a bot drives it. */
-    const readIn = (ref: BrowserTabRef, on: boolean) => {
-      const tab = browser.tab(ref);
-      if (tab === undefined || !reading.has(ref) || reading.get(ref) === on) return;
-      if (on && tab.automated()) return;
+    const readIn = (ref: BrowserTabRef, on: boolean) =>
       runFork(
-        on
-          ? Effect.map(pageReader.show(tab.contents), (shown) => {
+        readerTurn(ref)(
+          Effect.suspend(() => {
+            const tab = browser.tab(ref);
+            if (tab === undefined || !reading.has(ref) || reading.get(ref) === on)
+              return Effect.void;
+            if (!on) return leaveShown(ref, tab.contents);
+            if (tab.automated()) return Effect.void;
+            return Effect.map(pageReader.show(tab.contents), (shown) => {
               // A page whose article Readability cannot find after all offers none.
               if (shown) reading.set(ref, true);
               else reading.delete(ref);
               changed();
-            })
-          : Effect.andThen(
-              pageReader.hide(tab.contents),
-              Effect.sync(() => {
-                if (reading.has(ref)) reading.set(ref, false);
-                changed();
-              }),
-            ),
+            });
+          }),
+        ),
       );
-    };
 
     const savePdf = (ref: BrowserTabRef) => {
       const tab = browser.tab(ref);
