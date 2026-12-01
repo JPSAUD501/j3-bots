@@ -61,10 +61,12 @@ const revealMask = {
   maskRepeat: "no-repeat",
 };
 /**
- * A bubble's widest beside React and Reply (`size-7` each, `gap-0.5`, `ms-1.5`
- * from it): never so wide that they stand past the conversation's edge.
+ * A bubble's widest beside React and Reply (`--message-action` each, larger on
+ * a touch screen, `gap-0.5`, `ms-1.5` from it): never so wide that they stand
+ * past the conversation's edge.
  */
-const besideActions = "max-w-[min(var(--layout-bubble-width),calc(100%-4rem))]";
+const besideActions =
+  "max-w-[min(var(--layout-bubble-width),calc(100%-2*var(--message-action)-0.5rem))]";
 
 const revealTime = (text: string) => Math.min(1100, Math.max(320, text.length * 6));
 

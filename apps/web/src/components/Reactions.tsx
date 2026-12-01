@@ -214,10 +214,7 @@ export function ReactButton({
     >
       <Popover.Trigger
         aria-label={t("reaction.add")}
-        className={cn(
-          "pressable pressable-round inline-flex size-7 cursor-pointer items-center justify-center rounded-full text-muted-foreground opacity-0 transition-[opacity,color,background-color] duration-(--duration-fast) ease-out group-hover/message:opacity-100 group-focus-within/message:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-accent data-popup-open:bg-muted data-popup-open:text-foreground data-popup-open:opacity-100",
-          touchTarget,
-        )}
+        className="pressable pressable-round inline-flex size-(--message-action) cursor-pointer items-center justify-center rounded-full text-muted-foreground opacity-0 transition-[opacity,color,background-color] duration-(--duration-fast) ease-out group-hover/message:opacity-100 group-focus-within/message:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-accent data-popup-open:bg-muted data-popup-open:text-foreground data-popup-open:opacity-100"
       >
         <SmilePlusIcon aria-hidden className="size-4" />
       </Popover.Trigger>

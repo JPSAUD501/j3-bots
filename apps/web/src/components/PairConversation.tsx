@@ -125,7 +125,7 @@ export function PairConversation({
         <div
           key={`pair:${pairKeyText(botIds)}`}
           ref={scroller}
-          className="conversation-open flex min-h-0 flex-1 flex-col-reverse overflow-y-auto [overflow-anchor:auto]"
+          className="conversation-open flex min-h-0 flex-1 flex-col-reverse overflow-x-hidden overflow-y-auto [overflow-anchor:auto]"
         >
           <div className="mx-auto w-full max-w-(--layout-text-column) px-3 py-4 @tablet:px-6">
             {view.hasOlder && (
