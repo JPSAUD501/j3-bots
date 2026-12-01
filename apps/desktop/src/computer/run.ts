@@ -3,7 +3,13 @@
 import * as NodeChildProcess from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 import type { ComputerResult } from "@j3-bots/contracts";
-import { POWERSHELL, system32, withoutModulePath } from "@j3-bots/processes";
+import {
+  POWERSHELL,
+  powerShellArgs,
+  powerShellLiteral,
+  system32,
+  withoutModulePath,
+} from "@j3-bots/processes";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -18,8 +24,9 @@ import { makeCapture } from "./output.ts";
 // Stopping one, on a `cancel` or when its time runs out, ends its process
 // tree, as far as the system tells: elsewhere than on Windows it runs in a
 // process group of its own, which is signalled whole; on Windows, `taskkill
-// /T` walks its tree. A process that leaves the group or the tree on purpose
-// (`setsid`, a detached start whose parent ended) may outlive it.
+// /T` walks its tree, and the stop waits until the processes it ended are
+// gone. A process that leaves the group or the tree on purpose (`setsid`, a
+// detached start whose parent ended) may outlive it.
 
 /** How long a stopped command's processes have to end on their own before they are killed. */
 const GRACE = Duration.seconds(2);
@@ -104,12 +111,47 @@ export class RunNotStarted extends Schema.TaggedError<RunNotStarted>()("RunNotSt
   detail: Schema.String,
 }) {}
 
-/** How long `taskkill` has to end a tree before a stop goes on without it. */
-const TASKKILL_WAIT = Duration.seconds(10);
+/** How long a stop on Windows waits for the processes of the tree to be gone before it goes on without them. */
+const TREE_WAIT = Duration.seconds(10);
+/** How long a stop on Windows has, past `TREE_WAIT`, for PowerShell to start and read the tree. */
+const TREE_READ = Duration.seconds(10);
+
+/**
+ * What stops `pid`'s tree on Windows: it reads the tree first, each process
+ * whose parent is in it and started after that parent did, so a parent's id
+ * a later process took does not count, and holds a handle to each. Then
+ * `taskkill /T /F` ends the tree, and it waits on those handles. `taskkill`
+ * returns once it has asked Windows to end each process (`TerminateProcess`
+ * only starts the end), and Windows closes what a process held, its current
+ * folder among them, before its handle is signalled ("Terminating a
+ * Process"): so once this has ended, the folder a stopped command ran in can
+ * be removed. It exits 4 when a process was still there after `TREE_WAIT`.
+ */
+const stopTreeScript = (pid: number) =>
+  [
+    "$tree = [Collections.Generic.List[object]]::new()",
+    "try {",
+    "  $all = @(Get-CimInstance -ClassName Win32_Process -Property ProcessId, ParentProcessId, CreationDate)",
+    `  $tree.AddRange([object[]]@($all | Where-Object { $_.ProcessId -eq ${pid} }))`,
+    "  for ($i = 0; $i -lt $tree.Count; $i++) {",
+    "    $parent = $tree[$i]",
+    "    foreach ($found in $all) {",
+    "      if ($found.ParentProcessId -eq $parent.ProcessId -and $found.ProcessId -ne $parent.ProcessId -and $found.CreationDate -ge $parent.CreationDate) { $tree.Add($found) }",
+    "    }",
+    "  }",
+    "} catch {}",
+    "$held = @(foreach ($found in $tree) { try { $process = Get-Process -Id $found.ProcessId; $null = $process.Handle; $process } catch {} })",
+    `try { & ${powerShellLiteral(system32(process.env, "taskkill.exe"))} /PID ${pid} /T /F | Out-Null } catch {}`,
+    `$until = [DateTime]::UtcNow.AddMilliseconds(${Duration.toMillis(TREE_WAIT)})`,
+    "foreach ($process in $held) {",
+    "  $left = [int][Math]::Max(0, ($until - [DateTime]::UtcNow).TotalMilliseconds)",
+    "  if (-not $process.WaitForExit($left)) { exit 4 }",
+    "}",
+  ].join("\n");
 
 /**
  * Ends `pid` and the processes it started: its group elsewhere, its tree on
- * Windows, once `taskkill` has walked it.
+ * Windows, where it returns once they are gone, or once `TREE_WAIT` passed.
  */
 const stopTree = (
   pid: number,
@@ -118,15 +160,20 @@ const stopTree = (
 ): Effect.Effect<void> => {
   if (platform === "win32") {
     return Effect.callback<void>((resume) => {
-      // By its full path: a `taskkill` earlier on the search path would be run instead.
-      const taskkill = NodeChildProcess.spawn(
-        system32(process.env, "taskkill.exe"),
-        ["/PID", String(pid), "/T", "/F"],
-        { stdio: "ignore", windowsHide: true },
+      // By its full path: a PowerShell earlier on the search path would be run instead.
+      const stopping = NodeChildProcess.spawn(
+        system32(process.env, POWERSHELL),
+        powerShellArgs(stopTreeScript(pid)),
+        { stdio: "ignore", windowsHide: true, env: withoutModulePath(process.env) },
       );
-      taskkill.once("exit", () => resume(Effect.void));
-      taskkill.once("error", () => resume(Effect.void));
-    }).pipe(Effect.timeoutOrElse({ duration: TASKKILL_WAIT, orElse: () => Effect.void }));
+      stopping.once("exit", () => resume(Effect.void));
+      stopping.once("error", () => resume(Effect.void));
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: Duration.sum(TREE_WAIT, TREE_READ),
+        orElse: () => Effect.void,
+      }),
+    );
   }
   return Effect.sync(() => {
     try {

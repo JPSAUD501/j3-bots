@@ -203,7 +203,9 @@ describe.runIf(process.platform === "win32")("a command a bot runs on Windows", 
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
-  it.live("ends a command and the process it started once it is stopped", () =>
+  // The folder it ran in is removed as the test's scope closes: Windows refuses
+  // that while a process of the tree still holds it as its current folder.
+  it.live("ends a command and the process it started before its stop returns", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -223,7 +225,7 @@ describe.runIf(process.platform === "win32")("a command a bot runs on Windows", 
       const pids = yield* pidsIn(file);
       assert.isTrue(pids.every(alive));
       yield* Fiber.interrupt(running);
-      assert.isTrue(yield* allEnded(pids));
+      assert.isFalse(pids.some(alive));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 });
