@@ -30,6 +30,7 @@ import {
   driverTabCalls,
   hostErrorOf,
   fetchIconFile,
+  helloEvents,
   type IconNetwork,
   iconOrigin,
   makeIconFetch,
@@ -974,41 +975,46 @@ export const launchServerHost = (input: {
       return turned.before;
     });
 
-    const hello: Effect.Effect<BrowserHostHello, BrowserHostError> = Effect.gen(function* () {
-      const states = yield* Effect.forEach([...tabs.values()], (tab) => tab.driver.state);
-      return {
-        protocol: BROWSER_HOST_PROTOCOL_VERSION,
-        host: { kind: "server" },
-        platform: {
-          os: platform.startsWith("linux")
-            ? "linux"
-            : platform.startsWith("mac")
-              ? "darwin"
-              : "win32",
-          arch: platform === "linux-arm64" || platform === "mac-arm64" ? "arm64" : "x64",
-        },
-        browser: { version: CHROME_VERSION, userAgent },
-        capabilities: {
-          screencast: true,
-          input: true,
-          cookies: true,
-          storage: true,
-          indexedDb: true,
-          files: true,
-          icons: true,
-          emulation: true,
-          extensionSites: true,
-          snapshotBoxes: true,
-          forms: true,
-        },
-        tabs: states,
-        icons: [...tabs].flatMap(([tab, { icon }]) => (icon === null ? [] : [{ tab, icon }])),
-      };
-    });
+    // What the browser tells while the server takes the hello in, syncing the sign-ins first,
+    // waits for it.
+    const told = yield* helloEvents(events);
+    const hello: Effect.Effect<BrowserHostHello, BrowserHostError> = told.hello(
+      Effect.gen(function* () {
+        const states = yield* Effect.forEach([...tabs.values()], (tab) => tab.driver.state);
+        return {
+          protocol: BROWSER_HOST_PROTOCOL_VERSION,
+          host: { kind: "server" },
+          platform: {
+            os: platform.startsWith("linux")
+              ? "linux"
+              : platform.startsWith("mac")
+                ? "darwin"
+                : "win32",
+            arch: platform === "linux-arm64" || platform === "mac-arm64" ? "arm64" : "x64",
+          },
+          browser: { version: CHROME_VERSION, userAgent },
+          capabilities: {
+            screencast: true,
+            input: true,
+            cookies: true,
+            storage: true,
+            indexedDb: true,
+            files: true,
+            icons: true,
+            emulation: true,
+            extensionSites: true,
+            snapshotBoxes: true,
+            forms: true,
+          },
+          tabs: states,
+          icons: [...tabs].flatMap(([tab, { icon }]) => (icon === null ? [] : [{ tab, icon }])),
+        };
+      }),
+    );
 
     return {
       hello,
-      events: Stream.fromPubSub(events).pipe(Stream.interruptWhen(Deferred.await(disconnected))),
+      events: told.events.pipe(Stream.interruptWhen(Deferred.await(disconnected))),
       open,
       close,
       ...tabCalls,

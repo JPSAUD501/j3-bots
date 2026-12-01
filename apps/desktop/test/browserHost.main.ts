@@ -177,7 +177,12 @@ const program = Effect.gen(function* () {
     origin: server,
     path: HTTP_PATHS.browserHost,
     token: Redacted.make("device-token-of-the-check"),
-    serve: (socket) => serveHostOnSocket(browser.hostFor(DeviceId.make("device-check")), socket),
+    serve: (socket) =>
+      Effect.scoped(
+        Effect.flatMap(browser.hostFor(DeviceId.make("device-check")), (host) =>
+          serveHostOnSocket(host, socket),
+        ),
+      ),
     refused: Effect.succeed(false),
     onRefused: Effect.void,
   });

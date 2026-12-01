@@ -21,6 +21,7 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Scope from "effect/Scope";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { DeviceAuth } from "../auth/DeviceAuth.ts";
@@ -163,6 +164,96 @@ it.effect(
       const read = yield* browser.tools.snapshot(bot.id, { tab: kept }).pipe(Effect.orDie);
       assert.strictEqual(read.url, "https://news.example.test/");
       assert.isUndefined(read.notice);
+    }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+/** Once the server has asked `host` for its events `times` times, as each link does after its hello. */
+const eventsAsked = (host: FakePageHost, times: number) =>
+  Effect.gen(function* () {
+    while ((yield* host.calls).filter((call) => call.call === "host.events").length < times) {
+      yield* Effect.yieldNow;
+    }
+  });
+
+it.effect(
+  "takes a desktop's word again for the tabs its hello named, keeping their order and when they were last used",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const bot = yield* createBot("Ana");
+      const { host, attached } = yield* desktop(laptop);
+      const first = yield* open(bot.id, "https://news.example.test/");
+      const second = yield* open(bot.id, "https://shop.example.test/");
+      const usedAt = () =>
+        sql<{
+          readonly ref: string;
+          readonly used_at: number;
+        }>`SELECT ref, used_at FROM browser_tabs ORDER BY created_at`.pipe(Effect.orDie);
+      const used = yield* usedAt();
+      // Later the app links again, and what it told as its hello read the tabs comes after it:
+      // each tab opened, an older page of it, then the page the hello named.
+      yield* TestClock.adjust(Duration.minutes(10));
+      yield* Scope.close(attached, Exit.void);
+      yield* attach(host);
+      yield* eventsAsked(host, 2);
+      const pages = yield* host.tabs;
+      for (const ref of [second, first]) {
+        const page = pages.find((each) => each.tab === ref);
+        assert.isDefined(page);
+        yield* host.emit({ type: "tab.opened", page, opener: null, private: false });
+        yield* host.emit({ type: "tab.changed", page: { ...page, title: "Loading" } });
+        yield* host.emit({ type: "tab.changed", page });
+      }
+      const tabs = yield* tabsWhen(
+        (all) =>
+          all.length === 2 &&
+          all.every((tab) => tab.where.kind === "desktop" && tab.title !== "Loading"),
+      );
+      assert.deepStrictEqual(
+        tabs.map((tab) => tab.ref),
+        [first, second],
+      );
+      assert.deepStrictEqual(yield* usedAt(), used);
+    }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect(
+  "takes back a person's tab on a page of the app's that a desktop opened again after its hello, rather than closing it",
+  () =>
+    Effect.gen(function* () {
+      const { host, attached } = yield* desktop(laptop);
+      // The history, say: a person's tab with no address.
+      const history = BrowserTabRef.make("tab-history");
+      const page = yield* host.open({ tab: history, private: false, background: false });
+      yield* host.emit({ type: "tab.opened", page, opener: null, private: false });
+      yield* tabsWhen((tabs) => tabs.some((tab) => tab.ref === history));
+      yield* Scope.close(attached, Exit.void);
+
+      // The app starts again and links while that tab is still opening: its hello leaves it out,
+      // and the server lets it go.
+      const restarted = yield* makeFakePageHost({ host: { kind: "desktop", device: laptop } });
+      yield* attach(restarted);
+      yield* eventsAsked(restarted, 1);
+      yield* tabsWhen((tabs) => !tabs.some((tab) => tab.ref === history));
+
+      // Then it opens, told as one opened again: it is the person's still, on the desktop.
+      const reopened = yield* restarted.open({ tab: history, private: false, background: true });
+      yield* restarted.emit({
+        type: "tab.opened",
+        page: reopened,
+        opener: null,
+        private: false,
+        restored: true,
+      });
+      const tabs = yield* tabsWhen((all) => all.some((tab) => tab.ref === history));
+      assert.deepStrictEqual(
+        tabs.map((tab) => [tab.ref, tab.where, tab.openedBy]),
+        [[history, { kind: "desktop", device: laptop }, { kind: "person", device: laptop }]],
+      );
+      assert.notInclude(
+        (yield* restarted.calls).map((call) => call.call),
+        "tab.close",
+      );
     }).pipe(Effect.provide(TestDomain.layer)),
 );
 

@@ -250,6 +250,12 @@ const STILL_WAIT_MS = 150;
 
 /** The longest a browser's window waits for its page to lay out its tab before it shows anyway. */
 const REVEAL_WAIT = "5 seconds";
+/**
+ * How long the link to the server waits for the last run's tabs to be open again, each under its
+ * ref, before it dials all the same: a tab that never comes back keeps the browser off the server
+ * no longer than this.
+ */
+const RESTORE_WAIT = "10 seconds";
 
 /** Where a window's page has laid nothing out yet. */
 const NOWHERE: BrowserPlacement = { bounds: null, covered: false, tab: null };
@@ -2276,6 +2282,27 @@ export const serveBrowser = (options: {
         ),
       ),
     );
+    /** Until the last run's tabs are open again, each under its ref, or `RESTORE_WAIT` passed. */
+    const untilRestored = Deferred.await(restored).pipe(
+      Effect.timeoutOption(RESTORE_WAIT),
+      Effect.flatMap(
+        Option.match({
+          onSome: () => Effect.void,
+          onNone: () =>
+            Effect.suspend(() =>
+              Effect.logWarning(
+                "The browser links to the server before the last run's tabs are all open again",
+                {
+                  missing: (tabsKept.saved?.windows ?? [])
+                    .flatMap((kept) => kept.tabs)
+                    .filter((kept) => browser.tab(kept.ref) === undefined)
+                    .map((kept) => kept.ref),
+                },
+              ),
+            ),
+        }),
+      ),
+    );
     const linkTo = Effect.fn("DesktopBrowser.linkTo")(function* (asked: BrowserLink) {
       if (asked === null) {
         const was = linkedAs;
@@ -2292,32 +2319,42 @@ export const serveBrowser = (options: {
       const key = `${asked.server} ${asked.deviceId} ${asked.token}`;
       if (key === linkedAs?.key) return;
       const token = Redacted.make<string>(asked.token);
-      const host = browser.hostFor(asked.deviceId);
       linkedAs = { server: asked.server, key, token };
       yield* SubscriptionRef.set(serverLink, {
         server: asked.server,
         device: asked.deviceId,
         token,
       });
+      // Dialed once the last run's tabs are open again: the server takes the tabs its hello names
+      // as all this desktop holds, and lets the others go.
       yield* FiberHandle.run(
         link,
-        linkToServer({
-          origin: asked.server,
-          path: HTTP_PATHS.browserHost,
-          token,
-          serve: (socket) => serveHostOnSocket(host, socket),
-          refused: refuses(asked.server, token),
-          onRefused: Effect.andThen(
-            forgetSignIns,
-            Effect.andThen(
-              Effect.sync(() => {
-                linkedAs = null;
-              }),
-              SubscriptionRef.set(serverLink, null),
+        Effect.andThen(
+          untilRestored,
+          linkToServer({
+            origin: asked.server,
+            path: HTTP_PATHS.browserHost,
+            token,
+            // Each connection is a link of its own, with its own hello.
+            serve: (socket) =>
+              Effect.scoped(
+                Effect.flatMap(browser.hostFor(asked.deviceId), (host) =>
+                  serveHostOnSocket(host, socket),
+                ),
+              ),
+            refused: refuses(asked.server, token),
+            onRefused: Effect.andThen(
+              forgetSignIns,
+              Effect.andThen(
+                Effect.sync(() => {
+                  linkedAs = null;
+                }),
+                SubscriptionRef.set(serverLink, null),
+              ),
             ),
-          ),
-          ended: (end) => Effect.logDebug("The browser's link to the server ended", end),
-        }),
+            ended: (end) => Effect.logDebug("The browser's link to the server ended", end),
+          }),
+        ),
       );
     });
 
