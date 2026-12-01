@@ -122,7 +122,7 @@ it.effect("notifies every socket of what a bot adds where no socket looks, and n
       entryId: card.id,
       botId: quill.id,
       kind: "question",
-      preview: null,
+      preview: "Ship it?",
       connector: null,
       browserHelp: null,
     };
@@ -224,23 +224,26 @@ it.effect(
 );
 
 it.effect(
-  "tells a device on each of its sockets, leaves a phone with none to its link, and neither a revoked one",
+  "tells a phone over its link with its app open or not, another device on each socket, and no revoked one",
   () =>
     Effect.gen(function* () {
       const presence = yield* Presence;
       const scout = yield* createBot("Scout");
       const laptop = yield* pairDevice("Laptop");
       const phone = yield* pairDevice("Phone");
+      const closedPhone = yield* pairDevice("Closed phone");
       const tablet = yield* pairDevice("Tablet");
       // Paired, with no socket and no link: nothing reaches it.
       yield* pairDevice("Browser");
-      yield* turnLinkOn(laptop);
       yield* turnLinkOn(phone);
+      yield* turnLinkOn(closedPhone);
       yield* turnLinkOn(tablet);
       const queues = [
         yield* listen(yield* presence.connect(laptop)),
         yield* listen(yield* presence.connect(laptop)),
       ];
+      // The phone's app is open: it shows what its link brings, and its socket hears nothing.
+      const openApp = yield* listen(yield* presence.connect(phone));
       // The tablet's socket outlives its revocation for a moment, its
       // target in view: it neither hears nor keeps anyone else from hearing.
       const revoked = yield* presence.connect(tablet);
@@ -249,17 +252,20 @@ it.effect(
 
       const entry = yield* says(scout.id, "Done");
       const recipients = yield* presence.recipients(conversation(scout.id), entry);
-      assert.deepStrictEqual([recipients?.live, recipients?.phones], [[laptop], [phone]]);
+      assert.deepStrictEqual(
+        [recipients?.live, recipients?.phones.toSorted()],
+        [[laptop], [phone, closedPhone].toSorted()],
+      );
       for (const queue of queues) assert.strictEqual((yield* Queue.take(queue)).entryId, entry.id);
+      assert.deepStrictEqual(yield* Queue.clear(openApp), []);
     }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );
 
-it.effect("keeps a device live until its last socket closes, then leaves it to its link", () =>
+it.effect("keeps a device live until its last socket closes", () =>
   Effect.gen(function* () {
     const presence = yield* Presence;
     const scout = yield* createBot("Scout");
     const laptop = yield* pairDevice("Laptop");
-    yield* turnLinkOn(laptop);
     const first = yield* Scope.make();
     const second = yield* Scope.make();
     yield* presence.connect(laptop).pipe(Scope.provide(first));
@@ -272,7 +278,7 @@ it.effect("keeps a device live until its last socket closes, then leaves it to i
     yield* Scope.close(first, Exit.void);
     assert.deepStrictEqual(yield* sets, [[laptop], []]);
     yield* Scope.close(second, Exit.void);
-    assert.deepStrictEqual(yield* sets, [[], [laptop]]);
+    assert.deepStrictEqual(yield* sets, [[], []]);
   }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );
 

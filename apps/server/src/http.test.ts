@@ -3,6 +3,7 @@
 import * as NodeHttp from "node:http";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import {
+  CommandId,
   DESKTOP_APP_ORIGINS,
   DIAGNOSTICS_API_VERSION,
   DIAGNOSTICS_HTTP_PATH,
@@ -25,7 +26,9 @@ import * as NetAddress from "effect/net/NetAddress";
 import { unzipSync } from "fflate";
 import { ServerConfig, type ServerConfigShape } from "./config.ts";
 import { DIAGNOSTICS_FILES } from "./diagnostics/build.ts";
+import { Bots } from "./bots/Bots.ts";
 import { Devices } from "./devices/Devices.ts";
+import { PhoneFaces } from "./phone/PhoneFaces.ts";
 import { Tailscale } from "./tailscale/Tailscale.ts";
 import * as Http from "./http.ts";
 import * as TestDomain from "./testing/domain.ts";
@@ -175,6 +178,38 @@ it.layer(served((config) => config))("http", (it) => {
       );
       assert.strictEqual(info.protocolVersion, PROTOCOL_VERSION);
       assert.strictEqual(info.diagnostics, DIAGNOSTICS_API_VERSION);
+    }),
+  );
+
+  it.effect("gives a paired device a bot's face under the key a notification names", () =>
+    Effect.gen(function* () {
+      const { token } = yield* (yield* Devices).mint("Phone");
+      const scout = yield* (yield* Bots).create({
+        commandId: CommandId.make("create-face"),
+        draft: { name: "Scout" },
+      });
+      const key = Option.getOrThrow(yield* (yield* PhoneFaces).botKey(scout.id));
+      const face = (path: string) =>
+        HttpClient.execute(
+          HttpClientRequest.get(`${HTTP_PATHS.phoneFaces}/${path}`).pipe(
+            HttpClientRequest.bearerToken(token),
+          ),
+        );
+
+      const found = yield* face(`bot/${scout.id}`);
+      assert.deepStrictEqual(
+        [found.status, found.headers["content-type"], found.headers["etag"]],
+        [200, "image/png", `"${key}"`],
+      );
+      // A PNG's signature.
+      const png = new Uint8Array(yield* found.arrayBuffer);
+      assert.deepStrictEqual([...png.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);
+
+      for (const path of ["bot/bot_gone", "room/room_gone", `person/${scout.id}`]) {
+        assert.strictEqual((yield* face(path)).status, 404);
+      }
+      const unpaired = yield* HttpClient.get(`${HTTP_PATHS.phoneFaces}/bot/${scout.id}`);
+      assert.strictEqual(unpaired.status, 401);
     }),
   );
 

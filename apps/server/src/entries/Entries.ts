@@ -206,7 +206,11 @@ export class Entries extends Context.Service<
       target: EntryTarget,
       kinds: ReadonlyArray<K>,
     ) => Effect.Effect<ReadonlyArray<Extract<Entry, { readonly _tag: K }>>>;
-    /** Moves the operator's read mark forward to `through`. */
+    /**
+     * Moves the operator's read mark forward to `through`. A move takes what
+     * the phones show of the conversation or room up to there back
+     * (`PhoneDeliveries.dismiss`).
+     */
     readonly markRead: (target: EntryTarget, through: EntryOrder) => Effect.Effect<void, NotFound>;
     /**
      * Moves the operator's read mark back to just before the last entry a bot
@@ -566,11 +570,16 @@ export const layer = Layer.effect(
       const { table, row } = markOf(target);
       yield* transaction(
         Effect.gen(function* () {
-          yield* sql`
+          const moved = yield* sql`
             UPDATE ${table} SET read_through_order = ${through}
             WHERE ${row} AND (read_through_order IS NULL OR read_through_order < ${through})
+            RETURNING read_through_order
           `;
           yield* changes.touch(markScope(target));
+          // What a phone shows of it goes, wherever it was read (decision 0147).
+          if (moved.length > 0 && target._tag !== "telegram") {
+            yield* phones.dismiss(target, through);
+          }
         }),
       ).pipe(Effect.orDie);
     });

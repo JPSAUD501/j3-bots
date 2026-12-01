@@ -48,7 +48,9 @@ import * as PhoneAbilities from "./phone/PhoneAbilities.ts";
 import * as ComputerAccess from "./computer/ComputerAccess.ts";
 import * as ComputerLinks from "./computer/ComputerLinks.ts";
 import * as PhoneDeliveries from "./phone/PhoneDeliveries.ts";
+import * as PhoneFaces from "./phone/PhoneFaces.ts";
 import * as PhoneLinks from "./phone/PhoneLinks.ts";
+import * as PhoneMessages from "./phone/PhoneMessages.ts";
 import * as PhoneWorker from "./phone/PhoneWorker.ts";
 import * as Pins from "./pins/Pins.ts";
 import * as PinStore from "./pins/PinStore.ts";
@@ -123,7 +125,7 @@ import * as WorkSteps from "./turns/WorkSteps.ts";
  * public address. Which engine, browser, providers, disk, client, registry,
  * sources, repositories and Tailscale are the caller's: the real ones in `server.ts`, in-memory or
  * local ones in tests. Building it starts the turn machinery, the phone
- * worker, the reaction worker and Telegram's polls, which run for as long as
+ * worker and what takes the phones' replies, the reaction worker and Telegram's polls, which run for as long as
  * the layer's scope.
  */
 export const layer = Layer.mergeAll(
@@ -131,6 +133,7 @@ export const layer = Layer.mergeAll(
   ToolLists.layer,
   Turns.layer,
   PhoneWorker.layer,
+  PhoneMessages.layer,
   Harnesses.layer,
   MiniApps.layer.pipe(
     Layer.provideMerge(Telegram.layer.pipe(Layer.provide(TelegramWidgets.layer))),
@@ -246,6 +249,7 @@ export const layer = Layer.mergeAll(
   Layer.provideMerge(
     Layer.mergeAll(
       Ids.layer,
+      PhoneFaces.layer,
       Layout.layer,
       TelemetryClients.layer,
       ChangeLog.layer,

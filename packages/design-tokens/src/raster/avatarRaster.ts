@@ -196,6 +196,36 @@ export function renderStillAvatar(
 const ROOM_CUTOUT = 8;
 
 /**
+ * Draws a room's first two members into `box` on `canvas`, overlapping, each
+ * in `face`, as a room shows anywhere. The front one is cut out of the one
+ * behind by a clear band. A member missing leaves its place as it was.
+ */
+function drawRoomAvatar(
+  canvas: Canvas,
+  members: ReadonlyArray<AvatarTokens>,
+  face: AvatarFace,
+  theme: keyof Themed,
+  box: AvatarBox,
+) {
+  const part = box.size * roomAvatarShare;
+  const [back, front] = members;
+  if (back !== undefined) {
+    drawAvatar(canvas, back, face, theme, { x: box.x, y: box.y, size: part });
+  }
+  if (front !== undefined) {
+    const at = { x: box.x + box.size - part, y: box.y + box.size - part, size: part };
+    const shape = avatarShapes[resolveAvatar(front).shape];
+    const unit = part / avatarViewBox.size;
+    const outline = mapSubpaths(flattenPath(shape.path), (p) => ({
+      x: at.x + (p.x - avatarViewBox.x) * unit,
+      y: at.y + (p.y - avatarViewBox.y) * unit,
+    }));
+    canvas.clear(outline, (shape.outline + ROOM_CUTOUT) * unit);
+    drawAvatar(canvas, front, face, theme, at);
+  }
+}
+
+/**
  * A still room avatar as a PNG `size` px square on a clear background, in
  * `theme`'s colors: its first two members, overlapping, each in `face`, as a
  * room shows anywhere. The front one is cut out of the one behind by a clear
@@ -209,19 +239,58 @@ export function renderStillRoomAvatar(
   size: number,
 ): Uint8Array<ArrayBuffer> {
   const canvas = stillCanvas(size);
-  const part = size * roomAvatarShare;
-  const [back, front] = members;
-  if (back !== undefined) drawAvatar(canvas, back, face, theme, { x: 0, y: 0, size: part });
-  if (front !== undefined) {
-    const box = { x: size - part, y: size - part, size: part };
-    const shape = avatarShapes[resolveAvatar(front).shape];
-    const unit = part / avatarViewBox.size;
-    const outline = mapSubpaths(flattenPath(shape.path), (p) => ({
-      x: box.x + (p.x - avatarViewBox.x) * unit,
-      y: box.y + (p.y - avatarViewBox.y) * unit,
-    }));
-    canvas.clear(outline, (shape.outline + ROOM_CUTOUT) * unit);
-    drawAvatar(canvas, front, face, theme, box);
+  drawRoomAvatar(canvas, members, face, theme, { x: 0, y: 0, size });
+  return canvas.png();
+}
+
+/**
+ * How much of an adaptive icon's side its face takes: the middle of its
+ * 108 dp, which no launcher's or notification's mask cuts.
+ */
+export const ADAPTIVE_ICON_FACE = 0.58;
+
+/** An opaque canvas `size` px square in `plate`, for an adaptive icon. */
+function iconCanvas(size: number, plate: string): Canvas {
+  if (!isPixelCount(size)) {
+    throw new RangeError(`An icon's size is a whole number of px, at least 1, not ${size}.`);
   }
+  return new Canvas(size, size, toSrgb8(parseColor(plate)));
+}
+
+/** The box an adaptive icon's face takes on a canvas `size` px square. */
+function iconBox(size: number): AvatarBox {
+  const side = Math.round(size * ADAPTIVE_ICON_FACE);
+  const at = Math.round((size - side) / 2);
+  return { x: at, y: at, size: side };
+}
+
+/**
+ * A still avatar as an Android adaptive icon, a PNG `size` px square and full
+ * bleed: on `plate`, a CSS color that the mask shapes, with the face in the
+ * light theme inside the part no mask cuts (`ADAPTIVE_ICON_FACE`). For what
+ * Android draws itself from an image: a shortcut, a person in a
+ * notification. `size` is a whole number of px, at least 1; anything else
+ * throws a `RangeError`.
+ */
+export function renderAvatarIcon(
+  avatar: AvatarTokens,
+  face: AvatarFace,
+  plate: string,
+  size: number,
+): Uint8Array<ArrayBuffer> {
+  const canvas = iconCanvas(size, plate);
+  drawAvatar(canvas, avatar, face, "light", iconBox(size));
+  return canvas.png();
+}
+
+/** A room's avatar as an adaptive icon, as `renderAvatarIcon` draws a bot's. */
+export function renderRoomIcon(
+  members: ReadonlyArray<AvatarTokens>,
+  face: AvatarFace,
+  plate: string,
+  size: number,
+): Uint8Array<ArrayBuffer> {
+  const canvas = iconCanvas(size, plate);
+  drawRoomAvatar(canvas, members, face, "light", iconBox(size));
   return canvas.png();
 }

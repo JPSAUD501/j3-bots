@@ -5,7 +5,9 @@ import {
   PHONE_ANSWER_LENGTH,
   PHONE_CLOSE_CODES,
   PHONE_FRAME_LENGTH,
+  PHONE_LINK_FEATURES,
   PHONE_LINK_PROTOCOL_VERSION,
+  PHONE_REPLY_LENGTH,
   PHONE_SILENCE_SECONDS,
   PhoneCallId,
   PhoneClientFrame,
@@ -22,6 +24,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -38,6 +41,12 @@ const HELLO_WAIT = Duration.seconds(30);
  * wait for the tool's answer, so the bot always hears how it ended.
  */
 const CALL_WAIT = Duration.seconds(20);
+
+/**
+ * How many replies and reads from phones wait to be handled at most; a link
+ * that says more meanwhile waits to be read.
+ */
+const INBOUND_WAITING = 64;
 
 /** The longest answer the phone may give to `request`. */
 const answerLength = (request: PhoneRequest) =>
@@ -72,9 +81,17 @@ export interface PhoneConnection {
   readonly incoming: Stream.Stream<string>;
 }
 
+/** A reply or a read a phone said on its link (decision 0147), for `PhoneMessages` to handle. */
+export interface PhoneInbound {
+  readonly deviceId: DeviceId;
+  readonly frame: Extract<PhoneClientFrame, { readonly type: "reply" | "read" }>;
+}
+
 /** A phone's link open now, as the delivery worker sends on it. */
 interface OpenLink {
   readonly deviceId: DeviceId;
+  /** Whether the phone's app has `messaging` (`PHONE_LINK_FEATURES`), as its last `hello` said. */
+  readonly messaging: boolean;
   readonly send: (frame: PhoneServerFrame) => Effect.Effect<void, LinkClosed>;
   /**
    * The deliveries sent on this link, received or not, while they are
@@ -85,6 +102,7 @@ interface OpenLink {
 }
 
 interface Held extends OpenLink {
+  messaging: boolean;
   readonly close: (code: number) => Effect.Effect<void>;
   readonly since: DateTime.Utc;
   /** The calls sent on this link that wait for the phone's answer, by id. */
@@ -134,6 +152,14 @@ export class PhoneLinks extends Context.Service<
       deviceId: DeviceId,
       request: PhoneRequest,
     ) => Effect.Effect<Schema.Json, PhoneCallFailed>;
+    /**
+     * The replies and reads the phones say, in the order they come, each
+     * once: whoever takes one handles it. A phone that hears no answer to a
+     * reply says it again on its next link.
+     */
+    readonly inbound: Effect.Effect<PhoneInbound>;
+    /** Says `frame` on the device's open link, if one is open; nothing otherwise. */
+    readonly tell: (deviceId: DeviceId, frame: PhoneServerFrame) => Effect.Effect<void>;
   }
 >()("@j3-bots/server/phone/PhoneLinks") {}
 
@@ -145,6 +171,7 @@ export const layer = Layer.effect(
     const ids = yield* Ids;
     const abilities = yield* PhoneAbilities;
     const links = new Map<DeviceId, Held>();
+    const inbound = yield* Queue.bounded<PhoneInbound>(INBOUND_WAITING);
     /** Each device's link that has not said `hello` yet: one at a time, the newest. */
     const greeting = new Map<DeviceId, Held>();
 
@@ -170,6 +197,7 @@ export const layer = Layer.effect(
     ) {
       const link: Held = {
         deviceId,
+        messaging: false,
         send: connection.send,
         close: connection.close,
         sent: new Set(),
@@ -189,7 +217,11 @@ export const layer = Layer.effect(
             return yield* new Ended({ code: PHONE_CLOSE_CODES.version });
           }
           yield* greet(deviceId, frame.language);
+          link.messaging = frame.features?.includes("messaging") ?? false;
           greeted = true;
+          yield* connection
+            .send({ type: "welcome", features: [...PHONE_LINK_FEATURES] })
+            .pipe(Effect.ignore);
           if (greeting.get(deviceId) === link) greeting.delete(deviceId);
           const older = links.get(deviceId);
           links.set(deviceId, link);
@@ -200,7 +232,8 @@ export const layer = Layer.effect(
         }
         switch (frame.type) {
           case "hello":
-            // Said again in the language the person chose since.
+            // Said again in the language the person chose since, by an app that may have updated.
+            link.messaging = frame.features?.includes("messaging") ?? false;
             return yield* greet(deviceId, frame.language);
           case "ping":
             yield* heard(deviceId);
@@ -208,9 +241,12 @@ export const layer = Layer.effect(
           case "received":
             // It stays marked as sent: a pass that read it before this does not send it again.
             yield* heard(deviceId);
+            yield* sql`
+              DELETE FROM phone_deliveries WHERE id = ${frame.id} AND device_id = ${deviceId}
+            `.pipe(Effect.orDie);
             return yield* sql`
-                DELETE FROM phone_deliveries WHERE id = ${frame.id} AND device_id = ${deviceId}
-              `.pipe(Effect.asVoid, Effect.orDie);
+              DELETE FROM phone_dismissals WHERE id = ${frame.id} AND device_id = ${deviceId}
+            `.pipe(Effect.asVoid, Effect.orDie);
           case "answer": {
             yield* heard(deviceId);
             const waiting = link.calls.get(frame.id);
@@ -218,6 +254,10 @@ export const layer = Layer.effect(
             if (waiting !== undefined) yield* Deferred.succeed(waiting.answer, frame.outcome);
             return;
           }
+          case "reply":
+          case "read":
+            yield* heard(deviceId);
+            return yield* Queue.offer(inbound, { deviceId, frame });
           case "bye": {
             // Its deliveries and its abilities go with it.
             const bots = yield* abilities.botsOn(deviceId);
@@ -229,18 +269,24 @@ export const layer = Layer.effect(
       });
 
       // A frame that does not decode is passed over. One longer than
-      // `PHONE_FRAME_LENGTH` ends the link, but the answer to a call that
-      // still waits for it, within what that call's answer may be.
+      // `PHONE_FRAME_LENGTH` ends the link, but a reply, within
+      // `PHONE_REPLY_LENGTH`, and the answer to a call that still waits for
+      // it, within what that call's answer may be.
+      const longest = (frame: Option.Option<PhoneClientFrame>): number => {
+        if (Option.isNone(frame)) return PHONE_FRAME_LENGTH;
+        switch (frame.value.type) {
+          case "reply":
+            return PHONE_REPLY_LENGTH;
+          case "answer":
+            return link.calls.get(frame.value.id)?.length ?? PHONE_FRAME_LENGTH;
+          default:
+            return PHONE_FRAME_LENGTH;
+        }
+      };
       const read = Effect.fnUntraced(function* (text: string) {
         const frame = decodeClientFrame(text);
-        if (text.length > PHONE_FRAME_LENGTH) {
-          const waiting =
-            Option.isSome(frame) && frame.value.type === "answer"
-              ? link.calls.get(frame.value.id)
-              : undefined;
-          if (waiting === undefined || text.length > waiting.length) {
-            return yield* new Ended({ code: PHONE_CLOSE_CODES.invalid });
-          }
+        if (text.length > longest(frame)) {
+          return yield* new Ended({ code: PHONE_CLOSE_CODES.invalid });
         }
         if (Option.isSome(frame)) yield* handle(frame.value);
       });
@@ -299,6 +345,9 @@ export const layer = Layer.effect(
       return yield* new PhoneCallFailed(detail === undefined ? { reason } : { reason, detail });
     });
 
-    return PhoneLinks.of({ serve, open, openSince, call });
+    const tell = (deviceId: DeviceId, frame: PhoneServerFrame) =>
+      Effect.suspend(() => links.get(deviceId)?.send(frame) ?? Effect.void).pipe(Effect.ignore);
+
+    return PhoneLinks.of({ serve, open, openSince, call, inbound: Queue.take(inbound), tell });
   }),
 );

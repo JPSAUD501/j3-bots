@@ -153,6 +153,17 @@ export const HTTP_PATHS = {
    */
   phoneLink: "/api/phone/link",
   /**
+   * `GET <path>/bot/<botId>` or `<path>/room/<roomId>` with the device token
+   * as a bearer answers the face a phone shows for that bot or room in its
+   * notifications and conversation shortcuts (decision 0147): a PNG
+   * `PHONE_FACE_SIZE` px square, opaque, drawn as an Android adaptive icon,
+   * with its key (`PhoneFaceKey`) as its `ETag`, which a `notify` names. 404
+   * for a bot or room the server does not have; 401 without a valid token. A
+   * server whose link's `welcome` names `messaging` has it; an older one
+   * answers 404.
+   */
+  phoneFaces: "/api/phone/faces",
+  /**
    * A computer's link (decision 0143): the desktop app dials it and keeps it
    * open while the person lets bots use their computer,
    * `ComputerClientFrame` and `ComputerServerFrame` as JSON text. The upgrade

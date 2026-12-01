@@ -1,16 +1,38 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as Schema from "effect/Schema";
-import { DeviceId, EntryId, Language, PositiveInt } from "./base.ts";
-import { AppTarget } from "./entry.ts";
+import { BotId, CommandId, DeviceId, EntryId, EntryOrder, Language, PositiveInt } from "./base.ts";
+import { AppTarget, MAX_MESSAGE_LENGTH, MessageText } from "./entry.ts";
 import { type PhoneAbility, type PhoneAction } from "./phoneAbility.ts";
 import { NotificationKind } from "./rpc.ts";
 
 /**
  * The phone link's own version (decision 0128), apart from `PROTOCOL_VERSION`:
  * a phone and a server that speak different ones close the link, and the
- * server's notifications wait for an app that speaks its version.
+ * server's notifications wait for an app that speaks its version. What a
+ * side adds within a version, the other learns from its features
+ * (`PHONE_LINK_FEATURES`).
  */
 export const PHONE_LINK_PROTOCOL_VERSION = 1;
+
+/**
+ * What a side of the link can do beyond version 1 as it first was, each
+ * named in its `hello` (the phone's) or `welcome` (the server's). Each side
+ * uses one only when the other named it too. `messaging` (decision 0147): a
+ * notification about a message carries its sender and its place in the
+ * conversation (`PhoneSender`, `PhoneMessage`), the phone replies and marks
+ * a conversation read over the link (`reply`, `read`), the server takes back
+ * what was read anywhere (`dismiss`), and draws the faces a phone shows
+ * (`HTTP_PATHS.phoneFaces`).
+ *
+ * A side passes over a feature it does not know, so new ones are added here
+ * without a new version.
+ */
+export const PHONE_LINK_FEATURES = ["messaging"] as const;
+export type PhoneLinkFeature = (typeof PHONE_LINK_FEATURES)[number];
+
+/** A feature as a side of the link names it: one it knows, or one it passes over. */
+const PhoneFeatureName = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64));
+const PhoneFeatures = Schema.Array(PhoneFeatureName).check(Schema.isMaxLength(32));
 
 /**
  * How often a phone's link says it is there while the phone is awake. Mobile
@@ -26,7 +48,10 @@ export const PHONE_PING_SECONDS = 180;
  */
 export const PHONE_SILENCE_SECONDS = 20 * 60;
 
-/** One notification sent over a phone's link: its delivery's id, which the phone's `received` names. */
+/**
+ * One notification, or one `dismiss`, sent over a phone's link, which the
+ * phone's `received` names.
+ */
 export const PhoneNotificationId = Schema.String.check(
   Schema.isMinLength(1),
   Schema.isMaxLength(64),
@@ -176,9 +201,23 @@ export const PHONE_SAVE_LIMIT_BYTES = 1_500_000;
 
 /**
  * The longest frame a phone's link says, in characters, but an answer to a
- * call: each is a few dozen. A longer one ends the link.
+ * call and a reply: each is a few dozen. A longer one ends the link.
  */
 export const PHONE_FRAME_LENGTH = 1_024;
+
+/**
+ * The longest `reply` a phone's link says, in characters: a message's
+ * longest text (`MAX_MESSAGE_LENGTH`), each character of which JSON may
+ * write as six, and the frame around it. A longer one ends the link.
+ */
+export const PHONE_REPLY_LENGTH = MAX_MESSAGE_LENGTH * 6 + PHONE_FRAME_LENGTH;
+
+/**
+ * The most characters of a message a phone's notification carries
+ * (`PhoneMessage.text`): what a notification has room for, unfolded, and
+ * more than a lock screen shows.
+ */
+export const PHONE_MESSAGE_LENGTH = 1_000;
 
 /**
  * The longest answer a phone gives to a call that waits for it, in
@@ -334,25 +373,93 @@ export type PhoneOutcome = typeof PhoneOutcome.Type;
 
 /**
  * What a phone's link says, as JSON text (`HTTP_PATHS.phoneLink`). `hello`
- * comes first, once: the link's version and the language the app shows, which
- * the server words notifications in. `ping` every `PHONE_PING_SECONDS` while
- * the phone is awake. `received` once the phone has taken a notification,
- * shown or, with notifications blocked on the phone, passed over: its
- * delivery ends. `bye` when the person turns the link off: the server stops
- * keeping notifications for the phone. `answer` once the phone has done what
- * a `call` asked, or could not.
+ * comes first, once: the link's version, the language the app shows, which
+ * the server words notifications in, and the features the app has
+ * (`PHONE_LINK_FEATURES`; none from an app before them). `ping` every
+ * `PHONE_PING_SECONDS` while the phone is awake. `received` once the phone
+ * has taken a notification or a `dismiss`, shown or, with notifications
+ * blocked on the phone, passed over: it is not sent again. `bye` when the
+ * person turns the link off: the server stops keeping notifications for the
+ * phone. `answer` once the phone has done what a `call` asked, or could not.
+ *
+ * With `messaging` on both sides: `reply` is a message the person wrote in a
+ * notification, sent as one written in the app would be, under its own
+ * command id, so one the phone sends again is sent once; it also marks the
+ * conversation read up to it. The server answers it with `replied` or
+ * `unsent`. `read` marks the conversation or room read up to `through`, as
+ * Mark as read in a notification does.
  *
  * The server passes over a frame it does not know, and an answer to no call
  * it waits on.
  */
 export const PhoneClientFrame = Schema.Union([
-  Schema.Struct({ type: Schema.Literal("hello"), protocol: PositiveInt, language: Language }),
+  Schema.Struct({
+    type: Schema.Literal("hello"),
+    protocol: PositiveInt,
+    language: Language,
+    features: Schema.optionalKey(PhoneFeatures),
+  }),
   Schema.Struct({ type: Schema.Literal("ping") }),
   Schema.Struct({ type: Schema.Literal("received"), id: PhoneNotificationId }),
   Schema.Struct({ type: Schema.Literal("bye") }),
   Schema.Struct({ type: Schema.Literal("answer"), id: PhoneCallId, outcome: PhoneOutcome }),
+  Schema.Struct({
+    type: Schema.Literal("reply"),
+    id: CommandId,
+    target: AppTarget,
+    text: MessageText.check(Schema.isPattern(/\S/)),
+  }),
+  Schema.Struct({ type: Schema.Literal("read"), target: AppTarget, through: EntryOrder }),
 ]);
 export type PhoneClientFrame = typeof PhoneClientFrame.Type;
+
+/**
+ * A face the server draws for a phone (`HTTP_PATHS.phoneFaces`), by its key:
+ * the same key is the same picture, so the phone keeps each it fetched under
+ * its key, and a bot that changes its look has a new one.
+ */
+export const PhoneFaceKey = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)).pipe(
+  Schema.brand("PhoneFaceKey"),
+);
+export type PhoneFaceKey = typeof PhoneFaceKey.Type;
+
+/**
+ * A phone's face's side, in px (`HTTP_PATHS.phoneFaces`): Android's largest
+ * launcher icon, 108 dp at four pixels per dp, which a conversation's
+ * shortcut takes as is and a notification draws smaller.
+ */
+export const PHONE_FACE_SIZE = 432;
+
+/** The bot an entry is from, as a phone shows it: its name and its face. */
+export const PhoneSender = Schema.Struct({
+  botId: BotId,
+  name: Schema.String,
+  face: PhoneFaceKey,
+});
+export type PhoneSender = typeof PhoneSender.Type;
+
+/**
+ * A message as a phone shows it in its conversation's notification, with the
+ * conversation's others still unread there: its place, which a `dismiss`
+ * compares with, when the bot wrote it, and its words, at most
+ * `PHONE_MESSAGE_LENGTH` characters, or null when the person turned previews
+ * off, so they never leave the server. In a room, the room's name and face,
+ * under which each message shows its sender.
+ */
+export const PhoneMessage = Schema.Struct({
+  order: EntryOrder,
+  at: Schema.DateTimeUtc,
+  text: Schema.NullOr(Schema.String.check(Schema.isMaxLength(PHONE_MESSAGE_LENGTH))),
+  room: Schema.NullOr(Schema.Struct({ name: Schema.String, face: PhoneFaceKey })),
+});
+export type PhoneMessage = typeof PhoneMessage.Type;
+
+/**
+ * Why a `reply` was not sent: `gone` when its bot or room is no longer
+ * there, `refused` for anything else the server would refuse from the app.
+ */
+export const PhoneUnsentReason = Schema.Literals(["gone", "refused"]);
+export type PhoneUnsentReason = typeof PhoneUnsentReason.Type;
 
 /**
  * What a notification carries for the app beside its title and body: the
@@ -368,18 +475,28 @@ export const PhoneNotificationData = Schema.Struct({
 export type PhoneNotificationData = typeof PhoneNotificationData.Type;
 
 /**
- * What the server says on a phone's link, as JSON text. `pong` answers each
- * `ping`. `notify` is one notification to show, worded in the language the
- * phone said: its title and body, the kind that names its Android channel,
- * and what a tap opens. The phone shows it under its entry, so a later one
- * about the same entry, or the same one sent again on a new link, takes the
- * place of the one still shown. `call` asks the phone to do one thing a bot
- * asked for, with an ability the person turned on there; the phone answers
- * it with an `answer` of the same id.
+ * What the server says on a phone's link, as JSON text. `welcome` answers the
+ * first `hello` with the server's features (`PHONE_LINK_FEATURES`); a server
+ * before them says none, and a phone that hears none takes it for one with
+ * none. `pong` answers each `ping`. `notify` is one notification to show,
+ * worded in the language the phone said: its title and body, the kind that
+ * names its Android channel, and what a tap opens. The phone shows it under
+ * its entry, so a later one about the same entry, or the same one sent again
+ * on a new link, takes the place of the one still shown. `call` asks the
+ * phone to do one thing a bot asked for, with an ability the person turned on
+ * there; the phone answers it with an `answer` of the same id.
  *
- * A phone passes over a frame it does not know.
+ * With `messaging` on both sides: a `notify` names the bot it is from
+ * (`from`), and one about a message carries it (`message`), so the phone
+ * shows a conversation's messages together. `dismiss` says the conversation
+ * or room was read up to `through`, on any device: the phone takes back what
+ * it shows of it up to there, and says `received`. `replied` and `unsent`
+ * answer a `reply`.
+ *
+ * A phone passes over a frame it does not know, and a field.
  */
 export const PhoneServerFrame = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("welcome"), features: PhoneFeatures }),
   Schema.Struct({ type: Schema.Literal("pong") }),
   Schema.Struct({
     type: Schema.Literal("notify"),
@@ -388,8 +505,18 @@ export const PhoneServerFrame = Schema.Union([
     title: Schema.String,
     body: Schema.String,
     data: PhoneNotificationData,
+    from: Schema.optionalKey(PhoneSender),
+    message: Schema.optionalKey(PhoneMessage),
   }),
   Schema.Struct({ type: Schema.Literal("call"), id: PhoneCallId, request: PhoneRequest }),
+  Schema.Struct({
+    type: Schema.Literal("dismiss"),
+    id: PhoneNotificationId,
+    target: AppTarget,
+    through: EntryOrder,
+  }),
+  Schema.Struct({ type: Schema.Literal("replied"), id: CommandId }),
+  Schema.Struct({ type: Schema.Literal("unsent"), id: CommandId, reason: PhoneUnsentReason }),
 ]);
 export type PhoneServerFrame = typeof PhoneServerFrame.Type;
 
