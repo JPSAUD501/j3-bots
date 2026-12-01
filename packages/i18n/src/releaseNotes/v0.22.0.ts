@@ -49,9 +49,9 @@ export const v0_22_0: ReleaseNotes = {
   updating: [
     {
       text: {
-        en: "This release speaks protocol 11, as 0.9.0 to 0.21.0 do, so an app and a server on any of them keep talking in either order. Update the server first anyway, then the apps: Update now in the update prompt does this in that order.",
+        en: "This release speaks protocol 11, as 0.9.0 to 0.21.2 do, so an app and a server on any of them keep talking in either order. Update the server first anyway, then the apps: Update now in the update prompt does this in that order.",
         "pt-BR":
-          "Esta versão fala o protocolo 11, como da 0.9.0 à 0.21.0, então um app e um servidor em qualquer uma delas continuam se falando em qualquer ordem. Mesmo assim, atualize o servidor primeiro, depois os apps: Atualizar agora, no aviso de atualização, faz isso nessa ordem.",
+          "Esta versão fala o protocolo 11, como da 0.9.0 à 0.21.2, então um app e um servidor em qualquer uma delas continuam se falando em qualquer ordem. Mesmo assim, atualize o servidor primeiro, depois os apps: Atualizar agora, no aviso de atualização, faz isso nessa ordem.",
       },
     },
     {
