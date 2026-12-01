@@ -19,6 +19,7 @@ import type {
   SettingsSaves,
   SignInsState,
   SignInView,
+  Look,
   SecretsView,
   TelegramClient,
   ThemesClient,
@@ -129,10 +130,19 @@ export interface ThemesView {
    * device that picked a saved theme keeps the look it showed.
    */
   readonly known: boolean;
+  /**
+   * The person's look, which every device shows (decision 0149), with this
+   * device's picks on their way; null until the library loads, and from a
+   * server without themes.
+   */
+  readonly look: Look | null;
 }
 
-/** What the shell changes in the server's themes, and how it gets a theme's picture. */
-export type ThemesIntents = Pick<ThemesClient, "save" | "remove" | "setDefault" | "background">;
+/** What the shell changes in the server's themes and the person's look, and how it gets a theme's picture. */
+export type ThemesIntents = Pick<
+  ThemesClient,
+  "save" | "remove" | "pickTheme" | "pickAppearance" | "background"
+>;
 
 /** What the person does with Telegram: its hub, their account, and each bot's Telegram bot. */
 export type TelegramIntents = Pick<

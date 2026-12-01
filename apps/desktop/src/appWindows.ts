@@ -17,6 +17,7 @@ import {
   type NativeImage,
   screen,
 } from "electron";
+import { followFill, type WindowFill } from "./appearance.ts";
 import { keptPlaces, oneEach, placeOf } from "./appWindowPlace.ts";
 import { DesktopSettings, type WindowState } from "./settings.ts";
 import { APP_WINDOW_SIZE, openingBounds } from "./window.ts";
@@ -34,8 +35,8 @@ interface Options {
   readonly preload: string;
   /** Whether an IPC message comes from the top frame of one of the app's own pages. */
   readonly fromApp: (event: IpcMainEvent) => boolean;
-  /** What a window fills with before its page paints. */
-  readonly backgroundColor: () => string;
+  /** What a window fills with before its page paints, and as the person's look changes. */
+  readonly fill: WindowFill;
   /** The icon Linux shows a window with; the other systems take the app's own. */
   readonly icon: NativeImage | null;
 }
@@ -87,7 +88,7 @@ export const serve = Effect.fn("desktop.appWindows.serve")(function* (options: O
       show: false,
       // Until the page names it after its app.
       title: "J3 Bots",
-      backgroundColor: options.backgroundColor(),
+      backgroundColor: options.fill.windowBackground(),
       ...(options.icon === null ? {} : { icon: options.icon }),
       autoHideMenuBar: true,
       webPreferences: {
@@ -98,6 +99,7 @@ export const serve = Effect.fn("desktop.appWindows.serve")(function* (options: O
         webviewTag: false,
       },
     });
+    followFill(window, options.fill);
     window.once("ready-to-show", () => {
       if (placed.maximized) window.maximize();
       window.show();

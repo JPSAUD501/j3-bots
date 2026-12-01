@@ -69,6 +69,21 @@ export interface Appearance {
   readonly onSystemTheme: (listener: () => void) => () => void;
 }
 
+/** What a window of the app's own fills with, now and as the person's look changes. */
+export type WindowFill = Pick<Appearance, "windowBackground" | "onColors">;
+
+/**
+ * Keeps `window`'s background on `fill` until it closes, so a window opened
+ * before the person's look changed never shows the old one as it resizes or
+ * shows again.
+ */
+export const followFill = (window: BrowserWindow, fill: WindowFill): void => {
+  const stop = fill.onColors(() => {
+    if (!window.isDestroyed()) window.setBackgroundColor(fill.windowBackground());
+  });
+  window.once("closed", stop);
+};
+
 /**
  * Applies the appearance kept from the last launch, before any window opens,
  * and follows the system's theme for as long as the scope lasts.

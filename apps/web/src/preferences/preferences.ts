@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { LANGUAGES, ThemeId } from "@j3-bots/contracts";
+import { type Appearance, LANGUAGES, ThemeId } from "@j3-bots/contracts";
 import { colors } from "@j3-bots/design-tokens";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -7,14 +7,17 @@ import { useSyncExternalStore } from "react";
 import { drawLook, keepLook, LOOK_KEY, lookFrom, storedLook, type ThemeLook } from "../themes/look";
 
 /**
- * The operator's appearance, theme and language choices for this browser. The
- * appearance and the language default to following the system, and the theme
- * to the server's default. index.html reads the appearance key, and the look
- * of the theme shown last (`themes/look.ts`), before the first paint.
+ * The appearance this browser shows, the theme it picked and its language.
+ * The appearance and the theme are the person's once they pick them, which
+ * the server keeps and every device follows (decision 0149,
+ * `themes/ThemeRuntime.tsx`); until then this browser's own. It keeps the
+ * appearance it showed last, so index.html paints in it, and in the look of
+ * the theme shown last (`themes/look.ts`), before the server answers. The
+ * language is this browser's own. The appearance and the language default to
+ * following the system, and the theme to the server's.
  */
 
-const Appearance = Schema.Literals(["system", "light", "dark"]);
-export type Appearance = typeof Appearance.Type;
+const AppearanceChoice = Schema.Literals(["system", "light", "dark"]);
 
 const LanguageChoice = Schema.Literals(["system", ...LANGUAGES]);
 export type LanguageChoice = typeof LanguageChoice.Type;
@@ -24,7 +27,10 @@ const KEYS = { appearance: "j3:appearance", language: "j3:language", theme: "j3:
 interface Preferences {
   readonly appearance: Appearance;
   readonly language: LanguageChoice;
-  /** The theme this browser shows, as its person picked it; null to show the server's default. */
+  /**
+   * The theme this browser picked, shown while the person has picked none the
+   * server keeps; null for the server's default.
+   */
   readonly themeId: ThemeId | null;
   /** The theme in effect once "system" is resolved. */
   readonly theme: "light" | "dark";
@@ -62,7 +68,7 @@ let look = storedLook();
 let given: "light" | "dark" | null = null;
 
 function compute(): Preferences {
-  const appearance = readStored(KEYS.appearance, Appearance, "system");
+  const appearance = readStored(KEYS.appearance, AppearanceChoice, "system");
   const language = readStored(KEYS.language, LanguageChoice, "system");
   const themeId = Option.getOrNull(Schema.decodeUnknownOption(ThemeId)(readRaw(KEYS.theme)));
   const theme =
@@ -86,15 +92,24 @@ function applyThemeColor({ appearance, theme }: Preferences) {
   }
 }
 
+/** Draws `preferences` on this page: the class of its appearance, and the browser's chrome. */
+function apply(preferences: Preferences) {
+  const root = document.documentElement;
+  root.classList.toggle("dark", preferences.theme === "dark");
+  root.classList.toggle("light", preferences.theme === "light");
+  applyThemeColor(preferences);
+}
+
+// The page is drawn from what this reads, not left as index.html painted it:
+// another page of this app, as the main window, may have changed the look in
+// between, before this listened for it.
 let snapshot = compute();
-applyThemeColor(snapshot);
+drawLook(look);
+apply(snapshot);
 
 function refresh() {
   snapshot = compute();
-  const root = document.documentElement;
-  root.classList.toggle("dark", snapshot.theme === "dark");
-  root.classList.toggle("light", snapshot.theme === "light");
-  applyThemeColor(snapshot);
+  apply(snapshot);
   for (const listener of listeners) listener();
 }
 
@@ -111,13 +126,20 @@ window.addEventListener("storage", (event) => {
   }
 });
 
-export function setAppearance(appearance: Appearance) {
+/**
+ * Shows `appearance` on this browser, and keeps it for the next page's first
+ * paint. The person picks one with `usePickAppearance`, which comes here.
+ */
+export function showAppearance(appearance: Appearance) {
   writeStored(KEYS.appearance, appearance === "system" ? null : appearance);
   refresh();
 }
 
-/** Shows `themeId` on this browser, or the server's default for null. */
-export function setThemeId(themeId: ThemeId | null) {
+/**
+ * Keeps `themeId` as this browser's pick. The person picks one with
+ * `usePickTheme`, which comes here.
+ */
+export function keepThemeId(themeId: ThemeId) {
   writeStored(KEYS.theme, themeId);
   refresh();
 }

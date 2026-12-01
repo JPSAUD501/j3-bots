@@ -1087,7 +1087,7 @@ export const layer = Layer.effect(
               madeBy: maker(theme),
               hasBackground: theme.background !== null,
             })),
-            defaultTheme: library.defaultTheme,
+            inUse: library.theme ?? library.defaultTheme,
             ...(asked === undefined ? {} : { theme: asked }),
           } satisfies Schema.Json;
         }),

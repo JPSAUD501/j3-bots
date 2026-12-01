@@ -32,6 +32,7 @@ import {
   ReactionEmoji,
   RoomId,
   ServerInfo,
+  ThemeId,
   MAX_USAGE_TURNS,
   USAGE_PERIOD,
 } from "@j3-bots/contracts";
@@ -87,7 +88,7 @@ import { Devices } from "../src/stores/Devices.ts";
 import { type DraftFile, Drafts, type WindowContext } from "../src/stores/Drafts.ts";
 import { Presence } from "../src/stores/Presence.ts";
 import { Roster } from "../src/stores/Roster.ts";
-import { Themes } from "../src/stores/Themes.ts";
+import { type Look, Themes } from "../src/stores/Themes.ts";
 import { BotApps } from "../src/stores/BotApps.ts";
 import { Settings } from "../src/stores/Settings.ts";
 import { UsageData } from "../src/stores/UsageData.ts";
@@ -878,6 +879,7 @@ const deviceClient = Effect.gen(function* () {
     conversations: yield* Conversations,
     drafts: yield* Drafts,
     devices: yield* Devices,
+    themes: yield* Themes,
     network: yield* TestPlatform.TestNetwork,
   };
 });
@@ -1754,7 +1756,57 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
         yield* waitFor(roster.quotes, (takes) => !takes);
         yield* waitFor(roster.state, (state) => state._tag === "ready" && !state.stale);
         assert.strictEqual(themeSubscribes.count, before);
-      }).pipe(Effect.provide(client())),
+      }).pipe(
+        Effect.provide(client()),
+        // The server is the current release again for the tests after this one.
+        Effect.ensuring(
+          Effect.gen(function* () {
+            const { olderRoster } = yield* Taps;
+            olderRoster.value = false;
+          }),
+        ),
+      ),
+  );
+
+  it.effect(
+    "shows the look picked on one device on every other, and on its own at once, offline too",
+    () =>
+      acrossDevices((a, b) =>
+        Effect.gen(function* () {
+          // The person has picked no look yet: each device keeps its own.
+          const before = yield* waitFor(b.themes.look, (look) => look !== null);
+          yield* waitFor(a.themes.look, (look) => look !== null);
+          assert.deepStrictEqual(before, { kept: true, theme: null, appearance: null });
+
+          // A picks dark while offline: A shows it at once, B what the server has.
+          yield* a.network.set("offline");
+          yield* waitFor(a.connection.state, (state) => state._tag === "offline");
+          const picking = yield* Effect.forkChild(a.themes.pickAppearance("dark"), {
+            startImmediately: true,
+          });
+          assert.strictEqual(a.themes.look.get()?.appearance, "dark");
+          assert.strictEqual(b.themes.look.get()?.appearance, null);
+
+          // Once A is back, the server keeps it and B follows.
+          yield* a.network.set("online");
+          assert.strictEqual((yield* Fiber.join(picking))._tag, "done");
+          yield* waitFor(b.themes.look, (look) => look?.appearance === "dark");
+
+          // B picks a theme; it shows on B as the server answers, whichever
+          // of the answer and the library comes first; A follows, and keeps dark.
+          const ocean = ThemeId.make("oceano");
+          const look: Look = { kept: true, theme: ocean, appearance: "dark" };
+          assert.strictEqual((yield* b.themes.pickTheme(ocean))._tag, "done");
+          assert.deepStrictEqual(b.themes.look.get(), look);
+          yield* waitFor(a.themes.look, (shown) => shown?.theme === ocean);
+          assert.deepStrictEqual(a.themes.look.get(), look);
+
+          // A pick the server refuses shows the server's look again.
+          const refused = yield* a.themes.pickTheme(ThemeId.make("never-saved"));
+          assert.strictEqual(refused._tag, "failed");
+          assert.deepStrictEqual(a.themes.look.get(), look);
+        }),
+      ),
   );
 
   it.effect("asks for the bot apps' library only once a window reads it", () =>

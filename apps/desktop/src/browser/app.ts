@@ -87,6 +87,7 @@ import {
   systemPreferences,
   type WebContents,
 } from "electron";
+import { followFill, type WindowFill } from "../appearance.ts";
 import { electronFetch } from "../electronFetch.ts";
 import { onWayland } from "../displayServer.ts";
 import type { Language } from "../language.ts";
@@ -363,7 +364,8 @@ export const serveBrowser = (options: {
   readonly server: Effect.Effect<ServerOrigin | null>;
   /** The server the app keeps, now and as it changes. */
   readonly servers: Stream.Stream<ServerOrigin | null>;
-  readonly backgroundColor: () => string;
+  /** What a window fills with before its page paints, and as the person's look changes. */
+  readonly fill: WindowFill;
   /** The language of the app's own words, for a tab's menu and a page's. */
   readonly language: Language;
   /** The app's icon, which a site's notification carries. */
@@ -1261,7 +1263,7 @@ export const serveBrowser = (options: {
         minHeight: BROWSER_WINDOW_SIZE.min.height,
         show: false,
         title: BROWSER_NAME,
-        backgroundColor: options.backgroundColor(),
+        backgroundColor: options.fill.windowBackground(),
         autoHideMenuBar: true,
         webPreferences: {
           preload: options.preload,
@@ -1285,6 +1287,7 @@ export const serveBrowser = (options: {
         maximized: placed.maximized,
       };
       panes.set(id, opened);
+      followFill(window, options.fill);
       markBrowserWindow(window, browserIcon);
       // Shown once its page lays out its tab in front (`laidOut`); a page that cannot, as it is,
       // and one that has not in a while all the same, so the window is never kept from sight.

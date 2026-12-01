@@ -289,7 +289,7 @@ const SayInput = toolInput({
           ),
         }),
       ]),
-      '`"record-screen"`, rarely, not by default: a Record your screen button under this message, for when your user describes a task they do on their computer that you would understand better by watching it. Their recording comes as a .zip file; its README.md says how to read it. `{ "apply_theme": id }`: an Apply theme button, which shows that theme on the device your user presses it on.',
+      '`"record-screen"`, rarely, not by default: a Record your screen button under this message, for when your user describes a task they do on their computer that you would understand better by watching it. Their recording comes as a .zip file; its README.md says how to read it. `{ "apply_theme": id }`: an Apply theme button, which shows that theme on every device your user has.',
     ),
   ),
   done: Schema.optionalKey(
@@ -1917,7 +1917,7 @@ export const tools = {
   theme_read: define(
     "theme_read",
     [
-      "Read how to make a theme for J3 Bots: the guide to its colors, roles, rules and stable CSS selectors, the built-in themes, the saved ones and who made them, and which one the devices show by default.",
+      "Read how to make a theme for J3 Bots: the guide to its colors, roles, rules and stable CSS selectors, the built-in themes, the saved ones and who made them, and which one your user's devices show.",
       "Call it before `theme_save`, when your user asks for a theme or for J3 Bots in other colors.",
     ],
     ThemeReadInput,
@@ -1927,7 +1927,7 @@ export const tools = {
     [
       "Save a new theme for J3 Bots when your user asks for one. A saved theme never changes: to change one, save another under a new id and offer that.",
       "J3 Bots checks its colors can be read, moves those that fall short and tells you what moved, or refuses it with the reason.",
-      "Saving applies it nowhere: then offer it with `say`'s `offer: { apply_theme: id }`, and your user picks it on the device they want it on. Never say it is applied.",
+      "Saving applies it nowhere: then offer it with `say`'s `offer: { apply_theme: id }`, and your user applies it if they want it, on all their devices. Never say it is applied.",
       "Returns what was saved and what moved.",
     ],
     ThemeSaveInput,
@@ -2034,7 +2034,7 @@ export const MANAGEMENT_NOTES = {
 /** What `theme_save` answers beyond the theme, and why it refused one. */
 export const THEME_NOTES = {
   saved:
-    "Saved, and shown nowhere yet. Offer it with `say`'s `offer: { apply_theme: id }`; your user presses Apply theme on the device they want it on. Tell them in a sentence what moved, if anything did.",
+    "Saved, and shown nowhere yet. Offer it with `say`'s `offer: { apply_theme: id }`; your user presses Apply theme if they want it, and every device of theirs shows it. Tell them in a sentence what moved, if anything did.",
   taken: (id: string) =>
     `${id} is, or was, a theme's id, and a saved theme never changes, since your user may have applied it. Save the new look under a new id and offer that. Nothing changed.`,
   refused: (reason: string) => `That theme cannot be saved: ${reason} Nothing changed.`,

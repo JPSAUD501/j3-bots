@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useJ3Client, useReadable } from "@j3-bots/client-runtime/react";
-import { LANGUAGES } from "@j3-bots/contracts";
+import { type Appearance, LANGUAGES } from "@j3-bots/contracts";
 import { LANGUAGE_NAMES } from "@j3-bots/i18n";
 import { useState } from "react";
 import { View } from "react-native";
@@ -10,13 +10,8 @@ import { useConfirm } from "../confirm.tsx";
 import { useI18n } from "../i18n.ts";
 import { ChangeServer } from "../Leave.tsx";
 import { session } from "../platform/platform.ts";
-import {
-  type Appearance,
-  type LanguageChoice,
-  setAppearance,
-  setLanguage,
-  usePreferences,
-} from "../preferences.ts";
+import { type LanguageChoice, setLanguage, usePreferences } from "../preferences.ts";
+import { usePickAppearance } from "../themes/ThemeRuntime.tsx";
 import { useSay } from "../toast.tsx";
 import { Button } from "../ui.tsx";
 import { ThemesSection } from "./Themes.tsx";
@@ -37,10 +32,14 @@ export function ServerSection() {
   );
 }
 
-/** Light or dark, the theme and the language, kept on this phone only. */
+/**
+ * Light or dark and the theme, which every device of the person's shows
+ * (decision 0149), and the language, this phone's own.
+ */
 export function AppearanceSection() {
   const { t } = useI18n();
   const { appearance, language } = usePreferences();
+  const pickAppearance = usePickAppearance();
   const appearances: ReadonlyArray<{ readonly value: Appearance; readonly label: string }> = [
     { value: "system", label: t("settings.system.short") },
     { value: "light", label: t("settings.light") },
@@ -58,7 +57,7 @@ export function AppearanceSection() {
           label={t("settings.mode")}
           value={appearance}
           options={appearances}
-          onChange={setAppearance}
+          onChange={pickAppearance}
         />
       </Section>
       <ThemesSection />

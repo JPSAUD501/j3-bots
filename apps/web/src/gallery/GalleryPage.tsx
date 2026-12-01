@@ -364,7 +364,7 @@ import {
 import type { ConnectorSignIn, SignInPhase } from "@j3-bots/client-runtime/react";
 import { sampleSkills, sampleSkillsIntents } from "./sampleSkills";
 import { sampleCardIntents, sampleProviderActions, useSampleSource } from "./sampleSource";
-import { sampleThemeLibrary, sampleThemesIntents } from "./sampleThemes";
+import { sampleLook, sampleThemeLibrary, sampleThemesIntents } from "./sampleThemes";
 import { ThemeForm, ThemeSettings } from "../components/ThemeSettings";
 import { ShownThemesProvider } from "../themes/ThemeRuntime";
 import { sampleSentEvents } from "./usageData";
@@ -5389,7 +5389,12 @@ const galleryThemeChoices = themeChoices(sampleThemeLibrary);
 function ThemesFor({ shown, children }: { shown: string; children: ReactNode }) {
   const value = useMemo(
     () => ({
-      themes: { supported: true, library: sampleThemeLibrary, known: true },
+      themes: {
+        supported: true,
+        library: sampleThemeLibrary,
+        known: true,
+        look: sampleLook(sampleThemeLibrary),
+      },
       intents: galleryThemeIntents,
       shown: galleryThemeChoices.find((choice) => choice.id === shown) ?? null,
     }),
@@ -5469,6 +5474,7 @@ function ThemesSection() {
               <ThemeForm
                 editing={{ _tag: "new" }}
                 save={galleryThemeIntents.save}
+                apply={nothing}
                 onDone={nothing}
               />
             </Frame>

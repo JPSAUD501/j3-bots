@@ -98,7 +98,7 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0101](0101-a-bot-is-its-name-and-its-title-and-a-helper-waits-behind-the-scenes.md) | A bot is its name and its title, and a helper waits behind the scenes | Accepted; its required title superseded by [0150](0150-a-bots-title-is-recommended-never-required.md) |
 | [0102](0102-a-bots-card-opens-from-its-face-and-name.md) | A bot's card opens from its face and name | Accepted |
 | [0103](0103-a-room-of-bots-only-is-read-and-never-written-by-the-operator.md) | A room of bots only is read, never written, by the operator | Accepted |
-| [0104](0104-a-theme-is-data-two-colors-and-the-person-applies-it.md) | A theme is data, made from two colors, and the person applies it | Accepted |
+| [0104](0104-a-theme-is-data-two-colors-and-the-person-applies-it.md) | A theme is data, made from two colors, and the person applies it | Accepted, amended by [0149](0149-the-persons-look-is-one-kept-by-the-server.md) |
 | [0105](0105-the-web-client-loads-what-a-window-shows-and-ci-holds-it-to-a-budget.md) | The web client loads what a window shows, and CI holds it and a turn's traffic to a budget | Accepted |
 | [0106](0106-quotes-sit-in-the-field-and-nothing-sits-under-it.md) | Quotes sit in the field, a passage takes a comment, and nothing sits under the field | Accepted, amended by 0118 |
 | [0107](0107-dictation-goes-to-the-operators-cloud-provider-and-the-server-runs-no-speech-model.md) | Dictation goes to the operator's cloud provider, and the server runs no speech model | Accepted |
@@ -143,6 +143,7 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0146](0146-the-persons-cards-are-secrets-filled-after-they-confirm-and-only-where-chrome-would.md) | The person's cards are secrets, filled after they confirm, and only where Chrome would | Accepted for 0.21 |
 | [0147](0147-a-phones-notifications-read-like-a-messaging-apps.md) | A phone's notifications read like a messaging app's | Accepted for 0.22 |
 | [0148](0148-links-are-on-by-default-for-every-bot.md) | Links are on by default, for every bot | Accepted for 0.22 |
+| [0149](0149-the-persons-look-is-one-kept-by-the-server.md) | The person's look is one, kept by the server | Accepted for 0.23 |
 | [0150](0150-a-bots-title-is-recommended-never-required.md) | A bot's title is recommended, never required | Accepted for 0.22 |
 | [0151](0151-the-desktops-browser-names-itself-as-chromium-does.md) | The desktop's browser names itself as Chromium does | Accepted for 0.22 |
 

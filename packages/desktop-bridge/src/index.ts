@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  Appearance,
   AppTarget,
   BotAppId,
   BotId,
@@ -686,9 +687,8 @@ export type LanguageReport = typeof LanguageReport.Type;
 export const Theme = Schema.Literals(["light", "dark"]);
 export type Theme = typeof Theme.Type;
 
-/** The operator's choice of theme: the system's, or one of the two. */
-export const Appearance = Schema.Literals(["system", "light", "dark"]);
-export type Appearance = typeof Appearance.Type;
+/** The person's choice of light or dark, or the system's, as the server keeps it (decision 0149). */
+export { Appearance };
 
 const WindowColor = Schema.String.check(Schema.isPattern(/^#[0-9a-f]{6}$/));
 

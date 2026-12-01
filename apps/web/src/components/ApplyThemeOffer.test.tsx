@@ -10,13 +10,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { ShownThemesProvider, type ShownThemes } from "../themes/ThemeRuntime";
 import { MessageBubble } from "./MessageBubble";
 
-const picked = vi.hoisted(() => ({ setThemeId: vi.fn() }));
+const pickTheme = vi.fn(() => Promise.resolve({ _tag: "done" as const, value: undefined }));
 
 // The stored preferences follow the system's theme, which a page reads off `window` as it loads.
 vi.mock("../preferences/preferences", () => ({
-  usePreferences: () => ({ appearance: "system", language: "en", theme: "light", themeId: null }),
-  setThemeId: picked.setThemeId,
+  usePreferences: () => ({ appearance: "system", language: "en", theme: "light" }),
   showLook: () => {},
+  showAppearance: () => {},
+  keepThemeId: () => {},
 }));
 
 declare global {
@@ -39,11 +40,17 @@ const library: ThemeLibrary = {
 };
 
 const themesShowing = (shown: string, known = true): ShownThemes => ({
-  themes: { supported: true, library: known ? library : null, known },
+  themes: {
+    supported: true,
+    library: known ? library : null,
+    known,
+    look: known ? { kept: true, theme: ThemeId.make(shown), appearance: "system" } : null,
+  },
   intents: {
     save: () => Promise.resolve({ _tag: "failed", failure: { _tag: "unexpected" } }),
     remove: () => Promise.resolve({ _tag: "done", value: undefined }),
-    setDefault: () => Promise.resolve({ _tag: "done", value: undefined }),
+    pickTheme,
+    pickAppearance: () => Promise.resolve({ _tag: "done", value: undefined }),
     background: () => Promise.resolve({ _tag: "failed", reason: "not-found" }),
   },
   shown: themeChoices(library).find((choice) => choice.id === shown) ?? null,
@@ -57,7 +64,7 @@ beforeEach(() => {
   container = document.createElement("div");
   document.body.append(container);
   root = createTestRoot(container);
-  picked.setThemeId.mockClear();
+  pickTheme.mockClear();
 });
 
 afterEach(() => {
@@ -88,18 +95,18 @@ const show = (entry: MessageEntry, themes: ShownThemes) =>
 const buttons = () => [...container.querySelectorAll("button")];
 
 describe("a bot's offer of a theme", () => {
-  it("shows the theme on this device when the person applies it", () => {
+  it("shows the theme on every device of the person's when they apply it", () => {
     show(offering(scout, "low-tide"), themesShowing("palco"));
     const [apply] = buttons();
     expect(apply?.textContent).toContain("Apply theme");
     act(() => apply?.click());
-    expect(picked.setThemeId).toHaveBeenCalledWith("low-tide");
+    expect(pickTheme).toHaveBeenCalledWith("low-tide");
   });
 
   it("says the theme is in use once it shows, with nothing to press", () => {
     show(offering(scout, "low-tide"), themesShowing("low-tide"));
     expect(buttons()).toHaveLength(0);
-    expect(container.textContent).toContain("In use on this device");
+    expect(container.textContent).toContain("In use");
   });
 
   it("says a theme deleted since is gone, and waits while the library is on its way", () => {

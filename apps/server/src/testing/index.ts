@@ -36,6 +36,7 @@ export { botAsks, nextTurn, sendToBot, turnFinishes } from "./turns.ts";
 export { miniAppInitData, miniAppLayer } from "./miniApp.ts";
 export { onTelegram } from "./telegramAccount.ts";
 export { Telegram } from "../channels/telegram/Telegram.ts";
+export { Themes } from "../themes/Themes.ts";
 export { TEST_TLS } from "./tls.ts";
 export { recorded as recordedTelemetry } from "./telemetry.ts";
 export { pastTurns, turnRecorded } from "./usage.ts";

@@ -224,7 +224,7 @@ const sentences = {
   "message.offer.recordScreen.elsewhere":
     "Para gravar a tela, abra o app J3 Bots no seu computador.",
   "message.offer.applyTheme": "Aplicar tema",
-  "message.offer.applyTheme.inUse": "Em uso neste aparelho",
+  "message.offer.applyTheme.inUse": "Em uso",
   "message.offer.applyTheme.gone": "Este tema foi apagado.",
 
   "recordSheet.title": "Gravar a tela",
@@ -1994,7 +1994,8 @@ const sentences = {
     "Como seus bots chamam você, e o fuso horário que suas rotinas seguem.",
   "settings.notifications.description":
     "Quando o J3 Bots avisa que um bot precisa de você, e quanto o aviso diz.",
-  "settings.appearance.description": "Como o J3 Bots fica neste dispositivo, e o idioma dele.",
+  "settings.appearance.description":
+    "Como o J3 Bots fica em todos os seus aparelhos, e o idioma neste.",
   "settings.providers": "Provedores",
   "settings.providers.description": "As contas de IA com que seus bots pensam.",
   "settings.usage.description":
@@ -2024,12 +2025,10 @@ const sentences = {
   "settings.themes.byYou": "Feito por você",
   "settings.themes.byBot": "Feito por {name}",
   "settings.themes.byRemovedBot": "Feito por um bot",
-  "settings.themes.startsNew": "Aparelhos novos começam com ele",
-  "settings.themes.makeStart": "Começar aparelhos novos com ele",
   "settings.themes.delete": "Apagar {name}",
   "settings.themes.delete.title": "Apagar {name}?",
   "settings.themes.delete.body":
-    "Os aparelhos que o mostram voltam ao tema com que os aparelhos novos começam. Isso não pode ser desfeito.",
+    "Se for o tema em uso, seus aparelhos voltam ao Palco. Isso não pode ser desfeito.",
   "settings.themes.delete.confirm": "Apagar",
   "settings.themes.failed": "Não deu certo. Confira a conexão e tente de novo.",
   "settings.themes.styledElsewhere":

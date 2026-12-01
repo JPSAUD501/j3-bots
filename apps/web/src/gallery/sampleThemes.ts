@@ -2,6 +2,7 @@
 /** The themes the sample server keeps, and the operator's changes to them. Development only. */
 import { Invalid, type SavedTheme, ThemeId, type ThemeLibrary } from "@j3-bots/contracts";
 import { isBuiltInThemeId, resolveTheme } from "@j3-bots/design-tokens";
+import type { Look } from "@j3-bots/client-runtime";
 import type { ThemesIntents } from "../shell/data";
 import { ids, SAMPLE_NOW } from "./sample";
 
@@ -22,6 +23,8 @@ const sampleBotTheme: SavedTheme = {
 export const sampleThemeLibrary: ThemeLibrary = {
   themes: [sampleBotTheme],
   defaultTheme: ThemeId.make("palco"),
+  theme: null,
+  appearance: null,
 };
 
 /** An id for a new theme from its name, numbered past the ones taken, as the server makes one. */
@@ -39,6 +42,13 @@ const freshId = (name: string, taken: ReadonlyArray<ThemeId>): ThemeId => {
   for (let n = 2; !free(id); n++) id = `${stem}-${n}`;
   return ThemeId.make(id);
 };
+
+/** The look the sample server's `library` gives, as the client runtime's `look` does. */
+export const sampleLook = (library: ThemeLibrary): Look => ({
+  kept: library.theme !== undefined && library.appearance !== undefined,
+  theme: library.theme ?? null,
+  appearance: library.appearance ?? null,
+});
 
 /** The sample server's theme intents over the library `get` reads and `set` replaces. */
 export const sampleThemesIntents = ({
@@ -78,13 +88,19 @@ export const sampleThemesIntents = ({
   remove: (themeId) => {
     const library = get();
     set({
+      ...library,
       themes: library.themes.filter((theme) => theme.id !== themeId),
       defaultTheme: library.defaultTheme === themeId ? ThemeId.make("palco") : library.defaultTheme,
+      ...(library.theme === themeId ? { theme: ThemeId.make("palco") } : {}),
     });
     return Promise.resolve({ _tag: "done", value: undefined });
   },
-  setDefault: (themeId) => {
-    set({ ...get(), defaultTheme: themeId });
+  pickTheme: (themeId) => {
+    set({ ...get(), defaultTheme: themeId, theme: themeId });
+    return Promise.resolve({ _tag: "done", value: undefined });
+  },
+  pickAppearance: (appearance) => {
+    set({ ...get(), appearance });
     return Promise.resolve({ _tag: "done", value: undefined });
   },
   // The sample's themes have no pictures.
