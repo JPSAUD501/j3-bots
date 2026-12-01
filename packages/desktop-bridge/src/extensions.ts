@@ -156,3 +156,16 @@ export const ExtensionPress = Schema.Struct({
   tabId: Schema.Int,
 });
 export type ExtensionPress = typeof ExtensionPress.Type;
+
+/**
+ * A press on an extension's button that the main process asks the browser's
+ * window for, on its tab in front: by the extension itself
+ * (`chrome.action.openPopup`), which opens its popup and is nothing where it
+ * has none, or by the person, from a row of the page's menu, which does what
+ * their press of the button does, the popup or the extension's click.
+ */
+export const ExtensionPressAsked = Schema.Struct({
+  extension: BrowserExtensionId,
+  by: Schema.Literals(["extension", "person"]),
+});
+export type ExtensionPressAsked = typeof ExtensionPressAsked.Type;

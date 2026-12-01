@@ -303,6 +303,25 @@ const phoneForEveryBot: Feature = {
   pulls: [551],
 };
 
+const translatePage: Feature = {
+  title: {
+    en: "Translate a page with an extension",
+    "pt-BR": "Traduza uma página com uma extensão",
+  },
+  body: [
+    {
+      en: "In the desktop app’s browser, right-click a page and choose Translate this page. With DeepL’s or Immersive Translate’s extension added, its window opens, where you pick the languages and start it. With neither, the menu offers Add a translator…, which opens DeepL’s page on the Chrome Web Store, to add it with the store’s button: the browser has no translation of its own, as Chrome’s is Google’s.",
+      "pt-BR":
+        "No navegador do app para computador, clique com o botão direito numa página e escolha Traduzir esta página. Com a extensão do DeepL ou do Immersive Translate adicionada, a janela da extensão abre, onde você escolhe os idiomas e começa. Sem nenhuma das duas, o menu oferece Adicionar um tradutor…, que abre a página do DeepL na Chrome Web Store, para adicioná-la com o botão da loja: o navegador não tem tradução própria, já que a do Chrome é do Google.",
+    },
+  ],
+  where: {
+    en: "The menu of a page in the desktop app’s browser, outside a private tab.",
+    "pt-BR": "O menu de uma página no navegador do app para computador, fora de uma aba privada.",
+  },
+  pulls: [530],
+};
+
 export const v0_22_0: ReleaseNotes = {
   version: "0.22.0",
   summary: {
@@ -359,6 +378,7 @@ export const v0_22_0: ReleaseNotes = {
         savePage,
         dropToOpen,
         passkeys,
+        translatePage,
       ],
     },
   ],
@@ -526,6 +546,13 @@ export const v0_22_0: ReleaseNotes = {
             en: "Allow and Allowed on the Android app’s Phone page were built and compiled, not yet tried on a phone.",
             "pt-BR":
               "Permitir e Permitido na página Celular do app Android foram feitos e compilados, ainda não testados num celular.",
+          },
+        },
+        {
+          text: {
+            en: "Translate this page with DeepL’s or Immersive Translate’s extension added: tests checked only that it opens DeepL’s page on the store.",
+            "pt-BR":
+              "Traduzir esta página com a extensão do DeepL ou do Immersive Translate adicionada: os testes conferiram só que ela abre a página do DeepL na loja.",
           },
         },
       ],

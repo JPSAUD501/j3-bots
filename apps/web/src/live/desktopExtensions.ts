@@ -4,12 +4,12 @@
 // Settings → Browser read them. Apart from `desktop.ts`, which every window
 // loads, so a window that shows no extension, such as quick access, carries
 // none of these schemas.
-import { BrowserExtensionId } from "@j3-bots/contracts";
 import type { HostedBridge } from "@j3-bots/desktop-bridge";
 import {
   DesktopExtensions,
   ExtensionActions,
   ExtensionPress,
+  ExtensionPressAsked,
 } from "@j3-bots/desktop-bridge/extensions";
 import * as Schema from "effect/Schema";
 import { useEffect, useState } from "react";
@@ -26,14 +26,18 @@ export interface DesktopExtensionsBridge {
   readonly onActions: (listener: () => void) => () => void;
   /** Presses the button of an extension that shows no popup. */
   readonly press: (press: ExtensionPress) => void;
-  /** Calls `listener` with each extension that asks to show its popup; answers a function that stops it. */
-  readonly onPopupAsked: (listener: (extension: BrowserExtensionId) => void) => () => void;
+  /**
+   * Calls `listener` with each press on an extension's button the app asks
+   * for: the extension's own ask for its popup, or the person's, from the
+   * page's menu; answers a function that stops it.
+   */
+  readonly onPressAsked: (listener: (asked: ExtensionPressAsked) => void) => () => void;
 }
 
 const decodeExtensions = Schema.decodeUnknownOption(DesktopExtensions);
 const decodeActions = Schema.decodeUnknownOption(ExtensionActions);
 const encodePress = Schema.encodeSync(ExtensionPress);
-const decodeExtensionId = Schema.decodeUnknownOption(BrowserExtensionId);
+const decodePressAsked = Schema.decodeUnknownOption(ExtensionPressAsked);
 
 const extensionsOf = (bridge: HostedBridge): DesktopExtensionsBridge => ({
   state: () => ask(() => bridge.browserExtensions(), decodeExtensions),
@@ -48,7 +52,7 @@ const extensionsOf = (bridge: HostedBridge): DesktopExtensionsBridge => ({
   press: (press) => {
     bridge.pressExtension(encodePress(press));
   },
-  onPopupAsked: following((listener) => bridge.onExtensionPopup(listener), decodeExtensionId),
+  onPressAsked: following((listener) => bridge.onExtensionPressAsked(listener), decodePressAsked),
 });
 
 /** The browser's extensions, when this page runs in the desktop app. In a browser, `null`. */

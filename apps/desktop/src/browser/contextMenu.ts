@@ -37,6 +37,7 @@ export type PageAction =
   | { readonly _tag: "viewSource" }
   | { readonly _tag: "savePdf" }
   | { readonly _tag: "print" }
+  | { readonly _tag: "translate" }
   /** The developer tools, on the element under the pointer. */
   | { readonly _tag: "inspect" }
   | { readonly _tag: "ask"; readonly bot: BrowserAskable; readonly about: MenuAsked };
@@ -72,6 +73,12 @@ export interface PageMenuTab {
   readonly private: boolean;
   readonly canGoBack: boolean;
   readonly canGoForward: boolean;
+  /**
+   * The row for translating the page, where an extension may (a web page's,
+   * outside a private tab, where extensions run): Translate this page with a
+   * translator added, Add a translator… with none, or no row.
+   */
+  readonly translation: "translate" | "addTranslator" | null;
   /** The bot to ask: the one on the tab, else the one whose conversation was open last. */
   readonly askable: BrowserAskable | null;
 }
@@ -204,6 +211,8 @@ export const pageMenu = (
     item(t("desktopBrowser.inPage.savePage"), { _tag: "savePage" });
     item(t("desktopBrowser.inPage.savePdf"), { _tag: "savePdf" });
     item(t("desktopBrowser.inPage.print"), { _tag: "print" });
+    if (tab.translation !== null)
+      item(t(`desktopBrowser.inPage.${tab.translation}`), { _tag: "translate" });
     separator();
     item(
       t("desktopBrowser.inPage.viewSource"),

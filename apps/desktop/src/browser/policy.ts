@@ -62,8 +62,11 @@ const PDF_VIEWER = "mhjfbmdgcfjbbpaeojofohoefgiehjai";
  * the viewer as the frame's address or the frame goes there on its own
  * (verified on Electron 44).
  */
-export const frameMayGo = (url: string, isMainFrame: boolean): boolean => {
-  if (pageMayGo(url)) return true;
+export const frameMayGo = (url: string, isMainFrame: boolean): boolean =>
+  pageMayGo(url) || (!isMainFrame && isPdfViewer(url));
+
+/** Whether a frame at `url` is the built-in PDF viewer's: a tab with one shows a PDF. */
+export const isPdfViewer = (url: string): boolean => {
   const parsed = URL.parse(url);
-  return !isMainFrame && parsed?.protocol === "chrome-extension:" && parsed.host === PDF_VIEWER;
+  return parsed?.protocol === "chrome-extension:" && parsed.host === PDF_VIEWER;
 };

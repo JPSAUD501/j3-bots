@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { serveHostOnSocket } from "@j3-bots/browser";
 import {
+  type BrowserExtensionId,
   BrowserHostError,
   type BrowserPasskey,
   BrowserTabRef,
@@ -51,7 +52,7 @@ import {
   TAB_STRIP_MAGNETISM,
   type TabGroupId,
 } from "@j3-bots/desktop-bridge";
-import { DesktopExtensions } from "@j3-bots/desktop-bridge/extensions";
+import { DesktopExtensions, ExtensionPressAsked } from "@j3-bots/desktop-bridge/extensions";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -120,6 +121,7 @@ import { tabMenuOf } from "./tabMenu.ts";
 import { makeSiteBook } from "./siteStore.ts";
 import { makeStrip } from "./strip.ts";
 import * as TabDrag from "./tabDrag.ts";
+import { translatable, translateWay } from "./translate.ts";
 import { makeZoomStore } from "./zoomStore.ts";
 
 // The desktop's browser in the app: it serves the server the main window's
@@ -156,6 +158,7 @@ const encodeShortcut = Schema.encodeSync(BrowserShortcut);
 const encodeSuggestions = Schema.encodeSync(Schema.Array(BrowserSuggestion));
 const decodeLastBot = Schema.decodeUnknownOption(BrowserLastBot);
 const decodeSpelling = Schema.decodeUnknownOption(BrowserSpelling);
+const encodePressAsked = Schema.encodeSync(ExtensionPressAsked);
 const decodeType = Schema.decodeUnknownOption(Schema.String);
 
 const encodeSpelling = Schema.encodeSync(BrowserSpelling);
@@ -548,6 +551,24 @@ export const serveBrowser = (options: {
       }
       return tab.contents;
     });
+    /**
+     * Has `window`'s page press `extension`'s button on its tab in front. The extension's own ask
+     * for its popup (`chrome.action.openPopup`) holds only while the person is in that window;
+     * the person's, from the page's menu, always does. Answers whether it was asked.
+     */
+    const pressAsked = (
+      extension: BrowserExtensionId,
+      by: ExtensionPressAsked["by"],
+      window: BrowserWindow | undefined,
+    ): boolean => {
+      if (window === undefined || window.isDestroyed()) return false;
+      if (by === "extension" && !window.isFocused()) return false;
+      window.webContents.send(
+        IPC_CHANNELS.browserExtensionPress,
+        encodePressAsked({ extension, by }),
+      );
+      return true;
+    };
     // The extensions of the shared tabs (decision 0129), loaded before any of their pages.
     const extensions = yield* makeExtensions({
       shared: electronSession.fromPartition(BROWSER_PARTITION),
@@ -567,12 +588,8 @@ export const serveBrowser = (options: {
         if (tab !== undefined) runFork(browser.close(tab.ref));
       },
       browserWindow: () => lastPane()?.window,
-      // Only while the person is in a browser's window: an extension's ask brings nothing up over another.
-      popupAsked: (extension) => {
-        const window = lastPane()?.window;
-        if (window !== undefined && !window.isDestroyed() && window.isFocused())
-          window.webContents.send(IPC_CHANNELS.browserExtensionPopup, extension);
-      },
+      // Only in the window the person used last: an extension's ask brings nothing up over another.
+      popupAsked: (extension) => void pressAsked(extension, "extension", lastPane()?.window),
       changed: () => extensionsChanged(),
     });
     // The Chrome Web Store's install button, where extensions run (decision 0129).
@@ -2267,6 +2284,31 @@ export const serveBrowser = (options: {
           return contents.inspectElement(params.x, params.y);
         case "ask":
           return ask(ref, action.bot, action.about);
+        case "translate": {
+          const way = translateWay(extensions.state().extensions);
+          switch (way._tag) {
+            case "press": {
+              // As the person's press of its button: its popup, or its click. With no button
+              // to press, nothing comes over the page, which takes its keys back.
+              const pressable = extensions
+                .state()
+                .extensions.some((each) => each.id === way.extension && each.buttonIcon !== null);
+              if (pressable && pressAsked(way.extension, "person", paneOf(ref)?.window)) return;
+              if (!contents.isDestroyed()) contents.focus();
+              return;
+            }
+            case "extensions":
+              return command(
+                { _tag: "openPage", page: "extensions" },
+                strip.windowOf(ref) ?? "main",
+              );
+            case "store":
+              return command(
+                { _tag: "open", input: way.url, private: false },
+                strip.windowOf(ref) ?? "main",
+              );
+          }
+        }
       }
     };
 
@@ -2375,27 +2417,43 @@ export const serveBrowser = (options: {
           private: tab.private,
           canGoBack: navigationHistory.canGoBack(),
           canGoForward: navigationHistory.canGoForward(),
+          translation:
+            tab.private ||
+            extensions.state().unavailable !== null ||
+            !translatable(
+              tab.contents.getURL(),
+              tab.contents.mainFrame.framesInSubtree.map((frame) => frame.url),
+            )
+              ? null
+              : translateWay(extensions.state().extensions)._tag === "store"
+                ? "addTranslator"
+                : "translate",
           askable: askableOn(ref),
         },
         i18n(),
       );
       const extensionRows = extensions.menuRows(tab.contents, params);
-      /** The rows that take the person to their conversation: the asks. */
+      /**
+       * The rows after which the page does not take the keys back: an ask, which takes the
+       * person to their conversation, and the translation row, whose popup, extensions page or
+       * new tab takes them, and which gives them back itself when none can come.
+       */
       const away = new Set<MenuEntry>();
       const entries = items.map((item: PageMenuItem): MenuEntry => {
         if (item._tag !== "item") return item;
         const { action } = item;
+        const leaves = action._tag === "ask" || action._tag === "translate";
         const entry: MenuEntry = {
           _tag: "item",
           label: item.label,
           enabled: item.enabled,
           run: () => {
             // An edit is the focused field's: the page has the keys back before it.
-            if (action._tag !== "ask" && !tab.contents.isDestroyed()) tab.contents.focus();
+            if (!leaves && !tab.contents.isDestroyed()) tab.contents.focus();
             perform(ref, action, params);
           },
         };
-        if (action._tag === "ask") away.add(entry);
+        if (leaves) away.add(entry);
         return entry;
       });
       // At the point the person clicked, or the one the page gives for their menu key: the

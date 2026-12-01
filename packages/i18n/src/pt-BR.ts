@@ -760,6 +760,8 @@ const sentences = {
   "desktopBrowser.savePage.singleFile": "Página da Web, arquivo único",
   "desktopBrowser.savePage.failed": "Não foi possível salvar a página.",
   "desktopBrowser.inPage.print": "Imprimir…",
+  "desktopBrowser.inPage.translate": "Traduzir esta página",
+  "desktopBrowser.inPage.addTranslator": "Adicionar um tradutor…",
   "desktopBrowser.inPage.inspect": "Inspecionar",
   "desktopBrowser.inPage.fullscreen": "Tela cheia",
   "desktopBrowser.inPage.spelling": "Verificar ortografia",

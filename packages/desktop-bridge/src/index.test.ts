@@ -296,7 +296,7 @@ describe("the desktop bridge", () => {
       extensionActions: call,
       onExtensionActions: call,
       pressExtension: call,
-      onExtensionPopup: call,
+      onExtensionPressAsked: call,
       setBrowserSpelling: call,
       importSources: call,
       importPreview: call,

@@ -35,7 +35,8 @@ import {
 // loaded unpacked, through the folder picker, cannot take a tab where the
 // browser's pages may not go, and the popup it asks to open shows as the
 // app's own, in no window of the library's; the same folder picked again is
-// refused. Runs sandboxed where CI installs Chromium's sandbox helper:
+// refused. "Add a translator…", in the page's menu while no translator is
+// added, opens the store's page of one. Runs sandboxed where CI installs Chromium's sandbox helper:
 // without the sandbox the browser runs no extension. Needs the web client
 // built and a display (`xvfb-run`), as the smoke does. No real site is
 // touched.
@@ -280,6 +281,48 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           await window.getByRole("button", { name: "Reload" }).first().click({ timeout: STEP });
         });
         yield* until(inPage(app, site, "asked()"), (answer) => answer === "loaded loaded");
+      }),
+    240_000,
+  );
+
+  it.effect(
+    "offers to add a translator from a web page's menu while none is added, by its store page",
+    () =>
+      Effect.gen(function* () {
+        const site = yield* fakeSite(
+          "<!doctype html><title>Quiet Story</title><h1>Quiet Story</h1>",
+        );
+        const { app, until, step, visit } = yield* openedBrowser("translate-bot", [
+          // The store's page opens, but nothing reaches the store.
+          "--host-resolver-rules=MAP chromewebstore.google.com ~NOTFOUND",
+        ]);
+        yield* visit(`${site}/`, "Quiet Story");
+        // The person's right-click on the page, where nothing is under the pointer.
+        yield* Effect.promise(() =>
+          app.evaluate(({ webContents }, site) => {
+            const contents = webContents
+              .getAllWebContents()
+              .find((each) => each.getURL().startsWith(site));
+            for (const type of ["mouseDown", "mouseUp"] as const)
+              contents?.sendInputEvent({ type, x: 320, y: 320, button: "right", clickCount: 1 });
+          }, site),
+        );
+        yield* step((window) =>
+          window
+            .getByRole("menuitem", { name: "Add a translator…", exact: true })
+            .click({ timeout: STEP }),
+        );
+        const store = "https://chromewebstore.google.com/detail/cofdbpoegempjloogbagkncekinflcnj";
+        yield* until(
+          Effect.promise(() =>
+            app.evaluate(
+              ({ webContents }, store) =>
+                webContents.getAllWebContents().some((each) => each.getURL() === store),
+              store,
+            ),
+          ),
+          (opened) => opened,
+        );
       }),
     240_000,
   );
