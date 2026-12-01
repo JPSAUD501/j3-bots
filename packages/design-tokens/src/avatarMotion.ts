@@ -31,7 +31,10 @@
  *   irregular times, and no act it picks by itself comes twice running.
  *
  * The functions a frame runs are worklets, so the mobile app runs them on the
- * UI thread; elsewhere the directive is an ordinary string.
+ * UI thread; elsewhere the directive is an ordinary string. As the app builds
+ * a worklet, it takes the values it uses from where it is declared, so each
+ * one here comes after everything of this file it uses
+ * (apps/mobile/src/worklets.test.ts).
  */
 import {
   avatarSparkles,
@@ -403,6 +406,23 @@ export const avatarGiggle = {
   settle: 0.95,
 } as const;
 
+/**
+ * A share, 0 to 1, that comes on over the first 0.1 s, holds to 0.52 s and goes
+ * back to nothing by `end`, a little past it on the way.
+ */
+function heldBack(seconds: number, end: number): number {
+  "worklet";
+  const ease = (n: number) => {
+    const c = Math.min(1, Math.max(0, n));
+    return c * c * (3 - 2 * c);
+  };
+  if (seconds < 0.1) return ease(seconds / 0.1);
+  if (seconds < 0.52) return 1;
+  const s = (seconds - 0.52) / (end - 0.52);
+  const past = Math.min(1, Math.max(0, s * 1.25 - 1));
+  return 1 - ease(s * 1.25) - 0.18 * Math.sin(Math.PI * past * 4) * (1 - s);
+}
+
 /** What the giggle adds to the body `seconds` into it; nothing before or after it. */
 function giggleAt(seconds: number): {
   readonly rise: number;
@@ -434,23 +454,6 @@ function giggleAt(seconds: number): {
     eyeLift: back * eyeLift,
     whip: whip * Math.sin(seconds * 34) * Math.max(0, 1 - seconds / (settle - 0.05)),
   };
-}
-
-/**
- * A share, 0 to 1, that comes on over the first 0.1 s, holds to 0.52 s and goes
- * back to nothing by `end`, a little past it on the way.
- */
-function heldBack(seconds: number, end: number): number {
-  "worklet";
-  const ease = (n: number) => {
-    const c = Math.min(1, Math.max(0, n));
-    return c * c * (3 - 2 * c);
-  };
-  if (seconds < 0.1) return ease(seconds / 0.1);
-  if (seconds < 0.52) return 1;
-  const s = (seconds - 0.52) / (end - 0.52);
-  const past = Math.min(1, Math.max(0, s * 1.25 - 1));
-  return 1 - ease(s * 1.25) - 0.18 * Math.sin(Math.PI * past * 4) * (1 - s);
 }
 
 /**
@@ -1173,19 +1176,6 @@ export type AvatarPoke =
   /** The same from just above, as into a row of a list. */
   | "drop";
 
-/** `sim` starting `act` now, in place of whatever it was doing. An act that opens with a launch or a spin starts it at once. */
-function begin(sim: AvatarSim, act: ActName, side = 1): AvatarSim {
-  "worklet";
-  const started: AvatarSim = {
-    ...handOverLaugh(sim),
-    act,
-    actAt: sim.time,
-    actSide: side,
-    beat: -1,
-  };
-  return startBeat(started, ACTS[act][0], 0);
-}
-
 /**
  * `sim` with the pose a laugh has it in handed to its springs, for when
  * something cuts the laugh short: the laugh moves the body by itself
@@ -1222,6 +1212,19 @@ function startBeat(sim: AvatarSim, beat: Beat | undefined, index: number): Avata
   };
 }
 
+/** `sim` starting `act` now, in place of whatever it was doing. An act that opens with a launch or a spin starts it at once. */
+function begin(sim: AvatarSim, act: ActName, side = 1): AvatarSim {
+  "worklet";
+  const started: AvatarSim = {
+    ...handOverLaugh(sim),
+    act,
+    actAt: sim.time,
+    actSide: side,
+    beat: -1,
+  };
+  return startBeat(started, ACTS[act][0], 0);
+}
+
 /** Which of `acts` to do: any but the last two picked, by `chance`. */
 function pickFresh(
   acts: ReadonlyArray<ActName>,
@@ -1248,6 +1251,12 @@ function reeling(sim: AvatarSim): boolean {
   return sim.act === "dizzy" && sim.time - sim.actAt < DIZZY_FOR;
 }
 
+function smooth(t: number): number {
+  "worklet";
+  const c = Math.min(1, Math.max(0, t));
+  return c * c * (3 - 2 * c);
+}
+
 /** How calm `sim` has grown, 0 to 1, from how long it has been left alone in idle (`avatarCalm`). */
 function calmOf(sim: AvatarSim): number {
   "worklet";
@@ -1255,6 +1264,22 @@ function calmOf(sim: AvatarSim): number {
   return smooth(
     (sim.time - sim.quietSince - avatarCalm.after) / (avatarCalm.full - avatarCalm.after),
   );
+}
+
+/** `sim` cheering, one of `CHEERS` other than the one it gave last, by `chance`. */
+function cheer(sim: AvatarSim, chance: number): AvatarSim {
+  "worklet";
+  const act = pickFresh(CHEERS, [sim.lastCheer, null], chance);
+  return {
+    ...begin({ ...sim, lastCheer: act }, act, chance < 0.5 ? -1 : 1),
+    litAt: sim.time + 0.05,
+  };
+}
+
+/** How far a press held on `sim` has gathered it to leap, 0 to 1. */
+function gathered(sim: AvatarSim): number {
+  "worklet";
+  return sim.pressed ? smooth((sim.time - sim.pressedAt - GATHER.after) / GATHER.over) : 0;
 }
 
 /** `sim` after `poke`. */
@@ -1351,22 +1376,6 @@ export function pokeAvatar(sim: AvatarSim, poke: AvatarPoke): AvatarSim {
   }
 }
 
-/** `sim` cheering, one of `CHEERS` other than the one it gave last, by `chance`. */
-function cheer(sim: AvatarSim, chance: number): AvatarSim {
-  "worklet";
-  const act = pickFresh(CHEERS, [sim.lastCheer, null], chance);
-  return {
-    ...begin({ ...sim, lastCheer: act }, act, chance < 0.5 ? -1 : 1),
-    litAt: sim.time + 0.05,
-  };
-}
-
-/** How far a press held on `sim` has gathered it to leap, 0 to 1. */
-function gathered(sim: AvatarSim): number {
-  "worklet";
-  return sim.pressed ? smooth((sim.time - sim.pressedAt - GATHER.after) / GATHER.over) : 0;
-}
-
 /**
  * `sim` turned to `state`. The pose eases over on the next frames; the turn
  * itself moves the body once, in the state's own way: thinking tips its head,
@@ -1436,12 +1445,6 @@ export interface AvatarNear {
  * the small ones in a list are not blind.
  */
 export const avatarNearness = { full: 2, none: 3, turn: 0.8, close: 0.9, least: 36 } as const;
-
-function smooth(t: number): number {
-  "worklet";
-  const c = Math.min(1, Math.max(0, t));
-  return c * c * (3 - 2 * c);
-}
 
 /**
  * The pointer `dx`, `dy` px from the centre of an avatar `size` px wide, as
@@ -1543,6 +1546,28 @@ function breathOf(sim: AvatarSim): number {
  * glances and shows its state, but does nothing more by itself.
  */
 export type AvatarLife = "full" | "quiet";
+
+/**
+ * Whether `sim` is in the middle of something: an entrance, an act, a press,
+ * or a body still off the ground, spinning or jiggling. A renderer that
+ * otherwise draws an avatar still keeps stepping it until this ends.
+ */
+export function avatarBusy(sim: AvatarSim): boolean {
+  "worklet";
+  return (
+    sim.entering ||
+    sim.air ||
+    sim.pressed ||
+    sim.act !== null ||
+    sim.time - sim.litAt < 1 ||
+    Math.abs(sim.swell.x) > 0.002 ||
+    Math.abs(sim.hop.x) > 0.05 ||
+    Math.abs(sim.hop.v) > 2 ||
+    Math.abs(sim.jelly.v) > 0.05 ||
+    Math.abs(sim.spin.x) > 0.5 ||
+    Math.abs(sim.shift.x) > 0.1
+  );
+}
 
 /**
  * The life an avatar is given: one at list size, `small`, lives quietly
@@ -1953,28 +1978,6 @@ export function restingFace(sim: AvatarSim, stalled = false): AvatarFace {
   }
   const blink = POSES[sim.state].shut !== null ? 0 : blinkAt(sim.time - sim.blinkAt, sim.blinkFor);
   return { ...still, blink, breath };
-}
-
-/**
- * Whether `sim` is in the middle of something: an entrance, an act, a press,
- * or a body still off the ground, spinning or jiggling. A renderer that
- * otherwise draws an avatar still keeps stepping it until this ends.
- */
-export function avatarBusy(sim: AvatarSim): boolean {
-  "worklet";
-  return (
-    sim.entering ||
-    sim.air ||
-    sim.pressed ||
-    sim.act !== null ||
-    sim.time - sim.litAt < 1 ||
-    Math.abs(sim.swell.x) > 0.002 ||
-    Math.abs(sim.hop.x) > 0.05 ||
-    Math.abs(sim.hop.v) > 2 ||
-    Math.abs(sim.jelly.v) > 0.05 ||
-    Math.abs(sim.spin.x) > 0.5 ||
-    Math.abs(sim.shift.x) > 0.1
-  );
 }
 
 /** The face `sim` shows now. */

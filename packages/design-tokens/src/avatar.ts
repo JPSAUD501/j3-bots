@@ -18,6 +18,10 @@
  * the floor's shadow (large avatars only), stalk, body, lens, pupil, spiral,
  * glint, cheek, lids, closed-eye arc, laughing eye, blush, mouth, the light's
  * cutout, signal, light, and a laugh's sparkles (large avatars only).
+ *
+ * Its worklets take the values they use from where they are declared, as the
+ * mobile app builds them, so each comes after everything of this file it uses
+ * (apps/mobile/src/worklets.test.ts).
  */
 import { avatarShapes } from "./avatarShapes.ts";
 import {
@@ -359,6 +363,69 @@ function clamp01(n: number): number {
  */
 export const littleFace = { eye: 1.16, eyeDrop: 3, glint: 0.34, light: 5.6, outline: 5 } as const;
 
+/** Where each of a burst's sparkles is `seconds` into it, over an antenna rooted at `root`. */
+function sparklesAt(
+  seconds: number,
+  root: { readonly x: number; readonly y: number },
+  length: (n: number) => number,
+): readonly [AvatarMatrix, AvatarMatrix, AvatarMatrix] {
+  "worklet";
+  const { stars, life, above, rise } = avatarSparkles;
+  const place = (i: number): AvatarMatrix => {
+    const star = stars[i] ?? stars[0];
+    const s = (seconds - star.at) / life;
+    if (s <= 0 || s >= 1) return [0, 0, 0, 0, root.x, root.y];
+    const eased = s * s * (3 - 2 * s);
+    const size = onStep(Math.sin(Math.PI * s) * star.size, 1 / 64);
+    const turn = (s * Math.PI) / 2;
+    return [
+      size * Math.cos(turn),
+      size * Math.sin(turn),
+      -size * Math.sin(turn),
+      size * Math.cos(turn),
+      length(root.x + star.x * (0.6 + 0.6 * s)),
+      length(root.y - above - rise * eased - i * 1.5),
+    ];
+  };
+  return [place(0), place(1), place(2)];
+}
+
+/** The floor's shadow under a body `rise` units off the ground (negative is up). */
+function shadowAt(rise: number): { rx: number; ry: number; opacity: number } {
+  "worklet";
+  const scale = onStep(Math.min(1, Math.max(0.35, 1 + rise / 40)), 1 / 64);
+  return {
+    rx: fixed(avatarShadow.rx * scale),
+    ry: fixed(avatarShadow.ry * (0.5 + 0.5 * scale)),
+    opacity: onStep(Math.min(1, Math.max(0.15, 1 + rise / 30)), 1 / 32),
+  };
+}
+
+/**
+ * `m` turned by `angle` radians about (`x`, `y`) in the box, then moved
+ * `shift` aside.
+ */
+function turnAbout(
+  m: AvatarMatrix,
+  angle: number,
+  x: number,
+  y: number,
+  shift: number,
+): AvatarMatrix {
+  "worklet";
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const [a, b, c, d, e, f] = m;
+  return [
+    cos * a - sin * b,
+    sin * a + cos * b,
+    cos * c - sin * d,
+    sin * c + cos * d,
+    cos * (e - x) - sin * (f - y) + x + shift,
+    sin * (e - x) + cos * (f - y) + y,
+  ];
+}
+
 /**
  * The geometry of `face` on `shape`, for an avatar `px` px wide; `little` for
  * one of a bot's little ones (`littleFace`). Pure, and a worklet, so the
@@ -496,69 +563,6 @@ export function avatarFrame(
         ? null
         : sparklesAt(face.sparkles, root, length),
   };
-}
-
-/** Where each of a burst's sparkles is `seconds` into it, over an antenna rooted at `root`. */
-function sparklesAt(
-  seconds: number,
-  root: { readonly x: number; readonly y: number },
-  length: (n: number) => number,
-): readonly [AvatarMatrix, AvatarMatrix, AvatarMatrix] {
-  "worklet";
-  const { stars, life, above, rise } = avatarSparkles;
-  const place = (i: number): AvatarMatrix => {
-    const star = stars[i] ?? stars[0];
-    const s = (seconds - star.at) / life;
-    if (s <= 0 || s >= 1) return [0, 0, 0, 0, root.x, root.y];
-    const eased = s * s * (3 - 2 * s);
-    const size = onStep(Math.sin(Math.PI * s) * star.size, 1 / 64);
-    const turn = (s * Math.PI) / 2;
-    return [
-      size * Math.cos(turn),
-      size * Math.sin(turn),
-      -size * Math.sin(turn),
-      size * Math.cos(turn),
-      length(root.x + star.x * (0.6 + 0.6 * s)),
-      length(root.y - above - rise * eased - i * 1.5),
-    ];
-  };
-  return [place(0), place(1), place(2)];
-}
-
-/** The floor's shadow under a body `rise` units off the ground (negative is up). */
-function shadowAt(rise: number): { rx: number; ry: number; opacity: number } {
-  "worklet";
-  const scale = onStep(Math.min(1, Math.max(0.35, 1 + rise / 40)), 1 / 64);
-  return {
-    rx: fixed(avatarShadow.rx * scale),
-    ry: fixed(avatarShadow.ry * (0.5 + 0.5 * scale)),
-    opacity: onStep(Math.min(1, Math.max(0.15, 1 + rise / 30)), 1 / 32),
-  };
-}
-
-/**
- * `m` turned by `angle` radians about (`x`, `y`) in the box, then moved
- * `shift` aside.
- */
-function turnAbout(
-  m: AvatarMatrix,
-  angle: number,
-  x: number,
-  y: number,
-  shift: number,
-): AvatarMatrix {
-  "worklet";
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
-  const [a, b, c, d, e, f] = m;
-  return [
-    cos * a - sin * b,
-    sin * a + cos * b,
-    cos * c - sin * d,
-    sin * c + cos * d,
-    cos * (e - x) - sin * (f - y) + x + shift,
-    sin * (e - x) + cos * (f - y) + y,
-  ];
 }
 
 /** One of an avatar's corner marks: a disc `disc` px across, its center `inset` px in from the corner both ways, cut out of the body by a band `band` px wide. */
