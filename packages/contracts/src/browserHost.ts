@@ -26,12 +26,14 @@ import {
   BrowserPageSnapshot,
   BrowserPageState,
   BrowserReadiness,
+  BrowserTask,
   BrowserViewport,
   BrowserWaitCondition,
   MAX_BROWSER_EXPRESSION_LENGTH,
   MAX_BROWSER_TIMEOUT_MS,
   MAX_BROWSER_TYPE_LENGTH,
 } from "./browserTools.ts";
+import { AvatarChoice } from "./bot.ts";
 import {
   FillField,
   FormValues,
@@ -703,6 +705,22 @@ export const BrowserScreencastFrame = Schema.Struct({
 export type BrowserScreencastFrame = typeof BrowserScreencastFrame.Type;
 
 const tab = { tab: BrowserTabRef };
+
+/**
+ * The group of tabs a bot asked its tab to go in: its task's name, and the
+ * bot's color for a group made for it, when the bot has one this version
+ * knows.
+ *
+ * Never widen the name or the color in place: an older desktop app would
+ * refuse the whole `tab.open`. A new value needs a new optional field
+ * (docs/architecture/clients.md, "Protocol compatibility").
+ */
+export const BrowserTabGroupAsked = Schema.Struct({
+  name: BrowserTask,
+  color: Schema.optionalKey(AvatarChoice.fields.color),
+});
+export type BrowserTabGroupAsked = typeof BrowserTabGroupAsked.Type;
+
 const Timeout = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_BROWSER_TIMEOUT_MS }));
 
 /**
@@ -720,7 +738,9 @@ export const BrowserHostRpcs = RpcGroup.make(
    * keeps its own cookies and storage, apart from the shared sign-ins, and
    * forgets them when it closes. `automated`: a bot is on it, so a host with
    * `automation` has its first page say it is under automation; any other
-   * host ignores it.
+   * host ignores it. `group`: a bot's tab goes in the group of tabs of that
+   * name, made in its color when there is none, on a host whose browser
+   * groups tabs; any other host ignores it.
    */
   Rpc.make("tab.open", {
     payload: {
@@ -729,6 +749,7 @@ export const BrowserHostRpcs = RpcGroup.make(
       background: Schema.Boolean,
       private: Schema.Boolean,
       automated: Schema.optionalKey(Schema.Boolean),
+      group: Schema.optionalKey(BrowserTabGroupAsked),
       readiness: Schema.optionalKey(BrowserReadiness),
       timeoutMs: Schema.optionalKey(Timeout),
     },

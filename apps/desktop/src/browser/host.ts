@@ -27,6 +27,7 @@ import {
   type BrowserLoginOffer,
   BrowserPageState,
   type BrowserHeldExtension,
+  type BrowserTabGroupAsked,
   type BrowserTabIcon,
   BrowserTabRef,
   type DeviceId,
@@ -81,6 +82,8 @@ export type LocalBrowserEvent =
       readonly tab: DesktopTab;
       readonly opener: BrowserTabRef | null;
       readonly background: boolean;
+      /** The group of tabs the bot that opened it asked it to go in. */
+      readonly group: BrowserTabGroupAsked | null;
     }
   | { readonly type: "changed"; readonly tab: DesktopTab; readonly page: BrowserPageState }
   | { readonly type: "closed"; readonly tab: BrowserTabRef }
@@ -857,6 +860,8 @@ export const makeDesktopBrowser = (options: {
       readonly announce: boolean;
       /** A bot is on it from the start. */
       readonly automated: boolean;
+      /** The group of tabs the bot that opens it asked it to go in. */
+      readonly group: BrowserTabGroupAsked | null;
       readonly restoredFor: DeviceId | null;
     }) => Effect.Effect<DesktopTab, BrowserHostError> = Effect.fn("DesktopBrowser.adopt")(
       function* (input) {
@@ -949,6 +954,7 @@ export const makeDesktopBrowser = (options: {
           tab,
           opener: input.opener?.ref ?? null,
           background: input.background,
+          group: input.group,
         });
         yield* tab.driver.changes.pipe(Stream.runForEach(changed), Effect.forkIn(scope));
         followIcon({
@@ -1005,6 +1011,8 @@ export const makeDesktopBrowser = (options: {
                       announce: true,
                       // The bots on its opener are on it too, as the server lists them.
                       automated: tab.automated(),
+                      // It takes its opener's group, in the strip.
+                      group: null,
                       restoredFor: null,
                     }),
                   );
@@ -1035,6 +1043,7 @@ export const makeDesktopBrowser = (options: {
       readonly background: boolean;
       readonly announce: boolean;
       readonly automated: boolean;
+      readonly group: BrowserTabGroupAsked | null;
       readonly restoredFor: DeviceId | null;
     }) =>
       adopt({
@@ -1240,6 +1249,7 @@ export const makeDesktopBrowser = (options: {
               background: input.background,
               announce: false,
               automated: input.automated === true,
+              group: input.group ?? null,
               restoredFor: null,
             });
             // The server opened it: it knows it.
@@ -1529,6 +1539,7 @@ export const makeDesktopBrowser = (options: {
           announce: true,
           // The server takes the bots on its opener for its own, as it does a pop-up's.
           automated: from?.automated() === true,
+          group: null,
           restoredFor: null,
         });
         // A page that fails to load shows its error in the tab.
@@ -1549,6 +1560,8 @@ export const makeDesktopBrowser = (options: {
           background: true,
           announce: true,
           automated,
+          // The strip keeps the groups of the last run.
+          group: null,
           restoredFor: device,
         });
         // The tabs open together: each page loads in its own time, and one that fails shows its error.

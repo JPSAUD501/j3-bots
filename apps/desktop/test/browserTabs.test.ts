@@ -160,7 +160,7 @@ const begin = (name: string, botName: string) =>
     const state = () => stateOf(main);
     const open = (name: string) =>
       ask(page, { _tag: "open", input: `${site}/${name}`, private: false });
-    return { app, page, site, until, state, open };
+    return { app, page, site, until, state, open, bot };
   });
 
 it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
@@ -331,10 +331,10 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
     240_000,
   );
   it.effect(
-    "groups tabs from a tab's menu, names the group, takes tabs in and out by drag, and collapses it",
+    "groups tabs from a tab's menu, names the group, takes tabs in and out by drag, collapses it, and puts a bot's tabs for a task in a group of their own",
     () =>
       Effect.gen(function* () {
-        const { page, site, until, state, open } = yield* begin("groups", "Groups Bot");
+        const { page, site, until, state, open, bot } = yield* begin("groups", "Groups Bot");
         yield* Effect.promise(() =>
           page.getByRole("tab", { name: "New tab" }).waitFor({ timeout: STEP }),
         );
@@ -413,6 +413,27 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* until(widthOf(page, "three"), (width) => width < 1);
         yield* Effect.promise(() => chip.click({ timeout: STEP }));
         yield* until(widthOf(page, "three"), (width) => width > 40);
+
+        // A bot's two tabs for one task go in one group, named for it, in the bot's color.
+        const { tools } = yield* Server.Browser;
+        for (const name of ["flights", "hotels"])
+          yield* tools
+            .open(bot.id, { url: `${site}/${name}`, background: true, group: "Lisbon trip" })
+            .pipe(Effect.orDie);
+        const named = (now: DesktopBrowserState) =>
+          now.windows
+            .flatMap((window) => window.groups)
+            .find((each) => each.title === "Lisbon trip");
+        const group = named(yield* until(state(), (now) => named(now) !== undefined));
+        assert.strictEqual(group?.color, bot.profile.avatar.color);
+        yield* until(
+          state(),
+          (now) =>
+            now.tabs.filter((tab) => tab.group !== null && tab.group === group?.id).length === 2,
+        );
+        yield* Effect.promise(() =>
+          page.getByRole("button", { name: "Lisbon trip · 2 tabs" }).waitFor({ timeout: STEP }),
+        );
       }),
     240_000,
   );

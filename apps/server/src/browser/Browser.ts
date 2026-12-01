@@ -2,6 +2,7 @@
 import { type PageHost, withoutBoxes, withoutFrameBoxes } from "@j3-bots/browser";
 import { type SwitchableSite, switchableSite } from "@j3-bots/browser/extensions";
 import {
+  AvatarChoice,
   type BotId,
   type BrowserAction,
   type BrowserActResult,
@@ -23,6 +24,7 @@ import {
   type BrowserTab,
   type BrowserTabIcon,
   type BrowserTabOpener,
+  type BrowserTabGroupAsked,
   BrowserTabRef,
   type BrowserTabResult,
   type BrowserTabs,
@@ -103,6 +105,8 @@ const SWEEP_EVERY = Duration.seconds(30);
 const AUTOMATION_ANSWER = Duration.seconds(5);
 /** The actions on a tab whose authors a bot is told of. */
 const ACTION_LOG = 20;
+/** A bot's color, as a group of tabs wears it: one this version knows. */
+const decodeGroupColor = Schema.decodeUnknownOption(AvatarChoice.fields.color);
 /** Where a bot's downloads land in its workspace. */
 const DOWNLOADS = "downloads";
 
@@ -584,6 +588,18 @@ export const layer = Layer.effect(
 
     const botName = Effect.fnUntraced(function* (botId: BotId) {
       return { bot: botId, name: Label.make(yield* nameOf(botId)) } satisfies BrowserBotName;
+    });
+
+    /** The group `botId`'s tab for `task` goes in: named for it, in the bot's color when it is one this version knows. */
+    const groupAsked = Effect.fnUntraced(function* (botId: BotId, task: string) {
+      const found = yield* bots.find(botId);
+      const color = Option.flatMap(found, (stored) =>
+        decodeGroupColor(stored.bot.profile.avatar.color),
+      );
+      return Option.match(color, {
+        onNone: () => ({ name: task }),
+        onSome: (color) => ({ name: task, color }),
+      }) satisfies BrowserTabGroupAsked;
     });
 
     const deviceName = Effect.fnUntraced(function* (device: DeviceId) {
@@ -1703,6 +1719,7 @@ export const layer = Layer.effect(
         readonly target: Host | null;
         readonly url: string | undefined;
         readonly background: boolean;
+        readonly group?: BrowserTabGroupAsked | undefined;
         readonly readiness?: BrowserToolInput<"browser_open">["readiness"];
         readonly timeoutMs?: number | undefined;
       },
@@ -1742,6 +1759,7 @@ export const layer = Layer.effect(
           background: input.background,
           private: false,
           automated: bot !== null,
+          ...(input.group === undefined ? {} : { group: input.group }),
           ...(input.readiness === undefined ? {} : { readiness: input.readiness }),
           ...(input.timeoutMs === undefined ? {} : { timeoutMs: input.timeoutMs }),
         });
@@ -1775,6 +1793,7 @@ export const layer = Layer.effect(
             target: null,
             url: input.url,
             background: input.background ?? false,
+            group: input.group === undefined ? undefined : yield* groupAsked(botId, input.group),
             readiness: input.readiness,
             timeoutMs: input.timeoutMs,
           },
