@@ -8,6 +8,10 @@ import { providerGate } from "./engine.ts";
  * - `you`: what bots call the operator, and their time zone;
  * - `notifications`: whether J3 Bots notifies, this device's permission, and
  *   how much a notification says;
+ * - `phone`: what bots may use on this phone, on the phone app;
+ * - `computer`: whether bots may use this computer, which ones, and the
+ *   folders the file tools work in, in the desktop app connected to a
+ *   server (decision 0143);
  * - `appearance`: this device's theme and language;
  * - `voice`: the dictation service and its key, a test, the language, the
  *   words to always spell right, and where a phone dictates;
@@ -32,6 +36,7 @@ export type SettingsPage =
   | "you"
   | "notifications"
   | "phone"
+  | "computer"
   | "appearance"
   | "voice"
   | "providers"
@@ -48,12 +53,12 @@ export type SettingsPage =
 /**
  * Settings' pages in the order they are listed, in groups set apart by space:
  * the operator's own, then what the bots run on and use, then this setup. A
- * client leaves out a page it has nothing for, as a browser does `where` and
- * `phone`, `voice` facing a server older than dictation, and `telegram`
+ * client leaves out a page it has nothing for, as a browser does `where`,
+ * `phone` and `computer`, `voice` facing a server older than dictation, and `telegram`
  * facing a server without Telegram.
  */
 export const settingsGroups: ReadonlyArray<ReadonlyArray<SettingsPage>> = [
-  ["you", "notifications", "phone", "appearance", "voice"],
+  ["you", "notifications", "phone", "computer", "appearance", "voice"],
   ["providers", "usage", "connectors", "t3code", "secrets", "browser"],
   ["devices", "telegram", "where", "updates"],
 ];

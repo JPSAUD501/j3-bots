@@ -53,7 +53,7 @@ Each call is a step of the bot's work: "Ran a command on Studio PC", "Read a fil
 - **What a command writes reaches the bot's model**, and so the AI provider its account is with, as anything else a bot reads does.
 - **What a step shows is kept.** The conversation holds the command, the path and the end of the output for as long as it is kept.
 - **The app must be running.** A computer whose app is closed is out of reach; the app keeps running in the tray while the link is on.
-- **Tried on Linux only.** That the shell, the process tree's end and the output's encoding behave as written on Windows and macOS is **Assumed** from their documentation, not tried on those systems.
+- **Tried on Linux only.** On Windows, the desktop app's tests run on GitHub's Windows runner check the shell, the output's encoding, a command of the longest length a bot may give and the end of its process tree, not a person's computer. On macOS, that they behave as written is **Assumed** from its documentation.
 
 ## Rejected
 

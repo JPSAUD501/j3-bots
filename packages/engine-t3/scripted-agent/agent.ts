@@ -13,6 +13,7 @@
 //
 // The structure follows T3 Code's own development replay agent
 // (apps/server/scripts/dev-replay-agent.ts, MIT); the scripts are J3 Bots'.
+import * as NodeBuffer from "node:buffer";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeReadline from "node:readline";
@@ -483,6 +484,10 @@ const STEP_COMMANDS = ["git status", "pnpm test", "pnpm lint", "git diff --stat"
  * - `room-answer`: `say`s `Answer #<n>.` and ends, where `n` is one more
  *   than the answers its prompt already carries: the members a kickoff woke
  *   one at a time count 1, 2, 3 and so on.
+ * - `tool`: calls J3 Bots' tool `name` with `input`, a JSON object written
+ *   in base64url so it fits a directive, then `say`s what the tool answered,
+ *   or `Refused: ` and what it answered when the call failed. For trying one
+ *   of the bot's tools end to end with no model.
  *
  * No script starts work on its own after its turn: the engine offers a
  * continuation only to agents it recognizes by name (**Read**, `bc0f04d`,
@@ -692,7 +697,24 @@ const SCRIPTS: Record<string, (turn: Turn) => Promise<StopReason>> = {
     reportUsage(turn);
     return turn.signal.aborted ? "cancelled" : "end_turn";
   },
+  tool: async (turn) => {
+    const name = turn.args.get("name") ?? "";
+    const input = decodeToolInput(
+      NodeBuffer.Buffer.from(turn.args.get("input") ?? "e30", "base64url").toString("utf8"),
+    );
+    if (name === "" || Option.isNone(input)) {
+      await answer(turn, "Refused: give the tool's name and its input as base64url JSON.");
+    } else {
+      const called = await callBotTool(turn, name, input.value);
+      if (turn.signal.aborted) return "cancelled";
+      await answer(turn, called.failed ? `Refused: ${called.text}` : called.text);
+    }
+    reportUsage(turn);
+    return turn.signal.aborted ? "cancelled" : "end_turn";
+  },
 };
+
+const decodeToolInput = Schema.decodeUnknownOption(Schema.fromJsonString(JsonRecord));
 
 const DIRECTIVE = /\[\[script:([a-z-]+)((?:\s+[a-z]+=[^\s\]]+)*)\s*\]\]/;
 

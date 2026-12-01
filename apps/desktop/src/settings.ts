@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { DeviceId, Language, UpdateChannel } from "@j3-bots/contracts";
+import { ComputerFolders, DeviceId, Language, UpdateChannel } from "@j3-bots/contracts";
 import {
   Accelerator,
   Appearance,
@@ -59,6 +59,20 @@ const QuickAccessPlace = Schema.Struct({
 const LocalDevice = Schema.Struct({ id: DeviceId, current: Schema.Boolean });
 
 /**
+ * Whether bots may use this computer, over its own link to the server the app
+ * is connected to (decision 0143): the server they may use it from (`on`),
+ * none until the person turns it on, so connecting to another server leaves
+ * it off there; the folders the file tools work in, none until they add one;
+ * and the server still owed the `bye` that turning it off says (`byeTo`),
+ * when it could not be reached then, so it forgets the computer once it can.
+ */
+const ComputerLinkSettings = Schema.Struct({
+  on: Schema.NullOr(ServerOrigin),
+  folders: ComputerFolders,
+  byeTo: Schema.NullOr(ServerOrigin),
+});
+
+/**
  * What the app keeps between launches, besides what the page keeps in its own
  * storage: where the bots live (`mode`, `null` until the operator chose), the
  * server the page runs on (the one the operator named, or the one on this
@@ -86,7 +100,8 @@ const LocalDevice = Schema.Struct({ id: DeviceId, current: Schema.Boolean });
  * browser checks spelling in (`browserSpelling`), `null` while they follow
  * the language the app shows, none when the person turned it off, and
  * whether links in conversations open in the app's own browser
- * (`openLinks`), off until the operator turns it on. None is a secret.
+ * (`openLinks`), off until the operator turns it on, and whether bots may
+ * use this computer (`computerLink`). None is a secret.
  */
 export const Settings = Schema.Struct({
   mode: Schema.NullOr(DesktopMode),
@@ -109,6 +124,7 @@ export const Settings = Schema.Struct({
   screenAsked: Schema.Boolean,
   browserSpelling: Schema.NullOr(Schema.Array(Language)),
   openLinks: Schema.Boolean,
+  computerLink: ComputerLinkSettings,
 });
 export type Settings = typeof Settings.Type;
 
@@ -133,6 +149,7 @@ const EMPTY: Settings = {
   screenAsked: false,
   browserSpelling: null,
   openLinks: false,
+  computerLink: { on: null, folders: [], byeTo: null },
 };
 
 const decodeStored = Schema.decodeUnknownOption(
@@ -151,7 +168,31 @@ const decodeChannel = Schema.decodeUnknownOption(UpdateChannel);
 const decodeMoved = Schema.decodeUnknownOption(MovedAway);
 const decodeQuickAccess = Schema.decodeUnknownOption(Schema.Array(QuickAccessPlace));
 const decodeSpelling = Schema.decodeUnknownOption(Schema.Array(Language));
+const decodeComputerLink = Schema.decodeUnknownOption(ComputerLinkSettings);
 const encodeFile = Schema.encodeEffect(Schema.fromJsonString(Settings));
+
+/**
+ * Whether bots may use this computer now: the person turned it on for the
+ * server the app is connected to, and the app is not running the bots itself,
+ * on this computer, where they already work as the person.
+ */
+export const computerLinkOn = (settings: Settings): boolean =>
+  settings.mode === "remote" &&
+  settings.server !== null &&
+  settings.computerLink.on === settings.server;
+
+/**
+ * `settings` once the app left the server bots may use this computer from,
+ * for another server or for the bots on this computer: off there, owing it
+ * the `bye` turning it off says, so it forgets the computer and its bots
+ * rather than keep them out of reach. Unchanged while the app is on that
+ * server, or bots may not use the computer.
+ */
+export const leftComputerLink = (settings: Settings): Settings => {
+  const { on } = settings.computerLink;
+  if (on === null || computerLinkOn(settings)) return settings;
+  return { ...settings, computerLink: { ...settings.computerLink, on: null, byeTo: on } };
+};
 
 /**
  * The settings `text` holds, each entry read on its own: an entry that cannot
@@ -186,6 +227,7 @@ export const decodeSettings = (
     screenAsked,
     browserSpelling,
     openLinks,
+    computerLink,
   } = stored.value;
   const keptServer = Option.flatMap(decodeServer(server), (origin) => {
     const checked = parseServerAddress(origin);
@@ -212,6 +254,7 @@ export const decodeSettings = (
   const keptScreenAsked = decodeFlag(screenAsked);
   const keptSpelling = decodeSpelling(browserSpelling);
   const keptOpenLinks = decodeFlag(openLinks);
+  const keptComputerLink = decodeComputerLink(computerLink);
   const dropped: Array<keyof Settings> = [];
   if (mode !== undefined && mode !== null && Option.isNone(keptMode)) dropped.push("mode");
   if (server !== undefined && server !== null && Option.isNone(keptServer)) dropped.push("server");
@@ -249,6 +292,7 @@ export const decodeSettings = (
     dropped.push("browserSpelling");
   }
   if (openLinks !== undefined && Option.isNone(keptOpenLinks)) dropped.push("openLinks");
+  if (computerLink !== undefined && Option.isNone(keptComputerLink)) dropped.push("computerLink");
   return {
     settings: {
       mode: Option.getOrNull(keptMode),
@@ -271,6 +315,7 @@ export const decodeSettings = (
       screenAsked: Option.getOrElse(keptScreenAsked, () => EMPTY.screenAsked),
       browserSpelling: Option.getOrNull(keptSpelling),
       openLinks: Option.getOrElse(keptOpenLinks, () => EMPTY.openLinks),
+      computerLink: Option.getOrElse(keptComputerLink, () => EMPTY.computerLink),
     },
     dropped,
   };

@@ -177,6 +177,7 @@ import {
 import { type Desktop, desktop, systemOf } from "./desktop";
 import { useReportWindowControls } from "./windowControls";
 import { desktopExtensions } from "./desktopExtensions";
+import { desktopComputer } from "./desktopComputer";
 import { desktopBrowserImport, desktopDefaultBrowser } from "./desktopImport";
 import { useDefaultBrowser } from "../browser/desktop/defaultBrowser";
 import { writeImportedBookmarks } from "../components/browserImport/bookmarks";
@@ -1493,6 +1494,7 @@ function LiveShell({
   const personLogins = useReadable(j3.personLogins);
   const addresses = useReadable(j3.addresses);
   const personCards = useReadable(j3.cards);
+  const computersSupported = useReadable(j3.computerBots.supported);
 
   // A connector's sign-in comes back to the desktop app through its loopback; to a
   // browser, through a server reached over https, else as an address the operator pastes.
@@ -1937,6 +1939,22 @@ function LiveShell({
         return result._tag !== "failed";
       }),
     ...(desktopServer === undefined ? {} : { server: desktopServer }),
+    // Only facing a server elsewhere: on its own server, the bots already work on this computer.
+    ...(desktopComputer === null || desktopServer === undefined || !computersSupported
+      ? {}
+      : {
+          computer: {
+            ...desktopComputer,
+            bots: () =>
+              j3.computerBots
+                .read()
+                .then((result) => (result._tag === "done" ? (result.value?.botIds ?? []) : null)),
+            setBots: (botIds) =>
+              j3.computerBots
+                .set(botIds)
+                .then((result) => (result._tag === "done" ? result.value.botIds : null)),
+          },
+        }),
     ...(local === undefined ? { serverUpdate } : { local }),
     ...(update === undefined ? {} : { update }),
     ...(updateChannel === undefined ? {} : { updateChannel }),

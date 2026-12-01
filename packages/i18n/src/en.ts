@@ -2988,6 +2988,25 @@ export const en = {
   "settings.phoneLink": "Phone",
   "settings.phoneLink.description":
     "This phone’s connection to J3 Bots, which brings your bots’ notifications while the app is closed.",
+  "settings.computer": "This computer",
+  "settings.computer.description":
+    "Let bots on your server run commands and work with files on this computer.",
+  "computer.switch": "Let bots use this computer",
+  "computer.warning":
+    "Commands run as you, with everything your account can do. A bot you pick here can run anything you could, anywhere on this computer. The folders below limit only the bots’ file tools: a command can still read or change any file you can.",
+  "computer.status.connected": "Connected",
+  "computer.status.connecting": "Connecting…",
+  "computer.bots.title": "Bots that can use it",
+  "computer.bots.hint":
+    "Running a command or writing a file asks first, as each bot’s permission mode says.",
+  "computer.folders.title": "Folders for files",
+  "computer.folders.hint":
+    "Bots’ file tools read, write and list files only within these folders. Commands aren’t held to them.",
+  "computer.folders.none":
+    "No folders yet, so bots’ file tools can’t reach any file here. Commands still can.",
+  "computer.folders.add": "Add a folder",
+  "computer.folders.remove": "Remove {folder}",
+  "computer.failed": "That change didn’t save. Try again.",
   "phone.link.switch": "Stay connected",
   "phone.link.switch.hint":
     "Keeps a quiet connection to your own server, shown as an ongoing notification. Nothing goes through anyone else’s servers.",
