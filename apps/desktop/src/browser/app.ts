@@ -2298,31 +2298,37 @@ export const serveBrowser = (options: {
         device: asked.deviceId,
         token,
       });
+      // Dialed once the last run's tabs are open again: the server takes the tabs its hello names
+      // as all this desktop holds, and lets the others go. One still opening would be lost there,
+      // as a tab on the app's own page, with no address, that it forgets rather than keeps.
       yield* FiberHandle.run(
         link,
-        linkToServer({
-          origin: asked.server,
-          path: HTTP_PATHS.browserHost,
-          token,
-          // Each connection is a link of its own, with its own hello.
-          serve: (socket) =>
-            Effect.scoped(
-              Effect.flatMap(browser.hostFor(asked.deviceId), (host) =>
-                serveHostOnSocket(host, socket),
+        Effect.andThen(
+          Deferred.await(restored),
+          linkToServer({
+            origin: asked.server,
+            path: HTTP_PATHS.browserHost,
+            token,
+            // Each connection is a link of its own, with its own hello.
+            serve: (socket) =>
+              Effect.scoped(
+                Effect.flatMap(browser.hostFor(asked.deviceId), (host) =>
+                  serveHostOnSocket(host, socket),
+                ),
+              ),
+            refused: refuses(asked.server, token),
+            onRefused: Effect.andThen(
+              forgetSignIns,
+              Effect.andThen(
+                Effect.sync(() => {
+                  linkedAs = null;
+                }),
+                SubscriptionRef.set(serverLink, null),
               ),
             ),
-          refused: refuses(asked.server, token),
-          onRefused: Effect.andThen(
-            forgetSignIns,
-            Effect.andThen(
-              Effect.sync(() => {
-                linkedAs = null;
-              }),
-              SubscriptionRef.set(serverLink, null),
-            ),
-          ),
-          ended: (end) => Effect.logDebug("The browser's link to the server ended", end),
-        }),
+            ended: (end) => Effect.logDebug("The browser's link to the server ended", end),
+          }),
+        ),
       );
     });
 
