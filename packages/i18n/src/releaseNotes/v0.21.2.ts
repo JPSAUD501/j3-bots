@@ -40,12 +40,27 @@ const serverBrowserFirstOpen: Feature = {
   pulls: [539],
 };
 
+const restoredTabsStay: Feature = {
+  title: {
+    en: "A tab like History no longer closes by itself after a restart",
+    "pt-BR": "Uma aba como o Histórico não fecha mais sozinha depois de reiniciar",
+  },
+  body: [
+    {
+      en: "When the desktop app started again, a tab showing one of the browser’s own pages, as History, could close by itself a moment after it came back. The browser now reaches your server once the last run’s tabs are open again, and your server keeps such a tab when it comes back.",
+      "pt-BR":
+        "Quando o app para computador abria de novo, uma aba com uma das páginas do próprio navegador, como o Histórico, podia fechar sozinha logo depois de voltar. Agora o navegador se conecta ao seu servidor depois que as abas da última vez estão abertas de novo, e o seu servidor mantém essa aba quando ela volta.",
+    },
+  ],
+  pulls: [543],
+};
+
 export const v0_21_2: ReleaseNotes = {
   version: "0.21.2",
   summary: {
-    en: "On the web on a phone, a conversation no longer scrolls sideways, and your bots’ browser on the server opens the first time too, even on a small computer and a phone whose connection comes and goes. It pins T3 Code 0.1.13.",
+    en: "On the web on a phone, a conversation no longer scrolls sideways; your bots’ browser on the server opens the first time too, even on a small computer and a phone whose connection comes and goes; and a tab like History no longer closes by itself after the desktop app restarts. It pins T3 Code 0.1.13.",
     "pt-BR":
-      "Na web no celular, uma conversa não rola mais para os lados, e o navegador dos seus bots no servidor abre já na primeira vez, mesmo num computador pequeno e num celular cuja conexão vai e volta. Ela fixa o T3 Code 0.1.13.",
+      "Na web no celular, uma conversa não rola mais para os lados; o navegador dos seus bots no servidor abre já na primeira vez, mesmo num computador pequeno e num celular cuja conexão vai e volta; e uma aba como o Histórico não fecha mais sozinha depois que o app para computador reinicia. Ela fixa o T3 Code 0.1.13.",
   },
   highlights: [
     {
@@ -72,7 +87,7 @@ export const v0_21_2: ReleaseNotes = {
     },
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
-      features: [serverBrowserFirstOpen],
+      features: [serverBrowserFirstOpen, restoredTabsStay],
     },
   ],
   updating: [
