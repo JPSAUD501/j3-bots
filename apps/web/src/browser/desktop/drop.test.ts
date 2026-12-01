@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vite-plus/test";
-import { droppedInput, opensDropped } from "./drop";
+import { droppedInput, dropsInto, opensDropped } from "./drop";
 
 /** A drop that carries `data`, by type. */
 const carrying = (data: Readonly<Record<string, string>>) => ({
@@ -33,5 +33,15 @@ describe("what a drop on the browser opens", () => {
     expect(opensDropped(["text/plain"])).toBe(true);
     expect(opensDropped(["Files", "text/uri-list"])).toBe(false);
     expect(opensDropped(["text/html"])).toBe(false);
+  });
+});
+
+describe("where a drop on a tab goes", () => {
+  it("goes into the tab over its middle half, and between two tabs nearer an edge", () => {
+    // A tab from 100 to 200.
+    expect(dropsInto(150, 100, 100)).toBe(true);
+    expect(dropsInto(126, 100, 100)).toBe(true);
+    expect(dropsInto(110, 100, 100)).toBe(false);
+    expect(dropsInto(190, 100, 100)).toBe(false);
   });
 });

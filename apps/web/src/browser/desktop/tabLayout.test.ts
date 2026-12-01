@@ -4,6 +4,7 @@ import { BrowserTabRef } from "@j3-bots/contracts";
 import {
   GAP,
   groupAfterMove,
+  groupAt,
   ICON_WIDTH,
   indexAt,
   layoutStrip,
@@ -132,6 +133,28 @@ describe("a strip with groups", () => {
     expect(indexAt(items, slots, { ref: c, pinned: false }, WIDEST + GAP + 60 + GAP + 1)).toBe(2);
     // Short of the chip's middle, it is past the first tab alone.
     expect(indexAt(items, slots, { ref: c, pinned: false }, WIDEST + GAP + 10)).toBe(1);
+  });
+});
+
+describe("the group a link dropped between two tabs opens in", () => {
+  const tab = (name: string, group: string | null) => ({
+    ref: BrowserTabRef.make(`tab_${name}`),
+    pinned: false,
+    group,
+  });
+  const order = [tab("a", null), tab("b", "trip"), tab("c", "trip"), tab("d", null)];
+  const open = () => false;
+
+  it("is the group of the two tabs it falls between", () => {
+    expect(groupAt(order, 2, open)).toBe("trip");
+  });
+
+  it("is none at a group's edge, at the strip's ends, or between a collapsed group's tabs", () => {
+    expect(groupAt(order, 1, open)).toBeNull();
+    expect(groupAt(order, 3, open)).toBeNull();
+    expect(groupAt(order, 0, open)).toBeNull();
+    expect(groupAt(order, 4, open)).toBeNull();
+    expect(groupAt(order, 2, () => true)).toBeNull();
   });
 });
 

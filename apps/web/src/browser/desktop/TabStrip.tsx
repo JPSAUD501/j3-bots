@@ -38,13 +38,14 @@ import { reducedMotion } from "../../lib/motion";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import type { BarPresence } from "./presence/bar";
 import { InUse, useInUse } from "./permissions/InUse";
-import { droppedInput, opensDropped } from "./drop";
+import { droppedInput, dropsInto, opensDropped } from "./drop";
 import { SiteTile } from "./SiteTile";
 import { tabName } from "./state";
 import { stripMotion } from "./stripMotion";
 import {
   GAP,
   groupAfterMove,
+  groupAt,
   indexAt,
   layoutStrip,
   listsTabs,
@@ -611,7 +612,7 @@ export function TabStrip({
   // goes there.
   const [incoming, setIncoming] = useState<number | null>(null);
   /** Where a tab dragged over the strip at `clientX` goes among the others, and where the gap is. */
-  const gapAt = (ref: BrowserTabRef, clientX: number) => {
+  const gapAt = (ref: BrowserTabRef | null, clientX: number) => {
     // A group's chip is no tab: the index is among the window's tabs.
     const others = base.slots.filter((slot) => slot.ref !== ref && !slot.chip);
     if (layer === null || lists) return { index: others.length, x: null };
@@ -655,32 +656,58 @@ export function TabStrip({
 
   /** Where a drop lands: in the tab under it, or else in a new tab. */
   const [dropOn, setDropOn] = useState<BrowserTabRef | "new" | null>(null);
-  const dropTargetOf = (target: EventTarget): BrowserTabRef | "new" => {
+  /**
+   * Where a link or text dropped at `event` goes: into the tab under it, or a
+   * new tab between two near a tab's edge, or last on the rest of the strip.
+   */
+  const dropTargetOf = (
+    event: ReactDragEvent<HTMLElement>,
+  ):
+    | { readonly _tag: "tab"; readonly ref: BrowserTabRef }
+    | { readonly _tag: "between"; readonly index: number; readonly x: number | null }
+    | { readonly _tag: "new" } => {
+    const { target } = event;
     const under = target instanceof Element ? target.closest("[data-tab-ref]") : null;
-    const ref = under?.getAttribute("data-tab-ref");
-    return ordered.find((tab) => tab.ref === ref)?.ref ?? "new";
+    const ref = ordered.find((tab) => tab.ref === under?.getAttribute("data-tab-ref"))?.ref;
+    if (under === null || ref === undefined) return { _tag: "new" };
+    const box = under.getBoundingClientRect();
+    if (dropsInto(event.clientX, box.left, box.width)) return { _tag: "tab", ref };
+    return { _tag: "between", ...gapAt(null, event.clientX) };
   };
   const dragOver = (event: ReactDragEvent<HTMLElement>) => {
     if (!opensDropped(event.dataTransfer.types)) return;
     event.preventDefault();
-    const target = dropTargetOf(event.target);
-    if (target !== dropOn) setDropOn(target);
+    const target = dropTargetOf(event);
+    const on = target._tag === "tab" ? target.ref : target._tag === "new" ? "new" : null;
+    if (on !== dropOn) setDropOn(on);
+    // Between two tabs, the mark a tab dragged from another window shows.
+    setIncoming(target._tag === "between" ? target.x : null);
   };
   const dragLeave = (event: ReactDragEvent<HTMLElement>) => {
     const into = event.relatedTarget;
-    if (!(into instanceof Node && event.currentTarget.contains(into))) setDropOn(null);
+    if (into instanceof Node && event.currentTarget.contains(into)) return;
+    setDropOn(null);
+    setIncoming(null);
   };
   const drop = (event: ReactDragEvent<HTMLElement>) => {
     setDropOn(null);
+    setIncoming(null);
     if (!opensDropped(event.dataTransfer.types)) return;
     event.preventDefault();
     const input = droppedInput(event.dataTransfer);
     if (input === null) return;
-    const target = dropTargetOf(event.target);
+    const target = dropTargetOf(event);
     command(
-      target === "new"
-        ? { _tag: "open", input, private: false }
-        : { _tag: "go", tab: target, input },
+      target._tag === "tab"
+        ? { _tag: "go", tab: target.ref, input }
+        : target._tag === "between"
+          ? {
+              _tag: "open",
+              input,
+              private: false,
+              at: { index: target.index, group: groupAt(ordered, target.index, collapsed) },
+            }
+          : { _tag: "open", input, private: false },
     );
   };
 

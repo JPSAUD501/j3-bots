@@ -26,3 +26,11 @@ export const droppedInput = (data: Pick<DataTransfer, "getData">): string | null
   const text = data.getData("text/plain").replace(/\s+/g, " ").trim();
   return text === "" ? null : text.slice(0, LONGEST);
 };
+
+/**
+ * Whether a drop at `x` over a tab spanning `start` to `start + width` goes
+ * into that tab: over its middle half. Nearer an edge, it goes between two
+ * tabs, in a new one, as Chrome's strip shows with a mark there.
+ */
+export const dropsInto = (x: number, start: number, width: number): boolean =>
+  x >= start + width / 4 && x <= start + width - width / 4;

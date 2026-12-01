@@ -141,6 +141,7 @@ export const makeCommand = (options: {
       input: { readonly url: string | null; readonly private: boolean },
       beside: BrowserTabRef | null,
       into: BrowserWindowId,
+      at: { readonly index: number; readonly group: TabGroupId | null } | null = null,
     ) {
       const tab = yield* browser
         .openForPerson({
@@ -150,6 +151,7 @@ export const makeCommand = (options: {
         // A new window its first tab never came to is gone with it.
         .pipe(Effect.onError(() => Effect.sync(() => strip.dropEmpty(into))));
       strip.openedByPerson(tab.ref, tab.private, beside, into);
+      if (at !== null) strip.move(tab.ref, at.index, at.group);
       show(tab.ref);
       if (input.url !== null) {
         tab.navigationAsked();
@@ -194,7 +196,12 @@ export const makeCommand = (options: {
         // Beside a tab, in that tab's window.
         const beside = asked.beside ?? null;
         const besideIn = beside === null ? undefined : strip.windowOf(beside);
-        open({ url, private: asked.private }, beside, besideIn ?? windowFor(from));
+        open(
+          { url, private: asked.private },
+          beside,
+          besideIn ?? windowFor(from),
+          asked.at ?? null,
+        );
         return;
       }
       case "newWindow":

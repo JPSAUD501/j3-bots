@@ -385,13 +385,16 @@ export type AutofillLook = typeof AutofillLook.Type;
 export const DesktopBrowserCommand = Schema.Union([
   /**
    * A new tab in front, at what was typed (an address or words to search), or
-   * blank: in the window it is asked from, beside `beside` when given; asked
-   * from another of the app's pages, in the window used last.
+   * blank: in the window it is asked from, beside `beside` when given, or at
+   * `at`, as where a link is dropped between two tabs: at that index of the
+   * window's tabs, in that group or none; asked from another of the app's
+   * pages, in the window used last.
    */
   Schema.TaggedStruct("open", {
     input: Schema.optionalKey(Text(8192)),
     private: Schema.Boolean,
     beside: Schema.optionalKey(BrowserTabRef),
+    at: Schema.optionalKey(Schema.Struct({ index: Index, group: Schema.NullOr(TabGroupId) })),
   }),
   /** A new window of the browser, on a new tab, in front of the person. */
   Schema.TaggedStruct("newWindow", {}),
