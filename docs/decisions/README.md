@@ -143,8 +143,8 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0146](0146-the-persons-cards-are-secrets-filled-after-they-confirm-and-only-where-chrome-would.md) | The person's cards are secrets, filled after they confirm, and only where Chrome would | Accepted for 0.21 |
 | [0147](0147-a-phones-notifications-read-like-a-messaging-apps.md) | A phone's notifications read like a messaging app's | Accepted for 0.22 |
 | [0148](0148-links-are-on-by-default-for-every-bot.md) | Links are on by default, for every bot | Accepted for 0.22 |
+| [0149](0149-the-persons-look-is-one-kept-by-the-server.md) | The person's look is one, kept by the server | Accepted for 0.23 |
 | [0150](0150-a-bots-title-is-recommended-never-required.md) | A bot's title is recommended, never required | Accepted for 0.22 |
 | [0151](0151-the-desktops-browser-names-itself-as-chromium-does.md) | The desktop's browser names itself as Chromium does | Accepted for 0.22 |
-| [0149](0149-the-persons-look-is-one-kept-by-the-server.md) | The person's look is one, kept by the server | Accepted for 0.22 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

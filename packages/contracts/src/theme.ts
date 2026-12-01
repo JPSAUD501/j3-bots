@@ -118,7 +118,7 @@ export type Appearance = typeof Appearance.Type;
  * person's look (decision 0149), which every device shows. `defaultTheme` is
  * its theme, a built-in or a saved theme, under the name it had when it was
  * only the theme a new device started with. `appearance` is absent from a
- * server before 0.22.0, where each device keeps its own.
+ * server before 0.23.0, where each device keeps its own.
  */
 export const ThemeLibrary = Schema.Struct({
   themes: Schema.Array(SavedTheme),

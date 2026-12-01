@@ -19,7 +19,7 @@ import { loading, markStale, ready, type Synced } from "./synced.ts";
 
 /**
  * The person's look (decision 0149): the theme every device of theirs shows,
- * and light, dark or the system's, null from a server before 0.22.0, which
+ * and light, dark or the system's, null from a server before 0.23.0, which
  * keeps none, so each device keeps its own.
  */
 export interface Look {
