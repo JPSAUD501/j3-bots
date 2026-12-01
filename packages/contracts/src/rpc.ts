@@ -162,7 +162,6 @@ import {
   SecretValue,
   TotpPreview,
 } from "./secrets.ts";
-import { PhoneAbility, PhoneAbilityGrant } from "./phoneAbility.ts";
 import { Section, SectionName } from "./section.ts";
 import { Settings, SettingsChange, TimeZone } from "./settings.ts";
 import { T3CodeRpcs } from "./t3code.ts";
@@ -1399,26 +1398,6 @@ export const ClientRpcs = RpcGroup.make(
   Rpc.make("device.revoke", {
     payload: { ...command, deviceId: DeviceId },
     error: NotFound,
-  }),
-  /**
-   * What this phone lets bots use (decision 0130): each ability turned on
-   * here, with the bots that may use it. None while its link is off.
-   */
-  Rpc.make("phone.abilities", { success: Schema.Array(PhoneAbilityGrant) }),
-  /**
-   * Turns one of this phone's abilities on for `botIds`, which take the place
-   * of those it had, or off with null. A bot that gains or loses it sees its
-   * tools change from its next model call. Answers this phone's abilities as
-   * they are then. Fails with `Conflict("phone-link-off")` while the phone's
-   * link is off: an ability is used over it.
-   */
-  Rpc.make("phone.setAbility", {
-    payload: {
-      ability: PhoneAbility,
-      botIds: Schema.NullOr(Schema.Array(BotId).check(Schema.isMaxLength(1_000))),
-    },
-    success: Schema.Array(PhoneAbilityGrant),
-    error: Conflict,
   }),
 );
 

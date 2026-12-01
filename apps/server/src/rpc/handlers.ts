@@ -37,7 +37,6 @@ import { ServerBrowser, withBrowser } from "../browser/server/ServerBrowser.ts";
 import { Bots } from "../bots/Bots.ts";
 import { Templates } from "../bots/Templates.ts";
 import { Devices } from "../devices/Devices.ts";
-import { PhoneAbilities } from "../phone/PhoneAbilities.ts";
 import { Entries, type EntryFrame } from "../entries/Entries.ts";
 import { ServerConfig } from "../config.ts";
 import { ConnectorSources } from "../connectors/sources/Sources.ts";
@@ -108,7 +107,6 @@ export const handlers = J3Rpcs.toLayer(
     const memory = yield* Memory;
     const settings = yield* SettingsService;
     const devices = yield* Devices;
-    const phoneAbilities = yield* PhoneAbilities;
     const skills = yield* Skills;
     const themes = yield* Themes;
     const bookmarks = yield* Bookmarks;
@@ -382,10 +380,6 @@ export const handlers = J3Rpcs.toLayer(
       "pairing.start": () => startPairing,
       // Revoking is idempotent by nature: a retry revokes nothing more.
       "device.revoke": ({ deviceId }) => auth.revoke(deviceId),
-      // Always this socket's own device: a phone grants only its own abilities.
-      // Setting the same again changes nothing more: no receipt.
-      "phone.abilities": () => phoneAbilities.of(device.id),
-      "phone.setAbility": ({ ability, botIds }) => phoneAbilities.set(device.id, ability, botIds),
       "provider.harnesses": () => signIns.locations,
       "provider.signIn": ({ start, ...account }) => signIns.follow(account, start),
       "provider.cancelSignIn": (account) => signIns.cancel(account),

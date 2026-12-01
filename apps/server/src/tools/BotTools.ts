@@ -33,7 +33,6 @@ import {
   MAX_THEME_BACKGROUND_SIZE,
   PHONE_RESULTS,
   PHONE_SAVE_LIMIT_BYTES,
-  type PhoneAbility,
   type PhoneAction,
   PhoneImageType,
   PhoneRequest,
@@ -126,7 +125,7 @@ import { ComputerSteps } from "../turns/ComputerSteps.ts";
 import { type BotComputer, ComputerAccess } from "../computer/ComputerAccess.ts";
 import { type ComputerCallFailed, ComputerLinks } from "../computer/ComputerLinks.ts";
 import { Memory } from "../memory/Memory.ts";
-import { type AbilityPhone, PhoneAbilities } from "../phone/PhoneAbilities.ts";
+import { type BotPhone, PhoneAccess } from "../phone/PhoneAccess.ts";
 import { type PhoneCallFailed, PhoneLinks } from "../phone/PhoneLinks.ts";
 import { Pins } from "../pins/Pins.ts";
 import { Rooms } from "../rooms/Rooms.ts";
@@ -409,7 +408,7 @@ export const layer = Layer.effect(
     const themes = yield* Themes;
     const bookmarks = yield* Bookmarks;
     const browser = yield* Browser;
-    const phoneAbilities = yield* PhoneAbilities;
+    const phoneAccess = yield* PhoneAccess;
     const phoneSteps = yield* PhoneSteps;
     const browserBatches = yield* BrowserBatches;
     const random = yield* SecureRandom.SecureRandom;
@@ -1793,15 +1792,11 @@ export const layer = Layer.effect(
 
     /**
      * The phone a bot's call reaches: the one it named, by its id or a name
-     * no other has, or the only one that lets it use the ability. Refused
-     * when none does, or the bot must say which, by id.
+     * no other has, or the only one linked. Refused when none is, or the bot
+     * must say which, by id.
      */
-    const phoneFor = Effect.fn("BotTools.phoneFor")(function* (
-      botId: BotId,
-      ability: PhoneAbility,
-      named: string | undefined,
-    ) {
-      const phones = yield* phoneAbilities.phonesFor(botId, ability);
+    const phoneFor = Effect.fn("BotTools.phoneFor")(function* (named: string | undefined) {
+      const phones = yield* phoneAccess.phones;
       const [only] = phones;
       if (only === undefined) return yield* new Refused({ reason: PHONE_NOTES.notAllowed });
       if (named === undefined && phones.length === 1) return only;
@@ -1817,7 +1812,7 @@ export const layer = Layer.effect(
     });
 
     /** Why a phone did nothing, or may not have, as the bot reads it. */
-    const phoneRefusal = (phone: AbilityPhone, failed: PhoneCallFailed): Refused => {
+    const phoneRefusal = (phone: BotPhone, failed: PhoneCallFailed): Refused => {
       switch (failed.reason) {
         case "out-of-reach":
           return new Refused({
@@ -1836,12 +1831,12 @@ export const layer = Layer.effect(
 
     /** A phone call claimed for its turn: the phone it reaches, and where its step is. */
     interface PhoneCall {
-      readonly phone: AbilityPhone;
+      readonly phone: BotPhone;
       readonly place: CallPlace;
     }
 
     /** What `phone` answered to `action`, as the bot reads it: framed as data (`renderPhoneAnswer`). */
-    const framedFrom = (phone: AbilityPhone, action: PhoneAction, value: Schema.Json) =>
+    const framedFrom = (phone: BotPhone, action: PhoneAction, value: Schema.Json) =>
       renderPhoneAnswer({ phone: phone.name, action, json: encodeLine(value) }).pipe(
         Effect.provideService(SecureRandom.SecureRandom, random),
       );
@@ -1904,7 +1899,7 @@ export const layer = Layer.effect(
     ) =>
       framedHandler(phoneTools[tool].input, (input, call) =>
         Effect.gen(function* () {
-          const phone = yield* phoneFor(call.caller.botId, phoneTools[tool].ability, input.phone);
+          const phone = yield* phoneFor(input.phone);
           const place = yield* claim(tool, call);
           return yield* run(input, { phone, place }, call);
         }),

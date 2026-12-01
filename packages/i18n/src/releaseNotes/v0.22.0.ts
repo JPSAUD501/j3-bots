@@ -279,6 +279,29 @@ const passkeys: Feature = {
   pulls: [504],
 };
 
+const phoneForEveryBot: Feature = {
+  title: {
+    en: "Every bot can use your phone, as far as Android allows",
+    "pt-BR": "Todos os bots podem usar o seu celular, até onde o Android permite",
+  },
+  body: [
+    {
+      en: "While your Android phone stays connected, every bot can use its calendar, contacts, photos, location and clipboard: no switches to turn on, no bots to pick. Allow each one once, in Android’s own dialog, and take it back in Android’s settings.",
+      "pt-BR":
+        "Enquanto o seu celular Android fica conectado, todos os bots podem usar a agenda, os contatos, as fotos, a localização e a área de transferência dele: nenhum botão para ligar, nenhum bot para escolher. Permita cada um uma vez, no próprio aviso do Android, e retire nas configurações do Android.",
+    },
+    {
+      en: "Your bots’ permission mode still asks before they change anything on the phone, unless you let them act without asking.",
+      "pt-BR":
+        "O modo de permissão dos seus bots continua perguntando antes de eles mudarem qualquer coisa no celular, a não ser que você os deixe agir sem perguntar.",
+    },
+  ],
+  where: {
+    en: "Settings → Phone → What bots can use, in the Android app.",
+    "pt-BR": "Configurações → Celular → O que os bots podem usar, no app Android.",
+  },
+};
+
 export const v0_22_0: ReleaseNotes = {
   version: "0.22.0",
   summary: {
@@ -318,6 +341,10 @@ export const v0_22_0: ReleaseNotes = {
     {
       title: { en: "Your computer", "pt-BR": "O seu computador" },
       features: [computerForEveryBot],
+    },
+    {
+      title: { en: "Your phone", "pt-BR": "O seu celular" },
+      features: [phoneForEveryBot],
     },
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
@@ -363,6 +390,13 @@ export const v0_22_0: ReleaseNotes = {
           "Deixar os bots usarem este computador é ligado no app para computador conectado a um servidor, para todos os bots, a não ser que você o tenha desligado ali depois de adicionar pastas. Para manter o seu computador só para você, desligue em Configurações → Este computador. Atualize o app para computador e o servidor juntos: um app na 0.22.0 não se conecta a um servidor na 0.21, e um app na 0.21 não carrega a lista de bots de um servidor na 0.22.0.",
       },
     },
+    {
+      text: {
+        en: "On an Android phone that stays connected, every bot can use what Android allows the app there: what you turned on for some bots before is every bot’s now. Update the Android app and the server together: on different versions, bots can’t use the phone, or wait for it and hear it didn’t answer.",
+        "pt-BR":
+          "Num celular Android que fica conectado, todos os bots podem usar o que o Android permite ao app ali: o que você ligou antes para alguns bots agora é de todos. Atualize o app Android e o servidor juntos: em versões diferentes, os bots não conseguem usar o celular, ou esperam por ele e ouvem que ele não respondeu.",
+      },
+    },
     { heading: { en: "Rolling back", "pt-BR": "Voltando atrás" } },
     {
       text: {
@@ -376,6 +410,13 @@ export const v0_22_0: ReleaseNotes = {
         en: "A desktop app put back to 0.21.2 has Let bots use this computer off: turn it on there and pick the bots and the folders again. `j3-bots update --rollback` puts back the bots each computer let use it, from the snapshot.",
         "pt-BR":
           "Um app para computador de volta à 0.21.2 fica com Deixar os bots usarem este computador desligado: ligue de novo ali e escolha os bots e as pastas outra vez. `j3-bots update --rollback` devolve os bots que cada computador deixava usá-lo, do snapshot.",
+      },
+    },
+    {
+      text: {
+        en: "`j3-bots update --rollback` puts back, from the snapshot, what each phone had turned on and for which bots, and an Android app put back to 0.21.2 shows it again.",
+        "pt-BR":
+          "`j3-bots update --rollback` devolve, do snapshot, o que cada celular tinha ligado e para quais bots, e um app Android de volta à 0.21.2 mostra isso de novo.",
       },
     },
   ],
@@ -477,6 +518,13 @@ export const v0_22_0: ReleaseNotes = {
             en: "Passkeys and security keys: no real security key, Windows Hello or Mac was tried. A site asking, from its page or from a frame of another site in it, and Cancel were checked by tests on Linux, with a key that exists only in the browser standing in for yours. A security key that asks for its PIN is refused on Linux and macOS, since the app has no way to enter one yet.",
             "pt-BR":
               "Chaves de acesso e chaves de segurança: nenhuma chave de segurança de verdade, Windows Hello ou Mac foi testado. Um site pedindo, na própria página ou num quadro de outro site dentro dela, e Cancelar foram conferidos por testes no Linux, com uma chave que só existe no navegador no lugar da sua. Uma chave de segurança que pede o PIN é recusada no Linux e no macOS, já que o app ainda não tem como digitar um.",
+          },
+        },
+        {
+          text: {
+            en: "Allow and Allowed on the Android app’s Phone page were built and compiled, not yet tried on a phone.",
+            "pt-BR":
+              "Permitir e Permitido na página Celular do app Android foram feitos e compilados, ainda não testados num celular.",
           },
         },
       ],

@@ -250,8 +250,6 @@ export class Conflict extends Schema.TaggedError<Conflict>()("Conflict", {
     "browser-page-failed",
     /** The browser that took the tab will not open that address. */
     "browser-address-refused",
-    /** The phone's link is off, which its abilities are used over: only `phone.setAbility`, new in 0.19.0, answers it. */
-    "phone-link-off",
   ]),
 }) {
   override get message(): string {

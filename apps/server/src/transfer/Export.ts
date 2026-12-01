@@ -91,8 +91,8 @@ const decodeBlobs = Schema.decodeUnknownEffect(Schema.Array(BlobRow));
 
 /**
  * The database at `source` copied to `destination` as it stands, with no
- * paired device, phone link, phone ability, phone notification or computer
- * link in the copy: every device pairs with the server the home moves to. No command receipt either: they
+ * paired device, phone link, phone notification or computer link in the
+ * copy: every device pairs with the server the home moves to. No command receipt either: they
  * answer a device's retry on this server, and one of a webhook routine holds
  * its address, secret included. No AI account's variables: their values stay
  * in this engine's secret store. No Telegram hub or bot: their tokens stay in
@@ -115,8 +115,6 @@ const copyDatabase = Effect.fn("transfer.copyDatabase")(function* (
   yield* copy`PRAGMA journal_mode = MEMORY`;
   yield* copy.withTransaction(
     Effect.all([
-      copy`DELETE FROM phone_ability_bots`,
-      copy`DELETE FROM phone_abilities`,
       copy`DELETE FROM phone_deliveries`,
       copy`DELETE FROM phone_links`,
       copy`DELETE FROM computer_links`,

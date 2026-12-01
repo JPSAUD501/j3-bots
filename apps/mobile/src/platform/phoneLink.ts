@@ -60,7 +60,6 @@ declare class PhoneLinkModule extends NativeModule<{ onStatus: (status: unknown)
   batteryExempt(): boolean;
   askBatteryExemption(): void;
   notificationsAllowed(): boolean;
-  setAbilities(abilities: ReadonlyArray<PhoneAbility>): void;
 }
 
 /** The app's own module, on Android only. */
@@ -216,14 +215,6 @@ const askAccess = async (): Promise<NotificationAccess> => {
   return "blocked";
 };
 
-/**
- * Keeps what the person turned on here for bots to use (decision 0130) in
- * the link's own store, which answers a call for any other as off: the same
- * as the server keeps, which a page that read it gives.
- */
-export const keepAbilities = (abilities: ReadonlyArray<PhoneAbility>): void =>
-  native?.setAbilities(abilities);
-
 /** Whether Android lets the app use an ability: allowed, or refused now or for good. */
 export type AbilityAccess = "granted" | "refused" | "blocked";
 
@@ -259,13 +250,25 @@ const askedFor = (ability: PhoneAbility): ReadonlyArray<ReadonlyArray<Permission
   }
 };
 
-/** Which of a dialog's permissions are enough: one of them for photos and location, else all. */
-const enough = (ability: PhoneAbility, answers: ReadonlyArray<string>): boolean => {
-  const granted = answers.filter((answer) => answer === PermissionsAndroid.RESULTS.GRANTED);
-  return ability === "photos" || ability === "location"
-    ? granted.length > 0
-    : granted.length === answers.length;
+/** Whether a dialog's permissions allowed are enough: one of them for photos and location, else all. */
+const enough = (ability: PhoneAbility, allowed: ReadonlyArray<boolean>): boolean =>
+  ability === "photos" || ability === "location"
+    ? allowed.includes(true)
+    : !allowed.includes(false);
+
+/** Whether Android lets the app use the ability now, as a bot's call needs it with the app closed. */
+export const abilityAllowed = async (ability: PhoneAbility): Promise<boolean> => {
+  for (const dialog of askedFor(ability)) {
+    const allowed = await Promise.all(
+      dialog.map((permission) => PermissionsAndroid.check(permission)),
+    );
+    if (!enough(ability, allowed)) return false;
+  }
+  return true;
 };
+
+/** Opens the app's page in Android's settings, where the person takes back what they allowed. */
+export const openAndroidSettings = (): void => void Linking.openSettings();
 
 /**
  * Asks Android for what the ability needs, in its dialogs. Once refused for
@@ -276,7 +279,8 @@ export const askAbility = async (ability: PhoneAbility): Promise<AbilityAccess> 
   for (const dialog of askedFor(ability)) {
     const answered = await PermissionsAndroid.requestMultiple([...dialog]);
     const answers = dialog.map((permission) => answered[permission] ?? "denied");
-    if (enough(ability, answers)) continue;
+    const allowed = answers.map((answer) => answer === PermissionsAndroid.RESULTS.GRANTED);
+    if (enough(ability, allowed)) continue;
     if (answers.includes(PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN)) {
       await Linking.openSettings();
       return "blocked";

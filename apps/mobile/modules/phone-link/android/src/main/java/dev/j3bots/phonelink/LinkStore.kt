@@ -168,9 +168,9 @@ class LinkStore(context: Context) {
   private fun pairedDevice(): String? =
     prefs.getString(KEY_CONFIG, null)?.let { stored -> guarded { JSONObject(stored).getString("deviceId") } }
 
-  /** The link is off: nothing is kept of it, nor of what bots may use over it, nor what it still had to say. */
+  /** The link is off: nothing is kept of it, nor what it still had to say. */
   fun clear() {
-    synchronized(OUTBOX_LOCK) { prefs.edit().remove(KEY_CONFIG).remove(KEY_ABILITIES).remove(KEY_OUTBOX).apply() }
+    synchronized(OUTBOX_LOCK) { prefs.edit().remove(KEY_CONFIG).remove(KEY_OUTBOX).apply() }
   }
 
   /**
@@ -192,13 +192,6 @@ class LinkStore(context: Context) {
 
   private fun readOutbox(): Outbox =
     prefs.getString(KEY_OUTBOX, null)?.let { stored -> guarded { Outbox.of(JSONObject(stored)) } } ?: Outbox.EMPTY
-
-  /** What the person keeps on here for bots to use over the link (decision 0130), by `PhoneAbility`. */
-  fun abilities(): Set<String> = prefs.getStringSet(KEY_ABILITIES, null).orEmpty().toSet()
-
-  fun setAbilities(abilities: Set<String>) {
-    prefs.edit().putStringSet(KEY_ABILITIES, abilities).apply()
-  }
 
   /** Keeps a goodbye to say for `config` once a network can carry it; false when it could not be kept. */
   fun holdGoodbye(config: LinkConfig): Boolean {
@@ -271,7 +264,6 @@ class LinkStore(context: Context) {
     const val PREFS = "j3_phone_link"
     const val KEY_CONFIG = "config"
     const val KEY_GOODBYE = "goodbye"
-    const val KEY_ABILITIES = "abilities"
     const val KEY_OUTBOX = "outbox"
     /** One for every store of the process: the service and the actions each make their own. */
     val OUTBOX_LOCK = Any()
