@@ -133,7 +133,8 @@ app.setPath(
   `${app.getPath("appData")}/${app.isPackaged ? "J3 Bots" : "J3 Bots Development"}`,
 );
 if (process.platform === "win32") app.setAppUserModelId(APP_ID);
-setBrowserSwitches();
+/** The agent of the app's own windows; the browser's tabs name themselves as Chromium does. */
+const appAgent = setBrowserSwitches();
 
 const encodeState = Schema.encodeSync(DesktopState);
 const encodeNetwork = Schema.encodeSync(NetworkState);
@@ -239,6 +240,7 @@ const lockNavigation = (contents: WebContents) => {
 
 const program = Effect.gen(function* () {
   yield* Effect.promise(() => app.whenReady());
+  session.defaultSession.setUserAgent(appAgent);
   yield* trustSystemCertificates;
   // Started by the system as the operator signed in: the app opens in the
   // tray, its window shown only when they ask for it.

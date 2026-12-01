@@ -106,7 +106,7 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0109](0109-a-new-bot-can-browse-the-web-and-the-operator-turns-it-off.md) | A new bot can browse the web, and the operator turns it off | Accepted; its browser is J3 Bots' own from [0110](0110-j3-bots-runs-its-own-browsers-and-the-engines-is-off.md) |
 | [0110](0110-j3-bots-runs-its-own-browsers-and-the-engines-is-off.md) | J3 Bots runs its own browsers, and the engine's is off | Accepted for 0.16; its hosts' identity is [0112](0112-j3s-browsers-say-what-they-are.md)'s, where the desktop's browser shows [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md)'s, and the server browser's profile [0129](0129-j3s-browsers-run-extensions-and-ublock-origin-lite-comes-with-them.md)'s |
 | [0111](0111-the-bots-pointer-moves-on-a-model-taken-from-cursor-motion.md) | The bot's pointer moves on a model taken from cursor-motion | Accepted for 0.17 |
-| [0112](0112-j3s-browsers-say-what-they-are.md) | J3's browsers say what they are | Accepted for 0.17; where its sign-in tab opens is [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md)'s |
+| [0112](0112-j3s-browsers-say-what-they-are.md) | J3's browsers say what they are | Accepted for 0.17; where its sign-in tab opens is [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md)'s, and the desktop browser's agent [0151](0151-the-desktops-browser-names-itself-as-chromium-does.md)'s |
 | [0113](0113-the-persons-bookmarks-are-the-servers-and-a-bot-adds-only-to-its-own-folder.md) | The person's bookmarks are the server's, and a bot adds only to its own folder | Accepted for 0.17 |
 | [0114](0114-the-persons-logins-are-secrets-saved-for-them.md) | The person's logins are secrets, saved for them | Accepted for 0.17 |
 | [0115](0115-what-a-page-may-have-and-never-while-a-bot-drives-it.md) | What a page may have, and never while a bot drives it | Accepted for 0.17 |
@@ -144,5 +144,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0147](0147-a-phones-notifications-read-like-a-messaging-apps.md) | A phone's notifications read like a messaging app's | Accepted for 0.22 |
 | [0148](0148-links-are-on-by-default-for-every-bot.md) | Links are on by default, for every bot | Accepted for 0.22 |
 | [0150](0150-a-bots-title-is-recommended-never-required.md) | A bot's title is recommended, never required | Accepted for 0.22 |
+| [0151](0151-the-desktops-browser-names-itself-as-chromium-does.md) | The desktop's browser names itself as Chromium does | Accepted for 0.22 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

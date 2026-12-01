@@ -66,7 +66,7 @@ import { type FieldAsked, type FormOfferShown, type TabForms, watchForms } from 
 import { type LoginOfferShown, type TabLogins, watchLogins } from "./logins.ts";
 import { type DesktopTab, takeTab } from "./tab.ts";
 import { makeViewerArea, type ViewerArea } from "./viewerArea.ts";
-import { browserUserAgent } from "./userAgent.ts";
+import { appUserAgent, chromiumUserAgent } from "./userAgent.ts";
 
 // The desktop app's own browser (decision 0110): tabs in views of the app,
 // in one persistent partition that holds the shared sign-ins, which the J3
@@ -274,12 +274,18 @@ const browserSessions = new WeakSet<Session>();
  * 0112). FedCM is off: Electron implements no account chooser for it, so a
  * page's request fails and a "Sign in with Google" button does nothing.
  * Without it the API is truthfully absent, and such buttons fall back to
- * their pop-up, as in browsers without FedCM. Every session's agent names
- * the app `J3/<version>`, in development as when packaged (`userAgent.ts`).
+ * their pop-up, as in browsers without FedCM.
+ *
+ * Every session's agent is the one Chromium sends (decision 0151), so the
+ * browser's partitions, their extensions' workers and the Web Store's
+ * requests name no `Electron/`. Returns the app's own agent (`userAgent.ts`),
+ * which the app's default session takes once the app is ready.
  */
-export const setBrowserSwitches = () => {
+export const setBrowserSwitches = (): string => {
   app.commandLine.appendSwitch("disable-blink-features", "FedCm");
-  app.userAgentFallback = browserUserAgent(app.userAgentFallback, app.getVersion());
+  const own = appUserAgent(app.userAgentFallback, app.getVersion());
+  app.userAgentFallback = chromiumUserAgent(process.platform, process.versions.chrome);
+  return own;
 };
 
 /** Whether `session` is one of the browser's: its pages are the browser's tabs, not the app's. */

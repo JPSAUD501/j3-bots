@@ -1,6 +1,6 @@
 # 0112: J3's browsers say what they are
 
-**Status:** Accepted for 0.17. Amends [0110](0110-j3-bots-runs-its-own-browsers-and-the-engines-is-off.md): its hosts no longer present themselves as Google Chrome. Where its sign-in tab opens is amended by [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md). The app's name in the desktop's user agent is `J3/<version>` from 0.21.
+**Status:** Accepted for 0.17. Amends [0110](0110-j3-bots-runs-its-own-browsers-and-the-engines-is-off.md): its hosts no longer present themselves as Google Chrome. Where its sign-in tab opens is amended by [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md). The desktop's browser names itself as Chromium does, without `Electron/` or the app, from 0.22 ([0151](0151-the-desktops-browser-names-itself-as-chromium-does.md)).
 
 ## Context
 
@@ -18,9 +18,8 @@ The W3C WebDriver spec sets `navigator.webdriver` "when the user agent is under 
 
 ### The desktop's browser
 
-- **Its own identity.** Electron's user agent, in requests and to the page's script alike, with Electron's own client-hint brands. It names the platform, Chromium's version and Electron's as they are. Between the engine and `Chrome/`, Electron puts the app's name and version: the package's in development (`@j3-bots/desktop/0.0.0`), the product's when packaged. J3 makes that one token `J3/<version>`, the same in every build, and changes nothing else (`apps/desktop/src/browser/userAgent.ts`, set as `app.userAgentFallback` before the app is ready, so every session sends it).
-  - **Why not the name Electron gives.** Both say "bots", and sites read "bot" in an agent as a crawler's. Mercado Livre's sign-in page leaves out its "Sign in with Google" button for an agent with "bot" in it: its server leaves Google's client id out of the page, and the button loads Google's script only with one (**Verified** on 2026-12-01: the same page in Chrome for Testing showed the button with Chrome's agent and lost it with only `bots` added to that agent, and the desktop showed it once its token was `J3/`). So a token of J3's never contains "bot". `J3` is the app's own name, so the browser still says what it is.
-  - **Verified** on Linux with Electron 44.10.1, unpackaged: the agent is `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) J3/0.0.0 Chrome/152.0.7977.169 Electron/44.10.1 Safari/537.36`. A packaged build is **Assumed** to send the same with its release's version: the token is made from `app.getVersion()`, whatever name Electron put there.
+- **Its own identity.** The user agent a Chromium build of its version sends, in requests and to the page's script alike, with Electron's own client-hint brands, which are Chromium's ([0151](0151-the-desktops-browser-names-itself-as-chromium-does.md)). Some sites refuse an agent that names Electron, Microsoft Teams among them.
+  - **No word "bot" in any agent of the app's.** The app's own windows keep Electron's agent, where Electron puts the app's name and version between the engine and `Chrome/`: the package's in development (`@j3-bots/desktop/0.0.0`), the product's when packaged. J3 makes that one token `J3/<version>` (`appUserAgent` in `apps/desktop/src/browser/userAgent.ts`). Both of Electron's names say "bots", and sites read "bot" in an agent as a crawler's. Mercado Livre's sign-in page leaves out its "Sign in with Google" button for an agent with "bot" in it: its server leaves Google's client id out of the page, and the button loads Google's script only with one (**Verified** on 2026-12-01: the same page in Chrome for Testing showed the button with Chrome's agent and lost it with only `bots` added to that agent, and the desktop showed it once its token was `J3/`). So a token of J3's never contains "bot", and the browser's agent has none.
   - The brands are `Not?A_Brand` and `Chromium`, with no Google Chrome.
   - A navigation carries no `sec-ch-ua` headers.
 - **Nothing added to its requests.** The extra navigation hints are gone.
@@ -42,24 +41,21 @@ The W3C WebDriver spec sets `navigator.webdriver` "when the user agent is under 
 
 ### What J3 does not do
 
-- **Nothing that copies Chrome.** No `window.chrome.app`, `csi` or `loadTimes`, and no Chrome or Firefox user agent, on any site.
+- **Nothing that copies Chrome.** No `window.chrome.app`, `csi` or `loadTimes`, no Google Chrome brand, and no Firefox user agent, on any site. The agent Chromium sends is the one every Chromium build sends, Chrome's among them ([0151](0151-the-desktops-browser-names-itself-as-chromium-does.md)).
 - **No steering on a sign-in page.** J3 neither blocks a bot on Google's or Microsoft's account sign-in nor tells it in its prompts what to do there. A saved login the bot may use fills there as on any other site, and whether to fill a login there is the bot's own decision.
 
 ## Consequences
 
-- **Google may refuse sign-in** in the server's browser, and possibly on the desktop. A `HeadlessChrome` agent was refused at the account lookup even before automation came into it (**Assumed**, from published third-party tests: [t3code#20867](https://github.com/pingdotgg/t3code/issues/20867)). On the desktop, published tests from October 2026 admitted an Electron that names itself and refused one that claims to be Chrome (**Assumed**, from published third-party tests: [catamorphic #260](https://github.com/opencx-labs/catamorphic/pull/260), [ostia #661](https://github.com/aurigax-ai/ostia/pull/661)). Google's check is a risk score, so this is not certain.
+- **Google may refuse sign-in** in the server's browser, and possibly on the desktop. A `HeadlessChrome` agent was refused at the account lookup even before automation came into it (**Assumed**, from published third-party tests: [t3code#20867](https://github.com/pingdotgg/t3code/issues/20867)). On the desktop, published tests from October 2026 admitted an Electron that names itself and refused one that claims to be Chrome (**Assumed**, from published third-party tests: [catamorphic #260](https://github.com/opencx-labs/catamorphic/pull/260), [ostia #661](https://github.com/aurigax-ai/ostia/pull/661)). Google's check is a risk score, so this is not certain. How it treats the desktop's agent since [0151](0151-the-desktops-browser-names-itself-as-chromium-does.md), Chromium's own, is not known.
   - Whether Google admits J3's desktop is not **Verified**: it is the owner's test, with a fake address first, then a test account.
   - When Google refuses, J3 gets around nothing. For Google's data, a connector is the way both companies sanction.
 - **A session the person started may be refused** later, when it is used in a browser that says it is automated. **Assumed**: some sites will challenge such a session or sign it out.
-- **Some sites refuse `Electron/`** in a user agent. That is their answer to what the browser is.
 - **Mercado Livre leaves its Google button out for the server's browser too**, whose agent says `HeadlessChrome` (**Verified** on 2026-12-01). That is what it is, so it stays.
-- **Google may serve its lite sign-in page** to an `Electron/` agent, with fewer options, passkeys among them (**Assumed**, from published third-party tests: [Otter Mail #110](https://github.com/otterware-app/otter-mail/pull/110)).
 
 ## Rejected
 
 - **Presenting as Google Chrome**, as 0.16 did. It is a claim J3 cannot make truthfully. On the evidence above, it is also the identity Google refuses.
 - **Electron's agent sent only to Google's sign-in hosts**, as some Electron apps do. A page would then see one identity in its script and another in its requests.
-- **Leaving the app's token out**, so the agent reads as plain Electron. The app's name is true and worth giving; only the word "bots" in it misled sites.
 - **Copying `chrome.app` and Chrome's other page APIs** so Google takes the browser for Chrome. It is a disguise.
 - **Hiding automation on the server**, as 0.16 did. Its pages are always driven by a bot.
 - **`navigator.webdriver` true on every desktop tab.** A tab only the person uses has no automation driving it, so saying it does would be untrue, and it would keep the person from signing in honestly.
