@@ -31,7 +31,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { Ids } from "../Ids.ts";
 import { timeText } from "../persistence/columns.ts";
 import { Signals } from "../turns/Signals.ts";
-import { PhoneAbilities } from "./PhoneAbilities.ts";
+import { PhoneAccess } from "./PhoneAccess.ts";
 
 /** How long a link may stay open before its `hello`. */
 const HELLO_WAIT = Duration.seconds(30);
@@ -169,21 +169,30 @@ export const layer = Layer.effect(
     const sql = yield* SqlClient.SqlClient;
     const signals = yield* Signals;
     const ids = yield* Ids;
-    const abilities = yield* PhoneAbilities;
+    const access = yield* PhoneAccess;
     const links = new Map<DeviceId, Held>();
     const inbound = yield* Queue.bounded<PhoneInbound>(INBOUND_WAITING);
     /** Each device's link that has not said `hello` yet: one at a time, the newest. */
     const greeting = new Map<DeviceId, Held>();
 
+    /** Keeps the phone's link, and says when it is new: every bot may use the phone from then on. */
     const greet = Effect.fn("PhoneLinks.greet")(function* (deviceId: DeviceId, language: Language) {
       const at = timeText(yield* DateTime.now);
-      yield* sql`
-        INSERT INTO phone_links (device_id, language, linked_at, heard_at)
-        SELECT ${deviceId}, ${language}, ${at}, ${at}
-        WHERE EXISTS (SELECT 1 FROM devices WHERE id = ${deviceId} AND revoked_at IS NULL)
-        ON CONFLICT (device_id) DO UPDATE SET
-          language = excluded.language, heard_at = excluded.heard_at
-      `;
+      const added = yield* sql.withTransaction(
+        Effect.gen(function* () {
+          const kept = yield* sql`SELECT 1 FROM phone_links WHERE device_id = ${deviceId}`;
+          const written = yield* sql`
+            INSERT INTO phone_links (device_id, language, linked_at, heard_at)
+            SELECT ${deviceId}, ${language}, ${at}, ${at}
+            WHERE EXISTS (SELECT 1 FROM devices WHERE id = ${deviceId} AND revoked_at IS NULL)
+            ON CONFLICT (device_id) DO UPDATE SET
+              language = excluded.language, heard_at = excluded.heard_at
+            RETURNING device_id
+          `;
+          return kept.length === 0 && written.length > 0;
+        }),
+      );
+      if (added) yield* access.announce;
     }, Effect.orDie);
 
     const heard = Effect.fn("PhoneLinks.heard")(function* (deviceId: DeviceId) {
@@ -259,10 +268,9 @@ export const layer = Layer.effect(
             yield* heard(deviceId);
             return yield* Queue.offer(inbound, { deviceId, frame });
           case "bye": {
-            // Its deliveries and its abilities go with it.
-            const bots = yield* abilities.botsOn(deviceId);
+            // Its deliveries go with it, and no bot uses it any longer.
             yield* sql`DELETE FROM phone_links WHERE device_id = ${deviceId}`.pipe(Effect.orDie);
-            yield* abilities.announce(bots);
+            yield* access.announce;
             return yield* new Ended({ code: SAID_GOODBYE });
           }
         }

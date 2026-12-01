@@ -124,7 +124,7 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0127](0127-a-routine-watches-a-part-of-a-page-and-runs-when-it-changes.md) | A routine watches a part of a page, and runs when it changes | Accepted for 0.19 |
 | [0128](0128-the-android-app-keeps-its-own-link-to-the-server-and-notifications-come-over-it.md) | The Android app keeps its own link to the server, and notifications come over it | Accepted for 0.19, amended by [0147](0147-a-phones-notifications-read-like-a-messaging-apps.md) |
 | [0129](0129-j3s-browsers-run-extensions-and-ublock-origin-lite-comes-with-them.md) | J3's browsers run extensions, and uBlock Origin Lite comes with them | Accepted for 0.19; the Chrome Web Store in 0.20 |
-| [0130](0130-a-bot-uses-the-phone-over-its-link-with-what-the-person-turns-on-there.md) | A bot uses the phone over its link, with what the person turns on there | Accepted for 0.19 |
+| [0130](0130-a-bot-uses-the-phone-over-its-link-with-what-the-person-turns-on-there.md) | A bot uses the phone over its link, with what the person turns on there | Accepted for 0.19; its switches and its bots superseded by [0148](0148-links-are-on-by-default-for-every-bot.md) |
 | [0131](0131-a-bot-app-is-the-persons-made-by-a-bot-with-typed-data-every-bot-shares.md) | A bot app is the person's, made by a bot, with typed data every bot shares | Accepted for 0.19 |
 | [0132](0132-the-pinned-strip-is-the-persons-and-their-bots-arrange-it.md) | The Pinned strip is the person's, and their bots arrange it | Accepted for 0.19 |
 | [0133](0133-a-bots-telegram-chat-is-a-conversation-of-its-own-that-the-apps-only-read.md) | A bot's Telegram chat is a conversation of its own, which the apps only read | Accepted for 0.20 |

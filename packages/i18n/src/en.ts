@@ -3084,11 +3084,11 @@ export const en = {
     "On a Motorola phone, also: Settings › Apps › J3 Bots › App battery usage, and choose Unrestricted.",
   "phone.abilities.title": "What bots can use",
   "phone.abilities.hint":
-    "Only the bots you choose, over this phone’s connection. Changes ask first, as each bot’s permission mode says.",
-  "phone.abilities.bots": "Bots that can use it",
-  "phone.abilities.refused":
-    "Android didn’t allow it. Allow it in the app’s settings, then turn it on again.",
-  "phone.abilities.failed": "That change didn’t save. Try again.",
+    "Every bot can use what Android allows here, over this phone’s connection. Changes ask first, as each bot’s permission mode says.",
+  "phone.abilities.allow": "Allow",
+  "phone.abilities.allowed": "Allowed",
+  "phone.abilities.refused": "Android didn’t allow it. You can allow it in Android’s settings.",
+  "phone.abilities.settings": "Android settings",
   "phone.ability.calendar": "Calendar",
   "phone.ability.calendar.hint": "See, add, change and delete events.",
   "phone.ability.contacts": "Contacts",

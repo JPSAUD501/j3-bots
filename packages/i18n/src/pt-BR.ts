@@ -3131,11 +3131,12 @@ const sentences = {
     "Num Motorola, também: Configurações › Apps › J3 Bots › Uso da bateria pelo app, e escolha Sem restrições.",
   "phone.abilities.title": "O que os bots podem usar",
   "phone.abilities.hint":
-    "Só os bots que você escolher, pela conexão deste celular. Alterações perguntam antes, como diz o modo de permissão de cada bot.",
-  "phone.abilities.bots": "Bots que podem usar",
+    "Todos os bots podem usar o que o Android permitir aqui, pela conexão deste celular. Alterações perguntam antes, como diz o modo de permissão de cada bot.",
+  "phone.abilities.allow": "Permitir",
+  "phone.abilities.allowed": "Permitido",
   "phone.abilities.refused":
-    "O Android não permitiu. Permita nas configurações do app e ligue de novo.",
-  "phone.abilities.failed": "Essa alteração não foi salva. Tente de novo.",
+    "O Android não permitiu. Dá para permitir nas configurações do Android.",
+  "phone.abilities.settings": "Configurações do Android",
   "phone.ability.calendar": "Agenda",
   "phone.ability.calendar.hint": "Ver, criar, alterar e apagar eventos.",
   "phone.ability.contacts": "Contatos",

@@ -14,7 +14,6 @@ import org.json.JSONObject
 /** Why a call was not done, as `PhoneFailure` in packages/contracts names it. */
 internal class CallFailed(val reason: String, val detail: String? = null) : Exception(detail ?: reason) {
   companion object {
-    const val OFF = "off"
     const val PERMISSION = "permission"
     const val NOT_FOUND = "not-found"
     const val UNAVAILABLE = "unavailable"
@@ -23,10 +22,10 @@ internal class CallFailed(val reason: String, val detail: String? = null) : Exce
 }
 
 /**
- * What a bot may use on this phone over its link (decision 0130), each only
- * while the person keeps it on here (`LinkStore.abilities`) and Android lets
- * the app: the answer to each `call` the server sends, as `PhoneOutcome` in
- * packages/contracts says it. Each runs off the link's thread, since some wait.
+ * What a bot may use on this phone over its link (decisions 0130 and 0148),
+ * each while Android lets the app: the answer to each `call` the server
+ * sends, as `PhoneOutcome` in packages/contracts says it. Each runs off the
+ * link's thread, since some wait.
  */
 internal class Abilities(private val context: Context) {
   private val calendar = CalendarAbility(context)
@@ -36,14 +35,14 @@ internal class Abilities(private val context: Context) {
   private val clipboard = ClipboardAbility(context)
 
   /**
-   * The answer frame for the call `id`, asking `request`, with the abilities
-   * on now, within the length the server takes for its action
-   * (`PHONE_ANSWER_LENGTH` in packages/contracts): past it, a failure.
+   * The answer frame for the call `id`, asking `request`, within the length
+   * the server takes for its action (`PHONE_ANSWER_LENGTH` in
+   * packages/contracts): past it, a failure.
    */
-  fun answer(id: String, request: JSONObject, on: Set<String>): String {
+  fun answer(id: String, request: JSONObject): String {
     val outcome =
       try {
-        done(run(request, on))
+        done(run(request))
       } catch (failed: CallFailed) {
         failed(failed.reason, failed.detail)
       } catch (_: SecurityException) {
@@ -63,11 +62,8 @@ internal class Abilities(private val context: Context) {
   private fun frameOf(id: String, outcome: JSONObject) =
     JSONObject().put("type", "answer").put("id", id).put("outcome", outcome).toString()
 
-  private fun run(request: JSONObject, on: Set<String>): JSONObject {
-    val action = request.getString("action")
-    val ability = action.substringBefore('.')
-    if (ability !in on) throw CallFailed(CallFailed.OFF)
-    return when (action) {
+  private fun run(request: JSONObject): JSONObject =
+    when (request.getString("action")) {
       "calendar.events" -> calendar.events(request)
       "calendar.create" -> calendar.create(request.getJSONObject("event"))
       "calendar.update" -> calendar.update(request.getString("id"), request.text("scope"), request.getJSONObject("event"))
@@ -82,7 +78,6 @@ internal class Abilities(private val context: Context) {
       "clipboard.set" -> clipboard.set(request.getString("text"))
       else -> throw CallFailed(CallFailed.FAILED, "This phone's app does not know that action: it may need an update.")
     }
-  }
 
   private fun done(value: JSONObject) = JSONObject().put("_tag", "done").put("value", value)
 

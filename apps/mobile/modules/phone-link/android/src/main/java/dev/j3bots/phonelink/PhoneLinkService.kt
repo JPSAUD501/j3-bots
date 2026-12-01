@@ -349,17 +349,15 @@ class PhoneLinkService : Service() {
   }
 
   /**
-   * Does what the server asked, with the abilities on now, and answers on
-   * the link it came on; a link gone meanwhile hears nothing, and the server
-   * tells the bot so.
+   * Does what the server asked, and answers on the link it came on; a link
+   * gone meanwhile hears nothing, and the server tells the bot so.
    */
   private fun answer(webSocket: WebSocket, id: String, request: JSONObject) {
-    val on = store.abilities()
     callLock.acquire(CALL_AWAKE_MILLIS)
     try {
       calls.execute {
         try {
-          webSocket.send(abilities.answer(id, request, on))
+          webSocket.send(abilities.answer(id, request))
         } finally {
           if (callLock.isHeld) callLock.release()
         }

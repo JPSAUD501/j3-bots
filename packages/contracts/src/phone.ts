@@ -2,7 +2,7 @@
 import * as Schema from "effect/Schema";
 import { BotId, CommandId, DeviceId, EntryId, EntryOrder, Language, PositiveInt } from "./base.ts";
 import { AppTarget, MAX_MESSAGE_LENGTH, MessageText } from "./entry.ts";
-import { type PhoneAbility, type PhoneAction } from "./phoneAbility.ts";
+import { type PhoneAction } from "./phoneAbility.ts";
 import { NotificationKind } from "./rpc.ts";
 
 /**
@@ -326,35 +326,13 @@ export const PHONE_RESULTS = {
 } satisfies { readonly [A in PhoneAction]: Schema.Top };
 export type PhoneResult<A extends PhoneAction> = (typeof PHONE_RESULTS)[A]["Type"];
 
-/** The ability each action uses, which the person turned on for the bot that asks. */
-export const PHONE_ACTION_ABILITY: { readonly [A in PhoneAction]: PhoneAbility } = {
-  "calendar.events": "calendar",
-  "calendar.create": "calendar",
-  "calendar.update": "calendar",
-  "calendar.delete": "calendar",
-  "contacts.search": "contacts",
-  "contacts.create": "contacts",
-  "contacts.update": "contacts",
-  "photos.search": "photos",
-  "photos.get": "photos",
-  "photos.save": "photos",
-  "location.current": "location",
-  "clipboard.set": "clipboard",
-};
-
 /**
- * Why a phone did not do what a call asked. `off`: the ability is off on the
- * phone. `permission`: Android does not let the app use it now. `not-found`:
- * no such event, contact, photo or calendar. `unavailable`: the phone cannot
- * now, as with its location turned off. `failed`: anything else.
+ * Why a phone did not do what a call asked. `permission`: Android does not
+ * let the app use it now. `not-found`: no such event, contact, photo or
+ * calendar. `unavailable`: the phone cannot now, as with its location turned
+ * off. `failed`: anything else.
  */
-export const PhoneFailure = Schema.Literals([
-  "off",
-  "permission",
-  "not-found",
-  "unavailable",
-  "failed",
-]);
+export const PhoneFailure = Schema.Literals(["permission", "not-found", "unavailable", "failed"]);
 export type PhoneFailure = typeof PhoneFailure.Type;
 
 /**
@@ -486,8 +464,8 @@ export type PhoneNotificationData = typeof PhoneNotificationData.Type;
  * names its Android channel, and what a tap opens. The phone shows it under
  * its entry, so a later one about the same entry, or the same one sent again
  * on a new link, takes the place of the one still shown. `call` asks the
- * phone to do one thing a bot asked for, with an ability the person turned on
- * there; the phone answers it with an `answer` of the same id.
+ * phone to do one thing a bot asked for, with one of its abilities; the
+ * phone answers it with an `answer` of the same id.
  *
  * With `messaging` on both sides: a `notify` names the bot it is from
  * (`from`), and one about a message carries it (`message`), so the phone

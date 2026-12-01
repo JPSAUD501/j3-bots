@@ -10,7 +10,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as ComputerAccess from "../computer/ComputerAccess.ts";
 import * as ComputerLinks from "../computer/ComputerLinks.ts";
 import * as Ids from "../Ids.ts";
-import * as PhoneAbilities from "../phone/PhoneAbilities.ts";
+import * as PhoneAccess from "../phone/PhoneAccess.ts";
 import * as PhoneLinks from "../phone/PhoneLinks.ts";
 import * as Signals from "../turns/Signals.ts";
 import * as TestDatabase from "../testing/database.ts";
@@ -20,7 +20,7 @@ const devices = Devices.layer.pipe(
   Layer.provide(
     Layer.mergeAll(PhoneLinks.layer, ComputerLinks.layer).pipe(
       Layer.provideMerge(
-        Layer.mergeAll(Ids.layer, Signals.layer, PhoneAbilities.layer, ComputerAccess.layer),
+        Layer.mergeAll(Ids.layer, Signals.layer, PhoneAccess.layer, ComputerAccess.layer),
       ),
     ),
   ),

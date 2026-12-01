@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  type BotId,
   DeviceId,
   NotAuthenticated,
   NotFound,
@@ -22,7 +21,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { transactional } from "../persistence/transaction.ts";
-import { PhoneAbilities } from "../phone/PhoneAbilities.ts";
+import { PhoneAccess } from "../phone/PhoneAccess.ts";
 import { ComputerAccess } from "../computer/ComputerAccess.ts";
 
 /** How a socket upgrade proves which device it is. */
@@ -88,7 +87,7 @@ export const layer = Layer.effect(
   DeviceAuth,
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const abilities = yield* PhoneAbilities;
+    const phones = yield* PhoneAccess;
     const computers = yield* ComputerAccess;
     const transaction = transactional(sql);
     const digest = yield* Digest.Digest;
@@ -194,21 +193,23 @@ export const layer = Layer.effect(
         const [revoked, released, result] = yield* Effect.gen(function* () {
           const rows = yield* mark(at).pipe(Effect.orDie);
           // A revoked phone is never notified again, nor used by a bot: its
-          // link's row goes, and the notifications and abilities kept for it
-          // with it. A revoked computer is used by no bot either.
-          const bots: Array<BotId> = [];
+          // link's row goes, and the notifications kept for it with it. A
+          // revoked computer is used by no bot either.
+          let phoneGone = false;
           let computerGone = false;
           for (const { id } of rows) {
-            bots.push(...(yield* abilities.botsOn(id)));
-            yield* sql`DELETE FROM phone_links WHERE device_id = ${id}`.pipe(Effect.orDie);
-            const gone = yield* sql`
+            const phone = yield* sql`
+              DELETE FROM phone_links WHERE device_id = ${id} RETURNING device_id
+            `.pipe(Effect.orDie);
+            phoneGone ||= phone.length > 0;
+            const computer = yield* sql`
               DELETE FROM computer_links WHERE device_id = ${id} RETURNING device_id
             `.pipe(Effect.orDie);
-            if (gone.length > 0) computerGone = true;
+            computerGone ||= computer.length > 0;
           }
-          return [rows, { bots, computerGone }, yield* effect] as const;
+          return [rows, { phoneGone, computerGone }, yield* effect] as const;
         }).pipe(transaction);
-        yield* abilities.announce(released.bots);
+        if (released.phoneGone) yield* phones.announce;
         if (released.computerGone) yield* computers.announce;
         for (const { id } of revoked) {
           for (const [value, ticket] of tickets) if (ticket.deviceId === id) tickets.delete(value);

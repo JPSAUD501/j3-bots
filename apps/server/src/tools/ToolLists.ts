@@ -21,7 +21,7 @@ import { EngineSessions } from "../bots/EngineSessions.ts";
 import { browserSwitches } from "../browser/switches.ts";
 import { Connectors } from "../connectors/Connectors.ts";
 import { Ids } from "../Ids.ts";
-import { PhoneAbilities } from "../phone/PhoneAbilities.ts";
+import { PhoneAccess } from "../phone/PhoneAccess.ts";
 import { ComputerAccess } from "../computer/ComputerAccess.ts";
 import type {
   ListedTool,
@@ -53,8 +53,8 @@ const ownTools: ReadonlyArray<ListedTool> = toolList.map(listed);
 /** The browser's tools, listed after J3 Bots' own to a bot whose browser is on (decision 0110). */
 const browserTools: ReadonlyArray<ListedTool> = browserToolList.map(listed);
 
-/** The phone's tools, each listed to a bot that may use its ability on some phone (decision 0130). */
-const phoneTools = phoneToolList.map(({ ability, tool }) => ({ ability, tool: listed(tool) }));
+/** The phone's tools, listed to every bot while some phone's link is on (decision 0148). */
+const phoneTools: ReadonlyArray<ListedTool> = phoneToolList.map(listed);
 
 /** The computer's tools, listed to a bot that some computer lets use it (decision 0143). */
 const computerTools: ReadonlyArray<ListedTool> = computerToolList.map(listed);
@@ -72,7 +72,7 @@ const ownToolsWith = (skills: Parameters<typeof connectorSkillsDescription>[1]) 
           : tool,
       );
 
-/** A change to every bot's tools, as a computer's link comes or goes. */
+/** A change to every bot's tools, as a phone's or a computer's link comes or goes. */
 const EVERY_BOT = Symbol("every bot");
 
 interface Changes {
@@ -82,13 +82,12 @@ interface Changes {
 
 /**
  * The tools each `j3` bridge lists for its session: J3 Bots' own, the
- * browser's while the bot's browser is on, the phone's for each ability a
- * phone lets the bot use, the computer's while some computer's link is on,
- * then the connector tools its bot is offered (`docs/architecture/server.md`,
- * Bot tools). Each bot's list has a version, which changes whenever its
- * offered tools may have, and which no other server process gives, so a
- * bridge that outlives a restart of the server also learns its list may have
- * changed.
+ * browser's while the bot's browser is on, the phone's while some phone's
+ * link is on, the computer's while some computer's link is on, then the
+ * connector tools its bot is offered (`docs/architecture/server.md`, Bot
+ * tools). Each bot's list has a version, which changes whenever its offered
+ * tools may have, and which no other server process gives, so a bridge that
+ * outlives a restart of the server also learns its list may have changed.
  */
 export class ToolLists extends Context.Service<
   ToolLists,
@@ -112,7 +111,7 @@ export const layer = Layer.effect(
     const sessions = yield* EngineSessions;
     const connectors = yield* Connectors;
     const bots = yield* BotStore;
-    const phones = yield* PhoneAbilities;
+    const phones = yield* PhoneAccess;
     const computers = yield* ComputerAccess;
     const process = yield* (yield* Ids).make("tools");
     // How often each bot's tools may have changed, and every bot's at once (`all`).
@@ -120,7 +119,7 @@ export const layer = Layer.effect(
     const changed: ReadonlyArray<Stream.Stream<BotId | typeof EVERY_BOT>> = [
       connectors.toolsChanged,
       (yield* browserSwitches).pipe(Stream.map(({ botId }) => botId)),
-      phones.changed,
+      phones.changed.pipe(Stream.as(EVERY_BOT)),
       computers.changed.pipe(Stream.as(EVERY_BOT)),
     ];
     yield* Stream.mergeAll(changed, { concurrency: "unbounded" }).pipe(
@@ -151,14 +150,14 @@ export const layer = Layer.effect(
       const browsing =
         caller.value.browser &&
         Option.exists(yield* bots.find(caller.value.botId), (stored) => stored.bot.browser);
-      const abilities = yield* phones.abilitiesOf(caller.value.botId);
+      const usesPhone = (yield* phones.phones).length > 0;
       const usesComputer = (yield* computers.computers).length > 0;
       return {
         version,
         tools: [
           ...ownToolsWith(skills),
           ...(browsing ? browserTools : []),
-          ...phoneTools.flatMap(({ ability, tool }) => (abilities.has(ability) ? [tool] : [])),
+          ...(usesPhone ? phoneTools : []),
           ...(usesComputer ? computerTools : []),
           ...offered.map(({ name, description, inputSchema }) => ({
             name,

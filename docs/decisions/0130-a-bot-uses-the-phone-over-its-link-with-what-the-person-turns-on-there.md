@@ -1,6 +1,6 @@
 # 0130: A bot uses the phone over its link, with what the person turns on there
 
-**Status:** Accepted for 0.19. Builds on [0128](0128-the-android-app-keeps-its-own-link-to-the-server-and-notifications-come-over-it.md).
+**Status:** Accepted for 0.19. Builds on [0128](0128-the-android-app-keeps-its-own-link-to-the-server-and-notifications-come-over-it.md). Its switch for each ability and the bots the person chooses for it are superseded by [0148](0148-links-are-on-by-default-for-every-bot.md) in 0.22: every bot may use each phone whose link is on, for whatever Android lets the app use there, which the Phone page asks for with Allow.
 
 ## Context
 

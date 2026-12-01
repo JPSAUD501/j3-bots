@@ -44,7 +44,7 @@ import * as Memory from "./memory/Memory.ts";
 import * as Pairs from "./pairs/Pairs.ts";
 import * as MemoryFiles from "./memory/MemoryFiles.ts";
 import * as ChangeLog from "./persistence/ChangeLog.ts";
-import * as PhoneAbilities from "./phone/PhoneAbilities.ts";
+import * as PhoneAccess from "./phone/PhoneAccess.ts";
 import * as ComputerAccess from "./computer/ComputerAccess.ts";
 import * as ComputerLinks from "./computer/ComputerLinks.ts";
 import * as PhoneDeliveries from "./phone/PhoneDeliveries.ts";
@@ -264,6 +264,6 @@ export const layer = Layer.mergeAll(
       Readiness.layer,
       DeviceAuth.layer,
       ConnectorSources.layer,
-    ).pipe(Layer.provideMerge(Layer.mergeAll(PhoneAbilities.layer, ComputerAccess.layer))),
+    ).pipe(Layer.provideMerge(Layer.mergeAll(PhoneAccess.layer, ComputerAccess.layer))),
   ),
 );
