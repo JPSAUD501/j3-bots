@@ -1651,3 +1651,40 @@ it.effect(
       }).pipe(Effect.provide(SqliteClient.layer({ filename: config.databasePath })));
     }).pipe(Effect.provide(NodeServices.layer)),
 );
+
+it.effect("turns previews on where the operator never chose them, and keeps a choice of off", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const previewsAfter = (receipts: ReadonlyArray<boolean>) =>
+      Effect.gen(function* () {
+        const config = TestDatabase.configFor(path, yield* fs.makeTempDirectoryScoped());
+        return yield* Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          yield* migrate(migrationsThrough(89));
+          // Each change of the settings, as its receipt keeps the settings it saved.
+          for (const [index, previews] of receipts.entries()) {
+            const result = JSON.stringify({ notifications: { enabled: true, previews } });
+            yield* sql`
+              INSERT INTO command_receipts (command_id, method, payload_hash, result_json, created_at)
+              VALUES (${`settings-${index}`}, 'settings.update', '', ${result}, ${now})
+            `;
+          }
+          const last = receipts.at(-1) ?? false;
+          yield* sql`UPDATE settings SET notification_previews = ${last ? 1 : 0}`;
+          yield* migrate(migrationsThrough(90));
+          const [row] = yield* sql<{ readonly previews: number }>`
+            SELECT notification_previews AS previews FROM settings
+          `;
+          return row?.previews;
+        }).pipe(Effect.provide(SqliteClient.layer({ filename: config.databasePath })));
+      });
+
+    // Never changed, or changed with previews left off: nobody chose.
+    assert.strictEqual(yield* previewsAfter([]), 1);
+    assert.strictEqual(yield* previewsAfter([false]), 1);
+    // Turned on, then off again: off was chosen.
+    assert.strictEqual(yield* previewsAfter([true, false]), 0);
+    assert.strictEqual(yield* previewsAfter([true]), 1);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

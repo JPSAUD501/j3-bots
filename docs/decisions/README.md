@@ -122,7 +122,7 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0125](0125-the-browser-is-its-own-window-and-its-way-in-is-in-the-sidebar.md) | The browser is its own window, and its way in is in the sidebar | Accepted for 0.19; its one window has become as many as the person opens in [0142](0142-the-desktops-browser-has-windows-each-with-its-own-tabs.md) |
 | [0126](0126-j3-browsers-icon-is-the-mark-with-a-bots-pointer.md) | J3 Browser's icon is the mark with a bot's pointer over it | Accepted for 0.19 |
 | [0127](0127-a-routine-watches-a-part-of-a-page-and-runs-when-it-changes.md) | A routine watches a part of a page, and runs when it changes | Accepted for 0.19 |
-| [0128](0128-the-android-app-keeps-its-own-link-to-the-server-and-notifications-come-over-it.md) | The Android app keeps its own link to the server, and notifications come over it | Accepted for 0.19 |
+| [0128](0128-the-android-app-keeps-its-own-link-to-the-server-and-notifications-come-over-it.md) | The Android app keeps its own link to the server, and notifications come over it | Accepted for 0.19, amended by [0147](0147-a-phones-notifications-read-like-a-messaging-apps.md) |
 | [0129](0129-j3s-browsers-run-extensions-and-ublock-origin-lite-comes-with-them.md) | J3's browsers run extensions, and uBlock Origin Lite comes with them | Accepted for 0.19; the Chrome Web Store in 0.20 |
 | [0130](0130-a-bot-uses-the-phone-over-its-link-with-what-the-person-turns-on-there.md) | A bot uses the phone over its link, with what the person turns on there | Accepted for 0.19 |
 | [0131](0131-a-bot-app-is-the-persons-made-by-a-bot-with-typed-data-every-bot-shares.md) | A bot app is the person's, made by a bot, with typed data every bot shares | Accepted for 0.19 |
@@ -140,5 +140,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0143](0143-a-bot-uses-a-computer-over-the-desktop-apps-link-with-the-bots-the-person-picks-there.md) | A bot uses a computer over the desktop app's link, with the bots the person picks there | Accepted for 0.21 |
 | [0144](0144-the-persons-addresses-are-secrets-filled-from-a-list-under-the-field.md) | The person's addresses are secrets, filled from a list under the field | Accepted for 0.21 |
 | [0146](0146-the-persons-cards-are-secrets-filled-after-they-confirm-and-only-where-chrome-would.md) | The person's cards are secrets, filled after they confirm, and only where Chrome would | Accepted for 0.21 |
+| [0147](0147-a-phones-notifications-read-like-a-messaging-apps.md) | A phone's notifications read like a messaging app's | Accepted for 0.22 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

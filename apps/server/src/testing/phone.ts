@@ -3,6 +3,7 @@ import {
   type DeviceId,
   type Language,
   PHONE_LINK_PROTOCOL_VERSION,
+  type PhoneLinkFeature,
   PhoneClientFrame,
   type PhoneServerFrame,
 } from "@j3-bots/contracts";
@@ -28,6 +29,10 @@ interface TestLink {
   readonly nextNotification: Effect.Effect<Extract<PhoneServerFrame, { readonly type: "notify" }>>;
   /** The next `call` the server sent, passing over any other frame. */
   readonly nextCall: Effect.Effect<Extract<PhoneServerFrame, { readonly type: "call" }>>;
+  /** The next frame of `type` the server sent, passing over any other. */
+  readonly nextOf: <T extends PhoneServerFrame["type"]>(
+    type: T,
+  ) => Effect.Effect<Extract<PhoneServerFrame, { readonly type: T }>>;
   /** Every frame sent so far and not taken yet. */
   readonly pending: Effect.Effect<ReadonlyArray<PhoneServerFrame>>;
   /** The phone hangs up. */
@@ -63,6 +68,13 @@ export const openLink = (deviceId: DeviceId) =>
     const sayText = (text: string) => Queue.offer(incoming, text).pipe(Effect.asVoid);
     const say = (frame: PhoneClientFrame) => sayText(encodeClientFrame(frame));
     const pending = Queue.clear(sent);
+    const nextOf = <T extends PhoneServerFrame["type"]>(type: T) =>
+      Effect.gen(function* () {
+        while (true) {
+          const frame = yield* Queue.take(sent);
+          if (isOf(frame, type)) return frame;
+        }
+      });
     return {
       say,
       sayText,
@@ -79,6 +91,7 @@ export const openLink = (deviceId: DeviceId) =>
           if (frame.type === "call") return frame;
         }
       }),
+      nextOf,
       pending,
       hangUp: Queue.end(incoming).pipe(Effect.asVoid),
       closed: Deferred.await(closed),
@@ -97,11 +110,30 @@ export const openLink = (deviceId: DeviceId) =>
     } satisfies TestLink;
   });
 
-/** Turns the device's link on, as its app does: a link opened, with its `hello` read. */
-export const linkPhone = (deviceId: DeviceId, language: Language = "en") =>
+const isOf = <T extends PhoneServerFrame["type"]>(
+  frame: PhoneServerFrame,
+  type: T,
+): frame is Extract<PhoneServerFrame, { readonly type: T }> => frame.type === type;
+
+/**
+ * Turns the device's link on, as its app does: a link opened, with its
+ * `hello` read and the server's `welcome` taken. `features` are what the app
+ * says it has; an app before them says none.
+ */
+export const linkPhone = (
+  deviceId: DeviceId,
+  language: Language = "en",
+  features?: ReadonlyArray<PhoneLinkFeature>,
+) =>
   Effect.gen(function* () {
     const link = yield* openLink(deviceId);
-    yield* link.say({ type: "hello", protocol: PHONE_LINK_PROTOCOL_VERSION, language });
+    yield* link.say({
+      type: "hello",
+      protocol: PHONE_LINK_PROTOCOL_VERSION,
+      language,
+      ...(features === undefined ? {} : { features }),
+    });
+    yield* link.nextOf("welcome");
     yield* link.settled;
     return link;
   });

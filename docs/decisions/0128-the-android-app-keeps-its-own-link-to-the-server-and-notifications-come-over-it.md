@@ -1,6 +1,6 @@
 # 0128: The Android app keeps its own link to the server, and notifications come over it
 
-**Status:** Accepted for 0.19. Supersedes [0014](0014-push-goes-through-a-push-sender.md). Answers [open question 4](../open-questions.md#4-how-do-notifications-reach-a-phone-while-the-app-is-closed) for Android; its battery cost is still to be measured there.
+**Status:** Accepted for 0.19, amended by [0147](0147-a-phones-notifications-read-like-a-messaging-apps.md). Supersedes [0014](0014-push-goes-through-a-push-sender.md). Answers [open question 4](../open-questions.md#4-how-do-notifications-reach-a-phone-while-the-app-is-closed) for Android; its battery cost is still to be measured there.
 
 ## Context
 
@@ -21,7 +21,7 @@ J3 Bots runs on the person's own machine and subscriptions ([vision](../vision.m
 
 ### Notifications over it
 
-- **Who is told.** A device with a link and no socket of the app open is told over its link (`Recipients.phones`); one with the app open is told there, as before. An entry in view, or sent while the operator has notifications off, notifies neither.
+- **Who is told.** A device with a link is told over it (`Recipients.phones`), with its app open or not, since [0147](0147-a-phones-notifications-read-like-a-messaging-apps.md); a device without one is told on its sockets. An entry in view, or sent while the operator has notifications off, notifies neither.
 - **Kept until received.** Each notification to a phone is written in the transaction that adds its entry (table `phone_deliveries`), with its words with and without a preview, and kept until the phone says `received` or an hour has passed. It is sent once on each link it finds open, so a phone that was out of reach gets it as soon as it connects again, within the hour. The settings are read as it is sent: with previews turned off since, it goes with the fixed sentence; with notifications turned off, nothing is sent and nothing is kept.
 - **Shown once.** The phone shows each notification under its entry, so one sent again, as on a new link before `received` arrived, takes the place of the one still shown.
 

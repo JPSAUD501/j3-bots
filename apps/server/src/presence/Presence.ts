@@ -9,6 +9,7 @@ import {
   type Notification,
   type NotificationKind,
   type NotificationSettings,
+  PHONE_MESSAGE_LENGTH,
   PREVIEW_LENGTH,
   type RoutineNotice,
   type EventRoutineRunEntry,
@@ -173,6 +174,17 @@ const previewText = (entry: Entry, settings: NotificationSettings): string | nul
   return line === "" ? null : line;
 };
 
+/**
+ * A message's words for a phone's notification (decision 0147), when the
+ * operator allows previews: all its lines, up to `PHONE_MESSAGE_LENGTH`
+ * characters. Null for any other entry, and for a message with no words.
+ */
+const messageText = (entry: Entry, settings: NotificationSettings): string | null => {
+  if (!settings.previews || entry._tag !== "message") return null;
+  const text = cut(entry.text.trim(), PHONE_MESSAGE_LENGTH);
+  return text === "" ? null : text;
+};
+
 /** A browser help card's preview, in fixed words: why the bot asks, and the site. */
 const browserHelpOf = (entry: Entry, settings: NotificationSettings) =>
   settings.previews && entry._tag === "browser-help"
@@ -190,9 +202,14 @@ interface Socket {
  */
 export interface Recipients {
   readonly notification: Notification;
-  /** Devices with a socket open, told on each of their sockets now. */
+  /** A message's words for a phone (`messageText`); null for any other entry, or with previews off. */
+  readonly messageText: string | null;
+  /** Devices with a socket open and no phone's link, told on each of their sockets now. */
   readonly live: ReadonlyArray<DeviceId>;
-  /** Phones with no socket open whose link is on: the ones told over their link. */
+  /**
+   * Phones whose link is on, told over it whether or not their app is open:
+   * the app shows what its link brings, and nothing from its socket.
+   */
   readonly phones: ReadonlyArray<DeviceId>;
 }
 
@@ -200,9 +217,9 @@ export interface Recipients {
  * What each connected client has in view, and the notifications that follow
  * from it (`docs/architecture/server.md`, Notifications): an entry worth the
  * operator's attention, added where no connected client has it in view, while
- * the operator has notifications on, is told to every socket of a device that
- * has one open; a device with none is left to its phone's link, if it is a
- * phone whose link is on. Kept in memory: a socket's view ends with it.
+ * the operator has notifications on, is told to a phone whose link is on over
+ * its link, and to every socket of any other device that has one open. Kept
+ * in memory: a socket's view ends with it.
  */
 export class Presence extends Context.Service<
   Presence,
@@ -217,11 +234,10 @@ export class Presence extends Context.Service<
     readonly recipients: (target: AppTarget, entry: Entry) => Effect.Effect<Recipients | null>;
     /**
      * Tells the live recipients of one `recipients` result on each socket
-     * they still have open. A device that connected since is not told: it
-     * was a phone to tell over its link, and stays one, so no device is told
-     * both ways. A live recipient whose sockets all closed since is told
-     * nothing, and not over its link either: as with any notification missed while
-     * disconnected, the roster shows the entry unread.
+     * they still have open. A device that connected since is not told. A
+     * live recipient whose sockets all closed since is told nothing: as with
+     * any notification missed while disconnected, the roster shows the entry
+     * unread.
      */
     readonly tell: (recipients: Recipients) => Effect.Effect<void>;
     /**
@@ -305,10 +321,11 @@ export const layer = Layer.effect(
           browserHelp: browserHelpOf(entry, notifications),
           ...(made.routine === null ? {} : { routine: made.routine }),
         },
-        live: paired.filter(({ id }) => sockets.has(id)).map(({ id }) => id),
-        phones: paired
-          .filter(({ id, phoneLinked }) => phoneLinked && !sockets.has(id))
+        messageText: messageText(entry, notifications),
+        live: paired
+          .filter(({ id, phoneLinked }) => !phoneLinked && sockets.has(id))
           .map(({ id }) => id),
+        phones: paired.filter(({ phoneLinked }) => phoneLinked).map(({ id }) => id),
       } satisfies Recipients;
     });
 

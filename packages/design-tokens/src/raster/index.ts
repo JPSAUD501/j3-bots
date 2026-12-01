@@ -13,7 +13,10 @@ export {
   type AppIconPlate,
 } from "./appIcon.ts";
 export {
+  ADAPTIVE_ICON_FACE,
   drawAvatar,
+  renderAvatarIcon,
+  renderRoomIcon,
   renderStillAvatar,
   renderStillRoomAvatar,
   type AvatarBox,

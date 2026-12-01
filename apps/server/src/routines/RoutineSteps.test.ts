@@ -306,7 +306,10 @@ it.effect("notifies the phone again when the same run needs the operator again",
     const routine = yield* ranRoutine(ana, [gather(ana.id), yes, draft(bia.id)]);
     yield* doStep(yield* stepTurn(routine.id, ana.id), { result: "3 need a reply", ask: ASK });
     const waiting = yield* runWhen(routine, (run) => states(run)[1] === "waiting");
-    assert.deepStrictEqual(yield* next, { title: "Ana", body: "Inbox waits for your yes" });
+    assert.deepStrictEqual(yield* next, {
+      title: "Ana",
+      body: `Inbox waits for your yes: ${ASK.question}`,
+    });
 
     // The phone has not said it received the yes's notification when Bia's step fails.
     yield* answer(waiting.id, "yes");

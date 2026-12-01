@@ -6,6 +6,7 @@ import { v0_20_0 } from "./v0.20.0.ts";
 import { v0_21_0 } from "./v0.21.0.ts";
 import { v0_21_1 } from "./v0.21.1.ts";
 import { v0_21_2 } from "./v0.21.2.ts";
+import { v0_22_0 } from "./v0.22.0.ts";
 
 // Every release's notes, which a client loads only to show them
 // (`loadReleaseNotes` in index.ts): each release adds its text in every
@@ -19,4 +20,5 @@ export const RELEASE_NOTES: ReadonlyArray<ReleaseNotes> = [
   v0_21_0,
   v0_21_1,
   v0_21_2,
+  v0_22_0,
 ];
