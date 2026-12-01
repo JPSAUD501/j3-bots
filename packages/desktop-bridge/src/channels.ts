@@ -228,7 +228,7 @@ export const IPC_CHANNELS = {
   browserContextMenu: "j3bots:browser-context-menu",
   /** From the main process: `BrowserAutofill`, a field's ask for the saved addresses, or the one picked. */
   browserAutofill: "j3bots:browser-autofill",
-  /** From the main process: `BrowserShortcut`, pressed while a tab's page had the keys. */
+  /** From the main process: `BrowserShortcutPressed`, a shortcut a tab's page left. */
   browserShortcut: "j3bots:browser-shortcut",
   /** From the main process: a `TabGroupId`, the group whose editor the page opens, as a new one. */
   browserEditGroup: "j3bots:browser-edit-group",
@@ -446,7 +446,7 @@ export interface DesktopBridge {
   readonly onBrowserContextMenu: (listener: (menu: unknown) => void) => () => void;
   /** Calls `listener` with each `BrowserAutofill`; answers a function that stops it. */
   readonly onBrowserAutofill: (listener: (autofill: unknown) => void) => () => void;
-  /** Calls `listener` with each `BrowserShortcut`; answers a function that stops it. */
+  /** Calls `listener` with each `BrowserShortcutPressed`; answers a function that stops it. */
   readonly onBrowserShortcut: (listener: (shortcut: unknown) => void) => () => void;
   /** Calls `listener` with each group (a `TabGroupId`) to edit; answers a function that stops it. */
   readonly onBrowserEditGroup: (listener: (group: unknown) => void) => () => void;

@@ -24,7 +24,7 @@ import {
   BrowserSpelling,
   BrowserPlacement,
   BrowserPresence,
-  BrowserShortcut,
+  BrowserShortcutPressed,
   BrowserStill,
   BrowserSuggestion,
   BrowserFound,
@@ -157,7 +157,7 @@ const offerOf = (offer: FormOfferShown | null, kind: FormKind): DesktopFormOffer
   offer === null || offer.kind !== kind
     ? null
     : { id: offer.id, origin: offer.origin, label: offer.label };
-const encodeShortcut = Schema.encodeSync(BrowserShortcut);
+const encodeShortcut = Schema.encodeSync(BrowserShortcutPressed);
 const encodeSuggestions = Schema.encodeSync(Schema.Array(BrowserSuggestion));
 const decodeLastBot = Schema.decodeUnknownOption(BrowserLastBot);
 const decodeSpelling = Schema.decodeUnknownOption(BrowserSpelling);
@@ -1868,6 +1868,14 @@ export const serveBrowser = (options: {
           alt: input.alt,
         };
         const shortcut = browserShortcutOf(pressed, { mac, loading: contents.isLoading() });
+        // A key the page leaves goes on to the window: to the app's menu, and
+        // on Windows to the system's keys, which a tab keeps (quit, copy on a
+        // Mac, Alt+F4). Not one of the browser's, which the menu has too
+        // (reload, zoom, full screen, close), nor one that comes back from the
+        // page while a shortcut still waits for its word. Read in Electron
+        // 44.10.1's `PlatformHandleKeyboardEvent`, which asks once the page
+        // left the key.
+        contents.setIgnoreMenuShortcuts(shortcut !== null || pageKeys.waiting(contents));
         const pane = paneOf(ref);
         if (shortcut === null || pane === undefined || pane.window.isDestroyed()) return;
         const act = () => {
@@ -1875,10 +1883,19 @@ export const serveBrowser = (options: {
           if (window === undefined || window.isDestroyed()) return;
           // What it opens has the keys: Escape closes the downloads list, not the page.
           if (shortcutTakesTheKeys(shortcut)) window.webContents.focus();
-          window.webContents.send(IPC_CHANNELS.browserShortcut, encodeShortcut(shortcut));
+          window.webContents.send(
+            IPC_CHANNELS.browserShortcut,
+            encodeShortcut({ shortcut, tab: ref }),
+          );
         };
-        const reserved = shortcutIsReserved(shortcut, { fullscreen: pane.window.isFullScreen() });
-        if (!reserved && pageKeys.offer(contents, pressed, act)) return;
+        const reserved = shortcutIsReserved(shortcut, {
+          mac,
+          fullscreen: pane.window.isFullScreen(),
+          // Under a page that fills the window, as a video in full screen does.
+          toolbarShowing: pane.filling !== ref,
+        });
+        // One the page will not hear, which a hold on the tab dropped, is the browser's now.
+        if (!reserved && !event.defaultPrevented && pageKeys.offer(contents, pressed, act)) return;
         event.preventDefault();
         act();
       });

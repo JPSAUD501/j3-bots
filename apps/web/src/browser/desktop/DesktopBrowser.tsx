@@ -5,6 +5,7 @@ import {
   type BrowserShortcut,
   browserShortcutOf,
   type DesktopBrowserCommand,
+  type DesktopBrowserTab,
 } from "@j3-bots/desktop-bridge";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { DesktopBrowserBridge } from "../../live/desktop";
@@ -156,15 +157,15 @@ export function DesktopBrowser({
   const review = useDesktopExtensions(extensions)?.review ?? null;
   const newTab = tab === null || (tab.url === "" && tab.internal === null);
 
-  /** Keeps the page in front on the bar if it is not kept yet, and opens the star's editor on it. */
-  const star = () => {
-    if (bookmarks === null || tab === null || !canBookmark(tab.url)) return;
-    const kept = bookmarkFor(bookmarks.library, tab.url);
-    const on = tab.ref;
+  /** Keeps `keep`'s page on the bar if it is not kept yet, and opens the star's editor on it. */
+  const star = (keep: DesktopBrowserTab | null) => {
+    if (bookmarks === null || keep === null || !canBookmark(keep.url)) return;
+    const kept = bookmarkFor(bookmarks.library, keep.url);
+    const on = keep.ref;
     if (kept !== null) return setStarred({ on, bookmark: kept, fresh: false });
-    if (starring.current === tab.url) return;
-    starring.current = tab.url;
-    const page = { _tag: "link", title: bookmarkTitle(tab.title), url: tab.url } as const;
+    if (starring.current === keep.url) return;
+    starring.current = keep.url;
+    const page = { _tag: "link", title: bookmarkTitle(keep.title), url: keep.url } as const;
     void bookmarks.client.add(BOOKMARKS_BAR, page).then((added) => {
       starring.current = null;
       if (added._tag === "done" && added.value._tag === "link") {
@@ -205,7 +206,13 @@ export function DesktopBrowser({
   const formOffer = tab === null || forms === undefined ? null : offerOf(tab, forms);
   const fitting = tab === null || logins === undefined ? [] : loginsFor(logins, tab);
 
-  const shortcut = useEffectEvent((pressed: BrowserShortcut) => {
+  /**
+   * Acts on `pressed`, pressed on `on`'s page, or in this window's own page
+   * (`null`), which is about the tab in front. A key a tab's page left is
+   * that tab's, though another came in front as the page had it.
+   */
+  const shortcut = useEffectEvent((pressed: BrowserShortcut, on: BrowserTabRef | null) => {
+    const target = on === null ? tab : (tabs.find((each) => each.ref === on) ?? null);
     const index = TAB_SHORTCUTS[pressed];
     if (index !== undefined || pressed === "lastTab") {
       const to = pressed === "lastTab" ? shown.at(-1) : shown[index ?? 0];
@@ -227,7 +234,7 @@ export function DesktopBrowser({
       case "previousTab": {
         if (shown.length === 0) return;
         const step = pressed === "nextTab" ? 1 : -1;
-        const from = shown.findIndex((each) => each.ref === ref);
+        const from = shown.findIndex((each) => each.ref === target?.ref);
         const to = shown[(from + step + shown.length) % shown.length];
         if (to !== undefined) command({ _tag: "show", tab: to.ref });
         return;
@@ -239,8 +246,8 @@ export function DesktopBrowser({
       case "downloads":
         return openDownloads(true);
       case "screenshot":
-        // A page, not a new tab's empty one.
-        if (tab !== null && tab.url !== "") openScreenshot(true);
+        // A page, not a new tab's empty one, and still the one the panel is over.
+        if (target !== null && target.ref === ref && target.url !== "") openScreenshot(true);
         return;
       case "history":
         return openPage("history");
@@ -249,7 +256,7 @@ export function DesktopBrowser({
       case "bookmarksBar":
         return toggleBarShown();
       case "bookmark":
-        return star();
+        return star(target);
       case "searchTabs":
         setSearching(true);
         onCover("search", true);
@@ -257,54 +264,58 @@ export function DesktopBrowser({
       default:
         break;
     }
-    if (ref === null || tab === null) return;
+    if (target === null) return;
+    const at = target.ref;
     switch (pressed) {
       case "closeTab":
         // A pinned tab is kept from a stray key: its menu closes it.
-        if (tab.pinned) return;
-        return command({ _tag: "close", tab: ref });
+        if (target.pinned) return;
+        return command({ _tag: "close", tab: at });
       case "moveTabEarlier":
       case "moveTabLater": {
-        const step = tabStep(tabs, ref, pressed === "moveTabEarlier" ? -1 : 1, collapsed);
+        const step = tabStep(tabs, at, pressed === "moveTabEarlier" ? -1 : 1, collapsed);
         if (step === null) return;
-        return command({ _tag: "move", tab: ref, index: step.index, group: step.group });
+        return command({ _tag: "move", tab: at, index: step.index, group: step.group });
       }
       case "back":
-        return command({ _tag: "back", tab: ref });
+        return command({ _tag: "back", tab: at });
       case "forward":
-        return command({ _tag: "forward", tab: ref });
+        return command({ _tag: "forward", tab: at });
       case "reload":
-        return command({ _tag: "reload", tab: ref });
+        return command({ _tag: "reload", tab: at });
       case "reloadSkippingCache":
-        return command({ _tag: "reload", tab: ref, skipCache: true });
+        return command({ _tag: "reload", tab: at, skipCache: true });
       case "stop":
-        return command({ _tag: "stop", tab: ref });
+        return command({ _tag: "stop", tab: at });
       case "find":
-        return setFindingIn(ref);
+        return setFindingIn(at);
       case "zoomIn":
-        return command({ _tag: "zoom", tab: ref, to: "in" });
+        return command({ _tag: "zoom", tab: at, to: "in" });
       case "zoomOut":
-        return command({ _tag: "zoom", tab: ref, to: "out" });
+        return command({ _tag: "zoom", tab: at, to: "out" });
       case "zoomReset":
-        return command({ _tag: "zoom", tab: ref, to: "reset" });
+        return command({ _tag: "zoom", tab: at, to: "reset" });
       case "savePage":
-        return command({ _tag: "savePage", tab: ref });
+        return command({ _tag: "savePage", tab: at });
       case "viewSource":
-        return command({ _tag: "viewSource", tab: ref });
+        return command({ _tag: "viewSource", tab: at });
       case "print":
-        return command({ _tag: "print", tab: ref });
+        return command({ _tag: "print", tab: at });
       case "devTools":
-        return command({ _tag: "devTools", tab: ref });
+        return command({ _tag: "devTools", tab: at });
       case "fullscreen":
         return command({ _tag: "fullscreen" });
       case "botConversation":
-        return onBotConversation?.(ref);
+        return onBotConversation?.(at);
       default:
         return;
     }
   });
   // Pressed while the page had the keys, or in the browser's own controls.
-  useEffect(() => bridge.onShortcut(shortcut), [bridge]);
+  useEffect(
+    () => bridge.onShortcut(({ shortcut: pressed, tab: on }) => shortcut(pressed, on)),
+    [bridge],
+  );
   useEffect(() => {
     const pressed = (event: KeyboardEvent) => {
       // The window is all browser: its keys are the browser's wherever the focus is.
@@ -321,7 +332,7 @@ export function DesktopBrowser({
       );
       if (found === null || event.isComposing) return;
       event.preventDefault();
-      shortcut(found);
+      shortcut(found, null);
     };
     window.addEventListener("keydown", pressed);
     return () => window.removeEventListener("keydown", pressed);
@@ -384,7 +395,7 @@ export function DesktopBrowser({
                 tab={tab}
                 editing={editingStar?.bookmark ?? null}
                 fresh={editingStar?.fresh ?? false}
-                onStar={star}
+                onStar={() => star(tab)}
                 onDone={() => setStarred(null)}
                 mac={mac}
               />
@@ -394,7 +405,7 @@ export function DesktopBrowser({
             bookmarks === null
               ? null
               : {
-                  onStar: star,
+                  onStar: () => star(tab),
                   canStar: tab !== null && canBookmark(tab.url),
                   barShown,
                   onBar: toggleBarShown,

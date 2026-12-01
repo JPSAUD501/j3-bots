@@ -17,6 +17,7 @@ import {
 } from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { BROWSER_SHORTCUTS } from "./shortcuts.ts";
 
 // The desktop app's own browser (decision 0110), as its window shows it: the
 // tabs the main process runs in views of the app, the person's commands on
@@ -722,170 +723,22 @@ export type BrowserFound = typeof BrowserFound.Type;
  * A browser shortcut pressed while a tab's page had the keys: the page of
  * the tab's window handles it as if pressed there.
  */
-export const BrowserShortcut = Schema.Literals([
-  "newTab",
-  "newPrivateTab",
-  "newWindow",
-  "closeWindow",
-  "closeTab",
-  "reopenTab",
-  "nextTab",
-  "previousTab",
-  "tab1",
-  "tab2",
-  "tab3",
-  "tab4",
-  "tab5",
-  "tab6",
-  "tab7",
-  "tab8",
-  "lastTab",
-  "address",
-  "back",
-  "forward",
-  "reload",
-  "reloadSkippingCache",
-  "stop",
-  "find",
-  "zoomIn",
-  "zoomOut",
-  "zoomReset",
-  "downloads",
-  "history",
-  "print",
-  "savePage",
-  "viewSource",
-  "botConversation",
-  "bookmark",
-  "bookmarksBar",
-  "bookmarks",
-  "moveTabEarlier",
-  "moveTabLater",
-  "searchTabs",
-  "fullscreen",
-  "devTools",
-  "screenshot",
-]);
+export const BrowserShortcut = Schema.Literals(BROWSER_SHORTCUTS);
 export type BrowserShortcut = typeof BrowserShortcut.Type;
 
-/**
- * Whether a shortcut opens a part of the browser's own controls that takes
- * the keys as it opens: the address, the find bar, the downloads list, the
- * star's editor, the search of the tabs, and a new tab's address. Pressed
- * while a page has the keys, the window's page takes them for it, or that
- * part's keys (Escape, the arrows, typing) stay with the page. The history
- * and bookmarks pages take no focus as they open, so the keys there would go
- * to whatever of the window had them last, as the composer.
- */
-const TAKES_THE_KEYS: Readonly<Record<BrowserShortcut, boolean>> = {
-  newTab: true,
-  newPrivateTab: true,
-  newWindow: false,
-  closeWindow: false,
-  closeTab: false,
-  reopenTab: false,
-  nextTab: false,
-  previousTab: false,
-  tab1: false,
-  tab2: false,
-  tab3: false,
-  tab4: false,
-  tab5: false,
-  tab6: false,
-  tab7: false,
-  tab8: false,
-  lastTab: false,
-  address: true,
-  back: false,
-  forward: false,
-  reload: false,
-  reloadSkippingCache: false,
-  stop: false,
-  find: true,
-  zoomIn: false,
-  zoomOut: false,
-  zoomReset: false,
-  downloads: true,
-  history: false,
-  print: false,
-  savePage: false,
-  viewSource: false,
-  botConversation: false,
-  bookmark: true,
-  bookmarksBar: false,
-  bookmarks: false,
-  moveTabEarlier: false,
-  moveTabLater: false,
-  searchTabs: true,
-  fullscreen: false,
-  devTools: false,
-  screenshot: true,
-};
-
-/** Whether `shortcut` opens browser controls that need the window's page to have the keys. */
-export const shortcutTakesTheKeys = (shortcut: BrowserShortcut): boolean =>
-  TAKES_THE_KEYS[shortcut];
-
-/**
- * The shortcuts a page never hears first, Chrome's reserved commands (Read in
- * Chromium's `accelerator_table.cc`, `kReservedCommandIds`, at 1e4f04e4):
- * opening and closing tabs and windows, reopening a closed tab, and moving to
- * the next or previous tab. Any other the page has the keys for goes to it
- * first, and the browser acts only if the page leaves it, as Chrome does.
- */
-const RESERVED: Readonly<Record<BrowserShortcut, boolean>> = {
-  newTab: true,
-  newPrivateTab: true,
-  newWindow: true,
-  closeWindow: true,
-  closeTab: true,
-  reopenTab: true,
-  nextTab: true,
-  previousTab: true,
-  tab1: false,
-  tab2: false,
-  tab3: false,
-  tab4: false,
-  tab5: false,
-  tab6: false,
-  tab7: false,
-  tab8: false,
-  lastTab: false,
-  address: false,
-  back: false,
-  forward: false,
-  reload: false,
-  reloadSkippingCache: false,
-  stop: false,
-  find: false,
-  zoomIn: false,
-  zoomOut: false,
-  zoomReset: false,
-  downloads: false,
-  history: false,
-  print: false,
-  savePage: false,
-  viewSource: false,
-  botConversation: false,
-  bookmark: false,
-  bookmarksBar: false,
-  bookmarks: false,
-  moveTabEarlier: false,
-  moveTabLater: false,
-  searchTabs: false,
-  fullscreen: false,
-};
-
-/**
- * Whether the browser takes `shortcut` before the page hears it. While the
- * window fills the screen, the page hears every shortcut first but the one
- * that leaves it, as in Chrome (Read, `IsReservedCommandOrKey` in
- * `browser_command_controller.cc`, at 1e4f04e4).
- */
-export const shortcutIsReserved = (
+/** A browser shortcut pressed while `tab`'s page had the keys, which it acts on. */
+export const BrowserShortcutPressed = Schema.Struct({
   shortcut: BrowserShortcut,
-  options: { readonly fullscreen: boolean },
-): boolean => (options.fullscreen ? shortcut === "fullscreen" : RESERVED[shortcut]);
+  tab: BrowserTabRef,
+});
+export type BrowserShortcutPressed = typeof BrowserShortcutPressed.Type;
+
+export {
+  browserShortcutOf,
+  shortcutIsReserved,
+  shortcutTakesTheKeys,
+  type PressedKey,
+} from "./shortcuts.ts";
 
 /**
  * Who went to a page: the person, or a bot. A bot is named as it was on the
@@ -964,155 +817,3 @@ export const BrowserHistoryPage = Schema.Struct({
   more: Schema.Boolean,
 });
 export type BrowserHistoryPage = typeof BrowserHistoryPage.Type;
-
-/** A key pressed, as both a page's keyboard event and Electron's input give it. */
-export interface PressedKey {
-  /** The key's value (`KeyboardEvent.key`). */
-  readonly key: string;
-  /**
-   * Where the key is on the keyboard (`KeyboardEvent.code`), for a Mac's
-   * ⌥ shortcuts: Option makes the key's value another character.
-   */
-  readonly code: string;
-  readonly ctrl: boolean;
-  readonly meta: boolean;
-  readonly shift: boolean;
-  readonly alt: boolean;
-}
-
-const TAB_KEYS: ReadonlyArray<BrowserShortcut> = [
-  "tab1",
-  "tab2",
-  "tab3",
-  "tab4",
-  "tab5",
-  "tab6",
-  "tab7",
-  "tab8",
-  "lastTab",
-];
-
-/**
- * The browser shortcut `pressed` is, if any: the ones every browser has,
- * with ⌘ in place of Ctrl on a Mac. Escape stops a page only while it loads;
- * otherwise it is the page's.
- */
-export const browserShortcutOf = (
-  pressed: PressedKey,
-  options: { readonly mac: boolean; readonly loading: boolean },
-): BrowserShortcut | null => {
-  const { ctrl, meta, shift, alt } = pressed;
-  const key = pressed.key.length === 1 ? pressed.key.toLowerCase() : pressed.key;
-  const command = options.mac ? meta && !ctrl : ctrl && !meta;
-  // A Mac's window fills the screen with ⌃⌘F, and opens the developer tools with ⌥⌘I.
-  if (options.mac && ctrl && meta && !shift && !alt && key === "f") return "fullscreen";
-  if (options.mac && meta && alt && !ctrl && !shift && pressed.code === "KeyI") return "devTools";
-  if (key === "Tab" && ctrl && !alt) return shift ? "previousTab" : "nextTab";
-  // Ctrl+PgDn and Ctrl+PgUp, on a Mac too.
-  if (ctrl && !meta && !alt && !shift && (key === "PageDown" || key === "PageUp")) {
-    return key === "PageDown" ? "nextTab" : "previousTab";
-  }
-  if (!command) {
-    if (alt && !ctrl && !meta && !shift && !options.mac) {
-      if (key === "ArrowLeft") return "back";
-      if (key === "ArrowRight") return "forward";
-      if (key === "d") return "address";
-    }
-    if (!ctrl && !meta && !alt && !shift) {
-      if (key === "F5") return "reload";
-      if (key === "F12") return "devTools";
-      if (key === "F6" && !options.mac) return "address";
-      if (key === "F11" && !options.mac) return "fullscreen";
-      if (key === "Escape" && options.loading) return "stop";
-    }
-    if (shift && !ctrl && !meta && !alt && key === "F5") return "reloadSkippingCache";
-    return null;
-  }
-  // A Mac shows a page's source with ⌥⌘U, and moves between tabs with ⌥⌘→ and ⌥⌘←.
-  if (options.mac && alt && !shift && pressed.code === "KeyU") return "viewSource";
-  if (options.mac && alt && !shift && (key === "ArrowRight" || key === "ArrowLeft")) {
-    return key === "ArrowRight" ? "nextTab" : "previousTab";
-  }
-  if (alt) return null;
-  if (shift) {
-    // And with ⇧⌘] and ⇧⌘[, read by the key's place: Shift makes them braces.
-    if (options.mac && pressed.code === "BracketRight") return "nextTab";
-    if (options.mac && pressed.code === "BracketLeft") return "previousTab";
-    switch (key) {
-      case "r":
-        return "reloadSkippingCache";
-      case "n":
-        return "newPrivateTab";
-      case "w":
-        return "closeWindow";
-      case "t":
-        return "reopenTab";
-      case "k":
-        return "botConversation";
-      case "b":
-        return "bookmarksBar";
-      case "o":
-        return "bookmarks";
-      case "a":
-        return "searchTabs";
-      case "i":
-        return options.mac ? null : "devTools";
-      case "s":
-        return "screenshot";
-      case "PageUp":
-        return "moveTabEarlier";
-      case "PageDown":
-        return "moveTabLater";
-      case "+":
-        return "zoomIn";
-      default:
-        return null;
-    }
-  }
-  const digit = /^[1-9]$/.test(key) ? Number(key) : null;
-  if (digit !== null) return TAB_KEYS[digit - 1] ?? null;
-  switch (key) {
-    case "t":
-      return "newTab";
-    case "n":
-      return "newWindow";
-    case "w":
-      return "closeTab";
-    case "l":
-      return "address";
-    case "r":
-      return "reload";
-    case "F5":
-      return "reloadSkippingCache";
-    case "f":
-      return "find";
-    case "=":
-    case "+":
-      return "zoomIn";
-    case "-":
-      return "zoomOut";
-    case "0":
-      return "zoomReset";
-    case "j":
-      return "downloads";
-    case "d":
-      return "bookmark";
-    case "h":
-      // ⌘H hides the app on a Mac; its history is ⌘Y.
-      return options.mac ? null : "history";
-    case "y":
-      return options.mac ? "history" : null;
-    case "p":
-      return "print";
-    case "s":
-      return "savePage";
-    case "u":
-      return options.mac ? null : "viewSource";
-    case "[":
-      return options.mac ? "back" : null;
-    case "]":
-      return options.mac ? "forward" : null;
-    default:
-      return null;
-  }
-};
