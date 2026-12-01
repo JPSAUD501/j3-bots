@@ -95,7 +95,9 @@ export type LocalBrowserEvent =
    * `box` in the page's viewport, or left it (null): where the app lists the
    * saved addresses (decision 0144).
    */
-  | { readonly type: "formField"; readonly tab: BrowserTabRef; readonly asked: FieldAsked | null };
+  | { readonly type: "formField"; readonly tab: BrowserTabRef; readonly asked: FieldAsked | null }
+  /** A bot came on the tab, or left it. */
+  | { readonly type: "automated"; readonly tab: BrowserTabRef; readonly automated: boolean };
 
 /** The desktop's browser, for the server's link and for the app's own view of it. */
 export interface DesktopBrowser {
@@ -387,6 +389,12 @@ export const makeDesktopBrowser = (options: {
    * into `tab`'s page (decision 0146): the card named by `label`.
    */
   readonly confirmCard: (tab: BrowserTabRef, label: string) => Effect.Effect<boolean>;
+  /**
+   * A step of the server's is about to read or act on `tab`'s page: what the
+   * app shows over that page for the person alone gives way first, and the
+   * step waits until it has, so a bot sees and acts on the page itself.
+   */
+  readonly driving?: (tab: DesktopTab) => Effect.Effect<void>;
 }): Effect.Effect<DesktopBrowser, BrowserHostError, Scope.Scope> =>
   Effect.gen(function* () {
     const hostScope = yield* Effect.scope;
@@ -1070,10 +1078,20 @@ export const makeDesktopBrowser = (options: {
         drawn ? "page" : null,
       );
     });
+    /** A step of the server's on the tab's page, once the app's own view over it has given way. */
+    const driving = <A>(ref: BrowserTabRef, effect: Effect.Effect<A, BrowserHostError>) =>
+      Effect.suspend(() => {
+        const entry = entries.get(ref);
+        return entry === undefined || options.driving === undefined
+          ? effect
+          : Effect.andThen(options.driving(entry.tab), effect);
+      });
+    /** A step of the server's on the tab's page, painting while it runs. */
     const paintingWhile = <A>(ref: BrowserTabRef, effect: Effect.Effect<A, BrowserHostError>) =>
       Effect.suspend(() => {
         const entry = entries.get(ref);
-        return entry === undefined ? effect : entry.tab.painting(effect);
+        const step = driving(ref, effect);
+        return entry === undefined ? step : entry.tab.painting(step);
       });
     /**
      * A bot's fill of the page with a secret: the page takes none of the person's input from
@@ -1089,7 +1107,7 @@ export const makeDesktopBrowser = (options: {
           tab.holding(
             Effect.acquireUseRelease(
               tellApp({ type: "held", tab: ref, held: true }),
-              () => effect,
+              () => driving(ref, effect),
               () => tellApp({ type: "held", tab: ref, held: false }),
             ),
           ),
@@ -1316,7 +1334,10 @@ export const makeDesktopBrowser = (options: {
             return Effect.andThen(
               entry.tab.automation(automated),
               // A page that held what a bot may not have loads again without it first.
-              options.permissions.automation(entry.tab, automated),
+              Effect.andThen(
+                options.permissions.automation(entry.tab, automated),
+                tellApp({ type: "automated", tab, automated }),
+              ),
             );
           }),
         emulate: ({ tab, view }) =>
@@ -1346,6 +1367,8 @@ export const makeDesktopBrowser = (options: {
             return paintingWhile(input.tab, tabCalls.act(input));
           }),
         evaluate: (input) => paintingWhile(input.tab, tabCalls.evaluate(input)),
+        input: (input) => driving(input.tab, tabCalls.input(input)),
+        probe: (input) => driving(input.tab, tabCalls.probe(input)),
         waitFor: (input) => paintingWhile(input.tab, tabCalls.waitFor(input)),
         snapshot: (input) =>
           paintingWhile(

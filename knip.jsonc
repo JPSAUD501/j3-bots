@@ -18,7 +18,8 @@
       // The main process, and the preload scripts Electron loads by the path
       // the window or the session names, and J3 Link's relay, which the
       // browsers start by path: built into dist, which knip does not map
-      // back. The hook electron-builder.yml names, which electron-builder
+      // back. Reader mode's page script, which the main process runs in a
+      // page by the path of its build. The hook electron-builder.yml names, which electron-builder
       // loads. The main processes of the browser's, the popup's and a bot
       // app's controls' Electron tests, which the tests start by path.
       "entry": [
@@ -26,6 +27,7 @@
         "src/preload.ts",
         "src/browser/storePage.preload.ts",
         "src/chromeLink/relay.ts",
+        "src/browser/reader.page.ts",
         "scripts/afterPack.ts",
         "test/browserHost.main.ts",
         "test/extensionPopup.main.ts",

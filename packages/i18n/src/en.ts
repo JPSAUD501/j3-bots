@@ -674,6 +674,7 @@ export const en = {
   "desktopBrowser.media.play": "Play",
   "desktopBrowser.media.pause": "Pause",
   "desktopBrowser.media.pictureInPicture": "Picture in picture",
+  "desktopBrowser.reader": "Reader mode",
   "desktopBrowser.tabStrip.closeOthers": "Close other tabs",
   "desktopBrowser.tabStrip.closeAfter": "Close tabs after this one",
   "desktopBrowser.tabStrip.toNewWindow": "Move tab to new window",

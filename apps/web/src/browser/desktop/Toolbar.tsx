@@ -6,9 +6,17 @@ import type {
   DesktopBrowserTab,
   DesktopDownload,
 } from "@j3-bots/desktop-bridge";
-import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, RotateCwIcon, XIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  BookOpenIcon,
+  CheckIcon,
+  RotateCwIcon,
+  XIcon,
+} from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useState } from "react";
 import { useI18n } from "../../app/context";
+import { cn } from "../../lib/cn";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import type { DesktopExtensionsBridge } from "../../live/desktopExtensions";
 import { AddressBar } from "./AddressBar";
@@ -23,11 +31,11 @@ import { ScreenshotPanel } from "./ScreenshotPanel";
 
 // The browser's top bar, left to right as the design has it: back, forward,
 // reload, the address (with the site's info at its start, and at its end the
-// zoom when it is not 100%, who is on the tab and the star), the extensions'
-// buttons and their menu, the tabs' audio and video, the downloads, and the
-// menu. Under it, the line of a page loading. The screenshot panel hangs under
-// the bar, and a screenshot copied or saved says so for a moment before the
-// menu.
+// zoom when it is not 100%, who is on the tab, reader mode on an article and
+// the star), the extensions' buttons and their menu, the tabs' audio and
+// video, the downloads, and the menu. Under it, the line of a page loading.
+// The screenshot panel hangs under the bar, and a screenshot copied or saved
+// says so for a moment before the menu.
 
 /** How long the bar says a screenshot was copied or saved. */
 const TAKEN_SHOWN_MS = 2_500;
@@ -95,6 +103,24 @@ export function Toolbar(props: ToolbarProps) {
     const timer = setTimeout(() => setTaken(null), TAKEN_SHOWN_MS);
     return () => clearTimeout(timer);
   }, [taken]);
+  // Reader mode, on a page that reads as an article: never while a bot drives the page.
+  const reading = tab?.reader === "on";
+  const reader =
+    tab !== null && tab.reader !== "unavailable" && !tab.botOn ? (
+      <button
+        type="button"
+        className={cn(
+          "pressable-round inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted-strong hover:text-foreground [&_svg]:size-4",
+          reading && "bg-muted-strong text-foreground",
+        )}
+        aria-label={t("desktopBrowser.reader")}
+        aria-pressed={reading}
+        onClick={() => command({ _tag: "reader", tab: tab.ref, on: !reading })}
+      >
+        <BookOpenIcon />
+      </button>
+    ) : null;
+
   return (
     <div
       ref={setBar}
@@ -158,10 +184,9 @@ export function Toolbar(props: ToolbarProps) {
         }
         presence={props.presence ?? undefined}
         trailing={
-          props.address === undefined ? (
-            props.star
-          ) : (
+          reader === null && props.address === undefined && props.star === undefined ? undefined : (
             <>
+              {reader}
               {props.address}
               {props.star}
             </>

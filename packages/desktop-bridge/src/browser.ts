@@ -234,6 +234,11 @@ export const DesktopBrowserTab = Schema.Struct({
    * tab goes to another page.
    */
   media: Schema.NullOr(Schema.Struct({ playing: Schema.Boolean, video: Schema.Boolean })),
+  /**
+   * Reader mode: `available` on a page that reads as an article, `on` while
+   * the tab shows that article over the page.
+   */
+  reader: Schema.Literals(["unavailable", "available", "on"]),
   /** Its site's icon, once the page named one the browser could draw. */
   icon: Schema.NullOr(BrowserTabIcon),
   /** What the site in it asks the person now; never while a bot is on it. */
@@ -505,6 +510,8 @@ export const DesktopBrowserCommand = Schema.Union([
   Schema.TaggedStruct("mute", { ...OnTab, muted: Schema.Boolean }),
   /** Plays or pauses the page's media, or puts its video in picture in picture or takes it out. */
   Schema.TaggedStruct("media", { ...OnTab, action: MediaAction }),
+  /** Shows the page's article over it, or the page again. */
+  Schema.TaggedStruct("reader", { ...OnTab, on: Schema.Boolean }),
   /** A new tab beside it, in front, at the same address. */
   Schema.TaggedStruct("duplicate", OnTab),
   /** Closes the other tabs, but the pinned ones. */

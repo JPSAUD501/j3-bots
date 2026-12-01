@@ -169,6 +169,25 @@ const preparingOnAndroid: Feature = {
   pulls: [549],
 };
 
+const readerMode: Feature = {
+  title: {
+    en: "Reader mode",
+    "pt-BR": "Modo de leitura",
+  },
+  body: [
+    {
+      en: "On an article in the desktop app’s browser, a book shows in the address bar. Press it to read the article alone, in large, quiet type, without the site’s menus, boxes and ads, light or dark with your system. Press it again to get the page back.",
+      "pt-BR":
+        "Num artigo no navegador do app para computador, um livro aparece na barra de endereço. Clique nele para ler só o artigo, em letras grandes e tranquilas, sem os menus, caixas e anúncios do site, claro ou escuro como o seu sistema. Clique de novo para voltar à página.",
+    },
+  ],
+  where: {
+    en: "The book in the desktop app’s address bar, on an article.",
+    "pt-BR": "O livro na barra de endereço do app para computador, num artigo.",
+  },
+  pulls: [524],
+};
+
 export const v0_22_0: ReleaseNotes = {
   version: "0.22.0",
   summary: {
@@ -207,7 +226,14 @@ export const v0_22_0: ReleaseNotes = {
     },
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
-      features: [tabGroups, devTools, pageScreenshot, mediaControls, preparingOnAndroid],
+      features: [
+        tabGroups,
+        devTools,
+        pageScreenshot,
+        mediaControls,
+        preparingOnAndroid,
+        readerMode,
+      ],
     },
   ],
   updating: [
@@ -305,6 +331,13 @@ export const v0_22_0: ReleaseNotes = {
             en: "“Preparing the browser…” in the Android app was checked by typecheck, not yet on a phone.",
             "pt-BR":
               "“Preparando o navegador…” no app Android foi conferido pela checagem de tipos, ainda não num celular.",
+          },
+        },
+        {
+          text: {
+            en: "Reader mode in the Mac and Windows builds, and on real sites’ articles.",
+            "pt-BR":
+              "O modo de leitura nas versões para Mac e Windows, e em artigos de sites reais.",
           },
         },
       ],

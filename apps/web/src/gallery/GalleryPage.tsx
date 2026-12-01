@@ -8466,14 +8466,14 @@ function DesktopBrowserSection() {
     <Section title="Desktop browser" stacked>
       <div className="flex flex-col gap-6">
         <Frame
-          label="Two tabs, the page in front, and a download coming in"
+          label="Two tabs, the page in front, an article, with reader mode in its address, and a download coming in"
           width={640}
           height={520}
         >
           <DesktopBrowserFrame
             state={desktopBrowserAt(
               [
-                sampleDesktopTab("orders"),
+                sampleDesktopTab("orders", { reader: "available" }),
                 sampleDesktopTab("news", {
                   url: "https://news.example/today",
                   title: "Neighborhood News",

@@ -99,6 +99,7 @@ export const sampleDesktopTab = (
   audible: false,
   muted: false,
   media: null,
+  reader: "unavailable",
   // Only the bakery has an icon: every other site shows its letter.
   icon: (change.url ?? "https://bakery.example/").startsWith("https://bakery.example/")
     ? BAKERY_ICON
