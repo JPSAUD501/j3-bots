@@ -260,7 +260,7 @@ export const templateAsksTitle = (template: BotTemplate): boolean =>
  * as the preview did (`templatePermissionMode`), from the model's default
  * when the bot is made, never a copy of what the preview worked out before.
  * A template shared from a bot with no title takes the one the operator
- * typed, `title`, or none when they typed none (decision 0149). Null while
+ * typed, `title`, or none when they typed none (decision 0150). Null while
  * there is no model to make the bot on.
  */
 export const templateSubmission = (

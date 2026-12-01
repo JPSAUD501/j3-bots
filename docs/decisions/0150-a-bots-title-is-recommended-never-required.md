@@ -1,4 +1,4 @@
-# 0149: A bot's title is recommended, never required
+# 0150: A bot's title is recommended, never required
 
 **Status:** Accepted for 0.22. Supersedes, in [0101](0101-a-bot-is-its-name-and-its-title-and-a-helper-waits-behind-the-scenes.md), "A title is required": what `create_bot`, New bot, a template and an edit demanded of a title.
 

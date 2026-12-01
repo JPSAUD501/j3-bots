@@ -62,7 +62,7 @@ type FormState =
  * A name, a title, a look, whether the bot becomes the primary one and
  * whether it stays behind the scenes; the bot asks the rest itself. The name
  * makes it a person, and the title, which the field invites but Create does
- * not need, says what it is for (decision 0149). The look starts as the one
+ * not need, says what it is for (decision 0150). The look starts as the one
  * the server would give it, which sits apart from the bots there are. Create
  * stays focusable while it cannot act, and pressing it then does nothing, as
  * in pairing and the composer.
