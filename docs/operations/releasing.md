@@ -346,3 +346,5 @@ KS_PASS=<password> apksigner sign --ks <keystore> --ks-key-alias <alias> \
 ```
 
 `APP_VARIANT` is needed for the Gradle build too: it bundles the app's config with the JavaScript. Run `pnpm android` afterwards to go back to the development variant, whose prebuild replaces the native project.
+
+CI compiles the app as the release builds it, up to its Kotlin and Java, for every pull request and push to `main` that changes what the APK is made of: the app, the workspace packages it depends on, the dependencies and their patches, or the job itself (`.github/workflows/ci.yml`, `android`). It generates the native project and resolves the Gradle plugins with the release job's own steps, in `.github/actions/android-native`, then runs `./gradlew :app:compileReleaseSources`, which bundles the JavaScript too, since the build's resources take the bundle's images. It packages and signs nothing and reads no secret. A change that touches none of those skips every step, and the job passes. CI keeps Gradle's downloads in the Actions cache, keyed by the lockfile; the release build does not, so it takes nothing from an earlier run.

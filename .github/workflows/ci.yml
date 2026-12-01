@@ -135,6 +135,84 @@ jobs:
       - name: Check the workflows
         run: '"$RUNNER_TEMP/actionlint" -no-color'
 
+  # The Android app's Kotlin and Java, compiled as the release builds them
+  # (the production variant, for arm64), with its JavaScript bundled, since
+  # the build's resources take the bundle's images. Nothing is packaged or
+  # signed, and the job reads no secret. It runs only when the pull request,
+  # or the push to `main`, changes what that build is made of: the app, the
+  # workspace packages it depends on (apps/mobile/package.json, and theirs),
+  # the dependencies and their patches, this workflow or the shared action.
+  # Otherwise every step is skipped and the job still passes, so it can be a
+  # required check without holding up a change that cannot touch the app.
+  android:
+    name: Android (compile)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      APP_VARIANT: production
+    steps:
+      # The pull request's merge into its base and the base as merged, its
+      # first parent.
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      # A pull request is compared with its base, a push with the commit
+      # `main` was at before it. When that commit cannot be had (a branch
+      # just made, or a history rewritten) the job builds.
+      - name: What the change touches
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          base=
+          case "$EVENT" in
+            pull_request) base=HEAD^1 ;;
+            push)
+              if [[ ! "$BEFORE" =~ ^0+$ ]] && git fetch --no-tags --depth=1 origin "$BEFORE"; then
+                base=$BEFORE
+              fi
+              ;;
+          esac
+          if [[ -z "$base" ]]; then
+            echo "Nothing to compare with: building."
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          touched=$(git diff --name-only "$base" HEAD | grep -E '^(apps/mobile/|packages/(client-runtime|contracts|design-tokens|i18n|release)/|patches/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.github/actions/android-native/|\.github/workflows/ci\.yml$)' || true)
+          if [[ -n "$touched" ]]; then
+            printf 'Building for:\n%s\n' "$touched"
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Nothing the app is built from changed: skipping."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Vite+
+        if: steps.changes.outputs.build == 'true'
+        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
+        with:
+          node-version-file: package.json
+          cache: true
+          run-install: true
+
+      - name: Generate the native project and resolve its Gradle plugins
+        if: steps.changes.outputs.build == 'true'
+        uses: ./.github/actions/android-native
+        with:
+          gradle-cache: "true"
+
+      - name: Compile
+        if: steps.changes.outputs.build == 'true'
+        working-directory: apps/mobile/android
+        run: ./gradlew :app:compileReleaseSources --no-daemon -PreactNativeArchitectures=arm64-v8a
+
   desktop:
     name: Desktop smoke
     runs-on: ubuntu-24.04

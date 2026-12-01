@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: Android native project
+description: >-
+  Generates the Android app's native project in apps/mobile/android and
+  resolves its Gradle plugins, ready for a Gradle task. Needs the checkout,
+  the workspace installed and APP_VARIANT set.
+
+inputs:
+  gradle-cache:
+    description: >-
+      "true" keeps Gradle's downloads between runs in the Actions cache.
+      A release build leaves it off.
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Generate the native project
+      shell: bash
+      working-directory: apps/mobile
+      run: vp exec -- expo prebuild --platform android --no-install
+
+    # Gradle's downloads (its distribution, the plugins and the Maven
+    # dependencies), keyed by the lockfile, which pins React Native, Expo and
+    # every library that brings Android code, and by the app's own modules'
+    # build scripts. A key that misses starts from the newest cache of an
+    # earlier key, so a change to the lockfile downloads only what changed.
+    # A pull request's cache is its own, and one from `main` is read by every
+    # pull request.
+    - name: Cache Gradle's downloads
+      if: inputs.gradle-cache == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.gradle/caches
+          ~/.gradle/wrapper
+        key: gradle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/modules/*/android/build.gradle') }}
+        restore-keys: gradle-${{ runner.os }}-${{ runner.arch }}-
+
+    # The build's Gradle plugins come from the Gradle Plugin Portal, which now
+    # and then does not answer for a while, and Gradle's own retries last
+    # seconds. Configuring the build resolves every plugin, so this step does
+    # only that and tries again after a pause; the build then takes the
+    # plugins from Gradle's cache. A failure that outlasts three tries is the
+    # build's own, and Gradle's message says what it is.
+    - name: Resolve the Gradle plugins
+      shell: bash
+      working-directory: apps/mobile/android
+      run: |
+        for try in 1 2 3; do
+          if ./gradlew help --no-daemon -PreactNativeArchitectures=arm64-v8a; then exit 0; fi
+          if ((try < 3)); then
+            echo "::warning::Configuring the build failed (try $try of 3); trying again in $((try * 60)) seconds."
+            sleep $((try * 60))
+          fi
+        done
+        exit 1

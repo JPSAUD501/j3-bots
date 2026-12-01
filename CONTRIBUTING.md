@@ -17,7 +17,7 @@ pnpm test
 pnpm knip        # unused files, dependencies and exports
 ```
 
-These are the checks CI runs on every pull request. CI also builds the release archive for x64 and arm64 and runs it, runs the desktop app's smoke test, and checks that every commit is signed off ([below](#sign-off)).
+These are the checks CI runs on every pull request. CI also builds the release archive for x64 and arm64 and runs it, runs the desktop app's smoke test, compiles the Android app when a change touches what it is built from, and checks that every commit is signed off ([below](#sign-off)).
 
 To run J3 Bots from a checkout, see [Installing J3 Bots: from a checkout](docs/operations/install.md#from-a-checkout).
 

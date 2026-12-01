@@ -424,27 +424,11 @@ jobs:
           VERSION: ${{ needs.draft.outputs.version }}
         run: npm pkg set version="$VERSION"
 
-      - name: Generate the native project
-        working-directory: apps/mobile
-        run: vp exec -- expo prebuild --platform android --no-install
-
-      # The build's Gradle plugins come from the Gradle Plugin Portal, which
-      # now and then does not answer for a while, and Gradle's own retries
-      # last seconds. Configuring the build resolves every plugin, so this
-      # step does only that and tries again after a pause; the build then
-      # takes the plugins from Gradle's cache. A failure that outlasts three
-      # tries is the build's own, and Gradle's message says what it is.
-      - name: Resolve the Gradle plugins
-        working-directory: apps/mobile/android
-        run: |
-          for try in 1 2 3; do
-            if ./gradlew help --no-daemon -PreactNativeArchitectures=arm64-v8a; then exit 0; fi
-            if ((try < 3)); then
-              echo "::warning::Configuring the build failed (try $try of 3); trying again in $((try * 60)) seconds."
-              sleep $((try * 60))
-            fi
-          done
-          exit 1
+      # Without the Gradle cache: what the release builds comes from the
+      # repository and the registries, never from an earlier run's cache,
+      # whose files nothing checks.
+      - name: Generate the native project and resolve its Gradle plugins
+        uses: ./.github/actions/android-native
 
       - name: Build
         working-directory: apps/mobile/android
