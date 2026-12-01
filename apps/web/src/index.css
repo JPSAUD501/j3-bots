@@ -37,6 +37,18 @@
     --controls-end: var(--controls-left);
   }
 
+  /* React and Reply beside a message's bubble (MessageBubble.tsx): the size of each, which the
+     bubble leaves them room for, so they never stand past the conversation's edge. On a touch
+     screen each is a touch target. */
+  :root {
+    --message-action: 1.75rem;
+  }
+  @media (pointer: coarse) {
+    :root {
+      --message-action: var(--layout-touch-target);
+    }
+  }
+
   /* The band the controls sit in moves the window wherever no row lies
      (index.html), and what floats over it, a menu or a list, never does. */
   #window-band {

@@ -90,3 +90,28 @@ describe("reactions under a message", () => {
     expect(container.querySelectorAll("button")).toHaveLength(0);
   });
 });
+
+describe("React and Reply beside a bubble", () => {
+  // The web's tests draw no layout: what keeps the two inside the conversation is that they and
+  // the room the bubble leaves them are one size, which a touch screen makes a touch target.
+  it("take the room the bubble leaves them, at whatever size a touch screen gives them", () => {
+    act(() =>
+      root.render(
+        <MessageBubble
+          message={message("2026-11-27T10:00:00Z", scout, "Booked", { reactions })}
+          position="single"
+          onOpenAttachment={() => {}}
+          onRetry={() => {}}
+          onReact={() => {}}
+          reply={{ onReply: () => {}, full: false }}
+        />,
+      ),
+    );
+    const sizes = ["React", "Reply"].map(
+      (label) => button(label)?.className.match(/\bsize-\S+/)?.[0],
+    );
+    expect(sizes).toEqual(["size-(--message-action)", "size-(--message-action)"]);
+    const bubble = button("React")?.closest("[class*='max-w-']");
+    expect(bubble?.className).toContain("calc(100%-2*var(--message-action)-0.5rem)");
+  });
+});

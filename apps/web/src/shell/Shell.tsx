@@ -909,12 +909,13 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
         ) : (
           // Reversed, so the view stays pinned to the newest entry as entries arrive. One per
           // conversation, so each opens at its own end rather than where the last one was left,
-          // and settles in as it opens.
+          // and settles in as it opens. It scrolls up and down only: nothing in it is laid out
+          // past its sides, and something that came to would not make it scroll sideways.
           <div ref={setAppArea} className="relative flex min-h-0 flex-1 flex-col">
             <div
               key={`timeline:${rosterKeyText(key)}`}
               ref={setTimeline}
-              className="conversation-open flex min-h-0 flex-1 flex-col-reverse overflow-y-auto [overflow-anchor:auto]"
+              className="conversation-open flex min-h-0 flex-1 flex-col-reverse overflow-x-hidden overflow-y-auto [overflow-anchor:auto]"
             >
               <div
                 className={cn(
