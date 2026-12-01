@@ -21,6 +21,7 @@ const previews: Feature = {
     en: "Settings → Notifications → Show what the bot wrote.",
     "pt-BR": "Configurações → Notificações → Mostrar o que o bot escreveu.",
   },
+  pulls: [541],
 };
 
 export const v0_22_0: ReleaseNotes = {
