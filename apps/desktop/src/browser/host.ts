@@ -56,6 +56,7 @@ import {
 import type { BrowserPresence } from "@j3-bots/desktop-bridge";
 import { cookieKeyOf, makeCookieLedger } from "./cookies.ts";
 import { freeName, savedName } from "./files.ts";
+import { helloEvents } from "./helloEvents.ts";
 import { followIcon } from "./icons.ts";
 import { BROWSER_PARTITION, PRIVATE_PARTITION_PREFIX, pageMayGo } from "./policy.ts";
 import { makeTabDrawing, type TabDrawing } from "./presence.ts";
@@ -98,8 +99,8 @@ export type LocalBrowserEvent =
 
 /** The desktop's browser, for the server's link and for the app's own view of it. */
 export interface DesktopBrowser {
-  /** The page host the server drives, as the device `device`. */
-  readonly hostFor: (device: DeviceId) => PageHost;
+  /** The page host the server drives over one link, as the device `device`: for as long as the scope lives. */
+  readonly hostFor: (device: DeviceId) => Effect.Effect<PageHost, never, Scope.Scope>;
   readonly tab: (ref: BrowserTabRef) => DesktopTab | undefined;
   /** The icon the tab shows: its site's, once its page named one. */
   readonly icon: (ref: BrowserTabRef) => BrowserTabIcon | null;
@@ -1103,7 +1104,9 @@ export const makeDesktopBrowser = (options: {
           : Effect.scoped(Effect.andThen(entry.drawing.hidden, capture));
       });
 
-    const hostFor = (device: DeviceId): PageHost => {
+    const hostFor = Effect.fn("DesktopBrowser.hostFor")(function* (
+      device: DeviceId,
+    ): Effect.fn.Return<PageHost, never, Scope.Scope> {
       /** The shared tabs the last hello named. */
       let named: ReadonlyArray<BrowserTabRef> = [];
       /** `device`'s server heard of the tab: told again, it is no longer one opened again. */
@@ -1113,6 +1116,9 @@ export const makeDesktopBrowser = (options: {
         entry.heardBy = device;
         entry.restoredFor = null;
       };
+      // What is told from the hello on waits for the server to ask for the events, as tabs of the
+      // last run go on opening again meanwhile.
+      const told = yield* helloEvents(toServer);
       return {
         hello: Effect.gen(function* () {
           // A link starts with its hello: what a link that ended asked for no longer holds, so no
@@ -1124,17 +1130,19 @@ export const makeDesktopBrowser = (options: {
               discard: true,
             },
           );
+          // The tabs as they are now: whatever is told from here on reaches the server after them.
+          const listed = yield* told.hello(Effect.sync(reported));
           const tabs = yield* Effect.forEach(
-            reported().filter((entry) => !entry.tab.private),
+            listed.filter((entry) => !entry.tab.private),
             (entry) => entry.tab.driver.state,
           );
           // A private tab the server asked for, and the pop-ups it opened (the server asks for none
           // today): never one the person opened here.
           const privateTabs = yield* Effect.forEach(
-            reported().filter((entry) => entry.tab.private),
+            listed.filter((entry) => entry.tab.private),
             (entry) => entry.tab.driver.state,
           );
-          const restored = reported()
+          const restored = listed
             .filter((entry) => !entry.tab.private && entry.restoredFor === device)
             .map((entry) => entry.tab.ref);
           named = tabs.map((tab) => tab.tab);
@@ -1170,7 +1178,7 @@ export const makeDesktopBrowser = (options: {
             browserRun,
             tabs,
             ...(privateTabs.length === 0 ? {} : { privateTabs }),
-            icons: reported().flatMap((entry) =>
+            icons: listed.flatMap((entry) =>
               entry.icon === null ? [] : [{ tab: entry.tab.ref, icon: entry.icon }],
             ),
             paints: paintsNow,
@@ -1178,8 +1186,9 @@ export const makeDesktopBrowser = (options: {
           };
         }),
         // A tab opened again after the hello is told as one, to its own device's server alone.
-        // The server takes the events once it took the hello: the tabs the hello named are its.
-        events: Stream.fromPubSub(toServer).pipe(
+        // The server takes the events once it took the hello in: the tabs the hello named are its,
+        // and what was told since the hello listed them comes first.
+        events: told.events.pipe(
           Stream.map((event) =>
             event.type === "tab.opened" && entries.get(event.page.tab)?.restoredFor === device
               ? { ...event, restored: true as const }
@@ -1449,7 +1458,7 @@ export const makeDesktopBrowser = (options: {
             ? Effect.fail(new BrowserHostError({ reason: "unsupported" }))
             : options.extensions.extensionSite(input),
       };
-    };
+    });
 
     // -----------------------------------------------------------------------
     // The app's own view

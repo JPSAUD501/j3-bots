@@ -2292,7 +2292,6 @@ export const serveBrowser = (options: {
       const key = `${asked.server} ${asked.deviceId} ${asked.token}`;
       if (key === linkedAs?.key) return;
       const token = Redacted.make<string>(asked.token);
-      const host = browser.hostFor(asked.deviceId);
       linkedAs = { server: asked.server, key, token };
       yield* SubscriptionRef.set(serverLink, {
         server: asked.server,
@@ -2305,7 +2304,13 @@ export const serveBrowser = (options: {
           origin: asked.server,
           path: HTTP_PATHS.browserHost,
           token,
-          serve: (socket) => serveHostOnSocket(host, socket),
+          // Each connection is a link of its own, with its own hello.
+          serve: (socket) =>
+            Effect.scoped(
+              Effect.flatMap(browser.hostFor(asked.deviceId), (host) =>
+                serveHostOnSocket(host, socket),
+              ),
+            ),
           refused: refuses(asked.server, token),
           onRefused: Effect.andThen(
             forgetSignIns,
