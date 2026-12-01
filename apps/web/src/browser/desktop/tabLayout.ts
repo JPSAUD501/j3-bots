@@ -124,6 +124,24 @@ interface Grouped {
 }
 
 /**
+ * The group a new tab opened at `index` of `order` joins, as in Chrome's
+ * `InsertWebContentsAtImpl` (Read in `tab_strip_model.cc` at d0ae6680):
+ * between two tabs of one group, that group, unless it is collapsed; else
+ * none. Out of it, the strip would keep the group's tabs together and put
+ * the new one after them all, away from where it was asked.
+ */
+export const groupAt = (
+  order: ReadonlyArray<Grouped>,
+  index: number,
+  collapsed: (group: TabGroupId) => boolean,
+): TabGroupId | null => {
+  const before = order[index - 1]?.group ?? null;
+  return before !== null && before === (order[index]?.group ?? null) && !collapsed(before)
+    ? before
+    : null;
+};
+
+/**
  * The group a tab dropped at its place in `order` ends in, as in Chrome:
  * between two tabs of one group, that group, unless it is collapsed; still
  * beside a tab of the group it was in, that one; else none. A pinned tab is

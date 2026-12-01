@@ -19,6 +19,7 @@ import {
   XIcon,
 } from "lucide-react";
 import {
+  type DragEvent as ReactDragEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   useCallback,
@@ -37,12 +38,14 @@ import { reducedMotion } from "../../lib/motion";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import type { BarPresence } from "./presence/bar";
 import { InUse, useInUse } from "./permissions/InUse";
+import { droppedInput, dropsInto, opensDropped } from "./drop";
 import { SiteTile } from "./SiteTile";
 import { tabName } from "./state";
 import { stripMotion } from "./stripMotion";
 import {
   GAP,
   groupAfterMove,
+  groupAt,
   indexAt,
   layoutStrip,
   listsTabs,
@@ -65,7 +68,8 @@ import { TabSearch } from "./TabSearch";
 // carries its own mark, in the text's color. In a window that fills the screen
 // the tabs reach its top edge, so a press there still finds one, as in Chrome. A
 // group's tabs sit together after its chip, over a line in its color; a tab
-// dragged between two of them joins it, and one dragged past its edge leaves it.
+// dragged between two of them joins it, and one dragged past its edge leaves it. A link
+// or text dropped on a tab opens in it, and dropped elsewhere on the strip, in a new tab.
 
 /** How far the pointer goes before a press on a tab becomes a drag. */
 const DRAG_START = 5;
@@ -608,7 +612,7 @@ export function TabStrip({
   // goes there.
   const [incoming, setIncoming] = useState<number | null>(null);
   /** Where a tab dragged over the strip at `clientX` goes among the others, and where the gap is. */
-  const gapAt = (ref: BrowserTabRef, clientX: number) => {
+  const gapAt = (ref: BrowserTabRef | null, clientX: number) => {
     // A group's chip is no tab: the index is among the window's tabs.
     const others = base.slots.filter((slot) => slot.ref !== ref && !slot.chip);
     if (layer === null || lists) return { index: others.length, x: null };
@@ -645,6 +649,66 @@ export function TabStrip({
     );
     if (byPointer && unpinned !== undefined) setFrozen(unpinned.width);
     command({ _tag: "close", tab: tab.ref });
+  };
+
+  // -------------------------------------------------------------------------
+  // A link or text dropped on the strip
+
+  /** Where a drop lands: in the tab under it, or else in a new tab. */
+  const [dropOn, setDropOn] = useState<BrowserTabRef | "new" | null>(null);
+  /**
+   * Where a link or text dropped at `event` goes: into the tab under it, or a
+   * new tab between two near a tab's edge, or last on the rest of the strip.
+   */
+  const dropTargetOf = (
+    event: ReactDragEvent<HTMLElement>,
+  ):
+    | { readonly _tag: "tab"; readonly ref: BrowserTabRef }
+    | { readonly _tag: "between"; readonly index: number; readonly x: number | null }
+    | { readonly _tag: "new" } => {
+    const { target } = event;
+    const under = target instanceof Element ? target.closest("[data-tab-ref]") : null;
+    const ref = ordered.find((tab) => tab.ref === under?.getAttribute("data-tab-ref"))?.ref;
+    if (under === null || ref === undefined) return { _tag: "new" };
+    const box = under.getBoundingClientRect();
+    if (dropsInto(event.clientX, box.left, box.width)) return { _tag: "tab", ref };
+    return { _tag: "between", ...gapAt(null, event.clientX) };
+  };
+  const dragOver = (event: ReactDragEvent<HTMLElement>) => {
+    if (!opensDropped(event.dataTransfer.types)) return;
+    event.preventDefault();
+    const target = dropTargetOf(event);
+    const on = target._tag === "tab" ? target.ref : target._tag === "new" ? "new" : null;
+    if (on !== dropOn) setDropOn(on);
+    // Between two tabs, the mark a tab dragged from another window shows.
+    setIncoming(target._tag === "between" ? target.x : null);
+  };
+  const dragLeave = (event: ReactDragEvent<HTMLElement>) => {
+    const into = event.relatedTarget;
+    if (into instanceof Node && event.currentTarget.contains(into)) return;
+    setDropOn(null);
+    setIncoming(null);
+  };
+  const drop = (event: ReactDragEvent<HTMLElement>) => {
+    setDropOn(null);
+    setIncoming(null);
+    if (!opensDropped(event.dataTransfer.types)) return;
+    event.preventDefault();
+    const input = droppedInput(event.dataTransfer);
+    if (input === null) return;
+    const target = dropTargetOf(event);
+    command(
+      target._tag === "tab"
+        ? { _tag: "go", tab: target.ref, input }
+        : target._tag === "between"
+          ? {
+              _tag: "open",
+              input,
+              private: false,
+              at: { index: target.index, group: groupAt(ordered, target.index, collapsed) },
+            }
+          : { _tag: "open", input, private: false },
+    );
   };
 
   // -------------------------------------------------------------------------
@@ -689,6 +753,7 @@ export function TabStrip({
         inFront={tab.ref === front}
         reachesTop={reachesTop && !lists}
         held={drag?.ref === tab.ref}
+        dropOn={dropOn === tab.ref}
         closing={closing}
         faces={presence?.faces(tab.ref)}
         ref={(element) => motion.tab(tab.ref, element)}
@@ -730,7 +795,10 @@ export function TabStrip({
   const newTab = (
     <button
       type="button"
-      className="pressable-round mb-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground [&_svg]:size-4"
+      className={cn(
+        "pressable-round mb-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground [&_svg]:size-4",
+        dropOn === "new" && "bg-muted text-foreground",
+      )}
       aria-label={t("desktopBrowser.newTab")}
       onClick={() => command({ _tag: "open", private: false })}
     >
@@ -749,6 +817,9 @@ export function TabStrip({
         "flex h-10 shrink-0 items-end gap-0.5 px-1.5",
         reachesTop && !lists ? "pt-0" : "pt-1.5",
       )}
+      onDragOver={dragOver}
+      onDragLeave={dragLeave}
+      onDrop={drop}
       onPointerLeave={() => {
         setFrozen(null);
         window.clearTimeout(previewTimer.current);
@@ -926,6 +997,7 @@ function Tab({
   inFront,
   reachesTop,
   held,
+  dropOn,
   closing,
   folded,
   groupName,
@@ -948,6 +1020,8 @@ function Tab({
   readonly reachesTop: boolean;
   /** Dragged along the strip: it lies over the tabs it passes. */
   readonly held: boolean;
+  /** A link or text dragged over it opens in it when dropped. */
+  readonly dropOn: boolean;
   /** Drawn closing: it no longer answers. */
   readonly closing: boolean;
   /** In a collapsed group: drawn at no width, it no longer answers. */
@@ -985,6 +1059,7 @@ function Tab({
   return (
     <div
       ref={ref}
+      data-tab-ref={tab.ref}
       inert={closing || folded}
       aria-hidden={folded || undefined}
       style={width === null ? undefined : { width }}
@@ -1007,6 +1082,7 @@ function Tab({
           ? cn("text-foreground", width !== null && "bg-background")
           : "text-muted-foreground hover:bg-muted",
         held && "z-10 bg-background shadow-raised",
+        dropOn && "bg-muted text-foreground outline-2 -outline-offset-2 outline-accent",
       )}
     >
       <button
