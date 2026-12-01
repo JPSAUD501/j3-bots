@@ -31,5 +31,5 @@ export const THEME_GUIDE = [
   `Background: \`background\` is an image in your workspace (JPEG, PNG or WebP, at most ${MAX_THEME_BACKGROUND_SIZE / (1024 * 1024)} MB), shown behind the conversation on every device, under a veil of the canvas so text stays readable. In CSS it is \`var(${THEME_BACKGROUND_VARIABLE})\`. An animated image is refused.`,
   "",
   "Nothing in a theme moves on its own, which would drain batteries: CSS with @keyframes or animation, and an animated image, are refused.",
-  "Saving never applies a theme. Offer it with `say`'s `offer: {apply_theme: <id>}`: your user presses Apply theme on the device they want it on. You cannot see the result: describe what you made and ask how it looks.",
+  "Saving never applies a theme. Offer it with `say`'s `offer: {apply_theme: <id>}`: your user presses Apply theme if they want it, and every device of theirs shows it. You cannot see the result: describe what you made and ask how it looks.",
 ].join("\n");

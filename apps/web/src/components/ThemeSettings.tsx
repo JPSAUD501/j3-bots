@@ -2,14 +2,19 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { type ThemeChoice, themeChoices } from "@j3-bots/client-runtime/presentation";
 import { themeDescription, themeMakerText, themeName } from "@j3-bots/client-runtime/wording";
-import { THEME_NAME_LENGTH, type ThemeDefinition, type ThemeSeed } from "@j3-bots/contracts";
+import {
+  THEME_NAME_LENGTH,
+  type ThemeDefinition,
+  type ThemeId,
+  type ThemeSeed,
+} from "@j3-bots/contracts";
 import { resolveTheme } from "@j3-bots/design-tokens";
 import { PlusIcon } from "lucide-react";
 import { useDeferredValue, useId, useMemo, useState } from "react";
 import { useBots, useI18n } from "../app/context";
 import { cn } from "../lib/cn";
 import { useThemeCssApplies } from "../themes/useThemeCssApplies";
-import { setThemeId, usePreferences } from "../preferences/preferences";
+import { usePreferences } from "../preferences/preferences";
 import { ThemePreview } from "../themes/ThemePreview";
 import { type ShownThemes, useShownThemes, useThemePicture } from "../themes/ThemeRuntime";
 import { Button } from "./ui/button";
@@ -19,10 +24,10 @@ import { lineField } from "./ui/field";
 
 /**
  * Settings → Appearance's themes (decision 0104): every theme drawn small, the
- * one this device shows marked, picked by choosing another. Under them, the
- * one in use: what it is, who made it, and on a server that keeps themes,
- * whether new devices start with it, and for a saved one, Delete. The
- * operator makes their own from two colors.
+ * person's marked, picked by choosing another, which every device of theirs
+ * then shows (decision 0149). Under them, the one in use: what it is, who
+ * made it, and for a saved one, Delete. The operator makes their own from
+ * two colors. Only on a server that keeps themes, which keeps the pick.
  */
 export function ThemeSettings({
   appearance,
@@ -32,7 +37,7 @@ export function ThemeSettings({
 }) {
   const themes = useShownThemes();
   const { theme } = usePreferences();
-  if (themes === null) return null;
+  if (themes === null || !themes.themes.supported) return null;
   return <Themes themes={themes} appearance={appearance ?? theme} />;
 }
 
@@ -45,7 +50,6 @@ function Themes({
 }) {
   const i18n = useI18n();
   const { t } = i18n;
-  const { themeId } = usePreferences();
   const bots = useBots();
   const library = themes.themes.library;
   const choices = useMemo(() => themeChoices(library), [library]);
@@ -70,8 +74,13 @@ function Themes({
     });
   };
 
+  /** Shows `themeId` on every device; it shows here at once, and goes back if the server refuses it. */
+  const pick = (themeId: ThemeId) => {
+    setFailed(false);
+    void themes.intents.pickTheme(themeId).then((result) => setFailed(result._tag === "failed"));
+  };
+
   const saved = shown !== null && shown.origin._tag !== "built-in" ? shown : null;
-  const startsNew = shown !== null && library?.defaultTheme === shown.id;
 
   return (
     <div className="flex flex-col gap-3">
@@ -79,12 +88,10 @@ function Themes({
         <span id={headingId} className="text-xs">
           {t("settings.themes")}
         </span>
-        {themes.themes.supported && (
-          <Button size="sm" variant="ghost-muted" onClick={() => setEditing({ _tag: "new" })}>
-            <PlusIcon aria-hidden />
-            {t("settings.themes.create")}
-          </Button>
-        )}
+        <Button size="sm" variant="ghost-muted" onClick={() => setEditing({ _tag: "new" })}>
+          <PlusIcon aria-hidden />
+          {t("settings.themes.create")}
+        </Button>
       </div>
       <div
         role="radiogroup"
@@ -100,6 +107,7 @@ function Themes({
             checked={shown?.id === choice.id}
             maker={themeMakerText(choice, botList, i18n)}
             load={themes.intents.background}
+            onPick={() => pick(choice.id)}
           />
         ))}
       </div>
@@ -111,23 +119,9 @@ function Themes({
               <span className="text-xs text-muted-foreground">{themeDescription(shown, i18n)}</span>
             )}
           </div>
-          {themes.themes.supported && (
+          {saved !== null && (
             <div className="flex flex-wrap items-center gap-2">
-              {startsNew ? (
-                <span className="text-xs text-muted-foreground">
-                  {t("settings.themes.startsNew")}
-                </span>
-              ) : (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => act(() => themes.intents.setDefault(shown.id))}
-                >
-                  {t("settings.themes.makeStart")}
-                </Button>
-              )}
-              {saved !== null && saved.origin._tag === "operator" && (
+              {saved.origin._tag === "operator" && (
                 <Button
                   size="sm"
                   variant="outline"
@@ -137,27 +131,17 @@ function Themes({
                   {t("settings.themes.edit")}
                 </Button>
               )}
-              {saved !== null && (
-                <Confirm
-                  trigger={<Button size="sm" variant="destructive-outline" disabled={busy} />}
-                  title={t("settings.themes.delete.title", { name: themeName(saved, i18n) })}
-                  body={t("settings.themes.delete.body")}
-                  cancel={t("settings.themes.create.cancel")}
-                  confirm={t("settings.themes.delete.confirm")}
-                  busy={busy}
-                  onConfirm={() =>
-                    act(() =>
-                      themes.intents.remove(saved.id).then((result) => {
-                        // This device goes back to the theme new devices start with.
-                        if (result._tag === "done" && themeId === saved.id) setThemeId(null);
-                        return result;
-                      }),
-                    )
-                  }
-                >
-                  {t("settings.themes.delete", { name: themeName(saved, i18n) })}
-                </Confirm>
-              )}
+              <Confirm
+                trigger={<Button size="sm" variant="destructive-outline" disabled={busy} />}
+                title={t("settings.themes.delete.title", { name: themeName(saved, i18n) })}
+                body={t("settings.themes.delete.body")}
+                cancel={t("settings.themes.create.cancel")}
+                confirm={t("settings.themes.delete.confirm")}
+                busy={busy}
+                onConfirm={() => act(() => themes.intents.remove(saved.id))}
+              >
+                {t("settings.themes.delete", { name: themeName(saved, i18n) })}
+              </Confirm>
             </div>
           )}
         </div>
@@ -174,6 +158,7 @@ function Themes({
         editing={editing}
         onClose={() => setEditing(null)}
         save={themes.intents.save}
+        apply={pick}
       />
     </div>
   );
@@ -187,6 +172,7 @@ function ThemeOption({
   checked,
   maker,
   load,
+  onPick,
 }: {
   readonly choice: ThemeChoice;
   readonly appearance: "light" | "dark";
@@ -194,6 +180,7 @@ function ThemeOption({
   readonly checked: boolean;
   readonly maker: string | null;
   readonly load: ShownThemes["intents"]["background"];
+  readonly onPick: () => void;
 }) {
   const i18n = useI18n();
   const picture = useThemePicture(choice, load);
@@ -210,7 +197,7 @@ function ThemeOption({
         name={name}
         value={choice.id}
         checked={checked}
-        onChange={() => setThemeId(choice.id)}
+        onChange={onPick}
         className="sr-only"
       />
       <ThemePreview
@@ -243,10 +230,12 @@ function ThemeFormDialog({
   editing,
   onClose,
   save,
+  apply,
 }: {
   readonly editing: ThemeEditing | null;
   readonly onClose: () => void;
   readonly save: ShownThemes["intents"]["save"];
+  readonly apply: (themeId: ThemeId) => void;
 }) {
   const titleId = useId();
   const { t } = useI18n();
@@ -272,6 +261,7 @@ function ThemeFormDialog({
               key={editing._tag === "edit" ? editing.choice.id : "new"}
               editing={editing}
               save={save}
+              apply={apply}
               onDone={onClose}
             />
           )}
@@ -290,15 +280,17 @@ const seedOf = (seed: ThemeSeed): string => (typeof seed === "string" ? seed : s
  * The form a theme is made from: a name and two colors, its background and
  * its accent, with the theme drawn in light and dark as they change, and
  * whether it had to be adjusted to stay readable, or cannot be. A saved
- * theme is applied on this device, as the operator made it to use it.
+ * theme is applied, on every device, as the operator made it to use it.
  */
 export function ThemeForm({
   editing,
   save,
+  apply,
   onDone,
 }: {
   readonly editing: ThemeEditing;
   readonly save: ShownThemes["intents"]["save"];
+  readonly apply: (themeId: ThemeId) => void;
   readonly onDone: () => void;
 }) {
   const { t } = useI18n();
@@ -336,7 +328,7 @@ export function ThemeForm({
         setFailed(true);
         return;
       }
-      setThemeId(result.value.id);
+      apply(result.value.id);
       onDone();
     });
   };

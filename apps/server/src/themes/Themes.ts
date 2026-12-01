@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  Appearance,
   BotId,
   type CommandId,
   type Conflict,
@@ -104,8 +105,9 @@ const idStem = (name: string): string => {
 };
 
 /**
- * The themes the operator and the bots saved, and the theme a device shows
- * until its person picks one (decision 0104). A theme is its definition;
+ * The themes the operator and the bots saved (decision 0104), and the
+ * person's look, which every device shows (decision 0149): their theme and
+ * light, dark or the system's. A theme is its definition;
  * every client derives its palettes with `@j3-bots/design-tokens`, as the
  * server checks them here, so a theme saved is one every client can show.
  * The eight built-ins live in the clients and are never stored.
@@ -131,16 +133,21 @@ export class Themes extends Context.Service<
       readonly themeId?: ThemeId;
       readonly definition: ThemeDefinition;
     }) => Effect.Effect<SavedTheme, Invalid | NotFound | Conflict>;
-    /** Deletes a saved theme and its image; a default that named it becomes the stock theme. */
+    /** Deletes a saved theme and its image; a look that named it takes the stock theme. */
     readonly remove: (input: {
       readonly commandId: CommandId;
       readonly themeId: ThemeId;
     }) => Effect.Effect<void, NotFound | Conflict>;
-    /** The theme a device shows until its person picks one. `NotFound("theme")` for none. */
+    /** The person's theme, on every device. `NotFound("theme")` for none. */
     readonly setDefault: (input: {
       readonly commandId: CommandId;
       readonly themeId: ThemeId;
     }) => Effect.Effect<void, NotFound | Conflict>;
+    /** The person's light, dark or the system's, on every device. */
+    readonly setAppearance: (input: {
+      readonly commandId: CommandId;
+      readonly appearance: Appearance;
+    }) => Effect.Effect<void, Conflict>;
     /**
      * Saves a new theme a bot made, under `themeId`, with `background`
      * behind it. A bot never changes a saved theme: a person may have
@@ -189,10 +196,10 @@ export const layer = Layer.effect(
         WHERE t.id = ${id}
       `,
     });
-    const defaultRow = SqlSchema.findOne({
+    const lookRow = SqlSchema.findOne({
       Request: Schema.Void,
-      Result: Schema.Struct({ default_theme: ThemeId }),
-      execute: () => sql`SELECT default_theme FROM settings`,
+      Result: Schema.Struct({ default_theme: ThemeId, appearance: Appearance }),
+      execute: () => sql`SELECT default_theme, appearance FROM settings`,
     });
     const countRow = SqlSchema.findOne({
       Request: Schema.Void,
@@ -218,8 +225,12 @@ export const layer = Layer.effect(
 
     const load = Effect.gen(function* () {
       const rows = yield* listRows(undefined);
-      const { default_theme } = yield* defaultRow(undefined);
-      return { themes: rows.map(toSaved), defaultTheme: default_theme } satisfies ThemeLibrary;
+      const look = yield* lookRow(undefined);
+      return {
+        themes: rows.map(toSaved),
+        defaultTheme: look.default_theme,
+        appearance: look.appearance,
+      } satisfies ThemeLibrary;
     }).pipe(Effect.orDie);
 
     const current = yield* SubscriptionRef.make(yield* load);
@@ -339,6 +350,23 @@ export const layer = Layer.effect(
       yield* publish;
     });
 
+    const setAppearance = Effect.fn("Themes.setAppearance")(function* (input: {
+      readonly commandId: CommandId;
+      readonly appearance: Appearance;
+    }) {
+      yield* receipts.once({
+        commandId: input.commandId,
+        method: "theme.setAppearance",
+        payload: input,
+        result: Schema.Void,
+        apply: sql`UPDATE settings SET appearance = ${input.appearance}`.pipe(
+          Effect.orDie,
+          Effect.asVoid,
+        ),
+      });
+      yield* publish;
+    });
+
     const saveFromBot = Effect.fn("Themes.saveFromBot")(function* (input: {
       readonly commandId: CommandId;
       readonly botId: BotId;
@@ -414,6 +442,7 @@ export const layer = Layer.effect(
       save,
       remove,
       setDefault,
+      setAppearance,
       saveFromBot,
       background,
     });

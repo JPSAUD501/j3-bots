@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Dialog } from "@base-ui/react/dialog";
 import {
+  type Appearance,
   type Connector,
   type Device,
   isLoopbackHost,
@@ -62,13 +63,8 @@ import {
 import { type ProfileEdits, useProfileForm } from "@j3-bots/client-runtime/react";
 import { useI18n, usePresentation } from "../app/context";
 import { type KeyWith, LANGUAGE_NAMES } from "@j3-bots/i18n";
-import {
-  setAppearance,
-  setLanguage,
-  usePreferences,
-  type Appearance,
-  type LanguageChoice,
-} from "../preferences/preferences";
+import { setLanguage, usePreferences, type LanguageChoice } from "../preferences/preferences";
+import { usePickAppearance } from "../themes/ThemeRuntime";
 import {
   requestNotificationAccess,
   useNotificationAccess,
@@ -1645,10 +1641,14 @@ function LocalServerUpdateLine({ local }: { local: DesktopLocal }) {
   }
 }
 
-/** The theme and the language, kept on this device only. */
+/**
+ * Light or dark and the theme, which every device of the person's shows
+ * (decision 0149), and the language, this device's own.
+ */
 function AppearanceSection() {
   const { t } = useI18n();
   const { appearance, language } = usePreferences();
+  const pickAppearance = usePickAppearance();
   const appearanceId = useId();
   const languageId = useId();
   const appearances: ReadonlyArray<{ value: Appearance; label: string }> = [
@@ -1670,7 +1670,7 @@ function AppearanceSection() {
         <Segmented
           value={appearance}
           options={appearances}
-          onChange={setAppearance}
+          onChange={pickAppearance}
           labelledBy={appearanceId}
         />
       </div>

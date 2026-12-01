@@ -2,7 +2,12 @@
 import { type ThemeChoice, themeChoices } from "@j3-bots/client-runtime/presentation";
 import { useConnection } from "@j3-bots/client-runtime/react";
 import { themeDescription, themeMakerText, themeName } from "@j3-bots/client-runtime/wording";
-import { THEME_NAME_LENGTH, type ThemeDefinition, type ThemeSeed } from "@j3-bots/contracts";
+import {
+  THEME_NAME_LENGTH,
+  type ThemeDefinition,
+  type ThemeId,
+  type ThemeSeed,
+} from "@j3-bots/contracts";
 import { resolveTheme } from "@j3-bots/design-tokens";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -12,7 +17,6 @@ import { FormScreen, Problem, Section, TextField, useDiscardGuard } from "../com
 import { useConfirm } from "../confirm.tsx";
 import { useI18n } from "../i18n.ts";
 import type { Navigation, Screens } from "../navigation.tsx";
-import { setThemeId, usePreferences } from "../preferences.ts";
 import { useBots } from "../presentation.tsx";
 import { PressScale } from "../press.tsx";
 import { Text, TextInput } from "../text.tsx";
@@ -28,15 +32,16 @@ const COLUMNS = 2;
 
 /**
  * Settings → Appearance's themes (decision 0104): every theme drawn small, in
- * the appearance this phone shows, the one in use marked, picked by tapping
- * another. Under them, the one in use: what it is, and on a server that keeps
- * themes, whether new devices start with it, and for a saved one, Delete. The
- * operator makes their own from two colors.
+ * the appearance this phone shows, the person's marked, picked by tapping
+ * another, which every device of theirs then shows (decision 0149). Under
+ * them, the one in use: what it is, and for a saved one, Delete. The operator
+ * makes their own from two colors. Only on a server that keeps themes, which
+ * keeps the pick.
  */
 export function ThemesSection() {
   const themes = useShownThemes();
   const appearance = useColorScheme() === "dark" ? "dark" : "light";
-  if (themes === null) return null;
+  if (themes === null || !themes.supported) return null;
   return <Themes themes={themes} appearance={appearance} />;
 }
 
@@ -49,7 +54,6 @@ function Themes({
 }) {
   const i18n = useI18n();
   const { t } = i18n;
-  const { themeId } = usePreferences();
   const bots = useBots();
   const navigation = useNavigation<Navigation>();
   const confirm = useConfirm();
@@ -67,7 +71,6 @@ function Themes({
   }, [choices]);
   const shown = themes.shown;
   const saved = shown !== null && shown.origin._tag !== "built-in" ? shown : null;
-  const startsNew = shown !== null && library?.defaultTheme === shown.id;
   const styledElsewhere = choices.some((choice) => choice.definition.css !== undefined);
 
   const act = (run: () => Promise<{ readonly _tag: "done" | "failed" }>) => {
@@ -77,6 +80,12 @@ function Themes({
       setBusy(false);
       setFailed(result._tag === "failed");
     });
+  };
+
+  /** Shows `themeId` on every device; it shows here at once, and goes back if the server refuses it. */
+  const pick = (themeId: ThemeId) => {
+    setFailed(false);
+    void themes.client.pickTheme(themeId).then((result) => setFailed(result._tag === "failed"));
   };
 
   return (
@@ -95,6 +104,7 @@ function Themes({
                 appearance={appearance}
                 checked={shown?.id === choice.id}
                 maker={themeMakerText(choice, botList, i18n)}
+                onPick={() => pick(choice.id)}
               />
             ))}
             {/* The last row keeps the grid's widths. */}
@@ -117,21 +127,9 @@ function Themes({
               <Text className="text-xs text-muted-foreground">{themeDescription(shown, i18n)}</Text>
             )}
           </View>
-          {themes.supported && (
+          {saved !== null && (
             <View className="flex-row flex-wrap items-center gap-2">
-              {startsNew ? (
-                <Text className="text-xs text-muted-foreground">
-                  {t("settings.themes.startsNew")}
-                </Text>
-              ) : (
-                <Button
-                  variant="outline"
-                  label={t("settings.themes.makeStart")}
-                  disabled={busy}
-                  onPress={() => act(() => themes.client.setDefault(shown.id))}
-                />
-              )}
-              {saved !== null && saved.origin._tag === "operator" && (
+              {saved.origin._tag === "operator" && (
                 <Button
                   variant="outline"
                   label={t("settings.themes.edit")}
@@ -139,43 +137,32 @@ function Themes({
                   onPress={() => navigation.navigate("themeForm", { themeId: saved.id })}
                 />
               )}
-              {saved !== null && (
-                <Button
-                  variant="destructive"
-                  label={t("settings.themes.delete", { name: themeName(saved, i18n) })}
-                  disabled={busy}
-                  onPress={() =>
-                    confirm({
-                      title: t("settings.themes.delete.title", { name: themeName(saved, i18n) }),
-                      body: t("settings.themes.delete.body"),
-                      cancel: t("settings.themes.create.cancel"),
-                      confirm: t("settings.themes.delete.confirm"),
-                      onConfirm: () =>
-                        act(() =>
-                          themes.client.remove(saved.id).then((result) => {
-                            // This phone goes back to the theme new devices start with.
-                            if (result._tag === "done" && themeId === saved.id) setThemeId(null);
-                            return result;
-                          }),
-                        ),
-                    })
-                  }
-                />
-              )}
+              <Button
+                variant="destructive"
+                label={t("settings.themes.delete", { name: themeName(saved, i18n) })}
+                disabled={busy}
+                onPress={() =>
+                  confirm({
+                    title: t("settings.themes.delete.title", { name: themeName(saved, i18n) }),
+                    body: t("settings.themes.delete.body"),
+                    cancel: t("settings.themes.create.cancel"),
+                    confirm: t("settings.themes.delete.confirm"),
+                    onConfirm: () => act(() => themes.client.remove(saved.id)),
+                  })
+                }
+              />
             </View>
           )}
         </View>
       )}
       <Problem>{failed ? t("settings.themes.failed") : null}</Problem>
-      {themes.supported && (
-        <View className="flex-row">
-          <Button
-            variant="secondary"
-            label={t("settings.themes.create")}
-            onPress={() => navigation.navigate("themeForm", { themeId: null })}
-          />
-        </View>
-      )}
+      <View className="flex-row">
+        <Button
+          variant="secondary"
+          label={t("settings.themes.create")}
+          onPress={() => navigation.navigate("themeForm", { themeId: null })}
+        />
+      </View>
     </Section>
   );
 }
@@ -186,11 +173,13 @@ function ThemeOption({
   appearance,
   checked,
   maker,
+  onPick,
 }: {
   readonly choice: ThemeChoice;
   readonly appearance: Appearance;
   readonly checked: boolean;
   readonly maker: string | null;
+  readonly onPick: () => void;
 }) {
   const i18n = useI18n();
   const name = themeName(choice, i18n);
@@ -202,7 +191,7 @@ function ThemeOption({
       accessibilityState={{ checked }}
       accessibilityLabel={name}
       {...(maker === null ? {} : { accessibilityHint: maker })}
-      onPress={() => setThemeId(choice.id)}
+      onPress={onPick}
       className={`gap-1 rounded-xl p-1.5 ${checked ? "bg-muted" : ""}`}
     >
       <ThemePreview
@@ -271,6 +260,7 @@ export function ThemeFormScreen({ navigation, route }: Props) {
       key={choice?.id ?? "new"}
       before={choice}
       save={themes.client.save}
+      apply={themes.client.pickTheme}
       onClose={navigation.goBack}
     />
   );
@@ -290,15 +280,17 @@ const seedOf = (seed: ThemeSeed): string => (typeof seed === "string" ? seed : s
  * The form a theme is made from: a name and two colors, its background and
  * its accent, with the theme drawn in light and dark as they change, and
  * whether it had to be adjusted to stay readable, or cannot be. A saved
- * theme is applied on this phone, as the operator made it to use it.
+ * theme is applied, on every device, as the operator made it to use it.
  */
 function ThemeForm({
   before,
   save,
+  apply,
   onClose,
 }: {
   readonly before: ThemeChoice | null;
   readonly save: ShownThemes["client"]["save"];
+  readonly apply: ShownThemes["client"]["pickTheme"];
   readonly onClose: () => void;
 }) {
   const { t } = useI18n();
@@ -338,7 +330,7 @@ function ThemeForm({
         setFailed(true);
         return;
       }
-      setThemeId(result.value.id);
+      void apply(result.value.id);
       leave(onClose);
     });
   };

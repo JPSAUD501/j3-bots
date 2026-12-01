@@ -211,6 +211,7 @@ export {
   type SecretsView,
 } from "./stores/Secrets.ts";
 export type { Synced } from "./stores/synced.ts";
+export type { Look } from "./stores/Themes.ts";
 export {
   type PairConversation,
   type PairConversationState,

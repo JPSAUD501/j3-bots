@@ -1,8 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { shownTheme, type ThemeChoice, themePalettes } from "@j3-bots/client-runtime/presentation";
+import type { Appearance } from "@j3-bots/contracts";
 import type { Palette } from "@j3-bots/design-tokens";
-import { createContext, type ReactNode, use, useEffect, useMemo, useState } from "react";
-import { showLook, usePreferences } from "../preferences/preferences";
+import {
+  createContext,
+  type ReactNode,
+  use,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { showAppearance, showLook } from "../preferences/preferences";
 import type { ThemesIntents, ThemesView } from "../shell/data";
 import { applyBackground } from "./look";
 import { lookOf } from "./lookOf";
@@ -57,11 +66,11 @@ export function useThemePicture(
   return drawn.key === key ? drawn.url : null;
 }
 
-/** The server's themes and the one this device shows, for what offers or picks one. */
+/** The server's themes and the one the person's devices show, for what offers or picks one. */
 export interface ShownThemes {
   readonly themes: ThemesView;
   readonly intents: ThemesIntents;
-  /** The theme this device shows; null while the library it may be in is on its way. */
+  /** The person's theme; null while the library it may be in is on its way. */
   readonly shown: ThemeChoice | null;
 }
 
@@ -92,11 +101,29 @@ export function useShownPalette(appearance: "light" | "dark"): Palette | undefin
 }
 
 /**
- * Shows on this page the theme this device shows (decision 0104): the one its
- * person picked, else the server's default, with its picture behind the
- * conversation, and gives it to everything under it. The look is kept, so the
- * next page starts in it. While the library is on its way, the page keeps the
- * look it started with.
+ * Picks `appearance` for the person (decision 0149): this page shows it at
+ * once, and every other device once the server has it. A server that keeps
+ * no appearance leaves it this browser's own.
+ */
+export function usePickAppearance(): (appearance: Appearance) => void {
+  const themes = use(ShownThemesContext);
+  const kept = themes !== null && themes.themes.look?.appearance != null;
+  const pick = themes?.intents.pickAppearance;
+  return useCallback(
+    (appearance: Appearance) => {
+      showAppearance(appearance);
+      if (kept && pick !== undefined) void pick(appearance);
+    },
+    [kept, pick],
+  );
+}
+
+/**
+ * Shows on this page the person's look, which every device of theirs shows
+ * (decisions 0104 and 0149): their theme, with its picture behind the
+ * conversation, and light, dark or the system's, and gives the theme to
+ * everything under it. Both are kept, so the next page starts in them. While
+ * the library is on its way, the page keeps the look it started with.
  */
 export function ThemeRuntime({
   themes,
@@ -107,7 +134,8 @@ export function ThemeRuntime({
   readonly intents: ThemesIntents;
   readonly children: ReactNode;
 }) {
-  const { themeId } = usePreferences();
+  const themeId = themes.look?.theme ?? null;
+  const appearance = themes.look?.appearance ?? null;
   const shown = useMemo(
     () => shownTheme(themeId, themes.library, themes.known),
     [themeId, themes.library, themes.known],
@@ -115,6 +143,9 @@ export function ThemeRuntime({
   useEffect(() => {
     if (shown !== null) showLook(lookOf(shown, true));
   }, [shown]);
+  useEffect(() => {
+    if (appearance !== null) showAppearance(appearance);
+  }, [appearance]);
   const picture = useThemePicture(shown, intents.background);
   useEffect(() => {
     applyBackground(picture);

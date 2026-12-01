@@ -68,7 +68,7 @@ A saved theme may carry one still image, JPEG, PNG or WebP of at most 4 MiB, set
 
 ## How a client draws a theme
 
-The theme a device shows is its person's pick, kept on the device, else the server's default, else Palco. A device that picked a saved theme deleted since falls back the same way.
+Every device shows the person's theme, which the server keeps ([decision 0149](../decisions/0149-the-persons-look-is-one-kept-by-the-server.md)), else Palco; a client from before 0.22 keeps its own pick. While the server's library is on its way, a device shows the look it showed last.
 
 - **Web and desktop.** The page adds two stylesheets over the generated one: the theme's two palettes as the same custom properties, on `:root[data-theme]`, so they win whichever sheet loads last, and after it the theme's own CSS. They are kept in local storage, and `index.html` puts it back before the first paint, so a reload never flashes the stock look; every page of the app, quick access included, follows a change through the storage event. The desktop app is told the theme's canvas and surface with the appearance, and its windows fill with them before the page paints. A visual's document and a connector's app get the theme's palette.
 - **Android.** The app hands both palettes to Uniwind as its theme's variables, which repaints without a reload, and keeps them for the next launch.

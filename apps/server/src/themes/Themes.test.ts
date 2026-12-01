@@ -67,7 +67,7 @@ it.effect("saves a bot's theme, tells it what moved, and lists it as that bot's"
     const read = yield* callAs(ana.id, "theme_read", { theme: "dusk" });
     assert.deepInclude(read._tag === "result" ? read.value : null, {
       saved: [{ id: "dusk", name: "Dusk", madeBy: "you", hasBackground: false }],
-      defaultTheme: "palco",
+      inUse: "palco",
     });
   }).pipe(Effect.provide(TestDomain.layer)),
 );
@@ -166,22 +166,24 @@ it.effect("keeps a theme's image from the bot's workspace, served by its revisio
   }).pipe(Effect.provide(TestDomain.layer)),
 );
 
-it.effect("names a new theme from its name, and resets the default when it is deleted", () =>
-  Effect.gen(function* () {
-    const themes = yield* Themes;
-    const definition = { name: "Céu de Março", canvas: "#0d1720", accent: "#8fb4ff" };
-    const first = yield* themes.save({ commandId: CommandId.make("cmd-1"), definition });
-    const second = yield* themes.save({ commandId: CommandId.make("cmd-2"), definition });
-    assert.deepStrictEqual([first.id, second.id], ["ceu-de-marco", "ceu-de-marco-2"]);
+it.effect(
+  "names a new theme from its name, and puts the stock theme back in the look when it is deleted",
+  () =>
+    Effect.gen(function* () {
+      const themes = yield* Themes;
+      const definition = { name: "Céu de Março", canvas: "#0d1720", accent: "#8fb4ff" };
+      const first = yield* themes.save({ commandId: CommandId.make("cmd-1"), definition });
+      const second = yield* themes.save({ commandId: CommandId.make("cmd-2"), definition });
+      assert.deepStrictEqual([first.id, second.id], ["ceu-de-marco", "ceu-de-marco-2"]);
 
-    yield* themes.setDefault({ commandId: CommandId.make("cmd-3"), themeId: first.id });
-    assert.strictEqual((yield* themes.library).defaultTheme, "ceu-de-marco");
-    yield* themes.remove({ commandId: CommandId.make("cmd-4"), themeId: first.id });
-    assert.strictEqual((yield* themes.library).defaultTheme, "palco");
+      yield* themes.setDefault({ commandId: CommandId.make("cmd-3"), themeId: first.id });
+      assert.strictEqual((yield* themes.library).defaultTheme, "ceu-de-marco");
+      yield* themes.remove({ commandId: CommandId.make("cmd-4"), themeId: first.id });
+      assert.strictEqual((yield* themes.library).defaultTheme, "palco");
 
-    const missing = yield* themes
-      .setDefault({ commandId: CommandId.make("cmd-5"), themeId: first.id })
-      .pipe(Effect.flip);
-    assert.deepInclude(missing, { _tag: "NotFound", resource: "theme" });
-  }).pipe(Effect.provide(TestDomain.layer)),
+      const missing = yield* themes
+        .setDefault({ commandId: CommandId.make("cmd-5"), themeId: first.id })
+        .pipe(Effect.flip);
+      assert.deepInclude(missing, { _tag: "NotFound", resource: "theme" });
+    }).pipe(Effect.provide(TestDomain.layer)),
 );

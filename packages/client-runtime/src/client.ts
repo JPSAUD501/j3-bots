@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type {
+  Appearance,
   AppWriteOp,
   BotAppId,
   BotAppLibrary,
@@ -452,16 +453,20 @@ export interface SkillsClient {
   readonly remove: (scope: SkillScope, name: SkillName) => Promise<Actions.IntentResult>;
 }
 
-/** The themes the server keeps and its default; see `Themes`. */
+/** The themes the server keeps and the person's look; see `Themes`. */
 export interface ThemesClient {
   readonly supported: Readable<boolean>;
   readonly state: Readable<Synced<ThemeLibrary>>;
+  /** The look every device of the person's shows, with this device's picks on their way. */
+  readonly look: Readable<Themes.Look | null>;
   readonly save: (
     definition: ThemeDefinition,
     themeId?: ThemeId,
   ) => Promise<Actions.IntentResult<SavedTheme>>;
   readonly remove: (themeId: ThemeId) => Promise<Actions.IntentResult>;
-  readonly setDefault: (themeId: ThemeId) => Promise<Actions.IntentResult>;
+  readonly pickTheme: (themeId: ThemeId) => Promise<Actions.IntentResult>;
+  /** On a server whose look has an appearance (`look`'s is not null). */
+  readonly pickAppearance: (appearance: Appearance) => Promise<Actions.IntentResult>;
   /** A saved theme's background image, at the revision the library names. */
   readonly background: (themeId: ThemeId, background: ThemeBackground) => Promise<DownloadResult>;
 }
@@ -1577,9 +1582,11 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
     themes: {
       supported: services.themes.supported,
       state: services.themes.state,
+      look: services.themes.look,
       save: (definition, themeId) => run.promise(services.themes.save(definition, themeId)),
       remove: (themeId) => run.promise(services.themes.remove(themeId)),
-      setDefault: (themeId) => run.promise(services.themes.setDefault(themeId)),
+      pickTheme: (themeId) => run.promise(services.themes.pickTheme(themeId)),
+      pickAppearance: (appearance) => run.promise(services.themes.pickAppearance(appearance)),
       background: (themeId, background) =>
         run.promise(downloaded(services.files.themeBackground(themeId, background))),
     },

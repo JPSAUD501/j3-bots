@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { type Language, LANGUAGES, ThemeId } from "@j3-bots/contracts";
+import { type Appearance, type Language, LANGUAGES } from "@j3-bots/contracts";
 import { createI18n, type I18n, resolveLocale } from "@j3-bots/i18n";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -9,15 +9,17 @@ import { useSyncExternalStore } from "react";
 import { Uniwind } from "uniwind";
 import { keepNightMode } from "./platform/nightMode.ts";
 
-// The operator's appearance, theme and language for this phone, and whether
-// a conversation shows its browsing bar. The appearance
-// and the language default to following the system, and the theme to the one
-// the server starts new devices with. They are the phone's, not a pairing's:
-// signing out keeps them. They are read synchronously, before the first
-// screen, from expo-sqlite's key-value store, which is a database of its own.
+// The appearance this phone shows, its language, and whether a conversation
+// shows its browsing bar. The appearance is the person's, which the server
+// keeps and every device follows (decision 0149, themes/ThemeRuntime.tsx):
+// the phone keeps the one it showed last, so the app starts in it before the
+// server answers. The language and the bar are the phone's own. The
+// appearance and the language default to following the system. They are the
+// phone's, not a pairing's: signing out keeps them. They are read
+// synchronously, before the first screen, from expo-sqlite's key-value store,
+// which is a database of its own.
 
-const Appearance = Schema.Literals(["system", "light", "dark"]);
-export type Appearance = typeof Appearance.Type;
+const AppearanceChoice = Schema.Literals(["system", "light", "dark"]);
 
 const LanguageChoice = Schema.Literals(["system", ...LANGUAGES]);
 export type LanguageChoice = typeof LanguageChoice.Type;
@@ -25,15 +27,12 @@ export type LanguageChoice = typeof LanguageChoice.Type;
 const KEYS = {
   appearance: "j3:appearance",
   language: "j3:language",
-  theme: "j3:theme",
   browsingBar: "j3:browsing-bar",
 } as const;
 
 interface Preferences {
   readonly appearance: Appearance;
   readonly language: LanguageChoice;
-  /** The theme this phone shows, as its person picked it; null to show the server's default. */
-  readonly themeId: ThemeId | null;
   /**
    * A conversation shows its browsing bar while a bot is on a tab: on until
    * the person closes the bar, or turns it off in Settings, which turns it on again.
@@ -65,9 +64,8 @@ function writeStored(key: string, value: string | null) {
 }
 
 let current: Preferences = {
-  appearance: readStored(KEYS.appearance, Appearance, "system"),
+  appearance: readStored(KEYS.appearance, AppearanceChoice, "system"),
   language: readStored(KEYS.language, LanguageChoice, "system"),
-  themeId: Option.getOrNull(Schema.decodeUnknownOption(ThemeId)(readRaw(KEYS.theme))),
   browsingBar: readRaw(KEYS.browsingBar) !== "off",
 };
 const listeners = new Set<() => void>();
@@ -91,7 +89,12 @@ const apply = (appearance: Appearance) => {
 /** Applies the saved appearance; the app calls it once before its first screen. */
 export const applyAppearance = (): void => apply(current.appearance);
 
-export function setAppearance(appearance: Appearance): void {
+/**
+ * Shows `appearance` on this phone, and keeps it for the next launch. The
+ * person picks one with `usePickAppearance`, which comes here.
+ */
+export function showAppearance(appearance: Appearance): void {
+  if (appearance === current.appearance) return;
   writeStored(KEYS.appearance, appearance === "system" ? null : appearance);
   apply(appearance);
   update({ ...current, appearance });
@@ -100,12 +103,6 @@ export function setAppearance(appearance: Appearance): void {
 export function setLanguage(language: LanguageChoice): void {
   writeStored(KEYS.language, language === "system" ? null : language);
   update({ ...current, language });
-}
-
-/** Shows `themeId` on this phone, or the server's default for null. */
-export function setThemeId(themeId: ThemeId | null): void {
-  writeStored(KEYS.theme, themeId);
-  update({ ...current, themeId });
 }
 
 /** Shows the browsing bar in every conversation, or no longer in any. */

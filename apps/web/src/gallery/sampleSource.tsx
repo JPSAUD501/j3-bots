@@ -98,7 +98,7 @@ import {
 } from "./sampleConnectors";
 import { sampleSkills, sampleSkillsIntents } from "./sampleSkills";
 import { sampleTrackCommand } from "./sampleRoutineTrack";
-import { sampleThemeLibrary, sampleThemesIntents } from "./sampleThemes";
+import { sampleLook, sampleThemeLibrary, sampleThemesIntents } from "./sampleThemes";
 import { whatsNewViews } from "./updates";
 
 interface State extends Omit<SampleTeam, "bots" | "room" | "attachments"> {
@@ -1164,7 +1164,7 @@ function toData(state: State, secrets: SecretsView): ShellData {
     memory: (botId) => state.memory[botId] ?? [],
     connectors: state.connectors,
     settings: state.settings,
-    themes: { supported: true, library: state.themes, known: true },
+    themes: { supported: true, library: state.themes, known: true, look: sampleLook(state.themes) },
     settingsSaves: state.settingsSaves,
     settingsOpen: state.settingsOpen,
     settingsPage: state.settingsPage,

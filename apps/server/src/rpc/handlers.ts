@@ -535,6 +535,7 @@ export const handlers = J3Rpcs.toLayer(
       "theme.save": (input) => themes.save(input),
       "theme.delete": (input) => themes.remove(input),
       "theme.setDefault": (input) => themes.setDefault(input),
+      "theme.setAppearance": (input) => themes.setAppearance(input),
       "apps.subscribe": () => botApps.subscribe,
       "app.open": ({ appId, version }) => botApps.open(appId, version),
       "app.versions": ({ appId }) => botApps.versions(appId),

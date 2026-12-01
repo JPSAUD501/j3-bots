@@ -6,16 +6,16 @@ import { Check, Palette } from "lucide-react-native";
 import { useColorScheme, View } from "react-native";
 import { Icon } from "../components/Icon.tsx";
 import { useI18n } from "../i18n.ts";
-import { setThemeId } from "../preferences.ts";
 import { PressScale } from "../press.tsx";
 import { Text } from "../text.tsx";
 import { useShownThemes } from "./ThemeRuntime.tsx";
 
 /**
  * A bot's offer of a theme, under its message (decision 0104): saving a theme
- * never shows it, so the operator applies it here, to this phone. Once it
- * shows, a quiet line says so; a theme deleted since says that instead. Before
- * a saved one's library arrives, it shows nothing.
+ * never shows it, so the operator applies it here, and every device of theirs
+ * shows it (decision 0149). Once it shows, a quiet line says so; a theme
+ * deleted since says that instead. Before a saved one's library arrives, it
+ * shows nothing.
  */
 export function ApplyThemeOffer({
   themeId,
@@ -54,7 +54,7 @@ export function ApplyThemeOffer({
       <PressScale
         accessibilityRole="button"
         accessibilityLabel={t("message.offer.applyTheme")}
-        onPress={() => setThemeId(choice.id)}
+        onPress={() => void themes.client.pickTheme(choice.id)}
         className="min-h-11 flex-row items-center gap-2 rounded-pill border border-input bg-surface px-4"
       >
         <Icon icon={Palette} size={16} color="accent-foreground" />

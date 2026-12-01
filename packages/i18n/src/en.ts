@@ -229,7 +229,7 @@ export const en = {
   "message.offer.recordScreen.elsewhere":
     "To record your screen, open the J3 Bots app on your computer.",
   "message.offer.applyTheme": "Apply theme",
-  "message.offer.applyTheme.inUse": "In use on this device",
+  "message.offer.applyTheme.inUse": "In use",
   "message.offer.applyTheme.gone": "This theme was deleted.",
 
   "recordSheet.title": "Record your screen",
@@ -1979,7 +1979,8 @@ export const en = {
   "settings.you.description": "What your bots call you, and the time zone your routines follow.",
   "settings.notifications.description":
     "When J3 Bots tells you a bot needs you, and how much it says.",
-  "settings.appearance.description": "How J3 Bots looks on this device, and its language.",
+  "settings.appearance.description":
+    "How J3 Bots looks on all your devices, and the language on this one.",
   "settings.providers": "Providers",
   "settings.providers.description": "The AI accounts your bots think with.",
   "settings.usage.description":
@@ -2009,12 +2010,10 @@ export const en = {
   "settings.themes.byYou": "Made by you",
   "settings.themes.byBot": "Made by {name}",
   "settings.themes.byRemovedBot": "Made by a bot",
-  "settings.themes.startsNew": "New devices start with it",
-  "settings.themes.makeStart": "Start new devices with it",
   "settings.themes.delete": "Delete {name}",
   "settings.themes.delete.title": "Delete {name}?",
   "settings.themes.delete.body":
-    "Devices that show it go back to the theme new devices start with. This cannot be undone.",
+    "If it's the theme in use, your devices go back to Palco. This cannot be undone.",
   "settings.themes.delete.confirm": "Delete",
   "settings.themes.failed": "That didn't work. Check the connection and try again.",
   "settings.themes.styledElsewhere":

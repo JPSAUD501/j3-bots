@@ -692,7 +692,7 @@ const program = Effect.gen(function* () {
     fromApp,
     server: Effect.map(settings.get, ({ server }) => server),
     servers: Stream.map(settings.changes, ({ server }) => server),
-    backgroundColor: () => appearance.windowBackground(),
+    fill: appearance,
     language,
     appIcon: path.join(webRoot, "icon-192.png"),
   });
@@ -825,7 +825,7 @@ const program = Effect.gen(function* () {
     appOrigin: APP_ORIGIN,
     preload,
     fromApp,
-    backgroundColor: () => appearance.windowBackground(),
+    fill: appearance,
     icon: windowIcon,
   });
   unloadOtherPages = Effect.andThen(quickAccess.unload, appWindows.closeAll);
