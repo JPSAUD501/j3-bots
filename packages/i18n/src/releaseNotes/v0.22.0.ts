@@ -474,9 +474,9 @@ export const v0_22_0: ReleaseNotes = {
         },
         {
           text: {
-            en: "Passkeys and security keys: no real security key, Windows Hello or Mac was tried. A site asking, Cancel and the site’s own time were checked by tests on Linux, with a key that exists only in the browser standing in for yours. A security key that asks for its PIN is refused on Linux and macOS, since the app has no way to enter one yet.",
+            en: "Passkeys and security keys: no real security key, Windows Hello or Mac was tried. A site asking, from its page or from a frame of another site in it, and Cancel were checked by tests on Linux, with a key that exists only in the browser standing in for yours. A security key that asks for its PIN is refused on Linux and macOS, since the app has no way to enter one yet.",
             "pt-BR":
-              "Chaves de acesso e chaves de segurança: nenhuma chave de segurança de verdade, Windows Hello ou Mac foi testado. Um site pedindo, Cancelar e o tempo do próprio site foram conferidos por testes no Linux, com uma chave que só existe no navegador no lugar da sua. Uma chave de segurança que pede o PIN é recusada no Linux e no macOS, já que o app ainda não tem como digitar um.",
+              "Chaves de acesso e chaves de segurança: nenhuma chave de segurança de verdade, Windows Hello ou Mac foi testado. Um site pedindo, na própria página ou num quadro de outro site dentro dela, e Cancelar foram conferidos por testes no Linux, com uma chave que só existe no navegador no lugar da sua. Uma chave de segurança que pede o PIN é recusada no Linux e no macOS, já que o app ainda não tem como digitar um.",
           },
         },
       ],

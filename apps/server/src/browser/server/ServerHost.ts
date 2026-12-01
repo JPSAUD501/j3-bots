@@ -42,6 +42,7 @@ import {
   type PageHostPayload,
   readDatabases,
   replaceDatabases,
+  sessionReach,
 } from "@j3-bots/browser";
 import {
   BUNDLED_EXTENSIONS,
@@ -446,7 +447,7 @@ export const launchServerHost = (input: {
         cdp,
         viewport: { kind: "fixed", ...VIEWPORT, scale: 1 },
         // No authenticator here, and no person at this browser: a page that asks is told no.
-        passkeys: "refuse",
+        passkeys: { mode: "refuse", reach: sessionReach(cdp) },
       }).pipe(Scope.provide(scope));
       const files = path.join(filesRoot, yield* randomHex);
       tabs.set(ref, { driver, scope, files, icon: null });

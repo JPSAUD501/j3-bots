@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import { chromium, type Page } from "playwright-core";
 import { makeDriverPage } from "./DriverPage.ts";
+import { sessionReach } from "./passkeys.ts";
 
 /** A Chromium to drive; CI and the checks set it, and without one these tests are skipped. */
 const executablePath = process.env["J3_TEST_CHROMIUM"];
@@ -92,7 +93,7 @@ const driven = Effect.gen(function* () {
     tab: BrowserTabRef.make("tab-1"),
     page,
     cdp,
-    passkeys: "wait",
+    passkeys: { mode: "wait", reach: sessionReach(cdp) },
   });
   return { driver, page, posted };
 });

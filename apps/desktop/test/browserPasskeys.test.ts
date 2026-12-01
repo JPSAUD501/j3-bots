@@ -23,8 +23,9 @@ import {
 // meets it: a page of a fake site asks for one, Electron draws none of
 // Chromium's own dialog, and the strip under the toolbar says who asks; the
 // person cancels and the page is told no, as Chromium's dialog would tell
-// it. A request the page gave a time ends at that time. Needs the web
-// client built and a display (`xvfb-run`), as the smoke does.
+// it. A frame of another site in the page, which runs in a process of its
+// own, is seen the same from its first script. Needs the web client built
+// and a display (`xvfb-run`), as the smoke does.
 
 const KEYS_PAGE = `<!doctype html><html><head><title>Fake Keys</title></head>
 <body><h1>Fake Keys</h1><script>
@@ -35,6 +36,21 @@ const KEYS_PAGE = `<!doctype html><html><head><title>Fake Keys</title></head>
       .get({ publicKey: { challenge: new Uint8Array(32), rpId: location.hostname, timeout } })
       .then((credential) => { results.passkey = credential.type; }, (error) => { results.passkey = error.name; });
   };
+  // A frame of another site that asks as it loads, and says what it was told.
+  addEventListener("message", (event) => { results.framed = event.data; });
+  window.frameAsks = () => {
+    const frame = document.createElement("iframe");
+    frame.allow = "publickey-credentials-get *";
+    frame.src = "http://other.localhost:" + location.port + "/asks";
+    document.body.append(frame);
+  };
+</script></body></html>`;
+
+const ASKS_PAGE = `<!doctype html><html><head><title>Asks</title></head><body><script>
+  navigator.credentials
+    .get({ publicKey: { challenge: new Uint8Array(32), rpId: location.hostname } })
+    .then((credential) => credential.type, (error) => error.name)
+    .then((answer) => parent.postMessage(answer, "*"));
 </script></body></html>`;
 
 /** Runs `code` in the main world of the tab showing `site`, and answers what it gives. */
@@ -73,13 +89,15 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const profile = yield* fs.makeTempDirectoryScoped({ prefix: "j3-desktop-passkeys-" });
         const server = yield* Schema.decodeEffect(ServerOrigin)(origin.origin);
         // A passkey is for a site with a name: an IP address is no relying party.
-        const site = (yield* fakeSite(KEYS_PAGE)).replace("127.0.0.1", "localhost");
+        const site = (yield* fakeSite((path) =>
+          path === "/asks" ? ASKS_PAGE : KEYS_PAGE,
+        )).replace("127.0.0.1", "localhost");
 
         const app = yield* launch(profile, [linkTo({ _tag: "pair", server, code })]);
         const main = yield* mainWindow(app);
         const result = inPage(app, site, `results.passkey ?? ""`);
-        const until = (done: (value: string) => boolean) =>
-          result.pipe(
+        const until = (done: (value: string) => boolean, read = result) =>
+          read.pipe(
             Effect.repeat({ until: done, schedule: Schedule.spaced("100 millis") }),
             Effect.timeout(STEP),
             Effect.orDie,
@@ -113,10 +131,20 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         yield* until((passkey) => passkey === "NotAllowedError");
         yield* Effect.promise(() => strip.waitFor({ state: "hidden", timeout: STEP }));
 
-        // Asked again with a time of its own: the request ends at it, and the strip goes.
-        yield* inPage(app, site, "signIn(2000), 'asked'");
+        // A frame of another site asks as it loads: the strip names that site.
+        yield* inPage(app, site, "frameAsks(), 'asked'");
         yield* Effect.promise(() => strip.waitFor({ timeout: STEP }));
-        yield* until((passkey) => passkey === "NotAllowedError");
+        assert.include(
+          yield* Effect.promise(() => strip.getByRole("status").textContent()),
+          "other.localhost asks for your passkey or security key",
+        );
+        yield* Effect.promise(() =>
+          strip.getByRole("button", { name: "Cancel" }).click({ timeout: STEP }),
+        );
+        yield* until(
+          (framed) => framed === "NotAllowedError",
+          inPage(app, site, `results.framed ?? ""`),
+        );
         yield* Effect.promise(() => strip.waitFor({ state: "hidden", timeout: STEP }));
       }),
     { timeout: 180_000 },

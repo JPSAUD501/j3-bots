@@ -16,7 +16,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { chromium, type Route } from "playwright-core";
 import type { OwnViewport } from "./emulation.ts";
-import type { PasskeyMode } from "./passkeys.ts";
+import { type PasskeyMode, sessionReach } from "./passkeys.ts";
 import { MASKED_VALUE } from "./redact.ts";
 import {
   type DriverPage,
@@ -61,6 +61,19 @@ const PAGES: Readonly<Record<string, string>> = {
     <label>Display name <input></label>
     <iframe title="Support chat" style="display: block; margin: 120px 0 0 40px; border: 7px solid; padding: 11px 5px"
       srcdoc="<button onclick='top.document.title = &quot;sent&quot;'>Send</button>"></iframe>`,
+  // A page with a frame of another site, which has a frame of a third.
+  "/framed": `<title>Framed</title>
+    <iframe allow="publickey-credentials-get *" src="http://other.localhost:9/inner"></iframe>`,
+  "/inner": `<title>Inner</title>
+    <iframe allow="publickey-credentials-get *" src="http://third.localhost:9/asks"></iframe>`,
+  "/beside": `<title>Beside</title>
+    <iframe allow="publickey-credentials-get *" src="http://other.localhost:9/passkey"></iframe>`,
+  // Asks for a passkey as its first script runs.
+  "/asks": `<title>Asks</title><script>
+    window.asked = navigator.credentials
+      .get({ publicKey: { challenge: new Uint8Array(32), rpId: location.hostname } })
+      .then((credential) => credential.type, (error) => error.name);
+  </script>`,
   "/passkey": `<title>Keys</title><script>
     const challenge = new Uint8Array(32);
     window.signIn = (timeout) => navigator.credentials
@@ -77,8 +90,11 @@ const PAGES: Readonly<Record<string, string>> = {
   </script>`,
 };
 
-/** A driver over a fresh page of a Chromium launched for the test, at Playwright's own size. */
-const drivenAt = (viewport?: OwnViewport, passkeys: PasskeyMode = "wait") =>
+/**
+ * A driver over a fresh page of a Chromium launched for the test, at
+ * Playwright's own size; at `before` already, when given, as the driver starts.
+ */
+const drivenAt = (viewport?: OwnViewport, passkeys: PasskeyMode = "wait", before?: string) =>
   Effect.gen(function* () {
     const browser = yield* Effect.acquireRelease(
       Effect.promise(() =>
@@ -89,7 +105,9 @@ const drivenAt = (viewport?: OwnViewport, passkeys: PasskeyMode = "wait") =>
       ),
       (opened) => Effect.promise(() => opened.close()),
     );
-    const page = yield* Effect.promise(() => browser.newPage());
+    // A context of the test's own, which may have more tabs than the driven one.
+    const context = yield* Effect.promise(() => browser.newContext());
+    const page = yield* Effect.promise(() => context.newPage());
     // Both sites serve the same pages.
     const serve = async (route: Route) => {
       const path = new URL(route.request().url()).pathname;
@@ -99,15 +117,18 @@ const drivenAt = (viewport?: OwnViewport, passkeys: PasskeyMode = "wait") =>
         ? route.fulfill({ status: 404, body: "" })
         : route.fulfill({ contentType: "text/html", body });
     };
-    yield* Effect.promise(() => page.route(`${SITE}/**`, serve));
-    yield* Effect.promise(() => page.route(`${KEYS}/**`, serve));
+    // For every tab of the context, as one the test opens beside the driven one.
+    yield* Effect.promise(() => context.route(`${SITE}/**`, serve));
+    yield* Effect.promise(() => context.route(`${KEYS}/**`, serve));
+    yield* Effect.promise(() => context.route("http://*.localhost:9/**", serve));
+    if (before !== undefined) yield* Effect.promise(() => page.goto(before));
     const cdp = yield* Effect.promise(() => page.context().newCDPSession(page));
     return yield* makeDriverPage({
       tab: BrowserTabRef.make("tab-1"),
       page,
       cdp,
       ...(viewport === undefined ? {} : { viewport }),
-      passkeys,
+      passkeys: { mode: passkeys, reach: sessionReach(cdp) },
     });
   });
 const driven = drivenAt();
@@ -553,20 +574,48 @@ describe.skipIf(executablePath === undefined)("makeDriverPage", () => {
     const value = (driver: DriverPage, expression: string) =>
       Effect.map(driver.evaluate({ expression, awaitPromise: true }), (result) => result.value);
 
+    /** What `expression` gives in the frame at `url`, once the page has one. */
+    const inFrame = (driver: DriverPage, url: string, expression: string) =>
+      Effect.gen(function* () {
+        const deadline = (yield* Clock.currentTimeMillis) + 5_000;
+        for (;;) {
+          const frame = driver.page.frames().find((each) => each.url() === url);
+          if (frame !== undefined)
+            return yield* Effect.promise((): Promise<unknown> => frame.evaluate(expression));
+          if ((yield* Clock.currentTimeMillis) > deadline) throw new Error(`No frame at ${url}`);
+          yield* Effect.sleep(50);
+        }
+      });
+    /** The page's global names, and the shape of the wrapped functions, as a page's script sees them. */
+    const SEEN = `[
+      Object.getOwnPropertyNames(globalThis).sort(),
+      [navigator.credentials.get.name, navigator.credentials.get.length],
+      [navigator.credentials.create.name, navigator.credentials.create.length],
+      Object.getOwnPropertySymbols(CredentialsContainer.prototype).map(String),
+      Function.prototype.toString.call(navigator.credentials.get),
+    ]`;
+    const seen = <E>(read: Effect.Effect<unknown, E>) =>
+      read.pipe(
+        Effect.flatMap(
+          Schema.decodeUnknownEffect(
+            Schema.Tuple([
+              Schema.Array(Schema.String),
+              Schema.Tuple([Schema.String, Schema.Number]),
+              Schema.Tuple([Schema.String, Schema.Number]),
+              Schema.Array(Schema.String),
+              Schema.String,
+            ]),
+          ),
+        ),
+        Effect.orDie,
+      );
+
     it.live(
-      "says one waits for the person, and ends it as their cancel does, keeping its own script's name from the page",
+      "says one waits for the person, and ends it as their cancel does",
       () =>
         Effect.gen(function* () {
           const driver = yield* drivenAt(undefined, "wait");
           yield* driver.navigate({ kind: "url", url: `${KEYS}/passkey` }, {});
-          // Only the watch's own script holds the binding: the page never sees it.
-          assert.deepStrictEqual(
-            yield* value(
-              driver,
-              "Object.getOwnPropertyNames(globalThis).filter((name) => name.startsWith('j3pk'))",
-            ),
-            [],
-          );
           yield* value(driver, "(window.asked = signIn(), 0)");
           assert.deepStrictEqual(
             yield* passkeyWhere(driver, (passkey) => passkey?.status === "waiting"),
@@ -580,14 +629,140 @@ describe.skipIf(executablePath === undefined)("makeDriverPage", () => {
     );
 
     it.live(
-      "ends one at the page's own time",
+      "watches a document that loaded before, and no document's script ever finds what tells the host",
+      () =>
+        Effect.gen(function* () {
+          const driver = yield* drivenAt(undefined, "refuse", `${KEYS}/passkey`);
+          // The same page in a tab no one drives: what a page sees of the browser alone.
+          const plain = yield* Effect.promise(async () => {
+            const opened = await driver.page.context().newPage();
+            await opened.goto(`${KEYS}/passkey`);
+            return opened;
+          });
+          const alone = yield* seen(Effect.promise((): Promise<unknown> => plain.evaluate(SEEN)));
+          const loadedBefore = yield* seen(value(driver, SEEN));
+          // All but the functions' source, as the browser's own.
+          assert.deepStrictEqual(loadedBefore.slice(0, 4), alone.slice(0, 4));
+          assert.strictEqual(yield* value(driver, "signIn()"), "NotAllowedError");
+          assert.deepStrictEqual((yield* driver.state).passkey, {
+            use: "sign-in",
+            site: "localhost",
+            status: "refused",
+          });
+          // A proxy of the browser's own function, whose source names none.
+          assert.strictEqual(alone[4], "function get() { [native code] }");
+          assert.strictEqual(loadedBefore[4], "function () { [native code] }");
+
+          yield* driver.navigate({ kind: "url", url: `${KEYS}/passkey` }, {});
+          assert.deepStrictEqual(yield* seen(value(driver, SEEN)), loadedBefore);
+          // A frame the page makes, with no address of its own, is watched as the page.
+          assert.deepStrictEqual(
+            yield* value(
+              driver,
+              `(() => {
+                const frame = document.body.appendChild(document.createElement("iframe"));
+                const own = new Set(Object.getOwnPropertyNames(window));
+                return [
+                  Object.getOwnPropertyNames(frame.contentWindow).filter((name) => !own.has(name)),
+                  Function.prototype.toString.call(frame.contentWindow.navigator.credentials.get),
+                ];
+              })()`,
+            ),
+            [[], "function () { [native code] }"],
+          );
+        }).pipe(Effect.scoped),
+      60_000,
+    );
+
+    it.live(
+      "tells a frame of another site no at once, from its first script, and a frame within it too",
+      () =>
+        Effect.gen(function* () {
+          const driver = yield* drivenAt(undefined, "refuse");
+          yield* driver.navigate({ kind: "url", url: `${KEYS}/framed` }, {});
+          assert.strictEqual(
+            yield* inFrame(driver, "http://third.localhost:9/asks", "window.asked"),
+            "NotAllowedError",
+          );
+          assert.deepStrictEqual((yield* driver.state).passkey, {
+            use: "sign-in",
+            site: "third.localhost",
+            status: "refused",
+          });
+        }).pipe(Effect.scoped),
+      60_000,
+    );
+
+    it.live(
+      "watches the frames of other sites that were there before it, which find nothing either",
+      () =>
+        Effect.gen(function* () {
+          const driver = yield* drivenAt(undefined, "refuse", `${KEYS}/beside`);
+          const frame = "http://other.localhost:9/passkey";
+          const names = "Object.getOwnPropertyNames(globalThis).sort()";
+          const before = yield* inFrame(driver, frame, names);
+          assert.strictEqual(yield* inFrame(driver, frame, "signIn()"), "NotAllowedError");
+          assert.deepStrictEqual((yield* driver.state).passkey, {
+            use: "sign-in",
+            site: "other.localhost",
+            status: "refused",
+          });
+          assert.deepStrictEqual(yield* inFrame(driver, frame, names), before);
+        }).pipe(Effect.scoped),
+      60_000,
+    );
+
+    it.live(
+      "keeps the page's own signal, from any frame, and fails a call as the browser would",
       () =>
         Effect.gen(function* () {
           const driver = yield* drivenAt(undefined, "wait");
           yield* driver.navigate({ kind: "url", url: `${KEYS}/passkey` }, {});
-          const started = yield* Clock.currentTimeMillis;
-          assert.strictEqual(yield* value(driver, "signIn(1000)"), "NotAllowedError");
-          assert.isBelow((yield* Clock.currentTimeMillis) - started, 5_000);
+          const options = "publicKey: { challenge: new Uint8Array(32), rpId: location.hostname }";
+          assert.strictEqual(
+            yield* value(
+              driver,
+              `(() => {
+                const frame = document.body.appendChild(document.createElement("iframe"));
+                const controller = new frame.contentWindow.AbortController();
+                const asked = navigator.credentials.get({ ${options}, signal: controller.signal });
+                controller.abort();
+                return asked.then((credential) => credential.type, (error) => error.name);
+              })()`,
+            ),
+            "AbortError",
+          );
+          // Not thrown: told the page as a promise's failure, as the browser tells it.
+          assert.strictEqual(
+            yield* value(
+              driver,
+              `(() => {
+                try {
+                  return navigator.credentials
+                    .get({ ${options}, signal: {} })
+                    .then(() => "answered", (error) => error.name);
+                } catch (error) {
+                  return "threw " + error.name;
+                }
+              })()`,
+            ),
+            "TypeError",
+          );
+          assert.strictEqual(
+            yield* value(
+              driver,
+              `(() => {
+                try {
+                  return navigator.credentials
+                    .get({ get publicKey() { throw new RangeError("no"); } })
+                    .then(() => "answered", (error) => error.name);
+                } catch (error) {
+                  return "threw " + error.name;
+                }
+              })()`,
+            ),
+            "RangeError",
+          );
           assert.isNull((yield* driver.state).passkey ?? null);
         }).pipe(Effect.scoped),
       60_000,
@@ -631,11 +806,11 @@ describe.skipIf(executablePath === undefined)("makeDriverPage", () => {
           const started = yield* Clock.currentTimeMillis;
           assert.strictEqual(yield* value(driver, "register()"), "NotAllowedError");
           assert.isBelow((yield* Clock.currentTimeMillis) - started, 5_000);
-          assert.deepStrictEqual((yield* driver.state).passkey, {
-            use: "register",
-            site: "localhost",
-            status: "refused",
-          });
+          const refused = { use: "register", site: "localhost", status: "refused" };
+          assert.deepStrictEqual((yield* driver.state).passkey, refused);
+          // A move within the document is no new document.
+          yield* value(driver, "history.pushState(null, '', '/passkey#signed-out')");
+          assert.deepStrictEqual((yield* driver.state).passkey, refused);
           yield* driver.navigate({ kind: "url", url: `${KEYS}/passkey` }, {});
           assert.isNull((yield* driver.state).passkey ?? null);
         }).pipe(Effect.scoped),

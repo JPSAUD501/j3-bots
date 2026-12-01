@@ -255,7 +255,7 @@ export const BrowserPageState = Schema.Struct({
   loading: Schema.Boolean,
   loadError: Schema.NullOr(BrowserLoadError),
   dialog: Schema.NullOr(BrowserDialog),
-  /** The page's passkey request, from a host that watches them; a host before 0.21 never sends it. */
+  /** The page's passkey request, from a host that watches them; a host before 0.22 never sends it. */
   passkey: Schema.optionalKey(Schema.NullOr(BrowserPasskey)),
 });
 export type BrowserPageState = typeof BrowserPageState.Type;

@@ -3,7 +3,7 @@
 // apps/desktop/src/preview/DesktopBrowserHost.ts (`setFocusEmulation`, MIT License,
 // Copyright (c) 2026 T3 Tools Inc.; see apps/desktop/NOTICE), as phase 0 measured it:
 // focus emulation and background throttling off, only for as long as it is needed.
-import { type DriverPage, makeDriverPage } from "@j3-bots/browser";
+import { type DriverPage, makeDriverPage, type PasskeyReach } from "@j3-bots/browser";
 import { BrowserHostError, type BrowserTabRef } from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -282,12 +282,48 @@ export const takeTab = (options: {
         };
       },
     }).pipe(Effect.mapError((error) => failed(error.detail)));
+    // The page's passkey requests, and those of each frame of another site,
+    // through the page's own debugger: the relay reaches only the page. The
+    // driver sets a frame that joins up in the same turn as it hears of it,
+    // so before the driver's Playwright, behind the relay's socket, lets it run.
+    const passkeyReach: PasskeyReach = {
+      send: (session, command) =>
+        contents.debugger.sendCommand(
+          command.method,
+          command.params,
+          session === "" ? undefined : session,
+        ),
+      listen: (listener) => {
+        const heard = (
+          _event: Electron.Event,
+          method: string,
+          params: unknown,
+          sessionId: string,
+        ) => {
+          if (method === "Target.attachedToTarget") {
+            const attached = decodeAttached(params);
+            if (Option.isSome(attached) && attached.value.targetInfo.type === "iframe")
+              listener.joined(attached.value.sessionId);
+          } else if (method === "Target.detachedFromTarget") {
+            const detached = decodeDetached(params);
+            if (Option.isSome(detached)) listener.left(detached.value.sessionId);
+          } else listener.event(sessionId, method, params);
+        };
+        contents.debugger.on("message", heard);
+        for (const frame of frames) listener.joined(frame);
+        return () => {
+          if (!contents.isDestroyed()) contents.debugger.off("message", heard);
+        };
+      },
+      // The driver's Playwright lets each frame run.
+      release: () => undefined,
+    };
     const driving = yield* makeDriverPage({
       tab: options.ref,
       page: relayed.page,
       cdp: relayed.cdp,
       // The person at this computer answers with their key, or cancels.
-      passkeys: "wait",
+      passkeys: { mode: "wait", reach: passkeyReach },
     });
     // The server's hand on the page, from before its action until after it: the driver's own
     // reading of the page, its state, a snapshot or a picture, is no hand on it.

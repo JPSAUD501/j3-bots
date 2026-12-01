@@ -65,7 +65,7 @@ import {
   withoutTreeDataPayloads,
 } from "./redact.ts";
 import { imageSize, jsonBytes } from "./bytes.ts";
-import { type PasskeyMode, watchPasskeys } from "./passkeys.ts";
+import { type PasskeyMode, type PasskeyReach, watchPasskeys } from "./passkeys.ts";
 
 /** What a host does with where a bot's action points. */
 export interface PointerReporter {
@@ -261,14 +261,15 @@ const isTimeoutError = (error: BrowserHostError) => error.reason === "timeout";
  * has of its own, which it takes again after a viewer's: the view's it is
  * drawn in, when left out. `passkeys` is what becomes of the page's
  * passkey requests (`passkeys.ts`): they wait for the person at the browser,
- * or are refused at once where no one could answer them.
+ * or are refused at once where no one could answer them; its `reach` is how
+ * the host's CDP reaches the page and the frames of other sites in it.
  */
 export const makeDriverPage = (options: {
   readonly tab: BrowserTabRef;
   readonly page: Page;
   readonly cdp: CDPSession;
   readonly viewport?: OwnViewport;
-  readonly passkeys: PasskeyMode;
+  readonly passkeys: { readonly mode: PasskeyMode; readonly reach: PasskeyReach };
 }): Effect.Effect<DriverPage, never, Scope.Scope> =>
   Effect.gen(function* () {
     const { tab, page, cdp } = options;
@@ -289,7 +290,7 @@ export const makeDriverPage = (options: {
     };
     forget();
 
-    const passkeys = yield* watchPasskeys({ cdp, mode: options.passkeys });
+    const passkeys = yield* watchPasskeys(options.passkeys);
     let dialog: Dialog | undefined;
     let loadError: BrowserLoadError | null = null;
     const frameSessions = new Map<Frame, Promise<CDPSession>>();
@@ -298,7 +299,9 @@ export const makeDriverPage = (options: {
     let documents = 0;
     const onDocument = (event: { readonly frame: { readonly parentId?: string } }) => {
       // The main frame's, and only on a new document: one within it is `navigatedWithinDocument`.
-      if (event.frame.parentId === undefined) documents += 1;
+      if (event.frame.parentId !== undefined) return;
+      documents += 1;
+      passkeys.navigated();
     };
     /** Where the bot's pointer was last sent: in which document, at which address, and whether anyone saw it. */
     let pointed: {
@@ -313,7 +316,6 @@ export const makeDriverPage = (options: {
       forget();
       // A new document has no dialog: one left open went with the page.
       dialog = undefined;
-      passkeys.navigated();
     };
     const onFrameDetached = (frame: Frame) => {
       forget();
