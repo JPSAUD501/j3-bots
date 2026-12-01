@@ -1,0 +1,1102 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Presença dos bots</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme:light;
+  --background:#ffffff;--surface:#ffffff;--sidebar:#f6f6f7;--muted:#f0f0f2;--muted-strong:#e5e5e9;
+  --border:#e8e8ec;--input:#d4d4da;--foreground:#101012;--muted-foreground:#5f5f69;
+  --accent:#101012;--accent-foreground:#fff;
+  --waiting:oklch(0.52 0.12 65);--waiting-surface:oklch(0.975 0.026 85);
+  --success:oklch(0.52 0.12 160);
+  --bot-sky:oklch(0.615 0.131 236);--bot-tangerine:oklch(0.635 0.162 50);--bot-mint:oklch(0.605 0.13 160);--bot-iris:oklch(0.58 0.21 294);
+  --little-mix:#ffffff;
+  --page-shadow:0 1px 2px rgba(0,0,0,.04),0 12px 32px rgba(0,0,0,.08);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --background:#121214;--surface:#212124;--sidebar:#0e0e10;--muted:#28282c;--muted-strong:#323237;
+    --border:oklch(1 0 0 / 0.09);--input:oklch(1 0 0 / 0.15);--foreground:#f5f5f6;--muted-foreground:#a3a3ad;
+    --accent:#f5f5f6;--accent-foreground:#0a0a0b;
+    --waiting:oklch(0.82 0.15 80);--waiting-surface:oklch(0.338 0.043 67.8);
+    --success:oklch(0.72 0.13 160);
+    --bot-sky:oklch(0.725 0.14 236);--bot-tangerine:oklch(0.745 0.172 52);--bot-mint:oklch(0.755 0.15 162);--bot-iris:oklch(0.625 0.21 291);
+    --little-mix:#3a3a40;
+    --page-shadow:0 1px 2px rgba(0,0,0,.3),0 12px 32px rgba(0,0,0,.4);
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --background:#121214;--surface:#212124;--sidebar:#0e0e10;--muted:#28282c;--muted-strong:#323237;
+  --border:oklch(1 0 0 / 0.09);--input:oklch(1 0 0 / 0.15);--foreground:#f5f5f6;--muted-foreground:#a3a3ad;
+  --accent:#f5f5f6;--accent-foreground:#0a0a0b;
+  --waiting:oklch(0.82 0.15 80);--waiting-surface:oklch(0.338 0.043 67.8);
+  --success:oklch(0.72 0.13 160);
+  --bot-sky:oklch(0.725 0.14 236);--bot-tangerine:oklch(0.745 0.172 52);--bot-mint:oklch(0.755 0.15 162);--bot-iris:oklch(0.625 0.21 291);
+  --little-mix:#3a3a40;
+  --page-shadow:0 1px 2px rgba(0,0,0,.3),0 12px 32px rgba(0,0,0,.4);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--background);color:var(--foreground);font:15px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:hidden}
+h1,h2{font-family:"Bricolage Grotesque",system-ui,sans-serif;letter-spacing:-.02em;line-height:1.1;margin:0}
+h3{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted-foreground);margin:0 0 6px;font-weight:600}
+p{margin:0 0 8px}
+.wrap{max-width:1160px;margin:0 auto;padding:0 16px}
+
+/* ---------- Document ---------- */
+.hero{padding:40px 0 8px}
+.topline{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap;margin-bottom:22px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;color:var(--muted-foreground);font-size:13px}
+.theme{display:flex;background:var(--muted);border-radius:10px;padding:3px;gap:2px}
+.theme button{border:0;background:transparent;color:var(--muted-foreground);font:500 12.5px "Instrument Sans";padding:5px 10px;border-radius:7px;cursor:pointer}
+.theme button[aria-pressed="true"]{background:var(--background);color:var(--foreground);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.hero h1{font-size:clamp(30px,5vw,48px);max-width:820px}
+.lead{font-size:clamp(15px,1.8vw,18px);color:var(--muted-foreground);max-width:760px;margin-top:14px}
+.today{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:center;margin:32px 0 10px;padding:20px;border:1px solid var(--border);border-radius:16px;background:var(--sidebar)}
+.today h3{margin-bottom:8px}
+.today p{color:var(--muted-foreground);font-size:14.5px}
+.rules{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 0;padding:0;list-style:none}
+.rules li{font-size:12.5px;padding:5px 10px;border-radius:999px;background:var(--muted);color:var(--foreground)}
+.toc{display:flex;flex-wrap:wrap;gap:8px;margin:26px 0 8px}
+.toc a{font-size:13px;color:var(--foreground);text-decoration:none;border:1px solid var(--border);border-radius:999px;padding:6px 12px;display:flex;gap:7px;align-items:center}
+.toc a b{font-family:"JetBrains Mono";font-size:11px;color:var(--muted-foreground);font-weight:400}
+.toc a:hover{background:var(--muted)}
+
+.concept{padding:56px 0 8px;border-top:1px solid var(--border);margin-top:48px}
+.c-head{display:flex;gap:16px;align-items:flex-start;margin-bottom:22px}
+.num{font:700 15px "Bricolage Grotesque";width:34px;height:34px;border-radius:10px;background:var(--accent);color:var(--accent-foreground);display:grid;place-items:center;flex:none;margin-top:3px}
+.c-head h2{font-size:clamp(24px,3.4vw,34px)}
+.c-head .tagline{color:var(--muted-foreground);font-size:16px;margin:6px 0 0}
+.stage{width:100%;position:relative}
+.mock{position:absolute;left:0;top:0;transform-origin:0 0}
+.c-info{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 270px;gap:28px;margin-top:26px;align-items:start}
+.c-info p{font-size:14.5px}
+.size{display:inline-flex;align-items:center;gap:6px;font:600 13px "JetBrains Mono";padding:3px 9px;border-radius:8px;background:var(--muted);margin-bottom:8px}
+.size i{width:8px;height:8px;border-radius:50%;background:var(--fg,var(--success))}
+.facts{font-size:12.5px;color:var(--muted-foreground);border-left:2px solid var(--border);padding-left:10px;margin-top:10px}
+.facts b{color:var(--foreground);font-weight:600}
+.phone-col p{font-size:13.5px;color:var(--muted-foreground);margin-top:12px}
+@media (max-width:980px){.c-info{grid-template-columns:minmax(0,1fr) 270px}.c-info .cost{grid-column:1}.phone-col{grid-row:span 2;grid-column:2;grid-row-start:1}}
+@media (max-width:720px){.c-info{grid-template-columns:minmax(0,1fr)}.phone-col{grid-column:auto;grid-row:auto}.today{grid-template-columns:minmax(0,1fr)}}
+
+.rec{padding:56px 0 80px;border-top:1px solid var(--border);margin-top:48px}
+.rec h2{font-size:clamp(26px,4vw,38px)}
+.rec-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:22px 0}
+.rec-card{border:1px solid var(--border);border-radius:14px;padding:16px;background:var(--surface)}
+.rec-card .k{font:600 11.5px "JetBrains Mono";color:var(--muted-foreground)}
+.rec-card h4{font:700 19px "Bricolage Grotesque";margin:4px 0 6px}
+.rec-card p{font-size:14px;color:var(--muted-foreground)}
+.rec ol{padding-left:20px;margin:0}
+.rec li{margin-bottom:8px}
+.rec .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;margin-top:18px}
+@media (max-width:820px){.rec-grid,.rec .two{grid-template-columns:minmax(0,1fr)}}
+
+/* ---------- Avatars ---------- */
+.av{display:block;overflow:visible;flex:none}
+.av .light{fill:var(--c);transition:fill .3s}
+.av .body{transform-box:view-box;transform-origin:50% 96%;transition:transform .45s cubic-bezier(.3,.8,.3,1)}
+.av .pupil{transition:transform .35s ease}
+.av .lid{transition:transform .3s ease;transform:translateY(-3px)}
+.av.act .light{animation:glow 1.5s ease-in-out infinite}
+.av.read .pupil{animation:scan 2.1s ease-in-out infinite}
+.av.think .pupil{transform:translate(4px,-5px)}
+.av.think .light{animation:glow .9s ease-in-out infinite}
+.av.wait .light{fill:var(--waiting);animation:none}
+.av.wait .pupil,.av.look .pupil{transform:translate(0,5px)}
+.av.wait .body{animation:bob 1.6s ease-in-out infinite}
+.av.happy .lid{transform:translateY(-3px)}
+.av.happy .body{animation:joy .5s ease 2}
+.av.stuck .body{transform:rotate(-9deg)}
+.av.stuck .lid{transform:translateY(11px)}
+.av.stuck .pupil{transform:translate(-3px,4px)}
+.av.stuck .light{fill:var(--muted-foreground)}
+.av.idle .light{opacity:.55}
+.av.dim{opacity:.55}
+@keyframes glow{50%{opacity:.35}}
+@keyframes scan{0%,100%{transform:translate(-6px,1px)}50%{transform:translate(6px,1px)}}
+@keyframes bob{50%{transform:translateY(-5px)}}
+@keyframes joy{40%{transform:translateY(-10px) scale(1.04)}}
+
+/* ---------- Browser chrome ---------- */
+.win{width:960px;height:560px;background:var(--background);border:1px solid var(--border);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;box-shadow:var(--page-shadow);font:13px/1.35 "Instrument Sans",system-ui,sans-serif;color:var(--foreground);position:relative}
+.win.small{width:640px;height:380px}
+.strip{height:42px;flex:none;background:var(--sidebar);display:flex;align-items:flex-end;padding-left:8px;gap:2px;position:relative}
+.tab{height:34px;width:200px;flex:none;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:9px 9px 0 0;color:var(--muted-foreground);position:relative;font-size:12.5px}
+.tab.on{background:var(--background);color:var(--foreground)}
+.tab:not(.on)+.tab:not(.on)::before{content:"";position:absolute;left:-1px;top:9px;height:16px;width:1px;background:var(--border)}
+.fav{width:16px;height:16px;border-radius:4px;display:grid;place-items:center;font:700 9.5px system-ui;color:#fff;background:var(--fc);flex:none}
+.tab .tt{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.tab .tt .need{color:var(--waiting);font-weight:600}
+.tab .x{color:var(--muted-foreground);font-size:14px}
+.faces{display:flex;align-items:center}
+.faces .av+.av{margin-left:-6px}
+.newtab{width:28px;height:28px;display:grid;place-items:center;color:var(--muted-foreground);font-size:18px;align-self:center;margin-top:6px}
+.wctl{margin-left:auto;display:flex;align-self:stretch}
+.wctl i{width:44px;display:grid;place-items:center;color:var(--muted-foreground)}
+.tool{height:46px;flex:none;display:flex;align-items:center;gap:4px;padding:0 10px;border-bottom:1px solid var(--border);background:var(--background);position:relative}
+.ib{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--muted-foreground);flex:none}
+.ib.dim{opacity:.4}
+.addr{flex:1;height:32px;border-radius:16px;background:var(--muted);display:flex;align-items:center;padding:0 12px 0 14px;gap:8px;min-width:0;position:relative;overflow:hidden;margin:0 6px}
+.url{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .35s,transform .35s}
+.url .host{color:var(--foreground)}
+.url .path{color:var(--muted-foreground)}
+.star{color:var(--muted-foreground);display:grid}
+.who{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted-foreground);white-space:nowrap;margin-right:6px;min-height:20px}
+.who .wl{transition:opacity .25s}
+.who .wl.amber{color:var(--waiting);font-weight:600}
+.lb{border:1px solid var(--input);background:var(--background);color:var(--foreground);border-radius:8px;font:600 12px "Instrument Sans";padding:3px 9px}
+.main{flex:1;display:flex;min-height:0;position:relative}
+.page{flex:1;position:relative;overflow:hidden;background:#fff;color:#1b1d23;min-width:0}
+
+/* ---------- Pointers ---------- */
+.ptr{position:absolute;left:0;top:0;width:32px;height:32px;z-index:30;pointer-events:none;transition:left .8s cubic-bezier(.33,.8,.25,1),top .8s cubic-bezier(.33,.8,.25,1),opacity .35s}
+.ptr .arrow{display:block;filter:drop-shadow(0 1.5px 2px rgba(0,0,0,.28));transform-origin:5px 3px;transition:transform .16s}
+.ptr .arrow path{fill:var(--c);stroke:#fff;stroke-width:2;stroke-linejoin:round}
+.ptr.me .arrow path{fill:#111;stroke:#fff;stroke-width:1.6}
+.ptr.press .arrow{transform:scale(.82)}
+.ptr .ring{position:absolute;left:5px;top:3px;width:0;height:0}
+.ptr.clk .ring::after{content:"";position:absolute;left:-15px;top:-15px;width:30px;height:30px;border-radius:50%;border:2.5px solid var(--c,#111);animation:ring .4s ease-out forwards}
+@keyframes ring{0%{transform:scale(.3);opacity:1}60%{opacity:1}100%{transform:scale(1.15);opacity:0}}
+.ptr .tag{position:absolute;left:18px;top:24px;height:22px;display:flex;align-items:center;gap:5px;padding:0 8px 0 3px;background:#fff;border:1.5px solid var(--c);border-radius:11px;box-shadow:0 2px 5px rgba(0,0,0,.2);color:#1a1a1a;font:600 12px/1 "Instrument Sans";white-space:nowrap;transition:opacity .3s}
+.ptr .tf{width:16px;height:16px;display:grid;place-items:center}
+.ptr .why{max-width:0;overflow:hidden;font-weight:500;color:#3b3b42;opacity:0;transition:max-width .5s ease,opacity .3s}
+.ptr.open .why{max-width:460px;opacity:1}
+.ptr .why::before{content:"· ";color:#9a9aa3}
+.ptr.flip .tag,.ptr.flip .card{left:auto;right:16px}
+.ptr.flip .card{transform-origin:100% 0}
+.ptr.aside{opacity:.42}
+.ptr.aside .tag{opacity:.9}
+.ptr .card{position:absolute;left:18px;top:52px;width:250px;background:#fff;color:#1a1a1a;border-radius:12px;border:1.5px solid var(--c);box-shadow:0 8px 24px rgba(0,0,0,.18);padding:11px 12px;font:13px/1.4 "Instrument Sans";opacity:0;transform:translateY(-6px) scale(.96);transform-origin:0 0;transition:opacity .3s,transform .3s}
+.ptr.carded .card{opacity:1;transform:none}
+.ptr .card .acts{display:flex;gap:6px;margin-top:9px}
+.ptr .card button{font:600 12px "Instrument Sans";border-radius:8px;padding:5px 10px;border:1px solid #d4d4da;background:#fff;color:#111}
+.ptr .card button.pri{background:#111;color:#fff;border-color:#111}
+.ptr.waiting .tag{border-color:var(--waiting)}
+.key{position:absolute;z-index:40;font:600 12px "JetBrains Mono";background:#fff;color:#111;border:1px solid #c9c9d1;border-bottom-width:3px;border-radius:7px;padding:4px 9px;box-shadow:0 4px 12px rgba(0,0,0,.15);opacity:0;transform:translateY(6px);transition:.25s}
+.key.on{opacity:1;transform:none}
+
+/* brackets: corners only, around one element, only while a gesture is near */
+.brk{position:absolute;z-index:25;pointer-events:none;opacity:0;transform:scale(1.12);transition:opacity .35s,transform .45s cubic-bezier(.3,.8,.25,1),left .5s,top .5s,width .5s,height .5s}
+.brk.on{opacity:1;transform:none}
+.brk i{position:absolute;width:11px;height:11px;border:2.5px solid var(--c);transition:border-color .3s}
+.brk .k1{left:0;top:0;border-right:0;border-bottom:0;border-radius:6px 0 0 0}
+.brk .k2{right:0;top:0;border-left:0;border-bottom:0;border-radius:0 6px 0 0}
+.brk .k3{left:0;bottom:0;border-right:0;border-top:0;border-radius:0 0 0 6px}
+.brk .k4{right:0;bottom:0;border-left:0;border-top:0;border-radius:0 0 6px 0}
+.brk .lbl{position:absolute;left:0;top:calc(100% + 5px);font:600 11px/1 "Instrument Sans";background:#fff;color:#1a1a1a;border:1.5px solid var(--c);border-radius:8px;padding:4px 7px;white-space:nowrap;box-shadow:0 2px 5px rgba(0,0,0,.12)}
+.brk.breathe{animation:breathe 1.6s ease-in-out infinite}
+@keyframes breathe{50%{transform:scale(1.04)}}
+
+/* ---------- Site: rota·aérea (fictional) ---------- */
+.site{font:12.5px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#1b1d23;position:relative;transition:transform .7s cubic-bezier(.3,.8,.3,1),filter .4s}
+.fl-top{height:50px;background:#16205b;color:#fff;display:flex;align-items:center;gap:26px;padding:0 24px}
+.fl-logo{font:800 18px/1 system-ui;letter-spacing:-.02em}
+.fl-logo i{color:#ffc845;font-style:normal}
+.fl-top nav{display:flex;gap:18px;opacity:.85}
+.fl-top nav .on{border-bottom:2px solid #ffc845;padding-bottom:3px}
+.fl-enter{margin-left:auto;border:1px solid rgba(255,255,255,.4);padding:5px 12px;border-radius:6px}
+.fl-search{display:flex;gap:8px;padding:12px 24px;background:#eef1fa}
+.q{flex:1;background:#fff;border:1px solid #d5daea;border-radius:8px;padding:5px 10px;font-weight:600;white-space:nowrap;overflow:hidden}
+.q small{display:block;font-weight:400;color:#6b7280;font-size:10.5px}
+.fl-search button,.yb{background:#ffc845;border:0;border-radius:8px;padding:0 20px;font:700 13px system-ui;color:#16205b}
+.fl-body{display:flex;gap:18px;padding:12px 24px}
+.fl-f{width:168px;flex:none}
+.fl-f h4{margin:8px 0 5px;font-size:11.5px;color:#374151}
+.fl-f h4:first-child{margin-top:2px}
+.fl-f label{display:flex;align-items:center;gap:7px;padding:3px 0;color:#374151;width:max-content;max-width:100%}
+.fl-f em{color:#9ca3af;font-style:normal;font-size:11px}
+.cb{width:14px;height:14px;border:1.5px solid #9aa3b5;border-radius:3.5px;flex:none;display:grid;place-items:center;transition:.2s}
+.cb.on{background:#16205b;border-color:#16205b}
+.cb.on::after{content:"";width:7px;height:3.5px;border:2px solid #fff;border-top:0;border-right:0;transform:rotate(-45deg) translate(.5px,-1px)}
+.range{height:4px;background:#16205b;border-radius:2px;margin:10px 7px 6px;position:relative}
+.range i{position:absolute;top:-5px;width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid #16205b;margin-left:-7px}
+.hint{color:#6b7280;font-size:11px;margin:0}
+.fl-r{flex:1;min-width:0}
+.fl-sort{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;color:#4b5563}
+.pill{border:1px solid #d5daea;border-radius:14px;padding:3px 10px}
+.fc{display:flex;align-items:center;gap:14px;border:1px solid #e3e6ef;border-radius:10px;padding:9px 14px;margin-bottom:8px;background:#fff;transition:opacity .4s,max-height .5s,margin .5s,padding .5s,border-color .3s,box-shadow .3s;max-height:90px;overflow:hidden}
+.fc.gone{opacity:0;max-height:0;padding-top:0;padding-bottom:0;margin-bottom:0;border-width:0}
+.fc.picked{border-color:#16205b;box-shadow:0 0 0 1px #16205b}
+.air{width:104px;display:flex;align-items:center;gap:7px;font-weight:600;flex:none}
+.al{width:22px;height:22px;border-radius:6px;color:#fff;display:grid;place-items:center;font-size:11px;flex:none}
+.leg{flex:1;display:flex;align-items:center;gap:10px;min-width:0}
+.leg b{font-size:16px}
+.leg sup{font-size:9px;color:#b45309}
+.line{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;color:#6b7280;font-size:10.5px;min-width:60px}
+.line i{width:100%;height:1.5px;background:#c7cbd8}
+.line .ok{color:#047857;font-weight:600}
+.pr{text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:none}
+.pr small{color:#6b7280;font-size:10px}
+.pr b{font-size:17px}
+.pr button{background:#16205b;color:#fff;border:0;border-radius:6px;padding:5px 12px;font:600 11.5px system-ui}
+.narrow .fl-f{width:140px}
+.narrow .air{width:84px}
+.narrow .fl-top nav span:nth-child(n+3){display:none}
+
+/* payment page */
+.pay .crumbs{display:flex;gap:18px;padding:10px 24px;background:#eef1fa;color:#6b7280;font-weight:600}
+.pay .crumbs .cur{color:#16205b}
+.pay-body{display:flex;gap:18px;padding:14px 24px}
+.pay-main{flex:1;display:flex;flex-direction:column;gap:10px}
+.box{border:1px solid #e3e6ef;border-radius:10px;padding:12px 14px;transition:max-height .5s,opacity .4s;overflow:hidden}
+.box h3{font:700 13.5px system-ui;color:#16205b;text-transform:none;letter-spacing:0;margin:0 0 8px}
+.seatrow{display:flex;align-items:center;gap:14px}
+.seats{display:grid;grid-template-columns:repeat(3,14px) 10px repeat(3,14px);gap:4px}
+.seats i{width:14px;height:14px;border-radius:3px 3px 4px 4px;background:#dbe2f3;border:1px solid #c3cbe2}
+.seats i.t{background:#c8ccd6;border-color:#b5bac6}
+.seats b{width:10px}
+.seatinfo{color:#4b5563;font-size:12px}
+.seatinfo p{margin:0 0 4px}
+.skip{color:#6b7280;font-size:11px;text-decoration:underline;text-underline-offset:2px;display:inline-block;margin-top:2px}
+.seatdone{display:none;color:#047857;font-weight:600}
+.box.skipped .seatrow{display:none}
+.box.skipped .seatdone{display:block}
+.cardrow{display:flex;align-items:center;gap:8px;font-weight:600;margin-bottom:6px}
+.visa{background:#1a1f71;color:#fff;font:800 italic 10px system-ui;padding:3px 6px;border-radius:4px}
+.code{display:flex;gap:6px;margin-top:8px;width:max-content}
+.code i{width:30px;height:36px;border:1.5px solid #c3cbe2;border-radius:7px;display:grid;place-items:center;font:700 17px system-ui;font-style:normal;color:#16205b}
+.code.focus i.cur{border-color:#16205b;box-shadow:0 0 0 2px rgba(22,32,91,.18)}
+.sum{width:210px;flex:none;border:1px solid #e3e6ef;border-radius:10px;padding:12px 14px;align-self:flex-start}
+.sum h4{margin:0 0 6px;font-size:13px;color:#16205b}
+.sum p{margin:0 0 6px;color:#4b5563}
+.tot{display:flex;justify-content:space-between;border-top:1px solid #e3e6ef;padding-top:8px;margin:8px 0 10px;font-size:13px}
+.tot b{font-size:16px}
+.confirm{width:100%;background:#ffc845;border:0;border-radius:8px;padding:9px;font:700 13px system-ui;color:#16205b;transition:.3s}
+.confirm.ok{background:#047857;color:#fff}
+
+/* shop page: prisma (fictional) */
+.sp-top{height:50px;background:#fff;border-bottom:1px solid #eceef3;display:flex;align-items:center;gap:18px;padding:0 22px}
+.sp-logo{font:800 20px/1 system-ui;letter-spacing:-.04em;color:#7b2cbf}
+.sp-search{flex:1;border:1.5px solid #7b2cbf;border-radius:20px;padding:6px 14px;color:#374151}
+.sp-top span{color:#4b5563}
+.sp-promo{background:#f6efff;color:#4c1d95;padding:7px 22px;width:100%}
+.sp-promo b{font-family:ui-monospace,monospace;background:#fff;border:1px dashed #a78bfa;border-radius:5px;padding:1px 6px}
+.sp-crumb{padding:8px 22px;color:#6b7280;font-size:11.5px}
+.sp-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:0 22px}
+.pc{border:1px solid #eceef3;border-radius:10px;padding:10px}
+.pc .img{height:92px;border-radius:8px;background:#f5f5f7;display:grid;place-items:center;margin-bottom:8px}
+.fry{width:58px;height:66px;border-radius:16px 16px 12px 12px;background:var(--fc);position:relative;box-shadow:inset 0 -14px 0 rgba(0,0,0,.18)}
+.fry::after{content:"";position:absolute;left:13px;right:13px;top:13px;height:15px;border-radius:5px;background:rgba(255,255,255,.28)}
+.pn{font-weight:600;margin:0 0 3px;width:max-content;max-width:100%}
+.rt{margin:0 0 3px;color:#b45309;width:max-content}
+.rt small{color:#9ca3af}
+.pp{font:800 16px system-ui;margin:0 0 2px;width:max-content}
+.dl{color:#047857;font-size:11.5px;margin:0;width:max-content}
+
+/* ---------- Concept 2: the address that talks ---------- */
+.talkbar .addr{gap:8px}
+.say{position:absolute;inset:0 12px 0 10px;display:flex;align-items:center;gap:8px;transition:opacity .35s,transform .35s;white-space:nowrap;overflow:hidden}
+.say .goal{font-weight:600;color:var(--foreground)}
+.say .now{color:var(--muted-foreground);transition:opacity .3s;overflow:hidden;text-overflow:ellipsis}
+.say .site-chip{margin-left:auto;font-size:11.5px;color:var(--muted-foreground);border:1px solid var(--border);border-radius:10px;padding:1px 8px;background:var(--background);flex:none}
+.talkbar .addr .url{opacity:0;transform:translateY(8px)}
+.talkbar .addr .star{opacity:0;transition:opacity .3s}
+.talkbar .addr.plain .url,.talkbar .addr.plain .star{opacity:1;transform:none}
+.talkbar .addr.plain .say{opacity:0;transform:translateY(-8px)}
+
+/* ---------- Concept 3: stage ---------- */
+.stagewin .strip{height:70px}
+.cast{position:absolute;inset:0;pointer-events:none;z-index:5}
+.actor{position:absolute;bottom:31px;left:0;transition:left .6s cubic-bezier(.4,.1,.3,1),opacity .4s,transform .4s}
+.actor.gone{opacity:0;transform:scale(.4) translateY(10px)}
+.hopper.hop{animation:hop .6s cubic-bezier(.4,.1,.3,1)}
+@keyframes hop{0%{transform:translateY(0)}45%{transform:translateY(-17px)}100%{transform:translateY(0)}}
+.bub{position:absolute;left:calc(100% + 5px);bottom:8px;background:var(--surface);color:var(--foreground);border:1px solid var(--border);border-radius:9px;padding:2px 8px;font-size:11.5px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.08);opacity:0;transform:translateX(-4px);transition:.3s}
+.actor.talk .bub{opacity:1;transform:none}
+.bub.amber{border-color:var(--waiting);color:var(--waiting);font-weight:600}
+.tab .spin{width:12px;height:12px;border-radius:50%;border:2px solid var(--muted-strong);border-top-color:var(--muted-foreground);animation:spin .8s linear infinite;flex:none;display:none}
+.tab.loading .spin{display:block}
+.tab.loading .fav{display:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ---------- Concept 4: trail ---------- */
+.lane{width:262px;flex:none;border-left:1px solid var(--border);background:var(--sidebar);display:flex;flex-direction:column;transition:width .45s cubic-bezier(.3,.8,.3,1);overflow:hidden;position:relative}
+.lane-in{width:262px;padding:14px 16px;display:flex;flex-direction:column;height:100%;transition:opacity .25s}
+.ln-head{display:flex;align-items:center;gap:9px;margin-bottom:12px}
+.ln-head b{display:block;font-size:13.5px}
+.ln-head small{color:var(--muted-foreground);font-size:11.5px}
+.ln-k{font:600 10.5px "Instrument Sans";text-transform:uppercase;letter-spacing:.08em;color:var(--muted-foreground)}
+.ln-goal p{font-weight:600;margin:2px 0 12px;font-size:13px;line-height:1.35}
+.steps{list-style:none;margin:0;padding:0 0 0 2px;position:relative;flex:1}
+.steps li{position:relative;padding:0 0 12px 20px;font-size:12.5px;opacity:0;transform:translateY(6px);transition:.4s}
+.steps li.in{opacity:1;transform:none}
+.steps li::before{content:"";position:absolute;left:4px;top:13px;bottom:-1px;width:1.5px;background:var(--border)}
+.steps li:last-child::before{display:none}
+.steps li .dot{position:absolute;left:0;top:4px;width:10px;height:10px;border-radius:50%;background:var(--sidebar);border:2px solid var(--muted-foreground)}
+.steps li.done .dot{background:var(--muted-foreground);border-color:var(--muted-foreground)}
+.steps li.now .dot{border-color:var(--bot-sky);background:var(--bot-sky);animation:glow 1.3s infinite}
+.steps li.next .dot{border-style:dashed}
+.steps li time{color:var(--muted-foreground);font:11px "JetBrains Mono";float:right}
+.steps li.now span{font-weight:600}
+.steps li.next{color:var(--muted-foreground)}
+.steps li.hot span{text-decoration:underline;text-decoration-color:var(--bot-sky);text-underline-offset:3px;text-decoration-thickness:2px}
+.found{display:flex;align-items:center;gap:6px;margin-top:6px;background:var(--background);border:1px solid var(--border);border-radius:8px;padding:5px 8px;font-size:12px;opacity:0;transition:.4s}
+.found.in{opacity:1}
+.found b{font-weight:600}
+.ln-foot{display:flex;gap:6px;padding-top:10px;border-top:1px solid var(--border)}
+.ln-foot .lb{font-size:11.5px}
+.lane.rail{width:40px}
+.lane.rail .lane-in{opacity:0}
+.railbits{position:absolute;inset:14px 0;display:flex;flex-direction:column;align-items:center;gap:12px;opacity:0;transition:opacity .3s}
+.lane.rail .railbits{opacity:1}
+.railbits i{width:8px;height:8px;border-radius:50%;background:var(--muted-foreground)}
+.railbits i.now{background:var(--bot-sky)}
+
+/* ---------- Concept 5: found shelf ---------- */
+.shelf{height:116px;flex:none;border-top:1px solid var(--border);background:var(--sidebar);padding:9px 14px;position:relative}
+.sh-head{display:flex;align-items:center;gap:7px;font-size:12.5px;margin-bottom:8px}
+.sh-head span{color:var(--muted-foreground)}
+.sh-head .sh-hint{margin-left:auto;font-size:11.5px}
+.sh-row{display:flex;gap:9px}
+.fcard{width:158px;height:66px;flex:none;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:7px 10px;display:flex;flex-direction:column;justify-content:center;box-shadow:0 1px 2px rgba(0,0,0,.05);transition:transform .3s,box-shadow .3s,opacity .3s,border-color .3s;position:relative}
+.fcard.new{animation:pop .45s cubic-bezier(.3,1.4,.5,1)}
+@keyframes pop{0%{transform:scale(.7);opacity:0}100%{transform:none;opacity:1}}
+.fcard small{font-size:10px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted-foreground);font-weight:600}
+.fcard b{font-size:15px;line-height:1.25;white-space:nowrap}
+.fcard span{font-size:11px;color:var(--muted-foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fcard.hover{border-color:var(--bot-sky);box-shadow:0 0 0 1px var(--bot-sky)}
+.fcard.ghost{opacity:.35}
+.fcard.drag{position:absolute;z-index:60;box-shadow:0 12px 28px rgba(0,0,0,.25);transform:rotate(-3deg);transition:left .9s cubic-bezier(.4,.1,.3,1),top .9s cubic-bezier(.4,.1,.3,1)}
+.drop{position:absolute;right:14px;top:34px;width:188px;height:66px;border:1.5px dashed var(--input);border-radius:12px;display:flex;align-items:center;justify-content:center;gap:7px;font-size:12.5px;color:var(--muted-foreground);opacity:0;transform:translateX(10px);transition:.35s;background:var(--background)}
+.drop.on{opacity:1;transform:none}
+.drop.hot{border-color:var(--bot-sky);color:var(--foreground);border-style:solid}
+.drop.done{border-color:var(--success);color:var(--success);border-style:solid}
+.flyer{position:absolute;z-index:70;background:#fff;color:#111;border:1.5px solid var(--bot-sky);border-radius:8px;padding:3px 8px;font:700 13px system-ui;white-space:nowrap;box-shadow:0 6px 16px rgba(0,0,0,.2);transition:left .8s cubic-bezier(.5,0,.3,1),top .8s cubic-bezier(.5,0,.3,1),opacity .3s,transform .8s}
+
+/* ---------- Concept 6: rewind ---------- */
+.tl{height:92px;flex:none;border-top:1px solid var(--border);background:var(--sidebar);padding:8px 14px 10px}
+.tl-top{display:flex;align-items:center;gap:10px;margin-bottom:6px;font-size:12px}
+.tl-stamp{font:600 12px "JetBrains Mono"}
+.tl-stamp .live{color:var(--success)}
+.tl-what{color:var(--muted-foreground);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl-grid{display:grid;grid-template-columns:76px 1fr;row-gap:6px;align-items:center;position:relative}
+.tl-who{display:flex;align-items:center;gap:6px;font-size:12px}
+.tl-lane{height:18px;border-radius:9px;background:var(--muted);position:relative}
+.tl-lane i{position:absolute;top:4px;width:10px;height:10px;border-radius:50%;margin-left:-5px;background:var(--c);border:2px solid var(--sidebar)}
+.tl-lanes{position:absolute;left:76px;right:0;top:0;bottom:0;pointer-events:none}
+.tl-head{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:var(--foreground);border-radius:2px;transition:left .7s cubic-bezier(.4,.1,.3,1)}
+.tl-head::before{content:"";position:absolute;top:-5px;left:-5px;width:12px;height:12px;border-radius:50%;background:var(--foreground)}
+.stillstamp{position:absolute;left:50%;top:10px;transform:translate(-50%,-8px);z-index:40;background:rgba(16,16,18,.86);color:#fff;font:500 12px "Instrument Sans";border-radius:999px;padding:6px 8px 6px 14px;display:flex;gap:10px;align-items:center;opacity:0;transition:.3s;white-space:nowrap}
+.stillstamp button{border:0;border-radius:999px;background:#fff;color:#111;font:600 11.5px "Instrument Sans";padding:3px 10px}
+.page.still .stillstamp{opacity:1;transform:translate(-50%,0)}
+.page.still .site{filter:saturate(.7) brightness(.97)}
+.ticks{position:absolute;right:0;top:0;bottom:0;width:10px;background:#f3f4f7;border-left:1px solid #e6e8ee;z-index:20}
+.ticks .thumb{position:absolute;left:2px;right:2px;top:2px;height:150px;border-radius:4px;background:#d3d6de}
+.ticks i{position:absolute;left:1px;right:1px;height:3px;border-radius:2px;background:var(--c)}
+
+/* ---------- Concept 7: your turn ---------- */
+.teach{position:absolute;left:50%;top:10px;transform:translate(-50%,-8px);z-index:40;background:rgba(16,16,18,.86);color:#fff;font:500 12px "Instrument Sans";border-radius:999px;padding:6px 14px;opacity:0;transition:.3s;white-space:nowrap;display:flex;gap:8px;align-items:center}
+.teach.on{opacity:1;transform:translate(-50%,0)}
+.teach kbd{font:11px "JetBrains Mono";border:1px solid rgba(255,255,255,.35);border-radius:4px;padding:0 5px}
+
+/* ---------- Phones (live view, viewer colors) ---------- */
+.phone{width:252px;height:530px;border-radius:36px;background:#0b0b0c;padding:7px;box-shadow:0 0 0 1px var(--border),0 14px 34px rgba(0,0,0,.16);margin:0 auto;position:relative}
+.ph-in{width:100%;height:100%;border-radius:30px;overflow:hidden;background:#000;display:flex;flex-direction:column;position:relative;color:#fff;font:12px/1.3 "Instrument Sans",system-ui,sans-serif}
+.ph-sb{height:26px;flex:none;display:flex;justify-content:space-between;padding:0 20px;font-size:11px;align-items:center;font-weight:600}
+.ph-top{min-height:30px;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px;color:rgba(255,255,255,.75);gap:6px;padding:0 10px 4px}
+.ph-page{flex:1;background:#fff;position:relative;overflow:hidden;color:#1b1d23}
+.ph-bar{background:#141416;padding:8px 10px 10px;flex:none;position:relative;z-index:5}
+.ph-who{display:flex;align-items:center;gap:7px;min-height:30px}
+.ph-who .ln{flex:1;line-height:1.25;font-size:12px}
+.ph-who .ln.amber{color:oklch(0.82 0.15 80);font-weight:600}
+.ph-btn{background:#fff;color:#111;border-radius:14px;padding:5px 11px;font-weight:600;font-size:11.5px;flex:none}
+.ph-nav{display:flex;justify-content:space-around;margin-top:8px;color:rgba(255,255,255,.8);align-items:center}
+.ph-nav .tn{width:17px;height:17px;border:1.6px solid currentColor;border-radius:4px;display:grid;place-items:center;font-size:9.5px;font-weight:700}
+.ph-kb{height:124px;flex:none;background:#1d1d20;display:grid;grid-template-columns:repeat(3,1fr);gap:5px;padding:7px}
+.ph-kb i{background:#3a3a3f;border-radius:6px;display:grid;place-items:center;font-style:normal;font-size:15px}
+.flm .fl-top{height:38px;padding:0 12px}
+.flm .fl-logo{font-size:15px}
+.mq{background:#eef1fa;padding:8px 12px;font-weight:600;font-size:11.5px}
+.chips{display:flex;gap:6px;padding:8px 12px}
+.chip{border:1px solid #d5daea;border-radius:14px;padding:3px 9px;font-size:11px;white-space:nowrap}
+.chip.on{background:#16205b;color:#fff;border-color:#16205b}
+.mc{margin:0 12px 8px;border:1px solid #e3e6ef;border-radius:10px;padding:8px 10px;font-size:11px}
+.mc .r1{display:flex;justify-content:space-between;font-weight:600}
+.mc .r1 b{font-size:14px}
+.mc .r2{color:#6b7280;margin-top:3px}
+.mc .ok{color:#047857;font-weight:600}
+.ph-over{position:absolute;inset:0;pointer-events:none}
+.sptr{position:absolute;width:26px;height:26px}
+.sptr svg{filter:drop-shadow(0 1.5px 2px rgba(0,0,0,.28))}
+.sptr .tag{position:absolute;left:14px;top:19px;height:19px;display:flex;align-items:center;gap:4px;padding:0 7px 0 2px;background:#fff;border:1.5px solid var(--c);border-radius:10px;color:#1a1a1a;font:600 10.5px "Instrument Sans";white-space:nowrap;box-shadow:0 2px 5px rgba(0,0,0,.2)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:20px 10px;padding:30px 10px 10px;background:#000;height:100%}
+.tcard{background:#1d1d20;border-radius:12px;height:132px;position:relative;padding:6px}
+.tcard .th{height:86px;border-radius:7px;background:#fff;overflow:hidden;position:relative}
+.tcard .th i{position:absolute;left:6px;right:6px;height:6px;border-radius:3px;background:#e3e6ef}
+.tcard .th .hd{position:absolute;left:0;right:0;top:0;height:16px;background:var(--hc)}
+.tcard .tt2{font-size:10.5px;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:rgba(255,255,255,.85)}
+.tcard .stand{position:absolute;top:-24px;right:8px;display:flex;align-items:flex-end}
+.sheet{position:absolute;left:0;right:0;bottom:84px;height:300px;background:#1b1b1e;border-radius:18px 18px 0 0;padding:8px 14px;z-index:4;box-shadow:0 -10px 30px rgba(0,0,0,.4)}
+.sheet .grab{width:36px;height:4px;border-radius:2px;background:rgba(255,255,255,.3);margin:0 auto 10px}
+.sheet .steps li{opacity:1;transform:none;font-size:11.5px;padding-bottom:10px}
+.sheet .steps li::before{background:rgba(255,255,255,.15)}
+.sheet .steps li .dot{background:#1b1b1e;border-color:rgba(255,255,255,.5)}
+.sheet .steps li.done .dot{background:rgba(255,255,255,.5)}
+.sheet .steps li time{color:rgba(255,255,255,.5)}
+.sheet .steps li.next{color:rgba(255,255,255,.55)}
+.sheet .ln-k{color:rgba(255,255,255,.55)}
+.sheet .found{background:#26262a;border-color:rgba(255,255,255,.1);opacity:1;font-size:11px}
+.peek{position:absolute;left:0;right:0;bottom:84px;padding:8px 0 8px 10px;display:flex;gap:7px;overflow:hidden;z-index:4;background:linear-gradient(transparent,rgba(0,0,0,.35))}
+.peek .fcard{width:120px;height:58px;background:#1d1d20;border-color:rgba(255,255,255,.12);color:#fff;padding:6px 9px}
+.peek .fcard b{font-size:13px}
+.peek .fcard span,.peek .fcard small{color:rgba(255,255,255,.6)}
+.scrub{display:flex;align-items:center;gap:8px}
+.scrub .lane2{flex:1;height:16px;border-radius:8px;background:#2a2a2e;position:relative}
+.scrub .lane2 i{position:absolute;top:4px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:var(--c)}
+.scrub .hd2{position:absolute;top:-5px;bottom:-5px;width:2px;background:#fff;left:44%}
+.mshop .sp-top{height:40px;padding:0 10px;gap:8px}
+.mshop .sp-logo{font-size:16px}
+.mshop .sp-search{padding:4px 10px;font-size:11px}
+.mshop .sp-promo{padding:6px 10px;font-size:11px}
+.mshop .pc{margin:8px 10px;display:flex;gap:10px;padding:8px}
+.mshop .pc .img{width:70px;height:70px;margin:0;flex:none}
+.mshop .fry{width:40px;height:46px;border-radius:12px 12px 9px 9px}
+.mshop .fry::after{left:9px;right:9px;top:9px;height:11px}
+.mpay{padding:12px}
+.mpay h3{font:700 14px system-ui;color:#16205b;text-transform:none;letter-spacing:0;margin:0 0 6px}
+.mpay p{font-size:11.5px;color:#4b5563}
+.mpay .code i{width:28px;height:34px}
+
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><clipPath id="eyeclip" clipPathUnits="userSpaceOnUse"><circle r="14.2"/></clipPath></defs></svg>
+
+<div class="wrap">
+<header class="hero">
+  <div class="topline">
+    <div class="brand"><span id="brandface"></span>J3 Bots · estudo de design · presença no navegador</div>
+    <div class="theme" role="group" aria-label="Tema">
+      <button data-th="auto" aria-pressed="true">Automático</button><button data-th="light" aria-pressed="false">Claro</button><button data-th="dark" aria-pressed="false">Escuro</button>
+    </div>
+  </div>
+  <h1>Um navegador onde dá para ver o bot pensando</h1>
+  <p class="lead">Sete ideias para mostrar o que um bot faz no J3 Browser: o que ele quer, o que vai fazer, o que achou e quando precisa de você. Sem pintar a página: tudo mora na moldura do navegador, no ponteiro do bot ou em cantos discretos no alvo, e some quando nenhum bot está na aba.</p>
+
+  <div class="today">
+    <div class="stage" data-mock="today" data-w="640" data-h="380"></div>
+    <div>
+      <h3>Hoje</h3>
+      <p>Rostos na aba, o ponteiro de cada bot com rosto e nome, e uma linha ao lado do endereço: “Wren agindo”, “Volta em 3”. Funciona, mas lê como um navegador comum com um cursor a mais. Não diz <b>o que</b> o bot procura, <b>o que vai</b> fazer, <b>o que achou</b>, nem deixa a hora de você entrar virar um momento de verdade.</p>
+      <ul class="rules">
+        <li>Nada aparece numa aba sem bot</li>
+        <li>A página não é pintada</li>
+        <li>Tocar é usar: você sempre ganha</li>
+        <li>Aba privada: nenhum bot</li>
+        <li>App, web e celular</li>
+      </ul>
+    </div>
+  </div>
+
+  <nav class="toc" aria-label="Conceitos">
+    <a href="#c1"><b>01</b>Antes do clique</a><a href="#c2"><b>02</b>A barra que fala</a><a href="#c3"><b>03</b>Palco</a><a href="#c4"><b>04</b>Trilha</a><a href="#c5"><b>05</b>Achados</a><a href="#c6"><b>06</b>Rebobinar</a><a href="#c7"><b>07</b>Sua vez</a><a href="#rec"><b>→</b>Recomendação</a>
+  </nav>
+</header>
+
+<section class="concept" id="c1">
+  <div class="c-head"><span class="num">1</span><div><h2>Antes do clique</h2><p class="tagline">O bot mostra onde vai mexer, e por quê, um instante antes de mexer.</p></div></div>
+  <div class="stage" data-mock="intent" data-w="960" data-h="560"></div>
+  <div class="c-info">
+    <div><h3>Por que é melhor</h3><p>Hoje o ponteiro chega e clica, e você entende depois. Aqui o alvo ganha cantos na cor do bot e o rótulo do ponteiro diz o motivo enquanto ele ainda está a caminho. Dá tempo de ler, de confiar e de dizer “espere” (Esc, ou só usar a página) antes que aconteça. Dois bots na aba: quem é o próximo já mostra o próprio alvo, apagado, na fila.</p></div>
+    <div class="cost"><h3>Custo</h3><span class="size" style="--fg:var(--success)"><i></i>S–M</span><p>A ação já espera o ponteiro chegar (0,5 a 0,95 s). Falta a caixa do alvo, que o driver tira pelo CDP, e um motivo curto e opcional que o bot escreve junto da ação; com motivo, a espera vai para uns 1,2 s.</p><p class="facts"><b>Toca numa decisão:</b> a 0110 diz “sem molduras nem faixas coloridas”. Cantos num só elemento, só durante o gesto, pedem uma linha nova lá.</p></div>
+    <div class="phone-col"><h3>No celular</h3><div data-phone="intent"></div><p>A vista já segue o bot, então os cantos aparecem onde você está olhando. O motivo toma a linha da barra naquele instante, com <b>Espere</b> ao alcance do polegar.</p></div>
+  </div>
+</section>
+
+<section class="concept" id="c2">
+  <div class="c-head"><span class="num">2</span><div><h2>A barra que fala</h2><p class="tagline">Enquanto um bot trabalha, a barra de endereço diz o que ele procura, não onde ele está.</p></div></div>
+  <div class="stage" data-mock="talk" data-w="960" data-h="560"></div>
+  <div class="c-info">
+    <div><h3>Por que é melhor</h3><p>A barra de endereço é o lugar mais lido do navegador, e enquanto um bot trabalha o endereço é o que menos importa. Ela vira a frase do bot: o objetivo em negrito, o passo de agora ao lado. O endereço volta no instante em que você passa o mouse, clica nela ou usa a página, então nada se perde.</p></div>
+    <div class="cost"><h3>Custo</h3><span class="size" style="--fg:var(--success)"><i></i>S</span><p>Só a barra muda. O “agora” sai das ações que o servidor já nomeia (“Clicou na página”), com o nome acessível do alvo no lugar de “na página”. O “procurando” é uma frase curta por aba que o bot dá quando abre a aba ou muda de rumo.</p><p class="facts"><b>Suposição:</b> o driver tem o nome acessível do alvo (o bot age sobre refs do snapshot, que têm papel e nome).</p></div>
+    <div class="phone-col"><h3>No celular</h3><div data-phone="talk"></div><p>Acima da página só aparece o site. A frase entra ali, com o site embaixo, menor; um toque mostra o endereço inteiro, como hoje.</p></div>
+  </div>
+</section>
+
+<section class="concept" id="c3">
+  <div class="c-head"><span class="num">3</span><div><h2>Palco</h2><p class="tagline">A faixa de abas vira o lugar onde os bots estão, e eles se mexem.</p></div></div>
+  <div class="stage" data-mock="stage" data-w="960" data-h="560"></div>
+  <div class="c-info">
+    <div><h3>Por que é melhor</h3><p>É o que mais tira a cara de navegador comum, num relance e sem tocar na página. O avatar fica em pé na aba e mostra o estado com o corpo que já tem: lê com o olho, pensa com a antena, espera você em âmbar, olhando para você. Quando o bot se divide, os filhotes pulam para as abas onde trabalham e voltam com o que acharam. Dois bots na mesma aba fazem fila à vista.</p></div>
+    <div class="cost"><h3>Custo</h3><span class="size" style="--fg:var(--waiting)"><i></i>M</span><p>Os estados e o movimento do avatar já existem (o mesmo desenho do roster). O trabalho é a faixa com altura para eles, o pulo entre abas e a fila do lease desenhada.</p><p class="facts"><b>Suposição:</b> o servidor ainda não diz qual filhote usa qual aba; seria um campo novo na presença da aba.</p></div>
+    <div class="phone-col"><h3>No celular</h3><div data-phone="stage"></div><p>Na grade de abas, cada avatar fica em pé no cartão da sua aba. Na barra, os rostos ganham os mesmos estados, e ao deslizar de aba o bot vai junto.</p></div>
+  </div>
+</section>
+
+<section class="concept" id="c4">
+  <div class="c-head"><span class="num">4</span><div><h2>Trilha</h2><p class="tagline">O caminho do bot nesta aba, ao lado da página: procurando, feito, achado, depois.</p></div></div>
+  <div class="stage" data-mock="trail" data-w="960" data-h="560"></div>
+  <div class="c-info">
+    <div><h3>Por que é melhor</h3><p>Quem chega no meio entende tudo em dois segundos. É a mesma linguagem do Track das rotinas (estações num trilho), agora para uma aba: o que o bot procura, cada passo feito, o que achou no caminho e o que vem depois. Passar o mouse num passo mostra na página onde ele aconteceu.</p></div>
+    <div class="cost"><h3>Custo</h3><span class="size" style="--fg:var(--waiting)"><i></i>M</span><p>Os passos já existem e já têm texto (“Clicou na página”). Falta dizer em quê e guardar onde. “Procurando” e “Depois” vêm do bot. A trilha mora na moldura: encolhe a página, nunca a cobre, e recolhe numa régua de pontos quando você usa a página.</p></div>
+    <div class="phone-col"><h3>No celular</h3><div data-phone="trail"></div><p>Puxar a barra para cima abre a trilha numa folha. Recolhida, a linha da barra é a estação “Agora”.</p></div>
+  </div>
+</section>
+
+<section class="concept" id="c5">
+  <div class="c-head"><span class="num">5</span><div><h2>Achados</h2><p class="tagline">O que o bot encontra vira um cartão que você pega com a mão.</p></div></div>
+  <div class="stage" data-mock="found" data-w="960" data-h="560"></div>
+  <div class="c-info">
+    <div><h3>Por que é melhor</h3><p>Preço, data, cupom, link: em vez de sumir no texto do bot, cada achado voa da página para uma prateleira. Cada cartão sabe de onde veio (passe o mouse e a página mostra o lugar), e arrastar um para a conversa dá ao bot o dado e a origem de uma vez.</p></div>
+    <div class="cost"><h3>Custo</h3><span class="size" style="--fg:oklch(0.6 0.18 30)"><i></i>M–L</span><p>Uma ação nova do bot, “guardar isto”, com o valor e a origem (texto e elemento). A prateleira é da conversa, não da aba, então junta achados de vários sites. Soltar na conversa reaproveita o chip de página da 0123.</p></div>
+    <div class="phone-col"><h3>No celular</h3><div data-phone="found"></div><p>Os cartões espiam acima da barra numa fileira que desliza. Tocar leva à origem; segurar dá <b>Pôr na conversa</b>.</p></div>
+  </div>
+</section>
+
+<section class="concept" id="c6">
+  <div class="c-head"><span class="num">6</span><div><h2>Rebobinar</h2><p class="tagline">O que aconteceu nesta aba, gesto a gesto, sem precisar ter assistido.</p></div></div>
+  <div class="stage" data-mock="rewind" data-w="960" data-h="560"></div>
+  <div class="c-info">
+    <div><h3>Por que é melhor</h3><p>Ninguém fica olhando um bot trabalhar. Uma régua sob a página guarda cada gesto, uma faixa por bot; arrastar mostra a aba como ela estava, com o ponteiro onde estava. A barra de rolagem marca onde cada um mexeu. É a resposta a “o que você fez aqui?” sem perguntar ao bot.</p></div>
+    <div class="cost"><h3>Custo</h3><span class="size" style="--fg:oklch(0.6 0.18 30)"><i></i>L</span><p>Um quadro a cada ação (capturePage no desktop; o navegador do servidor já manda imagens), guardado enquanto a aba vive, e uma linha do tempo nos contratos. O quadro é só uma imagem: a página de verdade não muda.</p></div>
+    <div class="phone-col"><h3>No celular</h3><div data-phone="rewind"></div><p>A linha da barra vira a régua: o polegar arrasta, os quadros enchem a tela, e <b>Ao vivo</b> volta.</p></div>
+  </div>
+</section>
+
+<section class="concept" id="c7">
+  <div class="c-head"><span class="num">7</span><div><h2>Sua vez</h2><p class="tagline">A passagem do bastão como interação de verdade, e um jeito de ajudar quando o bot emperra.</p></div></div>
+  <div class="stage" data-mock="turn" data-w="960" data-h="560"></div>
+  <div class="c-info">
+    <div><h3>Por que é melhor</h3><p>São os dois momentos em que você importa. Quando o bot emperra, ele diz isso no próprio ponteiro e pede <b>Mostrar onde</b>: você clica no lugar certo e esse clique vira a resposta, sem digitar nada. Quando falta algo que só você tem, o ponteiro vai até o campo e espera ali, dizendo o que falta, com <b>Pronto</b> ao lado.</p></div>
+    <div class="cost"><h3>Custo</h3><span class="size" style="--fg:var(--waiting)"><i></i>M</span><p>“Espera você”, Continuar e o âmbar já existem. Novo: uma espera que aponta um elemento, e um clique seu durante ela mandado ao bot como resposta (o nome acessível do elemento e onde fica).</p></div>
+    <div class="phone-col"><h3>No celular</h3><div data-phone="turn"></div><p>O campo sobe acima do teclado, como já sobe hoje; a barra fica em âmbar com <b>Sua vez</b> e <b>Pronto</b>. Em Mostrar onde, um toque no elemento responde.</p></div>
+  </div>
+</section>
+
+<section class="rec" id="rec">
+  <h3>Recomendação</h3>
+  <h2>Juntar Palco, Antes do clique e Sua vez</h2>
+  <p class="lead" style="margin-top:12px">Juntas, as três cobrem o antes, o durante e a hora de você entrar, e quase tudo de que precisam já existe: os estados do avatar, a espera do ponteiro e as esperas por você.</p>
+  <div class="rec-grid">
+    <div class="rec-card"><span class="k">03 · M</span><h4>Palco</h4><p>Resolve o “parece um navegador comum” logo de cara: os bots moram nas abas. Dá quem está onde e em que estado, de longe e em qualquer aba.</p></div>
+    <div class="rec-card"><span class="k">01 · S–M</span><h4>Antes do clique</h4><p>Dá confiança no gesto. O motivo no ponteiro diz o que a linha de hoje não diz, e a chance de dizer “espere” fica antes do clique, não depois.</p></div>
+    <div class="rec-card"><span class="k">07 · M</span><h4>Sua vez</h4><p>Transforma “Wren espera você” num pedido com lugar e motivo, e dá ao emperrado uma saída: você mostra, ele aprende na hora.</p></div>
+  </div>
+  <div class="two">
+    <div>
+      <h3>Ordem</h3>
+      <ol>
+        <li><b>Antes do clique</b> primeiro: é o menor e já dá ao ponteiro uma voz.</li>
+        <li><b>Palco</b> em seguida, começando pelos estados na aba; os filhotes nas abas vêm quando o servidor disser qual parte usa qual aba.</li>
+        <li><b>Sua vez</b> com Mostrar onde, que pede o clique da pessoa como resposta.</li>
+        <li>Depois, a <b>Barra que fala</b> como a voz do Antes do clique quando o ponteiro está fora da vista. A <b>Trilha</b>, os <b>Achados</b> e o <b>Rebobinar</b> são maiores e pedem registros novos no servidor: valem uma rodada própria.</li>
+      </ol>
+    </div>
+    <div>
+      <h3>O que muda nos documentos</h3>
+      <ol>
+        <li><b>0110</b> diz “sem molduras nem faixas coloridas”. Os cantos no alvo são outra coisa (um elemento, só durante o gesto), mas pedem uma decisão nova que diga isso.</li>
+        <li><b>experience.md</b>, “Who is on a tab”: os rostos na aba viram avatares em pé no palco, e a linha ganha o motivo do gesto.</li>
+        <li>Continua igual: quem nunca usou um bot vê um navegador comum, porque nada disso aparece numa aba sem bot.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+</div>
+
+<script>
+"use strict";
+const BOTS={wren:{n:"Wren",c:"var(--bot-sky)",s:"dome"},atlas:{n:"Atlas",c:"var(--bot-tangerine)",s:"hex"},scout:{n:"Scout",c:"var(--bot-mint)",s:"ears"}};
+const SH={
+  dome:{p:"M18 60A32 32 0 0 1 82 60L82 82A12 12 0 0 1 70 94L30 94A12 12 0 0 1 18 82Z",e:[50,60],a:[50,30],k:1},
+  hex:{p:"M50 31.5L76 46.5L76 76.5L50 91.5L24 76.5L24 46.5Z",e:[50,61.5],a:[50,32.5],k:.84},
+  ears:{p:"M50 36A29 29 0 1 1 50 94A29 29 0 1 1 50 36ZM26 31A11 11 0 1 1 26 53A11 11 0 1 1 26 31ZM74 31A11 11 0 1 1 74 53A11 11 0 1 1 74 31Z",e:[50,66],a:[50,38],k:1}
+};
+const ARROW="M5 4.2C5 3.3 6 2.9 6.7 3.5L21.3 17.2C22 17.8 21.6 18.9 20.7 19L12.6 19.6C12 19.6 11.5 19.9 11.2 20.4L7 26.3C6.5 27.1 5 26.7 5 25.8Z";
+const SYS="M5 3L5 24L10.2 19.2L13.6 27L17 25.6L13.7 18L20.6 18Z";
+
+function av(k,size,cls="",little=false){
+  const b=BOTS[k],h=SH[b.s],[ex,ey]=h.e,[ax,ay]=h.a;
+  const c=little?`color-mix(in oklab, ${b.c} 55%, var(--little-mix))`:b.c;
+  return `<svg class="av ${cls}" width="${size}" height="${size}" viewBox="4 2 92 96" style="--c:${c}" aria-hidden="true"><g class="body"><path d="M${ax} ${ay}L${ax} ${ay-13}" stroke="${c}" stroke-width="4.5" stroke-linecap="round"/><circle class="light" cx="${ax}" cy="${ay-17}" r="6.5"/><path d="${h.p}" fill="${c}" stroke="${c}" stroke-width="4" stroke-linejoin="round"/><g transform="translate(${ex} ${ey}) scale(${h.k})"><circle r="14" fill="#fff"/><g class="pupil"><circle r="7" fill="#15161a"/><circle cx="2.6" cy="-2.6" r="2.2" fill="#fff"/></g><g clip-path="url(#eyeclip)"><rect class="lid" x="-16" y="-32" width="32" height="18" fill="${c}"/></g></g></g></svg>`;
+}
+const I={
+  back:'<path d="M10 3 5 8l5 5"/>',fwd:'<path d="m6 3 5 5-5 5"/>',reload:'<path d="M13 8a5 5 0 1 1-1.6-3.7M13.2 2.6v2.6h-2.6"/>',
+  star:'<path d="m8 2.3 1.75 3.6 3.95.55-2.85 2.8.7 3.95L8 11.35 4.45 13.2l.7-3.95L2.3 6.45l3.95-.55z"/>',
+  shield:'<path d="M8 1.8 13 3.6v4c0 3-2.2 5.4-5 6.4-2.8-1-5-3.4-5-6.4v-4z"/>',
+  puzzle:'<path d="M6.2 3h2.3v-.2a1.3 1.3 0 0 1 2.6 0V3H13v3.6h-.2a1.3 1.3 0 0 0 0 2.6h.2V13H3V9.2h.2a1.3 1.3 0 0 0 0-2.6H3V3z"/>',
+  menu:'<circle cx="8" cy="3.5" r=".9" fill="currentColor"/><circle cx="8" cy="8" r=".9" fill="currentColor"/><circle cx="8" cy="12.5" r=".9" fill="currentColor"/>',
+  min:'<path d="M4 8h8"/>',max:'<rect x="4" y="4" width="8" height="8" rx="1"/>',close:'<path d="m4.5 4.5 7 7m0-7-7 7"/>',
+  chev:'<path d="m4 6 4 4 4-4"/>',side:'<rect x="2.5" y="3" width="11" height="10" rx="2"/><path d="M10 3v10"/>'
+};
+const ic=(n,s=16)=>`<svg class="ic" width="${s}" height="${s}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${I[n]}</svg>`;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const raf2=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+
+/* ---------- builders ---------- */
+function tabHTML(t){
+  const faces=t.faces?`<span class="faces">${t.faces.map(f=>av(f[0],17,f[1]||"")).join("")}</span>`:"";
+  return `<div class="tab${t.on?" on":""}" data-tab="${t.id||""}"${t.w?` style="width:${t.w}px"`:""}><span class="spin"></span><span class="fav" style="--fc:${t.fc}">${t.f}</span><span class="tt">${t.t}</span>${faces}${t.on?'<span class="x">×</span>':""}</div>`;
+}
+function whoHTML(faces,text,btn,amber){
+  return `<span class="faces">${faces.map(f=>av(f[0],18,f[1]||"")).join("")}</span><span class="wl${amber?" amber":""}">${text}</span>${btn?`<button class="lb">${btn}</button>`:""}`;
+}
+function shell(o){
+  return `<div class="win ${o.cls||""}"><div class="strip">${o.tabs.map(tabHTML).join("")}<span class="newtab">+</span><span class="wctl"><i>${ic("min")}</i><i>${ic("max")}</i><i>${ic("close")}</i></span>${o.cast?'<div class="cast"></div>':""}</div>
+  <div class="tool"><span class="ib">${ic("back")}</span><span class="ib dim">${ic("fwd")}</span><span class="ib">${ic("reload")}</span><div class="addr">${o.addr}</div><div class="who">${o.who||""}</div><span class="ib">${ic("shield")}</span><span class="ib">${ic("puzzle")}</span><span class="ib">${ic("menu")}</span></div>
+  <div class="main"><div class="page">${o.page}</div>${o.lane||""}</div>${o.bottom||""}</div>`;
+}
+const addrURL=(host,path)=>`<span class="url"><span class="host">${host}</span><span class="path">${path}</span></span><span class="star">${ic("star")}</span>`;
+const FLIGHTS=[["c1","Aerovia","#7c2d12","23:40","15:05","11h25","1 escala · MAD",false,"2.640"],["c2","Brisa Air","#155e75","17:05","06:45","9h40","Direto",true,"2.980"],["c3","Atlântica","#1e3a8a","09:30","05:55","15h25","1 escala · OPO",false,"3.100"],["c4","Atlântica","#1e3a8a","22:10","11:35","10h25","Direto",true,"3.420"]];
+function flightPage(narrow){
+  return `<div class="site fl${narrow?" narrow":""}"><div class="fl-top"><b class="fl-logo">rota<i>·</i>aérea</b><nav><span class="on">Voos</span><span>Hotéis</span><span>Pacotes</span><span>Minhas viagens</span></nav><span class="fl-enter">Entrar</span></div>
+  <div class="fl-search"><div class="q"><small>De</small>São Paulo (GRU)</div><div class="q"><small>Para</small>Lisboa (LIS)</div><div class="q"><small>Ida e volta</small>12 mar – 26 mar</div>${narrow?"":'<div class="q"><small>Viajantes</small>1 adulto · Econômica</div>'}<button data-t="buscar">Buscar</button></div>
+  <div class="fl-body"><aside class="fl-f"><h4>Escalas</h4><label data-t="direct"><i class="cb"></i>Só voos diretos <em>2</em></label><label data-t="one"><i class="cb"></i>Até 1 escala <em>38</em></label>
+  <h4>Bagagem</h4><label data-t="bag"><i class="cb"></i>Mala de 23 kg inclusa</label><label><i class="cb"></i>Só bagagem de mão</label>
+  <h4>Saída de GRU</h4><div class="range"><i style="left:6%"></i><i style="left:94%"></i></div><p class="hint">00:00 – 23:59</p>
+  <h4>Companhias</h4><label><i class="cb on"></i>Atlântica</label><label><i class="cb on"></i>Aerovia</label><label><i class="cb on"></i>Brisa Air</label></aside>
+  <section class="fl-r"><div class="fl-sort"><span><b data-t="count">38 voos</b> · menor preço primeiro</span><span class="pill">Preço ▾</span></div>
+  ${FLIGHTS.map(([id,air,ac,dep,arr,dur,stops,direct,price])=>`<div class="fc ${direct?"direct":"stop"}" data-t="${id}"><div class="air"><span class="al" style="background:${ac}">${air[0]}</span>${air}</div><div class="leg"><b data-t="${id}-dep">${dep}</b><span class="line"><small>${dur}</small><i></i><small class="${direct?"ok":""}">${stops}</small></span><b>${arr}<sup>+1</sup></b></div><div class="pr"><small>ida e volta</small><b data-t="${id}-price">R$ ${price}</b><button data-t="${id}-go">Ver voo</button></div></div>`).join("")}
+  </section></div></div>`;
+}
+function flightMobile(chipOn){
+  return `<div class="site flm"><div class="fl-top"><b class="fl-logo">rota<i>·</i>aérea</b><span style="margin-left:auto">☰</span></div><div class="mq">GRU → LIS · 12–26 mar · 1 adulto</div>
+  <div class="chips"><span class="chip${chipOn?" on":""}" data-m="direct">Só diretos</span><span class="chip">Bagagem</span><span class="chip">Horário</span><span class="chip">Preço</span></div>
+  ${[["Aerovia","23:40 → 15:05","1 escala","2.640",false],["Brisa Air","17:05 → 06:45","Direto","2.980",true],["Atlântica","09:30 → 05:55","1 escala","3.100",false],["Atlântica","22:10 → 11:35","Direto","3.420",true]].filter(f=>!chipOn||f[4]).map(f=>`<div class="mc"><div class="r1"><span>${f[0]}</span><b>R$ ${f[3]}</b></div><div class="r2">${f[1]} · <span class="${f[4]?"ok":""}">${f[2]}</span></div></div>`).join("")}</div>`;
+}
+const PRODUCTS=[["p1","Fritadeira Vapt 5,5 L","389,90","4,7","2.311","qui, 4 dez","#2d2f36"],["p2","Air Fryer Brasa 4 L","329,00","4,3","812","sex, 5 dez","#8b1e1e"],["p3","Fritadeira Nimbus Duo 8 L","549,00","4,8","1.045","qui, 4 dez","#d9dbe0"],["p4","Forno Fritadeira Lume 12 L","699,00","4,5","390","seg, 8 dez","#1f3b2d"]];
+function shopPage(){
+  return `<div class="site shop"><div class="sp-top"><b class="sp-logo">prisma</b><div class="sp-search">fritadeira sem óleo</div><span>Entrar</span><span>Carrinho (0)</span></div>
+  <div class="sp-promo">Cupom <b data-t="coupon">PRISMA10</b> : 10% na primeira compra, até 7 dez</div>
+  <div class="sp-crumb">Casa › Cozinha › Fritadeiras · 128 resultados</div>
+  <div class="sp-grid">${PRODUCTS.map(([id,n,p,r,rc,d,col])=>`<div class="pc" data-t="${id}"><div class="img"><span class="fry" style="--fc:${col}"></span></div><p class="pn">${n}</p><p class="rt" data-t="${id}-rt">★ ${r} <small>(${rc})</small></p><p class="pp" data-t="${id}-price">R$ ${p}</p><p class="dl" data-t="${id}-dl">Chega ${d}</p></div>`).join("")}</div></div>`;
+}
+function payPage(){
+  const seats=Array.from({length:3},(_,r)=>[0,1,2,"g",3,4,5].map(c=>c==="g"?"<b></b>":`<i class="${(r*7+c)%3===0?"t":""}"></i>`).join("")).join("");
+  return `<div class="site fl pay"><div class="fl-top"><b class="fl-logo">rota<i>·</i>aérea</b><nav><span>Finalizar compra</span></nav><span class="fl-enter">Pagamento seguro</span></div>
+  <div class="crumbs"><span>1 Passageiro ✓</span><span class="cur">2 Assento e pagamento</span><span>3 Pronto</span></div>
+  <div class="pay-body"><div class="pay-main">
+   <div class="box" data-t="seatbox"><h3>Assento</h3><div class="seatrow"><div class="seats" data-t="seats">${seats}</div><div class="seatinfo"><p>Escolher agora: R$ 89 por trecho.</p><p>No check-in, sai de graça.</p><a class="skip" data-t="skip">Seguir sem escolher assento</a></div></div><p class="seatdone">✓ Assento no check-in, sem custo</p></div>
+   <div class="box"><h3>Pagamento</h3><div class="cardrow"><span class="visa">VISA</span>•••• 4821</div><p style="margin:0;color:#4b5563">Seu banco mandou um código por SMS para (11) •••••-3390.</p><div class="code" data-t="code">${"<i></i>".repeat(6)}</div></div>
+  </div><aside class="sum"><h4>Sua viagem</h4><p>GRU → LIS · 12 mar<br>LIS → GRU · 26 mar</p><p>Brisa Air · direto · 1 adulto</p><div class="tot">Total <b>R$ 2.980</b></div><button class="confirm" data-t="confirm">Confirmar compra</button></aside></div></div>`;
+}
+
+/* ---------- motion helpers ---------- */
+const scaleOf=el=>{const m=el.closest(".mock");return m?(+m.dataset.s||1):1;};
+function rel(el,base){const s=scaleOf(base),r=el.getBoundingClientRect(),b=base.getBoundingClientRect();return{x:(r.left-b.left)/s,y:(r.top-b.top)/s,w:r.width/s,h:r.height/s};}
+class Ptr{
+  constructor(page,bot){
+    this.page=page;this.bot=bot;const e=this.el=document.createElement("div");
+    e.className="ptr"+(bot?"":" me");
+    if(bot){e.style.setProperty("--c",BOTS[bot].c);
+      e.innerHTML=`<i class="ring"></i><svg class="arrow" viewBox="0 0 32 32" width="32" height="32"><path d="${ARROW}"/></svg><div class="tag"><span class="tf">${av(bot,16)}</span><b>${BOTS[bot].n}</b><span class="why"></span></div><div class="card"></div>`;}
+    else e.innerHTML=`<i class="ring"></i><svg class="arrow" viewBox="0 0 32 32" width="32" height="32"><path d="${SYS}"/></svg>`;
+    page.appendChild(e);this.x=0;this.y=0;
+  }
+  set(x,y){this.x=x;this.y=y;this.el.style.left=(x-5)+"px";this.el.style.top=(y-3)+"px";this.el.classList.toggle("flip",x>this.page.offsetWidth-330);}
+  place(x,y){this.el.style.transition="none";this.set(x,y);void this.el.offsetWidth;this.el.style.transition="";}
+  async go(x,y,ms=800){const was=this.el.classList.contains("flip");this.el.style.transitionDuration=`${ms}ms,${ms}ms,.35s`;this.set(x,y);const will=this.el.classList.contains("flip");if(was!==will){this.el.classList.toggle("flip",was);setTimeout(()=>this.el.classList.toggle("flip",will),ms/2);}await sleep(ms);}
+  async to(el,fx=.5,fy=.5,ms=800){const b=rel(el,this.page);await this.go(b.x+b.w*fx,b.y+b.h*fy,ms);}
+  async click(){const e=this.el;e.classList.add("press","clk");await sleep(170);e.classList.remove("press");await sleep(260);e.classList.remove("clk");}
+  say(t){const w=this.el.querySelector(".why");if(!w)return;if(t){w.textContent=t;this.el.classList.add("open");}else this.el.classList.remove("open");}
+  card(html){const c=this.el.querySelector(".card");if(html){c.innerHTML=html;this.el.classList.add("carded");}else this.el.classList.remove("carded");return c;}
+  show(v=true){this.el.style.opacity=v?"":"0";}
+  aside(v){this.el.classList.toggle("aside",v);}
+  face(cls){const a=this.el.querySelector(".tf .av");if(a)a.setAttribute("class","av "+cls);}
+}
+function bracket(page,el,bot,opt={}){
+  const pad=opt.pad??5,b=rel(el,page),d=document.createElement("div");
+  d.className="brk "+(opt.cls||"");d.style.setProperty("--c",bot?BOTS[bot].c:"#7a7a85");
+  Object.assign(d.style,{left:b.x-pad+"px",top:b.y-pad+"px",width:b.w+pad*2+"px",height:b.h+pad*2+"px"});
+  d.innerHTML='<i class="k1"></i><i class="k2"></i><i class="k3"></i><i class="k4"></i>'+(opt.label?`<span class="lbl">${opt.label}</span>`:"");
+  page.appendChild(d);raf2().then(()=>d.classList.add("on"));
+  return{el:d,off(){d.classList.remove("on");setTimeout(()=>d.remove(),450);},
+    tint(bot2){d.style.setProperty("--c",bot2?BOTS[bot2].c:"#7a7a85");},
+    label(t){let l=d.querySelector(".lbl");if(!t){l&&l.remove();return;}if(!l){l=document.createElement("span");l.className="lbl";d.appendChild(l);}l.textContent=t;},
+    move(el2){const b2=rel(el2,page);Object.assign(d.style,{left:b2.x-pad+"px",top:b2.y-pad+"px",width:b2.w+pad*2+"px",height:b2.h+pad*2+"px"});}};
+}
+function clearMarks(page){page.querySelectorAll(".brk,.key").forEach(e=>e.remove());}
+function key(page,label,x,y){const k=document.createElement("div");k.className="key";k.textContent=label;k.style.left=x+"px";k.style.top=y+"px";page.appendChild(k);raf2().then(()=>k.classList.add("on"));return{off(){k.classList.remove("on");setTimeout(()=>k.remove(),300);}};}
+function ctx(root){
+  const win=root.querySelector(".win"),page=win.querySelector(".page");
+  return{root,win,page,q:s=>page.querySelector(`[data-t="${s}"]`),qa:s=>page.querySelectorAll(s),
+    who:(...a)=>{win.querySelector(".who").innerHTML=whoHTML(...a);},addr:win.querySelector(".addr"),
+    tab:i=>win.querySelectorAll(".tab")[i]};
+}
+function loop(fn){(async()=>{for(;;){try{await fn();}catch(e){console.error(e);await sleep(1500);}}})();}
+
+/* ---------- scaling ---------- */
+function fit(){
+  document.querySelectorAll(".stage").forEach(st=>{
+    const m=st.querySelector(".mock");if(!m)return;
+    const w=+st.dataset.w,h=+st.dataset.h,s=Math.min(1,st.clientWidth/w);
+    m.dataset.s=s;m.style.transform=`scale(${s})`;m.style.left=Math.max(0,(st.clientWidth-w*s)/2)+"px";st.style.height=(h*s)+"px";
+  });
+}
+function mount(name,html){const st=document.querySelector(`.stage[data-mock="${name}"]`);st.innerHTML=`<div class="mock">${html}</div>`;return st.querySelector(".mock");}
+function phone(name,o){
+  const el=document.querySelector(`[data-phone="${name}"]`);
+  el.innerHTML=`<div class="phone"><div class="ph-in"><div class="ph-sb"><span>9:41</span><span>●●● 5G ▮</span></div><div class="ph-top">${o.top||'<span>rotaaerea.com.br</span>'}</div><div class="ph-page">${o.page}<div class="ph-over">${o.over||""}</div></div>${o.sheet||""}<div class="ph-bar"><div class="ph-who">${o.bar}</div><div class="ph-nav"><span>${ic("chev",18)}</span><span>${ic("back",18)}</span><span class="tn">${o.tabs||4}</span><span>${ic("menu",18)}</span></div></div>${o.kb||""}</div></div>`;
+}
+const sptr=(bot,x,y,label)=>`<div class="sptr" style="left:${x-4}px;top:${y-2}px;--c:${BOTS[bot].c}"><svg viewBox="0 0 32 32" width="26" height="26"><path d="${ARROW}" fill="${BOTS[bot].c}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg><div class="tag">${av(bot,14)}${label}</div></div>`;
+const sbrk=(bot,x,y,w,h)=>`<div class="brk on" style="--c:${BOTS[bot].c};left:${x}px;top:${y}px;width:${w}px;height:${h}px"><i class="k1"></i><i class="k2"></i><i class="k3"></i><i class="k4"></i></div>`;
+
+/* ================= TODAY ================= */
+function buildToday(){
+  const m=mount("today",shell({cls:"small",tabs:[{on:true,f:"R",fc:"#16205b",t:"GRU → LIS · rota·aérea",faces:[["wren","act"]],w:210},{f:"M",fc:"#64748b",t:"Caixa de entrada",w:150}],
+    addr:addrURL("rotaaerea.com.br","/busca?de=GRU&amp;para=LIS"),who:whoHTML([["wren","act"]],"Wren agindo"),page:flightPage(true)}));
+  const page=m.querySelector(".page");const p=new Ptr(page,"wren");p.place(330,150);
+}
+
+/* ================= 1. INTENT ================= */
+function buildIntent(){
+  mount("intent",shell({tabs:[{on:true,f:"R",fc:"#16205b",t:"GRU → LIS · rota·aérea",faces:[["wren","act"],["atlas","idle"]]},{f:"M",fc:"#64748b",t:"Caixa de entrada"}],
+    addr:addrURL("rotaaerea.com.br","/busca?de=GRU&amp;para=LIS&ida=12-03&volta=26-03"),who:whoHTML([["wren","act"],["atlas","idle"]],"Wren agindo"),page:flightPage()}));
+  const x=ctx(document.querySelector('.stage[data-mock="intent"]'));
+  const w=new Ptr(x.page,"wren"),a=new Ptr(x.page,"atlas"),me=new Ptr(x.page,null);
+  loop(async()=>{
+    clearMarks(x.page);x.q("direct").querySelector(".cb").classList.remove("on");x.qa(".fc").forEach(e=>e.classList.remove("gone","picked"));x.q("count").textContent="38 voos";
+    x.who([["wren","act"],["atlas","idle"]],"Wren agindo");w.say("");w.aside(false);a.show(false);me.show(false);a.say("");
+    w.place(640,150);a.place(760,330);me.place(420,470);
+    await sleep(1100);
+    let b=bracket(x.page,x.q("direct"),"wren");await sleep(250);
+    w.say("vou marcar “Só voos diretos”: você pediu sem escala");
+    await sleep(900);
+    await w.to(x.q("direct"),.1,.5,1250);await sleep(200);await w.click();
+    x.q("direct").querySelector(".cb").classList.add("on");b.off();w.say("");
+    await sleep(250);x.qa(".fc.stop").forEach(e=>e.classList.add("gone"));x.q("count").textContent="2 voos";
+    await sleep(1300);
+    /* next intent, the person says wait */
+    b=bracket(x.page,x.q("c2-go"),"wren");await sleep(200);
+    w.say("vou abrir o direto mais barato, R$ 2.980");
+    const going=w.to(x.q("c2-go"),.35,.5,1900);
+    await sleep(900);
+    const k=key(x.page,"Esc",440,400);
+    await sleep(350);
+    w.el.style.transitionDuration="300ms,300ms,.35s";w.set(w.x,w.y);await going.catch(()=>{});
+    b.tint(null);b.label("Wren espera");w.say("tá bom, espero");w.aside(true);
+    x.who([["wren","wait"],["atlas","idle"]],"Wren espera você","Continuar",true);
+    await sleep(1500);k.off();
+    me.show(true);me.place(480,450);await me.go(470,240,900);await sleep(500);await me.go(520,250,500);
+    await sleep(500);
+    for(const n of [3,2,1]){x.who([["wren","idle"],["atlas","idle"]],`Volta em ${n}`,"Agora");await sleep(700);}
+    me.show(false);
+    x.who([["wren","act"],["atlas","idle"]],"Wren agindo");w.aside(false);b.tint("wren");b.label("");w.say("vou abrir o direto mais barato, R$ 2.980");
+    await w.to(x.q("c2-go"),.4,.55,700);await sleep(250);await w.click();b.off();w.say("");x.q("c2").classList.add("picked");
+    await sleep(700);
+    /* queued bot shows its next target, faded */
+    a.show(true);a.aside(true);
+    const ba=bracket(x.page,x.q("c2-dep"),"atlas",{pad:4});ba.el.style.opacity=".5";
+    a.say("depois do Wren: anotar a saída");await a.to(x.q("c2-dep"),.8,.9,1100);
+    await sleep(2600);
+    ba.off();a.say("");a.show(false);w.say("");
+    await sleep(800);
+  });
+}
+
+/* ================= 2. TALKING ADDRESS ================= */
+function buildTalk(){
+  const say=`<div class="say"><span>${av("wren",18,"act")}</span><span class="goal">Procurando voo direto GRU → Lisboa, até R$ 3.000</span><span class="now">· buscando 12 – 26 mar</span><span class="site-chip">rotaaerea.com.br</span></div>`;
+  mount("talk",shell({cls:"talkbar",tabs:[{on:true,f:"R",fc:"#16205b",t:"GRU → LIS · rota·aérea",faces:[["wren","act"]]},{f:"M",fc:"#64748b",t:"Caixa de entrada"}],
+    addr:say+addrURL("rotaaerea.com.br","/busca?de=GRU&amp;para=LIS&ida=12-03&volta=26-03&adt=1"),who:whoHTML([["wren","act"]],""),page:flightPage()}));
+  const x=ctx(document.querySelector('.stage[data-mock="talk"]'));
+  const w=new Ptr(x.page,"wren"),me=new Ptr(x.page,null);
+  const now=x.addr.querySelector(".now");
+  const setNow=async t=>{now.style.opacity="0";await sleep(250);now.textContent="· "+t;now.style.opacity="1";};
+  loop(async()=>{
+    clearMarks(x.page);x.addr.classList.remove("plain");x.q("direct").querySelector(".cb").classList.remove("on");x.qa(".fc").forEach(e=>e.classList.remove("gone","picked"));
+    x.who([["wren","act"]],"");me.show(false);w.aside(false);w.place(560,40);
+    await setNow("buscando 12 – 26 mar");
+    await w.to(x.q("buscar"),.4,.5,900);await w.click();await sleep(900);
+    await setNow("marcando “Só voos diretos”");
+    await w.to(x.q("direct"),.1,.5,1000);await w.click();x.q("direct").querySelector(".cb").classList.add("on");
+    await sleep(200);x.qa(".fc.stop").forEach(e=>e.classList.add("gone"));await sleep(900);
+    await setNow("lendo os 2 preços");
+    await w.to(x.q("c2-price"),.5,.5,900);await sleep(500);await w.to(x.q("c4-price"),.5,.5,800);await sleep(700);
+    /* the person uses the page: the address comes back */
+    me.show(true);me.place(380,460);await me.go(330,300,700);await me.click();
+    x.addr.classList.add("plain");w.aside(true);x.who([["wren","idle"]],"Wren espera");
+    await me.go(300,250,700);await sleep(1300);
+    for(const n of [3,2,1]){x.who([["wren","idle"]],`Volta em ${n}`);await sleep(650);}
+    me.show(false);x.addr.classList.remove("plain");w.aside(false);x.who([["wren","act"]],"");
+    await setNow("abrindo Brisa Air · R$ 2.980");
+    await w.to(x.q("c2-go"),.4,.5,900);await w.click();x.q("c2").classList.add("picked");
+    await sleep(1200);
+    /* hover shows the address */
+    me.show(true);me.place(560,60);await me.go(470,-22,700);x.addr.classList.add("plain");await sleep(1800);
+    await me.go(520,80,600);x.addr.classList.remove("plain");me.show(false);
+    await sleep(1600);
+  });
+}
+
+/* ================= 3. STAGE ================= */
+function buildStage(){
+  const tabs=[{on:true,f:"R",fc:"#16205b",t:"GRU → LIS · rota·aérea",w:186},{f:"A",fc:"#1e3a8a",t:"Atlântica · Tarifas",w:152},{f:"V",fc:"#7c2d12",t:"Aerovia · Promoções",w:152},{f:"B",fc:"#155e75",t:"Brisa Air · Ofertas",w:152},{f:"M",fc:"#64748b",t:"Caixa de entrada",w:132}];
+  mount("stage",shell({cls:"stagewin",cast:true,tabs,addr:addrURL("rotaaerea.com.br","/busca?de=GRU&amp;para=LIS&ida=12-03&volta=26-03"),who:whoHTML([["wren","act"],["atlas","idle"]],"Wren agindo · Atlas na fila"),page:flightPage()}));
+  const x=ctx(document.querySelector('.stage[data-mock="stage"]'));
+  const strip=x.win.querySelector(".strip"),cast=strip.querySelector(".cast");
+  const tabX=(i,off=0)=>{const r=rel(x.tab(i),strip);return r.x+r.w-44+off;};
+  function actor(bot,size,little){
+    const d=document.createElement("div");d.className="actor";d.innerHTML=`<div class="hopper">${av(bot,size,"",little)}</div><span class="bub"></span>`;cast.appendChild(d);
+    return{el:d,
+      at(px){d.style.transition="none";d.style.left=px+"px";void d.offsetWidth;d.style.transition="";},
+      async hop(px){const h=d.querySelector(".hopper");h.classList.remove("hop");void h.offsetWidth;h.classList.add("hop");d.style.left=px+"px";await sleep(640);h.classList.remove("hop");},
+      st(s){d.querySelector(".av").setAttribute("class","av "+s);},
+      say(t,amber){const b=d.querySelector(".bub");if(t){b.textContent=t;b.classList.toggle("amber",!!amber);d.classList.add("talk");}else d.classList.remove("talk");},
+      gone(v){d.classList.toggle("gone",v);}};
+  }
+  const wren=actor("wren",30),atlas=actor("atlas",25),kids=[0,1,2].map(()=>actor("wren",19,true));
+  const w=new Ptr(x.page,"wren"),a=new Ptr(x.page,"atlas");
+  loop(async()=>{
+    clearMarks(x.page);
+    wren.at(tabX(0));wren.st("read");wren.gone(false);wren.say("");
+    atlas.at(tabX(0,-30));atlas.st("idle dim");atlas.gone(false);atlas.say("");
+    kids.forEach(k=>{k.at(tabX(0,6));k.gone(true);k.st("read");k.say("");});
+    [1,2,3].forEach(i=>x.tab(i).classList.remove("loading"));
+    x.tab(0).querySelector(".tt").innerHTML="GRU → LIS · rota·aérea";
+    x.who([["wren","act"],["atlas","idle"]],"Wren agindo · Atlas na fila");
+    w.place(560,200);w.show(true);w.aside(false);a.place(760,360);a.show(true);a.aside(true);a.say("depois do Wren");
+    await sleep(400);wren.say("lendo os preços");
+    await w.to(x.q("c1-price"),.5,.5,900);await sleep(400);await w.to(x.q("c2-price"),.5,.5,700);await sleep(400);
+    atlas.say("na fila: anotar horários");await sleep(1600);atlas.say("");
+    /* split into little ones */
+    wren.st("think");wren.say("vou olhar as 3 companhias de uma vez");await sleep(1400);wren.say("");
+    x.who([["wren","think"],["atlas","idle"]],"Wren e 3 filhotes trabalhando");
+    for(let i=0;i<3;i++){kids[i].gone(false);kids[i].hop(tabX(i+1,0));x.tab(i+1).classList.add("loading");await sleep(260);}
+    await sleep(700);[1,2,3].forEach(i=>x.tab(i).classList.remove("loading"));
+    await sleep(1400);
+    const finds=["R$ 3.050","R$ 2.910","R$ 2.980"];
+    for(let i=0;i<3;i++){kids[i].say(finds[i]);await sleep(500);}
+    await sleep(1300);
+    for(let i=0;i<3;i++){kids[i].say("");kids[i].hop(tabX(0,6));await sleep(250);}
+    await sleep(500);kids.forEach(k=>k.gone(true));
+    wren.st("happy");wren.say("o mais barato direto é R$ 2.910, na Aerovia");await sleep(2200);wren.say("");
+    /* Atlas takes its turn on the same tab */
+    wren.st("idle");await Promise.all([wren.hop(tabX(0,-30)),atlas.hop(tabX(0))]);atlas.st("act");wren.st("idle dim");
+    x.who([["atlas","act"],["wren","idle"]],"Atlas agindo · Wren na fila");
+    w.aside(true);a.aside(false);a.say("");atlas.say("anotando os horários");
+    await a.to(x.q("c2-dep"),.6,.6,900);await sleep(500);await a.to(x.q("c4-dep"),.6,.6,700);await sleep(900);atlas.say("");
+    atlas.st("idle");await Promise.all([atlas.hop(tabX(0,-30)),wren.hop(tabX(0))]);atlas.st("idle dim");
+    /* Wren waits for the person */
+    wren.st("wait");wren.say("espera você: ida às 17:05 ou 22:10?",true);
+    x.tab(0).querySelector(".tt").innerHTML='<span class="need">Precisa de você</span> · rota·aérea';
+    x.who([["wren","wait"],["atlas","idle"]],"Wren espera você",null,true);w.aside(false);a.show(false);
+    await sleep(3600);wren.say("");
+  });
+}
+
+/* ================= 4. TRAIL ================= */
+function buildTrail(){
+  const lane=`<aside class="lane"><div class="lane-in"><div class="ln-head">${av("wren",26,"act")}<div><b>Wren</b><small>nesta aba</small></div><span style="margin-left:auto;color:var(--muted-foreground)">${ic("side")}</span></div>
+   <div class="ln-goal"><span class="ln-k">Procurando</span><p>Voo direto GRU → Lisboa, 12 – 26 mar, até R$ 3.000</p></div>
+   <ol class="steps"></ol>
+   <div class="ln-foot"><button class="lb">Esperar por mim</button><button class="lb">Conversa</button></div></div><div class="railbits"><i></i><i></i><i></i><i class="now"></i><i></i></div></aside>`;
+  mount("trail",shell({tabs:[{on:true,f:"R",fc:"#16205b",t:"GRU → LIS · rota·aérea",faces:[["wren","act"]]},{f:"M",fc:"#64748b",t:"Caixa de entrada"}],
+    addr:addrURL("rotaaerea.com.br","/busca?de=GRU&amp;para=LIS&ida=12-03&volta=26-03"),who:whoHTML([["wren","act"]],"Wren agindo"),page:flightPage(true),lane}));
+  const x=ctx(document.querySelector('.stage[data-mock="trail"]'));
+  const steps=x.win.querySelector(".steps"),laneEl=x.win.querySelector(".lane");
+  const w=new Ptr(x.page,"wren"),me=new Ptr(x.page,null);
+  const add=(cls,html,time)=>{const li=document.createElement("li");li.className=cls;li.innerHTML=`<i class="dot"></i>${time?`<time>${time}</time>`:""}<span>${html}</span>`;steps.appendChild(li);raf2().then(()=>li.classList.add("in"));return li;};
+  loop(async()=>{
+    clearMarks(x.page);steps.innerHTML="";laneEl.classList.remove("rail");
+    x.q("direct").querySelector(".cb").classList.remove("on");x.qa(".fc").forEach(e=>e.classList.remove("gone","picked"));
+    x.who([["wren","act"]],"Wren agindo");w.place(420,40);w.aside(false);me.show(false);
+    add("done","Abriu rotaaerea.com.br","10:41");await sleep(500);
+    let cur=add("now","Agora: buscando GRU → LIS, 12 – 26 mar");
+    const next=document.createElement("li");next.className="next";next.innerHTML='<i class="dot"></i><span>Depois: ver se a mala de 23 kg está inclusa</span>';
+    await w.to(x.q("buscar"),.4,.5,900);await w.click();await sleep(700);
+    cur.className="done in";cur.innerHTML='<i class="dot"></i><time>10:41</time><span>Buscou GRU → LIS, 12 – 26 mar</span>';
+    cur=add("now","Agora: marcando “Só voos diretos”");steps.appendChild(next);raf2().then(()=>next.classList.add("in"));
+    await w.to(x.q("direct"),.1,.5,900);await w.click();x.q("direct").querySelector(".cb").classList.add("on");
+    await sleep(200);x.qa(".fc.stop").forEach(e=>e.classList.add("gone"));await sleep(700);
+    cur.className="done in";cur.innerHTML='<i class="dot"></i><time>10:42</time><span>Marcou “Só voos diretos”</span>';const directStep=cur;
+    cur=add("now","Agora: lendo os preços (1 de 2)");steps.appendChild(next);
+    await w.to(x.q("c2-price"),.5,.5,800);await sleep(300);
+    const f1=document.createElement("div");f1.className="found";f1.innerHTML=`<b>R$ 2.980</b> Brisa Air, direto`;cur.appendChild(f1);raf2().then(()=>f1.classList.add("in"));
+    await sleep(900);cur.querySelector("span").textContent="Agora: lendo os preços (2 de 2)";
+    await w.to(x.q("c4-price"),.5,.5,700);await sleep(300);
+    const f2=document.createElement("div");f2.className="found";f2.innerHTML=`<b>R$ 3.420</b> Atlântica, direto`;cur.appendChild(f2);raf2().then(()=>f2.classList.add("in"));
+    await sleep(1400);
+    /* hover a past step: the page shows where */
+    directStep.classList.add("hot");const b=bracket(x.page,x.q("direct"),"wren",{label:"aqui, às 10:42"});await sleep(2200);b.off();directStep.classList.remove("hot");
+    /* using the page folds the trail */
+    me.show(true);me.place(340,450);await me.go(300,330,700);await me.click();
+    laneEl.classList.add("rail");w.aside(true);x.who([["wren","idle"]],"Wren espera");await sleep(1600);
+    for(const n of [3,2,1]){x.who([["wren","idle"]],`Volta em ${n}`);await sleep(600);}
+    me.show(false);laneEl.classList.remove("rail");w.aside(false);x.who([["wren","act"]],"Wren agindo");
+    await sleep(2200);
+  });
+}
+
+/* ================= 5. FOUND SHELF ================= */
+function buildFound(){
+  const bottom=`<div class="shelf"><div class="sh-head">${av("wren",16)}<b>Achados</b><span>do Wren nesta conversa</span><span class="sh-hint">Arraste um para a conversa</span></div><div class="sh-row"></div><div class="drop">${av("wren",18)}Conversa com Wren</div></div>`;
+  mount("found",shell({tabs:[{on:true,f:"P",fc:"#7b2cbf",t:"fritadeira sem óleo · prisma",faces:[["wren","act"]]},{f:"R",fc:"#16205b",t:"GRU → LIS · rota·aérea"}],
+    addr:addrURL("lojaprisma.com.br","/busca?q=fritadeira+sem+oleo"),who:whoHTML([["wren","act"]],"Wren agindo"),page:shopPage(),bottom}));
+  const x=ctx(document.querySelector('.stage[data-mock="found"]'));
+  const row=x.win.querySelector(".sh-row"),drop=x.win.querySelector(".drop");
+  const w=new Ptr(x.page,"wren"),me=new Ptr(x.win,null);me.el.style.zIndex=80;
+  const ITEMS=[["p1-price","Preço","R$ 389,90","Vapt 5,5 L · lojaprisma"],["p1-dl","Entrega","qui, 4 dez","Vapt 5,5 L · frete grátis"],["coupon","Cupom","PRISMA10 · −10%","1ª compra · até 7 dez"],["p3-rt","Nota","★ 4,8 (1.045)","Nimbus Duo 8 L · a melhor"]];
+  async function fly(src,item){
+    const s=rel(src,x.win),f=document.createElement("div");f.className="flyer";f.textContent=src.textContent.trim();
+    Object.assign(f.style,{left:s.x+"px",top:s.y+"px"});x.win.appendChild(f);
+    const slot=document.createElement("div");slot.className="fcard";slot.style.visibility="hidden";slot.innerHTML=`<small>${item[1]}</small><b>${item[2]}</b><span>${item[3]}</span>`;slot.dataset.src=item[0];row.appendChild(slot);
+    const t=rel(slot,x.win);await raf2();Object.assign(f.style,{left:t.x+10+"px",top:t.y+22+"px",transform:"scale(.92)"});
+    await sleep(820);f.remove();slot.style.visibility="";slot.classList.add("new");return slot;
+  }
+  loop(async()=>{
+    clearMarks(x.page);row.innerHTML="";drop.className="drop";me.show(false);w.place(400,60);x.who([["wren","act"]],"Wren agindo");
+    await sleep(600);
+    for(const it of ITEMS){
+      const src=x.q(it[0]);await w.to(src,.6,.6,850);
+      const b=bracket(x.page,src,"wren",{pad:4});w.say("guardando "+it[1].toLowerCase());await sleep(550);
+      await fly(src,it);b.off();w.say("");await sleep(300);
+    }
+    await sleep(700);
+    /* hover a card: where it came from */
+    const cards=row.querySelectorAll(".fcard");
+    me.show(true);me.place(560,420);
+    await me.to(cards[0],.6,.5,800);cards[0].classList.add("hover");const b1=bracket(x.page,x.q("p1-price"),"wren",{label:"veio daqui"});await sleep(1800);
+    cards[0].classList.remove("hover");b1.off();
+    /* drag the coupon card into the conversation */
+    await me.to(cards[2],.5,.5,700);drop.classList.add("on");await sleep(300);
+    const c=cards[2],r=rel(c,x.win),clone=c.cloneNode(true);clone.classList.remove("new");clone.classList.add("drag");Object.assign(clone.style,{left:r.x+"px",top:r.y+"px",width:r.w+"px"});x.win.appendChild(clone);c.classList.add("ghost");
+    await raf2();const d=rel(drop,x.win);
+    Object.assign(clone.style,{left:d.x+16+"px",top:d.y+2+"px"});
+    me.el.style.transitionDuration="900ms,900ms,.35s";me.set(d.x+16+r.w*.5,d.y+2+r.h*.5);
+    await sleep(500);drop.classList.add("hot");await sleep(500);
+    clone.remove();c.classList.remove("ghost");drop.classList.remove("hot");drop.classList.add("done");drop.innerHTML="✓ Na conversa com Wren";
+    await sleep(2000);
+    drop.className="drop";drop.innerHTML=`${av("wren",18)}Conversa com Wren`;me.show(false);
+    await sleep(900);
+  });
+}
+
+/* ================= 6. REWIND ================= */
+function buildRewind(){
+  const FR=[
+    {p:6,t:"10:41:02",b:"wren",what:"Wren abriu a página"},
+    {p:20,t:"10:41:20",b:"wren",what:"Wren clicou em “Buscar”"},
+    {p:42,t:"10:42:05",b:"wren",what:"Wren marcou “Só voos diretos”"},
+    {p:58,t:"10:42:31",b:"atlas",what:"Atlas leu a saída do voo de R$ 2.980"},
+    {p:78,t:"10:43:10",b:"wren",what:"Wren marcou “Mala de 23 kg inclusa”"}];
+  const lanes=b=>FR.filter(f=>f.b===b).map(f=>`<i style="left:${f.p}%;--c:${BOTS[b].c}"></i>`).join("");
+  const bottom=`<div class="tl"><div class="tl-top"><span class="tl-stamp"></span><span class="tl-what"></span><button class="lb tl-live">Ao vivo</button></div>
+   <div class="tl-grid"><span class="tl-who">${av("wren",15)}Wren</span><div class="tl-lane">${lanes("wren")}</div><span class="tl-who">${av("atlas",15)}Atlas</span><div class="tl-lane">${lanes("atlas")}</div><div class="tl-lanes"><div class="tl-head"></div></div></div></div>`;
+  const ticks=`<div class="ticks"><span class="thumb"></span><i style="top:14%;--c:${BOTS.wren.c}"></i><i style="top:26%;--c:${BOTS.wren.c}"></i><i style="top:31%;--c:${BOTS.wren.c}"></i><i style="top:47%;--c:${BOTS.atlas.c}"></i><i style="top:72%;--c:${BOTS.wren.c}"></i></div>`;
+  mount("rewind",shell({tabs:[{on:true,f:"R",fc:"#16205b",t:"GRU → LIS · rota·aérea",faces:[["wren","act"],["atlas","idle"]]},{f:"M",fc:"#64748b",t:"Caixa de entrada"}],
+    addr:addrURL("rotaaerea.com.br","/busca?de=GRU&amp;para=LIS&ida=12-03&volta=26-03"),who:whoHTML([["wren","act"],["atlas","idle"]],"Wren agindo"),page:flightPage()+ticks+`<div class="stillstamp"><span class="ss"></span><button>Ao vivo</button></div>`,bottom}));
+  const x=ctx(document.querySelector('.stage[data-mock="rewind"]'));
+  const head=x.win.querySelector(".tl-head"),stamp=x.win.querySelector(".tl-stamp"),what=x.win.querySelector(".tl-what"),ss=x.win.querySelector(".ss");
+  const w=new Ptr(x.page,"wren"),a=new Ptr(x.page,"atlas");
+  const cb=(t,on)=>x.q(t).querySelector(".cb").classList.toggle("on",on);
+  function state(k){
+    const direct=k>=2,bag=k>=4;cb("direct",direct);cb("bag",bag);
+    x.qa(".fc.stop").forEach(e=>e.classList.toggle("gone",direct));x.q("count").textContent=direct?"2 voos":"38 voos";
+    const target=[[null,.5,.5],["buscar",.4,.5],["direct",.1,.5],["c2-dep",.6,.6],["bag",.1,.5]][Math.min(k,4)];
+    if(k===0){w.place(470,24);}else if(k!==3){const b=rel(x.q(target[0]),x.page);w.place(b.x+b.w*target[1],b.y+b.h*target[2]);}
+    if(k>=3){const b=rel(x.q("c2-dep"),x.page);a.place(b.x+b.w*.6,b.y+b.h*.6);a.show(true);}else a.show(false);
+    w.aside(k===3);a.aside(k!==3);
+  }
+  function live(){x.page.classList.remove("still");head.style.left="100%";stamp.innerHTML='<span class="live">● Ao vivo</span>';what.textContent="Arraste a régua para ver o que aconteceu nesta aba";state(4);}
+  loop(async()=>{
+    live();await sleep(2600);
+    for(let k=0;k<FR.length;k++){
+      const f=FR[k];x.page.classList.add("still");head.style.left=f.p+"%";stamp.textContent=f.t;what.textContent=f.what;ss.textContent=`Quadro das ${f.t} · ${f.what}`;
+      await sleep(k===0?700:350);state(k);await sleep(1500);
+    }
+    await sleep(600);live();await sleep(1800);
+  });
+}
+
+/* ================= 7. YOUR TURN ================= */
+function buildTurn(){
+  mount("turn",shell({tabs:[{on:true,f:"R",fc:"#16205b",t:"Finalizar compra · rota·aérea",faces:[["wren","act"]]},{f:"M",fc:"#64748b",t:"Caixa de entrada"}],
+    addr:addrURL("rotaaerea.com.br","/compra/assento-e-pagamento"),who:whoHTML([["wren","act"]],"Wren agindo"),page:payPage()+`<div class="teach">${av("wren",16)}Clique no que o Wren deve usar <kbd>Esc</kbd></div>`}));
+  const x=ctx(document.querySelector('.stage[data-mock="turn"]'));
+  const teach=x.page.querySelector(".teach"),tabFaces=x.tab(0).querySelector(".faces"),tabTitle=x.tab(0).querySelector(".tt");
+  const w=new Ptr(x.page,"wren"),me=new Ptr(x.page,null);
+  const setTab=(cls,need)=>{tabFaces.innerHTML=av("wren",17,cls);tabTitle.innerHTML=need?'<span class="need">Precisa de você</span> · Finalizar compra':"Finalizar compra · rota·aérea";};
+  loop(async()=>{
+    clearMarks(x.page);x.q("seatbox").classList.remove("skipped");x.q("code").querySelectorAll("i").forEach(i=>{i.textContent="";i.className="";});x.q("code").classList.remove("focus");
+    const conf=x.q("confirm");conf.classList.remove("ok");conf.textContent="Confirmar compra";
+    w.card("");w.say("");w.face("");me.show(false);teach.classList.remove("on");setTab("act");x.who([["wren","act"]],"Wren agindo");
+    w.place(520,120);await sleep(600);
+    /* stuck */
+    w.say("procurando como pular o assento");
+    await w.to(x.q("seats"),.3,.4,800);await sleep(300);await w.to(x.q("seats"),.8,.7,600);await sleep(300);await w.to(x.q("seats"),.2,.9,600);await sleep(400);
+    w.say("");w.face("stuck");setTab("stuck",true);x.who([["wren","stuck"]],"Wren emperrou",null,true);
+    const card=w.card('<b>Emperrei.</b> Não acho como seguir sem escolher assento. Tentei 3 jeitos.<div class="acts"><button class="pri">Mostrar onde</button><button>Deixa comigo</button></div>');
+    await sleep(1700);
+    me.show(true);me.place(560,440);await me.to(card.querySelector(".pri"),.5,.6,900);await me.click();
+    w.card("");teach.classList.add("on");x.who([["wren","wait"]],"Mostre ao Wren",null,true);
+    await me.to(x.q("seats"),.6,.5,800);const hb=bracket(x.page,x.q("seats"),null,{pad:4});await sleep(700);
+    hb.move(x.q("skip"));await me.to(x.q("skip"),.5,.6,700);await sleep(400);await me.click();
+    hb.tint("wren");hb.label("É aqui ✓");teach.classList.remove("on");
+    w.face("happy");w.say("entendi, sigo daqui");setTab("act");x.who([["wren","act"]],"Wren agindo");
+    await me.go(me.x+120,me.y+140,700);me.show(false);
+    await sleep(500);hb.off();await w.to(x.q("skip"),.5,.6,800);await w.click();x.q("seatbox").classList.add("skipped");w.say("");w.face("");
+    await sleep(900);
+    /* hand-off: the bot parks on the field */
+    const code=x.q("code");
+    await w.to(code,1.02,.7,900);
+    const nb=bracket(x.page,code,"wren",{pad:6,cls:"breathe"});
+    w.el.classList.add("waiting");w.face("wait");setTab("wait",true);x.who([["wren","wait"]],"Wren espera você","Continuar",true);
+    const c2=w.card('<b>Sua vez:</b> o código que o banco mandou por SMS. Eu sigo depois.<div class="acts"><button class="pri">Pronto</button></div>');
+    await sleep(1800);
+    me.show(true);me.place(300,440);await me.to(code,.15,.5,900);await me.click();
+    nb.el.classList.remove("breathe");code.classList.add("focus");
+    const cells=code.querySelectorAll("i");
+    for(let i=0;i<6;i++){cells.forEach(c=>c.classList.remove("cur"));cells[i].classList.add("cur");await sleep(220);cells[i].textContent="482173"[i];}
+    cells.forEach(c=>c.classList.remove("cur"));code.classList.remove("focus");
+    await me.to(c2.querySelector(".pri"),.5,.6,700);await me.click();
+    w.card("");nb.off();w.el.classList.remove("waiting");w.face("happy");w.say("valeu!");setTab("act");x.who([["wren","act"]],"Wren agindo");
+    await me.go(me.x+140,me.y+120,600);me.show(false);await sleep(900);w.face("");
+    const bc=bracket(x.page,conf,"wren");w.say("vou confirmar: você liberou até R$ 3.000");
+    await sleep(500);await w.to(conf,.4,.5,1100);await w.click();bc.off();w.say("");
+    conf.classList.add("ok");conf.textContent="Compra confirmada ✓";
+    await sleep(2600);
+  });
+}
+
+/* ================= PHONES ================= */
+function buildPhones(){
+  phone("intent",{page:flightMobile(false),over:sbrk("wren",6,77,70,25)+sptr("wren",58,108,"Wren"),
+    bar:`${av("wren",22,"act")}<span class="ln">Vai marcar “Só diretos”: você pediu sem escala</span><span class="ph-btn">Espere</span>`});
+  phone("talk",{top:`<div style="display:flex;flex-direction:column;align-items:center;gap:1px;padding-top:2px"><span style="display:flex;gap:6px;align-items:center;color:#fff;font-weight:600">${av("wren",15,"act")}Voo direto até R$ 3.000</span><span style="font-size:10.5px;color:rgba(255,255,255,.55)">rotaaerea.com.br · lendo os preços</span></div>`,
+    page:flightMobile(true),over:sptr("wren",206,128,"Wren"),bar:`${av("wren",22,"act")}<span class="ln">Wren agindo</span><span class="ph-btn">Esperar</span>`});
+  const th=(hc,lines)=>`<div class="th"><div class="hd" style="--hc:${hc}"></div>${lines.map((t,i)=>`<i style="top:${24+i*12}px;width:${t}%"></i>`).join("")}</div>`;
+  phone("stage",{top:"<span>4 abas</span>",page:`<div class="grid2">
+    <div class="tcard">${th("#16205b",[80,60,70,50])}<div class="tt2">GRU → LIS · rota·aérea</div><div class="stand">${av("atlas",18,"idle dim")}${av("wren",26,"think")}</div></div>
+    <div class="tcard">${th("#1e3a8a",[70,80,40,60])}<div class="tt2">Atlântica · Tarifas</div><div class="stand">${av("wren",18,"read",true)}</div></div>
+    <div class="tcard">${th("#7c2d12",[60,70,80,40])}<div class="tt2">Aerovia · Promoções</div><div class="stand">${av("wren",18,"read",true)}</div></div>
+    <div class="tcard">${th("#155e75",[50,80,60,70])}<div class="tt2">Brisa Air · Ofertas</div><div class="stand">${av("wren",18,"read",true)}</div></div></div>`,
+    bar:`<span class="faces">${av("wren",22,"think")}${av("atlas",22,"idle")}</span><span class="ln">Wren e 3 filhotes lendo tarifas</span>`});
+  phone("trail",{page:flightMobile(true),sheet:`<div class="sheet"><div class="grab"></div><span class="ln-k">Procurando</span><p style="font-weight:600;margin:2px 0 10px;font-size:12.5px">Voo direto GRU → Lisboa, até R$ 3.000</p>
+    <ol class="steps"><li class="done"><i class="dot"></i><time>10:41</time><span>Buscou GRU → LIS</span></li><li class="done"><i class="dot"></i><time>10:42</time><span>Marcou “Só diretos”</span></li><li class="now"><i class="dot"></i><span>Agora: lendo os preços</span><div class="found"><b>R$ 2.980</b> Brisa Air</div></li><li class="next"><i class="dot"></i><span>Depois: ver a mala de 23 kg</span></li></ol></div>`,
+    bar:`${av("wren",22,"read")}<span class="ln">Agora: lendo os preços</span>`});
+  phone("found",{top:"<span>lojaprisma.com.br</span>",page:`<div class="site shop mshop"><div class="sp-top"><b class="sp-logo">prisma</b><div class="sp-search">fritadeira</div></div><div class="sp-promo">Cupom <b>PRISMA10</b> 10% off</div>
+    ${PRODUCTS.slice(0,3).map(([id,n,p,r,rc,d,col])=>`<div class="pc"><div class="img"><span class="fry" style="--fc:${col}"></span></div><div><p class="pn" style="font-size:11.5px">${n}</p><p class="rt">★ ${r}</p><p class="pp" style="font-size:14px">R$ ${p}</p></div></div>`).join("")}</div>`,
+    sheet:`<div class="peek"><div class="fcard"><small>Preço</small><b>R$ 389,90</b><span>Vapt 5,5 L</span></div><div class="fcard"><small>Cupom</small><b>PRISMA10</b><span>−10% até 7 dez</span></div><div class="fcard"><small>Nota</small><b>★ 4,8</b><span>Nimbus Duo</span></div></div>`,
+    bar:`${av("wren",22,"act")}<span class="ln">3 achados · segure um para pôr na conversa</span>`});
+  phone("rewind",{page:flightMobile(true)+`<div style="position:absolute;left:50%;top:8px;transform:translateX(-50%);background:rgba(16,16,18,.86);color:#fff;border-radius:999px;padding:5px 7px 5px 11px;font-size:10.5px;white-space:nowrap;display:flex;gap:7px;align-items:center">10:42 · marcou “Só diretos” <span class="ph-btn" style="padding:2px 8px;font-size:10px">Ao vivo</span></div>`,
+    over:sptr("wren",50,110,"Wren"),
+    bar:`<div class="scrub" style="flex:1"><span style="font:600 11px 'JetBrains Mono'">10:42</span><div class="lane2"><i style="left:8%;--c:${BOTS.wren.c}"></i><i style="left:24%;--c:${BOTS.wren.c}"></i><i style="left:44%;--c:${BOTS.wren.c}"></i><i style="left:60%;--c:${BOTS.atlas.c}"></i><i style="left:82%;--c:${BOTS.wren.c}"></i><span class="hd2"></span></div></div>`});
+  phone("turn",{page:`<div class="site fl"><div class="fl-top" style="height:38px;padding:0 12px"><b class="fl-logo" style="font-size:15px">rota<i>·</i>aérea</b></div><div class="mpay"><h3>Pagamento</h3><p><span class="visa">VISA</span> •••• 4821</p><p>Seu banco mandou um código por SMS.</p><div class="code" style="margin-top:22px"><i>4</i><i>8</i><i></i><i></i><i></i><i></i></div></div></div>`,
+    over:sbrk("wren",6,156,210,46)+sptr("wren",120,206,"Wren"),
+    bar:`${av("wren",22,"wait")}<span class="ln amber">Sua vez: o código do SMS</span><span class="ph-btn">Pronto</span>`,
+    kb:`<div class="ph-kb">${["1","2","3","4","5","6","7","8","9","","0","⌫"].map(k=>`<i>${k}</i>`).join("")}</div>`});
+}
+
+/* ---------- theme ---------- */
+document.querySelectorAll(".theme button").forEach(b=>b.addEventListener("click",()=>{
+  const t=b.dataset.th;if(t==="auto")document.documentElement.removeAttribute("data-theme");else document.documentElement.setAttribute("data-theme",t);
+  document.querySelectorAll(".theme button").forEach(o=>o.setAttribute("aria-pressed",String(o===b)));
+}));
+const qs=new URLSearchParams(location.search);if(qs.get("theme"))document.documentElement.setAttribute("data-theme",qs.get("theme"));
+
+document.getElementById("brandface").innerHTML=av("wren",20,"read");
+buildToday();buildIntent();buildTalk();buildStage();buildTrail();buildFound();buildRewind();buildTurn();buildPhones();
+fit();addEventListener("resize",fit);if(document.fonts)document.fonts.ready.then(fit);
+</script>
+</body>
+</html>
