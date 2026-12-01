@@ -382,32 +382,50 @@ const chromiumName: Feature = {
 export const v0_22_0: ReleaseNotes = {
   version: "0.22.0",
   summary: {
-    en: "Notifications show what your bots wrote. It pins T3 Code 0.1.13.",
-    "pt-BR": "As notificações mostram o que os seus bots escreveram. Ela fixa o T3 Code 0.1.13.",
+    en: "Notifications show what your bots wrote, every bot can use your computer and your phone, and the desktop app’s browser gets tab groups, developer tools and reader mode. It pins T3 Code 0.1.13.",
+    "pt-BR":
+      "As notificações mostram o que os seus bots escreveram, todos os bots podem usar o seu computador e o seu celular, e o navegador do app para computador ganha grupos de abas, ferramentas de desenvolvedor e modo leitura. Ela fixa o T3 Code 0.1.13.",
   },
   highlights: [
     {
       text: {
-        en: "Notifications show what your bots wrote, unless you turned that off.",
+        en: "Notifications show what your bots wrote, and on Android you can reply from them.",
         "pt-BR":
-          "As notificações mostram o que os seus bots escreveram, a não ser que você tenha desligado isso.",
-      },
-      feature: previews,
-    },
-    {
-      text: {
-        en: "On Android, a conversation’s notification holds its messages with each bot’s face, and you can reply from it.",
-        "pt-BR":
-          "No Android, a notificação de uma conversa junta as mensagens com o rosto de cada bot, e dá para responder por ela.",
+          "As notificações mostram o que os seus bots escreveram, e no Android dá para responder por elas.",
       },
       feature: androidConversations,
     },
     {
       text: {
-        en: "Group your tabs in the desktop app’s browser, with a name and a color.",
-        "pt-BR": "Agrupe as suas abas no navegador do app para computador, com um nome e uma cor.",
+        en: "Every bot can use your computer from the start: no folders or bots to pick.",
+        "pt-BR":
+          "Todos os bots podem usar o seu computador desde o começo: sem pastas nem bots para escolher.",
+      },
+      feature: computerForEveryBot,
+    },
+    {
+      text: {
+        en: "Every bot can use your phone’s calendar, contacts, location and more, as far as Android allows.",
+        "pt-BR":
+          "Todos os bots podem usar a agenda, os contatos, a localização e mais do seu celular, até onde o Android permite.",
+      },
+      feature: phoneForEveryBot,
+    },
+    {
+      text: {
+        en: "Group your tabs in the desktop app’s browser, and a bot can group the tabs it opens for a task, in its color.",
+        "pt-BR":
+          "Agrupe as suas abas no navegador do app para computador, e um bot pode agrupar as abas que abre para uma tarefa, na cor dele.",
       },
       feature: tabGroups,
+    },
+    {
+      text: {
+        en: "The browser gets developer tools, reader mode, page screenshots and Save page.",
+        "pt-BR":
+          "O navegador ganha ferramentas de desenvolvedor, modo leitura, captura da página e Salvar página.",
+      },
+      feature: devTools,
     },
   ],
   areas: [
