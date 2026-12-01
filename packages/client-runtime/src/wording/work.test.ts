@@ -3,6 +3,8 @@ import {
   type CredentialFill,
   EntryId,
   EntryOrder,
+  type FormFill,
+  SecretId,
   SiteOrigin,
   type WorkFoldEntry,
   type WorkStep,
@@ -17,6 +19,7 @@ import {
   batchMarkText,
   batchStopText,
   fillDetail,
+  formFillDetail,
   runFailedText,
   runningLine,
   runText,
@@ -205,6 +208,51 @@ describe("a login's fill", () => {
     );
     expect(fillDetail(fill({ _tag: "refused", reason: "origin" }, null), ctx.i18n)).toBe(
       "The page isn’t one of the login’s sites.",
+    );
+  });
+});
+
+describe("a form's fill", () => {
+  const step = (formFill: FormFill): WorkStep => ({
+    id: WorkStepId.make("step"),
+    kind: "tool",
+    tool: "form",
+    label: "Filled a form",
+    status: formFill.outcome._tag === "filled" ? "completed" : "failed",
+    startedAt: at("2026-11-20T14:00:00Z"),
+    finishedAt: at("2026-11-20T14:00:01Z"),
+    formFill,
+  });
+  const fill = (
+    name: string,
+    kind: FormFill["kind"],
+    outcome: FormFill["outcome"],
+    found = true,
+  ): FormFill => ({
+    name,
+    secretId: found ? SecretId.make("sec_formfillaaaaaaaa") : null,
+    kind,
+    origin: SiteOrigin.make("https://shop.example.com"),
+    outcome,
+  });
+
+  it("names the address or the card it was filled with", () => {
+    expect(
+      stepText(step(fill("home", "address", { _tag: "filled", fields: 6 })), true, ctx.i18n),
+    ).toBe("Filled a form with the address home");
+    const card = fill("visa", "card", { _tag: "filled", fields: 3 });
+    expect(stepText(step(card), true, ctx.i18n)).toBe("Filled a form with the card visa");
+    expect(formFillDetail(card, ctx.i18n)).toBe("3 fields, on https://shop.example.com.");
+    expect(
+      formFillDetail(fill("visa", "card", { _tag: "refused", reason: "field" }), ctx.i18n),
+    ).toBe("The focused field wasn’t one a card goes into.");
+  });
+
+  it("says neither address nor card for a name none answered to", () => {
+    const unknown = fill("visa", "address", { _tag: "refused", reason: "unknown-secret" }, false);
+    expect(stepText(step(unknown), true, ctx.i18n)).toBe("Didn’t fill a form with visa");
+    expect(formFillDetail(unknown, ctx.i18n)).toBe(
+      "No saved address or card by that name may be used by this bot.",
     );
   });
 });

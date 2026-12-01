@@ -58,6 +58,8 @@ const program = Effect.gen(function* () {
     // The check's fake sites are on the loopback, which no icon is fetched from otherwise.
     iconNetwork: "loopback-too",
     permissions,
+    // No check here fills a card.
+    confirmCard: () => Effect.succeed(false),
     scratch: `${folder}/scratch`,
     // The web client's build, which the check builds first.
     drawing: `${import.meta.dirname}/../../web/dist-presence/presence.js`,

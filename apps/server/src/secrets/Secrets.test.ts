@@ -2,6 +2,8 @@
 import { assert, it } from "@effect/vitest";
 import {
   type AddressFields,
+  type CardFields,
+  type FormValues,
   type BotId,
   DeviceId,
   Label,
@@ -779,6 +781,12 @@ const HOME: AddressFields = {
   email: "ana@example.com",
 };
 
+/** An address the person sent, as a form's values. */
+const address = (fields: AddressFields): FormValues => ({
+  _tag: "address",
+  address: Redacted.make(fields),
+});
+
 it.effect(
   "keeps an address sealed, shows it only as a recorded reveal, and names it by its street",
   () =>
@@ -802,19 +810,23 @@ it.effect(
       for (const plain of ["Ana Souza", "Example Street", "01000-000", "ana@example.com"])
         assert.notInclude(stored, plain);
 
-      const shown = yield* secrets.revealAddress({ id: idOf(1), deviceId: DEVICE });
-      assert.deepStrictEqual(Redacted.value(shown), HOME);
+      const shown = yield* secrets.revealForm({ id: idOf(1), kind: "address", deviceId: DEVICE });
+      assert.deepStrictEqual(shown._tag === "address" && Redacted.value(shown.address), HOME);
       assert.strictEqual((yield* secrets.list)[0]?.lastReveal?.deviceId, DEVICE);
 
       const moved = { ...HOME, streetAddress: "3 Sample Road", city: "Ogdenville" };
       yield* secrets.update({ id: idOf(1), changes: { address: Redacted.make(moved) } });
-      const opened = yield* secrets.addressValues(idOf(1));
-      assert.deepStrictEqual(Redacted.value(opened.address), moved);
+      const { values } = yield* secrets.formValues(idOf(1));
+      assert.deepStrictEqual(values._tag === "address" && Redacted.value(values.address), moved);
 
       // Only an address opens as one.
       yield* secrets.add({ id: idOf(2), name: name("token"), draft: value("t"), access: everyBot });
       assert.strictEqual(
-        refusal(yield* Effect.exit(secrets.revealAddress({ id: idOf(2), deviceId: DEVICE }))),
+        refusal(
+          yield* Effect.exit(
+            secrets.revealForm({ id: idOf(2), kind: "address", deviceId: DEVICE }),
+          ),
+        ),
         "NotFound",
       );
     }).pipe(Effect.provide(TestDomain.layer)),
@@ -832,24 +844,20 @@ it.effect(
         access: everyBot,
       });
       // A form that asked for less than the saved address holds sends nothing new.
-      const fewer = Redacted.make({ ...HOME, phone: "", email: "", region: "" });
-      assert.strictEqual(yield* secrets.matchAddress(fewer), "same");
-      const kept = yield* secrets.keepAddressForPerson({ id: idOf(2), address: fewer });
+      const fewer = address({ ...HOME, phone: "", email: "", region: "" });
+      assert.strictEqual(yield* secrets.matchForm(fewer), "same");
+      const kept = yield* secrets.keepFormForPerson({ id: idOf(2), values: fewer });
       assert.deepStrictEqual(
         [kept.outcome, kept.secret.id, kept.secret.forYou],
         ["unchanged", idOf(1), true],
       );
 
-      const other = Redacted.make({ ...HOME, streetAddress: "12 Example Street\nApartment 4" });
-      assert.strictEqual(yield* secrets.matchAddress(other), "new");
-      const first = yield* secrets.keepAddressForPerson({ id: idOf(3), address: other });
-      const second = yield* secrets.keepAddressForPerson({
+      const other = address({ ...HOME, streetAddress: "12 Example Street\nApartment 4" });
+      assert.strictEqual(yield* secrets.matchForm(other), "new");
+      const first = yield* secrets.keepFormForPerson({ id: idOf(3), values: other });
+      const second = yield* secrets.keepFormForPerson({
         id: idOf(4),
-        address: Redacted.make({
-          ...HOME,
-          streetAddress: "12 Example Street",
-          city: "Shelbyville",
-        }),
+        values: address({ ...HOME, streetAddress: "12 Example Street", city: "Shelbyville" }),
       });
       assert.deepStrictEqual(
         [first, second].map((each): ReadonlyArray<unknown> => [
@@ -864,11 +872,11 @@ it.effect(
       );
       // Sent again under the id it was saved as, as a retry does: nothing changes.
       assert.strictEqual(
-        (yield* secrets.keepAddressForPerson({ id: idOf(3), address: other })).outcome,
+        (yield* secrets.keepFormForPerson({ id: idOf(3), values: other })).outcome,
         "unchanged",
       );
       assert.deepStrictEqual(
-        (yield* secrets.personAddresses).map((entry) => [entry.id, entry.label]),
+        (yield* secrets.personForms("address")).map((entry) => [entry.id, entry.label]),
         [
           [idOf(3), "Ana Souza, 12 Example Street"],
           [idOf(4), "Ana Souza, 12 Example Street"],
@@ -876,5 +884,59 @@ it.effect(
         ],
       );
       assert.lengthOf(yield* secrets.list, 3);
+    }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+/** A made-up card, whose number passes the check every card number carries. */
+const CARD: CardFields = {
+  number: "4111111111111111",
+  holder: "ANA SOUZA",
+  expiryMonth: "04",
+  expiryYear: "2029",
+};
+
+it.effect(
+  "keeps a card sealed, names it by its network and never its digits, and keeps one sent again once",
+  () =>
+    Effect.gen(function* () {
+      const secrets = yield* Secrets;
+      const card = (fields: CardFields): FormValues => ({
+        _tag: "card",
+        card: Redacted.make(fields),
+      });
+      const kept = yield* secrets.keepFormForPerson({ id: idOf(1), values: card(CARD) });
+      assert.deepStrictEqual(
+        [kept.outcome, kept.secret.name, kept.secret.kind, kept.secret.forYou, kept.secret.access],
+        ["added", "visa", { _tag: "card" }, true, { _tag: "bots", botIds: [] }],
+      );
+      const stored = JSON.stringify(
+        yield* onSecretsFile((sql) => sql`SELECT * FROM records, record_fields`),
+      );
+      for (const plain of ["4111111111111111", "ANA SOUZA"]) assert.notInclude(stored, plain);
+
+      // The same card, sent with less, is the one saved; another number is a new one.
+      assert.strictEqual(yield* secrets.matchForm(card({ ...CARD, holder: "" })), "same");
+      assert.strictEqual(
+        yield* secrets.matchForm(card({ ...CARD, number: "5555555555554444" })),
+        "new",
+      );
+      assert.deepStrictEqual(
+        (yield* secrets.personForms("card")).map((entry) => entry.label),
+        ["Visa •••• 1111, 04/29"],
+      );
+      assert.deepStrictEqual(yield* secrets.personForms("address"), []);
+
+      const shown = yield* secrets.revealForm({ id: idOf(1), kind: "card", deviceId: DEVICE });
+      assert.deepStrictEqual(shown._tag === "card" && Redacted.value(shown.card), CARD);
+      assert.strictEqual((yield* secrets.list)[0]?.lastReveal?.deviceId, DEVICE);
+      // A card is not shown as an address.
+      assert.strictEqual(
+        refusal(
+          yield* Effect.exit(
+            secrets.revealForm({ id: idOf(1), kind: "address", deviceId: DEVICE }),
+          ),
+        ),
+        "NotFound",
+      );
     }).pipe(Effect.provide(TestDomain.layer)),
 );

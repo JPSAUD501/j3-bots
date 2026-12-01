@@ -10,20 +10,21 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { CDPSession } from "playwright-core";
-import { fillAddressDeclaration } from "./formScripts.ts";
+import { fillFormDeclaration } from "./formScripts.ts";
 
-// A bot's fill of a form with a saved address (`docs/architecture/server.md`,
-// "Filling a form"). The server has checked the address and the page, and
-// holds the tab; this checks the page itself, right before it fills: still at
-// the address the server checked, loaded, and its focus on a field of the top
-// frame that an address fills. The checks and the fill are one call into an
+// A bot's fill of a form with a saved address or card
+// (`docs/architecture/server.md`, "Filling a form"). The server has checked
+// the values and the page, and holds the tab; this checks the page itself,
+// right before it fills: still at the address the server checked, loaded, and
+// its focus on a field of the top frame that the values fill. A card's frames
+// of another site are the desktop's own fill's alone (decision 0146). The checks and the fill are one call into an
 // isolated world of the top frame, which the page's script can neither see
 // nor fool. The values are that call's argument alone, and never go into an
 // error, a log or a result.
 
 /** What a form's fill asks of the tab. */
 export interface FormFillRequest {
-  /** The address the server checked the page at. */
+  /** The page's address, as the server checked it. */
   readonly url: string;
   readonly values: BrowserFormValues;
 }
@@ -49,7 +50,16 @@ const decodeAnswer = Schema.decodeUnknownOption(
 );
 
 /**
- * What `Runtime.callFunctionOn` of `fillAddressDeclaration` answered, as a
+ * `values` opened, as the page's fills take them (`fillFormDeclaration`):
+ * in a call's argument alone.
+ */
+export const pageValues = (values: BrowserFormValues) =>
+  values._tag === "address"
+    ? { _tag: "address", address: Redacted.value(values.address) }
+    : { _tag: "card", card: Redacted.value(values.card) };
+
+/**
+ * What `Runtime.callFunctionOn` of `fillFormDeclaration` answered, as a
  * fill's result; none for an answer in another shape.
  */
 export const formFillResultOf = (raw: unknown): Option.Option<BrowserFormFillResult> =>
@@ -90,8 +100,8 @@ export const makeFormFill = (options: {
       yield* send("to the fill", () =>
         cdp.send("Runtime.callFunctionOn", {
           executionContextId: world.value.executionContextId,
-          functionDeclaration: fillAddressDeclaration,
-          arguments: [{ value: request.url }, { value: Redacted.value(request.values.address) }],
+          functionDeclaration: fillFormDeclaration,
+          arguments: [{ value: request.url }, { value: pageValues(request.values) }],
           returnByValue: true,
         }),
       ),

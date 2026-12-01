@@ -3,6 +3,7 @@ import { serveHostOnSocket } from "@j3-bots/browser";
 import {
   BrowserHostError,
   BrowserTabRef,
+  type FormKind,
   HTTP_PATHS,
   type Language as Locale,
   MAX_ATTACHMENT_SIZE,
@@ -38,6 +39,7 @@ import {
   type BrowserTabDragOver,
   DesktopBrowserCommand,
   type DesktopBrowserTab,
+  type DesktopFormOffer,
   DesktopBrowserState,
   type DesktopBrowserWindow,
   DesktopDownload,
@@ -74,6 +76,7 @@ import {
   screen,
   type Session,
   session as electronSession,
+  systemPreferences,
   type WebContents,
 } from "electron";
 import { electronFetch } from "../electronFetch.ts";
@@ -89,6 +92,7 @@ import { makeAutofillMenu } from "./autofillMenu.ts";
 import { type Download, makeCommand, type Sender, zoomPage } from "./commands.ts";
 import { type MenuAsked, type PageAction, type PageMenuItem, pageMenu } from "./contextMenu.ts";
 import { savedName } from "./files.ts";
+import type { FormOfferShown } from "./forms.ts";
 import { HISTORY_FILE, HISTORY_FILE_OF_016, historyPage, suggestionsFor } from "./history.ts";
 import { makeHistoryStore } from "./historyStore.ts";
 import { serveImport } from "./import/importer.ts";
@@ -130,6 +134,12 @@ const encodeFound = Schema.encodeSync(BrowserFound);
 const checkMenu = Schema.decodeUnknownOption(BrowserContextMenu);
 const encodeMenu = Schema.encodeSync(BrowserContextMenu);
 const encodeAutofill = Schema.encodeSync(BrowserAutofill);
+
+/** The tab's offer to save an address or a card, for the windows, if it is of `kind`. */
+const offerOf = (offer: FormOfferShown | null, kind: FormKind): DesktopFormOffer | null =>
+  offer === null || offer.kind !== kind
+    ? null
+    : { id: offer.id, origin: offer.origin, label: offer.label };
 const encodeShortcut = Schema.encodeSync(BrowserShortcut);
 const encodeSuggestions = Schema.encodeSync(Schema.Array(BrowserSuggestion));
 const decodeLastBot = Schema.decodeUnknownOption(BrowserLastBot);
@@ -513,6 +523,38 @@ export const serveBrowser = (options: {
 
     const browser = yield* makeDesktopBrowser({
       permissions,
+      // A card is filled once the person says so here: with Touch ID where this Mac has it, or
+      // in a question over the window that shows the tab.
+      confirmCard: (ref, label) =>
+        Effect.promise(async () => {
+          const words = options.language.i18n();
+          if (process.platform === "darwin" && systemPreferences.canPromptTouchID())
+            return systemPreferences
+              .promptTouchID(words.t("desktopBrowser.cards.touchId", { card: label }))
+              .then(
+                () => true,
+                () => false,
+              );
+          const asking = {
+            type: "question" as const,
+            message: words.t("desktopBrowser.cards.confirm"),
+            detail: label,
+            buttons: [
+              words.t("desktopBrowser.cards.confirm.fill"),
+              words.t("desktopBrowser.cards.confirm.cancel"),
+            ],
+            // Cancel is the default, so an Enter meant for the list never fills the card.
+            defaultId: 1,
+            cancelId: 1,
+            noLink: true,
+          };
+          const window = windowOf(ref);
+          const { response } =
+            window === null
+              ? await dialog.showMessageBox(asking)
+              : await dialog.showMessageBox(window, asking);
+          return response === 0;
+        }),
       // Where extensions cannot run, the server follows none from here and hands here no change.
       ...(extensions.state().unavailable === null
         ? {
@@ -620,7 +662,8 @@ export const serveBrowser = (options: {
           : { view: tab.view, contents: tab.contents };
       },
       uiZoom: (ref) => windowOf(ref)?.webContents.getZoomFactor() ?? 1,
-      label: () => i18n().t("desktopBrowser.addresses.list"),
+      label: (kind) =>
+        i18n().t(kind === "card" ? "desktopBrowser.cards.list" : "desktopBrowser.addresses.list"),
       picked: (ask, tab, row) => tellAutofill({ _tag: "picked", ask, tab, row }),
       mintId: () => `autofill-${(autofillAsks += 1)}`,
       afterNow: (then) => runFork(Effect.andThen(Effect.yieldNow, Effect.sync(then))),
@@ -837,7 +880,8 @@ export const serveBrowser = (options: {
         site: permissions.siteOf(tab),
         botOn: tab.automated(),
         loginOffer: browser.loginOffer(ref),
-        formOffer: browser.formOffer(ref),
+        formOffer: offerOf(browser.formOffer(ref), "address"),
+        cardOffer: offerOf(browser.formOffer(ref), "card"),
         extensionTab: extensions.tabId(contents),
       };
     };
@@ -1466,14 +1510,15 @@ export const serveBrowser = (options: {
             // As Chromium's autofill leaves the person in the filled field, not on the key.
             focusPage(event.tab);
             return;
-          case "addressField": {
+          case "formField": {
             // Listed only under a field of the page the person sees and can type in.
-            if (event.box === null || !drawn(event.tab) || held.has(event.tab)) {
+            if (event.asked === null || !drawn(event.tab) || held.has(event.tab)) {
               autofill.hide(event.tab);
               return;
             }
-            const ask = autofill.asked(event.tab, event.box);
-            if (ask !== null) tellAutofill({ _tag: "asked", ask, tab: event.tab, kind: "address" });
+            const { kind, box } = event.asked;
+            const ask = autofill.asked(event.tab, box, kind);
+            if (ask !== null) tellAutofill({ _tag: "asked", ask, tab: event.tab, kind });
             return;
           }
           case "held": {

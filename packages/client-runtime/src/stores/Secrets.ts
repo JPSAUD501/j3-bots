@@ -8,6 +8,7 @@ import {
   type PersonFormOutcome,
   type AddressesImported,
   type SavedAddress,
+  type SavedCard,
   type BrowserLoginOffer,
   type BrowserTabRef,
   type CommandError,
@@ -178,25 +179,27 @@ export class Secrets extends Context.Service<
     ) => Effect.Effect<SecretsResult<PersonFillOutcome>>;
     /** An address's values, which the server records as shown on this device (decision 0144). */
     readonly revealAddress: (id: SecretId) => Effect.Effect<SecretsResult<SavedAddress>>;
+    /** A card's values, which the server records as shown on this device (decision 0146). */
+    readonly revealCard: (id: SecretId) => Effect.Effect<SecretsResult<SavedCard>>;
     /**
-     * The person's saved addresses a form of `kind` on a tab of this
+     * The person's saved addresses or cards a form of `kind` on a tab of this
      * desktop's browser can take, each by a line of its values (decision 0144).
      */
     readonly autofillForTab: (
       tab: BrowserTabRef,
       kind: FormKind,
     ) => Effect.Effect<SecretsResult<ReadonlyArray<AutofillEntry>>>;
-    /** Fills a saved address for the person into the form they asked from (decision 0144). */
+    /** Fills a saved address or card for the person into the form they asked from (decisions 0144, 0146). */
     readonly fillFormTab: (
       tab: BrowserTabRef,
       id: SecretId,
     ) => Effect.Effect<SecretsResult<PersonFormOutcome>>;
-    /** How the address the app offers to save as `offer` stands against the saved ones (decision 0144). */
+    /** How the address or card the app offers to save as `offer` stands against the saved ones. */
     readonly matchFormOffer: (
       tab: BrowserTabRef,
       offer: BrowserFormOffer,
     ) => Effect.Effect<SecretsResult<FormOfferMatch>>;
-    /** Saves the address the person sent in a tab, which the app offered as `offer` (decision 0144). */
+    /** Saves the address or card the person sent in a tab, which the app offered as `offer`. */
     readonly saveFormFromTab: (
       tab: BrowserTabRef,
       offer: BrowserFormOffer,
@@ -206,6 +209,10 @@ export class Secrets extends Context.Service<
     /** Saves addresses brought in from another browser, for the person (decision 0144). */
     readonly importAddresses: (
       addresses: ReadonlyArray<SavedAddress>,
+    ) => Effect.Effect<SecretsResult<AddressesImported>>;
+    /** Saves cards brought in from another browser, for the person (decision 0146). */
+    readonly importCards: (
+      cards: ReadonlyArray<SavedCard>,
     ) => Effect.Effect<SecretsResult<AddressesImported>>;
   }
 >()("@j3-bots/client-runtime/stores/Secrets") {}
@@ -265,10 +272,18 @@ export const layer = Layer.effect(
             }
             if (listed === status.revision) return;
             listed = status.revision;
-            // Addresses only from a server that keeps them: an older one takes no payload.
+            // Addresses and cards only from a server that keeps them: an older one takes no payload.
             const withAddresses = yield* roster.addressesOn(client);
+            const withCards = yield* roster.cardsOn(client);
             yield* showSecrets(
-              client["secrets.list"](withAddresses ? { withAddresses } : undefined).pipe(
+              client["secrets.list"](
+                withAddresses || withCards
+                  ? {
+                      ...(withAddresses ? { withAddresses } : {}),
+                      ...(withCards ? { withCards } : {}),
+                    }
+                  : undefined,
+              ).pipe(
                 Effect.map((secrets) => ({ secrets, listFailure: null })),
                 Effect.catchTags({
                   // No longer ready before the list came back: the next status says so.
@@ -383,6 +398,9 @@ export const layer = Layer.effect(
       revealAddress: Effect.fn("Secrets.revealAddress")(function* (id: SecretId) {
         return yield* request((client) => client["secrets.revealAddress"]({ id }));
       }),
+      revealCard: Effect.fn("Secrets.revealCard")(function* (id: SecretId) {
+        return yield* request((client) => client["secrets.revealCard"]({ id }));
+      }),
       autofillForTab: Effect.fn("Secrets.autofillForTab")(function* (
         tab: BrowserTabRef,
         kind: FormKind,
@@ -414,6 +432,12 @@ export const layer = Layer.effect(
         return yield* request((client) =>
           client["secrets.importAddresses"]({ addresses: imported }),
         );
+      }),
+      importCards: Effect.fn("Secrets.importCards")(function* (cards: ReadonlyArray<SavedCard>) {
+        const imported = yield* Effect.forEach(cards, (card) =>
+          Effect.map(newId, (id) => ({ id, card })),
+        );
+        return yield* request((client) => client["secrets.importCards"]({ cards: imported }));
       }),
     });
   }),

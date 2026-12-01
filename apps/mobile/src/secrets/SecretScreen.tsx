@@ -6,6 +6,7 @@ import { activityTime } from "@j3-bots/client-runtime/wording";
 import {
   ADDRESS_FIELDS,
   type AddressFields,
+  type CardFields,
   type Secret,
   type SecretField,
   secretReference,
@@ -72,15 +73,18 @@ const fieldLabel = {
   password: "secrets.field.password",
   totp: "secrets.field.totp",
   address: "secrets.field.address",
+  card: "secrets.field.card",
 } as const satisfies Record<SecretField, string>;
 
-/** A secret's values, in the order its page shows them: an address's, whole. */
+/** A secret's values, in the order its page shows them: an address's or a card's, whole. */
 const fieldsOf = (secret: Secret): ReadonlyArray<SecretField> => {
   switch (secret.kind._tag) {
     case "value":
       return ["value"];
     case "address":
       return ["address"];
+    case "card":
+      return ["card"];
     case "login":
       return secret.kind.hasTotp ? ["username", "password", "totp"] : ["username", "password"];
   }
@@ -92,21 +96,44 @@ const addressText = (address: AddressFields): string =>
     .filter((line) => line !== "")
     .join("\n");
 
-/** Shows one of a secret's values: an address's, as its lines. */
+/** A card as text: its number in groups of four, the name on it and when it expires, each on a line. */
+const cardText = (card: CardFields): string =>
+  [
+    card.number.replace(/(\d{4})(?=\d)/g, "$1 "),
+    card.holder,
+    card.expiryMonth === "" || card.expiryYear === ""
+      ? ""
+      : `${card.expiryMonth}/${card.expiryYear.slice(2)}`,
+  ]
+    .filter((line) => line !== "")
+    .join("\n");
+
+/** A whole revealed as text, its other failures as they were. */
+const asText =
+  <A,>(text: (value: A) => string) =>
+  (result: SecretsResult<Redacted.Redacted<A>>): SecretsResult<Redacted.Redacted<string>> =>
+    result._tag === "done"
+      ? { _tag: "done", value: Redacted.make(text(Redacted.value(result.value))) }
+      : result;
+
+/** Shows one of a secret's values: an address's or a card's, as its lines. */
 const revealed = (
   secrets: SecretsHandle,
   secret: Secret,
   field: SecretField,
-): Promise<SecretsResult<Redacted.Redacted<string>>> =>
-  field === "address"
-    ? secrets
-        .revealAddress(secret.id)
-        .then((result): SecretsResult<Redacted.Redacted<string>> =>
-          result._tag === "done"
-            ? { _tag: "done", value: Redacted.make(addressText(Redacted.value(result.value))) }
-            : result,
-        )
-    : secrets.reveal(secret.id, field);
+): Promise<SecretsResult<Redacted.Redacted<string>>> => {
+  switch (field) {
+    case "address":
+      return secrets.revealAddress(secret.id).then(asText(addressText));
+    case "card":
+      return secrets.revealCard(secret.id).then(asText(cardText));
+    case "value":
+    case "username":
+    case "password":
+    case "totp":
+      return secrets.reveal(secret.id, field);
+  }
+};
 
 /**
  * One secret: the reference bots use it by, a login's sites, its values

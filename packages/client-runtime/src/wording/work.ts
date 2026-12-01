@@ -214,9 +214,42 @@ export function fillText(fill: CredentialFill, i18n: I18n): string {
   });
 }
 
-/** A form's fill as its step says it: the address, and whether the form was filled with it. */
+/**
+ * The words for a form's fill of each kind. A name no address or card
+ * answered to, and a kind a newer server sends, are said without one.
+ */
+const FORM_WORDS = {
+  address: {
+    filled: "formFill.filled",
+    notFilled: "formFill.notFilled",
+    origin: "formFill.refused.origin",
+    field: "formFill.refused.field",
+  },
+  card: {
+    filled: "formFill.card.filled",
+    notFilled: "formFill.card.notFilled",
+    origin: "formFill.card.refused.origin",
+    field: "formFill.card.refused.field",
+  },
+  other: {
+    filled: "formFill.other.filled",
+    notFilled: "formFill.other.notFilled",
+    origin: "formFill.other.refused.origin",
+    field: "formFill.other.refused.field",
+  },
+} as const;
+
+const formWords = (fill: FormFill) =>
+  fill.secretId === null
+    ? FORM_WORDS.other
+    : fill.kind === "address" || fill.kind === "card"
+      ? FORM_WORDS[fill.kind]
+      : FORM_WORDS.other;
+
+/** A form's fill as its step says it: the address or card, and whether the form was filled with it. */
 export function formFillText(fill: FormFill, i18n: I18n): string {
-  return i18n.t(fill.outcome._tag === "filled" ? "formFill.filled" : "formFill.notFilled", {
+  const words = formWords(fill);
+  return i18n.t(fill.outcome._tag === "filled" ? words.filled : words.notFilled, {
     name: fill.name,
   });
 }
@@ -252,9 +285,9 @@ export function formFillDetail(fill: FormFill, i18n: I18n): string {
             ? t("fill.refused.insecure")
             : t("fill.refused.insecureAt", { origin });
         case "origin":
-          return t("formFill.refused.origin");
+          return t(formWords(fill).origin);
         case "field":
-          return t("formFill.refused.field");
+          return t(formWords(fill).field);
         case "navigated":
           return t("fill.refused.navigated");
         case "refused-before":

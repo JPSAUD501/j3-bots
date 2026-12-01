@@ -972,6 +972,29 @@ export function galleryVariants(now: DateTime.Utc) {
         },
       },
     ],
+    [
+      {
+        id: SecretId.make("sec_variantcard000000"),
+        name: SecretName.make("visa"),
+        kind: { _tag: "card" },
+        access: { _tag: "bots", botIds: [] },
+        forYou: true,
+        createdAt: ago(60 * 24 * 2),
+        updatedAt: ago(60 * 24 * 2),
+        lastUse: null,
+        lastReveal: null,
+      },
+      {
+        _tag: "card",
+        // A test number no bank issues.
+        card: {
+          number: "4111111111111111",
+          holder: "Ana Souza",
+          expiryMonth: "04",
+          expiryYear: "2029",
+        },
+      },
+    ],
   ];
 
   const notion = ConnectorId.make("conn_samplenotion00000");

@@ -21,14 +21,15 @@ import {
   useBookmarks,
 } from "./bookmarks/library";
 import { onMac } from "./controls";
-import {
-  type AddressNotice,
-  AddressNoticeStrip,
-  type BrowserAddresses,
-  FormOfferStrip,
-  useAutofill,
-} from "./addresses";
 import { DrawnMenu } from "./DrawnMenu";
+import {
+  type BrowserForms,
+  type FormNotice,
+  FormNoticeStrip,
+  FormOfferStrip,
+  offerOf,
+  useAutofill,
+} from "./forms";
 import { ExtensionReviewDialog } from "./extensions/ExtensionReview";
 import { FindBar } from "./FindBar";
 import {
@@ -69,7 +70,7 @@ export function DesktopBrowser({
   held = false,
   presence,
   logins,
-  addresses,
+  forms,
   onSignIns,
   onBotConversation,
   bookmarks: bookmarksClient,
@@ -85,8 +86,8 @@ export function DesktopBrowser({
   readonly presence?: BarPresence | undefined;
   /** The person's logins: the offer to save one after they sign in, and the key that fills one. */
   readonly logins?: BrowserLogins | undefined;
-  /** The person's addresses: the offer to save one after they send it, and the list under a field. */
-  readonly addresses?: BrowserAddresses | undefined;
+  /** The person's addresses and cards: the offer to save one after they send it, and the list under a field. */
+  readonly forms?: BrowserForms | undefined;
   readonly onSignIns?: (() => void) | undefined;
   /** Goes to the conversation of the bot on the tab. */
   readonly onBotConversation?: ((tab: BrowserTabRef) => void) | undefined;
@@ -180,13 +181,12 @@ export function DesktopBrowser({
     tab !== null && loginNotice?.tab === tab.ref && loginNotice.url === tab.url
       ? loginNotice.text
       : null;
-  // A line about an address on the page in front, until the tab moves on.
-  const [addressNotice, setAddressNotice] = useState<AddressNotice | null>(null);
-  const addressText =
-    tab !== null && addressNotice?.tab === tab.ref && addressNotice.url === tab.url
-      ? addressNotice.text
-      : null;
-  useAutofill({ bridge, addresses, tabs, command, onNotice: setAddressNotice });
+  // A line about an address or card on the page in front, until the tab moves on.
+  const [formNotice, setFormNotice] = useState<FormNotice | null>(null);
+  const shownFormNotice =
+    tab !== null && formNotice?.tab === tab.ref && formNotice.url === tab.url ? formNotice : null;
+  useAutofill({ bridge, forms, tabs, command, onNotice: setFormNotice });
+  const formOffer = tab === null || forms === undefined ? null : offerOf(tab, forms);
   const fitting = tab === null || logins === undefined ? [] : loginsFor(logins, tab);
 
   const shortcut = useEffectEvent((pressed: BrowserShortcut) => {
@@ -404,19 +404,25 @@ export function DesktopBrowser({
                     command={command}
                     onNotice={setLoginNotice}
                   />
-                ) : addresses !== undefined && tab.formOffer !== null ? (
+                ) : forms !== undefined && formOffer !== null ? (
                   <FormOfferStrip
-                    key={tab.formOffer.id}
+                    key={formOffer.offer.id}
                     tab={tab}
-                    addresses={addresses}
+                    kind={formOffer.kind}
+                    offer={formOffer.offer}
+                    forms={forms}
                     command={command}
-                    onNotice={setAddressNotice}
+                    onNotice={setFormNotice}
                   />
                 ) : notice !== null ? (
                   <LoginNoticeStrip text={notice} onClose={() => setLoginNotice(null)} />
                 ) : (
-                  addressText !== null && (
-                    <AddressNoticeStrip text={addressText} onClose={() => setAddressNotice(null)} />
+                  shownFormNotice !== null && (
+                    <FormNoticeStrip
+                      kind={shownFormNotice.kind}
+                      text={shownFormNotice.text}
+                      onClose={() => setFormNotice(null)}
+                    />
                   )
                 )}
               </>

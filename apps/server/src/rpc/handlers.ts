@@ -5,10 +5,12 @@ import {
   BrowserTabRef,
   Conflict,
   type Entry,
+  type FormValues,
   Invalid,
   J3Rpcs,
   NotFound,
   type ProviderId,
+  type SecretId,
   type TelemetryClient,
   USAGE_PERIOD,
 } from "@j3-bots/contracts";
@@ -155,6 +157,17 @@ export const handlers = J3Rpcs.toLayer(
     const secrets = yield* Secrets;
     const personLogins = yield* PersonLogins;
     const personForms = yield* PersonForms;
+    /** Keeps each address or card the person's Settings brought in from another browser, for them: how many were new. */
+    const keptCount = (
+      forms: ReadonlyArray<{ readonly id: SecretId; readonly values: FormValues }>,
+    ) =>
+      Effect.map(
+        Effect.forEach(forms, (imported) => secrets.keepFormForPerson(imported)),
+        (kept) => ({
+          added: kept.filter((each) => each.outcome === "added").length,
+          unchanged: kept.filter((each) => each.outcome === "unchanged").length,
+        }),
+      );
     const voice = yield* Voice;
     const secretAsks = yield* SecretAsks;
     const connectors = yield* Connectors;
@@ -424,13 +437,15 @@ export const handlers = J3Rpcs.toLayer(
           ),
       // The secrets' requests carry or answer values: none is logged, and none has a receipt.
       "secrets.status": () => secrets.status,
-      // An address is listed only to a client that asks for it: an older one cannot read its kind.
+      // An address or a card is listed only to a client that asks for its kind: an older one cannot read it.
       "secrets.list": (input) =>
-        input?.withAddresses === true
-          ? secrets.list
-          : Effect.map(secrets.list, (all) =>
-              all.filter((secret) => secret.kind._tag !== "address"),
-            ),
+        Effect.map(secrets.list, (all) =>
+          all.filter(
+            (secret) =>
+              (secret.kind._tag !== "address" || input?.withAddresses === true) &&
+              (secret.kind._tag !== "card" || input?.withCards === true),
+          ),
+        ),
       "secrets.reveal": ({ id, field }) => secrets.reveal({ id, field, deviceId: device.id }),
       "secrets.matchLogins": ({ logins }) => secrets.matchLogins(logins),
       "secrets.add": (input) => secretAsks.add(input),
@@ -447,7 +462,20 @@ export const handlers = J3Rpcs.toLayer(
         personLogins.accountsForTab({ tab, device: device.id }),
       "secrets.fillTab": ({ id, tab }) => personLogins.fillTab({ id, tab, device: device.id }),
       "secrets.totpPreview": ({ id }) => secrets.totpPreview(id),
-      "secrets.revealAddress": ({ id }) => secrets.revealAddress({ id, deviceId: device.id }),
+      "secrets.revealAddress": ({ id }) =>
+        Effect.flatMap(
+          secrets.revealForm({ id, kind: "address", deviceId: device.id }),
+          (values) =>
+            values._tag === "address"
+              ? Effect.succeed(values.address)
+              : Effect.fail(new NotFound({ resource: "secret" })),
+        ),
+      "secrets.revealCard": ({ id }) =>
+        Effect.flatMap(secrets.revealForm({ id, kind: "card", deviceId: device.id }), (values) =>
+          values._tag === "card"
+            ? Effect.succeed(values.card)
+            : Effect.fail(new NotFound({ resource: "secret" })),
+        ),
       "secrets.autofillForTab": ({ tab, kind }) =>
         personForms.entriesForTab({ tab, kind, device: device.id }),
       "secrets.fillFormTab": ({ id, tab }) => personForms.fillTab({ id, tab, device: device.id }),
@@ -457,13 +485,11 @@ export const handlers = J3Rpcs.toLayer(
         personForms.saveFromTab({ id, tab, offer, device: device.id }),
       // Values the person's own Settings read from another browser, never logged.
       "secrets.importAddresses": ({ addresses }) =>
-        Effect.map(
-          Effect.forEach(addresses, (imported) => secrets.keepAddressForPerson(imported)),
-          (kept) => ({
-            added: kept.filter((each) => each.outcome === "added").length,
-            unchanged: kept.filter((each) => each.outcome === "unchanged").length,
-          }),
+        keptCount(
+          addresses.map(({ id, address }) => ({ id, values: { _tag: "address", address } })),
         ),
+      "secrets.importCards": ({ cards }) =>
+        keptCount(cards.map(({ id, card }) => ({ id, values: { _tag: "card", card } }))),
       "voice.subscribe": () => voice.status,
       "voice.models": () => voice.models,
       "voice.cloudKeys": () => voice.cloudKeys,

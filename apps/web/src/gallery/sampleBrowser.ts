@@ -202,6 +202,7 @@ export function sampleBrowser(
     sharedBrowser: new Cell(shared),
     personLogins: new Cell(false),
     addresses: new Cell(false),
+    cards: new Cell(false),
     // The sample's tabs run on the server's browser: no computer is named.
     devices: new Cell<Synced<ReadonlyArray<Device>>>({ _tag: "ready", value: [], stale: false }),
     bookmarks: sampleBookmarks(first ?? null),

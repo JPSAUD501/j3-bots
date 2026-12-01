@@ -615,6 +615,30 @@ const sentences = {
   "desktopBrowser.addresses.refused.held": "Você está usando esta aba em outro dispositivo.",
   "desktopBrowser.addresses.refused.bots":
     "Um bot está nesta aba e poderia ler o endereço. Abra a página em uma nova aba para preenchê-lo.",
+  "desktopBrowser.cards.forYou.hint":
+    "Aparece embaixo dos campos de cartão das páginas de lá, e é preenchido depois que você confirma. Quais bots podem usá-lo é definido abaixo.",
+  "desktopBrowser.cards.list": "Cartões salvos",
+  "desktopBrowser.cards.offer.label": "Salvar cartão",
+  "desktopBrowser.cards.offer": "Salvar este cartão?",
+  "desktopBrowser.cards.offer.hint": "O código de segurança não é salvo.",
+  "desktopBrowser.cards.saved": "Cartão salvo. Ele está em Configurações → Segredos.",
+  "desktopBrowser.cards.unchanged": "Este cartão já estava salvo.",
+  "desktopBrowser.cards.offerGone":
+    "Este cartão não pode mais ser salvo. Envie o formulário de novo para salvá-lo.",
+  "desktopBrowser.cards.notice.label": "Cartão",
+  "desktopBrowser.cards.confirm": "Preencher o seu cartão nesta página?",
+  "desktopBrowser.cards.confirm.fill": "Preencher",
+  "desktopBrowser.cards.confirm.cancel": "Cancelar",
+  "desktopBrowser.cards.touchId": "preencher {card}",
+  "desktopBrowser.cards.refused.origin": "Cartões só são preenchidos em páginas da web.",
+  "desktopBrowser.cards.refused.insecure":
+    "Esta página não é segura, então nenhum cartão é preenchido aqui.",
+  "desktopBrowser.cards.refused.loading": "Espere a página terminar de carregar e tente de novo.",
+  "desktopBrowser.cards.refused.navigated": "A página mudou antes de o cartão ser preenchido.",
+  "desktopBrowser.cards.refused.field": "Não há mais campo de cartão para preencher aqui.",
+  "desktopBrowser.cards.refused.held": "Você está usando esta aba em outro dispositivo.",
+  "desktopBrowser.cards.refused.bots":
+    "Um bot está nesta aba e poderia lê-la. Abra a página numa aba nova para preencher o seu cartão.",
 
   // Below, a block per part of the browser, each with keys under its own prefix.
   // The tab strip: desktopBrowser.tabStrip.*
@@ -985,6 +1009,16 @@ const sentences = {
   "desktopBrowser.import.addresses.other": "Endereços: {count} endereços",
   "desktopBrowser.import.addressesForYou":
     "Eles ficam em Segredos para você preencher formulários. Nenhum bot pode usá-los até você permitir.",
+  "desktopBrowser.import.cards.one": "Cartões: {count} cartão",
+  "desktopBrowser.import.cards.other": "Cartões: {count} cartões",
+  "desktopBrowser.import.cardsForYou":
+    "Eles ficam em Segredos para você preencher formulários, sem os códigos de segurança. Nenhum bot pode usá-los até você permitir.",
+  "desktopBrowser.import.cardsAsk":
+    "O sistema pode perguntar antes se o J3 Bots pode ler os cartões do {browser}. Permita só desta vez: no Mac, escolha Permitir, não Sempre Permitir.",
+  "desktopBrowser.import.cardsProtected":
+    "No Windows, o {browser} guarda os cartões onde só ele consegue ler, então eles não podem ser trazidos. Adicione-os em Configurações → Segredos.",
+  "desktopBrowser.import.cardsNoTool":
+    "Para trazer os cartões, instale o secret-tool (pacote libsecret-tools) e tente de novo.",
   "desktopBrowser.import.folder.import": "Importados do {browser}",
   "desktopBrowser.import.folder.other": "Outros favoritos",
   "desktopBrowser.import.folder.mobile": "Favoritos do celular",
@@ -1024,6 +1058,11 @@ const sentences = {
   "desktopBrowser.import.done.addresses.one": "{count} endereço salvo em Segredos.",
   "desktopBrowser.import.done.addresses.other": "{count} endereços salvos em Segredos.",
   "desktopBrowser.import.done.addressesFailed": "Os endereços não foram salvos. Tente de novo.",
+  "desktopBrowser.import.done.cards.one": "{count} cartão salvo em Segredos.",
+  "desktopBrowser.import.done.cards.other": "{count} cartões salvos em Segredos.",
+  "desktopBrowser.import.done.cardsFailed": "Os cartões não foram salvos. Tente de novo.",
+  "desktopBrowser.import.done.cardsKept":
+    "O sistema não entregou a chave do {browser}, então nenhum cartão foi lido.",
   "desktopBrowser.import.nothingLeft": "Nada mais para trazer do {browser}.",
   "desktopBrowser.import.nothingHere": "Não há nada para trazer do {browser}.",
   "desktopBrowser.import.failed": "Não deu para trazer isso. Tente de novo.",
@@ -1147,6 +1186,9 @@ const sentences = {
   "secrets.kind.address": "Endereço",
   "secrets.kind.addressHint":
     "Um endereço postal com que o navegador do app para computador preenche formulários",
+  "secrets.kind.card": "Cartão",
+  "secrets.kind.cardHint":
+    "Um cartão de pagamento com que o navegador do app para computador preenche formulários",
   "secrets.name": "Nome",
   "secrets.nameHint": "Os bots usam por este nome: letras minúsculas, números, - e _.",
   "secrets.nameInvalid":
@@ -1160,6 +1202,12 @@ const sentences = {
   "secrets.field.totp": "Chave de código único",
   "secrets.field.value": "Valor",
   "secrets.field.address": "Endereço",
+  "secrets.field.card": "Cartão",
+  "secrets.card.number": "Número do cartão",
+  "secrets.card.holder": "Nome no cartão",
+  "secrets.card.expiry": "Validade",
+  "secrets.card.expiryPlaceholder": "MM/AA",
+  "secrets.card.noCode": "O código de segurança nunca é salvo: você o digita na página a cada vez.",
   "secrets.address.name": "Nome completo",
   "secrets.address.organization": "Empresa",
   "secrets.address.streetAddress": "Endereço (rua e número)",
@@ -1170,12 +1218,16 @@ const sentences = {
   "secrets.address.country": "País",
   "secrets.address.editElsewhere":
     "Altere os campos deste endereço nas Configurações, em um computador.",
+  "secrets.card.editElsewhere":
+    "Altere os campos deste cartão nas Configurações, em um computador.",
   "secrets.address.noCountry": "Nenhum",
   "secrets.address.phone": "Telefone",
   "secrets.address.email": "E-mail",
   "secrets.passwordRequired": "Digite a senha.",
   "secrets.valueRequired": "Digite o valor.",
   "secrets.addressRequired": "Preencha pelo menos um campo do endereço.",
+  "secrets.cardNumberInvalid": "Isso não é um número de cartão. Confira os dígitos.",
+  "secrets.expiryInvalid": "Escreva a validade como MM/AA, ou deixe em branco.",
   "secrets.totpInvalid": "Isso não é uma chave de código único.",
   "secrets.keepUsername": "Deixe vazio para manter o usuário.",
   "secrets.keepPassword": "Deixe vazio para manter a senha.",
@@ -1340,15 +1392,23 @@ const sentences = {
   "tool.form.doing": "Preenchendo um formulário com um endereço salvo",
   "formFill.filled": "Preencheu um formulário com o endereço {name}",
   "formFill.notFilled": "Não preencheu um formulário com o endereço {name}",
+  "formFill.card.filled": "Preencheu um formulário com o cartão {name}",
+  "formFill.card.notFilled": "Não preencheu um formulário com o cartão {name}",
+  "formFill.other.filled": "Preencheu um formulário com {name}",
+  "formFill.other.notFilled": "Não preencheu um formulário com {name}",
   "formFill.fields.one": "{count} campo.",
   "formFill.fields.other": "{count} campos.",
   "formFill.fieldsOn.one": "{count} campo, em {origin}.",
   "formFill.fieldsOn.other": "{count} campos, em {origin}.",
   "formFill.refused.unknownAddress":
-    "Nenhum endereço salvo com esse nome pode ser usado por este bot.",
+    "Nenhum endereço ou cartão salvo com esse nome pode ser usado por este bot.",
   "formFill.refused.bots": "Outro bot nesta aba não pode usá-lo.",
   "formFill.refused.origin": "A página não é uma página da web onde um endereço entra.",
   "formFill.refused.field": "O campo em foco não era um campo de endereço.",
+  "formFill.card.refused.origin": "A página não é uma página da web onde um cartão entra.",
+  "formFill.card.refused.field": "O campo em foco não era um campo de cartão.",
+  "formFill.other.refused.origin": "A página não é uma página da web onde isso entra.",
+  "formFill.other.refused.field": "O campo em foco não era um campo onde isso entra.",
   "formFill.refused.before": "Um preenchimento já foi recusado nesta página agora há pouco.",
   "formFill.refused.stopped": "O bot parou antes de qualquer coisa ser preenchida.",
   "formFill.refused.unavailable":

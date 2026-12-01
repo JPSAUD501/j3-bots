@@ -2,9 +2,9 @@
 import {
   accessAllows,
   AddressFields,
-  addressLabel,
   type AutofillEntry,
   BotId,
+  CardFields,
   Conflict,
   DeviceId,
   type EntryId,
@@ -15,15 +15,16 @@ import {
   type LoginMatch,
   LoginOrigins,
   type LoginSaveOutcome,
+  type FormKind,
   type FormOfferMatch,
   type FormSaveOutcome,
+  type FormValues,
   NotFound,
   type Secret,
   type SecretAccess,
   type SecretChanges,
   type SecretDraft,
   SecretField,
-  type SavedAddress,
   SecretId,
   SecretName,
   type SecretsState,
@@ -87,7 +88,7 @@ import {
   type SecretsFile,
   sealKeyCheck,
 } from "./store.ts";
-import { addressCovers, addressNameBase } from "./addresses.ts";
+import { formCovers, formLabel, formNameBase } from "./forms.ts";
 import { parseTotpSetup, TotpConfig, totpAt } from "./totp.ts";
 
 /**
@@ -100,7 +101,7 @@ const SealedRow = Schema.Struct({ nonce: Schema.String, sealed: Schema.String })
 
 const SecretRow = Schema.Struct({
   id: SecretId,
-  kind: Schema.Literals(["login", "value", "address"]),
+  kind: Schema.Literals(["login", "value", "address", "card"]),
   name: Schema.NullOr(Schema.String),
   every_bot: Schema.BooleanFromBit,
   for_you: Schema.BooleanFromBit,
@@ -130,15 +131,29 @@ const RevealRow = Schema.Struct({
 });
 
 /**
- * The fields a secret seals: a login's four, a single value's one, or an
+ * The fields a secret seals: a login's four, a single value's one, an
  * address's one (`postalAddress`, apart from a connector's `address`, which
- * is its server's URL).
+ * is its server's URL), or a card's one (`card`).
  */
-type SealedField = "origins" | "username" | "password" | "totp" | "value" | "postalAddress";
+type SealedField =
+  | "origins"
+  | "username"
+  | "password"
+  | "totp"
+  | "value"
+  | "postalAddress"
+  | "card";
+
+/** The field an address's or a card's values are sealed in, whole. */
+const FORM_FIELD = { address: "postalAddress", card: "card" } as const satisfies Record<
+  FormKind,
+  SealedField
+>;
 
 const OriginsJson = json(LoginOrigins);
 const TotpJson = json(TotpConfig);
 const PostalJson = json(AddressFields);
+const CardJson = json(CardFields);
 const UseJson = json(SecretUse);
 const ConnectorAddressJson = json(ConnectorSecret.fields.address);
 const ConnectorOAuthJson = json(ConnectorSecret.fields.oauth);
@@ -161,7 +176,8 @@ const valuesOf = (draft: SecretDraft) => {
     case "value":
       return { value: draft.value };
     case "address":
-      return { address: draft.address };
+    case "card":
+      return { form: draft };
   }
 };
 
@@ -277,7 +293,7 @@ export class Secrets extends Context.Service<
       readonly name: SecretName;
       readonly draft: SecretDraft;
       readonly access: SecretAccess;
-      /** A login or an address for the person too (decisions 0114 and 0144); `Invalid("secret-kind")` on a single value. */
+      /** A login, an address or a card for the person too (decisions 0114, 0144 and 0146); `Invalid("secret-kind")` on a single value. */
       readonly forYou?: boolean | undefined;
       readonly askedIn?: EntryId | undefined;
     }) => Effect.Effect<
@@ -346,48 +362,51 @@ export class Secrets extends Context.Service<
       origin: SiteOrigin,
     ) => Effect.Effect<ReadonlyArray<LoginAccount>, Conflict>;
     /**
-     * An address's values, for the operator to see, recording when they were
-     * shown and on which device, as `reveal` does (field `address`). Fails
-     * with `NotFound("secret")` for a secret that is no address.
+     * An address's or a card's values, for the operator to see, recording
+     * when they were shown and on which device, as `reveal` does (field
+     * `address` or `card`). Fails with `NotFound("secret")` for a secret that
+     * is not of `kind`.
      */
-    readonly revealAddress: (input: {
+    readonly revealForm: (input: {
       readonly id: SecretId;
+      readonly kind: FormKind;
       readonly deviceId: DeviceId;
-    }) => Effect.Effect<SavedAddress, Conflict | NotFound>;
+    }) => Effect.Effect<FormValues, Conflict | NotFound>;
     /**
-     * Whether a saved address holds everything `address` gives (decision
-     * 0144), compared here: no value leaves the server.
+     * Whether a saved address or card holds everything `values` gives
+     * (decisions 0144 and 0146), compared here: no value leaves the server.
      */
-    readonly matchAddress: (address: SavedAddress) => Effect.Effect<FormOfferMatch, Conflict>;
+    readonly matchForm: (values: FormValues) => Effect.Effect<FormOfferMatch, Conflict>;
     /**
-     * Keeps an address the person sent in their own browser, for them
-     * (decision 0144): as `id`, usable by no bot, named after its street. One
-     * saved already that holds it is for the person from then on instead
-     * (`unchanged`). When `id` is saved already, nothing changes.
+     * Keeps an address or a card the person sent in their own browser, for
+     * them (decisions 0144 and 0146): as `id`, usable by no bot, named after
+     * an address's street or a card's network. One saved already that holds
+     * it is for the person from then on instead (`unchanged`). When `id` is
+     * saved already, nothing changes.
      */
-    readonly keepAddressForPerson: (input: {
+    readonly keepFormForPerson: (input: {
       readonly id: SecretId;
-      readonly address: SavedAddress;
+      readonly values: FormValues;
     }) => Effect.Effect<
       { readonly outcome: FormSaveOutcome; readonly secret: Secret },
       Conflict | NotFound
     >;
     /**
-     * The addresses for the person (decision 0144), in their names' order,
-     * each with the line it is named by in their browser. Opens nothing else
-     * and records nothing.
+     * The addresses or cards for the person (decisions 0144 and 0146), in
+     * their names' order, each with the line it is named by in their
+     * browser. Opens nothing else and records nothing.
      */
-    readonly personAddresses: Effect.Effect<ReadonlyArray<AutofillEntry>, Conflict>;
+    readonly personForms: (kind: FormKind) => Effect.Effect<ReadonlyArray<AutofillEntry>, Conflict>;
     /**
-     * An address's values, to fill a form with, and the address as it was
-     * when they were opened, read together. Whoever may use it is the
-     * caller's to check, from that address. Fails with `NotFound("secret")`
-     * for a secret that is no address. Records nothing.
+     * An address's or a card's values, to fill a form with, and the secret
+     * as it was when they were opened, read together. Whoever may use it is
+     * the caller's to check, from that secret. Fails with
+     * `NotFound("secret")` for a secret that is neither. Records nothing.
      */
-    readonly addressValues: (
+    readonly formValues: (
       id: SecretId,
     ) => Effect.Effect<
-      { readonly secret: Secret; readonly address: SavedAddress },
+      { readonly secret: Secret; readonly values: FormValues },
       Conflict | NotFound
     >;
     /**
@@ -714,11 +733,11 @@ export const layer = Layer.effect(
           Option.match(only, {
             onNone: () => sql`
               SELECT id, kind, name, every_bot, for_you, used_at, used_by, used_for, created_at, updated_at
-              FROM records WHERE kind IN ('login', 'value', 'address') ORDER BY name
+              FROM records WHERE kind IN ('login', 'value', 'address', 'card') ORDER BY name
             `,
             onSome: (id) => sql`
               SELECT id, kind, name, every_bot, for_you, used_at, used_by, used_for, created_at, updated_at
-              FROM records WHERE kind IN ('login', 'value', 'address') AND id = ${id}
+              FROM records WHERE kind IN ('login', 'value', 'address', 'card') AND id = ${id}
             `,
           }),
       })(undefined).pipe(Effect.orDie);
@@ -850,7 +869,7 @@ export const layer = Layer.effect(
         Request: Schema.Void,
         Result: Schema.Struct({ id: SecretId }),
         execute: () => sql`
-          SELECT id FROM records WHERE kind IN ('login', 'value', 'address') AND name = ${name}
+          SELECT id FROM records WHERE kind IN ('login', 'value', 'address', 'card') AND name = ${name}
         `,
       })(undefined).pipe(Effect.orDie, Effect.map(Option.map(({ id }) => id)));
 
@@ -895,18 +914,25 @@ export const layer = Layer.effect(
       );
     }, Effect.orDie);
 
-    /** The sealed rows for the values given; `totp: null` gives none. */
-    /** An address's fields, sealed as the one field that holds them. */
-    const sealedAddress = Effect.fn("Secrets.sealedAddress")(function* (
+    /** An address's or a card's fields, sealed as the one field that holds them. */
+    const sealedForm = Effect.fn("Secrets.sealedForm")(function* (
       key: Uint8Array,
       id: string,
-      address: SavedAddress,
+      values: FormValues,
     ) {
-      const postal = yield* Schema.encodeEffect(PostalJson)(Redacted.value(address)).pipe(
-        Effect.catchTag("SchemaError", () => unencodable("an address")),
+      const encoded =
+        values._tag === "address"
+          ? Schema.encodeEffect(PostalJson)(Redacted.value(values.address))
+          : Schema.encodeEffect(CardJson)(Redacted.value(values.card));
+      const fields = yield* encoded.pipe(
+        Effect.catchTag("SchemaError", () =>
+          unencodable(values._tag === "address" ? "an address" : "a card"),
+        ),
       );
-      return yield* sealedRow(key, id, "postalAddress", utf8(postal));
+      return yield* sealedRow(key, id, FORM_FIELD[values._tag], utf8(fields));
     });
+
+    /** The sealed rows for the values given; `totp: null` gives none. */
 
     const sealedValues = Effect.fn("Secrets.sealedValues")(function* (
       key: Uint8Array,
@@ -917,11 +943,11 @@ export const layer = Layer.effect(
         readonly password?: Redacted.Redacted<string> | undefined;
         readonly totp?: Redacted.Redacted<string> | null | undefined;
         readonly value?: Redacted.Redacted<string> | undefined;
-        readonly address?: SavedAddress | undefined;
+        readonly form?: FormValues | undefined;
       },
     ) {
       const rows: Array<{ field: SealedField; nonce: string; sealed: string }> = [];
-      if (values.address !== undefined) rows.push(yield* sealedAddress(key, id, values.address));
+      if (values.form !== undefined) rows.push(yield* sealedForm(key, id, values.form));
       if (values.origins !== undefined) {
         const origins = yield* Schema.encodeEffect(OriginsJson)(values.origins).pipe(
           Effect.catchTag("SchemaError", () => unencodable("a login's sites")),
@@ -1051,6 +1077,7 @@ export const layer = Layer.effect(
             ...(login ? (["login"] as const) : []),
             ...(changes.value !== undefined ? (["value"] as const) : []),
             ...(changes.address !== undefined ? (["address"] as const) : []),
+            ...(changes.card !== undefined ? (["card"] as const) : []),
           ];
           if (touched.some((kind) => kind !== current.kind._tag)) {
             return yield* new Invalid({ reason: "secret-kind" });
@@ -1060,7 +1087,13 @@ export const layer = Layer.effect(
               return yield* new Conflict({ reason: "secret-name-taken" });
             }
           }
-          const rows = yield* sealedValues(key, input.id, changes);
+          const form: FormValues | undefined =
+            changes.address !== undefined
+              ? { _tag: "address", address: changes.address }
+              : changes.card !== undefined
+                ? { _tag: "card", card: changes.card }
+                : undefined;
+          const rows = yield* sealedValues(key, input.id, { ...changes, form });
           yield* transactional(sql)(
             Effect.gen(function* () {
               yield* writeRows(sql, input.id, rows);
@@ -1093,7 +1126,7 @@ export const layer = Layer.effect(
         Effect.gen(function* () {
           const { sql } = yield* ready;
           const deleted = yield* sql`
-            DELETE FROM records WHERE id = ${id} AND kind IN ('login', 'value', 'address') RETURNING id
+            DELETE FROM records WHERE id = ${id} AND kind IN ('login', 'value', 'address', 'card') RETURNING id
           `.pipe(Effect.orDie);
           if (deleted.length === 0) return;
           yield* Effect.logInfo("A secret was deleted").pipe(Effect.annotateLogs({ secretId: id }));
@@ -1287,103 +1320,110 @@ export const layer = Layer.effect(
         }),
       );
 
-    /** An address's values, opened; `NotFound` for a secret that is no address. */
-    const openedAddress = Effect.fn("Secrets.openedAddress")(function* (
-      sql: SqlClient.SqlClient,
-      key: Uint8Array,
-      id: SecretId,
-    ) {
-      const opened = yield* openedField(sql, key, id, "postalAddress");
-      return yield* readBack(id, "postalAddress", Schema.decodeEffect(PostalJson)(text(opened)));
-    });
+    /** An address's or a card's values, from the field that seals them whole. */
+    const formFrom = (id: string, kind: FormKind, bytes: Buffer) =>
+      kind === "address"
+        ? Effect.map(
+            readBack(id, FORM_FIELD.address, Schema.decodeEffect(PostalJson)(text(bytes))),
+            (address): FormValues => ({ _tag: "address", address: Redacted.make(address) }),
+          )
+        : Effect.map(
+            readBack(id, FORM_FIELD.card, Schema.decodeEffect(CardJson)(text(bytes))),
+            (card): FormValues => ({ _tag: "card", card: Redacted.make(card) }),
+          );
 
-    /** Every address saved, with its values opened, kept nowhere. */
-    const savedAddresses = Effect.fn("Secrets.savedAddresses")(function* (
+    /** Every address or card saved, with its values opened, kept nowhere. */
+    const savedForms = Effect.fn("Secrets.savedForms")(function* (
       sql: SqlClient.SqlClient,
       key: Uint8Array,
       known: ReadonlySet<string>,
+      kind: FormKind,
     ) {
-      const addresses = (yield* readSecrets(sql, key, Option.none(), known)).filter(
-        (secret) => secret.kind._tag === "address",
+      const forms = (yield* readSecrets(sql, key, Option.none(), known)).filter(
+        (secret) => secret.kind._tag === kind,
       );
       const rows = yield* fieldsOf(
         sql,
-        addresses.map(({ id }) => id),
-        ["postalAddress"],
+        forms.map(({ id }) => id),
+        [FORM_FIELD[kind]],
       );
-      const opened: Array<{ readonly secret: Secret; readonly fields: AddressFields }> = [];
-      for (const secret of addresses) {
+      const opened: Array<{ readonly secret: Secret; readonly values: FormValues }> = [];
+      for (const secret of forms) {
         const row = rows.find((each) => each.record_id === secret.id);
-        if (row === undefined) return yield* damaged(secret.id, "postalAddress");
-        const fields = yield* readBack(
-          secret.id,
-          "postalAddress",
-          Schema.decodeEffect(PostalJson)(text(yield* openRow(key, row))),
-        );
-        opened.push({ secret, fields });
+        if (row === undefined) return yield* damaged(secret.id, FORM_FIELD[kind]);
+        opened.push({ secret, values: yield* formFrom(secret.id, kind, yield* openRow(key, row)) });
       }
       return opened;
     });
 
-    const revealAddress = (input: { readonly id: SecretId; readonly deviceId: DeviceId }) =>
+    const revealForm = (input: {
+      readonly id: SecretId;
+      readonly kind: FormKind;
+      readonly deviceId: DeviceId;
+    }) =>
       serialKnowing((known) =>
         Effect.gen(function* () {
           const { sql, key } = yield* ready;
           const secret = yield* secretById(sql, key, input.id, known);
-          if (secret.kind._tag !== "address") return yield* new NotFound({ resource: "secret" });
-          const fields = yield* openedAddress(sql, key, input.id);
+          if (secret.kind._tag !== input.kind) return yield* new NotFound({ resource: "secret" });
+          const values = yield* formFrom(
+            input.id,
+            input.kind,
+            yield* openedField(sql, key, input.id, FORM_FIELD[input.kind]),
+          );
           yield* sql`
             INSERT INTO reveals (record_id, field, device_id, at)
-            VALUES (${input.id}, 'address', ${input.deviceId}, ${timeText(yield* DateTime.now)})
+            VALUES (${input.id}, ${input.kind}, ${input.deviceId}, ${timeText(yield* DateTime.now)})
           `.pipe(Effect.orDie);
           yield* Effect.logInfo("A secret's value was shown").pipe(
-            Effect.annotateLogs({ secretId: input.id, field: "address", deviceId: input.deviceId }),
+            Effect.annotateLogs({
+              secretId: input.id,
+              field: input.kind,
+              deviceId: input.deviceId,
+            }),
           );
           yield* noted;
-          return Redacted.make(fields);
+          return values;
         }),
       );
 
-    /** The saved address that holds everything `sent` gives, if one does. */
-    const addressHolding = (
+    /** The saved address or card that holds everything `sent` gives, if one does. */
+    const formHolding = (
       sql: SqlClient.SqlClient,
       key: Uint8Array,
       known: ReadonlySet<string>,
-      sent: AddressFields,
+      sent: FormValues,
     ) =>
-      Effect.map(savedAddresses(sql, key, known), (saved) =>
-        Option.fromUndefinedOr(saved.find(({ fields }) => addressCovers(fields, sent))),
+      Effect.map(savedForms(sql, key, known, sent._tag), (saved) =>
+        Option.fromUndefinedOr(saved.find(({ values }) => formCovers(values, sent))),
       );
 
-    const matchAddress = (address: SavedAddress) =>
+    const matchForm = (values: FormValues) =>
       serialKnowing((known) =>
         Effect.gen(function* () {
           const { sql, key } = yield* ready;
-          const held = yield* addressHolding(sql, key, known, Redacted.value(address));
+          const held = yield* formHolding(sql, key, known, values);
           return Option.isSome(held) ? ("same" as const) : ("new" as const);
         }),
       );
 
-    const keepAddressForPerson = (input: {
-      readonly id: SecretId;
-      readonly address: SavedAddress;
-    }) =>
+    const keepFormForPerson = (input: { readonly id: SecretId; readonly values: FormValues }) =>
       serialKnowing((known) =>
         Effect.gen(function* () {
           const { sql, key } = yield* ready;
           const [saved] = yield* readSecrets(sql, key, Option.some(input.id), known);
           if (saved !== undefined) return { outcome: "unchanged" as const, secret: saved };
           const now = timeText(yield* DateTime.now);
-          const fields = Redacted.value(input.address);
-          const held = yield* addressHolding(sql, key, known, fields);
+          const kind = input.values._tag;
+          const held = yield* formHolding(sql, key, known, input.values);
           if (Option.isSome(held)) {
             const { secret } = held.value;
             if (!secret.forYou) {
               yield* sql`
                 UPDATE records SET for_you = 1, updated_at = ${now} WHERE id = ${secret.id}
               `.pipe(Effect.orDie);
-              yield* Effect.logInfo("An address the person sent was kept for them").pipe(
-                Effect.annotateLogs({ secretId: secret.id }),
+              yield* Effect.logInfo("A form's values the person sent were kept for them").pipe(
+                Effect.annotateLogs({ secretId: secret.id, kind }),
               );
               yield* changed;
             }
@@ -1392,19 +1432,19 @@ export const layer = Layer.effect(
               secret: yield* secretById(sql, key, secret.id, known),
             };
           }
-          const name = yield* freeName(sql, addressNameBase(fields));
-          const rows = [yield* sealedAddress(key, input.id, input.address)];
+          const name = yield* freeName(sql, formNameBase(input.values));
+          const rows = [yield* sealedForm(key, input.id, input.values)];
           yield* transactional(sql)(
             Effect.gen(function* () {
               yield* sql`
                 INSERT INTO records (id, kind, name, for_you, asked_in, created_at, updated_at)
-                VALUES (${input.id}, 'address', ${name}, 1, NULL, ${now}, ${now})
+                VALUES (${input.id}, ${kind}, ${name}, 1, NULL, ${now}, ${now})
               `.pipe(Effect.orDie);
               yield* writeRows(sql, input.id, rows);
             }),
           );
-          yield* Effect.logInfo("An address the person sent was saved for them").pipe(
-            Effect.annotateLogs({ secretId: input.id }),
+          yield* Effect.logInfo("A form's values the person sent were saved for them").pipe(
+            Effect.annotateLogs({ secretId: input.id, kind }),
           );
           yield* changed;
           return {
@@ -1414,22 +1454,30 @@ export const layer = Layer.effect(
         }),
       );
 
-    const personAddresses = serialKnowing((known) =>
-      Effect.gen(function* () {
-        const { sql, key } = yield* ready;
-        return (yield* savedAddresses(sql, key, known)).flatMap(({ secret, fields }) =>
-          secret.forYou ? [{ id: secret.id, label: addressLabel(fields) || secret.name }] : [],
-        );
-      }),
-    );
+    const personForms = (kind: FormKind) =>
+      serialKnowing((known) =>
+        Effect.gen(function* () {
+          const { sql, key } = yield* ready;
+          return (yield* savedForms(sql, key, known, kind)).flatMap(({ secret, values }) =>
+            secret.forYou ? [{ id: secret.id, label: formLabel(values) || secret.name }] : [],
+          );
+        }),
+      );
 
-    const addressValues = (id: SecretId) =>
+    const formValues = (id: SecretId) =>
       serialKnowing((known) =>
         Effect.gen(function* () {
           const { sql, key } = yield* ready;
           const secret = yield* secretById(sql, key, id, known);
-          if (secret.kind._tag !== "address") return yield* new NotFound({ resource: "secret" });
-          return { secret, address: Redacted.make(yield* openedAddress(sql, key, id)) };
+          const kind = secret.kind._tag;
+          if (kind !== "address" && kind !== "card")
+            return yield* new NotFound({ resource: "secret" });
+          const values = yield* formFrom(
+            id,
+            kind,
+            yield* openedField(sql, key, id, FORM_FIELD[kind]),
+          );
+          return { secret, values };
         }),
       );
 
@@ -1450,8 +1498,8 @@ export const layer = Layer.effect(
 
     /**
      * The field of a secret of `kind` that holds `field`; none for one it
-     * does not have, and for an address, which is shown whole
-     * (`revealAddress`).
+     * does not have, and for an address or a card, which is shown whole
+     * (`revealForm`).
      */
     const fieldOf = (kind: Secret["kind"]["_tag"], field: SecretField): SealedField | null => {
       switch (kind) {
@@ -1460,6 +1508,7 @@ export const layer = Layer.effect(
         case "login":
           return field === "username" || field === "password" || field === "totp" ? field : null;
         case "address":
+        case "card":
           return null;
       }
     };
@@ -1855,11 +1904,11 @@ export const layer = Layer.effect(
       keepForPerson,
       forPerson,
       personAccounts,
-      revealAddress,
-      matchAddress,
-      keepAddressForPerson,
-      personAddresses,
-      addressValues,
+      revealForm,
+      matchForm,
+      keepFormForPerson,
+      personForms,
+      formValues,
       fillValue,
       filled,
       referenceValues,

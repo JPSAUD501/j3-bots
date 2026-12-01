@@ -29,6 +29,7 @@ import {
   type BrowserToolTab,
   Conflict,
   type DeviceId,
+  type FormKind,
   Label,
   MAX_ATTACHMENT_NAME_LENGTH,
   MAX_ATTACHMENT_SIZE,
@@ -223,6 +224,8 @@ export interface TabHands {
   readonly logins: boolean;
   /** Whether its host fills forms with a saved address (`forms`, decision 0144). */
   readonly forms: boolean;
+  /** Whether its host fills forms with a saved card too (`cards`, decision 0146). */
+  readonly cards: boolean;
   /** The bots on it now, the most recent first. */
   readonly onIt: ReadonlyArray<BotId>;
 }
@@ -2067,6 +2070,7 @@ export const layer = Layer.effect(
         desktop: host?.hello.host.kind === "desktop" ? host.hello.host.device : null,
         logins: host?.hello.capabilities.logins === true,
         forms: host?.hello.capabilities.forms === true,
+        cards: host?.hello.capabilities.cards === true,
         onIt: onItOf(tab, yield* now),
       });
     });
@@ -2239,7 +2243,7 @@ export const tabAccessLayer = Layer.effect(
     const personTab = Effect.fn("TabAccess.personTab")(function* (
       ref: BrowserTabRef,
       device: DeviceId,
-      needs: "logins" | "forms",
+      needs: "logins" | "forms" | "cards",
     ) {
       const found = yield* browser.handsOf(ref);
       if (Option.isNone(found)) return Option.none<PersonTab>();
@@ -2249,8 +2253,11 @@ export const tabAccessLayer = Layer.effect(
       return Option.some<PersonTab>({ host: host.value, page, onIt });
     });
 
-    const fillsForms = (ref: BrowserTabRef) =>
-      Effect.map(browser.handsOf(ref), (found) => Option.isSome(found) && found.value.forms);
+    const fillsForms = (ref: BrowserTabRef, kind: FormKind) =>
+      Effect.map(
+        browser.handsOf(ref),
+        (found) => Option.isSome(found) && found.value[kind === "card" ? "cards" : "forms"],
+      );
 
     const endPersonHold = Effect.fn("TabAccess.endPersonHold")(function* (ref: BrowserTabRef) {
       const found = yield* browser.handsOf(ref);

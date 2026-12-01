@@ -2,6 +2,7 @@
 import {
   type AddressFields,
   BROWSER_HOST_PROTOCOL_VERSION,
+  type BrowserCardConfirmResult,
   type BrowserCookie,
   type BrowserCookieChanges,
   type BrowserCookieKey,
@@ -26,6 +27,7 @@ import {
   type BrowserPageState,
   type BrowserHeldExtension,
   type BrowserTabRef,
+  type CardFields,
   type BrowserViewArea,
   type LoginFillFields,
 } from "@j3-bots/contracts";
@@ -64,6 +66,8 @@ export interface FakePage {
    * `tab.fillForm` and `tab.autofill`: the focus is on no such field, when absent.
    */
   readonly addressForm?: number;
+  /** How many fields a card fills in the form the focus is in: none, when absent. */
+  readonly cardForm?: number;
 }
 
 /** A value `tab.fill` typed, as the fake host took it. */
@@ -92,11 +96,11 @@ export interface FakeFormFill {
   readonly fields: number;
 }
 
-/** An address the person sent in a tab, as the host offers it to save. */
-export interface FakeFormSent {
-  readonly origin: string;
-  readonly address: AddressFields;
-}
+/** An address or a card the person sent in a tab, as the host offers it to save. */
+export type FakeFormSent = { readonly origin: string } & (
+  | { readonly address: AddressFields }
+  | { readonly card: CardFields }
+);
 
 /** A login the person sent in a tab, as the host offers it to save. */
 export interface FakeLoginSent {
@@ -175,8 +179,9 @@ export interface FakePageHost extends PageHost {
    */
   readonly databasesUnreadable: (origin: string) => Effect.Effect<void>;
   /**
-   * The next sign-ins call named `call` waits, before it does anything,
-   * until the effect this gives runs.
+   * The next sign-ins call named `call`, or `tab.confirmCard`, waits, before
+   * it does anything, until the effect this gives runs: a person who takes
+   * their time to answer.
    */
   readonly holdNext: (call: string) => Effect.Effect<Effect.Effect<void>>;
   /** Every value `tab.fill` typed, in order. */
@@ -388,10 +393,12 @@ export const makeFakePageHost = (
           Effect.mapError(
             decodeFormTaken({
               origin: form.origin,
-              values: { _tag: "address", address: Redacted.make(form.address) },
+              values:
+                "card" in form
+                  ? { _tag: "card", card: Redacted.make(form.card) }
+                  : { _tag: "address", address: Redacted.make(form.address) },
             }),
-            () =>
-              new BrowserHostError({ reason: "page", detail: "A test sent an unsavable address." }),
+            () => new BrowserHostError({ reason: "page", detail: "A test sent unsavable values." }),
           ),
         ),
       );
@@ -404,23 +411,26 @@ export const makeFakePageHost = (
           Effect.sync((): BrowserFormFillResult => {
             if (found.state.url !== url) return { _tag: "refused", reason: "navigated" };
             if (found.state.loading) return { _tag: "refused", reason: "loading" };
-            const fields = pages.get(url)?.addressForm;
+            const page = pages.get(url);
+            const fields = values._tag === "card" ? page?.cardForm : page?.addressForm;
             if (fields === undefined || fields < 1) return { _tag: "refused", reason: "field" };
             formFills.push({ tab, by, url, values, fields });
             return { _tag: "filled", fields };
           }),
         );
 
+    /** Waits until a test lets `call` go on, when it asked to hold it (`holdNext`). */
+    const heldBack = (call: string) =>
+      Effect.suspend(() => {
+        const held = holding.get(call);
+        holding.delete(call);
+        return held === undefined ? Effect.void : Deferred.await(held);
+      });
+
     /** A sign-ins call: recorded, then held or failed when a test asked. */
     const signInCall = (call: string): Effect.Effect<void, BrowserHostError> =>
       record(call).pipe(
-        Effect.andThen(
-          Effect.suspend(() => {
-            const held = holding.get(call);
-            holding.delete(call);
-            return held === undefined ? Effect.void : Deferred.await(held);
-          }),
-        ),
+        Effect.andThen(heldBack(call)),
         Effect.andThen(
           Effect.suspend(() =>
             failing.delete(call)
@@ -773,6 +783,13 @@ export const makeFakePageHost = (
       readLogin: ({ tab, offer }) => offeredLogin("logins.read", tab, offer, false),
       fillForm: fillForm("bot"),
       autofill: fillForm("person"),
+      // The person says yes, once a test lets them answer.
+      confirmCard: ({ tab }) =>
+        onTab("tab.confirmCard", tab, () =>
+          heldBack("tab.confirmCard").pipe(
+            Effect.as<BrowserCardConfirmResult>({ _tag: "confirmed" }),
+          ),
+        ),
       takeForm: ({ tab, offer }) => offeredForm("forms.take", tab, offer, true),
       readForm: ({ tab, offer }) => offeredForm("forms.read", tab, offer, false),
       readCookies: signInCall("cookies.read").pipe(

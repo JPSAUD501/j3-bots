@@ -3,6 +3,8 @@
 // Copyright (c) 2026 T3 Tools Inc.; see this package's NOTICE): `withoutDataPayload`, the
 // tree's `data:` redaction, `DOTTED_SCRIPT`, `dottedPattern` and `maskTree`.
 
+import { cardPartOf } from "./formScripts.ts";
+
 /** What a hidden value shows as in a snapshot. */
 export const MASKED_VALUE = "••••••••";
 
@@ -43,11 +45,14 @@ export const withoutTreeDataPayloads = (tree: string): string =>
     .join("\n");
 
 /**
- * Run in an isolated world of each frame: the values of password fields and
- * of fields or editable text the page hides behind dots, in open shadow
- * roots too, raw and normalized as accessible text is.
+ * Run in an isolated world of each frame: the values of password fields, of
+ * card number fields as a card's fill reads them (`cardPartOf`, decision
+ * 0146), and of fields or editable text the page hides behind dots, in open
+ * shadow roots too, raw and normalized as accessible text is. So a card's
+ * number, filled by the person or a bot, never reaches a bot's context.
  */
 export const DOTTED_SCRIPT = `(() => {
+  const cardPartOf = ${cardPartOf.toString()};
   const values = [];
   const visit = (root) => {
     for (const element of root.querySelectorAll("*")) {
@@ -55,7 +60,8 @@ export const DOTTED_SCRIPT = `(() => {
       const field = element.localName === "input" || element.localName === "textarea";
       if (!field && !element.isContentEditable) continue;
       const dots = getComputedStyle(element).getPropertyValue("-webkit-text-security");
-      if (element.type !== "password" && (dots === "none" || dots === "")) continue;
+      const cardNumber = field && cardPartOf(element) === "number";
+      if (!cardNumber && element.type !== "password" && (dots === "none" || dots === "")) continue;
       for (const value of field ? [element.value, element.defaultValue] : [element.textContent ?? ""])
         values.push(value, value.replace(/[\\u200b\\u00ad]/g, "").trim().replace(/\\s+/g, " "));
     }

@@ -131,7 +131,7 @@ it.effect("updates a provider only when the engine can update its harness", () =
   }).pipe(Effect.provide(TestDomain.layer)),
 );
 
-it.effect("lists a saved address only to a client that asks for addresses", () =>
+it.effect("lists a saved address or card only to a client that asks for its kind", () =>
   Effect.gen(function* () {
     const laptop = yield* pairDevice("Laptop");
     const secrets = yield* Secrets;
@@ -161,13 +161,32 @@ it.effect("lists a saved address only to a client that asks for addresses", () =
       draft: { _tag: "value", value: Redacted.make("made-up-token") },
       access: { _tag: "every-bot" },
     });
-    const names = (withAddresses: boolean | undefined) =>
-      asDevice(laptop, (client) =>
-        client["secrets.list"](withAddresses === undefined ? undefined : { withAddresses }),
-      ).pipe(Effect.map((listed) => listed.map((secret) => secret.name)));
-    // An older client cannot read an address's kind: it is not listed there.
-    assert.deepStrictEqual(yield* names(undefined), ["token"]);
-    assert.deepStrictEqual(yield* names(false), ["token"]);
-    assert.deepStrictEqual(yield* names(true), ["home", "token"]);
+    yield* secrets.add({
+      id: SecretId.make("sec_0000000000000003"),
+      name: SecretName.make("visa"),
+      draft: {
+        _tag: "card",
+        card: Redacted.make({
+          number: "4111111111111111",
+          holder: "",
+          expiryMonth: "",
+          expiryYear: "",
+        }),
+      },
+      access: { _tag: "every-bot" },
+    });
+    const names = (asked?: { withAddresses?: boolean; withCards?: boolean }) =>
+      asDevice(laptop, (client) => client["secrets.list"](asked)).pipe(
+        Effect.map((listed) => listed.map((secret) => secret.name)),
+      );
+    // An older client cannot read an address's or a card's kind: neither is listed there.
+    assert.deepStrictEqual(yield* names(), ["token"]);
+    assert.deepStrictEqual(yield* names({ withAddresses: false }), ["token"]);
+    assert.deepStrictEqual(yield* names({ withAddresses: true }), ["home", "token"]);
+    assert.deepStrictEqual(yield* names({ withAddresses: true, withCards: true }), [
+      "home",
+      "token",
+      "visa",
+    ]);
   }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );

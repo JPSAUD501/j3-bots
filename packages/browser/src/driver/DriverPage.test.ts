@@ -36,6 +36,12 @@ const PAGES: Readonly<Record<string, string>> = {
   "/secret": `<title>Signed in as hunter-two-secret</title>
     <label>Password <input type="password" value="hunter-two-secret"></label>
     <p>Your password is hunter-two-secret</p>`,
+  "/pay": `<title>Checkout</title>
+    <form>
+      <label>Card number <input autocomplete="cc-number" value="4111 1111 1111 1111"></label>
+      <label>Name on card <input id="holder" value="Ana Souza"></label>
+    </form>
+    <iframe srcdoc='<label>Numero do cartao <input name="cardnumber" value="5555555555554444"></label>'></iframe>`,
   "/dialog": `<title>Dialog</title><button onclick="document.title = String(confirm('Leave?'))">Leave</button>`,
   // A frame away from the corner, past a margin, a border and padding.
   "/settings": `<title>Settings</title>
@@ -325,6 +331,24 @@ describe.skipIf(executablePath === undefined)("makeDriverPage", () => {
         assert.strictEqual(snapshot.title, `Signed in as ${MASKED_VALUE}`);
         assert.strictEqual(snapshot.image?.mimeType, "image/png");
         assert.isAbove(snapshot.image?.width ?? 0, 0);
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "hides a card's number in the page and its frames, as a password's, and keeps the field",
+    () =>
+      Effect.gen(function* () {
+        const driver = yield* driven;
+        yield* driver.navigate({ kind: "url", url: `${SITE}/pay` }, {});
+        const { tree } = yield* driver.snapshot({ includeImage: false });
+        for (const number of ["4111 1111 1111 1111", "5555555555554444"])
+          assert.notInclude(tree, number);
+        // The field stays, so the bot sees it is filled.
+        assert.include(tree, `textbox "Card number" `);
+        assert.include(tree, `: ${MASKED_VALUE}`);
+        // Only the number: the name on the card shows as the page has it.
+        assert.include(tree, "Ana Souza");
       }).pipe(Effect.scoped),
     60_000,
   );

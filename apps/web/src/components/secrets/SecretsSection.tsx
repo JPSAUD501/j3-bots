@@ -6,6 +6,9 @@ import {
   ADDRESS_FIELD_MAX,
   ADDRESS_FIELDS,
   type AddressFields,
+  CARD_HOLDER_MAX,
+  type CardFields,
+  cardNetwork,
   type Secret,
   type SecretAccess,
   type SecretField as Field,
@@ -26,7 +29,17 @@ import { Confirm } from "../ui/confirm";
 import { textField } from "../ui/field";
 import { Segmented } from "../ui/segmented";
 import { SkeletonRows } from "../ui/skeleton";
-import { addressChanges, type DraftProblem, editChanges, newAddress, newSecret } from "./drafts";
+import {
+  addressChanges,
+  cardChanges,
+  type DraftProblem,
+  editChanges,
+  expiryText,
+  newAddress,
+  newCard,
+  newSecret,
+  type TypedCard,
+} from "./drafts";
 import {
   AccessPicker,
   asCode,
@@ -80,12 +93,15 @@ export function SecretsSection({
   secrets,
   personLogins,
   addresses,
+  cards,
 }: {
   readonly secrets: SecretsAccess;
   /** The server fills the person's own logins: a login can be for them. */
   readonly personLogins: boolean;
   /** The server keeps addresses the person fills forms with (decision 0144): one can be added. */
   readonly addresses: boolean;
+  /** The server keeps cards the person fills forms with (decision 0146): one can be added. */
+  readonly cards: boolean;
 }) {
   const i18n = useI18n();
   const failureText = useSecretsFailureText();
@@ -106,7 +122,15 @@ export function SecretsSection({
     }
     if (view.secrets === null) return <SkeletonRows />;
     if (screen._tag === "add")
-      return <SecretEditor secrets={secrets} secret={null} addresses={addresses} onDone={list} />;
+      return (
+        <SecretEditor
+          secrets={secrets}
+          secret={null}
+          addresses={addresses}
+          cards={cards}
+          onDone={list}
+        />
+      );
     if (screen._tag === "secret") {
       const shown = view.secrets.find((secret) => secret.id === screen.id);
       // Deleted elsewhere: the list shows it is gone.
@@ -134,7 +158,7 @@ export function SecretsSection({
   return <Section>{body()}</Section>;
 }
 
-/** What a secret is, in a line: "Value", "Address", or "Login" and its sites. */
+/** What a secret is, in a line: "Value", "Address", "Card", or "Login" and its sites. */
 function useKindText(): (secret: Secret) => string {
   const { t } = useI18n();
   return ({ kind }) => {
@@ -143,6 +167,8 @@ function useKindText(): (secret: Secret) => string {
         return t("secrets.kind.value");
       case "address":
         return t("secrets.kind.address");
+      case "card":
+        return t("secrets.kind.card");
       case "login":
         return `${t("secrets.kind.login")} · ${kind.origins.join(", ")}`;
     }
@@ -232,31 +258,47 @@ function SecretPage({
   const lastUsedText = useLastUsedText();
   const failureText = useSecretsFailureText();
   const [editing, setEditing] = useState(false);
-  // An address is changed whole: its editor starts from its values, shown for it.
+  // An address or a card is changed whole: its editor starts from its values, shown for it.
   const [editingAddress, setEditingAddress] = useState<AddressFields | null>(null);
+  const [editingCard, setEditingCard] = useState<CardFields | null>(null);
   const opening = useRequest();
   const removal = useRequest();
+  const { kind } = secret;
   const fields: ReadonlyArray<Field> =
-    secret.kind._tag === "value"
+    kind._tag === "value"
       ? ["value"]
-      : secret.kind._tag === "address"
-        ? []
-        : secret.kind.hasTotp
+      : kind._tag === "login"
+        ? kind.hasTotp
           ? ["username", "password", "totp"]
-          : ["username", "password"];
+          : ["username", "password"]
+        : [];
   const edit = () => {
-    if (secret.kind._tag !== "address") return setEditing(true);
-    opening.run(
-      () => secrets.intents.revealAddress(secret.id),
-      (address) => {
-        setEditingAddress(Redacted.value(address));
-        setEditing(true);
-      },
-    );
+    switch (kind._tag) {
+      case "address":
+        return opening.run(
+          () => secrets.intents.revealAddress(secret.id),
+          (address) => {
+            setEditingAddress(Redacted.value(address));
+            setEditing(true);
+          },
+        );
+      case "card":
+        return opening.run(
+          () => secrets.intents.revealCard(secret.id),
+          (card) => {
+            setEditingCard(Redacted.value(card));
+            setEditing(true);
+          },
+        );
+      case "login":
+      case "value":
+        return setEditing(true);
+    }
   };
   const stopEditing = () => {
     setEditing(false);
     setEditingAddress(null);
+    setEditingCard(null);
   };
   return (
     <div className="flex flex-col gap-3">
@@ -280,7 +322,9 @@ function SecretPage({
           secrets={secrets}
           secret={secret}
           address={editingAddress}
+          card={editingCard}
           addresses
+          cards
           onDone={stopEditing}
         />
       ) : (
@@ -290,15 +334,13 @@ function SecretPage({
             {fields.map((field) => (
               <ShownValue key={field} id={secret.id} field={field} secrets={secrets} />
             ))}
-            {secret.kind._tag === "address" && <ShownAddress id={secret.id} secrets={secrets} />}
-            {secret.kind._tag === "login" && secret.kind.hasTotp && (
-              <CodeNow id={secret.id} secrets={secrets} />
-            )}
+            {kind._tag === "address" && <ShownAddress id={secret.id} secrets={secrets} />}
+            {kind._tag === "card" && <ShownCard id={secret.id} secrets={secrets} />}
+            {kind._tag === "login" && kind.hasTotp && <CodeNow id={secret.id} secrets={secrets} />}
           </div>
-          {personLogins && secret.kind._tag === "login" && (
-            <ForYou secret={secret} secrets={secrets} />
-          )}
-          {secret.kind._tag === "address" && <ForYou secret={secret} secrets={secrets} />}
+          {((personLogins && kind._tag === "login") ||
+            kind._tag === "address" ||
+            kind._tag === "card") && <ForYou secret={secret} secrets={secrets} />}
           <AllowedBots secret={secret} secrets={secrets} />
           <div className="flex flex-col text-xs text-muted-foreground">
             <span>{lastUsedText(secret)}</span>
@@ -343,6 +385,7 @@ const fieldLabel = {
   password: "secrets.field.password",
   totp: "secrets.field.totp",
   address: "secrets.field.address",
+  card: "secrets.field.card",
 } as const satisfies Record<Field, string>;
 
 /** What each of an address's fields is called. */
@@ -416,6 +459,77 @@ function ShownAddress({ id, secrets }: { readonly id: SecretId; readonly secrets
               </dd>
             </div>
           ))}
+        </dl>
+      )}
+    </div>
+  );
+}
+
+/** A card number in groups of four, as it is printed on most cards. */
+const grouped = (number: string): string => number.replace(/(\d{4})(?=\d)/g, "$1 ");
+
+/**
+ * A card's values, hidden until asked for: its number, the name on it and
+ * when it expires. Shown, they go after a while, as one value does
+ * (`hideShownLater`).
+ */
+function ShownCard({ id, secrets }: { readonly id: SecretId; readonly secrets: SecretsAccess }) {
+  const { t } = useI18n();
+  const failureText = useSecretsFailureText();
+  const [card, setCard] = useState<CardFields | null>(null);
+  const reveal = useRequest();
+  useEffect(() => {
+    if (card === null) return;
+    return hideShownLater(() => setCard(null), document);
+  }, [card]);
+  const expiry = card === null ? "" : expiryText(card.expiryMonth, card.expiryYear);
+  const network = card === null ? null : cardNetwork(card.number);
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <span className="text-xs text-muted-foreground">{t("secrets.field.card")}</span>
+        <span className="flex min-w-0 items-center gap-1">
+          {reveal.failure !== null && (
+            <span className="text-xs text-blocked">{failureText(reveal.failure)}</span>
+          )}
+          <Button
+            size="sm"
+            variant="ghost-muted"
+            aria-disabled={reveal.busy}
+            onClick={() => {
+              if (card !== null) setCard(null);
+              else
+                reveal.run(
+                  () => secrets.intents.revealCard(id),
+                  (shown) => setCard(Redacted.value(shown)),
+                );
+            }}
+          >
+            {card === null ? t("secrets.show") : t("secrets.hide")}
+          </Button>
+        </span>
+      </div>
+      {card !== null && (
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg bg-muted px-3 py-2 text-xs">
+          <dt className="text-muted-foreground">{t("secrets.card.number")}</dt>
+          <dd className="min-w-0 font-mono break-all">
+            {grouped(card.number)}
+            {network !== null && (
+              <span className="ms-2 font-sans text-muted-foreground">{network}</span>
+            )}
+          </dd>
+          {card.holder !== "" && (
+            <>
+              <dt className="text-muted-foreground">{t("secrets.card.holder")}</dt>
+              <dd className="min-w-0 break-words">{card.holder}</dd>
+            </>
+          )}
+          {expiry !== "" && (
+            <>
+              <dt className="text-muted-foreground">{t("secrets.card.expiry")}</dt>
+              <dd className="font-mono">{expiry}</dd>
+            </>
+          )}
         </dl>
       )}
     </div>
@@ -548,15 +662,20 @@ function CodeNow({ id, secrets }: { readonly id: SecretId; readonly secrets: Sec
 }
 
 /**
- * Whether the desktop's browser fills the login or the address for the
- * person, apart from the bots that may use it (decisions 0114 and 0144),
+ * Whether the desktop's browser fills the login, the address or the card for
+ * the person, apart from the bots that may use it (decisions 0114, 0144 and 0146),
  * changed as soon as they change it.
  */
 function ForYou({ secret, secrets }: { readonly secret: Secret; readonly secrets: SecretsAccess }) {
   const { t } = useI18n();
   const failureText = useSecretsFailureText();
   const change = useRequest();
-  const address = secret.kind._tag === "address";
+  const hint = {
+    login: "desktopBrowser.logins.forYou.hint",
+    value: "desktopBrowser.logins.forYou.hint",
+    address: "desktopBrowser.addresses.forYou.hint",
+    card: "desktopBrowser.cards.forYou.hint",
+  } as const satisfies Record<Secret["kind"]["_tag"], string>;
   return (
     <div className="flex flex-col">
       <SwitchLine
@@ -565,9 +684,7 @@ function ForYou({ secret, secrets }: { readonly secret: Secret; readonly secrets
         disabled={change.busy}
         onChange={(forYou) => change.run(() => secrets.intents.setForYou(secret.id, forYou))}
       />
-      <span className="text-xs text-muted-foreground">
-        {t(address ? "desktopBrowser.addresses.forYou.hint" : "desktopBrowser.logins.forYou.hint")}
-      </span>
+      <span className="text-xs text-muted-foreground">{t(hint[secret.kind._tag])}</span>
       <Problem>{change.failure === null ? null : failureText(change.failure)}</Problem>
     </div>
   );
@@ -602,7 +719,7 @@ function AllowedBots({
   );
 }
 
-type Kind = "login" | "value" | "address";
+type Kind = Secret["kind"]["_tag"];
 
 /** What a field the operator must fix says. */
 const problemKey = {
@@ -611,6 +728,8 @@ const problemKey = {
   password: "secrets.passwordRequired",
   value: "secrets.valueRequired",
   address: "secrets.addressRequired",
+  cardNumber: "secrets.cardNumberInvalid",
+  expiry: "secrets.expiryInvalid",
 } as const satisfies Record<DraftProblem, string>;
 
 const NO_ADDRESS: AddressFields = {
@@ -711,10 +830,62 @@ function AddressForm({
   );
 }
 
+const NO_CARD: TypedCard = { number: "", holder: "", expiry: "" };
+
+/** A card's fields, as a form for the person to fill. Its security code is never asked for. */
+function CardForm({
+  card,
+  onChange,
+  tried,
+  describedBy,
+}: {
+  readonly card: TypedCard;
+  readonly onChange: (card: TypedCard) => void;
+  readonly tried: DraftProblem | null;
+  readonly describedBy: string;
+}) {
+  const { t } = useI18n();
+  return (
+    <>
+      <SecretField
+        label={t("secrets.card.number")}
+        value={card.number}
+        onChange={(number) => onChange({ ...card, number })}
+        mono
+        inputMode="numeric"
+        maxLength={23}
+        invalid={tried === "cardNumber"}
+        describedBy={describedBy}
+      />
+      <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
+        <SecretField
+          label={t("secrets.card.holder")}
+          value={card.holder}
+          onChange={(holder) => onChange({ ...card, holder })}
+          maxLength={CARD_HOLDER_MAX}
+        />
+        <SecretField
+          label={t("secrets.card.expiry")}
+          placeholder={t("secrets.card.expiryPlaceholder")}
+          value={card.expiry}
+          onChange={(expiry) => onChange({ ...card, expiry })}
+          mono
+          inputMode="numeric"
+          maxLength={9}
+          invalid={tried === "expiry"}
+          describedBy={describedBy}
+        />
+      </div>
+      <p className="text-xs text-muted-foreground">{t("secrets.card.noCode")}</p>
+    </>
+  );
+}
+
 const kindHint = {
   login: "secrets.kind.loginHint",
   value: "secrets.kind.valueHint",
   address: "secrets.kind.addressHint",
+  card: "secrets.kind.cardHint",
 } as const satisfies Record<Kind, string>;
 
 /**
@@ -725,15 +896,21 @@ function SecretEditor({
   secrets,
   secret,
   address: savedAddress = null,
+  card: savedCard = null,
   addresses,
+  cards,
   onDone,
 }: {
   readonly secrets: SecretsAccess;
   readonly secret: Secret | null;
   /** The address's values now, when `secret` is an address. */
   readonly address?: AddressFields | null;
+  /** The card's values now, when `secret` is a card. */
+  readonly card?: CardFields | null;
   /** An address can be added. */
   readonly addresses: boolean;
+  /** A card can be added. */
+  readonly cards: boolean;
   readonly onDone: () => void;
 }) {
   const { t } = useI18n();
@@ -755,7 +932,16 @@ function SecretEditor({
   const [removeTotp, setRemoveTotp] = useState(false);
   const [value, setValue] = useState("");
   const [address, setAddress] = useState<AddressFields>(savedAddress ?? NO_ADDRESS);
-  // An address the person adds is for them, unless they say otherwise.
+  const [card, setCard] = useState<TypedCard>(
+    savedCard === null
+      ? NO_CARD
+      : {
+          number: savedCard.number,
+          holder: savedCard.holder,
+          expiry: expiryText(savedCard.expiryMonth, savedCard.expiryYear),
+        },
+  );
+  // An address or a card the person adds is for them, unless they say otherwise.
   const [forYou, setForYou] = useState(true);
   const [access, setAccess] = useState<SecretAccess>({ _tag: "bots", botIds: [] });
   const [tried, setTried] = useState<DraftProblem | null>(null);
@@ -764,6 +950,19 @@ function SecretEditor({
   const login = kind === "login";
 
   const submit = () => {
+    if (kind === "card") {
+      if (secret === null) {
+        const added = newCard(name, card, access, forYou);
+        setTried(added._tag === "invalid" ? added.problem : null);
+        if (added._tag === "ready") run(() => secrets.intents.add(added.value, null), onDone);
+        return;
+      }
+      const changes = cardChanges(name, card);
+      setTried(changes._tag === "invalid" ? changes.problem : null);
+      if (changes._tag === "ready")
+        run(() => secrets.intents.update(secret.id, changes.value), onDone);
+      return;
+    }
     if (kind === "address") {
       if (secret === null) {
         const added = newAddress(name, address, access, forYou);
@@ -813,6 +1012,7 @@ function SecretEditor({
               ...(addresses
                 ? [{ value: "address" as const, label: t("secrets.kind.address") }]
                 : []),
+              ...(cards ? [{ value: "card" as const, label: t("secrets.kind.card") }] : []),
             ]}
           />
           <p className="text-xs text-muted-foreground">{t(kindHint[kind])}</p>
@@ -830,7 +1030,9 @@ function SecretEditor({
         invalid={tried === "name"}
         describedBy={problemId}
       />
-      {kind === "address" ? (
+      {kind === "card" ? (
+        <CardForm card={card} onChange={setCard} tried={tried} describedBy={problemId} />
+      ) : kind === "address" ? (
         <AddressForm
           address={address}
           onChange={setAddress}
@@ -905,7 +1107,7 @@ function SecretEditor({
           describedBy={problemId}
         />
       )}
-      {secret === null && kind === "address" && (
+      {secret === null && (kind === "address" || kind === "card") && (
         <SwitchLine
           label={t("desktopBrowser.logins.forYou")}
           checked={forYou}

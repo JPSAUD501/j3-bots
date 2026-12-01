@@ -230,6 +230,8 @@ const problemKey = {
   password: "ask.passwordRequired",
   value: "ask.valueRequired",
   address: "secrets.addressRequired",
+  cardNumber: "secrets.cardNumberInvalid",
+  expiry: "secrets.expiryInvalid",
 } as const satisfies Record<DraftProblem, string>;
 
 /** Why saving failed, in a sentence: on a card, a name taken names the secret. */

@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { AddressFields, MAX_IMPORTED_ADDRESSES } from "@j3-bots/contracts";
+import {
+  AddressFields,
+  CardFields,
+  MAX_IMPORTED_ADDRESSES,
+  MAX_IMPORTED_CARDS,
+} from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -7,7 +12,7 @@ import * as Schema from "effect/Schema";
 // this computer, and making the app the system's web browser. The main
 // process finds and reads the other browsers' profiles, and only when the
 // person asks in Settings → Browser; the page shows what was found, and
-// writes the bookmarks and the addresses to the server. Sign-ins never reach
+// writes the bookmarks, the addresses and the cards to the server. Sign-ins never reach
 // the page: the main process writes them into the shared sign-ins itself.
 //
 // The page may come from a server of another version than the app's: what a
@@ -64,6 +69,10 @@ export const ImportPreview = Schema.Union([
     signIns: ImportSignInsReach,
     /** The addresses it fills forms with, as the person saved them there (decision 0144). */
     addresses: AddedCount,
+    /** The payment cards it fills forms with, counted without opening them (decision 0146). */
+    cards: AddedCount,
+    /** Whether its cards can be read, and how: under the same key as its sign-ins. */
+    cardsReach: ImportSignInsReach.pipe(Schema.withDecodingDefaultKey(Effect.succeed("none"))),
   }),
   /** The profile's files could not be read: the browser removed them, or they are damaged. */
   Schema.TaggedStruct("unreadable", {}),
@@ -133,14 +142,30 @@ export const ImportRequest = Schema.Struct({
   sites: Schema.Array(Text(253)).check(Schema.isMaxLength(MAX_IMPORTED_SITES)),
   /** Its addresses, which come back to the page for the server to save. */
   addresses: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+  /** Its cards, which come back to the page for the server to save. */
+  cards: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 });
 export type ImportRequest = typeof ImportRequest.Type;
 
 /**
+ * A profile's cards, read once the person asked to bring them in: `read`,
+ * each one without its security code, which is never read; `kept`, the
+ * system kept the browser's key (the person said no, or it was not there,
+ * or the app has no way to ask), so none was read.
+ */
+export const ImportedCards = Schema.Union([
+  Schema.TaggedStruct("read", {
+    cards: Schema.Array(CardFields).check(Schema.isMaxLength(MAX_IMPORTED_CARDS)),
+  }),
+  Schema.TaggedStruct("kept", {}),
+]);
+export type ImportedCards = typeof ImportedCards.Type;
+
+/**
  * What was brought in: the visits added to the history, the sites whose
- * cookies were added to the shared sign-ins, and the bookmarks and the
- * addresses, for the page to write to the server (`null` when they were not
- * asked for). `unreadable`: the profile could not be read, and nothing was
+ * cookies were added to the shared sign-ins, and the bookmarks, the
+ * addresses and the cards, for the page to write to the server (`null` when
+ * they were not asked for). `unreadable`: the profile could not be read, and nothing was
  * brought in.
  */
 export const ImportResult = Schema.Union([
@@ -153,6 +178,7 @@ export const ImportResult = Schema.Union([
     addresses: Schema.NullOr(
       Schema.Array(AddressFields).check(Schema.isMaxLength(MAX_IMPORTED_ADDRESSES)),
     ).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+    cards: Schema.NullOr(ImportedCards).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   }),
   Schema.TaggedStruct("unreadable", {}),
 ]);

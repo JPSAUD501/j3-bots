@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, describe, it } from "@effect/vitest";
-import { type AddressFields, BrowserTabRef } from "@j3-bots/contracts";
+import { type AddressFields, BrowserTabRef, type CardFields } from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import { chromium, type Page } from "playwright-core";
 import { makeDriverPage } from "./DriverPage.ts";
-import { watchAddressesSource } from "./formScripts.ts";
+import { watchFormsSource } from "./formScripts.ts";
 
 /** A Chromium to drive; CI and the checks set it, and without one these tests are skipped. */
 const executablePath = process.env["J3_TEST_CHROMIUM"];
@@ -75,7 +75,37 @@ const PAGES: Readonly<Record<string, string>> = {
   [`${SITE}/plain`]: `<html lang="en"><title>Plain</title>
     <form><input id="address" name="address"><input id="city" name="city"></form>
     <form><input id="coupon" name="coupon"><input id="user" name="username"></form>`,
+  // A payment form with a field for month and year together, and one for the security code.
+  [`${SITE}/pay`]: `<html lang="en"><title>Pay</title>
+    <form>
+      <input id="number" autocomplete="cc-number">
+      <input id="holder" autocomplete="cc-name">
+      <input id="expiry" autocomplete="cc-exp" maxlength="5" placeholder="MM/YY">
+      <input id="cvc" autocomplete="cc-csc">
+      <input id="email" type="email" autocomplete="email">
+    </form>`,
+  // A Portuguese one that names its fields in words, with lists for the month and the year.
+  [`${SITE}/pagamento`]: `<html lang="pt-BR"><title>Pagamento</title>
+    <form>
+      <label>Número do cartão <input id="numero" name="numeroCartao"></label>
+      <label>Nome impresso no cartão <input id="nome" name="nomeCartao"></label>
+      <label>Mês de validade <select id="mes" name="validadeMes">
+        <option value="">Mês</option><option value="1">01</option><option value="4">04</option>
+      </select></label>
+      <label>Ano de validade <select id="ano" name="validadeAno">
+        <option value="">Ano</option><option value="2028">2028</option><option value="2029">2029</option>
+      </select></label>
+      <label>CVV <input id="cvv" name="cvv"></label>
+    </form>`,
   [`${SITE}/done`]: `<title>Done</title>`,
+};
+
+/** A made-up card, whose number passes the check every card number carries. */
+const CARD: CardFields = {
+  number: "4111111111111111",
+  holder: "ANA SOUZA",
+  expiryMonth: "04",
+  expiryYear: "2029",
 };
 
 /** A driver over a page of a Chromium launched for the test. */
@@ -261,7 +291,71 @@ describe.skipIf(executablePath === undefined)("fillForm", () => {
   );
 });
 
-describe.skipIf(executablePath === undefined)("watchAddresses", () => {
+describe.skipIf(executablePath === undefined)("fillForm with a card", () => {
+  const withCard = (url: string) => ({
+    url,
+    values: { _tag: "card" as const, card: Redacted.make(CARD) },
+  });
+
+  it.live(
+    "fills a card's number, name and expiry by the fields' tokens, and never the security code",
+    () =>
+      Effect.gen(function* () {
+        const { driver, page } = yield* driven;
+        yield* open(page, "/pay");
+        yield* Effect.promise(() => page.click("#number"));
+        const result = yield* driver.fillForm(withCard(`${SITE}/pay`));
+        assert.deepStrictEqual(result, { _tag: "filled", fields: 3 });
+        assert.deepStrictEqual(
+          yield* valuesOf(page, ["number", "holder", "expiry", "cvc", "email"]),
+          {
+            number: CARD.number,
+            holder: "ANA SOUZA",
+            expiry: "04/29",
+            cvc: "",
+            email: "",
+          },
+        );
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "fills a form that names its card fields in Portuguese, choosing the month and year from their lists",
+    () =>
+      Effect.gen(function* () {
+        const { driver, page } = yield* driven;
+        yield* open(page, "/pagamento");
+        yield* Effect.promise(() => page.click("#nome"));
+        const result = yield* driver.fillForm(withCard(`${SITE}/pagamento`));
+        assert.deepStrictEqual(result, { _tag: "filled", fields: 4 });
+        assert.deepStrictEqual(yield* valuesOf(page, ["numero", "nome", "mes", "ano", "cvv"]), {
+          numero: CARD.number,
+          nome: "ANA SOUZA",
+          mes: "4",
+          ano: "2029",
+          cvv: "",
+        });
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "fills no card where the focus is on an address field",
+    () =>
+      Effect.gen(function* () {
+        const { driver, page } = yield* driven;
+        yield* open(page, "/checkout");
+        yield* Effect.promise(() => page.click("#city"));
+        const result = yield* driver.fillForm(withCard(`${SITE}/checkout`));
+        assert.deepStrictEqual(result, { _tag: "refused", reason: "field" });
+        assert.strictEqual(yield* Effect.promise(() => page.locator("#card").inputValue()), "");
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+});
+
+describe.skipIf(executablePath === undefined)("watchForms", () => {
   /** Runs the watcher in an isolated world of every document of `page`, and what it hands over. */
   const watched = (page: Page) =>
     Effect.gen(function* () {
@@ -279,7 +373,7 @@ describe.skipIf(executablePath === undefined)("watchAddresses", () => {
       );
       yield* Effect.promise(() =>
         cdp.send("Page.addScriptToEvaluateOnNewDocument", {
-          source: watchAddressesSource("j3Seen"),
+          source: watchFormsSource("j3Seen"),
           worldName: "j3-watch",
         }),
       );
@@ -287,7 +381,7 @@ describe.skipIf(executablePath === undefined)("watchAddresses", () => {
     });
 
   it.live(
-    "says where the person clicked into an address field, and hands over the address a form sends",
+    "says where the person clicked into an address or a card field, and hands over the address and card a form sends",
     () =>
       Effect.gen(function* () {
         const { page } = yield* driven;
@@ -295,6 +389,7 @@ describe.skipIf(executablePath === undefined)("watchAddresses", () => {
         yield* open(page, "/checkout");
         yield* Effect.promise(() => page.click("#line1"));
         yield* Effect.promise(() => page.click("#search"));
+        yield* Effect.promise(() => page.click("#card"));
         yield* Effect.promise(async () => {
           await page.fill("#given", "Ana");
           await page.fill("#family", "Souza");
@@ -305,14 +400,21 @@ describe.skipIf(executablePath === undefined)("watchAddresses", () => {
           await page.click("button");
           await page.waitForURL(`${SITE}/done?**`);
         });
-        const focus = seen.find(
-          (message) => typeof message === "object" && message !== null && "rect" in message,
+        const asked = seen.flatMap((message) =>
+          typeof message === "object" && message !== null && "kind" in message
+            ? [[message.kind, "origin" in message ? message.origin : null]]
+            : [],
         );
-        assert.isDefined(focus);
+        // Each with the frame's origin at the click, which a card is filled into only while it stays.
+        assert.deepStrictEqual(asked, [
+          ["address", SITE],
+          ["card", SITE],
+        ]);
         assert.deepInclude(seen, { type: "blur" });
         assert.deepInclude(seen, {
           type: "sent",
           origin: SITE,
+          card: { number: "4111111111111111", holder: "", expiryMonth: "", expiryYear: "" },
           address: {
             name: "Ana Souza",
             organization: "",
@@ -326,8 +428,6 @@ describe.skipIf(executablePath === undefined)("watchAddresses", () => {
             email: "",
           },
         });
-        // A card's number is no part of what it hands over.
-        assert.notInclude(JSON.stringify(seen), "4111");
       }).pipe(Effect.scoped),
     60_000,
   );

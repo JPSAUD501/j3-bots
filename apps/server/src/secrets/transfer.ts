@@ -16,7 +16,7 @@ import type * as SqlError from "effect/sql/SqlError";
 import { replaceFileDurably } from "../files.ts";
 import { json } from "../persistence/columns.ts";
 import { ConnectorSecret, NamedSecret } from "./ConnectorSecret.ts";
-import { AddressFields } from "@j3-bots/contracts";
+import { AddressFields, CardFields } from "@j3-bots/contracts";
 import { TotpConfig } from "./totp.ts";
 import {
   KEY_BYTES,
@@ -172,14 +172,16 @@ const decodeNamed = Schema.decodeOption(json(Schema.Array(NamedSecret)));
 const decodeCommand = Schema.decodeOption(json(ConnectorSecret.fields.command));
 const decodeService = Schema.decodeOption(json(ConnectorSecret.fields.service));
 const decodePostal = Schema.decodeOption(json(AddressFields));
+const decodeCard = Schema.decodeOption(json(CardFields));
 
 /**
  * The secrets one sealed field holds, from its text: a login's user name,
  * password and code generator's key, a single value, what of an address
  * names the person or reaches them (their name, organization, street,
- * postal code, phone and email), and each value a connector's field types as
+ * postal code, phone and email), a card's number and the name on it, and
+ * each value a connector's field types as
  * secret. Not what a field holds beside them, as a login's sites, an
- * address's city or country, a header's name, an OAuth client's scopes or a
+ * address's city or country, a card's expiry, a header's name, an OAuth client's scopes or a
  * form's other values: those are words a log uses, and taking them out would
  * hide the log, not a secret. A field that does not read as its shape counts
  * whole.
@@ -212,6 +214,12 @@ const secretsOfField = (field: string, text: string): ReadonlyArray<Redacted.Red
           postal.phone,
           postal.email,
         ].flatMap((part) => (part.trim() === "" ? [] : [Redacted.make(part.trim())])),
+      );
+    case "card":
+      return leaves(decodeCard(text), (card) =>
+        [card.number, card.holder].flatMap((part) =>
+          part.trim() === "" ? [] : [Redacted.make(part.trim())],
+        ),
       );
     case "oauth":
       return leaves(decodeOAuth(text), (oauth) => [

@@ -195,6 +195,7 @@ export type SettingsData = Pick<
   | "secrets"
   | "personLogins"
   | "addresses"
+  | "cards"
   | "connectors"
   | "telegram"
 >;
@@ -573,6 +574,7 @@ function PageBody({
           secrets={{ view: data.secrets, intents: intents.secrets }}
           personLogins={data.personLogins}
           addresses={data.addresses}
+          cards={data.cards}
         />
       );
     case "telegram":
@@ -589,6 +591,7 @@ function PageBody({
           extensions={intents.browserExtensions}
           secrets={{ view: data.secrets, intents: intents.secrets }}
           addresses={data.addresses}
+          cards={data.cards}
           desktop={intents.browserImport ?? null}
         />
       );

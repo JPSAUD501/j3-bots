@@ -310,6 +310,8 @@ const listAnswer = (secrets: ReadonlyArray<Secret>): Schema.Json => ({
         return { reference, kind: "login", origins: [...secret.kind.origins] };
       case "value":
       case "address":
+      case "card":
+        // A card by its kind alone: not a digit of its number.
         return { reference, kind: secret.kind._tag };
     }
   }),

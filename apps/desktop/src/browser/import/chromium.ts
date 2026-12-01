@@ -211,7 +211,9 @@ export const readChromiumCookies = Effect.fn("BrowserImport.chromiumCookies")(fu
 }, Effect.scoped);
 
 /** The versions of the keys `stored`'s values name: `v10`, `v11`, or none for a value stored plain. */
-export const keyVersionsOf = (stored: StoredCookies): ReadonlySet<string> =>
+export const keyVersionsOf = (stored: {
+  readonly rows: ReadonlyArray<{ readonly encrypted_value: Uint8Array }>;
+}): ReadonlySet<string> =>
   new Set(
     stored.rows.map((row) =>
       row.encrypted_value.length === 0

@@ -1189,6 +1189,7 @@ function toData(state: State, secrets: SecretsView): ShellData {
     telegram: { supported: true, status: state.telegram },
     personLogins: true,
     addresses: true,
+    cards: true,
   };
 }
 

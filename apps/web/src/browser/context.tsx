@@ -116,6 +116,12 @@ export function usePersonAddresses(): boolean {
   return useSyncExternalStore(source.addresses.subscribe, source.addresses.get);
 }
 
+/** Whether the server keeps the person's cards, which their desktop's browser fills (decision 0146). */
+export function usePersonCards(): boolean {
+  const { source } = useBrowser();
+  return useSyncExternalStore(source.cards.subscribe, source.cards.get);
+}
+
 /** The paired devices, which name the computer a tab runs on. */
 export function usePairedDevices(): Synced<ReadonlyArray<Device>> {
   const { source } = useBrowser();

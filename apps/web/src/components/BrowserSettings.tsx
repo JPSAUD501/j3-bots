@@ -6,6 +6,7 @@ import {
   LANGUAGES,
   type Language,
   SavedAddress,
+  SavedCard,
 } from "@j3-bots/contracts";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
@@ -23,7 +24,11 @@ import type {
   DesktopSpelling,
 } from "../shell/data";
 import { DefaultBrowserSection } from "./browserImport/DefaultBrowserSection";
-import { type AddressesWriter, ImportSection } from "./browserImport/ImportSection";
+import {
+  type AddressesWriter,
+  type CardsWriter,
+  ImportSection,
+} from "./browserImport/ImportSection";
 import { PasswordsSection } from "./browserImport/PasswordsSection";
 import { type SecretsAccess, secretsReady } from "./secrets/parts";
 import { Section, SwitchRow } from "./SettingsSection";
@@ -62,6 +67,7 @@ export function BrowserSection({
   extensions,
   secrets,
   addresses,
+  cards,
   desktop,
 }: {
   signIns: SignInsState | null;
@@ -74,6 +80,8 @@ export function BrowserSection({
   secrets: SecretsAccess;
   /** The server keeps addresses the person fills forms with (decision 0144). */
   addresses: boolean;
+  /** The server keeps cards the person fills forms with (decision 0146). */
+  cards: boolean;
   desktop: DesktopBrowserImportIntents | null;
 }) {
   const writeAddresses: AddressesWriter | null =
@@ -82,6 +90,15 @@ export function BrowserSection({
           secrets.intents
             .importAddresses(
               found.flatMap((fields) => Option.toArray(decodeAddress(Redacted.make(fields)))),
+            )
+            .then((result) => (result._tag === "done" ? result.value : null))
+      : null;
+  const writeCards: CardsWriter | null =
+    cards && secretsReady(secrets.view)
+      ? (found) =>
+          secrets.intents
+            .importCards(
+              found.flatMap((fields) => Option.toArray(decodeCard(Redacted.make(fields)))),
             )
             .then((result) => (result._tag === "done" ? result.value : null))
       : null;
@@ -104,6 +121,7 @@ export function BrowserSection({
           bridge={desktop.bridge}
           bookmarks={desktop.bookmarks}
           addresses={writeAddresses}
+          cards={writeCards}
         />
       )}
       {desktop !== null && (
@@ -119,6 +137,7 @@ export function BrowserSection({
 }
 
 const decodeAddress = Schema.decodeUnknownOption(SavedAddress);
+const decodeCard = Schema.decodeUnknownOption(SavedCard);
 
 /** Whether the browsing bar shows on this device: on until the person closes it, or turns it off here. */
 function BrowsingBarSection() {

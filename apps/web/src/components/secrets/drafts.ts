@@ -4,6 +4,7 @@ import { typedOrigins } from "@j3-bots/client-runtime/presentation";
 import {
   type AddressFields,
   type BotId,
+  cardDigits,
   type LoginOrigins,
   type SecretAccess,
   type SecretAskEntry,
@@ -14,6 +15,7 @@ import {
   type SecretRequestFieldId,
   SecretValue,
   SavedAddress,
+  SavedCard,
 } from "@j3-bots/contracts";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
@@ -24,6 +26,7 @@ const decodeDraft = Schema.decodeUnknownOption(SecretDraft);
 const decodeChanges = Schema.decodeUnknownOption(SecretChanges);
 const decodeValue = Schema.decodeUnknownOption(SecretValue);
 const decodeAddress = Schema.decodeUnknownOption(SavedAddress);
+const decodeCard = Schema.decodeUnknownOption(SavedCard);
 
 /** A secret's name as typed, as the contract takes it; none when it breaks the name's rules. */
 const typedName = (typed: string): Option.Option<SecretName> => decodeName(typed.trim());
@@ -40,7 +43,14 @@ interface TypedLogin {
 }
 
 /** Why what was typed is not a secret yet, by the field that says so. */
-export type DraftProblem = "name" | "sites" | "password" | "value" | "address";
+export type DraftProblem =
+  | "name"
+  | "sites"
+  | "password"
+  | "value"
+  | "address"
+  | "cardNumber"
+  | "expiry";
 
 export type Drafted<A> =
   | { readonly _tag: "ready"; readonly value: A }
@@ -270,4 +280,76 @@ export const addressChanges = (
   const address = typedAddress(typed);
   if (Option.isNone(address)) return invalid("address");
   return decoded(decodeChanges({ name: name.value, address: address.value }), "address");
+};
+
+/** What the person typed for a card: its number, the name on it, and when it expires as "MM/YY". */
+export interface TypedCard {
+  readonly number: string;
+  readonly holder: string;
+  readonly expiry: string;
+}
+
+/** A card's expiry as the person reads it on the card: "MM/YY", or nothing. */
+export const expiryText = (month: string, year: string): string =>
+  month === "" || year === "" ? "" : `${month}/${year.slice(2)}`;
+
+/**
+ * An expiry as typed, "MM/YY" or "MM/YYYY", as a card keeps it: its month
+ * in two digits and its year in four; both empty when nothing was typed.
+ * None when it is not a month and a year.
+ */
+const typedExpiry = (
+  typed: string,
+): Option.Option<{ readonly expiryMonth: string; readonly expiryYear: string }> => {
+  const text = typed.trim();
+  if (text === "") return Option.some({ expiryMonth: "", expiryYear: "" });
+  const found = /^(\d{1,2})\s*\/\s*(\d{2}|\d{4})$/.exec(text);
+  const month = found?.[1];
+  const year = found?.[2];
+  if (month === undefined || year === undefined) return Option.none();
+  return Option.some({
+    expiryMonth: month.padStart(2, "0"),
+    expiryYear: year.length === 2 ? `20${year}` : year,
+  });
+};
+
+/** A card as typed, as a secret keeps it: its number's digits alone, and no space around the name. */
+const typedCard = (typed: TypedCard): Drafted<SavedCard> => {
+  const number = cardDigits(typed.number);
+  if (number === null) return invalid("cardNumber");
+  const expiry = typedExpiry(typed.expiry);
+  if (Option.isNone(expiry)) return invalid("expiry");
+  return decoded(
+    decodeCard(Redacted.make({ number, holder: typed.holder.trim(), ...expiry.value })),
+    "expiry",
+  );
+};
+
+/**
+ * A card the person adds, for the bots of `access`, and filled for them in
+ * the desktop's browser when `forYou`. Its security code is never asked for.
+ */
+export const newCard = (
+  typedNameText: string,
+  typed: TypedCard,
+  access: SecretAccess,
+  forYou: boolean,
+): Drafted<NewSecret> => {
+  const name = typedName(typedNameText);
+  if (Option.isNone(name)) return invalid("name");
+  const card = typedCard(typed);
+  if (card._tag === "invalid") return card;
+  return {
+    _tag: "ready",
+    value: { name: name.value, draft: { _tag: "card", card: card.value }, access, forYou },
+  };
+};
+
+/** The changes an edit makes to a card: its name, and its fields whole, as `secrets.update` takes them. */
+export const cardChanges = (typedNameText: string, typed: TypedCard): Drafted<SecretChanges> => {
+  const name = typedName(typedNameText);
+  if (Option.isNone(name)) return invalid("name");
+  const card = typedCard(typed);
+  if (card._tag === "invalid") return card;
+  return decoded(decodeChanges({ name: name.value, card: card.value }), "cardNumber");
 };

@@ -245,19 +245,109 @@ export const SavedAddress = Schema.Redacted(AddressFields).check(
 export type SavedAddress = typeof SavedAddress.Type;
 
 /**
+ * A payment card, as the person keeps one to fill forms with (a card secret,
+ * decision 0146): its number (digits only), the name on it, and when it
+ * expires (`expiryMonth` two digits, `expiryYear` four), each expiry field
+ * empty when not given. No security code is kept: a site asks the person for
+ * it each time.
+ */
+export const CardFields = Schema.Struct({
+  number: Schema.String,
+  holder: Schema.String,
+  expiryMonth: Schema.String,
+  expiryYear: Schema.String,
+});
+export type CardFields = typeof CardFields.Type;
+
+/** The longest name on a card a secret keeps. */
+export const CARD_HOLDER_MAX = 200;
+
+/** Whether `number`'s digits pass the check every card number carries (Luhn's). */
+const luhn = (number: string): boolean => {
+  let sum = 0;
+  for (let index = 0; index < number.length; index += 1) {
+    const digit = Number(number[number.length - 1 - index]);
+    const doubled = index % 2 === 1 ? digit * 2 : digit;
+    sum += doubled > 9 ? doubled - 9 : doubled;
+  }
+  return sum % 10 === 0;
+};
+
+/** Whether `number`, as a person or a form writes one, is a card number: 12 to 19 digits, with spaces or dashes between them. */
+export const cardDigits = (number: string): string | null => {
+  const digits = number.replace(/[\s-]/g, "");
+  return /^[0-9]{12,19}$/.test(digits) && luhn(digits) ? digits : null;
+};
+
+/** Whether `fields` is a card a secret keeps: a card number, a name within its length, an expiry month and year or none. */
+export const isCard = (fields: CardFields): boolean =>
+  cardDigits(fields.number) === fields.number &&
+  fields.holder.length <= CARD_HOLDER_MAX &&
+  (fields.expiryMonth === "" || /^(0[1-9]|1[0-2])$/.test(fields.expiryMonth)) &&
+  (fields.expiryYear === "" || /^20[0-9]{2}$/.test(fields.expiryYear));
+
+/** The networks a card's label names, by how their numbers start. */
+const NETWORKS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^4/, "Visa"],
+  [/^(5[1-5]|2(2[2-9]|[3-6][0-9]|7[01]|720))/, "Mastercard"],
+  [/^3[47]/, "American Express"],
+  [/^(6011|65|64[4-9])/, "Discover"],
+  [/^3(0[0-5]|[689])/, "Diners Club"],
+  [/^35/, "JCB"],
+  [/^606282/, "Hipercard"],
+];
+
+/** The network a card number is of, by name, or null for one this does not know. */
+export const cardNetwork = (number: string): string | null =>
+  NETWORKS.find(([starts]) => starts.test(number))?.[1] ?? null;
+
+/**
+ * The line a card is named by in the list under a field and in the offer to
+ * save one, for the person's own browser alone: its network, its number's
+ * last four digits and when it expires ("Visa •••• 1111, 04/29"), as a
+ * browser's own list names one; a card of no known network, by its digits
+ * alone.
+ */
+export const cardLabel = (card: CardFields): string => {
+  const expiry =
+    card.expiryMonth !== "" && card.expiryYear !== ""
+      ? `, ${card.expiryMonth}/${card.expiryYear.slice(2)}`
+      : "";
+  const network = cardNetwork(card.number);
+  return `${network === null ? "" : `${network} `}•••• ${card.number.slice(-4)}${expiry}`;
+};
+
+/** A card's values, redacted as soon as they are decoded and checked only then (`isCard`). */
+export const SavedCard = Schema.Redacted(CardFields).check(
+  Schema.makeFilter((value: Redacted.Redacted<CardFields>) => isCard(Redacted.value(value)), {
+    expected: "a card number that passes its check, with a name and expiry within their lengths",
+  }),
+);
+export type SavedCard = typeof SavedCard.Type;
+
+/**
  * One value of a secret, as `secrets.reveal` gives it back and a reference can
  * name it: a single value's `value`, or a login's `username`, `password` or
  * `totp` (its base32 key). `address` is an address's values, which
- * `secrets.revealAddress` gives back whole.
+ * `secrets.revealAddress` gives back whole, and `card` a card's, which
+ * `secrets.revealCard` does.
  */
-export const SecretField = Schema.Literals(["value", "username", "password", "totp", "address"]);
+export const SecretField = Schema.Literals([
+  "value",
+  "username",
+  "password",
+  "totp",
+  "address",
+  "card",
+]);
 export type SecretField = typeof SecretField.Type;
 
 /**
  * What a secret is, without a value: a login for some sites, a single value,
- * or an address the person fills forms with (decision 0144). A server sends
- * an address only to a client that asks for it (`secrets.list`), since one
- * before it cannot read the kind.
+ * or an address or a card the person fills forms with (decisions 0144 and
+ * 0146). A server sends an address or a card only to a client that asks for
+ * that kind (`secrets.list`), since one before it cannot read the kind. A
+ * card's kind says nothing of its number.
  */
 export const SecretKind = Schema.Union([
   Schema.TaggedStruct("login", {
@@ -267,6 +357,7 @@ export const SecretKind = Schema.Union([
   }),
   Schema.TaggedStruct("value", {}),
   Schema.TaggedStruct("address", {}),
+  Schema.TaggedStruct("card", {}),
 ]);
 export type SecretKind = typeof SecretKind.Type;
 
@@ -296,7 +387,8 @@ export const SecretUse = Schema.Union([
 export type SecretUse = typeof SecretUse.Type;
 
 /**
- * Whether a login or an address is for the person (decisions 0114 and 0144):
+ * Whether a login, an address or a card is for the person (decisions 0114,
+ * 0144 and 0146):
  * their own browser fills it when they ask, whichever bots `access` names.
  * Left out, it is not, as a server or a client before 0.17 sends it.
  */
@@ -311,8 +403,9 @@ export const Secret = Schema.Struct({
   kind: SecretKind,
   access: SecretAccess,
   /**
-   * A login or an address the person's own browser fills for them, on a
-   * desktop, apart from which bots may use it (decisions 0114 and 0144).
+   * A login, an address or a card the person's own browser fills for them,
+   * on a desktop, apart from which bots may use it (decisions 0114, 0144 and
+   * 0146).
    * Never true of a single value. False from a server before 0.17.
    */
   forYou: SecretForYou,
@@ -363,6 +456,7 @@ export const SecretDraft = Schema.Union([
   }),
   Schema.TaggedStruct("value", { value: SecretValue }),
   Schema.TaggedStruct("address", { address: SavedAddress }),
+  Schema.TaggedStruct("card", { card: SavedCard }),
 ]);
 export type SecretDraft = typeof SecretDraft.Type;
 
@@ -379,6 +473,7 @@ export const SecretChanges = Schema.Struct({
   totp: Schema.optionalKey(Schema.NullOr(TotpSetup)),
   value: Schema.optionalKey(SecretValue),
   address: Schema.optionalKey(SavedAddress),
+  card: Schema.optionalKey(SavedCard),
 });
 export type SecretChanges = typeof SecretChanges.Type;
 
@@ -562,21 +657,29 @@ export const CredentialFill = Schema.Struct({
 export type CredentialFill = typeof CredentialFill.Type;
 
 // ---------------------------------------------------------------------------
-// Filling forms (decision 0144): the person's addresses, saved from and
-// filled into a desktop's tab, and a bot's fill of a saved address into its
-// tab by reference. Nothing below carries a value but an address's label,
-// which the person's own browser shows them.
+// Filling forms (decisions 0144 and 0146): the person's addresses and cards,
+// saved from and filled into a desktop's tab, and a bot's fill of a saved one
+// into its tab by reference. Nothing below carries a value but an address's
+// or a card's label, which the person's own browser shows them.
 // ---------------------------------------------------------------------------
 
 /** The kinds of secret a form is filled with. */
-export const FormKind = Schema.Literals(["address"]);
+export const FormKind = Schema.Literals(["address", "card"]);
 export type FormKind = typeof FormKind.Type;
 
+/** What a form is filled with, and what one the person sent holds: a saved address's values, or a card's. */
+export const FormValues = Schema.Union([
+  Schema.TaggedStruct("address", { address: SavedAddress }),
+  Schema.TaggedStruct("card", { card: SavedCard }),
+]);
+export type FormValues = typeof FormValues.Type;
+
 /**
- * A saved address the person can fill a form with, as the list under a
- * field names it (`secrets.autofillForTab`): its id and a line of its own
- * values ("Ana Souza, 12 Example Street"), opened for the person's own
- * browser to show them, as a login's user name is.
+ * A saved address or card the person can fill a form with, as the list
+ * under a field names it (`secrets.autofillForTab`): its id and a line of its
+ * own values ("Ana Souza, 12 Example Street", "Visa •••• 1111, 04/29"),
+ * opened for the person's own browser to show them, as a login's user name
+ * is.
  */
 export const AutofillEntry = Schema.Struct({
   id: SecretId,
@@ -585,17 +688,19 @@ export const AutofillEntry = Schema.Struct({
 export type AutofillEntry = typeof AutofillEntry.Type;
 
 /**
- * Why a saved address was not filled for the person.
+ * Why a saved address or card was not filled for the person.
  *
  * - `origin`: the tab's page is not an `http:` or `https:` page.
  * - `insecure`: the page is plain `http:` on another computer.
  * - `loading`: the page has not finished loading.
  * - `navigated`: the page moved on between the server's check and the fill.
  * - `field`: the field the person asked from is gone, or its form has no
- *   field an address fills.
+ *   field it fills.
  * - `held`: a person on another device is using the tab.
- * - `bots`: a bot the address does not allow is on the tab, and could read
- *   what its page shows.
+ * - `bots`: a bot the address or card does not allow is on the tab, and
+ *   could read what its page shows.
+ * - `declined`: the person did not confirm filling a card on the computer
+ *   the tab is on.
  */
 export const PersonFormRefusal = Schema.Literals([
   "origin",
@@ -605,10 +710,11 @@ export const PersonFormRefusal = Schema.Literals([
   "field",
   "held",
   "bots",
+  "declined",
 ]);
 export type PersonFormRefusal = typeof PersonFormRefusal.Type;
 
-/** How filling a saved address for the person went (`secrets.fillFormTab`): how many fields took a value. */
+/** How filling a saved address or card for the person went (`secrets.fillFormTab`): how many fields took a value. */
 export const PersonFormOutcome = Schema.Union([
   Schema.TaggedStruct("filled", { fields: PositiveInt }),
   Schema.TaggedStruct("refused", { reason: PersonFormRefusal }),
@@ -616,14 +722,14 @@ export const PersonFormOutcome = Schema.Union([
 export type PersonFormOutcome = typeof PersonFormOutcome.Type;
 
 /**
- * How an address the person sent in a form stands against the saved ones,
+ * How an address or a card the person sent in a form stands against the saved ones,
  * for the offer to save it (`secrets.matchFormOffer`): one saved already
  * with the same values (`same`, so nothing is offered), or none (`new`).
  */
 export const FormOfferMatch = Schema.Literals(["new", "same"]);
 export type FormOfferMatch = typeof FormOfferMatch.Type;
 
-/** What saving an address the person sent did (`secrets.saveFormFromTab`): a new one, or nothing, as one had it already. */
+/** What saving an address or a card the person sent did (`secrets.saveFormFromTab`): a new one, or nothing, as one had it already. */
 export const FormSaveOutcome = Schema.Literals(["added", "unchanged"]);
 export type FormSaveOutcome = typeof FormSaveOutcome.Type;
 
@@ -641,12 +747,19 @@ export const AddressesImported = Schema.Struct({
 });
 export type AddressesImported = typeof AddressesImported.Type;
 
+/** The most cards one `secrets.importCards` saves. */
+export const MAX_IMPORTED_CARDS = 100;
+
+/** A card brought in from another browser, as `secrets.importCards` saves it: under `id`. */
+export const ImportedCard = Schema.Struct({ id: SecretId, card: SavedCard });
+export type ImportedCard = typeof ImportedCard.Type;
+
 /**
- * Why a bot's fill of a saved address did not finish. With every reason but
+ * Why a bot's fill of a saved address or card did not finish. With every reason but
  * `unavailable`, nothing was filled.
  *
  * - `no-access`: the bot's browser is off.
- * - `unknown-secret`: no address of that name may be used by this bot.
+ * - `unknown-secret`: no address or card of that name may be used by this bot.
  * - `no-tab`: the bot has no tab open.
  * - `held`: a person holds the tab.
  * - `bots`: another bot is on the tab, used it in the last 30 minutes, and
@@ -654,8 +767,8 @@ export type AddressesImported = typeof AddressesImported.Type;
  * - `loading`: the page was still loading.
  * - `insecure`: the page is plain `http:` on another computer.
  * - `origin`: the page is not an `http:` or `https:` page.
- * - `field`: the focus is not on a field of the page's top frame that an
- *   address fills.
+ * - `field`: the focus is not on a field of the page's top frame that the
+ *   address or card fills.
  * - `navigated`: the page changed while the server held the tab.
  * - `refused-before`: a fill was refused on this tab earlier in this turn.
  * - `stopped`: the bot's turn was stopped or ended before anything was filled.
@@ -679,7 +792,7 @@ export const FormFillRefusal = Schema.Literals([
 ]);
 export type FormFillRefusal = typeof FormFillRefusal.Type;
 
-/** How a bot's fill of a saved address went: how many fields took a value, or why none did. */
+/** How a bot's fill of a saved address or card went: how many fields took a value, or why none did. */
 export const FormFillOutcome = Schema.Union([
   Schema.TaggedStruct("filled", { fields: PositiveInt }),
   Schema.TaggedStruct("refused", { reason: FormFillRefusal }),
@@ -687,14 +800,14 @@ export const FormFillOutcome = Schema.Union([
 export type FormFillOutcome = typeof FormFillOutcome.Type;
 
 /**
- * One fill of a saved address by a bot, as the work fold shows it
+ * One fill of a saved address or card by a bot, as the work fold shows it
  * (`WorkStep.formFill`). The origin is the page's as the server checked it,
  * in ASCII. A refusal's reason added after this build decodes as `unknown`.
  */
 export const FormFill = Schema.Struct({
-  /** The address's name, as the bot asked for it. */
+  /** The address's or card's name, as the bot asked for it. */
   name: Label,
-  /** The address filled or refused, or null when none answered to the name. */
+  /** The address or card filled or refused, or null when none answered to the name. */
   secretId: Schema.NullOr(SecretId),
   kind: OpenLiterals(FormKind.literals),
   /** The page's origin, or null when there was no tab or its page has no `http:` or `https:` origin. */
