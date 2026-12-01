@@ -1895,7 +1895,11 @@ export const serveBrowser = (options: {
           toolbarShowing: pane.filling !== ref,
         });
         // One the page will not hear, which a hold on the tab dropped, is the browser's now.
-        if (!reserved && !event.defaultPrevented && pageKeys.offer(contents, pressed, act)) return;
+        // One the page takes as its own is the person using the page (tab.ts).
+        const answers = { act, taken: () => browser.tab(ref)?.personKeyTaken() };
+        if (!reserved && !event.defaultPrevented && pageKeys.offer(contents, pressed, answers)) {
+          return;
+        }
         event.preventDefault();
         act();
       });

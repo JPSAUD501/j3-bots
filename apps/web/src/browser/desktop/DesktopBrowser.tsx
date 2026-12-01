@@ -232,9 +232,10 @@ export function DesktopBrowser({
         return command({ _tag: "reopen" });
       case "nextTab":
       case "previousTab": {
-        if (shown.length === 0) return;
+        // The tab it was pressed on closed meanwhile: from nowhere, it goes nowhere.
+        if (shown.length === 0 || target === null) return;
         const step = pressed === "nextTab" ? 1 : -1;
-        const from = shown.findIndex((each) => each.ref === target?.ref);
+        const from = shown.findIndex((each) => each.ref === target.ref);
         const to = shown[(from + step + shown.length) % shown.length];
         if (to !== undefined) command({ _tag: "show", tab: to.ref });
         return;

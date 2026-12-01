@@ -27,6 +27,14 @@ import { PAGE_KEYS_CHANNEL } from "./pageKeysCalls.ts";
  */
 const ANSWER_WITHIN = Duration.millis(500);
 
+/**
+ * How long a key the browser acted on unanswered still counts as one the
+ * page has: the page leaves it, to the app's menu too, as it gets to it, and
+ * its word comes after that (app.ts keeps the menu off while it counts). A
+ * page that never answers keeps the menu's keys off no longer than this.
+ */
+const LATE_WITHIN = Duration.seconds(3);
+
 const Message = Schema.Union([
   Schema.TaggedStruct("listening", {}),
   Schema.TaggedStruct("key", {
@@ -49,15 +57,27 @@ const samePress = (a: PressedKey, b: PressedKey) =>
   a.shift === b.shift &&
   a.alt === b.alt;
 
-interface Waiting {
-  readonly pressed: PressedKey;
+/** What the browser does with a shortcut once the page has had it. */
+interface Answers {
+  /** The page left it, or did not answer in time. */
   readonly act: () => void;
+  /** The page took it as its own. */
+  readonly taken: () => void;
 }
 
-/** What a tab's page said: whether its document listens, and the shortcuts it has, oldest first. */
+interface Waiting extends Answers {
+  readonly pressed: PressedKey;
+}
+
+/**
+ * What a tab's page said: whether its document listens, the shortcuts it
+ * has, oldest first, and those the browser acted on as their time ran out,
+ * whose word has not come yet.
+ */
 interface Heard {
   listening: boolean;
   readonly waiting: Array<Waiting>;
+  readonly late: Array<Waiting>;
 }
 
 interface PageKeys {
@@ -65,12 +85,14 @@ interface PageKeys {
   readonly prepare: (session: Session) => void;
   /**
    * Hands `pressed` to the page of `contents` first, if its main frame has the
-   * keys and its document listens: `act` runs once the page leaves the key,
-   * or does not answer in time. False if the page does not hear it first, and
-   * the browser is to act on it now.
+   * keys and its document listens, and answers it as the page does. False if
+   * the page does not hear it first, and the browser is to act on it now.
    */
-  readonly offer: (contents: WebContents, pressed: PressedKey, act: () => void) => boolean;
-  /** Whether a shortcut handed to the page of `contents` still waits for its word. */
+  readonly offer: (contents: WebContents, pressed: PressedKey, answers: Answers) => boolean;
+  /**
+   * Whether the page of `contents` has a shortcut it has not said a word on:
+   * one that waits, or one the browser acted on as its time ran out.
+   */
   readonly waiting: (contents: WebContents) => boolean;
 }
 
@@ -90,15 +112,25 @@ export const servePageKeys = Effect.fn("DesktopBrowser.pageKeys")(function* (opt
   const heardOf = (contents: WebContents): Heard => {
     const known = tabs.get(contents);
     if (known !== undefined) return known;
-    const heard: Heard = { listening: false, waiting: [] };
+    const heard: Heard = { listening: false, waiting: [], late: [] };
     tabs.set(contents, heard);
     // Another document, which has not said it listens yet; the one before
-    // left the keys it had not answered.
+    // left the keys it had not answered, and will not leave any later.
     contents.on("did-navigate", () => {
       heard.listening = false;
+      heard.late.splice(0);
       release(heard, heard.waiting.length);
     });
     return heard;
+  };
+
+  /** `shortcut`'s time ran out: the browser acts on it and those before it, and they count as late. */
+  const timedOut = (heard: Heard, shortcut: Waiting) => {
+    const at = heard.waiting.indexOf(shortcut);
+    if (at === -1) return;
+    const due = heard.waiting.splice(0, at + 1);
+    heard.late.push(...due);
+    for (const each of due) each.act();
   };
 
   const said = (event: IpcMainEvent, message: unknown) => {
@@ -109,17 +141,33 @@ export const servePageKeys = Effect.fn("DesktopBrowser.pageKeys")(function* (opt
     const decoded = decodeMessage(message);
     if (Option.isNone(decoded)) return;
     const heard = heardOf(contents);
-    // Either word says the document listens: a page restored as it was says only its keys.
-    heard.listening = true;
-    if (decoded.value._tag === "listening") return;
+    if (decoded.value._tag === "listening") {
+      heard.listening = true;
+      return;
+    }
     const answer = decoded.value;
-    const at = heard.waiting.findIndex((shortcut) => samePress(shortcut.pressed, answer));
-    // A key it heard first, or one whose time ran out: the browser already acted.
+    const matches = (shortcut: Waiting) => samePress(shortcut.pressed, answer);
+    // The word on a key the browser already acted on, as its time ran out:
+    // the page has had it now, and it counts no more. The words come in the
+    // order of the keys, and the late ones are the oldest.
+    const late = heard.late.findIndex(matches);
+    if (late !== -1) {
+      heard.listening = true;
+      const shortcut = heard.late.splice(0, late + 1).at(-1);
+      if (answer.taken) shortcut?.taken();
+      return;
+    }
+    const at = heard.waiting.findIndex(matches);
+    // A key it heard first, or none it was handed: no word on its keys.
     if (at === -1) return;
-    // Those before it never reached the page.
+    heard.listening = true;
+    // Those before it, and the late ones, never reached the page.
+    heard.late.splice(0);
     release(heard, at);
     const [shortcut] = heard.waiting.splice(0, 1);
-    if (shortcut !== undefined && !answer.taken) shortcut.act();
+    if (shortcut === undefined) return;
+    if (answer.taken) shortcut.taken();
+    else shortcut.act();
   };
   ipcMain.on(PAGE_KEYS_CHANNEL, said);
   yield* Effect.addFinalizer(() =>
@@ -142,28 +190,33 @@ export const servePageKeys = Effect.fn("DesktopBrowser.pageKeys")(function* (opt
         }),
       );
     },
-    offer: (contents, pressed, act) => {
+    offer: (contents, pressed, answers) => {
       const main = contents.mainFrame;
       // No frame has the focus yet, as when the keys came to the tab with no click in its
       // page: Chromium gives them to the main frame then.
       const focused = contents.focusedFrame ?? main;
       const heard = heardOf(contents);
       if (!heard.listening || focused !== main) return false;
-      const shortcut: Waiting = { pressed, act };
+      const shortcut: Waiting = { ...answers, pressed };
       heard.waiting.push(shortcut);
       runFork(
         Effect.sleep(ANSWER_WITHIN).pipe(
+          Effect.andThen(Effect.sync(() => timedOut(heard, shortcut))),
+          Effect.andThen(Effect.sleep(LATE_WITHIN)),
           Effect.andThen(
             Effect.sync(() => {
-              const at = heard.waiting.indexOf(shortcut);
-              if (at !== -1) release(heard, at + 1);
+              const at = heard.late.indexOf(shortcut);
+              if (at !== -1) heard.late.splice(at, 1);
             }),
           ),
         ),
       );
       return true;
     },
-    waiting: (contents) => (tabs.get(contents)?.waiting.length ?? 0) > 0,
+    waiting: (contents) => {
+      const heard = tabs.get(contents);
+      return heard !== undefined && heard.waiting.length + heard.late.length > 0;
+    },
   };
   return pageKeys;
 });
