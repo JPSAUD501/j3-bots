@@ -47,26 +47,36 @@ data class Target(val room: Boolean, val id: String) {
 
 /**
  * A reply the person wrote in a notification: its command id, which the
- * server sends it once under however often it is said, and the last message
- * the notification showed, which the server marks the conversation read up to.
+ * server sends it once under however often it is said, the pairing whose
+ * notification it was written in, which alone may send it, and the last
+ * message the notification showed, which the server marks the conversation
+ * read up to.
  */
-data class Reply(val id: String, val target: Target, val text: String, val readThrough: Long?)
+data class Reply(val id: String, val deviceId: String, val target: Target, val text: String, val readThrough: Long)
 
-/** Mark as read: the conversation, read up to `through`. */
-data class Read(val target: Target, val through: Long)
+/** Mark as read, in a notification of the pairing `deviceId`: the conversation, read up to `through`. */
+data class Read(val deviceId: String, val target: Target, val through: Long)
 
-/** What the person did in notifications that the server has not heard yet (`LinkStore.outbox`). */
+/**
+ * What the person did in notifications that the server has not heard yet
+ * (`LinkStore.outbox`), each kept with the pairing it was done under.
+ */
 data class Outbox(val replies: List<Reply>, val reads: List<Read>) {
   fun withReply(reply: Reply): Outbox = copy(replies = replies.filter { it.id != reply.id } + reply)
 
   fun withoutReply(id: String): Outbox = copy(replies = replies.filter { it.id != id })
 
-  /** A later read of the same conversation says all an earlier one did. */
+  /** A later read of the same conversation on the same pairing says all an earlier one did. */
   fun withRead(read: Read): Outbox {
-    val earlier = reads.firstOrNull { it.target == read.target }
+    val same = { other: Read -> other.target == read.target && other.deviceId == read.deviceId }
+    val earlier = reads.firstOrNull(same)
     val through = maxOf(read.through, earlier?.through ?: read.through)
-    return copy(reads = reads.filter { it.target != read.target } + read.copy(through = through))
+    return copy(reads = reads.filterNot(same) + read.copy(through = through))
   }
+
+  /** Only what was done under the pairing `deviceId`: nothing of another's is that server's to hear. */
+  fun of(deviceId: String): Outbox =
+    Outbox(replies.filter { it.deviceId == deviceId }, reads.filter { it.deviceId == deviceId })
 
   fun json(): JSONObject =
     JSONObject()
@@ -76,13 +86,21 @@ data class Outbox(val replies: List<Reply>, val reads: List<Read>) {
           replies.map { reply ->
             JSONObject()
               .put("id", reply.id)
+              .put("deviceId", reply.deviceId)
               .put("target", reply.target.json())
               .put("text", reply.text)
               .put("readThrough", reply.readThrough)
           },
         ),
       )
-      .put("reads", JSONArray(reads.map { read -> JSONObject().put("target", read.target.json()).put("through", read.through) }))
+      .put(
+        "reads",
+        JSONArray(
+          reads.map { read ->
+            JSONObject().put("deviceId", read.deviceId).put("target", read.target.json()).put("through", read.through)
+          },
+        ),
+      )
 
   companion object {
     val EMPTY = Outbox(emptyList(), emptyList())
@@ -97,15 +115,18 @@ data class Outbox(val replies: List<Reply>, val reads: List<Read>) {
             val reply = replies.optJSONObject(index) ?: return@mapNotNull null
             val target = Target.of(reply.optJSONObject("target")) ?: return@mapNotNull null
             val id = reply.optString("id")
-            if (id.isEmpty()) return@mapNotNull null
-            Reply(id, target, reply.optString("text"), reply.optLong("readThrough", -1).takeIf { it >= 0 })
+            val deviceId = reply.optString("deviceId")
+            val readThrough = reply.optLong("readThrough", -1)
+            if (id.isEmpty() || deviceId.isEmpty() || readThrough < 0) return@mapNotNull null
+            Reply(id, deviceId, target, reply.optString("text"), readThrough)
           },
         reads =
           (0 until reads.length()).mapNotNull { index ->
             val read = reads.optJSONObject(index) ?: return@mapNotNull null
             val target = Target.of(read.optJSONObject("target")) ?: return@mapNotNull null
+            val deviceId = read.optString("deviceId")
             val through = read.optLong("through", -1)
-            if (through < 0) null else Read(target, through)
+            if (deviceId.isEmpty() || through < 0) null else Read(deviceId, target, through)
           },
       )
     }

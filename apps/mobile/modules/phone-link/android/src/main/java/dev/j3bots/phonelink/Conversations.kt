@@ -139,7 +139,9 @@ internal fun JSONObject.optStringOrNull(name: String): String? = if (isNull(name
  * on any device.
  *
  * Every change runs on `NoticeThread`, in the order the link heard it and
- * the person acted, since each one builds on what the last one showed.
+ * the person acted, since each one builds on what the last one showed. None
+ * waits for the network: a notification shows with the faces kept, and again,
+ * without a sound, once the ones it lacked arrive (`FaceFetches`).
  */
 internal class Conversations(private val context: Context) {
   private val manager = context.getSystemService(NotificationManager::class.java)
@@ -149,8 +151,7 @@ internal class Conversations(private val context: Context) {
    * Shows the message a `notify` carries in its conversation's notification,
    * after the ones it already holds; false when the frame carries none, and
    * it shows on its own (`Notices.show`). The same message sent again, on a
-   * new link, takes its own place, without a sound. Blocks while a face is
-   * fetched.
+   * new link, takes its own place, without a sound.
    */
   fun show(config: LinkConfig, frame: JSONObject, actions: Boolean): Boolean {
     val words = config.words ?: return false
@@ -219,12 +220,15 @@ internal class Conversations(private val context: Context) {
 
   /**
    * The person replied in the notification: their words join the
-   * conversation's, which also tells Android the reply was taken.
+   * conversation's, which also tells Android the reply was taken. A long
+   * reply shows its start: the notification keeps what it shows, and Android
+   * refuses one past what it carries.
    */
   fun replied(config: LinkConfig, target: Target, reply: Reply) {
     val words = config.words ?: return
     val held = held(target) ?: return
-    val mine = ShownMessage(null, System.currentTimeMillis(), reply.text, reply.text, null, reply.id)
+    val text = shortened(reply.text)
+    val mine = ShownMessage(null, System.currentTimeMillis(), text, text, null, reply.id)
     post(config, words, held.copy(messages = (held.messages + mine).takeLast(MOST)), alert = false)
   }
 
@@ -254,7 +258,7 @@ internal class Conversations(private val context: Context) {
         .apply { Notices.iconColor(context)?.let { setColor(it) } }
         .setContentTitle(words.notSent)
         .setContentText(why)
-        .setStyle(NotificationCompat.BigTextStyle().bigText("$why\n\n${reply.text}"))
+        .setStyle(NotificationCompat.BigTextStyle().bigText("$why\n\n${shortened(reply.text)}"))
         .setCategory(NotificationCompat.CATEGORY_ERROR)
         .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
         .setAutoCancel(true)
@@ -267,10 +271,46 @@ internal class Conversations(private val context: Context) {
     manager.cancel(target.key, ID)
   }
 
-  private fun post(config: LinkConfig, words: MessagingWords, held: ShownConversation, alert: Boolean) {
+  /** Takes back the notification of `target`, if the pairing `deviceId` showed it. */
+  fun cancelFrom(target: Target, deviceId: String) {
+    if (held(target)?.deviceId == deviceId) cancel(target)
+  }
+
+  /** Takes back every conversation's notification another pairing than `deviceId` showed: the phone paired anew. */
+  fun cancelOutside(deviceId: String) {
+    for (shown in manager.activeNotifications) {
+      if (shown.id != ID) continue
+      val held = shown.notification.extras?.getString(STATE)?.let { ShownConversation.of(it) }
+      if (held == null || held.deviceId != deviceId) manager.cancel(shown.tag, ID)
+    }
+  }
+
+  /** Shows `target`'s notification again with the faces that arrived since, fetching none. */
+  private fun withFaces(config: LinkConfig, target: Target) {
+    val words = config.words ?: return
+    val held = held(target)?.takeIf { it.deviceId == config.deviceId } ?: return
+    post(config, words, held, alert = false, fetch = false)
+  }
+
+  private fun post(
+    config: LinkConfig,
+    words: MessagingWords,
+    held: ShownConversation,
+    alert: Boolean,
+    fetch: Boolean = true,
+  ) {
     val last = held.messages.lastOrNull { it.sender != null }?.sender ?: return cancel(held.target)
     val senders = held.messages.mapNotNull { it.sender }.associateBy { it.botId }
-    val botFaces = senders.mapValues { (botId, sender) -> faces.face(config, Target(room = false, id = botId), sender.face) }
+    val botFaces = senders.mapValues { (_, sender) -> faces.kept(sender.face) }
+    val roomFace = held.room?.let { faces.kept(it.face) }
+    if (fetch) {
+      val missing =
+        senders.values.filter { botFaces[it.botId] == null }.map { Target(room = false, id = it.botId) to it.face } +
+          listOfNotNull(held.room?.takeIf { roomFace == null }?.let { held.target to it.face })
+      FaceFetches.fetch(held.target.key, missing.map { (who, key) -> { faces.fetch(config, who, key) } }) {
+        withFaces(config, held.target)
+      }
+    }
     val people =
       senders.mapValues { (botId, sender) ->
         Person.Builder()
@@ -280,7 +320,7 @@ internal class Conversations(private val context: Context) {
           .apply { botFaces[botId]?.let { setIcon(IconCompat.createWithAdaptiveBitmap(it)) } }
           .build()
       }
-    val face = held.room?.let { faces.face(config, held.target, it.face) } ?: botFaces[last.botId]
+    val face = if (held.room != null) roomFace else botFaces[last.botId]
     val title = held.room?.name ?: last.name
     val count = held.messages.count { it.sender != null }
     val previews = held.messages.any { it.sender != null && it.text != null }
@@ -334,14 +374,16 @@ internal class Conversations(private val context: Context) {
       builder.setContentTitle(title).setContentText(words.newMessages(count))
       face?.let { builder.setLargeIcon(it) }
     }
-    if (held.actions) {
+    val through = held.lastOrder
+    if (held.actions && through != null) {
+      val shown = ActionReceiver.Shown(held.target, held.deviceId, through)
       // Nothing to reply to while the words are not shown.
-      if (previews) builder.addAction(replyAction(words, held.target))
+      if (previews) builder.addAction(replyAction(words, shown))
       builder.addAction(
         NotificationCompat.Action.Builder(
             IconCompat.createWithResource(context, Notices.smallIcon(context)),
             words.markRead,
-            broadcast(ActionReceiver.MARK_READ, held.target, mutable = false),
+            broadcast(ActionReceiver.MARK_READ, shown, mutable = false),
           )
           .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
           .setShowsUserInterface(false)
@@ -351,12 +393,12 @@ internal class Conversations(private val context: Context) {
     notify(held.target.key, builder.build())
   }
 
-  private fun replyAction(words: MessagingWords, target: Target): NotificationCompat.Action =
+  private fun replyAction(words: MessagingWords, shown: ActionReceiver.Shown): NotificationCompat.Action =
     NotificationCompat.Action.Builder(
         IconCompat.createWithResource(context, Notices.smallIcon(context)),
         words.reply,
         // Android writes the reply into it, so it is mutable.
-        broadcast(ActionReceiver.REPLY, target, mutable = true),
+        broadcast(ActionReceiver.REPLY, shown, mutable = true),
       )
       .addRemoteInput(RemoteInput.Builder(ActionReceiver.REPLY_TEXT).setLabel(words.reply).build())
       .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
@@ -367,8 +409,10 @@ internal class Conversations(private val context: Context) {
   /**
    * The conversation's shortcut, which makes the notification a conversation
    * in Android's own section, with its face. A bot's is Direct Share's when
-   * the app has made it (`ShareShortcuts`), and is left as the app made it;
-   * one made here is made again only when the face changes.
+   * the app has made it (`ShareShortcuts`), and is left as the app made it:
+   * one made here never joins the share sheet, which lists only the bots the
+   * app puts there. One made here is made again when its name or its face
+   * changes, or once the face it lacked is kept.
    */
   private fun shortcut(
     held: ShownConversation,
@@ -385,16 +429,21 @@ internal class Conversations(private val context: Context) {
           ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED,
         )
         .firstOrNull { it.id == id }
-    if (existing != null && existing.extras?.getString(SHORTCUT_FACE).let { it == null || it == faceKey }) return
+    // The key of the face it shows; empty while it shows none.
+    val shows = if (face != null) faceKey else ""
+    if (existing != null) {
+      val had = existing.extras?.getString(SHORTCUT_FACE) ?: return
+      if (existing.shortLabel.toString() == label && (had == shows || (had == faceKey && face == null))) return
+    }
     val builder =
       ShortcutInfoCompat.Builder(context, id)
         .setShortLabel(label)
         .setLongLived(true)
         .setLocusId(LocusIdCompat(id))
         .setIntent(Intent(Intent.ACTION_VIEW, Uri.parse(link)).setPackage(context.packageName))
-        .setExtras(PersistableBundle().apply { putString(SHORTCUT_FACE, faceKey) })
+        .setExtras(PersistableBundle().apply { putString(SHORTCUT_FACE, shows) })
     face?.let { builder.setIcon(IconCompat.createWithAdaptiveBitmap(it)) }
-    if (person != null) builder.setPerson(person).setCategories(setOf(SHARE_CATEGORY))
+    person?.let { builder.setPerson(it) }
     try {
       ShortcutManagerCompat.pushDynamicShortcut(context, builder.build())
     } catch (_: IllegalArgumentException) {
@@ -407,15 +456,16 @@ internal class Conversations(private val context: Context) {
   private fun link(config: LinkConfig, deviceId: String, target: Target): String =
     "${config.scheme}://open/notification/${Uri.encode(deviceId)}/${target.linkPath}"
 
-  private fun broadcast(action: String, target: Target, mutable: Boolean): PendingIntent {
+  /** The action's intent names what its notification showed (`ActionReceiver.Shown`), which tells it apart. */
+  private fun broadcast(action: String, shown: ActionReceiver.Shown, mutable: Boolean): PendingIntent {
     val flags =
       if (mutable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE
       else if (mutable) 0
       else PendingIntent.FLAG_IMMUTABLE
     return PendingIntent.getBroadcast(
       context,
-      target.key.hashCode(),
-      ActionReceiver.intent(context, action, target),
+      0,
+      ActionReceiver.intent(context, action, shown),
       PendingIntent.FLAG_UPDATE_CURRENT or flags,
     )
   }
@@ -445,10 +495,13 @@ internal class Conversations(private val context: Context) {
     const val MESSAGE_CHANNEL = "message"
     /** What Android's MessagingStyle keeps of a conversation. */
     const val MOST = 25
-    /** The face a shortcut made here shows, by its key: Direct Share's have none. */
+    /** The face a shortcut made here shows, by its key, or empty while it shows none: Direct Share's have none. */
     const val SHORTCUT_FACE = "dev.j3bots.phonelink.face"
-    /** Direct Share's category (share-sheet's res/xml/share_targets.xml), so a bot's shortcut is a share target too. */
-    const val SHARE_CATEGORY = "dev.j3bots.sharesheet.BOT"
+    /** The most of a reply a notification shows: the start of a long one. */
+    const val SHOWN_REPLY_LENGTH = 2_000
+
+    fun shortened(text: String): String =
+      if (text.length <= SHOWN_REPLY_LENGTH) text else text.take(SHOWN_REPLY_LENGTH).trimEnd() + "…"
 
     /** A moment as `Schema.DateTimeUtc` writes it: ISO 8601 in UTC, with milliseconds. */
     fun millis(at: String): Long? =

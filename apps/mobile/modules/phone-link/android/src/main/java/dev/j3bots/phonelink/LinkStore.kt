@@ -101,6 +101,7 @@ data class Goodbye(val server: String, val token: String, val language: String)
  * cannot be read or kept, never a crash.
  */
 class LinkStore(context: Context) {
+  private val context = context.applicationContext
   private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
   /** Whether the link is on: its config is kept, readable or not. */
@@ -128,7 +129,13 @@ class LinkStore(context: Context) {
     }
   }
 
-  /** Keeps `config`, turning the link on; false when its token could not be encrypted, and nothing is kept. */
+  /**
+   * Keeps `config`, turning the link on; false when its token could not be
+   * encrypted, and nothing is kept. A config of another pairing than the one
+   * kept, as when the phone pairs anew, leaves nothing of the one before:
+   * what the person did in its notifications, which holds their words and
+   * is that server's alone to hear, goes, and so do the notifications.
+   */
   fun write(config: LinkConfig): Boolean {
     val token = sealed(config.token) ?: return false
     val json =
@@ -143,8 +150,23 @@ class LinkStore(context: Context) {
         .put("connectedTitle", config.connectedTitle)
         .put("connectingTitle", config.connectingTitle)
         .put("words", config.words?.json())
-    return prefs.edit().putString(KEY_CONFIG, json.toString()).commit()
+    val anew =
+      synchronized(OUTBOX_LOCK) {
+        val before = pairedDevice()
+        val other = before != null && before != config.deviceId
+        val edit = prefs.edit().putString(KEY_CONFIG, json.toString())
+        if (other) edit.remove(KEY_OUTBOX)
+        if (!edit.commit()) return false
+        other
+      }
+    // After every change to a notification already asked for.
+    if (anew) NoticeThread.post { Conversations(context).cancelOutside(config.deviceId) }
+    return true
   }
+
+  /** The pairing of the config kept, which needs no key to read; null while none is. */
+  private fun pairedDevice(): String? =
+    prefs.getString(KEY_CONFIG, null)?.let { stored -> guarded { JSONObject(stored).getString("deviceId") } }
 
   /** The link is off: nothing is kept of it, nor of what bots may use over it, nor what it still had to say. */
   fun clear() {

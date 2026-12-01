@@ -7,6 +7,12 @@ import android.graphics.BitmapFactory
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.Callable
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * The faces a conversation's notification shows, as the server draws them
@@ -22,20 +28,19 @@ internal class Faces(context: Context) {
   fun kept(key: String): Bitmap? = file(key).takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.path) }
 
   /**
-   * The face of `target` under `key`: the one kept, or one fetched now from
-   * the server of `config`; null when neither could be had, and the
-   * notification shows without it. Blocks while it fetches.
+   * Fetches the face of `target` under `key` from the server of `config` and
+   * keeps it; whether one was had. Blocks while it fetches, so it runs on
+   * `FaceFetches`, never on `NoticeThread`.
    */
-  fun face(config: LinkConfig, target: Target, key: String): Bitmap? {
-    kept(key)?.let {
-      return it
-    }
-    val (png, current) = LinkClient.face(config.server, config.token, target) ?: return null
-    val bitmap = BitmapFactory.decodeByteArray(png, 0, png.size) ?: return null
+  fun fetch(config: LinkConfig, target: Target, key: String): Boolean {
+    val (png, current) = LinkClient.face(config.server, config.token, target) ?: return false
+    if (BitmapFactory.decodeByteArray(png, 0, png.size) == null) return false
     // The look changed since the notification was sent: the picture is the
-    // newer one's, and is kept under its own key.
-    keep(current ?: key, png)
-    return bitmap
+    // newer one's, and is kept under its own key, and under the one asked
+    // for, which this notification names it by.
+    keep(key, png)
+    if (current != null && current != key) keep(current, png)
+    return true
   }
 
   private fun keep(key: String, png: ByteArray) {
@@ -66,5 +71,49 @@ internal class Faces(context: Context) {
   private companion object {
     /** About two looks of each of the bots and rooms a person has. */
     const val MOST = 128
+  }
+}
+
+/**
+ * Fetches the faces a conversation's notification lacks, off `NoticeThread`,
+ * so a slow server holds up no change to any notification: each shows at
+ * once with the faces kept, and again once the ones it lacked arrive.
+ */
+internal object FaceFetches {
+  /** Faces are fetched side by side, so a room's bots take as long as the slowest. */
+  private const val THREADS = 4
+  /** One deadline for all of a notification's faces, past each fetch's own (`LinkClient.face`). */
+  private const val DEADLINE_SECONDS = 20L
+  private val fetches: ExecutorService = Executors.newFixedThreadPool(THREADS) { work -> Thread(work, "j3-phone-faces") }
+  private val batches: ExecutorService = Executors.newCachedThreadPool { work -> Thread(work, "j3-phone-face-batch") }
+  /** The conversations whose faces are being fetched: one batch for each at a time. */
+  private val fetching: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+  /**
+   * Runs `faces`, each fetching one, for the conversation `key`, under one deadline, unless its
+   * faces are being fetched already; once they end, `arrived` runs on
+   * `NoticeThread` if any was had.
+   */
+  fun fetch(key: String, faces: List<() -> Boolean>, arrived: () -> Unit) {
+    if (faces.isEmpty() || !fetching.add(key)) return
+    batches.execute {
+      try {
+        val ends = fetches.invokeAll(faces.map { face -> Callable { face() } }, DEADLINE_SECONDS, TimeUnit.SECONDS)
+        val had =
+          ends.any { end ->
+            !end.isCancelled &&
+              try {
+                end.get()
+              } catch (_: ExecutionException) {
+                false
+              }
+          }
+        if (had) NoticeThread.post(arrived)
+      } catch (_: InterruptedException) {
+        Thread.currentThread().interrupt()
+      } finally {
+        fetching.remove(key)
+      }
+    }
   }
 }

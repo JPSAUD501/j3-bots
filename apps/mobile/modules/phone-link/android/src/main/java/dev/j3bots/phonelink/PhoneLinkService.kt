@@ -67,6 +67,8 @@ class PhoneLinkService : Service() {
   private var connected = false
   /** The server of this link named `messaging` in its `welcome`. */
   private var serverMessaging = false
+  /** The replies said on this link, which says each once: the server answers it there. */
+  private val repliesSaid = mutableSetOf<String>()
   private var foreground = false
   private var attempt = 0
   /** The person turned the link off: say goodbye, then end. */
@@ -191,6 +193,7 @@ class PhoneLinkService : Service() {
     socket?.cancel()
     connected = false
     serverMessaging = false
+    repliesSaid.clear()
     LinkState.set(LinkState.Status.CONNECTING)
     showOngoing()
     socket = LinkClient.dial(current.server, current.token, Listener()) ?: return finish()
@@ -278,15 +281,22 @@ class PhoneLinkService : Service() {
 
   /**
    * Says what the person did in notifications that the server has not heard
-   * (`LinkStore.outbox`), on a link whose server takes it. A reply stays
-   * until the server answers it, and is said again on the next link; a read
-   * is said once.
+   * (`LinkStore.outbox`), on a link whose server takes it, and only what was
+   * done under this link's pairing: what another left goes unsaid. A reply
+   * stays until the server answers it, said once on each link; a read is
+   * said once.
    */
   private fun flush() {
     val link = socket ?: return
+    val deviceId = config?.deviceId ?: return
     if (!connected || !messaging() || leaving) return
-    val outbox = store.outbox()
-    for (reply in outbox.replies) link.send(LinkClient.reply(reply))
+    val kept = store.outbox()
+    val outbox = kept.of(deviceId)
+    if (outbox != kept) store.withOutbox { now -> now.of(deviceId) to Unit }
+    for (reply in outbox.replies) {
+      if (reply.id in repliesSaid) continue
+      if (link.send(LinkClient.reply(reply))) repliesSaid.add(reply.id)
+    }
     val said = outbox.reads.filter { link.send(LinkClient.read(it)) }
     if (said.isNotEmpty()) {
       store.withOutbox { now -> now.copy(reads = now.reads.filter { read -> read !in said }) to Unit }
@@ -314,6 +324,7 @@ class PhoneLinkService : Service() {
     socket = null
     connected = false
     serverMessaging = false
+    repliesSaid.clear()
     handler.removeCallbacks(unanswered)
     if (wakeLock.isHeld) wakeLock.release()
     val revoked = answer == LinkClient.HTTP_UNAUTHORIZED || code == LinkClient.CLOSE_REVOKED
