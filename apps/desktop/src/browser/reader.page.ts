@@ -105,8 +105,12 @@ h1.title { font-size: 36px; line-height: 1.2; margin: 0 0 12px; font-weight: 700
 }
 `;
 
-/** The article over the page while it shows. */
-let shown: HTMLElement | null = null;
+/**
+ * The article over the page while it shows, and the page's body it made
+ * inert, if the body was not already: the one to give back, even after the
+ * page put another in its place.
+ */
+let shown: { readonly host: HTMLElement; readonly inerted: HTMLElement | null } | null = null;
 
 /** Sets each of `styles` on `element` as `!important`, as a page's policy against style attributes allows. */
 const style = (element: HTMLElement, styles: Readonly<Record<string, string>>) => {
@@ -123,7 +127,9 @@ const paragraph = (className: string, text: string) => {
 };
 
 const hide = () => {
-  shown?.remove();
+  if (shown === null) return;
+  shown.host.remove();
+  if (shown.inerted !== null) shown.inerted.inert = false;
   shown = null;
 };
 
@@ -180,8 +186,13 @@ const show = () => {
   page.append(body);
   shadow.append(page);
 
-  // The page under it is left as it is, its styles its own: the article, opaque, covers the view.
-  shown = host;
+  // The page under it keeps its styles: the article, opaque, covers the view. Its body is
+  // inert meanwhile, so the person's screen reader and finding in the page have the article
+  // alone; it is outside the body, at the root.
+  const under = document.body;
+  const inerted = under !== null && !under.inert ? under : null;
+  if (inerted !== null) inerted.inert = true;
+  shown = { host, inerted };
   document.documentElement.append(host);
   // The keys scroll the article.
   host.focus({ preventScroll: true });

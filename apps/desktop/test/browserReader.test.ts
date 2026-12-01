@@ -21,8 +21,8 @@ import {
 } from "./electron.ts";
 
 // Reader mode in the desktop app's browser: on an article, the address bar's
-// button shows the article over the page, which a screen reader reads, and
-// leaves the page's own styles as they are; the button again shows
+// button shows the article over the page, which a screen reader reads alone,
+// and leaves the page's own styles as they are; the button again shows
 // the page. A bot's step on the tab gets the page itself, the article gone
 // before the step runs, and the button is gone while the bot is on it. Needs
 // the web client built and a display (`xvfb-run`), as the smoke does. No real
@@ -76,6 +76,19 @@ const pageBecomes = (app: ElectronApplication, url: string, reader: boolean) =>
     Effect.timeout(STEP),
   );
 
+/** Runs `code` as the page's own script in the tab at `url`, and what it gives. */
+const pageRuns = (app: ElectronApplication, url: string, code: string) =>
+  Effect.promise((): Promise<unknown> =>
+    app.evaluate(
+      ({ webContents }, { url, code }) =>
+        webContents
+          .getAllWebContents()
+          .find((each) => each.getURL() === url && !each.isDestroyed())
+          ?.executeJavaScript(code),
+      { url, code },
+    ),
+  );
+
 const decodeNames = Schema.decodeUnknownSync(Schema.Array(Schema.String));
 
 /** Every name in the accessibility tree of the tab at `url`: what the person's screen reader reads. */
@@ -86,10 +99,13 @@ const readAloud = (app: ElectronApplication, url: string) =>
         .getAllWebContents()
         .find((each) => each.getURL() === url && !each.isDestroyed());
       if (contents === undefined) return [];
-      const tree: { nodes?: Array<{ name?: { value?: unknown } }> } =
+      const tree: { nodes?: Array<{ ignored?: boolean; name?: { value?: unknown } }> } =
         await contents.debugger.sendCommand("Accessibility.getFullAXTree");
+      // A node the tree keeps as ignored is one no screen reader reads.
       return (tree.nodes ?? []).flatMap((node) =>
-        typeof node.name?.value === "string" && node.name.value !== "" ? [node.name.value] : [],
+        node.ignored !== true && typeof node.name?.value === "string" && node.name.value !== ""
+          ? [node.name.value]
+          : [],
       );
     }, url),
   ).pipe(Effect.map((names) => decodeNames(names).join("\n")));
@@ -140,21 +156,38 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         });
         const toggle = page.getByRole("button", { name: "Reader mode" });
 
-        // The article shows over the page, with its words, and the page keeps its own styles.
+        // The article shows over the page: its words, none of the page's menus and boxes, and the
+        // page keeps its own styles.
         yield* Effect.promise(() => toggle.click({ timeout: STEP }));
         const shown = yield* pageBecomes(app, url, true);
         assert.isFalse(shown.pageStyled);
         const read = yield* readAloud(app, url);
         assert.include(read, "Bread rises slowly in a cool kitchen");
+        assert.notInclude(read, "Sign up for our newsletter");
+        assert.notInclude(read, "Shop the bakery");
         yield* Effect.promise(() =>
           page
             .getByRole("button", { name: "Reader mode", pressed: true })
             .waitFor({ timeout: STEP }),
         );
 
-        // The button again shows the page.
+        // The button again shows the page, which the screen reader reads again.
         yield* Effect.promise(() => toggle.click({ timeout: STEP }));
         yield* pageBecomes(app, url, false);
+        assert.include(yield* readAloud(app, url), "Shop the bakery");
+
+        // A page that puts in a body of its own, inert, while the article shows keeps it so.
+        yield* Effect.promise(() => toggle.click({ timeout: STEP }));
+        yield* pageBecomes(app, url, true);
+        yield* pageRuns(
+          app,
+          url,
+          `{ const next = document.body.cloneNode(true); next.inert = true; document.body.replaceWith(next); }`,
+        );
+        yield* Effect.promise(() => toggle.click({ timeout: STEP }));
+        yield* pageBecomes(app, url, false);
+        assert.strictEqual(yield* pageRuns(app, url, "document.body.inert"), true);
+        yield* pageRuns(app, url, "document.body.inert = false");
 
         // A bot that comes on the tab gets the page itself, and the button goes while it is there.
         yield* Effect.promise(() => toggle.click({ timeout: STEP }));
