@@ -215,37 +215,6 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
     if (at !== -1) recent.splice(at, 1);
   };
 
-  /**
-   * The pinned tabs first, then the others, each group's tabs together where
-   * its first one is; and a group left with no tab, in any window, is gone.
-   */
-  const settle = (order: Array<BrowserTabRef>) => {
-    const sorted = order.filter(pinned);
-    const placed = new Set<TabGroupId>();
-    for (const ref of order) {
-      if (pinned(ref)) continue;
-      const group = groupOf(ref);
-      if (group === null) sorted.push(ref);
-      else if (!placed.has(group)) {
-        placed.add(group);
-        sorted.push(...order.filter((each) => !pinned(each) && groupOf(each) === group));
-      }
-    }
-    order.splice(0, order.length, ...sorted);
-    const live = new Set([...held.values()].map((tab) => tab.group));
-    for (const id of groups.keys()) if (!live.has(id)) groups.delete(id);
-  };
-
-  /** The next color no group has, or the next in turn once every one is used. */
-  const nextColor = (): TabGroupColor => {
-    const used = new Set([...groups.values()].map((group) => group.color));
-    return (
-      botColors.find((color) => !used.has(color)) ??
-      botColors[groups.size % botColors.length] ??
-      "slate"
-    );
-  };
-
   /** The tab of `order` nearest `ref` that `skip` passes over: after it, else before it. */
   const nearest = (
     order: ReadonlyArray<BrowserTabRef>,
@@ -262,6 +231,52 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
     const group = groupOf(ref);
     const at = group === null ? undefined : groups.get(group);
     if (at !== undefined) at.collapsed = false;
+  };
+
+  /** Puts `ref` in front of `window`, opening a collapsed group it is in. */
+  const toFront = (window: Window, ref: BrowserTabRef) => {
+    window.front = ref;
+    unfold(ref);
+  };
+
+  /**
+   * The pinned tabs first, then the others, each group's tabs together where
+   * its first one is; and a group left with no tab, in any window, is gone.
+   * The tab in front is always seen: one a collapsed group took gives the
+   * front to the nearest tab shown, or, with none, opens its group.
+   */
+  const settle = (window: Window) => {
+    const { order } = window;
+    const sorted = order.filter(pinned);
+    const placed = new Set<TabGroupId>();
+    for (const ref of order) {
+      if (pinned(ref)) continue;
+      const group = groupOf(ref);
+      if (group === null) sorted.push(ref);
+      else if (!placed.has(group)) {
+        placed.add(group);
+        sorted.push(...order.filter((each) => !pinned(each) && groupOf(each) === group));
+      }
+    }
+    order.splice(0, order.length, ...sorted);
+    const live = new Set([...held.values()].map((tab) => tab.group));
+    for (const id of groups.keys()) if (!live.has(id)) groups.delete(id);
+    const { front } = window;
+    if (front !== null && folded(front)) {
+      const shown = nearest(order, front, folded);
+      if (shown === null) unfold(front);
+      else window.front = shown;
+    }
+  };
+
+  /** The next color no group has, or the next in turn once every one is used. */
+  const nextColor = (): TabGroupColor => {
+    const used = new Set([...groups.values()].map((group) => group.color));
+    return (
+      botColors.find((color) => !used.has(color)) ??
+      botColors[groups.size % botColors.length] ??
+      "slate"
+    );
   };
 
   /** `ref` takes the group of `opener`, beside which it goes, as Chrome's tabs opened from a group do. */
@@ -292,8 +307,8 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
     const pins = order.filter(pinned).length;
     const [lowest, highest] = at.pinned ? [0, pins] : [pins, order.length];
     order.splice(Math.min(highest, Math.max(lowest, Math.trunc(index))), 0, ref);
-    settle(order);
     at.window = id;
+    settle(window);
   };
 
   /**
@@ -381,7 +396,7 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
       insert(ref, id, besideOpener(id, beside === undefined ? null : opener));
       const window = windows.get(id);
       // A bot's new tab never takes the person's place from under them.
-      if (window !== undefined) window.front ??= ref;
+      if (window !== undefined && window.front === null) toFront(window, ref);
     },
     openedByPerson: (ref, isPrivate, opener, asked) => {
       // A window closed while the tab opened leaves it to the one used last.
@@ -398,14 +413,13 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
       joinOpener(ref, opener);
       insert(ref, into, besideOpener(into, opener));
       const window = windows.get(into);
-      if (window !== undefined) window.front ??= ref;
+      if (window !== undefined && window.front === null) toFront(window, ref);
     },
     put: (ref) => {
       const at = held.get(ref);
       const window = at === undefined ? undefined : windows.get(at.window);
       if (window === undefined) return;
-      window.front = ref;
-      unfold(ref);
+      toFront(window, ref);
       changed();
     },
     move: (ref, index, group) => {
@@ -418,7 +432,7 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
       at.group = joins ? group : null;
       take(ref);
       insert(ref, at.window, index);
-      if (wasFront) window.front = ref;
+      if (wasFront) toFront(window, ref);
       changed();
     },
     moveTo: (ref, to, index) => {
@@ -431,7 +445,7 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
       take(ref);
       at.group = null;
       insert(ref, id, index ?? window.order.length);
-      window.front = ref;
+      toFront(window, ref);
       if (from !== id) dropIfEmpty(from);
       changed();
     },
@@ -446,7 +460,7 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
       at.group = null;
       // Both ends meet at the line between the pinned tabs and the others.
       insert(ref, at.window, window.order.filter(pinned).length);
-      if (wasFront) window.front = ref;
+      if (wasFront) toFront(window, ref);
       changed();
     },
     groups: (id) => groupsIn(windows.get(id)?.order ?? []),
@@ -475,7 +489,7 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
       // Last of the group it joins; the first tab of a new one stays where it was, after the pinned.
       const last = order.findLastIndex((each) => groupOf(each) === id);
       insert(ref, at.window, last === -1 ? was : last + 1);
-      if (wasFront) window.front = ref;
+      if (wasFront) toFront(window, ref);
       changed();
       return id;
     },
@@ -483,9 +497,12 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
       const at = held.get(ref);
       const window = at === undefined ? undefined : windows.get(at.window);
       if (at === undefined || window === undefined || at.pinned) return;
+      // A group is one window's: one another window holds, as a file edited by hand may say, is not joined.
+      const home = windowOfGroup(group.id);
+      if (home !== undefined && home !== at.window) return;
       if (!groups.has(group.id)) groups.set(group.id, { ...group });
       at.group = group.id;
-      settle(window.order);
+      settle(window);
     },
     ungroup: (ref) => {
       const at = held.get(ref);
@@ -501,7 +518,7 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
       const last = order.findLastIndex((each) => groupOf(each) === group);
       // The first tab stays where it is, before the rest; any other goes after them.
       insert(ref, at.window, first || last === -1 ? was : last + 1);
-      if (wasFront) window.front = ref;
+      if (wasFront) toFront(window, ref);
       changed();
     },
     editGroup: (id, change) => {
@@ -563,7 +580,7 @@ export const makeStrip = (changed: () => void, windowId: () => BrowserWindowId):
       const wasFront = take(ref);
       held.delete(ref);
       const window = windows.get(at.window);
-      if (window !== undefined) settle(window.order);
+      if (window !== undefined) settle(window);
       dropIfEmpty(at.window);
       if (!at.private && at.url !== "") {
         reopenable.push(at.url);

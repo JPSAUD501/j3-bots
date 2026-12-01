@@ -143,6 +143,36 @@ export const groupAfterMove = (
   return was !== null && (before === was || after === was) ? was : null;
 };
 
+/**
+ * Where Ctrl+Shift+PgUp (`step` −1) or Ctrl+Shift+PgDn (1) takes `ref` in
+ * `order`, and the group it ends in, as Chrome's `MoveTabRelative` does (Read
+ * in Chromium's `tab_strip_model.cc` at 1e4f04e4): a tab at its group's edge
+ * first leaves the group where it is; one beside a group it is not in joins
+ * it where it is, or, the group collapsed, steps past all of it; a tab never
+ * crosses the line between the pinned tabs and the others. Null when the tab
+ * stays as it is.
+ */
+export const tabStep = (
+  order: ReadonlyArray<Grouped>,
+  ref: BrowserTabRef,
+  step: -1 | 1,
+  collapsed: (group: TabGroupId) => boolean,
+): { readonly index: number; readonly group: TabGroupId | null } | null => {
+  const at = order.findIndex((each) => each.ref === ref);
+  const tab = order[at];
+  if (tab === undefined) return null;
+  const neighbor = order[at + step];
+  const crosses = neighbor !== undefined && neighbor.pinned === tab.pinned;
+  const toward = crosses ? neighbor.group : null;
+  const moved = (index: number, group: TabGroupId | null) =>
+    index === at && group === tab.group ? null : { index, group };
+  if (toward === tab.group) return moved(crosses ? at + step : at, toward);
+  if (tab.group !== null || toward === null) return moved(at, null);
+  if (!collapsed(toward)) return moved(at, toward);
+  const members = order.flatMap((each, index) => (each.group === toward ? [index] : []));
+  return moved((step > 0 ? members.at(-1) : members[0]) ?? at, null);
+};
+
 /** `order` with `ref` taken out and put at `index` among the rest. */
 export const movedTo = <T extends { readonly ref: string }>(
   order: ReadonlyArray<T>,

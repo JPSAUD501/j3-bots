@@ -44,7 +44,7 @@ import { PageArea } from "./PageArea";
 import type { BarPresence } from "./presence/bar";
 import { SitePrompt, SitePromptStatus } from "./permissions/SitePrompt";
 import { frontOf, tabsHere, useDesktopBrowser, windowHere } from "./state";
-import { groupAfterMove, movedTo } from "./tabLayout";
+import { tabStep } from "./tabLayout";
 import { TabStrip } from "./TabStrip";
 import { Toolbar } from "./Toolbar";
 
@@ -203,7 +203,6 @@ export function DesktopBrowser({
       if (to !== undefined) command({ _tag: "show", tab: to.ref });
       return;
     }
-    const at = tabs.findIndex((each) => each.ref === ref);
     switch (pressed) {
       case "newTab":
         return command({ _tag: "open", private: false });
@@ -253,11 +252,9 @@ export function DesktopBrowser({
         return command({ _tag: "close", tab: ref });
       case "moveTabEarlier":
       case "moveTabLater": {
-        const index = at + (pressed === "moveTabEarlier" ? -1 : 1);
-        if (index < 0 || index >= tabs.length) return;
-        // A step past a group's edge leaves it, and one between two of its tabs joins it.
-        const group = groupAfterMove(movedTo(tabs, ref, index), ref, tab.group, collapsed);
-        return command({ _tag: "move", tab: ref, index, group });
+        const step = tabStep(tabs, ref, pressed === "moveTabEarlier" ? -1 : 1, collapsed);
+        if (step === null) return;
+        return command({ _tag: "move", tab: ref, index: step.index, group: step.group });
       }
       case "back":
         return command({ _tag: "back", tab: ref });

@@ -9,6 +9,7 @@ import {
   layoutStrip,
   listsTabs,
   type StripTab,
+  tabStep,
   WIDEST,
 } from "./tabLayout";
 
@@ -187,5 +188,42 @@ describe("the group a dropped tab ends in", () => {
         open,
       ),
     ).toBeNull();
+  });
+});
+
+describe("Ctrl+Shift+PgUp and PgDn, as in Chrome", () => {
+  const ref = (name: string) => BrowserTabRef.make(`tab_${name}`);
+  const tab = (name: string, group: string | null, pinned = false) => ({
+    ref: ref(name),
+    pinned,
+    group,
+  });
+  const open = () => false;
+
+  it("moves a tab one place among tabs of no group, and never past the pinned ones", () => {
+    const order = [tab("pin", null, true), tab("a", null), tab("b", null)];
+    expect(tabStep(order, ref("b"), -1, open)).toStrictEqual({ index: 1, group: null });
+    expect(tabStep(order, ref("a"), -1, open)).toBeNull();
+    expect(tabStep(order, ref("b"), 1, open)).toBeNull();
+  });
+
+  it("first takes a tab at its group's edge out of the group, where it is", () => {
+    const order = [tab("x", "trip"), tab("a", "trip"), tab("b", null)];
+    expect(tabStep(order, ref("x"), -1, open)).toStrictEqual({ index: 0, group: null });
+    expect(tabStep(order, ref("a"), 1, open)).toStrictEqual({ index: 1, group: null });
+    expect(tabStep(order, ref("x"), 1, open)).toStrictEqual({ index: 1, group: "trip" });
+  });
+
+  it("puts a tab beside an open group in it, where it is", () => {
+    const order = [tab("b", null), tab("a", "trip")];
+    expect(tabStep(order, ref("b"), 1, open)).toStrictEqual({ index: 0, group: "trip" });
+  });
+
+  it("steps past a collapsed group whole", () => {
+    const order = [tab("a", "work"), tab("c", "home"), tab("d", "home"), tab("b", null)];
+    const home = (group: string) => group === "home";
+    expect(tabStep(order, ref("b"), -1, home)).toStrictEqual({ index: 1, group: null });
+    const forward = [tab("b", null), tab("c", "home"), tab("d", "home")];
+    expect(tabStep(forward, ref("b"), 1, home)).toStrictEqual({ index: 2, group: null });
   });
 });

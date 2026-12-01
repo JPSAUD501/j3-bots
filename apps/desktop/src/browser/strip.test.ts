@@ -325,6 +325,36 @@ describe("groups of tabs", () => {
     strip.join(three, kept);
     assert.deepStrictEqual(grouped(strip, id), ["one:trip", "three:trip", "two"]);
     assert.deepStrictEqual(strip.groups(id), [kept]);
+    // The first tab, in front as it opened, gave the front to one the collapsed group leaves shown.
+    assert.strictEqual(strip.front(id), two);
+  });
+
+  it("opens a collapsed group again rather than hide the only tab to show in it", () => {
+    const { strip, id } = withTabs("one");
+    strip.join(one, { id: "kept-group", title: "trip", color: "teal", collapsed: true });
+    assert.strictEqual(strip.front(id), one);
+    assert.isFalse(strip.groupAt("kept-group")?.collapsed);
+  });
+
+  it("opens a collapsed group the tab in front is added to", () => {
+    const { strip, id } = withTabs("one", "two", "three");
+    const trip = groupOf(strip, "trip", one);
+    strip.put(three);
+    strip.editGroup(trip, { collapsed: true });
+    strip.group(three, trip);
+    assert.strictEqual(strip.front(id), three);
+    assert.isFalse(strip.groupAt(trip)?.collapsed);
+  });
+
+  it("keeps a group the last run kept in one window out of another a file names it in", () => {
+    const { strip, id } = withTabs("one", "two");
+    const other = windowWith(strip, "three");
+    const kept = { id: "kept-group", title: "trip", color: "teal", collapsed: false } as const;
+    strip.join(one, kept);
+    strip.join(three, kept);
+    assert.deepStrictEqual(grouped(strip, id), ["one:trip", "two"]);
+    assert.deepStrictEqual(grouped(strip, other), ["three"]);
+    assert.deepStrictEqual(strip.tabsOf("kept-group"), [one]);
   });
 
   it("keeps a group in its window: a tab moved to another leaves it, and joins none there", () => {
