@@ -338,6 +338,7 @@ const titleOptional: Feature = {
     en: "New bot, and Edit in a bot’s details.",
     "pt-BR": "Novo bot, e Editar nos detalhes de um bot.",
   },
+  pulls: [554],
 };
 
 export const v0_22_0: ReleaseNotes = {
