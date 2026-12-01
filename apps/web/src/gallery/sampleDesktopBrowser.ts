@@ -40,6 +40,7 @@ export const sampleBrowserState = (
     {
       id: SAMPLE_WINDOW,
       tabs: tabs.map((tab) => tab.ref),
+      groups: [],
       front,
       open: true,
       focused: false,
@@ -94,6 +95,7 @@ export const sampleDesktopTab = (
   failed: null,
   internal: null,
   pinned: false,
+  group: null,
   audible: false,
   muted: false,
   // Only the bakery has an icon: every other site shows its letter.
@@ -333,6 +335,7 @@ export function sampleDesktopBrowser(
     },
     onAutofill: () => () => {},
     onShortcut: () => () => {},
+    onEditGroup: () => () => {},
     suggest: ({ text }) =>
       Promise.resolve(
         text === ""

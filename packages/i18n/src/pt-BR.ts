@@ -656,6 +656,22 @@ const sentences = {
   "desktopBrowser.tabStrip.search.field": "Buscar nas suas abas",
   "desktopBrowser.tabStrip.search.none": "Nenhuma aba encontrada",
 
+  // Grupos de abas: desktopBrowser.tabGroups.*
+  "desktopBrowser.tabGroups.addToNew": "Adicionar aba a um novo grupo",
+  "desktopBrowser.tabGroups.addTo": "Adicionar aba a “{group}”",
+  "desktopBrowser.tabGroups.remove": "Remover do grupo",
+  "desktopBrowser.tabGroups.unnamed": "Grupo {color}",
+  "desktopBrowser.tabGroups.in": "Em {group}",
+  "desktopBrowser.tabGroups.count.one": "{count} aba",
+  "desktopBrowser.tabGroups.count.other": "{count} abas",
+  "desktopBrowser.tabGroups.collapse": "Recolher",
+  "desktopBrowser.tabGroups.expand": "Expandir",
+  "desktopBrowser.tabGroups.name": "Dê um nome ao grupo",
+  "desktopBrowser.tabGroups.color": "Cor",
+  "desktopBrowser.tabGroups.newTab": "Nova aba no grupo",
+  "desktopBrowser.tabGroups.ungroup": "Desagrupar",
+  "desktopBrowser.tabGroups.close": "Fechar grupo",
+
   // The page as it loads, and a page that did not open: desktopBrowser.loading.*
   "desktopBrowser.loading.notSecure": "Não seguro",
   "desktopBrowser.loading.notSecureHint":

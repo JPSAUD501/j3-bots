@@ -655,6 +655,22 @@ export const en = {
   "desktopBrowser.tabStrip.search.field": "Search your tabs",
   "desktopBrowser.tabStrip.search.none": "No tab matches",
 
+  // Groups of tabs: desktopBrowser.tabGroups.*
+  "desktopBrowser.tabGroups.addToNew": "Add tab to new group",
+  "desktopBrowser.tabGroups.addTo": "Add tab to “{group}”",
+  "desktopBrowser.tabGroups.remove": "Remove from group",
+  "desktopBrowser.tabGroups.unnamed": "{color} group",
+  "desktopBrowser.tabGroups.in": "In {group}",
+  "desktopBrowser.tabGroups.count.one": "{count} tab",
+  "desktopBrowser.tabGroups.count.other": "{count} tabs",
+  "desktopBrowser.tabGroups.collapse": "Collapse",
+  "desktopBrowser.tabGroups.expand": "Expand",
+  "desktopBrowser.tabGroups.name": "Name this group",
+  "desktopBrowser.tabGroups.color": "Color",
+  "desktopBrowser.tabGroups.newTab": "New tab in group",
+  "desktopBrowser.tabGroups.ungroup": "Ungroup",
+  "desktopBrowser.tabGroups.close": "Close group",
+
   // The page as it loads, and a page that did not open: desktopBrowser.loading.*
   "desktopBrowser.loading.notSecure": "Not secure",
   "desktopBrowser.loading.notSecureHint":

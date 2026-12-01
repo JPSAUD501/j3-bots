@@ -24,7 +24,8 @@ import {
 
 // The desktop's browser across a restart of the app: the shared tabs open
 // again, under the refs the server knows them by, in their order, a pinned
-// one pinned, a muted one muted, the history page as itself, and the server
+// one pinned, a muted one muted, grouped ones in their group, named, colored
+// and collapsed as it was, the history page as itself, and the server
 // takes them back where they were, none parked; a private tab does not come
 // back, nor a new tab that never went anywhere. Needs the web client built and a display (`xvfb-run`), as
 // the smoke does. No real site is touched.
@@ -130,17 +131,33 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const three = (opened?.tabs ?? []).find((tab) => tab.url === `${site}/three`);
         assert.isDefined(three);
         yield* ask(main, { _tag: "mute", tab: three.ref, muted: true });
+        // The first and the third go in a group, named, colored and collapsed.
+        const one = (opened?.tabs ?? []).find((tab) => tab.url === `${site}/one`);
+        assert.isDefined(one);
+        yield* ask(main, { _tag: "groupTab", tab: one.ref, group: null });
+        const made = yield* until(stateOf(main), (state) => state?.windows[0]?.groups.length === 1);
+        const trip = made?.windows[0]?.groups[0]?.id;
+        assert.isDefined(trip);
+        yield* ask(main, { _tag: "groupTab", tab: three.ref, group: trip });
+        yield* ask(main, { _tag: "editGroup", group: trip, title: "Trip", color: "teal" });
         yield* ask(main, { _tag: "openPage", page: "history" });
         yield* until(
           stateOf(main),
           (state) => state?.tabs.some((tab) => tab.internal === "history") === true,
         );
         yield* ask(main, { _tag: "open", private: false });
+        // With the new tab in front, the group collapses behind its chip.
+        yield* until(
+          stateOf(main),
+          (state) => state?.tabs.find((tab) => tab.ref === state.windows[0]?.front)?.url === "",
+        );
+        yield* ask(main, { _tag: "editGroup", group: trip, collapsed: true });
         const before = yield* until(
           stateOf(main),
           (state) =>
             state?.tabs[0]?.pinned === true &&
             state.tabs.some((tab) => tab.muted) &&
+            state.windows[0]?.groups[0]?.collapsed === true &&
             state.tabs.some((tab) => tab.url === "" && tab.internal === null),
         );
         const blank = (before?.tabs ?? []).filter(
@@ -149,14 +166,17 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         assert.lengthOf(blank, 1);
         const shared = (before?.tabs ?? []).filter((tab) => !tab.private && !blank.includes(tab));
         assert.deepStrictEqual(
-          shared.map((tab) => [tab.url, tab.pinned, tab.muted, tab.internal]),
+          shared.map((tab) => [tab.url, tab.pinned, tab.muted, tab.internal, tab.group]),
           [
-            [`${site}/two`, true, false, null],
-            [`${site}/one`, false, false, null],
-            [`${site}/three`, false, true, null],
-            ["", false, false, "history"],
+            [`${site}/two`, true, false, null, null],
+            [`${site}/one`, false, false, null, trip],
+            [`${site}/three`, false, true, null, trip],
+            ["", false, false, "history", null],
           ],
         );
+        assert.deepStrictEqual(before?.windows[0]?.groups, [
+          { id: trip, title: "Trip", color: "teal", collapsed: true },
+        ]);
         const onSite = <T extends { readonly url: string }>(tabs: ReadonlyArray<T>) =>
           tabs.filter((tab) => tab.url.startsWith(site));
         yield* until(serverTabs, (tabs) => onSite(tabs).length === 3);
@@ -181,9 +201,19 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             tab.pinned,
             tab.muted,
             tab.internal,
+            tab.group,
           ]),
-          shared.map((tab) => [tab.ref, tab.url, false, tab.pinned, tab.muted, tab.internal]),
+          shared.map((tab) => [
+            tab.ref,
+            tab.url,
+            false,
+            tab.pinned,
+            tab.muted,
+            tab.internal,
+            tab.group,
+          ]),
         );
+        assert.deepStrictEqual(after?.windows[0]?.groups, before?.windows[0]?.groups);
         const held = yield* until(
           serverTabs,
           (tabs) =>

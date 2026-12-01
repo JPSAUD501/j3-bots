@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BrowserTabRef } from "@j3-bots/contracts";
-import type { DesktopBrowserCommand, DesktopBrowserTab } from "@j3-bots/desktop-bridge";
+import type {
+  DesktopBrowserCommand,
+  DesktopBrowserTab,
+  DesktopTabGroup,
+} from "@j3-bots/desktop-bridge";
 import type { I18n } from "@j3-bots/i18n";
 
 // A tab's own menu, as the strip opens it on a right-click: what any browser
@@ -16,13 +20,17 @@ export type TabMenuEntry =
     }
   | { readonly kind: "separator" };
 
+/** How many other groups the menu offers to move a tab to, before the strip's own drag. */
+const GROUPS_OFFERED = 8;
+
 /**
- * The menu of `tab`, with `here` every tab of its window in order.
- * `canReopen`: a closed tab can be opened again.
+ * The menu of `tab`, with `here` every tab of its window in order and
+ * `groups` that window's groups. `canReopen`: a closed tab can be opened again.
  */
 export const tabMenuOf = (
   tab: DesktopBrowserTab,
   here: ReadonlyArray<DesktopBrowserTab>,
+  groups: ReadonlyArray<DesktopTabGroup>,
   canReopen: boolean,
   { t }: I18n,
 ): ReadonlyArray<TabMenuEntry> => {
@@ -37,6 +45,8 @@ export const tabMenuOf = (
   const index = here.findIndex((each) => each.ref === tab.ref);
   // Closing many leaves the pinned tabs: they close only one at a time, from here.
   const closable = (each: DesktopBrowserTab) => each.ref !== tab.ref && !each.pinned;
+  // Chrome's "Add tab to group" is a submenu; the drawn menu has none, so each group is a row.
+  const others = groups.filter((group) => group.id !== tab.group).slice(0, GROUPS_OFFERED);
   return [
     // A new tab beside it is as private as it is, as Chrome's beside an incognito one.
     item(t("desktopBrowser.tabStrip.newTabAfter"), {
@@ -47,6 +57,7 @@ export const tabMenuOf = (
     separator,
     item(t("desktopBrowser.reload"), { _tag: "reload", ...on }),
     item(t("desktopBrowser.tabStrip.duplicate"), { _tag: "duplicate", ...on }, tab.url !== ""),
+    separator,
     tab.pinned
       ? item(t("desktopBrowser.tabStrip.unpin"), { _tag: "pin", ...on, pinned: false })
       : item(t("desktopBrowser.tabStrip.pin"), { _tag: "pin", ...on, pinned: true }),
@@ -59,6 +70,22 @@ export const tabMenuOf = (
       { _tag: "moveToWindow", ...on, to: null },
       here.length > 1,
     ),
+    separator,
+    item(t("desktopBrowser.tabGroups.addToNew"), { _tag: "groupTab", ...on, group: null }),
+    ...others.map((group) =>
+      item(
+        t("desktopBrowser.tabGroups.addTo", {
+          group:
+            group.title === ""
+              ? t("desktopBrowser.tabGroups.unnamed", { color: t(`avatar.color.${group.color}`) })
+              : group.title,
+        }),
+        { _tag: "groupTab", ...on, group: group.id },
+      ),
+    ),
+    ...(tab.group === null
+      ? []
+      : [item(t("desktopBrowser.tabGroups.remove"), { _tag: "ungroupTab", ...on })]),
     separator,
     item(t("desktopBrowser.closeTab"), { _tag: "close", ...on }),
     item(

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { BrowserTabRef } from "@j3-bots/contracts";
 import { type SpringState, springs, springStep } from "@j3-bots/design-tokens";
 import { drive, reducedMotion } from "../../components/avatar/ticker";
 import type { Room } from "./tabLayout";
@@ -10,7 +9,8 @@ import type { Room } from "./tabLayout";
 // new tab opens from nothing where it goes, a closed one closes to nothing
 // where it was as the others close up, and the tab being dragged is drawn
 // under the pointer. The front tab's background slides from the tab it left
-// to the one it marks. Everything is on `transform`, `width` and `opacity`.
+// to the one it marks. A group's chip travels as a tab does, and the tabs of
+// a collapsed group shrink to nothing behind it, kept to open again. Everything is on `transform`, `width` and `opacity`.
 // Under reduced motion every value is at its target at once.
 
 const SPRING = springs.slide;
@@ -32,13 +32,15 @@ interface Channel {
 /** Where each tab goes this time. */
 interface Arrangement {
   /** Every tab drawn, with the room it goes to. */
-  readonly targets: ReadonlyMap<BrowserTabRef, Room>;
+  readonly targets: ReadonlyMap<string, Room>;
   /** The tabs closing: they shrink to nothing at their room's start. */
-  readonly leaving: ReadonlySet<BrowserTabRef>;
+  readonly leaving: ReadonlySet<string>;
+  /** The tabs of a collapsed group: they shrink to nothing, and stay. */
+  readonly folded: ReadonlySet<string>;
   /** The tab being dragged, and where its start is drawn. */
-  readonly held: { readonly ref: BrowserTabRef; readonly x: number } | null;
+  readonly held: { readonly ref: string; readonly x: number } | null;
   /** The tab whose background marks it as in front. */
-  readonly front: BrowserTabRef | null;
+  readonly front: string | null;
 }
 
 const at = (x: number): SpringState => ({ x, v: 0 });
@@ -57,13 +59,13 @@ const stepValue = (
 
 export interface StripMotion {
   /** The element of a tab, as React mounts it, or `null` as it goes. */
-  readonly tab: (ref: BrowserTabRef, element: HTMLElement | null) => void;
+  readonly tab: (ref: string, element: HTMLElement | null) => void;
   /** What holds the tabs, sized to them; and the front tab's background. */
   readonly layer: (element: HTMLElement | null) => void;
   readonly highlight: (element: HTMLElement | null) => void;
   readonly arrange: (arrangement: Arrangement) => void;
   /** Where a tab is drawn now, if it is. */
-  readonly drawnAt: (ref: BrowserTabRef) => Room | null;
+  readonly drawnAt: (ref: string) => Room | null;
   readonly stop: () => void;
 }
 
@@ -71,12 +73,12 @@ export interface StripMotion {
  * The motion of one strip. `gone` is told when a closing tab reaches
  * nothing, for the strip to stop drawing it.
  */
-export function stripMotion(gone: (ref: BrowserTabRef) => void): StripMotion {
-  const channels = new Map<BrowserTabRef, Channel>();
-  const elements = new Map<BrowserTabRef, HTMLElement>();
+export function stripMotion(gone: (ref: string) => void): StripMotion {
+  const channels = new Map<string, Channel>();
+  const elements = new Map<string, HTMLElement>();
   let layer: HTMLElement | null = null;
   let highlight: HTMLElement | null = null;
-  let front: BrowserTabRef | null = null;
+  let front: string | null = null;
   /** The front's background: from where it was as the front changed, to the tab it marks now. */
   let blend: { from: Room; t: SpringState } | null = null;
   let first = true;
@@ -84,7 +86,7 @@ export function stripMotion(gone: (ref: BrowserTabRef) => void): StripMotion {
 
   const rtl = () => layer !== null && getComputedStyle(layer).direction === "rtl";
 
-  const drawnRoom = (ref: BrowserTabRef | null): Room | null => {
+  const drawnRoom = (ref: string | null): Room | null => {
     const channel = ref === null ? undefined : channels.get(ref);
     return channel === undefined ? null : { x: channel.x.x, width: Math.max(0, channel.w.x) };
   };
@@ -123,7 +125,7 @@ export function stripMotion(gone: (ref: BrowserTabRef) => void): StripMotion {
 
   const step = (dt: number): boolean => {
     let moving = false;
-    const arrived: Array<BrowserTabRef> = [];
+    const arrived: Array<string> = [];
     for (const [ref, channel] of channels) {
       if (!channel.held) {
         const x = stepValue(channel.x, channel.to.x, dt, REST);
@@ -173,13 +175,14 @@ export function stripMotion(gone: (ref: BrowserTabRef) => void): StripMotion {
       highlight = element;
     },
     drawnAt: drawnRoom,
-    arrange: ({ targets, leaving, held, front: inFront }) => {
+    arrange: ({ targets, leaving, folded, held, front: inFront }) => {
       // Nothing plays as the strip first shows: its tabs are just there.
       const still = first || reducedMotion();
       first = false;
       for (const [ref, room] of targets) {
         const closing = leaving.has(ref);
-        const to = { x: room.x, w: closing ? 0 : room.width, o: closing ? 0 : 1 };
+        const gone = closing || folded.has(ref);
+        const to = { x: room.x, w: gone ? 0 : room.width, o: gone ? 0 : 1 };
         const channel = channels.get(ref);
         if (channel === undefined) {
           const from = still

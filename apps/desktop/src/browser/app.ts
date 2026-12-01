@@ -46,6 +46,7 @@ import {
   IPC_CHANNELS,
   CONTROLS_ROW,
   TAB_STRIP_MAGNETISM,
+  type TabGroupId,
 } from "@j3-bots/desktop-bridge";
 import { DesktopExtensions } from "@j3-bots/desktop-bridge/extensions";
 import * as Clock from "effect/Clock";
@@ -774,6 +775,7 @@ export const serveBrowser = (options: {
                   internal,
                   automated: tab.automated(),
                   pinned: at.pinned,
+                  group: at.group,
                   muted: tab.contents.isAudioMuted(),
                   device: browser.heardBy(ref),
                 },
@@ -784,9 +786,11 @@ export const serveBrowser = (options: {
           // A window with only private tabs, or none that went anywhere, leaves nothing to open.
           if (tabs.length === 0) return [];
           const front = strip.front(id);
+          const kept = new Set(tabs.flatMap((tab) => (tab.group === null ? [] : [tab.group])));
           return [
             {
               tabs,
+              groups: strip.groups(id).filter((group) => kept.has(group.id)),
               front: front !== null && tabs.some((tab) => tab.ref === front) ? front : null,
               place: placeOf(id),
             },
@@ -878,6 +882,7 @@ export const serveBrowser = (options: {
               },
         internal: url === "" ? at.internal : null,
         pinned: at.pinned,
+        group: at.group,
         audible: contents.isCurrentlyAudible(),
         muted: contents.isAudioMuted(),
         icon: browser.icon(ref),
@@ -900,6 +905,7 @@ export const serveBrowser = (options: {
       return {
         id,
         tabs: strip.order(id).filter((ref) => listed.has(ref)),
+        groups: strip.groups(id),
         front: front !== null && listed.has(front) ? front : null,
         open,
         focused: open && pane.window.isFocused(),
@@ -1983,6 +1989,16 @@ export const serveBrowser = (options: {
       pane.window.webContents.send(IPC_CHANNELS.browserContextMenu, encodeMenu(menu.value));
     };
 
+    /** Has the window of `group`, a group the person just made, open its editor. */
+    const editGroup = (group: TabGroupId) => {
+      const first = strip.tabsOf(group)[0];
+      const pane = first === undefined ? undefined : paneOf(first);
+      if (pane === undefined || pane.window.isDestroyed()) return;
+      // The keys go to the editor's name.
+      pane.window.webContents.focus();
+      pane.window.webContents.send(IPC_CHANNELS.browserEditGroup, group);
+    };
+
     /** The person is done with the drawn menu `id`: picked `chosen`, or closed it. */
     const menuDone = (id: string, chosen: number | null) => {
       const menu = drawnMenu;
@@ -2092,6 +2108,8 @@ export const serveBrowser = (options: {
             strip.openedByPerson(tab.ref, false, null, id);
             // Each goes last, so a pinned one is last of the pinned: the pinned come first, as kept.
             if (kept.pinned) strip.pin(tab.ref, true);
+            const group = keptWindow.groups.find((each) => each.id === kept.group);
+            if (group !== undefined) strip.join(tab.ref, group);
             if (kept.internal !== null) strip.showPage(tab.ref, kept.internal);
             if (kept.muted) tab.contents.setAudioMuted(true);
           }
@@ -2127,7 +2145,13 @@ export const serveBrowser = (options: {
       const id = strip.windowOf(ref);
       if (tab === null || id === undefined) return;
       const here = strip.order(id).flatMap((each) => tabNow(each) ?? []);
-      const entries = tabMenuOf(tab, here, strip.canReopen(), options.language.i18n());
+      const entries = tabMenuOf(
+        tab,
+        here,
+        strip.groups(id),
+        strip.canReopen(),
+        options.language.i18n(),
+      );
       drawMenu(
         ref,
         at,
@@ -2202,6 +2226,7 @@ export const serveBrowser = (options: {
       clearCache: () => electronSession.fromPartition(BROWSER_PARTITION).clearCache(),
       show,
       personWindow,
+      editGroup,
       tabMenu,
       menuDone,
       showAutofill: autofill.show,

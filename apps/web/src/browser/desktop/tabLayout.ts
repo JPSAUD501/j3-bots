@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BrowserTabRef } from "@j3-bots/contracts";
+import type { TabGroupId } from "@j3-bots/desktop-bridge";
 
 // Where each tab of a strip sits and how wide it is, as numbers the strip's
 // motion travels to. Tabs share the room the strip has, up to a browser's
 // usual width; with many they shrink to their icon, then the strip scrolls,
 // so every tab stays one click away. Only a strip too narrow for a handful
-// of icons lists the others in a menu.
+// of icons lists the others in a menu. A group's chip comes before its tabs
+// at the width of its name, and the tabs of a collapsed group take none.
 
 /** A pinned tab, and the narrowest any tab gets: its icon alone. */
 export const ICON_WIDTH = 36;
@@ -16,15 +18,22 @@ export const GAP = 2;
 /** Below this many icons in view, the strip keeps the tab in front and lists the others. */
 const FEWEST_IN_VIEW = 5;
 
+/** What the strip lays out: a tab, or a group's chip (`chip`, its width). */
 export interface StripTab {
-  readonly ref: BrowserTabRef;
+  readonly ref: string;
   readonly pinned: boolean;
+  /** A group's chip, this wide, in place of a tab. */
+  readonly chip?: number;
+  /** A tab of a collapsed group: at no width, with no gap after it. */
+  readonly folded?: boolean;
 }
 
 export interface Slot {
-  readonly ref: BrowserTabRef;
+  readonly ref: string;
   readonly x: number;
   readonly width: number;
+  readonly chip: boolean;
+  readonly folded: boolean;
 }
 
 /** A stretch of the strip. */
@@ -52,9 +61,10 @@ export const layoutStrip = (
   room: number,
   options: { readonly frozen?: number | null } = {},
 ): StripLayout => {
-  const pinned = tabs.filter((tab) => tab.pinned).length;
-  const others = tabs.length - pinned;
-  const spare = room - pinned * ICON_WIDTH - Math.max(0, tabs.length - 1) * GAP;
+  const shown = tabs.filter((tab) => tab.folded !== true);
+  const fixed = shown.reduce((sum, tab) => sum + (tab.chip ?? (tab.pinned ? ICON_WIDTH : 0)), 0);
+  const others = shown.filter((tab) => !tab.pinned && tab.chip === undefined).length;
+  const spare = room - fixed - Math.max(0, shown.length - 1) * GAP;
   const fair = Math.min(
     WIDEST,
     Math.max(ICON_WIDTH, Math.floor(others === 0 ? WIDEST : spare / others)),
@@ -64,8 +74,13 @@ export const layoutStrip = (
   const slots: Array<Slot> = [];
   let x = 0;
   for (const tab of tabs) {
-    const each = tab.pinned ? ICON_WIDTH : width;
-    slots.push({ ref: tab.ref, x, width: each });
+    const chip = tab.chip !== undefined;
+    if (tab.folded === true) {
+      slots.push({ ref: tab.ref, x, width: 0, chip, folded: true });
+      continue;
+    }
+    const each = tab.chip ?? (tab.pinned ? ICON_WIDTH : width);
+    slots.push({ ref: tab.ref, x, width: each, chip, folded: false });
     x += each + GAP;
   }
   const total = Math.max(0, x - GAP);
@@ -79,7 +94,8 @@ export const listsTabs = (count: number, room: number) =>
 /**
  * Where among `tabs` a tab whose middle is at `x` goes, from 0, as the
  * others are laid out without it: after every tab whose middle it passed,
- * and within its own side of the pinned tabs.
+ * and within its own side of the pinned tabs. A chip in `slots` takes room
+ * and is no tab; a collapsed group's tabs are passed with the end of its chip.
  */
 export const indexAt = (
   tabs: ReadonlyArray<StripTab>,
@@ -93,17 +109,74 @@ export const indexAt = (
   let start = 0;
   for (const slot of slots) {
     if (slot.ref === moving.ref) continue;
-    if (start + slot.width / 2 < x) passed += 1;
-    start += slot.width + GAP;
+    if (!slot.chip && start + slot.width / 2 < x) passed += 1;
+    if (!slot.folded) start += slot.width + GAP;
   }
   const pins = tabs.filter((tab) => tab.pinned && tab.ref !== moving.ref).length;
   return moving.pinned ? Math.min(passed, pins) : Math.max(passed, pins);
 };
 
-/** `order` with `ref` taken out and put at `index` among the rest. */
-export const movedTo = <T extends { readonly ref: BrowserTabRef }>(
-  order: ReadonlyArray<T>,
+/** A tab as a group's edge sees it. */
+interface Grouped {
+  readonly ref: BrowserTabRef;
+  readonly pinned: boolean;
+  readonly group: TabGroupId | null;
+}
+
+/**
+ * The group a tab dropped at its place in `order` ends in, as in Chrome:
+ * between two tabs of one group, that group, unless it is collapsed; still
+ * beside a tab of the group it was in, that one; else none. A pinned tab is
+ * in none.
+ */
+export const groupAfterMove = (
+  order: ReadonlyArray<Grouped>,
   ref: BrowserTabRef,
+  was: TabGroupId | null,
+  collapsed: (group: TabGroupId) => boolean,
+): TabGroupId | null => {
+  const index = order.findIndex((each) => each.ref === ref);
+  if (index === -1 || order[index]?.pinned === true) return null;
+  const before = order[index - 1]?.group ?? null;
+  const after = order[index + 1]?.group ?? null;
+  if (before !== null && before === after) return collapsed(before) ? null : before;
+  return was !== null && (before === was || after === was) ? was : null;
+};
+
+/**
+ * Where Ctrl+Shift+PgUp (`step` −1) or Ctrl+Shift+PgDn (1) takes `ref` in
+ * `order`, and the group it ends in, as Chrome's `MoveTabRelative` does (Read
+ * in Chromium's `tab_strip_model.cc` at 1e4f04e4): a tab at its group's edge
+ * first leaves the group where it is; one beside a group it is not in joins
+ * it where it is, or, the group collapsed, steps past all of it; a tab never
+ * crosses the line between the pinned tabs and the others. Null when the tab
+ * stays as it is.
+ */
+export const tabStep = (
+  order: ReadonlyArray<Grouped>,
+  ref: BrowserTabRef,
+  step: -1 | 1,
+  collapsed: (group: TabGroupId) => boolean,
+): { readonly index: number; readonly group: TabGroupId | null } | null => {
+  const at = order.findIndex((each) => each.ref === ref);
+  const tab = order[at];
+  if (tab === undefined) return null;
+  const neighbor = order[at + step];
+  const crosses = neighbor !== undefined && neighbor.pinned === tab.pinned;
+  const toward = crosses ? neighbor.group : null;
+  const moved = (index: number, group: TabGroupId | null) =>
+    index === at && group === tab.group ? null : { index, group };
+  if (toward === tab.group) return moved(crosses ? at + step : at, toward);
+  if (tab.group !== null || toward === null) return moved(at, null);
+  if (!collapsed(toward)) return moved(at, toward);
+  const members = order.flatMap((each, index) => (each.group === toward ? [index] : []));
+  return moved((step > 0 ? members.at(-1) : members[0]) ?? at, null);
+};
+
+/** `order` with `ref` taken out and put at `index` among the rest. */
+export const movedTo = <T extends { readonly ref: string }>(
+  order: ReadonlyArray<T>,
+  ref: string,
   index: number,
 ): ReadonlyArray<T> => {
   const moving = order.find((each) => each.ref === ref);

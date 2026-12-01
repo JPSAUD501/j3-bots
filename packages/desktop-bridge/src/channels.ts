@@ -224,6 +224,8 @@ export const IPC_CHANNELS = {
   browserAutofill: "j3bots:browser-autofill",
   /** From the main process: `BrowserShortcut`, pressed while a tab's page had the keys. */
   browserShortcut: "j3bots:browser-shortcut",
+  /** From the main process: a `TabGroupId`, the group whose editor the page opens, as a new one. */
+  browserEditGroup: "j3bots:browser-edit-group",
   /** `BrowserSuggestRequest`, answered with the address bar's `BrowserSuggestion`s. */
   browserSuggest: "j3bots:browser-suggest",
   /** `BrowserHistoryRequest`, answered with a `BrowserHistoryPage`. */
@@ -435,6 +437,8 @@ export interface DesktopBridge {
   readonly onBrowserAutofill: (listener: (autofill: unknown) => void) => () => void;
   /** Calls `listener` with each `BrowserShortcut`; answers a function that stops it. */
   readonly onBrowserShortcut: (listener: (shortcut: unknown) => void) => () => void;
+  /** Calls `listener` with each group (a `TabGroupId`) to edit; answers a function that stops it. */
+  readonly onBrowserEditGroup: (listener: (group: unknown) => void) => () => void;
   /** The address bar's suggestions for what is typed (a `BrowserSuggestRequest`). */
   readonly browserSuggest: (request: unknown) => Promise<unknown>;
   /** The history page's visits (a `BrowserHistoryRequest`). */
