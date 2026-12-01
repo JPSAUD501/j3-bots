@@ -29,12 +29,36 @@ const oneLook: Feature = {
   pulls: [553],
 };
 
+const pageKeys: Feature = {
+  title: {
+    en: "Sites keep their own shortcuts, and more of Chrome’s keys",
+    "pt-BR": "Os sites ficam com os seus atalhos, e mais teclas do Chrome",
+  },
+  body: [
+    {
+      en: "In the desktop app’s browser, a page hears a shortcut first, as in Chrome: a site that saves your work with Ctrl+S or has its own find on Ctrl+F does its own. Opening and closing tabs and windows, reopening a tab and Ctrl+Tab stay the browser’s.",
+      "pt-BR":
+        "No navegador do app para computador, a página ouve um atalho primeiro, como no Chrome: um site que salva o seu trabalho com Ctrl+S ou tem a própria busca no Ctrl+F faz a dele. Abrir e fechar abas e janelas, reabrir uma aba e Ctrl+Tab continuam sendo do navegador.",
+    },
+    {
+      en: "Ctrl+PgDn and Ctrl+PgUp move between tabs (also ⌥⌘→ and ⌥⌘← on a Mac), Alt+D and F6 go to the address, and Ctrl+Shift+R reloads a page from the network. In the address, Alt+Enter (⌘Return on a Mac) opens it in a new tab, and Ctrl+Enter makes a word a .com site.",
+      "pt-BR":
+        "Ctrl+PgDn e Ctrl+PgUp passam de uma aba para outra (também ⌥⌘→ e ⌥⌘← no Mac), Alt+D e F6 vão para o endereço, e Ctrl+Shift+R recarrega a página direto da rede. No endereço, Alt+Enter (⌘Return no Mac) abre numa aba nova, e Ctrl+Enter transforma uma palavra num site .com.",
+    },
+  ],
+  where: {
+    en: "The keyboard, in the desktop app’s browser.",
+    "pt-BR": "O teclado, no navegador do app para computador.",
+  },
+  pulls: [533],
+};
+
 export const v0_23_0: ReleaseNotes = {
   version: "0.23.0",
   summary: {
-    en: "The theme you pick stays, on every device: the computer, the phone and each address of your server show the same one, and Android no longer goes back to light. It pins T3 Code 0.1.13.",
+    en: "The theme you pick stays, on every device, and sites in the desktop app’s browser keep their own shortcuts. It pins T3 Code 0.1.13.",
     "pt-BR":
-      "O tema que você escolhe fica, em todos os dispositivos: o computador, o celular e cada endereço do seu servidor mostram o mesmo, e o Android não volta mais para o claro. Ela fixa o T3 Code 0.1.13.",
+      "O tema que você escolhe fica, em todos os dispositivos, e os sites no navegador do app para computador ficam com os próprios atalhos. Ela fixa o T3 Code 0.1.13.",
   },
   highlights: [
     {
@@ -45,11 +69,23 @@ export const v0_23_0: ReleaseNotes = {
       },
       feature: oneLook,
     },
+    {
+      text: {
+        en: "Sites in the desktop app’s browser keep their own shortcuts, as in Chrome.",
+        "pt-BR":
+          "Os sites no navegador do app para computador ficam com os próprios atalhos, como no Chrome.",
+      },
+      feature: pageKeys,
+    },
   ],
   areas: [
     {
       title: { en: "Appearance", "pt-BR": "Aparência" },
       features: [oneLook],
+    },
+    {
+      title: { en: "The browser", "pt-BR": "O navegador" },
+      features: [pageKeys],
     },
   ],
   updating: [
@@ -91,6 +127,13 @@ export const v0_23_0: ReleaseNotes = {
             en: "The desktop app’s windows following your look were checked on Linux, not yet in the Mac and Windows builds.",
             "pt-BR":
               "As janelas do app para computador seguindo o seu visual foram conferidas no Linux, ainda não nas versões para Mac e Windows.",
+          },
+        },
+        {
+          text: {
+            en: "A site keeping its own shortcuts, and Chrome’s other keys, in the Mac and Windows builds; the reload from the network and Alt+Enter and Ctrl+Enter in the address anywhere.",
+            "pt-BR":
+              "Um site ficar com os próprios atalhos, e as outras teclas do Chrome, nas versões para Mac e Windows; recarregar direto da rede e Alt+Enter e Ctrl+Enter no endereço em qualquer uma.",
           },
         },
       ],
