@@ -4,7 +4,7 @@ import type { ThemeId } from "@j3-bots/contracts";
 import { CheckIcon, PaletteIcon } from "lucide-react";
 import { useI18n } from "../app/context";
 import { usePreferences } from "../preferences/preferences";
-import { useShownThemes } from "../themes/ThemeRuntime";
+import { usePickTheme, useShownThemes } from "../themes/ThemeRuntime";
 import { Button } from "./ui/button";
 
 /**
@@ -18,6 +18,7 @@ export function ApplyThemeOffer({ themeId }: { readonly themeId: ThemeId }) {
   const { t } = useI18n();
   const { theme: appearance } = usePreferences();
   const themes = useShownThemes();
+  const pickTheme = usePickTheme();
   if (themes === null) return null;
   const offer = themeOffer(themeId, themes.themes.library, themes.themes.known, themes.shown);
   if (offer._tag === "waiting") return null;
@@ -39,7 +40,7 @@ export function ApplyThemeOffer({ themeId }: { readonly themeId: ThemeId }) {
   const { choice } = offer;
   const palette = themePalettes(choice.definition)[appearance];
   return (
-    <Button variant="outline" size="sm" onClick={() => void themes.intents.pickTheme(choice.id)}>
+    <Button variant="outline" size="sm" onClick={() => void pickTheme(choice.id)}>
       <PaletteIcon aria-hidden />
       {t("message.offer.applyTheme")}
       {/* The theme's own canvas and accent, so it is seen before it is applied. */}

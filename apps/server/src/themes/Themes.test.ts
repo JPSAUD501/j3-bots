@@ -176,10 +176,16 @@ it.effect(
       const second = yield* themes.save({ commandId: CommandId.make("cmd-2"), definition });
       assert.deepStrictEqual([first.id, second.id], ["ceu-de-marco", "ceu-de-marco-2"]);
 
+      // The person has picked no look yet: each device keeps its own.
+      assert.deepInclude(yield* themes.library, { theme: null, appearance: null });
       yield* themes.setDefault({ commandId: CommandId.make("cmd-3"), themeId: first.id });
-      assert.strictEqual((yield* themes.library).defaultTheme, "ceu-de-marco");
+      assert.deepInclude(yield* themes.library, {
+        theme: "ceu-de-marco",
+        defaultTheme: "ceu-de-marco",
+        appearance: null,
+      });
       yield* themes.remove({ commandId: CommandId.make("cmd-4"), themeId: first.id });
-      assert.strictEqual((yield* themes.library).defaultTheme, "palco");
+      assert.deepInclude(yield* themes.library, { theme: "palco", defaultTheme: "palco" });
 
       const missing = yield* themes
         .setDefault({ commandId: CommandId.make("cmd-5"), themeId: first.id })

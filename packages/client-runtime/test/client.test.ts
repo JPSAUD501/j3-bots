@@ -88,7 +88,7 @@ import { Devices } from "../src/stores/Devices.ts";
 import { type DraftFile, Drafts, type WindowContext } from "../src/stores/Drafts.ts";
 import { Presence } from "../src/stores/Presence.ts";
 import { Roster } from "../src/stores/Roster.ts";
-import { Themes } from "../src/stores/Themes.ts";
+import { type Look, Themes } from "../src/stores/Themes.ts";
 import { BotApps } from "../src/stores/BotApps.ts";
 import { Settings } from "../src/stores/Settings.ts";
 import { UsageData } from "../src/stores/UsageData.ts";
@@ -1773,9 +1773,10 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
     () =>
       acrossDevices((a, b) =>
         Effect.gen(function* () {
+          // The person has picked no look yet: each device keeps its own.
           const before = yield* waitFor(b.themes.look, (look) => look !== null);
           yield* waitFor(a.themes.look, (look) => look !== null);
-          assert.notStrictEqual(before?.appearance, "dark");
+          assert.deepStrictEqual(before, { kept: true, theme: null, appearance: null });
 
           // A picks dark while offline: A shows it at once, B what the server has.
           yield* a.network.set("offline");
@@ -1784,28 +1785,26 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
             startImmediately: true,
           });
           assert.strictEqual(a.themes.look.get()?.appearance, "dark");
-          assert.strictEqual(b.themes.look.get()?.appearance, before?.appearance);
+          assert.strictEqual(b.themes.look.get()?.appearance, null);
 
           // Once A is back, the server keeps it and B follows.
           yield* a.network.set("online");
           assert.strictEqual((yield* Fiber.join(picking))._tag, "done");
           yield* waitFor(b.themes.look, (look) => look?.appearance === "dark");
 
-          // B picks a theme; A follows, and keeps dark.
+          // B picks a theme; it shows on B as the server answers, whichever
+          // of the answer and the library comes first; A follows, and keeps dark.
           const ocean = ThemeId.make("oceano");
+          const look: Look = { kept: true, theme: ocean, appearance: "dark" };
           assert.strictEqual((yield* b.themes.pickTheme(ocean))._tag, "done");
-          assert.deepStrictEqual(b.themes.look.get(), { theme: ocean, appearance: "dark" });
-          yield* waitFor(a.themes.look, (look) => look?.theme === ocean);
-          assert.deepStrictEqual(a.themes.look.get(), { theme: ocean, appearance: "dark" });
+          assert.deepStrictEqual(b.themes.look.get(), look);
+          yield* waitFor(a.themes.look, (shown) => shown?.theme === ocean);
+          assert.deepStrictEqual(a.themes.look.get(), look);
 
           // A pick the server refuses shows the server's look again.
           const refused = yield* a.themes.pickTheme(ThemeId.make("never-saved"));
           assert.strictEqual(refused._tag, "failed");
-          assert.deepStrictEqual(a.themes.look.get(), { theme: ocean, appearance: "dark" });
-
-          // Back as it was, for the tests after this one on the same server.
-          yield* a.themes.pickAppearance(before?.appearance ?? "system");
-          yield* a.themes.pickTheme(before?.theme ?? ThemeId.make("palco"));
+          assert.deepStrictEqual(a.themes.look.get(), look);
         }),
       ),
   );

@@ -21,7 +21,7 @@ import { useBots } from "../presentation.tsx";
 import { PressScale } from "../press.tsx";
 import { Text, TextInput } from "../text.tsx";
 import { ThemePreview } from "../themes/ThemePreview.tsx";
-import { type ShownThemes, useShownThemes } from "../themes/ThemeRuntime.tsx";
+import { type ShownThemes, usePickTheme, useShownThemes } from "../themes/ThemeRuntime.tsx";
 import { useColor } from "../theme.ts";
 import { Body, Button, Centered } from "../ui.tsx";
 
@@ -35,8 +35,8 @@ const COLUMNS = 2;
  * the appearance this phone shows, the person's marked, picked by tapping
  * another, which every device of theirs then shows (decision 0149). Under
  * them, the one in use: what it is, and for a saved one, Delete. The operator
- * makes their own from two colors. Only on a server that keeps themes, which
- * keeps the pick.
+ * makes their own from two colors. Only on a server that keeps themes; one
+ * from before 0.23.0 leaves the pick this phone's own.
  */
 export function ThemesSection() {
   const themes = useShownThemes();
@@ -82,10 +82,11 @@ function Themes({
     });
   };
 
+  const pickTheme = usePickTheme();
   /** Shows `themeId` on every device; it shows here at once, and goes back if the server refuses it. */
   const pick = (themeId: ThemeId) => {
     setFailed(false);
-    void themes.client.pickTheme(themeId).then((result) => setFailed(result._tag === "failed"));
+    void pickTheme(themeId).then((result) => setFailed(result._tag === "failed"));
   };
 
   return (
@@ -228,6 +229,7 @@ type Props = NativeStackScreenProps<Screens, "themeForm">;
 export function ThemeFormScreen({ navigation, route }: Props) {
   const { t } = useI18n();
   const themes = useShownThemes();
+  const pickTheme = usePickTheme();
   const { themeId } = route.params;
   useLayoutEffect(() => {
     navigation.setOptions({ title: t("settings.themes.create.title") });
@@ -260,7 +262,7 @@ export function ThemeFormScreen({ navigation, route }: Props) {
       key={choice?.id ?? "new"}
       before={choice}
       save={themes.client.save}
-      apply={themes.client.pickTheme}
+      apply={pickTheme}
       onClose={navigation.goBack}
     />
   );
@@ -290,7 +292,7 @@ function ThemeForm({
 }: {
   readonly before: ThemeChoice | null;
   readonly save: ShownThemes["client"]["save"];
-  readonly apply: ShownThemes["client"]["pickTheme"];
+  readonly apply: ReturnType<typeof usePickTheme>;
   readonly onClose: () => void;
 }) {
   const { t } = useI18n();

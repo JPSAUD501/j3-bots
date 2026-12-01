@@ -17,6 +17,7 @@ vi.mock("../preferences/preferences", () => ({
   usePreferences: () => ({ appearance: "system", language: "en", theme: "light" }),
   showLook: () => {},
   showAppearance: () => {},
+  keepThemeId: () => {},
 }));
 
 declare global {
@@ -43,7 +44,7 @@ const themesShowing = (shown: string, known = true): ShownThemes => ({
     supported: true,
     library: known ? library : null,
     known,
-    look: known ? { theme: ThemeId.make(shown), appearance: "system" } : null,
+    look: known ? { kept: true, theme: ThemeId.make(shown), appearance: "system" } : null,
   },
   intents: {
     save: () => Promise.resolve({ _tag: "failed", failure: { _tag: "unexpected" } }),

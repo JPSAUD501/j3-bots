@@ -62,16 +62,16 @@ export const v0_23_0: ReleaseNotes = {
     },
     {
       text: {
-        en: "Your devices take the theme your server had for new devices, Palco unless you changed it, and follow the system’s light or dark until you pick. A theme or a light or dark look a device kept for itself is not carried over: the next one you pick, on any device, is the one everywhere.",
+        en: "Updating changes no device’s look: each keeps the theme and the light or dark look it had until you pick one. The first you pick, on any device, is then the one everywhere.",
         "pt-BR":
-          "Os seus dispositivos passam a usar o tema que o seu servidor tinha para dispositivos novos, o Palco se você não mudou, e seguem o claro ou escuro do sistema até você escolher. Um tema ou um visual claro ou escuro que um dispositivo guardava só para ele não é levado junto: o próximo que você escolher, em qualquer dispositivo, vale para todos.",
+          "Atualizar não muda o visual de nenhum dispositivo: cada um mantém o tema e o visual claro ou escuro que tinha até você escolher um. O primeiro que você escolher, em qualquer dispositivo, passa a valer para todos.",
       },
     },
     {
       text: {
-        en: "Until an app and its server are both on 0.23.0, the light or dark look stays each device’s own, as before, and an app from before 0.23.0 keeps its own theme too.",
+        en: "Until an app and its server are both on 0.23.0, the theme and the light or dark look stay each device’s own, as before.",
         "pt-BR":
-          "Enquanto um app e o servidor dele não estiverem os dois na 0.23.0, o visual claro ou escuro continua sendo de cada dispositivo, como antes, e um app anterior à 0.23.0 mantém o próprio tema também.",
+          "Enquanto um app e o servidor dele não estiverem os dois na 0.23.0, o tema e o visual claro ou escuro continuam sendo de cada dispositivo, como antes.",
       },
     },
   ],

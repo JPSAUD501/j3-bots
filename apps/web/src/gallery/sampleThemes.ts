@@ -23,6 +23,8 @@ const sampleBotTheme: SavedTheme = {
 export const sampleThemeLibrary: ThemeLibrary = {
   themes: [sampleBotTheme],
   defaultTheme: ThemeId.make("palco"),
+  theme: null,
+  appearance: null,
 };
 
 /** An id for a new theme from its name, numbered past the ones taken, as the server makes one. */
@@ -43,7 +45,8 @@ const freshId = (name: string, taken: ReadonlyArray<ThemeId>): ThemeId => {
 
 /** The look the sample server's `library` gives, as the client runtime's `look` does. */
 export const sampleLook = (library: ThemeLibrary): Look => ({
-  theme: library.defaultTheme,
+  kept: library.theme !== undefined && library.appearance !== undefined,
+  theme: library.theme ?? null,
   appearance: library.appearance ?? null,
 });
 
@@ -88,11 +91,12 @@ export const sampleThemesIntents = ({
       ...library,
       themes: library.themes.filter((theme) => theme.id !== themeId),
       defaultTheme: library.defaultTheme === themeId ? ThemeId.make("palco") : library.defaultTheme,
+      ...(library.theme === themeId ? { theme: ThemeId.make("palco") } : {}),
     });
     return Promise.resolve({ _tag: "done", value: undefined });
   },
   pickTheme: (themeId) => {
-    set({ ...get(), defaultTheme: themeId });
+    set({ ...get(), defaultTheme: themeId, theme: themeId });
     return Promise.resolve({ _tag: "done", value: undefined });
   },
   pickAppearance: (appearance) => {

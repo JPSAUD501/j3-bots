@@ -6,8 +6,8 @@
  * the palettes; this file is only the shape that travels. The server keeps
  * the themes the operator and the bots made; the eight built-ins live in
  * every client and are never sent. The person's look, the theme and light,
- * dark or the system's, is one, kept by the server, which every device
- * follows (decision 0149).
+ * dark or the system's, is one, kept by the server once the person picks it,
+ * and every device follows it (decision 0149).
  */
 import { BUILT_IN_THEME_IDS, THEME_CSS_MAX_LENGTH } from "@j3-bots/design-tokens";
 import * as Schema from "effect/Schema";
@@ -115,15 +115,20 @@ export type Appearance = typeof Appearance.Type;
 
 /**
  * What `themes.subscribe` sends: every saved theme, newest first, and the
- * person's look (decision 0149), which every device shows. `defaultTheme` is
- * its theme, a built-in or a saved theme, under the name it had when it was
- * only the theme a new device started with. `appearance` is absent from a
- * server before 0.23.0, where each device keeps its own.
+ * person's look (decision 0149), which every device shows.
+ *
+ * - `theme` and `appearance` are the look: null until the person picks each,
+ *   when a device keeps its own choice, and absent from a server before
+ *   0.23.0, which keeps no look, so a device keeps its own there too. Their
+ *   presence is what says a client may call `theme.setAppearance`.
+ * - `defaultTheme` is the theme a device that has none of its own shows while
+ *   `theme` is null, a built-in or a saved theme. Picking a theme sets it too.
  */
 export const ThemeLibrary = Schema.Struct({
   themes: Schema.Array(SavedTheme),
   defaultTheme: ThemeId,
-  appearance: Schema.optionalKey(Appearance),
+  theme: Schema.optionalKey(Schema.NullOr(ThemeId)),
+  appearance: Schema.optionalKey(Schema.NullOr(Appearance)),
 });
 export type ThemeLibrary = typeof ThemeLibrary.Type;
 
@@ -135,7 +140,7 @@ const command = { commandId: CommandId };
 /**
  * The saved themes and the person's look. A client calls these only on a
  * server whose roster snapshot carries `themes`, and `theme.setAppearance`
- * only on one whose library carries `appearance`.
+ * only on one whose library carries the key `appearance`.
  */
 export const ThemeRpcs = RpcGroup.make(
   /** The library now, then the whole library again after each change, whoever made it. */
@@ -153,13 +158,14 @@ export const ThemeRpcs = RpcGroup.make(
     error: CommandError,
   }),
   /**
-   * Deletes a saved theme, and its image. A look that named it goes back to
-   * the stock theme.
+   * Deletes a saved theme, and its image. A look or a default that named it
+   * goes back to the stock theme.
    */
   Rpc.make("theme.delete", { payload: { ...command, themeId: SavedThemeId }, error: CommandError }),
   /**
-   * The person's theme, on every device: a built-in or a saved theme.
-   * `NotFound("theme")` for an id that is neither.
+   * The person's theme, on every device, a built-in or a saved theme, and
+   * the default of a device that has none. `NotFound("theme")` for an id that
+   * is neither.
    */
   Rpc.make("theme.setDefault", { payload: { ...command, themeId: ThemeId }, error: CommandError }),
   /** The person's light, dark or the system's, on every device. */

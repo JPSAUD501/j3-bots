@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // @vitest-environment happy-dom
+import { ThemeId } from "@j3-bots/contracts";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { showAppearance } from "./preferences";
+import { keepThemeId, showAppearance } from "./preferences";
 
 const ocean = {
   id: "oceano",
@@ -15,6 +16,11 @@ const ocean = {
 
 describe("what this browser keeps of the person's look", () => {
   beforeEach(() => localStorage.clear());
+
+  it("keeps a theme this browser picked by its id, a theme named System included", () => {
+    keepThemeId(ThemeId.make("system"));
+    expect(localStorage.getItem("j3:theme")).toBe("system");
+  });
 
   it("keeps light or dark for the next first paint, and nothing for the system's", () => {
     showAppearance("dark");

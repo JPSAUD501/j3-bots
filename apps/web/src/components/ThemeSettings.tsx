@@ -16,7 +16,12 @@ import { cn } from "../lib/cn";
 import { useThemeCssApplies } from "../themes/useThemeCssApplies";
 import { usePreferences } from "../preferences/preferences";
 import { ThemePreview } from "../themes/ThemePreview";
-import { type ShownThemes, useShownThemes, useThemePicture } from "../themes/ThemeRuntime";
+import {
+  type ShownThemes,
+  usePickTheme,
+  useShownThemes,
+  useThemePicture,
+} from "../themes/ThemeRuntime";
 import { Button } from "./ui/button";
 import { Confirm } from "./ui/confirm";
 import { alertDialog, dialogBackdrop, dialogTitle } from "./ui/dialog";
@@ -27,7 +32,8 @@ import { lineField } from "./ui/field";
  * person's marked, picked by choosing another, which every device of theirs
  * then shows (decision 0149). Under them, the one in use: what it is, who
  * made it, and for a saved one, Delete. The operator makes their own from
- * two colors. Only on a server that keeps themes, which keeps the pick.
+ * two colors. Only on a server that keeps themes; one from before 0.23.0
+ * leaves the pick this device's own.
  */
 export function ThemeSettings({
   appearance,
@@ -74,10 +80,11 @@ function Themes({
     });
   };
 
+  const pickTheme = usePickTheme();
   /** Shows `themeId` on every device; it shows here at once, and goes back if the server refuses it. */
   const pick = (themeId: ThemeId) => {
     setFailed(false);
-    void themes.intents.pickTheme(themeId).then((result) => setFailed(result._tag === "failed"));
+    void pickTheme(themeId).then((result) => setFailed(result._tag === "failed"));
   };
 
   const saved = shown !== null && shown.origin._tag !== "built-in" ? shown : null;

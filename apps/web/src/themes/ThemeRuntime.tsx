@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { shownTheme, type ThemeChoice, themePalettes } from "@j3-bots/client-runtime/presentation";
-import type { Appearance } from "@j3-bots/contracts";
+import type { IntentResult } from "@j3-bots/client-runtime";
+import type { Appearance, ThemeId } from "@j3-bots/contracts";
 import type { Palette } from "@j3-bots/design-tokens";
 import {
   createContext,
@@ -11,7 +12,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { showAppearance, showLook } from "../preferences/preferences";
+import { keepThemeId, showAppearance, showLook, usePreferences } from "../preferences/preferences";
 import type { ThemesIntents, ThemesView } from "../shell/data";
 import { applyBackground } from "./look";
 import { lookOf } from "./lookOf";
@@ -100,14 +101,34 @@ export function useShownPalette(appearance: "light" | "dark"): Palette | undefin
   return shown === null ? undefined : themePalettes(shown.definition)[appearance];
 }
 
+const DONE: IntentResult = { _tag: "done", value: undefined };
+
+/**
+ * Picks `themeId` for the person (decision 0149): this page shows it at once,
+ * and every other device once the server has it. A server that keeps no look
+ * leaves it this browser's own. Answers whether the server took it.
+ */
+export function usePickTheme(): (themeId: ThemeId) => Promise<IntentResult> {
+  const themes = use(ShownThemesContext);
+  const kept = themes?.themes.look?.kept === true;
+  const pick = themes?.intents.pickTheme;
+  return useCallback(
+    (themeId: ThemeId) => {
+      keepThemeId(themeId);
+      return kept && pick !== undefined ? pick(themeId) : Promise.resolve(DONE);
+    },
+    [kept, pick],
+  );
+}
+
 /**
  * Picks `appearance` for the person (decision 0149): this page shows it at
  * once, and every other device once the server has it. A server that keeps
- * no appearance leaves it this browser's own.
+ * no look leaves it this browser's own.
  */
 export function usePickAppearance(): (appearance: Appearance) => void {
   const themes = use(ShownThemesContext);
-  const kept = themes !== null && themes.themes.look?.appearance != null;
+  const kept = themes?.themes.look?.kept === true;
   const pick = themes?.intents.pickAppearance;
   return useCallback(
     (appearance: Appearance) => {
@@ -122,8 +143,11 @@ export function usePickAppearance(): (appearance: Appearance) => void {
  * Shows on this page the person's look, which every device of theirs shows
  * (decisions 0104 and 0149): their theme, with its picture behind the
  * conversation, and light, dark or the system's, and gives the theme to
- * everything under it. Both are kept, so the next page starts in them. While
- * the library is on its way, the page keeps the look it started with.
+ * everything under it. Until the person picks each, which the server then
+ * keeps, this browser shows its own: the theme it picked, else the server's
+ * default, and the appearance it kept. Both are kept, so the next page starts
+ * in them. While the library is on its way, the page keeps the look it
+ * started with.
  */
 export function ThemeRuntime({
   themes,
@@ -134,7 +158,8 @@ export function ThemeRuntime({
   readonly intents: ThemesIntents;
   readonly children: ReactNode;
 }) {
-  const themeId = themes.look?.theme ?? null;
+  const own = usePreferences().themeId;
+  const themeId = themes.look?.theme ?? own;
   const appearance = themes.look?.appearance ?? null;
   const shown = useMemo(
     () => shownTheme(themeId, themes.library, themes.known),

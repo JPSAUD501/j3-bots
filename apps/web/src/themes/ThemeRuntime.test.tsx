@@ -7,6 +7,7 @@ import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import indexHtml from "../../index.html?raw";
 import { createTestRoot } from "../app/testRoot";
+import { keepThemeId, showAppearance } from "../preferences/preferences";
 import type { ThemesIntents } from "../shell/data";
 import { ThemeRuntime, usePickAppearance } from "./ThemeRuntime";
 
@@ -20,10 +21,14 @@ const pickAppearance = vi.fn((_: Appearance) =>
   Promise.resolve({ _tag: "done" as const, value: undefined }),
 );
 
+const pickTheme = vi.fn((_: ThemeId) =>
+  Promise.resolve({ _tag: "done" as const, value: undefined }),
+);
+
 const intents: ThemesIntents = {
   save: () => Promise.resolve({ _tag: "failed", failure: { _tag: "unexpected" } }),
   remove: () => Promise.resolve({ _tag: "done", value: undefined }),
-  pickTheme: () => Promise.resolve({ _tag: "done", value: undefined }),
+  pickTheme,
   pickAppearance,
   background: () => Promise.resolve({ _tag: "failed", reason: "not-found" }),
 };
@@ -82,6 +87,7 @@ beforeEach(() => {
   document.body.append(container);
   root = createTestRoot(container);
   pickAppearance.mockClear();
+  pickTheme.mockClear();
 });
 
 afterEach(() => {
@@ -93,20 +99,20 @@ afterEach(() => {
 
 describe("the person's look on a page", () => {
   it("shows what the server keeps, and the next page paints in it before the server answers", () => {
-    showing({ theme: ThemeId.make("grafite"), appearance: "dark" });
+    showing({ kept: true, theme: ThemeId.make("grafite"), appearance: "dark" });
     expect(document.documentElement.classList.contains("dark")).toBe(true);
     expect(firstPaint()).toEqual({ dark: true, light: false, theme: "grafite" });
   });
 
   it("follows a pick another device made", () => {
-    showing({ theme: ThemeId.make("grafite"), appearance: "dark" });
-    showing({ theme: ThemeId.make("oceano"), appearance: "light" });
+    showing({ kept: true, theme: ThemeId.make("grafite"), appearance: "dark" });
+    showing({ kept: true, theme: ThemeId.make("oceano"), appearance: "light" });
     expect(document.documentElement.classList.contains("light")).toBe(true);
     expect(firstPaint()).toEqual({ dark: false, light: true, theme: "oceano" });
   });
 
   it("keeps the look the page started in while the server's is on its way", () => {
-    showing({ theme: ThemeId.make("grafite"), appearance: "dark" });
+    showing({ kept: true, theme: ThemeId.make("grafite"), appearance: "dark" });
     act(() => root.unmount());
     root = createTestRoot(container);
     showing(null);
@@ -114,17 +120,34 @@ describe("the person's look on a page", () => {
   });
 
   it("shows a pick at once, and has the server keep it for every device", () => {
-    showing({ theme: ThemeId.make("palco"), appearance: "light" });
+    showing({ kept: true, theme: ThemeId.make("palco"), appearance: "light" });
     pickDark();
     expect(document.documentElement.classList.contains("dark")).toBe(true);
     expect(pickAppearance).toHaveBeenCalledWith("dark");
   });
 
-  it("keeps a pick to this browser on a server that keeps no appearance", () => {
-    showing({ theme: ThemeId.make("palco"), appearance: null });
+  it("keeps a pick to this browser on a server that keeps no look", () => {
+    showing({ kept: false, theme: null, appearance: null });
     pickDark();
     expect(document.documentElement.classList.contains("dark")).toBe(true);
     expect(firstPaint().dark).toBe(true);
     expect(pickAppearance).not.toHaveBeenCalled();
+  });
+
+  it("keeps this browser's own look until the person picks one, then follows it", () => {
+    // What this browser picked before the server kept a look, as 0.22 kept it.
+    showAppearance("dark");
+    keepThemeId(ThemeId.make("oceano"));
+    showing({ kept: true, theme: null, appearance: null });
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    expect(firstPaint()).toEqual({ dark: true, light: false, theme: "oceano" });
+    // Nothing of it goes to the server: the first pick, on any device, does.
+    expect(pickAppearance).not.toHaveBeenCalled();
+    expect(pickTheme).not.toHaveBeenCalled();
+
+    // The person picks on another device: this browser follows.
+    showing({ kept: true, theme: ThemeId.make("grafite"), appearance: "light" });
+    expect(document.documentElement.classList.contains("light")).toBe(true);
+    expect(firstPaint()).toEqual({ dark: false, light: true, theme: "grafite" });
   });
 });

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { type Appearance, type Language, LANGUAGES } from "@j3-bots/contracts";
+import { type Appearance, type Language, LANGUAGES, ThemeId } from "@j3-bots/contracts";
 import { createI18n, type I18n, resolveLocale } from "@j3-bots/i18n";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -9,15 +9,17 @@ import { useSyncExternalStore } from "react";
 import { Uniwind } from "uniwind";
 import { keepNightMode } from "./platform/nightMode.ts";
 
-// The appearance this phone shows, its language, and whether a conversation
-// shows its browsing bar. The appearance is the person's, which the server
-// keeps and every device follows (decision 0149, themes/ThemeRuntime.tsx):
-// the phone keeps the one it showed last, so the app starts in it before the
-// server answers. The language and the bar are the phone's own. The
-// appearance and the language default to following the system. They are the
-// phone's, not a pairing's: signing out keeps them. They are read
-// synchronously, before the first screen, from expo-sqlite's key-value store,
-// which is a database of its own.
+// The appearance this phone shows, the theme it picked, its language, and
+// whether a conversation shows its browsing bar. The appearance and the theme
+// are the person's once they pick them, which the server keeps and every
+// device follows (decision 0149, themes/ThemeRuntime.tsx); until then the
+// phone's own. The phone keeps the appearance it showed last, so the app
+// starts in it before the server answers. The language and the bar are the
+// phone's own. The appearance and the language default to following the
+// system, and the theme to the server's. They are the phone's, not a
+// pairing's: signing out keeps them. They are read synchronously, before the
+// first screen, from expo-sqlite's key-value store, which is a database of
+// its own.
 
 const AppearanceChoice = Schema.Literals(["system", "light", "dark"]);
 
@@ -27,12 +29,18 @@ export type LanguageChoice = typeof LanguageChoice.Type;
 const KEYS = {
   appearance: "j3:appearance",
   language: "j3:language",
+  theme: "j3:theme",
   browsingBar: "j3:browsing-bar",
 } as const;
 
 interface Preferences {
   readonly appearance: Appearance;
   readonly language: LanguageChoice;
+  /**
+   * The theme this phone picked, shown while the person has picked none the
+   * server keeps; null for the server's default.
+   */
+  readonly themeId: ThemeId | null;
   /**
    * A conversation shows its browsing bar while a bot is on a tab: on until
    * the person closes the bar, or turns it off in Settings, which turns it on again.
@@ -66,6 +74,7 @@ function writeStored(key: string, value: string | null) {
 let current: Preferences = {
   appearance: readStored(KEYS.appearance, AppearanceChoice, "system"),
   language: readStored(KEYS.language, LanguageChoice, "system"),
+  themeId: Option.getOrNull(Schema.decodeUnknownOption(ThemeId)(readRaw(KEYS.theme))),
   browsingBar: readRaw(KEYS.browsingBar) !== "off",
 };
 const listeners = new Set<() => void>();
@@ -98,6 +107,15 @@ export function showAppearance(appearance: Appearance): void {
   writeStored(KEYS.appearance, appearance === "system" ? null : appearance);
   apply(appearance);
   update({ ...current, appearance });
+}
+
+/**
+ * Keeps `themeId` as this phone's pick. The person picks one with
+ * `usePickTheme`, which comes here.
+ */
+export function keepThemeId(themeId: ThemeId): void {
+  writeStored(KEYS.theme, themeId);
+  update({ ...current, themeId });
 }
 
 export function setLanguage(language: LanguageChoice): void {

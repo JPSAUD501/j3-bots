@@ -18,27 +18,30 @@ import { Roster } from "./Roster.ts";
 import { loading, markStale, ready, type Synced } from "./synced.ts";
 
 /**
- * The person's look (decision 0149): the theme every device of theirs shows,
- * and light, dark or the system's, null from a server before 0.23.0, which
- * keeps none, so each device keeps its own.
+ * The person's look (decision 0149), as the server keeps it, with this
+ * device's picks on their way over it.
  */
 export interface Look {
-  readonly theme: ThemeId;
+  /**
+   * Whether the server keeps the person's look, as from 0.23.0: a pick goes
+   * to it and every device follows. A device keeps its own picks otherwise.
+   */
+  readonly kept: boolean;
+  /**
+   * The person's theme; null while they have picked none, or where the look
+   * is not kept: a device shows the theme it picked itself, or the library's
+   * `defaultTheme`.
+   */
+  readonly theme: ThemeId | null;
+  /** Light, dark or the system's; null likewise: a device keeps its own. */
   readonly appearance: Appearance | null;
 }
 
-/**
- * A pick on its way: shown before the server has it, until the call fails,
- * or the library shows what the server made of it.
- */
+/** A pick on its way: shown before the server has it, until the call fails or a library shows it. */
 interface Picking<A> {
   readonly value: A;
   /** Tells this pick from a later one of the same part. */
   readonly pick: number;
-  /** How many libraries had arrived when it was made. */
-  readonly after: number;
-  /** The server took it: the next library shows it, or what came after it. */
-  readonly taken: boolean;
 }
 
 interface Picks {
@@ -48,18 +51,21 @@ interface Picks {
 
 const NO_PICKS: Picks = { theme: null, appearance: null };
 
-/** One part of the look, as the picks hold it. */
+/** One part of the look: what a library says of it, and its pick. */
 interface Part<A> {
+  readonly of: (library: ThemeLibrary) => A | null | undefined;
   readonly get: (picks: Picks) => Picking<A> | null;
   readonly set: (picks: Picks, picking: Picking<A> | null) => Picks;
 }
 
 const THEME: Part<ThemeId> = {
+  of: (library) => library.theme,
   get: (picks) => picks.theme,
   set: (picks, theme) => ({ ...picks, theme }),
 };
 
 const APPEARANCE: Part<Appearance> = {
+  of: (library) => library.appearance,
   get: (picks) => picks.appearance,
   set: (picks, appearance) => ({ ...picks, appearance }),
 };
@@ -85,23 +91,28 @@ export class Themes extends Context.Service<
       themeId?: ThemeId,
     ) => Effect.Effect<IntentResult<SavedTheme>>;
     readonly remove: (themeId: ThemeId) => Effect.Effect<IntentResult>;
-    /** Shows `themeId` on every device of the person's. */
+    /** Shows `themeId` on every device of the person's, on a server that keeps the look. */
     readonly pickTheme: (themeId: ThemeId) => Effect.Effect<IntentResult>;
-    /** Shows `appearance` on every device, on a server whose look has one. */
+    /** Shows `appearance` on every device of the person's, on a server that keeps the look. */
     readonly pickAppearance: (appearance: Appearance) => Effect.Effect<IntentResult>;
   }
 >()("@j3-bots/client-runtime/stores/Themes") {}
 
 /** The look `library` gives, with `picks` over it. */
-const lookOf = (library: ThemeLibrary, picks: Picks): Look => ({
-  theme: picks.theme?.value ?? library.defaultTheme,
-  appearance:
-    library.appearance === undefined ? null : (picks.appearance?.value ?? library.appearance),
-});
+const lookOf = (library: ThemeLibrary, picks: Picks): Look =>
+  library.theme === undefined || library.appearance === undefined
+    ? { kept: false, theme: null, appearance: null }
+    : {
+        kept: true,
+        theme: picks.theme?.value ?? library.theme,
+        appearance: picks.appearance?.value ?? library.appearance,
+      };
 
-/** `picking` once a library arrived: gone if the server had taken it, kept if not yet. */
-const settled = <A>(picking: Picking<A> | null): Picking<A> | null =>
-  picking?.taken === true ? null : picking;
+/** `picks` once `library` arrived: a pick it shows is the server's now. */
+const settled = (picks: Picks, library: ThemeLibrary): Picks => ({
+  theme: picks.theme?.value === library.theme ? null : picks.theme,
+  appearance: picks.appearance?.value === library.appearance ? null : picks.appearance,
+});
 
 export const layer = Layer.effect(
   Themes,
@@ -111,7 +122,6 @@ export const layer = Layer.effect(
     const roster = yield* Roster;
     const state = new Cell<Synced<ThemeLibrary>>(loading);
     const picks = new Cell<Picks>(NO_PICKS);
-    let libraries = 0;
     let lastPick = 0;
 
     const look = new Cell<Look | null>(null);
@@ -122,6 +132,7 @@ export const layer = Layer.effect(
       if (
         next === null ||
         shown === null ||
+        next.kept !== shown.kept ||
         next.theme !== shown.theme ||
         next.appearance !== shown.appearance
       ) {
@@ -133,11 +144,9 @@ export const layer = Layer.effect(
 
     const arrived = (library: ThemeLibrary) =>
       Effect.sync(() => {
-        libraries += 1;
         // The library first: a pick it settles shows the same from it.
         state.set(ready(library));
-        const { theme, appearance } = picks.get();
-        picks.set({ theme: settled(theme), appearance: settled(appearance) });
+        picks.set(settled(picks.get(), library));
       });
 
     yield* connection
@@ -177,8 +186,8 @@ export const layer = Layer.effect(
 
     /**
      * Shows `value` as `part` of the look at once, and has the server keep
-     * it with `send`. A failure shows the server's again; a later pick of the
-     * same part takes this one's place.
+     * it with `send`, until a library shows it. A failure shows the server's
+     * again; a later pick of the same part takes this one's place.
      */
     const picked = Effect.fn("Themes.picked")(function* <A>(
       part: Part<A>,
@@ -187,16 +196,16 @@ export const layer = Layer.effect(
     ) {
       lastPick += 1;
       const pick = lastPick;
-      const after = libraries;
-      picks.update((current) => part.set(current, { value, pick, after, taken: false }));
+      picks.update((current) => part.set(current, { value, pick }));
       const result = yield* send(yield* actions.commandId);
       picks.update((current) => {
         const picking = part.get(current);
         if (picking === null || picking.pick !== pick) return current;
-        // The server tells every socket before it answers: a library that
-        // arrived since the pick shows it, or what came after it.
-        const done = result._tag === "failed" || libraries > picking.after;
-        return part.set(current, done ? null : { ...picking, taken: true });
+        // The answer can come before the library that shows the pick, or
+        // after it: the pick stays until a library shows it, unless one did.
+        const library = state.get();
+        const shown = library._tag === "ready" && part.of(library.value) === value;
+        return result._tag === "failed" || shown ? part.set(current, null) : current;
       });
       return result;
     });

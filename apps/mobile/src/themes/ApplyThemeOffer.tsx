@@ -8,7 +8,7 @@ import { Icon } from "../components/Icon.tsx";
 import { useI18n } from "../i18n.ts";
 import { PressScale } from "../press.tsx";
 import { Text } from "../text.tsx";
-import { useShownThemes } from "./ThemeRuntime.tsx";
+import { usePickTheme, useShownThemes } from "./ThemeRuntime.tsx";
 
 /**
  * A bot's offer of a theme, under its message (decision 0104): saving a theme
@@ -27,6 +27,7 @@ export function ApplyThemeOffer({
   const { t } = useI18n();
   const appearance = useColorScheme() === "dark" ? "dark" : "light";
   const themes = useShownThemes();
+  const pickTheme = usePickTheme();
   if (themes === null) return null;
   const offer = themeOffer(themeId, themes.library, themes.known, themes.shown);
   if (offer._tag === "waiting") return null;
@@ -54,7 +55,7 @@ export function ApplyThemeOffer({
       <PressScale
         accessibilityRole="button"
         accessibilityLabel={t("message.offer.applyTheme")}
-        onPress={() => void themes.client.pickTheme(choice.id)}
+        onPress={() => void pickTheme(choice.id)}
         className="min-h-11 flex-row items-center gap-2 rounded-pill border border-input bg-surface px-4"
       >
         <Icon icon={Palette} size={16} color="accent-foreground" />

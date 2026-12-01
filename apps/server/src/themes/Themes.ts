@@ -106,8 +106,8 @@ const idStem = (name: string): string => {
 
 /**
  * The themes the operator and the bots saved (decision 0104), and the
- * person's look, which every device shows (decision 0149): their theme and
- * light, dark or the system's. A theme is its definition;
+ * person's look, which every device shows once they pick it (decision 0149):
+ * their theme and light, dark or the system's. A theme is its definition;
  * every client derives its palettes with `@j3-bots/design-tokens`, as the
  * server checks them here, so a theme saved is one every client can show.
  * The eight built-ins live in the clients and are never stored.
@@ -133,12 +133,15 @@ export class Themes extends Context.Service<
       readonly themeId?: ThemeId;
       readonly definition: ThemeDefinition;
     }) => Effect.Effect<SavedTheme, Invalid | NotFound | Conflict>;
-    /** Deletes a saved theme and its image; a look that named it takes the stock theme. */
+    /** Deletes a saved theme and its image; the look and the default that named it take the stock theme. */
     readonly remove: (input: {
       readonly commandId: CommandId;
       readonly themeId: ThemeId;
     }) => Effect.Effect<void, NotFound | Conflict>;
-    /** The person's theme, on every device. `NotFound("theme")` for none. */
+    /**
+     * The person's theme, on every device, and the default a device of an
+     * older client starts with. `NotFound("theme")` for none.
+     */
     readonly setDefault: (input: {
       readonly commandId: CommandId;
       readonly themeId: ThemeId;
@@ -198,8 +201,12 @@ export const layer = Layer.effect(
     });
     const lookRow = SqlSchema.findOne({
       Request: Schema.Void,
-      Result: Schema.Struct({ default_theme: ThemeId, appearance: Appearance }),
-      execute: () => sql`SELECT default_theme, appearance FROM settings`,
+      Result: Schema.Struct({
+        default_theme: ThemeId,
+        theme: Schema.NullOr(ThemeId),
+        appearance: Schema.NullOr(Appearance),
+      }),
+      execute: () => sql`SELECT default_theme, theme, appearance FROM settings`,
     });
     const countRow = SqlSchema.findOne({
       Request: Schema.Void,
@@ -229,6 +236,7 @@ export const layer = Layer.effect(
       return {
         themes: rows.map(toSaved),
         defaultTheme: look.default_theme,
+        theme: look.theme,
         appearance: look.appearance,
       } satisfies ThemeLibrary;
     }).pipe(Effect.orDie);
@@ -328,6 +336,9 @@ export const layer = Layer.effect(
             UPDATE settings SET default_theme = ${DEFAULT_THEME_ID}
             WHERE default_theme = ${input.themeId}
           `.pipe(Effect.orDie);
+          yield* sql`
+            UPDATE settings SET theme = ${DEFAULT_THEME_ID} WHERE theme = ${input.themeId}
+          `.pipe(Effect.orDie);
         }),
       });
       yield* publish;
@@ -344,7 +355,9 @@ export const layer = Layer.effect(
         result: Schema.Void,
         apply: Effect.gen(function* () {
           if (!(yield* exists(input.themeId))) return yield* new NotFound({ resource: "theme" });
-          yield* sql`UPDATE settings SET default_theme = ${input.themeId}`.pipe(Effect.orDie);
+          yield* sql`
+            UPDATE settings SET default_theme = ${input.themeId}, theme = ${input.themeId}
+          `.pipe(Effect.orDie);
         }),
       });
       yield* publish;
