@@ -17,10 +17,10 @@ describe("helloEvents", () => {
         Effect.gen(function* () {
           const told = yield* PubSub.unbounded<string>();
           const link = yield* helloEvents(told);
-          // The hello reads the tabs: one, as the restored tabs are still opening.
+          // The hello reads the tabs: one.
           const hello = yield* link.hello(Effect.succeed(["one"]));
           assert.deepStrictEqual(hello, ["one"]);
-          // The server syncs and matches meanwhile; the next tab opens, and the first one's page arrives.
+          // The server syncs and matches meanwhile; a pop-up opens, and the first tab's page arrives.
           yield* PubSub.publish(told, "opened two");
           yield* PubSub.publish(told, "one at its page");
           assert.deepStrictEqual(yield* first(link.events, 2), ["opened two", "one at its page"]);

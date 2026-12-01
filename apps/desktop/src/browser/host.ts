@@ -9,6 +9,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import {
   driverTabCalls,
+  helloEvents,
   type IconNetwork,
   makeIconFetch,
   makeSiteIcons,
@@ -56,7 +57,6 @@ import {
 import type { BrowserPresence } from "@j3-bots/desktop-bridge";
 import { cookieKeyOf, makeCookieLedger } from "./cookies.ts";
 import { freeName, savedName } from "./files.ts";
-import { helloEvents } from "./helloEvents.ts";
 import { followIcon } from "./icons.ts";
 import { BROWSER_PARTITION, PRIVATE_PARTITION_PREFIX, pageMayGo } from "./policy.ts";
 import { makeTabDrawing, type TabDrawing } from "./presence.ts";

@@ -13,6 +13,7 @@ export {
   type PointerReporter,
 } from "./driver/DriverPage.ts";
 export { hostErrorOf } from "./driver/errors.ts";
+export { type HelloEvents, helloEvents } from "./helloEvents.ts";
 export { withoutBoxes, withoutFrameBoxes } from "./driver/frameBoxes.ts";
 export { asksForPassword, fillSignIn, watchSignIns } from "./driver/pageScripts.ts";
 export { formFillResultOf, pageValues } from "./driver/formFill.ts";

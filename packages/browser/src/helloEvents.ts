@@ -17,8 +17,7 @@ export interface HelloEvents<A> {
  * The events a host tells over one link, none lost after its hello. The
  * server asks for them only once it has taken the hello in, which takes it
  * a while (it syncs the sign-ins and matches the tabs first): what the host
- * tells meanwhile, as a tab opening again after a restart or its page
- * arriving, waits for the server rather than going to no one. What the
+ * tells meanwhile, as a pop-up opening or a page arriving, waits for the server rather than going to no one. What the
  * hello already said may come again, which only tells the server what it
  * knows. Kept for as long as the link's scope lives, a hello's for as long
  * as no later hello replaces it.
