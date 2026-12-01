@@ -26,8 +26,12 @@ import { makePdf } from "./pageFiles.ts";
 // as one MHTML file, Ctrl+U opens its source in a new tab, and a PDF is saved
 // as the PDF it is. A page that takes Ctrl+S for itself keeps it, as in
 // Chrome, while Ctrl+T stays the browser's; Alt+D and Ctrl+PgUp from the page
-// work as in Chrome. Needs the web client built and a display (`xvfb-run`),
-// as the smoke does. No real site is touched.
+// work as in Chrome. A key a page leaves acts once, never again through the
+// app's menu: Ctrl+R reloads once, F11 fills the screen, and Ctrl+W there
+// closes the tab, not the window; and a document the page keys' preload does
+// not run in, after one it ran in, leaves the browser its keys. Needs the web
+// client built and a display (`xvfb-run`), as the smoke does. No real site is
+// touched.
 
 const PAGE = `<!doctype html><html><head><title>Saved Page</title></head>
 <body style="margin:0"><p style="height:200px;margin:0">Kept word</p>
@@ -42,6 +46,29 @@ addEventListener("keydown", (event) => {
   document.getElementById("heard").textContent += " " + event.key;
 });
 </script></body></html>`;
+
+/** A document whose policy sandboxes it, which Chromium runs no preload in. */
+const SANDBOXED = {
+  type: "text/html",
+  body: `<!doctype html><html><head><title>Sandboxed</title></head><body>Sandboxed page</body></html>`,
+  headers: { "content-security-policy": "sandbox" },
+};
+/** A page that leaves every key to the browser. */
+const PLAIN = `<!doctype html><html><head><title>Plain</title></head><body>Plain page</body></html>`;
+
+/** Whether the browser's windows fill the screen, one for each. */
+const browserFullScreen = (app: ElectronApplication) =>
+  Effect.promise(() =>
+    app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()
+        .filter(
+          (window) =>
+            !window.isDestroyed() &&
+            URL.parse(window.webContents.getURL())?.pathname === "/browser",
+        )
+        .map((window) => window.isFullScreen()),
+    ),
+  );
 
 /** Whether the file at `file` holds every one of `words`, once it is there. */
 const savedWith = (file: string, words: ReadonlyArray<string>) =>
@@ -122,7 +149,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   excludeTestServices: true,
 })("saving a page and its source in the desktop app's browser", (it) => {
   it.effect(
-    "saves the page with its files and as one file, shows its source, and leaves a site its Ctrl+S",
+    "saves the page with its files and as one file, shows its source, and leaves a site its keys",
     () =>
       Effect.gen(function* () {
         const origin = yield* Server.origin;
@@ -136,15 +163,21 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const saved = yield* fs.makeTempDirectoryScoped({ prefix: "j3-desktop-saved-" });
         const server = yield* Schema.decodeEffect(ServerOrigin)(origin.origin);
         const pdf = makePdf(["A saved PDF."]);
-        const site = yield* fakeSite((path) =>
-          path === "/frame"
+        let plainLoads = 0;
+        const site = yield* fakeSite((path) => {
+          if (path === "/sandboxed") return SANDBOXED;
+          if (path === "/plain") {
+            plainLoads += 1;
+            return PLAIN;
+          }
+          return path === "/frame"
             ? FRAME
             : path === "/editor"
               ? EDITOR
               : path === "/doc.pdf"
                 ? { type: "application/pdf", body: pdf }
-                : PAGE,
-        );
+                : PAGE;
+        });
         const url = `${site}/`;
 
         const app = yield* launch(profile, [linkTo({ _tag: "pair", server, code })]);
@@ -284,6 +317,71 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             .first()
             .waitFor({ timeout: STEP }),
         );
+
+        // A key a page leaves acts once: the app's menu, which has Ctrl+R, F11 and Ctrl+W too,
+        // does not act on it again.
+        const plain = `${site}/plain`;
+        yield* Effect.promise(async () => {
+          await page
+            .getByRole("combobox", { name: "Search or type an address" })
+            .first()
+            .click({ timeout: STEP });
+          await page.keyboard.insertText(plain);
+          await page.keyboard.press("Enter");
+          await page.getByRole("tab", { name: "Plain" }).first().waitFor({ timeout: STEP });
+        });
+        yield* textAt(app, plain);
+        const loaded = plainLoads;
+        yield* pressInPage(app, plain, "R");
+        yield* Effect.sync(() => plainLoads).pipe(
+          Effect.filterOrFail(
+            (loads) => loads > loaded,
+            () => "not reloaded",
+          ),
+          Effect.retry(Schedule.spaced("100 millis")),
+          Effect.timeout(STEP),
+        );
+        yield* Effect.sleep("1 second");
+        assert.strictEqual(plainLoads, loaded + 1);
+
+        yield* pressInPage(app, plain, "F11", []);
+        yield* browserFullScreen(app).pipe(
+          Effect.filterOrFail(
+            (windows) => windows.includes(true),
+            () => "not full screen",
+          ),
+          Effect.retry(Schedule.spaced("100 millis")),
+          Effect.timeout(STEP),
+        );
+        yield* Effect.sleep("1 second");
+        assert.deepStrictEqual(yield* browserFullScreen(app), [true]);
+
+        // In full screen the page hears Ctrl+W first; left, it closes the tab and no more.
+        const open = yield* Effect.promise(() => page.getByRole("tab").count());
+        yield* pressInPage(app, plain, "W");
+        yield* Effect.promise(() =>
+          page
+            .getByRole("tab")
+            .nth(open - 1)
+            .waitFor({ state: "detached", timeout: STEP }),
+        );
+        yield* Effect.sleep("1 second");
+        assert.deepStrictEqual(yield* browserFullScreen(app), [true]);
+
+        // The tab in front showed a page that listens; at a document that cannot, Ctrl+D is
+        // the browser's at once, and the star keeps the page.
+        const sandboxed = `${site}/sandboxed`;
+        yield* Effect.promise(async () => {
+          await page
+            .getByRole("combobox", { name: "Search or type an address" })
+            .first()
+            .click({ timeout: STEP });
+          await page.keyboard.insertText(sandboxed);
+          await page.keyboard.press("Enter");
+          await page.getByRole("tab", { name: "Sandboxed" }).first().waitFor({ timeout: STEP });
+        });
+        yield* pressInPage(app, sandboxed, "D");
+        yield* Effect.promise(() => page.getByText("Bookmark added").waitFor({ timeout: STEP }));
       }),
     180_000,
   );

@@ -176,6 +176,8 @@ export const openToken = (page: Page, sealed: string) =>
 export interface FakeFile {
   readonly type: string;
   readonly body: string | Uint8Array;
+  /** Headers besides its type, as a `Content-Security-Policy`. */
+  readonly headers?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -188,7 +190,7 @@ export const fakeSite = (page: string | ((path: string) => string | FakeFile)) =
       const server = NodeHttp.createServer((request, response) => {
         const served = typeof page === "string" ? page : page(request.url ?? "/");
         const file = typeof served === "string" ? { type: "text/html", body: served } : served;
-        response.writeHead(200, { "content-type": file.type }).end(file.body);
+        response.writeHead(200, { ...file.headers, "content-type": file.type }).end(file.body);
       });
       server.once("error", (cause) => resume(Effect.die(cause)));
       server.listen(0, "127.0.0.1", () => resume(Effect.succeed(server)));
