@@ -218,6 +218,8 @@ export const IPC_CHANNELS = {
   browserTabDragOver: "j3bots:browser-tab-drag-over",
   /** From the main process: `BrowserFound`, as finding in a page goes. */
   browserFound: "j3bots:browser-found",
+  /** From the main process: `BrowserScreenshotTaken`, once a screenshot is copied or saved. */
+  browserScreenshot: "j3bots:browser-screenshot",
   /** From the main process: `BrowserContextMenu`, a page's menu or a tab's for the page to draw. */
   browserContextMenu: "j3bots:browser-context-menu",
   /** From the main process: `BrowserAutofill`, a field's ask for the saved addresses, or the one picked. */
@@ -431,6 +433,8 @@ export interface DesktopBridge {
   readonly onBrowserTabDragOver: (listener: (over: unknown) => void) => () => void;
   /** Calls `listener` with each `BrowserFound`; answers a function that stops it. */
   readonly onBrowserFound: (listener: (found: unknown) => void) => () => void;
+  /** Calls `listener` with each `BrowserScreenshotTaken`; answers a function that stops it. */
+  readonly onBrowserScreenshot: (listener: (taken: unknown) => void) => () => void;
   /** Calls `listener` with each `BrowserContextMenu`; answers a function that stops it. */
   readonly onBrowserContextMenu: (listener: (menu: unknown) => void) => () => void;
   /** Calls `listener` with each `BrowserAutofill`; answers a function that stops it. */

@@ -325,6 +325,7 @@ export function sampleDesktopBrowser(
     },
     // The gallery's browser has one window: no tab is dragged over it from another.
     onTabDragOver: () => () => {},
+    onScreenshot: () => () => {},
     onFound: (listener) => {
       found.add(listener);
       return () => found.delete(listener);

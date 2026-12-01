@@ -12,6 +12,7 @@ import {
   BrowserAutofill,
   BrowserContextMenu,
   BrowserFound,
+  BrowserScreenshotTaken,
   BrowserLastBot,
   type BrowserLink,
   type BrowserPlacement,
@@ -111,6 +112,8 @@ export interface DesktopBrowserBridge {
   /** Calls `listener` as a tab dragged from a window's strip comes over this one's, or leaves it. */
   readonly onTabDragOver: (listener: (over: BrowserTabDragOver) => void) => () => void;
   readonly onFound: (listener: (found: BrowserFound) => void) => () => void;
+  /** Calls `listener` as a screenshot the person asked for is copied or saved. */
+  readonly onScreenshot: (listener: (taken: BrowserScreenshotTaken) => void) => () => void;
   /** Calls `listener` with each menu the app asks this window to draw over a tab. */
   readonly onContextMenu: (listener: (menu: BrowserContextMenu) => void) => () => void;
   /** Calls `listener` with each ask for the saved addresses, and each one picked. */
@@ -456,6 +459,7 @@ const decodeBrowserState = Schema.decodeUnknownOption(DesktopBrowserState);
 const decodeStill = Schema.decodeUnknownOption(BrowserStill);
 const decodeTabDragOver = Schema.decodeUnknownOption(BrowserTabDragOver);
 const decodeFound = Schema.decodeUnknownOption(BrowserFound);
+const decodeScreenshot = Schema.decodeUnknownOption(BrowserScreenshotTaken);
 const decodeContextMenu = Schema.decodeUnknownOption(BrowserContextMenu);
 const decodeAutofill = Schema.decodeUnknownOption(BrowserAutofill);
 const decodeBrowserShortcut = Schema.decodeUnknownOption(BrowserShortcut);
@@ -523,6 +527,7 @@ export const desktop: Desktop | null = Option.match(Option.fromNullOr(hostedBrid
         decodeTabDragOver,
       ),
       onFound: following((listener) => bridge.onBrowserFound(listener), decodeFound),
+      onScreenshot: following((listener) => bridge.onBrowserScreenshot(listener), decodeScreenshot),
       onContextMenu: following(
         (listener) => bridge.onBrowserContextMenu(listener),
         decodeContextMenu,

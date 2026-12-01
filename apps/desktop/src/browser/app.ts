@@ -27,6 +27,8 @@ import {
   BrowserSuggestion,
   BrowserFound,
   BrowserAutofill,
+  BrowserScreenshotTaken,
+  type ScreenshotArea,
   BrowserContextMenu,
   type BrowserMenuRow,
   BrowserSuggestRequest,
@@ -68,6 +70,7 @@ import {
   app,
   BrowserWindow,
   clipboard,
+  ClipboardItem,
   type ContextMenuParams,
   dialog,
   type IpcMainEvent,
@@ -94,6 +97,7 @@ import { type Download, makeCommand, type Sender, zoomPage } from "./commands.ts
 import { type MenuAsked, type PageAction, type PageMenuItem, pageMenu } from "./contextMenu.ts";
 import { savedName } from "./files.ts";
 import type { FormOfferShown } from "./forms.ts";
+import { screenshotOf } from "./screenshot.ts";
 import { HISTORY_FILE, HISTORY_FILE_OF_016, historyPage, suggestionsFor } from "./history.ts";
 import { makeHistoryStore } from "./historyStore.ts";
 import { serveImport } from "./import/importer.ts";
@@ -131,6 +135,7 @@ const encodeState = Schema.encodeSync(DesktopBrowserState);
 const encodeExtensions = Schema.encodeSync(DesktopExtensions);
 const encodeStill = Schema.encodeSync(BrowserStill);
 const encodeFound = Schema.encodeSync(BrowserFound);
+const encodeScreenshot = Schema.encodeSync(BrowserScreenshotTaken);
 /** A menu as the window's page takes it, checked first: one it would refuse is drawn nowhere. */
 const checkMenu = Schema.decodeUnknownOption(BrowserContextMenu);
 const encodeMenu = Schema.encodeSync(BrowserContextMenu);
@@ -1793,6 +1798,68 @@ export const serveBrowser = (options: {
       );
     };
 
+    /**
+     * Takes a picture of `ref`'s page, what it shows or all of it, and copies
+     * it, or asks where to save it and saves it there. The window hears that
+     * it is done, and says so; one that fails says so in a dialog.
+     */
+    const screenshot = (ref: BrowserTabRef, area: ScreenshotArea, to: "clipboard" | "file") => {
+      const tab = browser.tab(ref);
+      const window = paneOf(ref)?.window;
+      if (tab === undefined || window === undefined || window.isDestroyed()) return;
+      const title = tab.contents.getTitle().trim();
+      const name = `${savedName(title === "" ? i18n().t("desktopBrowser.newTab") : title)}.png`;
+      const taken = () => {
+        if (!window.isDestroyed()) {
+          window.webContents.send(
+            IPC_CHANNELS.browserScreenshot,
+            encodeScreenshot({ tab: ref, to }),
+          );
+        }
+      };
+      const failed = (cause: unknown) =>
+        new BrowserHostError({ reason: "page", detail: String(cause).slice(0, 500) });
+      runFork(
+        Effect.gen(function* () {
+          // Taken first: the save dialog may lie over the page.
+          const png = yield* screenshotOf(tab.contents, area);
+          if (to === "clipboard") {
+            const image = new Blob([new Uint8Array(png)], { type: "image/png" });
+            yield* Effect.tryPromise({
+              try: () => clipboard.write([new ClipboardItem({ "image/png": image })]),
+              catch: failed,
+            });
+            return taken();
+          }
+          const chosen = yield* Effect.tryPromise({
+            try: () =>
+              dialog.showSaveDialog(window, {
+                defaultPath: path.join(app.getPath("downloads"), name),
+                filters: [{ name: "PNG", extensions: ["png"] }],
+              }),
+            catch: failed,
+          });
+          if (chosen.canceled || chosen.filePath === undefined) return;
+          yield* fs.writeFile(chosen.filePath, png);
+          taken();
+        }).pipe(
+          // The person asked for the picture, and is told it is not there.
+          Effect.catch((error) =>
+            Effect.andThen(
+              Effect.logWarning("Taking a screenshot of a page failed", error),
+              Effect.sync(() => {
+                if (window.isDestroyed()) return;
+                void dialog.showMessageBox(window, {
+                  type: "error",
+                  message: i18n().t("desktopBrowser.screenshot.failed"),
+                });
+              }),
+            ),
+          ),
+        ),
+      );
+    };
+
     /** `id`'s window fills the screen, or stops filling it. */
     const fullscreen = (id: BrowserWindowId) => {
       const window = panes.get(id)?.window;
@@ -2243,6 +2310,7 @@ export const serveBrowser = (options: {
       signIns,
       zoomed,
       savePdf,
+      screenshot,
       fullscreen,
       changed,
       runFork,

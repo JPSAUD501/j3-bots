@@ -98,4 +98,16 @@ describe("the browser's shortcuts", () => {
     );
     assert.isNull(browserShortcutOf(press("i", { ctrl: true, alt: true, code: "KeyI" }), pc));
   });
+
+  it("takes a screenshot with Ctrl+Shift+S, and ⌘⇧S on a Mac", () => {
+    assert.strictEqual(
+      browserShortcutOf(press("S", { ctrl: true, shift: true }), pc),
+      "screenshot",
+    );
+    assert.strictEqual(
+      browserShortcutOf(press("S", { meta: true, shift: true }), mac),
+      "screenshot",
+    );
+    assert.isNull(browserShortcutOf(press("s", { ctrl: true }), pc));
+  });
 });

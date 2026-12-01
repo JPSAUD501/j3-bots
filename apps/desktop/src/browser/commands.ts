@@ -6,6 +6,7 @@ import type {
   DesktopBrowserCommand,
   DesktopDownload,
   TabGroupId,
+  ScreenshotArea,
 } from "@j3-bots/desktop-bridge";
 import * as Effect from "effect/Effect";
 import { type DownloadItem, shell, type WebContents } from "electron";
@@ -102,6 +103,8 @@ export const makeCommand = (options: {
   readonly zoomed: (ref: BrowserTabRef, contents: WebContents) => void;
   /** Asks where to save `ref`'s page as a PDF, and saves it there. */
   readonly savePdf: (ref: BrowserTabRef) => void;
+  /** Takes a picture of `ref`'s page and copies it, or saves it where the person picks. */
+  readonly screenshot: (ref: BrowserTabRef, area: ScreenshotArea, to: "clipboard" | "file") => void;
   /** `id`'s window fills the screen, or stops filling it. */
   readonly fullscreen: (id: BrowserWindowId) => void;
   readonly changed: () => void;
@@ -460,6 +463,10 @@ export const makeCommand = (options: {
         return;
       case "savePdf":
         options.savePdf(asked.tab);
+        return;
+      case "screenshot":
+        // Looking at the page, not using it: a bot on the tab goes on.
+        options.screenshot(asked.tab, asked.area, asked.to);
         return;
       case "answerSite":
         permissions.answer(asked.tab, asked.prompt, asked.answer);
