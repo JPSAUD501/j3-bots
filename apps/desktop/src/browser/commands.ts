@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BrowserTabRef } from "@j3-bots/contracts";
 import type {
+  AutofillLook,
   BrowserWindowId,
   DesktopBrowserCommand,
   DesktopDownload,
@@ -81,6 +82,8 @@ export const makeCommand = (options: {
   readonly tabMenu: (ref: BrowserTabRef, at: { readonly x: number; readonly y: number }) => void;
   /** The person is done with the menu `menu` in a browser's window (`contextMenu`). */
   readonly menuDone: (menu: string, chosen: number | null) => void;
+  /** Lists the saved addresses `rows` under the field that asked as `ask`, in `look`. */
+  readonly showAutofill: (ask: string, rows: ReadonlyArray<string>, look: AutofillLook) => void;
   /** Opens the browser's windows, or brings the one used last forward (`openWindow`). */
   readonly openWindow: () => void;
   /** Closes `id`'s window, its tabs put away with it. */
@@ -239,6 +242,13 @@ export const makeCommand = (options: {
         return;
       case "dismissLoginOffer":
         browser.dismissLoginOffer(asked.tab, asked.offer);
+        return;
+      case "dismissFormOffer":
+        browser.dismissFormOffer(asked.tab, asked.offer);
+        return;
+      case "showAutofill":
+        // Only a browser's window lists them, under its tab's field: the one told of the ask.
+        if (from !== "main") options.showAutofill(asked.ask, asked.rows, asked.look);
         return;
       case "openDownload":
       case "showDownload":

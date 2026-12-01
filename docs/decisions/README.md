@@ -138,5 +138,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0141](0141-the-persons-own-chrome-shares-chosen-sites-through-an-extension-the-desktop-relays.md) | The person's own Chrome shares the sites they choose, through an extension the desktop app relays | Accepted for 0.21 |
 | [0142](0142-the-desktops-browser-has-windows-each-with-its-own-tabs.md) | The desktop's browser has windows, each with its own tabs | Accepted for 0.21 |
 | [0143](0143-a-bot-uses-a-computer-over-the-desktop-apps-link-with-the-bots-the-person-picks-there.md) | A bot uses a computer over the desktop app's link, with the bots the person picks there | Accepted for 0.21 |
+| [0144](0144-the-persons-addresses-are-secrets-filled-from-a-list-under-the-field.md) | The person's addresses are secrets, filled from a list under the field | Accepted for 0.21 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

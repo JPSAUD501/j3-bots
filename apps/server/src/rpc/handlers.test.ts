@@ -7,16 +7,20 @@ import {
   J3Rpcs,
   NotFound,
   ProviderId,
+  SecretId,
+  SecretName,
 } from "@j3-bots/contracts";
 import * as TestEngine from "@j3-bots/engine-t3/testing";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
 import type * as RpcClient from "effect/rpc/RpcClient";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as RpcTest from "effect/rpc/RpcTest";
 import * as TestClock from "effect/testing/TestClock";
 import { CurrentDevice } from "../auth/DeviceAuth.ts";
 import { Devices } from "../devices/Devices.ts";
+import { Secrets } from "../secrets/Secrets.ts";
 import * as TestDomain from "../testing/domain.ts";
 import { linkPhone } from "../testing/phone.ts";
 import { handlers } from "./handlers.ts";
@@ -125,4 +129,45 @@ it.effect("updates a provider only when the engine can update its harness", () =
     assert.deepStrictEqual(missing, new NotFound({ resource: "provider" }));
     assert.deepStrictEqual(yield* (yield* TestEngine.TestEngineControl).updatedProviders, [codex]);
   }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("lists a saved address only to a client that asks for addresses", () =>
+  Effect.gen(function* () {
+    const laptop = yield* pairDevice("Laptop");
+    const secrets = yield* Secrets;
+    yield* secrets.add({
+      id: SecretId.make("sec_0000000000000001"),
+      name: SecretName.make("home"),
+      draft: {
+        _tag: "address",
+        address: Redacted.make({
+          name: "Ana Souza",
+          organization: "",
+          streetAddress: "12 Example Street",
+          neighborhood: "",
+          city: "Springfield",
+          region: "",
+          postalCode: "",
+          country: "",
+          phone: "",
+          email: "",
+        }),
+      },
+      access: { _tag: "every-bot" },
+    });
+    yield* secrets.add({
+      id: SecretId.make("sec_0000000000000002"),
+      name: SecretName.make("token"),
+      draft: { _tag: "value", value: Redacted.make("made-up-token") },
+      access: { _tag: "every-bot" },
+    });
+    const names = (withAddresses: boolean | undefined) =>
+      asDevice(laptop, (client) =>
+        client["secrets.list"](withAddresses === undefined ? undefined : { withAddresses }),
+      ).pipe(Effect.map((listed) => listed.map((secret) => secret.name)));
+    // An older client cannot read an address's kind: it is not listed there.
+    assert.deepStrictEqual(yield* names(undefined), ["token"]);
+    assert.deepStrictEqual(yield* names(false), ["token"]);
+    assert.deepStrictEqual(yield* names(true), ["home", "token"]);
+  }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );

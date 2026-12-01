@@ -92,7 +92,7 @@ function SecretRow({ secret, onOpen }: { readonly secret: Secret; readonly onOpe
   const kind =
     secret.kind._tag === "login"
       ? [t("secrets.kind.login"), ...secret.kind.origins].join(" · ")
-      : t("secrets.kind.value");
+      : t(secret.kind._tag === "address" ? "secrets.kind.address" : "secrets.kind.value");
   const usage = `${accessText(secret.access, bots, ctx.i18n)} · ${lastUsedText(secret, ctx)}`;
   return (
     <PressScale

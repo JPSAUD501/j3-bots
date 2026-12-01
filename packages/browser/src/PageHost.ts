@@ -8,6 +8,8 @@ import {
   type BrowserExtensionCard,
   type BrowserExtensionChanges,
   type BrowserFillResult,
+  type BrowserFormFillResult,
+  type BrowserFormTaken,
   BrowserHostError,
   type BrowserLoginFillResult,
   type BrowserLoginTaken,
@@ -112,6 +114,22 @@ export interface PageHost {
   readonly readLogin: (
     input: PageHostPayload<"logins.read">,
   ) => Effect.Effect<BrowserLoginTaken, BrowserHostError>;
+  /** For a host with `forms`: a bot's fill of the focused field's form with a saved address. */
+  readonly fillForm: (
+    input: PageHostPayload<"tab.fillForm">,
+  ) => Effect.Effect<BrowserFormFillResult, BrowserHostError>;
+  /** For a host with `forms` and a person: the person's fill of the form they asked from. */
+  readonly autofill: (
+    input: PageHostPayload<"tab.autofill">,
+  ) => Effect.Effect<BrowserFormFillResult, BrowserHostError>;
+  /** For a host with `forms` and a person: the address the person chose to save from an offer. */
+  readonly takeForm: (
+    input: PageHostPayload<"forms.take">,
+  ) => Effect.Effect<BrowserFormTaken, BrowserHostError>;
+  /** For a host with `forms` and a person: an offer's address, to compare with the saved ones; the offer stays. */
+  readonly readForm: (
+    input: PageHostPayload<"forms.read">,
+  ) => Effect.Effect<BrowserFormTaken, BrowserHostError>;
   readonly readCookies: Effect.Effect<
     { readonly cookies: ReadonlyArray<BrowserCookie> },
     BrowserHostError
@@ -168,6 +186,7 @@ export type PageHostTabCalls = Pick<
   | "emulate"
   | "probe"
   | "fill"
+  | "fillForm"
 >;
 
 const noTab = Effect.fail(new BrowserHostError({ reason: "no-tab" }));
@@ -227,6 +246,7 @@ export const driverTabCalls = (
     probe: ({ tab, x, y }) =>
       on(tab, (driver) => Effect.map(driver.probe(x, y), (editable) => ({ editable }))),
     fill: ({ tab, ...request }) => on(tab, (driver) => driver.fill(request)),
+    fillForm: ({ tab, ...request }) => on(tab, (driver) => driver.fillForm(request)),
   };
 };
 
@@ -257,6 +277,10 @@ export const pageHostHandlers = (host: PageHost) =>
     "tab.fillLogin": (input) => host.fillLogin(input),
     "logins.take": (input) => host.takeLogin(input),
     "logins.read": (input) => host.readLogin(input),
+    "tab.fillForm": (input) => host.fillForm(input),
+    "tab.autofill": (input) => host.autofill(input),
+    "forms.take": (input) => host.takeForm(input),
+    "forms.read": (input) => host.readForm(input),
     "cookies.read": () => host.readCookies,
     "cookies.write": ({ changes }) => host.writeCookies(changes),
     "storage.read": (input) => host.readStorage(input),
@@ -372,6 +396,10 @@ export const remotePageHost = (client: PageHostClient): PageHost => ({
     client["tab.fillLogin"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   takeLogin: (input) => client["logins.take"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   readLogin: (input) => client["logins.read"](input).pipe(Effect.catchTag("RpcClientError", lost)),
+  fillForm: (input) => client["tab.fillForm"](input).pipe(Effect.catchTag("RpcClientError", lost)),
+  autofill: (input) => client["tab.autofill"](input).pipe(Effect.catchTag("RpcClientError", lost)),
+  takeForm: (input) => client["forms.take"](input).pipe(Effect.catchTag("RpcClientError", lost)),
+  readForm: (input) => client["forms.read"](input).pipe(Effect.catchTag("RpcClientError", lost)),
   readCookies: client["cookies.read"]().pipe(Effect.catchTag("RpcClientError", lost)),
   writeCookies: (changes) =>
     client["cookies.write"]({ changes }).pipe(Effect.catchTag("RpcClientError", lost)),

@@ -7,6 +7,9 @@ import {
   type FillField,
   FillOutcome,
   FillRefusal,
+  type FormFill,
+  FormFillOutcome,
+  FormFillRefusal,
   type Secret,
   type SecretName,
   loginMayGoTo,
@@ -51,6 +54,11 @@ import { Secrets } from "./Secrets.ts";
 // back. The bot never sees the value: its tool result, the work step, the log
 // and the tab's text all lack it (`docs/architecture/security.md`, "Filling a
 // login").
+//
+// A bot's `fill_form` fills a saved address the same way (decision 0144;
+// "Filling a form"): pinned, the tab held, the page checked, then the host
+// fills the focused field's form (`tab.fillForm`). An address is for every
+// site, so the page needs only be one a secret is filled on.
 
 /** What a fill asks, from a bot's `fill_credential`. */
 export interface FillRequest {
@@ -65,6 +73,17 @@ export interface FillRequest {
   readonly arguments: Schema.Json;
 }
 
+/** What a form's fill asks, from a bot's `fill_form`. */
+export interface FormFillRequest {
+  /** The bridge's id for the call: a forward retried under it gets the first answer. */
+  readonly requestId: string;
+  readonly caller: BotSession;
+  /** The address's name, or its reference, as `list_secrets` gives them. */
+  readonly secret: string;
+  /** As the bridge received them: what the call is matched to the engine's record by. */
+  readonly arguments: Schema.Json;
+}
+
 /** Why a fill was not even tried: the call is not one of the caller's turn. */
 export type FillCallRefused = TurnEnded | TurnToolRefused | TurnToolRetry | Conflict;
 
@@ -72,6 +91,9 @@ export class CredentialFills extends Context.Service<
   CredentialFills,
   {
     readonly fillLogin: (request: FillRequest) => Effect.Effect<FillOutcome, FillCallRefused>;
+    readonly fillForm: (
+      request: FormFillRequest,
+    ) => Effect.Effect<FormFillOutcome, FillCallRefused>;
   }
 >()("@j3-bots/server/secrets/Fill/CredentialFills") {}
 
@@ -83,6 +105,14 @@ interface Seen {
   typed: boolean;
 }
 
+/** What a form's fill saw, for its step: the page's origin and the address, once known. */
+interface FormSeen {
+  origin: SiteOrigin | null;
+  secret: Secret | null;
+  /** The browser filled at least one field. */
+  filled: boolean;
+}
+
 /** A fill's call, pinned to its turn. */
 type Claimed = Extract<FillClaim, { readonly _tag: "claimed" }>;
 
@@ -91,30 +121,39 @@ class Refused extends Schema.TaggedError<Refused>()("Refused", { reason: FillRef
 
 const refused = (reason: FillRefusal) => new Refused({ reason });
 
-/**
- * The page's origin, as the URL parser gives it: scheme, ASCII host (a
- * punycode name stays punycode) and a port other than the scheme's default.
- * A page whose own address is not `http:` or `https:` is refused, a `blob:`
- * one included, whose origin is the address inside it; so is plain `http:` on
- * another computer.
- */
-const pageOrigin = (url: string): Effect.Effect<SiteOrigin, Refused> => {
-  if (!URL.canParse(url)) return Effect.fail(refused("origin"));
-  const parsed = new URL(url);
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    return Effect.fail(refused("origin"));
-  }
-  if (!loginMayGoTo(parsed)) return Effect.fail(refused("insecure"));
-  return Effect.fromOption(siteOriginOf(parsed.origin)).pipe(
-    Effect.mapError(() => refused("origin")),
-  );
-};
+/** Why no form was filled. */
+class FormRefused extends Schema.TaggedError<FormRefused>()("FormRefused", {
+  reason: FormFillRefusal,
+}) {}
 
-/** A page the server may type into: loaded, with no error, at its address. */
-const loadedPage = (page: BrowserPageState) => {
-  if (page.loading) return Effect.fail(refused("loading"));
-  if (page.loadError !== null) return Effect.fail(refused("origin"));
-  return Effect.succeed(page.url);
+const formRefused = (reason: FormFillRefusal) => new FormRefused({ reason });
+
+/**
+ * The page a secret may be filled into, with its origin, or why not. The
+ * page is loaded, with no error, at an `http:` or `https:` address; plain
+ * `http:` only on the computer that loads it. The origin is the URL
+ * parser's: scheme, ASCII host (a punycode name stays punycode) and a port
+ * other than the scheme's default. A `blob:` page is refused, whose origin is
+ * the address inside it.
+ */
+const fillablePage = (
+  page: BrowserPageState,
+):
+  | { readonly url: string; readonly origin: SiteOrigin }
+  | { readonly refused: "loading" | "origin" | "insecure" } => {
+  if (page.loading) return { refused: "loading" };
+  const parsed = URL.parse(page.url);
+  if (
+    page.loadError !== null ||
+    parsed === null ||
+    (parsed.protocol !== "http:" && parsed.protocol !== "https:")
+  )
+    return { refused: "origin" };
+  if (!loginMayGoTo(parsed)) return { refused: "insecure" };
+  return Option.match(siteOriginOf(parsed.origin), {
+    onNone: () => ({ refused: "origin" }) as const,
+    onSome: (origin) => ({ url: page.url, origin }),
+  });
 };
 
 /**
@@ -145,6 +184,14 @@ const WORDS: Record<FillOutcome["_tag"], string> = {
 const encodeOutcome = Schema.encodeEffect(Schema.toCodecJson(FillOutcome));
 const decodeOutcome = Schema.decodeUnknownEffect(Schema.toCodecJson(FillOutcome));
 
+const FORM_WORDS: Record<FormFillOutcome["_tag"], string> = {
+  filled: "Filled a form with a saved address",
+  refused: "Did not fill a form with a saved address",
+};
+
+const encodeFormOutcome = Schema.encodeEffect(Schema.toCodecJson(FormFillOutcome));
+const decodeFormOutcome = Schema.decodeUnknownEffect(Schema.toCodecJson(FormFillOutcome));
+
 export const layer = Layer.effect(
   CredentialFills,
   Effect.gen(function* () {
@@ -156,23 +203,22 @@ export const layer = Layer.effect(
     const serverScope = yield* Effect.scope;
     /** One fill at a time: each holds a tab, and a person waits for none of them long. */
     const lock = yield* Semaphore.make(1);
-    /** The answer of each recent fill, by its request id, for a forward retried under it. */
-    const answers = new Map<string, Deferred.Deferred<FillOutcome, FillCallRefused>>();
     /**
-     * For each session, the turn a fill last ran in and the tabs a fill was
-     * refused on in it, which take no other until that turn is over. A
-     * session's next turn replaces its entry.
+     * For each session and tool, the turn a fill last ran in and the tabs a
+     * fill was refused on in it, which take no other fill of that tool until
+     * that turn is over. A session's next turn replaces its entry.
      */
     const refusals = new Map<
       string,
       { readonly turnId: TurnId; readonly tabs: Set<BrowserTabRef> }
     >();
 
-    const refusedTabsOf = (request: FillRequest, turnId: TurnId) => {
-      const current = refusals.get(request.caller.id);
+    const refusedTabsOf = (call: FillCall, turnId: TurnId) => {
+      const key = `${call.tool}:${call.caller.id}`;
+      const current = refusals.get(key);
       if (current !== undefined && current.turnId === turnId) return current.tabs;
       const fresh = { turnId, tabs: new Set<BrowserTabRef>() };
-      refusals.set(request.caller.id, fresh);
+      refusals.set(key, fresh);
       return fresh.tabs;
     };
 
@@ -201,8 +247,9 @@ export const layer = Layer.effect(
         .pipe(Effect.mapError((error) => refused(error.reason)));
       // Read from the tab's host now that the bot cannot act: its account
       // of where it is counts for nothing.
-      const url = yield* loadedPage(hold.page);
-      const origin = yield* pageOrigin(url);
+      const page = fillablePage(hold.page);
+      if ("refused" in page) return yield* refused(page.refused);
+      const { url, origin } = page;
       seen.origin = origin;
       const botId = request.caller.botId;
       const found = yield* loginFor(yield* usable(botId), name, origin);
@@ -254,6 +301,7 @@ export const layer = Layer.effect(
 
     const attempt = Effect.fn("CredentialFills.attempt")(function* (
       request: FillRequest,
+      call: FillCall,
       claim: Claimed,
       seen: Seen,
     ) {
@@ -266,7 +314,7 @@ export const layer = Layer.effect(
       const current = yield* tabs.toolTab(request.caller.botId, undefined);
       if (Option.isNone(current)) return yield* refused("no-tab");
       const tab = current.value.ref;
-      const refusedTabs = refusedTabsOf(request, claim.turnId);
+      const refusedTabs = refusedTabsOf(call, claim.turnId);
       if (refusedTabs.has(tab)) return yield* refused("refused-before");
       const filled =
         current.value.heldBy?.kind === "person"
@@ -334,7 +382,7 @@ export const layer = Layer.effect(
       if (claim._tag === "stored") return yield* decodeOutcome(claim.result).pipe(Effect.orDie);
       const startedAt = yield* DateTime.now;
       const seen: Seen = { origin: null, secret: null, typed: false };
-      const outcome = yield* attempt(request, claim, seen).pipe(
+      const outcome = yield* attempt(request, call, claim, seen).pipe(
         Effect.map(({ submitted }): FillOutcome => ({ _tag: "filled", submitted })),
         Effect.catchTags({
           Refused: (error) =>
@@ -368,34 +416,242 @@ export const layer = Layer.effect(
     /**
      * Runs a fill once per request id, in the server's scope rather than
      * the caller's: a forward the bridge gave up on does not cut a fill
-     * short between typing and giving the tab back, and its retry waits for
+     * short between filling and giving the tab back, and its retry waits for
      * the same answer. A request that could not be claimed is forgotten, so
      * its retry is claimed afresh.
      */
-    const fillLogin = Effect.fn("CredentialFills.fillLogin")(function* (request: FillRequest) {
-      const existing = answers.get(request.requestId);
-      if (existing !== undefined) return yield* Deferred.await(existing);
-      const answer = yield* Deferred.make<FillOutcome, FillCallRefused>();
-      answers.set(request.requestId, answer);
-      const oldest = answers.keys().next();
-      if (answers.size > ANSWERS_KEPT && oldest.done !== true) answers.delete(oldest.value);
-      const call: FillCall = {
-        tool: "fill_credential",
-        requestId: request.requestId,
-        caller: request.caller,
-        arguments: request.arguments,
-      };
-      // A defect or an interruption reaches every waiter too, so none waits forever.
-      yield* run(request, call).pipe(
-        Effect.onExit((exit) =>
-          Exit.isFailure(exit) ? Effect.sync(() => answers.delete(request.requestId)) : Effect.void,
+    const oncePerRequest = <A>() => {
+      /** The answer of each recent fill, by its request id, for a forward retried under it. */
+      const answers = new Map<string, Deferred.Deferred<A, FillCallRefused>>();
+      return Effect.fnUntraced(function* (
+        requestId: string,
+        fill: Effect.Effect<A, FillCallRefused>,
+      ) {
+        const existing = answers.get(requestId);
+        if (existing !== undefined) return yield* Deferred.await(existing);
+        const answer = yield* Deferred.make<A, FillCallRefused>();
+        answers.set(requestId, answer);
+        const oldest = answers.keys().next();
+        if (answers.size > ANSWERS_KEPT && oldest.done !== true) answers.delete(oldest.value);
+        // A defect or an interruption reaches every waiter too, so none waits forever.
+        yield* fill.pipe(
+          Effect.onExit((exit) =>
+            Exit.isFailure(exit) ? Effect.sync(() => answers.delete(requestId)) : Effect.void,
+          ),
+          Deferred.into(answer),
+          Effect.forkIn(serverScope),
+        );
+        return yield* Deferred.await(answer);
+      });
+    };
+
+    const loginOnce = oncePerRequest<FillOutcome>();
+    const fillLogin = Effect.fn("CredentialFills.fillLogin")((request: FillRequest) =>
+      loginOnce(
+        request.requestId,
+        run(request, {
+          tool: "fill_credential",
+          requestId: request.requestId,
+          caller: request.caller,
+          arguments: request.arguments,
+        }),
+      ),
+    );
+
+    // -----------------------------------------------------------------------
+    // A saved address, into the focused field's form (`fill_form`)
+
+    /** The secrets the bot may use, for a form's fill. */
+    const usableForForm = (botId: BotId) =>
+      usable(botId).pipe(
+        Effect.mapError((error) =>
+          formRefused(error.reason === "no-access" ? "no-access" : "unavailable"),
         ),
-        Deferred.into(answer),
-        Effect.forkIn(serverScope),
       );
-      return yield* Deferred.await(answer);
+
+    /** The address named `name` among `secrets`, the bot's: `unknown-secret` when none is. */
+    const addressNamed = (all: ReadonlyArray<Secret>, name: string) => {
+      const found = all.find((secret) => secret.name === name && secret.kind._tag === "address");
+      return found === undefined
+        ? Effect.fail(formRefused("unknown-secret"))
+        : Effect.succeed(found);
+    };
+
+    /** The fill itself, once the bot and the address are known to allow it: how many fields took a value. */
+    const fillFormTab = Effect.fn("CredentialFills.fillFormTab")(function* (
+      request: FormFillRequest,
+      claim: Claimed,
+      tab: BrowserTabRef,
+      seen: FormSeen,
+      name: SecretName,
+    ) {
+      const hold = yield* tabs
+        .holdForFill(tab)
+        .pipe(Effect.mapError((error) => formRefused(error.reason)));
+      // Read from the tab's host now that the bot cannot act.
+      const page = fillablePage(hold.page);
+      if ("refused" in page) return yield* formRefused(page.refused);
+      const { url, origin } = page;
+      seen.origin = origin;
+      const botId = request.caller.botId;
+      seen.secret = yield* addressNamed(yield* usableForForm(botId), name);
+      // A host before 0.21 has no form's fill.
+      if (!(yield* tabs.fillsForms(tab))) return yield* formRefused("unavailable");
+      const { address, secret } = yield* secrets.addressValues(seen.secret.id).pipe(
+        Effect.catchTags({
+          NotFound: () => Effect.fail(formRefused("unknown-secret")),
+          Conflict: () => Effect.fail(formRefused("unavailable")),
+        }),
+      );
+      if (!accessAllows(secret.access, botId)) return yield* formRefused("unknown-secret");
+      // Another bot on the tab could read the address back from the page's fields, as for the
+      // person's own fill. None of them acts while the fill holds the tab.
+      if (hold.onIt.some((other) => !accessAllows(secret.access, other)))
+        return yield* formRefused("bots");
+      // Again right before filling, as for a login.
+      const still = yield* addressNamed(yield* usableForForm(botId), name);
+      if (still.id !== secret.id) return yield* formRefused("unknown-secret");
+      if (!(yield* claim.stillOpen)) return yield* formRefused("stopped");
+      if (yield* hold.preempted) return yield* formRefused("held");
+      // The host fills only at `url`: a page that moved since is filled with nothing.
+      const filled = yield* hold.host
+        .fillForm({ tab, url, values: { _tag: "address", address } })
+        .pipe(
+          // Its reason only: the detail of a page's failure could quote a field.
+          Effect.tapError((error) =>
+            Effect.logWarning(
+              "A browser host did not finish a form's fill; some fields may be filled",
+            ).pipe(Effect.annotateLogs({ reason: error.reason })),
+          ),
+          Effect.mapError(() => formRefused("unavailable")),
+        );
+      if (filled._tag === "refused") return yield* formRefused(filled.reason);
+      seen.filled = true;
+      return filled.fields;
+    }, Effect.scoped);
+
+    const attemptForm = Effect.fn("CredentialFills.attemptForm")(function* (
+      request: FormFillRequest,
+      call: FillCall,
+      claim: Claimed,
+      seen: FormSeen,
+    ) {
+      const name = Option.getOrNull(nameFromBot(request.secret));
+      if (name === null) return yield* formRefused("unknown-secret");
+      yield* addressNamed(yield* usableForForm(request.caller.botId), name);
+      const current = yield* tabs.toolTab(request.caller.botId, undefined);
+      if (Option.isNone(current)) return yield* formRefused("no-tab");
+      const tab = current.value.ref;
+      const refusedTabs = refusedTabsOf(call, claim.turnId);
+      if (refusedTabs.has(tab)) return yield* formRefused("refused-before");
+      const filled =
+        current.value.heldBy?.kind === "person"
+          ? Effect.fail(formRefused("held"))
+          : fillFormTab(request, claim, tab, seen, name);
+      return yield* filled.pipe(
+        // As for a login: once the tab was looked at, a refusal of the page holds for the turn.
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (
+              error._tag === "FormRefused" &&
+              error.reason !== "unavailable" &&
+              error.reason !== "held" &&
+              error.reason !== "stopped"
+            ) {
+              refusedTabs.add(tab);
+            }
+          }),
+        ),
+      );
     });
 
-    return CredentialFills.of({ fillLogin });
+    /** Records a form's fill as a step of the caller's running turn, and in the log, without a value. */
+    const recordForm = Effect.fn("CredentialFills.recordForm")(function* (
+      request: FormFillRequest,
+      outcome: FormFillOutcome,
+      seen: FormSeen,
+      startedAt: DateTime.Utc,
+    ) {
+      const formFill: FormFill = {
+        name: request.secret,
+        secretId: seen.secret?.id ?? null,
+        kind: "address",
+        origin: seen.origin,
+        outcome,
+      };
+      yield* observer.serverStep(request.caller.id, {
+        id: WorkStepId.make(`fill:${request.requestId}`),
+        kind: "tool",
+        tool: "form",
+        label: FORM_WORDS[outcome._tag],
+        status: outcome._tag === "filled" ? "completed" : "failed",
+        startedAt,
+        finishedAt: yield* DateTime.now,
+        formFill,
+      });
+      yield* Effect.logInfo(
+        outcome._tag === "filled" ? "A saved address was filled" : "A saved address was not filled",
+      ).pipe(
+        Effect.annotateLogs({
+          botId: request.caller.botId,
+          secretId: seen.secret?.id ?? null,
+          outcome: outcome._tag,
+          fields: outcome._tag === "filled" ? outcome.fields : null,
+          reason: outcome._tag === "refused" ? outcome.reason : null,
+        }),
+      );
+    });
+
+    const runForm = Effect.fn("CredentialFills.runForm")(function* (
+      request: FormFillRequest,
+      call: FillCall,
+    ) {
+      const claim = yield* turnTools.claimFill(call);
+      if (claim._tag === "stored") return yield* decodeFormOutcome(claim.result).pipe(Effect.orDie);
+      const startedAt = yield* DateTime.now;
+      const seen: FormSeen = { origin: null, secret: null, filled: false };
+      const outcome = yield* attemptForm(request, call, claim, seen).pipe(
+        Effect.map((fields): FormFillOutcome => ({ _tag: "filled", fields })),
+        Effect.catchTags({
+          FormRefused: (error) =>
+            Effect.succeed<FormFillOutcome>({ _tag: "refused", reason: error.reason }),
+        }),
+        lock.withPermits(1),
+      );
+      yield* recordForm(request, outcome, seen, startedAt);
+      const { secret, origin } = seen;
+      if (seen.filled && secret !== null && origin !== null) {
+        yield* secrets
+          .filled({
+            id: secret.id,
+            botId: request.caller.botId,
+            use: { _tag: "browser", origin },
+          })
+          .pipe(
+            Effect.catchCause(() =>
+              Effect.logWarning("Where an address was used last could not be recorded").pipe(
+                Effect.annotateLogs({ secretId: secret.id }),
+              ),
+            ),
+          );
+      }
+      yield* turnTools.settleFill(call, yield* encodeFormOutcome(outcome).pipe(Effect.orDie));
+      return outcome;
+    });
+
+    const formOnce = oncePerRequest<FormFillOutcome>();
+    const fillForm = Effect.fn("CredentialFills.fillForm")((request: FormFillRequest) =>
+      formOnce(
+        request.requestId,
+        runForm(request, {
+          tool: "fill_form",
+          requestId: request.requestId,
+          caller: request.caller,
+          arguments: request.arguments,
+        }),
+      ),
+    );
+
+    return CredentialFills.of({ fillLogin, fillForm });
   }),
 );

@@ -30,16 +30,22 @@ const valueAsk = ask({ _tag: "value" });
 const typedLogin = { username: "finance", password: "an example password", totp: "", value: "" };
 
 /** The draft's values in the clear, to compare. */
-const opened = (draft: SecretDraft) =>
-  draft._tag === "value"
-    ? { _tag: "value", value: Redacted.value(draft.value) }
-    : {
+const opened = (draft: SecretDraft) => {
+  switch (draft._tag) {
+    case "value":
+      return { _tag: "value", value: Redacted.value(draft.value) };
+    case "address":
+      return { _tag: "address", address: Redacted.value(draft.address) };
+    case "login":
+      return {
         _tag: "login",
         origins: draft.origins,
         username: Redacted.value(draft.username),
         password: Redacted.value(draft.password),
         totp: draft.totp === null ? null : Redacted.value(draft.totp),
       };
+  }
+};
 
 describe("the secret a bot's ask saves", () => {
   it("is a login for the site the bot named, under its name, for that bot only", () => {

@@ -105,6 +105,7 @@ export const sampleDesktopTab = (
   site: null,
   botOn: false,
   loginOffer: null,
+  formOffer: null,
   extensionTab: null,
   ...change,
 });
@@ -329,6 +330,7 @@ export function sampleDesktopBrowser(
       if (menu !== undefined) listener(menu);
       return () => {};
     },
+    onAutofill: () => () => {},
     onShortcut: () => () => {},
     suggest: ({ text }) =>
       Promise.resolve(

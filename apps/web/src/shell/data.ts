@@ -258,6 +258,8 @@ export interface ShellData {
   readonly telegram: TelegramView;
   /** The server saves and fills the person's own logins in the desktop's browser (decision 0114). */
   readonly personLogins: boolean;
+  /** The server keeps addresses the person fills forms with (decision 0144). */
+  readonly addresses: boolean;
   /** Every paired device; null until they load. */
   readonly devices: ReadonlyArray<Device> | null;
   /** The turns bots spent recently, read while Settings is open. */

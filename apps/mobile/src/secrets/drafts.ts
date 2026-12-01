@@ -115,6 +115,7 @@ export const secretChanges = (secret: Secret, typed: TypedEdit): Option.Option<S
   const name = secretNameOf(typed.name);
   if (Option.isNone(name)) return Option.none();
   const renamed = name.value === secret.name ? {} : { name: name.value };
+  if (secret.kind._tag === "address") return decodeChanges(renamed);
   if (secret.kind._tag === "value") {
     return decodeChanges({
       ...renamed,

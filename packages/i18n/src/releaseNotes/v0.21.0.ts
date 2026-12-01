@@ -228,12 +228,36 @@ const browserWindows: Feature = {
   pulls: [511, 513],
 };
 
+const addresses: Feature = {
+  title: {
+    en: "Your browser fills in your addresses",
+    "pt-BR": "Seu navegador preenche os seus endereços",
+  },
+  body: [
+    {
+      en: "After you send a form with an address in the desktop app’s browser, it asks to save it in Secrets. The next time you click into an address field, your saved addresses show in a list under it: pick one and the form fills in, ready for you to check and send. You can also add and edit addresses in Settings → Secrets, and bring them in from Chrome, Edge, Brave or Firefox in Settings → Browser.",
+      "pt-BR":
+        "Depois que você envia um formulário com um endereço no navegador do app para computador, ele pergunta se quer salvá-lo em Segredos. Na próxima vez que você clicar num campo de endereço, os seus endereços salvos aparecem numa lista embaixo dele: escolha um e o formulário é preenchido, pronto para você conferir e enviar. Você também pode adicionar e editar endereços em Configurações → Segredos, e trazê-los do Chrome, Edge, Brave ou Firefox em Configurações → Navegador.",
+    },
+    {
+      en: "A bot you allow can fill a form with one of your addresses too, without ever seeing it. Addresses you save from a form or bring in are yours alone until you allow a bot.",
+      "pt-BR":
+        "Um bot que você permitir também pode preencher um formulário com um dos seus endereços, sem nunca vê-lo. Os endereços que você salva de um formulário ou traz de outro navegador são só seus até você permitir um bot.",
+    },
+  ],
+  where: {
+    en: "The desktop app’s browser, and Settings → Secrets.",
+    "pt-BR": "O navegador do app para computador, e Configurações → Segredos.",
+  },
+  pulls: [515],
+};
+
 export const v0_21_0: ReleaseNotes = {
   version: "0.21.0",
   summary: {
-    en: "Setting Telegram up takes three short steps, with QR codes for your phone, and J3 Bots turns on your hub’s Bot Management itself. Your own Chrome, Edge or Brave stays signed in to the sites you choose as J3 Bots is, with J3 Link for Chrome. The web and Android apps open your bots’ browser on the server whenever you want, to start a tab of your own. In the desktop app, the browser opens more than one window, and Sign in with Google works on sites that took it for a robot. The web sets up the desktop and Android apps with one link. Press a bot’s little one to see what it did. It pins T3 Code 0.1.13.",
+    en: "Setting Telegram up takes three short steps, with QR codes for your phone, and J3 Bots turns on your hub’s Bot Management itself. Your own Chrome, Edge or Brave stays signed in to the sites you choose as J3 Bots is, with J3 Link for Chrome. The web and Android apps open your bots’ browser on the server whenever you want, to start a tab of your own. In the desktop app, the browser opens more than one window, saves and fills in your addresses, and Sign in with Google works on sites that took it for a robot. The web sets up the desktop and Android apps with one link. Press a bot’s little one to see what it did. It pins T3 Code 0.1.13.",
     "pt-BR":
-      "Configurar o Telegram leva três passos curtos, com QR codes para o celular, e o J3 Bots liga sozinho o Bot Management do seu hub. Seu próprio Chrome, Edge ou Brave fica conectado aos sites que você escolher como o J3 Bots, com o J3 Link for Chrome. Os apps web e Android abrem o navegador dos seus bots no servidor quando você quiser, para abrir uma aba sua. No app para computador, o navegador abre mais de uma janela, e Entrar com o Google funciona em sites que o tomavam por um robô. A web configura os apps para computador e Android com um link. Toque num filhote de um bot para ver o que ele fez. Ela fixa o T3 Code 0.1.13.",
+      "Configurar o Telegram leva três passos curtos, com QR codes para o celular, e o J3 Bots liga sozinho o Bot Management do seu hub. Seu próprio Chrome, Edge ou Brave fica conectado aos sites que você escolher como o J3 Bots, com o J3 Link for Chrome. Os apps web e Android abrem o navegador dos seus bots no servidor quando você quiser, para abrir uma aba sua. No app para computador, o navegador abre mais de uma janela, salva e preenche os seus endereços, e Entrar com o Google funciona em sites que o tomavam por um robô. A web configura os apps para computador e Android com um link. Toque num filhote de um bot para ver o que ele fez. Ela fixa o T3 Code 0.1.13.",
   },
   highlights: [
     {
@@ -291,6 +315,7 @@ export const v0_21_0: ReleaseNotes = {
         shorterPages,
         sitesApart,
         browserWindows,
+        addresses,
       ],
     },
     {
@@ -362,12 +387,19 @@ export const v0_21_0: ReleaseNotes = {
           "O navegador de um app para computador 0.20.0 continua funcionando com este servidor. As abas dele dão a um bot onde cada parte da página fica só quando o bot pede, e aí nada para o que fica num quadro dentro da página.",
       },
     },
+    {
+      text: {
+        en: "An app older than 0.21 doesn’t list your addresses in Secrets, and its browser neither saves nor fills them. Your logins and other secrets show there as before.",
+        "pt-BR":
+          "Um app anterior à 0.21 não lista os seus endereços em Segredos, e o navegador dele não os salva nem preenche. Os seus logins e outros segredos aparecem lá como antes.",
+      },
+    },
     { heading: { en: "Rolling back", "pt-BR": "Voltando atrás" } },
     {
       text: {
-        en: "`j3-bots update --rollback` to 0.20.0 puts back the databases from the snapshot, and the globe shows again only while a bot is on a tab, on the web and on Android. Bot Management stays on for your hub in Telegram, but a 0.20.0 server that had it as off asks you for each bot’s token until you paste your hub’s token again in Settings → Telegram. The apps keep talking to the older server. A browser linked with J3 Link waits, signed in as it was, until the server is on 0.21.0 again.",
+        en: "`j3-bots update --rollback` to 0.20.0 puts back the databases from the snapshot, and the globe shows again only while a bot is on a tab, on the web and on Android. Bot Management stays on for your hub in Telegram, but a 0.20.0 server that had it as off asks you for each bot’s token until you paste your hub’s token again in Settings → Telegram. The apps keep talking to the older server. A browser linked with J3 Link waits, signed in as it was, until the server is on 0.21.0 again. A 0.20.0 server can’t read the secrets 0.21.0 kept, since they can hold addresses: until you update again, your bots can’t sign in with saved logins, and connectors that use a secret wait.",
         "pt-BR":
-          "`j3-bots update --rollback` para a 0.20.0 devolve os bancos de dados do snapshot, e o globo volta a aparecer só enquanto um bot está numa aba, na web e no Android. O Bot Management continua ligado no seu hub no Telegram, mas um servidor 0.20.0 que o tinha como desligado pede o token de cada bot até você colar o token do seu hub de novo em Configurações → Telegram. Os apps continuam falando com o servidor mais antigo. Um navegador vinculado pelo J3 Link espera, com os logins como estavam, até o servidor voltar à 0.21.0.",
+          "`j3-bots update --rollback` para a 0.20.0 devolve os bancos de dados do snapshot, e o globo volta a aparecer só enquanto um bot está numa aba, na web e no Android. O Bot Management continua ligado no seu hub no Telegram, mas um servidor 0.20.0 que o tinha como desligado pede o token de cada bot até você colar o token do seu hub de novo em Configurações → Telegram. Os apps continuam falando com o servidor mais antigo. Um navegador vinculado pelo J3 Link espera, com os logins como estavam, até o servidor voltar à 0.21.0. Um servidor 0.20.0 não consegue ler os segredos que a 0.21.0 guardou, já que eles podem ter endereços: até você atualizar de novo, os seus bots não entram com logins salvos, e os conectores que usam um segredo esperam.",
       },
     },
     {
@@ -422,6 +454,13 @@ export const v0_21_0: ReleaseNotes = {
             en: "J3 Link for Chrome was checked by tests, and its host against a real Node process, on Linux; on Windows, only its launcher, started as Chrome starts it from folders whose names aren’t in plain English letters. It was not tried in a real Chrome, Edge or Brave, nor set up on Windows or macOS, where the app registers it in the registry or in each browser’s own folder as their documentation says.",
             "pt-BR":
               "O J3 Link for Chrome foi conferido por testes, e o host dele contra um processo Node de verdade, no Linux; no Windows, só o lançador dele, iniciado como o Chrome o inicia, a partir de pastas com acentos no nome. Não foi testado num Chrome, Edge ou Brave de verdade, nem configurado no Windows ou no macOS, onde o app o registra no registro ou na pasta de cada navegador como a documentação deles diz.",
+          },
+        },
+        {
+          text: {
+            en: "Saving and filling your addresses was checked by tests on made-up pages in Chrome. Bringing addresses in from another browser was checked by tests on made-up profiles. Neither has been tried on real shops or sign-up forms yet.",
+            "pt-BR":
+              "Salvar e preencher os seus endereços foi conferido por testes em páginas inventadas no Chrome. Trazer endereços de outro navegador foi conferido por testes em perfis inventados. Nenhum dos dois foi testado ainda em lojas ou cadastros de verdade.",
           },
         },
         {
@@ -490,6 +529,27 @@ export const v0_21_0: ReleaseNotes = {
             en: "Your bots’ browser on the server says it is headless Chrome, and Mercado Livre leaves its Google button out there too.",
             "pt-BR":
               "O navegador dos seus bots no servidor diz que é o Chrome headless, e o Mercado Livre também não mostra o botão do Google lá.",
+          },
+        },
+        {
+          text: {
+            en: "An address is filled only into the page itself, not into a form inside a frame of it, and such a form isn’t offered to save either.",
+            "pt-BR":
+              "Um endereço só é preenchido na própria página, não num formulário dentro de um quadro dela, e esse formulário também não é oferecido para salvar.",
+          },
+        },
+        {
+          text: {
+            en: "A form whose fields don’t say what they ask for, in their code or in English, Portuguese or Spanish, gets nothing filled in.",
+            "pt-BR":
+              "Um formulário cujos campos não dizem o que pedem, no código deles ou em inglês, português ou espanhol, não é preenchido.",
+          },
+        },
+        {
+          text: {
+            en: "On the phone, Settings → Secrets shows an address and renames it; you change its fields on the web or the desktop app.",
+            "pt-BR":
+              "No celular, Configurações → Segredos mostra um endereço e o renomeia; você muda os campos dele na web ou no app para computador.",
           },
         },
       ],

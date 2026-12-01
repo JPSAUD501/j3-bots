@@ -4,6 +4,7 @@ import {
   BrowserExtensionId,
   BrowserTabIcon,
   BrowserSite,
+  BrowserFormOffer,
   BrowserLoginOffer,
   BrowserTabRef,
   DeviceId,
@@ -150,6 +151,19 @@ export const DesktopLoginOffer = Schema.Struct({
 });
 export type DesktopLoginOffer = typeof DesktopLoginOffer.Type;
 
+/**
+ * The app's offer to save an address the person sent in a tab (decision
+ * 0144): the page's origin and the line that names the address, as the list
+ * under a field would; its values stay in the main process until the server
+ * takes them.
+ */
+export const DesktopFormOffer = Schema.Struct({
+  id: BrowserFormOffer,
+  origin: Address,
+  label: Text(300),
+});
+export type DesktopFormOffer = typeof DesktopFormOffer.Type;
+
 /** A tab, as the app's windows draw it. */
 export const DesktopBrowserTab = Schema.Struct({
   ref: BrowserTabRef,
@@ -197,6 +211,8 @@ export const DesktopBrowserTab = Schema.Struct({
   botOn: Schema.Boolean,
   /** The offer to save a login the person sent there, while it waits for an answer. */
   loginOffer: Schema.NullOr(DesktopLoginOffer),
+  /** The offer to save an address the person sent there, while it waits for an answer. */
+  formOffer: Schema.NullOr(DesktopFormOffer),
   /**
    * The tab's id as the extensions know it (`chrome.tabs`), which their
    * toolbar buttons' state is kept by; `null` for a private tab, which no
@@ -280,6 +296,27 @@ const Box = Schema.Struct({ x: Pixels, y: Pixels, width: Pixels, height: Pixels 
 
 /** The menu a window's page draws for the main process (`BrowserContextMenu`). */
 const MenuId = Text(64);
+
+/** A field's ask for the saved addresses, which the window's page answers (`BrowserAutofill`). */
+const AutofillAsk = Text(64);
+
+/**
+ * The colors and type the list under a field is drawn in, from the window's
+ * page, so it looks as the app's own menus do in its theme. Each is a CSS
+ * value: a color, a font family, a length.
+ */
+const CssValue = Text(200).check(Schema.isPattern(/^[^<>{};\\]*$/));
+export const AutofillLook = Schema.Struct({
+  background: CssValue,
+  foreground: CssValue,
+  muted: CssValue,
+  highlight: CssValue,
+  highlightForeground: CssValue,
+  border: CssValue,
+  font: CssValue,
+  radius: CssValue,
+});
+export type AutofillLook = typeof AutofillLook.Type;
 
 /**
  * What the person asks of the browser: from its window's controls, and from
@@ -371,6 +408,19 @@ export const DesktopBrowserCommand = Schema.Union([
   }),
   /** The person turned down the tab's offer to save a login. */
   Schema.TaggedStruct("dismissLoginOffer", { ...OnTab, offer: BrowserLoginOffer }),
+  /** The person turned down the tab's offer to save an address. */
+  Schema.TaggedStruct("dismissFormOffer", { ...OnTab, offer: BrowserFormOffer }),
+  /**
+   * The saved addresses for the field that asked as `ask` (`BrowserAutofill`),
+   * as the lines that name them, for the app to list under it in `look`. The
+   * app lists them while that field still has the person's focus, and
+   * answers with the row they pick.
+   */
+  Schema.TaggedStruct("showAutofill", {
+    ask: AutofillAsk,
+    rows: Schema.Array(Text(300)).check(Schema.isMinLength(1), Schema.isMaxLength(50)),
+    look: AutofillLook,
+  }),
   /**
    * The browser, as J3 Bots' globe and J3 Browser open it: the window used
    * last comes forward, restored if it was minimized, when one is open;
@@ -516,6 +566,25 @@ export const BrowserContextMenu = Schema.Struct({
   rows: Schema.Array(BrowserMenuRow).check(Schema.isMinLength(1), Schema.isMaxLength(64)),
 });
 export type BrowserContextMenu = typeof BrowserContextMenu.Type;
+
+/**
+ * From the main process, for the person's saved addresses (decision 0144):
+ *
+ * - `asked`: the person is in a field of `tab`'s page that an address fills.
+ *   The page answers with the addresses to list (`showAutofill`), or not at
+ *   all when there are none.
+ * - `picked`: the person picked the row `row` of the list for `ask`. The
+ *   page has the server fill it into the tab.
+ */
+export const BrowserAutofill = Schema.Union([
+  Schema.TaggedStruct("asked", {
+    ask: AutofillAsk,
+    tab: BrowserTabRef,
+    kind: Schema.Literal("address"),
+  }),
+  Schema.TaggedStruct("picked", { ask: AutofillAsk, tab: BrowserTabRef, row: Index }),
+]);
+export type BrowserAutofill = typeof BrowserAutofill.Type;
 
 /** How finding in a page went: the match shown, of how many. */
 export const BrowserFound = Schema.Struct({

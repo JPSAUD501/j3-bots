@@ -221,6 +221,8 @@ export interface TabHands {
   readonly desktop: DeviceId | null;
   /** Whether its host saves and fills the person's logins (`logins`, decision 0114). */
   readonly logins: boolean;
+  /** Whether its host fills forms with a saved address (`forms`, decision 0144). */
+  readonly forms: boolean;
   /** The bots on it now, the most recent first. */
   readonly onIt: ReadonlyArray<BotId>;
 }
@@ -2064,6 +2066,7 @@ export const layer = Layer.effect(
         page: pageOf(tab),
         desktop: host?.hello.host.kind === "desktop" ? host.hello.host.device : null,
         logins: host?.hello.capabilities.logins === true,
+        forms: host?.hello.capabilities.forms === true,
         onIt: onItOf(tab, yield* now),
       });
     });
@@ -2225,6 +2228,7 @@ export const tabAccessLayer = Layer.effect(
       return {
         host: after.value.host.value,
         page: after.value.page,
+        onIt: after.value.onIt,
         preempted: Effect.gen(function* () {
           if (Option.isNone(sameTab(yield* browser.handsOf(ref)))) return true;
           return (yield* control.state).holder?.kind !== "fill";
@@ -2235,13 +2239,18 @@ export const tabAccessLayer = Layer.effect(
     const personTab = Effect.fn("TabAccess.personTab")(function* (
       ref: BrowserTabRef,
       device: DeviceId,
+      needs: "logins" | "forms",
     ) {
       const found = yield* browser.handsOf(ref);
       if (Option.isNone(found)) return Option.none<PersonTab>();
-      const { host, page, desktop, logins, onIt } = found.value;
-      if (Option.isNone(host) || desktop !== device || !logins) return Option.none<PersonTab>();
+      const { host, page, desktop, onIt } = found.value;
+      if (Option.isNone(host) || desktop !== device || !found.value[needs])
+        return Option.none<PersonTab>();
       return Option.some<PersonTab>({ host: host.value, page, onIt });
     });
+
+    const fillsForms = (ref: BrowserTabRef) =>
+      Effect.map(browser.handsOf(ref), (found) => Option.isSome(found) && found.value.forms);
 
     const endPersonHold = Effect.fn("TabAccess.endPersonHold")(function* (ref: BrowserTabRef) {
       const found = yield* browser.handsOf(ref);
@@ -2255,6 +2264,7 @@ export const tabAccessLayer = Layer.effect(
       toolTab: browser.toolTab,
       holdForFill,
       personTab,
+      fillsForms,
       personUses: browser.personUsed,
       present: browser.all.pipe(
         Stream.map(({ tabs }): ReadonlySet<BrowserTabRef> => new Set(tabs.map((tab) => tab.ref))),

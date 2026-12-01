@@ -841,7 +841,7 @@ export const launchServerHost = (input: {
     const personsOnly = Effect.fail(
       new BrowserHostError({
         reason: "unsupported",
-        detail: "The person's logins are saved and filled only in the app.",
+        detail: "The person's logins and addresses are saved and filled only in the app.",
       }),
     );
 
@@ -999,6 +999,7 @@ export const launchServerHost = (input: {
           emulation: true,
           extensionSites: true,
           snapshotBoxes: true,
+          forms: true,
         },
         tabs: states,
         icons: [...tabs].flatMap(([tab, { icon }]) => (icon === null ? [] : [{ tab, icon }])),
@@ -1016,6 +1017,11 @@ export const launchServerHost = (input: {
       fillLogin: () => personsOnly,
       takeLogin: () => personsOnly,
       readLogin: () => personsOnly,
+      // A bot's fill of a form runs here, through the tab's driver (`tabCalls.fillForm`); the
+      // person's addresses are saved and filled only in the app (decision 0144).
+      autofill: () => personsOnly,
+      takeForm: () => personsOnly,
+      readForm: () => personsOnly,
       // It runs them itself: it is told of none.
       storeExtensions: Stream.fail(
         new BrowserHostError({

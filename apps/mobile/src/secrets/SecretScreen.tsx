@@ -4,6 +4,8 @@ import { clockTime, secretClipboard } from "@j3-bots/client-runtime/presentation
 import { useJ3Client, useReadable } from "@j3-bots/client-runtime/react";
 import { activityTime } from "@j3-bots/client-runtime/wording";
 import {
+  ADDRESS_FIELDS,
+  type AddressFields,
   type Secret,
   type SecretField,
   secretReference,
@@ -69,15 +71,42 @@ const fieldLabel = {
   username: "secrets.field.username",
   password: "secrets.field.password",
   totp: "secrets.field.totp",
-} as const;
+  address: "secrets.field.address",
+} as const satisfies Record<SecretField, string>;
 
-/** A secret's values, in the order its page shows them. */
-const fieldsOf = (secret: Secret): ReadonlyArray<SecretField> =>
-  secret.kind._tag === "value"
-    ? ["value"]
-    : secret.kind.hasTotp
-      ? ["username", "password", "totp"]
-      : ["username", "password"];
+/** A secret's values, in the order its page shows them: an address's, whole. */
+const fieldsOf = (secret: Secret): ReadonlyArray<SecretField> => {
+  switch (secret.kind._tag) {
+    case "value":
+      return ["value"];
+    case "address":
+      return ["address"];
+    case "login":
+      return secret.kind.hasTotp ? ["username", "password", "totp"] : ["username", "password"];
+  }
+};
+
+/** An address as text: each field it has on a line of its own, in the order a form asks for them. */
+const addressText = (address: AddressFields): string =>
+  ADDRESS_FIELDS.map((field) => address[field].trim())
+    .filter((line) => line !== "")
+    .join("\n");
+
+/** Shows one of a secret's values: an address's, as its lines. */
+const revealed = (
+  secrets: SecretsHandle,
+  secret: Secret,
+  field: SecretField,
+): Promise<SecretsResult<Redacted.Redacted<string>>> =>
+  field === "address"
+    ? secrets
+        .revealAddress(secret.id)
+        .then((result): SecretsResult<Redacted.Redacted<string>> =>
+          result._tag === "done"
+            ? { _tag: "done", value: Redacted.make(addressText(Redacted.value(result.value))) }
+            : result,
+        )
+    : secrets.reveal(secret.id, field);
 
 /**
  * One secret: the reference bots use it by, a login's sites, its values
@@ -175,7 +204,7 @@ function SecretDetails({
             key={field}
             label={t(fieldLabel[field])}
             value={shown.values.get(field) ?? null}
-            onShow={() => secrets.reveal(secret.id, field)}
+            onShow={() => revealed(secrets, secret, field)}
             onShown={(value) => shown.show(field, value)}
             onHide={() => shown.hide(field)}
           />
@@ -187,7 +216,9 @@ function SecretDetails({
           <Quiet>{t("secrets.lastShown", { when: activityTime(secret.lastReveal.at, ctx) })}</Quiet>
         )}
       </Section>
-      {personLogins && secret.kind._tag === "login" && <ForYou secret={secret} secrets={secrets} />}
+      {((personLogins && secret.kind._tag === "login") || secret.kind._tag === "address") && (
+        <ForYou secret={secret} secrets={secrets} />
+      )}
       <AllowedBots secret={secret} secrets={secrets} />
       <Section>
         <Problem>{deleteFailure === null ? null : failureText(deleteFailure)}</Problem>
@@ -381,7 +412,11 @@ function ForYou({ secret, secrets }: { readonly secret: Secret; readonly secrets
     <View className="gap-1">
       <SwitchRow
         label={t("desktopBrowser.logins.forYou")}
-        hint={t("desktopBrowser.logins.forYou.hint")}
+        hint={t(
+          secret.kind._tag === "address"
+            ? "desktopBrowser.addresses.forYou.hint"
+            : "desktopBrowser.logins.forYou.hint",
+        )}
         value={secret.forYou}
         onChange={(forYou) => run(() => secrets.setForYou(secret.id, forYou))}
         readOnly={busy}

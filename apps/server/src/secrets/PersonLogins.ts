@@ -94,7 +94,7 @@ export const layer = Layer.effect(
 
     const personTab = (tab: BrowserTabRef, device: DeviceId) =>
       Effect.flatMap(
-        tabs.personTab(tab, device),
+        tabs.personTab(tab, device, "logins"),
         Option.match({
           onNone: () => Effect.fail(new NotFound({ resource: "browser-tab" })),
           onSome: (found: PersonTab) => Effect.succeed(found),

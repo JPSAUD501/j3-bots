@@ -22,6 +22,7 @@ import {
   BrowserHostError,
   type BrowserHostEvent,
   type BrowserHostHello,
+  type BrowserFormOffer,
   type BrowserLoginOffer,
   BrowserPageState,
   type BrowserHeldExtension,
@@ -59,6 +60,7 @@ import { followIcon } from "./icons.ts";
 import { BROWSER_PARTITION, PRIVATE_PARTITION_PREFIX, pageMayGo } from "./policy.ts";
 import { makeTabDrawing, type TabDrawing } from "./presence.ts";
 import { makeSignIns, type SignIns } from "./probe.ts";
+import { type FieldBox, type FormOfferShown, type TabForms, watchForms } from "./forms.ts";
 import { type LoginOfferShown, type TabLogins, watchLogins } from "./logins.ts";
 import { type DesktopTab, takeTab } from "./tab.ts";
 import { makeViewerArea, type ViewerArea } from "./viewerArea.ts";
@@ -81,12 +83,18 @@ export type LocalBrowserEvent =
     }
   | { readonly type: "changed"; readonly tab: DesktopTab; readonly page: BrowserPageState }
   | { readonly type: "closed"; readonly tab: BrowserTabRef }
-  /** A bot is typing a saved login into the tab: the person's input there waits until it ends. */
+  /** A bot is filling the tab's page with a secret: the person's input there waits until it ends. */
   | { readonly type: "held"; readonly tab: BrowserTabRef; readonly held: boolean }
-  /** The tab's offer to save a login the person sent came or went (decision 0114). */
+  /** The tab's offer to save a login or an address the person sent came or went (decisions 0114, 0144). */
   | { readonly type: "offered"; readonly tab: BrowserTabRef }
-  /** A login the person picked was put into the tab's page: the keys go there, to its field. */
-  | { readonly type: "filled"; readonly tab: BrowserTabRef };
+  /** A login or an address the person picked was put into the tab's page: the keys go there, to its field. */
+  | { readonly type: "filled"; readonly tab: BrowserTabRef }
+  /**
+   * The person is in a field of the tab's page that an address fills, at
+   * `box` in the page's viewport, or left it (null): where the app lists the
+   * saved addresses (decision 0144).
+   */
+  | { readonly type: "addressField"; readonly tab: BrowserTabRef; readonly box: FieldBox | null };
 
 /** The desktop's browser, for the server's link and for the app's own view of it. */
 export interface DesktopBrowser {
@@ -148,6 +156,10 @@ export interface DesktopBrowser {
   readonly loginOffer: (ref: BrowserTabRef) => LoginOfferShown | null;
   /** The person turned the tab's offer down. */
   readonly dismissLoginOffer: (ref: BrowserTabRef, offer: BrowserLoginOffer) => void;
+  /** The tab's offer to save an address the person sent there (decision 0144), as the line that names it. */
+  readonly formOffer: (ref: BrowserTabRef) => FormOfferShown | null;
+  /** The person turned the tab's offer to save an address down. */
+  readonly dismissFormOffer: (ref: BrowserTabRef, offer: BrowserFormOffer) => void;
   /** Who is on the tabs, from the main window's page: each tab on screen shows their pointers in its page. */
   readonly presence: (tabs: BrowserPresence) => Effect.Effect<void>;
   /**
@@ -308,6 +320,8 @@ interface Entry {
   heardBy: DeviceId | null;
   /** The person's logins in it: a shared tab's alone. */
   readonly logins: TabLogins | null;
+  /** The person's addresses in it: a shared tab's alone. */
+  readonly forms: TabForms | null;
   ended: boolean;
 }
 
@@ -884,6 +898,15 @@ export const makeDesktopBrowser = (options: {
                   changed: () => run(tellApp({ type: "offered", tab: tab.ref })),
                   mintId: () => randomId(),
                 }).pipe(Scope.provide(scope)),
+          forms:
+            input.private || !input.reported
+              ? null
+              : yield* watchForms(contents, {
+                  personLatest: tab.personLatest,
+                  changed: () => run(tellApp({ type: "offered", tab: tab.ref })),
+                  field: (box) => run(tellApp({ type: "addressField", tab: tab.ref, box })),
+                  mintId: () => randomId(),
+                }).pipe(Scope.provide(scope)),
           ended: false,
         };
         current = entry;
@@ -1045,6 +1068,26 @@ export const makeDesktopBrowser = (options: {
         const entry = entries.get(ref);
         return entry === undefined ? effect : entry.tab.painting(effect);
       });
+    /**
+     * A bot's fill of the page with a secret: the page takes none of the person's input from
+     * before it until it ends, so no key of theirs lands among the values, and the app shows a
+     * still of the page meanwhile, captured while the page paints.
+     */
+    const holdingWhile = <A>(ref: BrowserTabRef, effect: Effect.Effect<A, BrowserHostError>) =>
+      Effect.suspend(() => {
+        const entry = entries.get(ref);
+        if (entry === undefined) return effect;
+        const { tab } = entry;
+        return tab.painting(
+          tab.holding(
+            Effect.acquireUseRelease(
+              tellApp({ type: "held", tab: ref, held: true }),
+              () => effect,
+              () => tellApp({ type: "held", tab: ref, held: false }),
+            ),
+          ),
+        );
+      });
     /** A picture of the page for a bot: the page's own, without the bots' pointers in it. */
     const unmarked = <A>(ref: BrowserTabRef, capture: Effect.Effect<A, BrowserHostError>) =>
       Effect.suspend(() => {
@@ -1110,6 +1153,7 @@ export const makeDesktopBrowser = (options: {
               emulation: true,
               logins: true,
               snapshotBoxes: true,
+              forms: true,
               ...(options.storeExtensions === undefined
                 ? {}
                 : { storeExtensions: true, extensionChanges: true }),
@@ -1215,6 +1259,33 @@ export const makeDesktopBrowser = (options: {
               ? Effect.fail(new BrowserHostError({ reason: "invalid-target" }))
               : Effect.succeed(read);
           }),
+        autofill: ({ tab, ...form }) =>
+          Effect.suspend(() => {
+            const forms = entries.get(tab)?.forms;
+            return forms === null || forms === undefined
+              ? Effect.fail(new BrowserHostError({ reason: "no-tab" }))
+              : forms
+                  .fill(form)
+                  .pipe(
+                    Effect.tap((result) =>
+                      result._tag === "filled" ? tellApp({ type: "filled", tab }) : Effect.void,
+                    ),
+                  );
+          }),
+        takeForm: ({ tab, offer }) =>
+          Effect.suspend(() => {
+            const taken = entries.get(tab)?.forms?.take(offer) ?? null;
+            return taken === null
+              ? Effect.fail(new BrowserHostError({ reason: "invalid-target" }))
+              : Effect.succeed(taken);
+          }),
+        readForm: ({ tab, offer }) =>
+          Effect.suspend(() => {
+            const read = entries.get(tab)?.forms?.read(offer) ?? null;
+            return read === null
+              ? Effect.fail(new BrowserHostError({ reason: "invalid-target" }))
+              : Effect.succeed(read);
+          }),
         automation: ({ tab, automated }) =>
           Effect.suspend(() => {
             const entry = entries.get(tab);
@@ -1233,24 +1304,9 @@ export const makeDesktopBrowser = (options: {
               : entry.viewer.asked(view);
           }),
         navigate: (input) => paintingWhile(input.tab, tabCalls.navigate(input)),
-        // The page takes none of the person's input from before the login is typed until it is,
-        // so no key of theirs lands among the value's: the app shows a still of the page meanwhile,
-        // captured while the page paints.
-        fill: (input) =>
-          Effect.suspend(() => {
-            const entry = entries.get(input.tab);
-            if (entry === undefined) return tabCalls.fill(input);
-            const { tab } = entry;
-            return tab.painting(
-              tab.holding(
-                Effect.acquireUseRelease(
-                  tellApp({ type: "held", tab: input.tab, held: true }),
-                  () => tabCalls.fill(input),
-                  () => tellApp({ type: "held", tab: input.tab, held: false }),
-                ),
-              ),
-            );
-          }),
+        fill: (input) => holdingWhile(input.tab, tabCalls.fill(input)),
+        // As for a login: none of the person's keys lands among the address's values.
+        fillForm: (input) => holdingWhile(input.tab, tabCalls.fillForm(input)),
         act: (input) =>
           Effect.suspend(() => {
             // The server is another computer: an upload gives the page only files it sent for this tab.
@@ -1535,6 +1591,8 @@ export const makeDesktopBrowser = (options: {
       }),
       loginOffer: (ref) => entries.get(ref)?.logins?.offer() ?? null,
       dismissLoginOffer: (ref, offer) => entries.get(ref)?.logins?.dismiss(offer),
+      formOffer: (ref) => entries.get(ref)?.forms?.offer() ?? null,
+      dismissFormOffer: (ref, offer) => entries.get(ref)?.forms?.dismiss(offer),
       presence: (tabs) =>
         Effect.forEach(
           [...entries.values()],

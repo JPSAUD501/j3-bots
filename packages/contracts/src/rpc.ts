@@ -33,6 +33,7 @@ import {
 } from "./base.ts";
 import { AvatarChoice, Bot, ModelChoice, PermissionMode, Profile } from "./bot.ts";
 import {
+  BrowserFormOffer,
   BrowserLoginOffer,
   BrowserSignIns,
   BrowserSite,
@@ -130,6 +131,13 @@ import {
   SignInHarness,
 } from "./provider.ts";
 import {
+  AutofillEntry,
+  FormKind,
+  FormOfferMatch,
+  FormSaveOutcome,
+  ImportedAddress,
+  MAX_IMPORTED_ADDRESSES,
+  AddressesImported,
   LoginAccount,
   LoginCandidate,
   LoginMatch,
@@ -137,6 +145,8 @@ import {
   LoginOfferMatch,
   LoginSaveOutcome,
   PersonFillOutcome,
+  PersonFormOutcome,
+  SavedAddress,
   Secret,
   SecretAccess,
   SecretChanges,
@@ -346,6 +356,15 @@ export const RosterRpcs = RpcGroup.make(
          * save and fill logins, and the "for you" switch, only then.
          */
         personLogins: Schema.optionalKey(Schema.Literal(true)),
+        /**
+         * Always `true` from a server that keeps addresses (decision 0144):
+         * it lists them to a client that asks (`secrets.list` with
+         * `withAddresses`), serves `secrets.revealAddress`,
+         * `secrets.autofillForTab`, `secrets.fillFormTab`,
+         * `secrets.matchFormOffer` and `secrets.saveFormFromTab`, and gives
+         * bots `fill_form`. A client shows addresses only then.
+         */
+        addresses: Schema.optionalKey(Schema.Literal(true)),
         /**
          * Always `true` from a server that has Telegram as a channel
          * (decision 0133): it serves `TelegramRpcs`, carries a bot's
@@ -1537,8 +1556,17 @@ export const BrowserRpcs = RpcGroup.make(
 export const SecretsRpcs = RpcGroup.make(
   /** The secrets' state now, then each change. */
   Rpc.make("secrets.status", { success: SecretsStatus, stream: true }),
-  /** Every secret, by name, without its values. */
-  Rpc.make("secrets.list", { success: Schema.Array(Secret), error: CommandError }),
+  /**
+   * Every secret, by name, without its values. Addresses only with
+   * `withAddresses`, which a client sends once the roster says `addresses`:
+   * a client before them cannot read the kind, and an older server's
+   * `secrets.list` takes no payload.
+   */
+  Rpc.make("secrets.list", {
+    payload: Schema.NullishOr(Schema.Struct({ withAddresses: Schema.optionalKey(Schema.Boolean) })),
+    success: Schema.Array(Secret),
+    error: CommandError,
+  }),
   /**
    * One value of a secret, for the operator to see. The server records when
    * it was shown and on which device, never the value. Fails with
@@ -1547,6 +1575,16 @@ export const SecretsRpcs = RpcGroup.make(
   Rpc.make("secrets.reveal", {
     payload: { id: SecretId, field: SecretField },
     success: Schema.Redacted(Schema.String),
+    error: CommandError,
+  }),
+  /**
+   * An address's values, for the operator to see and change, recorded as
+   * `secrets.reveal` records a value (field `address`). Fails with
+   * `NotFound("secret")` for a secret that is no address.
+   */
+  Rpc.make("secrets.revealAddress", {
+    payload: { id: SecretId },
+    success: SavedAddress,
     error: CommandError,
   }),
   /**
@@ -1626,9 +1664,9 @@ export const SecretsRpcs = RpcGroup.make(
     error: CommandError,
   }),
   /**
-   * Whether the person's own browser fills the login for them (decision
-   * 0114), apart from which bots may use it. Fails with
-   * `Invalid("secret-kind")` for a single value.
+   * Whether the person's own browser fills the login or the address for
+   * them (decisions 0114 and 0144), apart from which bots may use it. Fails
+   * with `Invalid("secret-kind")` for a single value.
    */
   Rpc.make("secrets.setForYou", {
     payload: { id: SecretId, forYou: Schema.Boolean },
@@ -1691,6 +1729,75 @@ export const SecretsRpcs = RpcGroup.make(
   Rpc.make("secrets.fillTab", {
     payload: { id: SecretId, tab: BrowserTabRef },
     success: PersonFillOutcome,
+    error: CommandError,
+  }),
+  /**
+   * The saved addresses for the person (decision 0144) that a form of
+   * `kind` on a tab of this desktop's browser can be filled with, each named
+   * by a line of its own values, for the list under the field the person
+   * asks from. Opens nothing else and records no reveal. Empty for a page
+   * nothing is filled on. Fails with `NotFound("browser-tab")` for a tab not
+   * on the caller's desktop. Served when the roster says `addresses`.
+   */
+  Rpc.make("secrets.autofillForTab", {
+    payload: { tab: BrowserTabRef, kind: FormKind },
+    success: Schema.Array(AutofillEntry),
+    error: CommandError,
+  }),
+  /**
+   * Fills a saved address for the person into the form of the field they
+   * asked from, in a tab of this desktop's browser (decision 0144). The
+   * server checks that the address is for the person and that no bot it
+   * does not allow is on the tab, takes the tab for the person as their own
+   * use of it does, and has the host fill the form's fields. Nothing is
+   * sent. Fails with `NotFound("secret")` for an address not for the
+   * person, and `NotFound("browser-tab")` for a tab not on the caller's
+   * desktop.
+   */
+  Rpc.make("secrets.fillFormTab", {
+    payload: { id: SecretId, tab: BrowserTabRef },
+    success: PersonFormOutcome,
+    error: CommandError,
+  }),
+  /**
+   * How an address the person sent in a form of this desktop's browser,
+   * which the app offers to save as `offer`, stands against the saved ones
+   * (decision 0144). The server takes the values from the app and compares
+   * them; it keeps none and answers no value. The offer stays. Fails as
+   * `secrets.saveFormFromTab` does.
+   */
+  Rpc.make("secrets.matchFormOffer", {
+    payload: { tab: BrowserTabRef, offer: BrowserFormOffer },
+    success: FormOfferMatch,
+    error: CommandError,
+  }),
+  /**
+   * Saves the address the person sent in a form of this desktop's browser
+   * and chose to save, which the app offered as `offer` (decision 0144). The
+   * server takes its values from the tab's host, never from the caller, and
+   * saves it for the person, as `id`, usable by no bot; one saved already
+   * with the same values is left as it is (`unchanged`), and becomes for the
+   * person. When `id` is saved already, nothing changes, so a retry saves
+   * nothing. Fails with `NotFound("browser-tab")` when the tab is not on the
+   * caller's desktop, or the offer is gone.
+   */
+  Rpc.make("secrets.saveFormFromTab", {
+    payload: { id: SecretId, tab: BrowserTabRef, offer: BrowserFormOffer },
+    success: Schema.Struct({ outcome: FormSaveOutcome, secret: Secret }),
+    error: CommandError,
+  }),
+  /**
+   * Saves addresses the person brought in from another browser on their
+   * computer, each as its `id`, for the person and usable by no bot, as
+   * `secrets.saveFormFromTab` saves one (decision 0144). One a saved address
+   * holds already is not saved again, and that one becomes for the person;
+   * an `id` saved already changes nothing, so a retry saves nothing twice.
+   */
+  Rpc.make("secrets.importAddresses", {
+    payload: {
+      addresses: Schema.Array(ImportedAddress).check(Schema.isMaxLength(MAX_IMPORTED_ADDRESSES)),
+    },
+    success: AddressesImported,
     error: CommandError,
   }),
   /**

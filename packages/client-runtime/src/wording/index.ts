@@ -145,6 +145,8 @@ export {
   batchStopText,
   fillDetail,
   fillText,
+  formFillDetail,
+  formFillText,
   runFailedText,
   runText,
   stepDetail,

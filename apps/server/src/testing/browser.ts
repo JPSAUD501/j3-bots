@@ -138,7 +138,18 @@ export const testServerBrowserLayer = Layer.effectContext(
       launch: Effect.gen(function* () {
         const reason = yield* Ref.get(refused);
         if (reason !== null) return yield* new ServerBrowserUnavailable({ reason });
-        const host = yield* makeFakePageHost({ host: { kind: "server" } });
+        // As the server's own host: it fills forms too.
+        const host = yield* makeFakePageHost({
+          host: { kind: "server" },
+          capabilities: {
+            screencast: true,
+            input: true,
+            cookies: true,
+            storage: true,
+            files: true,
+            forms: true,
+          },
+        });
         yield* Ref.set(current, Option.some(host));
         yield* Effect.addFinalizer(() => Ref.set(current, Option.none()));
         return {

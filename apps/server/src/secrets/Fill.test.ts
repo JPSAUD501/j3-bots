@@ -13,7 +13,7 @@ import {
 } from "@j3-bots/contracts";
 import type { SessionId, TurnId } from "@j3-bots/engine-t3";
 import { TestEngineControl } from "@j3-bots/engine-t3/testing";
-import { FILL_NOTES } from "@j3-bots/prompts";
+import { FILL_NOTES, FORM_NOTES } from "@j3-bots/prompts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -574,3 +574,181 @@ function refusal(
 ): FillOutcome {
   return { _tag: "refused", reason };
 }
+
+/** A made-up address, each of its values one a leak would show. */
+const ADDRESS = {
+  name: "Address Name Value",
+  organization: "Address Company Value",
+  streetAddress: "1 Address Street Value\nAddress Line Two Value",
+  neighborhood: "Address Neighborhood Value",
+  city: "Address City Value",
+  region: "Address Region Value",
+  postalCode: "00000-0001",
+  country: "BR",
+  phone: "+55 00 0000-0001",
+  email: "address-email-value@example.com",
+};
+const ADDRESS_ID = SecretId.make("sec_addressaaaaaaaaa");
+
+/**
+ * A bot with its browser on, the address `home` saved and usable by it
+ * (`allowed`), and its own tab open at `url` with the focus in a form an
+ * address fills `fields` of; a turn running.
+ */
+const formScene = (input: {
+  readonly url: string;
+  readonly allowed?: boolean;
+  readonly fields?: number;
+}) =>
+  Effect.gen(function* () {
+    const bot = yield* createBot("Ana");
+    const session = yield* engineSession(bot.id);
+    yield* (yield* Secrets).add({
+      id: ADDRESS_ID,
+      name: SecretName.make("home"),
+      draft: { _tag: "address", address: Redacted.make(ADDRESS) },
+      access: { _tag: "bots", botIds: (input.allowed ?? true) ? [bot.id] : [] },
+    });
+    const tab = yield* botOpens(bot.id, input.url);
+    const host = yield* (yield* TestServerBrowser).running;
+    yield* host.serve(input.url, {
+      title: "Checkout",
+      tree: "",
+      ...(input.fields === undefined ? {} : { addressForm: input.fields }),
+    });
+    yield* sendToBot(bot.id, "Fill in my address.");
+    const turnId = yield* nextTurn(bot.id);
+    return { bot, session, tab, host, turnId };
+  });
+
+describe("filling a saved address", () => {
+  /** Calls `tool` as the bot's engine records it and the bridge forwards it; its answer. */
+  const caller = (at: { readonly session: SessionId; readonly turnId: TurnId }) => {
+    const answers: Array<unknown> = [];
+    const call = (tool: string, input: Schema.Json) =>
+      Effect.gen(function* () {
+        yield* (yield* TestEngineControl).toolCall({
+          sessionId: at.session,
+          turnId: at.turnId,
+          tool,
+          input,
+          recorded: "now",
+        });
+        const answer = yield* (yield* BotTools).call({
+          requestId: `call-${++requests}`,
+          sessionId: at.session,
+          tool,
+          arguments: input,
+        });
+        answers.push(answer);
+        return answer;
+      });
+    return { call, answers };
+  };
+
+  it.effect(
+    "has the host fill the focused field's form by reference, and keeps every value out of what the bot and the person see",
+    () =>
+      Effect.gen(function* () {
+        const at = yield* formScene({ url: "https://shop.example/checkout", fields: 6 });
+        const { call, answers } = caller(at);
+        yield* call("list_secrets", {});
+        assert.deepStrictEqual(yield* call("fill_form", { secret: "secret:home" }), {
+          _tag: "result",
+          value: { status: "filled", fields: 6, note: FORM_NOTES.filled },
+        });
+        // The host got the address itself, for the tab: the one place a value goes.
+        const fills = yield* at.host.formFills;
+        assert.deepStrictEqual(
+          fills.map((one) => [one.tab, one.by, Redacted.value(one.values.address)]),
+          [[at.tab, "bot", ADDRESS]],
+        );
+        yield* givenBack(at.tab);
+
+        const fold = yield* awaitEntry(at.bot.id, "work-fold");
+        const steps = yield* (yield* WorkSteps).follow(fold.id).pipe(
+          Stream.runHead,
+          Effect.orDie,
+          Effect.map((frame) =>
+            Option.isSome(frame) && frame.value._tag === "snapshot" ? frame.value.steps : [],
+          ),
+        );
+        assert.deepStrictEqual(
+          steps.flatMap((step: WorkStep) =>
+            step.formFill === undefined
+              ? []
+              : [[step.formFill.name, step.formFill.origin, step.formFill.outcome]],
+          ),
+          [["secret:home", "https://shop.example", { _tag: "filled", fields: 6 }]],
+        );
+        assert.deepInclude(answers[0], {
+          _tag: "result",
+          value: {
+            status: "listed",
+            secrets: [{ reference: "secret:home", kind: "address" }],
+            note: FILL_NOTES.listed,
+          },
+        });
+
+        const said = JSON.stringify([answers, steps, yield* conversation(at.bot.id), logged]);
+        for (const value of Object.values(ADDRESS).flatMap((field) => field.split("\n"))) {
+          if (value !== "BR") assert.notInclude(said, value);
+        }
+        assert.isTrue(logged.some((line) => line.includes("A saved address was filled")));
+      }).pipe(Effect.provide(Layer.merge(domain, recordLogs))),
+  );
+
+  it.effect("fills nothing with an address the bot may not use", () =>
+    Effect.gen(function* () {
+      const refused = yield* formScene({ url: "https://shop.example/checkout", allowed: false });
+      assert.deepStrictEqual(yield* caller(refused).call("fill_form", { secret: "secret:home" }), {
+        _tag: "result",
+        value: {
+          status: "refused",
+          reason: "unknown-secret",
+          note: FORM_NOTES["unknown-secret"],
+        },
+      });
+      assert.lengthOf(yield* refused.host.formFills, 0);
+    }).pipe(Effect.provide(domain)),
+  );
+
+  it.effect(
+    "fills nothing while another bot the address does not allow is on the tab, which could read it back",
+    () =>
+      Effect.gen(function* () {
+        const at = yield* formScene({ url: "https://shop.example/checkout", fields: 6 });
+        const bea = yield* createBot("Bea");
+        yield* (yield* Browser).tools.snapshot(bea.id, { tab: at.tab }).pipe(Effect.orDie);
+        assert.deepStrictEqual(yield* caller(at).call("fill_form", { secret: "secret:home" }), {
+          _tag: "result",
+          value: { status: "refused", reason: "bots", note: FORM_NOTES.bots },
+        });
+        assert.lengthOf(yield* at.host.formFills, 0);
+        yield* givenBack(at.tab);
+      }).pipe(Effect.provide(domain)),
+  );
+
+  it.effect("fills nothing where no field of the page takes an address", () =>
+    Effect.gen(function* () {
+      const noField = yield* formScene({ url: "https://shop.example/about" });
+      assert.deepInclude(yield* caller(noField).call("fill_form", { secret: "secret:home" }), {
+        _tag: "result",
+        value: { status: "refused", reason: "field", note: FORM_NOTES.field },
+      });
+      assert.lengthOf(yield* noField.host.formFills, 0);
+      yield* givenBack(noField.tab);
+    }).pipe(Effect.provide(domain)),
+  );
+
+  it.effect("fills nothing on plain http on another computer", () =>
+    Effect.gen(function* () {
+      const plain = yield* formScene({ url: "http://shop.example/checkout", fields: 4 });
+      assert.deepInclude(yield* caller(plain).call("fill_form", { secret: "secret:home" }), {
+        _tag: "result",
+        value: { status: "refused", reason: "insecure", note: FORM_NOTES.insecure },
+      });
+      assert.lengthOf(yield* plain.host.formFills, 0);
+    }).pipe(Effect.provide(domain)),
+  );
+});

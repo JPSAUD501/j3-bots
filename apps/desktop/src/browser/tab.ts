@@ -312,6 +312,7 @@ export const takeTab = (options: {
       answerDialog: (accept, promptText) => byServer(driving.answerDialog(accept, promptText)),
       input: (input) => byServer(driving.input(input)),
       fill: (request) => byServer(driving.fill(request)),
+      fillForm: (request) => byServer(driving.fillForm(request)),
     };
 
     let painters = 0;

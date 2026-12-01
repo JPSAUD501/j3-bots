@@ -1491,6 +1491,7 @@ function LiveShell({
   const telegramSupported = useReadable(j3.telegram.supported);
   const telegramState = useReadable(j3.telegram.state);
   const personLogins = useReadable(j3.personLogins);
+  const addresses = useReadable(j3.addresses);
 
   // A connector's sign-in comes back to the desktop app through its loopback; to a
   // browser, through a server reached over https, else as an address the operator pastes.
@@ -1578,6 +1579,7 @@ function LiveShell({
     signInUnencrypted: storedUnencrypted,
     serverVersion,
     personLogins,
+    addresses,
   };
 
   // The latest memory read owns the viewer: each read, opening and closing

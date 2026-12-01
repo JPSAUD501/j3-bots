@@ -3,6 +3,9 @@ import type { SecretsFailure, SecretsResult } from "@j3-bots/client-runtime";
 import { clockTime } from "@j3-bots/client-runtime/presentation";
 import { activityTime, secretsStateText } from "@j3-bots/client-runtime/wording";
 import {
+  ADDRESS_FIELD_MAX,
+  ADDRESS_FIELDS,
+  type AddressFields,
   type Secret,
   type SecretAccess,
   type SecretField as Field,
@@ -14,7 +17,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Redacted from "effect/Redacted";
 import { ChevronLeftIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useBots, useI18n, usePresentation } from "../../app/context";
 import { cn } from "../../lib/cn";
 import { Section } from "../SettingsSection";
@@ -23,7 +26,7 @@ import { Confirm } from "../ui/confirm";
 import { textField } from "../ui/field";
 import { Segmented } from "../ui/segmented";
 import { SkeletonRows } from "../ui/skeleton";
-import { type DraftProblem, editChanges, newSecret } from "./drafts";
+import { addressChanges, type DraftProblem, editChanges, newAddress, newSecret } from "./drafts";
 import {
   AccessPicker,
   asCode,
@@ -36,6 +39,7 @@ import {
   useAccessText,
   useSecretsFailureText,
 } from "./parts";
+import { countryCodes } from "./countries";
 import { hideShownLater } from "./shown";
 
 /** Runs one request at a time, saying how its last run failed. */
@@ -75,10 +79,13 @@ type Screen =
 export function SecretsSection({
   secrets,
   personLogins,
+  addresses,
 }: {
   readonly secrets: SecretsAccess;
   /** The server fills the person's own logins: a login can be for them. */
   readonly personLogins: boolean;
+  /** The server keeps addresses the person fills forms with (decision 0144): one can be added. */
+  readonly addresses: boolean;
 }) {
   const i18n = useI18n();
   const failureText = useSecretsFailureText();
@@ -99,7 +106,7 @@ export function SecretsSection({
     }
     if (view.secrets === null) return <SkeletonRows />;
     if (screen._tag === "add")
-      return <SecretEditor secrets={secrets} secret={null} onDone={list} />;
+      return <SecretEditor secrets={secrets} secret={null} addresses={addresses} onDone={list} />;
     if (screen._tag === "secret") {
       const shown = view.secrets.find((secret) => secret.id === screen.id);
       // Deleted elsewhere: the list shows it is gone.
@@ -127,13 +134,19 @@ export function SecretsSection({
   return <Section>{body()}</Section>;
 }
 
-/** What a secret is, in a line: "Value", or "Login" and its sites. */
+/** What a secret is, in a line: "Value", "Address", or "Login" and its sites. */
 function useKindText(): (secret: Secret) => string {
   const { t } = useI18n();
-  return ({ kind }) =>
-    kind._tag === "value"
-      ? t("secrets.kind.value")
-      : `${t("secrets.kind.login")} · ${kind.origins.join(", ")}`;
+  return ({ kind }) => {
+    switch (kind._tag) {
+      case "value":
+        return t("secrets.kind.value");
+      case "address":
+        return t("secrets.kind.address");
+      case "login":
+        return `${t("secrets.kind.login")} · ${kind.origins.join(", ")}`;
+    }
+  };
 }
 
 /** When a bot last used the secret, and which one while it is still here. */
@@ -219,13 +232,32 @@ function SecretPage({
   const lastUsedText = useLastUsedText();
   const failureText = useSecretsFailureText();
   const [editing, setEditing] = useState(false);
+  // An address is changed whole: its editor starts from its values, shown for it.
+  const [editingAddress, setEditingAddress] = useState<AddressFields | null>(null);
+  const opening = useRequest();
   const removal = useRequest();
   const fields: ReadonlyArray<Field> =
     secret.kind._tag === "value"
       ? ["value"]
-      : secret.kind.hasTotp
-        ? ["username", "password", "totp"]
-        : ["username", "password"];
+      : secret.kind._tag === "address"
+        ? []
+        : secret.kind.hasTotp
+          ? ["username", "password", "totp"]
+          : ["username", "password"];
+  const edit = () => {
+    if (secret.kind._tag !== "address") return setEditing(true);
+    opening.run(
+      () => secrets.intents.revealAddress(secret.id),
+      (address) => {
+        setEditingAddress(Redacted.value(address));
+        setEditing(true);
+      },
+    );
+  };
+  const stopEditing = () => {
+    setEditing(false);
+    setEditingAddress(null);
+  };
   return (
     <div className="flex flex-col gap-3">
       <Button size="sm" variant="ghost-muted" className="self-start" onClick={onBack}>
@@ -244,7 +276,13 @@ function SecretPage({
         </span>
       </div>
       {editing ? (
-        <SecretEditor secrets={secrets} secret={secret} onDone={() => setEditing(false)} />
+        <SecretEditor
+          secrets={secrets}
+          secret={secret}
+          address={editingAddress}
+          addresses
+          onDone={stopEditing}
+        />
       ) : (
         <>
           <div className="flex flex-col gap-1.5">
@@ -252,6 +290,7 @@ function SecretPage({
             {fields.map((field) => (
               <ShownValue key={field} id={secret.id} field={field} secrets={secrets} />
             ))}
+            {secret.kind._tag === "address" && <ShownAddress id={secret.id} secrets={secrets} />}
             {secret.kind._tag === "login" && secret.kind.hasTotp && (
               <CodeNow id={secret.id} secrets={secrets} />
             )}
@@ -259,6 +298,7 @@ function SecretPage({
           {personLogins && secret.kind._tag === "login" && (
             <ForYou secret={secret} secrets={secrets} />
           )}
+          {secret.kind._tag === "address" && <ForYou secret={secret} secrets={secrets} />}
           <AllowedBots secret={secret} secrets={secrets} />
           <div className="flex flex-col text-xs text-muted-foreground">
             <span>{lastUsedText(secret)}</span>
@@ -268,9 +308,15 @@ function SecretPage({
               </span>
             )}
           </div>
-          <Problem>{removal.failure === null ? null : failureText(removal.failure)}</Problem>
+          <Problem>
+            {removal.failure !== null
+              ? failureText(removal.failure)
+              : opening.failure !== null
+                ? failureText(opening.failure)
+                : null}
+          </Problem>
           <div className="flex flex-wrap justify-end gap-2">
-            <Button size="sm" onClick={() => setEditing(true)}>
+            <Button size="sm" aria-disabled={opening.busy} onClick={edit}>
               {t("secrets.edit")}
             </Button>
             <Confirm
@@ -296,7 +342,85 @@ const fieldLabel = {
   username: "secrets.field.username",
   password: "secrets.field.password",
   totp: "secrets.field.totp",
+  address: "secrets.field.address",
 } as const satisfies Record<Field, string>;
+
+/** What each of an address's fields is called. */
+const addressFieldLabel = {
+  name: "secrets.address.name",
+  organization: "secrets.address.organization",
+  streetAddress: "secrets.address.streetAddress",
+  neighborhood: "secrets.address.neighborhood",
+  city: "secrets.address.city",
+  region: "secrets.address.region",
+  postalCode: "secrets.address.postalCode",
+  country: "secrets.address.country",
+  phone: "secrets.address.phone",
+  email: "secrets.address.email",
+} as const satisfies Record<keyof AddressFields, string>;
+
+/** A country's name in the reader's language, or its code where the language has none. */
+function useCountryName(): (code: string) => string {
+  const { locale } = useI18n();
+  const names = useMemo(() => new Intl.DisplayNames([locale], { type: "region" }), [locale]);
+  return (code) => names.of(code) ?? code;
+}
+
+/**
+ * An address's values, hidden until asked for, shown as the lines it is
+ * written in, each field it has under its name. Shown, they go after a
+ * while, as one value does (`hideShownLater`).
+ */
+function ShownAddress({ id, secrets }: { readonly id: SecretId; readonly secrets: SecretsAccess }) {
+  const { t } = useI18n();
+  const failureText = useSecretsFailureText();
+  const countryName = useCountryName();
+  const [address, setAddress] = useState<AddressFields | null>(null);
+  const reveal = useRequest();
+  useEffect(() => {
+    if (address === null) return;
+    return hideShownLater(() => setAddress(null), document);
+  }, [address]);
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <span className="text-xs text-muted-foreground">{t("secrets.field.address")}</span>
+        <span className="flex min-w-0 items-center gap-1">
+          {reveal.failure !== null && (
+            <span className="text-xs text-blocked">{failureText(reveal.failure)}</span>
+          )}
+          <Button
+            size="sm"
+            variant="ghost-muted"
+            aria-disabled={reveal.busy}
+            onClick={() => {
+              if (address !== null) setAddress(null);
+              else
+                reveal.run(
+                  () => secrets.intents.revealAddress(id),
+                  (shown) => setAddress(Redacted.value(shown)),
+                );
+            }}
+          >
+            {address === null ? t("secrets.show") : t("secrets.hide")}
+          </Button>
+        </span>
+      </div>
+      {address !== null && (
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg bg-muted px-3 py-2 text-xs">
+          {ADDRESS_FIELDS.filter((field) => address[field] !== "").map((field) => (
+            <div key={field} className="contents">
+              <dt className="text-muted-foreground">{t(addressFieldLabel[field])}</dt>
+              <dd className="min-w-0 break-words whitespace-pre-line">
+                {field === "country" ? countryName(address.country) : address[field]}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
+  );
+}
 
 /**
  * One value of a secret, hidden until asked for. Shown, it goes after a
@@ -424,13 +548,15 @@ function CodeNow({ id, secrets }: { readonly id: SecretId; readonly secrets: Sec
 }
 
 /**
- * Whether the desktop's browser fills the login for the person, apart from
- * the bots that may use it (decision 0114), changed as soon as they change it.
+ * Whether the desktop's browser fills the login or the address for the
+ * person, apart from the bots that may use it (decisions 0114 and 0144),
+ * changed as soon as they change it.
  */
 function ForYou({ secret, secrets }: { readonly secret: Secret; readonly secrets: SecretsAccess }) {
   const { t } = useI18n();
   const failureText = useSecretsFailureText();
   const change = useRequest();
+  const address = secret.kind._tag === "address";
   return (
     <div className="flex flex-col">
       <SwitchLine
@@ -440,7 +566,7 @@ function ForYou({ secret, secrets }: { readonly secret: Secret; readonly secrets
         onChange={(forYou) => change.run(() => secrets.intents.setForYou(secret.id, forYou))}
       />
       <span className="text-xs text-muted-foreground">
-        {t("desktopBrowser.logins.forYou.hint")}
+        {t(address ? "desktopBrowser.addresses.forYou.hint" : "desktopBrowser.logins.forYou.hint")}
       </span>
       <Problem>{change.failure === null ? null : failureText(change.failure)}</Problem>
     </div>
@@ -476,7 +602,7 @@ function AllowedBots({
   );
 }
 
-type Kind = "login" | "value";
+type Kind = "login" | "value" | "address";
 
 /** What a field the operator must fix says. */
 const problemKey = {
@@ -484,7 +610,112 @@ const problemKey = {
   sites: "secrets.siteInvalid",
   password: "secrets.passwordRequired",
   value: "secrets.valueRequired",
+  address: "secrets.addressRequired",
 } as const satisfies Record<DraftProblem, string>;
+
+const NO_ADDRESS: AddressFields = {
+  name: "",
+  organization: "",
+  streetAddress: "",
+  neighborhood: "",
+  city: "",
+  region: "",
+  postalCode: "",
+  country: "",
+  phone: "",
+  email: "",
+};
+
+/** An address's fields, as a form for the person to fill. */
+function AddressForm({
+  address,
+  onChange,
+  invalid,
+  describedBy,
+}: {
+  readonly address: AddressFields;
+  readonly onChange: (address: AddressFields) => void;
+  readonly invalid: boolean;
+  readonly describedBy: string;
+}) {
+  const { t } = useI18n();
+  const countryName = useCountryName();
+  const streetId = useId();
+  const countryId = useId();
+  const countries = useMemo(
+    () =>
+      countryCodes()
+        .map((code) => ({ code, name: countryName(code) }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [countryName],
+  );
+  const set = (field: keyof AddressFields) => (value: string) =>
+    onChange({ ...address, [field]: value });
+  const line = (field: Exclude<keyof AddressFields, "streetAddress" | "country">) => (
+    <SecretField
+      key={field}
+      label={t(addressFieldLabel[field])}
+      value={address[field]}
+      onChange={set(field)}
+      maxLength={ADDRESS_FIELD_MAX[field]}
+      invalid={invalid}
+      describedBy={describedBy}
+    />
+  );
+  return (
+    <>
+      {line("name")}
+      {line("organization")}
+      <div className="flex flex-col gap-1">
+        <label htmlFor={streetId} className="text-xs font-medium">
+          {t(addressFieldLabel.streetAddress)}
+        </label>
+        <textarea
+          id={streetId}
+          value={address.streetAddress}
+          rows={2}
+          maxLength={ADDRESS_FIELD_MAX.streetAddress}
+          aria-invalid={invalid}
+          aria-describedby={describedBy}
+          onChange={(event) => set("streetAddress")(event.currentTarget.value)}
+          className={cn(textField, "py-2")}
+        />
+      </div>
+      {line("neighborhood")}
+      <div className="grid gap-3 sm:grid-cols-2">
+        {line("city")}
+        {line("region")}
+        {line("postalCode")}
+        <div className="flex flex-col gap-1">
+          <label htmlFor={countryId} className="text-xs font-medium">
+            {t(addressFieldLabel.country)}
+          </label>
+          <select
+            id={countryId}
+            value={address.country}
+            onChange={(event) => set("country")(event.currentTarget.value)}
+            className={cn(textField, "h-9")}
+          >
+            <option value="">{t("secrets.address.noCountry")}</option>
+            {countries.map((country) => (
+              <option key={country.code} value={country.code}>
+                {country.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      {line("phone")}
+      {line("email")}
+    </>
+  );
+}
+
+const kindHint = {
+  login: "secrets.kind.loginHint",
+  value: "secrets.kind.valueHint",
+  address: "secrets.kind.addressHint",
+} as const satisfies Record<Kind, string>;
 
 /**
  * Adds a secret, or changes one (`secret`). Changing, the values left empty
@@ -493,10 +724,16 @@ const problemKey = {
 function SecretEditor({
   secrets,
   secret,
+  address: savedAddress = null,
+  addresses,
   onDone,
 }: {
   readonly secrets: SecretsAccess;
   readonly secret: Secret | null;
+  /** The address's values now, when `secret` is an address. */
+  readonly address?: AddressFields | null;
+  /** An address can be added. */
+  readonly addresses: boolean;
   readonly onDone: () => void;
 }) {
   const { t } = useI18n();
@@ -517,6 +754,9 @@ function SecretEditor({
   const [totp, setTotp] = useState("");
   const [removeTotp, setRemoveTotp] = useState(false);
   const [value, setValue] = useState("");
+  const [address, setAddress] = useState<AddressFields>(savedAddress ?? NO_ADDRESS);
+  // An address the person adds is for them, unless they say otherwise.
+  const [forYou, setForYou] = useState(true);
   const [access, setAccess] = useState<SecretAccess>({ _tag: "bots", botIds: [] });
   const [tried, setTried] = useState<DraftProblem | null>(null);
   const { busy, failure, run } = useRequest();
@@ -524,6 +764,19 @@ function SecretEditor({
   const login = kind === "login";
 
   const submit = () => {
+    if (kind === "address") {
+      if (secret === null) {
+        const added = newAddress(name, address, access, forYou);
+        setTried(added._tag === "invalid" ? added.problem : null);
+        if (added._tag === "ready") run(() => secrets.intents.add(added.value, null), onDone);
+        return;
+      }
+      const changes = addressChanges(name, address);
+      setTried(changes._tag === "invalid" ? changes.problem : null);
+      if (changes._tag === "ready")
+        run(() => secrets.intents.update(secret.id, changes.value), onDone);
+      return;
+    }
     const typed = { name, sites, username, password, totp, removeTotp, value };
     if (secret === null) {
       const added = newSecret(login, typed, access);
@@ -557,11 +810,12 @@ function SecretEditor({
             options={[
               { value: "login", label: t("secrets.kind.login") },
               { value: "value", label: t("secrets.kind.value") },
+              ...(addresses
+                ? [{ value: "address" as const, label: t("secrets.kind.address") }]
+                : []),
             ]}
           />
-          <p className="text-xs text-muted-foreground">
-            {t(login ? "secrets.kind.loginHint" : "secrets.kind.valueHint")}
-          </p>
+          <p className="text-xs text-muted-foreground">{t(kindHint[kind])}</p>
         </div>
       ) : (
         <h5 className="text-sm font-medium">{t("secrets.editTitle", { name: secret.name })}</h5>
@@ -576,7 +830,14 @@ function SecretEditor({
         invalid={tried === "name"}
         describedBy={problemId}
       />
-      {login ? (
+      {kind === "address" ? (
+        <AddressForm
+          address={address}
+          onChange={setAddress}
+          invalid={tried === "address"}
+          describedBy={problemId}
+        />
+      ) : login ? (
         <>
           <div className="flex flex-col gap-1">
             <label htmlFor={sitesId} className="text-xs font-medium">
@@ -642,6 +903,13 @@ function SecretEditor({
           maxLength={MAX_LENGTH.value}
           invalid={tried === "value"}
           describedBy={problemId}
+        />
+      )}
+      {secret === null && kind === "address" && (
+        <SwitchLine
+          label={t("desktopBrowser.logins.forYou")}
+          checked={forYou}
+          onChange={setForYou}
         />
       )}
       {secret === null && (

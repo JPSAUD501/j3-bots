@@ -22,6 +22,7 @@ import {
   COMPUTER_RUN_SECONDS,
   ComputerRequest,
   type FillOutcome,
+  type FormFillOutcome,
   type PinKey,
   PinsVersion,
   MAX_BOOKMARKS,
@@ -62,6 +63,7 @@ import {
   DECODE_OPTIONS,
   EXTENSION_NOTES,
   FILL_NOTES,
+  FORM_NOTES,
   inputCapRefusal,
   isConnectorTool,
   MANAGEMENT_REFUSED,
@@ -301,17 +303,24 @@ const fillAnswer = (outcome: FillOutcome): Schema.Json =>
 /** The secrets a bot may use as it reads them: references and kinds, never a value. */
 const listAnswer = (secrets: ReadonlyArray<Secret>): Schema.Json => ({
   status: "listed",
-  secrets: secrets.map((secret) =>
-    secret.kind._tag === "login"
-      ? {
-          reference: secretReference(secret.name),
-          kind: "login",
-          origins: [...secret.kind.origins],
-        }
-      : { reference: secretReference(secret.name), kind: "value" },
-  ),
+  secrets: secrets.map((secret): Schema.Json => {
+    const reference = secretReference(secret.name);
+    switch (secret.kind._tag) {
+      case "login":
+        return { reference, kind: "login", origins: [...secret.kind.origins] };
+      case "value":
+      case "address":
+        return { reference, kind: secret.kind._tag };
+    }
+  }),
   note: FILL_NOTES.listed,
 });
+
+/** A form's fill, as `fill_form` answers it: never a value. */
+const formAnswer = (outcome: FormFillOutcome): Schema.Json =>
+  outcome._tag === "filled"
+    ? { status: "filled", fields: outcome.fields, note: FORM_NOTES.filled }
+    : { status: "refused", reason: outcome.reason, note: FORM_NOTES[outcome.reason] };
 
 /** A theme's definition as `theme_read` gives it: the shape `theme_save` takes. */
 const definitionAnswer = (definition: ThemeDefinition): { readonly [key: string]: Schema.Json } => {
@@ -717,6 +726,23 @@ export const layer = Layer.effect(
           })
           .pipe(
             Effect.map(fillAnswer),
+            Effect.catchTags({
+              TurnEnded: (error) => new Refused({ reason: error.message }),
+              TurnToolRefused: (error) => new Refused({ reason: error.message }),
+              Conflict: (error) => new Refused({ reason: error.message }),
+            }),
+          ),
+      ),
+      fill_form: handler(tools.fill_form.input, (input, call) =>
+        logins
+          .fillForm({
+            requestId: call.requestId,
+            caller: call.caller,
+            secret: input.secret,
+            arguments: call.arguments,
+          })
+          .pipe(
+            Effect.map(formAnswer),
             Effect.catchTags({
               TurnEnded: (error) => new Refused({ reason: error.message }),
               TurnToolRefused: (error) => new Refused({ reason: error.message }),

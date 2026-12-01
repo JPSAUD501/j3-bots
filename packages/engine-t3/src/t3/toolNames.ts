@@ -233,6 +233,7 @@ const englishLabel: Record<NamedTool, string> = {
   "task-stop": "Stopped a background task",
   secret: "Asked for a credential",
   login: "Filled a saved login",
+  form: "Filled a form with a saved address",
   connector: "Used a connector",
   "connector-skill": "Used a connector's skill",
   browser: "Used the browser",

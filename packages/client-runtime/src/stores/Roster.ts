@@ -161,6 +161,14 @@ export class Roster extends Context.Service<
      */
     readonly personLogins: Readable<boolean>;
     /**
+     * Whether the server keeps addresses (`addresses`, decision 0144), as
+     * its latest roster snapshot says: Settings shows them, and the
+     * desktop's browser fills and saves them, only then.
+     */
+    readonly addresses: Readable<boolean>;
+    /** `themesOn` for `addresses`: whether the server behind `client` lists addresses to a client that asks. */
+    readonly addressesOn: (client: J3RpcClient) => Effect.Effect<boolean>;
+    /**
      * Whether the server keeps the person's bot apps (`apps`, decision 0131),
      * as its latest roster snapshot says. Only then does a client show them.
      */
@@ -248,6 +256,7 @@ export const layer = Layer.effect(
     const bookmarks = new Cell(false);
     const telegram = new Cell(false);
     const personLogins = new Cell(false);
+    const addresses = new Cell(false);
     const apps = new Cell(false);
     // The strip with its version, which an arrangement names: one value, so
     // nothing ever reads the one without the other as it was with it.
@@ -266,6 +275,7 @@ export const layer = Layer.effect(
       readonly loginMatches: boolean;
       readonly t3Code: boolean;
       readonly apps: boolean;
+      readonly addresses: boolean;
     } | null>(null);
 
     yield* connection
@@ -298,6 +308,7 @@ export const layer = Layer.effect(
                     bookmarks.set(frame.bookmarks === true);
                     telegram.set(frame.telegram === true);
                     personLogins.set(frame.personLogins === true);
+                    addresses.set(frame.addresses === true);
                     apps.set(frame.apps === true);
                     strip.set(
                       frame.pins === undefined
@@ -313,6 +324,7 @@ export const layer = Layer.effect(
                       loginMatches: frame.loginMatches === true,
                       t3Code: frame.t3Code === true,
                       apps: frame.apps === true,
+                      addresses: frame.addresses === true,
                     });
                     return state.set(ready(frame.items));
                   }
@@ -480,6 +492,11 @@ export const layer = Layer.effect(
         return last?.t3Code === true;
       }),
       personLogins,
+      addresses,
+      addressesOn: Effect.fn("Roster.addressesOn")(function* (client: J3RpcClient) {
+        const last = yield* waitFor(snapshotOf, (now) => now?.client === client);
+        return last?.addresses === true;
+      }),
       apps,
       appsOn: Effect.fn("Roster.appsOn")(function* (client: J3RpcClient) {
         const last = yield* waitFor(snapshotOf, (now) => now?.client === client);

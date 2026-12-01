@@ -580,6 +580,8 @@ const sentences = {
   "desktopBrowser.logins.forYou": "Preencher para você no navegador do app para computador",
   "desktopBrowser.logins.forYou.hint":
     "Salvo ao entrar num site por lá, um login é seu e de nenhum bot até você permitir um abaixo.",
+  "desktopBrowser.addresses.forYou.hint":
+    "Aparece sob os campos de endereço das páginas de lá. Quais bots podem usá-lo fica abaixo.",
   "desktopBrowser.logins.key": "Preencher um login",
   "desktopBrowser.logins.key.heading": "Seus logins em {site}",
   "desktopBrowser.logins.refused.origin": "Este login foi salvo para outro site.",
@@ -591,6 +593,28 @@ const sentences = {
   "desktopBrowser.logins.refused.held": "Você está usando esta aba em outro dispositivo.",
   "desktopBrowser.logins.refused.bots":
     "Um bot está nesta aba e poderia ler o login. Abra a página em uma nova aba para preenchê-lo.",
+  "desktopBrowser.addresses.list": "Endereços salvos",
+  "desktopBrowser.addresses.offer.label": "Salvar endereço",
+  "desktopBrowser.addresses.offer": "Salvar este endereço?",
+  "desktopBrowser.addresses.offer.save": "Salvar",
+  "desktopBrowser.addresses.offer.notNow": "Agora não",
+  "desktopBrowser.addresses.saved": "Endereço salvo. Ele fica em Configurações → Segredos.",
+  "desktopBrowser.addresses.unchanged": "Este endereço já estava salvo.",
+  "desktopBrowser.addresses.offerGone":
+    "Não dá mais para salvar este endereço. Envie o formulário de novo para salvá-lo.",
+  "desktopBrowser.addresses.notice.label": "Endereço",
+  "desktopBrowser.addresses.notice.close": "Fechar",
+  "desktopBrowser.addresses.refused.origin": "Endereços só são preenchidos em páginas da web.",
+  "desktopBrowser.addresses.refused.insecure":
+    "Esta página não é segura, então nenhum endereço é preenchido aqui.",
+  "desktopBrowser.addresses.refused.loading":
+    "Espere a página terminar de carregar e tente de novo.",
+  "desktopBrowser.addresses.refused.navigated":
+    "A página mudou antes de o endereço ser preenchido.",
+  "desktopBrowser.addresses.refused.field": "Não há mais campo de endereço para preencher aqui.",
+  "desktopBrowser.addresses.refused.held": "Você está usando esta aba em outro dispositivo.",
+  "desktopBrowser.addresses.refused.bots":
+    "Um bot está nesta aba e poderia ler o endereço. Abra a página em uma nova aba para preenchê-lo.",
 
   // Below, a block per part of the browser, each with keys under its own prefix.
   // The tab strip: desktopBrowser.tabStrip.*
@@ -957,6 +981,10 @@ const sentences = {
   "desktopBrowser.import.bookmarks.other": "Favoritos: {count} favoritos",
   "desktopBrowser.import.botsSearch":
     "Os seus bots podem buscar nos seus favoritos, nestes também.",
+  "desktopBrowser.import.addresses.one": "Endereços: {count} endereço",
+  "desktopBrowser.import.addresses.other": "Endereços: {count} endereços",
+  "desktopBrowser.import.addressesForYou":
+    "Eles ficam em Segredos para você preencher formulários. Nenhum bot pode usá-los até você permitir.",
   "desktopBrowser.import.folder.import": "Importados do {browser}",
   "desktopBrowser.import.folder.other": "Outros favoritos",
   "desktopBrowser.import.folder.mobile": "Favoritos do celular",
@@ -993,6 +1021,9 @@ const sentences = {
     "Nada novo para trazer: o navegador do J3 Bots já tinha tudo isso.",
   "desktopBrowser.import.done.bookmarksFailed":
     "Os favoritos não foram adicionados. Tente de novo.",
+  "desktopBrowser.import.done.addresses.one": "{count} endereço salvo em Segredos.",
+  "desktopBrowser.import.done.addresses.other": "{count} endereços salvos em Segredos.",
+  "desktopBrowser.import.done.addressesFailed": "Os endereços não foram salvos. Tente de novo.",
   "desktopBrowser.import.nothingLeft": "Nada mais para trazer do {browser}.",
   "desktopBrowser.import.nothingHere": "Não há nada para trazer do {browser}.",
   "desktopBrowser.import.failed": "Não deu para trazer isso. Tente de novo.",
@@ -1113,6 +1144,9 @@ const sentences = {
   "secrets.kind.loginHint": "Um usuário e uma senha para um site",
   "secrets.kind.value": "Valor",
   "secrets.kind.valueHint": "Uma chave ou um código, como uma chave de API",
+  "secrets.kind.address": "Endereço",
+  "secrets.kind.addressHint":
+    "Um endereço postal com que o navegador do app para computador preenche formulários",
   "secrets.name": "Nome",
   "secrets.nameHint": "Os bots usam por este nome: letras minúsculas, números, - e _.",
   "secrets.nameInvalid":
@@ -1125,8 +1159,23 @@ const sentences = {
   "secrets.field.password": "Senha",
   "secrets.field.totp": "Chave de código único",
   "secrets.field.value": "Valor",
+  "secrets.field.address": "Endereço",
+  "secrets.address.name": "Nome completo",
+  "secrets.address.organization": "Empresa",
+  "secrets.address.streetAddress": "Endereço (rua e número)",
+  "secrets.address.neighborhood": "Bairro",
+  "secrets.address.city": "Cidade",
+  "secrets.address.region": "Estado",
+  "secrets.address.postalCode": "CEP",
+  "secrets.address.country": "País",
+  "secrets.address.editElsewhere":
+    "Altere os campos deste endereço nas Configurações, em um computador.",
+  "secrets.address.noCountry": "Nenhum",
+  "secrets.address.phone": "Telefone",
+  "secrets.address.email": "E-mail",
   "secrets.passwordRequired": "Digite a senha.",
   "secrets.valueRequired": "Digite o valor.",
+  "secrets.addressRequired": "Preencha pelo menos um campo do endereço.",
   "secrets.totpInvalid": "Isso não é uma chave de código único.",
   "secrets.keepUsername": "Deixe vazio para manter o usuário.",
   "secrets.keepPassword": "Deixe vazio para manter a senha.",
@@ -1287,6 +1336,23 @@ const sentences = {
     "Não foi possível acessar o navegador ou seus segredos, ou o navegador não confirmou o que digitou.",
   "fill.refused.stopped": "O bot parou antes de qualquer coisa ser digitada.",
   "fill.refused.other": "O J3 Bots recusou.",
+  "tool.form.did": "Preencheu um formulário com um endereço salvo",
+  "tool.form.doing": "Preenchendo um formulário com um endereço salvo",
+  "formFill.filled": "Preencheu um formulário com o endereço {name}",
+  "formFill.notFilled": "Não preencheu um formulário com o endereço {name}",
+  "formFill.fields.one": "{count} campo.",
+  "formFill.fields.other": "{count} campos.",
+  "formFill.fieldsOn.one": "{count} campo, em {origin}.",
+  "formFill.fieldsOn.other": "{count} campos, em {origin}.",
+  "formFill.refused.unknownAddress":
+    "Nenhum endereço salvo com esse nome pode ser usado por este bot.",
+  "formFill.refused.bots": "Outro bot nesta aba não pode usá-lo.",
+  "formFill.refused.origin": "A página não é uma página da web onde um endereço entra.",
+  "formFill.refused.field": "O campo em foco não era um campo de endereço.",
+  "formFill.refused.before": "Um preenchimento já foi recusado nesta página agora há pouco.",
+  "formFill.refused.stopped": "O bot parou antes de qualquer coisa ser preenchida.",
+  "formFill.refused.unavailable":
+    "Não foi possível acessar o navegador ou seus segredos, ou o navegador não confirmou o que preencheu.",
   "tool.connector.did": "Usou um conector",
   "tool.connector.doing": "Usando um conector",
   "tool.connectorSkill.did": "Usou uma skill de um conector",
