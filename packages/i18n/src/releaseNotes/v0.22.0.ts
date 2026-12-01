@@ -151,6 +151,7 @@ const answerFromComputer: Feature = {
         "No Chrome e em outros navegadores Chromium, a notificação do app web instalado tem Marcar como lida. O navegador mantém uma notificação para cada conversa ou sala, a mais nova no lugar da anterior, com o rosto do bot que escreveu. Depois que você lê uma conversa em qualquer lugar, as notificações dela saem do seu computador.",
     },
   ],
+  pulls: [547],
 };
 
 export const v0_22_0: ReleaseNotes = {
