@@ -136,8 +136,12 @@ export function LiveScreen({ navigation, route }: Props) {
   // The tabs, asked for as the view opens, show once: not again over the tab picked from them.
   const [showTabs, setShowTabs] = useState(route.params.tabs === true);
 
+  // New tabs asked for and not opened yet: the first can wait minutes for the server to fetch its browser.
+  const [opening, setOpening] = useState(0);
   const openTab = (url: string | null) => {
+    setOpening((now) => now + 1);
     void client.openBrowserTab(url).then((result) => {
+      setOpening((now) => now - 1);
       if (result._tag === "done") show(result.value, true);
       else say(tabOpenFailed(result.failure, i18n));
     });
@@ -151,6 +155,7 @@ export function LiveScreen({ navigation, route }: Props) {
       from={from}
       tab={tab}
       loading={listed === null || (shown.tab.fresh && tab === null)}
+      preparing={opening > 0}
       tabs={listed ?? []}
       shared={shared}
       closing={closing}
@@ -210,6 +215,7 @@ function TabLive({
   from,
   tab,
   loading,
+  preparing,
   tabs,
   shared,
   closing,
@@ -224,6 +230,8 @@ function TabLive({
   readonly tab: ViewerTab | null;
   /** The tabs are still on their way, or the one just opened. */
   readonly loading: boolean;
+  /** A new tab was asked for and is not open yet. */
+  readonly preparing: boolean;
   readonly tabs: ReadonlyArray<ViewerTab>;
   readonly shared: boolean;
   readonly closing: ReturnType<typeof useClosingTabs>;
@@ -399,6 +407,7 @@ function TabLive({
             <InPlace
               tab={tab}
               loading={loading}
+              preparing={preparing}
               state={state}
               frozen={frozen}
               onShowHere={onRetry}
@@ -775,11 +784,13 @@ function LiveBar({
 /**
  * What stands in the page's place: the last picture, dimmed under a calm
  * card, while the page is frozen; else how the view is coming, or why it
- * ended. With no tab, from a server that shares its tabs, a new one.
+ * ended. With no tab, from a server that shares its tabs, a new one, and
+ * that the browser is being prepared while one asked for is not open yet.
  */
 function InPlace({
   tab,
   loading,
+  preparing,
   state,
   frozen,
   onShowHere,
@@ -787,6 +798,8 @@ function InPlace({
 }: {
   readonly tab: ViewerTab | null;
   readonly loading: boolean;
+  /** A new tab was asked for and is not open yet: the first waits for the server to fetch its browser. */
+  readonly preparing: boolean;
   readonly state: BrowserViewState | null;
   readonly frozen: Frozen;
   readonly onShowHere: () => void;
@@ -842,6 +855,14 @@ function InPlace({
     );
   }
   if (tab === null) {
+    if (preparing) {
+      return message(
+        <View accessibilityLiveRegion="polite" className="items-center gap-3">
+          <Working />
+          <Body>{t("browser.preparing")}</Body>
+        </View>,
+      );
+    }
     return loading ? (
       <View className="absolute inset-0 items-center justify-center">
         <Working />

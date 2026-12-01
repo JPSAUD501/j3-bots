@@ -154,6 +154,20 @@ const answerFromComputer: Feature = {
   pulls: [547],
 };
 
+const preparingOnAndroid: Feature = {
+  title: {
+    en: "The Android app says it is preparing the browser",
+    "pt-BR": "O app Android diz que está preparando o navegador",
+  },
+  body: [
+    {
+      en: "On Android, a new tab you open in the live view says “Preparing the browser…” until it opens, as on the web. The first one waits for the server to download its browser, which can take minutes on a small machine.",
+      "pt-BR":
+        "No Android, uma aba nova que você abre na visão ao vivo diz “Preparando o navegador…” até abrir, como na web. A primeira espera o servidor baixar o navegador, o que pode levar minutos numa máquina pequena.",
+    },
+  ],
+};
+
 export const v0_22_0: ReleaseNotes = {
   version: "0.22.0",
   summary: {
@@ -192,7 +206,7 @@ export const v0_22_0: ReleaseNotes = {
     },
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
-      features: [tabGroups, devTools, pageScreenshot, mediaControls],
+      features: [tabGroups, devTools, pageScreenshot, mediaControls, preparingOnAndroid],
     },
   ],
   updating: [
@@ -283,6 +297,13 @@ export const v0_22_0: ReleaseNotes = {
             en: "The audio and video controls and picture in picture in the Mac and Windows builds, and on real sites’ players.",
             "pt-BR":
               "Os controles de áudio e vídeo e o picture in picture nas versões para Mac e Windows, e nos players de sites reais.",
+          },
+        },
+        {
+          text: {
+            en: "“Preparing the browser…” in the Android app was checked by typecheck, not yet on a phone.",
+            "pt-BR":
+              "“Preparando o navegador…” no app Android foi conferido pela checagem de tipos, ainda não num celular.",
           },
         },
       ],
