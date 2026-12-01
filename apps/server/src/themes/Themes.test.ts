@@ -180,12 +180,13 @@ it.effect(
       assert.deepInclude(yield* themes.library, { theme: null, appearance: null });
       yield* themes.setDefault({ commandId: CommandId.make("cmd-3"), themeId: first.id });
       assert.deepInclude(yield* themes.library, {
-        theme: "ceu-de-marco",
-        defaultTheme: "ceu-de-marco",
+        theme: first.id,
+        defaultTheme: first.id,
         appearance: null,
       });
       yield* themes.remove({ commandId: CommandId.make("cmd-4"), themeId: first.id });
-      assert.deepInclude(yield* themes.library, { theme: "palco", defaultTheme: "palco" });
+      const palco = ThemeId.make("palco");
+      assert.deepInclude(yield* themes.library, { theme: palco, defaultTheme: palco });
 
       const missing = yield* themes
         .setDefault({ commandId: CommandId.make("cmd-5"), themeId: first.id })
