@@ -111,6 +111,7 @@ export const sampleDesktopTab = (
   loginOffer: null,
   formOffer: null,
   cardOffer: null,
+  passkey: null,
   extensionTab: null,
   ...change,
 });

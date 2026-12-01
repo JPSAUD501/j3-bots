@@ -2,6 +2,7 @@
 import { serveHostOnSocket } from "@j3-bots/browser";
 import {
   BrowserHostError,
+  type BrowserPasskey,
   BrowserTabRef,
   type FormKind,
   HTTP_PATHS,
@@ -428,6 +429,13 @@ export const serveBrowser = (options: {
     );
     /** The last picture of each tab, made small, for its preview in the strip. */
     const previews = new Map<BrowserTabRef, string>();
+    /**
+     * The passkey request each tab's page waits on, as its page last said: the
+     * app draws the prompt for one where Chromium draws none. Windows shows
+     * its own dialog, so none is drawn there (decision 0145).
+     */
+    const passkeys = new Map<BrowserTabRef, BrowserPasskey>();
+    const drawsPasskeys = process.platform !== "win32";
     /**
      * The tabs whose page arrived while their view was hidden, until it is drawn: a hidden
      * view's capture gives what it drew last, which is not that page, or none.
@@ -903,6 +911,13 @@ export const serveBrowser = (options: {
       );
     };
 
+    const passkeyOf = (ref: BrowserTabRef): DesktopBrowserTab["passkey"] => {
+      const passkey = passkeys.get(ref);
+      return drawsPasskeys && passkey?.status === "waiting"
+        ? { use: passkey.use, site: passkey.site }
+        : null;
+    };
+
     const tabNow = (ref: BrowserTabRef): DesktopBrowserTab | null => {
       const tab = browser.tab(ref);
       const at = strip.at(ref);
@@ -944,6 +959,7 @@ export const serveBrowser = (options: {
         loginOffer: browser.loginOffer(ref),
         formOffer: offerOf(browser.formOffer(ref), "address"),
         cardOffer: offerOf(browser.formOffer(ref), "card"),
+        passkey: passkeyOf(ref),
         extensionTab: extensions.tabId(contents),
       };
     };
@@ -1565,7 +1581,13 @@ export const serveBrowser = (options: {
             changed();
             return;
           }
-          case "changed":
+          case "changed": {
+            const { passkey } = event.page;
+            if (passkey === undefined || passkey === null) passkeys.delete(event.tab.ref);
+            else passkeys.set(event.tab.ref, passkey);
+            changed();
+            return;
+          }
           case "offered":
             changed();
             return;
@@ -1604,6 +1626,7 @@ export const serveBrowser = (options: {
             permissions.closed(event.tab);
             const left = strip.closed(event.tab);
             previews.delete(event.tab);
+            passkeys.delete(event.tab);
             unseen.delete(event.tab);
             returning.delete(event.tab);
             runFork(FiberMap.remove(settling, event.tab));

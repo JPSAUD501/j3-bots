@@ -34,6 +34,12 @@ export interface CdpRelayTarget {
   readonly userAgent: () => string;
   /** Where downloads go; the desktop and its relay share a disk, so paths need no translation. */
   readonly setDownloadDirectory: (directory: string | null) => void;
+  /**
+   * Whether a binding on the page is the host's own. Its calls
+   * (`Runtime.bindingCalled`) never reach Playwright, which takes every
+   * call for one of its own bindings and fails on it.
+   */
+  readonly ownBinding: (name: string) => boolean;
 }
 
 export interface CdpRelayConnection {
@@ -68,6 +74,7 @@ const decodeAddress = Schema.decodeUnknownOption(
   ),
 );
 const isParams = Schema.is(Params);
+const decodeBindingName = Schema.decodeUnknownOption(Schema.Struct({ name: Schema.String }));
 
 // CDP values are plain JSON data, so their serialized size can be bounded before
 // JSON.stringify allocates it. A string counts at its length unless it holds a
@@ -338,6 +345,10 @@ export function createCdpRelayConnection(
     },
     event: (method, params, sessionId) => {
       if (!attached) return;
+      if (method === "Runtime.bindingCalled") {
+        const called = decodeBindingName(params);
+        if (Option.isSome(called) && target.ownBinding(called.value.name)) return;
+      }
       const name = method.startsWith("Page.download")
         ? method.replace("Page.", "Browser.")
         : method;

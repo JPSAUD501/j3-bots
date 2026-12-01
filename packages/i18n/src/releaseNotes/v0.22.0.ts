@@ -255,6 +255,30 @@ const dropToOpen: Feature = {
   pulls: [529],
 };
 
+const passkeys: Feature = {
+  title: {
+    en: "A site that asks for a passkey says so, instead of hanging",
+    "pt-BR": "Um site que pede uma chave de acesso diz isso, em vez de travar",
+  },
+  body: [
+    {
+      en: "In the desktop app’s browser, a site that asks for a passkey or a security key now shows a strip under the toolbar, with the site’s name. Touch your security key to go on, or press Cancel and the site offers its other ways in. On Windows, the system’s own Windows Hello dialog asks instead. A passkey on your phone or saved on your computer doesn’t work here yet.",
+      "pt-BR":
+        "No navegador do app para computador, um site que pede uma chave de acesso ou uma chave de segurança agora mostra uma faixa abaixo da barra de ferramentas, com o nome do site. Toque na sua chave de segurança para seguir, ou aperte Cancelar e o site oferece as outras formas de entrar. No Windows, quem pergunta é a própria janela do Windows Hello. Uma chave de acesso no celular ou salva no computador ainda não funciona aqui.",
+    },
+    {
+      en: "Your bots’ browser on the server has no key to give, so the site is told no at once and the bot asks you on a help card. In the desktop app, Open browser opens that site in a tab of your own, where your key works, and the sign-in reaches the bot.",
+      "pt-BR":
+        "O navegador dos seus bots no servidor não tem chave para dar, então o site recebe um não na hora e o bot pede a você num cartão de ajuda. No app para computador, Abrir navegador abre esse site numa aba sua, onde a sua chave funciona, e o login chega ao bot.",
+    },
+  ],
+  where: {
+    en: "The browser in the desktop app, and a bot’s help card.",
+    "pt-BR": "O navegador do app para computador, e o cartão de ajuda de um bot.",
+  },
+  pulls: [504],
+};
+
 export const v0_22_0: ReleaseNotes = {
   version: "0.22.0",
   summary: {
@@ -306,6 +330,7 @@ export const v0_22_0: ReleaseNotes = {
         readerMode,
         savePage,
         dropToOpen,
+        passkeys,
       ],
     },
   ],
@@ -445,6 +470,13 @@ export const v0_22_0: ReleaseNotes = {
           text: {
             en: "Dropping a link or words on the tabs in the Mac and Windows builds.",
             "pt-BR": "Soltar um link ou palavras nas abas nas versões para Mac e Windows.",
+          },
+        },
+        {
+          text: {
+            en: "Passkeys and security keys: no real security key, Windows Hello or Mac was tried. A site asking, from its page or from a frame of another site in it, and Cancel were checked by tests on Linux, with a key that exists only in the browser standing in for yours. A security key that asks for its PIN is refused on Linux and macOS, since the app has no way to enter one yet.",
+            "pt-BR":
+              "Chaves de acesso e chaves de segurança: nenhuma chave de segurança de verdade, Windows Hello ou Mac foi testado. Um site pedindo, na própria página ou num quadro de outro site dentro dela, e Cancelar foram conferidos por testes no Linux, com uma chave que só existe no navegador no lugar da sua. Uma chave de segurança que pede o PIN é recusada no Linux e no macOS, já que o app ainda não tem como digitar um.",
           },
         },
       ],

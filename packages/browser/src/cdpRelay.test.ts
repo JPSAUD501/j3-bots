@@ -3,6 +3,8 @@ import { assert, describe, it } from "@effect/vitest";
 import { type CdpRelayTarget, createCdpRelayConnection, RELAY_PAGE_ONLY } from "./cdpRelay.ts";
 
 const PAGE = "page-target";
+/** A binding of the host's own, as a tab's passkey watch adds. */
+const HOST_BINDING = "host-binding";
 
 /** A relay over a fake page whose debugger answers `send` with `reply`. */
 const relayOf = (reply: (method: string) => unknown = () => ({})) => {
@@ -24,6 +26,7 @@ const relayOf = (reply: (method: string) => unknown = () => ({})) => {
     title: () => "Example",
     userAgent: () => "Mozilla/5.0 Test",
     setDownloadDirectory: () => undefined,
+    ownBinding: (name) => name === HOST_BINDING,
   };
   const relay = createCdpRelayConnection(
     target,
@@ -93,6 +96,29 @@ describe("createCdpRelayConnection", () => {
     await new Promise((resolve) => setImmediate(resolve));
     assert.deepStrictEqual(written, [
       { id: 7, error: { code: -32600, message: "Not a CDP command." } },
+    ]);
+  });
+
+  it("keeps the calls of the host's own binding from Playwright, in the page and its frames", async () => {
+    const { relay, call, written } = relayOf();
+    await call("Target.setAutoAttach", { autoAttach: true });
+    const called = (name: string) => ({ name, payload: "1 open", executionContextId: 3 });
+    relay.event("Runtime.bindingCalled", called(HOST_BINDING), undefined);
+    relay.event("Runtime.bindingCalled", called(HOST_BINDING), "frame-session");
+    relay.event("Runtime.bindingCalled", called("playwright-binding"), undefined);
+    const forwarded = written.filter(
+      (message) =>
+        typeof message === "object" &&
+        message !== null &&
+        "method" in message &&
+        message.method === "Runtime.bindingCalled",
+    );
+    assert.deepStrictEqual(forwarded, [
+      {
+        method: "Runtime.bindingCalled",
+        params: called("playwright-binding"),
+        sessionId: "j3-tab-page",
+      },
     ]);
   });
 

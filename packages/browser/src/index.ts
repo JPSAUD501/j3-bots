@@ -13,6 +13,12 @@ export {
   type PointerReporter,
 } from "./driver/DriverPage.ts";
 export { hostErrorOf } from "./driver/errors.ts";
+export {
+  type PasskeyCommand,
+  type PasskeyListener,
+  type PasskeyReach,
+  sessionReach,
+} from "./driver/passkeys.ts";
 export { type HelloEvents, helloEvents } from "./helloEvents.ts";
 export { withoutBoxes, withoutFrameBoxes } from "./driver/frameBoxes.ts";
 export { asksForPassword, fillSignIn, watchSignIns } from "./driver/pageScripts.ts";

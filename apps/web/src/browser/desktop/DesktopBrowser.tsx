@@ -41,6 +41,7 @@ import {
   loginsFor,
 } from "./logins";
 import { PageArea } from "./PageArea";
+import { PasskeyStrip } from "./PasskeyStrip";
 import type { BarPresence } from "./presence/bar";
 import { SitePrompt, SitePromptStatus } from "./permissions/SitePrompt";
 import { frontOf, tabsHere, useDesktopBrowser, windowHere } from "./state";
@@ -417,6 +418,9 @@ export function DesktopBrowser({
                 <SitePromptStatus prompt={tab.asking} />
                 {tab.asking !== null && (
                   <SitePrompt tab={tab} prompt={tab.asking} command={command} />
+                )}
+                {tab.passkey !== null && (
+                  <PasskeyStrip tab={tab} passkey={tab.passkey} command={command} />
                 )}
                 {finding ? (
                   <FindBar

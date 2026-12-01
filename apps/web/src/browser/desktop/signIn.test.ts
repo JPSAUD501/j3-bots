@@ -55,6 +55,7 @@ const tab = (ref: BrowserTabRef, url: string): DesktopBrowserTab => ({
   loginOffer: null,
   formOffer: null,
   cardOffer: null,
+  passkey: null,
   extensionTab: null,
   group: null,
 });
@@ -73,8 +74,17 @@ describe("where the person signs in for a bot", () => {
     expect(signInAddress(card("login", ""), [])).toBeNull();
   });
 
+  it("is the card's site for a passkey, only when the bot's tab runs elsewhere", () => {
+    expect(signInAddress(card("passkey"), [])).toBe("https://accounts.example.com/");
+    expect(
+      signInAddress(card("passkey"), [tab(botTab, "https://accounts.example.com/")]),
+    ).toBeNull();
+    expect(signInAddress(card("passkey", ""), [])).toBeNull();
+  });
+
   it("is nowhere else for any other step, which is done in the bot's own tab", () => {
-    for (const reason of ["captcha", "two-factor", "qr-code", "passkey", "other"] as const) {
+    for (const reason of ["captcha", "two-factor", "qr-code", "other"] as const) {
+      expect(signInAddress(card(reason), [])).toBeNull();
       expect(
         signInAddress(card(reason), [tab(botTab, "https://accounts.example.com/")]),
       ).toBeNull();

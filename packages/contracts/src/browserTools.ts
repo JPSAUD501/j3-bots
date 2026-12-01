@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as Schema from "effect/Schema";
 import { BotId, Label, NonNegativeInt } from "./base.ts";
-import { BrowserDialog, BrowserTabRef } from "./browser.ts";
+import { BrowserDialog, BrowserPasskey, BrowserTabRef } from "./browser.ts";
 
 // The `browser_*` tools a bot uses J3 Bots' browser through (decision 0110),
 // and the page work a page host does for them (`browserHost.ts`). Their names
@@ -255,6 +255,8 @@ export const BrowserPageState = Schema.Struct({
   loading: Schema.Boolean,
   loadError: Schema.NullOr(BrowserLoadError),
   dialog: Schema.NullOr(BrowserDialog),
+  /** The page's passkey request, from a host that watches them; a host before 0.22 never sends it. */
+  passkey: Schema.optionalKey(Schema.NullOr(BrowserPasskey)),
 });
 export type BrowserPageState = typeof BrowserPageState.Type;
 
@@ -423,6 +425,7 @@ export const BrowserToolTab = Schema.Struct({
   onIt: Schema.Array(BrowserBotName),
   using: Schema.Union([Schema.Literals(["nobody", "person", "server"]), BrowserBotName]),
   dialog: Schema.NullOr(BrowserDialog),
+  passkey: Schema.NullOr(BrowserPasskey),
 });
 export type BrowserToolTab = typeof BrowserToolTab.Type;
 

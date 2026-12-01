@@ -507,6 +507,11 @@ export const makeCommand = (options: {
       case "answerSite":
         permissions.answer(asked.tab, asked.prompt, asked.answer);
         return;
+      case "endPasskey": {
+        const tab = browser.tab(asked.tab);
+        if (tab !== undefined) runFork(tab.driver.endPasskey);
+        return;
+      }
     }
   };
   return { command, openFirstTab };

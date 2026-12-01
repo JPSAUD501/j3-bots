@@ -68,6 +68,9 @@ export function BrowserHelpCard({
           </Text>
         )}
         <Text className="text-sm text-muted-foreground">{entry.note}</Text>
+        {pending && entry.reason === "passkey" && (
+          <Text className="text-xs text-muted-foreground">{t("browserHelp.passkey.where")}</Text>
+        )}
       </View>
       {status._tag === "pending" ? (
         <View className="flex-row flex-wrap items-center gap-2">

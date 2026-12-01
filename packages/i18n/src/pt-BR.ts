@@ -789,6 +789,13 @@ const sentences = {
   "desktopBrowser.permissions.allowed": "Permitido",
   "desktopBrowser.permissions.blocked": "Bloqueado",
   "desktopBrowser.permissions.notNow": "Agora não",
+  "desktopBrowser.passkey.label": "Chave de acesso",
+  "desktopBrowser.passkey.signIn": "{site} pede sua chave de acesso ou chave de segurança",
+  "desktopBrowser.passkey.register": "{site} quer criar uma chave de acesso",
+  "desktopBrowser.passkey.thisSite": "Este site",
+  "desktopBrowser.passkey.how":
+    "Conecte sua chave de segurança e toque nela. Uma chave de acesso no celular ou salva neste computador ainda não funciona aqui.",
+  "desktopBrowser.passkey.cancel": "Cancelar",
   "desktopBrowser.permissions.screen.asks": "{site} quer ver sua tela",
   "desktopBrowser.permissions.screen.screens": "Telas",
   "desktopBrowser.permissions.screen.windows": "Janelas",
@@ -1168,6 +1175,8 @@ const sentences = {
   "browserHelp.reason.passkey": "Usar uma chave de acesso",
   "browserHelp.reason.other": "Fazer uma etapa que só você pode",
   "browserHelp.onSite": "Em {site}",
+  "browserHelp.passkey.where":
+    "Uma chave de acesso ou de segurança só funciona no app J3 Bots do seu computador.",
   "browserHelp.done": "Pronto",
   "browserHelp.cantDoIt": "Não consigo",
   "browserHelp.closed.done": "Feito. O bot continua.",

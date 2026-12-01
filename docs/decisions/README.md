@@ -139,6 +139,7 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0142](0142-the-desktops-browser-has-windows-each-with-its-own-tabs.md) | The desktop's browser has windows, each with its own tabs | Accepted for 0.21 |
 | [0143](0143-a-bot-uses-a-computer-over-the-desktop-apps-link-with-the-bots-the-person-picks-there.md) | A bot uses a computer over the desktop app's link, with the bots the person picks there | Accepted for 0.21; its switch that starts off, its bots and its folders superseded by [0148](0148-links-are-on-by-default-for-every-bot.md) |
 | [0144](0144-the-persons-addresses-are-secrets-filled-from-a-list-under-the-field.md) | The person's addresses are secrets, filled from a list under the field | Accepted for 0.21 |
+| [0145](0145-a-page-that-asks-for-a-passkey-is-seen-and-never-left-hanging.md) | A page that asks for a passkey is seen, and never left hanging | Accepted for 0.22 |
 | [0146](0146-the-persons-cards-are-secrets-filled-after-they-confirm-and-only-where-chrome-would.md) | The person's cards are secrets, filled after they confirm, and only where Chrome would | Accepted for 0.21 |
 | [0147](0147-a-phones-notifications-read-like-a-messaging-apps.md) | A phone's notifications read like a messaging app's | Accepted for 0.22 |
 | [0148](0148-links-are-on-by-default-for-every-bot.md) | Links are on by default, for every bot | Accepted for 0.22 |
