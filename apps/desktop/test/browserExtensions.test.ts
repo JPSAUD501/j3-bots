@@ -35,8 +35,8 @@ import {
 // loaded unpacked, through the folder picker, cannot take a tab where the
 // browser's pages may not go, and the popup it asks to open shows as the
 // app's own, in no window of the library's; the same folder picked again is
-// refused. "Translate this page", in the page's menu, opens the store's page
-// of a translator while none is added. Runs sandboxed where CI installs Chromium's sandbox helper:
+// refused. "Add a translator…", in the page's menu while no translator is
+// added, opens the store's page of one. Runs sandboxed where CI installs Chromium's sandbox helper:
 // without the sandbox the browser runs no extension. Needs the web client
 // built and a display (`xvfb-run`), as the smoke does. No real site is
 // touched.
@@ -286,7 +286,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   );
 
   it.effect(
-    "offers to translate a web page, by the store's page of a translator while none is added",
+    "offers to add a translator from a web page's menu while none is added, by its store page",
     () =>
       Effect.gen(function* () {
         const site = yield* fakeSite(
@@ -309,7 +309,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         );
         yield* step((window) =>
           window
-            .getByRole("menuitem", { name: "Translate this page", exact: true })
+            .getByRole("menuitem", { name: "Add a translator…", exact: true })
             .click({ timeout: STEP }),
         );
         const store = "https://chromewebstore.google.com/detail/cofdbpoegempjloogbagkncekinflcnj";

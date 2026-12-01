@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, describe, it } from "@effect/vitest";
 import { BrowserExtensionId } from "@j3-bots/contracts";
-import { onTheWeb, translateWay } from "./translate.ts";
+import { translatable, translateWay } from "./translate.ts";
 
 const DEEPL = BrowserExtensionId.make("cofdbpoegempjloogbagkncekinflcnj");
 const IMMERSIVE = BrowserExtensionId.make("bpoadfkcbjbfhfodiogcnhhhpibjhbnh");
@@ -15,9 +15,9 @@ describe("Translate this page", () => {
     });
   });
 
-  it("opens the popup of a translator that runs, DeepL's first", () => {
+  it("presses the button of a translator that runs, DeepL's first", () => {
     assert.deepStrictEqual(translateWay([{ id: IMMERSIVE, running: true }]), {
-      _tag: "popup",
+      _tag: "press",
       extension: IMMERSIVE,
     });
     assert.deepStrictEqual(
@@ -25,14 +25,14 @@ describe("Translate this page", () => {
         { id: IMMERSIVE, running: true },
         { id: DEEPL, running: true },
       ]),
-      { _tag: "popup", extension: DEEPL },
+      { _tag: "press", extension: DEEPL },
     );
     assert.deepStrictEqual(
       translateWay([
         { id: DEEPL, running: false },
         { id: IMMERSIVE, running: true },
       ]),
-      { _tag: "popup", extension: IMMERSIVE },
+      { _tag: "press", extension: IMMERSIVE },
     );
   });
 
@@ -41,10 +41,27 @@ describe("Translate this page", () => {
   });
 
   it("translates only a web page", () => {
-    assert.isTrue(onTheWeb("https://example.com/story"));
-    assert.isTrue(onTheWeb("http://example.com/"));
-    assert.isFalse(onTheWeb("file:///home/story.html"));
-    assert.isFalse(onTheWeb("chrome-extension://abc/page.html"));
-    assert.isFalse(onTheWeb(""));
+    assert.isTrue(translatable("https://example.com/story", []));
+    assert.isTrue(translatable("http://example.com/", []));
+    assert.isFalse(translatable("file:///home/story.html", []));
+    assert.isFalse(translatable("chrome-extension://abc/page.html", []));
+    assert.isFalse(translatable("", []));
+  });
+
+  it("leaves out the Chrome Web Store's pages, where no extension runs", () => {
+    assert.isFalse(translatable(`https://chromewebstore.google.com/detail/${DEEPL}`, []));
+    assert.isFalse(translatable("https://chrome.google.com/webstore/category/extensions", []));
+    assert.isTrue(translatable("https://chrome.google.com/webstorefront", []));
+  });
+
+  it("leaves out a PDF, which Chromium's viewer shows", () => {
+    const viewer = "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html";
+    assert.isFalse(translatable("https://example.com/paper.pdf", [viewer]));
+    assert.isTrue(
+      translatable("https://example.com/story", [
+        "https://example.com/story",
+        "https://ads.example/",
+      ]),
+    );
   });
 });

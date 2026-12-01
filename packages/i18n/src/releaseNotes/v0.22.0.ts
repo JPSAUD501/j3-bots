@@ -310,9 +310,9 @@ const translatePage: Feature = {
   },
   body: [
     {
-      en: "In the desktop app’s browser, right-click a page and choose Translate this page. With DeepL’s or Immersive Translate’s extension added, its window opens, where you pick the languages and start it. With neither, DeepL’s page on the Chrome Web Store opens, to add it with the store’s button: the browser has no translation of its own, as Chrome’s is Google’s.",
+      en: "In the desktop app’s browser, right-click a page and choose Translate this page. With DeepL’s or Immersive Translate’s extension added, its window opens, where you pick the languages and start it. With neither, the menu offers Add a translator…, which opens DeepL’s page on the Chrome Web Store, to add it with the store’s button: the browser has no translation of its own, as Chrome’s is Google’s.",
       "pt-BR":
-        "No navegador do app para computador, clique com o botão direito numa página e escolha Traduzir esta página. Com a extensão do DeepL ou do Immersive Translate adicionada, a janelinha dela abre, onde você escolhe os idiomas e começa. Sem nenhuma das duas, abre a página do DeepL na Chrome Web Store, para adicioná-la com o botão da loja: o navegador não tem tradução própria, já que a do Chrome é do Google.",
+        "No navegador do app para computador, clique com o botão direito numa página e escolha Traduzir esta página. Com a extensão do DeepL ou do Immersive Translate adicionada, a janela da extensão abre, onde você escolhe os idiomas e começa. Sem nenhuma das duas, o menu oferece Adicionar um tradutor…, que abre a página do DeepL na Chrome Web Store, para adicioná-la com o botão da loja: o navegador não tem tradução própria, já que a do Chrome é do Google.",
     },
   ],
   where: {

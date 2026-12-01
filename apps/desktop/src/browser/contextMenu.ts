@@ -73,8 +73,12 @@ export interface PageMenuTab {
   readonly private: boolean;
   readonly canGoBack: boolean;
   readonly canGoForward: boolean;
-  /** An extension may translate the page: a web page's, outside a private tab, where extensions run. */
-  readonly translates: boolean;
+  /**
+   * The row for translating the page, where an extension may (a web page's,
+   * outside a private tab, where extensions run): Translate this page with a
+   * translator added, Add a translator… with none, or no row.
+   */
+  readonly translation: "translate" | "addTranslator" | null;
   /** The bot to ask: the one on the tab, else the one whose conversation was open last. */
   readonly askable: BrowserAskable | null;
 }
@@ -207,7 +211,8 @@ export const pageMenu = (
     item(t("desktopBrowser.inPage.savePage"), { _tag: "savePage" });
     item(t("desktopBrowser.inPage.savePdf"), { _tag: "savePdf" });
     item(t("desktopBrowser.inPage.print"), { _tag: "print" });
-    if (tab.translates) item(t("desktopBrowser.inPage.translate"), { _tag: "translate" });
+    if (tab.translation !== null)
+      item(t(`desktopBrowser.inPage.${tab.translation}`), { _tag: "translate" });
     separator();
     item(
       t("desktopBrowser.inPage.viewSource"),

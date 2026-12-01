@@ -2,7 +2,11 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import type { BrowserExtensionId } from "@j3-bots/contracts";
 import type { DesktopBrowserCommand, DesktopBrowserTab } from "@j3-bots/desktop-bridge";
-import type { DesktopExtension, ExtensionActions } from "@j3-bots/desktop-bridge/extensions";
+import type {
+  DesktopExtension,
+  ExtensionActions,
+  ExtensionPressAsked,
+} from "@j3-bots/desktop-bridge/extensions";
 import { PuzzleIcon } from "lucide-react";
 import { type MouseEvent, type Ref, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useI18n } from "../../../app/context";
@@ -110,14 +114,15 @@ export function ExtensionButtons({
     });
   };
 
-  // Only an extension that has a popup on the tab: one with none is not pressed for it.
-  const popupAsked = useEffectEvent((id: BrowserExtensionId) => {
+  // An extension's own ask opens its popup, and is nothing where it has none on the tab; the
+  // person's, from the page's menu, is their press of its button, popup or not.
+  const pressAsked = useEffectEvent(({ extension: id, by }: ExtensionPressAsked) => {
     const extension = withButton.find((each) => each.id === id);
     if (extension === undefined || tabId === null) return;
-    if ((shownOn(actions, extension, tabId)?.popup ?? "") === "") return;
+    if (by === "extension" && (shownOn(actions, extension, tabId)?.popup ?? "") === "") return;
     press(extension, (extension.pinned ? buttons.current.get(id) : undefined) ?? trigger.current);
   });
-  useEffect(() => extensions.onPopupAsked((id) => popupAsked(id)), [extensions]);
+  useEffect(() => extensions.onPressAsked((asked) => pressAsked(asked)), [extensions]);
 
   if (state === null || state.unavailable !== null || all.length === 0) return null;
 

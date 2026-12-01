@@ -38,7 +38,7 @@ const SHARED: PageMenuTab = {
   private: false,
   canGoBack: true,
   canGoForward: false,
-  translates: false,
+  translation: null,
   askable: SCOUT,
 };
 
@@ -136,16 +136,20 @@ describe("the page's menu", () => {
     }
   });
 
-  it("offers to translate the page after Print, where an extension may", () => {
-    const translating = labels(pageMenu(NOTHING, { ...SHARED, translates: true }, i18n));
-    assert.strictEqual(translating[translating.indexOf("Print…") + 1], "Translate this page");
-    assert.notInclude(labels(pageMenu(NOTHING, SHARED, i18n)).join(" "), "Translate");
+  it("offers to translate the page after Print, or to add a translator, where an extension may", () => {
+    const afterPrint = (translation: PageMenuTab["translation"]) => {
+      const shown = labels(pageMenu(NOTHING, { ...SHARED, translation }, i18n));
+      return shown[shown.indexOf("Print…") + 1];
+    };
+    assert.strictEqual(afterPrint("translate"), "Translate this page");
+    assert.strictEqual(afterPrint("addTranslator"), "Add a translator…");
+    assert.strictEqual(afterPrint(null), "—");
     const onLink = pageMenu(
       { ...NOTHING, linkURL: "https://example.com/a" },
-      { ...SHARED, translates: true },
+      { ...SHARED, translation: "translate" },
       i18n,
     );
-    assert.notInclude(labels(onLink).join(" "), "Translate");
+    assert.notInclude(labels(onLink).join(" "), "Translat");
   });
 
   it("puts the spelling suggestions first in a field, then its edits as it allows them", () => {

@@ -211,8 +211,8 @@ export const IPC_CHANNELS = {
   browserExtensions: "j3bots:browser-extensions",
   /** From the main process, each time the extensions change: `DesktopExtensions`. */
   browserExtensionsChanged: "j3bots:browser-extensions-changed",
-  /** From the main process, to the browser's window: an extension asked to show its popup, by its id. */
-  browserExtensionPopup: "j3bots:browser-extension-popup",
+  /** From the main process, to the browser's window: a press on an extension's button, asked (`ExtensionPressAsked`). */
+  browserExtensionPress: "j3bots:browser-extension-press",
   /** `DesktopBrowserCommand`. Not answered: the browser's state follows. */
   browserCommand: "j3bots:browser-command",
   /** `BrowserPlacement`: where the browser window's page draws the front tab. Not answered. */
@@ -482,11 +482,12 @@ export interface DesktopBridge {
    */
   readonly pressExtension: (press: unknown) => void;
   /**
-   * Calls `listener` with the id of each extension that asks to show its
-   * popup (`chrome.action.openPopup`), for the page to open it as a press of
-   * its button does; answers a function that stops it.
+   * Calls `listener` with each press on an extension's button the main
+   * process asks for (an `ExtensionPressAsked`): an extension's own ask to
+   * show its popup (`chrome.action.openPopup`), or the person's, from the
+   * page's menu; answers a function that stops it.
    */
-  readonly onExtensionPopup: (listener: (extension: unknown) => void) => () => void;
+  readonly onExtensionPressAsked: (listener: (asked: unknown) => void) => () => void;
   /** Chooses the languages the browser checks spelling in (a `BrowserSpelling`). */
   readonly setBrowserSpelling: (spelling: unknown) => Promise<unknown>;
   /** The other browsers' profiles on this computer. */
