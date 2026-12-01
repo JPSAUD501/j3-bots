@@ -37,3 +37,30 @@ export const freeName = (name: string, taken: (candidate: string) => boolean): s
     if (!taken(candidate)) return candidate;
   }
 };
+
+/** The types Chromium saves as a page, with its files beside it, rather than as the file it is. */
+const PAGE_TYPES = new Set(["text/html", "application/xhtml+xml"]);
+
+/** Extensions by type, for a file whose address names none. */
+const EXTENSIONS: Readonly<Record<string, string>> = {
+  "application/pdf": "pdf",
+  "text/plain": "txt",
+  "image/jpeg": "jpg",
+  "image/svg+xml": "svg",
+};
+
+/**
+ * How Save page as saves a page of `contentType` at `url`, as Chrome does: an
+ * HTML page as a page, and anything else, as a PDF or a picture, as the file
+ * it is, with its address's extension, or its type's.
+ */
+export const savedAs = (
+  contentType: string,
+  url: string,
+): { readonly _tag: "page" } | { readonly _tag: "file"; readonly extension: string } => {
+  const type = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (type === "" || PAGE_TYPES.has(type)) return { _tag: "page" };
+  const named = /\.([a-z0-9]{1,8})$/i.exec(URL.parse(url)?.pathname ?? "")?.[1]?.toLowerCase();
+  const subtype = /^[a-z]+\/([a-z0-9]{1,8})$/.exec(type)?.[1];
+  return { _tag: "file", extension: named ?? EXTENSIONS[type] ?? subtype ?? "bin" };
+};

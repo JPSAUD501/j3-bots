@@ -172,18 +172,24 @@ export const openToken = (page: Page, sealed: string) =>
     ),
   );
 
+/** A file the fake site serves with a type of its own; a page is HTML. */
+export interface FakeFile {
+  readonly type: string;
+  readonly body: string | Uint8Array;
+}
+
 /**
  * A fake site on the loopback that answers `page` to every request, or the
  * page `page` gives for its path; answers its origin. Closed with the scope.
  */
-export const fakeSite = (page: string | ((path: string) => string)) =>
+export const fakeSite = (page: string | ((path: string) => string | FakeFile)) =>
   Effect.acquireRelease(
     Effect.callback<NodeHttp.Server>((resume) => {
-      const server = NodeHttp.createServer((request, response) =>
-        response
-          .writeHead(200, { "content-type": "text/html" })
-          .end(typeof page === "string" ? page : page(request.url ?? "/")),
-      );
+      const server = NodeHttp.createServer((request, response) => {
+        const served = typeof page === "string" ? page : page(request.url ?? "/");
+        const file = typeof served === "string" ? { type: "text/html", body: served } : served;
+        response.writeHead(200, { "content-type": file.type }).end(file.body);
+      });
       server.once("error", (cause) => resume(Effect.die(cause)));
       server.listen(0, "127.0.0.1", () => resume(Effect.succeed(server)));
     }),

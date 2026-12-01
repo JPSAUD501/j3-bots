@@ -3,14 +3,12 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { WebContents } from "electron";
+import { ISOLATED_WORLD } from "./worlds.ts";
 
 // Reader mode, from the main process (docs/architecture/browser.md, "Reader
 // mode"): the page's side is `reader.page.ts`, built to `dist/reader.js`,
 // which this runs once in a world of each page's own as it is first asked
 // something, and then calls there.
-
-/** The page's world is 0, Electron's 999, the bots' pointers' 1710, the icons' 1711, the media's 1712. */
-const READER_WORLD = 1_713;
 
 const decodeBoolean = Schema.decodeUnknownOption(Schema.Boolean);
 
@@ -29,7 +27,7 @@ export const makePageReader = (script: Effect.Effect<string | null>): PageReader
       contents.isDestroyed()
         ? Promise.resolve(undefined)
         : contents
-            .executeJavaScriptInIsolatedWorld(READER_WORLD, [{ code }])
+            .executeJavaScriptInIsolatedWorld(ISOLATED_WORLD.reader, [{ code }])
             .catch(() => undefined),
     );
   /** Calls `method` of the page's reader, which is run there first if the page has none yet. */

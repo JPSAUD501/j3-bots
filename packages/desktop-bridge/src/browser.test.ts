@@ -68,6 +68,19 @@ describe("the browser's shortcuts", () => {
     assert.strictEqual(browserShortcutOf(press("Escape"), { mac: false, loading: true }), "stop");
   });
 
+  it("saves the page with Ctrl+S, and shows its source with Ctrl+U, ⌥⌘U on a Mac", () => {
+    assert.strictEqual(browserShortcutOf(press("s", { ctrl: true }), pc), "savePage");
+    assert.strictEqual(browserShortcutOf(press("s", { meta: true }), mac), "savePage");
+    assert.strictEqual(browserShortcutOf(press("u", { ctrl: true }), pc), "viewSource");
+    assert.isNull(browserShortcutOf(press("u", { meta: true }), mac));
+    // Option makes U a dead key on a Mac: the key's place is what tells it.
+    assert.strictEqual(
+      browserShortcutOf(press("Dead", { meta: true, alt: true, code: "KeyU" }), mac),
+      "viewSource",
+    );
+    assert.isNull(browserShortcutOf(press("u", { ctrl: true, alt: true, code: "KeyU" }), pc));
+  });
+
   it("keeps the system's own keys: ⌘H hides the app on a Mac", () => {
     assert.isNull(browserShortcutOf(press("h", { meta: true }), mac));
     assert.strictEqual(browserShortcutOf(press("y", { meta: true }), mac), "history");
@@ -108,6 +121,5 @@ describe("the browser's shortcuts", () => {
       browserShortcutOf(press("S", { meta: true, shift: true }), mac),
       "screenshot",
     );
-    assert.isNull(browserShortcutOf(press("s", { ctrl: true }), pc));
   });
 });

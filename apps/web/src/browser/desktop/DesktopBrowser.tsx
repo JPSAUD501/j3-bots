@@ -284,6 +284,10 @@ export function DesktopBrowser({
         return command({ _tag: "zoom", tab: ref, to: "out" });
       case "zoomReset":
         return command({ _tag: "zoom", tab: ref, to: "reset" });
+      case "savePage":
+        return command({ _tag: "savePage", tab: ref });
+      case "viewSource":
+        return command({ _tag: "viewSource", tab: ref });
       case "print":
         return command({ _tag: "print", tab: ref });
       case "devTools":

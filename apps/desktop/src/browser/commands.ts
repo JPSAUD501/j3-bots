@@ -17,6 +17,7 @@ import type { BrowserExtensions } from "./extensions.ts";
 import type { DesktopBrowser } from "./host.ts";
 import type { PagePermissions } from "./pagePermissions.ts";
 import { mediaAction } from "./media.ts";
+import { pageMayGo } from "./policy.ts";
 import type { Strip } from "./strip.ts";
 
 // What the person asks of the browser: from its windows' toolbars, menus, tab
@@ -102,6 +103,8 @@ export const makeCommand = (options: {
   readonly signIns: () => void;
   /** Keeps the zoom the person gave `ref`'s page for its site. */
   readonly zoomed: (ref: BrowserTabRef, contents: WebContents) => void;
+  /** Asks where to save `ref`'s page, as a web page with its files or as one file, and saves it there. */
+  readonly savePage: (ref: BrowserTabRef) => void;
   /** Asks where to save `ref`'s page as a PDF, and saves it there. */
   readonly savePdf: (ref: BrowserTabRef) => void;
   /** Takes a picture of `ref`'s page and copies it, or saves it where the person picks. */
@@ -479,6 +482,21 @@ export const makeCommand = (options: {
         // Looking at the page, not using it: a bot on the tab goes on.
         options.screenshot(asked.tab, asked.area, asked.to);
         return;
+      case "savePage":
+        if (!blankPage(contents)) options.savePage(asked.tab);
+        return;
+      case "viewSource": {
+        // Only a website's page has a source to show; the tab of it is the person's.
+        const source = `view-source:${contents.getURL()}`;
+        if (pageMayGo(source)) {
+          open(
+            { url: source, private: tab.private },
+            asked.tab,
+            strip.windowOf(asked.tab) ?? windowFor(from),
+          );
+        }
+        return;
+      }
       case "answerSite":
         permissions.answer(asked.tab, asked.prompt, asked.answer);
         return;

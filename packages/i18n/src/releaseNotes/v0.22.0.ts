@@ -188,6 +188,30 @@ const readerMode: Feature = {
   pulls: [524],
 };
 
+const savePage: Feature = {
+  title: {
+    en: "Save a page, and see its source",
+    "pt-BR": "Salve uma página, e veja o código-fonte dela",
+  },
+  body: [
+    {
+      en: "In the desktop app’s browser, Ctrl+S (⌘S on a Mac), Save page as… in the browser’s menu or Save as… in a page’s right-click menu saves the page where you pick, with its images and files in a folder beside it, or as one file when you name it .mhtml. A PDF or a picture is saved as the file it is.",
+      "pt-BR":
+        "No navegador do app para computador, Ctrl+S (⌘S no Mac), Salvar página como… no menu do navegador ou Salvar como… no menu do botão direito de uma página salva a página onde você escolher, com as imagens e os arquivos dela numa pasta ao lado, ou num arquivo só quando você o nomeia .mhtml. Um PDF ou uma imagem é salvo como o arquivo que é.",
+    },
+    {
+      en: "Ctrl+U (⌥⌘U on a Mac), or View page source in that menu, opens the page’s source in a new tab beside it.",
+      "pt-BR":
+        "Ctrl+U (⌥⌘U no Mac), ou Ver código-fonte da página nesse menu, abre o código-fonte da página numa aba nova ao lado dela.",
+    },
+  ],
+  where: {
+    en: "Ctrl+S in the desktop app’s browser.",
+    "pt-BR": "Ctrl+S no navegador do app para computador.",
+  },
+  pulls: [527],
+};
+
 export const v0_22_0: ReleaseNotes = {
   version: "0.22.0",
   summary: {
@@ -233,6 +257,7 @@ export const v0_22_0: ReleaseNotes = {
         mediaControls,
         preparingOnAndroid,
         readerMode,
+        savePage,
       ],
     },
   ],
@@ -338,6 +363,13 @@ export const v0_22_0: ReleaseNotes = {
             en: "Reader mode in the Mac and Windows builds, and on real sites’ articles.",
             "pt-BR":
               "O modo de leitura nas versões para Mac e Windows, e em artigos de sites reais.",
+          },
+        },
+        {
+          text: {
+            en: "Saving a page and seeing its source in the Mac and Windows builds, and ⌥⌘U on a Mac.",
+            "pt-BR":
+              "Salvar uma página e ver o código-fonte nas versões para Mac e Windows, e o ⌥⌘U no Mac.",
           },
         },
       ],

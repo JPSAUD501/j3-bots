@@ -25,13 +25,21 @@ export const extensionLoaded = (id: string, loaded: boolean) => {
   else loadedExtensions.delete(id);
 };
 
+/** The prefix of an address that shows another page's source. */
+const VIEW_SOURCE = "view-source:";
+
 /**
  * Whether a tab's frame may go to `url`. A page cannot take a tab to the
  * app's own pages, to a file on the machine, to the browser's internal
  * pages, or to an extension's but a loaded one's; `about:` is only
- * `about:blank` and `about:srcdoc`.
+ * `about:blank` and `about:srcdoc`. A page's source (`view-source:`) is
+ * shown only of a website's page.
  */
 export const pageMayGo = (url: string): boolean => {
+  if (url.toLowerCase().startsWith(VIEW_SOURCE)) {
+    const shown = URL.parse(url.slice(VIEW_SOURCE.length))?.protocol;
+    return shown === "http:" || shown === "https:";
+  }
   const parsed = URL.parse(url);
   if (parsed === null) return false;
   if (parsed.protocol === "chrome-extension:") return loadedExtensions.has(parsed.host);

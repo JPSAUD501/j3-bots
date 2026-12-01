@@ -30,4 +30,12 @@ describe("where a tab's frames may go", () => {
     assert.isFalse(frameMayGo("chrome://settings", false));
     assert.isFalse(frameMayGo("about:config", true));
   });
+
+  it("shows the source of a website's page, and of nothing else", () => {
+    assert.isTrue(pageMayGo("view-source:https://example.com/a?b"));
+    assert.isTrue(pageMayGo("VIEW-SOURCE:http://example.com/"));
+    assert.isFalse(pageMayGo("view-source:file:///etc/passwd"));
+    assert.isFalse(pageMayGo("view-source:chrome://settings"));
+    assert.isFalse(pageMayGo("view-source:view-source:https://example.com/"));
+  });
 });

@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import type { WebContents } from "electron";
+import { ISOLATED_WORLD } from "./worlds.ts";
 
 // The bots' pointers in the pages of the desktop's browser (docs/architecture/browser.md,
 // "Presence in the page"): the web client's drawing (apps/web/src/browser/desktop/presence),
@@ -15,8 +16,6 @@ import type { WebContents } from "electron";
 // is on the tab and the tab is on the person's screen or watched: a viewer's picture of
 // the page shows the pointers as the person here sees them.
 
-/** The page's world is 0 and Electron's own is 999: the drawing's is apart from both. */
-const PRESENCE_WORLD = 1_710;
 /**
  * How long a call to the drawing may take. A page held by a dialog, or busy,
  * runs no script: after one call it leaves unanswered this long, the tab's page
@@ -105,7 +104,7 @@ export const makeTabDrawing = Effect.fn("makeTabDrawing")(function* (
     const call = yield* Effect.forkIn(
       Effect.tryPromise({
         try: (): Promise<unknown> =>
-          contents.executeJavaScriptInIsolatedWorld(PRESENCE_WORLD, [{ code }]),
+          contents.executeJavaScriptInIsolatedWorld(ISOLATED_WORLD.pointers, [{ code }]),
         catch: (cause) =>
           new BrowserHostError({ reason: "page", detail: String(cause).slice(0, 500) }),
       }),

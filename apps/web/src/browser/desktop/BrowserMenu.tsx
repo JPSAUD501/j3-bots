@@ -144,6 +144,17 @@ export function BrowserMenu({
             shortcut: ["Ctrl", "F"],
             onClick: onFind,
           },
+          ...(tab.url === ""
+            ? []
+            : [
+                {
+                  _tag: "item",
+                  key: "savePage",
+                  label: t("desktopBrowser.menu.savePage"),
+                  shortcut: ["Ctrl", "S"],
+                  onClick: () => command({ _tag: "savePage", tab: tab.ref }),
+                } satisfies MenuEntry,
+              ]),
           {
             _tag: "item",
             key: "print",

@@ -33,6 +33,8 @@ export type PageAction =
   | { readonly _tag: "back" }
   | { readonly _tag: "forward" }
   | { readonly _tag: "reload" }
+  | { readonly _tag: "savePage" }
+  | { readonly _tag: "viewSource" }
   | { readonly _tag: "savePdf" }
   | { readonly _tag: "print" }
   /** The developer tools, on the element under the pointer. */
@@ -53,6 +55,7 @@ export type PageMenuItem =
 /** What the page says of the point the person right-clicked. */
 export type PageMenuParams = Pick<
   ContextMenuParams,
+  | "pageURL"
   | "linkURL"
   | "linkText"
   | "srcURL"
@@ -198,8 +201,15 @@ export const pageMenu = (
     item(t("desktopBrowser.forward"), { _tag: "forward" }, tab.canGoForward);
     item(t("desktopBrowser.reload"), { _tag: "reload" });
     separator();
+    item(t("desktopBrowser.inPage.savePage"), { _tag: "savePage" });
     item(t("desktopBrowser.inPage.savePdf"), { _tag: "savePdf" });
     item(t("desktopBrowser.inPage.print"), { _tag: "print" });
+    separator();
+    item(
+      t("desktopBrowser.inPage.viewSource"),
+      { _tag: "viewSource" },
+      pageMayGo(`view-source:${params.pageURL}`),
+    );
     separator();
     ask(t("desktopBrowser.inPage.askPage", { name }), { _tag: "page" });
   }

@@ -11,6 +11,7 @@ import {
 import type { BrowserTabIcon } from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
 import type { WebContents } from "electron";
+import { ISOLATED_WORLD } from "./worlds.ts";
 
 // A tab's site icon (docs/architecture/browser.md, "Site icons"): the icon its
 // page names, fetched from the public internet alone with no sign-in
@@ -20,15 +21,14 @@ import type { WebContents } from "electron";
 /** How long a page's icons stay the same before they are looked up: a site may change them often. */
 const ICON_SETTLE_MS = 1_000;
 
-/** The page's world is 0, Electron's own 999 and the bots' pointers' 1710: the icons' is apart from all. */
-const ICON_WORLD = 1_711;
-
 /** Runs `script` in the icons' world of `contents`' page: what it resolved to, or null. */
 const inIconWorld = (contents: WebContents, script: string): Effect.Effect<unknown> =>
   Effect.promise(() =>
     contents.isDestroyed()
       ? Promise.resolve(null)
-      : contents.executeJavaScriptInIsolatedWorld(ICON_WORLD, [{ code: script }]).catch(() => null),
+      : contents
+          .executeJavaScriptInIsolatedWorld(ISOLATED_WORLD.icons, [{ code: script }])
+          .catch(() => null),
   );
 
 /**
