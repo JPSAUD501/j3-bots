@@ -360,6 +360,25 @@ const titleOptional: Feature = {
   pulls: [554],
 };
 
+const chromiumName: Feature = {
+  title: {
+    en: "Sites that turned the browser away open in it",
+    "pt-BR": "Sites que recusavam o navegador abrem nele",
+  },
+  body: [
+    {
+      en: "The desktop app’s browser now names itself as any Chromium browser does, without the app’s name or Electron’s, the engine the app is built on. Sites that turned it away for that, like Microsoft Teams, open as they do in other browsers.",
+      "pt-BR":
+        "O navegador do app para computador agora se apresenta como qualquer navegador Chromium, sem o nome do app nem o do Electron, o motor em que o app é feito. Sites que o recusavam por isso, como o Microsoft Teams, abrem como em outros navegadores.",
+    },
+  ],
+  where: {
+    en: "Every site in the desktop app’s browser.",
+    "pt-BR": "Todo site no navegador do app para computador.",
+  },
+  pulls: [556],
+};
+
 export const v0_22_0: ReleaseNotes = {
   version: "0.22.0",
   summary: {
@@ -422,6 +441,7 @@ export const v0_22_0: ReleaseNotes = {
         dropToOpen,
         passkeys,
         translatePage,
+        chromiumName,
       ],
     },
   ],
@@ -603,6 +623,13 @@ export const v0_22_0: ReleaseNotes = {
             en: "A bot grouping its tabs by task was checked by tests, with no bot of a real AI account using it yet.",
             "pt-BR":
               "Um bot agrupando as abas por tarefa foi conferido por testes, sem que nenhum bot de uma conta de IA real o tenha usado ainda.",
+          },
+        },
+        {
+          text: {
+            en: "Microsoft Teams in the desktop app’s browser, and signing in to Google there under its new name: tests checked the name on Linux.",
+            "pt-BR":
+              "O Microsoft Teams no navegador do app para computador, e entrar no Google ali com o novo nome: os testes conferiram o nome no Linux.",
           },
         },
       ],

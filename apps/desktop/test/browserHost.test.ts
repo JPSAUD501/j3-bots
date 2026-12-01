@@ -427,9 +427,11 @@ const decodeIdentity = Schema.decodeUnknownSync(
   Schema.Struct({
     agent: Schema.String,
     brands: Schema.Array(Schema.String),
+    fullVersions: Schema.Array(Schema.Struct({ brand: Schema.String, version: Schema.String })),
     webdriver: Schema.Boolean,
     fedCm: Schema.Boolean,
     sent: Schema.Record(Schema.String, Schema.String),
+    fetched: Schema.Record(Schema.String, Schema.String),
   }),
 );
 
@@ -975,7 +977,7 @@ describe.skipIf(process.platform !== "linux" || process.env["DISPLAY"] === undef
               ({ value }) => value,
             );
 
-          // A tab no bot is on: Electron's own identity, the same in the page and its requests.
+          // A tab no bot is on: Chromium's identity, the same in the page and its requests.
           const person = BrowserTabRef.make("tab-no-bot");
           yield* host.open({
             tab: person,
@@ -986,27 +988,46 @@ describe.skipIf(process.platform !== "linux" || process.env["DISPLAY"] === undef
           const seen = decodeIdentity(
             yield* evaluate(
               person,
-              `({
+              `(async () => ({
                 agent: navigator.userAgent,
                 brands: navigator.userAgentData.brands.map((b) => b.brand),
+                fullVersions: (await navigator.userAgentData.getHighEntropyValues(["fullVersionList"]))
+                  .fullVersionList,
                 webdriver: navigator.webdriver,
                 fedCm: typeof IdentityCredential !== "undefined",
                 sent: JSON.parse(document.getElementById("h").textContent),
-              })`,
+                fetched: JSON.parse(
+                  new DOMParser()
+                    .parseFromString(await (await fetch("/headers")).text(), "text/html")
+                    .getElementById("h").textContent,
+                ),
+              }))()`,
             ),
           );
-          // It names the app J3, never with "bot" in it, and Chromium and Electron as they are.
+          // It is the agent a Chromium build of its version sends: no Electron, no app.
+          const major = hello.browser.version.split(".")[0];
           assert.match(
             seen.agent,
-            /\(KHTML, like Gecko\) J3\/\d+\.\d+\.\d+ Chrome\/\d+\.\d+\.\d+\.\d+ Electron\/\d+/,
+            new RegExp(
+              `^Mozilla/5\\.0 \\([^)]+\\) AppleWebKit/537\\.36 \\(KHTML, like Gecko\\) Chrome/${major}\\.0\\.0\\.0 Safari/537\\.36$`,
+            ),
           );
-          assert.notMatch(seen.agent, /bot/i);
           assert.strictEqual(hello.browser.userAgent, seen.agent);
+          // Its client hints are Chromium's, at its full version, and no other browser's.
           assert.include(seen.brands, "Chromium");
-          assert.notInclude(seen.brands, "Google Chrome");
-          assert.strictEqual(seen.sent["user-agent"], seen.agent);
-          for (const [name, value] of Object.entries(seen.sent)) {
-            if (name.startsWith("sec-ch-ua")) assert.notInclude(value, "Google Chrome", name);
+          for (const brand of seen.brands) assert.match(brand, /^(Chromium|Not.A.Brand)$/);
+          assert.deepInclude(seen.fullVersions, {
+            brand: "Chromium",
+            version: hello.browser.version,
+          });
+          // Its requests say the same, the page's own and their client hints.
+          for (const sent of [seen.sent, seen.fetched]) {
+            assert.strictEqual(sent["user-agent"], seen.agent);
+          }
+          assert.include(seen.fetched["sec-ch-ua"] ?? "", `"Chromium";v="${major}"`);
+          for (const [name, value] of Object.entries({ ...seen.sent, ...seen.fetched })) {
+            if (name.startsWith("sec-ch-ua"))
+              assert.notMatch(value, /Electron|Google Chrome/, name);
           }
           assert.isFalse(seen.webdriver);
           // FedCM is absent, so a "Sign in with Google" button falls back to its pop-up.

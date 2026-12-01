@@ -25,7 +25,7 @@ The owner wants a browser that is well made and works with real sites, for bots 
 - **Local mode** uses the desktop app's browser only. It never starts one on the server: the app starts its server with the server's browser off (`J3_BROWSER_SERVER_HOST=off`).
 - Both hosts ship in 0.16.
 - **The server's browser is full Chrome for Testing** in its new headless mode. It is not `chrome-headless-shell`, the old headless mode, a separate build that is not the browser Chrome is. The server downloads it on first use into J3 Bots' own home. Playwright, which drives it, reads its own files from beside its modules, so the server build carries it as a package in `node_modules/` beside the bundle instead of bundling it. Each platform's version and SHA-256 are pinned. It renders at a device scale factor of 1.
-- **Each host says what it is** ([0112](0112-j3s-browsers-say-what-they-are.md)): the desktop is Electron, named in its own user agent, and the server's browser is headless Chrome under automation. Until 0.17 both presented themselves as Google Chrome.
+- **Each host says what it is** ([0112](0112-j3s-browsers-say-what-they-are.md)): the desktop's browser names itself as a Chromium build does ([0151](0151-the-desktops-browser-names-itself-as-chromium-does.md)), and the server's browser is headless Chrome under automation. Until 0.17 both presented themselves as Google Chrome.
 
 ### Shared tabs
 

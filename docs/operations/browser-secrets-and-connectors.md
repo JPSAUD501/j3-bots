@@ -47,7 +47,7 @@ Every new bot can browse the web. In the bot's details, **Browser: Can browse th
 
 J3 Bots' browsers say what they are, and get around no site's checks ([decision 0112](../decisions/0112-j3s-browsers-say-what-they-are.md)):
 
-- **On your computer**, the browser names itself as Electron, the engine of the desktop app, and not as Google Chrome. A tab says it is under automation while a bot is on it, and not while only you use it.
+- **On your computer**, the browser names itself as Chromium, the engine it is built on, as any Chromium browser does, and not as Google Chrome. A tab says it is under automation while a bot is on it, and not while only you use it.
 - **On the server**, the browser says it is headless Chrome under automation, which it always is.
 - **Google and Microsoft decide** whether they let you sign in there. Google may refuse in the server's browser, and possibly on your computer, with "Couldn't sign you in. This browser or app may not be secure". For a bot's work with Google's or Microsoft's data, add their connector instead ([Connectors](#connectors)).
 - **When a bot asks you to sign in**, the desktop app opens the site in a tab of your own that no bot is on: sign in there, and the bot's tab is signed in too.
