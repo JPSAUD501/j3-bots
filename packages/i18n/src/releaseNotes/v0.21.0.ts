@@ -334,10 +334,26 @@ export const v0_21_0: ReleaseNotes = {
   highlights: [
     {
       text: {
+        en: "Let the bots you pick use this computer from the desktop app: run commands as you and work with files in the folders you add.",
+        "pt-BR":
+          "Deixe os bots que você escolher usarem este computador pelo app: rodar comandos como você e mexer em arquivos nas pastas que você adicionar.",
+      },
+      feature: computerLink,
+    },
+    {
+      text: {
         en: "Set Telegram up in three short steps, with QR codes for your phone.",
         "pt-BR": "Configure o Telegram em três passos curtos, com QR codes para o celular.",
       },
       feature: telegramSetup,
+    },
+    {
+      text: {
+        en: "The desktop app’s browser saves your addresses and cards and fills a form with one, a card only after you confirm.",
+        "pt-BR":
+          "O navegador do app para computador salva os seus endereços e cartões e preenche um formulário com eles, um cartão só depois que você confirma.",
+      },
+      feature: cards,
     },
     {
       text: {
@@ -346,22 +362,6 @@ export const v0_21_0: ReleaseNotes = {
           "Compartilhe um site do seu próprio Chrome, Edge ou Brave e fique conectado a ele lá e no J3 Bots.",
       },
       feature: chromeLink,
-    },
-    {
-      text: {
-        en: "Open your bots’ browser from the web or your phone whenever you want, and start a tab of your own.",
-        "pt-BR":
-          "Abra o navegador dos seus bots pela web ou pelo celular quando quiser, e comece uma aba sua.",
-      },
-      feature: serverBrowserOnTheWeb,
-    },
-    {
-      text: {
-        en: "Set up the desktop app or the Android app from the web: one link opens it and asks before it connects to your server.",
-        "pt-BR":
-          "Configure o app para computador ou o app Android pela web: um link abre o app e pergunta antes de conectar ao seu servidor.",
-      },
-      feature: setUpAppsFromTheWeb,
     },
     {
       text: {
