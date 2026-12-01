@@ -149,7 +149,13 @@ export const servePageKeys = Effect.fn("DesktopBrowser.pageKeys")(function* (opt
     const matches = (shortcut: Waiting) => samePress(shortcut.pressed, answer);
     // The word on a key the browser already acted on, as its time ran out:
     // the page has had it now, and it counts no more. The words come in the
-    // order of the keys, and the late ones are the oldest.
+    // order of the keys, and the late ones are the oldest. A word names its
+    // key, not its press: nothing Electron hands the hook reaches the page's
+    // event to tell two presses apart. So the late word on a press that
+    // counts no more, past `LATE_WITHIN`, settles the next press of the same
+    // key with its own answer, before the page has said a word on that one;
+    // the next press's word then finds nothing and says nothing. It takes a
+    // page busy past both waits and the same shortcut again meanwhile.
     const late = heard.late.findIndex(matches);
     if (late !== -1) {
       heard.listening = true;
