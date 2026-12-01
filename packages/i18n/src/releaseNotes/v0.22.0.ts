@@ -69,4 +69,18 @@ export const v0_22_0: ReleaseNotes = {
       },
     },
   ],
+  limits: [
+    { heading: { en: "Not tried for real yet", "pt-BR": "Ainda não testado de verdade" } },
+    {
+      list: [
+        {
+          text: {
+            en: "Notifications coming over the phone’s connection while the app is open were checked by the server’s tests, not yet on a phone.",
+            "pt-BR":
+              "As notificações chegando pela conexão do celular com o app aberto foram conferidas pelos testes do servidor, ainda não num celular.",
+          },
+        },
+      ],
+    },
+  ],
 };
