@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { WebContents } from "electron";
+import { ISOLATED_WORLD } from "./worlds.ts";
 
 // What the person does to a tab's audio and video from the browser's own
 // controls (docs/architecture/browser.md, "Audio and video"): play and pause it, and
@@ -11,9 +12,6 @@ import type { WebContents } from "electron";
 // in a world apart from the page's, which shares the page's elements but none
 // of its scripts, as the person's own press: playing and picture in picture
 // both want one. Media inside another site's frame is out of its reach.
-
-/** The page's world is 0, Electron's own 999, the bots' pointers' 1710, the icons' 1711. */
-const MEDIA_WORLD = 1_712;
 
 /**
  * Pauses what plays, and keeps which it paused, in this world alone, so
@@ -48,7 +46,7 @@ export const mediaAction = (contents: WebContents, action: MediaAction): Effect.
     contents.isDestroyed()
       ? Promise.resolve()
       : contents
-          .executeJavaScriptInIsolatedWorld(MEDIA_WORLD, [{ code: SCRIPTS[action] }], true)
+          .executeJavaScriptInIsolatedWorld(ISOLATED_WORLD.media, [{ code: SCRIPTS[action] }], true)
           .then(
             () => undefined,
             () => undefined,
@@ -65,7 +63,7 @@ export const pictureInPictureAt = (contents: WebContents, x: number, y: number) 
       ? Promise.resolve()
       : contents
           .executeJavaScriptInIsolatedWorld(
-            MEDIA_WORLD,
+            ISOLATED_WORLD.media,
             [
               {
                 code: `(async () => {
@@ -97,7 +95,7 @@ export const mediaOf = (contents: WebContents): Effect.Effect<Option.Option<Page
     contents.isDestroyed()
       ? Promise.resolve(Option.none())
       : contents
-          .executeJavaScriptInIsolatedWorld(MEDIA_WORLD, [
+          .executeJavaScriptInIsolatedWorld(ISOLATED_WORLD.media, [
             {
               code: `(() => {
                 const all = [...document.querySelectorAll("video, audio")];

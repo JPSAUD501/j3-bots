@@ -100,6 +100,7 @@ import { type MenuAsked, type PageAction, type PageMenuItem, pageMenu } from "./
 import { mediaOf, type PageMedia, pictureInPictureAt } from "./media.ts";
 import { makePageReader } from "./reader.ts";
 import { savedAs, savedName } from "./files.ts";
+import { ISOLATED_WORLD } from "./worlds.ts";
 import type { FormOfferShown } from "./forms.ts";
 import { screenshotOf } from "./screenshot.ts";
 import { HISTORY_FILE, HISTORY_FILE_OF_016, historyPage, suggestionsFor } from "./history.ts";
@@ -156,8 +157,6 @@ const decodeLastBot = Schema.decodeUnknownOption(BrowserLastBot);
 const decodeSpelling = Schema.decodeUnknownOption(BrowserSpelling);
 const decodeType = Schema.decodeUnknownOption(Schema.String);
 
-/** The isolated world Save page as reads a page's type in, apart from the page's own scripts. */
-const SAVE_WORLD = 1_712;
 const encodeSpelling = Schema.encodeSync(BrowserSpelling);
 /** An ask as the main window's page takes it, checked first: an address too long for it is none. */
 const checkAsk = Schema.decodeUnknownOption(BrowserAsk);
@@ -2083,7 +2082,7 @@ export const serveBrowser = (options: {
       runFork(
         Effect.tryPromise({
           try: () =>
-            tab.contents.executeJavaScriptInIsolatedWorld(SAVE_WORLD, [
+            tab.contents.executeJavaScriptInIsolatedWorld(ISOLATED_WORLD.save, [
               { code: "document.contentType" },
             ]),
           catch: pageFailed,
