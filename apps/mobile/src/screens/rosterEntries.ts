@@ -154,8 +154,8 @@ export type TitleLines = (title: string) => number;
 
 /**
  * How tall a bot's or room's row is: a bot's title, in as many lines as it
- * takes, goes between its name and its status line; a room, or a bot from
- * before titles, has none.
+ * takes, goes between its name and its status line; a room, or a bot with
+ * no title, has none.
  */
 const rowHeight = (sizes: RosterSizes, titleLines: TitleLines, item: RosterItem): number => {
   const title = item._tag === "bot" ? item.bot.profile.title : "";

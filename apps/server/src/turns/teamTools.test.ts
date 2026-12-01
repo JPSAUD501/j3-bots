@@ -228,6 +228,21 @@ it.effect("says no hello for a helper made behind the scenes", () =>
   }).pipe(Effect.provide(TestDomain.layer)),
 );
 
+it.effect("creates a bot with no title when its maker gives none", () =>
+  Effect.gen(function* () {
+    const scout = yield* primaryBot("Scout");
+    const { session, turnId } = yield* operatorAsks(scout, "Make me a bot called Ledger.");
+
+    const created = decodeCreated(
+      resultOf(yield* call(session, turnId, "create_bot", { name: "Ledger", listed: true })),
+    );
+
+    const stored = Option.getOrThrow(yield* (yield* BotStore).find(created.id));
+    assert.strictEqual(stored.bot.profile.name, "Ledger");
+    assert.strictEqual(stored.bot.profile.title, "");
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
 it.effect("records who made a bot, and that a bot did once its maker is deleted", () =>
   Effect.gen(function* () {
     const scout = yield* primaryBot("Scout");

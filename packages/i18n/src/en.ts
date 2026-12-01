@@ -2830,7 +2830,6 @@ export const en = {
   "editBot.tooLong": "Use {max} characters at most.",
   "editBot.titleField": "Title",
   "editBot.titleField.placeholder": "Such as Bakery competitors",
-  "editBot.title.required": "A bot needs a title: what it is for, in a few words.",
   "editBot.job": "Job",
   "editBot.job.hint": "What {name} is for and where its limits are, in plain words.",
   "editBot.model": "Model",

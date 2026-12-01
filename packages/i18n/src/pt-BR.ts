@@ -2870,7 +2870,6 @@ const sentences = {
   "editBot.tooLong": "Use no máximo {max} caracteres.",
   "editBot.titleField": "Cargo",
   "editBot.titleField.placeholder": "Como Concorrentes das padarias",
-  "editBot.title.required": "Um bot precisa de um cargo: para que ele serve, em poucas palavras.",
   "editBot.job": "Função",
   "editBot.job.hint": "Para que {name} serve e quais são os limites dele, em palavras simples.",
   "editBot.model": "Modelo",

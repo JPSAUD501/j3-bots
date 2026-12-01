@@ -44,7 +44,7 @@ export function ConversationHeader({
   const { t } = ctx.i18n;
   const bots = useBots();
   const name = itemName(item);
-  // Under the name: who is in a room, or what a bot is for; a bot from before titles has none.
+  // Under the name: who is in a room, or what a bot is for; a bot with no title has none.
   const under =
     item._tag === "room"
       ? t("room.members", { names: memberList(item.room, ctx) })

@@ -175,7 +175,7 @@ function BotRows({
   return (
     <>
       <ReadRow item={item} menu={menu} />
-      {/* A bot from before titles: the way to give it one, until it has one. */}
+      {/* A bot with no title: the way to give it one, until it has one. */}
       {bot.profile.title === "" && intents.editProfile !== undefined && (
         <MenuItem icon={<TagIcon />} onClick={() => intents.editProfile?.(bot.id, "title")}>
           {t("roster.giveTitle")}

@@ -322,6 +322,25 @@ const translatePage: Feature = {
   pulls: [530],
 };
 
+const titleOptional: Feature = {
+  title: {
+    en: "A bot needs only a name",
+    "pt-BR": "Um bot só precisa de um nome",
+  },
+  body: [
+    {
+      en: "A title still says what a bot is for, under its name, and helps you tell your bots apart, but you can create one with its name alone, and empty a title in its profile. A bot creating a teammate gives it a title whenever it can say what the teammate is for.",
+      "pt-BR":
+        "Um cargo continua dizendo para que um bot serve, embaixo do nome dele, e ajuda você a diferenciar os seus bots, mas dá para criar um só com o nome, e apagar o cargo no perfil dele. Um bot que cria um colega dá a ele um cargo sempre que consegue dizer para que o colega serve.",
+    },
+  ],
+  where: {
+    en: "New bot, and Edit in a bot’s details.",
+    "pt-BR": "Novo bot, e Editar nos detalhes de um bot.",
+  },
+  pulls: [554],
+};
+
 export const v0_22_0: ReleaseNotes = {
   version: "0.22.0",
   summary: {
@@ -357,6 +376,10 @@ export const v0_22_0: ReleaseNotes = {
     {
       title: { en: "Notifications", "pt-BR": "Notificações" },
       features: [previews, androidConversations, answerFromComputer],
+    },
+    {
+      title: { en: "Your bots", "pt-BR": "Os seus bots" },
+      features: [titleOptional],
     },
     {
       title: { en: "Your computer", "pt-BR": "O seu computador" },

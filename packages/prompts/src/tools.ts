@@ -857,7 +857,7 @@ const BotTitle = described(
 
 const CreateBotInput = toolInput({
   name: BotName,
-  title: BotTitle,
+  title: Schema.optionalKey(BotTitle),
   job: Schema.optionalKey(
     described(Profile.fields.job, "What the bot is for and where its limits are."),
   ),
@@ -1648,7 +1648,7 @@ export const tools = {
       `Create a new teammate for your user. Only the primary bot can, only in a turn whose message from your user asked for one or agreed to it, and at most ${MAX_BOTS_PER_REQUEST} for one request of theirs, counting those made before a retry of it.`,
       "The job says what the bot is for and where its limits end, in a few sentences; how every bot behaves comes from J3 Bots, not the job.",
       "Name it as `name` says, and any bot whose name you suggest to your user. Names you choose for bots you create together must be as distinct as two colleagues' are: never two that rhyme or differ by one letter. Names your user gave stay exactly as given, whatever they are.",
-      "Give it a `title` as that field says, always: the name makes it a person, the title says why it exists. Titles of bots you create together say how their work differs.",
+      "Give it a `title` as that field says whenever you can say what it is for: the name makes it a person, the title says why it exists and helps your user tell their bots apart. Leave it out only when the bot has no clear role yet. Titles of bots you create together say how their work differs.",
       "No tool deletes a bot; your user can delete one in the app.",
       "A listed bot you create greets your user in its own conversation once your turn ends, unless `start_room` puts it in a room in this same turn: then it opens there. One you put behind the scenes says no hello: it waits for you or a room to give it work.",
       "`listed` is false only for a helper your user did not ask to see, such as a worker you will direct yourself; a bot they asked for by name or role, or will talk to themselves, is listed.",

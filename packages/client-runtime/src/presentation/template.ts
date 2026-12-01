@@ -246,8 +246,8 @@ export interface TemplatePicks {
 export const noTemplatePicks: TemplatePicks = { permissionMode: null, effort: null, fast: false };
 
 /**
- * Whether a template's bot came without a title, so creating from it asks
- * for one: a title of spaces alone counts as none.
+ * Whether a template's bot came without a title, so creating from it offers
+ * a field for one: a title of spaces alone counts as none.
  */
 export const templateAsksTitle = (template: BotTemplate): boolean =>
   template.profile.title.trim() === "";
@@ -260,8 +260,8 @@ export const templateAsksTitle = (template: BotTemplate): boolean =>
  * as the preview did (`templatePermissionMode`), from the model's default
  * when the bot is made, never a copy of what the preview worked out before.
  * A template shared from a bot with no title takes the one the operator
- * typed, `title`, since every bot the app creates has one (decision 0101).
- * Null while there is no model to make the bot on, or no title to give it.
+ * typed, `title`, or none when they typed none (decision 0150). Null while
+ * there is no model to make the bot on.
  */
 export const templateSubmission = (
   template: BotTemplate,
@@ -270,7 +270,7 @@ export const templateSubmission = (
   title: string,
 ): TemplateSubmission | null => {
   const given = templateAsksTitle(template) ? title.trim() : template.profile.title;
-  if (start.model._tag === "none" || given === "") return null;
+  if (start.model._tag === "none") return null;
   return {
     template:
       given === template.profile.title

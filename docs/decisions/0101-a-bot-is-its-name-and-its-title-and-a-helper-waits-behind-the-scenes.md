@@ -1,6 +1,6 @@
 # 0101: A bot is its name and its title, and a helper waits behind the scenes
 
-**Status:** Accepted, amended by [0119](0119-a-teammate-carries-the-operators-request.md): a teammate's name and title change with `update_profile`. Amends [0050](0050-bots-and-rooms-are-visible-or-hidden-and-the-operators-choice-wins.md) and the naming rule of the bots' tools.
+**Status:** Accepted, amended by [0119](0119-a-teammate-carries-the-operators-request.md): a teammate's name and title change with `update_profile`. "A title is required" is superseded by [0150](0150-a-bots-title-is-recommended-never-required.md): a title is recommended, never required. Amends [0050](0050-bots-and-rooms-are-visible-or-hidden-and-the-operators-choice-wins.md) and the naming rule of the bots' tools.
 
 ## Context
 

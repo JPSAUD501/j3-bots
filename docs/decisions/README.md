@@ -95,7 +95,7 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0098](0098-the-desktop-app-records-the-screen-for-a-bot.md) | The desktop app records the screen for a bot, as one zip a bot's AI can read | Accepted; its control, transcript and README amended by [0107](0107-dictation-goes-to-the-operators-cloud-provider-and-the-server-runs-no-speech-model.md) |
 | [0099](0099-usage-data-is-the-servers-typed-and-on-until-turned-off.md) | Usage data is the server's, typed, and on until the operator turns it off | Accepted |
 | [0100](0100-a-diagnostics-zip-holds-what-the-server-knows-and-nothing-of-the-person.md) | A diagnostics zip holds what the server knows, and nothing of the person | Accepted |
-| [0101](0101-a-bot-is-its-name-and-its-title-and-a-helper-waits-behind-the-scenes.md) | A bot is its name and its title, and a helper waits behind the scenes | Accepted |
+| [0101](0101-a-bot-is-its-name-and-its-title-and-a-helper-waits-behind-the-scenes.md) | A bot is its name and its title, and a helper waits behind the scenes | Accepted; its required title superseded by [0150](0150-a-bots-title-is-recommended-never-required.md) |
 | [0102](0102-a-bots-card-opens-from-its-face-and-name.md) | A bot's card opens from its face and name | Accepted |
 | [0103](0103-a-room-of-bots-only-is-read-and-never-written-by-the-operator.md) | A room of bots only is read, never written, by the operator | Accepted |
 | [0104](0104-a-theme-is-data-two-colors-and-the-person-applies-it.md) | A theme is data, made from two colors, and the person applies it | Accepted |
@@ -143,5 +143,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0146](0146-the-persons-cards-are-secrets-filled-after-they-confirm-and-only-where-chrome-would.md) | The person's cards are secrets, filled after they confirm, and only where Chrome would | Accepted for 0.21 |
 | [0147](0147-a-phones-notifications-read-like-a-messaging-apps.md) | A phone's notifications read like a messaging app's | Accepted for 0.22 |
 | [0148](0148-links-are-on-by-default-for-every-bot.md) | Links are on by default, for every bot | Accepted for 0.22 |
+| [0150](0150-a-bots-title-is-recommended-never-required.md) | A bot's title is recommended, never required | Accepted for 0.22 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

@@ -246,8 +246,8 @@ interface TemplateFormProps {
  * Creating a bot from a template, which is untrusted: the operator sees all
  * of it, the model it runs on here and the permission mode it starts with,
  * capped by the default unless they choose more, and whether it starts
- * behind the scenes; a template with no title asks for one, which Create
- * needs. Nothing is created until they press Create. The sheet's content,
+ * behind the scenes; a template with no title offers a field for one.
+ * Nothing is created until they press Create. The sheet's content,
  * whatever frames it.
  */
 export function TemplateForm({
@@ -273,7 +273,7 @@ export function TemplateForm({
   const offerEffort = canSetUpAccounts(engine);
   const [picked, setPicked] = useState<PermissionMode | null>(null);
   const [hidden, setHidden] = useState(false);
-  // Asked only of a template shared from a bot with no title.
+  // Offered only for a template shared from a bot with no title.
   const asksTitle = templateAsksTitle(template);
   const [title, setTitle] = useState("");
   const titleFieldId = useId();
