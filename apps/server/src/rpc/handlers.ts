@@ -404,7 +404,8 @@ export const handlers = J3Rpcs.toLayer(
       "browser.subscribe": ({ botId }) => browser.ofBot(botId, device.id),
       "browser.subscribeAll": () => browser.all,
       // The tab's ref is minted under the receipt, and the tab opened with
-      // it after: a retry finds the tab its first attempt opened.
+      // it after: a retry waits for the open its first attempt started,
+      // which goes on after a dropped socket, or finds its tab.
       "browser.open": ({ commandId, url }) =>
         receipts
           .once({

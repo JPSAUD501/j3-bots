@@ -3570,6 +3570,7 @@ export const en = {
   "browser.panel.newTab": "New page",
   "browser.viewer.title": "Browser",
   "browser.connecting": "Opening the page…",
+  "browser.preparing": "Preparing the browser…",
   "browser.live.toConversation": "Conversation",
   "browser.title.needsYou": "(needs you)",
   "browser.viewer.address": "Address",

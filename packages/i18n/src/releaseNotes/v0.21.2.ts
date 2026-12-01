@@ -20,12 +20,32 @@ const noSidewaysScroll: Feature = {
   pulls: [540],
 };
 
+const serverBrowserFirstOpen: Feature = {
+  title: {
+    en: "Your bots’ browser opens from the web the first time too",
+    "pt-BR": "O navegador dos seus bots abre pela web já na primeira vez",
+  },
+  body: [
+    {
+      en: "The first time you open your bots’ browser on the server, the server downloads the browser before it opens your tab, which can take minutes on a small computer such as a Raspberry Pi. The web now says it is preparing the browser while you wait, and shows your tab once it is open.",
+      "pt-BR":
+        "Na primeira vez que você abre o navegador dos seus bots no servidor, o servidor baixa o navegador antes de abrir a sua aba, o que pode levar minutos num computador pequeno como um Raspberry Pi. Agora a web diz que está preparando o navegador enquanto você espera, e mostra a sua aba assim que ela abre.",
+    },
+    {
+      en: "If your phone loses its connection meanwhile, the server goes on: before, each lost connection started the browser over, so on a phone it could seem never to open.",
+      "pt-BR":
+        "Se o seu celular perde a conexão nesse meio-tempo, o servidor continua: antes, cada conexão perdida recomeçava o navegador, então no celular ele podia parecer nunca abrir.",
+    },
+  ],
+  pulls: [539],
+};
+
 export const v0_21_2: ReleaseNotes = {
   version: "0.21.2",
   summary: {
-    en: "On the web on a phone, a conversation no longer scrolls sideways. It pins T3 Code 0.1.13.",
+    en: "On the web on a phone, a conversation no longer scrolls sideways, and your bots’ browser on the server opens the first time too, even on a small computer and a phone whose connection comes and goes. It pins T3 Code 0.1.13.",
     "pt-BR":
-      "Na web no celular, uma conversa não rola mais para os lados. Ela fixa o T3 Code 0.1.13.",
+      "Na web no celular, uma conversa não rola mais para os lados, e o navegador dos seus bots no servidor abre já na primeira vez, mesmo num computador pequeno e num celular cuja conexão vai e volta. Ela fixa o T3 Code 0.1.13.",
   },
   highlights: [
     {
@@ -36,19 +56,31 @@ export const v0_21_2: ReleaseNotes = {
       },
       feature: noSidewaysScroll,
     },
+    {
+      text: {
+        en: "Your bots’ browser opens from the web the first time too, saying it is preparing while the server downloads it.",
+        "pt-BR":
+          "O navegador dos seus bots abre pela web já na primeira vez, dizendo que está se preparando enquanto o servidor o baixa.",
+      },
+      feature: serverBrowserFirstOpen,
+    },
   ],
   areas: [
     {
       title: { en: "Conversations", "pt-BR": "Conversas" },
       features: [noSidewaysScroll],
     },
+    {
+      title: { en: "The browser", "pt-BR": "O navegador" },
+      features: [serverBrowserFirstOpen],
+    },
   ],
   updating: [
     {
       text: {
-        en: "This release speaks protocol 11, as 0.9.0 to 0.21.1 do, so an app and a server on any of them keep talking in either order. Update the server first, then the apps.",
+        en: "This release speaks protocol 11, as 0.9.0 to 0.21.1 do, so an app and a server on any of them keep talking in either order. Update the server first, then the apps: the browser’s start is the server’s.",
         "pt-BR":
-          "Esta versão fala o protocolo 11, como da 0.9.0 à 0.21.1, então um app e um servidor em qualquer uma delas continuam se falando em qualquer ordem. Atualize o servidor primeiro, depois os apps.",
+          "Esta versão fala o protocolo 11, como da 0.9.0 à 0.21.1, então um app e um servidor em qualquer uma delas continuam se falando em qualquer ordem. Atualize o servidor primeiro, depois os apps: o início do navegador é do servidor.",
       },
     },
     {
@@ -78,6 +110,20 @@ export const v0_21_2: ReleaseNotes = {
             en: "A conversation staying still sideways was checked in a browser at a phone’s width with a touch screen’s sizes, not yet on a phone.",
             "pt-BR":
               "Uma conversa não rolar para os lados foi conferido num navegador na largura de um celular, com os tamanhos de uma tela de toque, ainda não num celular.",
+          },
+        },
+        {
+          text: {
+            en: "The browser’s first start going on after a lost connection was checked by tests, not on a Raspberry Pi.",
+            "pt-BR":
+              "O primeiro início do navegador continuar depois de uma conexão perdida foi conferido por testes, não num Raspberry Pi.",
+          },
+        },
+        {
+          text: {
+            en: "The Android app gets the same start from the server, but doesn’t say yet that it is preparing the browser: it shows the tab once it is open.",
+            "pt-BR":
+              "O app Android recebe o mesmo início do servidor, mas ainda não diz que está preparando o navegador: ele mostra a aba assim que ela abre.",
           },
         },
       ],

@@ -14,7 +14,14 @@ import {
 import { usePageUse, useRefusedInput } from "@j3-bots/client-runtime/react";
 import { liveLine, tabOpenFailed } from "@j3-bots/client-runtime/wording";
 import type { Bot, BrowserInput, BrowserTabRef } from "@j3-bots/contracts";
-import { ArrowLeftIcon, ArrowRightIcon, PlusIcon, RotateCwIcon, XIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  LoaderCircleIcon,
+  PlusIcon,
+  RotateCwIcon,
+  XIcon,
+} from "lucide-react";
 import {
   useEffect,
   useEffectEvent,
@@ -138,8 +145,12 @@ export function BrowserViewer({
     if (shownRef !== null) keepShown(shownRef);
   }, [shownRef]);
 
+  // New tabs asked for and not opened yet: the first can wait minutes for the server to fetch its browser.
+  const [opening, setOpening] = useState(0);
   const openTab = () => {
+    setOpening((now) => now + 1);
     void source.openBrowserTab(null).then((result) => {
+      setOpening((now) => now - 1);
       if (result._tag === "done") ask(result.value, true);
       else say(tabOpenFailed(result.failure, i18n));
     });
@@ -199,12 +210,19 @@ export function BrowserViewer({
       )}
       {tab === null ? (
         <div className="relative flex min-h-0 flex-1">
-          {listed !== null && !waiting && (
-            <StageNote
-              {...(shared ? { action: { label: t("browser.live.newTab"), onPress: openTab } } : {})}
-            >
-              {t(shared ? "browser.noTabs" : "browser.noTab")}
-            </StageNote>
+          {opening > 0 ? (
+            <StageNote busy>{t("browser.preparing")}</StageNote>
+          ) : (
+            listed !== null &&
+            !waiting && (
+              <StageNote
+                {...(shared
+                  ? { action: { label: t("browser.live.newTab"), onPress: openTab } }
+                  : {})}
+              >
+                {t(shared ? "browser.noTabs" : "browser.noTab")}
+              </StageNote>
+            )
           )}
         </div>
       ) : (
@@ -439,16 +457,28 @@ function StageState({ tabView }: { readonly tabView: TabView }) {
 
 function StageNote({
   children,
+  busy = false,
   action,
   link,
 }: {
   readonly children: ReactNode;
+  /** It says what is under way: a spinner shows above it, and it is read out as it shows. */
+  readonly busy?: boolean;
   readonly action?: { readonly label: string; readonly onPress: () => void };
   /** A page that says more, opened outside the app. */
   readonly link?: { readonly label: string; readonly href: string };
 }) {
   return (
-    <div className="absolute inset-3 flex flex-col items-center justify-center gap-3 rounded-md bg-background/90 p-6 text-center">
+    <div
+      role={busy ? "status" : undefined}
+      className="absolute inset-3 flex flex-col items-center justify-center gap-3 rounded-md bg-background/90 p-6 text-center"
+    >
+      {busy && (
+        <LoaderCircleIcon
+          aria-hidden
+          className="size-6 text-muted-foreground motion-safe:animate-spin"
+        />
+      )}
       <p className="max-w-80 text-sm text-muted-foreground">{children}</p>
       {action !== undefined && <Button onClick={action.onPress}>{action.label}</Button>}
       {link !== undefined && <DocsLink href={link.href}>{link.label}</DocsLink>}
