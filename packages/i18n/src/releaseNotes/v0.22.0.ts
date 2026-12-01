@@ -93,6 +93,7 @@ const androidConversations: Feature = {
     en: "Android notifications, while the phone stays connected.",
     "pt-BR": "Notificações do Android, com o celular conectado.",
   },
+  pulls: [546],
 };
 
 export const v0_22_0: ReleaseNotes = {
