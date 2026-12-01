@@ -43,12 +43,20 @@ runs:
     # only that and tries again after a pause; the build then takes the
     # plugins from Gradle's cache. A failure that outlasts three tries is the
     # build's own, and Gradle's message says what it is.
+    #
+    # A repository can also answer "not found" for a while for what it holds:
+    # Maven Central did for kotlin-stdlib 2.3.0 on 2026-12-01. Gradle keeps
+    # that answer in its cache, so a plain second try fails at once with it
+    # (Verified: tries 2 and 3 took 4 s each, against 23 s for the first).
+    # Tries 2 and 3 refresh the dependencies, asking the repositories again.
     - name: Resolve the Gradle plugins
       shell: bash
       working-directory: apps/mobile/android
       run: |
         for try in 1 2 3; do
-          if ./gradlew help --no-daemon -PreactNativeArchitectures=arm64-v8a; then exit 0; fi
+          refresh=()
+          if ((try > 1)); then refresh=(--refresh-dependencies); fi
+          if ./gradlew help --no-daemon -PreactNativeArchitectures=arm64-v8a "${refresh[@]}"; then exit 0; fi
           if ((try < 3)); then
             echo "::warning::Configuring the build failed (try $try of 3); trying again in $((try * 60)) seconds."
             sleep $((try * 60))
