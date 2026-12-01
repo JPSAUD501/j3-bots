@@ -89,3 +89,33 @@ it("lands what travels at the next frame that finds motion reduced, though the c
   nextFrame();
   expect(steps.filter((seconds) => !Number.isFinite(seconds))).toHaveLength(1);
 });
+
+it("under reduced motion rests every avatar that can, every other frame, and holds the others still", async () => {
+  vi.stubGlobal("window", {
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    matchMedia: () => ({
+      matches: true,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }),
+  });
+  vi.resetModules();
+  const ticker = await import("./ticker");
+  const drawn = { resting: [] as Array<string>, plain: [] as Array<string> };
+  const avatar = (name: keyof typeof drawn, rests: boolean) =>
+    ticker.animate({
+      size: 96,
+      moving: () => true,
+      measure: null,
+      step: () => drawn[name].push("step"),
+      still: () => drawn[name].push("still"),
+      ...(rests ? { rest: () => drawn[name].push("rest") } : {}),
+    });
+  const running = [avatar("resting", true), avatar("plain", false)];
+  for (let i = 0; i < 4; i++) nextFrame();
+  expect(drawn.resting.filter((what) => what === "rest")).toHaveLength(2);
+  expect(drawn.resting).not.toContain("step");
+  expect(drawn.plain).toEqual(["still"]);
+  for (const each of running) each.stop();
+});

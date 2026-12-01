@@ -14,11 +14,20 @@ import {
   stage,
   type AvatarFace,
   type AvatarShapeName,
+  avatarBlush,
   avatarBusy,
+  avatarCaret,
+  avatarLife,
   avatarFace,
   avatarSeed,
+  avatarShadow,
+  avatarSparkles,
+  avatarSpiral,
   createAvatar,
   pokeAvatar,
+  restAvatar,
+  restingFace,
+  setAvatarShape,
   setAvatarState,
   stepAvatar,
   stillFace,
@@ -95,15 +104,19 @@ const RIM = "var(--avatar-rim, var(--avatar-body))";
 
 /** The SVG elements a frame writes to. */
 interface Parts {
+  readonly shadow: SVGEllipseElement;
   readonly body: SVGGElement;
   readonly eye: SVGGElement;
   readonly lens: SVGGElement;
   readonly pupil: SVGCircleElement;
   readonly glint: SVGCircleElement;
+  readonly spiral: SVGPathElement;
   readonly cheek: SVGPathElement;
   readonly upperLid: SVGPathElement;
   readonly lowerLid: SVGPathElement;
   readonly arc: SVGPathElement;
+  readonly caret: SVGPathElement;
+  readonly blush: SVGGElement;
   readonly mouth: SVGEllipseElement;
   readonly stalk: SVGPathElement;
   readonly light: SVGCircleElement;
@@ -116,6 +129,8 @@ interface Parts {
   readonly arc1: SVGPathElement;
   readonly dot0: SVGCircleElement;
   readonly dot1: SVGCircleElement;
+  readonly sparkles: SVGGElement;
+  readonly sparkle: readonly [SVGPathElement, SVGPathElement, SVGPathElement];
 }
 
 function partsOf(svg: SVGSVGElement): Parts {
@@ -125,15 +140,19 @@ function partsOf(svg: SVGSVGElement): Parts {
     return found;
   };
   return {
+    shadow: part("shadow", SVGEllipseElement),
     body: part("body", SVGGElement),
     eye: part("eye", SVGGElement),
     lens: part("lens", SVGGElement),
     pupil: part("pupil", SVGCircleElement),
     glint: part("glint", SVGCircleElement),
+    spiral: part("spiral", SVGPathElement),
     cheek: part("cheek", SVGPathElement),
     upperLid: part("upper-lid", SVGPathElement),
     lowerLid: part("lower-lid", SVGPathElement),
     arc: part("arc", SVGPathElement),
+    caret: part("caret", SVGPathElement),
+    blush: part("blush", SVGGElement),
     mouth: part("mouth", SVGEllipseElement),
     stalk: part("stalk", SVGPathElement),
     light: part("light", SVGCircleElement),
@@ -146,6 +165,12 @@ function partsOf(svg: SVGSVGElement): Parts {
     arc1: part("arc-1", SVGPathElement),
     dot0: part("dot-0", SVGCircleElement),
     dot1: part("dot-1", SVGCircleElement),
+    sparkles: part("sparkles", SVGGElement),
+    sparkle: [
+      part("sparkle-0", SVGPathElement),
+      part("sparkle-1", SVGPathElement),
+      part("sparkle-2", SVGPathElement),
+    ],
   };
 }
 
@@ -186,6 +211,12 @@ export function painter(
     const p = parts;
     set(svg, "data-signal", face.signal ?? "none");
     set(svg, "data-asleep", face.asleep ? "true" : "false");
+    set(p.shadow, "visibility", f.shadow === null ? "hidden" : "visible");
+    if (f.shadow !== null) {
+      set(p.shadow, "rx", n(f.shadow.rx));
+      set(p.shadow, "ry", n(f.shadow.ry));
+      set(p.shadow, "opacity", n(f.shadow.opacity));
+    }
     set(p.body, "transform", matrixAttribute(f.body));
     set(p.eye, "transform", matrixAttribute(f.eye));
     set(p.lens, "visibility", f.open ? "visible" : "hidden");
@@ -198,12 +229,21 @@ export function painter(
       set(p.glint, "cy", n(f.glint.y));
       set(p.glint, "r", n(f.glint.r));
     }
+    set(p.spiral, "visibility", f.spiral.opacity > 0 ? "visible" : "hidden");
+    if (f.spiral.opacity > 0) {
+      set(p.spiral, "opacity", n(f.spiral.opacity));
+      set(p.spiral, "transform", matrixAttribute(f.spiral.turn));
+    }
     set(p.cheek, "d", f.cheek);
     set(p.upperLid, "d", f.upperLid);
     set(p.lowerLid, "d", f.lowerLid);
     set(p.arc, "d", f.arc);
     set(p.arc, "opacity", n(f.arcOpacity));
     set(p.arc, "stroke-width", n(f.arcWidth));
+    set(p.caret, "opacity", n(f.caretOpacity));
+    set(p.caret, "stroke-width", n(f.caretWidth));
+    set(p.blush, "visibility", f.blush > 0 ? "visible" : "hidden");
+    if (f.blush > 0) set(p.blush, "opacity", n(f.blush * avatarEye.blushOpacity));
     set(p.mouth, "cx", n(f.mouth.cx));
     set(p.mouth, "cy", n(f.mouth.cy));
     set(p.mouth, "ry", n(f.mouth.ry));
@@ -244,6 +284,13 @@ export function painter(
       case null:
         break;
     }
+    set(p.sparkles, "visibility", f.sparkles === null ? "hidden" : "visible");
+    if (f.sparkles !== null) {
+      for (const [i, place] of f.sparkles.entries()) {
+        const sparkle = p.sparkle[i];
+        if (sparkle !== undefined) set(sparkle, "transform", matrixAttribute(place));
+      }
+    }
   };
 }
 
@@ -282,7 +329,7 @@ function mountAvatar(
   landed: () => void,
 ): { readonly controller: Controller; readonly stop: () => void } {
   let live = initial;
-  let sim = createAvatar(seed, live.state);
+  let sim = setAvatarShape(createAvatar(seed, live.state), live.shape);
   const draw = painter(
     svg,
     () => size,
@@ -292,10 +339,7 @@ function mountAvatar(
   // the page redrawing its washed-out filter every frame. A still avatar moves only
   // while it is in the middle of something it was asked for, as its entrance.
   const moving = () =>
-    !live.stalled &&
-    live.state !== "offline" &&
-    !reducedMotion() &&
-    (!live.still || avatarBusy(sim));
+    !live.stalled && live.state !== "offline" && (!live.still || avatarBusy(sim));
   const drawStill = () => draw(stillFace(live.state, sim.traits, live.stalled));
   // Until when it answers something it was asked: over the cap, it moves before the idle ones.
   let asked = 0;
@@ -307,18 +351,25 @@ function mountAvatar(
       measure: () => svg.getBoundingClientRect(),
       step: (dt, near) => {
         const entering = sim.entering;
-        sim = stepAvatar(sim, dt, near);
+        sim = stepAvatar(sim, dt, near, avatarLife(sim, size < LIST_SIZE, near));
         draw(avatarFace(sim));
         if (entering && !sim.entering) landed();
+      },
+      rest: (dt) => {
+        sim = restAvatar(sim, dt);
+        draw(restingFace(sim));
       },
       still: drawStill,
     },
     svg,
   );
   const poke = (how: AvatarPoke) => {
-    if (live.stalled || live.state === "offline" || reducedMotion()) return;
+    if (live.stalled || live.state === "offline") return;
+    const enters = how === "arrive" || how === "drop";
+    // Under reduced motion there is no entrance; a tap is answered by the face alone.
+    if (enters && reducedMotion()) return;
     // A still avatar is in a quiet place: it comes in when it is new, and answers nothing else.
-    if (live.still && how !== "arrive" && how !== "drop") return;
+    if (live.still && !enters) return;
     sim = pokeAvatar(sim, how);
     asked = performance.now() + ASKED_FOR;
     nudge();
@@ -357,7 +408,7 @@ function mountAvatar(
     controller: {
       update: (next) => {
         live = next;
-        sim = setAvatarState(sim, next.state);
+        sim = setAvatarShape(setAvatarState(sim, next.state), next.shape);
         if (moving()) running.restate();
         else drawStill();
       },
@@ -384,69 +435,107 @@ export function AvatarParts({
 }) {
   const body = avatarShapes[shape];
   return (
-    <g data-part="body">
-      {cutout && (
+    <>
+      <ellipse
+        data-part="shadow"
+        cx={avatarShadow.cx}
+        cy={avatarShadow.cy}
+        fill="var(--avatar-floor)"
+        visibility="hidden"
+      />
+      <g data-part="body">
+        {cutout && (
+          <path
+            d={body.path}
+            fill="none"
+            stroke="var(--avatar-cutout, var(--background))"
+            strokeWidth={body.outline + 12}
+            strokeLinejoin="round"
+          />
+        )}
+        <path data-part="stalk" fill="none" stroke={RIM} strokeLinecap="round" />
         <path
           d={body.path}
-          fill="none"
-          stroke="var(--avatar-cutout, var(--background))"
-          strokeWidth={body.outline + 12}
+          fill="var(--avatar-body)"
+          stroke={RIM}
+          strokeWidth={body.outline + (little ? littleFace.outline : 0)}
           strokeLinejoin="round"
         />
-      )}
-      <path data-part="stalk" fill="none" stroke={RIM} strokeLinecap="round" />
-      <path
-        d={body.path}
-        fill="var(--avatar-body)"
-        stroke={RIM}
-        strokeWidth={body.outline + (little ? littleFace.outline : 0)}
-        strokeLinejoin="round"
-      />
-      <g data-part="eye">
-        <g data-part="lens">
-          <circle r={AVATAR_EYE} fill={avatarEye.lens} />
-          <circle data-part="pupil" fill={avatarEye.pupil} />
-          <circle data-part="glint" fill={avatarEye.lens} opacity={0.92} />
-          <path data-part="cheek" fill="var(--avatar-body)" />
-          <path data-part="upper-lid" fill="var(--avatar-body)" />
-          <path data-part="lower-lid" fill="var(--avatar-body)" />
-        </g>
-        <path data-part="arc" fill="none" stroke={avatarEye.lens} strokeLinecap="round" />
-      </g>
-      <ellipse data-part="mouth" rx={5.2} fill={avatarEye.pupil} />
-      <circle data-part="light-cut" fill="var(--avatar-cutout, var(--background))" />
-      <g data-part="signal" fill="none" strokeWidth={avatarSignals.stroke} strokeLinecap="round">
-        <g className="avatar-signal" data-signal-of="ring">
-          <circle
-            data-part="ring"
-            r={avatarSignals.ring.r}
-            stroke="var(--avatar-body)"
-            strokeDasharray={avatarSignals.ring.dash.join(" ")}
-          />
-        </g>
-        <g className="avatar-signal" data-signal-of="ping">
-          <circle data-part="ping" stroke="var(--waiting)" />
-        </g>
-        <g className="avatar-signal" data-signal-of="arcs" stroke="var(--avatar-body)">
-          {avatarSignals.arcs.map((d, i) => (
-            <path key={d} data-part={`arc-${i}`} d={d} />
-          ))}
-        </g>
-        <g className="avatar-signal" data-signal-of="dots" fill="var(--avatar-body)">
-          {avatarSignals.dots.map((dot, i) => (
-            <circle
-              key={`${dot.x} ${dot.y}`}
-              data-part={`dot-${i}`}
-              cx={dot.x}
-              cy={dot.y}
-              r={dot.r}
+        <g data-part="eye">
+          <g data-part="lens">
+            <circle r={AVATAR_EYE} fill={avatarEye.lens} />
+            <circle data-part="pupil" fill={avatarEye.pupil} />
+            <path
+              data-part="spiral"
+              d={avatarSpiral.d}
+              fill="none"
+              stroke={avatarEye.pupil}
+              strokeWidth={avatarSpiral.width}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              visibility="hidden"
             />
-          ))}
+            <circle data-part="glint" fill={avatarEye.lens} opacity={0.92} />
+            <path data-part="cheek" fill="var(--avatar-body)" />
+            <path data-part="upper-lid" fill="var(--avatar-body)" />
+            <path data-part="lower-lid" fill="var(--avatar-body)" />
+          </g>
+          <path data-part="arc" fill="none" stroke={avatarEye.lens} strokeLinecap="round" />
+          <path
+            data-part="caret"
+            d={avatarCaret.d}
+            fill="none"
+            stroke={avatarEye.pupil}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            opacity={0}
+          />
+          <g data-part="blush" fill={avatarEye.blush} visibility="hidden">
+            {avatarBlush.map((cheek) => (
+              <ellipse key={cheek.cx} {...cheek} />
+            ))}
+          </g>
         </g>
+        <ellipse data-part="mouth" rx={5.2} fill={avatarEye.pupil} />
+        <circle data-part="light-cut" fill="var(--avatar-cutout, var(--background))" />
+        <g data-part="signal" fill="none" strokeWidth={avatarSignals.stroke} strokeLinecap="round">
+          <g className="avatar-signal" data-signal-of="ring">
+            <circle
+              data-part="ring"
+              r={avatarSignals.ring.r}
+              stroke="var(--avatar-body)"
+              strokeDasharray={avatarSignals.ring.dash.join(" ")}
+            />
+          </g>
+          <g className="avatar-signal" data-signal-of="ping">
+            <circle data-part="ping" stroke="var(--waiting)" />
+          </g>
+          <g className="avatar-signal" data-signal-of="arcs" stroke="var(--avatar-body)">
+            {avatarSignals.arcs.map((d, i) => (
+              <path key={d} data-part={`arc-${i}`} d={d} />
+            ))}
+          </g>
+          <g className="avatar-signal" data-signal-of="dots" fill="var(--avatar-body)">
+            {avatarSignals.dots.map((dot, i) => (
+              <circle
+                key={`${dot.x} ${dot.y}`}
+                data-part={`dot-${i}`}
+                cx={dot.x}
+                cy={dot.y}
+                r={dot.r}
+              />
+            ))}
+          </g>
+        </g>
+        <circle data-part="halo" fill="none" strokeWidth={1.6} visibility="hidden" />
+        <circle data-part="light" />
       </g>
-      <circle data-part="halo" fill="none" strokeWidth={1.6} visibility="hidden" />
-      <circle data-part="light" />
-    </g>
+      <g data-part="sparkles" fill="var(--avatar-sparkle)" visibility="hidden">
+        {avatarSparkles.stars.map((star, i) => (
+          <path key={star.at} data-part={`sparkle-${i}`} d={avatarSparkles.d} />
+        ))}
+      </g>
+    </>
   );
 }
 
@@ -455,9 +544,10 @@ export function AvatarParts({
  * whose tip is the status light. It lives on the page's shared frame loop
  * (`ticker.ts`): it blinks, glances, breathes and moves the way its state
  * does, on its own seeded clock. Its eye follows the pointer from close by,
- * it goes down under a press and springs back, and it answers a tap. Off
- * screen, under reduced motion, when `still`, asleep, or while its turn is
- * stalled, it holds its state's still form.
+ * it goes down under a press and springs back, and it answers taps, each in
+ * a row a step further (`tapLadder`). Under reduced motion it only breathes
+ * and blinks, and answers a tap with its eye alone. Off screen, when `still`,
+ * asleep, or while its turn is stalled, it holds its state's still form.
  */
 export function BotAvatar({
   avatar,

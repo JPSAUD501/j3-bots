@@ -4,16 +4,22 @@ import { avatarFrame } from "./avatar.ts";
 import {
   avatarBusy,
   avatarFace,
+  avatarLife,
   avatarNearness,
   avatarSeed,
   avatarStates,
+  callGaps,
   createAvatar,
+  ladderReset,
   plainTraits,
   pointerNear,
   pokeAvatar,
+  restAvatar,
+  restingFace,
   setAvatarState,
   stepAvatar,
   stillFace,
+  tapLadder,
   type AvatarSim,
   type AvatarState,
 } from "./avatarMotion.ts";
@@ -84,6 +90,9 @@ const run = (sim: AvatarSim, seconds: number, rate = 60) => {
   for (let i = 0; i < Math.round(seconds * rate); i++) next = stepAvatar(next, 1 / rate, null);
   return next;
 };
+
+/** `sim` pressed and let go where it was pressed: a tap. */
+const tap = (sim: AvatarSim) => pokeAvatar(pokeAvatar(sim, "press"), "tap");
 
 /** The highest `sim` rises off the ground over `seconds`, in the avatar's units. */
 const highest = (
@@ -211,15 +220,93 @@ describe("a press and a tap", () => {
     expect(Math.abs(released.hop.x)).toBeLessThan(0.2);
   });
 
-  it("answers a tap differently from the tap before", () => {
+  it("climbs the ladder with each tap in a row, up to a dizzy spell", () => {
     let sim = idle();
     const acts: Array<AvatarSim["act"]> = [];
-    for (let i = 0; i < 6; i++) {
-      sim = pokeAvatar(pokeAvatar(sim, "press"), "tap");
+    for (let i = 0; i < tapLadder.length; i++) {
+      sim = tap(sim);
       acts.push(sim.act);
-      sim = run(sim, 1.4);
+      sim = run(sim, 0.6);
     }
-    for (let i = 1; i < acts.length; i++) expect(acts[i]).not.toBe(acts[i - 1]);
+    expect(["hop", "boing"]).toContain(acts[0]);
+    expect(acts.slice(1)).toEqual(tapLadder.slice(1));
+  });
+
+  it("starts the ladder over after a pause, never with the same first step twice running", () => {
+    const first = tap(idle());
+    const second = tap(run(tap(first), 0.5));
+    expect(second.act).toBe(tapLadder[2]);
+    const again = tap(run(second, ladderReset + 0.5));
+    expect(["hop", "boing"]).toContain(again.act);
+    expect(again.act).not.toBe(first.act);
+  });
+
+  it("takes no taps while dizzy, and starts over once it has shaken it off", () => {
+    let sim = idle();
+    for (let i = 0; i < tapLadder.length; i++) sim = run(tap(sim), 0.3);
+    expect(sim.act).toBe("dizzy");
+    const dizzyAt = sim.actAt;
+    sim = tap(run(sim, 0.5));
+    expect(sim.act).toBe("dizzy");
+    expect(sim.actAt).toBe(dizzyAt);
+    const after = tap(run(sim, 2.5));
+    expect(["hop", "boing"]).toContain(after.act);
+  });
+
+  it("answers a bot stuck on an error with a small wobble, not a hop", () => {
+    const blocked = run(createAvatar(seed, "blocked"), 3);
+    for (let i = 0; i < 3; i++) {
+      const answered = tap(blocked);
+      expect(answered.act).toBe("meh");
+    }
+    const { top, sim } = highest(tap(blocked), 0.5);
+    expect(top).toBeLessThan(0.5);
+    expect(sim.act).toBe("meh");
+  });
+
+  it("laughs at the second tap by hopping: three lifts, leaning back, its eye a dark ^", () => {
+    let sim = tap(run(tap(idle()), 0.6));
+    expect(sim.act).toBe("giggle");
+    /** How high the body's feet are off the ground at `px`, in px. */
+    const lift = (px: number) => {
+      const [, b, , d, , f] = avatarFrame("dome", avatarFace(sim), px).body;
+      return ((94 - (b * 50 + d * 94 + f)) * px) / 91;
+    };
+    const lifts: Array<number> = [];
+    let off = false;
+    let squashed = 0;
+    let leaned = 0;
+    let sparkled = false;
+    for (let frame = 0; frame < Math.round(0.7 * 120); frame++) {
+      sim = stepAvatar(sim, 1 / 120, null);
+      const face = avatarFace(sim);
+      const small = lift(28);
+      // A lift starts once the body is a pixel up, and ends when it is back under half of one.
+      if (!off && small > 1) lifts.push(0);
+      off = off ? small > 0.5 : small > 1;
+      if (off) lifts[lifts.length - 1] = Math.max(lifts.at(-1) ?? 0, small);
+      squashed = Math.max(squashed, face.squash);
+      leaned = Math.max(leaned, Math.abs(face.tilt));
+      const large = avatarFrame("dome", face, 96);
+      if (frame > 12) {
+        expect(large.caretOpacity).toBe(1);
+        expect(large.arcOpacity).toBe(0);
+        expect(avatarFrame("dome", face, 28).caretOpacity).toBe(1);
+      }
+      sparkled ||= large.sparkles?.some(([a]) => a > 0.5) ?? false;
+      expect(avatarFrame("dome", face, 28).sparkles).toBeNull();
+    }
+    // Each hop moves even a list's avatar whole pixels, and the body is never squashed down.
+    expect(lifts).toHaveLength(3);
+    for (const height of lifts) expect(height).toBeGreaterThanOrEqual(3);
+    expect(squashed).toBeLessThan(0.01);
+    expect(leaned).toBeGreaterThan(5);
+    expect(sparkled).toBe(true);
+    // Then it is back on its feet, upright, its eye open.
+    const after = avatarFace(run(sim, 0.8));
+    expect(after.hop + after.bob).toBeGreaterThan(-0.5);
+    expect(Math.abs(after.tilt)).toBeLessThan(1);
+    expect(avatarFrame("dome", after, 96).open).toBe(true);
   });
 
   it("does not add up: ten taps in a second rise no higher than a hop can", () => {
@@ -241,12 +328,88 @@ describe("a press and a tap", () => {
       if (frame % 7 === 3) sim = pokeAvatar(pokeAvatar(sim, "press"), "tap");
       sim = stepAvatar(sim, 1 / 60, null);
       const now = avatarFace(sim);
-      // A frame moves the body no further than its fastest launch does, and reshapes it a little.
-      expect(Math.abs(now.hop - before.hop)).toBeLessThan(3.5);
+      // A frame moves the body no further than its fastest launch does, turns it no further than
+      // the giggle's quick lean back, and reshapes it a little; a laugh cut short included.
+      expect(Math.abs(now.hop + now.bob - (before.hop + before.bob))).toBeLessThan(3.5);
       expect(Math.abs(now.squash - before.squash)).toBeLessThan(0.07);
-      expect(Math.abs(now.tilt - before.tilt)).toBeLessThan(1.5);
+      expect(Math.abs(now.tilt - before.tilt)).toBeLessThan(3);
       before = now;
     }
+  });
+});
+
+describe("a bot that calls", () => {
+  /** When `sim` began each of its acts over `seconds`. */
+  const starts = (sim: AvatarSim, seconds: number) => {
+    const at: Array<number> = [];
+    let next = sim;
+    for (let i = 0; i < Math.round(seconds * 30); i++) {
+      const before = next.actAt;
+      next = stepAvatar(next, 1 / 30, null);
+      if (next.actAt !== before && next.act !== null) at.push(next.actAt);
+    }
+    return at;
+  };
+
+  it("calls less and less often while it waits, up to a gap it keeps", () => {
+    const waiting = setAvatarState(createAvatar(seed, "idle"), "waiting");
+    const at = [waiting.actAt, ...starts(waiting, 150)];
+    const gaps = at.slice(1).map((time, i) => time - (at[i] ?? 0));
+    const { first, most, jitter } = callGaps;
+    expect(gaps[0]).toBeGreaterThan(first * (1 - jitter) - 0.05);
+    expect(gaps[0]).toBeLessThan(first + 0.05);
+    for (let i = 1; i < gaps.length; i++) {
+      expect(gaps[i]).toBeGreaterThan((gaps[i - 1] ?? 0) * 0.9);
+      expect(gaps[i]).toBeLessThan(most + 0.05);
+    }
+    expect(gaps.at(-1)).toBeGreaterThan(most * (1 - jitter) - 0.05);
+  });
+
+  it("never cheers the same way twice in a row", () => {
+    let sim = run(createAvatar(seed, "idle"), 0.5);
+    const cheers: Array<AvatarSim["act"]> = [];
+    for (let i = 0; i < 24; i++) {
+      sim = pokeAvatar(sim, "cheer");
+      cheers.push(sim.act);
+      sim = run(sim, 1.6);
+    }
+    for (let i = 1; i < cheers.length; i++) expect(cheers[i]).not.toBe(cheers[i - 1]);
+    expect(new Set(cheers).size).toBeGreaterThan(2);
+  });
+});
+
+describe("its life", () => {
+  it("is quiet at list size with nothing near and nothing to do, and full otherwise", () => {
+    const resting = run(createAvatar(seed, "idle"), 0.5);
+    expect(avatarLife(resting, true, null)).toBe("quiet");
+    expect(avatarLife(resting, false, null)).toBe("full");
+    expect(avatarLife(resting, true, pointerNear(20, 0, 24))).toBe("full");
+    expect(avatarLife(tap(resting), true, null)).toBe("full");
+  });
+
+  it("under reduced motion only breathes and blinks, and answers a tap with its eye alone", () => {
+    let sim = tap(run(createAvatar(seed, "idle"), 0.5));
+    expect(restingFace(sim).shut).toBe(1);
+    // The giggle's answer is its laughing eye, the dark ^.
+    const giggled = tap(restAvatar(sim, 0.2));
+    expect(giggled.act).toBe("giggle");
+    const laughing = avatarFrame("dome", restingFace(giggled), 96);
+    expect([laughing.caretOpacity, laughing.arcOpacity]).toEqual([1, 0]);
+    let blinked = false;
+    let deepest = 0;
+    for (let frame = 0; frame < 8 * 30; frame++) {
+      sim = restAvatar(sim, 1 / 30);
+      const face = restingFace(sim);
+      expect(sim.hop.x).toBe(0);
+      expect(face.tilt).toBe(stillFace("idle", sim.traits).tilt);
+      if (frame > 30) {
+        expect(face.shut).toBe(0);
+        blinked ||= face.blink > 0.5;
+      }
+      deepest = Math.max(deepest, Math.abs(face.breath));
+    }
+    expect(blinked).toBe(true);
+    expect(deepest).toBeGreaterThan(0.004);
   });
 });
 

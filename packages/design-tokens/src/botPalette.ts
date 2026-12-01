@@ -137,10 +137,14 @@ export const rowLightColors = (
 /**
  * The eye, the same in both themes: a white lens and a near-black pupil,
  * which keep 18:1 between them on any body. The glint is the eye's white.
+ * The blush under it is a warm pink, drawn at most `blushOpacity` strong so
+ * it tints whatever body it is on rather than covering it.
  */
 export const avatarEye = {
   lens: "#ffffff",
   pupil: "#141418",
+  blush: "#ff6f8e",
+  blushOpacity: 0.6,
 } as const;
 
 /**
