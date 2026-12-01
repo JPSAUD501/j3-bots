@@ -29,7 +29,8 @@ import { makePdf } from "./pageFiles.ts";
 // work as in Chrome. A key a page leaves acts once, never again through the
 // app's menu: Ctrl+R reloads once, F11 fills the screen, and Ctrl+W there
 // closes the tab, not the window; and a document the page keys' preload does
-// not run in, after one it ran in, leaves the browser its keys. Needs the web
+// not run in, after one it ran in, leaves the browser its keys; and a page
+// busy past the browser's wait has its key acted on once, by the browser. Needs the web
 // client built and a display (`xvfb-run`), as the smoke does. No real site is
 // touched.
 
@@ -53,6 +54,14 @@ const SANDBOXED = {
   body: `<!doctype html><html><head><title>Sandboxed</title></head><body>Sandboxed page</body></html>`,
   headers: { "content-security-policy": "sandbox" },
 };
+/** A page that is busy for a second on Ctrl+R, past the time the browser waits, then leaves it. */
+const BUSY = `<!doctype html><html><head><title>Busy</title></head><body>Busy page<script>
+addEventListener("keydown", (event) => {
+  if (!event.ctrlKey || event.key !== "r") return;
+  const until = Date.now() + 1000;
+  while (Date.now() < until);
+});
+</script></body></html>`;
 /** A page that leaves every key to the browser. */
 const PLAIN = `<!doctype html><html><head><title>Plain</title></head><body>Plain page</body></html>`;
 
@@ -164,8 +173,13 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const server = yield* Schema.decodeEffect(ServerOrigin)(origin.origin);
         const pdf = makePdf(["A saved PDF."]);
         let plainLoads = 0;
+        let busyLoads = 0;
         const site = yield* fakeSite((path) => {
           if (path === "/sandboxed") return SANDBOXED;
+          if (path === "/busy") {
+            busyLoads += 1;
+            return BUSY;
+          }
           if (path === "/plain") {
             plainLoads += 1;
             return PLAIN;
@@ -382,6 +396,35 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         });
         yield* pressInPage(app, sandboxed, "D");
         yield* Effect.promise(() => page.getByText("Bookmark added").waitFor({ timeout: STEP }));
+
+        // A page busy past the time the browser waits: the browser reloads at that time, and
+        // when the page leaves the key at last, the menu still does not, though another key
+        // came between.
+        const busy = `${site}/busy`;
+        yield* Effect.promise(async () => {
+          await page
+            .getByRole("combobox", { name: "Search or type an address" })
+            .first()
+            .click({ timeout: STEP });
+          await page.keyboard.insertText(busy);
+          await page.keyboard.press("Enter");
+          await page.getByRole("tab", { name: "Busy" }).first().waitFor({ timeout: STEP });
+        });
+        yield* textAt(app, busy);
+        const busyLoaded = busyLoads;
+        yield* pressInPage(app, busy, "R");
+        yield* Effect.sleep("700 millis");
+        yield* pressInPage(app, busy, "Control", []);
+        yield* Effect.sync(() => busyLoads).pipe(
+          Effect.filterOrFail(
+            (loads) => loads > busyLoaded,
+            () => "not reloaded",
+          ),
+          Effect.retry(Schedule.spaced("100 millis")),
+          Effect.timeout(STEP),
+        );
+        yield* Effect.sleep("2 seconds");
+        assert.strictEqual(busyLoads, busyLoaded + 1);
       }),
     180_000,
   );
