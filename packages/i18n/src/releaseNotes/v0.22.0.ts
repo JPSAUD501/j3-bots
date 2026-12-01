@@ -376,6 +376,7 @@ const chromiumName: Feature = {
     en: "Every site in the desktop app’s browser.",
     "pt-BR": "Todo site no navegador do app para computador.",
   },
+  pulls: [556],
 };
 
 export const v0_22_0: ReleaseNotes = {
