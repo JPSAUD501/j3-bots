@@ -3632,6 +3632,7 @@ const sentences = {
   "browser.panel.newTab": "Página nova",
   "browser.viewer.title": "Navegador",
   "browser.connecting": "Abrindo a página…",
+  "browser.preparing": "Preparando o navegador…",
   "browser.live.toConversation": "Conversa",
   "browser.title.needsYou": "(precisa de você)",
   "browser.viewer.address": "Endereço",

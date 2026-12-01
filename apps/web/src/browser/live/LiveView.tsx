@@ -173,8 +173,12 @@ export function LiveView({
     if (shownRef !== null) keepShown(shownRef);
   }, [shownRef]);
 
+  // New tabs asked for and not opened yet: the first can wait minutes for the server to fetch its browser.
+  const [opening, setOpening] = useState(0);
   const openTab = (url: string | null) => {
+    setOpening((now) => now + 1);
     void source.openBrowserTab(url).then((result) => {
+      setOpening((now) => now - 1);
       if (result._tag === "done") show(result.value, true);
       else say(tabOpenFailed(result.failure, i18n));
     });
@@ -210,6 +214,7 @@ export function LiveView({
       from={bot}
       tab={tab}
       loading={listed === null || (shown.tab.fresh && tab === null)}
+      preparing={opening > 0}
       tabs={listed ?? []}
       shared={shared}
       closing={closing}
@@ -251,6 +256,7 @@ function TabLive({
   from,
   tab,
   loading,
+  preparing,
   tabs,
   shared,
   closing,
@@ -272,6 +278,8 @@ function TabLive({
   readonly tab: ViewerTab | null;
   /** The tabs are still on their way, or the one just opened. */
   readonly loading: boolean;
+  /** A new tab was asked for and is not open yet. */
+  readonly preparing: boolean;
   readonly tabs: ReadonlyArray<ViewerTab>;
   readonly shared: boolean;
   readonly closing: ReturnType<typeof useClosingTabs>;
@@ -434,6 +442,7 @@ function TabLive({
           <InPlace
             tab={tab}
             loading={loading}
+            preparing={preparing}
             state={state}
             frozen={frozen}
             onShowHere={tabView?.reopen ?? onRetry}
@@ -859,6 +868,7 @@ function LiveBar({
 function InPlace({
   tab,
   loading,
+  preparing,
   state,
   frozen,
   onShowHere,
@@ -866,6 +876,8 @@ function InPlace({
 }: {
   readonly tab: ViewerTab | null;
   readonly loading: boolean;
+  /** A new tab was asked for and is not open yet. */
+  readonly preparing: boolean;
   readonly state: BrowserViewState | null;
   readonly frozen: Frozen;
   readonly onShowHere: () => void;
@@ -935,14 +947,24 @@ function InPlace({
   if (tab === null) {
     return (
       <div className="relative flex-1 bg-muted">
-        {loading
-          ? working
-          : onNewTab === null
-            ? message(body(t("browser.noTab")))
-            : message(body(t("browser.noTabs")), {
-                label: t("browser.live.newTab"),
-                onPress: onNewTab,
-              })}
+        {preparing
+          ? message(
+              <div role="status" className="flex flex-col items-center gap-3">
+                <LoaderCircleIcon
+                  aria-hidden
+                  className="size-6 text-muted-foreground motion-safe:animate-spin"
+                />
+                {body(t("browser.preparing"))}
+              </div>,
+            )
+          : loading
+            ? working
+            : onNewTab === null
+              ? message(body(t("browser.noTab")))
+              : message(body(t("browser.noTabs")), {
+                  label: t("browser.live.newTab"),
+                  onPress: onNewTab,
+                })}
       </div>
     );
   }

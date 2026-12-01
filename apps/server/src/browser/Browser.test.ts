@@ -719,6 +719,57 @@ it.effect("says why no tab opened for the person: no browser, an app-only server
   }).pipe(Effect.provide(TestDomain.layer)),
 );
 
+it.effect("goes on starting the browser for a person's tab when their request is cut off", () =>
+  Effect.gen(function* () {
+    const browser = yield* Browser;
+    const server = yield* TestServerBrowser;
+    const phone = yield* operatorDevice("Phone");
+    const downloaded = yield* Deferred.make<void>();
+    yield* server.startsTake(Deferred.await(downloaded));
+    const ref = BrowserTabRef.make("tab-first-run");
+    const input = { device: phone, ref, url: "https://news.example.test/" };
+
+    // The phone's socket drops while the browser downloads, which ends its request.
+    const first = yield* browser.openForPerson(input).pipe(Effect.forkChild);
+    while ((yield* server.starts) === 0) yield* Effect.yieldNow;
+    yield* Fiber.interrupt(first);
+    // On its next socket the phone asks again, and waits for the same start.
+    const again = yield* browser.openForPerson(input).pipe(Effect.forkChild);
+    yield* Deferred.succeed(downloaded, undefined);
+    yield* Fiber.join(again);
+
+    assert.strictEqual(yield* server.starts, 1);
+    const listed = yield* tabsWhen((tabs) => tabs.some((tab) => tab.ref === ref));
+    assert.deepStrictEqual(
+      listed.map((tab) => tab.ref),
+      [ref],
+    );
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("counts a person's tab idle from when it opened, not from a long start before", () =>
+  Effect.gen(function* () {
+    const browser = yield* Browser;
+    const server = yield* TestServerBrowser;
+    const phone = yield* operatorDevice("Phone");
+    const downloaded = yield* Deferred.make<void>();
+    yield* server.startsTake(Deferred.await(downloaded));
+    const ref = BrowserTabRef.make("tab-after-download");
+
+    const opening = yield* browser
+      .openForPerson({ device: phone, ref, url: "https://news.example.test/" })
+      .pipe(Effect.forkChild);
+    yield* TestClock.adjust(Duration.minutes(6));
+    yield* Deferred.succeed(downloaded, undefined);
+    yield* Fiber.join(opening);
+    // The next sweep finds a tab the person has only just been given.
+    yield* TestClock.adjust(Duration.minutes(1));
+
+    const open = yield* (yield* server.running).tabs;
+    assert.isTrue(open.some((page) => page.tab === ref));
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
 it.effect("says why the browser that took the person's tab did not open its page", () =>
   Effect.gen(function* () {
     const browser = yield* Browser;

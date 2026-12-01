@@ -183,6 +183,45 @@ describe("the server's browser on the web, with no bot on a tab", () => {
     expect(button("1 tab", viewer())).toBeDefined();
   });
 
+  it.each([
+    ["a phone's window", 400],
+    ["a wide window", 1600],
+  ])("says the browser is being prepared until a first tab opens, in %s", async (_, width) => {
+    const sample = sampleBrowser([], { shared: true });
+    // The server fetches its browser first: the tab opens once that is done.
+    let fetched = () => {};
+    const fetching: BrowserSource = {
+      ...sample,
+      openBrowserTab: (url) =>
+        new Promise((resolve) => {
+          fetched = () => void sample.openBrowserTab(url).then(resolve);
+        }),
+    };
+    const open = await openFromGlobe(width, fetching);
+    act(() => button("New tab", open).click());
+    await settle();
+    // A phone asks for the address first.
+    const field = document.querySelector<HTMLInputElement>("input[type='url']");
+    if (field !== null) {
+      act(() => {
+        const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+        set?.call(field, "example.com");
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      act(() => field.form?.requestSubmit());
+      await settle();
+    }
+    const statuses = [...viewer().querySelectorAll("[role='status']")].map(
+      (each) => each.textContent,
+    );
+    expect(statuses).toContain("Preparing the browser…");
+
+    act(() => fetched());
+    await settle();
+    expect(viewer().textContent).not.toContain("Preparing the browser…");
+    expect(button("1 tab", viewer())).toBeDefined();
+  });
+
   it("says why when no browser can open a tab, and what would let it", async () => {
     const refusing: BrowserSource = {
       ...sampleBrowser([], { shared: true }),

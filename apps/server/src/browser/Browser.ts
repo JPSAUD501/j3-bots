@@ -320,7 +320,10 @@ export class Browser extends Context.Service<
     readonly ofBot: (botId: BotId, device: DeviceId) => Stream.Stream<BrowserTabs, NotFound>;
     /**
      * Opens a tab for the person on `device` as `ref`: on that desktop, else
-     * where new tabs open. A tab already open as `ref` is left as it is.
+     * where new tabs open. A tab already open as `ref` is left as it is. The
+     * open runs on its own, as the start of the browser it may wait for: a
+     * caller that stops waiting, as a request whose client's socket dropped,
+     * leaves it to finish, and a call for `ref` meanwhile waits for it.
      * Fails with the `Conflict` `browser.open` answers: why no browser took
      * the tab, or why the one that did could not open its page.
      */
@@ -544,6 +547,8 @@ export const layer = Layer.effect(
     /** Server tabs placed and not registered there yet, counted against the cap. */
     let serverPending = 0;
     let server: Scope.Closeable | null = null;
+    /** The server's browser's start under way, which every caller waits for. */
+    let serverStarting: Deferred.Deferred<Host, ServerBrowserUnavailable> | null = null;
     /** How many watches' pages the server's browser is reading now: it does not close meanwhile. */
     let serverReads = 0;
     /** The server's browser's reader of a watch's page, while it runs. */
@@ -1226,47 +1231,85 @@ export const layer = Layer.effect(
       ),
     );
 
-    /** The server's browser, started if it is not running. */
-    const serverHost = serverLock.withPermits(1)(
-      Effect.gen(function* () {
-        serverUsedAt = yield* now;
-        const running = hosts.get(SERVER);
-        if (running !== undefined) return running;
-        const scope = yield* Scope.make();
-        yield* serverBrowser.launch.pipe(
-          Effect.tap((launched) =>
-            Effect.sync(() => {
-              serverReader = launched.readPage;
-            }),
-          ),
-          Effect.flatMap((launched) =>
-            launched.hello.pipe(
-              Effect.flatMap((hello) => attach(launched, hello)),
-              Effect.mapError(() => new ServerBrowserUnavailable({ reason: "failed" })),
+    /**
+     * Starts the server's browser, under the lock a stop takes too, and says
+     * how it went to `started`: once it runs, or why it does not.
+     */
+    const startServer = (started: Deferred.Deferred<Host, ServerBrowserUnavailable>) =>
+      serverLock
+        .withPermits(1)(
+          Effect.gen(function* () {
+            const scope = yield* Scope.make();
+            yield* serverBrowser.launch.pipe(
+              Effect.tap((launched) =>
+                Effect.sync(() => {
+                  serverReader = launched.readPage;
+                }),
+              ),
+              Effect.flatMap((launched) =>
+                launched.hello.pipe(
+                  Effect.flatMap((hello) => attach(launched, hello)),
+                  Effect.tapError((cause) =>
+                    Effect.logWarning("The server's browser started and did not answer", cause),
+                  ),
+                  Effect.mapError(() => new ServerBrowserUnavailable({ reason: "failed" })),
+                ),
+              ),
+              Scope.provide(scope),
+              Effect.tapError((error) =>
+                SubscriptionRef.set(serverProblem, Option.some(error.reason)),
+              ),
+              // A start that failed or was stopped leaves nothing running.
+              Effect.onExit((exit) =>
+                Exit.isSuccess(exit)
+                  ? Effect.void
+                  : Effect.andThen(
+                      Effect.sync(() => {
+                        serverReader = null;
+                      }),
+                      Scope.close(scope, exit),
+                    ),
+              ),
+            );
+            yield* SubscriptionRef.set(serverProblem, Option.none());
+            server = scope;
+            // A start can take a while: its idle time counts from when it is ready.
+            serverUsedAt = yield* now;
+            const host = hosts.get(SERVER);
+            if (host === undefined)
+              return yield* new ServerBrowserUnavailable({ reason: "failed" });
+            return host;
+          }).pipe(
+            Effect.ensuring(
+              Effect.sync(() => {
+                serverStarting = null;
+              }),
             ),
           ),
-          Scope.provide(scope),
-          Effect.tapError((error) => SubscriptionRef.set(serverProblem, Option.some(error.reason))),
-          // A start that failed or was interrupted leaves nothing running.
-          Effect.onExit((exit) =>
-            Exit.isSuccess(exit)
-              ? Effect.void
-              : Effect.andThen(
-                  Effect.sync(() => {
-                    serverReader = null;
-                  }),
-                  Scope.close(scope, exit),
-                ),
-          ),
-        );
-        yield* SubscriptionRef.set(serverProblem, Option.none());
-        server = scope;
-        // A start can take a while: its idle time counts from when it is ready.
-        serverUsedAt = yield* now;
-        const host = hosts.get(SERVER);
-        if (host === undefined) return yield* new ServerBrowserUnavailable({ reason: "failed" });
-        return host;
-      }),
+        )
+        .pipe(Effect.onExit((exit) => Deferred.done(started, exit)));
+
+    /**
+     * The server's browser, started if it is not running. A start runs on
+     * its own, in the service's scope: a first one, which downloads the
+     * browser, can take minutes on a small computer, and a caller that stops
+     * waiting, as a request whose client's socket dropped, leaves it to
+     * finish. A caller meanwhile waits for the same start.
+     */
+    const serverHost = Effect.flatten(
+      serverLock.withPermits(1)(
+        Effect.gen(function* () {
+          serverUsedAt = yield* now;
+          const running = hosts.get(SERVER);
+          if (running !== undefined) return Effect.succeed(running);
+          if (serverStarting === null) {
+            const started = Deferred.makeUnsafe<Host, ServerBrowserUnavailable>();
+            serverStarting = started;
+            yield* Effect.forkIn(startServer(started), serviceScope);
+          }
+          return Deferred.await(serverStarting);
+        }),
+      ),
     );
 
     // -----------------------------------------------------------------------
@@ -1644,9 +1687,10 @@ export const layer = Layer.effect(
     ): Effect.Effect<{ readonly tab: Tab; readonly page: BrowserPageState }, E | NoPlace> =>
       Effect.gen(function* () {
         const ref = input.ref ?? BrowserTabRef.make(yield* ids.make("tab"));
-        const at = yield* now;
         const bot = input.openedBy.kind === "bot" ? input.openedBy.botId : null;
         const register = Effect.fnUntraced(function* (target: Host) {
+          // Once placed: a browser that had to start first gave the tab no time to sit idle.
+          const at = yield* now;
           const tab = yield* makeTab({
             ref,
             openedBy: input.openedBy,
@@ -1966,22 +2010,45 @@ export const layer = Layer.effect(
         }),
       );
 
+    /** The person's tabs opening now, each by its ref, for a call again to wait for. */
+    const personOpens = new Map<BrowserTabRef, Deferred.Deferred<void, Conflict>>();
+
     const openForPerson = Effect.fn("Browser.openForPerson")(function* (input: {
       readonly device: DeviceId;
       readonly ref: BrowserTabRef;
       readonly url?: string | undefined;
     }) {
-      if (tabs.has(input.ref)) return;
-      yield* openTab(
-        {
-          ref: input.ref,
-          openedBy: { kind: "person", device: input.device },
-          target: hosts.get(desktopKey(input.device)) ?? null,
-          url: input.url,
-          background: false,
-        },
-        (_tab, open) => open,
-      ).pipe(Effect.mapError(openConflict));
+      // Decided and noted in one step, so two calls for one ref never both open it.
+      const opening = yield* Effect.suspend(() => {
+        const already = personOpens.get(input.ref);
+        if (already !== undefined) return Effect.succeed(already);
+        if (tabs.has(input.ref)) return Effect.succeed(null);
+        const done = Deferred.makeUnsafe<void, Conflict>();
+        personOpens.set(input.ref, done);
+        return openTab(
+          {
+            ref: input.ref,
+            openedBy: { kind: "person", device: input.device },
+            target: hosts.get(desktopKey(input.device)) ?? null,
+            url: input.url,
+            background: false,
+          },
+          (_tab, open) => open,
+        ).pipe(
+          Effect.mapError(openConflict),
+          Effect.onExit((exit) =>
+            Effect.andThen(
+              Effect.sync(() => {
+                personOpens.delete(input.ref);
+              }),
+              Deferred.done(done, Exit.asVoid(exit)),
+            ),
+          ),
+          Effect.forkIn(serviceScope),
+          Effect.as(done),
+        );
+      });
+      if (opening !== null) yield* Deferred.await(opening);
     });
 
     const closeTab = Effect.fn("Browser.close")(function* (ref: BrowserTabRef) {

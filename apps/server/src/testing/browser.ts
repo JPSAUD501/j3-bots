@@ -42,6 +42,10 @@ export class TestServerBrowser extends Context.Service<
     readonly running: Effect.Effect<FakePageHost>;
     /** From now on the browser does not start, as `reason` says; null starts it again. */
     readonly refuse: (reason: ServerBrowserUnavailable["reason"] | null) => Effect.Effect<void>;
+    /** From now on a start takes until `ready` ends, as a first one downloads the browser. */
+    readonly startsTake: (ready: Effect.Effect<void>) => Effect.Effect<void>;
+    /** How many times the browser began to start. */
+    readonly starts: Effect.Effect<number>;
     /**
      * What the browser shows a page watch at `url` from now on: `page`, or
      * no page at all, as one that does not load.
@@ -73,6 +77,8 @@ export const testServerBrowserLayer = Layer.effectContext(
     );
     const kept = yield* Ref.make(new Map<BrowserExtensionId, BrowserExtensionCard>());
     const decideFails = yield* Ref.make(false);
+    const startTakes = yield* Ref.make<Effect.Effect<void>>(Effect.void);
+    const starts = yield* Ref.make(0);
     const control = TestServerBrowser.of({
       followed: Effect.map(
         Ref.get(followed),
@@ -96,6 +102,8 @@ export const testServerBrowserLayer = Layer.effectContext(
         ),
       ),
       refuse: (reason) => Ref.set(refused, reason),
+      startsTake: (ready) => Ref.set(startTakes, ready),
+      starts: Ref.get(starts),
       show: (url, page) =>
         Ref.update(shown, (pages) => {
           const next = new Map(pages);
@@ -136,6 +144,8 @@ export const testServerBrowserLayer = Layer.effectContext(
           ),
       },
       launch: Effect.gen(function* () {
+        yield* Ref.update(starts, (n) => n + 1);
+        yield* Effect.flatten(Ref.get(startTakes));
         const reason = yield* Ref.get(refused);
         if (reason !== null) return yield* new ServerBrowserUnavailable({ reason });
         // As the server's own host: it fills forms too.
