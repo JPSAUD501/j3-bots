@@ -28,6 +28,8 @@
       android:foregroundServiceType="remoteMessaging" />
     <!-- The link's ping alarm, handed to the running service (PingReceiver). -->
     <receiver android:name="dev.j3bots.phonelink.PingReceiver" android:exported="false" />
+    <!-- Reply and Mark as read, from a conversation's notification (ActionReceiver). -->
+    <receiver android:name="dev.j3bots.phonelink.ActionReceiver" android:exported="false" />
     <!-- Says the goodbye of a link turned off while the server could not be reached (GoodbyeJob). -->
     <service
       android:name="dev.j3bots.phonelink.GoodbyeJob"

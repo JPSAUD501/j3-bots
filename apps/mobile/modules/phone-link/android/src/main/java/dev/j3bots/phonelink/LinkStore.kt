@@ -32,7 +32,59 @@ data class LinkConfig(
   val ongoingChannel: String,
   val connectedTitle: String,
   val connectingTitle: String,
+  /**
+   * The words of a conversation's notification (decision 0147), or null from
+   * an app before them: the link then does not name `messaging`, and each
+   * notification shows on its own, as before.
+   */
+  val words: MessagingWords?,
 )
+
+/** What a conversation's notification says beside what the server sent, in the app's language. */
+data class MessagingWords(
+  val reply: String,
+  val markRead: String,
+  /** The person, as their own replies show. */
+  val you: String,
+  /** How many messages a notification holds, where its words are not shown: `{count}` is the number. */
+  val newMessagesOne: String,
+  val newMessagesOther: String,
+  /** A reply the server did not send: the title, and why, its bot or room gone or anything else. */
+  val notSent: String,
+  val notSentGone: String,
+  val notSentRefused: String,
+) {
+  /** How many messages, in the form for `count`. */
+  fun newMessages(count: Int): String = (if (count == 1) newMessagesOne else newMessagesOther).replace("{count}", "$count")
+
+  fun json(): JSONObject =
+    JSONObject()
+      .put("reply", reply)
+      .put("markRead", markRead)
+      .put("you", you)
+      .put("newMessagesOne", newMessagesOne)
+      .put("newMessagesOther", newMessagesOther)
+      .put("notSent", notSent)
+      .put("notSentGone", notSentGone)
+      .put("notSentRefused", notSentRefused)
+
+  companion object {
+    /** The words `json` kept; null when it holds none, as a config kept by an app before them. */
+    fun of(json: JSONObject?): MessagingWords? =
+      json?.let {
+        MessagingWords(
+          reply = it.getString("reply"),
+          markRead = it.getString("markRead"),
+          you = it.getString("you"),
+          newMessagesOne = it.getString("newMessagesOne"),
+          newMessagesOther = it.getString("newMessagesOther"),
+          notSent = it.getString("notSent"),
+          notSentGone = it.getString("notSentGone"),
+          notSentRefused = it.getString("notSentRefused"),
+        )
+      }
+  }
+}
 
 /** A goodbye the server has not heard yet: where to say it, and as which device. */
 data class Goodbye(val server: String, val token: String, val language: String)
@@ -49,6 +101,7 @@ data class Goodbye(val server: String, val token: String, val language: String)
  * cannot be read or kept, never a crash.
  */
 class LinkStore(context: Context) {
+  private val context = context.applicationContext
   private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
   /** Whether the link is on: its config is kept, readable or not. */
@@ -71,11 +124,18 @@ class LinkStore(context: Context) {
         ongoingChannel = json.getString("ongoingChannel"),
         connectedTitle = json.getString("connectedTitle"),
         connectingTitle = json.getString("connectingTitle"),
+        words = MessagingWords.of(json.optJSONObject("words")),
       )
     }
   }
 
-  /** Keeps `config`, turning the link on; false when its token could not be encrypted, and nothing is kept. */
+  /**
+   * Keeps `config`, turning the link on; false when its token could not be
+   * encrypted, and nothing is kept. A config of another pairing than the one
+   * kept, as when the phone pairs anew, leaves nothing of the one before:
+   * what the person did in its notifications, which holds their words and
+   * is that server's alone to hear, goes, and so do the notifications.
+   */
   fun write(config: LinkConfig): Boolean {
     val token = sealed(config.token) ?: return false
     val json =
@@ -89,13 +149,49 @@ class LinkStore(context: Context) {
         .put("ongoingChannel", config.ongoingChannel)
         .put("connectedTitle", config.connectedTitle)
         .put("connectingTitle", config.connectingTitle)
-    return prefs.edit().putString(KEY_CONFIG, json.toString()).commit()
+        .put("words", config.words?.json())
+    val anew =
+      synchronized(OUTBOX_LOCK) {
+        val before = pairedDevice()
+        val other = before != null && before != config.deviceId
+        val edit = prefs.edit().putString(KEY_CONFIG, json.toString())
+        if (other) edit.remove(KEY_OUTBOX)
+        if (!edit.commit()) return false
+        other
+      }
+    // After every change to a notification already asked for.
+    if (anew) NoticeThread.post { Conversations(context).cancelOutside(config.deviceId) }
+    return true
   }
 
-  /** The link is off: nothing is kept of it, nor of what bots may use over it. */
+  /** The pairing of the config kept, which needs no key to read; null while none is. */
+  private fun pairedDevice(): String? =
+    prefs.getString(KEY_CONFIG, null)?.let { stored -> guarded { JSONObject(stored).getString("deviceId") } }
+
+  /** The link is off: nothing is kept of it, nor of what bots may use over it, nor what it still had to say. */
   fun clear() {
-    prefs.edit().remove(KEY_CONFIG).remove(KEY_ABILITIES).apply()
+    synchronized(OUTBOX_LOCK) { prefs.edit().remove(KEY_CONFIG).remove(KEY_ABILITIES).remove(KEY_OUTBOX).apply() }
   }
+
+  /**
+   * What the person did in a notification that the server has not heard yet
+   * (decision 0147): replies, kept until the server answers `replied` or
+   * `unsent`, and reads, kept until they are said on a link. The service and
+   * the notification's actions (`ActionReceiver`) each change it, from their
+   * own threads.
+   */
+  fun outbox(): Outbox = synchronized(OUTBOX_LOCK) { readOutbox() }
+
+  /** Changes the outbox with `change`, and returns what it returns. */
+  fun <T> withOutbox(change: (Outbox) -> Pair<Outbox, T>): T =
+    synchronized(OUTBOX_LOCK) {
+      val (next, result) = change(readOutbox())
+      prefs.edit().putString(KEY_OUTBOX, next.json().toString()).commit()
+      result
+    }
+
+  private fun readOutbox(): Outbox =
+    prefs.getString(KEY_OUTBOX, null)?.let { stored -> guarded { Outbox.of(JSONObject(stored)) } } ?: Outbox.EMPTY
 
   /** What the person keeps on here for bots to use over the link (decision 0130), by `PhoneAbility`. */
   fun abilities(): Set<String> = prefs.getStringSet(KEY_ABILITIES, null).orEmpty().toSet()
@@ -176,6 +272,9 @@ class LinkStore(context: Context) {
     const val KEY_CONFIG = "config"
     const val KEY_GOODBYE = "goodbye"
     const val KEY_ABILITIES = "abilities"
+    const val KEY_OUTBOX = "outbox"
+    /** One for every store of the process: the service and the actions each make their own. */
+    val OUTBOX_LOCK = Any()
     const val KEYSTORE = "AndroidKeyStore"
     const val KEY_ALIAS = "j3_phone_link_token"
     const val TRANSFORMATION = "AES/GCM/NoPadding"

@@ -12,6 +12,8 @@ android {
 }
 
 dependencies {
-  // React Native's own, which the app already ships.
+  // React Native's own, which the app already ships: OkHttp, and AndroidX
+  // Core's notifications and shortcuts.
   implementation 'com.squareup.okhttp3:okhttp:4.9.2'
+  implementation 'com.facebook.react:react-android'
 }

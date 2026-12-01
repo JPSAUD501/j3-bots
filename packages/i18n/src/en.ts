@@ -198,6 +198,15 @@ export const en = {
   "notification.channel.browserHelp": "Help in the browser",
   "notification.channel.connector": "Connectors",
   "notification.channel.signIn": "Sign-ins",
+  "notification.reply": "Reply",
+  "notification.markRead": "Mark as read",
+  "notification.you": "You",
+  "notification.newMessages.one": "{count} new message",
+  "notification.newMessages.other": "{count} new messages",
+  "notification.notSent": "Reply not sent",
+  "notification.notSent.gone": "This conversation is no longer there.",
+  "notification.notSent.refused":
+    "The server did not take it. Open the conversation to send it from there.",
 
   "time.yesterday": "Yesterday",
   "time.yesterdayAt": "Yesterday at {time}",
@@ -2998,7 +3007,7 @@ export const en = {
     "When a bot writes or needs you and no device has that conversation in view. Applies to every device.",
   "settings.notifications.previews": "Show what the bot wrote",
   "settings.notifications.previews.hint":
-    "Notifications include the first line of the message. Anyone who can see your screen can read it.",
+    "On, a notification shows what the bot wrote, and where your device lets you, you can reply from it. Off, it shows who wrote and how many messages, and you can still mark it read. Anyone who can see your screen can read what it shows.",
   "settings.notifications.allow": "Allow notifications in this browser",
   "settings.notifications.phone.linked": "This phone gets them while it stays connected.",
   "settings.notifications.phone.unlinked": "This phone gets none until it stays connected.",

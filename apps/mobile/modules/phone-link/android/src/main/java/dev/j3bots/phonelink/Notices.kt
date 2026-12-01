@@ -116,13 +116,8 @@ class Notices(private val context: Context) {
         @Suppress("DEPRECATION")
         Notification.Builder(context)
       }
-    val resources = context.resources
-    // Android draws a notification's icon from its alpha alone: the app's own
-    // (plugins/notificationIcon.js), tinted with the color of the icon's light.
-    val icon = resources.getIdentifier(ICON, "drawable", context.packageName)
-    val color = resources.getIdentifier(ICON_COLOR, "color", context.packageName)
-    builder.setSmallIcon(if (icon != 0) icon else context.applicationInfo.icon)
-    if (color != 0) builder.setColor(context.getColor(color))
+    builder.setSmallIcon(smallIcon(context))
+    iconColor(context)?.let { builder.setColor(it) }
     return builder
   }
 
@@ -135,6 +130,21 @@ class Notices(private val context: Context) {
     )
 
   companion object {
+    /**
+     * The small icon of every notification the link shows. Android draws it
+     * from its alpha alone: the app's own (plugins/notificationIcon.js).
+     */
+    fun smallIcon(context: Context): Int {
+      val icon = context.resources.getIdentifier(ICON, "drawable", context.packageName)
+      return if (icon != 0) icon else context.applicationInfo.icon
+    }
+
+    /** The color of the icon's light, which tints the small icon. */
+    fun iconColor(context: Context): Int? {
+      val color = context.resources.getIdentifier(ICON_COLOR, "color", context.packageName)
+      return if (color != 0) context.getColor(color) else null
+    }
+
     const val ONGOING_ID = 4_409
     private const val SHOWN_ID = 1
     private const val ONGOING_CHANNEL = "link"

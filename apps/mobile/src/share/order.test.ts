@@ -2,7 +2,7 @@
 import { BotId, ModelId, ProviderId, RoomId, type RosterItem } from "@j3-bots/contracts";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
-import { shareBots } from "./order.ts";
+import { keptShortcuts, shareBots } from "./order.ts";
 
 const bot = (
   name: string,
@@ -74,5 +74,15 @@ describe("shareBots", () => {
     expect(names(shareBots(roster, "Quiet"))).toEqual(["Quiet", "Pinned", "Recent"]);
     // One no longer offered changes nothing.
     expect(names(shareBots(roster, "Hidden"))).toEqual(["Pinned", "Recent", "Quiet"]);
+  });
+});
+
+describe("keptShortcuts", () => {
+  it("keeps the shortcut of every bot and room, the hidden ones too", () => {
+    expect(keptShortcuts([bot("Quiet"), bot("Hidden", { hidden: true }), room])).toEqual([
+      "bot:Quiet",
+      "bot:Hidden",
+      "room:lobby",
+    ]);
   });
 });

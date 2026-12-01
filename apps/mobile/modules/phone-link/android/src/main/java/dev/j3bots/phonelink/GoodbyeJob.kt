@@ -31,7 +31,8 @@ class GoodbyeJob : JobService() {
         goodbye.token,
         object : WebSocketListener() {
           override fun onOpen(webSocket: WebSocket, response: Response) {
-            webSocket.send(LinkClient.hello(goodbye.language))
+            // Only to say goodbye: it takes no notification, so it names no feature.
+            webSocket.send(LinkClient.hello(goodbye.language, messaging = false))
             webSocket.send(LinkClient.BYE)
           }
 

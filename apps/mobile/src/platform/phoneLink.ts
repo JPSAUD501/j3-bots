@@ -20,6 +20,23 @@ import { storedCredential } from "./storage.ts";
 // The service keeps the device token itself, so it starts again after the
 // phone restarts or the app updates, with no JavaScript running.
 
+/**
+ * What a conversation's notification says beside what the server sent
+ * (decision 0147): its actions, the person's name in it, how many messages
+ * it holds where their words are not shown, `{count}` left for the service
+ * to fill, the form for one in `newMessagesOne`, and why a reply was not sent.
+ */
+interface NativeWords {
+  readonly reply: string;
+  readonly markRead: string;
+  readonly you: string;
+  readonly newMessagesOne: string;
+  readonly newMessagesOther: string;
+  readonly notSent: string;
+  readonly notSentGone: string;
+  readonly notSentRefused: string;
+}
+
 /** What the native module takes to turn the link on. */
 interface NativeConfig {
   readonly server: string;
@@ -31,6 +48,7 @@ interface NativeConfig {
   readonly ongoingChannel: string;
   readonly connectedTitle: string;
   readonly connectingTitle: string;
+  readonly words: NativeWords;
 }
 
 declare class PhoneLinkModule extends NativeModule<{ onStatus: (status: unknown) => void }> {
@@ -88,6 +106,22 @@ const channelNames = ({ t }: I18n): Record<NotificationKind, string> => ({
 });
 
 /**
+ * The words of a conversation's notification. The service fills `{count}`
+ * and takes the form for one for a single message: in each of the app's
+ * languages, one is the form for 1 alone among the counts it shows.
+ */
+const messagingWords = ({ t }: I18n): NativeWords => ({
+  reply: t("notification.reply"),
+  markRead: t("notification.markRead"),
+  you: t("notification.you"),
+  newMessagesOne: t("notification.newMessages.one", { count: "{count}" }),
+  newMessagesOther: t("notification.newMessages.other", { count: "{count}" }),
+  notSent: t("notification.notSent"),
+  notSentGone: t("notification.notSent.gone"),
+  notSentRefused: t("notification.notSent.refused"),
+});
+
+/**
  * The link's config for the pairing the phone holds now, in the language the
  * app shows; null without one, or without the app's link scheme.
  */
@@ -110,6 +144,7 @@ const configNow = async (): Promise<NativeConfig | null> => {
     ongoingChannel: t("phone.link.channel"),
     connectedTitle: t("phone.link.connected"),
     connectingTitle: t("phone.link.connecting"),
+    words: messagingWords(i18n),
   };
 };
 

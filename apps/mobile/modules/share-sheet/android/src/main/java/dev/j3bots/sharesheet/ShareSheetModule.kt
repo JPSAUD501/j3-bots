@@ -61,8 +61,13 @@ class ShareSheetModule : Module() {
       activity?.let { shown -> shown.runOnUiThread { shown.finish() } }
     }
 
-    /** The bots Direct Share offers, in order: a JSON array of `{ id, name, icon, link }`. */
-    AsyncFunction("setShortcuts") { bots: String -> ShareShortcuts.set(context, JSONArray(bots)) }
+    /**
+     * The bots Direct Share offers, in order, a JSON array of `{ id, name,
+     * icon, link }`, and the ids of every shortcut that may stay, a JSON array.
+     */
+    AsyncFunction("setShortcuts") { bots: String, kept: String ->
+      ShareShortcuts.set(context, JSONArray(bots), JSONArray(kept))
+    }
 
     /** Tells Android the operator shared to `botId`. */
     AsyncFunction("reportShared") { botId: String -> ShareShortcuts.used(context, botId) }
