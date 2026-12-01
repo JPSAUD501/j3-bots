@@ -233,6 +233,7 @@ const computerForEveryBot: Feature = {
     en: "Settings → This computer → Let bots use this computer.",
     "pt-BR": "Configurações → Este computador → Deixar os bots usarem este computador.",
   },
+  pulls: [550],
 };
 
 export const v0_22_0: ReleaseNotes = {
