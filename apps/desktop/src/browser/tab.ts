@@ -5,6 +5,7 @@
 // focus emulation and background throttling off, only for as long as it is needed.
 import { type DriverPage, makeDriverPage, type PasskeyReach } from "@j3-bots/browser";
 import { BrowserHostError, type BrowserTabRef } from "@j3-bots/contracts";
+import { browserShortcutOf } from "@j3-bots/desktop-bridge/shortcuts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -98,6 +99,11 @@ export interface DesktopTab {
   readonly personLed: () => boolean;
   /** The person used the tab from the app: its address bar, back, reload. */
   readonly personUsed: () => void;
+  /**
+   * The page took one of the browser's shortcuts as its own, as a site's
+   * own Ctrl+S: the person used the page.
+   */
+  readonly personKeyTaken: () => void;
   /** Whether the person used the page after a bot last drove it. */
   readonly personLatest: () => boolean;
   /**
@@ -121,6 +127,8 @@ export interface DesktopTabEvents {
   /** The person used the page in the view: a click, a key, a touch. */
   readonly personInput: () => void;
 }
+
+const mac = process.platform === "darwin";
 
 const failed = (detail: string) =>
   new BrowserHostError({ reason: "page", detail: detail.slice(0, 500) });
@@ -199,10 +207,22 @@ export const takeTab = (options: {
     };
     // A key is the person's when it comes through the view's own key hook,
     // which the debugger's keys never pass (verified on Linux, Electron 44).
-    // Told once every listener of the hook has had it: one stopped, by the
-    // hold above or as one of the browser's shortcuts, never reached the page.
+    // Told once every listener of the hook has had it: one the hold above
+    // stopped never reached the page. One of the browser's shortcuts is the
+    // person using the browser, not the page, whether the page hears it
+    // first or not: it counts only once the page takes it as its own
+    // (`personKeyTaken`, from pageKeys.ts).
     contents.on("before-input-event", (event, input) => {
       if (input.type !== "keyDown") return;
+      const pressed = {
+        key: input.key,
+        code: input.code,
+        ctrl: input.control,
+        meta: input.meta,
+        shift: input.shift,
+        alt: input.alt,
+      };
+      if (browserShortcutOf(pressed, { mac, loading: contents.isLoading() }) !== null) return;
       queueMicrotask(() => {
         if (!event.defaultPrevented) personUsing();
       });
@@ -393,6 +413,7 @@ export const takeTab = (options: {
       personUsed: () => {
         personAt = performance.now();
       },
+      personKeyTaken: personUsing,
       personLatest: () => personAt > botAt,
       automation,
       automated: () => automated,

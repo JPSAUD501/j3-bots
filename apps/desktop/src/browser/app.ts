@@ -24,7 +24,7 @@ import {
   BrowserSpelling,
   BrowserPlacement,
   BrowserPresence,
-  BrowserShortcut,
+  BrowserShortcutPressed,
   BrowserStill,
   BrowserSuggestion,
   BrowserFound,
@@ -39,6 +39,7 @@ import {
   BrowserHistoryPage,
   BrowserHistoryRequest,
   browserShortcutOf,
+  shortcutIsReserved,
   shortcutTakesTheKeys,
   type BrowserTabDragOver,
   DesktopBrowserCommand,
@@ -114,6 +115,7 @@ import { type DesktopBrowser, type LocalBrowserEvent, makeDesktopBrowser } from 
 import { linkToServer, type ServerLink } from "./link.ts";
 import { makePagePermissions } from "./pagePermissions.ts";
 import { makeExtensions } from "./extensions.ts";
+import { servePageKeys } from "./pageKeys.ts";
 import { serveStorePage } from "./storePage.ts";
 import { fetchThroughPage } from "./pageFetch.ts";
 import { BROWSER_PARTITION, pageMayGo } from "./policy.ts";
@@ -155,7 +157,7 @@ const offerOf = (offer: FormOfferShown | null, kind: FormKind): DesktopFormOffer
   offer === null || offer.kind !== kind
     ? null
     : { id: offer.id, origin: offer.origin, label: offer.label };
-const encodeShortcut = Schema.encodeSync(BrowserShortcut);
+const encodeShortcut = Schema.encodeSync(BrowserShortcutPressed);
 const encodeSuggestions = Schema.encodeSync(Schema.Array(BrowserSuggestion));
 const decodeLastBot = Schema.decodeUnknownOption(BrowserLastBot);
 const decodeSpelling = Schema.decodeUnknownOption(BrowserSpelling);
@@ -602,6 +604,11 @@ export const serveBrowser = (options: {
         extensions,
       });
 
+    // A tab's page hears the browser's shortcuts first, as in Chrome.
+    const pageKeys = yield* servePageKeys({
+      preload: path.join(path.dirname(options.preload), "pageKeys.cjs"),
+    });
+
     const browser = yield* makeDesktopBrowser({
       permissions,
       // A bot sees and acts on the page itself: the article over it goes before the bot's step.
@@ -638,6 +645,7 @@ export const serveBrowser = (options: {
               : await dialog.showMessageBox(window, asking);
           return response === 0;
         }),
+      sessionReady: pageKeys.prepare,
       // Where extensions cannot run, the server follows none from here and hands here no change.
       ...(extensions.state().unavailable === null
         ? {
@@ -1841,7 +1849,9 @@ export const serveBrowser = (options: {
         );
       });
       contents.on("blur", () => autofill.tabBlurred(ref));
-      // The browser's shortcuts, pressed while the page has the keys, go to its window's page.
+      // The browser's shortcuts, pressed while the page has the keys, go to its
+      // window's page. The page hears one first, unless Chrome keeps it for
+      // itself, and the browser acts on it once the page leaves it (pageKeys.ts).
       contents.on("before-input-event", (event, input) => {
         // The list of saved addresses under the field takes the arrows, Enter and Escape.
         if (autofill.key(ref, input)) {
@@ -1849,23 +1859,49 @@ export const serveBrowser = (options: {
           return;
         }
         if (input.type !== "keyDown") return;
-        const shortcut = browserShortcutOf(
-          {
-            key: input.key,
-            code: input.code,
-            ctrl: input.control,
-            meta: input.meta,
-            shift: input.shift,
-            alt: input.alt,
-          },
-          { mac, loading: contents.isLoading() },
-        );
+        const pressed = {
+          key: input.key,
+          code: input.code,
+          ctrl: input.control,
+          meta: input.meta,
+          shift: input.shift,
+          alt: input.alt,
+        };
+        const shortcut = browserShortcutOf(pressed, { mac, loading: contents.isLoading() });
+        // A key the page leaves goes on to the window: to the app's menu, and
+        // on Windows to the system's keys, which a tab keeps (quit, copy on a
+        // Mac, Alt+F4). Not one of the browser's, which the menu has too
+        // (reload, zoom, full screen, close), nor one that comes back from the
+        // page while a shortcut still waits for its word. Read in Electron
+        // 44.10.1's `PlatformHandleKeyboardEvent`, which asks once the page
+        // left the key.
+        contents.setIgnoreMenuShortcuts(shortcut !== null || pageKeys.waiting(contents));
         const pane = paneOf(ref);
         if (shortcut === null || pane === undefined || pane.window.isDestroyed()) return;
+        const act = () => {
+          const window = paneOf(ref)?.window;
+          if (window === undefined || window.isDestroyed()) return;
+          // What it opens has the keys: Escape closes the downloads list, not the page.
+          if (shortcutTakesTheKeys(shortcut)) window.webContents.focus();
+          window.webContents.send(
+            IPC_CHANNELS.browserShortcut,
+            encodeShortcut({ shortcut, tab: ref }),
+          );
+        };
+        const reserved = shortcutIsReserved(shortcut, {
+          mac,
+          fullscreen: pane.window.isFullScreen(),
+          // Under a page that fills the window, as a video in full screen does.
+          toolbarShowing: pane.filling !== ref,
+        });
+        // One the page will not hear, which a hold on the tab dropped, is the browser's now.
+        // One the page takes as its own is the person using the page (tab.ts).
+        const answers = { act, taken: () => browser.tab(ref)?.personKeyTaken() };
+        if (!reserved && !event.defaultPrevented && pageKeys.offer(contents, pressed, answers)) {
+          return;
+        }
         event.preventDefault();
-        // What it opens has the keys: Escape closes the downloads list, not the page.
-        if (shortcutTakesTheKeys(shortcut)) pane.window.webContents.focus();
-        pane.window.webContents.send(IPC_CHANNELS.browserShortcut, encodeShortcut(shortcut));
+        act();
       });
       // As in the window's own page: its window has no menu bar for Alt to show.
       opensMenuFromKeys(contents, () => {

@@ -17,7 +17,7 @@ import {
   type BrowserLink,
   type BrowserPlacement,
   BrowserPresence,
-  BrowserShortcut,
+  BrowserShortcutPressed,
   TabGroupId,
   BrowserSpelling,
   BrowserStill,
@@ -119,7 +119,8 @@ export interface DesktopBrowserBridge {
   readonly onContextMenu: (listener: (menu: BrowserContextMenu) => void) => () => void;
   /** Calls `listener` with each ask for the saved addresses, and each one picked. */
   readonly onAutofill: (listener: (autofill: BrowserAutofill) => void) => () => void;
-  readonly onShortcut: (listener: (shortcut: BrowserShortcut) => void) => () => void;
+  /** Calls `listener` with each browser shortcut a tab's page left, and that tab. */
+  readonly onShortcut: (listener: (pressed: BrowserShortcutPressed) => void) => () => void;
   /** Calls `listener` with each new group whose editor the window opens; answers a function that stops it. */
   readonly onEditGroup: (listener: (group: TabGroupId) => void) => () => void;
   /** What the address bar suggests for what is typed, the one Enter takes first. */
@@ -471,7 +472,7 @@ const decodeFound = Schema.decodeUnknownOption(BrowserFound);
 const decodeScreenshot = Schema.decodeUnknownOption(BrowserScreenshotTaken);
 const decodeContextMenu = Schema.decodeUnknownOption(BrowserContextMenu);
 const decodeAutofill = Schema.decodeUnknownOption(BrowserAutofill);
-const decodeBrowserShortcut = Schema.decodeUnknownOption(BrowserShortcut);
+const decodeBrowserShortcut = Schema.decodeUnknownOption(BrowserShortcutPressed);
 const decodeGroupId = Schema.decodeUnknownOption(TabGroupId);
 const decodeSuggestions = Schema.decodeUnknownOption(Schema.Array(BrowserSuggestion));
 const decodeHistoryPage = Schema.decodeUnknownOption(BrowserHistoryPage);

@@ -26,6 +26,7 @@
         "src/main.ts",
         "src/preload.ts",
         "src/browser/storePage.preload.ts",
+        "src/browser/pageKeys.preload.ts",
         "src/chromeLink/relay.ts",
         "src/browser/reader.page.ts",
         "scripts/afterPack.ts",

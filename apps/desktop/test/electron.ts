@@ -176,6 +176,8 @@ export const openToken = (page: Page, sealed: string) =>
 export interface FakeFile {
   readonly type: string;
   readonly body: string | Uint8Array;
+  /** Headers besides its type, as a `Content-Security-Policy`. */
+  readonly headers?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -188,7 +190,7 @@ export const fakeSite = (page: string | ((path: string) => string | FakeFile)) =
       const server = NodeHttp.createServer((request, response) => {
         const served = typeof page === "string" ? page : page(request.url ?? "/");
         const file = typeof served === "string" ? { type: "text/html", body: served } : served;
-        response.writeHead(200, { "content-type": file.type }).end(file.body);
+        response.writeHead(200, { ...file.headers, "content-type": file.type }).end(file.body);
       });
       server.once("error", (cause) => resume(Effect.die(cause)));
       server.listen(0, "127.0.0.1", () => resume(Effect.succeed(server)));
@@ -204,6 +206,50 @@ export const fakeSite = (page: string | ((path: string) => string | FakeFile)) =
         ? Effect.die("not an IP listener")
         : Effect.succeed(`http://127.0.0.1:${address.port}`);
     }),
+  );
+
+/**
+ * Gives the keys to the tab whose address starts with `address`, as a click
+ * in its page does, and presses `key` there with `held` (Ctrl unless said)
+ * as the person's own keys come: through the input the browser's shortcuts
+ * are read from.
+ */
+export const pressInPage = (
+  app: ElectronApplication,
+  address: string,
+  key: string,
+  held: ReadonlyArray<"control" | "alt" | "shift" | "meta"> = ["control"],
+) =>
+  Effect.promise(() =>
+    app.evaluate(({ webContents }, address) => {
+      const contents = webContents
+        .getAllWebContents()
+        .find((each) => each.getURL().startsWith(address));
+      contents?.focus();
+      return webContents.getFocusedWebContents()?.getURL() ?? "";
+    }, address),
+  ).pipe(
+    Effect.filterOrFail(
+      (focused) => focused.startsWith(address),
+      () => "the page has not the keys",
+    ),
+    Effect.retry(Schedule.spaced("100 millis")),
+    Effect.timeout(STEP),
+    Effect.andThen(
+      Effect.promise(() =>
+        app.evaluate(
+          ({ webContents }, { address, key, held }) => {
+            const contents = webContents
+              .getAllWebContents()
+              .find((each) => each.getURL().startsWith(address));
+            for (const type of ["keyDown", "keyUp"] as const) {
+              contents?.sendInputEvent({ type, keyCode: key, modifiers: [...held] });
+            }
+          },
+          { address, key, held },
+        ),
+      ),
+    ),
   );
 
 /** Pairs the app through the pairing link it was launched with, as the person does: Connect. */

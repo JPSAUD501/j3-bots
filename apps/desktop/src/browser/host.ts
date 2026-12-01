@@ -376,6 +376,8 @@ export const makeDesktopBrowser = (options: {
   readonly iconNetwork?: IconNetwork;
   /** What the pages may use. */
   readonly permissions: BrowserPermissions;
+  /** Told of each session of the browser's as it is made ready for pages: the shared one and each private one. */
+  readonly sessionReady?: (session: Session) => void;
   /**
    * Where extensions from the Chrome Web Store run in the shared tabs
    * (decision 0129): those that run, as they change, which the server is
@@ -411,6 +413,7 @@ export const makeDesktopBrowser = (options: {
     const prepareSession = (session: Session, isPrivate: boolean) => {
       browserSessions.add(session);
       options.permissions.prepare(session, isPrivate);
+      options.sessionReady?.(session);
     };
     const shared = electronSession.fromPartition(BROWSER_PARTITION);
     prepareSession(shared, false);

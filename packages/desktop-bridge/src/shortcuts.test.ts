@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, describe, it } from "@effect/vitest";
-import { browserShortcutOf, type PressedKey } from "./browser.ts";
+import { browserShortcutOf, shortcutIsReserved, type PressedKey } from "./shortcuts.ts";
 
 const press = (key: string, held: Partial<Omit<PressedKey, "key">> = {}): PressedKey => ({
   key,
@@ -121,5 +121,80 @@ describe("the browser's shortcuts", () => {
       browserShortcutOf(press("S", { meta: true, shift: true }), mac),
       "screenshot",
     );
+  });
+
+  it("lets a page take a shortcut first, as Chrome does, but for opening, closing and moving between tabs", () => {
+    const windowed = { mac: false, fullscreen: false, toolbarShowing: true };
+    assert.isFalse(shortcutIsReserved("savePage", windowed));
+    assert.isFalse(shortcutIsReserved("find", windowed));
+    assert.isFalse(shortcutIsReserved("fullscreen", windowed));
+    assert.isTrue(shortcutIsReserved("newTab", windowed));
+    assert.isTrue(shortcutIsReserved("closeTab", windowed));
+    assert.isTrue(shortcutIsReserved("nextTab", windowed));
+    // Filling the screen, a page hears every one first but the key that leaves it.
+    const full = { mac: false, fullscreen: true, toolbarShowing: true };
+    assert.isFalse(shortcutIsReserved("closeTab", full));
+    assert.isTrue(shortcutIsReserved("fullscreen", full));
+  });
+
+  it("keeps its own on a Mac in full screen while the toolbar shows", () => {
+    const toolbar = { mac: true, fullscreen: true, toolbarShowing: true };
+    assert.isTrue(shortcutIsReserved("closeTab", toolbar));
+    assert.isTrue(shortcutIsReserved("fullscreen", toolbar));
+    assert.isFalse(shortcutIsReserved("find", toolbar));
+    // Under a page that fills the window, as a video in full screen does.
+    const page = { mac: true, fullscreen: true, toolbarShowing: false };
+    assert.isFalse(shortcutIsReserved("closeTab", page));
+    assert.isTrue(shortcutIsReserved("fullscreen", page));
+  });
+
+  it("moves between tabs with Ctrl+PgDn and Ctrl+PgUp, and on a Mac with ⌥⌘→ and ⇧⌘]", () => {
+    assert.strictEqual(browserShortcutOf(press("PageDown", { ctrl: true }), pc), "nextTab");
+    assert.strictEqual(browserShortcutOf(press("PageUp", { ctrl: true }), mac), "previousTab");
+    assert.strictEqual(
+      browserShortcutOf(press("ArrowRight", { meta: true, alt: true }), mac),
+      "nextTab",
+    );
+    assert.strictEqual(
+      browserShortcutOf(press("{", { code: "BracketLeft", meta: true, shift: true }), mac),
+      "previousTab",
+    );
+    // Ctrl+Shift+PgDn still moves the tab itself.
+    assert.strictEqual(
+      browserShortcutOf(press("PageDown", { ctrl: true, shift: true }), pc),
+      "moveTabLater",
+    );
+  });
+
+  it("goes to the address with Alt+D and F6 as well as Ctrl+L", () => {
+    assert.strictEqual(browserShortcutOf(press("d", { alt: true }), pc), "address");
+    assert.strictEqual(browserShortcutOf(press("F6"), pc), "address");
+    assert.isNull(browserShortcutOf(press("d", { alt: true }), mac));
+  });
+
+  it("reloads from the network with Ctrl+Shift+R, Shift+F5 and Ctrl+F5", () => {
+    assert.strictEqual(
+      browserShortcutOf(press("R", { ctrl: true, shift: true }), pc),
+      "reloadSkippingCache",
+    );
+    assert.strictEqual(
+      browserShortcutOf(press("r", { meta: true, shift: true }), mac),
+      "reloadSkippingCache",
+    );
+    assert.strictEqual(browserShortcutOf(press("F5", { shift: true }), pc), "reloadSkippingCache");
+    assert.strictEqual(browserShortcutOf(press("F5", { ctrl: true }), pc), "reloadSkippingCache");
+    assert.strictEqual(browserShortcutOf(press("F5"), pc), "reload");
+    // A Mac's Chrome has neither, and ⌘F5 is VoiceOver's.
+    assert.isNull(browserShortcutOf(press("F5", { meta: true }), mac));
+    assert.isNull(browserShortcutOf(press("F5", { shift: true }), mac));
+  });
+
+  it("leaves typed text to the page: AltGr on Windows, and ⌥ on a Mac", () => {
+    // AltGr+E is Ctrl+Alt+E on Windows, and types €.
+    assert.isNull(browserShortcutOf(press("€", { code: "KeyE", ctrl: true, alt: true }), pc));
+    assert.isNull(browserShortcutOf(press("@", { code: "KeyQ", ctrl: true, alt: true }), pc));
+    assert.isNull(browserShortcutOf(press("ł", { code: "KeyL", ctrl: true, alt: true }), pc));
+    assert.isNull(browserShortcutOf(press("ø", { code: "KeyO", alt: true }), mac));
+    assert.isNull(browserShortcutOf(press("∂", { code: "KeyD", alt: true }), mac));
   });
 });

@@ -17,6 +17,7 @@ import {
   mainWindow,
   openBrowser,
   pairFromLink,
+  pressInPage,
   STEP,
 } from "./electron.ts";
 
@@ -298,34 +299,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           app.evaluate(({ webContents }) => webContents.getFocusedWebContents()?.getURL() ?? ""),
         );
         const inWindow = (url: string) => URL.parse(url)?.pathname === "/browser";
-        /** Gives the page the keys, as a click in it does, and presses Ctrl and `key` there. */
-        const fromPage = (key: string) =>
-          Effect.gen(function* () {
-            yield* Effect.promise(() =>
-              app.evaluate(({ webContents }, site) => {
-                webContents
-                  .getAllWebContents()
-                  .find((each) => each.getURL().startsWith(site))
-                  ?.focus();
-              }, site),
-            );
-            yield* until(keysIn, (url) => url.startsWith(site));
-            // As the person's own keys come: through the input the browser's shortcuts are read from.
-            yield* Effect.promise(() =>
-              app.evaluate(
-                ({ webContents }, { site, key }) => {
-                  const contents = webContents
-                    .getAllWebContents()
-                    .find((each) => each.getURL().startsWith(site));
-                  for (const type of ["keyDown", "keyUp"] as const) {
-                    contents?.sendInputEvent({ type, keyCode: key, modifiers: ["control"] });
-                  }
-                },
-                { site, key },
-              ),
-            );
-          });
-        yield* fromPage("J");
+        yield* pressInPage(app, site, "J");
         yield* Effect.promise(() =>
           page.getByRole("button", { name: "Open", exact: true }).waitFor({ timeout: STEP }),
         );
@@ -336,7 +310,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             .getByRole("button", { name: "Open", exact: true })
             .waitFor({ state: "detached", timeout: STEP });
         });
-        yield* fromPage("D");
+        yield* pressInPage(app, site, "D");
         yield* Effect.promise(() => page.getByText("Bookmark added").waitFor({ timeout: STEP }));
         yield* until(keysIn, inWindow);
         yield* Effect.promise(async () => {

@@ -19,7 +19,7 @@ import {
 import { useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
 import type { DesktopBrowserBridge } from "../../live/desktop";
-import { completionKept, completionOf } from "./completion";
+import { asDotCom, completionKept, completionOf } from "./completion";
 import { popup } from "./controls";
 import { hostOf, notSecure } from "./loading";
 import { SiteTile } from "./SiteTile";
@@ -90,6 +90,7 @@ export function AddressBar({
   tab,
   command,
   addressRef,
+  mac,
   onCover,
   leading,
   zoom,
@@ -100,6 +101,8 @@ export function AddressBar({
   readonly tab: DesktopBrowserTab | null;
   readonly command: (command: DesktopBrowserCommand) => void;
   readonly addressRef: RefObject<HTMLInputElement | null>;
+  /** On a Mac, where ⌘Return opens the address in a new tab, as Alt+Enter does elsewhere. */
+  readonly mac: boolean;
   /** The suggestions lie over the page, or no longer do. */
   readonly onCover: (what: string, covers: boolean) => void;
   /** At the start of the bar, in place of the globe: the site's own control. */
@@ -191,13 +194,18 @@ export function AddressBar({
     setInline(null);
     addressRef.current?.blur();
   };
-  const take = (suggestion: BrowserSuggestion | undefined, text: string) => {
+  /** Goes to `suggestion`, or to `text`, here or in a new tab beside this one (`inNewTab`). */
+  const take = (suggestion: BrowserSuggestion | undefined, text: string, inNewTab: boolean) => {
     if (suggestion?._tag === "tab") command({ _tag: "show", tab: suggestion.tab });
     else {
       const input =
         suggestion?._tag === "visited" || suggestion?._tag === "go" ? suggestion.url : text;
       if (input.trim() === "" || tab === null) return;
-      command({ _tag: "go", tab: tab.ref, input });
+      command(
+        inNewTab
+          ? { _tag: "open", input, private: tab.private, beside: tab.ref }
+          : { _tag: "go", tab: tab.ref, input },
+      );
     }
     done();
   };
@@ -285,13 +293,20 @@ export function AddressBar({
                 setChosen((at) => Math.max(at - 1, 0));
               } else if (event.key === "Enter") {
                 event.preventDefault();
-                // The row chosen, the first unless the person moved, in the list for what is typed
-                // now; before that list arrives, the page the completion shown stands for, or what
-                // is typed.
-                take(
-                  current ? suggestions[chosen] : rest !== "" ? inline?.first : undefined,
-                  event.currentTarget.value,
-                );
+                const inNewTab = mac ? event.metaKey : event.altKey;
+                // Ctrl+Enter: the word typed, without the completion shown, as a .com site, whatever
+                // is suggested. Otherwise the row chosen, the first unless the person moved, in the
+                // list for what is typed now; before that list arrives, the page the completion
+                // shown stands for, or what is typed.
+                if (event.ctrlKey) {
+                  take(undefined, asDotCom(typing ?? event.currentTarget.value), inNewTab);
+                } else {
+                  take(
+                    current ? suggestions[chosen] : rest !== "" ? inline?.first : undefined,
+                    event.currentTarget.value,
+                    inNewTab,
+                  );
+                }
               } else if (event.key === "Escape") {
                 event.preventDefault();
                 done();
@@ -340,7 +355,7 @@ export function AddressBar({
               key={suggestion._tag === "search" ? "search" : `${suggestion._tag}:${suggestion.url}`}
               role="option"
               aria-selected={index === chosen}
-              onClick={() => take(suggestion, typing)}
+              onClick={() => take(suggestion, typing, false)}
               // Resting on a row only marks it, as in Chromium: the row chosen, and the field, stay.
               className="flex h-10 cursor-default items-center gap-2.5 rounded-md px-2.5 hover:bg-muted/60 aria-selected:bg-muted"
             >

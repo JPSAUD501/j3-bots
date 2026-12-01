@@ -32,6 +32,10 @@
     "./chromeLink": {
       "types": "./src/chromeLink.ts",
       "import": "./src/chromeLink.ts"
+    },
+    "./shortcuts": {
+      "types": "./src/shortcuts.ts",
+      "import": "./src/shortcuts.ts"
     }
   },
   "scripts": {

@@ -169,6 +169,7 @@ export function Toolbar(props: ToolbarProps) {
         tab={tab}
         command={command}
         addressRef={props.addressRef}
+        mac={mac}
         onCover={props.onCover}
         zoom={
           tab !== null && tab.zoom !== 100 ? (
