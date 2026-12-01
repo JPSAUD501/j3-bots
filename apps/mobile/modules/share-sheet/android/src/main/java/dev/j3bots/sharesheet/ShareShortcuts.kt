@@ -18,6 +18,11 @@ import org.json.JSONArray
  * (res/xml/share_targets.xml), so a share through one opens the share sheet
  * with that bot picked. Tapped from the launcher, a shortcut opens the bot's
  * conversation through its link.
+ *
+ * The phone's link makes shortcuts too, under the same ids (`bot:<id>`, and
+ * `room:<id>` for a room), for the conversations its notifications show
+ * (phone-link's `Conversations`): Android ties a conversation's notification
+ * to its shortcut.
  */
 internal object ShareShortcuts {
   /** The category of res/xml/share_targets.xml. */
@@ -31,10 +36,12 @@ internal object ShareShortcuts {
   /**
    * Makes `bots` the shortcuts, in their order, as many as Android takes:
    * each `{ id, name, icon, link }`, its icon a PNG in base64, drawn full
-   * bleed for an adaptive icon. Shortcuts of bots no longer given go, from
-   * the share sheet and from the conversations Android cached them for.
+   * bleed for an adaptive icon. `kept` are the ids of every shortcut that
+   * may stay, each bot's and room's the person has: any other goes, from the
+   * share sheet and from the conversations Android cached it for, as one of
+   * a bot or a room no longer there.
    */
-  fun set(context: Context, bots: JSONArray) {
+  fun set(context: Context, bots: JSONArray, kept: JSONArray) {
     val most = ShortcutManagerCompat.getMaxShortcutCountPerActivity(context)
     val shortcuts =
       (0 until minOf(bots.length(), most)).map { rank ->
@@ -54,8 +61,14 @@ internal object ShareShortcuts {
         BitmapFactory.decodeByteArray(png, 0, png.size)?.let { builder.setIcon(IconCompat.createWithAdaptiveBitmap(it)) }
         builder.build()
       }
-    val kept = shortcuts.map { it.id }.toSet()
-    val gone = ShortcutManagerCompat.getDynamicShortcuts(context).map { it.id }.filter { it !in kept }
+    val known = (0 until kept.length()).map { kept.getString(it) }.toSet() + shortcuts.map { it.id }
+    val gone =
+      ShortcutManagerCompat.getShortcuts(
+          context,
+          ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED,
+        )
+        .map { it.id }
+        .filter { it !in known }
     if (gone.isNotEmpty()) ShortcutManagerCompat.removeLongLivedShortcuts(context, gone)
     ShortcutManagerCompat.setDynamicShortcuts(context, shortcuts)
   }

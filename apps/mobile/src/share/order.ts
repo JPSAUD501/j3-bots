@@ -18,3 +18,13 @@ export const shareBots = (
   const last = bots.find((item) => item.bot.id === lastSharedTo);
   return last === undefined ? bots : [last, ...bots.filter((item) => item !== last)];
 };
+
+/**
+ * The ids of every shortcut that may stay on the phone: each bot's and each
+ * room's the person has, hidden or not, as Direct Share and the phone's link
+ * name them (`bot:<id>`, `room:<id>`; phone-link's `Target.key`). Android
+ * keeps a conversation's shortcut for its notifications; one of a bot or a
+ * room no longer here goes.
+ */
+export const keptShortcuts = (items: ReadonlyArray<RosterItem>): ReadonlyArray<string> =>
+  items.map((item) => (item._tag === "bot" ? `bot:${item.bot.id}` : `room:${item.room.id}`));

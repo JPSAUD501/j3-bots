@@ -39,7 +39,7 @@ declare class ShareSheetModule extends NativeModule<{ onBack: (event: unknown) =
   take(sheet: string, limit: number, most: number): Promise<unknown>;
   close(sheet: string): void;
   openApp(sheet: string, link: string | null): void;
-  setShortcuts(bots: string): Promise<void>;
+  setShortcuts(bots: string, kept: string): Promise<void>;
   reportShared(botId: string): Promise<void>;
 }
 
@@ -66,8 +66,14 @@ export interface ShareSheetNative {
   readonly close: (sheet: string) => void;
   /** Opens the app, on `link` when one is given, and closes the sheet. */
   readonly openApp: (sheet: string, link: string | null) => void;
-  /** Makes `bots` Direct Share's targets, in order. */
-  readonly setShortcuts: (bots: ReadonlyArray<ShortcutBot>) => Promise<void>;
+  /**
+   * Makes `bots` Direct Share's targets, in order, and takes away every
+   * shortcut whose id `kept` does not name (`keptShortcuts`).
+   */
+  readonly setShortcuts: (
+    bots: ReadonlyArray<ShortcutBot>,
+    kept: ReadonlyArray<string>,
+  ) => Promise<void>;
   /** Tells Android a share went to `botId`. */
   readonly reportShared: (botId: string) => Promise<void>;
   /** Calls `listener` each time Back is pressed in sheet `sheet`, until the returned function is called. */
@@ -87,7 +93,8 @@ export const shareSheet: ShareSheetNative | null =
           ),
         close: (sheet) => module.close(sheet),
         openApp: (sheet, link) => module.openApp(sheet, link),
-        setShortcuts: (bots) => module.setShortcuts(JSON.stringify(bots)),
+        setShortcuts: (bots, kept) =>
+          module.setShortcuts(JSON.stringify(bots), JSON.stringify(kept)),
         reportShared: (botId) => module.reportShared(botId),
         onBack: (sheet, listener) => {
           const subscription = module.addListener("onBack", (event) => {

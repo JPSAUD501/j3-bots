@@ -72,6 +72,29 @@ const devTools: Feature = {
   pulls: [519],
 };
 
+const androidConversations: Feature = {
+  title: {
+    en: "Your phone’s notifications read like a messaging app’s",
+    "pt-BR": "As notificações do celular parecem as de um app de mensagens",
+  },
+  body: [
+    {
+      en: "On Android, a conversation’s messages now show together in one notification, each under the face and name of the bot that wrote it, and a room’s under its name. Reply from the notification, or mark the conversation read, and it goes away once you read it on any device.",
+      "pt-BR":
+        "No Android, as mensagens de uma conversa agora aparecem juntas numa notificação só, cada uma com o rosto e o nome do bot que a escreveu, e as de uma sala com o nome dela. Responda pela própria notificação, ou marque a conversa como lida, e ela some assim que você lê em qualquer dispositivo.",
+    },
+    {
+      en: "With Show what the bot wrote off, the notification says who wrote and how many messages arrived, and keeps Mark as read.",
+      "pt-BR":
+        "Com Mostrar o que o bot escreveu desligado, a notificação diz quem escreveu e quantas mensagens chegaram, e continua com Marcar como lida.",
+    },
+  ],
+  where: {
+    en: "Android notifications, while the phone stays connected.",
+    "pt-BR": "Notificações do Android, com o celular conectado.",
+  },
+};
+
 export const v0_22_0: ReleaseNotes = {
   version: "0.22.0",
   summary: {
@@ -89,6 +112,14 @@ export const v0_22_0: ReleaseNotes = {
     },
     {
       text: {
+        en: "On Android, a conversation’s notification holds its messages with each bot’s face, and you can reply from it.",
+        "pt-BR":
+          "No Android, a notificação de uma conversa junta as mensagens com o rosto de cada bot, e dá para responder por ela.",
+      },
+      feature: androidConversations,
+    },
+    {
+      text: {
         en: "Group your tabs in the desktop app’s browser, with a name and a color.",
         "pt-BR": "Agrupe as suas abas no navegador do app para computador, com um nome e uma cor.",
       },
@@ -98,7 +129,7 @@ export const v0_22_0: ReleaseNotes = {
   areas: [
     {
       title: { en: "Notifications", "pt-BR": "Notificações" },
-      features: [previews],
+      features: [previews, androidConversations],
     },
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
@@ -145,6 +176,13 @@ export const v0_22_0: ReleaseNotes = {
             en: "Notifications coming over the phone’s connection while the app is open were checked by the server’s tests, not yet on a phone.",
             "pt-BR":
               "As notificações chegando pela conexão do celular com o app aberto foram conferidas pelos testes do servidor, ainda não num celular.",
+          },
+        },
+        {
+          text: {
+            en: "The Android app’s conversation notifications, their faces, Reply, Mark as read and what a locked phone shows were built and compiled, not yet tried on a phone.",
+            "pt-BR":
+              "As notificações de conversa do app Android, os rostos, Responder, Marcar como lida e o que um celular bloqueado mostra foram feitos e compilados, ainda não testados num celular.",
           },
         },
         {

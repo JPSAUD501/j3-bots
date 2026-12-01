@@ -14,6 +14,30 @@ import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
 
+/** The words of a conversation's notification (`MessagingWords`). */
+class WordsRecord : Record {
+  @Field val reply: String = ""
+  @Field val markRead: String = ""
+  @Field val you: String = ""
+  @Field val newMessagesOne: String = ""
+  @Field val newMessagesOther: String = ""
+  @Field val notSent: String = ""
+  @Field val notSentGone: String = ""
+  @Field val notSentRefused: String = ""
+
+  fun words() =
+    MessagingWords(
+      reply = reply,
+      markRead = markRead,
+      you = you,
+      newMessagesOne = newMessagesOne,
+      newMessagesOther = newMessagesOther,
+      notSent = notSent,
+      notSentGone = notSentGone,
+      notSentRefused = notSentRefused,
+    )
+}
+
 /** What `link` and `update` take (src/platform/phoneLink.ts). */
 class ConfigRecord : Record {
   @Field val server: String = ""
@@ -25,6 +49,7 @@ class ConfigRecord : Record {
   @Field val ongoingChannel: String = ""
   @Field val connectedTitle: String = ""
   @Field val connectingTitle: String = ""
+  @Field val words: WordsRecord? = null
 
   fun config() =
     LinkConfig(
@@ -37,6 +62,7 @@ class ConfigRecord : Record {
       ongoingChannel = ongoingChannel,
       connectedTitle = connectedTitle,
       connectingTitle = connectingTitle,
+      words = words?.words(),
     )
 }
 

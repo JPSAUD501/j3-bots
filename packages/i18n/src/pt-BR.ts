@@ -195,6 +195,14 @@ const sentences = {
   "notification.channel.browserHelp": "Ajuda no navegador",
   "notification.channel.connector": "Conectores",
   "notification.channel.signIn": "Entradas",
+  "notification.reply": "Responder",
+  "notification.markRead": "Marcar como lida",
+  "notification.you": "Você",
+  "notification.newMessages.one": "{count} mensagem nova",
+  "notification.newMessages.other": "{count} mensagens novas",
+  "notification.notSent": "Resposta não enviada",
+  "notification.notSent.gone": "Esta conversa não existe mais.",
+  "notification.notSent.refused": "O servidor não aceitou. Abra a conversa para enviar de lá.",
 
   "time.yesterday": "Ontem",
   "time.yesterdayAt": "Ontem às {time}",
@@ -3046,7 +3054,7 @@ const sentences = {
     "Quando um bot escreve ou precisa de você e aquela conversa não está na tela de nenhum dispositivo. Vale para todos os dispositivos.",
   "settings.notifications.previews": "Mostrar o que o bot escreveu",
   "settings.notifications.previews.hint":
-    "As notificações trazem a primeira linha da mensagem. Quem vir a sua tela consegue ler.",
+    "Ligado, a notificação mostra o que o bot escreveu e, onde o seu dispositivo permite, dá para responder por ela. Desligado, ela mostra quem escreveu e quantas mensagens chegaram, e ainda dá para marcar como lida. Quem vir a sua tela consegue ler o que ela mostra.",
   "settings.notifications.allow": "Permitir notificações neste navegador",
   "settings.notifications.phone.linked": "Este celular recebe enquanto fica conectado.",
   "settings.notifications.phone.unlinked": "Este celular não recebe nenhuma até ficar conectado.",

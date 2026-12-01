@@ -45,12 +45,19 @@ import org.json.JSONObject
  * A `call` from the server, for something a bot asked to use on the phone
  * (`Abilities`), runs on threads of its own, with the phone held awake until
  * it is answered on the link it came on.
+ *
+ * With `messaging` on both sides (decision 0147), a message shows in its
+ * conversation's notification (`Conversations`), on `NoticeThread`, which
+ * may fetch a face first: the server hears `received` once it shows. The
+ * replies and reads the person made in notifications go once the server's
+ * `welcome` names `messaging`, and again on each link until it answers.
  */
 class PhoneLinkService : Service() {
   private lateinit var thread: HandlerThread
   private lateinit var handler: Handler
   private lateinit var store: LinkStore
   private lateinit var notices: Notices
+  private lateinit var conversations: Conversations
   private lateinit var wakeLock: PowerManager.WakeLock
   private lateinit var abilities: Abilities
   private lateinit var calls: ExecutorService
@@ -58,6 +65,8 @@ class PhoneLinkService : Service() {
   private var config: LinkConfig? = null
   private var socket: WebSocket? = null
   private var connected = false
+  /** The server of this link named `messaging` in its `welcome`. */
+  private var serverMessaging = false
   private var foreground = false
   private var attempt = 0
   /** The person turned the link off: say goodbye, then end. */
@@ -94,6 +103,7 @@ class PhoneLinkService : Service() {
     handler = Handler(thread.looper)
     store = LinkStore(this)
     notices = Notices(this)
+    conversations = Conversations(this)
     wakeLock =
       getSystemService(PowerManager::class.java)
         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "j3bots:phone-link")
@@ -161,9 +171,16 @@ class PhoneLinkService : Service() {
         previous.server == next.server &&
         previous.token == next.token &&
         previous.deviceId == next.deviceId
+    val heard =
+      previous != null && previous.language == next.language && (previous.words == null) == (next.words == null)
     when {
       socket == null || !sameServer -> dial()
-      connected && previous?.language != next.language -> socket?.send(LinkClient.hello(next.language))
+      // A language chosen since, or the words a conversation's notification
+      // needs, from an app that updated: `messaging` is named from now on.
+      connected && !heard -> {
+        socket?.send(LinkClient.hello(next.language, next.words != null))
+        flush()
+      }
     }
     showOngoing()
   }
@@ -173,6 +190,7 @@ class PhoneLinkService : Service() {
     val current = config ?: return
     socket?.cancel()
     connected = false
+    serverMessaging = false
     LinkState.set(LinkState.Status.CONNECTING)
     showOngoing()
     socket = LinkClient.dial(current.server, current.token, Listener()) ?: return finish()
@@ -255,6 +273,26 @@ class PhoneLinkService : Service() {
     getSystemService(AlarmManager::class.java).cancel(scheduled())
   }
 
+  /** Both sides take a conversation's notifications: the server said so, and the app gave their words. */
+  private fun messaging(): Boolean = serverMessaging && config?.words != null
+
+  /**
+   * Says what the person did in notifications that the server has not heard
+   * (`LinkStore.outbox`), on a link whose server takes it. A reply stays
+   * until the server answers it, and is said again on the next link; a read
+   * is said once.
+   */
+  private fun flush() {
+    val link = socket ?: return
+    if (!connected || !messaging() || leaving) return
+    val outbox = store.outbox()
+    for (reply in outbox.replies) link.send(LinkClient.reply(reply))
+    val said = outbox.reads.filter { link.send(LinkClient.read(it)) }
+    if (said.isNotEmpty()) {
+      store.withOutbox { now -> now.copy(reads = now.reads.filter { read -> read !in said }) to Unit }
+    }
+  }
+
   /** After a link that dropped: again when a network comes up, or after a wait that doubles. */
   private fun retry() {
     val afterMillis = backoff()
@@ -275,6 +313,7 @@ class PhoneLinkService : Service() {
   private fun ended(code: Int?, answer: Int?) {
     socket = null
     connected = false
+    serverMessaging = false
     handler.removeCallbacks(unanswered)
     if (wakeLock.isHeld) wakeLock.release()
     val revoked = answer == LinkClient.HTTP_UNAUTHORIZED || code == LinkClient.CLOSE_REVOKED
@@ -327,7 +366,7 @@ class PhoneLinkService : Service() {
         val current = config ?: return@post
         connected = true
         attempt = 0
-        webSocket.send(LinkClient.hello(current.language))
+        webSocket.send(LinkClient.hello(current.language, current.words != null))
         LinkState.set(LinkState.Status.CONNECTED)
         showOngoing()
       }
@@ -347,13 +386,50 @@ class PhoneLinkService : Service() {
             handler.removeCallbacks(unanswered)
             if (wakeLock.isHeld) wakeLock.release()
           }
+          "welcome" -> {
+            val features = frame.optJSONArray("features")
+            val named = features != null && (0 until features.length()).any { features.optString(it) == LinkClient.MESSAGING }
+            serverMessaging = named
+            flush()
+          }
           "notify" -> {
             val current = config ?: return@post
             val id = frame.optString("id")
             // Turned off: nothing more shows, though the server sent it before it heard.
-            if (!leaving) notices.show(current, frame)
+            val off = leaving
+            val actions = messaging()
+            if (frame.has("message") && current.words != null) {
+              NoticeThread.post {
+                if (!off && !conversations.show(current, frame, actions)) notices.show(current, frame)
+                // Said even of one that could not be read: it never will be.
+                if (id.isNotEmpty()) webSocket.send(LinkClient.received(id))
+              }
+              return@post
+            }
+            if (!off) notices.show(current, frame)
             // Said even of one that could not be read: it never will be.
             if (id.isNotEmpty()) webSocket.send(LinkClient.received(id))
+          }
+          "dismiss" -> {
+            val id = frame.optString("id")
+            val target = Target.of(frame.optJSONObject("target"))
+            val through = frame.optLong("through", -1)
+            val current = config
+            NoticeThread.post {
+              if (target != null && through >= 0) conversations.dismiss(current, target, through)
+              if (id.isNotEmpty()) webSocket.send(LinkClient.received(id))
+            }
+          }
+          "replied" -> {
+            val id = frame.optString("id")
+            store.withOutbox { outbox -> outbox.withoutReply(id) to Unit }
+          }
+          "unsent" -> {
+            val id = frame.optString("id")
+            val gone = frame.optString("reason") == "gone"
+            val reply = store.withOutbox { outbox -> outbox.withoutReply(id) to outbox.replies.firstOrNull { it.id == id } }
+            val current = config
+            if (reply != null && current != null) NoticeThread.post { conversations.unsent(current, reply, gone) }
           }
           "call" -> {
             val id = frame.optString("id")
@@ -399,6 +475,15 @@ class PhoneLinkService : Service() {
       val service = running ?: return false
       service.alarmed()
       return true
+    }
+
+    /**
+     * Has the running link say what the person just did in a notification,
+     * or starts it, which says it once its server answers.
+     */
+    fun flush(context: Context) {
+      val service = running ?: return start(context)
+      service.handler.post { service.flush() }
     }
 
     /** Starts the link, or has it read its config again. */
