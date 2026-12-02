@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { ClientIdentity } from "@j3-bots/client-runtime";
-import type { TelemetryOs, TelemetrySurface } from "@j3-bots/contracts";
+import type { TelemetryOs } from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { type Desktop, systemOf } from "./desktop";
+import { placeOf } from "./place";
 
 // What this window tells its server it is, for usage data (decision 0099).
 
@@ -49,15 +50,9 @@ const osOf = (userAgent: string): TelemetryOs => {
  * A browser tab is the web client, which is the server's own release. In
  * the desktop app, its main window or quick access, with the app's release.
  */
-export const identityLayer = (desktop: Desktop | null) => {
-  const surface: TelemetrySurface =
-    desktop === null
-      ? "web"
-      : window.location.pathname.startsWith("/quick")
-        ? "quick-access"
-        : "desktop";
-  return Layer.succeed(ClientIdentity, {
-    surface,
+export const identityLayer = (desktop: Desktop | null) =>
+  Layer.succeed(ClientIdentity, {
+    surface: placeOf(desktop),
     os: osOf(navigator.userAgent),
     version:
       desktop === null
@@ -71,4 +66,3 @@ export const identityLayer = (desktop: Desktop | null) => {
           ),
     randomId,
   });
-};

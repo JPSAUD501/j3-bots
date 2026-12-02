@@ -4,8 +4,10 @@ import type {
   BotId,
   ElsewhereReply,
   BrowserTabRef,
+  DeviceId,
   EntryId,
   MessageOrigin,
+  MessageVia,
   PageAsked,
   PageCondition,
   RoomId,
@@ -149,6 +151,23 @@ export interface PageRef {
   readonly place: number;
 }
 
+/**
+ * Where the operator sent a message from (decision 0152): the place in J3
+ * Bots (`MessageVia`), and the paired device it came from, which the server
+ * decided: by the id the `computer_*` and `phone_*` tools take, the name the
+ * operator gave it at pairing, and whether its computer's link and its
+ * phone's reach it now. Each is null when nothing says it.
+ */
+export interface SentFromRef {
+  readonly via: MessageVia | null;
+  readonly device: {
+    readonly id: DeviceId;
+    readonly name: string;
+    readonly computer: boolean;
+    readonly phone: boolean;
+  } | null;
+}
+
 export interface OperatorMessage {
   /**
    * The message's id, which `react` names it by. Left out only where there
@@ -173,6 +192,8 @@ export interface OperatorMessage {
   readonly forwardedFrom?: MessageOrigin;
   /** The message of another Telegram chat it replies to. Left out otherwise. */
   readonly repliesElsewhere?: ElsewhereReply;
+  /** Where it was sent from. Left out when nothing says, as for a message sent before it was kept. */
+  readonly sentFrom?: SentFromRef;
 }
 
 /** The operator's response to a card the bot raised with `ask`. */
@@ -364,6 +385,8 @@ export type RoomEntry =
       readonly lookingAt: LookingAtRef | null;
       /** As on `OperatorMessage`. */
       readonly quotes?: ReadonlyArray<QuoteRef>;
+      /** As on `OperatorMessage`. */
+      readonly sentFrom?: SentFromRef;
     }
   | {
       readonly author: TeammateRef;
@@ -1379,6 +1402,31 @@ interface Relayed {
   readonly repliesElsewhere?: ElsewhereReply;
 }
 
+/**
+ * Where an operator's message was sent from, as its block's attributes:
+ * `via`, then the device by id and name, and which tools reach it now.
+ */
+const sentFromAttributes = (sentFrom: SentFromRef | undefined): Attributes => {
+  if (sentFrom === undefined) return [];
+  const { device } = sentFrom;
+  const reaches =
+    device === null
+      ? null
+      : device.computer && device.phone
+        ? "computer phone"
+        : device.computer
+          ? "computer"
+          : device.phone
+            ? "phone"
+            : "none";
+  return [
+    ["via", sentFrom.via],
+    ["device", device?.id ?? null],
+    ["device-name", device?.name ?? null],
+    ["reaches", reaches],
+  ];
+};
+
 /** Who wrote what a message relays, as a data block's attributes. */
 const originAttributes = (origin: MessageOrigin): Attributes => [
   ["from", origin.name],
@@ -1612,10 +1660,7 @@ const writeBody = (w: EnvelopeWriter, wake: Wake): void => {
         const at = wake.messages.length > 1 ? w.time(message.at) : null;
         writeOperatorMessage(
           w,
-          [
-            ["id", message.id ?? null],
-            ["at", at],
-          ],
+          [["id", message.id ?? null], ["at", at], ...sentFromAttributes(message.sentFrom)],
           message.text,
           message.attachments,
           message.lookingAt,
@@ -1662,6 +1707,7 @@ const writeBody = (w: EnvelopeWriter, wake: Wake): void => {
               ["id", entry.id ?? null],
               ["at", w.time(entry.at)],
               ["to", to],
+              ...sentFromAttributes(entry.sentFrom),
             ],
             entry.text,
             entry.attachments,

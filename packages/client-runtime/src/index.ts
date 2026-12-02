@@ -106,6 +106,7 @@ export {
   CredentialStore,
   type DeviceCredential,
   ClientIdentity,
+  ClientPlace,
   DeviceTimeZone,
   FileTransfer,
   type LocalRecord,

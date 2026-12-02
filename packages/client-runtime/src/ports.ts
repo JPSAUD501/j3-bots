@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { DeviceId, DeviceToken, TelemetryOs, TelemetrySurface } from "@j3-bots/contracts";
+import type {
+  ClientVia,
+  DeviceId,
+  DeviceToken,
+  TelemetryOs,
+  TelemetrySurface,
+} from "@j3-bots/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -132,6 +138,16 @@ export class ClientIdentity extends Context.Service<
     readonly randomId: Effect.Effect<string>;
   }
 >()("@j3-bots/client-runtime/ports/ClientIdentity") {}
+
+/**
+ * Where in J3 Bots this client is: the Android app, the desktop app's main
+ * window or its quick access, or a browser (`web`). Each message it sends
+ * says so (`message.send`'s `via`), for its bot alone (decision 0152): the
+ * device it came from is the server's to say.
+ */
+export class ClientPlace extends Context.Service<ClientPlace, { readonly via: ClientVia }>()(
+  "@j3-bots/client-runtime/ports/ClientPlace",
+) {}
 
 /** Whether the app is in the foreground, or the system has put it in the background. */
 export type LifecycleState = "foreground" | "background";

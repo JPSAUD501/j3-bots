@@ -22,6 +22,7 @@ import {
   CredentialStore,
   type DeviceCredential,
   ClientIdentity,
+  ClientPlace,
   DeviceTimeZone,
   FileTransfer,
   LocalStorageError,
@@ -463,6 +464,7 @@ export const layer = (
     Layer.sync(ClientStorage, device.window),
     Layer.succeed(WindowLocks, device.locks),
     Layer.succeed(DeviceTimeZone, { current: Effect.succeed(device.timeZone) }),
+    Layer.succeed(ClientPlace, { via: "web" }),
     Layer.succeed(ClientIdentity, {
       surface: "web",
       os: "linux",

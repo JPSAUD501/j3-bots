@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // @effect-diagnostics nodeBuiltinImport:off -- a synchronous hash of constant text at load; Effect's Digest is asynchronous and needs a service.
-import { BotId, EntryId, RoomId, RoutineId, RoutineRunId } from "@j3-bots/contracts";
+import { BotId, DeviceId, EntryId, RoomId, RoutineId, RoutineRunId } from "@j3-bots/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { createHash } from "node:crypto";
@@ -72,6 +72,7 @@ const teammate = { id: botId, name: "Bot", title: "Title" };
 const message = { from: teammate, at, text: "text", urgent: false };
 const base = { at, timeZone, sinceLastTurn: [] };
 const entryId = Schema.decodeSync(EntryId)("entry");
+const deviceId = Schema.decodeSync(DeviceId)("device");
 const news = {
   room: { id: Schema.decodeSync(RoomId)("room"), name: "Room" },
   message: { id: entryId, from: "you", excerpt: "text" },
@@ -162,6 +163,29 @@ const SAMPLE_WAKES: ReadonlyArray<Wake> = [
           },
         ],
         lookingAt: null,
+      },
+      // Where messages were sent from (decision 0152): a device every tool reaches, one
+      // neither reaches, a phone, a computer, and a place with no device.
+      ...(
+        [
+          { computer: true, phone: true },
+          { computer: false, phone: false },
+          { computer: false, phone: true },
+          { computer: true, phone: false },
+        ] as const
+      ).map((reach) => ({
+        at,
+        text: "text",
+        attachments: [],
+        lookingAt: null,
+        sentFrom: { via: "desktop", device: { id: deviceId, name: "Name", ...reach } } as const,
+      })),
+      {
+        at,
+        text: "text",
+        attachments: [],
+        lookingAt: null,
+        sentFrom: { via: "web", device: null },
       },
       // A message forwarded on Telegram, and one that replies to another chat.
       {
@@ -254,6 +278,10 @@ const SAMPLE_WAKES: ReadonlyArray<Wake> = [
         mentions: "everyone",
         attachments: [],
         lookingAt: { app: "App", title: null },
+        sentFrom: {
+          via: "android",
+          device: { id: deviceId, name: "Name", computer: false, phone: true },
+        },
       },
       {
         author: teammate,

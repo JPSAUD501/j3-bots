@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, it } from "@effect/vitest";
 import {
+  CommandId,
   Conflict,
   type Device,
   type DeviceId,
@@ -20,9 +21,11 @@ import * as RpcTest from "effect/rpc/RpcTest";
 import * as TestClock from "effect/testing/TestClock";
 import { CurrentDevice } from "../auth/DeviceAuth.ts";
 import { Devices } from "../devices/Devices.ts";
+import { Entries } from "../entries/Entries.ts";
 import { Secrets } from "../secrets/Secrets.ts";
 import * as TestDomain from "../testing/domain.ts";
 import { linkPhone } from "../testing/phone.ts";
+import { createBot } from "../testing/turns.ts";
 import { handlers } from "./handlers.ts";
 
 type Client = RpcClient.RpcClient<RpcGroup.Rpcs<typeof J3Rpcs>>;
@@ -189,4 +192,32 @@ it.effect("lists a saved address or card only to a client that asks for its kind
       "visa",
     ]);
   }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
+);
+
+it.effect(
+  "keeps the device each message came from as its socket's, beside the place the client named",
+  () =>
+    Effect.gen(function* () {
+      const entries = yield* Entries;
+      const bot = yield* createBot("Ana");
+      const laptop = yield* pairDevice("Laptop");
+      const phone = yield* pairDevice("Phone");
+      const send = (deviceId: DeviceId, id: string, via?: "web") =>
+        asDevice(deviceId, (client) =>
+          client["message.send"]({
+            commandId: CommandId.make(id),
+            target: { _tag: "conversation", botId: bot.id },
+            text: "Open this one here",
+            attachments: [],
+            ...(via === undefined ? {} : { via }),
+          }),
+        );
+
+      const fromLaptop = yield* send(laptop, "from-laptop", "web");
+      // An app that predates the place names none: the device is still the socket's.
+      const fromPhone = yield* send(phone, "from-phone");
+
+      assert.deepStrictEqual(yield* entries.sentFrom(fromLaptop), { via: "web", device: laptop });
+      assert.deepStrictEqual(yield* entries.sentFrom(fromPhone), { via: null, device: phone });
+    }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );

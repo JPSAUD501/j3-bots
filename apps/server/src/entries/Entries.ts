@@ -2,6 +2,8 @@
 import {
   BotId,
   type CommandId,
+  DeviceId,
+  MessageVia,
   type Reaction,
   ReactionEmoji,
   type Reactor,
@@ -32,6 +34,23 @@ import { transactional } from "../persistence/transaction.ts";
 import { Presence } from "../presence/Presence.ts";
 import { failureTag } from "../logs/failureTag.ts";
 import { PhoneDeliveries } from "../phone/PhoneDeliveries.ts";
+
+/**
+ * Where the person sent a message from (decision 0152): the place in J3 Bots,
+ * and the paired device, which only the server decides. Each is null when
+ * nothing says it: a client that predates it names no place, Telegram is no
+ * device of the person's, and a message from before either has neither. The
+ * bot alone reads it; no client is sent it.
+ */
+export interface SentFrom {
+  readonly via: MessageVia | null;
+  readonly device: DeviceId | null;
+}
+
+const SentFromRow = Schema.Struct({
+  sent_via: Schema.NullOr(MessageVia),
+  sent_device_id: Schema.NullOr(DeviceId),
+});
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
@@ -153,12 +172,18 @@ const scopeOf = (
 export class Entries extends Context.Service<
   Entries,
   {
-    /** Appends in the caller's transaction, or in its own. */
+    /**
+     * Appends in the caller's transaction, or in its own. `sentFrom` goes
+     * only with a message of the person's.
+     */
     readonly append: (input: {
       readonly target: EntryTarget;
       readonly entry: EntryDraft;
       readonly commandId?: CommandId;
+      readonly sentFrom?: SentFrom;
     }) => Effect.Effect<Entry>;
+    /** Where the person sent a message from; nothing said for any other entry, or one unknown. */
+    readonly sentFrom: (id: EntryId) => Effect.Effect<SentFrom>;
     /**
      * Replaces an entry's content. Its target, place and kind stay; the
      * database refuses otherwise. With `notify`, the operator hears of it as
@@ -430,6 +455,7 @@ export const layer = Layer.effect(
         readonly target: EntryTarget;
         readonly entry: EntryDraft;
         readonly commandId?: CommandId;
+        readonly sentFrom?: SentFrom;
       }) {
         const id = EntryId.make(yield* ids.make("entry"));
         const createdAt = yield* DateTime.now;
@@ -449,7 +475,7 @@ export const layer = Layer.effect(
           INSERT INTO entries (
             id, conversation_bot_id, room_id, telegram_bot_id, position, kind, author_kind,
             author_bot_id,
-            command_id, body_json, created_at, updated_at
+            command_id, body_json, sent_via, sent_device_id, created_at, updated_at
           ) VALUES (
             ${id},
             ${input.target._tag === "conversation" ? input.target.botId : null},
@@ -457,7 +483,8 @@ export const layer = Layer.effect(
             ${input.target._tag === "telegram" ? input.target.botId : null},
             ${entry.order}, ${entry._tag}, ${author._tag},
             ${author._tag === "bot" ? author.botId : null},
-            ${input.commandId ?? null}, ${yield* bodyOf(entry)}, ${at}, ${at}
+            ${input.commandId ?? null}, ${yield* bodyOf(entry)},
+            ${input.sentFrom?.via ?? null}, ${input.sentFrom?.device ?? null}, ${at}, ${at}
           )
         `;
         // A bot's first message, wherever it is: the operator has met it
@@ -757,8 +784,25 @@ export const layer = Layer.effect(
         ),
       );
 
+    const sentFromRow = SqlSchema.findOneOption({
+      Request: EntryId,
+      Result: SentFromRow,
+      execute: (id) => sql`SELECT sent_via, sent_device_id FROM entries WHERE id = ${id}`,
+    });
+    const sentFrom = (id: EntryId) =>
+      sentFromRow(id).pipe(
+        Effect.orDie,
+        Effect.map(
+          Option.match({
+            onNone: (): SentFrom => ({ via: null, device: null }),
+            onSome: (row): SentFrom => ({ via: row.sent_via, device: row.sent_device_id }),
+          }),
+        ),
+      );
+
     return Entries.of({
       append,
+      sentFrom,
       update,
       react,
       find: findRow,

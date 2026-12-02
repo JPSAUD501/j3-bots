@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { ClientIdentity } from "@j3-bots/client-runtime";
+import { ClientIdentity, ClientPlace } from "@j3-bots/client-runtime";
 import type { TelemetryOs } from "@j3-bots/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -44,3 +44,6 @@ export const identity = Layer.succeed(ClientIdentity, {
   version: Effect.sync(() => Constants.expoConfig?.version ?? null),
   randomId,
 });
+
+/** Every message the phone app sends was sent from it (decision 0152). */
+export const place = Layer.succeed(ClientPlace, { via: "android" });

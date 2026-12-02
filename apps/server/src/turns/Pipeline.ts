@@ -4,11 +4,13 @@ import {
   type AttachmentId,
   attachmentOffsetsFit,
   BotId,
+  type ClientVia,
   type CommandId,
   Conflict,
   ConnectorAppTool,
   connectorAppToolLabel,
   type ConversationMention,
+  type DeviceId,
   type ElsewhereReply,
   EntryId,
   type EntryTarget,
@@ -38,6 +40,7 @@ import type {
   ReactionNews,
   RoomEntry,
   RoomWake,
+  SentFromRef,
   SystemEvent,
   TeammateMessage,
   TeammateRef,
@@ -59,7 +62,8 @@ import { Attachments } from "../attachments/Attachments.ts";
 import { BotStore } from "../bots/BotStore.ts";
 import { CommandReceipts } from "../commands/CommandReceipts.ts";
 import { EngineState, providerReady } from "../engine/EngineState.ts";
-import { Entries } from "../entries/Entries.ts";
+import { Devices } from "../devices/Devices.ts";
+import { Entries, type SentFrom } from "../entries/Entries.ts";
 import { resolveQuotes } from "../entries/quotes.ts";
 import { Ids } from "../Ids.ts";
 import { json, Time, timeText } from "../persistence/columns.ts";
@@ -87,6 +91,7 @@ import {
   widestQuote,
   pageRef,
   widestRoomHeader,
+  widestSentFrom,
   widestTeammate,
 } from "./envelopes.ts";
 import { Ledger, UNDELIVERED, WAKE_COLUMNS, WakeRow } from "./Ledger.ts";
@@ -406,6 +411,17 @@ export class Pipeline extends Context.Service<
          * (`Conflict("telegram-read-only")`).
          */
         readonly channel?: "telegram";
+        /**
+         * The paired device it was sent from, as the server knows it: the
+         * socket's or the phone link's, never a client's word (decision 0152).
+         */
+        readonly device?: DeviceId;
+        /**
+         * Where in J3 Bots it was sent from: what the client said, or
+         * `notification` for a reply from a phone's notification. A message
+         * from Telegram is `telegram`.
+         */
+        readonly via?: ClientVia | "notification";
       },
     ) => Effect.Effect<EntryId, NotFound | Conflict | Invalid>;
     /** Sends a failed message again, as new wakes, to the recipients it failed for. */
@@ -449,6 +465,7 @@ export const layer = Layer.effect(
     const bots = yield* BotStore;
     const attachments = yield* Attachments;
     const engineState = yield* EngineState;
+    const devices = yield* Devices;
     const workOf = sessionWork(sql);
     const quiet = quietTurns(sql);
     const readiness = yield* Readiness;
@@ -463,6 +480,18 @@ export const layer = Layer.effect(
     const notes = reactionNotes(sql, ids);
 
     // ---- Operator commands ------------------------------------------------
+
+    /**
+     * Where a message was sent from, as its envelope says it (decision
+     * 0152): its device's name, and which tools reach that device as the
+     * envelope is written. Nothing when nothing says where.
+     */
+    const sentFromRef = Effect.fn("Pipeline.sentFromRef")(function* (sentFrom: SentFrom) {
+      const device =
+        sentFrom.device === null ? Option.none() : yield* devices.reach(sentFrom.device);
+      if (sentFrom.via === null && Option.isNone(device)) return undefined;
+      return { via: sentFrom.via, device: Option.getOrNull(device) } satisfies SentFromRef;
+    });
 
     /**
      * In a bot's conversation, mentions of the operator's other bots and of
@@ -666,9 +695,18 @@ export const layer = Layer.effect(
         /** Only from Telegram: the message of another chat it replies to. */
         readonly repliesElsewhere?: ElsewhereReply;
       },
-      from: { readonly client?: TelemetryClient; readonly channel?: "telegram" } = {},
+      from: {
+        readonly client?: TelemetryClient;
+        readonly channel?: "telegram";
+        readonly device?: DeviceId;
+        readonly via?: ClientVia | "notification";
+      } = {},
     ) {
       const client = from.client;
+      const sentFrom: SentFrom =
+        from.channel === "telegram"
+          ? { via: "telegram", device: null }
+          : { via: from.via ?? null, device: from.device ?? null };
       if ((input.target._tag === "telegram") !== (from.channel === "telegram")) {
         return yield* new Conflict({ reason: "telegram-read-only" });
       }
@@ -719,9 +757,12 @@ export const layer = Layer.effect(
           // room at its widest, which it may be by then.
           const at = yield* DateTime.now;
           const base = { at, timeZone: yield* zoneOf };
+          // As long as it can render: every tool reaching its device.
+          const sentFromWidest = widestSentFrom(yield* sentFromRef(sentFrom));
           const message = {
             ...operatorMessage(at, input.text, files, placed, input.lookingAt),
             ...relayed,
+            ...(sentFromWidest === undefined ? {} : { sentFrom: sentFromWidest }),
           };
           const alone: Wake | null =
             room === undefined
@@ -763,6 +804,7 @@ export const layer = Layer.effect(
                       attachments: message.attachments,
                       lookingAt: message.lookingAt,
                       quotes: quotes.map(widestQuote),
+                      ...(sentFromWidest === undefined ? {} : { sentFrom: sentFromWidest }),
                     },
                   ],
                 };
@@ -778,6 +820,7 @@ export const layer = Layer.effect(
           const entry = yield* entries.append({
             target: input.target,
             commandId,
+            sentFrom,
             entry: {
               _tag: "message",
               author: { _tag: "operator" },
@@ -1389,6 +1432,7 @@ export const layer = Layer.effect(
             )
           : [];
       const quotes = target._tag !== "room" ? yield* quoteRefs(target.botId, message) : [];
+      const sentFrom = yield* sentFromRef(yield* entries.sentFrom(message.id));
       return {
         id: message.id,
         ...operatorMessage(
@@ -1404,6 +1448,7 @@ export const layer = Layer.effect(
         ...(message.pages === undefined || message.pages.length === 0
           ? {}
           : { pages: message.pages.map(pageRef) }),
+        ...(sentFrom === undefined ? {} : { sentFrom }),
       } satisfies OperatorMessage;
     });
 
@@ -1704,6 +1749,7 @@ export const layer = Layer.effect(
         message.attachmentOffsets,
         message.lookingAt,
       );
+      const sentFrom = yield* sentFromRef(yield* entries.sentFrom(message.id));
       return {
         author: "user",
         id: message.id,
@@ -1713,6 +1759,7 @@ export const layer = Layer.effect(
         attachments,
         lookingAt,
         ...(quotes.length === 0 ? {} : { quotes }),
+        ...(sentFrom === undefined ? {} : { sentFrom }),
       } satisfies RoomEntry;
     });
 

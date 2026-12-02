@@ -85,6 +85,7 @@ import {
   EntryPreview,
   EntryTarget,
   AppTarget,
+  ClientVia,
   LookingAt,
   MAX_SECRET_ASK_VALUES,
   ConversationMentions,
@@ -530,6 +531,12 @@ export const EntryRpcs = RpcGroup.make(
        * what it is. A server that predates it ignores it.
        */
       lookingAt: Schema.optionalKey(LookingAt),
+      /**
+       * Where in J3 Bots the person sent it from (decision 0152), which its
+       * bot reads beside it. The device is the server's to say: the one this
+       * socket belongs to. A server that predates it ignores it.
+       */
+      via: Schema.optionalKey(ClientVia),
       /**
        * The messages it quotes (decision 0094), each of the same
        * conversation or room: at most one whole, as a reply, and passages,

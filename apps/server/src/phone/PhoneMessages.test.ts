@@ -4,6 +4,7 @@ import {
   type AppTarget,
   BotId,
   CommandId,
+  EntryId,
   type EntryOrder,
   PHONE_CLOSE_CODES,
   PHONE_FRAME_LENGTH,
@@ -85,8 +86,8 @@ const readMark = (botId: BotId) =>
 /** What the operator wrote in the bot's conversation. */
 const written = (botId: BotId) =>
   SqlClient.SqlClient.use(
-    (sql) => sql<{ readonly position: number; readonly text: string }>`
-      SELECT position, json_extract(body_json, '$.text') AS text FROM entries
+    (sql) => sql<{ readonly id: string; readonly position: number; readonly text: string }>`
+      SELECT id, position, json_extract(body_json, '$.text') AS text FROM entries
       WHERE conversation_bot_id = ${botId} AND author_kind = 'operator'
     `,
   );
@@ -178,7 +179,13 @@ it.effect("sends a reply once however often the phone says it, and reads what it
     assert.deepStrictEqual(yield* link.nextOf("replied"), { type: "replied", id });
 
     const [sent, ...more] = yield* written(scout.id);
-    assert.deepStrictEqual([sent?.text, more], [text, []]);
+    if (sent === undefined) return assert.fail("The reply was written");
+    assert.deepStrictEqual([sent.text, more], [text, []]);
+    // Sent from this phone, from its notification: its bot reads which.
+    assert.deepStrictEqual(yield* (yield* Entries).sentFrom(EntryId.make(sent.id)), {
+      via: "notification",
+      device: phone,
+    });
     // Read up to what the phone showed: the later message still reaches it, unread.
     assert.strictEqual(yield* readMark(scout.id), asked.order);
     assert.deepStrictEqual(yield* deliveriesOf(phone), [later.id]);
