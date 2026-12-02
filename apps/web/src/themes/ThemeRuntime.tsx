@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { shownTheme, type ThemeChoice, themePalettes } from "@j3-bots/client-runtime/presentation";
 import type { IntentResult } from "@j3-bots/client-runtime";
-import type { Appearance, ThemeId } from "@j3-bots/contracts";
+import type { Appearance, ThemeId, ThemeLibrary } from "@j3-bots/contracts";
 import type { Palette } from "@j3-bots/design-tokens";
 import {
   createContext,
@@ -12,7 +12,13 @@ import {
   useMemo,
   useState,
 } from "react";
-import { keepThemeId, showAppearance, showLook, usePreferences } from "../preferences/preferences";
+import {
+  forgetThemeId,
+  keepThemeId,
+  showAppearance,
+  showLook,
+  usePreferences,
+} from "../preferences/preferences";
 import type { ThemesIntents, ThemesView } from "../shell/data";
 import { applyBackground } from "./look";
 import { lookOf } from "./lookOf";
@@ -103,21 +109,27 @@ export function useShownPalette(appearance: "light" | "dark"): Palette | undefin
 
 const DONE: IntentResult = { _tag: "done", value: undefined };
 
+/** Whether `library` holds the person's theme, which every device shows over its own pick. */
+const holdsTheme = (library: ThemeLibrary | null): boolean =>
+  library !== null && library.theme !== undefined && library.theme !== null;
+
 /**
  * Picks `themeId` for the person (decision 0149): this page shows it at once,
- * and every other device once the server has it. A server that keeps no look
- * leaves it this browser's own. Answers whether the server took it.
+ * and every other device once the server has it, which the client runtime
+ * sees to, through a restart too. A server that keeps no look leaves it this
+ * browser's own, kept here while the server holds no theme of the person's.
+ * Answers whether the server took it.
  */
 export function usePickTheme(): (themeId: ThemeId) => Promise<IntentResult> {
   const themes = use(ShownThemesContext);
-  const kept = themes?.themes.look?.kept === true;
+  const held = holdsTheme(themes?.themes.library ?? null);
   const pick = themes?.intents.pickTheme;
   return useCallback(
     (themeId: ThemeId) => {
-      keepThemeId(themeId);
-      return kept && pick !== undefined ? pick(themeId) : Promise.resolve(DONE);
+      if (!held) keepThemeId(themeId);
+      return pick === undefined ? Promise.resolve(DONE) : pick(themeId);
     },
-    [kept, pick],
+    [held, pick],
   );
 }
 
@@ -128,14 +140,13 @@ export function usePickTheme(): (themeId: ThemeId) => Promise<IntentResult> {
  */
 export function usePickAppearance(): (appearance: Appearance) => void {
   const themes = use(ShownThemesContext);
-  const kept = themes?.themes.look?.kept === true;
   const pick = themes?.intents.pickAppearance;
   return useCallback(
     (appearance: Appearance) => {
       showAppearance(appearance);
-      if (kept && pick !== undefined) void pick(appearance);
+      if (pick !== undefined) void pick(appearance);
     },
-    [kept, pick],
+    [pick],
   );
 }
 
@@ -147,7 +158,8 @@ export function usePickAppearance(): (appearance: Appearance) => void {
  * keeps, this browser shows its own: the theme it picked, else the server's
  * default, and the appearance it kept. Both are kept, so the next page starts
  * in them. While the library is on its way, the page keeps the look it
- * started with.
+ * started with. Once the server holds the person's theme, this browser's own
+ * pick is forgotten: nothing reads it again.
  */
 export function ThemeRuntime({
   themes,
@@ -159,6 +171,10 @@ export function ThemeRuntime({
   readonly children: ReactNode;
 }) {
   const own = usePreferences().themeId;
+  const held = holdsTheme(themes.library);
+  useEffect(() => {
+    if (held) forgetThemeId();
+  }, [held]);
   const themeId = themes.look?.theme ?? own;
   const appearance = themes.look?.appearance ?? null;
   const shown = useMemo(

@@ -97,6 +97,7 @@ import Migration0091 from "./migrations/0091_every_bot_uses_computers.ts";
 import Migration0092 from "./migrations/0092_every_bot_uses_phones.ts";
 import Migration0093 from "./migrations/0093_one_look.ts";
 import Migration0094 from "./migrations/0094_sent_from.ts";
+import Migration0095 from "./migrations/0095_themes_revision.ts";
 
 /**
  * Migrations go forward only. Add one by appending an entry with the next id;
@@ -195,6 +196,7 @@ const migrations = SqliteMigrator.fromRecord({
   "92_every_bot_uses_phones": Migration0092,
   "93_one_look": Migration0093,
   "94_sent_from": Migration0094,
+  "95_themes_revision": Migration0095,
 });
 
 const Recorded = Schema.Struct({ migration_id: Schema.Int, name: Schema.String });

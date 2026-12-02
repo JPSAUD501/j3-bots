@@ -35,13 +35,15 @@ const COLUMNS = 2;
  * the appearance this phone shows, the person's marked, picked by tapping
  * another, which every device of theirs then shows (decision 0149). Under
  * them, the one in use: what it is, and for a saved one, Delete. The operator
- * makes their own from two colors. Only on a server that keeps themes; one
- * from before 0.23.0 leaves the pick this phone's own.
+ * makes their own from two colors. A server that keeps no themes offers the
+ * built-ins alone, and one that keeps no look, from before 0.23.0, leaves the
+ * pick this phone's own.
  */
 export function ThemesSection() {
   const themes = useShownThemes();
   const appearance = useColorScheme() === "dark" ? "dark" : "light";
-  if (themes === null || !themes.supported) return null;
+  // Until the roster says whether the server keeps themes, nothing is offered.
+  if (themes === null || (!themes.supported && !themes.known)) return null;
   return <Themes themes={themes} appearance={appearance} />;
 }
 
@@ -157,13 +159,15 @@ function Themes({
         </View>
       )}
       <Problem>{failed ? t("settings.themes.failed") : null}</Problem>
-      <View className="flex-row">
-        <Button
-          variant="secondary"
-          label={t("settings.themes.create")}
-          onPress={() => navigation.navigate("themeForm", { themeId: null })}
-        />
-      </View>
+      {themes.supported && (
+        <View className="flex-row">
+          <Button
+            variant="secondary"
+            label={t("settings.themes.create")}
+            onPress={() => navigation.navigate("themeForm", { themeId: null })}
+          />
+        </View>
+      )}
     </Section>
   );
 }

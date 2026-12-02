@@ -4,7 +4,7 @@ import { shownTheme, type ThemeChoice } from "@j3-bots/client-runtime/presentati
 import { useJ3Client, useReadable } from "@j3-bots/client-runtime/react";
 import type { Appearance, ThemeId, ThemeLibrary } from "@j3-bots/contracts";
 import { createContext, type ReactNode, use, useCallback, useEffect, useMemo } from "react";
-import { keepThemeId, showAppearance, usePreferences } from "../preferences.ts";
+import { forgetThemeId, keepThemeId, showAppearance, usePreferences } from "../preferences.ts";
 import { showTheme } from "./look.ts";
 
 /** The server's themes and the person's look, for what offers or picks one. */
@@ -33,21 +33,27 @@ export const useShownThemes = (): ShownThemes | null => use(ShownThemesContext);
 
 const DONE: IntentResult = { _tag: "done", value: undefined };
 
+/** Whether `library` holds the person's theme, which every device shows over its own pick. */
+const holdsTheme = (library: ThemeLibrary | null): boolean =>
+  library !== null && library.theme !== undefined && library.theme !== null;
+
 /**
  * Picks `themeId` for the person (decision 0149): this phone shows it at
- * once, and every other device once the server has it. A server that keeps
- * no look leaves it this phone's own. Answers whether the server took it.
+ * once, and every other device once the server has it, which the client
+ * runtime sees to, through a restart too. A server that keeps no look leaves
+ * it this phone's own, kept here while the server holds no theme of the
+ * person's. Answers whether the server took it.
  */
 export function usePickTheme(): (themeId: ThemeId) => Promise<IntentResult> {
   const themes = use(ShownThemesContext);
-  const kept = themes?.look?.kept === true;
+  const held = holdsTheme(themes?.library ?? null);
   const pick = themes?.client.pickTheme;
   return useCallback(
     (themeId: ThemeId) => {
-      keepThemeId(themeId);
-      return kept && pick !== undefined ? pick(themeId) : Promise.resolve(DONE);
+      if (!held) keepThemeId(themeId);
+      return pick === undefined ? Promise.resolve(DONE) : pick(themeId);
     },
-    [kept, pick],
+    [held, pick],
   );
 }
 
@@ -58,14 +64,13 @@ export function usePickTheme(): (themeId: ThemeId) => Promise<IntentResult> {
  */
 export function usePickAppearance(): (appearance: Appearance) => void {
   const themes = use(ShownThemesContext);
-  const kept = themes?.look?.kept === true;
   const pick = themes?.client.pickAppearance;
   return useCallback(
     (appearance: Appearance) => {
       showAppearance(appearance);
-      if (kept && pick !== undefined) void pick(appearance);
+      if (pick !== undefined) void pick(appearance);
     },
-    [kept, pick],
+    [pick],
   );
 }
 
@@ -76,7 +81,8 @@ export function usePickAppearance(): (appearance: Appearance) => void {
  * which the server then keeps, the phone shows its own: the theme it picked,
  * else the server's default, and the appearance it kept. Both are kept for
  * the next launch. While the library is on its way, the app keeps the look it
- * started with.
+ * started with. Once the server holds the person's theme, this phone's own
+ * pick is forgotten: nothing reads it again.
  */
 export function ThemeRuntime({ children }: { readonly children: ReactNode }) {
   const client = useJ3Client();
@@ -89,6 +95,10 @@ export function ThemeRuntime({ children }: { readonly children: ReactNode }) {
   const known = listed && (!supported || state._tag === "ready");
   const look = supported ? serverLook : null;
   const own = usePreferences().themeId;
+  const held = holdsTheme(library);
+  useEffect(() => {
+    if (held) forgetThemeId();
+  }, [held]);
   const themeId = look?.theme ?? own;
   const appearance = look?.appearance ?? null;
   const shown = useMemo(() => shownTheme(themeId, library, known), [themeId, library, known]);

@@ -136,11 +136,22 @@ export function showAppearance(appearance: Appearance) {
 }
 
 /**
- * Keeps `themeId` as this browser's pick. The person picks one with
- * `usePickTheme`, which comes here.
+ * Keeps `themeId` as this browser's pick, shown while the server keeps no
+ * theme of the person's. The person picks one with `usePickTheme`, which
+ * comes here.
  */
 export function keepThemeId(themeId: ThemeId) {
   writeStored(KEYS.theme, themeId);
+  refresh();
+}
+
+/**
+ * Forgets this browser's own pick once the server keeps the person's theme,
+ * which every device shows from then on, so nothing reads it again.
+ */
+export function forgetThemeId() {
+  if (readRaw(KEYS.theme) === null) return;
+  writeStored(KEYS.theme, null);
   refresh();
 }
 

@@ -1,16 +1,37 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /**
- * The client's IndexedDB database. One record per key in each store, so two
+ * The client's IndexedDB databases. One record per key in each store, so two
  * tabs of the app never overwrite each other's records. Only pages of the
- * server's own origin can open it.
+ * server's own origin can open them.
+ *
+ * A store added later goes in a database of its own, never in a new version
+ * of one that exists: a tab of an older release still open on the same
+ * origin opens its databases at the version it knows, and a later version
+ * would refuse it every call until it reloads.
  */
 
-export type Store = "credentials" | "drafts" | "outbox";
+/** Each database by name, with the stores it holds, all at version 1. */
+const DATABASES = {
+  "j3-bots": ["credentials", "drafts", "outbox"],
+  // The picks of the person's look the server has not taken yet.
+  "j3-bots-look": ["look"],
+} as const;
 
-const NAME = "j3-bots";
+type DatabaseName = keyof typeof DATABASES;
+export type Store = (typeof DATABASES)[DatabaseName][number];
+
 const VERSION = 1;
-const STORES: ReadonlyArray<Store> = ["credentials", "drafts", "outbox"];
+
+/** The database that holds each store: every store is named once. */
+const HELD_IN: { readonly [S in Store]: DatabaseName } = {
+  credentials: "j3-bots",
+  drafts: "j3-bots",
+  outbox: "j3-bots",
+  look: "j3-bots-look",
+};
+
+const databaseOf = (store: Store): DatabaseName => HELD_IN[store];
 
 const done = <A>(request: IDBRequest<A>) =>
   new Promise<A>((resolve, reject) => {
@@ -25,16 +46,19 @@ const committed = (transaction: IDBTransaction) =>
     transaction.onabort = () => reject(transaction.error);
   });
 
-let opening: Promise<IDBDatabase> | null = null;
+const opening = new Map<DatabaseName, Promise<IDBDatabase>>();
 
-/** The open database. A failure to open is not kept: the next call tries again. */
-const database = (): Promise<IDBDatabase> => {
-  opening ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(NAME, VERSION);
+/** The open database that holds `store`. A failure to open is not kept: the next call tries again. */
+const database = (store: Store): Promise<IDBDatabase> => {
+  const name = databaseOf(store);
+  const open = opening.get(name);
+  if (open !== undefined) return open;
+  const opened = new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open(name, VERSION);
     request.onupgradeneeded = () => {
-      for (const store of STORES) {
-        if (!request.result.objectStoreNames.contains(store)) {
-          request.result.createObjectStore(store);
+      for (const each of DATABASES[name]) {
+        if (!request.result.objectStoreNames.contains(each)) {
+          request.result.createObjectStore(each);
         }
       }
     };
@@ -43,26 +67,27 @@ const database = (): Promise<IDBDatabase> => {
       // Another tab upgrading the database closes this connection; the next call reopens it.
       db.onversionchange = () => {
         db.close();
-        opening = null;
+        opening.delete(name);
       };
       resolve(db);
     };
     request.onerror = () => reject(request.error);
     request.onblocked = () => reject(new Error("The database is held open by an older tab"));
   }).catch((error: unknown) => {
-    opening = null;
+    opening.delete(name);
     throw error;
   });
-  return opening;
+  opening.set(name, opened);
+  return opened;
 };
 
 export async function get(store: Store, key: string): Promise<unknown> {
-  const transaction = (await database()).transaction(store, "readonly");
+  const transaction = (await database(store)).transaction(store, "readonly");
   return done(transaction.objectStore(store).get(key));
 }
 
 export async function getAll(store: Store): Promise<ReadonlyMap<string, unknown>> {
-  const transaction = (await database()).transaction(store, "readonly");
+  const transaction = (await database(store)).transaction(store, "readonly");
   const objects = transaction.objectStore(store);
   const [keys, values] = await Promise.all([done(objects.getAllKeys()), done(objects.getAll())]);
   const records = new Map<string, unknown>();
@@ -73,19 +98,19 @@ export async function getAll(store: Store): Promise<ReadonlyMap<string, unknown>
 }
 
 export async function put(store: Store, key: string, value: string): Promise<void> {
-  const transaction = (await database()).transaction(store, "readwrite");
+  const transaction = (await database(store)).transaction(store, "readwrite");
   transaction.objectStore(store).put(value, key);
   return committed(transaction);
 }
 
 export async function remove(store: Store, key: string): Promise<void> {
-  const transaction = (await database()).transaction(store, "readwrite");
+  const transaction = (await database(store)).transaction(store, "readwrite");
   transaction.objectStore(store).delete(key);
   return committed(transaction);
 }
 
 export async function clear(store: Store): Promise<void> {
-  const transaction = (await database()).transaction(store, "readwrite");
+  const transaction = (await database(store)).transaction(store, "readwrite");
   transaction.objectStore(store).clear();
   return committed(transaction);
 }
@@ -112,7 +137,7 @@ export const holding = ({ store, key, value }: IdbRecord): IdbExpectation => ({
 
 /**
  * Puts or deletes (`value: null`) each record of `changes`, all in one
- * transaction: every change or none. The transaction first reads each record
+ * transaction, so all in one database: every change or none. The transaction first reads each record
  * of `expected`, and writes nothing, resolving `false`, unless every one
  * holds what it expects.
  */
@@ -121,7 +146,13 @@ export async function commit(
   expected: ReadonlyArray<IdbExpectation> = [],
 ): Promise<boolean> {
   const stores = [...new Set([...changes, ...expected].map((record) => record.store))];
-  const transaction = (await database()).transaction(stores, "readwrite");
+  const [first] = stores;
+  if (first === undefined) return true;
+  // One transaction reaches one database: a commit never spans two.
+  if (stores.some((store) => databaseOf(store) !== databaseOf(first))) {
+    throw new Error("A commit spans stores of two databases");
+  }
+  const transaction = (await database(first)).transaction(stores, "readwrite");
   const finished = committed(transaction);
   let holds = true;
   let unread = expected.length;

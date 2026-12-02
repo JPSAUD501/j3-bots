@@ -275,6 +275,7 @@ const makeStorage = (options: StorageOptions, pairing: () => DeviceId | null) =>
   const tables = new Map<LocalTable, Map<string, string>>([
     ["drafts", new Map()],
     ["outbox", new Map()],
+    ["look", new Map()],
   ]);
   const table = (name: LocalTable) => tables.get(name) ?? new Map<string, string>();
   const watchers = new Set<Watcher>();

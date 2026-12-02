@@ -32,8 +32,8 @@ import { lineField } from "./ui/field";
  * person's marked, picked by choosing another, which every device of theirs
  * then shows (decision 0149). Under them, the one in use: what it is, who
  * made it, and for a saved one, Delete. The operator makes their own from
- * two colors. Only on a server that keeps themes; one from before 0.23.0
- * leaves the pick this device's own.
+ * two colors. A server that keeps no themes offers the built-ins alone, and
+ * one that keeps no look, from before 0.23.0, leaves the pick this device's own.
  */
 export function ThemeSettings({
   appearance,
@@ -43,7 +43,8 @@ export function ThemeSettings({
 }) {
   const themes = useShownThemes();
   const { theme } = usePreferences();
-  if (themes === null || !themes.themes.supported) return null;
+  // Until the roster says whether the server keeps themes, nothing is offered.
+  if (themes === null || (!themes.themes.supported && !themes.themes.known)) return null;
   return <Themes themes={themes} appearance={appearance ?? theme} />;
 }
 
@@ -95,10 +96,12 @@ function Themes({
         <span id={headingId} className="text-xs">
           {t("settings.themes")}
         </span>
-        <Button size="sm" variant="ghost-muted" onClick={() => setEditing({ _tag: "new" })}>
-          <PlusIcon aria-hidden />
-          {t("settings.themes.create")}
-        </Button>
+        {themes.themes.supported && (
+          <Button size="sm" variant="ghost-muted" onClick={() => setEditing({ _tag: "new" })}>
+            <PlusIcon aria-hidden />
+            {t("settings.themes.create")}
+          </Button>
+        )}
       </div>
       <div
         role="radiogroup"

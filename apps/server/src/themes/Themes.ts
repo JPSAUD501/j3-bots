@@ -12,6 +12,7 @@ import {
   ThemeId,
   ThemeLibrary,
   type ThemeMaker,
+  ThemePicked,
 } from "@j3-bots/contracts";
 import {
   DEFAULT_THEME_ID,
@@ -140,17 +141,23 @@ export class Themes extends Context.Service<
     }) => Effect.Effect<void, NotFound | Conflict>;
     /**
      * The person's theme, on every device, and the default a device of an
-     * older client starts with. `NotFound("theme")` for none.
+     * older client starts with. `NotFound("theme")` for none. Answers the
+     * library's revision that took it.
      */
+    readonly pickTheme: (input: {
+      readonly commandId: CommandId;
+      readonly themeId: ThemeId;
+    }) => Effect.Effect<ThemePicked, NotFound | Conflict>;
+    /** `pickTheme` for a client before 0.23.0, which is answered nothing. */
     readonly setDefault: (input: {
       readonly commandId: CommandId;
       readonly themeId: ThemeId;
     }) => Effect.Effect<void, NotFound | Conflict>;
-    /** The person's light, dark or the system's, on every device. */
+    /** The person's light, dark or the system's, on every device, as `pickTheme` answers. */
     readonly setAppearance: (input: {
       readonly commandId: CommandId;
       readonly appearance: Appearance;
-    }) => Effect.Effect<void, Conflict>;
+    }) => Effect.Effect<ThemePicked, Conflict>;
     /**
      * Saves a new theme a bot made, under `themeId`, with `background`
      * behind it. A bot never changes a saved theme: a person may have
@@ -205,8 +212,16 @@ export const layer = Layer.effect(
         default_theme: ThemeId,
         theme: Schema.NullOr(ThemeId),
         appearance: Schema.NullOr(Appearance),
+        themes_revision: ThemePicked.fields.revision,
       }),
-      execute: () => sql`SELECT default_theme, theme, appearance FROM settings`,
+      execute: () => sql`SELECT default_theme, theme, appearance, themes_revision FROM settings`,
+    });
+    const advancedRow = SqlSchema.findOne({
+      Request: Schema.Void,
+      Result: Schema.Struct({ themes_revision: ThemePicked.fields.revision }),
+      execute: () => sql`
+        UPDATE settings SET themes_revision = themes_revision + 1 RETURNING themes_revision
+      `,
     });
     const countRow = SqlSchema.findOne({
       Request: Schema.Void,
@@ -238,12 +253,22 @@ export const layer = Layer.effect(
         defaultTheme: look.default_theme,
         theme: look.theme,
         appearance: look.appearance,
+        revision: look.themes_revision,
       } satisfies ThemeLibrary;
     }).pipe(Effect.orDie);
 
     const current = yield* SubscriptionRef.make(yield* load);
     /** Tells subscribers the library as committed now; serialized, so the last read wins. */
     const publish = SubscriptionRef.updateEffect(current, () => load);
+
+    /**
+     * Moves the library to its next revision, in the transaction of the
+     * change it counts, and answers that revision.
+     */
+    const advance = advancedRow(undefined).pipe(
+      Effect.orDie,
+      Effect.map((row) => row.themes_revision),
+    );
 
     const find = (id: ThemeId) => findRow(id).pipe(Effect.orDie, Effect.map(Option.map(toSaved)));
 
@@ -290,6 +315,7 @@ export const layer = Layer.effect(
           made_by_bot = excluded.made_by_bot,
           updated_at = excluded.updated_at
       `.pipe(Effect.orDie);
+      yield* advance;
     });
 
     const save = Effect.fn("Themes.save")(function* (input: {
@@ -339,9 +365,34 @@ export const layer = Layer.effect(
           yield* sql`
             UPDATE settings SET theme = ${DEFAULT_THEME_ID} WHERE theme = ${input.themeId}
           `.pipe(Effect.orDie);
+          yield* advance;
         }),
       });
       yield* publish;
+    });
+
+    /** Makes `themeId` the person's theme and the default, at the revision it answers. */
+    const applyTheme = Effect.fn("Themes.applyTheme")(function* (themeId: ThemeId) {
+      if (!(yield* exists(themeId))) return yield* new NotFound({ resource: "theme" });
+      yield* sql`UPDATE settings SET default_theme = ${themeId}, theme = ${themeId}`.pipe(
+        Effect.orDie,
+      );
+      return { revision: yield* advance };
+    });
+
+    const pickTheme = Effect.fn("Themes.pickTheme")(function* (input: {
+      readonly commandId: CommandId;
+      readonly themeId: ThemeId;
+    }) {
+      const picked = yield* receipts.once({
+        commandId: input.commandId,
+        method: "theme.pick",
+        payload: input,
+        result: ThemePicked,
+        apply: applyTheme(input.themeId),
+      });
+      yield* publish;
+      return picked;
     });
 
     const setDefault = Effect.fn("Themes.setDefault")(function* (input: {
@@ -353,12 +404,7 @@ export const layer = Layer.effect(
         method: "theme.setDefault",
         payload: input,
         result: Schema.Void,
-        apply: Effect.gen(function* () {
-          if (!(yield* exists(input.themeId))) return yield* new NotFound({ resource: "theme" });
-          yield* sql`
-            UPDATE settings SET default_theme = ${input.themeId}, theme = ${input.themeId}
-          `.pipe(Effect.orDie);
-        }),
+        apply: Effect.asVoid(applyTheme(input.themeId)),
       });
       yield* publish;
     });
@@ -367,17 +413,18 @@ export const layer = Layer.effect(
       readonly commandId: CommandId;
       readonly appearance: Appearance;
     }) {
-      yield* receipts.once({
+      const picked = yield* receipts.once({
         commandId: input.commandId,
         method: "theme.setAppearance",
         payload: input,
-        result: Schema.Void,
-        apply: sql`UPDATE settings SET appearance = ${input.appearance}`.pipe(
-          Effect.orDie,
-          Effect.asVoid,
-        ),
+        result: ThemePicked,
+        apply: Effect.gen(function* () {
+          yield* sql`UPDATE settings SET appearance = ${input.appearance}`.pipe(Effect.orDie);
+          return { revision: yield* advance };
+        }),
       });
       yield* publish;
+      return picked;
     });
 
     const saveFromBot = Effect.fn("Themes.saveFromBot")(function* (input: {
@@ -454,6 +501,7 @@ export const layer = Layer.effect(
       exists,
       save,
       remove,
+      pickTheme,
       setDefault,
       setAppearance,
       saveFromBot,

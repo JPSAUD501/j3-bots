@@ -110,12 +110,22 @@ export function showAppearance(appearance: Appearance): void {
 }
 
 /**
- * Keeps `themeId` as this phone's pick. The person picks one with
- * `usePickTheme`, which comes here.
+ * Keeps `themeId` as this phone's pick, shown while the server keeps no theme
+ * of the person's. The person picks one with `usePickTheme`, which comes here.
  */
 export function keepThemeId(themeId: ThemeId): void {
   writeStored(KEYS.theme, themeId);
   update({ ...current, themeId });
+}
+
+/**
+ * Forgets this phone's own pick once the server keeps the person's theme,
+ * which every device shows from then on, so nothing reads it again.
+ */
+export function forgetThemeId(): void {
+  if (current.themeId === null) return;
+  writeStored(KEYS.theme, null);
+  update({ ...current, themeId: null });
 }
 
 export function setLanguage(language: LanguageChoice): void {

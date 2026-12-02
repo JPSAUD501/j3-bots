@@ -466,8 +466,13 @@ export interface ThemesClient {
     themeId?: ThemeId,
   ) => Promise<Actions.IntentResult<SavedTheme>>;
   readonly remove: (themeId: ThemeId) => Promise<Actions.IntentResult>;
+  /**
+   * The person's theme, on every device where the server keeps the look,
+   * kept on this device until it does; on any other server, done at once,
+   * left to the device.
+   */
   readonly pickTheme: (themeId: ThemeId) => Promise<Actions.IntentResult>;
-  /** On a server whose look has an appearance (`look`'s is not null). */
+  /** `pickTheme` for light, dark or the system's. */
   readonly pickAppearance: (appearance: Appearance) => Promise<Actions.IntentResult>;
   /** A saved theme's background image, at the revision the library names. */
   readonly background: (themeId: ThemeId, background: ThemeBackground) => Promise<DownloadResult>;

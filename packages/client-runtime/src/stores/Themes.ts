@@ -1,19 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type {
+import {
   Appearance,
+  type CommandError,
   CommandId,
-  SavedTheme,
-  ThemeDefinition,
+  DeviceId,
+  type SavedTheme,
+  type ThemeDefinition,
   ThemeId,
-  ThemeLibrary,
+  type ThemeLibrary,
+  type ThemePicked,
 } from "@j3-bots/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
-import { Connection } from "../connection/Connection.ts";
+import type { RpcClientError } from "effect/rpc/RpcClientError";
+import { Connection, type J3RpcClient } from "../connection/Connection.ts";
 import { Actions, type IntentResult, intentResult } from "../intents/Actions.ts";
-import { Cell, type Readable } from "../Store.ts";
+import { ClientStorage } from "../ports.ts";
+import { Cell, type Readable, waitFor } from "../Store.ts";
 import { Roster } from "./Roster.ts";
 import { loading, markStale, ready, type Synced } from "./synced.ts";
 
@@ -37,11 +46,19 @@ export interface Look {
   readonly appearance: Appearance | null;
 }
 
-/** A pick on its way: shown before the server has it, until the call fails or a library shows it. */
+/**
+ * A pick on its way: shown before the server has it, until the server
+ * refuses it, or a library at least as new as the revision that took it
+ * arrives.
+ */
 interface Picking<A> {
   readonly value: A;
-  /** Tells this pick from a later one of the same part. */
-  readonly pick: number;
+  /** The pick's command, sent again under the same id until the server answers it. */
+  readonly commandId: CommandId;
+  /** The library's revision that took it, once the server answered; null before. */
+  readonly took: number | null;
+  /** The pick as the device keeps it, to forget only while it is this pick; null when not kept. */
+  readonly record: string | null;
 }
 
 interface Picks {
@@ -51,31 +68,61 @@ interface Picks {
 
 const NO_PICKS: Picks = { theme: null, appearance: null };
 
-/** One part of the look: what a library says of it, and its pick. */
+/** A pick as the device keeps it until the server has it, for the pairing that made it. */
+interface StoredPick<A> {
+  readonly pairing: DeviceId;
+  readonly commandId: CommandId;
+  readonly value: A;
+}
+
+const StoredTheme = Schema.fromJsonString(
+  Schema.Struct({ pairing: DeviceId, commandId: CommandId, value: ThemeId }),
+);
+const StoredAppearance = Schema.fromJsonString(
+  Schema.Struct({ pairing: DeviceId, commandId: CommandId, value: Appearance }),
+);
+
+/** One part of the look: what a library says of it, its pick, and how both travel. */
 interface Part<A> {
-  readonly of: (library: ThemeLibrary) => A | null | undefined;
+  /** Its record in the device's `look` table. */
+  readonly key: "theme" | "appearance";
   readonly get: (picks: Picks) => Picking<A> | null;
   readonly set: (picks: Picks, picking: Picking<A> | null) => Picks;
+  readonly encode: (stored: StoredPick<A>) => string;
+  readonly decode: (record: string) => Option.Option<StoredPick<A>>;
+  readonly send: (
+    client: J3RpcClient,
+    value: A,
+    commandId: CommandId,
+  ) => Effect.Effect<ThemePicked, CommandError | RpcClientError>;
 }
 
 const THEME: Part<ThemeId> = {
-  of: (library) => library.theme,
+  key: "theme",
   get: (picks) => picks.theme,
   set: (picks, theme) => ({ ...picks, theme }),
+  encode: Schema.encodeSync(StoredTheme),
+  decode: Schema.decodeUnknownOption(StoredTheme),
+  send: (client, themeId, commandId) => client["theme.pick"]({ commandId, themeId }),
 };
 
 const APPEARANCE: Part<Appearance> = {
-  of: (library) => library.appearance,
+  key: "appearance",
   get: (picks) => picks.appearance,
   set: (picks, appearance) => ({ ...picks, appearance }),
+  encode: Schema.encodeSync(StoredAppearance),
+  decode: Schema.decodeUnknownOption(StoredAppearance),
+  send: (client, appearance, commandId) => client["theme.setAppearance"]({ commandId, appearance }),
 };
 
 /**
  * The themes the server keeps and the person's look (decisions 0104 and
  * 0149), kept live on every socket of a server whose roster snapshot says it
  * has them, and the person's changes to them. A pick shows at once, on this
- * device, while it goes to the server, and waits for a socket if there is
- * none; every other device shows it once the server has it.
+ * device, and is kept on it until the server has it: it waits for a socket,
+ * through a restart too, and the last pick of each part is the one sent.
+ * Every other device shows it once the server has it. A server that keeps no
+ * look, or no themes, leaves a pick to the device.
  */
 export class Themes extends Context.Service<
   Themes,
@@ -91,28 +138,44 @@ export class Themes extends Context.Service<
       themeId?: ThemeId,
     ) => Effect.Effect<IntentResult<SavedTheme>>;
     readonly remove: (themeId: ThemeId) => Effect.Effect<IntentResult>;
-    /** Shows `themeId` on every device of the person's, on a server that keeps the look. */
+    /**
+     * Shows `themeId` on every device of the person's, on a server that keeps
+     * the look; done at once on any other. Ends once the server answers.
+     */
     readonly pickTheme: (themeId: ThemeId) => Effect.Effect<IntentResult>;
-    /** Shows `appearance` on every device of the person's, on a server that keeps the look. */
+    /** `pickTheme` for light, dark or the system's. */
     readonly pickAppearance: (appearance: Appearance) => Effect.Effect<IntentResult>;
   }
 >()("@j3-bots/client-runtime/stores/Themes") {}
 
+/** A library from a server that keeps the person's look. */
+type KeptLibrary = ThemeLibrary & {
+  readonly theme: ThemeId | null;
+  readonly appearance: Appearance | null;
+  readonly revision: number;
+};
+
+const keepsLook = (library: ThemeLibrary): library is KeptLibrary =>
+  library.theme !== undefined && library.appearance !== undefined && library.revision !== undefined;
+
 /** The look `library` gives, with `picks` over it. */
 const lookOf = (library: ThemeLibrary, picks: Picks): Look =>
-  library.theme === undefined || library.appearance === undefined
-    ? { kept: false, theme: null, appearance: null }
-    : {
+  keepsLook(library)
+    ? {
         kept: true,
         theme: picks.theme?.value ?? library.theme,
         appearance: picks.appearance?.value ?? library.appearance,
-      };
+      }
+    : { kept: false, theme: null, appearance: null };
 
-/** `picks` once `library` arrived: a pick it shows is the server's now. */
-const settled = (picks: Picks, library: ThemeLibrary): Picks => ({
-  theme: picks.theme?.value === library.theme ? null : picks.theme,
-  appearance: picks.appearance?.value === library.appearance ? null : picks.appearance,
-});
+/** What became of a pick sent: taken at a revision, left to the device, or replaced by a later one. */
+type Delivery =
+  | { readonly _tag: "taken"; readonly revision: number }
+  | { readonly _tag: "device" }
+  | { readonly _tag: "replaced" };
+
+const ON_DEVICE: Delivery = { _tag: "device" };
+const REPLACED: Delivery = { _tag: "replaced" };
 
 export const layer = Layer.effect(
   Themes,
@@ -120,9 +183,11 @@ export const layer = Layer.effect(
     const connection = yield* Connection;
     const actions = yield* Actions;
     const roster = yield* Roster;
+    const storage = yield* ClientStorage;
     const state = new Cell<Synced<ThemeLibrary>>(loading);
     const picks = new Cell<Picks>(NO_PICKS);
-    let lastPick = 0;
+    // One pick of a part goes to the server at a time, so the server takes them in order.
+    const sending = { theme: Semaphore.makeUnsafe(1), appearance: Semaphore.makeUnsafe(1) };
 
     const look = new Cell<Look | null>(null);
     const showLook = () => {
@@ -142,12 +207,41 @@ export const layer = Layer.effect(
     state.subscribe(showLook);
     picks.subscribe(showLook);
 
-    const arrived = (library: ThemeLibrary) =>
-      Effect.sync(() => {
-        // The library first: a pick it settles shows the same from it.
-        state.set(ready(library));
-        picks.set(settled(picks.get(), library));
-      });
+    /** Forgets the pick kept as `record` under `key`, unless a later pick took its place there. */
+    const forget = (key: Part<unknown>["key"], record: string | null) =>
+      record === null
+        ? Effect.void
+        : storage
+            .commit([{ table: "look", key, value: null }], [{ table: "look", key, value: record }])
+            .pipe(
+              Effect.asVoid,
+              Effect.catchTag("LocalStorageError", (error) =>
+                Effect.logWarning("A pick the server has stays in local storage", error),
+              ),
+            );
+
+    /** Puts `next` in the place of `picking`, while it is still `part`'s pick. Answers whether it was. */
+    const replace = <A>(part: Part<A>, picking: Picking<A>, next: Picking<A> | null) => {
+      if (part.get(picks.get())?.commandId !== picking.commandId) return false;
+      picks.update((current) => part.set(current, next));
+      return true;
+    };
+
+    /** Lets go of `part`'s pick once the server answered it and `library` is at least as new. */
+    const settle = Effect.fnUntraced(function* <A>(part: Part<A>, library: ThemeLibrary) {
+      const picking = part.get(picks.get());
+      if (picking === null || picking.took === null) return;
+      if (library.revision === undefined || library.revision < picking.took) return;
+      replace(part, picking, null);
+      yield* forget(part.key, picking.record);
+    });
+
+    const arrived = Effect.fnUntraced(function* (library: ThemeLibrary) {
+      // The library first: a pick it settles shows the same from it, or gives way to a later one.
+      state.set(ready(library));
+      yield* settle(THEME, library);
+      yield* settle(APPEARANCE, library);
+    });
 
     yield* connection
       .eachSession((client) =>
@@ -185,46 +279,98 @@ export const layer = Layer.effect(
     });
 
     /**
-     * Shows `value` as `part` of the look at once, and has the server keep
-     * it with `send`, until a library shows it. A failure shows the server's
-     * again; a later pick of the same part takes this one's place.
+     * Has the server keep `picking` as `part` of the look, on the first socket
+     * whose server's library says it keeps the look, unless a later pick took
+     * its place by then. A refusal shows the server's look again; a server
+     * that keeps no look leaves the pick to the device.
      */
-    const picked = Effect.fn("Themes.picked")(function* <A>(
+    const deliver = Effect.fn("Themes.deliver")(function* <A>(part: Part<A>, picking: Picking<A>) {
+      const exit = yield* connection
+        .call((client) =>
+          Effect.gen(function* () {
+            if (!(yield* roster.themesOn(client))) return ON_DEVICE;
+            // This socket's library says whether its server keeps the look.
+            const current = yield* waitFor(
+              state,
+              (synced) => synced._tag === "ready" && !synced.stale,
+            );
+            if (current._tag !== "ready" || !keepsLook(current.value)) return ON_DEVICE;
+            if (part.get(picks.get())?.commandId !== picking.commandId) return REPLACED;
+            const { revision } = yield* part.send(client, picking.value, picking.commandId);
+            return { _tag: "taken", revision } satisfies Delivery;
+          }),
+        )
+        .pipe(sending[part.key].withPermits(1), Effect.exit);
+      if (Exit.isSuccess(exit) && exit.value._tag === "taken") {
+        if (replace(part, picking, { ...picking, took: exit.value.revision })) {
+          const current = state.get();
+          if (current._tag === "ready") yield* settle(part, current.value);
+        }
+      } else if (!Exit.isSuccess(exit) || exit.value._tag === "device") {
+        if (replace(part, picking, null)) yield* forget(part.key, picking.record);
+      }
+      return intentResult(Exit.asVoid(exit));
+    });
+
+    /** Shows `value` as `part` of the look at once, keeps it on the device, and delivers it. */
+    const picked = Effect.fn("Themes.picked")(function* <A>(part: Part<A>, value: A) {
+      const commandId = yield* actions.commandId;
+      const pairing = connection.pairing.get();
+      const record = pairing === null ? null : part.encode({ pairing, commandId, value });
+      const picking: Picking<A> = { value, commandId, took: null, record };
+      picks.update((current) => part.set(current, picking));
+      if (record !== null) {
+        yield* storage
+          .write("look", part.key, record)
+          .pipe(
+            Effect.catchTag("LocalStorageError", (error) =>
+              Effect.logWarning("A pick is not kept for the next launch", error),
+            ),
+          );
+      }
+      return yield* deliver(part, picking);
+    });
+
+    /**
+     * Takes up the pick of `part` the device kept for `pairing`, as a launch
+     * before this one left it, and delivers it. One this launch already made
+     * a later pick over goes, and so does one of another pairing, which ended.
+     */
+    const resume = Effect.fnUntraced(function* <A>(
       part: Part<A>,
-      value: A,
-      send: (commandId: CommandId) => Effect.Effect<IntentResult>,
+      records: ReadonlyMap<string, string>,
+      pairing: DeviceId,
     ) {
-      lastPick += 1;
-      const pick = lastPick;
-      picks.update((current) => part.set(current, { value, pick }));
-      const result = yield* send(yield* actions.commandId);
-      picks.update((current) => {
-        const picking = part.get(current);
-        if (picking === null || picking.pick !== pick) return current;
-        // The answer can come before the library that shows the pick, or
-        // after it: the pick stays until a library shows it, unless one did.
-        const library = state.get();
-        const shown = library._tag === "ready" && part.of(library.value) === value;
-        return result._tag === "failed" || shown ? part.set(current, null) : current;
+      const record = records.get(part.key);
+      if (record === undefined) return;
+      const made = part.get(picks.get());
+      if (made !== null) {
+        if (made.record !== record) yield* forget(part.key, record);
+        return;
+      }
+      const stored = part.decode(record);
+      if (Option.isNone(stored) || stored.value.pairing !== pairing) {
+        return yield* forget(part.key, record);
+      }
+      const { value, commandId } = stored.value;
+      const picking: Picking<A> = { value, commandId, took: null, record };
+      picks.update((current) => part.set(current, picking));
+      yield* deliver(part, picking);
+    });
+
+    yield* Effect.gen(function* () {
+      const pairing = yield* waitFor(connection.pairing, (held): held is DeviceId => held !== null);
+      const records = yield* storage.readAll("look");
+      yield* Effect.all([resume(THEME, records, pairing), resume(APPEARANCE, records, pairing)], {
+        concurrency: "unbounded",
+        discard: true,
       });
-      return result;
-    });
-
-    const pickTheme = Effect.fn("Themes.pickTheme")(function* (themeId: ThemeId) {
-      return yield* picked(THEME, themeId, (commandId) =>
-        connection
-          .call((client) => client["theme.setDefault"]({ commandId, themeId }))
-          .pipe(Effect.exit, Effect.map(intentResult)),
-      );
-    });
-
-    const pickAppearance = Effect.fn("Themes.pickAppearance")(function* (appearance: Appearance) {
-      return yield* picked(APPEARANCE, appearance, (commandId) =>
-        connection
-          .call((client) => client["theme.setAppearance"]({ commandId, appearance }))
-          .pipe(Effect.exit, Effect.map(intentResult)),
-      );
-    });
+    }).pipe(
+      Effect.catchTag("LocalStorageError", (error) =>
+        Effect.logWarning("The picks kept on the device could not be read", error),
+      ),
+      Effect.forkScoped,
+    );
 
     return Themes.of({
       supported: roster.themes,
@@ -232,8 +378,10 @@ export const layer = Layer.effect(
       look,
       save,
       remove,
-      pickTheme,
-      pickAppearance,
+      pickTheme: Effect.fn("Themes.pickTheme")((themeId: ThemeId) => picked(THEME, themeId)),
+      pickAppearance: Effect.fn("Themes.pickAppearance")((appearance: Appearance) =>
+        picked(APPEARANCE, appearance),
+      ),
     });
   }),
 );
