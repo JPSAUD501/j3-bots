@@ -40,6 +40,7 @@ import {
   until,
 } from "../testing/turns.ts";
 import { ARCHIVED_DATABASE, MANIFEST, ManifestJson } from "./archive.ts";
+import { MessageSearch } from "../search/MessageSearch.ts";
 import { exportHome } from "./Export.ts";
 import { importHome } from "./Import.ts";
 import { importMark } from "./importMark.ts";
@@ -319,6 +320,17 @@ it.effect(
           entry._tag === "message" ? [entry.text] : [],
         );
         assert.include(texts, "Remember the blue door");
+        // Its words are searchable here as they were there.
+        const found = yield* (yield* MessageSearch).search({
+          query: "blue door",
+          scope: { _tag: "person" },
+          offset: 0,
+          limit: 10,
+        });
+        assert.deepStrictEqual(
+          found.hits.map((hit) => hit.target),
+          [{ _tag: "conversation", botId: from.ana }],
+        );
         const revealed = yield* (yield* Secrets).reveal({
           id: SECRET,
           field: "value",

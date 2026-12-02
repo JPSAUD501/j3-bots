@@ -60,6 +60,8 @@ export function ConversationScreen({ navigation, route }: Props) {
       onGone={() => navigation.popTo("roster")}
       compose={route.params.compose === true}
       onComposed={() => navigation.setParams({ compose: undefined })}
+      at={route.params.at}
+      onShown={() => navigation.setParams({ at: undefined })}
     />
   );
 }

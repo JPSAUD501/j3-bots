@@ -8,6 +8,7 @@ import {
   type FormValues,
   Invalid,
   J3Rpcs,
+  MESSAGE_SEARCH_PAGE,
   NotFound,
   type ProviderId,
   type SecretId,
@@ -79,6 +80,7 @@ import { AppData } from "../apps/AppData.ts";
 import { BotApps } from "../apps/BotApps.ts";
 import { ExtensionAsks } from "../browser/ExtensionAsks.ts";
 import { Bookmarks } from "../bookmarks/Bookmarks.ts";
+import { MessageSearch } from "../search/MessageSearch.ts";
 import { Pins } from "../pins/Pins.ts";
 import { ConnectorInputs } from "../connectors/ConnectorInputs.ts";
 import { Management } from "../tools/Management.ts";
@@ -110,6 +112,7 @@ export const handlers = J3Rpcs.toLayer(
     const skills = yield* Skills;
     const themes = yield* Themes;
     const bookmarks = yield* Bookmarks;
+    const messageSearch = yield* MessageSearch;
     const botApps = yield* BotApps;
     const extensionAsks = yield* ExtensionAsks;
     const appData = yield* AppData;
@@ -557,6 +560,13 @@ export const handlers = J3Rpcs.toLayer(
       "bookmark.edit": (input) => bookmarks.edit(input),
       "bookmark.move": (input) => bookmarks.move(input),
       "bookmark.delete": (input) => bookmarks.remove(input),
+      "messages.search": ({ query, offset }) =>
+        messageSearch.search({
+          query,
+          scope: { _tag: "person" },
+          offset,
+          limit: MESSAGE_SEARCH_PAGE,
+        }),
       // Any paired device may: it holds the operator's authority, and only the server's own route changes.
       "tailscale.status": () => tailscale.status,
       "tailscale.turnOn": () => tailscale.turnOn,

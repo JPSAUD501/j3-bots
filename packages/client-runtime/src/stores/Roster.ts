@@ -4,6 +4,7 @@ import type {
   BotId,
   EntryOrder,
   EntryTarget,
+  MessageSearchPage,
   Pins,
   PinsVersion,
   RoomId,
@@ -190,6 +191,20 @@ export class Roster extends Context.Service<
     /** `themesOn` for `apps`: whether the server behind `client` keeps bot apps. */
     readonly appsOn: (client: J3RpcClient) => Effect.Effect<boolean>;
     /**
+     * Whether the server searches the words of messages (`messageSearch`,
+     * decision 0153), as its latest roster snapshot says. Only then does a
+     * client's search show the messages it finds.
+     */
+    readonly messageSearch: Readable<boolean>;
+    /**
+     * One page of the messages that hold `query`'s words, after the first
+     * `offset` (`messages.search`). Only while `messageSearch` is true.
+     */
+    readonly searchMessages: (
+      query: string,
+      offset: number,
+    ) => Effect.Effect<IntentResult<MessageSearchPage>>;
+    /**
      * The Pinned strip, first to last, bots, rooms and apps together
      * (decision 0132), or null from a server that does not order it: the
      * client then pins as `Bot.pinned` and `Room.pinned` say.
@@ -274,6 +289,7 @@ export const layer = Layer.effect(
     const cards = new Cell(false);
     const computers = new Cell(false);
     const apps = new Cell(false);
+    const messageSearch = new Cell(false);
     // The strip with its version, which an arrangement names: one value, so
     // nothing ever reads the one without the other as it was with it.
     const strip = new Cell<{ readonly pins: Pins; readonly version: PinsVersion } | null>(null);
@@ -329,6 +345,7 @@ export const layer = Layer.effect(
                     cards.set(frame.cards === true);
                     computers.set(frame.computers === true);
                     apps.set(frame.apps === true);
+                    messageSearch.set(frame.messageSearch === true);
                     strip.set(
                       frame.pins === undefined
                         ? null
@@ -393,6 +410,15 @@ export const layer = Layer.effect(
           ),
         );
       });
+    const searchMessages = Effect.fn("Roster.searchMessages")(function* (
+      query: string,
+      offset: number,
+    ) {
+      return yield* connection
+        .call((client) => client["messages.search"]({ query, offset }))
+        .pipe(Effect.exit, Effect.map(intentResult));
+    });
+
     const stopRoom = roomStopping(false);
     const forceStopRoom = roomStopping(true);
 
@@ -528,6 +554,8 @@ export const layer = Layer.effect(
         const last = yield* waitFor(snapshotOf, (now) => now?.client === client);
         return last?.apps === true;
       }),
+      messageSearch,
+      searchMessages,
       pins,
       arrangePins,
       stop,

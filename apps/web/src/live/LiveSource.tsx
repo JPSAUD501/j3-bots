@@ -1540,6 +1540,7 @@ function LiveShell({
   const providerSetup = localProviderSetup(j3);
   const secrets = useReadable(j3.secrets.view);
   const telegramSupported = useReadable(j3.telegram.supported);
+  const messageSearch = useReadable(j3.messageSearch);
   const telegramState = useReadable(j3.telegram.state);
   const personLogins = useReadable(j3.personLogins);
   const addresses = useReadable(j3.addresses);
@@ -1582,6 +1583,7 @@ function LiveShell({
     engineStale: engine._tag === "ready" && engine.stale,
     signIns,
     secrets,
+    searchMessages: messageSearch ? j3.searchMessages : null,
     telegram: {
       supported: telegramSupported,
       status: telegramState._tag === "ready" ? telegramState.value : null,

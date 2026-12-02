@@ -23,6 +23,7 @@ import {
   BROWSER_TEMPLATE,
   CONNECTORS_TEMPLATE,
 } from "./instructions.ts";
+import { type MessageSearchResult, renderMessageSearchWithNonce } from "./messageSearch.ts";
 import {
   renderRoomMovedOnWithNonce,
   renderRoomReadWithNonce,
@@ -647,6 +648,43 @@ const SAMPLE_ROOM_READS: ReadonlyArray<RoomRead> = [
   },
 ];
 
+const SAMPLE_SEARCHES: ReadonlyArray<MessageSearchResult> = [
+  { at, timeZone, query: "text", messages: [], skipped: 0, more: false },
+  { at, timeZone, query: "text", messages: [], skipped: 10, more: false },
+  {
+    at,
+    timeZone,
+    query: "text",
+    messages: [
+      {
+        place: { type: "conversation" },
+        author: { type: "user", name: "Name" },
+        at,
+        text: "text",
+        files: [],
+      },
+      {
+        place: { type: "telegram" },
+        author: { type: "user", name: "Name" },
+        at,
+        text: "text",
+        files: [],
+        forwardedFrom: { kind: "person", name: "Other" },
+      },
+      { place: { type: "telegram" }, author: { type: "you" }, at, text: "text", files: ["a.pdf"] },
+      {
+        place: { type: "room", ...SAMPLE_ROOM, archived: true },
+        author: { type: "teammate", teammate },
+        at,
+        text: "text",
+        files: [],
+      },
+    ],
+    skipped: 0,
+    more: true,
+  },
+];
+
 const SAMPLE_APP = { id: "bapp_0", name: "Shopping", version: 2 };
 
 const SAMPLE_APP_RECORDS: ReadonlyArray<AppDataRecord> = [
@@ -747,6 +785,7 @@ const fingerprint = (): string => {
       renderConnectorResultWithNonce(result, "000000000000"),
     ),
     ...SAMPLE_ROOM_READS.map((read) => renderRoomReadWithNonce(read, "000000000000")),
+    ...SAMPLE_SEARCHES.map((search) => renderMessageSearchWithNonce(search, "000000000000")),
     renderRoomMovedOnWithNonce(
       { at, timeZone, room: SAMPLE_ROOM, entries: SAMPLE_ROOM_ENTRIES, omitted: 1 },
       "000000000000",

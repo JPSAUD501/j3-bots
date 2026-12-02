@@ -61,6 +61,8 @@ interface TelegramHistoryProps {
   readonly headingId?: string;
   /** The pane's own element, which tells whether something lies over it. */
   readonly regionRef?: Ref<HTMLDivElement>;
+  /** A message to bring into view once the history is read, as a search opens it: `Timeline`'s `openAt`. */
+  readonly openAt?: EntryId | null;
 }
 
 /**
@@ -88,6 +90,7 @@ export function TelegramHistory({
   headingRef,
   headingId,
   regionRef,
+  openAt = null,
 }: TelegramHistoryProps) {
   const { t } = useI18n();
   const { name } = bot.profile;
@@ -265,6 +268,7 @@ export function TelegramHistory({
                 }}
                 recordScreen={null}
                 readOnly={{ actions, cardNote: t("telegram.history.cardBoth"), under }}
+                openAt={openAt}
               />
             </div>
           </div>

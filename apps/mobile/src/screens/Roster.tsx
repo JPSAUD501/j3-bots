@@ -17,8 +17,13 @@ import {
   rosterKeyOf,
   rosterKeyText,
 } from "@j3-bots/client-runtime/presentation";
-import { useJ3Client, usePairs, useReadable } from "@j3-bots/client-runtime/react";
-import type { RosterItem, RosterItemKey, Section } from "@j3-bots/contracts";
+import {
+  useJ3Client,
+  useMessageSearch,
+  usePairs,
+  useReadable,
+} from "@j3-bots/client-runtime/react";
+import type { EntryId, RosterItem, RosterItemKey, Section } from "@j3-bots/contracts";
 import { layout, stage } from "@j3-bots/design-tokens";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -60,6 +65,7 @@ import {
   rowLayout,
   useRowMotion,
 } from "../components/Reorder.tsx";
+import { MessageHits } from "../components/MessageHits.tsx";
 import { PairRow } from "../components/PairRow.tsx";
 import { RosterRow } from "../components/RosterRow.tsx";
 import { useTitleLines } from "../components/titleLines.tsx";
@@ -72,7 +78,13 @@ import { ConversationView, Gone } from "../conversation/ConversationView.tsx";
 import { useI18n } from "../i18n.ts";
 import { Onboarding } from "../onboarding/Onboarding.tsx";
 import { useSideBySide } from "../layout.ts";
-import { asItWas, type Navigation, type Screens, useOpenConversation } from "../navigation.tsx";
+import {
+  asItWas,
+  type Navigation,
+  type Screens,
+  useOpenConversation,
+  useOpenMessage,
+} from "../navigation.tsx";
 import { pickTemplate } from "../template/opened.ts";
 import { useBots } from "../presentation.tsx";
 import { PressScale } from "../press.tsx";
@@ -162,6 +174,8 @@ export function RosterScreen({ navigation, route }: Props) {
             onClose={() => navigation.setParams({ item: undefined })}
             compose={route.params?.compose === true}
             onComposed={() => navigation.setParams({ compose: undefined })}
+            at={route.params?.at}
+            onShown={() => navigation.setParams({ at: undefined })}
           />
         )}
       </View>
@@ -191,7 +205,8 @@ interface PressedSection {
  * avatars, then the rows in no section, then each section, then the way
  * behind the scenes, to the bots and rooms there and the pairs of bots that
  * wrote each other. A search lists only what matches, those behind the scenes
- * too, as rows, then the pairs either of whose bots matches. A long press on a bot, a
+ * too, as rows, then the pairs either of whose bots matches, then the
+ * messages whose words match (`MessageHits`). A long press on a bot, a
  * room, a pair or a section's header opens its menu.
  */
 function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
@@ -246,6 +261,12 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
   const [scroll] = useState(listScroll);
   const searched = query.trim();
   const searching = searched !== "";
+  const openMessage = useOpenMessage();
+  const searchesMessages = useReadable(client.messageSearch);
+  const messages = useMessageSearch(searchesMessages ? client.searchMessages : null, query);
+  const foundNoMessage =
+    messages.view._tag === "none" ||
+    (messages.view._tag === "found" && messages.view.groups.length === 0);
   // Beside a conversation the roster is its column's width.
   const width = sideBySide ? layout.rosterWidth : windowWidth;
   // A search finds bots and rooms behind the scenes too, in the order the web lists what it finds.
@@ -516,12 +537,24 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
             data={entries}
             keyExtractor={(entry) => entry.key}
             ListEmptyComponent={
-              <View className="items-center gap-3 px-6 py-12">
-                <StateMark icon={searching ? SearchX : Bot} />
-                <Body>
-                  {searching ? t("roster.noMatch", { query: query.trim() }) : t("roster.empty")}
-                </Body>
-              </View>
+              searching && !foundNoMessage ? undefined : (
+                <View className="items-center gap-3 px-6 py-12">
+                  <StateMark icon={searching ? SearchX : Bot} />
+                  <Body>
+                    {searching ? t("roster.noMatch", { query: query.trim() }) : t("roster.empty")}
+                  </Body>
+                </View>
+              )
+            }
+            ListFooterComponent={
+              searching ? (
+                <MessageHits
+                  view={messages.view}
+                  onOpen={openMessage}
+                  onMore={messages.loadMore}
+                  onRetry={messages.retry}
+                />
+              ) : undefined
             }
             CellRendererComponent={ReorderCell}
             renderScrollComponent={keptScroll}
@@ -680,6 +713,8 @@ function Pane({
   onClose,
   compose,
   onComposed,
+  at,
+  onShown,
 }: {
   readonly item: RosterItemKey;
   readonly onOpenDetails: () => void;
@@ -687,6 +722,9 @@ function Pane({
   /** Its composer takes the focus (`useComposeIn`). */
   readonly compose: boolean;
   readonly onComposed: () => void;
+  /** A message it shows (`useOpenMessage`). */
+  readonly at: EntryId | undefined;
+  readonly onShown: () => void;
 }) {
   const found = useRosterItem(key);
   const openConversation = useOpenConversation();
@@ -701,6 +739,8 @@ function Pane({
       onGone={onClose}
       compose={compose}
       onComposed={onComposed}
+      at={at}
+      onShown={onShown}
     />
   );
 }

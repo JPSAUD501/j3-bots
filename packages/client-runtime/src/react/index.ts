@@ -350,6 +350,7 @@ export {
   useConnectorSignIn,
 } from "./connectorSignIn.ts";
 export { useTurnAnnouncement } from "./turn.ts";
+export { type MessageSearchView, type SearchMessages, useMessageSearch } from "./messageSearch.ts";
 export { type PageUseHandle, usePageUse } from "./pageUse.ts";
 export { useRefusedInput } from "./refusedInput.ts";
 export { type Answer, useAnswer } from "./answer.ts";

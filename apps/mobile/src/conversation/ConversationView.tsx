@@ -364,6 +364,8 @@ export function ConversationView({
   onGone,
   compose = false,
   onComposed,
+  at,
+  onShown,
 }: {
   readonly item: RosterItem;
   /** On a phone, back to the roster; beside the roster there is none. */
@@ -382,6 +384,12 @@ export function ConversationView({
    */
   readonly compose?: boolean;
   readonly onComposed?: () => void;
+  /**
+   * A message to show, as a search's hit opens the conversation at it: read
+   * back to it once the conversation is read; `onShown` is told once it is asked.
+   */
+  readonly at?: EntryId | undefined;
+  readonly onShown?: () => void;
 }) {
   const ctx = usePresentation();
   const { t } = ctx.i18n;
@@ -547,6 +555,19 @@ export function ConversationView({
     },
     [show, target, navigation],
   );
+  // The message it is asked to show, once the conversation is read; the same one again when asked again.
+  const ready = state?.phase === "ready";
+  const shownAt = useRef<EntryId | undefined>(undefined);
+  useEffect(() => {
+    if (at === undefined) {
+      shownAt.current = undefined;
+      return;
+    }
+    if (!ready || shownAt.current === at) return;
+    shownAt.current = at;
+    void show(at);
+    onShown?.();
+  }, [at, ready, show, onShown]);
   // Asked to, the composer takes the focus once the conversation is in view.
   useEffect(() => {
     if (!compose || !inView) return;

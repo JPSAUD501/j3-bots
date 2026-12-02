@@ -952,6 +952,8 @@ function PlainRoster({ items }: { items: ReadonlyArray<RosterItem> }) {
           strip={null}
           pinned={quietPinned}
           folded={folded}
+          searchMessages={null}
+          onOpenMessage={nothing}
         />
       </div>
     </RosterProvider>
@@ -1343,6 +1345,14 @@ function RosterFrame() {
           unpinApp: (appId) => void source.intents.botApps.update(appId, { pinned: false }),
           arrange: source.intents.arrangePins,
         }}
+        searchMessages={source.data.searchMessages}
+        onOpenMessage={(target) =>
+          setSelected(
+            target._tag === "room"
+              ? { _tag: "room", roomId: target.roomId }
+              : { _tag: "bot", botId: target.botId },
+          )
+        }
         folded={folded}
       />
     </div>
@@ -8277,6 +8287,7 @@ function ShellFrame({
   const [browserTarget, setBrowserTarget] = useState<BrowserTabRef | "front" | null>(
     browser ? "front" : null,
   );
+  const [at, setAt] = useState<EntryId | null>(null);
   return (
     // One app, one memory of a sign-in asked for: the first run's carries into the conversation.
     <AiSessionProvider>
@@ -8294,6 +8305,7 @@ function ShellFrame({
             setApps(null);
             setBrowserTarget(null);
             setTelegramOpen(false);
+            setAt(null);
           },
           setDetailsOpen: (open) => {
             setDetailsOpen(open);
@@ -8333,6 +8345,20 @@ function ShellFrame({
               setPair(null);
               setApps(null);
             }),
+          at,
+          openMessage: (target, entryId) => {
+            setSelected(
+              target._tag === "room"
+                ? { _tag: "room", roomId: target.roomId }
+                : { _tag: "bot", botId: target.botId },
+            );
+            setPair(null);
+            setApps(null);
+            setDetailsOpen(false);
+            setBrowserTarget(null);
+            setTelegramOpen(target._tag === "telegram");
+            setAt(entryId);
+          },
           pair,
           openPair,
           pairLink: (botIds) => rowButton(() => openPair(botIds, null)),

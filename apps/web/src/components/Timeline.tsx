@@ -22,7 +22,15 @@ import type {
   WorkStep,
 } from "@j3-bots/contracts";
 import { InfoIcon } from "lucide-react";
-import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type {
   IntentResult,
   MentionLabel,
@@ -215,6 +223,12 @@ interface TimelineProps {
    * stands under each question and approval that waits on the operator.
    */
   readonly readOnly?: ReadOnlyTimeline;
+  /**
+   * A message to bring into view once the timeline holds what was read of
+   * its conversation, as a quote's card does: the message a search found,
+   * opened from the search (decision 0153). Null for none.
+   */
+  readonly openAt?: EntryId | null;
 }
 
 /** What a timeline the operator only reads offers on its messages and cards. */
@@ -250,6 +264,7 @@ export function Timeline({
   quotes,
   recordScreen,
   readOnly,
+  openAt = null,
 }: TimelineProps) {
   const bots = useBots();
   const rooms = useRooms();
@@ -301,6 +316,11 @@ export function Timeline({
     )
       ? goingTo
       : null;
+  // Opened at a message: read back to it as a quote's card does.
+  const openMessage = useEffectEvent((entryId: EntryId) => void goToQuote(entryId));
+  useEffect(() => {
+    if (openAt !== null) openMessage(openAt);
+  }, [openAt]);
   useLayoutEffect(() => {
     if (goingToRow === null) return;
     const row = own.current?.querySelector(`[data-seen-id="${CSS.escape(goingToRow)}"]`);

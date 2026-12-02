@@ -100,6 +100,7 @@ export {
   MANAGEMENT_REFUSED,
   type McpTool,
   NO_TURN_REFUSAL,
+  MESSAGE_SEARCH_COUNT,
   ROOM_READ_COUNT,
   SECRET_ASK_EXISTS,
   SECRET_ASK_SHOWN,
@@ -140,6 +141,15 @@ export {
   type AppDataRecord,
   renderAppData,
 } from "./appData.ts";
+export {
+  type FoundMessage,
+  type FoundPlace,
+  MESSAGE_SEARCH_LIMIT,
+  messageSearchFits,
+  type MessageSearchResult,
+  renderMessageSearch,
+  renderMessageSearchWithNonce,
+} from "./messageSearch.ts";
 export {
   renderRoomMovedOn,
   renderRoomRead,

@@ -45,6 +45,8 @@ function Harness() {
           keepBrowser: () => {},
           openBrowserOf: () => {},
           rowLink: () => rowButton,
+          at: null,
+          openMessage: () => {},
           pair: null,
           openPair: () => {},
           pairLink: () => rowButton,

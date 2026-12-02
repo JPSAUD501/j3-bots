@@ -19,6 +19,7 @@ import {
   MAX_PINS,
   MAX_REACTION_LENGTH,
   MAX_SECRET_ASK_NOTE_LENGTH,
+  MAX_SEARCH_QUERY_LENGTH,
   MAX_SECRET_NAME_LENGTH,
   MAX_YES_HOURS,
   MAX_VISUAL_BYTES,
@@ -414,6 +415,28 @@ const StartRoomInput = toolInput({
       "true puts the room in your user's conversation list. false puts it behind the scenes: out of their list, where it still works, still notifies them and stays one tap away. Left out, a room your user is in is listed and a room of bots only is behind the scenes.",
     ),
   ),
+});
+
+/** How many messages `search_messages` shows when the bot names no `count`, and the most it may. */
+export const MESSAGE_SEARCH_COUNT = { default: 10, max: 30 } as const;
+
+const SearchMessagesInput = toolInput({
+  query: described(
+    text(1, MAX_SEARCH_QUERY_LENGTH),
+    "The words to look for. Each is found at the start of a word, ignoring case and accents, and every one must be in the same message.",
+  ),
+  count: Schema.optionalKey(
+    described(
+      Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MESSAGE_SEARCH_COUNT.max })),
+      `How many messages to show at most. Defaults to ${MESSAGE_SEARCH_COUNT.default}.`,
+    ).annotate({ default: MESSAGE_SEARCH_COUNT.default }),
+  ).pipe(Schema.withDecodingDefaultKey(Effect.succeed(MESSAGE_SEARCH_COUNT.default))),
+  skip: Schema.optionalKey(
+    described(
+      Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+      "How many of the best matches to skip, to read the next ones. Defaults to 0.",
+    ).annotate({ default: 0 }),
+  ).pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 });
 
 /** How many messages `read_room` shows when the bot names no `count`, and the most it may. */
@@ -1627,6 +1650,14 @@ export const tools = {
       BOT_ONLY,
     ],
     ReadRoomInput,
+  ),
+  search_messages: define(
+    "search_messages",
+    [
+      "Search the words of the messages in your conversation with your user, your Telegram conversation with them, and the rooms you are a member of, archived ones included.",
+      "Returns the messages that match, best match first, each with where it was said, its author, its time and the names of its files, and whether more match.",
+    ],
+    SearchMessagesInput,
   ),
   start_room: define(
     "start_room",
