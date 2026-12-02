@@ -6,6 +6,7 @@ import type {
   BotId,
   BrowserTabRef,
   EntryId,
+  EntryTarget,
   LittleOne,
   MessageQuote,
   PairBotIds,
@@ -145,6 +146,13 @@ interface ShellNavigation {
    * one it opened on, so a reload shows it again. Not a step Back goes through.
    */
   readonly keepBrowser: (tab: BrowserTabRef) => void;
+  /**
+   * The message a search found that the conversation shown, or its Telegram
+   * history, was opened at (decision 0153); null for none.
+   */
+  readonly at: EntryId | null;
+  /** Opens a message a search found where it was said: a conversation, a room, or a Telegram history. */
+  readonly openMessage: (target: EntryTarget, entryId: EntryId) => void;
   /** The element a roster row renders as: a router link in the app, a button in a preview. */
   readonly rowLink: (item: RosterItem) => ReactElement;
   /**
@@ -715,6 +723,8 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
         arrange: intents.arrangePins,
       }}
       folded={folded}
+      searchMessages={data.searchMessages}
+      onOpenMessage={navigation.openMessage}
       collapse={
         layout === "phone" ? undefined : (
           // Over the conversation from the rail, it keeps the roster unfolded.
@@ -976,6 +986,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
                       drafting,
                     }}
                     recordScreen={writes ? recordScreenIn(intents.recordScreen, target) : null}
+                    openAt={!telegramOpen && view.phase === "ready" ? navigation.at : null}
                   />
                 </AppStageProvider>
               </div>
@@ -1100,12 +1111,14 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
       );
     } else if (telegramOpen && item._tag === "bot") {
       const { bot } = item;
+      const telegramView = data.conversation({ _tag: "telegram", botId: bot.id });
       details = (
         <TelegramHistory
           key={bot.id}
           bot={bot}
           summary={item.telegram}
-          view={data.conversation({ _tag: "telegram", botId: bot.id })}
+          view={telegramView}
+          openAt={telegramView.phase === "ready" ? navigation.at : null}
           workSteps={data.workSteps}
           submitting={data.submitting}
           intents={{

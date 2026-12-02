@@ -71,6 +71,8 @@ export type RosterFrame =
       readonly addresses: true;
       /** The server keeps and fills the person's cards, listed on request (decision 0146). */
       readonly cards: true;
+      /** The server searches the words of messages (`messages.search`, decision 0153). */
+      readonly messageSearch: true;
     }
   | {
       readonly _tag: "changed";
@@ -350,6 +352,7 @@ export const layer = Layer.effect(
             telegram: true,
             addresses: true,
             cards: true,
+            messageSearch: true,
           }),
           Stream.fromSubscription(signals).pipe(
             Stream.filter(

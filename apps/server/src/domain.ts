@@ -65,6 +65,7 @@ import * as Roster from "./roster/Roster.ts";
 import * as Sections from "./sections/Sections.ts";
 import * as Themes from "./themes/Themes.ts";
 import * as Bookmarks from "./bookmarks/Bookmarks.ts";
+import * as MessageSearch from "./search/MessageSearch.ts";
 import * as PageReader from "./routines/PageReader.ts";
 import * as PageWatches from "./routines/PageWatches.ts";
 import * as RoutineEvents from "./routines/RoutineEvents.ts";
@@ -176,6 +177,7 @@ export const layer = Layer.mergeAll(
       Sections.layer,
       Themes.layer,
       Bookmarks.layer,
+      MessageSearch.layer,
       EngineSessions.layer,
       SettingsService.layer,
       Routines.layer,

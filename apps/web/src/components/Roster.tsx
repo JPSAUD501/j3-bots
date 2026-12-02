@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type {
+  EntryId,
+  EntryTarget,
   PairBotIds,
   Pins,
   RosterItem,
@@ -45,10 +47,12 @@ import {
   rosterKeyOf,
   rosterKeyText,
 } from "@j3-bots/client-runtime/presentation";
+import { type SearchMessages, useMessageSearch } from "@j3-bots/client-runtime/react";
 import { stage } from "@j3-bots/design-tokens";
 import { useBots, useI18n } from "../app/context";
 import type { AvatarHandle } from "./avatar/BotAvatar";
 import type { PairIntents } from "./PairHeader";
+import { MessageHits } from "./MessageHits";
 import { BetweenBots } from "./PairRow";
 import { ReorderList, ReorderRow } from "./ReorderList";
 import {
@@ -188,6 +192,13 @@ interface RosterProps {
   readonly folded: FoldedSections;
   /** The button that folds the roster to its faces, at the end of its top row; none on a phone. */
   readonly collapse?: ReactNode;
+  /**
+   * One page of the messages a search finds; null from a server that does
+   * not search messages, where a search finds names alone.
+   */
+  readonly searchMessages: SearchMessages | null;
+  /** Opens a message a search found, in its conversation. */
+  readonly onOpenMessage: (target: EntryTarget, entryId: EntryId) => void;
   /** The search takes focus as the roster shows: it opened from the rail's search. */
   readonly searchFirst?: boolean;
   /**
@@ -203,7 +214,8 @@ interface RosterProps {
  * section, then each section, then a row that opens what is behind the
  * scenes: the hidden bots and rooms, and the pairs of bots that wrote each
  * other ("Between bots"). A search lists every match, hidden ones included,
- * as one list, then the pairs either of whose bots matches.
+ * as one list, then the pairs either of whose bots matches, then the
+ * messages whose words match, by conversation (`MessageHits`).
  */
 export function Roster({
   items,
@@ -221,6 +233,8 @@ export function Roster({
   strip,
   pinned,
   folded,
+  searchMessages,
+  onOpenMessage,
   collapse,
   searchFirst = false,
   ref,
@@ -236,6 +250,7 @@ export function Roster({
   const entering = useArrivals(items);
 
   const searching = query.trim() !== "";
+  const messages = useMessageSearch(searchMessages, query);
   const ordered = orderRoster(items);
   const arranged = arrangeRoster(ordered, sections ?? [], strip);
   const backstagePairs = betweenBots(pairs, items);
@@ -312,8 +327,10 @@ export function Roster({
   } else if (searching) {
     const rows = orderRoster(filterRoster(items, query));
     const found = filterPairs(pairs, items, query);
+    const { view } = messages;
+    const noMessages = view._tag === "none" || (view._tag === "found" && view.groups.length === 0);
     body =
-      rows.length === 0 && found.length === 0 ? (
+      rows.length === 0 && found.length === 0 && noMessages ? (
         <RosterEmpty query={query.trim()} />
       ) : (
         <>
@@ -323,6 +340,12 @@ export function Roster({
             selected={selectedPair}
             pairLink={pairLink}
             intents={pairIntents}
+          />
+          <MessageHits
+            view={view}
+            onOpen={onOpenMessage}
+            onMore={messages.loadMore}
+            onRetry={messages.retry}
           />
         </>
       );

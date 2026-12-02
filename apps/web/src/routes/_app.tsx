@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   BrowserTabRef,
+  EntryId,
   type PairBotIds,
   RoutineId,
   type RosterItem,
@@ -38,11 +39,13 @@ const SourceProvider =
  * runs of one of its routines; or instead of the details the bot's browser, on
  * one tab or on the one the bot uses, or its Telegram conversation's history.
  * In the address, so Back closes them and they close when the conversation
- * changes.
+ * changes. `at` is the message a search found that the conversation, or its
+ * Telegram history, opened at (decision 0153).
  */
 const Search = Schema.Struct({
   details: Schema.optionalKey(Schema.Boolean),
   telegram: Schema.optionalKey(Schema.Boolean),
+  at: Schema.optionalKey(EntryId),
   routine: Schema.optionalKey(RoutineId),
   // "front" first: a ref is any non-empty string, which would take "front" too.
   browser: Schema.optionalKey(Schema.Union([Schema.Literal("front"), BrowserTabRef])),
@@ -151,6 +154,20 @@ function AppLayout() {
           openBrowserOf: (botId, tab) =>
             navigate({ to: "/bots/$botId", params: { botId }, search: { browser: tab } }),
           rowLink,
+          at: selected === null ? null : (at ?? null),
+          openMessage: (target, entryId) =>
+            target._tag === "room"
+              ? navigate({
+                  to: "/rooms/$roomId",
+                  params: { roomId: target.roomId },
+                  search: { at: entryId },
+                })
+              : navigate({
+                  to: "/bots/$botId",
+                  params: { botId: target.botId },
+                  search:
+                    target._tag === "telegram" ? { telegram: true, at: entryId } : { at: entryId },
+                }),
           pair,
           openPair: ([a, b], entryId) =>
             navigate({

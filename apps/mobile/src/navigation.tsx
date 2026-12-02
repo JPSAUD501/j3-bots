@@ -5,6 +5,7 @@ import type {
   BrowserTabRef,
   ConnectorId,
   EntryId,
+  EntryTarget,
   LittleOneId,
   MemoryPath,
   PairBotIds,
@@ -95,18 +96,27 @@ import { useAnswerPairLinks } from "./pairingLinks.ts";
  * A little one's history opens from its bot's little ones, one over another.
  */
 export type Screens = {
-  /** `compose` asks the conversation beside the roster for its composer (`useComposeIn`). */
+  /**
+   * `compose` asks the conversation beside the roster for its composer
+   * (`useComposeIn`), and `at` to show one of its messages (`useOpenMessage`).
+   */
   roster:
-    | { readonly item?: RosterItemKey | undefined; readonly compose?: true | undefined }
+    | {
+        readonly item?: RosterItemKey | undefined;
+        readonly compose?: true | undefined;
+        readonly at?: EntryId | undefined;
+      }
     | undefined;
   /**
    * `arriving` while the first bot travels in from the first run: the screen
-   * fades in, holding still. `compose` asks for its composer (`useComposeIn`).
+   * fades in, holding still. `compose` asks for its composer (`useComposeIn`),
+   * and `at` shows one of its messages (`useOpenMessage`).
    */
   conversation: {
     readonly item: RosterItemKey;
     readonly arriving?: true | undefined;
     readonly compose?: true | undefined;
+    readonly at?: EntryId | undefined;
   };
   /** `at` opens a bot's details at its routines, as its card's Routines does. */
   details: { readonly item: RosterItemKey; readonly at?: "routines" };
@@ -219,6 +229,28 @@ export function useOpenConversation(): (item: RosterItemKey, arriving?: boolean)
     if (shownItem === undefined || rosterKeyText(shownItem) !== rosterKeyText(item)) {
       navigation.push("conversation", arriving ? { item, arriving: true } : { item });
     }
+  };
+}
+
+/**
+ * Opens a message a search found (decision 0153) where it was said: a bot's
+ * or room's conversation, as `useOpenConversation` opens it, or the bot's
+ * Telegram conversation over what is shown, each read back to the message.
+ */
+export function useOpenMessage(): (target: EntryTarget, entryId: EntryId) => void {
+  const navigation = useNavigation<Navigation>();
+  const sideBySide = useSideBySide();
+  return (target, entryId) => {
+    if (target._tag === "telegram") {
+      navigation.push("telegram", { botId: target.botId, at: entryId });
+      return;
+    }
+    const item: RosterItemKey =
+      target._tag === "room"
+        ? { _tag: "room", roomId: target.roomId }
+        : { _tag: "bot", botId: target.botId };
+    if (sideBySide) navigation.popTo("roster", { item, at: entryId });
+    else navigation.push("conversation", { item, at: entryId });
   };
 }
 

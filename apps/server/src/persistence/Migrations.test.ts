@@ -1688,3 +1688,64 @@ it.effect("turns previews on where the operator never chose them, and keeps a ch
     assert.strictEqual(yield* previewsAfter([true]), 1);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+it.effect("makes every message written before it searchable, and nothing else", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const config = TestDatabase.configFor(path, yield* fs.makeTempDirectoryScoped());
+    yield* Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* migrate(migrationsThrough(95));
+      yield* sql`
+        INSERT INTO bots (
+          id, name, title, avatar_shape, avatar_color, job, provider_id, model_id,
+          permission_mode, workspace_path, created_at, updated_at
+        ) VALUES (
+          'lia', 'Lia', '', 'dome', 'cobalt', '', 'claude', 'haiku', 'auto', '/bots/lia',
+          ${now}, ${now}
+        )
+      `;
+      yield* sql`INSERT INTO conversations (bot_id, created_at) VALUES ('lia', ${now})`;
+      const entry = (
+        id: string,
+        position: number,
+        kind: string,
+        author: "operator" | "bot" | "system",
+        body: object,
+      ) => sql`
+        INSERT INTO entries (
+          id, conversation_bot_id, position, kind, author_kind, author_bot_id, body_json,
+          created_at, updated_at
+        ) VALUES (
+          ${id}, 'lia', ${position}, ${kind}, ${author}, ${author === "bot" ? "lia" : null},
+          ${JSON.stringify(body)}, ${now}, ${now}
+        )
+      `;
+      yield* entry("e-person", 0, "message", "operator", { text: "Ação rápida no relatório" });
+      yield* entry("e-bot", 1, "message", "bot", { text: "The quarterly report is ready" });
+      yield* entry("e-quoting", 2, "message", "operator", {
+        text: "Send it",
+        quotes: [{ quoted: { _tag: "passage", text: "quarterly report" }, comment: "this one" }],
+      });
+      yield* entry("e-system", 3, "message", "system", { text: "The report bot stopped" });
+      yield* entry("e-notice", 4, "notice", "system", { text: "report" });
+
+      yield* migrate(migrationsThrough(96));
+
+      const matching = (query: string) =>
+        Effect.map(
+          sql<{ readonly id: string }>`
+            SELECT e.id FROM message_search JOIN entries AS e ON e.seq = message_search.rowid
+            WHERE message_search MATCH ${query} ORDER BY e.position
+          `,
+          (rows) => rows.map((row) => row.id),
+        );
+      assert.deepStrictEqual(yield* matching("acao"), ["e-person"]);
+      assert.deepStrictEqual(yield* matching("report*"), ["e-bot", "e-quoting"]);
+      assert.deepStrictEqual(yield* matching("quotes:this"), ["e-quoting"]);
+      // The index holds what its rows say.
+      yield* sql`INSERT INTO message_search (message_search) VALUES ('integrity-check')`;
+    }).pipe(Effect.provide(SqliteClient.layer({ filename: config.databasePath })));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

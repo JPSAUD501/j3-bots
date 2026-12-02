@@ -6,6 +6,7 @@ import type {
   BotAppLibrary,
   BotAppSummary,
   BotAppVersion,
+  MessageSearchPage,
   Pins,
   AskedPage,
   BrowserSite,
@@ -668,6 +669,13 @@ export interface J3Client {
   readonly quoteComments: Readable<boolean>;
   /** See `Roster.pages`: whether a message takes the pages of the browser it asks about. */
   readonly takesPages: Readable<boolean>;
+  /** See `Roster.messageSearch`: whether a search shows the messages it finds. */
+  readonly messageSearch: Readable<boolean>;
+  /** See `Roster.searchMessages`. */
+  readonly searchMessages: (
+    query: string,
+    offset: number,
+  ) => Promise<Actions.IntentResult<MessageSearchPage>>;
   /** See `Roster.screenRecordings`: whether recording the screen is offered. */
   readonly screenRecordings: Readable<boolean>;
   readonly engine: Readable<Synced<EngineStatusValue>>;
@@ -1276,6 +1284,8 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
     quotes: services.roster.quotes,
     quoteComments: services.roster.quoteComments,
     takesPages: services.roster.pages,
+    messageSearch: services.roster.messageSearch,
+    searchMessages: (query, offset) => run.promise(services.roster.searchMessages(query, offset)),
     screenRecordings: services.roster.screenRecordings,
     pairs: services.pairs.state,
     engine: services.engine.state,

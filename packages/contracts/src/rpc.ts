@@ -9,6 +9,7 @@ import { TailscaleRpcs } from "./tailscale.ts";
 import { BookmarkRpcs } from "./bookmark.ts";
 import { BotAppRpcs } from "./botApp.ts";
 import { Pins, PinsVersion } from "./pin.ts";
+import { MessageSearchRpcs } from "./search.ts";
 import { ThemeRpcs } from "./theme.ts";
 import { VoiceRpcs } from "./voice.ts";
 import {
@@ -206,7 +207,8 @@ import { BotTemplate, TemplateTooLarge } from "./template.ts";
 // `screenRecordings`, writes down a recording's voice only once it carries
 // `recordingTranscripts`, offers saved themes only once it carries `themes`,
 // bookmarks only once it carries `bookmarks`, bot apps only once it
-// carries `apps`, and the desktop app lets bots use its computer only once it
+// carries `apps`, the messages a search finds only once it carries
+// `messageSearch`, and the desktop app lets bots use its computer only once it
 // carries `computers` (docs/architecture/clients.md,
 // "Protocol compatibility").
 // ---------------------------------------------------------------------------
@@ -383,6 +385,13 @@ export const RosterRpcs = RpcGroup.make(
          * `telegram` target, only then.
          */
         telegram: Schema.optionalKey(Schema.Literal(true)),
+        /**
+         * Always `true` from a server that searches the words of messages
+         * (decision 0153) and serves `messages.search`; a client offers the
+         * messages a search finds only then, and otherwise searches the
+         * names it holds alone.
+         */
+        messageSearch: Schema.optionalKey(Schema.Literal(true)),
       }),
       Schema.TaggedStruct("changed", {
         upsert: Schema.Array(RosterItem),
@@ -2109,4 +2118,5 @@ export const J3Rpcs = RosterRpcs.merge(
   BookmarkRpcs,
   BotAppRpcs,
   TailscaleRpcs,
+  MessageSearchRpcs,
 );

@@ -72,12 +72,35 @@ const sentFrom: Feature = {
   pulls: [558],
 };
 
+const messageSearch: Feature = {
+  title: {
+    en: "Search finds what was said, Telegram included",
+    "pt-BR": "A busca encontra o que foi dito, Telegram incluído",
+  },
+  body: [
+    {
+      en: "The search at the top of your list now finds messages too, not only names: what you and your bots said in their conversations, on Telegram and in your rooms, archived ones included. Accents and capitals don’t matter, and the start of a word is enough. Each message shows where and when it was said; tap it to go straight to it.",
+      "pt-BR":
+        "A busca no topo da sua lista agora encontra mensagens também, não só nomes: o que você e os seus bots disseram nas conversas, no Telegram e nas suas salas, inclusive nas arquivadas. Acentos e maiúsculas não importam, e o começo de uma palavra basta. Cada mensagem mostra onde e quando foi dita; toque nela para ir direto até ela.",
+    },
+    {
+      en: "Your bots can search too: each one searches its own conversations with you and the rooms it is in, and nothing else.",
+      "pt-BR":
+        "Os seus bots também podem buscar: cada um busca nas próprias conversas com você e nas salas de que participa, e em mais nada.",
+    },
+  ],
+  where: {
+    en: "The search at the top of your list of bots and rooms.",
+    "pt-BR": "A busca no topo da sua lista de bots e salas.",
+  },
+};
+
 export const v0_23_0: ReleaseNotes = {
   version: "0.23.0",
   summary: {
-    en: "The theme you pick stays, on every device, sites in the desktop app’s browser keep their own shortcuts, and your bots know where each message was sent from. It pins T3 Code 0.1.13.",
+    en: "The theme you pick stays, on every device, sites in the desktop app’s browser keep their own shortcuts, your bots know where each message was sent from, and search finds what was said, Telegram included. It pins T3 Code 0.1.13.",
     "pt-BR":
-      "O tema que você escolhe fica, em todos os dispositivos, os sites no navegador do app para computador ficam com os próprios atalhos, e os seus bots sabem de onde cada mensagem foi mandada. Ela fixa o T3 Code 0.1.13.",
+      "O tema que você escolhe fica, em todos os dispositivos, os sites no navegador do app para computador ficam com os próprios atalhos, os seus bots sabem de onde cada mensagem foi mandada, e a busca encontra o que foi dito, Telegram incluído. Ela fixa o T3 Code 0.1.13.",
   },
   highlights: [
     {
@@ -104,6 +127,14 @@ export const v0_23_0: ReleaseNotes = {
       },
       feature: sentFrom,
     },
+    {
+      text: {
+        en: "Search finds what was said in every conversation, Telegram and rooms included.",
+        "pt-BR":
+          "A busca encontra o que foi dito em todas as conversas, inclusive no Telegram e nas salas.",
+      },
+      feature: messageSearch,
+    },
   ],
   areas: [
     {
@@ -116,7 +147,7 @@ export const v0_23_0: ReleaseNotes = {
     },
     {
       title: { en: "Your bots", "pt-BR": "Os seus bots" },
-      features: [sentFrom],
+      features: [sentFrom, messageSearch],
     },
   ],
   updating: [
@@ -146,6 +177,13 @@ export const v0_23_0: ReleaseNotes = {
         en: "Your bots know where a message came from only for messages sent after the server updates. An app not yet on 0.23.0 still says which device it is, but not where in the app.",
         "pt-BR":
           "Os seus bots só sabem de onde veio uma mensagem mandada depois que o servidor atualiza. Um app que ainda não está na 0.23.0 continua dizendo qual dispositivo é, mas não de onde no app.",
+      },
+    },
+    {
+      text: {
+        en: "The first start after the update makes every message searchable, the old ones too: a few seconds on a Raspberry Pi with tens of thousands of messages. Until an app and its server are both on 0.23.0, the search finds names only, as before.",
+        "pt-BR":
+          "A primeira inicialização depois da atualização deixa todas as mensagens prontas para a busca, inclusive as antigas: alguns segundos num Raspberry Pi com dezenas de milhares de mensagens. Enquanto um app e o servidor dele não estiverem os dois na 0.23.0, a busca encontra só nomes, como antes.",
       },
     },
   ],
@@ -186,6 +224,13 @@ export const v0_23_0: ReleaseNotes = {
             en: "A bot reading where a message came from was checked by the server’s tests, not yet with a bot and a real computer and phone.",
             "pt-BR":
               "Um bot ler de onde veio uma mensagem foi conferido pelos testes do servidor, ainda não com um bot e um computador e um celular de verdade.",
+          },
+        },
+        {
+          text: {
+            en: "Searching messages on Android was written and checked by the compiler, not yet tried on a phone.",
+            "pt-BR":
+              "Buscar mensagens no Android foi feito e conferido pelo compilador, ainda não testado num celular.",
           },
         },
       ],

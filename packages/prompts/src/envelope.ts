@@ -1428,7 +1428,7 @@ const sentFromAttributes = (sentFrom: SentFromRef | undefined): Attributes => {
 };
 
 /** Who wrote what a message relays, as a data block's attributes. */
-const originAttributes = (origin: MessageOrigin): Attributes => [
+export const originAttributes = (origin: MessageOrigin): Attributes => [
   ["from", origin.name],
   ["kind", origin.kind],
 ];

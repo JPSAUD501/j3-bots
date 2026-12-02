@@ -40,6 +40,8 @@ import {
   BotId,
   EntryId,
   Invalid,
+  MESSAGE_SEARCH_PAGE,
+  type MessageSearchHit,
   ModelId,
   PairingCode,
   ProviderId,
@@ -78,6 +80,7 @@ import { DocumentsProvider } from "../components/documents/documents";
 import { DocumentViewer } from "../components/documents/DocumentViewer";
 import { sampleDocumentBytes } from "./sampleDocuments";
 import type { ShellData, ShellIntents } from "../shell/data";
+import type { SearchMessages } from "@j3-bots/client-runtime/react";
 import { sampleConnectorAppAccess } from "./sampleConnectorApps";
 import { sampleBotApps, sampleBotAppServer } from "./sampleBotApps";
 import { ShellSourceProvider, type ShellSource } from "../shell/source";
@@ -1125,8 +1128,67 @@ const messagesOf = (state: State, botIds: PairBotIds): ReadonlyArray<TeammateMes
     return first !== undefined && inPair(botIds, first.from) && inPair(botIds, first.to);
   }) ?? [];
 
-function toData(state: State, secrets: SecretsView): ShellData {
+/** Text as the sample's search compares it: case and accents set aside. */
+const foldText = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/**
+ * The sample's messages that hold every word searched at the start of one of
+ * theirs, newest first, as a server finds them (decision 0153): a page of
+ * `MESSAGE_SEARCH_PAGE` after `offset`, each message's words found marked.
+ */
+const sampleSearch =
+  (current: () => State): SearchMessages =>
+  (query, offset) => {
+    const words = foldText(query)
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((word) => word !== "");
+    const state = current();
+    const places = state.roster.flatMap((item): ReadonlyArray<EntryTarget> =>
+      item._tag === "bot"
+        ? [
+            { _tag: "conversation", botId: item.bot.id },
+            { _tag: "telegram", botId: item.bot.id },
+          ]
+        : [{ _tag: "room", roomId: item.room.id }],
+    );
+    const found = (token: string) => words.some((word) => foldText(token).startsWith(word));
+    const hits = places
+      .flatMap((target) =>
+        (state.entries[keyOf(target)] ?? []).flatMap((entry): ReadonlyArray<MessageSearchHit> => {
+          if (entry._tag !== "message" || entry.author._tag === "system" || words.length === 0)
+            return [];
+          const tokens = entry.text.split(/([\p{L}\p{N}][\p{L}\p{M}\p{N}]*)/u);
+          const all = words.every((word) =>
+            tokens.some((token) => foldText(token).startsWith(word)),
+          );
+          if (!all) return [];
+          return [
+            {
+              target,
+              entryId: entry.id,
+              order: entry.order,
+              author: entry.author,
+              saidAt: entry.createdAt,
+              snippet: tokens
+                .filter((token) => token !== "")
+                .map((token) => ({ text: token, match: found(token) })),
+            },
+          ];
+        }),
+      )
+      .toSorted((a, b) => DateTime.toEpochMillis(b.saidAt) - DateTime.toEpochMillis(a.saidAt));
+    return Promise.resolve({
+      _tag: "done",
+      value: {
+        hits: hits.slice(offset, offset + MESSAGE_SEARCH_PAGE),
+        more: hits.length > offset + MESSAGE_SEARCH_PAGE,
+      },
+    });
+  };
+
+function toData(state: State, secrets: SecretsView, searchMessages: SearchMessages): ShellData {
   return {
+    searchMessages,
     engine: state.engine,
     engineStale: false,
     signIns: new Map(),
@@ -1262,6 +1324,7 @@ export function useSampleSource({
         ),
     }),
   );
+  const [searchMessages] = useState(() => sampleSearch(store.get));
   const state = useSyncExternalStore(store.subscribe, store.get);
   const secretsView = useSyncExternalStore(secrets.view.subscribe, secrets.view.get);
   const connectorsIntents = useMemo(
@@ -1295,7 +1358,7 @@ export function useSampleSource({
   // Scout shops in its browser.
   const [browser] = useState(() => sampleBrowser([ids.scout], { shared: sharedBrowser }));
   return {
-    data: toData(state, secretsView),
+    data: toData(state, secretsView, searchMessages),
     intents,
     browser,
     overlays: (

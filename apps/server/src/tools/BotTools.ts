@@ -66,6 +66,7 @@ import {
   inputCapRefusal,
   isConnectorTool,
   MANAGEMENT_REFUSED,
+  MESSAGE_SEARCH_COUNT,
   PHONE_CONTACTS_DEFAULT,
   PHONE_EVENTS_DAYS,
   PHONE_EVENTS_DEFAULT,
@@ -129,6 +130,10 @@ import { type BotPhone, PhoneAccess } from "../phone/PhoneAccess.ts";
 import { type PhoneCallFailed, PhoneLinks } from "../phone/PhoneLinks.ts";
 import { Pins } from "../pins/Pins.ts";
 import { Rooms } from "../rooms/Rooms.ts";
+import { Entries } from "../entries/Entries.ts";
+import { botSearch } from "../search/botSearch.ts";
+import { MessageSearch } from "../search/MessageSearch.ts";
+import { SettingsStore } from "../settings/SettingsStore.ts";
 import { Routines } from "../routines/Routines.ts";
 import { CredentialFills } from "../secrets/Fill.ts";
 import { Secrets } from "../secrets/Secrets.ts";
@@ -422,6 +427,13 @@ export const layer = Layer.effect(
     const followed = (yield* ServerBrowser).storeExtensions;
     const appData = yield* AppData;
     const pins = yield* Pins;
+    const searchMessages = botSearch({
+      search: yield* MessageSearch,
+      entries: yield* Entries,
+      bots: store,
+      rooms,
+      settings: yield* SettingsStore,
+    });
 
     /** What a bot's read of a connector reaches: the operator, when the connector's server asks for something. */
     const askFor = (botId: BotId): Pick<ConnectorCallHooks, "ask"> => ({
@@ -922,6 +934,17 @@ export const layer = Layer.effect(
         admit({ tool: "read_room", input, ...call }).pipe(
           Effect.flatMap((value) => decodeRoomRead(value).pipe(Effect.orDie)),
           Effect.map(({ text }): Answered => ({ _tag: "text", text, isError: false })),
+        ),
+      ),
+      // What was found is framed as envelopes frame what was said: the bot gets its text.
+      search_messages: framedHandler(tools.search_messages.input, (input, { caller }) =>
+        Effect.map(
+          searchMessages(caller.botId, {
+            query: input.query,
+            count: input.count ?? MESSAGE_SEARCH_COUNT.default,
+            skip: input.skip ?? 0,
+          }),
+          (text): Answered => ({ _tag: "text", text, isError: false }),
         ),
       ),
       // A turn tool of its own: the bot is saved with the call's pin on its

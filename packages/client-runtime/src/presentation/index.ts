@@ -381,6 +381,13 @@ export {
   type NotificationOpening,
   type OpenedNotification,
 } from "./notificationOpening.ts";
+export {
+  groupHits,
+  type HitGroup,
+  SEARCH_PAUSE,
+  snippetRuns,
+  type SnippetRun,
+} from "./messageSearch.ts";
 export { targetKey } from "./targetKey.ts";
 export { assembleAnswers, optionDescription, type QuestionDraft } from "./question.ts";
 export {

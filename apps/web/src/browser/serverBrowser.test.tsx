@@ -54,6 +54,8 @@ function Harness({ browser }: { readonly browser: BrowserSource }) {
             setTarget(tab);
           },
           rowLink: () => rowButton,
+          at: null,
+          openMessage: () => {},
           pair: null,
           openPair: () => {},
           pairLink: () => rowButton,

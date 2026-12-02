@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { ProviderActions } from "../components/ProviderFix";
-import type { QuickSend } from "@j3-bots/client-runtime/react";
+import type { QuickSend, SearchMessages } from "@j3-bots/client-runtime/react";
 import type {
   Addressing,
   BotPlacement,
@@ -213,6 +213,12 @@ export interface ShellData {
   readonly quotes: boolean;
   /** Whether the server takes a comment on a quoted passage: only then is one offered. */
   readonly quoteComments: boolean;
+  /**
+   * One page of the messages a search finds (decision 0153); null from a
+   * server that does not search messages, where the list's search finds
+   * names alone.
+   */
+  readonly searchMessages: SearchMessages | null;
   readonly conversation: (target: EntryTarget) => ConversationView;
   /** Every pair of bots that wrote each other, latest first; null until they load. */
   readonly pairs: ReadonlyArray<TeammatePair> | null;

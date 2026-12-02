@@ -31,6 +31,7 @@ export * from "./provider.ts";
 export * from "./room.ts";
 export * from "./routine.ts";
 export * from "./rpc.ts";
+export * from "./search.ts";
 export * from "./secrets.ts";
 export * from "./section.ts";
 export * from "./settings.ts";
