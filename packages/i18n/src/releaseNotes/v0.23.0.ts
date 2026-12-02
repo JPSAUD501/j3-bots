@@ -26,7 +26,7 @@ const oneLook: Feature = {
     en: "Settings → Appearance.",
     "pt-BR": "Configurações → Aparência.",
   },
-  pulls: [553],
+  pulls: [553, 560],
 };
 
 const pageKeys: Feature = {
