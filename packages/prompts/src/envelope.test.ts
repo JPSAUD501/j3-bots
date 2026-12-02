@@ -3,6 +3,7 @@ import {
   type AttachmentTranscript,
   BotId,
   BrowserTabRef,
+  DeviceId,
   EntryId,
   RoomId,
   RoutineId,
@@ -45,6 +46,7 @@ const at = (iso: string) => DateTime.makeUnsafe(iso);
 const timeZone = DateTime.zoneMakeNamedUnsafe("America/Sao_Paulo");
 const now = at("2026-11-20T12:41:00Z");
 const botId = (id: string) => Schema.decodeSync(BotId)(id);
+const deviceId = (id: string) => Schema.decodeSync(DeviceId)(id);
 
 /**
  * One wake of every shape, with `s` in every text slot: message text, names,
@@ -107,7 +109,16 @@ const wakesWith = (s: string): ReadonlyArray<Wake> => {
             },
           ],
         },
-        { at: now, text: s, attachments: [], lookingAt: null },
+        {
+          at: now,
+          text: s,
+          attachments: [],
+          lookingAt: null,
+          sentFrom: {
+            via: "desktop",
+            device: { id: deviceId("dev_dell"), name: s, computer: true, phone: false },
+          },
+        },
       ],
     },
     {
@@ -131,6 +142,10 @@ const wakesWith = (s: string): ReadonlyArray<Wake> => {
           mentions: [s],
           attachments: [{ name: s, path: s, mediaType: s, offset: 0 }],
           lookingAt: { app: s, title: null },
+          sentFrom: {
+            via: "android",
+            device: { id: deviceId("dev_pixel"), name: s, computer: false, phone: true },
+          },
         },
         {
           author: teammate,
@@ -887,6 +902,71 @@ describe("renderWake", () => {
       </data-7f3a9c01b2d4>
       </j3-wake>
       In this room, \`say\` reaches everyone. Your user wrote to the whole room. Read what the others already said, then answer if the message is for you or you have something to add that nobody said; otherwise end your turn without a word.
+      "
+    `);
+  });
+
+  it("says where each of the operator's messages was sent from, the device by the id its tools take and what reaches it now", () => {
+    expect(
+      render({
+        kind: "user",
+        at: now,
+        timeZone,
+        sinceLastTurn: [],
+        answer: null,
+        messages: [
+          {
+            at: at("2026-11-20T12:30:00Z"),
+            text: "open this one here",
+            attachments: [],
+            lookingAt: null,
+            sentFrom: {
+              via: "desktop",
+              device: { id: deviceId("dev_dell"), name: "Dell", computer: true, phone: false },
+            },
+          },
+          {
+            at: now,
+            text: "never mind, on the phone",
+            attachments: [],
+            lookingAt: null,
+            sentFrom: {
+              via: "notification",
+              device: {
+                id: deviceId("dev_pixel"),
+                name: 'Pixel "work" <message>',
+                computer: false,
+                phone: false,
+              },
+            },
+          },
+          {
+            at: now,
+            text: "from a browser",
+            attachments: [],
+            lookingAt: null,
+            sentFrom: { via: "web", device: null },
+          },
+          // Sent before where a message came from was kept.
+          { at: now, text: "and an old one", attachments: [], lookingAt: null },
+        ],
+      }),
+    ).toMatchInlineSnapshot(`
+      "<j3-wake kind="user" at="2026-11-20T09:41:00-03:00" weekday="Friday" tz="America/Sao_Paulo">
+      <message from="user" at="09:30" via="desktop" device="dev_dell" device-name="Dell" reaches="computer">
+      open this one here
+      </message>
+      <message from="user" at="09:41" via="notification" device="dev_pixel" device-name="Pixel &quot;work&quot; &lt;message&gt;" reaches="none">
+      never mind, on the phone
+      </message>
+      <message from="user" at="09:41" via="web">
+      from a browser
+      </message>
+      <message from="user" at="09:41">
+      and an old one
+      </message>
+      </j3-wake>
+      Reply with \`say\`; nothing else reaches them. Your last call is a \`say\` with \`done: true\` (the result, or that delegated work is underway) or an \`ask\`.
       "
     `);
   });

@@ -146,6 +146,7 @@ import * as Actions from "./intents/Actions.ts";
 import * as SignOut from "./intents/SignOut.ts";
 import type {
   ClientIdentity,
+  ClientPlace,
   ClientStorage,
   CredentialStore,
   DeviceTimeZone,
@@ -191,6 +192,7 @@ export type Platform =
   | ClientStorage
   | DeviceTimeZone
   | ClientIdentity
+  | ClientPlace
   | FileTransfer
   | Network
   | Lifecycle

@@ -56,13 +56,12 @@ export const layer = Layer.effect(
       }
       const unsent = (reason: PhoneUnsentReason) =>
         links.tell(deviceId, { type: "unsent", id: frame.id, reason });
+      // Sent from this phone, from its notification: its link says which phone.
       const sent = yield* pipeline
-        .sendMessage({
-          commandId: frame.id,
-          target: frame.target,
-          text: frame.text,
-          attachments: [],
-        })
+        .sendMessage(
+          { commandId: frame.id, target: frame.target, text: frame.text, attachments: [] },
+          { device: deviceId, via: "notification" },
+        )
         .pipe(
           Effect.asSome,
           Effect.catchTags({

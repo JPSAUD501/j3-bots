@@ -9,12 +9,15 @@ import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 import { Bots } from "../bots/Bots.ts";
+import { Devices } from "../devices/Devices.ts";
 import * as Domain from "../domain.ts";
 import { Entries } from "../entries/Entries.ts";
 import { timeText } from "../persistence/columns.ts";
 import { Rooms } from "../rooms/Rooms.ts";
 import { BotTools } from "../tools/BotTools.ts";
+import { linkComputer } from "../testing/computer.ts";
 import * as TestDomain from "../testing/domain.ts";
+import { linkPhone } from "../testing/phone.ts";
 import {
   answerFirstOption,
   askRegion,
@@ -464,6 +467,56 @@ it.effect("coalesces waiting wakes only with wakes of the same kind and audience
     assert.notInclude(system?.text, "in private.");
     assert.notInclude(system?.text, "Said in the room.");
   }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("keeps where each waiting message was sent from, so one envelope shows the switch", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const pipeline = yield* Pipeline;
+    const devices = yield* Devices;
+    const bot = yield* createBot("Ana");
+    const session = yield* engineSession(bot.id);
+    const pair = (name: string) =>
+      devices.startPairing.pipe(
+        Effect.flatMap(({ code }) => devices.pair({ code, name })),
+        Effect.map(({ deviceId }) => deviceId),
+      );
+    const dell = yield* pair("Dell");
+    const pixel = yield* pair("Pixel");
+    yield* linkComputer(dell);
+    yield* linkPhone(pixel);
+    const send = (text: string, from: Parameters<typeof pipeline.sendMessage>[1]) =>
+      pipeline.sendMessage(
+        {
+          commandId: command(),
+          target: { _tag: "conversation", botId: bot.id },
+          text,
+          attachments: [],
+        },
+        from,
+      );
+
+    // Written together, both wait for the bot's next turn, and go in one envelope.
+    yield* sql.withTransaction(
+      Effect.all([
+        send("Open the report here", { device: dell, via: "desktop" }),
+        send("Never mind, I'll read it on the phone", { device: pixel, via: "notification" }),
+      ]),
+    );
+    yield* finishRunning(bot.id);
+    yield* flushed(bot.id);
+
+    const [sent, ...more] = yield* received(session);
+    assert.lengthOf(more, 0);
+    assert.include(
+      sent?.text,
+      `via="desktop" device="${dell}" device-name="Dell" reaches="computer">\nOpen the report here`,
+    );
+    assert.include(
+      sent?.text,
+      `via="notification" device="${pixel}" device-name="Pixel" reaches="phone">\nNever mind`,
+    );
+  }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
 );
 
 it.effect("splits waiting messages too long for one envelope across dispatches, in order", () =>

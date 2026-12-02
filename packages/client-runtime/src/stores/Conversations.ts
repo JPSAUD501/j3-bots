@@ -12,6 +12,7 @@ import {
   type EntryOrder,
   AppTarget,
   EntryTarget,
+  ClientVia,
   LookingAt,
   MAX_MESSAGE_PAGES,
   MAX_QUOTES,
@@ -64,7 +65,13 @@ import {
   intentResult,
   retryAction,
 } from "../intents/Actions.ts";
-import { ClientStorage, type LocalRecord, type LocalStorageError, WindowLocks } from "../ports.ts";
+import {
+  ClientPlace,
+  ClientStorage,
+  type LocalRecord,
+  type LocalStorageError,
+  WindowLocks,
+} from "../ports.ts";
 import { Cell, type Readable, waitFor } from "../Store.ts";
 import { makeKeyed } from "./keyed.ts";
 
@@ -126,6 +133,12 @@ export interface OutgoingMessage {
   readonly attachmentOffsets?: ReadonlyArray<number>;
   /** The window the operator was looking at, from quick access. */
   readonly lookingAt?: LookingAt;
+  /**
+   * Where in J3 Bots it was sent from, which its bot reads (decision 0152):
+   * the client that wrote it, whichever window delivers it. Left out of a
+   * message kept before it was.
+   */
+  readonly via?: ClientVia;
   readonly mentions: Mentions | null;
   /** The bots and rooms it mentions in a bot's conversation; left out when it mentions none. */
   readonly conversationMentions?: ReadonlyArray<ConversationMention>;
@@ -214,6 +227,8 @@ const StoredMessage = Schema.TaggedStruct("message", {
   attachmentOffsets: Schema.optionalKey(AttachmentOffsets),
   /** Missing from a message sent without its window. */
   lookingAt: Schema.optionalKey(LookingAt),
+  /** Missing from a message kept before it was. */
+  via: Schema.optionalKey(ClientVia),
   mentions: Schema.NullOr(Mentions),
   /** Missing from a message that mentions no bot or room in a bot's conversation. */
   conversationMentions: Schema.optionalKey(ConversationMentions),
@@ -580,6 +595,7 @@ export const layer = Layer.effect(
     const storage = yield* ClientStorage;
     const locks = yield* WindowLocks;
     const sweep = yield* OutboxSweep;
+    const place = yield* ClientPlace;
     const scope = yield* Scope.Scope;
 
     // Outgoing messages of every target, in the order of the device's queue,
@@ -941,6 +957,7 @@ export const layer = Layer.effect(
           ? {}
           : { attachmentOffsets: record.attachmentOffsets }),
         ...(record.lookingAt === undefined ? {} : { lookingAt: record.lookingAt }),
+        ...(record.via === undefined ? {} : { via: record.via }),
         mentions: record.mentions,
         ...(record.conversationMentions === undefined
           ? {}
@@ -1257,6 +1274,7 @@ export const layer = Layer.effect(
           ? {}
           : { attachmentOffsets: due.message.attachmentOffsets }),
         ...(due.message.lookingAt === undefined ? {} : { lookingAt: due.message.lookingAt }),
+        ...(due.message.via === undefined ? {} : { via: due.message.via }),
         ...(due.message.mentions === null ? {} : { mentions: due.message.mentions }),
         ...(due.message.conversationMentions === undefined ||
         due.message.conversationMentions.length === 0
@@ -1540,6 +1558,7 @@ export const layer = Layer.effect(
           ? {}
           : { attachmentOffsets: input.attachmentOffsets }),
         ...(input.lookingAt === undefined ? {} : { lookingAt: input.lookingAt }),
+        via: place.via,
         mentions: input.mentions ?? null,
         ...(input.conversationMentions === undefined || input.conversationMentions.length === 0
           ? {}

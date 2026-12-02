@@ -269,10 +269,15 @@ export const handlers = J3Rpcs.toLayer(
       "entries.markUnread": (input) => entries.markUnread(input),
       "entries.workSteps": ({ entryId }) => workSteps.follow(entryId),
       "work.littleOne": ({ littleOneId }) => littleOnes.follow(littleOneId),
-      "message.send": (input) =>
+      // The device is this socket's: a client says only where in the app it sent from.
+      "message.send": ({ via, ...input }) =>
         Ref.get(client).pipe(
           Effect.flatMap((each) =>
-            pipeline.sendMessage(input, each === undefined ? {} : { client: each }),
+            pipeline.sendMessage(input, {
+              device: device.id,
+              ...(via === undefined ? {} : { via }),
+              ...(each === undefined ? {} : { client: each }),
+            }),
           ),
         ),
       "message.retry": (input) => pipeline.retryMessage(input),

@@ -130,6 +130,29 @@ export const LookingAt = Schema.Struct({
 export type LookingAt = typeof LookingAt.Type;
 
 /**
+ * Where in J3 Bots the person sent a message from, as the bot reads it beside
+ * the message (decision 0152): the Android app, the desktop app's main window
+ * or its quick access, a browser (`web`), a reply from an Android
+ * notification, or Telegram. Only the bot reads it; no client shows it.
+ */
+export const MessageVia = Schema.Literals([
+  "android",
+  "desktop",
+  "quick-access",
+  "web",
+  "notification",
+  "telegram",
+]);
+export type MessageVia = typeof MessageVia.Type;
+
+/**
+ * The places a client says a message was sent from (`message.send`'s `via`):
+ * the server alone says a message came from a notification or Telegram.
+ */
+export const ClientVia = Schema.Literals(["android", "desktop", "quick-access", "web"]);
+export type ClientVia = typeof ClientVia.Type;
+
+/**
  * Whom a room message is for. In a conversation it is always `bots` with no
  * ids: what a message there names is `conversationMentions`. Every member reads every room message in its next turn; the mentions
  * say whom it wakes now.

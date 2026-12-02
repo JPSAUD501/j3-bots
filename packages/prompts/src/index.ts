@@ -42,6 +42,7 @@ export {
   PAGES_LINE,
   type PageRef,
   type OperatorMessage,
+  type SentFromRef,
   type ProfileChange,
   type QuoteRef,
   REACTION_LINE,

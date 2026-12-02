@@ -68,6 +68,18 @@ export interface PairedDevice {
 const PairedRow = Schema.Struct({ id: DeviceId, phone_linked: Flag });
 
 /**
+ * A device as a bot reads it beside a message sent from it (decision 0152):
+ * its name, and whether its computer's link (`computer_*`) or its phone's
+ * (`phone_*`) is open now, so those tools reach it.
+ */
+export interface DeviceReach {
+  readonly id: DeviceId;
+  readonly name: string;
+  readonly computer: boolean;
+  readonly phone: boolean;
+}
+
+/**
  * Paired clients and pairing a new one. A code is
  * shown on a paired client, works once within five minutes, and is exchanged
  * for a device token, of which only the hash is stored. A presented code is
@@ -120,6 +132,11 @@ export class Devices extends Context.Service<
      * current transaction.
      */
     readonly paired: Effect.Effect<ReadonlyArray<PairedDevice>>;
+    /**
+     * A device by its id, revoked or not, and which of its links reach it
+     * now; none for an id no device has.
+     */
+    readonly reach: (id: DeviceId) => Effect.Effect<Option.Option<DeviceReach>>;
   }
 >()("@j3-bots/server/devices/Devices") {}
 
@@ -280,7 +297,22 @@ export const layer = Layer.effect(
       Effect.orDie,
     );
 
+    const nameOf = SqlSchema.findOneOption({
+      Request: DeviceId,
+      Result: Schema.Struct({ name: Schema.String }),
+      execute: (id) => sql`SELECT name FROM devices WHERE id = ${id}`,
+    });
+    const reach = Effect.fn("Devices.reach")(function* (id: DeviceId) {
+      const named = yield* nameOf(id).pipe(Effect.orDie);
+      if (Option.isNone(named)) return Option.none();
+      // A revoked device's links are off, and closed with it.
+      const phone = (yield* links.openSince(id)) !== null;
+      const computer = (yield* computerLinks.openSince(id)) !== null;
+      return Option.some<DeviceReach>({ id, name: named.value.name, computer, phone });
+    });
+
     return Devices.of({
+      reach,
       startPairing,
       pair,
       mint,

@@ -53,12 +53,30 @@ const pageKeys: Feature = {
   pulls: [533],
 };
 
+const sentFrom: Feature = {
+  title: {
+    en: "Your bots know where you wrote from",
+    "pt-BR": "Os seus bots sabem de onde você escreveu",
+  },
+  body: [
+    {
+      en: "Each message you send tells its bot where you sent it from: the phone app, the computer app or its quick access, a browser, a reply to a notification on your phone, or Telegram, and which of your devices, by the name you gave it. Write “open this here” on your computer, and the bot uses that computer, when it can reach it. You see nothing new: only your bots read it.",
+      "pt-BR":
+        "Cada mensagem que você manda diz ao bot de onde você mandou: o app do celular, o app para computador ou o acesso rápido dele, um navegador, uma resposta a uma notificação no celular ou o Telegram, e de qual dos seus dispositivos, pelo nome que você deu a ele. Escreva “abre isso aqui” no computador, e o bot usa esse computador, quando consegue alcançá-lo. Você não vê nada de novo: só os seus bots leem isso.",
+    },
+  ],
+  where: {
+    en: "Any message you send to a bot, in its conversation or in a room.",
+    "pt-BR": "Qualquer mensagem que você manda a um bot, na conversa dele ou numa sala.",
+  },
+};
+
 export const v0_23_0: ReleaseNotes = {
   version: "0.23.0",
   summary: {
-    en: "The theme you pick stays, on every device, and sites in the desktop app’s browser keep their own shortcuts. It pins T3 Code 0.1.13.",
+    en: "The theme you pick stays, on every device, sites in the desktop app’s browser keep their own shortcuts, and your bots know where each message was sent from. It pins T3 Code 0.1.13.",
     "pt-BR":
-      "O tema que você escolhe fica, em todos os dispositivos, e os sites no navegador do app para computador ficam com os próprios atalhos. Ela fixa o T3 Code 0.1.13.",
+      "O tema que você escolhe fica, em todos os dispositivos, os sites no navegador do app para computador ficam com os próprios atalhos, e os seus bots sabem de onde cada mensagem foi mandada. Ela fixa o T3 Code 0.1.13.",
   },
   highlights: [
     {
@@ -77,6 +95,14 @@ export const v0_23_0: ReleaseNotes = {
       },
       feature: pageKeys,
     },
+    {
+      text: {
+        en: "Your bots know which of your devices, and where in the app, each message came from.",
+        "pt-BR":
+          "Os seus bots sabem de qual dos seus dispositivos, e de onde no app, veio cada mensagem.",
+      },
+      feature: sentFrom,
+    },
   ],
   areas: [
     {
@@ -86,6 +112,10 @@ export const v0_23_0: ReleaseNotes = {
     {
       title: { en: "The browser", "pt-BR": "O navegador" },
       features: [pageKeys],
+    },
+    {
+      title: { en: "Your bots", "pt-BR": "Os seus bots" },
+      features: [sentFrom],
     },
   ],
   updating: [
@@ -108,6 +138,13 @@ export const v0_23_0: ReleaseNotes = {
         en: "Until an app and its server are both on 0.23.0, the theme and the light or dark look stay each device’s own, as before.",
         "pt-BR":
           "Enquanto um app e o servidor dele não estiverem os dois na 0.23.0, o tema e o visual claro ou escuro continuam sendo de cada dispositivo, como antes.",
+      },
+    },
+    {
+      text: {
+        en: "Your bots know where a message came from only for messages sent after the server updates. An app not yet on 0.23.0 still says which device it is, but not where in the app.",
+        "pt-BR":
+          "Os seus bots só sabem de onde veio uma mensagem mandada depois que o servidor atualiza. Um app que ainda não está na 0.23.0 continua dizendo qual dispositivo é, mas não de onde no app.",
       },
     },
   ],
@@ -134,6 +171,13 @@ export const v0_23_0: ReleaseNotes = {
             en: "A site keeping its own shortcuts, and Chrome’s other keys, in the Mac and Windows builds; the reload from the network and Alt+Enter and Ctrl+Enter in the address anywhere.",
             "pt-BR":
               "Um site ficar com os próprios atalhos, e as outras teclas do Chrome, nas versões para Mac e Windows; recarregar direto da rede e Alt+Enter e Ctrl+Enter no endereço em qualquer uma.",
+          },
+        },
+        {
+          text: {
+            en: "A bot reading where a message came from was checked by the server’s tests, not yet with a bot and a real computer and phone.",
+            "pt-BR":
+              "Um bot ler de onde veio uma mensagem foi conferido pelos testes do servidor, ainda não com um bot e um computador e um celular de verdade.",
           },
         },
       ],

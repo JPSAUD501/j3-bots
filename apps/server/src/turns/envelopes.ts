@@ -23,6 +23,7 @@ import type {
   QuoteRef,
   OperatorMessage,
   RoomWake,
+  SentFromRef,
   TeammateRef,
   Wake,
 } from "@j3-bots/prompts";
@@ -103,6 +104,16 @@ export const widestMention = (mention: ConversationMention): MentionRef =>
   mention._tag === "bot"
     ? { kind: "bot", ...widestTeammate(mention.botId) }
     : { kind: "room", id: mention.roomId, name: WIDEST_ROOM_NAME, member: false };
+
+/**
+ * Where a message was sent from at its widest: its device is reached by
+ * every tool, which it may be by the time the message is dispatched. The
+ * place and the device's name do not change.
+ */
+export const widestSentFrom = (sentFrom: SentFromRef | undefined): SentFromRef | undefined =>
+  sentFrom === undefined || sentFrom.device === null
+    ? sentFrom
+    : { ...sentFrom, device: { ...sentFrom.device, computer: true, phone: true } };
 
 /** What a quote shows of its message, as an envelope carries it. */
 export const quotedRef = (quote: MessageQuote): QuoteRef["quoted"] =>

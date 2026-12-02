@@ -6,6 +6,7 @@ import {
   CredentialStorageError,
   CredentialStore,
   ClientIdentity,
+  ClientPlace,
   DeviceTimeZone,
   createJ3Client,
   type DeviceCredential,
@@ -212,6 +213,7 @@ const launch = (
       Layer.succeed(ClientStorage, device.storage),
       Layer.succeed(WindowLocks, makeInProcessLocks()),
       Layer.succeed(DeviceTimeZone, { current: Effect.succeed(null) }),
+      Layer.succeed(ClientPlace, { via: "desktop" }),
       Layer.succeed(ClientIdentity, {
         surface: "desktop",
         os: "linux",

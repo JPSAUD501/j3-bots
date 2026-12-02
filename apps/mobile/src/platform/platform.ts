@@ -29,7 +29,7 @@ import { AppState } from "react-native";
 import { makeSession } from "../session.ts";
 import { phoneTimeZone } from "./timeZone.ts";
 import { forgetDocuments } from "./documents.ts";
-import { identity } from "./identity.ts";
+import { identity, place } from "./identity.ts";
 import { forgetImages } from "./images.ts";
 import { forgetOpenedFiles } from "./openFile.ts";
 import { secureCredential } from "./credential.ts";
@@ -169,6 +169,7 @@ const makePlatform = (origin: URL): Layer.Layer<Platform> =>
     lifecycle,
     timeZone,
     identity,
+    place,
     FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch, nativeFetch))),
     Socket.layerWebSocketConstructorGlobal,
     secureRandom,

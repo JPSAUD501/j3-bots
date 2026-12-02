@@ -36,7 +36,7 @@ const placeholdersIn = (template: string): ReadonlySet<string> =>
  * (`-`, `##`, `**`) do not count and `first-run` or `` `say` `` counts once.
  * Measured on the rendered text, with a one-word operator name.
  */
-const BASE_WORD_BUDGET = 3_000;
+const BASE_WORD_BUDGET = 3_050;
 const countWords = (text: string): number =>
   (text.match(/\S+/g) ?? []).filter((token) => /[\p{L}\p{N}]/u.test(token)).length;
 

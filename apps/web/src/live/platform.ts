@@ -36,6 +36,7 @@ import { systemTimeZone } from "../lib/timeZone";
 import { type CredentialCell, type CredentialCodec, makeCredentialStore } from "./credentialStore";
 import { type Desktop, desktop } from "./desktop";
 import { identityLayer } from "./identity";
+import { placeLayer } from "./place";
 import { browserNetwork, connectivityEvents } from "./network";
 import * as Idb from "./idb";
 import { sealedCredential, storedProtection, type TokenSealer } from "./sealedCredential";
@@ -385,6 +386,7 @@ export const makePlatform = (server: URL): Layer.Layer<Platform> => {
     alwaysForeground,
     timeZone,
     identityLayer(desktop),
+    placeLayer(desktop),
     FetchHttpClient.layer,
     Socket.layerWebSocketConstructorGlobal,
     SecureRandom.layerWebCrypto,
