@@ -559,8 +559,8 @@ export const layer = Layer.effect(
           primary,
         },
       });
-      if (!shown) return yield* refuse(MANAGEMENT_REFUSED.workStopped);
-      return { asked: added.name, note: MANAGEMENT_NOTES.asked } satisfies Schema.Json;
+      if (Option.isNone(shown)) return yield* refuse(MANAGEMENT_REFUSED.workStopped);
+      return { asked: shown.value, note: MANAGEMENT_NOTES.asked } satisfies Schema.Json;
     });
 
     const answerAsk = Effect.fn("Management.answerAsk")(function* (input: {

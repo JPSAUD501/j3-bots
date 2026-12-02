@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { assert, it } from "@effect/vitest";
+import { DEFAULT_SESSION_LIMITS } from "@j3-bots/connectors";
 import { type BotId, CuratedKey, type EntryId } from "@j3-bots/contracts";
 import type { SessionId, TurnId } from "@j3-bots/engine-t3";
 import { TestEngineControl } from "@j3-bots/engine-t3/testing";
@@ -19,6 +20,7 @@ import { unresolvable } from "../testing/oauth.ts";
 import {
   awaitEntry,
   command,
+  conversation,
   createBot,
   engineSession,
   nextTurn,
@@ -29,9 +31,30 @@ import {
 import { BotTools } from "../tools/BotTools.ts";
 import { type OwnAppClient, Management } from "../tools/Management.ts";
 import { Cards } from "../turns/Cards.ts";
-import { Connectors } from "./Connectors.ts";
+import { ConnectorReach, Connectors, MAX_SESSIONS } from "./Connectors.ts";
 
 const domain = TestDomain.layer.pipe(Layer.provide(unresolvable));
+
+/**
+ * As `domain`, where an address in the operator's network, added on their
+ * yes, fails to connect at once rather than waiting on one that never answers.
+ */
+const domainOffline = TestDomain.layer.pipe(
+  Layer.provide(
+    Layer.succeed(ConnectorReach, {
+      limits: {
+        ...DEFAULT_SESSION_LIMITS,
+        guard: {
+          ...DEFAULT_SESSION_LIMITS.guard,
+          connectTimeoutMs: 1,
+          resolve: () => Promise.reject(new Error("no such host")),
+        },
+      },
+      loopback: "refuse",
+      sessions: MAX_SESSIONS,
+    }),
+  ),
+);
 
 const CLIENT_SECRET = "client-secret-value";
 const CLIENT: OwnAppClient = {
@@ -177,4 +200,39 @@ it.effect("closes an ask nobody answers once it waited too long, and tells the b
     assert.strictEqual((yield* statusOf(bot.id))._tag, "expired");
     assert.include(yield* nextWake(bot.id, session, turnId), "waited too long");
   }).pipe(Effect.provide(domain)),
+);
+
+it.effect(
+  "shows a bot's waiting card again when it asks for the same server, and adds it once however often the operator says yes",
+  () =>
+    Effect.gen(function* () {
+      const { bot, session, turnId, card } = yield* asked({
+        url: "https://10.0.0.8:8123/mcp",
+        name: "Home lights",
+      });
+      yield* sendToBot(bot.id, "Try again.");
+      const retry = yield* nextTurn(bot.id, turnId);
+      const response = yield* callTool(session, retry, "add_mcp_server", {
+        url: "HTTPS://10.0.0.8:8123/mcp/",
+        name: "Lights",
+      });
+      if (response._tag !== "result") return assert.fail(JSON.stringify(response));
+      assert.deepStrictEqual(response.value, {
+        asked: "Home lights",
+        note: MANAGEMENT_NOTES.asked,
+      });
+      const cards = (yield* conversation(bot.id)).filter((entry) => entry._tag === "connector-ask");
+      assert.deepStrictEqual(
+        cards.map((entry) => entry.id),
+        [card.id],
+      );
+
+      const answers = yield* Effect.all([answer(card.id, null), answer(card.id, null)], {
+        concurrency: "unbounded",
+        mode: "result",
+      });
+      assert.strictEqual(answers.filter((each) => each._tag === "Success").length, 1);
+      assert.strictEqual((yield* statusOf(bot.id))._tag, "added");
+      assert.strictEqual((yield* (yield* Connectors).listed).length, 1);
+    }).pipe(Effect.provide(domainOffline)),
 );
