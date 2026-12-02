@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // @effect-diagnostics globalTimers:off -- a React hook, which runs on the platform's timers, outside any Effect program.
-import type { MessageSearchHit, MessageSearchPage } from "@j3-bots/contracts";
+import {
+  MAX_SEARCH_QUERY_LENGTH,
+  type MessageSearchHit,
+  type MessageSearchPage,
+} from "@j3-bots/contracts";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { IntentResult } from "../intents/Actions.ts";
 import { groupHits, type HitGroup, SEARCH_PAUSE } from "../presentation/messageSearch.ts";
@@ -51,7 +55,8 @@ export const useMessageSearch = (
   readonly loadMore: () => void;
   readonly retry: () => void;
 } => {
-  const words = query.trim();
+  // The server takes words up to its limit: a longer search looks for its start.
+  const words = query.trim().slice(0, MAX_SEARCH_QUERY_LENGTH).trim();
   const [held, setHeld] = useState<Held | null>(null);
   // Each Try again asks again, for the same words.
   const [attempt, setAttempt] = useState(0);
