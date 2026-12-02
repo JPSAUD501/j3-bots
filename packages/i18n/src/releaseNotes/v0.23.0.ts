@@ -69,6 +69,7 @@ const sentFrom: Feature = {
     en: "Any message you send to a bot, in its conversation or in a room.",
     "pt-BR": "Qualquer mensagem que você manda a um bot, na conversa dele ou numa sala.",
   },
+  pulls: [558],
 };
 
 export const v0_23_0: ReleaseNotes = {
