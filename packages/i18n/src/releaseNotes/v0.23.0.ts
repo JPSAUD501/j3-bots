@@ -93,6 +93,7 @@ const messageSearch: Feature = {
     en: "The search at the top of your list of bots and rooms.",
     "pt-BR": "A busca no topo da sua lista de bots e salas.",
   },
+  pulls: [561],
 };
 
 export const v0_23_0: ReleaseNotes = {
