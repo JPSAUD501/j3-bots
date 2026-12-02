@@ -13,7 +13,7 @@ import { BUILT_IN_THEME_IDS, THEME_CSS_MAX_LENGTH } from "@j3-bots/design-tokens
 import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
-import { BotId, CommandId } from "./base.ts";
+import { BotId, CommandId, NonNegativeInt } from "./base.ts";
 import { CommandError } from "./errors.ts";
 
 const RESERVED: ReadonlySet<string> = new Set<string>(BUILT_IN_THEME_IDS);
@@ -123,14 +123,27 @@ export type Appearance = typeof Appearance.Type;
  *   presence is what says a client may call `theme.setAppearance`.
  * - `defaultTheme` is the theme a device that has none of its own shows while
  *   `theme` is null, a built-in or a saved theme. Picking a theme sets it too.
+ * - `revision` grows with each change to the library, and orders libraries
+ *   and the answers to picks (`ThemePicked`): a library of a revision at least
+ *   a pick's holds that pick or a later change. Absent with `theme` and
+ *   `appearance`.
  */
 export const ThemeLibrary = Schema.Struct({
   themes: Schema.Array(SavedTheme),
   defaultTheme: ThemeId,
   theme: Schema.optionalKey(Schema.NullOr(ThemeId)),
   appearance: Schema.optionalKey(Schema.NullOr(Appearance)),
+  revision: Schema.optionalKey(NonNegativeInt),
 });
 export type ThemeLibrary = typeof ThemeLibrary.Type;
+
+/**
+ * What a pick of the person's look answers: the library's revision that took
+ * it. A device shows its pick until a library of that revision or later
+ * arrives, then the server's look, which is the pick unless a later one came.
+ */
+export const ThemePicked = Schema.Struct({ revision: NonNegativeInt });
+export type ThemePicked = typeof ThemePicked.Type;
 
 /** The most bytes a theme's background image takes. */
 export const MAX_THEME_BACKGROUND_SIZE = 4 * 1024 * 1024;
@@ -139,8 +152,8 @@ const command = { commandId: CommandId };
 
 /**
  * The saved themes and the person's look. A client calls these only on a
- * server whose roster snapshot carries `themes`, and `theme.setAppearance`
- * only on one whose library carries the key `appearance`.
+ * server whose roster snapshot carries `themes`, and `theme.pick` and
+ * `theme.setAppearance` only on one whose library carries `revision`.
  */
 export const ThemeRpcs = RpcGroup.make(
   /** The library now, then the whole library again after each change, whoever made it. */
@@ -165,12 +178,20 @@ export const ThemeRpcs = RpcGroup.make(
   /**
    * The person's theme, on every device, a built-in or a saved theme, and
    * the default of a device that has none. `NotFound("theme")` for an id that
-   * is neither.
+   * is neither. Answers nothing: what a client before 0.23.0 calls to pick
+   * the default, which a client since calls `theme.pick` for.
    */
   Rpc.make("theme.setDefault", { payload: { ...command, themeId: ThemeId }, error: CommandError }),
+  /** `theme.setDefault`, answering the library's revision that took the pick. */
+  Rpc.make("theme.pick", {
+    payload: { ...command, themeId: ThemeId },
+    success: ThemePicked,
+    error: CommandError,
+  }),
   /** The person's light, dark or the system's, on every device. */
   Rpc.make("theme.setAppearance", {
     payload: { ...command, appearance: Appearance },
+    success: ThemePicked,
     error: CommandError,
   }),
 );

@@ -66,7 +66,12 @@ import {
 } from "../src/connection/Connection.ts";
 import { AttachmentUnavailable, Files } from "../src/files/Files.ts";
 import { Actions, cardAction } from "../src/intents/Actions.ts";
-import { type ClientStorage, CredentialStore, type DeviceCredential } from "../src/ports.ts";
+import {
+  type ClientStorage,
+  CredentialStore,
+  type DeviceCredential,
+  type LocalTable,
+} from "../src/ports.ts";
 import { FILE_MARK } from "../src/files/placed.ts";
 import {
   passageOf,
@@ -143,6 +148,11 @@ class Taps extends Context.Service<
     readonly olderRoster: { value: boolean };
     /** How many times a client subscribed to the themes. */
     readonly themeSubscribes: { count: number };
+    /**
+     * While true, no library the server publishes reaches a client, as when
+     * each is read after a later change has committed.
+     */
+    readonly heldLibraries: { value: boolean };
     /** How many times a client subscribed to the bot apps' library. */
     readonly appSubscribes: { count: number };
     /**
@@ -171,6 +181,7 @@ const taps = Layer.effect(
       silentReacts: { count: 0 },
       olderRoster: { value: false },
       themeSubscribes: { count: 0 },
+      heldLibraries: { value: false },
       appSubscribes: { count: 0 },
       pinsFirst: { order: null },
     });
@@ -269,11 +280,16 @@ const tapped = Layer.mergeAll(
   J3Rpcs.toLayerHandler(
     "themes.subscribe",
     Effect.gen(function* () {
-      const { themeSubscribes } = yield* Taps;
+      const { themeSubscribes, heldLibraries } = yield* Taps;
       const subscribe = yield* J3Rpcs.accessHandler("themes.subscribe");
       return (input, options) => {
         themeSubscribes.count += 1;
-        return subscribe(input, options);
+        const libraries = subscribe(input, options);
+        return (
+          Stream.isStream(libraries)
+            ? libraries
+            : Stream.unwrap(Effect.map(libraries, Stream.fromQueue))
+        ).pipe(Stream.filter(() => !heldLibraries.value));
       };
     }),
   ),
@@ -663,7 +679,7 @@ const savedCredential = Effect.gen(function* () {
 /** Polls the device's storage until `table`'s record for `key` passes `check`. */
 const whenStored = (
   storage: ClientStorage["Service"],
-  table: "drafts" | "outbox",
+  table: LocalTable,
   key: string,
   check: (record: string | undefined) => boolean,
 ) =>
@@ -1734,8 +1750,12 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
         assert.isFalse(roster.screenRecordings.get());
 
         assert.isFalse(roster.themes.get());
-        // Nothing is asked of a server that keeps no themes.
+        // Nothing is asked of a server that keeps no themes, and a built-in
+        // picked there is the device's own.
         assert.strictEqual((yield* Themes).state.get()._tag, "loading");
+        const picked = yield* (yield* Themes).pickTheme(ThemeId.make("grafite"));
+        assert.strictEqual(picked._tag, "done");
+        assert.strictEqual((yield* Themes).look.get(), null);
 
         // The server is updated: the snapshot of the next connection says it takes them.
         olderRoster.value = false;
@@ -1807,6 +1827,87 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
           assert.deepStrictEqual(a.themes.look.get(), look);
         }),
       ),
+  );
+
+  it.effect(
+    "settles a pick on the server's latest look when it crosses another device's, though no library showed it",
+    () =>
+      acrossDevices((a, b) =>
+        Effect.gen(function* () {
+          const { heldLibraries } = yield* Taps;
+          yield* waitFor(a.themes.look, (look) => look !== null);
+          yield* waitFor(b.themes.look, (look) => look !== null);
+
+          // A's pick commits, then B's, and every library that goes out is read after B's.
+          heldLibraries.value = true;
+          const graphite = ThemeId.make("grafite");
+          const black = ThemeId.make("preto");
+          assert.strictEqual((yield* a.themes.pickTheme(graphite))._tag, "done");
+          assert.strictEqual((yield* b.themes.pickTheme(black))._tag, "done");
+          assert.strictEqual(a.themes.look.get()?.theme, graphite);
+          heldLibraries.value = false;
+
+          // The next library is later than both answers: both devices show B's pick, the server's.
+          const appearance = a.themes.look.get()?.appearance ?? "system";
+          assert.strictEqual((yield* b.themes.pickAppearance(appearance))._tag, "done");
+          yield* waitFor(a.themes.look, (look) => look?.theme === black);
+          assert.strictEqual(b.themes.look.get()?.theme, black);
+        }),
+      ),
+  );
+
+  it.effect(
+    "keeps a pick made offline through a restart, sends the last one once a socket is back, and a pick made before the library too",
+    () =>
+      Effect.gen(function* () {
+        const first = yield* pairedDevice("Look");
+        const launch = client(first.credential, first.device);
+
+        // Offline, the person picks twice, and the app quits before a socket is back.
+        yield* Effect.gen(function* () {
+          const device = yield* deviceClient;
+          yield* waitFor(device.themes.look, (look) => look !== null);
+          yield* device.network.set("offline");
+          yield* waitFor(device.connection.state, (state) => state._tag === "offline");
+          yield* Effect.forkChild(device.themes.pickAppearance("system"), {
+            startImmediately: true,
+          });
+          yield* Effect.forkChild(device.themes.pickAppearance("light"), {
+            startImmediately: true,
+          });
+          yield* Effect.forkChild(device.themes.pickTheme(ThemeId.make("grafite")), {
+            startImmediately: true,
+          });
+          assert.strictEqual(device.themes.look.get()?.appearance, "light");
+          yield* whenStored(
+            first.device.storage,
+            "look",
+            "appearance",
+            (record) => record?.includes('"light"') === true,
+          );
+          yield* whenStored(first.device.storage, "look", "theme", present);
+        }).pipe(Effect.scoped, Effect.provide(launch));
+
+        // The next launch sends what is left, and a pick made before the library arrives goes too.
+        yield* Effect.gen(function* () {
+          const themes = yield* Themes;
+          assert.strictEqual(themes.look.get(), null);
+          const ocean = ThemeId.make("oceano");
+          assert.strictEqual((yield* themes.pickTheme(ocean))._tag, "done");
+          const kept = yield* waitFor(
+            themes.state,
+            (state) =>
+              state._tag === "ready" &&
+              state.value.appearance === "light" &&
+              state.value.theme === ocean,
+          );
+          assert.strictEqual(kept._tag, "ready");
+          yield* waitFor(
+            themes.look,
+            (look) => look?.appearance === "light" && look.theme === ocean,
+          );
+        }).pipe(Effect.scoped, Effect.provide(launch));
+      }),
   );
 
   it.effect("asks for the bot apps' library only once a window reads it", () =>

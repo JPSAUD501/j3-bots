@@ -177,13 +177,15 @@ export const alwaysForeground = Layer.succeed(
 
 /**
  * What the client keeps on the device besides the credential: `drafts`, each
- * conversation's unsent text and the files already uploaded for it, and
- * `outbox`, messages the operator sent that the server has not accepted yet.
- * Neither holds a secret, but both hold conversation text. Each record belongs
- * to the pairing that wrote it: a window shows, keeps and sends only the
- * records of the pairing it follows, and those of a pairing that ended go.
+ * conversation's unsent text and the files already uploaded for it,
+ * `outbox`, messages the operator sent that the server has not accepted yet,
+ * and `look`, the person's picks of a theme and an appearance the server has
+ * not taken yet. None holds a secret; the first two hold conversation text.
+ * Each record belongs to the pairing that wrote it: a window shows, keeps and
+ * sends only the records of the pairing it follows, and those of a pairing
+ * that ended go.
  */
-export const LocalTable = Schema.Literals(["drafts", "outbox"]);
+export const LocalTable = Schema.Literals(["drafts", "outbox", "look"]);
 export type LocalTable = typeof LocalTable.Type;
 
 /** One of the client's records as it is or is to be: its value, or `null` for none. */

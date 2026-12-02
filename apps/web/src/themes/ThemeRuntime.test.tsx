@@ -63,14 +63,22 @@ function Picker() {
 
 const pickDark = () => act(() => container.querySelector("button")?.click());
 
-/** The page with the server's `look`, null while the library it comes with is on its way. */
-const showing = (look: Look | null) =>
+/**
+ * The page with the server's `look`, null while the library it comes with is
+ * on its way, and the library's own theme for the person, as the server keeps it.
+ */
+const showing = (
+  look: Look | null,
+  theme: ThemeId | null = look?.theme ?? null,
+  defaultTheme: ThemeId = library.defaultTheme,
+) =>
   act(() =>
     root.render(
       <ThemeRuntime
         themes={{
           supported: true,
-          library: look === null ? null : library,
+          library:
+            look === null ? null : { ...library, defaultTheme, theme, appearance: look.appearance },
           known: look !== null,
           look,
         }}
@@ -131,7 +139,21 @@ describe("the person's look on a page", () => {
     pickDark();
     expect(document.documentElement.classList.contains("dark")).toBe(true);
     expect(firstPaint().dark).toBe(true);
-    expect(pickAppearance).not.toHaveBeenCalled();
+  });
+
+  it("has a pick made before the server's library arrives go to the server too", () => {
+    showing(null);
+    pickDark();
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    expect(pickAppearance).toHaveBeenCalledWith("dark");
+  });
+
+  it("forgets this browser's own theme once the server keeps the person's", () => {
+    keepThemeId(ThemeId.make("oceano"));
+    showing({ kept: true, theme: ThemeId.make("grafite"), appearance: "dark" });
+    // The pick the browser kept is read no more: a server that keeps no look shows its default.
+    showing({ kept: false, theme: null, appearance: null }, null, ThemeId.make("floresta"));
+    expect(firstPaint().theme).toBe("floresta");
   });
 
   it("keeps this browser's own look until the person picks one, then follows it", () => {

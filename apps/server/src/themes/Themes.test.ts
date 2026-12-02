@@ -194,3 +194,36 @@ it.effect(
       assert.deepInclude(missing, { _tag: "NotFound", resource: "theme" });
     }).pipe(Effect.provide(TestDomain.layer)),
 );
+
+it.effect(
+  "answers each pick with the library's revision that took it, so picks that cross keep their order",
+  () =>
+    Effect.gen(function* () {
+      const themes = yield* Themes;
+      const before = (yield* themes.library).revision ?? 0;
+      const ocean = ThemeId.make("oceano");
+      const first = yield* themes.pickTheme({
+        commandId: CommandId.make("pick-1"),
+        themeId: ocean,
+      });
+      const second = yield* themes.setAppearance({
+        commandId: CommandId.make("pick-2"),
+        appearance: "dark",
+      });
+      assert.isTrue(before < first.revision && first.revision < second.revision);
+      // A library at a pick's revision, or later, holds the pick or a later one.
+      assert.deepInclude(yield* themes.library, {
+        theme: ocean,
+        appearance: "dark",
+        revision: second.revision,
+      });
+
+      // Sent again under its command id, as after a restart, a pick answers as it did and changes nothing.
+      const again = yield* themes.pickTheme({
+        commandId: CommandId.make("pick-1"),
+        themeId: ocean,
+      });
+      assert.deepStrictEqual(again, first);
+      assert.strictEqual((yield* themes.library).revision, second.revision);
+    }).pipe(Effect.provide(TestDomain.layer)),
+);

@@ -12,9 +12,9 @@ const oneLook: Feature = {
   },
   body: [
     {
-      en: "The theme and the light, dark or system look you pick now show on every device of yours: the computer, the phone and each address of your server. Pick on one, and the others change at once. Apply theme under a bot’s message does the same.",
+      en: "The theme and the light, dark or system look you pick now show on every device of yours: the computer, the phone and each address of your server. Pick on one, and the others change at once. Apply theme under a bot’s message does the same. A pick made offline waits on the device, even if you close the app, and reaches the others once it’s back online.",
       "pt-BR":
-        "O tema e o visual claro, escuro ou do sistema que você escolhe agora aparecem em todos os seus dispositivos: o computador, o celular e cada endereço do seu servidor. Escolha em um, e os outros mudam na hora. Aplicar tema, embaixo da mensagem de um bot, faz o mesmo.",
+        "O tema e o visual claro, escuro ou do sistema que você escolhe agora aparecem em todos os seus dispositivos: o computador, o celular e cada endereço do seu servidor. Escolha em um, e os outros mudam na hora. Aplicar tema, embaixo da mensagem de um bot, faz o mesmo. Uma escolha feita sem internet espera no dispositivo, mesmo se você fechar o app, e chega aos outros quando ele voltar a se conectar.",
     },
     {
       en: "On Android, dark stays dark: the app no longer goes back to light when you leave it with Back and open it again. In the desktop app, the browser’s windows and your apps’ windows change with the rest, and no longer show the old colors as they resize.",
@@ -158,6 +158,13 @@ export const v0_23_0: ReleaseNotes = {
             en: "The Android app keeping dark after Back was built and compiled, not yet tried on a phone.",
             "pt-BR":
               "O app Android mantendo o escuro depois de Voltar foi feito e compilado, ainda não testado num celular.",
+          },
+        },
+        {
+          text: {
+            en: "A look picked offline reaching your other devices after the app was closed was checked by the app’s tests, not yet on a real phone and computer.",
+            "pt-BR":
+              "Um visual escolhido sem internet chegar aos seus outros dispositivos depois de o app ter sido fechado foi conferido pelos testes do app, ainda não num celular e num computador de verdade.",
           },
         },
         {

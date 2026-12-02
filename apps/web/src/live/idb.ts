@@ -6,11 +6,12 @@
  * server's own origin can open it.
  */
 
-export type Store = "credentials" | "drafts" | "outbox";
+export type Store = "credentials" | "drafts" | "outbox" | "look";
 
 const NAME = "j3-bots";
-const VERSION = 1;
-const STORES: ReadonlyArray<Store> = ["credentials", "drafts", "outbox"];
+// Version 2 adds `look`, the picks of the person's look the server has not taken yet.
+const VERSION = 2;
+const STORES: ReadonlyArray<Store> = ["credentials", "drafts", "outbox", "look"];
 
 const done = <A>(request: IDBRequest<A>) =>
   new Promise<A>((resolve, reject) => {
