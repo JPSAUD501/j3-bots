@@ -32,7 +32,7 @@ export function TelegramSection({ bot }: { readonly bot: Bot }) {
   const telegram = useTelegram();
   if (telegram === null) return null;
   return (
-    <Section open title={t("telegram.name")}>
+    <Section title={t("telegram.name")}>
       {telegram._tag === "loading" ? (
         <SkeletonRows count={1} />
       ) : (

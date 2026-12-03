@@ -54,7 +54,7 @@ export function PhoneAbilitiesSection() {
   };
 
   return (
-    <Section open title={t("phone.abilities.title")}>
+    <Section title={t("phone.abilities.title")}>
       <Text className="text-xs text-muted-foreground">{t("phone.abilities.hint")}</Text>
       {PHONE_ABILITIES.map((ability) => (
         <View key={ability} className="min-h-11 flex-row items-center gap-3">

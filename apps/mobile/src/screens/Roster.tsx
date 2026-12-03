@@ -422,7 +422,7 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
   return (
     <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
       {probe}
-      <View className="flex-row items-center gap-1 ps-4 pe-2 pt-3">
+      <View className="flex-row items-center gap-1 ps-5 pe-2 pt-3">
         {/* Alone on a phone the roster is titled; beside a conversation it needs no title. */}
         {sideBySide ? (
           <View className="flex-1" />
@@ -460,7 +460,7 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
         label={t("roster.new")}
         entries={newEntries}
       />
-      <View className="mx-4 mt-2 mb-3 min-h-11 flex-row items-center gap-2 rounded-md bg-muted px-3">
+      <View className="mx-2 mt-2 mb-3 min-h-11 flex-row items-center gap-2 rounded-md bg-muted px-3">
         <Icon icon={Search} size={16} color="accent-muted-foreground" />
         <TextInput
           accessibilityLabel={t("roster.search")}

@@ -32,17 +32,17 @@ export function MessageHits({
     <section aria-labelledby="roster-messages" className="mt-2">
       <h2
         id="roster-messages"
-        className="flex h-8 items-center ps-2.5 text-xs font-semibold text-muted-foreground"
+        className="flex h-8 items-center ps-3 text-xs font-semibold text-muted-foreground"
       >
         {t("roster.messages")}
       </h2>
       {view._tag === "searching" && (
-        <p role="status" className="px-2.5 py-2 text-sm text-muted-foreground">
+        <p role="status" className="px-3 py-2 text-sm text-muted-foreground">
           {t("roster.messages.searching")}
         </p>
       )}
       {view._tag === "failed" && (
-        <div role="alert" className="flex items-center gap-2 px-2.5 py-2">
+        <div role="alert" className="flex items-center gap-2 px-3 py-2">
           <p className="min-w-0 flex-1 text-sm text-muted-foreground">
             {t("roster.messages.failed")}
           </p>
@@ -97,7 +97,7 @@ function Group({
   }
   return (
     <div role="group" aria-label={name} className="mt-1">
-      <div className="flex h-7 items-center gap-2 ps-2.5 pe-2">
+      <div className="flex h-7 items-center gap-2 ps-3 pe-2">
         <span className="truncate text-sm font-medium">{name}</span>
         {badge}
       </div>
@@ -120,7 +120,7 @@ function Hit({ hit, onOpen }: { hit: MessageSearchHit; onOpen: () => void }) {
       type="button"
       data-roster-row=""
       onClick={onOpen}
-      className="pressable pressable-row flex w-full flex-col gap-0.5 rounded-lg px-2.5 py-1.5 text-start hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+      className="pressable pressable-row flex w-full flex-col gap-0.5 rounded-lg px-3 py-1.5 text-start hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
     >
       <span className="flex w-full items-baseline gap-2">
         <span className="truncate text-xs font-medium">{author}</span>

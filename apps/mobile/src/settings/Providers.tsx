@@ -58,7 +58,7 @@ export function ProvidersSection() {
   const connected = useConnection()._tag === "connected";
   if (status._tag !== "ready") {
     return (
-      <Section open>
+      <Section>
         <SkeletonRows />
       </Section>
     );
@@ -66,7 +66,7 @@ export function ProvidersSection() {
   const { value: engine, stale } = status;
   const problem = engineProblem(engine, i18n);
   return (
-    <Section open>
+    <Section>
       {stale && <Quiet>{t("settings.engine.lastKnown")}</Quiet>}
       {problem === null ? (
         <Text className={`text-sm ${stale ? "text-muted-foreground" : "text-foreground"}`}>

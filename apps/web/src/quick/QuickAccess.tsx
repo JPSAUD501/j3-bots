@@ -370,16 +370,19 @@ export function QuickAccess({
                 <QuickFace faceRef={faceRef} bot={bot} lastEntry={lastEntry} />
                 <div className="flex min-w-0 flex-1 flex-col">
                   <h1 className="truncate text-base font-medium">{name}</h1>
-                  {bot.profile.title !== "" && (
-                    <span className="truncate text-xs text-muted-foreground">
-                      {bot.profile.title}
-                    </span>
-                  )}
-                  {presence !== null && (
+                  {/* One line under the name, as in the conversation's header: what the bot is
+                      doing while it does something, its title otherwise. */}
+                  {presence !== null ? (
                     <SwapText
                       text={presence.text}
                       className={cn("text-xs", toneClass[presence.tone])}
                     />
+                  ) : (
+                    bot.profile.title !== "" && (
+                      <span className="truncate text-xs text-muted-foreground">
+                        {bot.profile.title}
+                      </span>
+                    )
                   )}
                 </div>
                 <span className="flex shrink-0 items-center [-webkit-app-region:no-drag]">

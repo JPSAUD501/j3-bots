@@ -139,7 +139,7 @@ function Manager({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
-        <h1 className="text-lg font-semibold">{t("desktopBrowser.library.bookmarks")}</h1>
+        <h1 className="display-type text-xl">{t("desktopBrowser.library.bookmarks")}</h1>
         <label className="relative ms-auto w-full max-w-xs">
           <span className="sr-only">{t("desktopBrowser.library.search")}</span>
           <SearchIcon

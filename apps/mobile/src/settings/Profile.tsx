@@ -29,7 +29,7 @@ import { Button } from "../ui.tsx";
 export function YouSection(props: { readonly connected: boolean }) {
   const settings = useSettings();
   return (
-    <Section open>
+    <Section>
       {settings._tag !== "ready" ? (
         <SkeletonRows />
       ) : (
@@ -135,7 +135,7 @@ export function NotificationsSection(props: {
   const [watching, setWatching] = useState(saving);
   if (settings._tag !== "ready") {
     return (
-      <Section open>
+      <Section>
         <SkeletonRows />
       </Section>
     );
@@ -149,7 +149,7 @@ export function NotificationsSection(props: {
     void client.updateSettings({ section: "notifications", changes });
   };
   return (
-    <Section open>
+    <Section>
       <SwitchRow
         label={t("settings.notifications.enabled")}
         hint={t("settings.notifications.enabled.hint")}

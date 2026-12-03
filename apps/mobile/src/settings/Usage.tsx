@@ -39,7 +39,7 @@ export function UsageSection(props: {
   const { engine, recent } = props;
   if (engine === null) {
     return (
-      <Section open>
+      <Section>
         <SkeletonRows />
       </Section>
     );
@@ -47,7 +47,7 @@ export function UsageSection(props: {
   // Only a running engine reports its providers; the Engine section says why it is not.
   if (engine.state._tag !== "ready") {
     return (
-      <Section open>
+      <Section>
         <Quiet>{t("usage.engineNotRunning")}</Quiet>
       </Section>
     );
@@ -58,7 +58,7 @@ export function UsageSection(props: {
   // above the cards says so, not one per provider.
   const anyWindows = providers.some((provider) => provider.windows.length > 0);
   return (
-    <Section open>
+    <Section>
       {providers.length === 0 ? (
         <Quiet>{t("usage.noProviders")}</Quiet>
       ) : (
@@ -144,8 +144,8 @@ function ProviderCard(props: {
   const { provider, turns } = props;
   const turnsStale = typeof turns !== "string" && turns.stale;
   return (
-    <View className="gap-3 rounded-md border border-border px-3 py-2.5">
-      <Text accessibilityRole="header" className="text-sm text-foreground">
+    <View className="gap-3 rounded-md border border-border px-3 py-2">
+      <Text accessibilityRole="header" className="text-sm font-medium text-foreground">
         {provider.name}
       </Text>
       {provider.windows.length > 0

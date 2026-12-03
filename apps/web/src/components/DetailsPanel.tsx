@@ -76,6 +76,7 @@ import { Confirm } from "./ui/confirm";
 import { Kbd } from "./ui/kbd";
 import { Switch } from "./ui/switch";
 import { BackstageNotice } from "./Visibility";
+import { paneBar, paneTitle } from "./ui/paneBar";
 
 interface PanelFrameProps {
   readonly title: string;
@@ -94,7 +95,7 @@ function PanelFrame({ title, onClose, headingRef, headingId, children }: PanelFr
   const { t } = useI18n();
   return (
     <div data-slot="details" className="flex h-full min-h-0 flex-col">
-      <header className="window-row flex h-14 shrink-0 items-center gap-1 window-px-2">
+      <header className={paneBar}>
         <Button
           variant="ghost"
           size="icon"
@@ -104,12 +105,7 @@ function PanelFrame({ title, onClose, headingRef, headingId, children }: PanelFr
         >
           <ChevronLeftIcon />
         </Button>
-        <h2
-          ref={headingRef}
-          id={headingId}
-          tabIndex={-1}
-          className="truncate px-2 text-sm font-semibold text-muted-foreground outline-none"
-        >
+        <h2 ref={headingRef} id={headingId} tabIndex={-1} className={cn(paneTitle, "px-2")}>
           {title}
         </h2>
         <Button
@@ -148,14 +144,15 @@ function Profile({
     <section className="flex flex-col items-center px-5 pt-2 pb-5 text-center [--avatar-cutout:var(--background)]">
       {picture}
       <p className="mt-3 flex max-w-full items-center gap-2">
-        <span className="display-type truncate text-2xl">{name}</span>
+        <span className="display-type min-w-0 text-2xl text-balance wrap-break-word">{name}</span>
         {badge}
       </p>
       <div className="flex flex-col items-center gap-2 text-sm text-pretty text-muted-foreground">
         {lines}
       </div>
       {actions !== undefined && (
-        <div className="mt-4 flex flex-wrap justify-center gap-2">{actions}</div>
+        // Side by side and alike, each as wide as the other, as a profile's actions are.
+        <div className="mt-4 flex w-full justify-center gap-2 *:max-w-40 *:flex-1">{actions}</div>
       )}
     </section>
   );
@@ -180,7 +177,7 @@ function DetailsSection({
 }) {
   return (
     <section ref={ref} className="scroll-mt-2 px-5 pt-5">
-      <h3 className="mb-1.5 text-xs font-medium text-muted-foreground">{title}</h3>
+      <h3 className="mb-2 text-xs font-medium text-muted-foreground">{title}</h3>
       {children}
     </section>
   );
@@ -354,14 +351,22 @@ export function BotDetails({
         actions={
           <>
             {intents.editProfile && (
-              <Button size="sm" onClick={intents.editProfile}>
+              <Button
+                size="sm"
+                onClick={intents.editProfile}
+                aria-label={t("details.editProfile", { name })}
+              >
                 <PencilIcon aria-hidden />
-                {t("details.editProfile", { name })}
+                {t("details.edit")}
               </Button>
             )}
-            <Button size="sm" onClick={intents.shareTemplate}>
+            <Button
+              size="sm"
+              onClick={intents.shareTemplate}
+              aria-label={t("details.shareTemplate")}
+            >
               <Share2Icon aria-hidden />
-              {t("details.shareTemplate")}
+              {t("details.share")}
             </Button>
           </>
         }
@@ -815,9 +820,9 @@ export function RoomDetails({
         // Its bots chose who talks in a room of bots only: the operator reads it.
         actions={
           archived || room.botsOnly === true ? undefined : (
-            <Button size="sm" onClick={intents.editRoom}>
+            <Button size="sm" onClick={intents.editRoom} aria-label={t("room.edit", { name })}>
               <PencilIcon aria-hidden />
-              {t("room.edit", { name })}
+              {t("details.edit")}
             </Button>
           )
         }

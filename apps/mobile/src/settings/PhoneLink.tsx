@@ -44,7 +44,7 @@ function PhoneLinkForm({ link }: { readonly link: PhoneLink }) {
   const step = makerStep();
   return (
     <>
-      <Section open>
+      <Section>
         <SwitchRow
           label={t("phone.link.switch")}
           hint={t("phone.link.switch.hint")}
@@ -71,7 +71,7 @@ function PhoneLinkForm({ link }: { readonly link: PhoneLink }) {
       </Section>
       {status.on && status.status !== "unreadable" && <PhoneAbilitiesSection />}
       {status.on && link.notifications !== "granted" && (
-        <Section open title={t("phone.notifications.title")}>
+        <Section title={t("phone.notifications.title")}>
           <View className="items-start gap-1.5">
             <Quiet>{t("phone.notifications.off")}</Quiet>
             <Button label={t("phone.notifications.allow")} onPress={link.allowNotifications} />
@@ -79,7 +79,7 @@ function PhoneLinkForm({ link }: { readonly link: PhoneLink }) {
         </Section>
       )}
       {status.on && (!link.batteryExempt || step !== null) && (
-        <Section open title={t("phone.battery.title")}>
+        <Section title={t("phone.battery.title")}>
           <View className="items-start gap-1.5">
             {!link.batteryExempt && (
               <>

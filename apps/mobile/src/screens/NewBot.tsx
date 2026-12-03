@@ -21,7 +21,7 @@ export function NewBotScreen({ navigation }: Props) {
     <ScrollView
       className="flex-1 bg-background"
       keyboardShouldPersistTaps="handled"
-      contentContainerClassName="gap-4 p-4"
+      contentContainerClassName="gap-4 px-5 pt-4 pb-6"
     >
       <Text className="text-sm text-muted-foreground">{t("newBot.body")}</Text>
       <NewBotForm

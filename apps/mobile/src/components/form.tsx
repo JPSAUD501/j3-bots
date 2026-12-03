@@ -26,27 +26,22 @@ import { Icon } from "./Icon.tsx";
 // look: callers pick what to show, they do not restyle.
 
 /**
- * A titled part of a screen, ruled off from the next; an `open` one, as in the
- * details and Settings' pages, is set apart by space alone, and an `apart`
- * one, whose action cannot be undone, is ruled off below the rest.
+ * A titled part of a screen, set apart from the next by space alone, at the
+ * screen's 20 dp margin; an `apart` one, whose action cannot be undone, is
+ * ruled off below the rest.
  */
 export function Section(props: {
   /** None, or undefined, for a section the screen's own title names. */
   readonly title?: string | undefined;
   /** Beside the title, at its end. */
   readonly action?: ReactNode;
-  readonly open?: boolean;
   readonly apart?: boolean;
   readonly children: ReactNode;
 }) {
   return (
     <View
       className={
-        props.apart === true
-          ? "mx-5 mt-8 gap-3 border-t border-border pt-6"
-          : props.open === true
-            ? "gap-2 px-5 pt-6"
-            : "gap-3 border-b border-border px-4 py-4"
+        props.apart === true ? "mx-5 mt-8 gap-3 border-t border-border pt-6" : "gap-2 px-5 pt-6"
       }
     >
       {props.title !== undefined && (
@@ -320,14 +315,14 @@ export function FormScreen(props: {
         bottomOffset={footerHeight + 8}
         keyboardShouldPersistTaps="handled"
         // A library's view: it takes styles, not classes.
-        contentContainerStyle={{ gap: 20, padding: 16 }}
+        contentContainerStyle={{ gap: 20, paddingHorizontal: 20, paddingVertical: 16 }}
       >
         {props.children}
       </KeyboardAwareScrollView>
       <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }}>
         <View
           onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
-          className="gap-2 border-t border-border bg-background px-4 pt-3"
+          className="gap-2 border-t border-border bg-background px-5 pt-3"
           style={{ paddingBottom: insets.bottom + 12 }}
         >
           <Problem>{props.problem}</Problem>

@@ -351,6 +351,7 @@ import {
   sampleConnectorAppRef,
 } from "./sampleConnectorApps";
 import { sampleAppIds, sampleBotAppAccess, sampleBotApps } from "./sampleBotApps";
+import { AppsScreen } from "../components/apps/AppsScreen";
 import { AppStageProvider, type StagedFrom } from "../components/AppStage";
 import type { AppsPlace } from "../components/apps/access";
 import {
@@ -3087,6 +3088,21 @@ function BotAppsSection() {
         height={720}
       >
         <ShellFrame initial={null} initialApps={{ _tag: "list" }} />
+      </Frame>
+      <Frame
+        label="The Apps page while its list loads: skeleton rows in its place"
+        width={640}
+        height={360}
+      >
+        <div className="flex h-full flex-col bg-background">
+          <AppsScreen
+            place={{ _tag: "list" }}
+            apps={null}
+            access={sampleBotAppAccess}
+            appLink={() => rowButton(nothing)}
+            onBack={nothing}
+          />
+        </div>
       </Frame>
       <Frame label="One app on its own screen, with its menu" width={1280} height={720}>
         <ShellFrame

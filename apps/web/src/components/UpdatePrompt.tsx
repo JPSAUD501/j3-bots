@@ -17,6 +17,7 @@ import { CommandLine } from "./CommandLine";
 import { Working } from "./EmptyStates";
 import { Button } from "./ui/button";
 import { alertDialog, dialogBackdrop, dialogTitle } from "./ui/dialog";
+import { rosterEntry } from "./rosterEntry";
 
 // The update prompt: one dialog in front of the app when a newer release is
 // ready for the server this device talks to or for the app itself, with the
@@ -427,7 +428,7 @@ export function UpdatePromptEntryButton({
 }) {
   const { t } = useI18n();
   return (
-    <Button variant="ghost-muted" className="w-full justify-start px-2" onClick={onOpen}>
+    <Button variant="ghost-muted" className={rosterEntry} onClick={onOpen}>
       <span aria-hidden className="size-1.5 rounded-full bg-accent" />
       {entry._tag === "offer"
         ? t("updatePrompt.entry.offer", { version: entry.version })

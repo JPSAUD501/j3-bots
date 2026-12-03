@@ -69,7 +69,7 @@ export function DevicesSection(props: { readonly connected: boolean }) {
       );
   };
   return (
-    <Section open title={t("settings.devices.paired")}>
+    <Section title={t("settings.devices.paired")}>
       {devices._tag !== "ready" ? (
         <SkeletonRows />
       ) : (

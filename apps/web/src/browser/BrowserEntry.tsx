@@ -10,6 +10,7 @@ import { Hint } from "../components/ui/tooltip";
 import type { DesktopBrowserBridge } from "../live/desktop";
 import { useViewerTabs } from "./context";
 import { TabDot, type TabMark } from "./TabDot";
+import { rosterEntry } from "../components/rosterEntry";
 
 /**
  * The way into the browser, in the roster's footer above Settings: a row in
@@ -77,7 +78,7 @@ export function BrowserEntry({
     <Button
       variant="ghost-muted"
       size={compact ? "icon" : "default"}
-      className={compact ? undefined : "w-full justify-start px-2"}
+      className={compact ? undefined : rosterEntry}
       onClick={open}
       aria-label={label}
       aria-description={onTab}

@@ -53,7 +53,7 @@ function TemplateScreen({
         {children}
       </ScrollView>
       <View
-        className="gap-2 border-t border-border bg-background px-4 pt-3"
+        className="gap-2 border-t border-border bg-background px-5 pt-3"
         style={{ paddingBottom: insets.bottom + 12 }}
       >
         {bar}
@@ -300,7 +300,7 @@ function TemplateForm({
       </View>
       <TemplatePreview template={template} routinesNote={t("template.routines.paused", { name })}>
         {asksTitle && (
-          <Section open>
+          <Section>
             <TextField
               label={t("template.create.title.label", { name })}
               value={title}
@@ -312,11 +312,11 @@ function TemplateForm({
           </Section>
         )}
         {setting === null || model === null ? (
-          <Section open title={t("template.model")}>
+          <Section title={t("template.model")}>
             <Problem>{t("template.create.noModel")}</Problem>
           </Section>
         ) : (
-          <Section open>
+          <Section>
             <ModelPicker
               engine={engine}
               value={setting}
@@ -339,7 +339,7 @@ function TemplateForm({
             )}
           </Section>
         )}
-        <Section open title={t("template.permission")}>
+        <Section title={t("template.permission")}>
           {start.asked !== null && (
             <Text className="text-sm text-muted-foreground">
               {t("template.permission.capped", {
@@ -364,7 +364,7 @@ function TemplateForm({
             })}
           </View>
         </Section>
-        <Section open>
+        <Section>
           <SwitchRow
             label={t("backstage.keep")}
             hint={t("backstage.keep.hint")}

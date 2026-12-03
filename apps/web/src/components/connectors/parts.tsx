@@ -24,6 +24,7 @@ import { cn } from "../../lib/cn";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { lineField } from "../ui/field";
+import { Select } from "../ui/select";
 import { Switch } from "../ui/switch";
 
 /** The lines of a glyph this client has, or null for one it does not. */
@@ -179,7 +180,7 @@ export function StatusBlock({
 /** A heading inside a connector's page, with what it heads. */
 export function PageSection({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-2">
+    <section className="flex flex-col gap-3">
       <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
       {children}
     </section>
@@ -364,7 +365,7 @@ function ChoiceField({
   return (
     <FieldFrame label={label} hint={hint} problem={problem}>
       {(control) => (
-        <select
+        <Select
           {...control}
           value={value}
           aria-readonly={readOnly}
@@ -372,7 +373,6 @@ function ChoiceField({
           onChange={(event) => {
             if (!readOnly) onChange(event.currentTarget.value);
           }}
-          className={lineField}
         >
           <option value="">{required ? t("connect.choose") : t("connect.choice.none")}</option>
           {choices.map((choice) => (
@@ -380,7 +380,7 @@ function ChoiceField({
               {choice}
             </option>
           ))}
-        </select>
+        </Select>
       )}
     </FieldFrame>
   );
@@ -422,7 +422,7 @@ export function FieldFrame({
         "aria-describedby": describedBy === "" ? undefined : describedBy,
       })}
       {hint && (
-        <p id={hintId} className="text-xs text-muted-foreground">
+        <p id={hintId} className="text-2xs text-muted-foreground">
           {hint}
         </p>
       )}

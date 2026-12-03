@@ -55,7 +55,7 @@ export function PairRow({
       }}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
-      className="mx-2 flex-row items-center gap-3 rounded-lg px-2 active:bg-muted"
+      className="mx-2 flex-row items-center gap-3 rounded-lg px-3 active:bg-muted"
       style={{ height }}
     >
       <RoomAvatar

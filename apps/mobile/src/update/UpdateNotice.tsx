@@ -111,7 +111,7 @@ export function NoticeRow(props: {
         accessibilityRole="button"
         accessibilityHint={props.hint}
         onPress={props.onOpen}
-        className="min-h-11 flex-row items-center gap-2 rounded-md px-2 active:bg-muted"
+        className="min-h-11 flex-row items-center gap-3 rounded-lg px-3 active:bg-muted"
       >
         <View className="size-1.5 rounded-pill bg-accent" />
         <Text className="flex-1 text-sm font-medium text-foreground">{props.text}</Text>

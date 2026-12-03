@@ -281,7 +281,7 @@ export function AiAccountRow({
     </Button>
   ) : null;
   return (
-    <li className="flex flex-col gap-2 rounded-lg border border-border bg-surface px-3 py-3 text-start">
+    <li className="flex flex-col gap-2 rounded-md border border-border bg-surface px-3 py-2 text-start">
       <div className="flex min-h-11 items-center gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <p className="flex flex-wrap items-baseline gap-x-2">

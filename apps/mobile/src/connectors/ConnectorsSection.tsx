@@ -24,7 +24,7 @@ export function ConnectorsSection() {
   // "0 connected" says nothing beside what needs the operator.
   const showWorking = working > 0 || needYou === 0;
   return (
-    <Section open>
+    <Section>
       {connectors === null ? (
         <SkeletonRows count={1} />
       ) : connectors.length === 0 ? (

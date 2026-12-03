@@ -41,6 +41,7 @@ import { Section, SwitchRow } from "./SettingsSection";
 import { Button } from "./ui/button";
 import { ChoiceIndicator, choiceRow } from "./ui/choice";
 import { lineField } from "./ui/field";
+import { Select } from "./ui/select";
 import { SkeletonRows } from "./ui/skeleton";
 
 const providers = CloudVoiceProvider.literals;
@@ -157,8 +158,7 @@ function VoiceForm({
           {dictationBlockWords("setup", i18n)}
         </p>
       )}
-      <Section title={t("voice.service")}>
-        <p className="-mt-1 text-2xs text-muted-foreground">{t("voice.service.description")}</p>
+      <Section title={t("voice.service")} description={t("voice.service.description")}>
         <RadioGroup
           aria-label={t("voice.service")}
           value={provider ?? "none"}
@@ -167,7 +167,7 @@ function VoiceForm({
             else if (isProvider(picked)) onChange({ provider: picked });
           }}
           readOnly={readOnly}
-          className="flex flex-col gap-1.5"
+          className="flex flex-col gap-2"
         >
           {[...providers, "none" as const].map((option) => (
             <Radio.Root key={option} value={option} className={choice}>
@@ -211,7 +211,7 @@ function VoiceForm({
           <label htmlFor={languageId} className="text-xs">
             {t("voice.language")}
           </label>
-          <select
+          <Select
             id={languageId}
             value={shown.language}
             aria-readonly={readOnly}
@@ -221,7 +221,6 @@ function VoiceForm({
                 onChange({ language: picked });
               }
             }}
-            className={lineField}
           >
             <option value="auto">{t("voice.language.auto")}</option>
             {languages.map(({ code, name }) => (
@@ -229,7 +228,7 @@ function VoiceForm({
                 {name}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       </Section>
       <Section title={t("voice.phone")}>
@@ -241,7 +240,7 @@ function VoiceForm({
             else if (picked === "service" && provider !== null) onChange({ place: provider });
           }}
           readOnly={readOnly}
-          className="flex flex-col gap-1.5"
+          className="flex flex-col gap-2"
         >
           {phoneChoices.map((option) => (
             <Radio.Root
@@ -501,7 +500,7 @@ function OpenRouterModel({
       <label htmlFor={fieldId} className="text-xs">
         {t("voice.cloud.model")}
       </label>
-      <select
+      <Select
         id={fieldId}
         value={value ?? ""}
         aria-readonly={readOnly}
@@ -509,7 +508,6 @@ function OpenRouterModel({
           const picked = answer.value.find((model) => model.id === event.currentTarget.value);
           if (!readOnly && picked !== undefined) onChange(picked.id);
         }}
-        className={lineField}
       >
         {value === null && (
           <option value="" disabled>
@@ -521,7 +519,7 @@ function OpenRouterModel({
             {model.name}
           </option>
         ))}
-      </select>
+      </Select>
     </div>
   );
 }

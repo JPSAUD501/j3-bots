@@ -8,6 +8,7 @@ import { deferred } from "../lib/deferred";
 import { Section, SwitchRow } from "./SettingsSection";
 import { Button } from "./ui/button";
 import { dialogBackdrop, screenDialog } from "./ui/dialog";
+import { rosterEntry } from "./rosterEntry";
 
 // "What's new" (decision 0124): the page of each release's notes, newest
 // first. It opens by itself once, the first time the app shows its roster
@@ -111,7 +112,7 @@ export function WhatsNewButton({
         <Dialog.Trigger
           render={
             place === "footer" ? (
-              <Button variant="ghost-muted" className="w-full justify-start px-2" />
+              <Button variant="ghost-muted" className={rosterEntry} />
             ) : (
               <Button variant="secondary" size="sm" className="self-start" />
             )

@@ -18,10 +18,10 @@ export function AboutSection({ connected }: { readonly connected: boolean }) {
   const { t } = useI18n();
   return (
     <>
-      <Section open title={t("about.server")}>
+      <Section title={t("about.server")}>
         <ServerUpdatePanel place="settings" />
       </Section>
-      <Section open title={t("about.thisApp")}>
+      <Section title={t("about.thisApp")}>
         <PhoneUpdatePanel place="settings" />
       </Section>
       <PrivacySection connected={connected} />
@@ -45,7 +45,7 @@ function PrivacySection({ connected }: { readonly connected: boolean }) {
   const diagnostics = server?.diagnostics !== undefined;
   if (usageData === null && !diagnostics) return null;
   return (
-    <Section open title={t("about.privacy")}>
+    <Section title={t("about.privacy")}>
       {usageData !== null && <UsageDataRow view={usageData} connected={connected} />}
       {diagnostics && <DiagnosticsRow />}
     </Section>

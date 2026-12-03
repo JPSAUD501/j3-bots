@@ -55,6 +55,7 @@ import {
 } from "@j3-bots/client-runtime/presentation";
 import { type TabView, useTabView } from "./useTabView";
 import { useWaitingBots } from "./waiting";
+import { paneBar, paneTitle } from "../components/ui/paneBar";
 
 /** What the shell asks of an open viewer. */
 export interface BrowserViewerHandle {
@@ -172,12 +173,12 @@ export function BrowserViewer({
 
   return (
     <section aria-labelledby={headingId} className="flex h-full min-h-0 flex-col">
-      <header className="window-row flex h-14 shrink-0 items-center gap-2 border-b border-border window-px-3">
+      <header className={cn(paneBar, "gap-2")}>
         <h2
           ref={headingRef}
           id={headingId}
           tabIndex={-1}
-          className="min-w-0 flex-1 truncate text-sm font-semibold outline-none"
+          className={cn(paneTitle, "min-w-0 flex-1")}
         >
           {site || t("browser.viewer.title")}
         </h2>

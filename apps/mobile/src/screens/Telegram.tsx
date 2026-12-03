@@ -62,7 +62,7 @@ function TelegramHeader({
   const insets = useSafeAreaInsets();
   return (
     <View style={{ paddingTop: insets.top }}>
-      <View className="min-h-12 flex-row items-center gap-1 border-b border-border px-2">
+      <View className="min-h-14 flex-row items-center gap-1 border-b border-border px-2">
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t("telegram.history.close")}
@@ -84,7 +84,7 @@ function TelegramHeader({
               {t("telegram.history.title", { name })}
             </Text>
             {username !== null && (
-              <Text numberOfLines={1} className="text-2xs text-muted-foreground">
+              <Text numberOfLines={1} className="text-xs text-muted-foreground">
                 @{username}
               </Text>
             )}

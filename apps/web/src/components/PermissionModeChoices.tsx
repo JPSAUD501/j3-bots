@@ -33,7 +33,7 @@ export function PermissionModeChoices({
         if (isMode(picked)) onChange(picked);
       }}
       readOnly={readOnly}
-      className="flex flex-col gap-1.5"
+      className="flex flex-col gap-2"
     >
       {modes.map((option) => {
         const text = permissionModeText(option, i18n);
