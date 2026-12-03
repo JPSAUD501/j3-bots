@@ -34,6 +34,7 @@ import { scrollToEnd, ToLatest } from "../ToLatest";
 import { Button } from "../ui/button";
 import { Hint } from "../ui/tooltip";
 import { CopyButton, TelegramLinkButton } from "./parts";
+import { paneBar, paneSubtitle, paneTitle } from "../ui/paneBar";
 
 /** What the history does: the timeline's intents, and its own over the conversation it shows and its Telegram bot. */
 type HistoryIntents = TimelineIntents &
@@ -152,7 +153,7 @@ export function TelegramHistory({
 
   return (
     <div ref={regionRef} data-slot="telegram-history" className="flex h-full min-h-0 flex-col">
-      <header className="window-row flex h-14 shrink-0 items-center gap-1 border-b border-border window-px-2">
+      <header className={paneBar}>
         <Button
           variant="ghost"
           size="icon"
@@ -163,17 +164,10 @@ export function TelegramHistory({
           <ChevronLeftIcon className="rtl:-scale-x-100" />
         </Button>
         <div className="flex min-w-0 flex-col px-2">
-          <h2
-            ref={headingRef}
-            id={headingId}
-            tabIndex={-1}
-            className="truncate text-sm font-medium outline-none"
-          >
+          <h2 ref={headingRef} id={headingId} tabIndex={-1} className={paneTitle}>
             {t("telegram.history.title", { name })}
           </h2>
-          {summary !== undefined && (
-            <span className="truncate text-2xs text-muted-foreground">@{summary.username}</span>
-          )}
+          {summary !== undefined && <span className={paneSubtitle}>@{summary.username}</span>}
         </div>
         <span className="ms-auto flex shrink-0 items-center gap-1">
           {/* Its words are in the footer; here, where the title needs the room, its icon. */}

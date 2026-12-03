@@ -1861,6 +1861,8 @@ const sentences = {
   "details.primary": "Principal",
   "details.noJob": "{name} ainda não tem uma função escrita.",
   "details.editProfile": "Editar {name}",
+  "details.edit": "Editar",
+  "details.share": "Compartilhar…",
   "details.routines": "Rotinas",
   "details.apps": "Apps que fez",
   "details.noRoutines":

@@ -36,8 +36,8 @@ export function ExtensionsPage({ extensions: bridge, tab, command }: InternalPag
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex max-w-2xl flex-col gap-5 p-6">
         <header className="flex items-start gap-3">
-          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <h1 className="text-xl font-semibold">{t("desktopBrowser.extensions")}</h1>
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <h1 className="display-type text-xl">{t("desktopBrowser.extensions")}</h1>
             <p className="text-sm text-muted-foreground">
               {t("desktopBrowser.extensions.description")}
             </p>

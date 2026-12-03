@@ -1850,6 +1850,8 @@ export const en = {
   "details.primary": "Primary",
   "details.noJob": "{name} has no job written down yet.",
   "details.editProfile": "Edit {name}",
+  "details.edit": "Edit",
+  "details.share": "Share…",
   "details.routines": "Routines",
   "details.apps": "Apps it made",
   "details.noRoutines": "Nothing runs on its own yet. Ask {name} to do something on a schedule.",

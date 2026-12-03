@@ -7,6 +7,7 @@ import { useBots, usePresentation } from "../app/context";
 import { PairAvatar } from "./avatar/TeamAvatars";
 import { Button } from "./ui/button";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "./ui/menu";
+import { paneBar, paneTitle } from "./ui/paneBar";
 
 /** What a teammate conversation leads to: either bot's own conversation, or a room with both. */
 export interface PairIntents {
@@ -68,7 +69,7 @@ export function PairHeader({
   const { t } = ctx.i18n;
   const title = pairTitle(botIds, ctx);
   return (
-    <header className="window-row flex h-14 shrink-0 items-center gap-1 border-b border-border window-px-2 @tablet:window-px-3">
+    <header className={paneBar}>
       <Button
         variant="ghost"
         size="icon"
@@ -80,7 +81,7 @@ export function PairHeader({
       </Button>
       <div className="flex min-w-0 items-center gap-2.5 px-1.5 py-1">
         <PairAvatar botIds={botIds} size={32} />
-        <h2 ref={titleRef} tabIndex={-1} className="truncate text-sm font-medium outline-none">
+        <h2 ref={titleRef} tabIndex={-1} className={paneTitle}>
           {title}
         </h2>
       </div>

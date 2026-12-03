@@ -92,25 +92,27 @@ export function HistoryPage({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex flex-wrap items-center gap-3 border-b border-border px-6 py-3">
-        <h1 className="text-lg font-semibold">{t("desktopBrowser.library.history")}</h1>
-        <label className="relative ms-auto w-full max-w-xs">
-          <span className="sr-only">{t("desktopBrowser.library.history.search")}</span>
-          <SearchIcon
-            aria-hidden
-            className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <input
-            type="search"
-            className={cn(lineField, "ps-9")}
-            placeholder={t("desktopBrowser.library.history.search")}
-            value={query}
-            onChange={(event) => setQuery(event.currentTarget.value)}
-          />
-        </label>
-        <Button size="sm" onClick={() => setClearing(true)}>
-          {t("desktopBrowser.library.clear")}
-        </Button>
+      <header className="border-b border-border px-4 py-3">
+        <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-3 ps-3">
+          <h1 className="display-type text-xl">{t("desktopBrowser.library.history")}</h1>
+          <label className="relative ms-auto w-full max-w-xs">
+            <span className="sr-only">{t("desktopBrowser.library.history.search")}</span>
+            <SearchIcon
+              aria-hidden
+              className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <input
+              type="search"
+              className={cn(lineField, "ps-9")}
+              placeholder={t("desktopBrowser.library.history.search")}
+              value={query}
+              onChange={(event) => setQuery(event.currentTarget.value)}
+            />
+          </label>
+          <Button size="sm" onClick={() => setClearing(true)}>
+            {t("desktopBrowser.library.clear")}
+          </Button>
+        </div>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
         {visits !== null && visits.length === 0 ? (

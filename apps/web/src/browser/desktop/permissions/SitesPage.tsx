@@ -19,8 +19,8 @@ export function SitesPage({ bridge, command }: InternalPageProps) {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex max-w-2xl flex-col gap-5 p-6">
-        <header className="flex flex-col gap-1.5">
-          <h1 className="text-xl font-semibold">{t("desktopBrowser.permissions.settings")}</h1>
+        <header className="flex flex-col gap-1">
+          <h1 className="display-type text-xl">{t("desktopBrowser.permissions.settings")}</h1>
           <p className="text-sm text-muted-foreground">
             {t("desktopBrowser.permissions.settings.description")}
           </p>

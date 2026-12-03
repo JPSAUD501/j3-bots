@@ -27,6 +27,7 @@ import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/men
 import type { AppsPlace, BotAppAccess } from "./access";
 import { BotAppBlock } from "./BotAppCard";
 import { AppTile } from "./parts";
+import { paneBar, paneTitle } from "../ui/paneBar";
 
 // Every bot app the person has, and one app on its own screen (decision
 // 0131). An app is the person's, so the list is theirs, not each maker's:
@@ -79,11 +80,11 @@ function ScreenHeader({
   readonly children?: ReactElement | null;
 }) {
   return (
-    <header className="window-row flex h-14 shrink-0 items-center gap-1 border-b border-border window-px-2 @tablet:window-px-3">
+    <header className={paneBar}>
       <Button variant="ghost" size="icon" onClick={onBack} aria-label={backLabel}>
         <ChevronLeftIcon />
       </Button>
-      <h2 className="min-w-0 flex-1 truncate px-1.5 text-sm font-medium">{title}</h2>
+      <h2 className={cn(paneTitle, "min-w-0 flex-1 px-2")}>{title}</h2>
       {children}
     </header>
   );
@@ -241,7 +242,7 @@ function AppRowLink({
     render: link,
     props: {
       className:
-        "flex min-w-0 flex-1 items-center gap-3 rounded-lg py-2 ps-2 pe-12 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
+        "flex min-w-0 flex-1 items-center gap-3 rounded-lg py-2 ps-2 pe-12 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
       children,
     },
   });

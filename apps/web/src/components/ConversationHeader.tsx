@@ -12,6 +12,8 @@ import { LiveBotAvatar, useOffline } from "./avatar/mood";
 import { AvatarMarks } from "./avatar/AvatarMarks";
 import { cardFace, cardRegion, useBotCard } from "./BotCard";
 import { Button } from "./ui/button";
+import { paneBar, paneSubtitle } from "./ui/paneBar";
+import { cn } from "../lib/cn";
 
 interface ConversationHeaderProps {
   readonly subject:
@@ -67,10 +69,7 @@ export function ConversationHeader({
   const card = useBotCard(subject._tag === "bot" ? subject.bot.id : null);
 
   return (
-    <header
-      data-slot="conversation-header"
-      className="window-row flex h-14 shrink-0 items-center gap-1 border-b border-border window-px-2 @tablet:window-px-3"
-    >
+    <header data-slot="conversation-header" className={paneBar}>
       <Button
         variant="ghost"
         size="icon"
@@ -116,12 +115,12 @@ export function ConversationHeader({
             />
           </button>
           {subject._tag === "bot" && subject.bot.profile.title !== "" && (
-            <span className="block max-w-full truncate text-xs text-muted-foreground">
+            <span className={cn(paneSubtitle, "block max-w-full")}>
               {subject.bot.profile.title}
             </span>
           )}
           {subject._tag === "room" && (
-            <span className="block max-w-full truncate text-xs text-muted-foreground">
+            <span className={cn(paneSubtitle, "block max-w-full")}>
               {t("room.members", { names: memberList(subject.room, ctx) })}
             </span>
           )}

@@ -57,7 +57,9 @@ export function MiniAppPanel({
       )}
       <section className="flex flex-col items-center px-5 pt-6 pb-4 text-center [--avatar-cutout:var(--background)]">
         <LiveBotAvatar bot={bot} size={72} />
-        <h1 className="display-type mt-3 max-w-full truncate text-2xl">{name}</h1>
+        <h1 className="display-type mt-3 max-w-full text-center text-2xl text-balance wrap-break-word">
+          {name}
+        </h1>
         {title !== "" && <p className="text-sm text-muted-foreground">{title}</p>}
         {doing !== null && (
           <p
@@ -81,8 +83,9 @@ export function MiniAppPanel({
         )}
       </section>
 
+      {/* The line under the name and each card already say they wait: no heading repeats it. */}
       {waiting.length > 0 && (
-        <Section title={t("miniApp.waiting")}>
+        <section aria-label={t("miniApp.waiting")} className="px-5 pt-5">
           <ul className="flex flex-col gap-3">
             {waiting.map((card) => (
               <li key={card.id}>
@@ -90,7 +93,7 @@ export function MiniAppPanel({
               </li>
             ))}
           </ul>
-        </Section>
+        </section>
       )}
 
       <Section title={t("details.routines")}>
@@ -156,7 +159,7 @@ export function MiniAppPanel({
 function Section({ title, children }: { readonly title: string; readonly children: ReactNode }) {
   return (
     <section className="px-5 pt-5">
-      <h2 className="mb-1.5 text-xs font-medium text-muted-foreground">{title}</h2>
+      <h2 className="mb-2 text-xs font-medium text-muted-foreground">{title}</h2>
       {children}
     </section>
   );
