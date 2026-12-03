@@ -19,7 +19,7 @@ export type Made =
   | { readonly _tag: "failed" };
 
 /**
- * Makes photos' previews (decision 0155) on a thread of their own, the
+ * Makes photos' previews (decision 0156) on a thread of their own, the
  * preview worker, one at a time. The worker starts when a preview is asked
  * for and ends once none has been for `IDLE`, which gives its memory back.
  */

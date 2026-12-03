@@ -221,7 +221,7 @@ const download = HttpRouter.add(
 );
 
 /**
- * A photo's preview for a bubble (decision 0155), at the version this server
+ * A photo's preview for a bubble (decision 0156), at the version this server
  * makes: lasting as the bytes it comes from, unless the photo shows as it is
  * only while its preview could not be made.
  */

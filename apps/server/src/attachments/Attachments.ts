@@ -184,7 +184,7 @@ export class Attachments extends Context.Service<
     ) => Effect.Effect<A, E, R>;
     readonly open: (id: AttachmentId) => Effect.Effect<Option.Option<StoredFile>>;
     /**
-     * The preview of a photo (decision 0155), made the first time it is
+     * The preview of a photo (decision 0156), made the first time it is
      * asked for unless it was made as the photo was stored, and kept beside
      * its bytes until they are removed. None for a file that is not an image
      * shown inline.

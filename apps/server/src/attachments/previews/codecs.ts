@@ -10,7 +10,7 @@ import { downscale, MAX_DECODED_PIXELS, type Pixels, previewSize, readHeader } f
 import { BUNDLED_CODECS, CODEC_FILES, type CodecFile } from "./wasm.ts";
 
 // The codecs a preview is made with: Squoosh's MozJPEG, libwebp and Rust's
-// png, compiled to WebAssembly, through jSquash (decision 0155). They run in
+// png, compiled to WebAssembly, through jSquash (decision 0156). They run in
 // the preview worker (`worker.ts`), whose thread a decode holds.
 
 /** The quality of a preview's WebP: a photo in a bubble, not one opened. */

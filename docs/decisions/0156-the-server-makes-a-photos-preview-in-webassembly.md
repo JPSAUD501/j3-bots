@@ -1,4 +1,4 @@
-# 0155: The server makes a photo's preview, in WebAssembly
+# 0156: The server makes a photo's preview, in WebAssembly
 
 **Status:** Accepted for 0.24.
 

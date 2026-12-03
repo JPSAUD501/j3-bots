@@ -10,10 +10,13 @@ import type {
   RoomId,
   RosterItem,
   RosterItemKey,
+  RosterSnapshot,
   Section,
   SectionId,
 } from "@j3-bots/contracts";
+import { pinKeyText } from "@j3-bots/contracts";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
@@ -28,6 +31,7 @@ import {
 } from "../intents/Actions.ts";
 import { Cell, type Readable, waitFor } from "../Store.ts";
 import { Conversations } from "./Conversations.ts";
+import { LocalCache } from "./LocalCache.ts";
 import { loading, markStale, ready, type Synced } from "./synced.ts";
 
 const keyOf = (item: RosterItem | RosterItemKey) =>
@@ -261,6 +265,46 @@ const targetOf = (item: RosterItem): EntryTarget =>
     ? { _tag: "conversation", botId: item.bot.id }
     : { _tag: "room", roomId: item.room.id };
 
+/** How many conversations the device brings up to date while the operator has not opened them. */
+const PREFETCHED = 4;
+/** How long after the roster arrives the device starts on them, leaving the first moments to the operator. */
+const PREFETCH_DELAY = "2 seconds";
+
+/** When the item was last active, in milliseconds; never active comes last. */
+const activeAt = (item: RosterItem) =>
+  item.lastActivityAt === null
+    ? Number.NEGATIVE_INFINITY
+    : DateTime.toEpochMillis(item.lastActivityAt);
+
+/**
+ * The conversations the operator is likely to open next, most likely first:
+ * the unread ones, then the pinned ones in the strip's order, then those
+ * active most recently. Hidden ones are left out.
+ */
+const likelyNext = (
+  items: ReadonlyArray<RosterItem>,
+  strip: Pins | null,
+  count: number,
+): ReadonlyArray<EntryTarget> => {
+  const shown = items
+    .filter((item) => !(item._tag === "bot" ? item.bot.hidden : item.room.hidden))
+    .toSorted((a, b) => activeAt(b) - activeAt(a));
+  const place = new Map((strip ?? []).map((pin, index) => [pinKeyText(pin), index]));
+  const pinned = shown
+    .filter((item) => (item._tag === "bot" ? item.bot.pinned : item.room.pinned))
+    .toSorted(
+      (a, b) =>
+        (place.get(keyOf(a)) ?? Number.POSITIVE_INFINITY) -
+        (place.get(keyOf(b)) ?? Number.POSITIVE_INFINITY),
+    );
+  const picked = new Map<string, RosterItem>();
+  for (const item of [...shown.filter((each) => each.unread), ...pinned, ...shown]) {
+    if (picked.size >= count) break;
+    picked.set(keyOf(item), item);
+  }
+  return [...picked.values()].map(targetOf);
+};
+
 /** How many times an arrangement of the Pinned strip is made before a change keeps beating it. */
 const ARRANGE_ATTEMPTS = 3;
 /** How long a refused arrangement waits to hear of the strip that beat it. */
@@ -272,6 +316,7 @@ export const layer = Layer.effect(
     const connection = yield* Connection;
     const actions = yield* Actions;
     const conversations = yield* Conversations;
+    const cache = yield* LocalCache;
     const state = new Cell<Synced<ReadonlyArray<RosterItem>>>(loading);
     const sections = new Cell<ReadonlyArray<Section> | null>(null);
     const conversationMentions = new Cell(false);
@@ -311,6 +356,57 @@ export const layer = Layer.effect(
       readonly cards: boolean;
     } | null>(null);
 
+    /** Takes what a snapshot says besides its items: the sections, the strip and what the server serves. */
+    const takeSnapshot = (frame: RosterSnapshot) => {
+      sections.set(frame.sections ?? null);
+      conversationMentions.set(frame.conversationMentions === true);
+      quotes.set(frame.quotes === true);
+      quoteComments.set(frame.quoteComments === true);
+      pages.set(frame.pages === true);
+      screenRecordings.set(frame.screenRecordings === true);
+      recordingTranscripts.set(frame.recordingTranscripts === true);
+      themes.set(frame.themes === true);
+      sharedBrowser.set(frame.sharedBrowser === true);
+      bookmarks.set(frame.bookmarks === true);
+      telegram.set(frame.telegram === true);
+      personLogins.set(frame.personLogins === true);
+      addresses.set(frame.addresses === true);
+      cards.set(frame.cards === true);
+      computers.set(frame.computers === true);
+      apps.set(frame.apps === true);
+      messageSearch.set(frame.messageSearch === true);
+      strip.set(
+        frame.pins === undefined ? null : { pins: frame.pins, version: frame.pinsVersion ?? 0 },
+      );
+    };
+    // The latest snapshot, which the device keeps with the items as they are now.
+    let lastSnapshot: RosterSnapshot | null = null;
+    const captureRoster = (): RosterSnapshot | null => {
+      const current = state.get();
+      if (lastSnapshot === null || current._tag === "loading") return null;
+      const drawn = strip.get();
+      const held = sections.get();
+      return {
+        ...lastSnapshot,
+        items: current.value,
+        ...(held === null ? {} : { sections: held }),
+        ...(drawn === null ? {} : { pins: drawn.pins, pinsVersion: drawn.version }),
+      };
+    };
+
+    // What the device kept shows, stale, until the server's snapshot arrives.
+    yield* cache.roster.pipe(
+      Effect.flatMap((kept) =>
+        Effect.sync(() => {
+          if (kept === null || state.get()._tag !== "loading") return;
+          takeSnapshot(kept);
+          lastSnapshot = kept;
+          state.set({ _tag: "ready", value: kept.items, stale: true });
+        }),
+      ),
+      Effect.forkScoped,
+    );
+
     yield* connection
       .eachSession((client) =>
         client["roster.subscribe"]().pipe(
@@ -329,28 +425,8 @@ export const layer = Layer.effect(
               Effect.andThen(
                 Effect.sync(() => {
                   if (frame._tag === "snapshot") {
-                    sections.set(frame.sections ?? null);
-                    conversationMentions.set(frame.conversationMentions === true);
-                    quotes.set(frame.quotes === true);
-                    quoteComments.set(frame.quoteComments === true);
-                    pages.set(frame.pages === true);
-                    screenRecordings.set(frame.screenRecordings === true);
-                    recordingTranscripts.set(frame.recordingTranscripts === true);
-                    themes.set(frame.themes === true);
-                    sharedBrowser.set(frame.sharedBrowser === true);
-                    bookmarks.set(frame.bookmarks === true);
-                    telegram.set(frame.telegram === true);
-                    personLogins.set(frame.personLogins === true);
-                    addresses.set(frame.addresses === true);
-                    cards.set(frame.cards === true);
-                    computers.set(frame.computers === true);
-                    apps.set(frame.apps === true);
-                    messageSearch.set(frame.messageSearch === true);
-                    strip.set(
-                      frame.pins === undefined
-                        ? null
-                        : { pins: frame.pins, version: frame.pinsVersion ?? 0 },
-                    );
+                    takeSnapshot(frame);
+                    lastSnapshot = frame;
                     snapshotOf.set({
                       client,
                       themes: frame.themes === true,
@@ -363,7 +439,10 @@ export const layer = Layer.effect(
                       addresses: frame.addresses === true,
                       cards: frame.cards === true,
                     });
-                    return state.set(ready(frame.items));
+                    state.set(ready(frame.items));
+                    // In the same step as the state, which an interruption cannot come between.
+                    cache.keepRoster(captureRoster);
+                    return;
                   }
                   if (frame.sections !== undefined) sections.set(frame.sections);
                   if (frame.pins !== undefined) {
@@ -375,11 +454,30 @@ export const layer = Layer.effect(
                   for (const key of frame.remove) byKey.delete(keyOf(key));
                   for (const item of frame.upsert) byKey.set(keyOf(item), item);
                   state.set({ ...current, value: [...byKey.values()] });
+                  cache.keepRoster(captureRoster);
                 }),
               ),
             ),
           ),
           Effect.ensuring(Effect.sync(() => state.update(markStale))),
+        ),
+      )
+      .pipe(Effect.forkScoped);
+
+    // Once the roster is current, and the operator has had a moment, the
+    // conversations likely to open next are brought up to date on the device.
+    yield* connection
+      .eachSession(() =>
+        waitFor(state, (now) => now._tag === "ready" && !now.stale).pipe(
+          Effect.andThen(Effect.sleep(PREFETCH_DELAY)),
+          Effect.andThen(
+            Effect.suspend(() => {
+              const current = state.get();
+              return current._tag === "loading"
+                ? Effect.void
+                : conversations.prefetch(likelyNext(current.value, pins.get(), PREFETCHED));
+            }),
+          ),
         ),
       )
       .pipe(Effect.forkScoped);

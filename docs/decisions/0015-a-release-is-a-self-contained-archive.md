@@ -22,7 +22,7 @@ j3-bots-<version>-<platform>/
   node/bin/node         the official Node release J3 Bots pins
   server/               the server bundle, with its prompt files, the packages it
                         carries (node_modules/) and its codecs' WebAssembly
-                        (codecs/, decision 0155) beside it
+                        (codecs/, decision 0156) beside it
   web/                  the web client
   release.json          version, platform and Node release: marks the layout
   LICENSE

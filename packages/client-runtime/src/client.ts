@@ -148,6 +148,7 @@ import * as SignOut from "./intents/SignOut.ts";
 import type {
   ClientIdentity,
   ClientPlace,
+  CacheStorage,
   ClientStorage,
   CredentialStore,
   DeviceTimeZone,
@@ -167,6 +168,7 @@ import * as Bookmarks from "./stores/Bookmarks.ts";
 import * as BotApps from "./stores/BotApps.ts";
 import * as Telegram from "./stores/Telegram.ts";
 import * as Conversations from "./stores/Conversations.ts";
+import * as LocalCache from "./stores/LocalCache.ts";
 import * as Details from "./stores/Details.ts";
 import * as Devices from "./stores/Devices.ts";
 import * as Drafts from "./stores/Drafts.ts";
@@ -191,6 +193,7 @@ export type Platform =
   | ServerAddress
   | CredentialStore
   | ClientStorage
+  | CacheStorage
   | DeviceTimeZone
   | ClientIdentity
   | ClientPlace
@@ -239,6 +242,8 @@ export const layer = SignOut.layer.pipe(
   Layer.provideMerge(UsageData.layer),
   Layer.provideMerge(Settings.layer),
   Layer.provideMerge(Conversations.layer),
+  // Below the conversations and the roster, which it shows before the server answers.
+  Layer.provideMerge(LocalCache.layer),
   Layer.provideMerge(Files.layer),
   Layer.provideMerge(Actions.layer),
   Layer.provideMerge(Connection.layer),
@@ -698,6 +703,11 @@ export interface J3Client {
   readonly pairs: Readable<Synced<ReadonlyArray<TeammatePair>>>;
 
   readonly openConversation: (target: EntryTarget) => ConversationHandle;
+  /**
+   * What the conversation shows now while it is open or kept in memory,
+   * without opening it; null otherwise. See `Conversations.peek`.
+   */
+  readonly peekConversation: (target: EntryTarget) => Conversations.ConversationState | null;
   readonly openPair: (botIds: PairBotIds) => PairHandle;
   readonly openWorkSteps: (foldId: EntryId) => WorkStepsHandle;
   /** A little one's history (`work.littleOne`), for one whose `opens` is set. */
@@ -1308,6 +1318,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
     },
     actions: services.actions.state,
 
+    peekConversation: (target) => conversations.peek(target),
     openConversation: (target) => {
       const { value, release } = hold(conversations.open(target));
       const released = run.sync(Deferred.make<void>());
