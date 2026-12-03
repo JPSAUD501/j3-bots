@@ -160,72 +160,90 @@ export const layer = Layer.effect(
     const workSteps = yield* WorkSteps;
     const telegram = yield* TelegramSummaries;
 
-    /** The last entry as the roster shows it; a work fold with the step that says what it did. */
-    const preview = Effect.fn("Roster.preview")(function* (last: Entry | null) {
-      if (last === null) return null;
-      const step = last._tag === "work-fold" ? yield* workSteps.shown(last.id) : Option.none();
-      return previewOf(last, Option.getOrNull(step));
-    });
+    /**
+     * The rows of these bots and rooms, in the order given, read together: a
+     * few queries however many there are.
+     */
+    const itemsOf = Effect.fn("Roster.itemsOf")(function* (
+      botsNow: ReadonlyArray<Bot>,
+      roomsNow: ReadonlyArray<Room>,
+    ) {
+      const summaries = yield* entries.summaries([
+        ...botsNow.map((bot) => ({ _tag: "conversation", botId: bot.id }) as const),
+        ...roomsNow.map((room) => ({ _tag: "room", roomId: room.id }) as const),
+      ]);
+      const onTelegram = yield* telegram.of(botsNow.map((bot) => bot.id));
+      const lasts = [
+        ...summaries.map((summary) => Option.getOrNull(summary.last)),
+        ...[...onTelegram.values()].map((summary) => Option.getOrNull(summary.last)),
+      ];
+      // A work fold shows the step that says what it did.
+      const steps = yield* workSteps.shown(
+        lasts.flatMap((last) => (last?._tag === "work-fold" ? [last.id] : [])),
+      );
+      const preview = (last: Entry | null) =>
+        last === null ? null : previewOf(last, steps.get(last.id) ?? null);
 
-    const botItem = Effect.fn("Roster.botItem")(function* (bot: Bot) {
-      const summary = yield* entries.summary({ _tag: "conversation", botId: bot.id });
-      const last = Option.getOrNull(summary.last);
-      const onTelegram = yield* telegram.of(bot.id);
-      if (Option.isNone(onTelegram)) {
+      const botItems = botsNow.map((bot, index): RosterItem => {
+        const last = Option.getOrNull(summaries[index]?.last ?? Option.none());
+        const unread = summaries[index]?.unread ?? false;
+        const onIt = onTelegram.get(bot.id);
+        if (onIt === undefined) {
+          return {
+            _tag: "bot",
+            bot,
+            lastEntry: preview(last),
+            lastActivityAt: last?.createdAt ?? null,
+            unread,
+          };
+        }
+        // The row sorts by whichever of the bot's conversations spoke last; the
+        // unread mark stays the apps' own, since Telegram told of its messages.
+        const { username, state, blocked, waiting, live, undelivered } = onIt;
+        const telegramLast = Option.getOrNull(onIt.last);
+        const activity = [last?.createdAt, telegramLast?.createdAt].flatMap((at) =>
+          at === undefined ? [] : [at],
+        );
         return {
           _tag: "bot",
           bot,
-          lastEntry: yield* preview(last),
-          lastActivityAt: last?.createdAt ?? null,
-          unread: summary.unread,
-        } satisfies RosterItem;
-      }
-      // The row sorts by whichever of the bot's conversations spoke last; the
-      // unread mark stays the apps' own, since Telegram told of its messages.
-      const { username, state, blocked, unread, waiting, live, undelivered } = onTelegram.value;
-      const telegramLast = Option.getOrNull(onTelegram.value.last);
-      const activity = [last?.createdAt, telegramLast?.createdAt].flatMap((at) =>
-        at === undefined ? [] : [at],
-      );
-      return {
-        _tag: "bot",
-        bot,
-        lastEntry: yield* preview(last),
-        lastActivityAt: activity.reduce<DateTime.Utc | null>(
-          (latest, at) => (latest === null ? at : DateTime.max(latest, at)),
-          null,
-        ),
-        unread: summary.unread,
-        telegram: {
-          username,
-          state,
-          blocked,
+          lastEntry: preview(last),
+          lastActivityAt: activity.reduce<DateTime.Utc | null>(
+            (latest, at) => (latest === null ? at : DateTime.max(latest, at)),
+            null,
+          ),
           unread,
-          waiting,
-          live,
-          undelivered,
-          lastEntry: yield* preview(telegramLast),
-          lastActivityAt: telegramLast?.createdAt ?? null,
-        },
-      } satisfies RosterItem;
-    });
-
-    const roomItem = Effect.fn("Roster.roomItem")(function* (room: Room) {
-      const summary = yield* entries.summary({ _tag: "room", roomId: room.id });
-      const last = Option.getOrNull(summary.last);
-      return {
-        _tag: "room",
-        room,
-        lastEntry: yield* preview(last),
-        lastActivityAt: last?.createdAt ?? null,
-        unread: summary.unread,
-      } satisfies RosterItem;
+          telegram: {
+            username,
+            state,
+            blocked,
+            unread: onIt.unread,
+            waiting,
+            live,
+            undelivered,
+            lastEntry: preview(telegramLast),
+            lastActivityAt: telegramLast?.createdAt ?? null,
+          },
+        };
+      });
+      const roomItems = roomsNow.map((room, index): RosterItem => {
+        const summary = summaries[botsNow.length + index];
+        const last = Option.getOrNull(summary?.last ?? Option.none());
+        return {
+          _tag: "room",
+          room,
+          lastEntry: preview(last),
+          lastActivityAt: last?.createdAt ?? null,
+          unread: summary?.unread ?? false,
+        };
+      });
+      return [...botItems, ...roomItems];
     });
 
     const items = Effect.gen(function* () {
-      const botItems = yield* Effect.forEach(yield* bots.list, ({ bot }) => botItem(bot));
-      const roomItems = yield* Effect.forEach(yield* rooms.list, roomItem);
-      return [...botItems, ...roomItems].toSorted(compare);
+      const botsNow = (yield* bots.list).map(({ bot }) => bot);
+      const roomsNow = yield* rooms.list;
+      return (yield* itemsOf(botsNow, roomsNow)).toSorted(compare);
     });
 
     const subscribe = Stream.unwrap(
@@ -267,12 +285,12 @@ export const layer = Layer.effect(
          */
         const roomsOfBot = Effect.fn("Roster.roomsOfBot")(function* (bot: Bot) {
           const activities = yield* roomStates.activityOfBot(bot.id);
-          const changed: Array<RosterItem> = [];
+          const changed: Array<Room> = [];
           for (const [roomId, activity] of activities) {
             const before = sentActivity.get(roomId);
             if (before !== undefined && sameActivity(before, activity)) continue;
             const room = yield* rooms.find(roomId);
-            if (Option.isSome(room)) changed.push(yield* roomItem(room.value));
+            if (Option.isSome(room)) changed.push(room.value);
           }
           return changed;
         });
@@ -302,7 +320,7 @@ export const layer = Layer.effect(
             if (Option.isSome(room)) {
               return {
                 _tag: "changed",
-                upsert: unsent([yield* roomItem(room.value)]),
+                upsert: unsent(yield* itemsOf([], [room.value])),
                 remove: [],
               } satisfies RosterFrame;
             }
@@ -325,7 +343,7 @@ export const layer = Layer.effect(
           }
           return {
             _tag: "changed",
-            upsert: unsent([yield* botItem(bot.value.bot), ...(yield* roomsOfBot(bot.value.bot))]),
+            upsert: unsent(yield* itemsOf([bot.value.bot], yield* roomsOfBot(bot.value.bot))),
             remove: [],
           } satisfies RosterFrame;
         });

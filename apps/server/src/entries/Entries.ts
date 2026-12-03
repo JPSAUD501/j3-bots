@@ -29,7 +29,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import { CommandReceipts } from "../commands/CommandReceipts.ts";
 import { Ids } from "../Ids.ts";
 import { ChangeLog, type ChangeScope, scopeKey } from "../persistence/ChangeLog.ts";
-import { Time, timeText } from "../persistence/columns.ts";
+import { Flag, Time, timeText } from "../persistence/columns.ts";
 import { transactional } from "../persistence/transaction.ts";
 import { Presence } from "../presence/Presence.ts";
 import { failureTag } from "../logs/failureTag.ts";
@@ -114,6 +114,19 @@ const ReactionRow = Schema.Struct({
 
 /** How many entries' reactions one query reads: well under SQLite's limit on parameters. */
 const REACTIONS_CHUNK = 500;
+
+/** Where each kind of target keeps its read mark, and the column of its entries. */
+const SUMMARY_SOURCES = {
+  conversation: { table: "conversations", key: "bot_id", column: "conversation_bot_id" },
+  telegram: { table: "telegram_conversations", key: "bot_id", column: "telegram_bot_id" },
+  room: { table: "rooms", key: "id", column: "room_id" },
+} as const satisfies Record<EntryTarget["_tag"], { table: string; key: string; column: string }>;
+
+const SummaryRow = Schema.Struct({
+  target_id: Schema.String,
+  last_id: Schema.NullOr(EntryId),
+  unread: Flag,
+});
 
 const toEntry = Effect.fn("Entries.toEntry")(function* (
   row: typeof EntryRow.Type,
@@ -246,7 +259,14 @@ export class Entries extends Context.Service<
       readonly commandId: CommandId;
       readonly target: EntryTarget;
     }) => Effect.Effect<void, NotFound | Conflict>;
-    readonly summary: (target: EntryTarget) => Effect.Effect<TargetSummary>;
+    /**
+     * What the roster needs of each target, in the order given, read in a
+     * few queries however many targets there are. A target that does not
+     * exist has no last entry and nothing unread.
+     */
+    readonly summaries: (
+      targets: ReadonlyArray<EntryTarget>,
+    ) => Effect.Effect<ReadonlyArray<TargetSummary>>;
     /**
      * The latest entries, then every change after them. With `after`, only the
      * changes after that sequence, when they can all still be told; a snapshot
@@ -644,26 +664,54 @@ export const layer = Layer.effect(
       });
     });
 
-    const summary = Effect.fn("Entries.summary")(function* (target: EntryTarget) {
-      const lastRows = yield* sql`
-        SELECT ${sql.literal(ENTRY_COLUMNS)} FROM entries
-        WHERE ${targetColumn(target)} AND kind <> 'handoff'
-        ORDER BY position DESC
-        LIMIT 1
-      `;
-      const [last] = yield* Schema.decodeUnknownEffect(Schema.Array(EntryRow))(lastRows);
-      const { table, row } = markOf(target);
-      const mark = sql`(SELECT read_through_order FROM ${table} WHERE ${row})`;
-      const unread = yield* sql`
-        SELECT 1 FROM entries
-        WHERE ${targetColumn(target)} AND ${counted}
-          AND position > COALESCE(${mark}, -1)
-        LIMIT 1
-      `;
-      return {
-        last: Option.fromNullishOr((yield* toEntries(last === undefined ? [] : [last]))[0]),
-        unread: unread.length > 0,
-      };
+    const summaries = Effect.fn("Entries.summaries")(function* (
+      targets: ReadonlyArray<EntryTarget>,
+    ) {
+      // Each target's last entry and whether it is unread, a query for each
+      // kind of target: each reads its target's newest entries from the end of
+      // its index, as one target's read would.
+      const found = new Map<string, typeof SummaryRow.Type>();
+      for (const tag of ["conversation", "telegram", "room"] as const) {
+        const ids = targets.flatMap((target) =>
+          target._tag !== tag ? [] : [target._tag === "room" ? target.roomId : target.botId],
+        );
+        if (ids.length === 0) continue;
+        const { table, key, column } = SUMMARY_SOURCES[tag];
+        const outer = sql.literal(`${table}.${key}`);
+        const rows = yield* sql`
+          SELECT ${outer} AS target_id,
+            (SELECT id FROM entries
+             WHERE ${sql.literal(column)} = ${outer} AND kind <> 'handoff'
+             ORDER BY position DESC LIMIT 1) AS last_id,
+            EXISTS (
+              SELECT 1 FROM entries
+              WHERE ${sql.literal(column)} = ${outer} AND ${counted}
+                AND position > COALESCE(${sql.literal(table)}.read_through_order, -1)
+            ) AS unread
+          FROM ${sql.literal(table)} WHERE ${sql.in(key, ids)}
+        `;
+        for (const row of yield* Schema.decodeUnknownEffect(Schema.Array(SummaryRow))(rows)) {
+          found.set(`${tag}:${row.target_id}`, row);
+        }
+      }
+      const lastIds = [...found.values()].flatMap((row) =>
+        row.last_id === null ? [] : [row.last_id],
+      );
+      const lasts = new Map(
+        (lastIds.length === 0 ? [] : yield* toEntries(yield* rowsOf({ ids: lastIds }))).map(
+          (entry) => [entry.id, entry],
+        ),
+      );
+      return targets.map((target): TargetSummary => {
+        const row = found.get(
+          `${target._tag}:${target._tag === "room" ? target.roomId : target.botId}`,
+        );
+        if (row === undefined) return { last: Option.none(), unread: false };
+        return {
+          last: Option.fromNullishOr(row.last_id === null ? undefined : lasts.get(row.last_id)),
+          unread: row.unread,
+        };
+      });
     }, Effect.orDie);
 
     /** A snapshot and the sequence it is current at, read in one transaction. */
@@ -812,7 +860,7 @@ export const layer = Layer.effect(
       pending,
       markRead,
       markUnread,
-      summary,
+      summaries,
       subscribe,
     });
   }),

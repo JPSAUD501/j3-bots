@@ -86,6 +86,8 @@ A partial index serves a query only when the query's filter implies the index's,
 
 An index for a foreign key's child column keeps a cascading delete from scanning that table once per row it removes. Add one with any new reference to `entries`, `dispatches`, `wakes` or `turns`.
 
+A list reads its rows together: one query for every row's value of a kind, not one for each row. The roster reads each bot's state, each conversation's and room's last entry and read mark, each Telegram conversation and each work fold's shown step that way, in about twenty-five queries however many bots and rooms there are, where it made a dozen or more for each bot and a few for each room before. Such a query ranks each row's candidates with `ROW_NUMBER() OVER (PARTITION BY …)` in the order the single row's `LIMIT 1` used, or asks a correlated subquery per row, so each candidate is still found through the same index. On the speed bench's database (20 bots, 5 rooms, about 20,000 entries), on an Intel i7-7700HQ laptop under load, a roster took 26–35 ms before and 4–5 ms after, measured warm in the process, and `server.roster.snapshot`, from a socket's request to its frame, went from a median of 24 ms to 10 ms.
+
 ## The speed bench
 
 How fast the clients feel, measured the same way before a change and after it. The budgets above hold bytes; the bench measures time: what a person waits for on a first visit, on a return, opening and switching conversations, sending, and coming back online, in the real web client against a real server. It is a measuring tool, not a test. It asserts nothing, no CI job runs it, and its numbers are compared only with numbers from the same machine.
