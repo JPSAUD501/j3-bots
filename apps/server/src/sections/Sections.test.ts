@@ -21,7 +21,7 @@ interface Seen {
 
 const watchRoster = Effect.gen(function* () {
   const seen = yield* Ref.make<Seen>({ sections: null, sectionOf: new Map() });
-  yield* (yield* Roster).subscribe.pipe(
+  yield* (yield* Roster).subscribe(null).pipe(
     Stream.runForEach((frame) =>
       Ref.update(seen, (before) => {
         const sectionOf = new Map(frame._tag === "snapshot" ? [] : before.sectionOf);

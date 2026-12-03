@@ -309,11 +309,11 @@ it.effect(
       const session = (client: Client) =>
         Effect.gen(function* () {
           const conversation = { _tag: "conversation", botId: ana.id } as const;
-          yield* follow("roster.subscribe", client["roster.subscribe"](), (frame) => ({
+          yield* follow("roster.subscribe", client["roster.subscribe"](null), (frame) => ({
             tag: frame._tag,
             chunk: chunkOf(roster)(frame),
             detail:
-              frame._tag === "changed"
+              frame._tag !== "snapshot"
                 ? frame.upsert
                     .map((item) =>
                       item._tag === "bot"

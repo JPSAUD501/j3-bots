@@ -175,7 +175,7 @@ const throughTheServer = Effect.fn("throughTheServer")(
     }
 
     const idle = (botId: BotId) =>
-      client["roster.subscribe"]().pipe(
+      client["roster.subscribe"](null).pipe(
         Stream.filter((frame) =>
           (frame._tag === "snapshot" ? frame.items : frame.upsert).some(
             (item) =>

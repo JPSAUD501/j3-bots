@@ -63,7 +63,7 @@ const watchRoom = <A>(roomId: RoomId, read: (room: ActiveRoom) => A) =>
           ? [read(item.room)]
           : [],
       );
-    yield* (yield* Roster).subscribe.pipe(
+    yield* (yield* Roster).subscribe(null).pipe(
       Stream.runForEach((frame) =>
         Ref.update(seen, (sent) => [
           ...sent,

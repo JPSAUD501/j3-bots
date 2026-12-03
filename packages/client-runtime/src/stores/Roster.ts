@@ -11,6 +11,7 @@ import type {
   RosterItem,
   RosterItemKey,
   RosterSnapshot,
+  RosterVersion,
   Section,
   SectionId,
 } from "@j3-bots/contracts";
@@ -18,6 +19,7 @@ import { pinKeyText } from "@j3-bots/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import { Connection, type J3RpcClient } from "../connection/Connection.ts";
@@ -312,6 +314,9 @@ const likelyNext = (
   return [...picked.values()].map(targetOf);
 };
 
+/** How long a session waits for the device's copy of the roster, to resume from it, before it asks for all. */
+const KEPT_WAIT = "1 second";
+
 /** How many times an arrangement of the Pinned strip is made before a change keeps beating it. */
 const ARRANGE_ATTEMPTS = 3;
 /** How long a refused arrangement waits to hear of the strip that beat it. */
@@ -364,6 +369,13 @@ export const layer = Layer.effect(
       readonly cards: boolean;
     } | null>(null);
 
+    /**
+     * The version the roster stands at, as the frames applied last said, which
+     * the next session resumes from (decision 0157); null while the roster
+     * has none, as from a server that sends none.
+     */
+    let version: RosterVersion | null = null;
+
     /** Takes what a snapshot says besides its items: the sections, the strip and what the server serves. */
     const takeSnapshot = (frame: RosterSnapshot) => {
       sections.set(frame.sections ?? null);
@@ -395,30 +407,92 @@ export const layer = Layer.effect(
       if (lastSnapshot === null || current._tag === "loading") return null;
       const drawn = strip.get();
       const held = sections.get();
+      const { version: _taken, ...whole } = lastSnapshot;
       return {
-        ...lastSnapshot,
+        ...whole,
         items: current.value,
+        // The version the items stand at, read in the same step as them.
+        ...(version === null ? {} : { version }),
         ...(held === null ? {} : { sections: held }),
         ...(drawn === null ? {} : { pins: drawn.pins, pinsVersion: drawn.version }),
       };
     };
 
-    // What the device kept shows, stale, until the server's snapshot arrives.
-    yield* cache.roster.pipe(
+    /**
+     * Takes a frame that stands for the whole roster, with the items it makes
+     * (`items`): what it says besides them, and that the server behind
+     * `client` says so.
+     */
+    const takeWhole = (client: J3RpcClient, frame: RosterSnapshot) => {
+      takeSnapshot(frame);
+      lastSnapshot = frame;
+      version = frame.version ?? null;
+      snapshotOf.set({
+        client,
+        themes: frame.themes === true,
+        sharedBrowser: frame.sharedBrowser === true,
+        bookmarks: frame.bookmarks === true,
+        telegram: frame.telegram === true,
+        loginMatches: frame.loginMatches === true,
+        t3Code: frame.t3Code === true,
+        apps: frame.apps === true,
+        addresses: frame.addresses === true,
+        cards: frame.cards === true,
+      });
+      state.set(ready(frame.items));
+      // In the same step as the state, which an interruption cannot come between.
+      cache.keepRoster(captureRoster);
+    };
+
+    /** The items with `remove` gone and `upsert` in, each where it was or after the others. */
+    const merged = (
+      items: ReadonlyArray<RosterItem>,
+      frame: {
+        readonly upsert: ReadonlyArray<RosterItem>;
+        readonly remove: ReadonlyArray<RosterItemKey>;
+      },
+    ) => {
+      const byKey = new Map(items.map((item) => [keyOf(item), item]));
+      for (const key of frame.remove) byKey.delete(keyOf(key));
+      for (const item of frame.upsert) byKey.set(keyOf(item), item);
+      return [...byKey.values()];
+    };
+
+    // What the device kept shows, stale, until the server's roster arrives,
+    // which then resumes from the version kept with it.
+    const keptRead = yield* cache.roster.pipe(
       Effect.flatMap((kept) =>
         Effect.sync(() => {
           if (kept === null || state.get()._tag !== "loading") return;
           takeSnapshot(kept);
           lastSnapshot = kept;
+          version = kept.version ?? null;
           state.set({ _tag: "ready", value: kept.items, stale: true });
         }),
       ),
       Effect.forkScoped,
     );
 
+    /**
+     * What the session asks to resume from: the version the roster stands
+     * at, to a server that resumes (`ServerInfo.rosterResume`), once the
+     * device's copy is read or has had its moment. Nothing otherwise, and the
+     * server starts with a snapshot, as an older one always does.
+     */
+    const resumeFrom = Fiber.await(keptRead).pipe(
+      Effect.timeoutOption(KEPT_WAIT),
+      Effect.map(() =>
+        connection.server.get()?.rosterResume === true &&
+        state.get()._tag === "ready" &&
+        version !== null
+          ? { after: version }
+          : null,
+      ),
+    );
+
     yield* connection
       .eachSession((client) =>
-        client["roster.subscribe"]().pipe(
+        Stream.unwrap(Effect.map(resumeFrom, (after) => client["roster.subscribe"](after))).pipe(
           Stream.runForEach((frame) =>
             // What the server counts unread may be what an open conversation
             // read before and another device marked unread since: its next
@@ -433,36 +507,25 @@ export const layer = Layer.effect(
             ).pipe(
               Effect.andThen(
                 Effect.sync(() => {
-                  if (frame._tag === "snapshot") {
-                    takeSnapshot(frame);
-                    lastSnapshot = frame;
-                    snapshotOf.set({
-                      client,
-                      themes: frame.themes === true,
-                      sharedBrowser: frame.sharedBrowser === true,
-                      bookmarks: frame.bookmarks === true,
-                      telegram: frame.telegram === true,
-                      loginMatches: frame.loginMatches === true,
-                      t3Code: frame.t3Code === true,
-                      apps: frame.apps === true,
-                      addresses: frame.addresses === true,
-                      cards: frame.cards === true,
+                  if (frame._tag === "snapshot") return takeWhole(client, frame);
+                  const current = state.get();
+                  if (frame._tag === "resumed") {
+                    // Asked for only with a roster to resume.
+                    if (current._tag === "loading") return;
+                    const { _tag, upsert, remove, ...whole } = frame;
+                    return takeWhole(client, {
+                      ...whole,
+                      _tag: "snapshot",
+                      items: merged(current.value, { upsert, remove }),
                     });
-                    state.set(ready(frame.items));
-                    // In the same step as the state, which an interruption cannot come between.
-                    cache.keepRoster(captureRoster);
-                    return;
                   }
                   if (frame.sections !== undefined) sections.set(frame.sections);
                   if (frame.pins !== undefined) {
                     strip.set({ pins: frame.pins, version: frame.pinsVersion ?? 0 });
                   }
-                  const current = state.get();
                   if (current._tag === "loading") return;
-                  const byKey = new Map(current.value.map((item) => [keyOf(item), item]));
-                  for (const key of frame.remove) byKey.delete(keyOf(key));
-                  for (const item of frame.upsert) byKey.set(keyOf(item), item);
-                  state.set({ ...current, value: [...byKey.values()] });
+                  if (frame.version !== undefined) version = frame.version;
+                  state.set({ ...current, value: merged(current.value, frame) });
                   cache.keepRoster(captureRoster);
                 }),
               ),

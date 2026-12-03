@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { BotId, type BotState, type EngineStatus, EntryId } from "@j3-bots/contracts";
+import { BotId, type BotState, type EngineStatus, EntryId, ProviderId } from "@j3-bots/contracts";
 import { TurnOutcome } from "@j3-bots/engine-t3";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { EngineState } from "../engine/EngineState.ts";
@@ -98,6 +99,11 @@ export class BotStates extends Context.Service<
     ) => Effect.Effect<ReadonlyMap<BotId, BotStanding>>;
     /** Tells the roster about turns that just went quiet long enough to look stalled. */
     readonly watchStalls: Effect.Effect<never>;
+    /**
+     * Tells the roster about the bots on a provider whose usage limit came,
+     * went or moved: a bot without a turn reads as blocked by its provider's.
+     */
+    readonly watchProviders: Effect.Effect<never>;
     /**
      * Shows the bot typing while `effect` runs: its running turn's state
      * says so (`BotState`'s `typing`). The speech pacing holds a message for
@@ -440,6 +446,48 @@ export const layer = Layer.effect(
       Effect.andThen(Effect.never),
     );
 
+    const onProvider = SqlSchema.findAll({
+      Request: ProviderId,
+      Result: Found,
+      execute: (providerId) => sql`SELECT id AS bot_id FROM bots WHERE provider_id = ${providerId}`,
+    });
+
+    /** Each provider's usage limit as a bot's state reads it: when it resets, or none. */
+    const limitsOf = (status: EngineStatus) =>
+      new Map(
+        status.providers.map((provider) => [
+          provider.id,
+          provider.status._tag !== "limited"
+            ? "none"
+            : provider.status.resetsAt === null
+              ? "limited"
+              : DateTime.formatIso(provider.status.resetsAt),
+        ]),
+      );
+
+    const watchProviders = Effect.suspend(() => {
+      // The limits as the bots' states last read them: the first status is
+      // the one the server started with, which every state read since has.
+      let before: ReadonlyMap<ProviderId, string> | null = null;
+      return engineState.changes.pipe(
+        Stream.map(limitsOf),
+        Stream.runForEach(
+          Effect.fn("BotStates.providerLimits")(function* (limits) {
+            const previous = before;
+            before = limits;
+            if (previous === null) return;
+            for (const providerId of new Set([...previous.keys(), ...limits.keys()])) {
+              if (previous.get(providerId) === limits.get(providerId)) continue;
+              for (const { bot_id } of yield* onProvider(providerId).pipe(Effect.orDie)) {
+                yield* changes.touch({ _tag: "bot", botId: bot_id });
+              }
+            }
+          }),
+        ),
+        Effect.andThen(Effect.never),
+      );
+    });
+
     const touched = (botId: BotId, by: number) =>
       Effect.suspend(() => {
         const count = (typists.get(botId) ?? 0) + by;
@@ -455,6 +503,6 @@ export const layer = Layer.effect(
         () => touched(botId, -1),
       );
 
-    return BotStates.of({ of, standings, watchStalls, typing });
+    return BotStates.of({ of, standings, watchStalls, watchProviders, typing });
   }),
 );

@@ -246,6 +246,13 @@ export const ServerInfo = Schema.Struct({
    * makes none: a client shows a photo's own bytes in a bubble.
    */
   attachmentPreviews: Schema.optionalKey(PositiveInt),
+  /**
+   * Always `true` from a server that resumes the roster (decision 0157):
+   * `roster.subscribe` takes `after` and sends each frame's `version`. A
+   * client passes `after` only then; absent from a server before 0.24.0,
+   * which takes no payload there.
+   */
+  rosterResume: Schema.optionalKey(Schema.Literal(true)),
 });
 export type ServerInfo = typeof ServerInfo.Type;
 

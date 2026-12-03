@@ -151,5 +151,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0154](0154-the-rpc-socket-deflates-each-message-on-its-own.md) | The RPC socket deflates each message on its own | Accepted for 0.24 |
 | [0155](0155-a-client-starts-from-a-copy-of-what-it-last-showed.md) | A client starts from a copy of what it last showed | Accepted for 0.24 |
 | [0156](0156-the-server-makes-a-photos-preview-in-webassembly.md) | The server makes a photo's preview, in WebAssembly, and clients draw a photo from it | Accepted for 0.24 |
+| [0157](0157-the-roster-resumes-from-a-version-of-the-servers-run.md) | The roster resumes from a version of the server's run | Accepted for 0.24 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

@@ -189,8 +189,9 @@ import { BotTemplate, TemplateTooLarge } from "./template.ts";
 // `entries.subscribe` and `routines.subscribe` resume: each frame carries a
 // sequence, and a client that passes the last one it applied as `after` gets
 // only what changed since, or a snapshot when the server cannot replay that far
-// (see `entries.subscribe`). The roster and the engine status are small and
-// always start with a snapshot.
+// (see `entries.subscribe`). `roster.subscribe` resumes from a version of its
+// own, on a server that says so (see there). The engine status is small and
+// always starts with a snapshot.
 //
 // Commands carry a client-generated `commandId`. Sending the same command again
 // with the same id has no further effect and returns the first result, so a
@@ -248,12 +249,22 @@ export type RosterItemKey = typeof RosterItemKey.Type;
 const HistoryLimit = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }));
 
 /**
- * Everything the roster holds, as the server sends it first, with what the
- * server serves beside it. A client may keep the latest on the device and
- * show it until the next one arrives.
+ * Where a roster stands (decision 0157): what a frame of `roster.subscribe`
+ * is current at, and what a client passes back as `after` to resume. Clients
+ * keep it as it is and never read into it.
  */
-export const RosterSnapshot = Schema.TaggedStruct("snapshot", {
-  items: Schema.Array(RosterItem),
+export const RosterVersion = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(100),
+).pipe(Schema.brand("RosterVersion"));
+export type RosterVersion = typeof RosterVersion.Type;
+
+/**
+ * What a frame that stands for the whole roster says beside its rows: the
+ * sections, the Pinned strip, what the server serves, and where the roster
+ * stands.
+ */
+const rosterWhole = {
   sections: Schema.optionalKey(Schema.Array(Section)),
   /**
    * The Pinned strip, first to last, from a server that orders it
@@ -395,8 +406,39 @@ export const RosterSnapshot = Schema.TaggedStruct("snapshot", {
    * follows `acceptsText`, which says whether the harness takes them.
    */
   freeAnswers: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * The version this frame is current at, from a server that resumes the
+   * roster (`ServerInfo.rosterResume`): a client that keeps the rows as of
+   * this frame passes it as `after`.
+   */
+  version: Schema.optionalKey(RosterVersion),
+};
+
+/**
+ * Everything the roster holds, as the server sends it first, with what the
+ * server serves beside it. A client may keep the latest on the device and
+ * show it until the next one arrives.
+ */
+export const RosterSnapshot = Schema.TaggedStruct("snapshot", {
+  items: Schema.Array(RosterItem),
+  ...rosterWhole,
 });
 export type RosterSnapshot = typeof RosterSnapshot.Type;
+
+/**
+ * The roster resumed from a version the client holds (decision 0157): the
+ * rows of every bot and room that changed since, as they are now, and those
+ * gone since, with everything else a snapshot says, whole. Applied to the
+ * rows the client held at that version, it makes the roster a snapshot would
+ * give.
+ */
+export const RosterResumed = Schema.TaggedStruct("resumed", {
+  upsert: Schema.Array(RosterItem),
+  remove: Schema.Array(RosterItemKey),
+  ...rosterWhole,
+  version: RosterVersion,
+});
+export type RosterResumed = typeof RosterResumed.Type;
 
 /**
  * Who the operator has, and what each is doing. `sections` are every section,
@@ -405,11 +447,20 @@ export type RosterSnapshot = typeof RosterSnapshot.Type;
  * ones the client holds. A section's bots change as upserted bots. `pins` is
  * the Pinned strip in its order, sent the same way: in every snapshot from a
  * server that has it, and in a change only when the strip changed.
+ *
+ * A server whose `ServerInfo` says `rosterResume` sends with each frame the
+ * `version` it is current at, and takes the last one a client applied as
+ * `after`: it then starts with `resumed` in place of the snapshot, or with a
+ * snapshot when it cannot resume from that version (its run has ended since,
+ * as a restart ends it). A client sends a payload only to such a server: an
+ * older one takes none.
  */
 export const RosterRpcs = RpcGroup.make(
   Rpc.make("roster.subscribe", {
+    payload: Schema.NullishOr(Schema.Struct({ after: Schema.optionalKey(RosterVersion) })),
     success: Schema.Union([
       RosterSnapshot,
+      RosterResumed,
       Schema.TaggedStruct("changed", {
         upsert: Schema.Array(RosterItem),
         remove: Schema.Array(RosterItemKey),
@@ -417,6 +468,8 @@ export const RosterRpcs = RpcGroup.make(
         /** The whole Pinned strip again, only when it changed, with its version. */
         pins: Schema.optionalKey(Pins),
         pinsVersion: Schema.optionalKey(PinsVersion),
+        /** The version the roster stands at with this change applied, as a snapshot's. */
+        version: Schema.optionalKey(RosterVersion),
       }),
     ]),
     stream: true,

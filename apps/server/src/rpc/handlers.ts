@@ -253,7 +253,7 @@ export const handlers = J3Rpcs.toLayer(
     });
 
     return {
-      "roster.subscribe": () => roster.subscribe,
+      "roster.subscribe": (options) => roster.subscribe(options?.after ?? null),
       "pairs.subscribe": () => pairs.subscribe,
       "pairs.history": ({ botIds, before, limit }) =>
         pairs.history({ botIds, before: before ?? null, limit }),

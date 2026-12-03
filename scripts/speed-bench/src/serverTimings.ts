@@ -23,6 +23,10 @@ const Snapshot = Schema.TaggedStruct("snapshot", {
   entries: Schema.Array(Schema.Struct({ order: Schema.Unknown })),
 });
 const decodeSnapshot = Schema.decodeUnknownOption(Snapshot);
+/** A roster snapshot's version, which a server that resumes the roster sends. */
+const decodeRosterVersion = Schema.decodeUnknownOption(
+  Schema.TaggedStruct("snapshot", { version: Schema.String }),
+);
 const decodeGrant = Schema.decodeUnknownSync(Schema.toCodecJson(SocketTicketGrant));
 
 /** The first value of a stream's first chunk. */
@@ -93,7 +97,19 @@ export const runServerTimings = async (origin: string, fixture: Fixture, samples
       roster = await rpc.first("roster.subscribe", null);
       samples.add("server.roster.snapshot", "ms", roster.ms);
     }
-    if (roster !== undefined) wire("roster", roster.frame);
+    if (roster !== undefined) {
+      wire("roster", roster.frame);
+      // A reconnect resumes from the version it holds: what changed since, here nearly nothing.
+      const held = decodeRosterVersion(firstValue(roster));
+      if (Option.isSome(held)) {
+        let resumed: Reply | undefined;
+        for (let index = 0; index < REPEATS; index++) {
+          resumed = await rpc.first("roster.subscribe", { after: held.value.version });
+          samples.add("server.roster.resume", "ms", resumed.ms);
+        }
+        if (resumed !== undefined) wire("rosterResume", resumed.frame);
+      }
+    }
 
     const reads = async (name: string, target: Target) => {
       const payload = entryTarget(target);

@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type {
-  Bot,
-  Entry,
-  PinKey,
-  PinsVersion,
-  Room,
-  RoomId,
-  RosterItem,
-  RosterItemKey,
-  Section,
+import {
+  type Bot,
+  type BotId,
+  type Entry,
+  type PinKey,
+  type PinsVersion,
+  type Room,
+  type RoomId,
+  type RosterItem,
+  type RosterItemKey,
+  RosterVersion,
+  type Section,
 } from "@j3-bots/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -21,7 +23,12 @@ import { BotStore } from "../bots/BotStore.ts";
 import { TelegramSummaries } from "../channels/telegram/Summaries.ts";
 import { Entries } from "../entries/Entries.ts";
 import { previewOf } from "../entries/preview.ts";
-import { ChangeLog, type ChangeScope } from "../persistence/ChangeLog.ts";
+import {
+  ChangeLog,
+  type ChangeScope,
+  type Told,
+  type ToldAfter,
+} from "../persistence/ChangeLog.ts";
 import { PinStore } from "../pins/PinStore.ts";
 import { Rooms } from "../rooms/Rooms.ts";
 import { Sections } from "../sections/Sections.ts";
@@ -29,53 +36,65 @@ import { type RoomActivity, RoomStates } from "../turns/RoomStates.ts";
 import { sameWork } from "../turns/turnWork.ts";
 import { WorkSteps } from "../turns/WorkSteps.ts";
 
+/** What the server serves beside the roster, as every frame that stands for the whole roster says. */
+const SERVES = {
+  /** `message.send` takes `conversationMentions`, so clients offer `@` in a bot's conversation. */
+  conversationMentions: true,
+  /** `message.send` takes `quotes`, so clients offer Reply and Quote. */
+  quotes: true,
+  /** `message.send` takes a comment on a quoted passage, so clients offer one. */
+  quoteComments: true,
+  /** `message.send` takes `pages` (decision 0123), so clients put a page asked about as a chip. */
+  pages: true,
+  /** The server takes screen recordings (`HTTP_PATHS.recordingUploads`), so clients offer one. */
+  screenRecordings: true,
+  /** The voice socket takes `start`'s `transcript`, so the desktop app writes down a recording's voice. */
+  recordingTranscripts: true,
+  /** The server keeps themes (`ThemeRpcs`) and takes `say`'s theme offer, so clients offer them. */
+  themes: true,
+  /** The server runs J3 Bots' own browsers and shares their tabs (decision 0110). */
+  sharedBrowser: true,
+  /** The server keeps the person's bookmarks (`BookmarkRpcs`, decision 0113). */
+  bookmarks: true,
+  /** The server keeps bot apps (`BotAppRpcs`, decision 0131). */
+  apps: true,
+  /** The server serves the computer link (`HTTP_PATHS.computerLink`, decision 0143). */
+  computers: true,
+  /** `secrets.matchLogins` compares a login with the saved ones. */
+  loginMatches: true,
+  /** The server connects the person's own T3 Code (`T3CodeRpcs`, `withLoopback`, decision 0116). */
+  t3Code: true,
+  /** The server saves and fills the person's logins from a desktop's browser (decision 0114). */
+  personLogins: true,
+  /** The server is a channel to Telegram (`TelegramRpcs`, decision 0133). */
+  telegram: true,
+  /** The server keeps and fills the person's addresses, listed on request (decision 0144). */
+  addresses: true,
+  /** The server keeps and fills the person's cards, listed on request (decision 0146). */
+  cards: true,
+  /** The server searches the words of messages (`messages.search`, decision 0153). */
+  messageSearch: true,
+  /** Every `ask` question takes a typed answer, whatever its `acceptsText` (`Cards`). */
+  freeAnswers: true,
+} as const;
+
+/** What a frame that stands for the whole roster says beside its rows. */
+type Whole = typeof SERVES & {
+  readonly sections: ReadonlyArray<Section>;
+  /** The Pinned strip, first to last (decision 0132), and its version. */
+  readonly pins: ReadonlyArray<PinKey>;
+  readonly pinsVersion: PinsVersion;
+  /** Where the roster stands with this frame applied (decision 0157). */
+  readonly version: RosterVersion;
+};
+
 export type RosterFrame =
-  | {
-      readonly _tag: "snapshot";
-      readonly items: ReadonlyArray<RosterItem>;
-      readonly sections: ReadonlyArray<Section>;
-      /** The Pinned strip, first to last (decision 0132), and its version. */
-      readonly pins: ReadonlyArray<PinKey>;
-      readonly pinsVersion: PinsVersion;
-      /** `message.send` takes `conversationMentions`, so clients offer `@` in a bot's conversation. */
-      readonly conversationMentions: true;
-      /** `message.send` takes `quotes`, so clients offer Reply and Quote. */
-      readonly quotes: true;
-      /** `message.send` takes a comment on a quoted passage, so clients offer one. */
-      readonly quoteComments: true;
-      /** `message.send` takes `pages` (decision 0123), so clients put a page asked about as a chip. */
-      readonly pages: true;
-      /** The server takes screen recordings (`HTTP_PATHS.recordingUploads`), so clients offer one. */
-      readonly screenRecordings: true;
-      /** The voice socket takes `start`'s `transcript`, so the desktop app writes down a recording's voice. */
-      readonly recordingTranscripts: true;
-      /** The server keeps themes (`ThemeRpcs`) and takes `say`'s theme offer, so clients offer them. */
-      readonly themes: true;
-      /** The server runs J3 Bots' own browsers and shares their tabs (decision 0110). */
-      readonly sharedBrowser: true;
-      /** The server keeps the person's bookmarks (`BookmarkRpcs`, decision 0113). */
-      readonly bookmarks: true;
-      /** The server keeps bot apps (`BotAppRpcs`, decision 0131). */
-      readonly apps: true;
-      /** The server serves the computer link (`HTTP_PATHS.computerLink`, decision 0143). */
-      readonly computers: true;
-      /** `secrets.matchLogins` compares a login with the saved ones. */
-      readonly loginMatches: true;
-      /** The server connects the person's own T3 Code (`T3CodeRpcs`, `withLoopback`, decision 0116). */
-      readonly t3Code: true;
-      /** The server saves and fills the person's logins from a desktop's browser (decision 0114). */
-      readonly personLogins: true;
-      /** The server is a channel to Telegram (`TelegramRpcs`, decision 0133). */
-      readonly telegram: true;
-      /** The server keeps and fills the person's addresses, listed on request (decision 0144). */
-      readonly addresses: true;
-      /** The server keeps and fills the person's cards, listed on request (decision 0146). */
-      readonly cards: true;
-      /** The server searches the words of messages (`messages.search`, decision 0153). */
-      readonly messageSearch: true;
-      /** Every `ask` question takes a typed answer, whatever its `acceptsText` (`Cards`). */
-      readonly freeAnswers: true;
-    }
+  | ({ readonly _tag: "snapshot"; readonly items: ReadonlyArray<RosterItem> } & Whole)
+  | ({
+      readonly _tag: "resumed";
+      readonly upsert: ReadonlyArray<RosterItem>;
+      readonly remove: ReadonlyArray<RosterItemKey>;
+    } & Whole)
   | {
       readonly _tag: "changed";
       readonly upsert: ReadonlyArray<RosterItem>;
@@ -85,7 +104,11 @@ export type RosterFrame =
       /** The whole Pinned strip and its version, when it changed. */
       readonly pins?: ReadonlyArray<PinKey>;
       readonly pinsVersion?: PinsVersion;
+      readonly version: RosterVersion;
     };
+
+/** A `changed` frame before it takes the version of the change it came from. */
+type Changed = Omit<Extract<RosterFrame, { readonly _tag: "changed" }>, "version">;
 
 /** The scopes the roster follows: its items, its sections and the Pinned strip. */
 type RosterScope = Exclude<ChangeScope, { readonly _tag: "routines" | "app" | "apps" }>;
@@ -129,8 +152,12 @@ export class Roster extends Context.Service<
   {
     /** The current roster, in its order. */
     readonly items: Effect.Effect<ReadonlyArray<RosterItem>>;
-    /** A snapshot, then each item as it changes or goes away. */
-    readonly subscribe: Stream.Stream<RosterFrame>;
+    /**
+     * A snapshot, then each item as it changes or goes away. From `after`, a
+     * version this run of the server sent, `resumed` in place of the
+     * snapshot: what changed since, and what went (decision 0157).
+     */
+    readonly subscribe: (after: RosterVersion | null) => Stream.Stream<RosterFrame>;
   }
 >()("@j3-bots/server/roster/Roster") {}
 
@@ -246,153 +273,227 @@ export const layer = Layer.effect(
       return (yield* itemsOf(botsNow, roomsNow)).toSorted(compare);
     });
 
-    const subscribe = Stream.unwrap(
-      Effect.gen(function* () {
-        // Joined before the snapshot is read, so no change falls between.
-        const signals = yield* changes.subscribe;
-        const snapshot = yield* items;
-        const sectionsNow = yield* sections.list;
-        const pinsNow = yield* pins.strip;
-        // The activity each active room was last sent with, to this subscriber.
-        const sentActivity = new Map<RoomId, RoomActivity>();
-        // Each item as this subscriber last got it. A change signals a bot or a
-        // room whenever anything of it may have changed, as every event of a
-        // turn does; an item that comes out as it was sent is not sent again.
-        const lastSent = new Map<string, RosterItem>();
-        const sent = (item: RosterItem) => {
-          lastSent.set(itemKey(item), item);
-          if (item._tag !== "room") return item;
-          if (item.room.status === "active") {
-            const { work, answering, memberWork, forceStop } = item.room;
-            sentActivity.set(item.room.id, { work, answering, memberWork, forceStop });
-          } else sentActivity.delete(item.room.id);
-          return item;
-        };
-        /** The items that differ from what this subscriber last got, recorded as sent. */
-        const unsent = (items: ReadonlyArray<RosterItem>) =>
-          items
-            .filter((item) => {
-              const before = lastSent.get(itemKey(item));
-              return before === undefined || !Equal.equals(before, item);
-            })
-            .map(sent);
+    const versionOf = (number: number) => RosterVersion.make(`${changes.run}.${number}`);
 
-        /**
-         * The rooms whose activity changed for this subscriber, among the
-         * bot's. The turns, wakes and Stops that make a room's work, and who
-         * answers there, are its members' work, so a change of a member is
-         * when the room's may change too.
-         */
-        const roomsOfBot = Effect.fn("Roster.roomsOfBot")(function* (bot: Bot) {
-          const activities = yield* roomStates.activityOfBot(bot.id);
-          const changed: Array<Room> = [];
-          for (const [roomId, activity] of activities) {
-            const before = sentActivity.get(roomId);
-            if (before !== undefined && sameActivity(before, activity)) continue;
-            const room = yield* rooms.find(roomId);
-            if (Option.isSome(room)) changed.push(room.value);
-          }
-          return changed;
-        });
+    /** The number a version this run of the server sent stands at, or none. */
+    const numberOf = (version: RosterVersion): Option.Option<number> => {
+      const dot = version.lastIndexOf(".");
+      if (dot < 0 || version.slice(0, dot) !== changes.run) return Option.none();
+      const digits = version.slice(dot + 1);
+      const number = Number(digits);
+      return /^\d+$/.test(digits) && Number.isSafeInteger(number)
+        ? Option.some(number)
+        : Option.none();
+    };
 
-        /** The frame for one changed scope: the item as it is now, or its removal. */
-        const changedOf = Effect.fn("Roster.changedOf")(function* (scope: RosterScope) {
-          if (scope._tag === "pins") {
-            const strip = yield* pins.strip;
-            return {
-              _tag: "changed",
-              upsert: [],
-              remove: [],
-              pins: strip.pins,
-              pinsVersion: strip.version,
-            } satisfies RosterFrame;
-          }
-          if (scope._tag === "sections") {
-            return {
-              _tag: "changed",
-              upsert: [],
-              remove: [],
-              sections: yield* sections.list,
-            } satisfies RosterFrame;
-          }
-          if (scope._tag === "room") {
-            const room = yield* rooms.find(scope.roomId);
-            if (Option.isSome(room)) {
+    /**
+     * The scopes told after a version, when this run of the server sent it and
+     * told them all; none otherwise, and the subscriber starts from a
+     * snapshot: a version of another run, one this run never reached, or not
+     * one at all.
+     */
+    const toldSince = Effect.fn("Roster.toldSince")(function* (after: RosterVersion | null) {
+      if (after === null) return Option.none<ToldAfter>();
+      const number = numberOf(after);
+      if (Option.isNone(number)) return Option.none<ToldAfter>();
+      return yield* changes.toldAfter(number.value);
+    });
+
+    const subscribe = (after: RosterVersion | null) =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          // Joined before the roster is read, so no change falls between: one
+          // told after the number read here comes through it, whether or not
+          // the reading already has it.
+          const signals = yield* changes.subscribeTold;
+          const since = yield* toldSince(after);
+          // The activity each active room was last sent with, to this subscriber.
+          const sentActivity = new Map<RoomId, RoomActivity>();
+          // Each item as this subscriber last got it. A change signals a bot or a
+          // room whenever anything of it may have changed, as every event of a
+          // turn does; an item that comes out as it was sent is not sent again.
+          const lastSent = new Map<string, RosterItem>();
+          const sent = (item: RosterItem) => {
+            lastSent.set(itemKey(item), item);
+            if (item._tag !== "room") return item;
+            if (item.room.status === "active") {
+              const { work, answering, memberWork, forceStop } = item.room;
+              sentActivity.set(item.room.id, { work, answering, memberWork, forceStop });
+            } else sentActivity.delete(item.room.id);
+            return item;
+          };
+          /** The items that differ from what this subscriber last got, recorded as sent. */
+          const unsent = (items: ReadonlyArray<RosterItem>) =>
+            items
+              .filter((item) => {
+                const before = lastSent.get(itemKey(item));
+                return before === undefined || !Equal.equals(before, item);
+              })
+              .map(sent);
+
+          /**
+           * The rooms whose activity changed for this subscriber, among the
+           * bot's. The turns, wakes and Stops that make a room's work, and who
+           * answers there, are its members' work, so a change of a member is
+           * when the room's may change too.
+           */
+          const roomsOfBot = Effect.fn("Roster.roomsOfBot")(function* (bot: Bot) {
+            const activities = yield* roomStates.activityOfBot(bot.id);
+            const changed: Array<Room> = [];
+            for (const [roomId, activity] of activities) {
+              const before = sentActivity.get(roomId);
+              if (before !== undefined && sameActivity(before, activity)) continue;
+              const room = yield* rooms.find(roomId);
+              if (Option.isSome(room)) changed.push(room.value);
+            }
+            return changed;
+          });
+
+          /** The frame for one changed scope: the item as it is now, or its removal. */
+          const changedOf = Effect.fn("Roster.changedOf")(function* (scope: RosterScope) {
+            if (scope._tag === "pins") {
+              const strip = yield* pins.strip;
               return {
                 _tag: "changed",
-                upsert: unsent(yield* itemsOf([], [room.value])),
+                upsert: [],
                 remove: [],
-              } satisfies RosterFrame;
+                pins: strip.pins,
+                pinsVersion: strip.version,
+              } satisfies Changed;
             }
-            sentActivity.delete(scope.roomId);
-            lastSent.delete(`room:${scope.roomId}`);
+            if (scope._tag === "sections") {
+              return {
+                _tag: "changed",
+                upsert: [],
+                remove: [],
+                sections: yield* sections.list,
+              } satisfies Changed;
+            }
+            if (scope._tag === "room") {
+              const room = yield* rooms.find(scope.roomId);
+              if (Option.isSome(room)) {
+                return {
+                  _tag: "changed",
+                  upsert: unsent(yield* itemsOf([], [room.value])),
+                  remove: [],
+                } satisfies Changed;
+              }
+              sentActivity.delete(scope.roomId);
+              lastSent.delete(`room:${scope.roomId}`);
+              return {
+                _tag: "changed",
+                upsert: [],
+                remove: [{ _tag: "room", roomId: scope.roomId }],
+              } satisfies Changed;
+            }
+            const bot = yield* bots.find(scope.botId);
+            if (Option.isNone(bot)) {
+              lastSent.delete(`bot:${scope.botId}`);
+              return {
+                _tag: "changed",
+                upsert: [],
+                remove: [{ _tag: "bot", botId: scope.botId }],
+              } satisfies Changed;
+            }
             return {
               _tag: "changed",
-              upsert: [],
-              remove: [{ _tag: "room", roomId: scope.roomId }],
-            } satisfies RosterFrame;
-          }
-          const bot = yield* bots.find(scope.botId);
-          if (Option.isNone(bot)) {
-            lastSent.delete(`bot:${scope.botId}`);
-            return {
-              _tag: "changed",
-              upsert: [],
-              remove: [{ _tag: "bot", botId: scope.botId }],
-            } satisfies RosterFrame;
-          }
-          return {
-            _tag: "changed",
-            upsert: unsent(yield* itemsOf([bot.value.bot], yield* roomsOfBot(bot.value.bot))),
-            remove: [],
-          } satisfies RosterFrame;
-        });
+              upsert: unsent(yield* itemsOf([bot.value.bot], yield* roomsOfBot(bot.value.bot))),
+              remove: [],
+            } satisfies Changed;
+          });
 
-        return Stream.concat(
-          Stream.succeed<RosterFrame>({
-            _tag: "snapshot",
-            items: snapshot.map(sent),
-            sections: sectionsNow,
-            pins: pinsNow.pins,
-            pinsVersion: pinsNow.version,
-            conversationMentions: true,
-            quotes: true,
-            quoteComments: true,
-            pages: true,
-            screenRecordings: true,
-            recordingTranscripts: true,
-            themes: true,
-            sharedBrowser: true,
-            bookmarks: true,
-            apps: true,
-            computers: true,
-            loginMatches: true,
-            t3Code: true,
-            personLogins: true,
-            telegram: true,
-            addresses: true,
-            cards: true,
-            messageSearch: true,
-            freeAnswers: true,
-          }),
-          Stream.fromSubscription(signals).pipe(
-            Stream.filter(
-              (scope): scope is RosterScope =>
-                scope._tag !== "routines" && scope._tag !== "app" && scope._tag !== "apps",
+          /**
+           * What changed since the subscriber's version: each bot told about,
+           * and the rooms it is a member of, whose activity is its members'
+           * work; each room told about; what is gone of either; and the
+           * sections, the Pinned strip and what the server serves, whole.
+           */
+          const resumed = Effect.fn("Roster.resumed")(function* (told: ToldAfter) {
+            const botIds = new Set<BotId>();
+            const roomIds = new Set<RoomId>();
+            for (const scope of told.scopes) {
+              if (scope._tag === "room") roomIds.add(scope.roomId);
+              else if (
+                scope._tag === "bot" ||
+                scope._tag === "conversation" ||
+                scope._tag === "telegram"
+              )
+                botIds.add(scope.botId);
+            }
+            const botsNow = (yield* bots.findAll([...botIds])).map(({ bot }) => bot);
+            const roomsNow = yield* rooms.among([...roomIds], [...botIds]);
+            const found = new Set<string>([
+              ...botsNow.map((bot) => bot.id),
+              ...roomsNow.map((room) => room.id),
+            ]);
+            const sectionsNow = yield* sections.list;
+            const pinsNow = yield* pins.strip;
+            return {
+              _tag: "resumed",
+              upsert: (yield* itemsOf(botsNow, roomsNow)).map(sent),
+              remove: [
+                ...[...botIds].flatMap((botId): Array<RosterItemKey> =>
+                  found.has(botId) ? [] : [{ _tag: "bot", botId }],
+                ),
+                ...[...roomIds].flatMap((roomId): Array<RosterItemKey> =>
+                  found.has(roomId) ? [] : [{ _tag: "room", roomId }],
+                ),
+              ],
+              sections: sectionsNow,
+              pins: pinsNow.pins,
+              pinsVersion: pinsNow.version,
+              version: versionOf(told.number),
+              ...SERVES,
+            } satisfies RosterFrame;
+          });
+
+          const snapshot = Effect.fn("Roster.snapshot")(function* () {
+            const number = yield* changes.told;
+            const itemsNow = yield* items;
+            const sectionsNow = yield* sections.list;
+            const pinsNow = yield* pins.strip;
+            return {
+              _tag: "snapshot",
+              items: itemsNow.map(sent),
+              sections: sectionsNow,
+              pins: pinsNow.pins,
+              pinsVersion: pinsNow.version,
+              version: versionOf(number),
+              ...SERVES,
+            } satisfies RosterFrame;
+          });
+
+          const first: RosterFrame = Option.isSome(since)
+            ? yield* resumed(since.value)
+            : yield* snapshot();
+
+          return Stream.concat(
+            Stream.succeed(first),
+            Stream.fromSubscription(signals).pipe(
+              Stream.filter(
+                (told): told is Told & { readonly scope: RosterScope } =>
+                  told.scope._tag !== "routines" &&
+                  told.scope._tag !== "app" &&
+                  told.scope._tag !== "apps",
+              ),
+              Stream.mapEffect((told) =>
+                Effect.map(changedOf(told.scope), (frame): RosterFrame => ({
+                  ...frame,
+                  version: versionOf(told.number),
+                })),
+              ),
+              Stream.filter(
+                (frame) =>
+                  frame._tag !== "changed" ||
+                  frame.upsert.length > 0 ||
+                  frame.remove.length > 0 ||
+                  frame.sections !== undefined ||
+                  frame.pins !== undefined,
+              ),
             ),
-            Stream.mapEffect(changedOf),
-            Stream.filter(
-              (frame) =>
-                frame._tag !== "changed" ||
-                frame.upsert.length > 0 ||
-                frame.remove.length > 0 ||
-                frame.sections !== undefined ||
-                frame.pins !== undefined,
-            ),
-          ),
-        );
-      }),
-    );
+          );
+        }),
+      );
 
     return Roster.of({ items, subscribe });
   }),
