@@ -18,7 +18,6 @@ import { Working } from "./EmptyStates";
 import { Button } from "./ui/button";
 import { alertDialog, AlertDialogPortal, dialogBackdrop, dialogTitle } from "./ui/dialog";
 import { rosterEntry } from "./rosterEntry";
-import { alertDialog, dialogBackdrop, dialogTitle } from "./ui/dialog";
 import { Icon } from "./ui/icon";
 
 // The update prompt: one dialog in front of the app when a newer release is

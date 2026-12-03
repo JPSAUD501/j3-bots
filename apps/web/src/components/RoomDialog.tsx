@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Dialog } from "@base-ui/react/dialog";
 import type { Bot } from "@j3-bots/contracts";
-import { CheckIcon, XIcon } from "lucide-react";
+import { CheckIcon } from "lucide-react";
 import { useEffect, useId } from "react";
 import type { IntentFailure } from "@j3-bots/client-runtime";
 import {

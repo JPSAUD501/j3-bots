@@ -394,7 +394,7 @@ function OwnWords({
         onPress={readOnly ? undefined : () => setOpened(true)}
       >
         <View className="mt-0.5">
-          <Icon icon={PencilLine} size={16} color="accent-muted-foreground" />
+          <Icon icon={PencilLine} color="accent-muted-foreground" />
         </View>
         <Text className="text-sm text-muted-foreground">{label}</Text>
       </GroupRow>
@@ -424,7 +424,7 @@ function OwnWords({
           hitSlop={6}
           className={`mb-0.5 size-8 items-center justify-center rounded-pill bg-foreground ${text === "" || readOnly ? "opacity-50" : ""}`}
         >
-          <Icon icon={ArrowUp} size={16} color="accent-background" />
+          <Icon icon={ArrowUp} color="accent-background" />
         </PressScale>
       )}
     </View>

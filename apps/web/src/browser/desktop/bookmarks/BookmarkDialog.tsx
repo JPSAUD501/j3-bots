@@ -16,7 +16,6 @@ import {
   dialogTitle,
 } from "../../../components/ui/dialog";
 import { lineField } from "../../../components/ui/field";
-import { cn } from "../../../lib/cn";
 import { useHeldWhileClosing } from "../../../lib/useHeldWhileClosing";
 import { FolderOptions } from "./FolderOptions";
 import { canBookmark, childrenOf, type DesktopBookmarks, folderChoices } from "./library";

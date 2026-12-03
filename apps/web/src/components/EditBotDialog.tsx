@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Dialog } from "@base-ui/react/dialog";
 import { type Bot, type EngineStatus, PROFILE_LIMITS } from "@j3-bots/contracts";
-import { XIcon } from "lucide-react";
 import { type Ref, useEffect, useId, useRef, useState } from "react";
 import type { BotChanges, Save } from "@j3-bots/client-runtime";
 import type { ProfileField } from "@j3-bots/client-runtime/presentation";
@@ -18,7 +17,6 @@ import { PermissionModeChoices } from "./PermissionModeChoices";
 import { Button } from "./ui/button";
 import { dialogBackdrop, DialogHeader, DialogPortal, panelDialog } from "./ui/dialog";
 import { lineField, textField } from "./ui/field";
-import { Icon } from "./ui/icon";
 
 /** The props of the form, whatever frames it: the dialog in the app, a pane in the gallery. */
 export interface EditBotFormProps {

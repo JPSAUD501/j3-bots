@@ -7,7 +7,7 @@ import {
   VISUAL_FRAME_SANDBOX,
   visualDocument,
 } from "@j3-bots/client-runtime/presentation";
-import { Maximize2Icon, XIcon } from "lucide-react";
+import { Maximize2Icon } from "lucide-react";
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "../app/context";
 import { cn } from "../lib/cn";

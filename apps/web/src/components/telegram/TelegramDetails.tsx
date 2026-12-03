@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { telegramChatUrl, telegramPlace } from "@j3-bots/client-runtime/presentation";
 import type { Bot, TelegramBot, TelegramStatus } from "@j3-bots/contracts";
-import { BanIcon, CircleAlertIcon, type LucideIcon, MessagesSquareIcon, UnlinkIcon } from "lucide-react";
+import {
+  BanIcon,
+  CircleAlertIcon,
+  type LucideIcon,
+  MessagesSquareIcon,
+  UnlinkIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
@@ -79,7 +85,11 @@ export function TelegramDetails({ bot, status, intents, onSetUp, onSee }: Telegr
       );
     case "not-on":
       return place.managed ? (
-        <Place icon={MessagesSquareIcon} text={t("telegram.details.notOn", { name })} failed={action.failed}>
+        <Place
+          icon={MessagesSquareIcon}
+          text={t("telegram.details.notOn", { name })}
+          failed={action.failed}
+        >
           <Button
             size="sm"
             variant="primary"
@@ -96,7 +106,11 @@ export function TelegramDetails({ bot, status, intents, onSetUp, onSee }: Telegr
       );
     case "creating":
       return (
-        <Place icon={MessagesSquareIcon} text={t("telegram.details.creating")} failed={action.failed}>
+        <Place
+          icon={MessagesSquareIcon}
+          text={t("telegram.details.creating")}
+          failed={action.failed}
+        >
           {link === null ? (
             // The link went with the page it was made on, or expired: a new one opens the same step.
             <Button
@@ -191,7 +205,10 @@ function OnTelegram({
       {open}
     </Place>
   ) : (
-    <Place icon={MessagesSquareIcon} text={t("telegram.details.on", { username: telegram.username })}>
+    <Place
+      icon={MessagesSquareIcon}
+      text={t("telegram.details.on", { username: telegram.username })}
+    >
       {see}
       {open}
     </Place>

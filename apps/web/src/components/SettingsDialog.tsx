@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Dialog } from "@base-ui/react/dialog";
 import {
   type Appearance,
   type Connector,
@@ -37,7 +36,6 @@ import {
   SmartphoneIcon,
   SquareTerminalIcon,
   UserRoundIcon,
-  XIcon,
 } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import {

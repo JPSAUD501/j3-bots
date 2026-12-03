@@ -17,7 +17,6 @@ import { Hint } from "./ui/tooltip";
 import { cn } from "../lib/cn";
 import { dialogBackdrop, DialogPortal, panelDialog } from "./ui/dialog";
 import { rosterEntry } from "./rosterEntry";
-import { dialogBackdrop, screenDialog } from "./ui/dialog";
 import { Icon } from "./ui/icon";
 
 /**

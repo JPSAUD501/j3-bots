@@ -23,7 +23,7 @@ import {
   PROFILE_LIMITS,
   type TemplateTooLarge,
 } from "@j3-bots/contracts";
-import { CopyIcon, DownloadIcon, ShieldAlertIcon, XIcon } from "lucide-react";
+import { CopyIcon, DownloadIcon, ShieldAlertIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { useI18n } from "../app/context";
 import { useHeldWhileClosing } from "../lib/useHeldWhileClosing";

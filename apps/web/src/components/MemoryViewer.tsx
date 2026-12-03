@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Dialog } from "@base-ui/react/dialog";
-import { XIcon } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
 import type { MemoryEdit, Save } from "@j3-bots/client-runtime";
 import { type MemoryReading, useMemoryEdit } from "@j3-bots/client-runtime/react";
@@ -12,7 +11,6 @@ import { SkeletonRows } from "./ui/skeleton";
 import { dialogBackdrop, DialogHeader, DialogPortal, panelDialog } from "./ui/dialog";
 import { cn } from "../lib/cn";
 import { textField } from "./ui/field";
-import { Icon } from "./ui/icon";
 
 /** The props of the file's view, whatever frames it: the dialog in the app, a pane in the gallery. */
 export interface MemoryFileProps {

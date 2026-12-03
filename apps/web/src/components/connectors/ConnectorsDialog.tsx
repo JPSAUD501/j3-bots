@@ -3,7 +3,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import type { ConnectorsPlace } from "@j3-bots/client-runtime/presentation";
 import { grantText, lastChangeText } from "@j3-bots/client-runtime/wording";
 import type { Bot, Connector, ConnectorId, Skill } from "@j3-bots/contracts";
-import { ArrowLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
+import { ArrowLeftIcon, ChevronRightIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { useI18n, usePresentation } from "../../app/context";
 import { useHeldWhileClosing } from "../../lib/useHeldWhileClosing";

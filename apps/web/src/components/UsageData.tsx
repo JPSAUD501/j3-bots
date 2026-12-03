@@ -6,7 +6,7 @@ import {
   type UsageDataSwitch,
 } from "@j3-bots/client-runtime/presentation";
 import type { SentTelemetryEvent } from "@j3-bots/contracts";
-import { ExternalLinkIcon, XIcon } from "lucide-react";
+import { ExternalLinkIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { useI18n } from "../app/context";
 import { useHeldWhileClosing } from "../lib/useHeldWhileClosing";

@@ -9,10 +9,13 @@ import type {
   QuestionOption,
   WholeQuestion,
 } from "@j3-bots/contracts";
-import { ArrowUpIcon, CheckIcon, MessageCircleQuestionIcon, PencilLineIcon } from "lucide-react";
+import {
+  ArrowUpIcon,
+  CheckIcon,
+  MessageCircleQuestionMarkIcon,
+  PencilLineIcon,
+} from "lucide-react";
 import { type KeyboardEvent, useId, useRef, useState } from "react";
-import { CheckIcon, MessageCircleQuestionMarkIcon } from "lucide-react";
-import { useId, useState } from "react";
 import {
   assembleAnswers,
   optionDescription,
@@ -25,7 +28,6 @@ import { type FocusWatch, useFocusAfterActions } from "../lib/useFocusAfterActio
 import { CardFrame, useClosedHere } from "./CardFrame";
 import { Button } from "./ui/button";
 import { ChoiceIndicator, choiceGroup, choiceGroupRow } from "./ui/choice";
-import { ChoiceIndicator, choiceRow } from "./ui/choice";
 import { Icon } from "./ui/icon";
 
 interface QuestionCardProps {

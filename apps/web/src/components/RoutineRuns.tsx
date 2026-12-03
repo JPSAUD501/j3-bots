@@ -11,16 +11,13 @@ import {
   CircleSlashIcon,
   CircleXIcon,
   type LucideIcon,
-  XIcon,
 } from "lucide-react";
 import { useId } from "react";
 import { useI18n, usePresentation } from "../app/context";
 import { cn } from "../lib/cn";
 import { MiniRail, RoutineTrackRest } from "./RoutineTrack";
-import { Button } from "./ui/button";
 import { SkeletonRows } from "./ui/skeleton";
 import { dialogBackdrop, DialogHeader, DialogPortal, panelDialog } from "./ui/dialog";
-import { dialogBackdrop, screenDialog } from "./ui/dialog";
 import { Icon } from "./ui/icon";
 
 const RUN_ICON: Record<RoutineRun["status"], readonly [LucideIcon, string]> = {

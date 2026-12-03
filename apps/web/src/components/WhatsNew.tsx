@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Dialog } from "@base-ui/react/dialog";
 import { releaseName, type WhatsNewView } from "@j3-bots/client-runtime";
-import { SparklesIcon, XIcon } from "lucide-react";
+import { SparklesIcon } from "lucide-react";
 import { type ReactElement, useEffect, useId, useState } from "react";
 import { useI18n } from "../app/context";
 import { deferred } from "../lib/deferred";
@@ -9,7 +9,6 @@ import { Section, SwitchRow } from "./SettingsSection";
 import { Button } from "./ui/button";
 import { dialogBackdrop, DialogHeader, DialogPortal, panelDialog } from "./ui/dialog";
 import { rosterEntry } from "./rosterEntry";
-import { dialogBackdrop, screenDialog } from "./ui/dialog";
 import { Icon } from "./ui/icon";
 
 // "What's new" (decision 0124): the page of each release's notes, newest
