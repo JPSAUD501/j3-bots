@@ -92,7 +92,9 @@ export interface DrawnRows {
  * Draws only the newest rows of the conversation `conversation` (null while
  * none shows), and more above them as asked. What is drawn is kept from the
  * row it begins at, so what arrives adds to it and nothing the operator reads
- * goes; another conversation, or this one opened again, begins anew.
+ * goes; another conversation, or this one opened again, begins anew, or
+ * from `resumeFrom`, the row it began at when the operator left it scrolled
+ * up, so they come back to what they were reading.
  *
  * Asking the browser to find in the page (Ctrl+F, or ⌘F on a Mac) draws every
  * loaded row first, so it finds what is loaded, as it did when everything was
@@ -101,9 +103,15 @@ export interface DrawnRows {
 export function useDrawnRows(
   conversation: string | null,
   rows: ReadonlyArray<TimelineItem>,
+  resumeFrom: string | null = null,
 ): DrawnRows {
   const [kept, setKept] = useState<DrawnFrom | null>(null);
-  const drawn = kept !== null && kept.conversation === conversation ? kept : null;
+  const drawn =
+    kept !== null && kept.conversation === conversation
+      ? kept
+      : conversation !== null && resumeFrom !== null
+        ? { conversation, from: resumeFrom, reach: null }
+        : null;
   const start = startOf(rows, drawn);
   const anchor = anchorAt(rows, start);
   // Kept as soon as there are rows, so what arrives next adds to them rather than pushing the
@@ -114,7 +122,7 @@ export function useDrawnRows(
   if (
     conversation !== null &&
     anchor !== null &&
-    (drawn === null || drawn.from !== anchor || reachDrawn)
+    (drawn === null || drawn !== kept || drawn.from !== anchor || reachDrawn)
   ) {
     setKept({ conversation, from: anchor, reach: reachDrawn ? null : reach });
   }

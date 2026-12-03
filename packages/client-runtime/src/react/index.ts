@@ -216,8 +216,10 @@ export const useBrowserView = (
   });
 
 /**
- * The conversation or room while the component is mounted: its state, or
- * `null` for the first render or when `target` is null, and what to call on it.
+ * The conversation or room while the component is mounted: its state, and
+ * what to call on it. Its state is `null` when `target` is null, and for the
+ * first render unless the conversation is open elsewhere or kept in memory,
+ * which the first render then draws.
  */
 export const useConversation = (
   target: EntryTarget | null,
@@ -228,10 +230,12 @@ export const useConversation = (
   readonly reveal: (entryId: EntryId) => Promise<Revealed>;
   readonly markRead: (through: EntryOrder) => void;
 } => {
-  const handle: ConversationHandle | null = useHeld(target, targetKey, (client, value) =>
-    client.openConversation(value),
+  const client = useJ3Client();
+  const handle: ConversationHandle | null = useHeld(target, targetKey, (held, value) =>
+    held.openConversation(value),
   );
-  const state = useHeldState(handle);
+  const held = useHeldState(handle);
+  const state = handle === null && target !== null ? client.peekConversation(target) : held;
   return {
     state,
     loadOlder: handle?.loadOlder ?? (() => {}),
