@@ -66,6 +66,7 @@ import {
   T3CodeAddress,
   type TelegramStatus,
   type TelegramSummary,
+  type QuestionEntry,
 } from "@j3-bots/contracts";
 import type {
   BrowserContextMenu,
@@ -2631,6 +2632,20 @@ function BrowserLineSection() {
   );
 }
 
+/** The first pending question, answered for real: what was sent comes back as the answered card. */
+function OwnWordsSample() {
+  const [entry, setEntry] = useState<QuestionEntry | undefined>(variants.questions[0]);
+  if (entry === undefined) return null;
+  return (
+    <QuestionCard
+      entry={entry}
+      onAnswer={(answers) => setEntry({ ...entry, status: { _tag: "answered", answers } })}
+      onDismiss={() => setEntry({ ...entry, status: { _tag: "dismissed" } })}
+      freeAnswers
+    />
+  );
+}
+
 function CardsSection() {
   return (
     <Section title="Questions, approvals and credentials">
@@ -2647,6 +2662,15 @@ function CardsSection() {
           ))}
         </div>
       </Labeled>
+      <Frame
+        label="A question answered in the operator's own words: Other answer… opens a field, and Enter sends it"
+        width={460}
+        height={330}
+        padded
+        replay
+      >
+        <OwnWordsSample />
+      </Frame>
       <Labeled label="Approval: a whole command, indentation kept; one with the reason it asks; a summary only, with no grant for the session; a file change, its path above the coloured diff; a file read; a decision on its way; allowed; denied; expired; refused">
         <div className="flex flex-col gap-3">
           {variants.approvals.map(({ entry, submitting }) => (
