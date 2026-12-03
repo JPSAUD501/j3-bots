@@ -3,6 +3,7 @@ import type { UsageWindow } from "@j3-bots/contracts";
 import type { I18n, KeyWith } from "@j3-bots/i18n";
 import { windowState, type WindowState } from "../presentation/usage.ts";
 import { timeInSentence, type TimeContext } from "./time.ts";
+import { numberFormat } from "../presentation/intl.ts";
 
 /** A limit window in words, as of `ctx.now`, with where it stands. */
 export interface WindowText extends Pick<WindowState, "percent" | "tone"> {
@@ -46,9 +47,7 @@ function windowName(label: string, { t }: I18n): string {
 export function windowText(usageWindow: UsageWindow, ctx: TimeContext): WindowText {
   const { t } = ctx.i18n;
   const { percent, tone, resetsAt } = windowState(usageWindow, ctx.now);
-  const formatted = new Intl.NumberFormat(ctx.i18n.locale, { style: "percent" }).format(
-    percent / 100,
-  );
+  const formatted = numberFormat(ctx.i18n.locale, { style: "percent" }).format(percent / 100);
   return {
     name: windowName(usageWindow.label, ctx.i18n),
     used: tone === "full" ? t("usage.full") : t("usage.used", { percent: formatted }),

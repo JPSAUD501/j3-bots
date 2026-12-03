@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Notice, PinKey } from "@j3-bots/contracts";
 import type { PresentationContext } from "./status.ts";
+import { listFormat } from "../presentation/intl.ts";
 
 /** A bot's change to the Pinned strip (decision 0132). */
 export type PinsNotice = Extract<Notice, { readonly _tag: "pins-changed" }>;
@@ -66,7 +67,7 @@ export function pinsLine(notice: PinsNotice, ctx: PresentationContext): PinsLine
     return i18n.parts("pinsLine.moved", { bot });
   })();
   const list = (keys: ReadonlyArray<PinKey>) =>
-    new Intl.ListFormat(i18n.locale, { type: "conjunction" })
+    listFormat(i18n.locale, { type: "conjunction" })
       .formatToParts(keys.map((key) => pinName(key, ctx)))
       .map((part) => ({ text: part.value, strong: part.type === "element" }));
   const values: Record<Slot, ReadonlyArray<PinsRun>> = {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BotId, Mentions } from "@j3-bots/contracts";
 import type { I18n } from "@j3-bots/i18n";
+import { listFormat } from "../presentation/intl.ts";
 
 /**
  * What Send again says for a room message that goes again with `mentions`,
@@ -18,6 +19,6 @@ export function resendLabel(
   const names = mentions.ids.flatMap((id) => nameOf(id) ?? []);
   if (names.length === 0) return t("message.retry");
   return t("message.retry.to", {
-    names: new Intl.ListFormat(locale, { type: "conjunction" }).format(names),
+    names: listFormat(locale, { type: "conjunction" }).format(names),
   });
 }

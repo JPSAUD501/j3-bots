@@ -15,7 +15,10 @@ import { pointerNear, type AvatarNear } from "@j3-bots/design-tokens";
  *   one stops, and draw it again when their state changes;
  * - under reduced motion nothing travels, and an avatar only breathes and
  *   blinks (`rest`), every other frame; one that cannot rest shows its still
- *   form.
+ *   form;
+ * - while something holds the avatars (`holdAvatars`), as a conversation
+ *   opening, none steps: each shows its still form, and a new state still
+ *   draws, so the page's frames go to what it is busy with.
  *
  * Each frame first reads what it must of the layout, then writes, so drawing
  * never forces a layout. What it reads are the avatars' boxes, only while a
@@ -119,6 +122,8 @@ let order = 0;
 let rectsStale = true;
 let rectsAt = 0;
 let listening = false;
+/** How many holds keep every avatar still (`holdAvatars`). */
+let holds = 0;
 const pointer = { x: 0, y: 0, at: Number.NEGATIVE_INFINITY };
 
 const reducedQuery =
@@ -212,8 +217,8 @@ function loop(now: number) {
   frame++;
 
   // Which avatars move this frame: visible, allowed to, those asked to do something first, then
-  // the largest, up to the cap. Under reduced motion, only those that rest.
-  const candidates = [...entries]
+  // the largest, up to the cap. Under reduced motion, only those that rest; while held, none.
+  const candidates = (holds > 0 ? [] : [...entries])
     .filter((e) => e.visible && e.avatar.moving() && (!reduced || e.avatar.rest !== undefined))
     .map((entry) => ({ entry, urgent: entry.avatar.urgent?.() === true }));
   candidates.sort(
@@ -360,3 +365,20 @@ export function drive(step: (dt: number) => boolean): () => void {
 
 /** Tells the loop an avatar was poked: it may have started moving. */
 export const nudge = wake;
+
+/**
+ * Keeps every avatar still until the returned release is called: on the next
+ * frame each one that was moving shows its still form, and none steps again
+ * until every hold is released. What travels on its springs (`drive`) goes on.
+ */
+export function holdAvatars(): () => void {
+  holds++;
+  wake();
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    holds--;
+    if (holds === 0) wake();
+  };
+}

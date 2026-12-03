@@ -2,6 +2,7 @@
 import type { J3Client } from "@j3-bots/client-runtime";
 import {
   type BotItem,
+  numberFormat,
   type Shared,
   sharedMessage,
   sharedTemplate,
@@ -313,7 +314,7 @@ function Sending(props: {
   const sending = send._tag !== "editing";
   const percent =
     send._tag === "uploading" && send.total > 0
-      ? new Intl.NumberFormat(i18n.locale, { style: "percent" }).format(send.sent / send.total)
+      ? numberFormat(i18n.locale, { style: "percent" }).format(send.sent / send.total)
       : null;
   const nothing = message.text === "" && message.uploads.length === 0;
 

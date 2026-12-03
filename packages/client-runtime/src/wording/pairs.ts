@@ -3,6 +3,7 @@ import type { BotId, Notice, PairBotIds, RoomId, TeammatePair } from "@j3-bots/c
 import type { TeammateRunPair } from "../presentation/eventLine.ts";
 import { firstLine } from "../presentation/roster.ts";
 import type { PresentationContext } from "./status.ts";
+import { listFormat } from "../presentation/intl.ts";
 
 /** A name a line draws apart from the words around it: a bot's or a room's. */
 export type LineName =
@@ -40,7 +41,7 @@ export function pairOrder(botIds: PairBotIds, ctx: PresentationContext): readonl
 
 /** A teammate conversation's title: its two bots' names, in alphabetical order ("Scout and Wren"). */
 export function pairTitle(botIds: PairBotIds, ctx: PresentationContext): string {
-  return new Intl.ListFormat(ctx.i18n.locale, { type: "conjunction" }).format(
+  return listFormat(ctx.i18n.locale, { type: "conjunction" }).format(
     pairOrder(botIds, ctx).map((id) => botName(id, ctx)),
   );
 }

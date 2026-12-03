@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BotId, Room } from "@j3-bots/contracts";
 import type { I18n } from "@j3-bots/i18n";
+import { listFormat } from "../presentation/intl.ts";
 
 /** The most faces, and names, the line shows before it counts the rest. */
 const SHOWN = 3;
@@ -34,9 +35,7 @@ export function answeringLine(
   const faces = named.slice(0, SHOWN).map((one) => one.id);
   if (named.length === 1) return { faces, text: t("room.answering.one", { name: first.name }) };
   if (named.length <= SHOWN) {
-    const names = new Intl.ListFormat(locale, { type: "conjunction" }).format(
-      named.map((one) => one.name),
-    );
+    const names = listFormat(locale, { type: "conjunction" }).format(named.map((one) => one.name));
     return { faces, text: t("room.answering.some", { names }) };
   }
   const names = named
