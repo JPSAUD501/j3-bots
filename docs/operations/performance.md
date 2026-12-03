@@ -1,6 +1,6 @@
 # Performance
 
-What keeps J3 Bots fast and light, and the two budgets CI holds every change to. A change that loads more before a window shows anything, or sends a client more through a turn, fails its pull request until it either stops doing so or raises the budget and says why. The approach follows T3 Code's own regression budgets (`docs/internals/16_performance-regressions.md`, **Read** at `bc0f04d`). Why J3 Bots loads, sends and indexes as it does is in [decision 0105](../decisions/0105-the-web-client-loads-what-a-window-shows-and-ci-holds-it-to-a-budget.md).
+What keeps J3 Bots fast and light, the two budgets CI holds every change to, and the speed bench that measures how fast the clients feel. A change that loads more before a window shows anything, or sends a client more through a turn, fails its pull request until it either stops doing so or raises the budget and says why. The approach follows T3 Code's own regression budgets (`docs/internals/16_performance-regressions.md`, **Read** at `bc0f04d`). Why J3 Bots loads, sends and indexes as it does is in [decision 0105](../decisions/0105-the-web-client-loads-what-a-window-shows-and-ci-holds-it-to-a-budget.md).
 
 ## The web budget
 
@@ -63,6 +63,30 @@ The server keeps no planner statistics, so every read that runs on each change n
 A partial index serves a query only when the query's filter implies the index's, so a `json_extract` in a query and in its index must read the same.
 
 An index for a foreign key's child column keeps a cascading delete from scanning that table once per row it removes. Add one with any new reference to `entries`, `dispatches`, `wakes` or `turns`.
+
+## The speed bench
+
+How fast the clients feel, measured the same way before a change and after it. The budgets above hold bytes; the bench measures time: what a person waits for on a first visit, on a return, opening and switching conversations, sending, and coming back online, in the real web client against a real server. It is a measuring tool, not a test. It asserts nothing, no CI job runs it, and its numbers are compared only with numbers from the same machine.
+
+```sh
+pnpm speed-bench seed                          # once: a seeded home in ~/.cache/j3-bots-speed-bench
+pnpm speed-bench run                           # build the web client, measure, write a report
+pnpm speed-bench compare before.json after.json
+pnpm speed-bench show report.json
+```
+
+**The fixture.** `seed` starts a development server of the checkout in a home of its own, with bots on the scripted agent (the first start downloads the engine, about 200 MB), and seeds it through the server's own RPC: 20 bots, 5 rooms of 4, photos, a visual, a work fold, a question and a few turns. It then clones those entries in the database to about 20,000, as a home in long use holds: 8,000 with the first bot, 1,500 with each of the next four, 150 with each other bot and 750 in each room. A browser profile is paired with it. Every `run` puts the seeded database back first, so a run before a change and one after it start from the same data. `--fixture <dir>` keeps it elsewhere, `--port` moves it off ports 4770–4772, and `--force` seeds again, which a change to the database's shape that a migration cannot carry would need.
+
+**A run.** `run` builds the web client (`--no-build` uses the one built), starts the server on the fixture and drives Chromium (playwright-core's, or `J3_BENCH_CHROMIUM`) through every flow, under two profiles:
+
+| Profile | What it stands for |
+| --- | --- |
+| `phone` | A mid-range phone on 4G reaching a home server: 150 ms added to each round trip, 4 Mbit/s down, 1.5 Mbit/s up, the CPU four times slower (the DevTools protocol's throttling) |
+| `desktop` | This machine as it is, on loopback |
+
+Each run of a profile starts from a copy of the paired profile: the first visit with no HTTP cache and no service worker (`cold`), a return with both (`warm`), opening the longest conversation, a second one, a room and the first again (`open`), switching between five, five pages of earlier messages, sending (from Enter to the bubble, to the request, to the server's answer) and three seconds offline (`reconnect`). A timeline counts as shown once it draws a screenful of rows. The phone runs three times and the desktop five unless `--runs` says otherwise; `--profiles phone` runs one. After the browser, `server.*` times the reads a client starts with over a bare socket on loopback, twenty times each, and accepting a message to a bot and to a room (`--no-server` skips it). `wire.*` gives the snapshot frames' sizes raw and deflated, the CPU deflating them costs, and whether the server takes up `permessage-deflate` when a browser offers it.
+
+**The report** is one JSON file in the fixture's `results` folder (or `--out`): every sample of every metric with its median and 90th percentile, the commit (and whether the checkout had changes), the machine, Node and Chromium. `compare` prints two reports' medians side by side as a Markdown table, for a pull request, and says when the two ran on different machines or fixtures. A whole run takes about a quarter of an hour, most of it the phone's; run the two you compare one after the other, on a quiet machine.
 
 ## What was measured
 

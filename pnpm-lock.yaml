@@ -949,6 +949,28 @@ importers:
         specifier: 1.4.0
         version: 1.4.0(@types/node@24.12.4)(@vitest/ui@5.0.5)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)
 
+  scripts/speed-bench:
+    dependencies:
+      '@effect/platform-node':
+        specifier: 4.1.5
+        version: 4.1.5(effect@4.1.5)(redis@6.3.1)
+      '@j3-bots/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@j3-bots/server':
+        specifier: workspace:*
+        version: link:../../apps/server
+      effect:
+        specifier: 4.1.5
+        version: 4.1.5
+      playwright-core:
+        specifier: 1.64.1
+        version: 1.64.1
+    devDependencies:
+      '@types/node':
+        specifier: 24.12.4
+        version: 24.12.4
+
 packages:
 
   2g@1.0.1:
