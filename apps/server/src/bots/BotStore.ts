@@ -319,22 +319,29 @@ export const layer = Layer.effect(
       return previous.map((row) => row.id);
     }, Effect.orDie);
 
-    const withState = (row: typeof BotRow.Type) =>
-      Effect.all([
-        states.of(row.id),
-        states.settingsHeld(row.id),
-        states.forceStop(row.id),
-        states.opening(row.id),
-        suggestedReplies.of(row.id),
-      ]).pipe(
-        Effect.map(([state, held, forceStop, opening, suggestedReply]) =>
-          toStored(row, state, held, forceStop, opening, suggestedReply),
-        ),
+    /** The bots of these rows, their states read together. */
+    const withStates = Effect.fn("BotStore.withStates")(function* (
+      rows: ReadonlyArray<typeof BotRow.Type>,
+    ) {
+      const standings = yield* states.standings(rows.map((row) => row.id));
+      return yield* Effect.forEach(rows, (row) =>
+        Effect.map(suggestedReplies.of(row.id), (suggestedReply) => {
+          const standing = standings.get(row.id);
+          return toStored(
+            row,
+            standing?.state ?? { _tag: "idle" },
+            standing?.settingsHeld ?? false,
+            standing?.forceStop ?? false,
+            standing?.opening ?? "none",
+            suggestedReply,
+          );
+        }),
       );
+    });
 
     const find = Effect.fn("BotStore.find")(function* (id: BotId) {
       const row = yield* findRow(id);
-      return Option.isNone(row) ? Option.none() : Option.some(yield* withState(row.value));
+      return Option.fromNullishOr((yield* withStates(Option.toArray(row)))[0]);
     }, Effect.orDie);
 
     const setEngineProject = Effect.fn("BotStore.setEngineProject")(function* (
@@ -360,10 +367,7 @@ export const layer = Layer.effect(
 
     return BotStore.of({
       find,
-      list: listRows(undefined).pipe(
-        Effect.orDie,
-        Effect.flatMap((rows) => Effect.forEach(rows, withState)),
-      ),
+      list: listRows(undefined).pipe(Effect.orDie, Effect.flatMap(withStates)),
       avatars: avatarRows(undefined).pipe(Effect.orDie),
       insert,
       update,

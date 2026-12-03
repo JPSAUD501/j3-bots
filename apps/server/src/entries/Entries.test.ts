@@ -113,7 +113,9 @@ it.effect(
       const bots = yield* Bots;
       const entries = yield* Entries;
       const unread = (botId: BotId) =>
-        entries.summary({ _tag: "conversation", botId }).pipe(Effect.map((s) => s.unread));
+        entries
+          .summaries([{ _tag: "conversation", botId }])
+          .pipe(Effect.map(([summary]) => summary?.unread));
       const ana = yield* bots.create({ commandId: CommandId.make("ana"), draft: { name: "Ana" } });
       const bia = yield* bots.create({ commandId: CommandId.make("bia"), draft: { name: "Bia" } });
       const conversation = { _tag: "conversation", botId: ana.id } as const;
@@ -148,7 +150,7 @@ it.effect("applies a mark as unread once: sent again after a later read, it leav
     const ana = yield* bots.create({ commandId: CommandId.make("ana"), draft: { name: "Ana" } });
     const target = { _tag: "conversation", botId: ana.id } as const;
     const said = yield* say(ana.id, "Here is the report.");
-    const unread = entries.summary(target).pipe(Effect.map((summary) => summary.unread));
+    const unread = entries.summaries([target]).pipe(Effect.map(([summary]) => summary?.unread));
     yield* entries.markRead(target, said.order);
     const command = { commandId: CommandId.make("unread"), target };
 

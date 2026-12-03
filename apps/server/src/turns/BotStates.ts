@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { BotId, type BotState, EntryId } from "@j3-bots/contracts";
+import { BotId, type BotState, type EngineStatus, EntryId } from "@j3-bots/contracts";
 import { TurnOutcome } from "@j3-bots/engine-t3";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -15,15 +14,20 @@ import { EngineState } from "../engine/EngineState.ts";
 import { ChangeLog } from "../persistence/ChangeLog.ts";
 import { json, Time, timeText } from "../persistence/columns.ts";
 import { STALL_AFTER } from "./model.ts";
-import { shownStep } from "./shownStep.ts";
+import { shownSteps } from "./shownStep.ts";
 import { WorkColumn } from "./turnWork.ts";
 
-const Card = Schema.Struct({ entry_id: EntryId });
+const Card = Schema.Struct({ bot_id: BotId, entry_id: EntryId });
 
 /** A card an engine request holds a turn on, with when that turn started, while it runs. */
-const EngineCard = Schema.Struct({ entry_id: EntryId, turn_started_at: Schema.NullOr(Time) });
+const EngineCard = Schema.Struct({
+  bot_id: BotId,
+  entry_id: EntryId,
+  turn_started_at: Schema.NullOr(Time),
+});
 
 const RunningTurn = Schema.Struct({
+  bot_id: BotId,
   started_at: Time,
   last_activity_at: Time,
   work_fold_entry_id: Schema.NullOr(EntryId),
@@ -32,11 +36,21 @@ const RunningTurn = Schema.Struct({
 });
 
 const Continuation = Schema.Struct({
+  bot_id: BotId,
   continuation_resumes_at: Time,
   outcome_json: Schema.NullOr(json(TurnOutcome)),
 });
 
 const BotRow = Schema.Struct({ id: BotId, provider_id: Schema.String });
+
+const BotIds = Schema.Array(BotId);
+
+/** The bots a query found, as a set. */
+const Found = Schema.Struct({ bot_id: BotId });
+
+/** By bot, from rows that name theirs. */
+const byBot = <A extends { readonly bot_id: BotId }>(rows: ReadonlyArray<A>) =>
+  new Map(rows.map((row) => [row.bot_id, row]));
 
 /**
  * What each bot is doing, for the roster (`docs/architecture/server.md`, 4. The
@@ -45,30 +59,43 @@ const BotRow = Schema.Struct({ id: BotId, provider_id: Schema.String });
  * a connector's request for input a call waits on, then a running turn, then a turn blocked until a usage limit resets, then an
  * `ask` card or a browser help card the bot is waiting on.
  */
-/** Where a bot's opening is (`BotStates.opening`). */
+/** Where a bot's opening is (`BotStanding.opening`). */
 export type OpeningStage = "none" | "to-come" | "started";
+
+/** A bot's state and what its row says beside it. */
+export interface BotStanding {
+  readonly state: BotState;
+  /**
+   * Whether a change of the bot's settings waits for background work in its
+   * main session, which a Stop ends (`EngineSessions`, Settings alignment).
+   */
+  readonly settingsHeld: boolean;
+  /**
+   * Whether the AI of one of the bot's sessions ignores the engine's stop
+   * there (`Bot.forceStop`): the session records the turn it ignores it on,
+   * and no Force stop of that turn waits for the engine yet.
+   */
+  readonly forceStop: boolean;
+  /**
+   * Where the bot's opening is: still to come while its `first-run` wake
+   * waits, started once the wake is in a dispatch, and over, or never was,
+   * otherwise (`Bot.opening`, `Bot.openingStarted`).
+   */
+  readonly opening: OpeningStage;
+}
 
 export class BotStates extends Context.Service<
   BotStates,
   {
     readonly of: (botId: BotId) => Effect.Effect<BotState>;
     /**
-     * Whether a change of the bot's settings waits for background work in its
-     * main session, which a Stop ends (`EngineSessions`, Settings alignment).
+     * Where each of the bots stands (`BotStanding`), by bot, read together in
+     * a few queries however many bots there are: the roster reads every bot
+     * at once. A bot that does not exist is idle.
      */
-    readonly settingsHeld: (botId: BotId) => Effect.Effect<boolean>;
-    /**
-     * Whether the AI of one of the bot's sessions ignores the engine's stop
-     * there (`Bot.forceStop`): the session records the turn it ignores it on,
-     * and no Force stop of that turn waits for the engine yet.
-     */
-    readonly forceStop: (botId: BotId) => Effect.Effect<boolean>;
-    /**
-     * Where the bot's opening is: still to come while its `first-run` wake
-     * waits, started once the wake is in a dispatch, and over, or never was,
-     * otherwise (`Bot.opening`, `Bot.openingStarted`).
-     */
-    readonly opening: (botId: BotId) => Effect.Effect<OpeningStage>;
+    readonly standings: (
+      botIds: ReadonlyArray<BotId>,
+    ) => Effect.Effect<ReadonlyMap<BotId, BotStanding>>;
     /** Tells the roster about turns that just went quiet long enough to look stalled. */
     readonly watchStalls: Effect.Effect<never>;
     /**
@@ -92,71 +119,94 @@ export const layer = Layer.effect(
     /** How many held messages each typing bot has: one shows it typing. */
     const typists = new Map<BotId, number>();
 
+    // Each query reads every bot asked about at once. One that picks a row
+    // for each bot ranks the bot's rows as the bot's own query would order
+    // them, and keeps the first.
+
     // The request's own turn, not whichever turn of the bot runs: a routine's
     // side session may run one of its own meanwhile.
-    const engineCard = SqlSchema.findOneOption({
-      Request: BotId,
+    const engineCards = SqlSchema.findAll({
+      Request: BotIds,
       Result: EngineCard,
-      execute: (botId) => sql`
-        SELECT r.entry_id, t.started_at AS turn_started_at
-        FROM engine_requests r JOIN sessions s ON s.id = r.session_id
-        LEFT JOIN turns t ON t.session_id = r.session_id AND t.engine_turn_id = r.engine_turn_id
-          AND t.finished_at IS NULL
-        WHERE s.bot_id = ${botId} AND s.lost_at IS NULL AND r.closed_at IS NULL
-        ORDER BY r.rowid LIMIT 1
+      execute: (botIds) => sql`
+        SELECT bot_id, entry_id, turn_started_at FROM (
+          SELECT s.bot_id, r.entry_id, t.started_at AS turn_started_at,
+            ROW_NUMBER() OVER (PARTITION BY s.bot_id ORDER BY r.rowid) AS place
+          FROM engine_requests r JOIN sessions s ON s.id = r.session_id
+          LEFT JOIN turns t ON t.session_id = r.session_id AND t.engine_turn_id = r.engine_turn_id
+            AND t.finished_at IS NULL
+          WHERE ${sql.in("s.bot_id", botIds)} AND s.lost_at IS NULL AND r.closed_at IS NULL
+        )
+        WHERE place = 1
       `,
     });
 
     /** A connector's request for input that a call of the bot's waits on, in its conversation. */
-    const inputCard = SqlSchema.findOneOption({
-      Request: BotId,
+    const inputCards = SqlSchema.findAll({
+      Request: BotIds,
       Result: Card,
-      execute: (botId) => sql`
-        SELECT id AS entry_id FROM entries
-        WHERE conversation_bot_id = ${botId} AND kind = 'connector-input'
-          AND json_extract(body_json, '$.status._tag') = 'pending'
-        ORDER BY seq LIMIT 1
+      execute: (botIds) => sql`
+        SELECT bot_id, entry_id FROM (
+          SELECT conversation_bot_id AS bot_id, id AS entry_id,
+            ROW_NUMBER() OVER (PARTITION BY conversation_bot_id ORDER BY seq) AS place
+          FROM entries
+          WHERE ${sql.in("conversation_bot_id", botIds)} AND kind = 'connector-input'
+            AND json_extract(body_json, '$.status._tag') = 'pending'
+        )
+        WHERE place = 1
       `,
     });
 
-    const runningTurn = SqlSchema.findOneOption({
-      Request: BotId,
+    const runningTurns = SqlSchema.findAll({
+      Request: BotIds,
       Result: RunningTurn,
-      execute: (botId) => sql`
-        SELECT t.started_at, t.last_activity_at, t.work_fold_entry_id, t.work_json, t.retrying
-        FROM sessions s JOIN turns t
-          ON t.session_id = s.id AND t.engine_turn_id = s.admitted_turn_id
-        WHERE s.bot_id = ${botId} AND s.lost_at IS NULL AND t.finished_at IS NULL
-        ORDER BY s.purpose = 'main' DESC, t.started_at DESC LIMIT 1
+      execute: (botIds) => sql`
+        SELECT bot_id, started_at, last_activity_at, work_fold_entry_id, work_json, retrying FROM (
+          SELECT s.bot_id, t.started_at, t.last_activity_at, t.work_fold_entry_id, t.work_json,
+            t.retrying,
+            ROW_NUMBER() OVER (
+              PARTITION BY s.bot_id ORDER BY s.purpose = 'main' DESC, t.started_at DESC
+            ) AS place
+          FROM sessions s JOIN turns t
+            ON t.session_id = s.id AND t.engine_turn_id = s.admitted_turn_id
+          WHERE ${sql.in("s.bot_id", botIds)} AND s.lost_at IS NULL AND t.finished_at IS NULL
+        )
+        WHERE place = 1
       `,
     });
 
-    const shown = shownStep(sql);
+    const shown = shownSteps(sql);
 
     /**
      * How many little ones the bot's turns that have ended still have at
      * work, in its conversation or a room: the work a turn handed off goes on
      * after its reply (decision 0095). A quiet turn's are not shown, and a
-     * routine's turn keeps none.
+     * routine's turn keeps none. A bot with none has no row.
      */
-    const handedOff = SqlSchema.findOne({
-      Request: BotId,
-      Result: Schema.Struct({ n: Schema.Int }),
-      execute: (botId) => sql`
-        SELECT COALESCE(SUM(json_extract(t.work_json, '$.littleOnes.working')), 0) AS n
+    const handedOff = SqlSchema.findAll({
+      Request: BotIds,
+      Result: Schema.Struct({ bot_id: BotId, n: Schema.Int }),
+      execute: (botIds) => sql`
+        SELECT s.bot_id, SUM(json_extract(t.work_json, '$.littleOnes.working')) AS n
         FROM sessions s JOIN turns t ON t.session_id = s.id
-        WHERE s.bot_id = ${botId} AND s.lost_at IS NULL AND t.finished_at IS NOT NULL
+        WHERE ${sql.in("s.bot_id", botIds)} AND s.lost_at IS NULL AND t.finished_at IS NOT NULL
           AND t.quiet = 0 AND json_extract(t.work_json, '$.littleOnes.working') > 0
+        GROUP BY s.bot_id
       `,
     });
 
-    const continuation = SqlSchema.findOneOption({
-      Request: BotId,
+    const continuations = SqlSchema.findAll({
+      Request: BotIds,
       Result: Continuation,
-      execute: (botId) => sql`
-        SELECT continuation_resumes_at, outcome_json FROM dispatches
-        WHERE bot_id = ${botId} AND status = 'delivered' AND continuation_resumes_at IS NOT NULL
-        ORDER BY continuation_resumes_at LIMIT 1
+      execute: (botIds) => sql`
+        SELECT bot_id, continuation_resumes_at, outcome_json FROM (
+          SELECT bot_id, continuation_resumes_at, outcome_json,
+            ROW_NUMBER() OVER (PARTITION BY bot_id ORDER BY continuation_resumes_at) AS place
+          FROM dispatches
+          WHERE ${sql.in("bot_id", botIds)} AND status = 'delivered'
+            AND continuation_resumes_at IS NOT NULL
+        )
+        WHERE place = 1
       `,
     });
 
@@ -167,167 +217,195 @@ export const layer = Layer.effect(
      * (`CROSS JOIN`): with no statistics, the planner would scan the entries
      * for the bot's instead.
      */
-    const askCard = SqlSchema.findOneOption({
-      Request: BotId,
+    const askCards = SqlSchema.findAll({
+      Request: BotIds,
       Result: Card,
-      execute: (botId) => sql`
-        SELECT entry_id FROM (
-          SELECT a.entry_id, e.seq FROM ask_cards a CROSS JOIN entries e ON e.id = a.entry_id
-          WHERE e.author_bot_id = ${botId} AND a.closed_at IS NULL
-          UNION ALL
-          SELECT b.entry_id, e.seq FROM browser_help_cards b JOIN entries e ON e.id = b.entry_id
-          WHERE b.bot_id = ${botId} AND b.closed_at IS NULL
-          UNION ALL
-          SELECT r.entry_id, e.seq FROM routine_runs r
-          JOIN routines ro ON ro.id = r.routine_id
-          JOIN routine_run_steps s ON s.run_id = r.id AND s.position = r.step
-          JOIN entries e ON e.id = r.entry_id
-          WHERE ro.bot_id = ${botId} AND r.status = 'running' AND s.state = 'waiting'
+      execute: (botIds) => sql`
+        SELECT bot_id, entry_id FROM (
+          SELECT bot_id, entry_id, ROW_NUMBER() OVER (PARTITION BY bot_id ORDER BY seq) AS place
+          FROM (
+            SELECT e.author_bot_id AS bot_id, a.entry_id, e.seq
+            FROM ask_cards a CROSS JOIN entries e ON e.id = a.entry_id
+            WHERE ${sql.in("e.author_bot_id", botIds)} AND a.closed_at IS NULL
+            UNION ALL
+            SELECT b.bot_id, b.entry_id, e.seq
+            FROM browser_help_cards b JOIN entries e ON e.id = b.entry_id
+            WHERE ${sql.in("b.bot_id", botIds)} AND b.closed_at IS NULL
+            UNION ALL
+            SELECT ro.bot_id, r.entry_id, e.seq FROM routine_runs r
+            JOIN routines ro ON ro.id = r.routine_id
+            JOIN routine_run_steps s ON s.run_id = r.id AND s.position = r.step
+            JOIN entries e ON e.id = r.entry_id
+            WHERE ${sql.in("ro.bot_id", botIds)} AND r.status = 'running' AND s.state = 'waiting'
+          )
         )
-        ORDER BY seq LIMIT 1
+        WHERE place = 1
       `,
     });
 
-    const providerOf = SqlSchema.findOneOption({
-      Request: BotId,
+    const providers = SqlSchema.findAll({
+      Request: BotIds,
       Result: BotRow,
-      execute: (botId) => sql`SELECT id, provider_id FROM bots WHERE id = ${botId}`,
+      execute: (botIds) => sql`SELECT id, provider_id FROM bots WHERE ${sql.in("id", botIds)}`,
     });
 
-    const heldSession = SqlSchema.findOneOption({
-      Request: BotId,
-      Result: Schema.Struct({ id: Schema.String }),
-      execute: (botId) => sql`
-        SELECT id FROM sessions
-        WHERE bot_id = ${botId} AND purpose = 'main' AND retired_at IS NULL AND lost_at IS NULL
-          AND settings_pending > 0 AND settings_held = 1
+    const heldSessions = SqlSchema.findAll({
+      Request: BotIds,
+      Result: Found,
+      execute: (botIds) => sql`
+        SELECT DISTINCT bot_id FROM sessions
+        WHERE ${sql.in("bot_id", botIds)} AND purpose = 'main' AND retired_at IS NULL
+          AND lost_at IS NULL AND settings_pending > 0 AND settings_held = 1
       `,
     });
 
-    const settingsHeld = Effect.fn("BotStates.settingsHeld")(function* (botId: BotId) {
-      return Option.isSome(yield* heldSession(botId));
-    }, Effect.orDie);
-
-    const ignoringSession = SqlSchema.findOneOption({
-      Request: BotId,
-      Result: Schema.Struct({ id: Schema.String }),
-      execute: (botId) => sql`
-        SELECT id FROM sessions
-        WHERE bot_id = ${botId} AND lost_at IS NULL AND engine_retired_at IS NULL
+    const ignoringSessions = SqlSchema.findAll({
+      Request: BotIds,
+      Result: Found,
+      execute: (botIds) => sql`
+        SELECT DISTINCT bot_id FROM sessions
+        WHERE ${sql.in("bot_id", botIds)} AND lost_at IS NULL AND engine_retired_at IS NULL
           AND stop_ignored_turn_id IS NOT NULL
           AND force_stop_turn_id IS NOT stop_ignored_turn_id
-        LIMIT 1
       `,
     });
 
-    const forceStop = Effect.fn("BotStates.forceStop")(function* (botId: BotId) {
-      return Option.isSome(yield* ignoringSession(botId));
-    }, Effect.orDie);
-
-    const openingWake = SqlSchema.findOneOption({
-      Request: BotId,
-      Result: Schema.Struct({ status: Schema.Literals(["pending", "dispatched"]) }),
-      execute: (botId) => sql`
-        SELECT status FROM wakes
-        WHERE bot_id = ${botId} AND status IN ('pending', 'dispatched')
+    /** Each bot whose `first-run` wake waits, and whether one is in a dispatch. */
+    const openingWakes = SqlSchema.findAll({
+      Request: BotIds,
+      Result: Schema.Struct({ bot_id: BotId, started: Schema.BooleanFromBit }),
+      execute: (botIds) => sql`
+        SELECT bot_id, MAX(status = 'dispatched') AS started FROM wakes
+        WHERE ${sql.in("bot_id", botIds)} AND status IN ('pending', 'dispatched')
           AND json_extract(payload_json, '$._tag') = 'first-run'
-        ORDER BY status = 'dispatched' DESC
-        LIMIT 1
+        GROUP BY bot_id
       `,
     });
 
-    const opening = Effect.fn("BotStates.opening")(function* (botId: BotId) {
-      const wake = yield* openingWake(botId);
-      if (Option.isNone(wake)) return "none" as const;
-      return wake.value.status === "dispatched" ? ("started" as const) : ("to-come" as const);
-    }, Effect.orDie);
+    /** What the bots' states are read from, read in one transaction. */
+    const facts = Effect.fn("BotStates.facts")(function* (botIds: ReadonlyArray<BotId>) {
+      const turns = byBot(yield* runningTurns(botIds));
+      const folds = [...turns.values()].flatMap((turn) =>
+        turn.work_fold_entry_id === null ? [] : [turn.work_fold_entry_id],
+      );
+      return {
+        engineCards: byBot(yield* engineCards(botIds)),
+        inputCards: byBot(yield* inputCards(botIds)),
+        turns,
+        steps: yield* shown(folds),
+        handedOff: byBot(yield* handedOff(botIds)),
+        continuations: byBot(yield* continuations(botIds)),
+        askCards: byBot(yield* askCards(botIds)),
+        providers: new Map((yield* providers(botIds)).map((row) => [row.id, row.provider_id])),
+        held: new Set((yield* heldSessions(botIds)).map((row) => row.bot_id)),
+        ignoring: new Set((yield* ignoringSessions(botIds)).map((row) => row.bot_id)),
+        openings: byBot(yield* openingWakes(botIds)),
+      };
+    }, sql.withTransaction);
 
-    const of = Effect.fn("BotStates.of")(function* (botId: BotId) {
-      const out = (yield* handedOff(botId)).n;
-      const state = yield* stateOf(botId, out);
-      // Whatever the bot does now, the little ones a turn handed off still work.
-      return state._tag === "working" || out === 0 ? state : { ...state, littleOnes: out };
-    }, Effect.orDie);
+    type Facts = Effect.Success<ReturnType<typeof facts>>;
 
-    /** The bot's state; `out` is how many little ones its ended turns still have at work. */
-    const stateOf = Effect.fn("BotStates.stateOf")(function* (botId: BotId, out: number) {
-      const card = yield* engineCard(botId);
-      if (Option.isSome(card)) {
-        return {
-          _tag: "waiting",
-          entryId: card.value.entry_id,
-          since: card.value.turn_started_at,
-        } as const;
+    /**
+     * The bot's state, from `facts`: an engine request waiting on the
+     * operator comes first, then a connector's request for input a call
+     * waits on, then a running turn, then a turn blocked until a usage limit
+     * resets, then a card the bot is waiting on. `out` is how many little
+     * ones its ended turns still have at work.
+     */
+    const stateOf = (
+      botId: BotId,
+      found: Facts,
+      now: DateTime.Utc,
+      engine: EngineStatus,
+      out: number,
+    ): BotState => {
+      const card = found.engineCards.get(botId);
+      if (card !== undefined) {
+        return { _tag: "waiting", entryId: card.entry_id, since: card.turn_started_at };
       }
 
       // The turn in the bot's own conversation first, then a routine's.
-      const turn = yield* runningTurn(botId);
-      const input = yield* inputCard(botId);
-      if (Option.isSome(input)) {
-        return {
-          _tag: "waiting",
-          entryId: input.value.entry_id,
-          since: Option.isSome(turn) ? turn.value.started_at : null,
-        } as const;
+      const turn = found.turns.get(botId);
+      const input = found.inputCards.get(botId);
+      if (input !== undefined) {
+        return { _tag: "waiting", entryId: input.entry_id, since: turn?.started_at ?? null };
       }
-      if (Option.isSome(turn)) {
-        const now = yield* DateTime.now;
-        const quiet = turn.value.last_activity_at;
+      if (turn !== undefined) {
+        const quiet = turn.last_activity_at;
         const stalled = Duration.isGreaterThan(DateTime.distance(quiet, now), STALL_AFTER);
-        const since = turn.value.started_at;
-        const fold = turn.value.work_fold_entry_id;
-        const step = fold === null ? Option.none() : yield* shown(fold);
-        const work = turn.value.work_json;
+        const since = turn.started_at;
+        const fold = turn.work_fold_entry_id;
+        const step = fold === null ? undefined : found.steps.get(fold);
+        const work = turn.work_json;
         const typing = typists.has(botId);
-        const retrying = turn.value.retrying;
+        const retrying = turn.retrying;
         // A plan or a little one is work as visible as a step.
-        if (Option.isNone(step) && work === null) {
-          return { _tag: "thinking", since, stalled, typing, retrying } as const;
+        if (step === undefined && work === null) {
+          return { _tag: "thinking", since, stalled, typing, retrying };
         }
-        const running = Option.isSome(step) && step.value.status === "running";
+        const running = step !== undefined && step.status === "running";
         return {
           _tag: "working",
           since,
           stalled,
           typing,
           retrying,
-          activity: running ? step.value.label : null,
-          activityKind: running ? step.value.kind : null,
-          tool: running ? step.value.tool : null,
-          ...(running && step.value.skill !== undefined ? { skill: step.value.skill } : {}),
+          activity: running ? step.label : null,
+          activityKind: running ? step.kind : null,
+          tool: running ? step.tool : null,
+          ...(running && step.skill !== undefined ? { skill: step.skill } : {}),
           littleOnes: (work?.littleOnes.working ?? 0) + out,
-        } as const;
+        };
       }
 
-      const pending = yield* continuation(botId);
-      if (Option.isSome(pending)) {
-        const outcome = pending.value.outcome_json;
+      const pending = found.continuations.get(botId);
+      if (pending !== undefined) {
+        const outcome = pending.outcome_json;
         return {
           _tag: "blocked",
           failure: outcome?._tag === "failed" ? outcome.failure : "usage-limit",
-          retryAt: pending.value.continuation_resumes_at,
-        } as const;
+          retryAt: pending.continuation_resumes_at,
+        };
       }
-      const bot = yield* providerOf(botId);
-      if (Option.isSome(bot)) {
-        const status = yield* engineState.current;
-        const provider = status.providers.find((p) => p.id === bot.value.provider_id);
+      const providerId = found.providers.get(botId);
+      if (providerId !== undefined) {
+        const provider = engine.providers.find((p) => p.id === providerId);
         if (provider?.status._tag === "limited") {
-          return {
-            _tag: "blocked",
-            failure: "usage-limit",
-            retryAt: provider.status.resetsAt,
-          } as const;
+          return { _tag: "blocked", failure: "usage-limit", retryAt: provider.status.resetsAt };
         }
       }
 
-      const asked = yield* askCard(botId);
+      const asked = found.askCards.get(botId);
       // No turn runs: the bot waits between turns, on a card it asked.
-      if (Option.isSome(asked)) {
-        return { _tag: "waiting", entryId: asked.value.entry_id, since: null } as const;
+      if (asked !== undefined) return { _tag: "waiting", entryId: asked.entry_id, since: null };
+      return { _tag: "idle" };
+    };
+
+    const standings = Effect.fn("BotStates.standings")(function* (botIds: ReadonlyArray<BotId>) {
+      const result = new Map<BotId, BotStanding>();
+      if (botIds.length === 0) return result;
+      const found = yield* facts(botIds);
+      const now = yield* DateTime.now;
+      const engine = yield* engineState.current;
+      for (const botId of botIds) {
+        const out = found.handedOff.get(botId)?.n ?? 0;
+        const state = stateOf(botId, found, now, engine, out);
+        const opening = found.openings.get(botId);
+        result.set(botId, {
+          // Whatever the bot does now, the little ones a turn handed off still work.
+          state: state._tag === "working" || out === 0 ? state : { ...state, littleOnes: out },
+          settingsHeld: found.held.has(botId),
+          forceStop: found.ignoring.has(botId),
+          opening: opening === undefined ? "none" : opening.started ? "started" : "to-come",
+        });
       }
-      return { _tag: "idle" } as const;
+      return result;
     }, Effect.orDie);
+
+    const of = Effect.fn("BotStates.of")(function* (botId: BotId) {
+      const standing = (yield* standings([botId])).get(botId);
+      return standing?.state ?? ({ _tag: "idle" } as const);
+    });
 
     const quietSince = SqlSchema.findAll({
       Request: Schema.String,
@@ -377,6 +455,6 @@ export const layer = Layer.effect(
         () => touched(botId, -1),
       );
 
-    return BotStates.of({ of, settingsHeld, forceStop, opening, watchStalls, typing });
+    return BotStates.of({ of, standings, watchStalls, typing });
   }),
 );

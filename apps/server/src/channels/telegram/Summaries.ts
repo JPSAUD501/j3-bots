@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  type BotId,
+  BotId,
   type Entry,
   EntryId,
   MAX_TELEGRAM_UNDELIVERED,
@@ -33,6 +33,7 @@ export interface TelegramConversationSummary {
 }
 
 const SummaryRow = Schema.Struct({
+  bot_id: BotId,
   username: TelegramUsername,
   state: TelegramAccountState,
   blocked: Flag,
@@ -48,8 +49,13 @@ const SummaryRow = Schema.Struct({
 export class TelegramSummaries extends Context.Service<
   TelegramSummaries,
   {
-    /** The bot's Telegram conversation, while it has a Telegram bot; none otherwise. */
-    readonly of: (botId: BotId) => Effect.Effect<Option.Option<TelegramConversationSummary>>;
+    /**
+     * The Telegram conversation of each of the bots that has a Telegram bot,
+     * by bot, read in a few queries however many bots there are.
+     */
+    readonly of: (
+      botIds: ReadonlyArray<BotId>,
+    ) => Effect.Effect<ReadonlyMap<BotId, TelegramConversationSummary>>;
   }
 >()("@j3-bots/server/channels/telegram/Summaries/TelegramSummaries") {}
 
@@ -59,11 +65,11 @@ export const layer = Layer.effect(
     const sql = yield* SqlClient.SqlClient;
     const entries = yield* Entries;
 
-    const row = SqlSchema.findOneOption({
-      Request: Schema.String,
+    const rows = SqlSchema.findAll({
+      Request: Schema.Array(BotId),
       Result: SummaryRow,
-      execute: (botId) => sql`
-        SELECT b.username, b.state, b.blocked,
+      execute: (botIds) => sql`
+        SELECT b.bot_id, b.username, b.state, b.blocked,
           EXISTS (
             SELECT 1 FROM entries e
             WHERE e.telegram_bot_id = b.bot_id AND e.kind IN ('question', 'approval')
@@ -73,30 +79,50 @@ export const layer = Layer.effect(
             SELECT 1 FROM turns t JOIN sessions s ON s.id = t.session_id
             WHERE s.bot_id = b.bot_id AND t.audience = 'telegram' AND t.finished_at IS NULL
           ) AS live
-        FROM telegram_bots b WHERE b.bot_id = ${botId}
+        FROM telegram_bots b WHERE ${sql.in("b.bot_id", botIds)}
       `,
     });
 
+    // Each bot's newest, as many as a summary carries; the same failure
+    // time, newest written first.
     const undelivered = SqlSchema.findAll({
-      Request: Schema.String,
-      Result: Schema.Struct({ entry_id: EntryId }),
-      execute: (botId) => sql`
-        SELECT entry_id FROM telegram_undelivered WHERE bot_id = ${botId} AND retry = 0
-        ORDER BY failed_at DESC LIMIT ${MAX_TELEGRAM_UNDELIVERED}
+      Request: Schema.Array(BotId),
+      Result: Schema.Struct({ bot_id: BotId, entry_id: EntryId }),
+      execute: (botIds) => sql`
+        SELECT bot_id, entry_id FROM (
+          SELECT bot_id, entry_id, failed_at, rowid AS written,
+            ROW_NUMBER() OVER (PARTITION BY bot_id ORDER BY failed_at DESC, rowid DESC) AS place
+          FROM telegram_undelivered WHERE ${sql.in("bot_id", botIds)} AND retry = 0
+        )
+        WHERE place <= ${MAX_TELEGRAM_UNDELIVERED}
+        ORDER BY bot_id, failed_at DESC, written DESC
       `,
     });
 
-    const of = Effect.fn("TelegramSummaries.of")(function* (botId: BotId) {
-      const found = yield* row(botId).pipe(Effect.orDie);
-      if (Option.isNone(found)) return Option.none<TelegramConversationSummary>();
-      const { last, unread } = yield* entries.summary({ _tag: "telegram", botId });
-      const refused = yield* undelivered(botId).pipe(Effect.orDie);
-      return Option.some<TelegramConversationSummary>({
-        ...found.value,
-        unread,
-        undelivered: refused.map((each) => each.entry_id),
-        last,
-      });
+    const of = Effect.fn("TelegramSummaries.of")(function* (botIds: ReadonlyArray<BotId>) {
+      const found = new Map<BotId, TelegramConversationSummary>();
+      if (botIds.length === 0) return found;
+      const bots = yield* rows(botIds).pipe(Effect.orDie);
+      if (bots.length === 0) return found;
+      const summaries = yield* entries.summaries(
+        bots.map((bot) => ({ _tag: "telegram", botId: bot.bot_id }) as const),
+      );
+      const refused = new Map<BotId, Array<EntryId>>();
+      for (const row of yield* undelivered(bots.map((bot) => bot.bot_id)).pipe(Effect.orDie)) {
+        const list = refused.get(row.bot_id);
+        if (list === undefined) refused.set(row.bot_id, [row.entry_id]);
+        else list.push(row.entry_id);
+      }
+      for (const [index, { bot_id, ...row }] of bots.entries()) {
+        const summary = summaries[index];
+        found.set(bot_id, {
+          ...row,
+          unread: summary?.unread ?? false,
+          undelivered: refused.get(bot_id) ?? [],
+          last: summary?.last ?? Option.none(),
+        });
+      }
+      return found;
     });
 
     return TelegramSummaries.of({ of });
