@@ -13,7 +13,7 @@ import {
 } from "@j3-bots/contracts";
 import type * as DateTime from "effect/DateTime";
 import { firstAccountOf, type SignInAccount, type SignInView } from "../stores/ProviderSetup.ts";
-import { providerFix } from "./engine.ts";
+import { ownInstall, providerFix } from "./engine.ts";
 
 // Connecting an AI, as the operator meets it: the account they already have,
 // Claude or ChatGPT, never the harness that signs it in
@@ -162,8 +162,13 @@ const fromProvider = (provider: ProviderStatus): AiAccountState => {
       return provider.models.length > 0 ? { _tag: "ready", limit: null } : { _tag: "finishing" };
     case "limited":
       return { _tag: "ready", limit: { resetsAt: status.resetsAt } };
-    case "sign-in-required":
-      return { _tag: "sign-in", failed: null };
+    case "sign-in-required": {
+      // The engine checks J3 Bots' new copy, and finds it signed out, while
+      // the switch to it still waits on that check: the server signs in with
+      // it only once the switch is done.
+      const own = ownInstall(provider);
+      return own?._tag === "installing" ? getting(own.task) : { _tag: "sign-in", failed: null };
+    }
     case "unavailable": {
       // J3 Bots' own install of what the account needs comes first, also
       // while the engine still checks the provider (`providerFix`).
@@ -225,7 +230,11 @@ const fromCopy = (account: AiAccount, copy: HarnessCopy): AiAccountState => {
  * the provider, with this client's last sign-in beside it: one that succeeded
  * is `finishing` until the engine has checked the provider again (unless
  * that success is `spent`), and one that failed says why on the signed-out
- * state. With no provider reported, as while J3 Bots starts, the account
+ * state, unless it failed for want of the harness (`not-installed`), which
+ * an account that can sign in now has. A provider found signed out while J3
+ * Bots' own copy of its harness still installs is still `getting`: the
+ * engine checks a new copy before the server takes it as installed, and a
+ * sign-in started then finds none. With no provider reported, as while J3 Bots starts, the account
  * stands where the server's copy of what it needs does (`fromCopy`): it can
  * sign in already when that is there, and otherwise says how far its
  * download is.
@@ -254,7 +263,10 @@ export const aiAccountState = (account: SignInAccount, facts: AiFacts): AiAccoun
   if (signIn?._tag === "succeeded") {
     return facts.spent?.has(providerId) === true ? reported : { _tag: "finishing" };
   }
-  return signIn?._tag === "failed" ? { _tag: "sign-in", failed: signIn.reason } : reported;
+  // A sign-in that found nothing to sign in with no longer says anything once the account can sign in.
+  return signIn?._tag === "failed" && signIn.reason !== "not-installed"
+    ? { _tag: "sign-in", failed: signIn.reason }
+    : reported;
 };
 
 /** The first account of each harness's state, as the first run offers them. */
