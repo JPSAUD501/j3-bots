@@ -38,6 +38,8 @@ import {
   type ProviderStatus,
   type AskedPage,
   type Bot,
+  type MiniAppCard,
+  type MiniAppPanel as MiniAppPanelData,
   BrowserTabRef,
   type MessageEntry,
   type Room,
@@ -290,6 +292,8 @@ import type { LocalProviderSetup } from "../components/ProviderSetup";
 import { UsageSection } from "../components/UsageSection";
 import { SecretAskCard } from "../components/SecretAskCard";
 import { askAccessOf } from "../components/secrets/parts";
+import { MiniAppPanel } from "../miniApp/MiniAppPanel";
+import type { MiniAppCardIntents } from "../miniApp/WaitingCard";
 import { SecretsSection } from "../components/secrets/SecretsSection";
 import { WorkFold } from "../components/WorkFold";
 import type { DictationSource } from "../components/Dictation";
@@ -510,6 +514,7 @@ export default function GalleryPage() {
                 <UpdatesGallerySection />
                 <QuickAccessSection />
                 <TelegramSection />
+                <MiniAppSection />
                 <ShellSection />
                 <DesktopBrowserSection />
               </div>
@@ -8131,6 +8136,76 @@ function TelegramHistoryFrame({
         onClose={nothing}
       />
     </Frame>
+  );
+}
+
+/** A bot's panel as the Telegram Mini App shows it (decision 0136), from the sample team. */
+function MiniAppFrame({
+  label,
+  bot,
+  cards,
+}: {
+  label: string;
+  bot: Bot;
+  cards: MiniAppCardIntents;
+}) {
+  const waiting = (team.entries[`bot:${bot.id}`] ?? []).filter(
+    (entry): entry is MiniAppCard =>
+      (entry._tag === "secret-request" ||
+        entry._tag === "secret-ask" ||
+        entry._tag === "browser-help") &&
+      entry.status === "pending",
+  );
+  const panel: MiniAppPanelData = {
+    bot: {
+      id: bot.id,
+      profile: { name: bot.profile.name, title: bot.profile.title, avatar: bot.profile.avatar },
+      state: bot.state,
+      stoppable: bot.state._tag === "working",
+      browser: bot.browser,
+    },
+    waiting,
+    routines: team.routines[bot.id] ?? [],
+    apps: sampleBotApps.filter((app) => app.madeBy === bot.id && !app.archived),
+  };
+  return (
+    <Frame label={label} width={390} height={760}>
+      <MiniAppPanel
+        panel={panel}
+        stale={false}
+        intents={{ stop: nothing, setRoutine: nothing, setBrowser: nothing, openApp: nothing }}
+        cards={cards}
+      />
+    </Frame>
+  );
+}
+
+function MiniAppSection() {
+  const secrets = askAccessOf(useSampleSecrets({ state: "ready", now: () => SAMPLE_NOW }));
+  const cards: MiniAppCardIntents = {
+    provideSecret: nothing,
+    declineSecret: nothing,
+    secrets: { ...secrets, view: null, sharing: false },
+    declineSecretAsk: nothing,
+    openBrowserHelp: nothing,
+    answerBrowserHelp: nothing,
+    submitting: () => false,
+  };
+  return (
+    <Section title="Telegram Mini App">
+      <div className="flex flex-wrap gap-4">
+        <MiniAppFrame
+          label="Scout's panel while it works: Stop, its routines, its browser and its apps"
+          bot={team.bots.scout}
+          cards={cards}
+        />
+        <MiniAppFrame
+          label="Iris's panel with a key it waits on"
+          bot={team.bots.iris}
+          cards={cards}
+        />
+      </div>
+    </Section>
   );
 }
 
