@@ -162,7 +162,7 @@ export const startServer = Effect.fn("scripted.startServer")(function* (name: st
 
   /** Waits until the roster shows the bot idle. */
   const idle = (botId: BotId) =>
-    client["roster.subscribe"]().pipe(
+    client["roster.subscribe"](null).pipe(
       Stream.scan(
         (): ReadonlyMap<string, BotState> => new Map(),
         (held, frame) => {

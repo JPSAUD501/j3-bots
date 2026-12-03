@@ -76,6 +76,11 @@ export class Rooms extends Context.Service<
     readonly list: Effect.Effect<ReadonlyArray<Room>>;
     /** The rooms `botId` is a member of. */
     readonly ofBot: (botId: BotId) => Effect.Effect<ReadonlyArray<Room>>;
+    /** The rooms with these ids, and those any of `members` is a member of, oldest first. */
+    readonly among: (
+      ids: ReadonlyArray<RoomId>,
+      members: ReadonlyArray<BotId>,
+    ) => Effect.Effect<ReadonlyArray<Room>>;
     /** The operator's room, whose visibility is their choice. */
     readonly create: (input: {
       readonly commandId: CommandId;
@@ -162,15 +167,22 @@ export const layer = Layer.effect(
       FROM rooms
     `);
     const roomRows = SqlSchema.findAll({
-      Request: Schema.Struct({ id: Schema.NullOr(RoomId), botId: Schema.NullOr(BotId) }),
+      Request: Schema.Struct({
+        ids: Schema.NullOr(Schema.Array(RoomId)),
+        members: Schema.NullOr(Schema.Array(BotId)),
+      }),
       Result: RoomRow,
-      execute: ({ id, botId }) =>
-        id !== null
-          ? sql`${SELECT} WHERE id = ${id}`
-          : botId !== null
-            ? sql`${SELECT} WHERE id IN (SELECT room_id FROM room_members WHERE bot_id = ${botId})
-                ORDER BY created_at, id`
-            : sql`${SELECT} ORDER BY created_at, id`,
+      execute: ({ ids, members }) => {
+        const among = [
+          ...(ids === null || ids.length === 0 ? [] : [sql.in("id", ids)]),
+          ...(members === null || members.length === 0
+            ? []
+            : [sql`id IN (SELECT room_id FROM room_members WHERE ${sql.in("bot_id", members)})`]),
+        ];
+        return ids === null && members === null
+          ? sql`${SELECT} ORDER BY created_at, id`
+          : sql`${SELECT} WHERE ${among.length === 0 ? sql.literal("0") : sql.or(among)} ORDER BY created_at, id`;
+      },
     });
     const memberRows = SqlSchema.findAll({
       Request: Schema.Array(RoomId),
@@ -221,14 +233,14 @@ export const layer = Layer.effect(
      * after a reorder.
      */
     const select = Effect.fn("Rooms.select")(function* (filter: {
-      readonly id: RoomId | null;
-      readonly botId: BotId | null;
+      readonly ids: ReadonlyArray<RoomId> | null;
+      readonly members: ReadonlyArray<BotId> | null;
     }) {
       return yield* transaction(Effect.flatMap(roomRows(filter), toRooms)).pipe(Effect.orDie);
     });
 
     const find = Effect.fn("Rooms.find")(function* (id: RoomId) {
-      const [room] = yield* select({ id, botId: null });
+      const [room] = yield* select({ ids: [id], members: null });
       return Option.fromNullishOr(room);
     });
 
@@ -512,7 +524,7 @@ export const layer = Layer.effect(
 
     const releaseBot = Effect.fn("Rooms.releaseBot")(function* (botId: BotId) {
       const now = yield* DateTime.now;
-      for (const room of yield* select({ id: null, botId })) {
+      for (const room of yield* select({ ids: null, members: [botId] })) {
         const rest = room.members.filter((member) => member !== botId);
         yield* writeMembers(room.id, rest);
         if (room.status === "active" && rest.length < 2) yield* archive(room.id, now);
@@ -526,13 +538,21 @@ export const layer = Layer.effect(
     }, transaction);
 
     const ofBot = Effect.fn("Rooms.ofBot")(function* (botId: BotId) {
-      return yield* select({ id: null, botId });
+      return yield* select({ ids: null, members: [botId] });
+    });
+
+    const among = Effect.fn("Rooms.among")(function* (
+      ids: ReadonlyArray<RoomId>,
+      members: ReadonlyArray<BotId>,
+    ) {
+      return yield* select({ ids, members });
     });
 
     return Rooms.of({
       find,
-      list: select({ id: null, botId: null }),
+      list: select({ ids: null, members: null }),
       ofBot,
+      among,
       create,
       open: insert,
       update,

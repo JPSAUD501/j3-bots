@@ -150,6 +150,7 @@ export const layer = Layer.effectDiscard(
         supervised("The rotator", rotations.run),
         supervised("The routine runner", routines.run),
         supervised("Watching for stalled turns", states.watchStalls),
+        supervised("Watching the providers' usage limits", states.watchProviders),
       ],
       { concurrency: "unbounded", discard: true },
     );

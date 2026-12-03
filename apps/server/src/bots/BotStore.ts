@@ -186,6 +186,8 @@ export class BotStore extends Context.Service<
     readonly find: (id: BotId) => Effect.Effect<Option.Option<StoredBot>>;
     /** Every bot, oldest first. */
     readonly list: Effect.Effect<ReadonlyArray<StoredBot>>;
+    /** The bots with these ids that exist, oldest first, their states read together. */
+    readonly findAll: (ids: ReadonlyArray<BotId>) => Effect.Effect<ReadonlyArray<StoredBot>>;
     /** The avatars bots use now, to pick a free one for a new bot. */
     readonly avatars: Effect.Effect<ReadonlyArray<Avatar>>;
     /** The bot and its conversation. */
@@ -231,6 +233,12 @@ export const layer = Layer.effect(
       Request: Schema.Void,
       Result: BotRow,
       execute: () => sql`${sql.literal(SELECT)} ORDER BY created_at, id`,
+    });
+    const someRows = SqlSchema.findAll({
+      Request: Schema.Array(BotId),
+      Result: BotRow,
+      execute: (ids) =>
+        sql`${sql.literal(SELECT)} WHERE ${sql.in("id", ids)} ORDER BY created_at, id`,
     });
     const avatarRows = SqlSchema.findAll({
       Request: Schema.Void,
@@ -344,6 +352,11 @@ export const layer = Layer.effect(
       return Option.fromNullishOr((yield* withStates(Option.toArray(row)))[0]);
     }, Effect.orDie);
 
+    const findAll = Effect.fn("BotStore.findAll")(function* (ids: ReadonlyArray<BotId>) {
+      if (ids.length === 0) return [];
+      return yield* withStates(yield* someRows(ids));
+    }, Effect.orDie);
+
     const setEngineProject = Effect.fn("BotStore.setEngineProject")(function* (
       id: BotId,
       projectId: EngineProjectId,
@@ -368,6 +381,7 @@ export const layer = Layer.effect(
     return BotStore.of({
       find,
       list: listRows(undefined).pipe(Effect.orDie, Effect.flatMap(withStates)),
+      findAll,
       avatars: avatarRows(undefined).pipe(Effect.orDie),
       insert,
       update,

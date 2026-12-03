@@ -53,8 +53,9 @@ const conversationKey = (target: EntryTarget) => `conversation:${targetKey(targe
  * What the client keeps on the device to show before the server answers:
  * the latest roster, and the newest entries of the conversations it showed
  * last (decision 0155). A cold start draws them at once, marked stale, and
- * the server's answer then replaces the roster and resumes each conversation
- * from the sequence kept with it, so it sends only what changed.
+ * the server's answer then resumes the roster from the version kept with it
+ * (decision 0157), or replaces it where it cannot, and resumes each
+ * conversation from the sequence kept with it, so it sends only what changed.
  *
  * It is a copy and never the truth: nothing is sent, marked read or decided
  * from it. Each record belongs to the pairing that wrote it. Only that

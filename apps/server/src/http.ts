@@ -88,6 +88,7 @@ const serverInfo = Layer.unwrap(
       updateApi: UPDATE_API_VERSION,
       diagnostics: DIAGNOSTICS_API_VERSION,
       attachmentPreviews: ATTACHMENT_PREVIEW_VERSION,
+      rosterResume: true,
     };
     const response = yield* HttpServerResponse.schemaJson(ServerInfo)(info).pipe(Effect.orDie);
     return HttpRouter.add("GET", HTTP_PATHS.server, Effect.succeed(response));

@@ -654,7 +654,7 @@ it.layer(services, { excludeTestServices: true })("upgrade check", (it) => {
         const view = (bots: ReadonlyArray<BotId>, roomId: RoomId) =>
           withClient((client) =>
             Effect.gen(function* () {
-              const roster = yield* client["roster.subscribe"]().pipe(
+              const roster = yield* client["roster.subscribe"](null).pipe(
                 Stream.runHead,
                 Effect.flatMap((frame) =>
                   Option.isSome(frame) && frame.value._tag === "snapshot"

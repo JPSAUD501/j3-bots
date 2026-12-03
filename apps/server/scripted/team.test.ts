@@ -90,7 +90,7 @@ it.layer(services, { excludeTestServices: true })("bots build a team", (it) => {
           room,
           (entries) => entries.filter((entry) => textOf(entry)?.startsWith("Answer #")).length >= 4,
         );
-        const roster = yield* client["roster.subscribe"]().pipe(
+        const roster = yield* client["roster.subscribe"](null).pipe(
           Stream.runHead,
           Effect.flatMap((found) => Effect.fromOption(found)),
         );

@@ -149,6 +149,14 @@ class Taps extends Context.Service<
      * `screenRecordings` and `themes`.
      */
     readonly olderRoster: { value: boolean };
+    /**
+     * How each roster subscription started, in order: with a snapshot, or
+     * resumed, and the items the first frame carried.
+     */
+    readonly rosterStarts: Array<{
+      readonly tag: "snapshot" | "resumed";
+      readonly items: ReadonlyArray<RosterItem>;
+    }>;
     /** How many times a client subscribed to the themes. */
     readonly themeSubscribes: { count: number };
     /**
@@ -183,6 +191,7 @@ const taps = Layer.effect(
       reacts: yield* Queue.unbounded<ReactionEmoji | null>(),
       silentReacts: { count: 0 },
       olderRoster: { value: false },
+      rosterStarts: [],
       themeSubscribes: { count: 0 },
       heldLibraries: { value: false },
       appSubscribes: { count: 0 },
@@ -310,24 +319,39 @@ const tapped = Layer.mergeAll(
   J3Rpcs.toLayerHandler(
     "roster.subscribe",
     Effect.gen(function* () {
-      const { olderRoster } = yield* Taps;
+      const { olderRoster, rosterStarts } = yield* Taps;
       const subscribe = yield* J3Rpcs.accessHandler("roster.subscribe");
       return (input, options) => {
-        const frames = subscribe(input, options);
+        // An older server takes no payload, and sends no version.
+        const older = olderRoster.value;
+        const frames = subscribe(older ? null : input, options);
+        let first = true;
         return (
           Stream.isStream(frames) ? frames : Stream.unwrap(Effect.map(frames, Stream.fromQueue))
         ).pipe(
           Stream.map((frame) => {
-            if (!olderRoster.value || frame._tag !== "snapshot") return frame;
+            if (first && frame._tag !== "changed") {
+              rosterStarts.push({
+                tag: frame._tag,
+                items: frame._tag === "snapshot" ? frame.items : frame.upsert,
+              });
+            }
+            first = false;
+            if (!older || frame._tag === "resumed") return frame;
+            if (frame._tag === "changed") {
+              const { version: _version, ...unversioned } = frame;
+              return unversioned;
+            }
             const {
               conversationMentions: _,
               quotes: _quotes,
               quoteComments: _comments,
               screenRecordings: _recordings,
               themes: _themes,
-              ...older
+              version: _version,
+              ...olderSnapshot
             } = frame;
-            return older;
+            return olderSnapshot;
           }),
         );
       };
@@ -2429,6 +2453,76 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
             (state) => !state.stale && entryIds(state).includes(since.id),
           );
           assert.deepStrictEqual(entryIds(current), [kept.id, since.id]);
+        }).pipe(Effect.scoped, Effect.provide(client(credential, device)));
+      }),
+  );
+
+  it.effect(
+    "resumes the roster from the device's copy and after a reconnect, sent only what changed",
+    () =>
+      Effect.gen(function* () {
+        const { rosterStarts } = yield* Taps;
+        const { device, botId, credential } = yield* pairedDevice("Resumer");
+        const itemOf = (items: ReadonlyArray<RosterItem>, id: BotId) =>
+          items.find((item) => item._tag === "bot" && item.bot.id === id);
+        const previewOf = (items: ReadonlyArray<RosterItem>, id: BotId) =>
+          itemOf(items, id)?.lastEntry?.text ?? null;
+
+        // A first launch writes the roster as the app goes to the background.
+        yield* Effect.gen(function* () {
+          yield* waitFor(
+            (yield* Roster).state,
+            (state) => state._tag === "ready" && itemOf(state.value, botId) !== undefined,
+          );
+          yield* (yield* TestPlatform.TestLifecycle).set("background");
+          yield* device.cache.list.pipe(
+            Effect.repeat({
+              until: (records) => records.length === 1,
+              schedule: Schedule.spaced("10 millis"),
+            }),
+          );
+        }).pipe(Effect.scoped, Effect.provide(client(credential, device)));
+        yield* botSays(botId, "while closed");
+
+        // The next launch resumes from the copy: the bot that spoke comes, the rest stays.
+        yield* Effect.gen(function* () {
+          const roster = (yield* Roster).state;
+          const fromCopy = rosterStarts.length;
+          const resumed = yield* waitFor(
+            roster,
+            (state) =>
+              state._tag === "ready" &&
+              !state.stale &&
+              previewOf(state.value, botId) === "while closed",
+          );
+          assert.deepStrictEqual(
+            rosterStarts.slice(fromCopy).map((start) => start.tag),
+            ["resumed"],
+          );
+          const sent = rosterStarts[fromCopy]?.items ?? [];
+          assert.isDefined(itemOf(sent, botId));
+          assert.isBelow(sent.length, resumed._tag === "ready" ? resumed.value.length : 0);
+
+          // A dropped socket resumes too, with what changed while it was down.
+          const network = yield* TestPlatform.TestNetwork;
+          const connection = yield* Connection;
+          yield* network.set("offline");
+          yield* network.dropSockets;
+          yield* waitFor(connection.state, (state) => state._tag === "offline");
+          yield* botSays(botId, "while offline");
+          const reconnecting = rosterStarts.length;
+          yield* network.set("online");
+          yield* waitFor(
+            roster,
+            (state) =>
+              state._tag === "ready" &&
+              !state.stale &&
+              previewOf(state.value, botId) === "while offline",
+          );
+          assert.deepStrictEqual(
+            rosterStarts.slice(reconnecting).map((start) => start.tag),
+            ["resumed"],
+          );
         }).pipe(Effect.scoped, Effect.provide(client(credential, device)));
       }),
   );

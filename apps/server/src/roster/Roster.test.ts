@@ -6,21 +6,32 @@ import {
   CommandId,
   type EntryPreview,
   type EntryTarget,
+  type PinKey,
+  type PinsVersion,
   ReactionEmoji,
   type RosterItem,
+  type RosterItemKey,
+  RosterVersion,
+  type Section,
   type WorkStep,
   WorkStepId,
   type WorkTool,
 } from "@j3-bots/contracts";
 import { TestEngineControl } from "@j3-bots/engine-t3/testing";
+import { isDeepStrictEqual } from "node:util";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { Bots } from "../bots/Bots.ts";
 import { Entries, type EntryDraft } from "../entries/Entries.ts";
 import { Rooms } from "../rooms/Rooms.ts";
+import { Sections } from "../sections/Sections.ts";
 import * as TestDomain from "../testing/domain.ts";
+import { member, operatorWrites, roomWith, to } from "../testing/rooms.ts";
 import {
   awaitEntry,
   createBot,
@@ -31,7 +42,7 @@ import {
   turnEnded,
   until,
 } from "../testing/turns.ts";
-import { Roster } from "./Roster.ts";
+import { Roster, type RosterFrame } from "./Roster.ts";
 
 let commands = 0;
 const command = () => CommandId.make(`command-${++commands}`);
@@ -511,4 +522,221 @@ it.effect("pins every row of a varied home: previews, unread marks, activity and
       ]
     `);
   }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+/** The roster as a client holds it, at the version of the last frame it applied. */
+interface Held {
+  readonly items: ReadonlyMap<string, RosterItem>;
+  readonly sections: ReadonlyArray<Section>;
+  readonly pins: ReadonlyArray<PinKey>;
+  readonly pinsVersion: PinsVersion;
+  readonly version: RosterVersion;
+}
+
+const keyOf = (item: RosterItem | RosterItemKey) =>
+  item._tag === "bot"
+    ? `bot:${"bot" in item ? item.bot.id : item.botId}`
+    : `room:${"room" in item ? item.room.id : item.roomId}`;
+
+/** What a client holds once it applies `frame` to `held`, as a client does. */
+const applied = (held: Held | null, frame: RosterFrame): Held => {
+  if (frame._tag === "snapshot") {
+    const { items, sections, pins, pinsVersion, version } = frame;
+    return {
+      items: new Map(items.map((item) => [keyOf(item), item])),
+      sections,
+      pins,
+      pinsVersion,
+      version,
+    };
+  }
+  if (held === null) return assert.fail(`A roster started with ${frame._tag}`);
+  const items = new Map(held.items);
+  for (const key of frame.remove) items.delete(keyOf(key));
+  for (const item of frame.upsert) items.set(keyOf(item), item);
+  return {
+    items,
+    sections: frame.sections ?? held.sections,
+    pins: frame.pins ?? held.pins,
+    pinsVersion: frame.pinsVersion ?? held.pinsVersion,
+    version: frame.version,
+  };
+};
+
+/** What a client shows of what it holds: everything but the version. */
+const shown = (held: Held) => ({
+  items: [...held.items.entries()]
+    .toSorted(([a], [b]) => a.localeCompare(b))
+    .map(([, item]) => item),
+  sections: held.sections,
+  pins: held.pins,
+  pinsVersion: held.pinsVersion,
+});
+
+/** The first frame of a subscription from `after`. */
+const firstFrom = (after: RosterVersion | null) =>
+  Effect.gen(function* () {
+    const first = yield* (yield* Roster).subscribe(after).pipe(Stream.runHead);
+    return Option.getOrThrow(first);
+  });
+
+/** A client that follows the roster live, holding it at each version it is sent. */
+const followRoster = Effect.gen(function* () {
+  const seen = yield* Ref.make<ReadonlyArray<Held>>([]);
+  yield* (yield* Roster).subscribe(null).pipe(
+    Stream.runForEach((frame) =>
+      Ref.update(seen, (held) => [...held, applied(held.at(-1) ?? null, frame)]),
+    ),
+    Effect.forkChild({ startImmediately: true }),
+  );
+  yield* until(Effect.map(Ref.get(seen), (held) => held.length > 0));
+  return seen;
+});
+
+/**
+ * Once the client `seen` follows holds what a snapshot shows, resumes from
+ * each version it held, and finds what it applies the same. How many
+ * versions it held.
+ */
+const everyVersionResumes = (seen: Ref.Ref<ReadonlyArray<Held>>) =>
+  Effect.gen(function* () {
+    const now = Effect.map(firstFrom(null), (frame) => shown(applied(null, frame)));
+    yield* until(
+      Effect.gen(function* () {
+        const latest = (yield* Ref.get(seen)).at(-1);
+        return latest !== undefined && isDeepStrictEqual(shown(latest), yield* now);
+      }),
+    );
+    const held = yield* Ref.get(seen);
+    const current = yield* now;
+    for (const at of held) {
+      const frame = yield* firstFrom(at.version);
+      assert.strictEqual(frame._tag, "resumed");
+      assert.deepStrictEqual(shown(applied(at, frame)), current);
+    }
+    return held.length;
+  });
+
+it.effect("resumes from every version it sent to what a snapshot shows now", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const bots = yield* Bots;
+    const rooms = yield* Rooms;
+    const sections = yield* Sections;
+    const entries = yield* Entries;
+    const say = (target: EntryTarget, botId: BotId, text: string) =>
+      entries.append({
+        target,
+        entry: {
+          _tag: "message",
+          author: { _tag: "bot", botId },
+          text,
+          attachments: [],
+          mentions: { _tag: "bots", ids: [] },
+          delivery: { _tag: "delivered" },
+          commandId: null,
+        },
+      });
+    const [ana, ben, cid] = [
+      yield* createBot("Ana"),
+      yield* createBot("Ben"),
+      yield* createBot("Cid"),
+    ];
+    const team = yield* rooms.create({
+      commandId: command(),
+      name: "Team",
+      members: [ana.id, ben.id],
+    });
+    const seen = yield* followRoster;
+
+    // Unread and read marks, a rename, sections and pins, rooms made, archived
+    // and removed, and a bot deleted, which leaves its room short of members.
+    const done = yield* say({ _tag: "conversation", botId: ana.id }, ana.id, "Done.");
+    yield* say({ _tag: "conversation", botId: ben.id }, ben.id, "Read this.");
+    yield* entries.markRead({ _tag: "conversation", botId: ana.id }, done.order);
+    yield* bots.update({
+      commandId: command(),
+      botId: ben.id,
+      changes: { profile: { name: "Benedict" } },
+    });
+    yield* sections.create({ commandId: command(), name: "Core", botId: ana.id });
+    yield* bots.update({ commandId: command(), botId: ben.id, changes: { pinned: true } });
+    const side = yield* rooms.create({
+      commandId: command(),
+      name: "Side",
+      members: [ben.id, cid.id],
+    });
+    yield* say({ _tag: "room", roomId: side.id }, cid.id, "Over here.");
+    yield* rooms.update({ commandId: command(), roomId: team.id, changes: { archived: true } });
+    yield* rooms.remove({ commandId: command(), roomId: team.id });
+    yield* bots.remove({ commandId: command(), botId: cid.id, deleteFiles: false });
+    // Last, changes each told of one conversation alone: on Telegram, and in the apps.
+    const created = DateTime.formatIso(yield* DateTime.now);
+    yield* sql`INSERT INTO telegram_conversations (bot_id, created_at) VALUES (${ana.id}, ${created})`;
+    yield* sql`
+      INSERT INTO telegram_bots
+        (bot_id, telegram_id, username, managed, state, blocked, delivered_seq, created_at, updated_at)
+      VALUES (${ana.id}, 700, 'ana_bot', 1, 'active', 0, 0, ${created}, ${created})
+    `;
+    yield* say({ _tag: "telegram", botId: ana.id }, ana.id, "On Telegram.");
+    yield* say({ _tag: "conversation", botId: ben.id }, ben.id, "Last.");
+
+    assert.isAtLeast(yield* everyVersionResumes(seen), 10);
+
+    // From the version of a snapshot read now, there is nothing to send.
+    const snapshot = yield* firstFrom(null);
+    const again = yield* firstFrom(snapshot.version);
+    assert.deepStrictEqual(
+      again._tag === "resumed" ? [again.upsert, again.remove, again.version] : again._tag,
+      [[], [], snapshot.version],
+    );
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect("resumes a room whose member's plan changed, told of the member alone", () =>
+  Effect.gen(function* () {
+    const control = yield* TestEngineControl;
+    const [hal, ana] = [yield* member("Hal"), yield* member("Ana")];
+    const room = yield* roomWith(hal, [ana]);
+    yield* operatorWrites(room.id, [hal, ana], "Plan the launch.", to(hal));
+    const turnId = yield* nextTurn(hal.bot.id);
+    const seen = yield* followRoster;
+    yield* control.turnWork({
+      sessionId: hal.session,
+      turnId,
+      work: { plan: { steps: [{ text: "Pick a date", status: "running" }] }, littleOnes: [] },
+    });
+    yield* until(
+      Effect.map(Ref.get(seen), (held) => {
+        const item = held.at(-1)?.items.get(`room:${room.id}`);
+        return (
+          item?._tag === "room" && item.room.status === "active" && item.room.memberWork.length > 0
+        );
+      }),
+    );
+    yield* everyVersionResumes(seen);
+  }).pipe(Effect.provide(TestDomain.layer)),
+);
+
+it.effect(
+  "starts from a snapshot when it cannot resume: another run's version, one never sent, or none",
+  () =>
+    Effect.gen(function* () {
+      yield* createBot("Ana");
+      const { version } = yield* firstFrom(null);
+      const dot = version.lastIndexOf(".");
+      const run = version.slice(0, dot);
+      const told = Number(version.slice(dot + 1));
+      for (const after of [
+        `run_another.${told}`,
+        `${run}.${told + 1}`,
+        `${run}.-1`,
+        `${run}.1.5`,
+        `${run}.`,
+        "nonsense",
+      ]) {
+        const frame = yield* firstFrom(RosterVersion.make(after));
+        assert.strictEqual(frame._tag, "snapshot", after);
+      }
+    }).pipe(Effect.provide(TestDomain.layer)),
 );

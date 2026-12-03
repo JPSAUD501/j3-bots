@@ -172,7 +172,7 @@ const pendingApproval = (entry: ReceivedEntry): entry is ApprovalEntry =>
 
 /** Once the bot has been idle for three seconds running: no turn left to steer into. */
 const quiet = (client: Client, botId: BotId) =>
-  client["roster.subscribe"]().pipe(
+  client["roster.subscribe"](null).pipe(
     Stream.flatMap((frame) =>
       Stream.fromIterable(frame._tag === "snapshot" ? frame.items : frame.upsert),
     ),

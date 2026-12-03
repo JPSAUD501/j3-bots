@@ -8,6 +8,7 @@ import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { Flag, timeText } from "./columns.ts";
@@ -18,7 +19,8 @@ import { Flag, timeText } from "./columns.ts";
  * recorded in the `changes` table, which their subscriptions resume from;
  * `bot`, `sections`, `pins` and `apps` only tell live subscribers that a bot
  * itself, the roster's sections, the Pinned strip or the library of bot apps
- * changed (neither the roster nor the library resumes).
+ * changed. Every change of any scope is also told numbered (`Told`), which
+ * the roster resumes from (decision 0157).
  */
 export type ChangeScope =
   | { readonly _tag: "conversation"; readonly botId: BotId }
@@ -66,6 +68,28 @@ export type Resume =
   | { readonly _tag: "changes"; readonly changes: ReadonlyArray<Change> }
   | { readonly _tag: "gap" };
 
+/**
+ * A change as it was told: its scope, and its number among every change told
+ * since the server started. Numbers grow by one with each change, in the
+ * order subscribers receive them.
+ */
+export interface Told {
+  readonly scope: ChangeScope;
+  readonly number: number;
+}
+
+/**
+ * The changes told after a number, as `ChangeLog.toldAfter` gives them: the
+ * number told last, and each scope told after the one asked about, once.
+ */
+export interface ToldAfter {
+  readonly number: number;
+  readonly scopes: ReadonlyArray<ChangeScope>;
+}
+
+/** How many random bytes name a run of the server (`ChangeLog.run`). */
+const RUN_BYTES = 5;
+
 /** At most this many changes are replayed to a resuming subscriber. */
 const REPLAY_LIMIT = 500;
 
@@ -94,6 +118,25 @@ export class ChangeLog extends Context.Service<
     readonly touch: (scope: ChangeScope) => Effect.Effect<void>;
     /** Signals from now on. Subscribe before reading a snapshot, so no change falls between. */
     readonly subscribe: Effect.Effect<PubSub.Subscription<ChangeScope>, never, Scope.Scope>;
+    /**
+     * Each change from now on, numbered as it is told. Subscribe before
+     * reading `toldAfter` and what changed, so no change falls between.
+     */
+    readonly subscribeTold: Effect.Effect<PubSub.Subscription<Told>, never, Scope.Scope>;
+    /**
+     * What this run of the server calls itself: numbers of another run say
+     * nothing here. Drawn at random as the server starts.
+     */
+    readonly run: string;
+    /** The number told last: 0 before the first change. */
+    readonly told: Effect.Effect<number>;
+    /**
+     * The number told last, and every scope told after `after` (each once,
+     * however many times), read together. None when `after` is past the
+     * number told last: this run never told it. Nothing is forgotten while
+     * the server runs; it keeps one number for each scope ever told.
+     */
+    readonly toldAfter: (after: number) => Effect.Effect<Option.Option<ToldAfter>>;
     /** The newest sequence: a snapshot read in the same transaction is current as of it. */
     readonly watermark: Effect.Effect<Sequence>;
     /** The changes in `scope` after `after`, oldest first. */
@@ -106,9 +149,43 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const pubsub = yield* PubSub.unbounded<ChangeScope>();
+    const toldPubSub = yield* PubSub.unbounded<Told>();
+    // Short, since every roster frame carries it: it only has to differ from
+    // the run before, and 40 random bits do.
+    const run = Array.from(
+      yield* (yield* SecureRandom.SecureRandom).randomBytes(RUN_BYTES),
+      (byte) => byte.toString(16).padStart(2, "0"),
+    ).join("");
+    // The number told last, and the last number each scope was told at, by its key.
+    let told = 0;
+    const lastTold = new Map<string, Told>();
+
+    // Numbered and published in one step, which no other fiber comes between:
+    // subscribers receive the numbers in order.
+    const tell = (scope: ChangeScope) =>
+      Effect.sync(() => {
+        told += 1;
+        const change: Told = { scope, number: told };
+        lastTold.set(scopeKey(scope), change);
+        PubSub.publishUnsafe(toldPubSub, change);
+      });
 
     const publishAfterCommit = (scope: ChangeScope) =>
-      sql.afterCommit(PubSub.publish(pubsub, scope).pipe(Effect.asVoid));
+      sql.afterCommit(
+        tell(scope).pipe(Effect.andThen(PubSub.publish(pubsub, scope)), Effect.asVoid),
+      );
+
+    const toldAfter = (after: number) =>
+      Effect.sync((): Option.Option<ToldAfter> => {
+        if (after > told) return Option.none();
+        const scopes: Array<ChangeScope> = [];
+        if (after < told) {
+          for (const change of lastTold.values()) {
+            if (change.number > after) scopes.push(change.scope);
+          }
+        }
+        return Option.some({ number: told, scopes });
+      });
 
     const record = Effect.fn("ChangeLog.record")(function* (
       scope: RecordedScope,
@@ -173,8 +250,12 @@ export const layer = Layer.effect(
       record,
       touch: publishAfterCommit,
       subscribe: PubSub.subscribe(pubsub),
+      subscribeTold: PubSub.subscribe(toldPubSub),
+      run,
+      told: Effect.sync(() => told),
+      toldAfter,
       watermark: bounds.pipe(Effect.map(({ newest }) => newest ?? Sequence.make(0))),
       since,
     });
   }),
-);
+).pipe(Layer.provide(SecureRandom.layerWebCrypto));
