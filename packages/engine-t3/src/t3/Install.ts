@@ -14,6 +14,7 @@ import {
   whileHeld,
 } from "@j3-bots/processes";
 import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -168,6 +169,15 @@ const INSTALLED_MARKER = ".installed";
 
 /** How often, at most, a download reports how far it has come, besides when it starts and ends. */
 const PROGRESS_INTERVAL_MS = 1_000;
+
+/**
+ * How long the release server may take to answer, and then to send each next
+ * part of the archive, before the download counts as failed (`download`), to
+ * be tried again: a connection left open with nothing arriving, as through a
+ * proxy or a network that dropped it without saying, would otherwise hold the
+ * engine's first start for as long as the server runs.
+ */
+export const DOWNLOAD_STALL = Duration.seconds(60);
 
 /** A header's count of bytes; null unless it is digits that make a safe integer. */
 const byteCount = (text: string): number | null => {
@@ -448,7 +458,13 @@ export const ensureInstalled = Effect.fn("engine.ensureInstalled")(function* (in
           have > 0 ? HttpClientRequest.setHeader("Range", `bytes=${have}-`) : (request) => request,
         ),
       )
-      .pipe(Effect.catch(download));
+      .pipe(
+        Effect.timeoutOrElse({
+          duration: DOWNLOAD_STALL,
+          orElse: () => Effect.fail("no answer in time"),
+        }),
+        Effect.catch(download),
+      );
     const appending = have > 0 && response.status === 206;
     if (!appending && response.status !== 200 && response.status !== 416) {
       return yield* download(`status ${response.status}`);
@@ -460,7 +476,13 @@ export const ensureInstalled = Effect.fn("engine.ensureInstalled")(function* (in
           partial,
           appending,
           reportingProgress(
-            response.stream.pipe(Stream.catch((cause) => Stream.fromEffect(download(cause)))),
+            response.stream.pipe(
+              Stream.timeoutOrElse({
+                duration: DOWNLOAD_STALL,
+                orElse: () => Stream.fail("nothing arrived in time"),
+              }),
+              Stream.catch((cause) => Stream.fromEffect(download(cause))),
+            ),
             from,
             archiveSize(response.headers, from),
             input.onDownload ?? (() => Effect.void),
