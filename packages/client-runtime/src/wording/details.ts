@@ -38,6 +38,7 @@ import {
   scheduleInWords,
 } from "./schedule.ts";
 import { dividerTime, timeInSentence, type TimeContext } from "./time.ts";
+import { dateTimeFormat } from "../presentation/intl.ts";
 
 const PERMISSION_TEXT: Record<PermissionMode, readonly [KeyWith, KeyWith]> = {
   supervised: ["permission.supervised", "permission.supervised.description"],
@@ -149,7 +150,7 @@ export function memoryFileName(path: MemoryPath, { t, locale }: I18n): string {
   if (log === null) return path;
   const month = Number(log[2]);
   if (month < 1 || month > 12) return path;
-  const words = new Intl.DateTimeFormat(locale, {
+  const words = dateTimeFormat(locale, {
     month: "long",
     year: "numeric",
     timeZone: "UTC",

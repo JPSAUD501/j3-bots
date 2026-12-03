@@ -19,6 +19,7 @@ import { teamNoticeLine } from "./pairs.ts";
 import { pinsLine } from "./pins.ts";
 import { timeInSentence, type TimeContext } from "./time.ts";
 import { activityText, workDoneText } from "./work.ts";
+import { listFormat } from "../presentation/intl.ts";
 
 export interface PresentationContext extends TimeContext {
   /** A bot's display name, or null if it no longer exists. */
@@ -207,7 +208,7 @@ export function noticeText(
       return rest.length === 0
         ? t("notice.handoffFailed", { name: nameOf(first) })
         : t("notice.handoffsFailed", {
-            names: new Intl.ListFormat(ctx.i18n.locale, { type: "conjunction" }).format(
+            names: listFormat(ctx.i18n.locale, { type: "conjunction" }).format(
               notice.senders.map(nameOf),
             ),
           });
@@ -417,5 +418,5 @@ export function stateLine(
 /** A room's members by name, as one list in the reader's language. */
 export function memberList(room: Room, ctx: PresentationContext): string {
   const names = room.members.map((id) => ctx.botName(id) ?? ctx.i18n.t("bot.unknown"));
-  return new Intl.ListFormat(ctx.i18n.locale, { type: "conjunction" }).format(names);
+  return listFormat(ctx.i18n.locale, { type: "conjunction" }).format(names);
 }

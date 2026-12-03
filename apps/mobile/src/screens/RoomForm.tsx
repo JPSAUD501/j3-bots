@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { IntentFailure } from "@j3-bots/client-runtime";
 import {
+  listFormat,
   ROOM_NAME_MAX,
   type RoomFormMode,
   roomFormTarget,
@@ -261,7 +262,7 @@ function RoomForm({
         {dropped.length > 0 && (
           <Text accessibilityLiveRegion="polite" className="text-xs text-muted-foreground">
             {plural("roomForm.dropped", dropped.length, {
-              names: new Intl.ListFormat(locale, { type: "conjunction" }).format(dropped),
+              names: listFormat(locale, { type: "conjunction" }).format(dropped),
             })}
           </Text>
         )}
