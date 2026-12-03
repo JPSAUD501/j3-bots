@@ -19,6 +19,8 @@ import {
 } from "@j3-bots/contracts";
 import { defineConfig, loadEnv, type Plugin } from "vite-plus";
 import { bundleInputs } from "../../scripts/bundle-inputs.ts";
+import { precompress } from "./build/precompress.ts";
+import { preloadFirstLoad } from "./build/preload.ts";
 import { windowMessages } from "./i18n/plugin.ts";
 import { pwa } from "./pwa/plugin.ts";
 
@@ -122,11 +124,13 @@ export default defineConfig(({ mode }) => {
       react({ compiler: true }),
       tailwindcss(),
       windowMessages(),
+      preloadFirstLoad(),
       pwa(),
       visualFrame(),
       releaseMedia(),
       // What the release's third-party notices are made from (scripts/build-release.ts).
       bundleInputs("web"),
+      precompress(),
     ],
     server: {
       port: 5833,

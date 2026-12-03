@@ -1,6 +1,6 @@
 # 0105: The web client loads what a window shows, and CI holds it to a budget
 
-**Status:** Accepted.
+**Status:** Accepted. Its "the RPC socket is not compressed" is superseded by [0154](0154-the-rpc-socket-deflates-each-message-on-its-own.md): the RPC sockets deflate each message on its own, and the other sockets are still not compressed.
 
 ## Context
 

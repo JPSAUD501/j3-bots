@@ -99,7 +99,7 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0102](0102-a-bots-card-opens-from-its-face-and-name.md) | A bot's card opens from its face and name | Accepted |
 | [0103](0103-a-room-of-bots-only-is-read-and-never-written-by-the-operator.md) | A room of bots only is read, never written, by the operator | Accepted |
 | [0104](0104-a-theme-is-data-two-colors-and-the-person-applies-it.md) | A theme is data, made from two colors, and the person applies it | Accepted, amended by [0149](0149-the-persons-look-is-one-kept-by-the-server.md) |
-| [0105](0105-the-web-client-loads-what-a-window-shows-and-ci-holds-it-to-a-budget.md) | The web client loads what a window shows, and CI holds it and a turn's traffic to a budget | Accepted |
+| [0105](0105-the-web-client-loads-what-a-window-shows-and-ci-holds-it-to-a-budget.md) | The web client loads what a window shows, and CI holds it and a turn's traffic to a budget | Accepted; its uncompressed socket superseded by [0154](0154-the-rpc-socket-deflates-each-message-on-its-own.md) |
 | [0106](0106-quotes-sit-in-the-field-and-nothing-sits-under-it.md) | Quotes sit in the field, a passage takes a comment, and nothing sits under the field | Accepted, amended by 0118 |
 | [0107](0107-dictation-goes-to-the-operators-cloud-provider-and-the-server-runs-no-speech-model.md) | Dictation goes to the operator's cloud provider, and the server runs no speech model | Accepted |
 | [0108](0108-the-operator-sets-up-each-ai-account-and-picks-a-bots-model-as-in-t3-code.md) | The operator sets up each AI account, and picks a bot's model as in T3 Code | Accepted |
@@ -148,5 +148,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0151](0151-the-desktops-browser-names-itself-as-chromium-does.md) | The desktop's browser names itself as Chromium does | Accepted for 0.22 |
 | [0152](0152-a-bot-knows-where-each-message-was-sent-from.md) | A bot knows where each message was sent from | Accepted for 0.23 |
 | [0153](0153-search-finds-what-was-said-from-an-index-the-database-keeps.md) | Search finds what was said, from an index the database keeps | Accepted for 0.23 |
+| [0154](0154-the-rpc-socket-deflates-each-message-on-its-own.md) | The RPC socket deflates each message on its own | Accepted for 0.24 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

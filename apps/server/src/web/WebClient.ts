@@ -40,11 +40,14 @@ import { containedFile, INDEX, isBuilt } from "./built.ts";
 //
 // Text files (scripts, styles, pages, the manifest) are sent compressed to a
 // browser that takes it, Brotli or gzip, as `Accept-Encoding` asks: the
-// client's first load is about a third of its size gzipped. So every answer
-// says it varies by `Accept-Encoding`, and its validator is weak: the same
-// for each encoding a file is sent in, which a browser sends back and a 304
-// answers with the same headers. Nothing the client's files hold is secret,
-// so compression reveals nothing (BREACH).
+// client's first load is about a third of its size gzipped. The build stores
+// each one compressed beside it, at the best ratio (apps/web/build/precompress.ts),
+// and that copy is sent as it is, so serving the client costs the server no
+// compression; a file without one is compressed as it is sent. Every answer
+// says it varies by `Accept-Encoding`, and its validator is weak: the
+// file's own, the same for each encoding it is sent in, which a browser
+// sends back and a 304 answers with the same headers. Nothing the client's
+// files hold is secret, so compression reveals nothing (BREACH).
 
 /** Vite names every file under `assets/` by its content hash, so it never changes. */
 const IMMUTABLE = "public, max-age=31536000, immutable";
@@ -121,6 +124,35 @@ const API_PREFIX = "/api/";
 const ASSETS_PREFIX = "/assets/";
 
 const notFound = HttpServerResponse.empty({ status: 404 });
+
+/**
+ * The encodings the build stores a file in, beside it under the suffix
+ * named, the server's choice first when a browser takes both equally.
+ */
+const STORED_ENCODINGS = [
+  { coding: "br", suffix: ".br" },
+  { coding: "gzip", suffix: ".gz" },
+] as const;
+
+/** How much `Accept-Encoding` wants `coding`: its weight, 0 for not at all (RFC 9110 §12.5.3). */
+const weightOf = (acceptEncoding: string | undefined, coding: string) => {
+  let any = 0;
+  for (const part of (acceptEncoding ?? "").split(",")) {
+    const [name = "", ...parameters] = part.split(";").map((each) => each.trim().toLowerCase());
+    const quality = parameters.find((parameter) => parameter.startsWith("q="));
+    const weight = quality === undefined ? 1 : Number(quality.slice(2));
+    const valid = Number.isFinite(weight) ? Math.min(Math.max(weight, 0), 1) : 0;
+    if (name === coding) return valid;
+    if (name === "*") any = valid;
+  }
+  return any;
+};
+
+/** The stored encodings a browser takes, the one it wants most first. */
+const storedFor = (acceptEncoding: string | undefined) =>
+  STORED_ENCODINGS.map((stored) => ({ ...stored, weight: weightOf(acceptEncoding, stored.coding) }))
+    .filter(({ weight }) => weight > 0)
+    .toSorted((a, b) => b.weight - a.weight);
 
 /** What a request asks the client's folder for. */
 type Target =
@@ -235,6 +267,18 @@ export const routes = (root: string) =>
         return yield* containedTarget(path.join(real.value, INDEX));
       });
 
+      /** The copy of `file` the build stored in an encoding the request takes, if there is one. */
+      const storedCopy = Effect.fn("WebClient.storedCopy")(function* (
+        file: string,
+        acceptEncoding: string | undefined,
+      ) {
+        for (const { coding, suffix } of storedFor(acceptEncoding)) {
+          const copy = yield* containedFile(realRoot, `${file}${suffix}`);
+          if (Option.isSome(copy)) return Option.some({ copy: copy.value, coding });
+        }
+        return Option.none<{ readonly copy: string; readonly coding: string }>();
+      });
+
       const handler = Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
         // The WHATWG parser drops the query and the fragment, and resolves
@@ -255,7 +299,22 @@ export const routes = (root: string) =>
               Effect.orDie,
             );
             const fileTag = file.headers["etag"];
-            const response = HttpServerResponse.setHeaders(file, {
+            const stored = yield* storedCopy(target.file, request.headers["accept-encoding"]);
+            const sent = Option.isNone(stored)
+              ? file
+              : HttpServerResponse.setHeaders(
+                  yield* HttpServerResponse.file(stored.value.copy, { contentType: type }).pipe(
+                    Effect.orDie,
+                  ),
+                  {
+                    "content-encoding": stored.value.coding,
+                    // The file's validators, not the copy's: one for every encoding.
+                    ...(file.headers["last-modified"] === undefined
+                      ? {}
+                      : { "last-modified": file.headers["last-modified"] }),
+                  },
+                );
+            const response = HttpServerResponse.setHeaders(sent, {
               "cache-control":
                 decoded.value.startsWith(ASSETS_PREFIX) && !html ? IMMUTABLE : REVALIDATE,
               "x-content-type-options": "nosniff",

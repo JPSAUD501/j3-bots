@@ -15,6 +15,7 @@ import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
@@ -440,9 +441,17 @@ export const layer = Layer.effect(
         return { _tag: "dropped" } as const;
       }).pipe(Effect.ensuring(sessions.close), Effect.scoped);
 
-    /** One attempt: protocol check, ticket, socket. */
+    /**
+     * One attempt: protocol check, ticket, socket. The ticket is asked for
+     * while the server's protocol is checked, which saves a round trip; a
+     * server of another protocol is still answered as one, whatever its
+     * ticket route said, and its ticket goes unused.
+     */
     const attempt = (paired: DeviceCredential): Effect.Effect<AttemptOutcome> =>
       Effect.gen(function* () {
+        const ticket = yield* Effect.forkChild(http.socketTicket(paired.token), {
+          startImmediately: true,
+        });
         const info = yield* http.serverInfo;
         if (info.protocolVersion !== PROTOCOL_VERSION) {
           server.set(null);
@@ -453,7 +462,7 @@ export const layer = Layer.effect(
           } as const;
         }
         server.set(info);
-        const grant = yield* http.socketTicket(paired.token);
+        const grant = yield* Fiber.join(ticket);
         return yield* holdSocket(http.socketUrl(grant.ticket), paired.deviceId);
       }).pipe(
         Effect.catchTags({

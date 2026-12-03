@@ -34,7 +34,7 @@ The report lists each window's first load raw and gzipped against its budget, an
 
 ## The wire budget
 
-What the RPC socket sends a client, in bytes of JSON as the socket writes them, as it connects to a home in long use and through one ordinary turn. The test that holds it is `apps/server/src/rpc/wireBudget.test.ts`, part of `vp run test`. It seeds:
+What the RPC socket sends a client, in bytes of JSON as the socket writes them before deflating them (below), as it connects to a home in long use and through one ordinary turn. The test that holds it is `apps/server/src/rpc/wireBudget.test.ts`, part of `vp run test`. It seeds:
 
 - eight bots and two rooms;
 - one conversation of about three thousand entries, the others short;
@@ -51,6 +51,28 @@ It then opens every subscription a client opens and runs one turn: the operator'
 It also fails when a subscription sends a frame that repeats the one before it, byte for byte: that is a change sent whole for nothing.
 
 When it fails, its message lists every frame it measured, by subscription, with its size and what it carried. Look first for what is sent whole where a part changed, or sent when nothing did. If the growth is real, raise the budget in the test to about a tenth over the new measurement and say why in the pull request.
+
+## Socket compression
+
+The RPC sockets deflate each message of 1 KiB or more on its own when the client offers `permessage-deflate`, as every browser does ([decision 0154](../decisions/0154-the-rpc-socket-deflates-each-message-on-its-own.md)). The level is 3, chosen on the speed bench's own frames, a roster, four conversations' snapshots and a page of history of each, 545 KiB of JSON, deflated one by one on an Intel i7-7700HQ under load:
+
+| zlib level | Size | Speed |
+| --- | ---: | ---: |
+| 1 | 20.9 % | 70 MB/s |
+| 3 | 19.9 % | 61 MB/s |
+| 6 (zlib's default) | 18.1 % | 32 MB/s |
+| 9 | 17.9 % | 24 MB/s |
+
+In the whole server, deflating delays a 100 KiB snapshot's last byte by 1 to 12 ms on that laptop. A Raspberry Pi 4 is taken to be 4 to 5 times slower at it, a Pi 5 1.5 to 2 times (**Assumed**; not measured on a Pi): about 8 to 13 ms on a Pi 4, for a snapshot that then crosses a 4 Mbit/s link as 20 KiB in about 40 ms instead of 200 ms. Before moving the level, measure it again on the frames, as `wire.*` in the speed bench reports them.
+
+## The first load's requests
+
+What the web budget counts is fetched in as few rounds as the page can manage.
+
+- **Preloads.** A script in `index.html`, written by the build (`apps/web/build/preload.ts`), finds the page's window from its path and its language from the person's choice or the browser's, and asks for that window's route chunks, everything they import, and its sentences as `modulepreload` and style preloads. Without it the router discovers them only after the entry has run, and each chunk's imports only once that chunk arrives: on the phone profile that was some fifty requests in three waves before the socket opened.
+- **Stored compression.** The build keeps each text file of 1 KiB or more beside it as Brotli at quality 11 and as gzip at level 9 (`apps/web/build/precompress.ts`), and the server sends those copies as they are ([Server: configuration](../architecture/server.md#configuration)), so a first load costs the server no compression and the browser gets the smallest files.
+- **The server's word and the ticket at once.** The client asks `GET /api/server` and for its socket ticket together, so a connection waits one round trip for both ([Clients: connecting](../architecture/clients.md#connecting)).
+- **The desktop app** keeps V8's compiled code for its scripts between launches (`codeCache` on its scheme), as Chromium does for an HTTPS site.
 
 ## The database
 
