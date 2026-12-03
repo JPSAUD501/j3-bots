@@ -49,6 +49,7 @@ export type QuickAccessData = Pick<
   | "conversationMentions"
   | "quotes"
   | "quoteComments"
+  | "freeAnswers"
   | "connectors"
   | "submitting"
   | "workSteps"
@@ -443,6 +444,7 @@ export function QuickAccess({
                           room={null}
                           workSteps={data.workSteps}
                           submitting={data.submitting}
+                          freeAnswers={data.freeAnswers}
                           openingHold={held}
                           intents={intents}
                           secrets={{ view: data.secrets, intents: intents.secrets }}

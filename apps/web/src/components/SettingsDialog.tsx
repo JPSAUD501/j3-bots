@@ -129,6 +129,7 @@ import { SecretsSection } from "./secrets/SecretsSection";
 import { T3CodeSection } from "./T3CodeSettings";
 import { TelegramSettings } from "./telegram/TelegramSettings";
 import { Button } from "./ui/button";
+import { DialogHeader } from "./ui/dialog";
 import { Confirm } from "./ui/confirm";
 import { Segmented } from "./ui/segmented";
 import { ThemeSettings } from "./ThemeSettings";
@@ -338,37 +339,27 @@ export function SettingsPanel({
   };
   return (
     <>
-      <header className="flex h-14 shrink-0 items-center gap-1 border-b border-border ps-4 pe-2">
-        {!wide && page !== null && (
-          <Button
-            variant="ghost-muted"
-            size="icon"
-            className="-ms-2"
-            aria-label={t("settings.back")}
-            onClick={() => {
-              left.current = page;
-              intents.showSettingsPage(null);
-            }}
-          >
-            <ChevronLeftIcon className="rtl:-scale-x-100" />
-          </Button>
-        )}
-        <Dialog.Title id={titleId} className="display-type text-lg">
-          {t("settings.title")}
-        </Dialog.Title>
-        <Dialog.Close
-          render={
+      <DialogHeader
+        titleId={titleId}
+        title={t("settings.title")}
+        start={
+          !wide &&
+          page !== null && (
             <Button
               variant="ghost-muted"
               size="icon"
-              className="ms-auto"
-              aria-label={t("settings.close")}
-            />
-          }
-        >
-          <XIcon />
-        </Dialog.Close>
-      </header>
+              aria-label={t("settings.back")}
+              onClick={() => {
+                left.current = page;
+                intents.showSettingsPage(null);
+              }}
+            >
+              <ChevronLeftIcon className="rtl:-scale-x-100" />
+            </Button>
+          )
+        }
+        closeLabel={t("settings.close")}
+      />
       <div className="flex min-h-0 flex-1">
         {(wide || shown === null) && (
           <nav

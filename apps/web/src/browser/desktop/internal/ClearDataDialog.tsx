@@ -6,7 +6,12 @@ import { useId, useState } from "react";
 import { useI18n } from "../../../app/context";
 import { Button } from "../../../components/ui/button";
 import { Checkbox } from "../../../components/ui/checkbox";
-import { alertDialog, dialogBackdrop, dialogTitle } from "../../../components/ui/dialog";
+import {
+  alertPanel,
+  dialogBackdrop,
+  DialogPortal,
+  dialogTitle,
+} from "../../../components/ui/dialog";
 import { lineField } from "../../../components/ui/field";
 import { cn } from "../../../lib/cn";
 
@@ -44,12 +49,12 @@ export function ClearDataDialog({
         if (!next) onClose();
       }}
     >
-      <Dialog.Portal>
+      <DialogPortal>
         <Dialog.Backdrop className={dialogBackdrop} />
-        <Dialog.Popup className={cn(alertDialog, "max-w-md p-5")}>
+        <Dialog.Popup className={alertPanel("md")}>
           {open && <Form command={command} onClose={onClose} onSignIns={onSignIns} />}
         </Dialog.Popup>
-      </Dialog.Portal>
+      </DialogPortal>
     </Dialog.Root>
   );
 }

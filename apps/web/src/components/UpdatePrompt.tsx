@@ -16,7 +16,7 @@ import { cn } from "../lib/cn";
 import { CommandLine } from "./CommandLine";
 import { Working } from "./EmptyStates";
 import { Button } from "./ui/button";
-import { alertDialog, dialogBackdrop, dialogTitle } from "./ui/dialog";
+import { alertDialog, AlertDialogPortal, dialogBackdrop, dialogTitle } from "./ui/dialog";
 import { rosterEntry } from "./rosterEntry";
 
 // The update prompt: one dialog in front of the app when a newer release is
@@ -67,18 +67,18 @@ export function UpdatePromptDialog({ view }: { view: UpdatePromptView }) {
         if (!open) dismiss(view);
       }}
     >
-      <AlertDialog.Portal>
+      <AlertDialogPortal>
         <AlertDialog.Backdrop className={cn(dialogBackdrop, "z-50")} />
         <AlertDialog.Popup
           aria-labelledby={title}
           aria-describedby={body}
-          className={cn(alertDialog, "z-50 max-h-[85dvh] max-w-md overflow-y-auto")}
+          className={cn(alertDialog, "z-50 max-w-(--layout-dialog-md)")}
         >
           <Ids value={{ title, body }}>
             <UpdatePromptPanel view={view} />
           </Ids>
         </AlertDialog.Popup>
-      </AlertDialog.Portal>
+      </AlertDialogPortal>
     </AlertDialog.Root>
   );
 }

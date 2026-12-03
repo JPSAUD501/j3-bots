@@ -154,10 +154,13 @@ export const answerableHere = (card: QuestionEntry): boolean => {
   return questions.length === 1 && !questions[0].multiple;
 };
 
-/** Whether a reply to the card can answer it in words: one question that takes them. */
+/**
+ * Whether a reply to the card can answer it in words: one question that takes
+ * them, as every `ask` does (`Cards`' `fits`).
+ */
 export const takesTypedAnswer = (card: QuestionEntry): boolean => {
   const questions = cardQuestions(card);
-  return questions.length === 1 && questions[0].acceptsText;
+  return questions.length === 1 && (card.origin === "ask" || questions[0].acceptsText);
 };
 
 const questionPart = (card: QuestionEntry, i18n: I18n): Part => {

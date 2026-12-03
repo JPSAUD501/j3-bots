@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { motion, reanimatedSpring, springs } from "@j3-bots/design-tokens";
+import { layout, motion, reanimatedSpring, springs } from "@j3-bots/design-tokens";
 import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
@@ -23,8 +23,9 @@ const slide = reanimatedSpring(springs.slide);
  * A panel that rises from the bottom over the scrim, on `slide`, to show more
  * of something without leaving where the operator is, and sinks back on
  * `out`. Back, or a tap on the scrim, closes it. A screen reader starts at
- * its title. It takes at most most of the screen; what it holds scrolls in
- * it, and its `footer` stays under that.
+ * its title. It is as tall as what it holds, up to the design tokens'
+ * `sheetMaxShare` of the screen; past that what it holds scrolls in it, and
+ * its `footer` stays under that.
  */
 export function Sheet({
   open,
@@ -118,9 +119,9 @@ export function SheetPanel({
           .stiffness(slide.stiffness)
           .damping(slide.damping)}
         exiting={SlideOutDown.duration(motion.state)}
-        className="rounded-t-xl border border-b-0 border-border bg-surface"
+        className="rounded-t-sheet border border-b-0 border-border bg-surface"
         style={{
-          maxHeight: window.height * 0.75,
+          maxHeight: window.height * layout.sheetMaxShare,
           paddingBottom: insets.bottom,
           elevation: OVERLAY_ELEVATION,
         }}

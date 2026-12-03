@@ -505,8 +505,9 @@ export const en = {
 
   "question.title": "Question",
   "question.typeAnswer": "Type an answer",
-  "question.typeInstead": "Or type an answer",
-  "question.addNote": "Add a note to your answer",
+  "question.other": "Other answer…",
+  "question.ownWords": "Your answer, in your own words",
+  "question.addNote": "Add a note…",
   "question.send": "Send answer",
   "question.dismiss": "Dismiss as a no",
   "question.answered": "Answered",

@@ -1189,6 +1189,7 @@ const sampleSearch =
 function toData(state: State, secrets: SecretsView, searchMessages: SearchMessages): ShellData {
   return {
     searchMessages,
+    freeAnswers: true,
     engine: state.engine,
     engineStale: false,
     signIns: new Map(),

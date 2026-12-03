@@ -11,11 +11,12 @@ import { CheckIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useMemo, useState } from "react";
 import { useI18n } from "../app/context";
 import { Button } from "../components/ui/button";
-import { alertDialog, dialogBackdrop, dialogTitle } from "../components/ui/dialog";
+import { alertPanel, dialogBackdrop, DialogPortal, dialogTitle } from "../components/ui/dialog";
 import { lineField } from "../components/ui/field";
 import type { Desktop } from "../live/desktop";
 import { type Level, streamLevel } from "./level";
 import { LevelBars } from "./LevelBars";
+import { cn } from "../lib/cn";
 
 /** The system's default microphone, as the picker and the recorder name it. */
 const DEFAULT_MICROPHONE = "default";
@@ -246,12 +247,12 @@ function RecordSheetView({
         if (!next) body.onClose();
       }}
     >
-      <Dialog.Portal>
+      <DialogPortal>
         <Dialog.Backdrop className={dialogBackdrop} />
-        <Dialog.Popup aria-labelledby={titleId} className={`${alertDialog} max-w-md gap-4 p-5`}>
+        <Dialog.Popup aria-labelledby={titleId} className={cn(alertPanel("md"), "gap-4")}>
           <RecordSheetBody titleId={titleId} {...body} />
         </Dialog.Popup>
-      </Dialog.Portal>
+      </DialogPortal>
     </Dialog.Root>
   );
 }

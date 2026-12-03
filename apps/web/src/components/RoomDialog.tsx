@@ -18,7 +18,7 @@ import { BotAvatar } from "./avatar/BotAvatar";
 import { BackstageSwitch } from "./Visibility";
 import { Button } from "./ui/button";
 import { ChoiceIndicator, choiceRow } from "./ui/choice";
-import { dialogBackdrop, screenDialog } from "./ui/dialog";
+import { dialogBackdrop, DialogHeader, DialogPortal, panelDialog } from "./ui/dialog";
 import { lineField } from "./ui/field";
 
 /** The props of the form, whatever frames it: the dialog in the app, a pane in the gallery. */
@@ -126,20 +126,12 @@ export function RoomForm({
         submit();
       }}
     >
-      <header className="flex h-14 shrink-0 items-center border-b border-border ps-4 pe-2">
-        <h2 id={titleId} className="display-type truncate text-lg">
-          {title}
-        </h2>
-        <Button
-          variant="ghost-muted"
-          size="icon"
-          className="ms-auto"
-          onClick={onClose}
-          aria-label={t("roomForm.close")}
-        >
-          <XIcon />
-        </Button>
-      </header>
+      <DialogHeader
+        titleId={titleId}
+        title={title}
+        closeLabel={t("roomForm.close")}
+        onClose={onClose}
+      />
 
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-4">
         {mode._tag === "unarchive" && (
@@ -298,11 +290,11 @@ export function RoomDialog({ mode, onClose, unsaved, onUnsavedChange, ...form }:
         if (!open) closed();
       }}
     >
-      <Dialog.Portal>
+      <DialogPortal>
         <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup
           aria-labelledby={titleId}
-          className={`${screenDialog} tablet:bottom-12 tablet:max-w-lg`}
+          className={panelDialog({ size: "lg", phone: "page" })}
         >
           {/* Mounted afresh with each opening and each other target, so it starts from the room as saved. */}
           {held !== null && (
@@ -316,7 +308,7 @@ export function RoomDialog({ mode, onClose, unsaved, onUnsavedChange, ...form }:
             />
           )}
         </Dialog.Popup>
-      </Dialog.Portal>
+      </DialogPortal>
     </Dialog.Root>
   );
 }

@@ -208,7 +208,8 @@ import { BotTemplate, TemplateTooLarge } from "./template.ts";
 // `recordingTranscripts`, offers saved themes only once it carries `themes`,
 // bookmarks only once it carries `bookmarks`, bot apps only once it
 // carries `apps`, the messages a search finds only once it carries
-// `messageSearch`, and the desktop app lets bots use its computer only once it
+// `messageSearch`, its own words on any bot's question only once it carries
+// `freeAnswers`, and the desktop app lets bots use its computer only once it
 // carries `computers` (docs/architecture/clients.md,
 // "Protocol compatibility").
 // ---------------------------------------------------------------------------
@@ -392,6 +393,14 @@ export const RosterRpcs = RpcGroup.make(
          * names it holds alone.
          */
         messageSearch: Schema.optionalKey(Schema.Literal(true)),
+        /**
+         * Always `true` from a server that takes a typed answer to every
+         * `ask` question, beside a choice or instead of one, whatever the
+         * question's `acceptsText` says. A client offers the operator's own
+         * words on such a card only then; on an `engine` question it still
+         * follows `acceptsText`, which says whether the harness takes them.
+         */
+        freeAnswers: Schema.optionalKey(Schema.Literal(true)),
       }),
       Schema.TaggedStruct("changed", {
         upsert: Schema.Array(RosterItem),

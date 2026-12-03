@@ -212,6 +212,14 @@
   --layout-bubble-width: min(30rem, 85%);
   --layout-card-width: min(36rem, 92%);
   --layout-composer-max-height: 15rem;
+  --layout-dialog-sm: 24rem;
+  --layout-dialog-md: 28rem;
+  --layout-dialog-lg: 32rem;
+  --layout-dialog-xl: 45rem;
+  --layout-overlay-padding: 1.25rem;
+  --layout-overlay-header: 3rem;
+  --layout-overlay-margin: 3rem;
+  --layout-sheet-max-height: 90dvh;
 }
 
 @theme {

@@ -16,7 +16,7 @@ import type { ModelStars } from "./modelStars";
 import { BackstageSwitch } from "./Visibility";
 import { PermissionModeChoices } from "./PermissionModeChoices";
 import { Button } from "./ui/button";
-import { dialogBackdrop, screenDialog } from "./ui/dialog";
+import { dialogBackdrop, DialogHeader, DialogPortal, panelDialog } from "./ui/dialog";
 import { lineField, textField } from "./ui/field";
 
 /** The props of the form, whatever frames it: the dialog in the app, a pane in the gallery. */
@@ -121,20 +121,12 @@ export function EditBotForm({
         if (form.changes !== null) onSave(form.changes);
       }}
     >
-      <header className="flex h-14 shrink-0 items-center border-b border-border ps-4 pe-2">
-        <h2 id={titleId} className="display-type truncate text-lg">
-          {t("editBot.title", { name: bot.profile.name })}
-        </h2>
-        <Button
-          variant="ghost-muted"
-          size="icon"
-          className="ms-auto"
-          onClick={onClose}
-          aria-label={t("editBot.close")}
-        >
-          <XIcon />
-        </Button>
-      </header>
+      <DialogHeader
+        titleId={titleId}
+        title={t("editBot.title", { name: bot.profile.name })}
+        closeLabel={t("editBot.close")}
+        onClose={onClose}
+      />
 
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-4">
         <div className="flex flex-col gap-1">
@@ -333,11 +325,11 @@ export function EditBotDialog({
         if (!open) closed();
       }}
     >
-      <Dialog.Portal>
+      <DialogPortal>
         <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup
           aria-labelledby={titleId}
-          className={`${screenDialog} tablet:bottom-12 tablet:max-w-lg`}
+          className={panelDialog({ size: "lg", phone: "page" })}
           {...(at === "title" ? { initialFocus: titleRef } : {})}
         >
           {/* Mounted afresh with each opening, so it starts from the bot as saved. */}
@@ -354,7 +346,7 @@ export function EditBotDialog({
             />
           )}
         </Dialog.Popup>
-      </Dialog.Portal>
+      </DialogPortal>
     </Dialog.Root>
   );
 }

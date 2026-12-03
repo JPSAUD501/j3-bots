@@ -214,6 +214,12 @@ export interface ShellData {
   /** Whether the server takes a comment on a quoted passage: only then is one offered. */
   readonly quoteComments: boolean;
   /**
+   * Whether the server takes the operator's own words on every `ask` question
+   * (`freeAnswers`): only then does a card offer them where its question does
+   * not say it takes them.
+   */
+  readonly freeAnswers: boolean;
+  /**
    * One page of the messages a search finds (decision 0153); null from a
    * server that does not search messages, where the list's search finds
    * names alone.

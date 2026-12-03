@@ -15,7 +15,7 @@ import { WhatsNewButton } from "./WhatsNew";
 import { Button } from "./ui/button";
 import { Hint } from "./ui/tooltip";
 import { cn } from "../lib/cn";
-import { dialogBackdrop, screenDialog } from "./ui/dialog";
+import { dialogBackdrop, DialogPortal, panelDialog } from "./ui/dialog";
 import { rosterEntry } from "./rosterEntry";
 
 /**
@@ -119,11 +119,11 @@ export function SettingsButton({
             {t("settings.title")}
           </Dialog.Trigger>
         )}
-        <Dialog.Portal>
+        <DialogPortal>
           <Dialog.Backdrop className={dialogBackdrop} />
           <Dialog.Popup
             aria-labelledby={titleId}
-            className={`${screenDialog} tablet:bottom-12 tablet:max-w-3xl`}
+            className={panelDialog({ size: "xl", phone: "page", fill: true })}
           >
             <settingsPanel.Component
               data={data}
@@ -133,7 +133,7 @@ export function SettingsButton({
               wide={wide}
             />
           </Dialog.Popup>
-        </Dialog.Portal>
+        </DialogPortal>
       </Dialog.Root>
     </div>
   );

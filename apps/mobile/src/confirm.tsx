@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { motion, reanimatedSpring, springs } from "@j3-bots/design-tokens";
+import { layout, motion, reanimatedSpring, springs } from "@j3-bots/design-tokens";
 import {
   type ComponentRef,
   createContext,
@@ -143,7 +143,7 @@ export function Confirmations({ children }: { readonly children: ReactNode }) {
                   asked.confirmation.onConfirm();
                 }}
               >
-                <Text className="text-base text-muted-foreground">{asked.confirmation.body}</Text>
+                <Text className="text-sm text-muted-foreground">{asked.confirmation.body}</Text>
               </Panel>
             ) : (
               <NamePanel
@@ -205,31 +205,30 @@ function Panel({
         .damping(pop.damping)
         .withInitialValues({ transform: [{ scale: 0.94 }] })}
       exiting={FadeOut.duration(motion.state)}
-      className="w-full max-w-sm gap-2 rounded-xl border border-border bg-surface p-6"
-      style={{ elevation: OVERLAY_ELEVATION }}
+      className="w-full gap-2 rounded-xl border border-border bg-surface"
+      style={{
+        maxWidth: layout.dialogWidth.sm,
+        padding: layout.overlayPadding,
+        elevation: OVERLAY_ELEVATION,
+      }}
     >
       <Text
         ref={title}
         accessibilityRole="header"
         face="display"
-        className="text-xl text-foreground"
-        style={{ letterSpacing: displaySpacing(20) }}
+        className="text-lg text-foreground"
+        style={{ letterSpacing: displaySpacing(18) }}
       >
         {titleText}
       </Text>
       {children}
-      <View className="flex-row flex-wrap justify-end gap-2 pt-4">
-        {/* Each takes its share of the row it is on, so answers that wrap stack evenly. */}
-        <Button grow variant="secondary" label={cancel} onPress={onCancel} />
+      {/* The answers at the trailing edge, as a Material dialog sets them, each as wide as its words. */}
+      <View className="flex-row flex-wrap justify-end gap-2 pt-3">
+        <Button variant="secondary" label={cancel} onPress={onCancel} />
         {alternative !== undefined && (
-          <Button
-            grow
-            variant="secondary"
-            label={alternative.label}
-            onPress={alternative.onPress}
-          />
+          <Button variant="secondary" label={alternative.label} onPress={alternative.onPress} />
         )}
-        <Button grow variant={tone} label={confirm} disabled={!ready} onPress={onConfirm} />
+        <Button variant={tone} label={confirm} disabled={!ready} onPress={onConfirm} />
       </View>
     </Animated.View>
   );

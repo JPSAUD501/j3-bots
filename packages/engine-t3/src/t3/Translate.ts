@@ -1704,7 +1704,14 @@ const questionOf = (question: EngineQuestion, index: number): WholeQuestion => (
       ? {}
       : { preview: option.preview.slice(0, 4000) }),
   })),
-  // The engine's own client takes a typed answer unless the question refuses one.
+  // The engine's own client takes a typed answer unless the question refuses
+  // one. **Read** at `bc0f04d`: the Claude adapter (`AskUserQuestion`, whose
+  // answer is free text, an "Other" included) and the Codex adapter
+  // (`item/tool/requestUserInput`, whose answers are strings) never set
+  // `allowCustomAnswer`, so their questions always take the operator's own
+  // words. Only providers whose question cannot hold free text refuse it, as
+  // an ACP elicitation form with fixed choices does; there the card keeps to
+  // its options, since the harness would have nowhere to put the words.
   acceptsText: question.allowCustomAnswer !== false,
   multiple: question.multiSelect ?? false,
 });

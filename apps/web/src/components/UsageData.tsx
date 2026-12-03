@@ -13,7 +13,7 @@ import { useHeldWhileClosing } from "../lib/useHeldWhileClosing";
 import type { ShellIntents } from "../shell/data";
 import { SwitchRow } from "./SettingsSection";
 import { Button } from "./ui/button";
-import { dialogBackdrop, screenDialog } from "./ui/dialog";
+import { dialogBackdrop, DialogHeader, DialogPortal, panelDialog } from "./ui/dialog";
 import { SkeletonRows } from "./ui/skeleton";
 
 // The server's switch for anonymous usage data (decision 0099), in the About
@@ -104,11 +104,11 @@ function SentDialog({
         if (!open) closed();
       }}
     >
-      <Dialog.Portal>
+      <DialogPortal>
         <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup
           aria-labelledby={titleId}
-          className={`${screenDialog} tablet:bottom-12 tablet:max-w-2xl`}
+          className={panelDialog({ size: "xl", phone: "page" })}
         >
           <SentPanel
             titleId={titleId}
@@ -117,7 +117,7 @@ function SentDialog({
             onClose={onClose}
           />
         </Dialog.Popup>
-      </Dialog.Portal>
+      </DialogPortal>
     </Dialog.Root>
   );
 }
@@ -137,20 +137,12 @@ export function SentPanel({
   const { t } = useI18n();
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex h-14 shrink-0 items-center border-b border-border ps-4 pe-2">
-        <h2 id={titleId} className="display-type truncate text-lg">
-          {t("usageData.sent.title")}
-        </h2>
-        <Button
-          variant="ghost-muted"
-          size="icon"
-          className="ms-auto"
-          onClick={onClose}
-          aria-label={t("usageData.sent.close")}
-        >
-          <XIcon />
-        </Button>
-      </header>
+      <DialogHeader
+        titleId={titleId}
+        title={t("usageData.sent.title")}
+        closeLabel={t("usageData.sent.close")}
+        onClose={onClose}
+      />
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4">
         <p className="text-sm text-muted-foreground">{t("usageData.sent.description")}</p>
         <SentList sent={sent} onRetry={onRetry} />

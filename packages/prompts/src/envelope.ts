@@ -210,7 +210,7 @@ export interface AskAnswer {
         readonly type: "answered";
         /** The options chosen, as the bot defined them. */
         readonly chosen: ReadonlyArray<{ readonly label: string; readonly value: string | null }>;
-        /** A typed answer, when the card allowed one and the operator wrote one. */
+        /** The operator's own words, instead of an option or beside one, when they wrote some. */
         readonly text: string | null;
       }
     /** The bot reads a dismissed card as "no". */
