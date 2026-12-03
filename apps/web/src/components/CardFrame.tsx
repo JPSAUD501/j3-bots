@@ -55,7 +55,7 @@ export function CardFrame({
         <span
           aria-hidden
           className={cn(
-            "flex size-7 shrink-0 items-center justify-center rounded-md transition-colors duration-(--duration-slow) [&_svg]:size-4",
+            "flex size-7 shrink-0 items-center justify-center rounded-md transition-colors duration-(--duration-slow)",
             blocked
               ? "bg-blocked-surface text-blocked"
               : attention

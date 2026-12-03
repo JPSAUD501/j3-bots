@@ -6,9 +6,8 @@ import { useId, useState } from "react";
 import { useI18n } from "../../../app/context";
 import { Button } from "../../../components/ui/button";
 import { Checkbox } from "../../../components/ui/checkbox";
-import { alertDialog, dialogBackdrop, dialogTitle } from "../../../components/ui/dialog";
+import { alertPanel, dialogBackdrop, dialogTitle } from "../../../components/ui/dialog";
 import { lineField } from "../../../components/ui/field";
-import { cn } from "../../../lib/cn";
 
 // What the browser forgets of the person's browsing: the visits of a span
 // of time, and the pages' cached files. The sign-ins stay, since the bots
@@ -46,7 +45,7 @@ export function ClearDataDialog({
     >
       <Dialog.Portal>
         <Dialog.Backdrop className={dialogBackdrop} />
-        <Dialog.Popup className={cn(alertDialog, "max-w-md p-5")}>
+        <Dialog.Popup className={alertPanel("md")}>
           {open && <Form command={command} onClose={onClose} onSignIns={onSignIns} />}
         </Dialog.Popup>
       </Dialog.Portal>

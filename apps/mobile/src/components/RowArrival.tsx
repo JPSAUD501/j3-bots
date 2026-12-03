@@ -3,6 +3,7 @@ import type { Avatar } from "@j3-bots/contracts";
 import {
   botPalette,
   easeOutCurve,
+  layout,
   motion,
   reanimatedSpring,
   resolveAvatar,
@@ -42,7 +43,7 @@ const easeOut = Easing.bezier(...easeOutCurve);
 const soft = reanimatedSpring(springs.soft);
 
 /** A row's avatar, in px, and how far its light reaches past it on each side. */
-const AVATAR = 40;
+const AVATAR = layout.rosterAvatar.touch;
 const REACH = 16;
 /**
  * The light, as the web draws it (`.row-light` in its `index.css`): a lamp

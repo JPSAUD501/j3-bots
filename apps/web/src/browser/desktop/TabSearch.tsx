@@ -12,6 +12,7 @@ import type { BarPresence } from "./presence/bar";
 import { SiteTile } from "./SiteTile";
 import { usePageNamer } from "./internal/InternalPage";
 import { tabName } from "./state";
+import { Icon } from "../../components/ui/icon";
 
 // Every tab, in a list to find one by its title, its site or the bots on
 // it: the strip's button opens it, and so does Ctrl+Shift+A. The tab picked
@@ -72,11 +73,11 @@ export function TabSearch({
   return (
     <Popover.Root open={open} onOpenChange={onOpen}>
       <Popover.Trigger
-        className="pressable-round mb-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground data-popup-open:bg-muted data-popup-open:text-foreground [&_svg]:size-4"
+        className="pressable-round mb-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground data-popup-open:bg-muted data-popup-open:text-foreground"
         aria-label={t("desktopBrowser.tabStrip.search")}
         title={`${t("desktopBrowser.tabStrip.search")} (${keys(onMac, "Ctrl", "Shift", "A")})`}
       >
-        <ChevronDownIcon />
+        <Icon icon={ChevronDownIcon} />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="end" sideOffset={6} className="z-50">
@@ -149,10 +150,7 @@ export function TabSearch({
                       </span>
                     </span>
                     {tab.private && (
-                      <EyeOffIcon
-                        aria-label={t("desktopBrowser.private")}
-                        className="size-3.5 shrink-0"
-                      />
+                      <Icon icon={EyeOffIcon} size="sm" label={t("desktopBrowser.private")} />
                     )}
                     {presence?.faces(tab.ref)}
                   </div>

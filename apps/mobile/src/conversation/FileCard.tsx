@@ -4,6 +4,7 @@ import { fileIcon, type FileIcon, showsImage } from "@j3-bots/client-runtime/pre
 import { useJ3Client } from "@j3-bots/client-runtime/react";
 import { fileDetail } from "@j3-bots/client-runtime/wording";
 import type { Attachment } from "@j3-bots/contracts";
+import type { IconSize } from "@j3-bots/design-tokens";
 import {
   File,
   FileArchive,
@@ -101,11 +102,11 @@ export function FileCard({ attachment }: { readonly attachment: Attachment }) {
 /** The icon of a file's kind. */
 function FileKindIcon({
   mediaType,
-  size = 16,
+  size = "md",
   color = "accent-muted-foreground",
 }: {
   readonly mediaType: string;
-  readonly size?: number;
+  readonly size?: IconSize;
   readonly color?: string;
 }) {
   return <Icon icon={kindIcons[fileIcon(mediaType)]} size={size} color={color} />;
@@ -300,7 +301,7 @@ function DocumentPreview({
   if (state === null || state._tag === "loading") return null;
   const icon = (
     <View className="flex-1 items-center justify-center">
-      <FileKindIcon mediaType={mediaType} size={20} />
+      <FileKindIcon mediaType={mediaType} size="lg" />
     </View>
   );
   const words = (text: string, mono = false) => (

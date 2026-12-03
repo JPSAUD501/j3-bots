@@ -109,7 +109,7 @@ export function SwipeToReply({
             style={mark}
             className="size-8 items-center justify-center rounded-full bg-muted"
           >
-            <Icon icon={Reply} size={18} color="accent-muted-foreground" />
+            <Icon icon={Reply} size="lg" color="accent-muted-foreground" />
           </AnimatedView>
         </View>
       )}

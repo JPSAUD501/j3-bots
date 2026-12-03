@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { pageOpens, pageTitle, pageWords } from "@j3-bots/client-runtime/presentation";
 import type { AskedPage } from "@j3-bots/contracts";
+import { type IconSize, iconSizes } from "@j3-bots/design-tokens";
 import { GlobeIcon } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 import { useI18n } from "../app/context";
 import { cn } from "../lib/cn";
 import { useLinkOpener } from "./linkOpener";
 import { InlineChipRemove, inlineDraftChip, inlineSentChip, inlineSentChipPress } from "./Quotes";
+import { Icon } from "./ui/icon";
 
 /**
  * A page of the browser a message asks its bot about (decision 0123), as a
@@ -18,7 +20,7 @@ import { InlineChipRemove, inlineDraftChip, inlineSentChip, inlineSentChipPress 
  */
 function usePageFace(
   page: AskedPage,
-  size: string,
+  size: IconSize,
 ): { readonly face: ReactNode; readonly tip: string } {
   const { t } = useI18n();
   const title = pageTitle(page);
@@ -30,9 +32,15 @@ function usePageFace(
       <>
         <span className="sr-only">{t("page.asking")}:</span>
         {page.icon === undefined ? (
-          <GlobeIcon aria-hidden className={cn(size, "shrink-0 opacity-70")} />
+          <Icon icon={GlobeIcon} size={size} className="opacity-70" />
         ) : (
-          <img alt="" src={page.icon} className={cn(size, "shrink-0 rounded-sm")} />
+          <img
+            alt=""
+            src={page.icon}
+            width={iconSizes[size]}
+            height={iconSizes[size]}
+            className="shrink-0 rounded-sm"
+          />
         )}
         {words !== null && <span className="min-w-0 truncate">{words}</span>}
         <span className={cn("min-w-0 truncate", words !== null && "max-w-[8em] opacity-70")}>
@@ -57,7 +65,7 @@ export function InlineDraftPage({
   readonly unavailable: boolean;
 }) {
   const { t } = useI18n();
-  const { face, tip } = usePageFace(page, "size-3.5");
+  const { face, tip } = usePageFace(page, "sm");
   return (
     <span title={tip} className={cn(inlineDraftChip, "max-w-64 gap-1")}>
       {face}
@@ -74,7 +82,7 @@ export function InlineDraftPage({
 export function InlineSentPage({ page }: { readonly page: AskedPage }) {
   const opener = useLinkOpener();
   const href = pageOpens(page);
-  const { face, tip } = usePageFace(page, "size-[1.05em]");
+  const { face, tip } = usePageFace(page, "md");
   if (!/^https?:\/\//iu.test(href)) {
     return (
       <span title={tip} className={inlineSentChip}>

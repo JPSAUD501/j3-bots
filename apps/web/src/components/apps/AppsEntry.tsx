@@ -3,8 +3,11 @@ import type { BotAppSummary } from "@j3-bots/contracts";
 import { LayoutGridIcon } from "lucide-react";
 import type { ReactElement } from "react";
 import { useI18n } from "../../app/context";
+import { cn } from "../../lib/cn";
 import { Button } from "../ui/button";
 import { Hint } from "../ui/tooltip";
+import { rosterEntry } from "../rosterEntry";
+import { Icon } from "../ui/icon";
 
 /**
  * The way into the Apps page, in the roster's footer with Settings: a row
@@ -37,10 +40,10 @@ export function AppsEntry({
       className={
         compact
           ? "data-selected:bg-muted data-selected:text-foreground"
-          : "w-full justify-start px-2 data-selected:bg-muted data-selected:text-foreground"
+          : cn(rosterEntry, "data-selected:bg-muted data-selected:text-foreground")
       }
     >
-      <LayoutGridIcon aria-hidden />
+      <Icon icon={LayoutGridIcon} />
       {!compact && (
         <>
           <span className="flex-1 text-start">{t("apps.entry")}</span>

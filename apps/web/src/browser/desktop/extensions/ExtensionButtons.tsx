@@ -17,6 +17,7 @@ import {
   useDesktopExtensions,
 } from "../../../live/desktopExtensions";
 import { control, popup } from "../controls";
+import { Icon } from "../../../components/ui/icon";
 
 // The extensions' buttons in the browser's bar, as Chrome has them: those
 // the person pinned, each with what its extension shows on the tab in front
@@ -150,7 +151,7 @@ export function ExtensionButtons({
           className={control}
           aria-label={t("desktopBrowser.extensions")}
         >
-          <PuzzleIcon />
+          <Icon icon={PuzzleIcon} />
         </MenuPrimitive.Trigger>
         <MenuPrimitive.Portal>
           <MenuPrimitive.Positioner side="bottom" align="end" sideOffset={6} className="z-50">
@@ -216,7 +217,7 @@ function ExtensionButton({
       aria-label={title}
       onClick={onPress}
     >
-      {icon === null ? <PuzzleIcon /> : <img alt="" src={icon} className="size-4" />}
+      {icon === null ? <Icon icon={PuzzleIcon} /> : <img alt="" src={icon} className="size-4" />}
       {badge !== "" && (
         <span
           aria-hidden

@@ -5,15 +5,16 @@ import { CheckIcon, ChevronRightIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import { touchTarget } from "../../lib/touchTarget";
+import { Icon } from "./icon";
 
 /** A menu row: compact for a mouse, the full touch target on a touch screen. */
 const item = cn(
-  "flex h-9 cursor-default items-center gap-2 rounded-md px-2.5 outline-none transition-colors duration-(--duration-fast) data-highlighted:bg-muted data-disabled:text-muted-foreground",
+  "flex h-8 cursor-default items-center gap-2 rounded-md px-2 outline-none transition-colors duration-(--duration-fast) data-highlighted:bg-muted data-disabled:text-muted-foreground",
   touchTarget,
 );
 
 const popup =
-  "min-w-48 origin-(--transform-origin) rounded-lg border border-border bg-surface p-1.5 text-sm shadow-overlay outline-none transition-[opacity,scale] duration-(--duration-pop) ease-pop data-starting-style:scale-90 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0 data-ending-style:duration-(--duration-fast) data-ending-style:ease-out";
+  "min-w-48 origin-(--transform-origin) rounded-lg border border-border bg-surface p-1 text-sm shadow-overlay outline-none transition-[opacity,scale] duration-(--duration-pop) ease-pop data-starting-style:scale-90 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0 data-ending-style:duration-(--duration-fast) data-ending-style:ease-out";
 
 export const Menu = MenuPrimitive.Root;
 export const MenuTrigger = MenuPrimitive.Trigger;
@@ -56,10 +57,7 @@ export function ContextMenuPopup({ children }: { children: ReactNode }) {
 }
 
 const leading = (icon: ReactNode, hint: boolean) => (
-  <span
-    aria-hidden
-    className={cn("flex shrink-0 text-muted-foreground [&_svg]:size-4", hint && "pt-0.5")}
-  >
+  <span aria-hidden className={cn("flex shrink-0 text-muted-foreground", hint && "pt-0.5")}>
     {icon}
   </span>
 );
@@ -104,7 +102,7 @@ export function MenuItem({
           <span className="max-w-56 text-xs text-muted-foreground">{hint}</span>
         )}
       </span>
-      {checked === true && <CheckIcon aria-hidden className="size-4 shrink-0" />}
+      {checked === true && <Icon icon={CheckIcon} />}
     </MenuPrimitive.Item>
   );
 }
@@ -128,7 +126,7 @@ export function MenuSubmenu({
       <MenuPrimitive.SubmenuTrigger className={cn(item, "data-popup-open:bg-muted")}>
         {icon !== undefined && leading(icon, false)}
         <span className="min-w-0 flex-1">{label}</span>
-        <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        <Icon icon={ChevronRightIcon} className="text-muted-foreground" />
       </MenuPrimitive.SubmenuTrigger>
       <MenuPrimitive.Portal>
         <MenuPrimitive.Positioner side="right" align="start" sideOffset={4} className="z-50">

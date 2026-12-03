@@ -6,6 +6,7 @@ import { useI18n } from "../app/context";
 import { usePreferences } from "../preferences/preferences";
 import { usePickTheme, useShownThemes } from "../themes/ThemeRuntime";
 import { Button } from "./ui/button";
+import { Icon } from "./ui/icon";
 
 /**
  * A bot's offer of a theme, under its message (decision 0104): saving a theme
@@ -32,7 +33,7 @@ export function ApplyThemeOffer({ themeId }: { readonly themeId: ThemeId }) {
   if (offer._tag === "in-use") {
     return (
       <p className="flex max-w-(--layout-bubble-width) items-center gap-1.5 ps-1 text-xs text-muted-foreground">
-        <CheckIcon aria-hidden className="size-3.5 shrink-0" />
+        <Icon icon={CheckIcon} size="sm" />
         {t("message.offer.applyTheme.inUse")}
       </p>
     );
@@ -41,7 +42,7 @@ export function ApplyThemeOffer({ themeId }: { readonly themeId: ThemeId }) {
   const palette = themePalettes(choice.definition)[appearance];
   return (
     <Button variant="outline" size="sm" onClick={() => void pickTheme(choice.id)}>
-      <PaletteIcon aria-hidden />
+      <Icon icon={PaletteIcon} size="sm" />
       {t("message.offer.applyTheme")}
       {/* The theme's own canvas and accent, so it is seen before it is applied. */}
       <span

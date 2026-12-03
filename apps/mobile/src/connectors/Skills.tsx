@@ -50,7 +50,7 @@ export function SkillsSection({
   const state = useSkills();
   const groups = state._tag === "ready" ? skillGroups(state.value, bots) : null;
   return (
-    <Section open title={t("skills.title")}>
+    <Section title={t("skills.title")}>
       <Quiet>{t("skills.hint")}</Quiet>
       {groups === null ? (
         <SkeletonRows count={2} />
@@ -59,7 +59,10 @@ export function SkillsSection({
       ) : (
         groups.map((group) => (
           <View key={scopeKey(group.scope)} className="gap-1">
-            <Text accessibilityRole="header" className="pt-1 text-xs text-muted-foreground">
+            <Text
+              accessibilityRole="header"
+              className="pt-1 text-xs font-medium text-muted-foreground"
+            >
               {skillScopeText(group.scope, bots, ctx.i18n)}
             </Text>
             {group.skills.map((skill) => (
@@ -119,7 +122,7 @@ export function SkillScreen({ navigation, route }: NativeStackScreenProps<Screen
 
   if (skill === null) {
     return (
-      <View className="flex-1 bg-background px-4 pt-4">
+      <View className="flex-1 bg-background px-5 pt-4">
         {state._tag === "ready" ? <Quiet>{t("skills.loadFailed")}</Quiet> : <SkeletonRows />}
       </View>
     );
@@ -152,7 +155,12 @@ export function SkillScreen({ navigation, route }: NativeStackScreenProps<Screen
     <ScrollView
       className="flex-1 bg-background"
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ gap: 20, padding: 16, paddingBottom: insets.bottom + 24 }}
+      contentContainerStyle={{
+        gap: 20,
+        paddingHorizontal: 20,
+        paddingTop: 16,
+        paddingBottom: insets.bottom + 24,
+      }}
     >
       <View className="flex-row items-start gap-3">
         <View className="size-9 items-center justify-center rounded-md bg-muted">

@@ -117,7 +117,7 @@ describe("the pinned band", () => {
 describe("rosterSizes", () => {
   it("keeps the design's heights at the default font size", () => {
     expect(sizes).toEqual({
-      row: 64,
+      row: 68,
       titleLine: 16,
       section: 48,
       empty: 40,
@@ -132,7 +132,7 @@ describe("rosterSizes", () => {
     expect(large.section).toBe(38 + 26);
     expect(large.pinCell).toBe(64 + 8 + 38);
     expect(rosterSizes({ base: 18, sm: 17, xs: 14 })).toMatchObject({
-      row: 64,
+      row: 68,
       section: 48,
       backstage: 56,
     });

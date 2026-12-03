@@ -306,10 +306,10 @@ export function useConversationStage(rows: ReadonlyArray<TimelineItem>) {
  */
 export function useEntryWidths(column: number) {
   return useMemo(() => {
-    const { max, bubbleShare, cardShare } = layout.entryWidth;
+    const { bubbleMax, cardMax, bubbleShare, cardShare } = layout.entryWidth;
     return {
-      bubble: Math.min(max, column * bubbleShare),
-      card: Math.min(max, column * cardShare),
+      bubble: Math.min(bubbleMax, column * bubbleShare),
+      card: Math.min(cardMax, column * cardShare),
       column,
     };
   }, [column]);
@@ -970,7 +970,7 @@ export const Row = memo(function Row({
     case "divider":
       return (
         <AnimatedView {...entering}>
-          <Text className="py-2 text-center text-2xs text-muted-foreground">
+          <Text className="py-3 text-center text-2xs font-medium text-muted-foreground">
             {dividerTime(row.at, ctx)}
           </Text>
         </AnimatedView>

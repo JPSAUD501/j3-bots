@@ -92,7 +92,7 @@ export function SectionHeader({
       {folded && unread && <View className="mb-1.5 size-1.5 rounded-pill bg-accent" />}
       <View className="flex-1" />
       <Animated.View style={turning}>
-        <Icon icon={ChevronDown} size={16} color="accent-muted-foreground" />
+        <Icon icon={ChevronDown} color="accent-muted-foreground" />
       </Animated.View>
     </PressScale>
   );

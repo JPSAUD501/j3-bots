@@ -116,7 +116,7 @@ export function UpdatePromptModal({ blocked }: { readonly blocked: boolean }) {
           className="max-h-[85%] w-full max-w-sm rounded-xl border border-border bg-surface"
           style={{ elevation: OVERLAY_ELEVATION }}
         >
-          <ScrollView contentContainerClassName="gap-3 p-6">
+          <ScrollView contentContainerClassName="gap-3 p-5">
             <Body blocked={blocked} run={state.run} />
           </ScrollView>
         </Animated.View>

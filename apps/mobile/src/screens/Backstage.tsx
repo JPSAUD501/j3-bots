@@ -7,7 +7,7 @@ import {
 } from "@j3-bots/client-runtime/presentation";
 import { useJ3Client, usePairs, useReadable } from "@j3-bots/client-runtime/react";
 import type { RosterItem } from "@j3-bots/contracts";
-import { motion, reanimatedSpring, springs } from "@j3-bots/design-tokens";
+import { layout, motion, reanimatedSpring, springs } from "@j3-bots/design-tokens";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Theater } from "lucide-react-native";
 import { useLayoutEffect, useState } from "react";
@@ -149,19 +149,23 @@ function BackstageItem({ item }: { readonly item: RosterItem }) {
         onPress={() => openConversation(rosterKeyOf(item))}
         onPressIn={() => setPressed(true)}
         onPressOut={() => setPressed(false)}
-        className="min-h-(--layout-row-touch) flex-row items-center gap-3 rounded-lg px-2 py-2 active:bg-muted"
+        className="min-h-(--layout-row-touch) flex-row items-center gap-3 rounded-lg px-3 py-2 active:bg-muted"
       >
         {item._tag === "bot" ? (
           <LiveBotAvatar
             bot={item.bot}
             unread={item.unread}
             lastEntry={item.lastEntry}
-            size={40}
+            size={layout.rosterAvatar.touch}
             ground={ground}
             markPrimary
           />
         ) : (
-          <RoomAvatar size={40} ground={ground} members={roomAvatarMembers(item.room, bots)} />
+          <RoomAvatar
+            size={layout.rosterAvatar.touch}
+            ground={ground}
+            members={roomAvatarMembers(item.room, bots)}
+          />
         )}
         <View className="min-w-0 flex-1 gap-0.5">
           <Text numberOfLines={1} className="text-base font-medium text-foreground">

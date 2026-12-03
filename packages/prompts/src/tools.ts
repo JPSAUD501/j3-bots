@@ -340,9 +340,6 @@ const AskInput = toolInput({
     Schema.Array(AskOption).check(Schema.isMinLength(1), Schema.isMaxLength(6)),
     "One to six steps you will take the moment one is picked.",
   ),
-  allow_custom: Schema.optionalKey(
-    described(Schema.Boolean, "Also accept a typed answer. Defaults to false."),
-  ),
   multi_select: Schema.optionalKey(
     described(Schema.Boolean, "Allow more than one option. Defaults to false."),
   ),
@@ -1519,6 +1516,7 @@ export const tools = {
       "Use it when a wrong guess would cost something real or only they know the answer; otherwise decide, and say what you assumed.",
       "List only steps you will take the moment one is picked, each worded as what happens next; none of them is 'you decide' or a task for your user. Context longer than the question goes in a `say` before it.",
       "A conversational question ends a `say` instead.",
+      "Your user can always answer in their own words instead of an option, or add a note beside one: read that as their answer, and act on it.",
       "Calling it ends your turn: their answer arrives as your next turn, and a dismissed card means no. Do not ask the same thing again.",
       "Not in a routine run: put the question in a `say` there.",
       BOT_ONLY,

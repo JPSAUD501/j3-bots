@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { ComponentRef, ReactNode, Ref } from "react";
+import { Children, type ComponentRef, isValidElement, type ReactNode, type Ref } from "react";
 import { View } from "react-native";
 import { displaySpacing, Text } from "../text.tsx";
 
@@ -26,7 +26,7 @@ export function Profile({
   readonly headingRef?: Ref<ComponentRef<typeof Text>>;
 }) {
   return (
-    <View className="items-center px-6 pt-6 pb-2">
+    <View className="items-center px-5 pt-6 pb-2">
       {picture}
       <View className="mt-3 max-w-full flex-row items-center gap-2">
         <Text
@@ -47,7 +47,12 @@ export function Profile({
       </View>
       {lines}
       {children !== undefined && (
-        <View className="mt-4 flex-row flex-wrap justify-center gap-2">{children}</View>
+        // Side by side and alike, each as wide as the other, as a profile's actions are.
+        <View className="mt-4 w-full flex-row justify-center gap-2">
+          {Children.map(children, (action) =>
+            isValidElement(action) ? <View className="max-w-40 flex-1">{action}</View> : null,
+          )}
+        </View>
       )}
     </View>
   );

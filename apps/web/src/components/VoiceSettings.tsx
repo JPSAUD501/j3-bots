@@ -41,7 +41,9 @@ import { Section, SwitchRow } from "./SettingsSection";
 import { Button } from "./ui/button";
 import { ChoiceIndicator, choiceRow } from "./ui/choice";
 import { lineField } from "./ui/field";
+import { Select } from "./ui/select";
 import { SkeletonRows } from "./ui/skeleton";
+import { Icon } from "./ui/icon";
 
 const providers = CloudVoiceProvider.literals;
 const isProvider = Schema.is(CloudVoiceProvider);
@@ -153,12 +155,11 @@ function VoiceForm({
     <>
       {ready === false && (
         <p className="flex items-start gap-2 rounded-md bg-muted px-3 py-2 text-sm">
-          <InfoIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+          <Icon icon={InfoIcon} className="mt-0.5 text-muted-foreground" />
           {dictationBlockWords("setup", i18n)}
         </p>
       )}
-      <Section title={t("voice.service")}>
-        <p className="-mt-1 text-2xs text-muted-foreground">{t("voice.service.description")}</p>
+      <Section title={t("voice.service")} description={t("voice.service.description")}>
         <RadioGroup
           aria-label={t("voice.service")}
           value={provider ?? "none"}
@@ -167,7 +168,7 @@ function VoiceForm({
             else if (isProvider(picked)) onChange({ provider: picked });
           }}
           readOnly={readOnly}
-          className="flex flex-col gap-1.5"
+          className="flex flex-col gap-2"
         >
           {[...providers, "none" as const].map((option) => (
             <Radio.Root key={option} value={option} className={choice}>
@@ -211,7 +212,7 @@ function VoiceForm({
           <label htmlFor={languageId} className="text-xs">
             {t("voice.language")}
           </label>
-          <select
+          <Select
             id={languageId}
             value={shown.language}
             aria-readonly={readOnly}
@@ -221,7 +222,6 @@ function VoiceForm({
                 onChange({ language: picked });
               }
             }}
-            className={lineField}
           >
             <option value="auto">{t("voice.language.auto")}</option>
             {languages.map(({ code, name }) => (
@@ -229,7 +229,7 @@ function VoiceForm({
                 {name}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       </Section>
       <Section title={t("voice.phone")}>
@@ -241,7 +241,7 @@ function VoiceForm({
             else if (picked === "service" && provider !== null) onChange({ place: provider });
           }}
           readOnly={readOnly}
-          className="flex flex-col gap-1.5"
+          className="flex flex-col gap-2"
         >
           {phoneChoices.map((option) => (
             <Radio.Root
@@ -265,9 +265,10 @@ function VoiceForm({
       </Section>
       <Collapsible.Root className="flex flex-col gap-3">
         <Collapsible.Trigger className="pressable group -ms-2 flex min-h-8 items-center gap-1.5 self-start rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
-          <ChevronRightIcon
-            aria-hidden
-            className="size-3.5 transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90 rtl:-scale-x-100"
+          <Icon
+            icon={ChevronRightIcon}
+            size="sm"
+            className="transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90 rtl:-scale-x-100"
           />
           {t("voice.more")}
         </Collapsible.Trigger>
@@ -339,7 +340,7 @@ function Words({
                 }}
                 className="flex size-5 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground aria-disabled:opacity-50"
               >
-                <XIcon aria-hidden className="size-3.5" />
+                <Icon icon={XIcon} size="sm" />
               </button>
             </li>
           ))}
@@ -410,7 +411,7 @@ function CloudKey({
     <div className="flex flex-col gap-1.5">
       {saved ? (
         <div className="flex items-center gap-2">
-          <CheckIcon aria-hidden className="size-4 shrink-0 text-success" />
+          <Icon icon={CheckIcon} className="text-success" />
           <p className="me-auto text-sm">{t("voice.cloud.key.saved")}</p>
           <Button
             variant="ghost"
@@ -434,7 +435,7 @@ function CloudKey({
               className="inline-flex items-center gap-0.5 text-xs underline underline-offset-2"
             >
               {t("voice.cloud.key.get")}
-              <ExternalLinkIcon aria-hidden className="size-3" />
+              <Icon icon={ExternalLinkIcon} size="xs" />
             </a>
           </div>
           <form
@@ -501,7 +502,7 @@ function OpenRouterModel({
       <label htmlFor={fieldId} className="text-xs">
         {t("voice.cloud.model")}
       </label>
-      <select
+      <Select
         id={fieldId}
         value={value ?? ""}
         aria-readonly={readOnly}
@@ -509,7 +510,6 @@ function OpenRouterModel({
           const picked = answer.value.find((model) => model.id === event.currentTarget.value);
           if (!readOnly && picked !== undefined) onChange(picked.id);
         }}
-        className={lineField}
       >
         {value === null && (
           <option value="" disabled>
@@ -521,7 +521,7 @@ function OpenRouterModel({
             {model.name}
           </option>
         ))}
-      </select>
+      </Select>
     </div>
   );
 }
@@ -640,9 +640,9 @@ export function VoiceTest({
           }}
         >
           {busy ? (
-            <LoaderCircleIcon aria-hidden className="motion-safe:animate-spin" />
+            <Icon icon={LoaderCircleIcon} size="sm" className="motion-safe:animate-spin" />
           ) : (
-            <MicIcon aria-hidden />
+            <Icon icon={MicIcon} size="sm" />
           )}
           {t("voice.test")}
         </Button>

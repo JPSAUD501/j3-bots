@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../app/context";
 import { cn } from "../lib/cn";
 import { Button } from "./ui/button";
+import { Icon } from "./ui/icon";
 
 /** How long the button says Copied before it offers Copy again, in ms. */
 const COPIED_FOR = 2000;
@@ -81,7 +82,7 @@ export function CommandLine({
             aria-label={result === "copied" ? t("firstRun.connect.copied") : copyLabel}
             onClick={copy}
           >
-            {result === "copied" ? <CheckIcon /> : <CopyIcon />}
+            {result === "copied" ? <Icon icon={CheckIcon} /> : <Icon icon={CopyIcon} />}
             {result === "copied" ? t("firstRun.connect.copied") : t("commandLine.copy")}
           </Button>
         ) : (
@@ -91,7 +92,7 @@ export function CommandLine({
             aria-label={result === "copied" ? t("firstRun.connect.copied") : copyLabel}
             onClick={copy}
           >
-            {result === "copied" ? <CheckIcon /> : <CopyIcon />}
+            {result === "copied" ? <Icon icon={CheckIcon} /> : <Icon icon={CopyIcon} />}
           </Button>
         )}
       </span>

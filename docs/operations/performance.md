@@ -45,7 +45,7 @@ It then opens every subscription a client opens and runs one turn: the operator'
 | Budget | Measured when set |
 | --- | --- |
 | A conversation's first frame (its newest hundred entries): 55,000 B | 50,181 B |
-| The roster's first frame: 10,000 B | 9,075 B |
+| The roster's first frame: 11,000 B | 10,018 B |
 | Everything every subscription sends through the turn: 20,500 B | 18,749 B |
 
 It also fails when a subscription sends a frame that repeats the one before it, byte for byte: that is a change sent whole for nothing.

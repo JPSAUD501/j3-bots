@@ -3,7 +3,13 @@ import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { useState, type ReactElement, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import { Button } from "./button";
-import { alertDialog, dialogBackdrop, dialogTitle } from "./dialog";
+import {
+  alertPanel,
+  dialogActions,
+  dialogBackdrop,
+  dialogDescription,
+  dialogTitle,
+} from "./dialog";
 
 interface ConfirmProps {
   /** The button that opens the question, as an element to render the trigger with. */
@@ -49,12 +55,10 @@ export function ConfirmDialog({
     <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={cn(dialogBackdrop, "z-50")} />
-        <AlertDialog.Popup className={cn(alertDialog, "z-50 max-w-sm gap-2 p-5")}>
+        <AlertDialog.Popup className={cn(alertPanel("sm"), "z-50")}>
           <AlertDialog.Title className={dialogTitle}>{title}</AlertDialog.Title>
-          <AlertDialog.Description className="text-sm text-muted-foreground">
-            {body}
-          </AlertDialog.Description>
-          <div className="mt-3 flex flex-wrap justify-end gap-2">
+          <AlertDialog.Description className={dialogDescription}>{body}</AlertDialog.Description>
+          <div className={dialogActions}>
             <AlertDialog.Close render={<Button />}>{cancel}</AlertDialog.Close>
             <AlertDialog.Close
               render={<Button variant={tone === "destructive" ? "destructive" : "primary"} />}
@@ -89,12 +93,10 @@ export function Confirm({
       <AlertDialog.Trigger render={trigger}>{children}</AlertDialog.Trigger>
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={cn(dialogBackdrop, "z-50")} />
-        <AlertDialog.Popup className={cn(alertDialog, "z-50 max-w-sm gap-2 p-5")}>
+        <AlertDialog.Popup className={cn(alertPanel("sm"), "z-50")}>
           <AlertDialog.Title className={dialogTitle}>{title}</AlertDialog.Title>
-          <AlertDialog.Description className="text-sm text-muted-foreground">
-            {body}
-          </AlertDialog.Description>
-          <div className="mt-3 flex flex-wrap justify-end gap-2">
+          <AlertDialog.Description className={dialogDescription}>{body}</AlertDialog.Description>
+          <div className={dialogActions}>
             <AlertDialog.Close render={<Button />}>{cancel}</AlertDialog.Close>
             <AlertDialog.Close render={<Button variant="destructive" />} onClick={onConfirm}>
               {confirm}

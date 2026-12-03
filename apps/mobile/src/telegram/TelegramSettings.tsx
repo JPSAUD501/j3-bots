@@ -26,7 +26,7 @@ export function TelegramSettings() {
   if (telegram === null) return null;
   if (telegram._tag === "loading") {
     return (
-      <Section open>
+      <Section>
         <SkeletonRows />
       </Section>
     );
@@ -67,7 +67,7 @@ function useRun() {
 function SetupSection({ hub }: { readonly hub: TelegramHub | null }) {
   const { t } = usePresentation().i18n;
   return (
-    <Section open title={t("telegram.setup.title")}>
+    <Section title={t("telegram.setup.title")}>
       <TelegramSetup hub={hub} />
     </Section>
   );
@@ -87,7 +87,7 @@ function HubSection({ hub }: { readonly hub: TelegramHub }) {
   const trouble =
     hub.state === "active" ? null : stateWord({ state: hub.state, blocked: false }, i18n);
   return (
-    <Section open title={t("telegram.settings.hub")}>
+    <Section title={t("telegram.settings.hub")}>
       <View className="gap-0.5">
         <Text className="text-base text-foreground">
           {t("telegram.settings.hubIs", { username: hub.username })}
@@ -123,7 +123,7 @@ function AccountSection({ account }: { readonly account: TelegramAccount }) {
   const confirm = useConfirm();
   const run = useRun();
   return (
-    <Section open title={t("telegram.settings.account")}>
+    <Section title={t("telegram.settings.account")}>
       <Text className="text-base text-foreground">
         {account.username === null
           ? t("telegram.settings.linkedAs", { name: account.name })
@@ -164,7 +164,7 @@ function BotsSection({
 }) {
   const { t } = usePresentation().i18n;
   return (
-    <Section open title={t("telegram.settings.bots")}>
+    <Section title={t("telegram.settings.bots")}>
       {bots.length === 0 ? (
         <Quiet>{t("telegram.settings.noBots")}</Quiet>
       ) : (

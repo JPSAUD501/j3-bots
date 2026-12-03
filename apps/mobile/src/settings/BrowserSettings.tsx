@@ -80,7 +80,7 @@ function SitesSection({
     );
   };
   return (
-    <Section open title={t("settings.siteSignIns.sites")}>
+    <Section title={t("settings.siteSignIns.sites")}>
       {signIns === null ? (
         <SkeletonRows />
       ) : signIns.status !== "ready" ? (

@@ -9,7 +9,7 @@ import { touchTarget } from "../../lib/touchTarget";
 
 const buttonVariants = cva(
   [
-    "pressable inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-pill border font-semibold text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+    "pressable inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-pill border font-semibold text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
     touchTarget,
   ],
   {
@@ -34,7 +34,7 @@ const buttonVariants = cva(
         sm: "h-8 px-3 text-xs",
         icon: "pressable-round size-9",
         "icon-sm": "pressable-round size-8",
-        "icon-pill": "pressable-round size-8",
+        "icon-pill": "pressable-round size-9",
       },
     },
   },

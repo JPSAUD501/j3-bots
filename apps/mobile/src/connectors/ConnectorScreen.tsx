@@ -212,7 +212,7 @@ function Page({ children }: { readonly children: ReactNode }) {
     <ScrollView
       className="flex-1 bg-background"
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ gap: 24, padding: 16, paddingBottom: 24 }}
+      contentContainerStyle={{ gap: 24, paddingHorizontal: 20, paddingVertical: 24 }}
     >
       {children}
     </ScrollView>

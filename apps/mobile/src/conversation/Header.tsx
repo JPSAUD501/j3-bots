@@ -2,6 +2,7 @@
 import { useTurnAnnouncement } from "@j3-bots/client-runtime/react";
 import { memberList } from "@j3-bots/client-runtime/wording";
 import type { RosterItem, WorkFoldEntry } from "@j3-bots/contracts";
+import { layout } from "@j3-bots/design-tokens";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { useState } from "react";
 import { AccessibilityInfo, Pressable, View } from "react-native";
@@ -65,7 +66,7 @@ export function ConversationHeader({
   // The block with the name keeps 4 px above and below its lines, so a
   // second line clears the border at the largest font sizes, where the header grows.
   return (
-    <View className="min-h-12 flex-row items-center gap-1 border-b border-border px-2">
+    <View className="min-h-14 flex-row items-center gap-1 border-b border-border px-2">
       {onBack !== null && (
         <Pressable
           accessibilityRole="button"
@@ -73,7 +74,7 @@ export function ConversationHeader({
           onPress={onBack}
           className="size-11 items-center justify-center"
         >
-          <Icon icon={ChevronLeft} size={20} color="accent-foreground" />
+          <Icon icon={ChevronLeft} size="lg" color="accent-foreground" />
         </Pressable>
       )}
       <Pressable
@@ -90,23 +91,23 @@ export function ConversationHeader({
             <LiveBotAvatar
               bot={item.bot}
               lastEntry={item.lastEntry}
-              size={28}
+              size={layout.headerAvatar}
               ground={ground}
               markPrimary
             />
           </View>
         ) : (
-          <AvatarStack size={28} ground={ground} members={roomAvatarMembers(item.room, bots)} />
+          <AvatarStack size={32} ground={ground} members={roomAvatarMembers(item.room, bots)} />
         )}
         <View className="min-w-0 flex-1">
           <View className="flex-row items-center gap-0.5">
             <Text numberOfLines={1} className="shrink text-base font-medium text-foreground">
               {name}
             </Text>
-            <Icon icon={ChevronRight} size={14} color="accent-muted-foreground" />
+            <Icon icon={ChevronRight} size="sm" color="accent-muted-foreground" />
           </View>
           {under !== null && (
-            <Text numberOfLines={1} className="text-2xs text-muted-foreground">
+            <Text numberOfLines={1} className="text-xs text-muted-foreground">
               {under}
             </Text>
           )}

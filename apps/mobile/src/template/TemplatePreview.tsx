@@ -66,7 +66,7 @@ function Folded({
             </Text>
           )}
         </View>
-        <Icon icon={open ? ChevronDown : ChevronRight} size={14} color="accent-muted-foreground" />
+        <Icon icon={open ? ChevronDown : ChevronRight} size="sm" color="accent-muted-foreground" />
       </PressScale>
       {open && (
         <Text
@@ -122,13 +122,13 @@ export function TemplatePreview({
         )}
       </View>
 
-      <Section open title={t("template.job")}>
+      <Section title={t("template.job")}>
         <Text selectable className="text-base text-foreground">
           {job === "" ? t("template.job.empty") : job}
         </Text>
       </Section>
 
-      <Section open title={t("template.skills")}>
+      <Section title={t("template.skills")}>
         {template.skills.length === 0 ? (
           <Quiet>{t("template.skills.none")}</Quiet>
         ) : (
@@ -138,7 +138,7 @@ export function TemplatePreview({
         )}
       </Section>
 
-      <Section open title={t("template.routines")}>
+      <Section title={t("template.routines")}>
         {template.routines.length === 0 ? (
           <Quiet>{t("template.routines.none")}</Quiet>
         ) : (

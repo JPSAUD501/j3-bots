@@ -47,6 +47,7 @@ import { cardFace, cardRegion, useBotCard } from "./BotCard";
 import { type RosterMenuContext, RosterItemRows, SectionRowsOf, WithMenu } from "./RosterMenu";
 import { RosterRow } from "./RosterRow";
 import { Button } from "./ui/button";
+import { Icon } from "./ui/icon";
 
 const isSelected = (item: RosterItem, selected: RosterItemKey | null) =>
   item._tag === "bot"
@@ -121,7 +122,7 @@ function PinnedTile({ item, selected, render, ...props }: PinnedTileProps) {
   const card = useBotCard(bot.id);
   const own: ComponentProps<"button"> & DataAttributes = {
     className:
-      "group/row pressable flex w-full flex-col items-center gap-1.5 rounded-lg px-1 pt-2.5 pb-2 hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent data-selected:bg-muted",
+      "group/row pressable flex w-full flex-col items-center gap-1.5 rounded-lg pt-2 pb-2 hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent data-selected:bg-muted",
     type: render ? undefined : "button",
     "data-selected": selected ? "" : undefined,
     "aria-current": selected ? "page" : undefined,
@@ -133,7 +134,7 @@ function PinnedTile({ item, selected, render, ...props }: PinnedTileProps) {
         <span
           {...card.hover}
           {...cardFace}
-          className="[--avatar-cutout:var(--sidebar)] group-hover/row:[--avatar-cutout:var(--row-hover)] group-data-selected/row:[--avatar-cutout:var(--muted)]"
+          className="flex h-15 items-end justify-center [--avatar-cutout:var(--sidebar)] group-hover/row:[--avatar-cutout:var(--row-hover)] group-data-selected/row:[--avatar-cutout:var(--muted)]"
         >
           <AvatarMarks primary={bot.primary} size={52}>
             <LiveBotAvatar bot={bot} unread={item.unread} lastEntry={item.lastEntry} size={52} />
@@ -234,7 +235,10 @@ export function PinnedStrip({
               rows={
                 <>
                   {tile._tag === "app" ? (
-                    <MenuItem icon={<PinOffIcon />} onClick={() => actions.unpinApp(tile.app.id)}>
+                    <MenuItem
+                      icon={<Icon icon={PinOffIcon} />}
+                      onClick={() => actions.unpinApp(tile.app.id)}
+                    >
                       {t("roster.unpin")}
                     </MenuItem>
                   ) : (
@@ -293,12 +297,12 @@ function MoveRows({
   return (
     <>
       {onLeft !== null && (
-        <MenuItem icon={<ArrowLeftIcon />} onClick={onLeft}>
+        <MenuItem icon={<Icon icon={ArrowLeftIcon} />} onClick={onLeft}>
           {t("roster.moveLeft")}
         </MenuItem>
       )}
       {onRight !== null && (
-        <MenuItem icon={<ArrowRightIcon />} onClick={onRight}>
+        <MenuItem icon={<Icon icon={ArrowRightIcon} />} onClick={onRight}>
           {t("roster.moveRight")}
         </MenuItem>
       )}
@@ -307,7 +311,7 @@ function MoveRows({
 }
 
 const tileClass =
-  "group/row pressable flex w-full flex-col items-center gap-1.5 rounded-lg px-1 pt-2.5 pb-2 hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent data-selected:bg-muted";
+  "group/row pressable flex w-full flex-col items-center gap-1.5 rounded-lg pt-2 pb-2 hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent data-selected:bg-muted";
 
 interface PinnedRoomProps extends useRender.ComponentProps<"button"> {
   readonly item: RoomItem;
@@ -327,7 +331,7 @@ function PinnedRoom({ item, selected, render, ...props }: PinnedRoomProps) {
     "data-roster-row": rosterKeyText(rosterKeyOf(item)),
     children: (
       <>
-        <span className="flex size-13 items-center justify-center">
+        <span className="flex h-15 w-13 items-end justify-center">
           <RoomAvatar members={memberAvatarsOf(item, bots)} size={52} />
         </span>
         <span className="flex max-w-full items-center gap-1">
@@ -359,7 +363,7 @@ function PinnedApp({ app, selected, render, ...props }: PinnedAppProps) {
     "aria-current": selected ? "page" : undefined,
     children: (
       <>
-        <span className="flex size-13 items-center justify-center">
+        <span className="flex h-15 w-13 items-end justify-center">
           <AppTile app={app} size={46} />
         </span>
         <span className="max-w-full truncate text-xs font-medium">{app.name}</span>
@@ -404,7 +408,7 @@ function SectionNameField({
           onDone(null);
         }
       }}
-      className="h-8 w-full rounded-md bg-muted px-2.5 text-xs font-semibold text-foreground outline-2 outline-accent"
+      className="h-8 w-full rounded-md bg-muted px-3 text-xs font-semibold text-foreground outline-2 outline-accent"
     />
   );
 }
@@ -441,7 +445,7 @@ export function SectionBlock({
   children: ReactNode;
 }) {
   const { t } = useI18n();
-  const Chevron = folded ? ChevronRightIcon : ChevronDownIcon;
+  const chevron = folded ? ChevronRightIcon : ChevronDownIcon;
   const bodyId = `roster-section-${section.id}`;
   return (
     <section aria-label={section.name} className="mt-2">
@@ -467,9 +471,9 @@ export function SectionBlock({
             aria-expanded={!folded}
             aria-controls={bodyId}
             onClick={() => onFold(!folded)}
-            className="pressable flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-md ps-2.5 pe-10 text-start text-xs font-semibold text-muted-foreground hover:bg-row-hover hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+            className="pressable flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-md ps-3 pe-10 text-start text-xs font-semibold text-muted-foreground hover:bg-row-hover hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
           >
-            <Chevron aria-hidden className="size-3.5 shrink-0" />
+            <Icon icon={chevron} size="sm" />
             <span className="truncate">{section.name}</span>
             {folded && unread && (
               <span className="size-1.5 shrink-0 rounded-pill bg-accent">
@@ -482,7 +486,7 @@ export function SectionBlock({
       {!folded && (
         <div id={bodyId}>
           {children ?? (
-            <p className="px-2.5 py-2 ps-7 text-xs text-muted-foreground italic">
+            <p className="py-2 ps-8 pe-3 text-xs text-muted-foreground">
               {t("roster.section.empty")}
             </p>
           )}
@@ -513,9 +517,9 @@ export function BackstageRow({
     <button
       type="button"
       onClick={onOpen}
-      className="pressable mt-2 flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-start text-sm text-muted-foreground hover:bg-row-hover hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent pointer-coarse:h-(--layout-touch-target)"
+      className="pressable mt-2 flex h-10 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-start text-sm text-muted-foreground hover:bg-row-hover hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent pointer-coarse:h-(--layout-touch-target)"
     >
-      <TheaterIcon aria-hidden className="size-4 shrink-0" />
+      <Icon icon={TheaterIcon} />
       <span className="min-w-0 flex-1 truncate tabular-nums">
         {t("backstage.row", { count: items.length + pairs })}
       </span>
@@ -524,7 +528,7 @@ export function BackstageRow({
           <span className="sr-only">{t("roster.unread")}</span>
         </span>
       )}
-      <ChevronRightIcon aria-hidden className="size-4 shrink-0" />
+      <Icon icon={ChevronRightIcon} />
     </button>
   );
 }
@@ -561,14 +565,14 @@ export function Backstage({
           aria-label={t("backstage.back")}
           onClick={onBack}
         >
-          <ChevronLeftIcon />
+          <Icon icon={ChevronLeftIcon} />
         </Button>
         <h2 id="roster-backstage-title" className="text-sm font-semibold">
           {t("backstage.title")}
         </h2>
       </div>
       {items.length === 0 && between === null ? (
-        <p className="px-2.5 py-6 text-center text-sm text-muted-foreground">
+        <p className="px-3 py-6 text-center text-sm text-muted-foreground">
           {t("backstage.empty")}
         </p>
       ) : (

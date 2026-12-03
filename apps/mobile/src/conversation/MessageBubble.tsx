@@ -279,7 +279,7 @@ export function MessageBubble({
             ? { maxWidth: bubbleWidth }
             : { maxWidth: bubbleWidth, backgroundColor: bubble }
         }
-        className={`rounded-bubble px-3.5 py-2 ${
+        className={`rounded-bubble px-3 py-2 ${
           fromOperator ? `bg-bubble-operator ${operatorCorners[position]}` : botCorners[position]
         }`}
       >
@@ -344,7 +344,7 @@ export function MessageBubble({
       {offersRecording && (
         // The phone records nothing: the offer says where it can be done (decision 0098).
         <View style={{ maxWidth: bubbleWidth }} className="flex-row items-start gap-1.5 ps-1">
-          <Icon icon={MonitorDot} size={14} color="accent-muted-foreground" />
+          <Icon icon={MonitorDot} size="sm" color="accent-muted-foreground" />
           <Text className="shrink text-xs text-muted-foreground">
             {t("message.offer.recordScreen.elsewhere")}
           </Text>

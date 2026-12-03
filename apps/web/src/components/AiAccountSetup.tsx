@@ -25,6 +25,7 @@ import { ConfirmDialog } from "./ui/confirm";
 import { lineField, textField } from "./ui/field";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "./ui/menu";
 import { Switch } from "./ui/switch";
+import { Icon } from "./ui/icon";
 
 // Settings → Providers on a server that lets the operator set each AI account up
 // (decisions 0108 and 0122): every Claude Code and Codex account, one row
@@ -152,9 +153,10 @@ function AccountSetup({
       )}
       <Collapsible.Root className="w-full text-start" defaultOpen={defaultEdits !== undefined}>
         <Collapsible.Trigger className="pressable group -ms-2 flex min-h-8 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
-          <ChevronRightIcon
-            aria-hidden
-            className="size-3.5 transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90 motion-reduce:transition-none rtl:-scale-x-100"
+          <Icon
+            icon={ChevronRightIcon}
+            size="sm"
+            className="transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90 motion-reduce:transition-none rtl:-scale-x-100"
           />
           {t("accounts.advanced")}
         </Collapsible.Trigger>
@@ -272,7 +274,7 @@ function AccountForm({
           className={`${lineField} font-mono`}
           {...fieldProps("binaryPath", ids.binaryPathHint)}
         />
-        <p id={ids.binaryPathHint} className="text-xs text-muted-foreground">
+        <p id={ids.binaryPathHint} className="text-2xs text-muted-foreground">
           {t("accounts.binaryPath.hint")}
         </p>
         {errorText("binaryPath", t("accounts.binaryPath.invalid"))}
@@ -290,7 +292,7 @@ function AccountForm({
           className={`${lineField} font-mono`}
           {...fieldProps("launchArguments", ids.launchArgumentsHint)}
         />
-        <p id={ids.launchArgumentsHint} className="text-xs text-muted-foreground">
+        <p id={ids.launchArgumentsHint} className="text-2xs text-muted-foreground">
           {t("accounts.launchArguments.hint")}
         </p>
         {errorText("launchArguments", t("accounts.launchArguments.invalid"))}
@@ -333,7 +335,7 @@ function AccountForm({
             className={`${textField} min-h-20 py-2 font-mono`}
             {...fieldProps("customModels", ids.customModelsHint)}
           />
-          <p id={ids.customModelsHint} className="text-xs text-muted-foreground">
+          <p id={ids.customModelsHint} className="text-2xs text-muted-foreground">
             {t("accounts.customModels.hint")}
           </p>
           {errorText("customModels", t("accounts.customModels.invalid"))}
@@ -460,7 +462,7 @@ function VariablesField({
                 disabled={readOnly}
                 onClick={() => onChange(variables.filter(({ row }) => row !== variable.row))}
               >
-                <XIcon aria-hidden />
+                <Icon icon={XIcon} />
               </Button>
             </li>
           ))}
@@ -473,10 +475,10 @@ function VariablesField({
         disabled={readOnly}
         onClick={() => onChange([...variables, addedVariable(variables)])}
       >
-        <PlusIcon aria-hidden />
+        <Icon icon={PlusIcon} size="sm" />
         {t("accounts.variables.add")}
       </Button>
-      <p id={hintId} className="text-xs text-pretty text-muted-foreground">
+      <p id={hintId} className="text-2xs text-pretty text-muted-foreground">
         {t("accounts.variables.hint")}
       </p>
       {error}
@@ -507,7 +509,7 @@ function AddAccount({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <Menu>
           <MenuTrigger disabled={adding === "asking"} render={<Button size="sm" />}>
-            <PlusIcon aria-hidden />
+            <Icon icon={PlusIcon} size="sm" />
             {t("accounts.add")}
           </MenuTrigger>
           <MenuPopup side="bottom">

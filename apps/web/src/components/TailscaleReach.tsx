@@ -21,6 +21,7 @@ import { CommandLine } from "./CommandLine";
 import { PairingQr } from "./PairingQr";
 import { Section } from "./SettingsSection";
 import { Button } from "./ui/button";
+import { Icon } from "./ui/icon";
 
 // "Use your bots from anywhere", in Settings → Devices: the steps to reach the
 // bots through the operator's own Tailscale (decision 0117), one at a time,
@@ -273,7 +274,7 @@ function StepRail({ current }: { readonly current: number }) {
                     : "border-border",
               )}
             >
-              {done ? <CheckIcon className="size-3" /> : index + 1}
+              {done ? <Icon icon={CheckIcon} size="xs" /> : index + 1}
             </span>
             {done ? (
               <>
@@ -332,7 +333,7 @@ function PageButton({
       render={<a href={href} target="_blank" rel="noreferrer" />}
     >
       {children}
-      <ExternalLinkIcon aria-hidden />
+      <Icon icon={ExternalLinkIcon} size="sm" />
     </Button>
   );
 }

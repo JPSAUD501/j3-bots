@@ -25,12 +25,12 @@ import {
   KeyRound,
   Laptop,
   type LucideIcon,
-  MessagesSquare,
   Mic,
   MonitorSmartphone,
   Palette,
   Plug,
   RefreshCw,
+  MessagesSquare,
   Server,
   Smartphone,
   SquareTerminal,
@@ -140,7 +140,7 @@ export function SettingsScreen() {
         maxWidth: layout.textColumn,
         alignSelf: "center",
         gap: 24,
-        paddingHorizontal: 12,
+        paddingHorizontal: 8,
         paddingTop: 12,
         paddingBottom: insets.bottom + 16,
       }}
@@ -169,12 +169,12 @@ function PageRow({ page, needsYou }: { readonly page: SettingsPage; readonly nee
       onPress={() => navigation.push("settingsPage", { page })}
       className="min-h-12 flex-row items-center gap-3 rounded-lg px-3 active:bg-muted"
     >
-      <Icon icon={pageIcons[page]} size={20} color="accent-muted-foreground" />
+      <Icon icon={pageIcons[page]} size="lg" color="accent-muted-foreground" />
       <Text numberOfLines={1} className="min-w-0 flex-1 text-base text-foreground">
         {title}
       </Text>
       {needsYou && <View className="size-2 rounded-pill bg-accent" />}
-      <Icon icon={ChevronRight} size={16} color="accent-muted-foreground" />
+      <Icon icon={ChevronRight} color="accent-muted-foreground" />
     </PressScale>
   );
 }

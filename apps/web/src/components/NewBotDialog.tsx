@@ -5,7 +5,8 @@ import { useId } from "react";
 import { useI18n } from "../app/context";
 import type { ModelStars } from "./modelStars";
 import { type NewBot, NewBotForm } from "./NewBotForm";
-import { alertDialog, dialogBackdrop, dialogTitle } from "./ui/dialog";
+import { alertPanel, dialogBackdrop, dialogTitle } from "./ui/dialog";
+import { cn } from "../lib/cn";
 
 interface NewBotDialogProps {
   /** Every bot there is: the form offers the look they use least. */
@@ -37,7 +38,7 @@ export function NewBotDialog({
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Backdrop className={dialogBackdrop} />
-        <Dialog.Popup aria-labelledby={titleId} className={`${alertDialog} max-w-md gap-3 p-5`}>
+        <Dialog.Popup aria-labelledby={titleId} className={cn(alertPanel("md"), "gap-3")}>
           <Dialog.Title id={titleId} className={dialogTitle}>
             {t("newBot.title")}
           </Dialog.Title>

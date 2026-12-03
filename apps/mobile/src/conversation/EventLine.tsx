@@ -24,7 +24,7 @@ import {
   MessagesSquare,
   Pin,
   Trash2,
-  UsersRound,
+  Users,
   Webhook,
 } from "lucide-react-native";
 import { useState } from "react";
@@ -43,7 +43,7 @@ const icons: Record<EventIcon, LucideIcon> = {
   paused: CirclePause,
   deleted: Trash2,
   message: MessagesSquare,
-  room: UsersRound,
+  room: Users,
   app: LayoutGrid,
   pin: Pin,
 };
@@ -164,7 +164,7 @@ function Sentence({ words }: { readonly words: EventLineWords }) {
       {words.lead._tag === "bot" ? (
         <Face botId={words.lead.botId} size={16} />
       ) : (
-        <Icon icon={icons[words.lead.icon]} size={14} color="accent-muted-foreground" />
+        <Icon icon={icons[words.lead.icon]} size="sm" color="accent-muted-foreground" />
       )}
       <Text className="shrink text-center text-2xs text-muted-foreground">
         {words.runs.map((run) =>
@@ -238,7 +238,7 @@ function Teammates({
                 {choice.detail}
               </Text>
             </View>
-            <Icon icon={ChevronRight} size={16} color="accent-muted-foreground" />
+            <Icon icon={ChevronRight} color="accent-muted-foreground" />
           </PressScale>
         );
       })}
@@ -285,7 +285,7 @@ function Routines({
             className="min-h-11 flex-row items-center gap-2 rounded-md px-2 py-2 active:bg-muted"
           >
             {rows}
-            <Icon icon={ChevronRight} size={16} color="accent-muted-foreground" />
+            <Icon icon={ChevronRight} color="accent-muted-foreground" />
           </PressScale>
         );
       })}

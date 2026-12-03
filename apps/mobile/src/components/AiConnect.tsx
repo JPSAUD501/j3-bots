@@ -157,7 +157,7 @@ export function AiDetails({ children }: { readonly children: ReactNode }) {
         onPress={() => setOpen((now) => !now)}
         className="min-h-11 flex-row items-center gap-1.5 self-start"
       >
-        <Icon icon={open ? ChevronDown : ChevronRight} color="accent-muted-foreground" size={14} />
+        <Icon icon={open ? ChevronDown : ChevronRight} color="accent-muted-foreground" size="sm" />
         <Text className="text-xs text-muted-foreground">{t("ai.details")}</Text>
       </PressScale>
       {open && <View className="gap-1.5">{children}</View>}
@@ -195,7 +195,7 @@ function PageLink({ href, label }: { readonly href: string; readonly label: stri
       onPress={() => void Linking.openURL(href)}
       className="min-h-11 flex-row items-center gap-1.5 self-start"
     >
-      <Icon icon={ExternalLink} color="accent-muted-foreground" size={14} />
+      <Icon icon={ExternalLink} color="accent-muted-foreground" size="sm" />
       <Text className="text-xs text-muted-foreground underline">{label}</Text>
     </PressScale>
   );
@@ -237,7 +237,7 @@ function AiAccountRow({
   const progress = progressOf(model);
   const stoppable = state._tag === "getting";
   const trailing = stale ? null : state._tag === "ready" ? (
-    <Icon icon={Check} color="accent-success" size={20} />
+    <Icon icon={Check} color="accent-success" size="lg" />
   ) : action !== null ? (
     <Button
       variant={state._tag === "missing" && !state.canGet ? "secondary" : "primary"}

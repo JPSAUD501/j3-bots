@@ -9,9 +9,8 @@ import {
 import { useId, useState } from "react";
 import { useI18n } from "../../../app/context";
 import { Button } from "../../../components/ui/button";
-import { alertDialog, dialogBackdrop, dialogTitle } from "../../../components/ui/dialog";
+import { alertPanel, dialogBackdrop, dialogTitle } from "../../../components/ui/dialog";
 import { lineField } from "../../../components/ui/field";
-import { cn } from "../../../lib/cn";
 import { useHeldWhileClosing } from "../../../lib/useHeldWhileClosing";
 import { FolderOptions } from "./FolderOptions";
 import { canBookmark, childrenOf, type DesktopBookmarks, folderChoices } from "./library";
@@ -47,7 +46,7 @@ export function BookmarkDialog({
     >
       <Dialog.Portal>
         <Dialog.Backdrop className={dialogBackdrop} />
-        <Dialog.Popup aria-labelledby={titleId} className={cn(alertDialog, "max-w-md p-5")}>
+        <Dialog.Popup aria-labelledby={titleId} className={alertPanel("md")}>
           {held !== null && (
             <Form
               key={held.opening}

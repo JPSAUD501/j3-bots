@@ -3,17 +3,18 @@ import { Dialog } from "@base-ui/react/dialog";
 import type { ConnectorsPlace } from "@j3-bots/client-runtime/presentation";
 import { grantText, lastChangeText } from "@j3-bots/client-runtime/wording";
 import type { Bot, Connector, ConnectorId, Skill } from "@j3-bots/contracts";
-import { ArrowLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
+import { ArrowLeftIcon, ChevronRightIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { useI18n, usePresentation } from "../../app/context";
 import { useHeldWhileClosing } from "../../lib/useHeldWhileClosing";
 import { Button } from "../ui/button";
-import { dialogBackdrop, screenDialog } from "../ui/dialog";
+import { dialogBackdrop, DialogHeader, panelDialog } from "../ui/dialog";
 import { SkeletonRows } from "../ui/skeleton";
 import { ConnectorPage } from "./ConnectorPage";
 import { ConnectorTile, ServerLine } from "./parts";
 import type { ConnectorsIntents } from "./screen";
 import { skillAt, type SkillPlace, SkillPage, SkillsGroup, type SkillsIntents } from "./Skills";
+import { Icon } from "../ui/icon";
 
 interface ConnectorsDialogProps {
   /** Where it opens; null while it is closed. */
@@ -59,7 +60,7 @@ export function ConnectorsDialog({ opening, aside, onClose, ...rest }: Connector
         <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup
           aria-labelledby={titleId}
-          className={`${screenDialog} tablet:bottom-12 tablet:max-w-lg`}
+          className={panelDialog({ size: "lg", phone: "page", fill: true })}
         >
           {shown.held !== null && (
             <ConnectorsScreen
@@ -104,31 +105,24 @@ export function ConnectorsScreen({ titleId, opening, onClose, ...props }: Connec
 
   return (
     <>
-      <header className="flex h-14 shrink-0 items-center gap-1 border-b border-border ps-2 pe-2">
-        {stack.length > 1 ? (
-          <Button
-            variant="ghost-muted"
-            size="icon"
-            aria-label={t("connectors.back")}
-            onClick={back}
-          >
-            <ArrowLeftIcon className="rtl:-scale-x-100" />
-          </Button>
-        ) : (
-          <span className="w-2" />
-        )}
-        <h2 id={titleId} className="display-type min-w-0 flex-1 truncate text-lg">
-          {place._tag === "skill" ? t("skills.title") : t("connectors.title")}
-        </h2>
-        <Button
-          variant="ghost-muted"
-          size="icon"
-          aria-label={t("connectors.close")}
-          onClick={onClose}
-        >
-          <XIcon />
-        </Button>
-      </header>
+      <DialogHeader
+        titleId={titleId}
+        title={place._tag === "skill" ? t("skills.title") : t("connectors.title")}
+        start={
+          stack.length > 1 && (
+            <Button
+              variant="ghost-muted"
+              size="icon"
+              aria-label={t("connectors.back")}
+              onClick={back}
+            >
+              <Icon icon={ArrowLeftIcon} className="rtl:-scale-x-100" />
+            </Button>
+          )
+        }
+        closeLabel={t("connectors.close")}
+        onClose={onClose}
+      />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {place._tag === "home" && (
           <Home
@@ -246,10 +240,7 @@ function Row({ onClick, children }: { onClick: () => void; children: ReactNode }
       className="pressable pressable-row flex w-full min-w-0 items-start gap-3 rounded-md px-2 py-2 text-start hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
     >
       {children}
-      <ChevronRightIcon
-        aria-hidden
-        className="mt-2.5 size-4 shrink-0 text-muted-foreground rtl:-scale-x-100"
-      />
+      <Icon icon={ChevronRightIcon} className="mt-2.5 text-muted-foreground rtl:-scale-x-100" />
     </button>
   );
 }

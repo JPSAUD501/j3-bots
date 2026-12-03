@@ -17,6 +17,7 @@ import { Switch } from "../../../components/ui/switch";
 import { useDesktopExtensions } from "../../../live/desktopExtensions";
 import type { InternalPageProps } from "../internal/InternalPage";
 import { useExtensionWords } from "./words";
+import { Icon } from "../../../components/ui/icon";
 
 // The extensions of the shared tabs, each with what it can reach, to turn
 // on or off, show in the toolbar, or open the options of. More come from the
@@ -36,8 +37,8 @@ export function ExtensionsPage({ extensions: bridge, tab, command }: InternalPag
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex max-w-2xl flex-col gap-5 p-6">
         <header className="flex items-start gap-3">
-          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <h1 className="text-xl font-semibold">{t("desktopBrowser.extensions")}</h1>
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <h1 className="display-type text-xl">{t("desktopBrowser.extensions")}</h1>
             <p className="text-sm text-muted-foreground">
               {t("desktopBrowser.extensions.description")}
             </p>
@@ -92,7 +93,7 @@ function Extension({
     <li className="flex flex-col gap-2 rounded-lg border border-border p-3 text-sm">
       <div className="flex items-start gap-3">
         {extension.icon === null ? (
-          <PuzzleIcon aria-hidden className="mt-0.5 size-8 shrink-0 text-muted-foreground" />
+          <Icon icon={PuzzleIcon} size="2xl" className="mt-0.5 text-muted-foreground" />
         ) : (
           <img alt="" src={extension.icon} className="mt-0.5 size-8 shrink-0" />
         )}

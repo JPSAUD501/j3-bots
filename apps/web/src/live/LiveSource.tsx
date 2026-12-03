@@ -112,7 +112,7 @@ import {
   StopUsingComputer,
   WhereBotsLive,
 } from "../components/LocalMode";
-import { alertDialog, dialogBackdrop, dialogTitle } from "../components/ui/dialog";
+import { alertPanel, dialogBackdrop, dialogTitle } from "../components/ui/dialog";
 import { onboarding } from "../onboarding/deferred";
 import { writeClipboard } from "../lib/clipboard";
 import { cn } from "../lib/cn";
@@ -955,7 +955,7 @@ function useLocalHere(origin: URL) {
     <Dialog.Root open={detailsOpen && explained !== null} onOpenChange={setDetailsOpen}>
       <Dialog.Portal>
         <Dialog.Backdrop className={dialogBackdrop} />
-        <Dialog.Popup className={cn(alertDialog, "max-w-md gap-3 p-5")}>
+        <Dialog.Popup className={cn(alertPanel("md"), "gap-3")}>
           {explained !== null && (
             <>
               <Dialog.Title className={dialogTitle}>{explained.title}</Dialog.Title>
@@ -1541,6 +1541,7 @@ function LiveShell({
   const secrets = useReadable(j3.secrets.view);
   const telegramSupported = useReadable(j3.telegram.supported);
   const messageSearch = useReadable(j3.messageSearch);
+  const freeAnswers = useReadable(j3.freeAnswers);
   const telegramState = useReadable(j3.telegram.state);
   const personLogins = useReadable(j3.personLogins);
   const addresses = useReadable(j3.addresses);
@@ -1584,6 +1585,7 @@ function LiveShell({
     signIns,
     secrets,
     searchMessages: messageSearch ? j3.searchMessages : null,
+    freeAnswers,
     telegram: {
       supported: telegramSupported,
       status: telegramState._tag === "ready" ? telegramState.value : null,

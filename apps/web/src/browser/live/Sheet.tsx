@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { useI18n } from "../../app/context";
 import { Button } from "../../components/ui/button";
 import { dialogBackdrop } from "../../components/ui/dialog";
+import { Icon } from "../../components/ui/icon";
 
 /**
  * A sheet that rises from the bottom over the live view, as the phone's
@@ -46,7 +47,7 @@ export function Sheet({
             <Dialog.Close
               render={<Button variant="ghost-muted" size="icon" aria-label={t("browser.close")} />}
             >
-              <XIcon />
+              <Icon icon={XIcon} />
             </Dialog.Close>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">{children}</div>

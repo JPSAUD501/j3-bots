@@ -188,7 +188,7 @@ export function ApprovalCard({ entry }: { readonly entry: ApprovalEntry }) {
             className="min-h-11 flex-row items-center gap-1"
           >
             <View style={{ transform: [{ rotate: shown ? "90deg" : "0deg" }] }}>
-              <Icon icon={ChevronRight} size={14} color="accent-muted-foreground" />
+              <Icon icon={ChevronRight} size="sm" color="accent-muted-foreground" />
             </View>
             <Text className="text-xs text-muted-foreground">
               {t(wholeFile ? "approval.showFile" : "approval.showChange")}
@@ -241,7 +241,7 @@ export function ApprovalCard({ entry }: { readonly entry: ApprovalEntry }) {
           <View className="flex-row items-center gap-1.5">
             {allowed && (
               <AnimatedView {...enteringWhen(closedHere, popIn(120))}>
-                <Icon icon={Check} size={14} color="accent-success" />
+                <Icon icon={Check} size="sm" color="accent-success" />
               </AnimatedView>
             )}
             <Text

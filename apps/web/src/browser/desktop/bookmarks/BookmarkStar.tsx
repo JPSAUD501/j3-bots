@@ -18,6 +18,7 @@ import {
   type DesktopBookmarks,
   folderChoices,
 } from "./library";
+import { Icon } from "../../../components/ui/icon";
 
 // The star at the end of the address: filled when the page is bookmarked.
 // Pressed, or Ctrl+D, it keeps the page on the bookmarks bar at once and
@@ -98,12 +99,12 @@ export function BookmarkStar({
       }}
     >
       <Popover.Trigger
-        className="pressable-round -me-1.5 inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-muted-strong hover:text-foreground disabled:opacity-40 [&_svg]:size-4"
+        className="pressable-round -me-1.5 inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-muted-strong hover:text-foreground disabled:opacity-40"
         aria-label={label}
         title={`${label} (${mac ? "⌘D" : "Ctrl+D"})`}
         disabled={!canBookmark(tab.url)}
       >
-        <StarIcon className={cn(starred && "fill-current text-foreground")} />
+        <Icon icon={StarIcon} className={cn(starred && "fill-current text-foreground")} />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="end" sideOffset={10} className="z-50">

@@ -12,6 +12,7 @@ import { Button } from "../components/ui/button";
 import { Switch } from "../components/ui/switch";
 import { deferred } from "../lib/deferred";
 import type { MiniAppCardIntents } from "./WaitingCard";
+import { Icon } from "../components/ui/icon";
 
 // Not part of the page's first load: the panel shows a card only while the bot waits on one.
 const WaitingCard = deferred(() => import("./pages").then((m) => m.WaitingCard)).Component;
@@ -57,7 +58,9 @@ export function MiniAppPanel({
       )}
       <section className="flex flex-col items-center px-5 pt-6 pb-4 text-center [--avatar-cutout:var(--background)]">
         <LiveBotAvatar bot={bot} size={72} />
-        <h1 className="display-type mt-3 max-w-full truncate text-2xl">{name}</h1>
+        <h1 className="display-type mt-3 max-w-full text-center text-2xl text-balance wrap-break-word">
+          {name}
+        </h1>
         {title !== "" && <p className="text-sm text-muted-foreground">{title}</p>}
         {doing !== null && (
           <p
@@ -75,14 +78,15 @@ export function MiniAppPanel({
         )}
         {bot.stoppable && (
           <Button className="mt-4" onClick={intents.stop}>
-            <SquareIcon aria-hidden className="fill-current" />
+            <Icon icon={SquareIcon} className="fill-current" />
             {t("details.stop")}
           </Button>
         )}
       </section>
 
+      {/* The line under the name and each card already say they wait: no heading repeats it. */}
       {waiting.length > 0 && (
-        <Section title={t("miniApp.waiting")}>
+        <section aria-label={t("miniApp.waiting")} className="px-5 pt-5">
           <ul className="flex flex-col gap-3">
             {waiting.map((card) => (
               <li key={card.id}>
@@ -90,7 +94,7 @@ export function MiniAppPanel({
               </li>
             ))}
           </ul>
-        </Section>
+        </section>
       )}
 
       <Section title={t("details.routines")}>
@@ -111,7 +115,7 @@ export function MiniAppPanel({
 
       <Section title={t("details.browser")}>
         <div className="flex items-start gap-3">
-          <GlobeIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+          <Icon icon={GlobeIcon} className="mt-0.5 text-muted-foreground" />
           <div className="min-w-0 flex-1">
             <label htmlFor="mini-app-browser" className="block text-sm">
               {t("details.browser.use")}
@@ -156,7 +160,7 @@ export function MiniAppPanel({
 function Section({ title, children }: { readonly title: string; readonly children: ReactNode }) {
   return (
     <section className="px-5 pt-5">
-      <h2 className="mb-1.5 text-xs font-medium text-muted-foreground">{title}</h2>
+      <h2 className="mb-2 text-xs font-medium text-muted-foreground">{title}</h2>
       {children}
     </section>
   );

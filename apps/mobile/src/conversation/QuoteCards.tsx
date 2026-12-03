@@ -160,7 +160,7 @@ function QuoteBlock({
       accessibilityValue={{ text: shown }}
       accessibilityState={{ busy: going, disabled: lost === "missing" }}
       onPress={go}
-      className="gap-0.5 overflow-hidden rounded-lg px-2.5 py-1.5"
+      className="gap-0.5 overflow-hidden rounded-inset px-2.5 py-1.5"
     >
       {/* The bubble's ink, faint, under the block: the same in any bubble and theme. */}
       <View
@@ -202,7 +202,7 @@ export function ElsewhereQuote({
       : "accent-bubble-bot-foreground",
   );
   return (
-    <View className="gap-0.5 overflow-hidden rounded-lg px-2.5 py-1.5">
+    <View className="gap-0.5 overflow-hidden rounded-inset px-2.5 py-1.5">
       <View
         pointerEvents="none"
         style={[StyleSheet.absoluteFill, { backgroundColor: color, opacity: 0.09 }]}
@@ -272,7 +272,7 @@ export function DraftQuotes({
             accessible={false}
             className="h-9 flex-row items-center gap-1 rounded-md bg-muted ps-2"
           >
-            <Icon icon={reply ? Reply : Quote} size={14} color="accent-muted-foreground" />
+            <Icon icon={reply ? Reply : Quote} size="sm" color="accent-muted-foreground" />
             {/* One from Telegram names where it was said, as a face alone cannot. */}
             {author.bot === null || author.telegram ? (
               <Text className="text-xs font-medium text-foreground">{author.name}</Text>
@@ -401,11 +401,7 @@ function ChipButton({
       hitSlop={6}
       className="size-8 items-center justify-center rounded-full active:bg-muted-strong"
     >
-      <Icon
-        icon={icon}
-        size={15}
-        color={marked ? "accent-foreground" : "accent-muted-foreground"}
-      />
+      <Icon icon={icon} color={marked ? "accent-foreground" : "accent-muted-foreground"} />
     </PressScale>
   );
 }

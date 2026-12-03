@@ -2,6 +2,7 @@
 import { XIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { control } from "./controls";
+import { Icon } from "../../components/ui/icon";
 
 // A strip above the page, under the toolbar, about the page in front: what a
 // site asks, the offer to save a login, a line about one. The page moves
@@ -48,7 +49,7 @@ export function PageStrip({
       <div className="flex min-h-9 items-center gap-2.5">
         <span
           aria-hidden
-          className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-foreground [&_svg]:size-4"
+          className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-foreground"
         >
           {icon}
         </span>
@@ -66,7 +67,7 @@ export function PageStrip({
             title={closeLabel}
             onClick={onDismiss}
           >
-            <XIcon />
+            <Icon icon={XIcon} />
           </button>
         )}
       </div>

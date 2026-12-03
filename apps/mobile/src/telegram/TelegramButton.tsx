@@ -20,7 +20,7 @@ const dots = {
 
 /**
  * In a bot's conversation header while the bot is on Telegram: its
- * speech-bubbles, which open its Telegram conversation over this one. There
+ * speech bubbles, which open its Telegram conversation over this one. There
  * is no room for a label on a phone, so its dot says what is there: new from
  * the bot, the bot answering there now (it breathes), a card waiting for the
  * person (the bubbles take the waiting color too), or Telegram stopped
@@ -56,7 +56,7 @@ export function TelegramButton({
     >
       <Icon
         icon={MessagesSquare}
-        size={20}
+        size="lg"
         color={
           shown === "waiting"
             ? "accent-waiting"

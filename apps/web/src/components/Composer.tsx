@@ -83,6 +83,7 @@ import { DraftQuoteChips, InlineDraftQuote } from "./Quotes";
 import { Button } from "./ui/button";
 import { Kbd } from "./ui/kbd";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "./ui/menu";
+import { Icon } from "./ui/icon";
 
 /**
  * A line the composer shows inside itself, over the text: a problem in the
@@ -854,7 +855,7 @@ export function Composer({
                   aria-disabled={frozen}
                   aria-label={t("composer.attach")}
                 >
-                  <PlusIcon />
+                  <Icon icon={PlusIcon} />
                 </Button>
               ) : (
                 <Menu defaultOpen={addMenuOpen}>
@@ -868,13 +869,16 @@ export function Composer({
                       />
                     }
                   >
-                    <PlusIcon />
+                    <Icon icon={PlusIcon} />
                   </MenuTrigger>
                   <MenuPopup>
-                    <MenuItem icon={<PaperclipIcon />} onClick={() => pickerRef.current?.click()}>
+                    <MenuItem
+                      icon={<Icon icon={PaperclipIcon} />}
+                      onClick={() => pickerRef.current?.click()}
+                    >
                       {t("composer.attach.files")}
                     </MenuItem>
-                    <MenuItem icon={<MonitorDotIcon />} onClick={onRecordScreen}>
+                    <MenuItem icon={<Icon icon={MonitorDotIcon} />} onClick={onRecordScreen}>
                       {t("composer.recordScreen")}
                     </MenuItem>
                   </MenuPopup>
@@ -974,7 +978,7 @@ export function Composer({
             data-composer=""
             data-dictating={dictation.phase === "idle" ? undefined : ""}
             className={cn(
-              "max-h-(--layout-composer-max-height) min-h-8 flex-1 overflow-y-auto overscroll-contain px-1 py-1.5 text-base pointer-coarse:min-h-(--layout-touch-target) pointer-coarse:py-2.5 pointer-coarse:text-lg",
+              "max-h-(--layout-composer-max-height) min-h-9 flex-1 overflow-y-auto overscroll-contain px-1 py-1.75 text-base pointer-coarse:min-h-(--layout-touch-target) pointer-coarse:py-2.5 pointer-coarse:text-lg",
               // No caret where nothing can be typed.
               paused !== null && "caret-transparent",
             )}
@@ -1007,11 +1011,12 @@ export function Composer({
             aria-describedby={uploading ? waitingId : undefined}
           >
             {/* Keyed by its state, so the arrow pops in when the message can go and flies off with it. */}
-            <ArrowUpIcon
-              key={sendState}
+            <Icon
+              icon={ArrowUpIcon}
               className={
                 sendState === "ready" ? "pop-in" : sendState === "sending" ? "send-off" : ""
               }
+              key={sendState}
             />
           </Button>
         </div>
@@ -1096,7 +1101,7 @@ function DraftFileChip({
             {transcribing === undefined ? (
               <FileKindIcon mediaType={mediaType} />
             ) : (
-              <AudioLinesIcon className="size-4" aria-hidden />
+              <Icon icon={AudioLinesIcon} />
             )}
           </span>
         )}
@@ -1115,7 +1120,7 @@ function DraftFileChip({
           aria-label={t("composer.file.remove", { name })}
           className="flex h-full shrink-0 items-center pe-1 text-muted-foreground hover:text-foreground aria-disabled:opacity-50"
         >
-          <XIcon aria-hidden className="size-3.5" />
+          <Icon icon={XIcon} size="sm" />
         </button>
       )}
       {file._tag === "uploading" && (
@@ -1358,7 +1363,7 @@ export function MentionList({
           >
             {option._tag === "everyone" ? (
               <>
-                <UsersIcon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+                <Icon icon={UsersIcon} size="lg" className="text-muted-foreground" />
                 <span>@{EVERYONE}</span>
                 <span className="min-w-0 truncate text-xs text-muted-foreground">
                   {t("mention.everyone")}

@@ -3,12 +3,16 @@ import type { BrowserExtensionReach } from "@j3-bots/contracts";
 import { PuzzleIcon } from "lucide-react";
 import { cn } from "../../../lib/cn";
 import { useExtensionWords } from "./words";
+import { Icon } from "../../../components/ui/icon";
 
 // What the person is told of an extension from the Chrome Web Store before
 // it is added or removed (decision 0129): the review over the browser's
 // window and a bot's card in a conversation show the same.
 
-/** The extension's own icon, or a puzzle piece for one with none. */
+/**
+ * The extension's own icon, or a puzzle piece for one with none, in a box
+ * `className` sizes.
+ */
 export function ExtensionIcon({
   icon,
   className,
@@ -17,7 +21,11 @@ export function ExtensionIcon({
   readonly className?: string;
 }) {
   return icon === null ? (
-    <PuzzleIcon aria-hidden className={cn("shrink-0 text-muted-foreground", className)} />
+    <span
+      className={cn("flex shrink-0 items-center justify-center text-muted-foreground", className)}
+    >
+      <Icon icon={PuzzleIcon} size="2xl" />
+    </span>
   ) : (
     <img alt="" src={icon} className={cn("shrink-0", className)} />
   );

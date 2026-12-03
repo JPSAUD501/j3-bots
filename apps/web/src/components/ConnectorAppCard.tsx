@@ -25,6 +25,7 @@ import { AppFrame, type FrameWiring, useLiveFrame, useNearView } from "./AppFram
 import { type AppStageState, useAppStage } from "./AppStage";
 import { ConnectorTile } from "./connectors/parts";
 import { Button } from "./ui/button";
+import { Icon } from "./ui/icon";
 
 // A connector's app: the interface a connector's server gave the tool a bot
 // called, part of the bot's reply where the call happened (decision 0093),
@@ -205,7 +206,7 @@ function AppHeader({
           aria-label={t("connectorApp.expand", { tool: app.tool })}
           onClick={onExpand}
         >
-          <Maximize2Icon />
+          <Icon icon={Maximize2Icon} />
         </Button>
       )}
       {onClose !== undefined && (
@@ -215,7 +216,7 @@ function AppHeader({
           aria-label={t("connectorApp.close", { tool: app.tool })}
           onClick={onClose}
         >
-          <XIcon />
+          <Icon icon={XIcon} />
         </Button>
       )}
     </figcaption>

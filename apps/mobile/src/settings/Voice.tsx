@@ -69,7 +69,7 @@ export function VoiceSection({ connected }: { readonly connected: boolean }) {
   const settings = useSettings();
   if (settings._tag !== "ready") {
     return (
-      <Section open>
+      <Section>
         <SkeletonRows />
       </Section>
     );
@@ -86,7 +86,7 @@ export function VoiceSection({ connected }: { readonly connected: boolean }) {
 function ThisPhoneOnly() {
   const { t } = useI18n();
   return (
-    <Section open>
+    <Section>
       <Text className="text-base text-foreground">{t("voice.place.device")}</Text>
       <Quiet>{t("voice.place.device.description")}</Quiet>
     </Section>
@@ -139,16 +139,16 @@ function VoiceForm({
   return (
     <>
       {path?._tag === "blocked" && path.block === "setup" && (
-        <Section open>
+        <Section>
           <View className="flex-row items-start gap-2 rounded-md bg-muted px-3 py-2.5">
-            <Icon icon={Info} size={16} color="accent-muted-foreground" />
+            <Icon icon={Info} color="accent-muted-foreground" />
             <Text className="flex-1 text-sm text-foreground">
               {dictationBlockWords("setup", i18n)}
             </Text>
           </View>
         </Section>
       )}
-      <Section open title={t("voice.service")}>
+      <Section title={t("voice.service")}>
         <Quiet>{t("voice.service.description")}</Quiet>
         <View accessibilityRole="radiogroup" className="gap-1">
           {PROVIDERS.map((option) => (
@@ -192,7 +192,7 @@ function VoiceForm({
         readOnly={readOnly}
         onChoose={(language) => change({ language })}
       />
-      <Section open title={t("voice.phone")}>
+      <Section title={t("voice.phone")}>
         <View accessibilityRole="radiogroup" className="gap-1">
           {PHONE_CHOICES.map((option) => (
             <ChoiceRow
@@ -210,7 +210,7 @@ function VoiceForm({
           ))}
         </View>
       </Section>
-      <Section open>
+      <Section>
         <View className="items-start">
           <Button label={t("voice.more")} expanded={more} onPress={() => setMore(!more)} />
         </View>
@@ -218,7 +218,7 @@ function VoiceForm({
       {more && (
         <>
           <Words words={shown.words} readOnly={readOnly} onChange={(words) => change({ words })} />
-          <Section open>
+          <Section>
             <SwitchRow
               label={t("voice.removeFillers")}
               hint={t("voice.removeFillers.description")}
@@ -229,7 +229,7 @@ function VoiceForm({
           </Section>
         </>
       )}
-      <Section open>
+      <Section>
         <Problem>{watching && save._tag === "failed" ? t("settings.saveFailed") : null}</Problem>
         {!connected && <Quiet>{t("settings.save.offline")}</Quiet>}
       </Section>
@@ -268,7 +268,7 @@ function Languages({
     ...(all ? named(rest) : []),
   ];
   return (
-    <Section open title={i18n.t("voice.language")}>
+    <Section title={i18n.t("voice.language")}>
       <View accessibilityRole="radiogroup" className="gap-1">
         {options.map(({ code, name }) => (
           <ChoiceRow
@@ -401,7 +401,7 @@ function VoiceTest({ connected }: { readonly connected: boolean }) {
               ? run.text
               : null;
   return (
-    <Section open>
+    <Section>
       <View className="flex-row items-center gap-3">
         <Button
           label={t("voice.test")}
@@ -450,7 +450,7 @@ function Words({
     setTyped("");
   };
   return (
-    <Section open title={t("voice.words")}>
+    <Section title={t("voice.words")}>
       <Quiet>{t("voice.words.description")}</Quiet>
       {words.length > 0 && (
         <View className="flex-row flex-wrap gap-2">
@@ -467,7 +467,7 @@ function Words({
               className="min-h-11 flex-row items-center gap-1.5 rounded-pill bg-muted ps-3 pe-2"
             >
               <Text className="text-sm text-foreground">{held}</Text>
-              <Icon icon={X} size={14} color="accent-muted-foreground" />
+              <Icon icon={X} size="sm" color="accent-muted-foreground" />
             </PressScale>
           ))}
         </View>
@@ -548,7 +548,7 @@ function CloudKey({
   };
   const pending = state === "pending";
   return (
-    <Section open title={label}>
+    <Section title={label}>
       {saved === null ? (
         <SkeletonRows count={1} />
       ) : saved ? (
@@ -569,7 +569,7 @@ function CloudKey({
             className="min-h-11 flex-row items-center gap-1 self-start"
           >
             <Text className="text-sm text-accent">{t("voice.cloud.key.get")}</Text>
-            <Icon icon={ExternalLink} size={14} color="accent-accent" />
+            <Icon icon={ExternalLink} size="sm" color="accent-accent" />
           </PressScale>
           <SecretField
             label={label}
@@ -615,7 +615,7 @@ function OpenRouterModel({
   const client = useJ3Client();
   const models = useListed<CloudVoiceModel>(() => client.voice.cloudModels());
   return (
-    <Section open title={t("voice.cloud.model")}>
+    <Section title={t("voice.cloud.model")}>
       {chosen === null && <Quiet>{t("voice.cloud.model.pick")}</Quiet>}
       {models._tag === "loading" && <SkeletonRows count={3} />}
       {models._tag === "failed" && <Quiet>{t("voice.cloud.model.failed")}</Quiet>}

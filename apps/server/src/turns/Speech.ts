@@ -1313,7 +1313,8 @@ export const layer = Layer.effect(
                   id: "question",
                   prompt: input.prompt,
                   options,
-                  acceptsText: input.allow_custom ?? false,
+                  // Every `ask` takes the operator's own words (`fits`).
+                  acceptsText: true,
                   multiple: input.multi_select ?? false,
                 },
               ],

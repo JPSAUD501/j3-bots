@@ -38,6 +38,8 @@ import {
   type ProviderStatus,
   type AskedPage,
   type Bot,
+  type MiniAppCard,
+  type MiniAppPanel as MiniAppPanelData,
   BrowserTabRef,
   type MessageEntry,
   type Room,
@@ -64,6 +66,7 @@ import {
   T3CodeAddress,
   type TelegramStatus,
   type TelegramSummary,
+  type QuestionEntry,
 } from "@j3-bots/contracts";
 import type {
   BrowserContextMenu,
@@ -222,7 +225,7 @@ import {
   PhoneAccessSetting,
 } from "../components/PhoneAccess";
 import { TailscaleReach } from "../components/TailscaleReach";
-import { EditBotForm, type EditBotFormProps } from "../components/EditBotDialog";
+import { EditBotDialog, EditBotForm, type EditBotFormProps } from "../components/EditBotDialog";
 import { NewBotForm } from "../components/NewBotForm";
 import { ModelPickerPanel } from "../components/ModelPicker";
 import type { ModelStars } from "../components/modelStars";
@@ -238,10 +241,14 @@ import { MessageBubble } from "../components/MessageBubble";
 import { OpenQuote, QuoteCommentEditor } from "../components/Quotes";
 import { NeedsUpdateLine, NoticeLine } from "../components/NoticeLine";
 import { Incompatible, Pairing, StorageFailed } from "../components/Pairing";
-import { UpdatePromptPanel, type UpdatePromptView } from "../components/UpdatePrompt";
+import {
+  UpdatePromptDialog,
+  UpdatePromptPanel,
+  type UpdatePromptView,
+} from "../components/UpdatePrompt";
 import { VisualTheme } from "../components/VisualCard";
 import { QuestionCard } from "../components/QuestionCard";
-import { RoomForm, type RoomFormProps } from "../components/RoomDialog";
+import { RoomDialog, RoomForm, type RoomFormProps } from "../components/RoomDialog";
 import { Roster } from "../components/Roster";
 import { Backstage, SectionBlock, useFoldedSections } from "../components/RosterGroups";
 import { RosterRail } from "../components/RosterRail";
@@ -251,7 +258,7 @@ import { AnsweringLine } from "../components/AnsweringLine";
 import { RoomWork } from "../components/RoomWork";
 import { RosterRow } from "../components/RosterRow";
 import { AvatarMarks } from "../components/avatar/AvatarMarks";
-import { RoutineRunList } from "../components/RoutineRuns";
+import { RoutineRunList, RoutineRunsDialog } from "../components/RoutineRuns";
 import { RoutineTrack, RoutineTrackWindow } from "../components/RoutineTrack";
 import {
   playedTrack,
@@ -283,13 +290,19 @@ import {
 import { BrowsingBarView } from "../browser/BrowsingBar";
 import { CardBrowsingView } from "../browser/CardBrowsing";
 import { SecretRequestCard } from "../components/SecretRequestCard";
-import { ShareTemplateContent, TemplateForm } from "../components/TemplateDialogs";
+import {
+  ShareTemplateContent,
+  ShareTemplateDialog,
+  TemplateForm,
+} from "../components/TemplateDialogs";
 import { type QuoteDrafting, Timeline, type TimelineIntents } from "../components/Timeline";
 import { ConnectorsSection, EngineSection } from "../components/SettingsDialog";
 import type { LocalProviderSetup } from "../components/ProviderSetup";
 import { UsageSection } from "../components/UsageSection";
 import { SecretAskCard } from "../components/SecretAskCard";
 import { askAccessOf } from "../components/secrets/parts";
+import { MiniAppPanel } from "../miniApp/MiniAppPanel";
+import type { MiniAppCardIntents } from "../miniApp/WaitingCard";
 import { SecretsSection } from "../components/secrets/SecretsSection";
 import { WorkFold } from "../components/WorkFold";
 import type { DictationSource } from "../components/Dictation";
@@ -301,7 +314,8 @@ import { TelegramDetails } from "../components/telegram/TelegramDetails";
 import { TelegramHistory } from "../components/telegram/TelegramHistory";
 import { sampleTelegramIntents } from "./sampleTelegram";
 import { Checkbox } from "../components/ui/checkbox";
-import { Confirm } from "../components/ui/confirm";
+import { Confirm, ConfirmDialog } from "../components/ui/confirm";
+import { NewBotDialog } from "../components/NewBotDialog";
 import { lineField, textField } from "../components/ui/field";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../components/ui/menu";
 import { Switch } from "../components/ui/switch";
@@ -347,6 +361,7 @@ import {
   sampleConnectorAppRef,
 } from "./sampleConnectorApps";
 import { sampleAppIds, sampleBotAppAccess, sampleBotApps } from "./sampleBotApps";
+import { AppsScreen } from "../components/apps/AppsScreen";
 import { AppStageProvider, type StagedFrom } from "../components/AppStage";
 import type { AppsPlace } from "../components/apps/access";
 import {
@@ -388,6 +403,7 @@ import {
   serverViews,
   whatsNewViews,
 } from "./updates";
+import { Icon } from "../components/ui/icon";
 
 const team = sampleTeam(SAMPLE_NOW);
 const variants = galleryVariants(SAMPLE_NOW);
@@ -423,6 +439,8 @@ const only = (() => {
   return {
     section: asked.get("section"),
     frame: asked.get("frame"),
+    stage: asked.get("stage"),
+    dark: asked.get("theme") === "dark",
     locale: LANGUAGES.find((language) => language === lang) ?? "en",
   };
 })();
@@ -434,86 +452,91 @@ export default function GalleryPage() {
       <ClockProvider now={SAMPLE_NOW}>
         <OperatorTimeZone timeZone={team.settings.timeZone}>
           <RosterProvider roster={team.roster} engine={team.engine} apps={sampleBotApps}>
-            <div className="min-h-full">
-              <div className="mx-auto flex max-w-[90rem] flex-col gap-12 px-4 py-8 @container">
-                <header className="flex flex-wrap items-end justify-between gap-4">
-                  <div>
-                    <h1 className="display-type text-3xl">Gallery</h1>
-                    <p className="text-sm text-muted-foreground">
-                      Every component and state, in both themes, from the sample team. Development
-                      only.
-                    </p>
-                  </div>
-                  <div
-                    role="radiogroup"
-                    aria-label="Language"
-                    className="flex gap-1 rounded-md bg-muted p-1"
-                  >
-                    {LANGUAGES.map((l) => (
-                      <button
-                        key={l}
-                        type="button"
-                        role="radio"
-                        aria-checked={l === locale}
-                        onClick={() => setLocale(l)}
-                        className="rounded-sm px-2.5 py-1 text-xs aria-checked:bg-background aria-checked:shadow-raised"
-                      >
-                        {LANGUAGE_NAMES[l]}
-                      </button>
-                    ))}
-                  </div>
-                </header>
-                <TokensSection />
-                <PrimitivesSection />
-                <MotionSection />
-                <AvatarsSection />
-                <NotificationsSection />
-                <RosterSection />
-                <BotCardSection />
-                <RosterOrganizeSection />
-                <BubblesSection />
-                <ReactionsSection />
-                <QuotesSection />
-                <RecordOfferSection />
-                <ScreenRecordingSection />
-                <DocumentsSection />
-                <CardsSection />
-                <BrowserLineSection />
-                <RoutineTracksSection />
-                <WorkSection />
-                <ConnectorAppsSection />
-                <BotAppsSection />
-                <PlanAndLittleOnesSection />
-                <NoticesSection />
-                <ComposerSection />
-                <DetailsSection />
-                <ConnectorsGallerySection />
-                <EditingSection />
-                <ChoosingAiSection />
-                <TemplatesSection />
-                <RoomsSection />
-                <SettingsPagesSection />
-                <T3CodeGallerySection />
-                <ThemesSection />
-                <EngineSettingsSection />
-                <SecretsGallerySection />
-                <UsageGallerySection />
-                <PrivacyGallerySection />
-                <FirstRunSection />
-                <LocalFirstRunSection />
-                <FirstRunWideSection />
-                <EmptyStatesSection />
-                <ConnectionSection />
-                <WhereBotsLiveSection />
-                <PhoneAccessSection />
-                <TailscaleGallerySection />
-                <UpdatesGallerySection />
-                <QuickAccessSection />
-                <TelegramSection />
-                <ShellSection />
-                <DesktopBrowserSection />
+            {only.stage !== null ? (
+              <DialogStage name={only.stage} dark={only.dark} />
+            ) : (
+              <div className="min-h-full">
+                <div className="mx-auto flex max-w-[90rem] flex-col gap-12 px-4 py-8 @container">
+                  <header className="flex flex-wrap items-end justify-between gap-4">
+                    <div>
+                      <h1 className="display-type text-3xl">Gallery</h1>
+                      <p className="text-sm text-muted-foreground">
+                        Every component and state, in both themes, from the sample team. Development
+                        only.
+                      </p>
+                    </div>
+                    <div
+                      role="radiogroup"
+                      aria-label="Language"
+                      className="flex gap-1 rounded-md bg-muted p-1"
+                    >
+                      {LANGUAGES.map((l) => (
+                        <button
+                          key={l}
+                          type="button"
+                          role="radio"
+                          aria-checked={l === locale}
+                          onClick={() => setLocale(l)}
+                          className="rounded-sm px-2.5 py-1 text-xs aria-checked:bg-background aria-checked:shadow-raised"
+                        >
+                          {LANGUAGE_NAMES[l]}
+                        </button>
+                      ))}
+                    </div>
+                  </header>
+                  <TokensSection />
+                  <PrimitivesSection />
+                  <MotionSection />
+                  <AvatarsSection />
+                  <NotificationsSection />
+                  <RosterSection />
+                  <BotCardSection />
+                  <RosterOrganizeSection />
+                  <BubblesSection />
+                  <ReactionsSection />
+                  <QuotesSection />
+                  <RecordOfferSection />
+                  <ScreenRecordingSection />
+                  <DocumentsSection />
+                  <CardsSection />
+                  <BrowserLineSection />
+                  <RoutineTracksSection />
+                  <WorkSection />
+                  <ConnectorAppsSection />
+                  <BotAppsSection />
+                  <PlanAndLittleOnesSection />
+                  <NoticesSection />
+                  <ComposerSection />
+                  <DetailsSection />
+                  <ConnectorsGallerySection />
+                  <EditingSection />
+                  <ChoosingAiSection />
+                  <TemplatesSection />
+                  <RoomsSection />
+                  <SettingsPagesSection />
+                  <T3CodeGallerySection />
+                  <ThemesSection />
+                  <EngineSettingsSection />
+                  <SecretsGallerySection />
+                  <UsageGallerySection />
+                  <PrivacyGallerySection />
+                  <FirstRunSection />
+                  <LocalFirstRunSection />
+                  <FirstRunWideSection />
+                  <EmptyStatesSection />
+                  <ConnectionSection />
+                  <WhereBotsLiveSection />
+                  <PhoneAccessSection />
+                  <TailscaleGallerySection />
+                  <UpdatesGallerySection />
+                  <QuickAccessSection />
+                  <TelegramSection />
+                  <MiniAppSection />
+                  <ShellSection />
+                  <DesktopBrowserSection />
+                </div>
               </div>
-            </div>
+            )}
           </RosterProvider>
         </OperatorTimeZone>
       </ClockProvider>
@@ -723,10 +746,10 @@ function PrimitivesSection() {
             {t("editBot.save")}
           </Button>
           <Button size="icon" variant="ghost" aria-label={t("roster.new")}>
-            <PlusIcon />
+            <Icon icon={PlusIcon} />
           </Button>
           <Button size="icon-sm" variant="ghost-muted" aria-label={t("settings.title")}>
-            <SettingsIcon />
+            <Icon icon={SettingsIcon} />
           </Button>
         </div>
       </Labeled>
@@ -2611,16 +2634,45 @@ function BrowserLineSection() {
   );
 }
 
+/** The first pending question, answered for real: what was sent comes back as the answered card. */
+function OwnWordsSample() {
+  const [entry, setEntry] = useState<QuestionEntry | undefined>(variants.questions[0]);
+  if (entry === undefined) return null;
+  return (
+    <QuestionCard
+      entry={entry}
+      onAnswer={(answers) => setEntry({ ...entry, status: { _tag: "answered", answers } })}
+      onDismiss={() => setEntry({ ...entry, status: { _tag: "dismissed" } })}
+      freeAnswers
+    />
+  );
+}
+
 function CardsSection() {
   return (
     <Section title="Questions, approvals and credentials">
       <Labeled label="Question: pending (tap an option), recommended and destructive options, a form of radio buttons, checkboxes and text, a harness question larger than a card used to hold (headers, previews, five questions stacked), answered, dismissed, expired, refused">
         <div className="flex flex-col gap-3">
           {variants.questions.map((entry) => (
-            <QuestionCard key={entry.id} entry={entry} onAnswer={nothing} onDismiss={nothing} />
+            <QuestionCard
+              key={entry.id}
+              entry={entry}
+              onAnswer={nothing}
+              onDismiss={nothing}
+              freeAnswers
+            />
           ))}
         </div>
       </Labeled>
+      <Frame
+        label="A question answered in the operator's own words: Other answer… opens a field, and Enter sends it"
+        width={460}
+        height={330}
+        padded
+        replay
+      >
+        <OwnWordsSample />
+      </Frame>
       <Labeled label="Approval: a whole command, indentation kept; one with the reason it asks; a summary only, with no grant for the session; a file change, its path above the coloured diff; a file read; a decision on its way; allowed; denied; expired; refused">
         <div className="flex flex-col gap-3">
           {variants.approvals.map(({ entry, submitting }) => (
@@ -3082,6 +3134,21 @@ function BotAppsSection() {
         height={720}
       >
         <ShellFrame initial={null} initialApps={{ _tag: "list" }} />
+      </Frame>
+      <Frame
+        label="The Apps page while its list loads: skeleton rows in its place"
+        width={640}
+        height={360}
+      >
+        <div className="flex h-full flex-col bg-background">
+          <AppsScreen
+            place={{ _tag: "list" }}
+            apps={null}
+            access={sampleBotAppAccess}
+            appLink={() => rowButton(nothing)}
+            onBack={nothing}
+          />
+        </div>
       </Frame>
       <Frame label="One app on its own screen, with its menu" width={1280} height={720}>
         <ShellFrame
@@ -8134,6 +8201,76 @@ function TelegramHistoryFrame({
   );
 }
 
+/** A bot's panel as the Telegram Mini App shows it (decision 0136), from the sample team. */
+function MiniAppFrame({
+  label,
+  bot,
+  cards,
+}: {
+  label: string;
+  bot: Bot;
+  cards: MiniAppCardIntents;
+}) {
+  const waiting = (team.entries[`bot:${bot.id}`] ?? []).filter(
+    (entry): entry is MiniAppCard =>
+      (entry._tag === "secret-request" ||
+        entry._tag === "secret-ask" ||
+        entry._tag === "browser-help") &&
+      entry.status === "pending",
+  );
+  const panel: MiniAppPanelData = {
+    bot: {
+      id: bot.id,
+      profile: { name: bot.profile.name, title: bot.profile.title, avatar: bot.profile.avatar },
+      state: bot.state,
+      stoppable: bot.state._tag === "working",
+      browser: bot.browser,
+    },
+    waiting,
+    routines: team.routines[bot.id] ?? [],
+    apps: sampleBotApps.filter((app) => app.madeBy === bot.id && !app.archived),
+  };
+  return (
+    <Frame label={label} width={390} height={760}>
+      <MiniAppPanel
+        panel={panel}
+        stale={false}
+        intents={{ stop: nothing, setRoutine: nothing, setBrowser: nothing, openApp: nothing }}
+        cards={cards}
+      />
+    </Frame>
+  );
+}
+
+function MiniAppSection() {
+  const secrets = askAccessOf(useSampleSecrets({ state: "ready", now: () => SAMPLE_NOW }));
+  const cards: MiniAppCardIntents = {
+    provideSecret: nothing,
+    declineSecret: nothing,
+    secrets: { ...secrets, view: null, sharing: false },
+    declineSecretAsk: nothing,
+    openBrowserHelp: nothing,
+    answerBrowserHelp: nothing,
+    submitting: () => false,
+  };
+  return (
+    <Section title="Telegram Mini App">
+      <div className="flex flex-wrap gap-4">
+        <MiniAppFrame
+          label="Scout's panel while it works: Stop, its routines, its browser and its apps"
+          bot={team.bots.scout}
+          cards={cards}
+        />
+        <MiniAppFrame
+          label="Iris's panel with a key it waits on"
+          bot={team.bots.iris}
+          cards={cards}
+        />
+      </div>
+    </Section>
+  );
+}
+
 function TelegramSection() {
   const juniper = { _tag: "bot", botId: ids.juniper } as const;
   const { summary, said } = juniperTelegram;
@@ -8989,5 +9126,92 @@ function ShellSection() {
         </div>
       </div>
     </Section>
+  );
+}
+
+/**
+ * One dialog open over the whole window, as the app shows it, for what only
+ * the window's size decides: a phone's sheet or page, a wider window's
+ * panel. `?stage=<name>` picks it (`stagedDialogs`), and `&theme=dark` draws
+ * it in the dark theme; `scripts/release-media.ts shot` takes it at any
+ * viewport.
+ */
+function DialogStage({ name, dark }: { name: string; dark: boolean }) {
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+  }, [dark]);
+  const stars = useSampleStars([onOpus]);
+  const staged: Record<string, ReactNode> = {
+    confirm: (
+      <ConfirmDialog
+        open
+        onOpenChange={nothing}
+        title="Delete Scout?"
+        body="Scout's conversation, memory and routines go with it. Its files on this computer stay."
+        cancel="Keep Scout"
+        confirm="Delete"
+        onConfirm={nothing}
+      />
+    ),
+    "new-bot": (
+      <NewBotDialog
+        bots={bots}
+        engine={twoProviders}
+        stars={stars}
+        open
+        onOpenChange={nothing}
+        onCreate={() => new Promise(() => {})}
+        onUnsavedChange={nothing}
+      />
+    ),
+    "edit-bot": (
+      <EditBotDialog
+        bot={team.bots.scout}
+        at={null}
+        engine={twoProviders}
+        save={undefined}
+        connected
+        onSave={nothing}
+        onClose={nothing}
+        stars={null}
+        unsaved={false}
+        onUnsavedChange={nothing}
+      />
+    ),
+    room: (
+      <RoomDialog
+        mode={{ _tag: "create" }}
+        bots={bots}
+        connected
+        onSubmit={() => new Promise(() => {})}
+        onClose={nothing}
+        unsaved={false}
+        onUnsavedChange={nothing}
+      />
+    ),
+    "routine-runs": (
+      <RoutineRunsDialog
+        open
+        name={trackRoutine.name}
+        routine={trackRoutine}
+        runs={{ _tag: "ready", value: { runs: trackRuns, hasOlder: false }, stale: false }}
+        onClose={nothing}
+        onClosed={nothing}
+      />
+    ),
+    "share-template": (
+      <ShareTemplateDialog share={{ _tag: "ready", template: scoutTemplate }} {...shareActions} />
+    ),
+    "update-prompt": <UpdatePromptDialog view={{ ...promptViews.desktop, open: true }} />,
+  };
+  return (
+    <div className={cn("min-h-dvh bg-background p-6 text-foreground", dark && "dark")}>
+      <p className="text-sm text-muted-foreground">
+        {Object.keys(staged).includes(name)
+          ? `The ${name} dialog, open over the window.`
+          : `No staged dialog named ${name}: ${Object.keys(staged).join(", ")}.`}
+      </p>
+      {staged[name]}
+    </div>
   );
 }

@@ -5,7 +5,7 @@ import { useI18n } from "../app/context";
 import { cn } from "../lib/cn";
 import type { DiagnosticsIntents } from "../shell/data";
 import { Button } from "./ui/button";
-import { alertDialog, dialogBackdrop, dialogTitle } from "./ui/dialog";
+import { alertPanel, dialogBackdrop, dialogTitle } from "./ui/dialog";
 
 /** Where the sheet stands: waiting for Save, getting the file from the server, or having failed to. */
 export type DiagnosticsSheetState = "ready" | "preparing" | "failed";
@@ -43,7 +43,7 @@ export function DiagnosticsRow({ diagnostics }: { diagnostics: DiagnosticsIntent
         <Dialog.Trigger render={<Button size="sm" />}>{t("diagnostics.download")}</Dialog.Trigger>
         <Dialog.Portal>
           <Dialog.Backdrop className={cn(dialogBackdrop, "z-50")} />
-          <Dialog.Popup aria-labelledby={titleId} className={cn(alertDialog, "z-50 max-w-sm p-5")}>
+          <Dialog.Popup aria-labelledby={titleId} className={cn(alertPanel("sm"), "z-50")}>
             <DiagnosticsSheet titleId={titleId} state={state} onSave={save} onCancel={close} />
           </Dialog.Popup>
         </Dialog.Portal>

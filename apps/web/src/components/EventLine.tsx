@@ -24,7 +24,7 @@ import {
   MessagesSquareIcon,
   PinIcon,
   Trash2Icon,
-  UsersRoundIcon,
+  UsersIcon,
   WebhookIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -33,6 +33,7 @@ import { cn } from "../lib/cn";
 import { touchTarget } from "../lib/touchTarget";
 import { BotAvatar } from "./avatar/BotAvatar";
 import { FaceOf } from "./avatar/FaceOf";
+import { Icon } from "./ui/icon";
 
 /** Opens the conversation between two bots at a teammate message, by the card of it a line holds. */
 export type OpenPair = (botIds: PairBotIds, at: EntryId) => void;
@@ -43,7 +44,7 @@ const icons: Record<EventIcon, LucideIcon> = {
   paused: CirclePauseIcon,
   deleted: Trash2Icon,
   message: MessagesSquareIcon,
-  room: UsersRoundIcon,
+  room: UsersIcon,
   app: LayoutGridIcon,
   pin: PinIcon,
 };
@@ -179,13 +180,13 @@ export function EventLine({
 }
 
 function Sentence({ words }: { words: EventLineWords }) {
-  const Icon = words.lead._tag === "icon" ? icons[words.lead.icon] : null;
+  const glyph = words.lead._tag === "icon" ? icons[words.lead.icon] : null;
   return (
     <>
       {words.lead._tag === "bot" ? (
         <Face botId={words.lead.botId} size={16} />
       ) : (
-        Icon !== null && <Icon aria-hidden className="size-3.5 shrink-0" />
+        glyph !== null && <Icon icon={glyph} size="sm" />
       )}
       <span className="min-w-0">
         {words.runs.map((run) =>
@@ -243,7 +244,7 @@ function Pairs({ pairs, onOpenPair }: { pairs: TeammateRun["pairs"]; onOpenPair:
                   <span className="truncate font-medium">{choice.name}</span>
                   <span className="truncate text-xs text-muted-foreground">{choice.detail}</span>
                 </span>
-                <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                <Icon icon={ChevronRightIcon} className="text-muted-foreground" />
               </Popover.Close>
             </li>
           );
@@ -291,7 +292,7 @@ function Routines({
                   )}
                 >
                   {rows}
-                  <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                  <Icon icon={ChevronRightIcon} className="text-muted-foreground" />
                 </Popover.Close>
               )}
             </li>

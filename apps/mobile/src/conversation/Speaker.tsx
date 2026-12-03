@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { GroupPosition } from "@j3-bots/client-runtime/presentation";
 import type { BotId } from "@j3-bots/contracts";
+import { layout } from "@j3-bots/design-tokens";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { BotAvatar } from "../components/avatar/BotAvatar.tsx";
@@ -9,7 +10,7 @@ import { useBots, usePresentation } from "../presentation.tsx";
 import { Text } from "../text.tsx";
 
 /** A speaker's face, beside the last bubble of its group. */
-const FACE = 28;
+const FACE = layout.speakerFace.touch;
 
 /** How far a speaker's name and bubbles stand from the edge: its face and the gap after it. */
 export const speakerGutter = FACE + 8;

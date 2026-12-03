@@ -24,8 +24,9 @@ import {
 } from "../themes/ThemeRuntime";
 import { Button } from "./ui/button";
 import { Confirm } from "./ui/confirm";
-import { alertDialog, dialogBackdrop, dialogTitle } from "./ui/dialog";
+import { alertPanel, dialogBackdrop, dialogTitle } from "./ui/dialog";
 import { lineField } from "./ui/field";
+import { Icon } from "./ui/icon";
 
 /**
  * Settings → Appearance's themes (decision 0104): every theme drawn small, the
@@ -98,7 +99,7 @@ function Themes({
         </span>
         {themes.themes.supported && (
           <Button size="sm" variant="ghost-muted" onClick={() => setEditing({ _tag: "new" })}>
-            <PlusIcon aria-hidden />
+            <Icon icon={PlusIcon} size="sm" />
             {t("settings.themes.create")}
           </Button>
         )}
@@ -258,10 +259,7 @@ function ThemeFormDialog({
     >
       <Dialog.Portal>
         <Dialog.Backdrop className={cn(dialogBackdrop, "z-50")} />
-        <Dialog.Popup
-          aria-labelledby={titleId}
-          className={cn(alertDialog, "z-50 max-w-md gap-4 p-5")}
-        >
+        <Dialog.Popup aria-labelledby={titleId} className={cn(alertPanel("md"), "z-50 gap-4")}>
           <Dialog.Title id={titleId} className={dialogTitle}>
             {t("settings.themes.create.title")}
           </Dialog.Title>

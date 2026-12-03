@@ -71,7 +71,8 @@ export function RoomDetails({ room }: { readonly room: Room }) {
         {!archived && room.botsOnly !== true && (
           <Button
             variant="secondary"
-            label={t("room.edit", { name })}
+            label={t("details.edit")}
+            accessibilityLabel={t("room.edit", { name })}
             onPress={() =>
               navigation.navigate("roomForm", { form: { _tag: "edit", roomId: room.id } })
             }
@@ -107,7 +108,7 @@ export function RoomDetails({ room }: { readonly room: Room }) {
 
       {room.hidden && <BackstageNotice name={name} onBringBack={() => placing.bringBack(room)} />}
 
-      <Section open title={t("room.membersTitle")}>
+      <Section title={t("room.membersTitle")}>
         {members.length === 0 ? (
           <Quiet>{t("room.noMembers")}</Quiet>
         ) : (
@@ -115,7 +116,7 @@ export function RoomDetails({ room }: { readonly room: Room }) {
         )}
       </Section>
 
-      <Section open title={t("room.archiveSection")}>
+      <Section title={t("room.archiveSection")}>
         <View className="items-start gap-3">
           {archived && !unarchivable(room) ? (
             <Quiet>{t("room.staysArchived")}</Quiet>

@@ -6,15 +6,16 @@ import {
   type UsageDataSwitch,
 } from "@j3-bots/client-runtime/presentation";
 import type { SentTelemetryEvent } from "@j3-bots/contracts";
-import { ExternalLinkIcon, XIcon } from "lucide-react";
+import { ExternalLinkIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { useI18n } from "../app/context";
 import { useHeldWhileClosing } from "../lib/useHeldWhileClosing";
 import type { ShellIntents } from "../shell/data";
 import { SwitchRow } from "./SettingsSection";
 import { Button } from "./ui/button";
-import { dialogBackdrop, screenDialog } from "./ui/dialog";
+import { dialogBackdrop, DialogHeader, panelDialog } from "./ui/dialog";
 import { SkeletonRows } from "./ui/skeleton";
+import { Icon } from "./ui/icon";
 
 // The server's switch for anonymous usage data (decision 0099), in the About
 // page's privacy area: one sentence of what it is, where to read more, and
@@ -70,7 +71,7 @@ export function UsageDataRow({
           className="inline-flex items-center gap-0.5 text-xs underline underline-offset-2"
         >
           {t("usageData.learnMore")}
-          <ExternalLinkIcon aria-hidden className="size-3" />
+          <Icon icon={ExternalLinkIcon} size="xs" />
         </a>
         <Button size="sm" variant="ghost" onClick={read} disabled={!connected}>
           {t("usageData.seeSent")}
@@ -108,7 +109,7 @@ function SentDialog({
         <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup
           aria-labelledby={titleId}
-          className={`${screenDialog} tablet:bottom-12 tablet:max-w-2xl`}
+          className={panelDialog({ size: "xl", phone: "page" })}
         >
           <SentPanel
             titleId={titleId}
@@ -137,20 +138,12 @@ export function SentPanel({
   const { t } = useI18n();
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex h-14 shrink-0 items-center border-b border-border ps-4 pe-2">
-        <h2 id={titleId} className="display-type truncate text-lg">
-          {t("usageData.sent.title")}
-        </h2>
-        <Button
-          variant="ghost-muted"
-          size="icon"
-          className="ms-auto"
-          onClick={onClose}
-          aria-label={t("usageData.sent.close")}
-        >
-          <XIcon />
-        </Button>
-      </header>
+      <DialogHeader
+        titleId={titleId}
+        title={t("usageData.sent.title")}
+        closeLabel={t("usageData.sent.close")}
+        onClose={onClose}
+      />
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4">
         <p className="text-sm text-muted-foreground">{t("usageData.sent.description")}</p>
         <SentList sent={sent} onRetry={onRetry} />

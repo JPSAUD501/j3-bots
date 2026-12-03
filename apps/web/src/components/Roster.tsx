@@ -76,6 +76,7 @@ import { RosterRow } from "./RosterRow";
 import { Button } from "./ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "./ui/menu";
 import { Hint } from "./ui/tooltip";
+import { Icon } from "./ui/icon";
 
 const sameKey = (item: RosterItem, key: RosterItemKey | null) =>
   key !== null &&
@@ -415,13 +416,13 @@ export function Roster({
       onKeyDown={moveFocus}
     >
       {/* A phone shows the roster alone, so it is titled; beside a conversation it needs no title. */}
-      <h1 className="display-type window-row hidden window-px-4 pt-4 pb-1 text-3xl @max-tablet:block">
+      <h1 className="display-type window-row hidden window-px-5 pt-4 pb-1 text-3xl @max-tablet:block">
         {t("roster.label")}
       </h1>
       {/* Beside a conversation, its top row: the window's controls may share it. */}
-      <div className="flex items-center gap-2 px-3 pt-3 pb-2 @max-tablet:pt-2 @tablet:window-row @tablet:window-px-3">
+      <div className="flex items-center gap-2 px-2 pt-3 pb-2 @max-tablet:pt-2 @tablet:window-row @tablet:window-px-2">
         <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md bg-muted px-3 text-muted-foreground transition-colors duration-(--duration-fast) ease-out focus-within:outline-2 focus-within:outline-accent hover:bg-muted-strong focus-within:hover:bg-muted pointer-coarse:h-(--layout-touch-target)">
-          <SearchIcon className="size-4 shrink-0" aria-hidden />
+          <Icon icon={SearchIcon} />
           <input
             type="search"
             data-roster-search=""
@@ -440,7 +441,7 @@ export function Roster({
               onClick={() => setQuery("")}
               className="pressable-round -me-1.5 flex size-6 shrink-0 pointer-coarse:-me-3 pointer-coarse:size-11 cursor-pointer items-center justify-center rounded-pill hover:bg-muted-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
             >
-              <XIcon className="size-3.5" aria-hidden />
+              <Icon icon={XIcon} size="sm" />
             </button>
           )}
         </label>
@@ -476,7 +477,7 @@ function RosterEmpty({ query }: { query: string }) {
     <div className="appear flex flex-col items-center gap-2 px-6 py-10 text-center">
       {query !== "" && (
         <span className="flex size-10 items-center justify-center rounded-pill bg-muted text-muted-foreground">
-          <SearchXIcon aria-hidden className="size-5" />
+          <Icon icon={SearchXIcon} size="lg" />
         </span>
       )}
       <p className="text-sm text-muted-foreground">
@@ -506,26 +507,30 @@ export function NewMenu({
   const bots = useBots();
   const trigger = (
     <MenuTrigger render={<Button variant="ghost" size="icon" aria-label={t("roster.new")} />}>
-      <PlusIcon />
+      <Icon icon={PlusIcon} />
     </MenuTrigger>
   );
   return (
     <Menu>
       {hinted ? <Hint label={t("roster.new")}>{trigger}</Hint> : trigger}
       <MenuPopup side={side} align={side === "bottom" ? "end" : "start"}>
-        <MenuItem onClick={onNewBot} icon={<BotIcon />}>
+        <MenuItem onClick={onNewBot} icon={<Icon icon={BotIcon} />}>
           {t("roster.newBot")}
         </MenuItem>
-        <MenuItem onClick={onNewFromTemplate} icon={<FileInputIcon />}>
+        <MenuItem onClick={onNewFromTemplate} icon={<Icon icon={FileInputIcon} />}>
           {t("roster.newFromTemplate")}
         </MenuItem>
         {/* A room needs two bots: with fewer, the row says so and makes a bot instead. */}
         {bots.size >= ROOM_MEMBERS.min ? (
-          <MenuItem onClick={onNewRoom} icon={<UsersIcon />}>
+          <MenuItem onClick={onNewRoom} icon={<Icon icon={UsersIcon} />}>
             {t("roster.newRoom")}
           </MenuItem>
         ) : (
-          <MenuItem onClick={onNewBot} icon={<UsersIcon />} hint={t("roster.newRoom.needsBots")}>
+          <MenuItem
+            onClick={onNewBot}
+            icon={<Icon icon={UsersIcon} />}
+            hint={t("roster.newRoom.needsBots")}
+          >
             {t("roster.newRoom")}
           </MenuItem>
         )}

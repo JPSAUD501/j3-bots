@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { activityTime, pairLine, pairOrder, pairTitle } from "@j3-bots/client-runtime/wording";
 import type { TeammatePair } from "@j3-bots/contracts";
+import { layout } from "@j3-bots/design-tokens";
 import { type ComponentRef, useRef, useState } from "react";
 import { View } from "react-native";
 import { feelLongPress } from "../platform/haptics.ts";
@@ -54,10 +55,14 @@ export function PairRow({
       }}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
-      className="mx-2 flex-row items-center gap-3 rounded-lg px-2 active:bg-muted"
+      className="mx-2 flex-row items-center gap-3 rounded-lg px-3 active:bg-muted"
       style={{ height }}
     >
-      <RoomAvatar size={40} ground={pressed ? "muted" : "background"} members={members} />
+      <RoomAvatar
+        size={layout.rosterAvatar.touch}
+        ground={pressed ? "muted" : "background"}
+        members={members}
+      />
       <View className="min-w-0 flex-1 gap-0.5">
         <View className="flex-row items-baseline gap-2">
           <Text numberOfLines={1} className="flex-1 text-base font-medium text-foreground">

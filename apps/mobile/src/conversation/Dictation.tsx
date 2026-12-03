@@ -596,7 +596,7 @@ export function DictationControl({
           hitSlop={6}
           className="size-8 items-center justify-center rounded-full active:bg-muted-strong"
         >
-          <Icon icon={X} size={16} color="accent-muted-foreground" />
+          <Icon icon={X} color="accent-muted-foreground" />
         </Pressable>
         {phase._tag === "recording" ? (
           <>
@@ -619,7 +619,7 @@ export function DictationControl({
               hitSlop={6}
               className="size-8 items-center justify-center rounded-full bg-foreground"
             >
-              <Icon icon={Check} size={16} color="accent-background" />
+              <Icon icon={Check} color="accent-background" />
             </Pressable>
           </>
         ) : (
@@ -642,7 +642,7 @@ export function DictationControl({
         hitSlop={composerButtonSlop}
         className="size-8 items-center justify-center rounded-full active:bg-muted"
       >
-        <Icon icon={Mic} size={18} color="accent-muted-foreground" />
+        <Icon icon={Mic} size="lg" color="accent-muted-foreground" />
       </Pressable>
     </View>
   );
@@ -688,7 +688,7 @@ export function DictationNotice({ dictation }: { readonly dictation: Dictation }
   return (
     <Animated.View entering={appear} className="flex-row items-start gap-2 ps-3 pe-1 pt-1.5">
       <View className="pt-0.5">
-        <Icon icon={CircleAlert} size={14} color="accent-blocked" />
+        <Icon icon={CircleAlert} size="sm" color="accent-blocked" />
       </View>
       <Text accessibilityLiveRegion="polite" className="flex-1 text-xs text-foreground">
         {noticeWords(notice, i18n)}
@@ -709,7 +709,7 @@ export function DictationNotice({ dictation }: { readonly dictation: Dictation }
         hitSlop={8}
         className="size-7 items-center justify-center rounded-full active:bg-muted"
       >
-        <Icon icon={X} size={14} color="accent-muted-foreground" />
+        <Icon icon={X} size="sm" color="accent-muted-foreground" />
       </Pressable>
     </Animated.View>
   );

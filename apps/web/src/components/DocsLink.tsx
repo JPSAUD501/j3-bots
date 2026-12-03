@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { ExternalLinkIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { Icon } from "./ui/icon";
 
 /** A link to a page of the docs, which opens outside the app. */
 export function DocsLink({
@@ -18,7 +19,7 @@ export function DocsLink({
       className="inline-flex items-center gap-0.5 text-xs underline underline-offset-2"
     >
       {children}
-      <ExternalLinkIcon aria-hidden className="size-3" />
+      <Icon icon={ExternalLinkIcon} size="xs" />
     </a>
   );
 }

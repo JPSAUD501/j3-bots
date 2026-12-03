@@ -23,6 +23,7 @@ import { asDotCom, completionKept, completionOf } from "./completion";
 import { popup } from "./controls";
 import { hostOf, notSecure } from "./loading";
 import { SiteTile } from "./SiteTile";
+import { Icon } from "../../components/ui/icon";
 
 // The address of the tab in front, and the suggestions as the person types
 // one. Away from it, the bar shows the address quieter than typed: no
@@ -71,18 +72,16 @@ function Security({
         )}
         title={t("desktopBrowser.loading.notSecureHint")}
       >
-        <TriangleAlertIcon aria-hidden className="size-3.5" />
+        <Icon icon={TriangleAlertIcon} size="sm" />
         {/* In a narrow bar the mark alone says it, as Chromium's does, so the address keeps its room. */}
         <span className="@max-[20rem]:sr-only">{t("desktopBrowser.loading.notSecure")}</span>
       </span>
     );
   }
   if (tab?.private === true) {
-    return <EyeOffIcon aria-hidden className="relative size-4 shrink-0 text-muted-foreground" />;
+    return <Icon icon={EyeOffIcon} className="relative text-muted-foreground" />;
   }
-  return led ? null : (
-    <GlobeIcon aria-hidden className="relative size-4 shrink-0 text-muted-foreground" />
-  );
+  return led ? null : <Icon icon={GlobeIcon} className="relative text-muted-foreground" />;
 }
 
 export function AddressBar({
@@ -374,7 +373,7 @@ function Suggestion({ suggestion }: { readonly suggestion: BrowserSuggestion }) 
   if (suggestion._tag === "search") {
     return (
       <>
-        <SearchIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        <Icon icon={SearchIcon} className="text-muted-foreground" />
         <span className="truncate">
           {t("desktopBrowser.suggest.search", { text: suggestion.text })}
         </span>
@@ -384,7 +383,7 @@ function Suggestion({ suggestion }: { readonly suggestion: BrowserSuggestion }) 
   if (suggestion._tag === "go") {
     return (
       <>
-        <GlobeIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        <Icon icon={GlobeIcon} className="text-muted-foreground" />
         <span className="truncate">{suggestion.url}</span>
       </>
     );

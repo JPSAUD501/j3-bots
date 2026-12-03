@@ -115,16 +115,25 @@ ${lines([
   ["layout-text-column", rem(layout.textColumn)],
   ["layout-row-pointer", rem(layout.rowHeight.pointer)],
   ["layout-row-touch", rem(layout.rowHeight.touch)],
+  ["layout-roster-avatar", rem(layout.rosterAvatar.pointer)],
   ["layout-touch-target", rem(layout.touchTarget)],
   [
     "layout-bubble-width",
-    `min(${rem(layout.entryWidth.max)}, ${layout.entryWidth.bubbleShare * 100}%)`,
+    `min(${rem(layout.entryWidth.bubbleMax)}, ${layout.entryWidth.bubbleShare * 100}%)`,
   ],
   [
     "layout-card-width",
-    `min(${rem(layout.entryWidth.max)}, ${layout.entryWidth.cardShare * 100}%)`,
+    `min(${rem(layout.entryWidth.cardMax)}, ${layout.entryWidth.cardShare * 100}%)`,
   ],
   ["layout-composer-max-height", rem(layout.composerMaxHeight)],
+  ["layout-dialog-sm", rem(layout.dialogWidth.sm)],
+  ["layout-dialog-md", rem(layout.dialogWidth.md)],
+  ["layout-dialog-lg", rem(layout.dialogWidth.lg)],
+  ["layout-dialog-xl", rem(layout.dialogWidth.xl)],
+  ["layout-overlay-padding", rem(layout.overlayPadding)],
+  ["layout-overlay-header", rem(layout.overlayHeader)],
+  ["layout-overlay-margin", rem(layout.overlayMargin)],
+  ["layout-sheet-max-height", `${layout.sheetMaxShare * 100}dvh`],
 ])}
 }
 

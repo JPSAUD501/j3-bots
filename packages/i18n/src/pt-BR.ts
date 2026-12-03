@@ -503,8 +503,9 @@ const sentences = {
 
   "question.title": "Pergunta",
   "question.typeAnswer": "Digite uma resposta",
-  "question.typeInstead": "Ou digite uma resposta",
-  "question.addNote": "Acrescente uma observação à resposta",
+  "question.other": "Outra resposta…",
+  "question.ownWords": "Sua resposta, com suas palavras",
+  "question.addNote": "Acrescentar uma observação…",
   "question.send": "Enviar resposta",
   "question.dismiss": "Dispensar como um não",
   "question.answered": "Respondida",
@@ -1861,6 +1862,8 @@ const sentences = {
   "details.primary": "Principal",
   "details.noJob": "{name} ainda não tem uma função escrita.",
   "details.editProfile": "Editar {name}",
+  "details.edit": "Editar",
+  "details.share": "Compartilhar…",
   "details.routines": "Rotinas",
   "details.apps": "Apps que fez",
   "details.noRoutines":

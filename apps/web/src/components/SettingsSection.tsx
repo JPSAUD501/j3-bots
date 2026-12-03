@@ -10,17 +10,25 @@ import { Switch } from "./ui/switch";
  */
 export function Section({
   title,
+  description,
   apart = false,
   children,
 }: {
   title?: string;
+  /** A quiet line under the title, about the whole group. */
+  description?: string;
   apart?: boolean;
   children: ReactNode;
 }) {
   return (
     <section className={cn("flex flex-col gap-3", apart && "border-t border-border pt-6")}>
       {title !== undefined && (
-        <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
+        <div className="flex flex-col gap-0.5">
+          <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
+          {description !== undefined && (
+            <p className="text-2xs text-muted-foreground">{description}</p>
+          )}
+        </div>
       )}
       {children}
     </section>

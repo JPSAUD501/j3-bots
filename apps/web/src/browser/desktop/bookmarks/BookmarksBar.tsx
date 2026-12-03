@@ -16,6 +16,7 @@ import { useI18n } from "../../../app/context";
 import { MenuItem, MenuPopup, MenuSubmenu } from "../../../components/ui/menu";
 import { SiteTile } from "../SiteTile";
 import { type BookmarkLink, childrenOf, type DesktopBookmarks } from "./library";
+import { Icon } from "../../../components/ui/icon";
 
 // The bookmarks bar, under the toolbar: what the bar's folder holds, a
 // folder as a menu of its own, what does not fit behind », and the other
@@ -93,7 +94,7 @@ export function BookmarksBar({
                 onCover={onCover}
                 trigger={
                   <>
-                    <FolderIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                    <Icon icon={FolderIcon} size="sm" className="text-muted-foreground" />
                     <span className="max-w-40 truncate">{item.title}</span>
                   </>
                 }
@@ -109,7 +110,7 @@ export function BookmarksBar({
           what="more"
           onOpen={onOpen}
           onCover={onCover}
-          trigger={<ChevronsRightIcon aria-hidden className="size-4 rtl:-scale-x-100" />}
+          trigger={<Icon icon={ChevronsRightIcon} className="rtl:-scale-x-100" />}
           label={t("desktopBrowser.library.more")}
         />
       )}
@@ -124,7 +125,7 @@ export function BookmarksBar({
             onCover={onCover}
             trigger={
               <>
-                <FolderIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                <Icon icon={FolderIcon} size="sm" className="text-muted-foreground" />
                 <span className="truncate">{t("desktopBrowser.library.other")}</span>
               </>
             }
@@ -216,7 +217,7 @@ function MenuRows({
         <span className="max-w-72 truncate">{item.title || siteOf(item.url)}</span>
       </MenuItem>
     ) : (
-      <MenuSubmenu key={item.id} label={item.title} icon={<FolderIcon />}>
+      <MenuSubmenu key={item.id} label={item.title} icon={<Icon icon={FolderIcon} />}>
         <MenuRows
           bookmarks={bookmarks}
           items={childrenOf(bookmarks.library, item.id)}

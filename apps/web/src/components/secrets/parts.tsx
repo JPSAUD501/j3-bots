@@ -132,7 +132,7 @@ export function SecretField({
         className={cn(lineField, (masked || mono) && "font-mono")}
       />
       {hint !== undefined && (
-        <p id={hintId} className="text-xs text-muted-foreground">
+        <p id={hintId} className="text-2xs text-muted-foreground">
           {hint}
         </p>
       )}

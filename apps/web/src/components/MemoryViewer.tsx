@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Dialog } from "@base-ui/react/dialog";
-import { XIcon } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
 import type { MemoryEdit, Save } from "@j3-bots/client-runtime";
 import { type MemoryReading, useMemoryEdit } from "@j3-bots/client-runtime/react";
@@ -9,7 +8,7 @@ import { useI18n } from "../app/context";
 import { useHeldWhileClosing } from "../lib/useHeldWhileClosing";
 import { Button } from "./ui/button";
 import { SkeletonRows } from "./ui/skeleton";
-import { dialogBackdrop, screenDialog } from "./ui/dialog";
+import { dialogBackdrop, DialogHeader, panelDialog } from "./ui/dialog";
 import { cn } from "../lib/cn";
 import { textField } from "./ui/field";
 
@@ -89,25 +88,20 @@ export function MemoryFile({
         if (edit.toSave !== null) onSave(edit.toSave);
       }}
     >
-      <header className="flex h-14 shrink-0 items-center gap-1 border-b border-border ps-4 pe-2">
-        <h2 id={titleId} className="display-type truncate text-lg">
-          {title}
-        </h2>
-        {document !== null && text === undefined && (
-          <Button ref={editButton} size="sm" className="ms-auto" onClick={edit.startEdit}>
-            {t("memory.edit")}
-          </Button>
-        )}
-        <Button
-          variant="ghost-muted"
-          size="icon"
-          className={text === undefined && document !== null ? "" : "ms-auto"}
-          onClick={onClose}
-          aria-label={t("memory.close")}
-        >
-          <XIcon />
-        </Button>
-      </header>
+      <DialogHeader
+        titleId={titleId}
+        title={title}
+        end={
+          document !== null &&
+          text === undefined && (
+            <Button ref={editButton} size="sm" onClick={edit.startEdit}>
+              {t("memory.edit")}
+            </Button>
+          )
+        }
+        closeLabel={t("memory.close")}
+        onClose={onClose}
+      />
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4">
         {text !== undefined ? (
           <textarea
@@ -213,7 +207,7 @@ export function MemoryViewer({
         <Dialog.Backdrop className={dialogBackdrop} />
         <Dialog.Popup
           aria-labelledby={titleId}
-          className={`${screenDialog} tablet:bottom-12 tablet:max-w-2xl`}
+          className={panelDialog({ size: "xl", phone: "page", fill: true })}
         >
           {/* Mounted afresh with each opening, so it starts from the file as read. */}
           {held !== null && (

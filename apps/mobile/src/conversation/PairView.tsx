@@ -89,7 +89,7 @@ export function PairView({
     void list.current?.scrollToIndex({ index: from, viewPosition: 0, animated: false });
   }, [found, rows]);
 
-  const bubbleWidth = Math.min(layout.entryWidth.max, column * layout.entryWidth.bubbleShare);
+  const bubbleWidth = Math.min(layout.entryWidth.bubbleMax, column * layout.entryWidth.bubbleShare);
   return (
     <AnimatedView
       entering={openIn()}
@@ -159,7 +159,7 @@ function PairRow({
   switch (row.kind) {
     case "divider":
       return (
-        <Text className="py-2 text-center text-2xs text-muted-foreground">
+        <Text className="py-3 text-center text-2xs font-medium text-muted-foreground">
           {dividerTime(row.at, ctx)}
         </Text>
       );
@@ -200,7 +200,7 @@ function PairMessage({
       <Speaker botId={message.from} position={position}>
         <View
           style={{ maxWidth: Math.max(0, bubbleWidth - speakerGutter), backgroundColor: bubble }}
-          className={`rounded-bubble px-3.5 py-2 ${corners[position]}`}
+          className={`rounded-bubble px-3 py-2 ${corners[position]}`}
         >
           <MessageText
             text={message.text}

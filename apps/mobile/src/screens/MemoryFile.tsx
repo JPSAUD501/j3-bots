@@ -111,7 +111,11 @@ export function MemoryFileScreen({ navigation, route }: Props) {
     return (
       <ScrollView
         className="flex-1 bg-background"
-        contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 16 }}
+        contentContainerStyle={{
+          paddingHorizontal: 20,
+          paddingTop: 16,
+          paddingBottom: insets.bottom + 16,
+        }}
       >
         {reading._tag === "reading" ? (
           <SkeletonRows count={4} />

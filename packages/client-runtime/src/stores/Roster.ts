@@ -201,6 +201,13 @@ export class Roster extends Context.Service<
      */
     readonly messageSearch: Readable<boolean>;
     /**
+     * Whether the server takes a typed answer to every `ask` question
+     * (`freeAnswers`), as its latest roster snapshot says. Only then does a
+     * client offer the operator's own words on one whose `acceptsText` is
+     * false (`questionsTakingWords`).
+     */
+    readonly freeAnswers: Readable<boolean>;
+    /**
      * One page of the messages that hold `query`'s words, after the first
      * `offset` (`messages.search`). Only while `messageSearch` is true.
      */
@@ -335,6 +342,7 @@ export const layer = Layer.effect(
     const computers = new Cell(false);
     const apps = new Cell(false);
     const messageSearch = new Cell(false);
+    const freeAnswers = new Cell(false);
     // The strip with its version, which an arrangement names: one value, so
     // nothing ever reads the one without the other as it was with it.
     const strip = new Cell<{ readonly pins: Pins; readonly version: PinsVersion } | null>(null);
@@ -375,6 +383,7 @@ export const layer = Layer.effect(
       computers.set(frame.computers === true);
       apps.set(frame.apps === true);
       messageSearch.set(frame.messageSearch === true);
+      freeAnswers.set(frame.freeAnswers === true);
       strip.set(
         frame.pins === undefined ? null : { pins: frame.pins, version: frame.pinsVersion ?? 0 },
       );
@@ -653,6 +662,7 @@ export const layer = Layer.effect(
         return last?.apps === true;
       }),
       messageSearch,
+      freeAnswers,
       searchMessages,
       pins,
       arrangePins,

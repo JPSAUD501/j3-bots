@@ -297,7 +297,7 @@ function SitesSection({
       ) : signIns.sites.length === 0 ? (
         <p className="text-xs text-muted-foreground">{t("settings.siteSignIns.none")}</p>
       ) : (
-        <ul className="flex flex-col gap-1.5">
+        <ul className="flex flex-col gap-2">
           {signIns.sites.map(({ site, tooBig }) => {
             const state = signingOut.get(site);
             return (

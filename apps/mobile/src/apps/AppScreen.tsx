@@ -93,7 +93,7 @@ function MoreButton({
       }
       className="size-11 items-center justify-center rounded-pill active:bg-muted"
     >
-      <Icon icon={Ellipsis} size={20} color="accent-foreground" />
+      <Icon icon={Ellipsis} size="lg" color="accent-foreground" />
     </PressScale>
   );
 }

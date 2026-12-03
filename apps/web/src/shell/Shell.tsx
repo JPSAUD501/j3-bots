@@ -966,6 +966,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
                     room={item._tag === "room" ? item.room : null}
                     workSteps={data.workSteps}
                     submitting={data.submitting}
+                    freeAnswers={data.freeAnswers}
                     openingHold={item._tag === "bot" ? openingHeld(item.bot, data.engine) : null}
                     intents={timelineIntents}
                     secrets={{ view: data.secrets, intents: intents.secrets }}

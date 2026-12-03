@@ -7,13 +7,12 @@ import * as Schema from "effect/Schema";
 import { useEffect, useId, useState } from "react";
 import { useSeconds } from "../app/clock";
 import { useI18n, usePresentation } from "../app/context";
-import { cn } from "../lib/cn";
 import type { DesktopPhone, DesktopSystem } from "../shell/data";
 import { CommandLine } from "./CommandLine";
 import { PairingQr } from "./PairingQr";
 import { Button } from "./ui/button";
 import { ConfirmDialog } from "./ui/confirm";
-import { lineField } from "./ui/field";
+import { Select } from "./ui/select";
 import { Switch } from "./ui/switch";
 
 // "Use from your phone", in Settings while the bots live on this computer:
@@ -137,7 +136,7 @@ export function PhoneAccessSetting({ phone }: { readonly phone: DesktopPhone }) 
         )}
         {line?._tag === "refused" && (
           <div className="flex flex-col items-start gap-1.5">
-            <p className="text-sm text-pretty text-blocked">{t(REFUSAL_KEY[line.reason])}</p>
+            <p className="text-xs text-pretty text-blocked">{t(REFUSAL_KEY[line.reason])}</p>
             {line.detail !== undefined && (
               <p className="text-2xs break-words text-muted-foreground">{line.detail}</p>
             )}
@@ -323,21 +322,21 @@ function CodeShown({
           <label htmlFor={addressId} className="text-xs">
             {t("settings.pair.address")}
           </label>
-          <select
+          <Select
             id={addressId}
             value={server}
             onChange={(event) => {
               const chosen = origins.find((origin) => origin === event.currentTarget.value);
               if (chosen !== undefined) setPicked(chosen);
             }}
-            className={cn(lineField, "max-w-xs")}
+            className="max-w-xs"
           >
             {origins.map((origin) => (
               <option key={origin} value={origin}>
                 {origin}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       )}
     </div>

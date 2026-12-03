@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BrowserControl } from "@j3-bots/client-runtime";
+import { layout } from "@j3-bots/design-tokens";
 import type { BrowserInput } from "@j3-bots/contracts";
 import { useState } from "react";
 import { View } from "react-native";
@@ -30,8 +31,12 @@ export function PageDialog({
     <View className="absolute inset-0 items-center justify-center bg-scrim px-6">
       <View
         accessibilityViewIsModal
-        className="w-full max-w-sm gap-2 rounded-xl border border-border bg-surface p-6"
-        style={{ elevation: OVERLAY_ELEVATION }}
+        className="w-full gap-2 rounded-xl border border-border bg-surface"
+        style={{
+          maxWidth: layout.dialogWidth.sm,
+          padding: layout.overlayPadding,
+          elevation: OVERLAY_ELEVATION,
+        }}
       >
         <Text accessibilityRole="header" className="text-sm text-muted-foreground">
           {dialog.kind === "beforeunload"
@@ -51,17 +56,15 @@ export function PageDialog({
             className="min-h-11 rounded-md border border-input px-3 text-base text-foreground"
           />
         )}
-        <View className="flex-row flex-wrap justify-end gap-2 pt-4">
+        <View className="flex-row flex-wrap justify-end gap-2 pt-3">
           {dialog.kind !== "alert" && (
             <Button
-              grow
               variant="secondary"
               label={t("browser.dialog.dismiss")}
               onPress={() => onAnswer({ type: "dialog", accept: false })}
             />
           )}
           <Button
-            grow
             variant="primary"
             label={t("browser.dialog.accept")}
             onPress={() =>

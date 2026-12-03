@@ -36,6 +36,7 @@ import { useFirstMessage } from "../shell/firstMessage";
 import type { ShellData, ShellIntents } from "../shell/data";
 import { shellShortcuts } from "../shell/shortcuts";
 import { WindowChips, type WindowChipsIntents, type WindowChipsView } from "./WindowChips";
+import { Icon } from "../components/ui/icon";
 
 /** What quick access shows: the shell's own data, as far as one conversation needs it. */
 export type QuickAccessData = Pick<
@@ -50,6 +51,7 @@ export type QuickAccessData = Pick<
   | "conversationMentions"
   | "quotes"
   | "quoteComments"
+  | "freeAnswers"
   | "connectors"
   | "submitting"
   | "workSteps"
@@ -373,17 +375,20 @@ export function QuickAccess({
               <header className="flex min-h-14 shrink-0 items-center gap-2.5 border-b border-border ps-3 pe-1.5 [-webkit-app-region:drag]">
                 <QuickFace faceRef={faceRef} bot={bot} lastEntry={lastEntry} />
                 <div className="flex min-w-0 flex-1 flex-col">
-                  <h1 className="truncate text-sm font-medium">{name}</h1>
-                  {bot.profile.title !== "" && (
-                    <span className="truncate text-xs text-muted-foreground">
-                      {bot.profile.title}
-                    </span>
-                  )}
-                  {presence !== null && (
+                  <h1 className="truncate text-base font-medium">{name}</h1>
+                  {/* One line under the name, as in the conversation's header: what the bot is
+                      doing while it does something, its title otherwise. */}
+                  {presence !== null ? (
                     <SwapText
                       text={presence.text}
                       className={cn("text-xs", toneClass[presence.tone])}
                     />
+                  ) : (
+                    bot.profile.title !== "" && (
+                      <span className="truncate text-xs text-muted-foreground">
+                        {bot.profile.title}
+                      </span>
+                    )
                   )}
                 </div>
                 <span className="flex shrink-0 items-center [-webkit-app-region:no-drag]">
@@ -394,7 +399,7 @@ export function QuickAccess({
                     aria-label={t("quickAccess.openConversation")}
                     title={t("quickAccess.openConversation")}
                   >
-                    <ArrowUpRightIcon />
+                    <Icon icon={ArrowUpRightIcon} />
                   </Button>
                   <Button
                     variant="ghost-muted"
@@ -404,7 +409,7 @@ export function QuickAccess({
                     title={t("quickAccess.close")}
                     aria-keyshortcuts="Escape"
                   >
-                    <XIcon />
+                    <Icon icon={XIcon} />
                   </Button>
                 </span>
               </header>
@@ -431,6 +436,7 @@ export function QuickAccess({
                           room={null}
                           workSteps={data.workSteps}
                           submitting={data.submitting}
+                          freeAnswers={data.freeAnswers}
                           openingHold={held}
                           intents={intents}
                           secrets={{ view: data.secrets, intents: intents.secrets }}

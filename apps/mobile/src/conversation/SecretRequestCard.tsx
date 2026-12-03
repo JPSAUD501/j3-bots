@@ -131,7 +131,7 @@ function SecretForm({
             className="min-h-11 flex-row items-center gap-1"
           >
             <Text className="text-xs text-muted-foreground underline">{t("secret.getOne")}</Text>
-            <Icon icon={ExternalLink} size={12} color="accent-muted-foreground" />
+            <Icon icon={ExternalLink} size="xs" color="accent-muted-foreground" />
           </PressScale>
         )}
         <View className="ms-auto flex-row gap-2">
@@ -223,7 +223,7 @@ function SecretInput({
             onPress={() => setShown((was) => !was)}
             className="absolute end-0 min-h-11 min-w-11 items-center justify-center"
           >
-            <Icon icon={shown ? EyeOff : Eye} size={18} color="accent-muted-foreground" />
+            <Icon icon={shown ? EyeOff : Eye} size="lg" color="accent-muted-foreground" />
           </PressScale>
         )}
       </View>

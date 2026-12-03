@@ -176,8 +176,8 @@ function ProviderCard({
   const { t, plural } = useI18n();
   const turnsStale = typeof turns !== "string" && turns.stale;
   return (
-    <li className="flex flex-col gap-3 rounded-md border border-border px-3 py-2.5">
-      <h4 className="text-sm">{provider.name}</h4>
+    <li className="flex flex-col gap-3 rounded-md border border-border px-3 py-2">
+      <h4 className="text-sm font-medium">{provider.name}</h4>
       {provider.windows.length > 0 ? (
         <ul className="flex flex-col gap-2.5">
           {provider.windows.map(({ key, usageWindow }) => (

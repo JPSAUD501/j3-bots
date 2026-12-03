@@ -35,6 +35,7 @@ import {
   Sentence,
   SwitchLine,
 } from "./secrets/parts";
+import { Icon } from "./ui/icon";
 
 const decodeName = Schema.decodeUnknownOption(SecretName);
 
@@ -97,7 +98,7 @@ export function SecretAskCard({
   return (
     <CardFrame
       ref={target}
-      icon={<KeyRoundIcon />}
+      icon={<Icon icon={KeyRoundIcon} />}
       title={t(
         entry.secret._tag === "login"
           ? "ask.title.login"
@@ -211,7 +212,7 @@ function AskActions({
           )}
         >
           {t(several ? "ask.setup.values" : "ask.setup")}
-          <ExternalLinkIcon aria-hidden className="size-3" />
+          <Icon icon={ExternalLinkIcon} size="xs" />
         </a>
       )}
       <span className="ms-auto flex gap-2">

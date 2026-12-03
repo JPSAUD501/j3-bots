@@ -21,7 +21,7 @@ export function StateMark(props: { readonly icon: LucideIcon }) {
       entering={appear}
       className="size-14 items-center justify-center rounded-pill bg-muted"
     >
-      <Icon icon={props.icon} size={24} color="accent-muted-foreground" />
+      <Icon icon={props.icon} size="xl" color="accent-muted-foreground" />
     </Animated.View>
   );
 }

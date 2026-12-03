@@ -35,6 +35,8 @@ import { scrollToEnd, ToLatest } from "../ToLatest";
 import { Button } from "../ui/button";
 import { Hint } from "../ui/tooltip";
 import { CopyButton, TelegramLinkButton } from "./parts";
+import { paneBar, paneSubtitle, paneTitle } from "../ui/paneBar";
+import { Icon } from "../ui/icon";
 
 /** What the history does: the timeline's intents, and its own over the conversation it shows and its Telegram bot. */
 type HistoryIntents = TimelineIntents &
@@ -110,11 +112,11 @@ export function TelegramHistory({
     revealEntry: intents.revealEntry,
   });
   // Nothing reaches the bot there now; what was said stays readable here.
-  const stopped: { readonly Icon: LucideIcon; readonly text: string } | null =
+  const stopped: { readonly icon: LucideIcon; readonly text: string } | null =
     summary?.blocked === true
-      ? { Icon: BanIcon, text: t("telegram.history.blocked", { name }) }
+      ? { icon: BanIcon, text: t("telegram.history.blocked", { name }) }
       : summary?.state === "token-revoked"
-        ? { Icon: UnlinkIcon, text: t("telegram.history.revoked") }
+        ? { icon: UnlinkIcon, text: t("telegram.history.revoked") }
         : null;
   const empty = view.phase === "ready" && view.items.length === 0;
   // The bot's messages Telegram refused, which the person can have sent again.
@@ -132,7 +134,7 @@ export function TelegramHistory({
           className="h-7 px-2"
           onClick={() => onReplyInApp(replyInApp(message))}
         >
-          <ReplyIcon aria-hidden className="size-3.5" />
+          <Icon icon={ReplyIcon} size="sm" />
           {t("telegram.replyInApp")}
         </Button>
       )}
@@ -146,7 +148,7 @@ export function TelegramHistory({
             aria-label={t("telegram.history.openInTelegram")}
             render={<a href={chat} target="_blank" rel="noreferrer" />}
           >
-            <ExternalLinkIcon aria-hidden className="size-3.5" />
+            <Icon icon={ExternalLinkIcon} size="sm" />
           </Button>
         </Hint>
       )}
@@ -155,7 +157,7 @@ export function TelegramHistory({
 
   return (
     <div ref={regionRef} data-slot="telegram-history" className="flex h-full min-h-0 flex-col">
-      <header className="window-row flex h-14 shrink-0 items-center gap-1 border-b border-border window-px-2">
+      <header className={paneBar}>
         <Button
           variant="ghost"
           size="icon"
@@ -163,20 +165,13 @@ export function TelegramHistory({
           onClick={onClose}
           aria-label={t("telegram.history.close")}
         >
-          <ChevronLeftIcon className="rtl:-scale-x-100" />
+          <Icon icon={ChevronLeftIcon} className="rtl:-scale-x-100" />
         </Button>
         <div className="flex min-w-0 flex-col px-2">
-          <h2
-            ref={headingRef}
-            id={headingId}
-            tabIndex={-1}
-            className="truncate text-sm font-medium outline-none"
-          >
+          <h2 ref={headingRef} id={headingId} tabIndex={-1} className={paneTitle}>
             {t("telegram.history.title", { name })}
           </h2>
-          {summary !== undefined && (
-            <span className="truncate text-2xs text-muted-foreground">@{summary.username}</span>
-          )}
+          {summary !== undefined && <span className={paneSubtitle}>@{summary.username}</span>}
         </div>
         <span className="ms-auto flex shrink-0 items-center gap-1">
           {/* Its words are in the footer; here, where the title needs the room, its icon. */}
@@ -188,7 +183,7 @@ export function TelegramHistory({
                 aria-label={t("telegram.history.openInTelegram")}
                 render={<a href={chat} target="_blank" rel="noreferrer" />}
               >
-                <ExternalLinkIcon />
+                <Icon icon={ExternalLinkIcon} />
               </Button>
             </Hint>
           )}
@@ -199,13 +194,13 @@ export function TelegramHistory({
             onClick={onClose}
             aria-label={t("telegram.history.close")}
           >
-            <XIcon />
+            <Icon icon={XIcon} />
           </Button>
         </span>
       </header>
       {stopped !== null && (
         <p className="flex shrink-0 items-start gap-2 bg-blocked-surface px-4 py-2.5 text-xs text-blocked">
-          <stopped.Icon aria-hidden className="mt-px size-3.5 shrink-0" />
+          <Icon icon={stopped.icon} size="sm" className="mt-px" />
           {stopped.text}
         </p>
       )}
@@ -284,7 +279,7 @@ function NotReached({ onRetry }: { readonly onRetry: () => Promise<IntentResult>
   const [asking, setAsking] = useState(false);
   return (
     <p className="mt-1 flex items-center gap-1.5 px-1 text-xs text-blocked">
-      <CircleAlertIcon aria-hidden className="size-3.5 shrink-0" />
+      <Icon icon={CircleAlertIcon} size="sm" />
       {t("telegram.history.notReached")}
       <Button
         variant="ghost"

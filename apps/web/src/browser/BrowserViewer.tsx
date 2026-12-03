@@ -55,6 +55,8 @@ import {
 } from "@j3-bots/client-runtime/presentation";
 import { type TabView, useTabView } from "./useTabView";
 import { useWaitingBots } from "./waiting";
+import { paneBar, paneTitle } from "../components/ui/paneBar";
+import { Icon } from "../components/ui/icon";
 
 /** What the shell asks of an open viewer. */
 export interface BrowserViewerHandle {
@@ -172,12 +174,12 @@ export function BrowserViewer({
 
   return (
     <section aria-labelledby={headingId} className="flex h-full min-h-0 flex-col">
-      <header className="window-row flex h-14 shrink-0 items-center gap-2 border-b border-border window-px-3">
+      <header className={cn(paneBar, "gap-2")}>
         <h2
           ref={headingRef}
           id={headingId}
           tabIndex={-1}
-          className="min-w-0 flex-1 truncate text-sm font-semibold outline-none"
+          className={cn(paneTitle, "min-w-0 flex-1")}
         >
           {site || t("browser.viewer.title")}
         </h2>
@@ -197,7 +199,7 @@ export function BrowserViewer({
           onClick={() => requestClose()}
           aria-label={t("browser.close")}
         >
-          <XIcon />
+          <Icon icon={XIcon} />
         </Button>
       </header>
       {problem !== null && (
@@ -285,11 +287,11 @@ function TabsMenu({
           </MenuItem>
         ))}
         {tabs.length > 0 && <MenuSeparator />}
-        <MenuItem icon={<PlusIcon />} onClick={onNew}>
+        <MenuItem icon={<Icon icon={PlusIcon} />} onClick={onNew}>
           {t("browser.live.newTab")}
         </MenuItem>
         {current !== null && (
-          <MenuItem icon={<XIcon />} destructive onClick={() => onCloseTab(current)}>
+          <MenuItem icon={<Icon icon={XIcon} />} destructive onClick={() => onCloseTab(current)}>
             {t("browser.live.closeTab")}
           </MenuItem>
         )}
@@ -474,9 +476,10 @@ function StageNote({
       className="absolute inset-3 flex flex-col items-center justify-center gap-3 rounded-md bg-background/90 p-6 text-center"
     >
       {busy && (
-        <LoaderCircleIcon
-          aria-hidden
-          className="size-6 text-muted-foreground motion-safe:animate-spin"
+        <Icon
+          icon={LoaderCircleIcon}
+          size="xl"
+          className="text-muted-foreground motion-safe:animate-spin"
         />
       )}
       <p className="max-w-80 text-sm text-muted-foreground">{children}</p>
@@ -524,7 +527,7 @@ function Navigation({
         onClick={() => send({ type: "back" })}
         aria-label={t("browser.viewer.back")}
       >
-        <ArrowLeftIcon />
+        <Icon icon={ArrowLeftIcon} />
       </Button>
       <Button
         variant="ghost-muted"
@@ -533,7 +536,7 @@ function Navigation({
         onClick={() => send({ type: "forward" })}
         aria-label={t("browser.viewer.forward")}
       >
-        <ArrowRightIcon />
+        <Icon icon={ArrowRightIcon} />
       </Button>
       <Button
         variant="ghost-muted"
@@ -542,7 +545,7 @@ function Navigation({
         onClick={() => send({ type: "reload" })}
         aria-label={t("browser.viewer.reload")}
       >
-        <RotateCwIcon />
+        <Icon icon={RotateCwIcon} />
       </Button>
       <form
         // The address is checked here, so a host alone can be taken as https.

@@ -7,6 +7,7 @@ export * from "./botPalette.ts";
 export * from "./browserIconArt.ts";
 export * from "./builtInThemes.ts";
 export * from "./connectorGlyphs.ts";
+export * from "./icons.ts";
 export * from "./names.ts";
 export * from "./pointer.ts";
 export * from "./springs.ts";

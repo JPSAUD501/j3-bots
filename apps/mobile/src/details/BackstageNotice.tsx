@@ -18,7 +18,7 @@ export function BackstageNotice(props: {
   const { t } = useI18n();
   return (
     <View className="mx-5 mt-2 flex-row items-center gap-3">
-      <Icon icon={Theater} size={16} color="accent-muted-foreground" />
+      <Icon icon={Theater} color="accent-muted-foreground" />
       <Text className="min-w-0 flex-1 text-sm text-muted-foreground">{t("backstage.notice")}</Text>
       <Button
         variant="secondary"

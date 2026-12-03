@@ -23,7 +23,7 @@ import {
   PROFILE_LIMITS,
   type TemplateTooLarge,
 } from "@j3-bots/contracts";
-import { CopyIcon, DownloadIcon, ShieldAlertIcon, XIcon } from "lucide-react";
+import { CopyIcon, DownloadIcon, ShieldAlertIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { useI18n } from "../app/context";
 import { useHeldWhileClosing } from "../lib/useHeldWhileClosing";
@@ -33,8 +33,10 @@ import type { ModelStars } from "./modelStars";
 import { PermissionModeChoices } from "./PermissionModeChoices";
 import { TemplatePreview } from "./TemplatePreview";
 import { Button } from "./ui/button";
-import { alertDialog, dialogBackdrop, dialogTitle, screenDialog } from "./ui/dialog";
+import { alertPanel, dialogBackdrop, DialogHeader, dialogTitle, panelDialog } from "./ui/dialog";
 import { lineField } from "./ui/field";
+import { cn } from "../lib/cn";
+import { Icon } from "./ui/icon";
 
 const sheetBody = "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4";
 const sheetFooter = "flex shrink-0 flex-col gap-2 border-t border-border px-4 py-3";
@@ -51,20 +53,12 @@ function SheetHeader({
 }) {
   const { t } = useI18n();
   return (
-    <header className="flex h-14 shrink-0 items-center border-b border-border ps-4 pe-2">
-      <h2 id={titleId} className="display-type truncate text-lg">
-        {title}
-      </h2>
-      <Button
-        variant="ghost-muted"
-        size="icon"
-        className="ms-auto"
-        onClick={onClose}
-        aria-label={t("template.close")}
-      >
-        <XIcon />
-      </Button>
-    </header>
+    <DialogHeader
+      titleId={titleId}
+      title={title}
+      closeLabel={t("template.close")}
+      onClose={onClose}
+    />
   );
 }
 
@@ -94,10 +88,7 @@ function Sheet({
     >
       <Dialog.Portal>
         <Dialog.Backdrop className={dialogBackdrop} />
-        <Dialog.Popup
-          aria-labelledby={titleId}
-          className={`${screenDialog} tablet:bottom-12 tablet:max-w-lg`}
-        >
+        <Dialog.Popup aria-labelledby={titleId} className={panelDialog({ size: "lg" })}>
           {children(titleId)}
         </Dialog.Popup>
       </Dialog.Portal>
@@ -183,11 +174,11 @@ export function ShareTemplateContent({
           {share._tag === "ready" ? (
             <>
               <Button onClick={() => void onCopy(share.template).then(setCopied)}>
-                <CopyIcon aria-hidden />
+                <Icon icon={CopyIcon} />
                 {t("template.share.copy")}
               </Button>
               <Button variant="primary" onClick={() => onDownload(share.template)}>
-                <DownloadIcon aria-hidden />
+                <Icon icon={DownloadIcon} />
                 {t("template.share.download")}
               </Button>
             </>
@@ -308,7 +299,7 @@ export function TemplateForm({
       <div className={sheetBody}>
         <p className="text-sm text-muted-foreground">{t("template.create.body", { name })}</p>
         <p className="flex items-start gap-2 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
-          <ShieldAlertIcon aria-hidden className="mt-px size-4 shrink-0" />
+          <Icon icon={ShieldAlertIcon} className="mt-px" />
           {t("template.create.untrusted")}
         </p>
         <TemplatePreview template={template} routinesNote={t("template.routines.paused", { name })}>
@@ -435,7 +426,7 @@ export function NewFromTemplateDialog({
       >
         <Dialog.Portal>
           <Dialog.Backdrop className={dialogBackdrop} />
-          <Dialog.Popup className={`${alertDialog} max-w-sm gap-3 p-5`}>
+          <Dialog.Popup className={cn(alertPanel("sm"), "gap-3")}>
             <Dialog.Title className={dialogTitle}>{t("template.create.title")}</Dialog.Title>
             <Dialog.Description className="text-sm text-muted-foreground">
               {templateReadText(shown, i18n)}

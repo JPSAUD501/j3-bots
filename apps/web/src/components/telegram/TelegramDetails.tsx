@@ -23,6 +23,7 @@ import {
   useHeldLink,
   useTelegramAction,
 } from "./parts";
+import { Icon } from "../ui/icon";
 
 interface TelegramDetailsProps {
   readonly bot: Bot;
@@ -248,7 +249,7 @@ const tones = {
 
 /** One place a bot can stand with Telegram: its icon and what it says, then what moves it on. */
 function Place({
-  icon: Icon,
+  icon,
   tone = "plain",
   text,
   hint,
@@ -267,7 +268,7 @@ function Place({
       <span
         className={cn("flex size-8 shrink-0 items-center justify-center rounded-md", tones[tone])}
       >
-        <Icon aria-hidden className="size-4" />
+        <Icon icon={icon} />
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-2.5">
         <div className="flex flex-col gap-0.5">

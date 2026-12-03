@@ -134,7 +134,7 @@ function AutomaticUpdates({ on, onChange }: { on: boolean; onChange: (on: boolea
   return (
     <div className="flex items-start gap-3 self-stretch text-start">
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <label htmlFor={switchId} className="text-xs">
+        <label htmlFor={switchId} className="text-sm">
           {t("update.automatic")}
         </label>
         <span id={hintId} className="text-2xs text-muted-foreground">

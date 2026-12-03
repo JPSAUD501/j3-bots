@@ -13,6 +13,7 @@ import { cn } from "../../../lib/cn";
 import { popup } from "../controls";
 import { ClearSiteData } from "./ClearSiteData";
 import { hostOf, PERMISSIONS, usePermissionWords } from "./words";
+import { Icon } from "../../../components/ui/icon";
 
 // What the person decided for the site in the tab, from the start of the
 // address bar: each permission they allowed or blocked, its zoom, clearing
@@ -45,13 +46,13 @@ export function SiteInfo({
     <Popover.Root open={open} onOpenChange={onOpen}>
       <Popover.Trigger
         className={cn(
-          "pressable-round -ms-1.5 inline-flex size-6 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent [&_svg]:size-3.5",
+          "pressable-round -ms-1.5 inline-flex size-6 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent",
           open && "bg-muted-strong text-foreground",
         )}
         aria-label={t("desktopBrowser.permissions.info")}
         title={t("desktopBrowser.permissions.info")}
       >
-        <SlidersHorizontalIcon />
+        <Icon icon={SlidersHorizontalIcon} size="sm" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={8} className="z-50">
@@ -61,7 +62,7 @@ export function SiteInfo({
             </Popover.Title>
             {tab.botOn && (
               <p className="mx-1 my-1 flex gap-2 rounded-md bg-muted px-2 py-1.5 text-xs text-muted-foreground">
-                <BotIcon aria-hidden className="mt-px size-3.5 shrink-0" />
+                <Icon icon={BotIcon} size="sm" className="mt-px" />
                 {t("desktopBrowser.permissions.info.botOn")}
               </p>
             )}

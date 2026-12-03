@@ -59,7 +59,7 @@ export function LittleOneScreen({
       contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}
     >
       {state?.stale === true && history !== null && (
-        <Text accessibilityLiveRegion="polite" className="px-4 pt-3 text-xs text-muted-foreground">
+        <Text accessibilityLiveRegion="polite" className="px-5 pt-3 text-xs text-muted-foreground">
           {t("connection.reconnecting")}
         </Text>
       )}
@@ -102,7 +102,7 @@ function History({
         <View
           accessible
           accessibilityLiveRegion="polite"
-          className="flex-row items-center gap-2 px-4 pt-4"
+          className="flex-row items-center gap-2 px-5 pt-4"
         >
           {working && <LiveMark />}
           <Text className={`text-sm ${failed ? "text-blocked" : "text-muted-foreground"}`}>

@@ -506,7 +506,7 @@ it.effect("refuses an answer too long to reach the bot, and leaves the card open
     const bot = yield* createBot("Ana");
     const session = yield* engineSession(bot.id);
     yield* sendToBot(bot.id, "Deploy the service.");
-    const card = yield* askRegion(bot.id, session, yield* nextTurn(bot.id), true);
+    const card = yield* askRegion(bot.id, session, yield* nextTurn(bot.id));
     const typed = (text: string) =>
       cards.answer({
         commandId: command(),

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Dialog } from "@base-ui/react/dialog";
 import {
   type Appearance,
   type Connector,
@@ -27,17 +26,16 @@ import {
   KeyRoundIcon,
   LaptopIcon,
   type LucideIcon,
-  MessagesSquareIcon,
   MicIcon,
   MonitorSmartphoneIcon,
   PaletteIcon,
   PlugIcon,
   RefreshCwIcon,
+  MessagesSquareIcon,
   ServerIcon,
   SmartphoneIcon,
   SquareTerminalIcon,
   UserRoundIcon,
-  XIcon,
 } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import {
@@ -129,11 +127,14 @@ import { SecretsSection } from "./secrets/SecretsSection";
 import { T3CodeSection } from "./T3CodeSettings";
 import { TelegramSettings } from "./telegram/TelegramSettings";
 import { Button } from "./ui/button";
+import { DialogHeader } from "./ui/dialog";
 import { Confirm } from "./ui/confirm";
 import { Segmented } from "./ui/segmented";
 import { ThemeSettings } from "./ThemeSettings";
 import { PrivacySection } from "./Privacy";
 import { lineField } from "./ui/field";
+import { Select } from "./ui/select";
+import { Icon } from "./ui/icon";
 
 export type SettingsIntents = Pick<
   ShellIntents,
@@ -337,37 +338,27 @@ export function SettingsPanel({
   };
   return (
     <>
-      <header className="flex h-14 shrink-0 items-center gap-1 border-b border-border ps-4 pe-2">
-        {!wide && page !== null && (
-          <Button
-            variant="ghost-muted"
-            size="icon"
-            className="-ms-2"
-            aria-label={t("settings.back")}
-            onClick={() => {
-              left.current = page;
-              intents.showSettingsPage(null);
-            }}
-          >
-            <ChevronLeftIcon className="rtl:-scale-x-100" />
-          </Button>
-        )}
-        <Dialog.Title id={titleId} className="display-type text-lg">
-          {t("settings.title")}
-        </Dialog.Title>
-        <Dialog.Close
-          render={
+      <DialogHeader
+        titleId={titleId}
+        title={t("settings.title")}
+        start={
+          !wide &&
+          page !== null && (
             <Button
               variant="ghost-muted"
               size="icon"
-              className="ms-auto"
-              aria-label={t("settings.close")}
-            />
-          }
-        >
-          <XIcon />
-        </Dialog.Close>
-      </header>
+              aria-label={t("settings.back")}
+              onClick={() => {
+                left.current = page;
+                intents.showSettingsPage(null);
+              }}
+            >
+              <Icon icon={ChevronLeftIcon} className="rtl:-scale-x-100" />
+            </Button>
+          )
+        }
+        closeLabel={t("settings.close")}
+      />
       <div className="flex min-h-0 flex-1">
         {(wide || shown === null) && (
           <nav
@@ -428,7 +419,6 @@ function PageRow({
   onPick: () => void;
 }) {
   const i18n = useI18n();
-  const Icon = pageIcons[page];
   return (
     <button
       type="button"
@@ -441,7 +431,7 @@ function PageRow({
         current ? "bg-muted font-medium text-foreground" : "text-foreground",
       )}
     >
-      <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <Icon icon={pageIcons[page]} className="text-muted-foreground" />
       <span className="min-w-0 flex-1 truncate">{settingsPageWords(page, i18n).title}</span>
       {needsYou && (
         <span className="size-1.5 shrink-0 rounded-full bg-accent">
@@ -449,10 +439,7 @@ function PageRow({
         </span>
       )}
       {chevron && (
-        <ChevronRightIcon
-          aria-hidden
-          className="size-4 shrink-0 text-muted-foreground rtl:-scale-x-100"
-        />
+        <Icon icon={ChevronRightIcon} className="text-muted-foreground rtl:-scale-x-100" />
       )}
     </button>
   );
@@ -819,9 +806,10 @@ function AccountsAdvanced({
   return (
     <Collapsible.Root className="w-full text-start">
       <Collapsible.Trigger className="pressable group -ms-2 flex min-h-8 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
-        <ChevronRightIcon
-          aria-hidden
-          className="size-3.5 transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90 motion-reduce:transition-none rtl:-scale-x-100"
+        <Icon
+          icon={ChevronRightIcon}
+          size="sm"
+          className="transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90 motion-reduce:transition-none rtl:-scale-x-100"
         />
         {t("providers.endpoint.open")}
       </Collapsible.Trigger>
@@ -833,21 +821,20 @@ function AccountsAdvanced({
                 <label htmlFor={checksId} className="text-xs">
                   {t("accounts.checks")}
                 </label>
-                <select
+                <Select
                   id={checksId}
                   value={shownMinutes}
                   aria-readonly={readOnly}
                   onChange={(event) =>
                     choose({ providerCheckMinutes: Number(event.currentTarget.value) })
                   }
-                  className={lineField}
                 >
                   {providerCheckChoices(shownMinutes).map((each) => (
                     <option key={each} value={each}>
                       {providerCheckText(each, i18n)}
                     </option>
                   ))}
-                </select>
+                </Select>
                 <p className="text-2xs text-pretty text-muted-foreground">
                   {t("accounts.checks.hint")}
                 </p>
@@ -856,7 +843,7 @@ function AccountsAdvanced({
                 <label htmlFor={compactionId} className="text-xs">
                   {t("accounts.compaction")}
                 </label>
-                <select
+                <Select
                   id={compactionId}
                   value={shownCompaction}
                   aria-readonly={readOnly}
@@ -866,14 +853,13 @@ function AccountsAdvanced({
                     );
                     if (chosen !== undefined) choose({ idleCompaction: chosen });
                   }}
-                  className={lineField}
                 >
                   {idleCompactions.map((each) => (
                     <option key={each} value={each}>
                       {t(`accounts.compaction.${each}`)}
                     </option>
                   ))}
-                </select>
+                </Select>
                 <p className="text-2xs text-pretty text-muted-foreground">
                   {t(`accounts.compaction.${shownCompaction}.hint`)}
                 </p>
@@ -1051,19 +1037,18 @@ function YouForm({ settings, save, profile, connected, onSave }: YouFormProps) {
         <label htmlFor={zoneId} className="text-xs">
           {t("settings.timeZone")}
         </label>
-        <select
+        <Select
           id={zoneId}
           value={form.zone}
           aria-readonly={form.saving}
           onChange={(event) => form.editZone(event.currentTarget.value)}
-          className={lineField}
         >
           {timeZones(form.zone).map((value) => (
             <option key={value} value={value}>
               {value.replaceAll("_", " ")}
             </option>
           ))}
-        </select>
+        </Select>
         <p className="text-2xs text-muted-foreground">{timeZoneHint(form.zone, ctx)}</p>
         {computerZone !== null && computerZone.zone !== form.zone && (
           <Button
@@ -1306,7 +1291,7 @@ function DevicesSection({
       {devices === null ? (
         <SkeletonRows />
       ) : (
-        <ul className="flex flex-col gap-1.5">
+        <ul className="flex flex-col gap-2">
           {devices.map((device) => {
             const state = revoking.get(device.id);
             return (
@@ -1448,7 +1433,7 @@ function PairingCodeShown({
               <label htmlFor={addressId} className="text-xs">
                 {t("settings.pair.address")}
               </label>
-              <select
+              <Select
                 id={addressId}
                 value={server}
                 onChange={(event) => {
@@ -1457,14 +1442,13 @@ function PairingCodeShown({
                   );
                   if (chosen !== undefined) onPick(chosen);
                 }}
-                className={lineField}
               >
                 {offer.origins.map((origin) => (
                   <option key={origin} value={origin}>
                     {origin}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           )}
         </div>
@@ -1569,14 +1553,14 @@ export function UpdatesSection({
   return (
     <Section>
       {server !== undefined && (
-        <div className="flex flex-col gap-1.5">
-          <h4 className="text-xs font-medium">{t("serverUpdate.title")}</h4>
+        <div className="flex flex-col gap-3">
+          <h4 className="text-xs font-medium text-muted-foreground">{t("serverUpdate.title")}</h4>
           <ServerUpdateRow update={server} onUpdate={onUpdate} />
         </div>
       )}
       {app !== undefined && (
-        <div className="flex flex-col gap-1.5">
-          <h4 className="text-xs font-medium">{t("updates.app.heading")}</h4>
+        <div className="flex flex-col gap-3">
+          <h4 className="text-xs font-medium text-muted-foreground">{t("updates.app.heading")}</h4>
           {local !== undefined && (
             <p className="text-2xs text-muted-foreground">{t("updates.app.local")}</p>
           )}
@@ -1679,21 +1663,20 @@ function AppearanceSection() {
         <label htmlFor={languageId} className="text-xs">
           {t("settings.language")}
         </label>
-        <select
+        <Select
           id={languageId}
           value={language}
           onChange={(event) => {
             const picked = languages.find((l) => l.value === event.currentTarget.value);
             if (picked) setLanguage(picked.value);
           }}
-          className={lineField}
         >
           {languages.map(({ value, label }) => (
             <option key={value} value={value}>
               {label}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
     </Section>
   );

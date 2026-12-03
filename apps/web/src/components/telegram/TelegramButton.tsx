@@ -10,6 +10,7 @@ import { useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
 import { Button } from "../ui/button";
 import { Hint } from "../ui/tooltip";
+import { Icon } from "../ui/icon";
 
 const labels: Record<ButtonState, KeyWith<"name">> = {
   quiet: "telegram.button.open",
@@ -62,7 +63,7 @@ export function TelegramButton({
           state === "waiting" && "text-waiting hover:text-waiting",
         )}
       >
-        <MessagesSquareIcon aria-hidden />
+        <Icon icon={MessagesSquareIcon} size="sm" />
         <span className="hidden @tablet:inline">{t("telegram.name")}</span>
         {dot !== null && (
           <span

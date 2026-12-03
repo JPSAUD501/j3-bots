@@ -27,6 +27,7 @@ import { Section } from "../SettingsSection";
 import { Button } from "../ui/button";
 import { Confirm } from "../ui/confirm";
 import { textField } from "../ui/field";
+import { Select } from "../ui/select";
 import { Segmented } from "../ui/segmented";
 import { SkeletonRows } from "../ui/skeleton";
 import {
@@ -54,6 +55,7 @@ import {
 } from "./parts";
 import { countryCodes } from "./countries";
 import { hideShownLater } from "./shown";
+import { Icon } from "../ui/icon";
 
 /** Runs one request at a time, saying how its last run failed. */
 function useRequest() {
@@ -115,7 +117,7 @@ export function SecretsSection({
     if (blocked !== null) return <p className="text-sm text-muted-foreground">{blocked}</p>;
     if (view.listFailure !== null) {
       return (
-        <p role="alert" className="text-sm text-blocked">
+        <p role="alert" className="text-xs text-blocked">
           {failureText(view.listFailure)}
         </p>
       );
@@ -303,7 +305,7 @@ function SecretPage({
   return (
     <div className="flex flex-col gap-3">
       <Button size="sm" variant="ghost-muted" className="self-start" onClick={onBack}>
-        <ChevronLeftIcon aria-hidden />
+        <Icon icon={ChevronLeftIcon} size="sm" />
         {t("secrets.back")}
       </Button>
       <div className="flex min-w-0 flex-col">
@@ -809,11 +811,10 @@ function AddressForm({
           <label htmlFor={countryId} className="text-xs font-medium">
             {t(addressFieldLabel.country)}
           </label>
-          <select
+          <Select
             id={countryId}
             value={address.country}
             onChange={(event) => set("country")(event.currentTarget.value)}
-            className={cn(textField, "h-9")}
           >
             <option value="">{t("secrets.address.noCountry")}</option>
             {countries.map((country) => (
@@ -821,7 +822,7 @@ function AddressForm({
                 {country.name}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       </div>
       {line("phone")}
@@ -1055,7 +1056,7 @@ function SecretEditor({
               onChange={(event) => setSites(event.currentTarget.value)}
               className={cn(textField, "py-2")}
             />
-            <p id={sitesHintId} className="text-xs text-muted-foreground">
+            <p id={sitesHintId} className="text-2xs text-muted-foreground">
               {t("secrets.sitesHint")}
             </p>
           </div>

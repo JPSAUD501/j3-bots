@@ -96,7 +96,7 @@ function Step({
     <View className="min-h-11 flex-row items-center gap-3">
       <View className={`size-7 items-center justify-center rounded-full ${mark}`}>
         {done ? (
-          <Icon icon={Check} size={14} color="accent-success" />
+          <Icon icon={Check} size="sm" color="accent-success" />
         ) : (
           <Text
             className={`text-sm font-medium ${open ? "text-accent-foreground" : "text-muted-foreground"}`}

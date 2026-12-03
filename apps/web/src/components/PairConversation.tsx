@@ -159,7 +159,9 @@ export function PairConversation({
           </div>
         </div>
       )}
-      <ReadOnlyMark label={t("pairs.readOnly")} />
+      <div className="px-3 pt-1 pb-[max(--spacing(3),env(safe-area-inset-bottom))]">
+        <ReadOnlyMark label={t("pairs.readOnly")} />
+      </div>
     </>
   );
 }
@@ -214,7 +216,7 @@ function PairMessage({
         <div
           title={clockTime(message.createdAt, ctx)}
           className={cn(
-            "max-w-(--layout-bubble-width) rounded-bubble px-3.5 py-2 text-base pointer-coarse:text-lg",
+            "max-w-(--layout-bubble-width) rounded-bubble px-3 py-1.5 text-base pointer-coarse:py-2 pointer-coarse:text-lg",
             tintOf(sender?.profile.avatar ?? null),
             "bg-(--tint-bubble) text-bubble-bot-foreground",
             botCorners[position],

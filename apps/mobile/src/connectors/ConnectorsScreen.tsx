@@ -43,11 +43,11 @@ export function ConnectorsScreen({ navigation }: Props) {
       contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
     >
       {!connected && (
-        <View className="px-4 pt-3">
+        <View className="px-5 pt-3">
           <Quiet>{t("connectors.offline")}</Quiet>
         </View>
       )}
-      <Section open title={t("connectors.yours")}>
+      <Section title={t("connectors.yours")}>
         {connectors === null ? (
           <SkeletonRows count={1} />
         ) : connectors.length === 0 ? (

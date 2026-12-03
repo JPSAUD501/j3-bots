@@ -94,6 +94,7 @@ import { botAppBlock } from "./apps/deferred";
 import { askAccessOf, type SecretsAccess } from "./secrets/parts";
 import { TimeDivider } from "./TimeDivider";
 import { type TurnBot, WorkFold } from "./WorkFold";
+import { Icon } from "./ui/icon";
 
 /** What the operator can do from a timeline. Each is an intent; the client runtime carries it out. */
 const BotAppBlock = botAppBlock.Component;
@@ -195,6 +196,12 @@ interface TimelineProps {
   readonly workSteps: (entryId: EntryId) => ReadonlyArray<WorkStep> | null;
   /** Whether the operator's answer to a card is still on its way. */
   readonly submitting: (entryId: EntryId) => boolean;
+  /**
+   * Whether the server takes the operator's own words on every `ask` question
+   * (`ShellData.freeAnswers`). Left out where no card is answered, as in a
+   * read-only history.
+   */
+  readonly freeAnswers?: boolean;
   /** What holds the bot's hello back, which the operator's messages behind it wait for (`openingHeld`). */
   readonly openingHold?: OpeningHold | null;
   readonly intents: TimelineIntents;
@@ -257,6 +264,7 @@ export function Timeline({
   room,
   workSteps,
   submitting,
+  freeAnswers = false,
   openingHold = null,
   intents,
   secrets,
@@ -399,6 +407,7 @@ export function Timeline({
                     arriving={arriving}
                     {...shared}
                     submitting={submitting(item.entry.id)}
+                    {...(item.entry._tag === "question" ? { freeAnswers } : {})}
                     {...(item.entry._tag === "secret-ask" ? { secrets } : {})}
                   />
                 );
@@ -541,6 +550,8 @@ interface RowProps {
   readonly flyFrom: RefObject<HTMLElement | null> | undefined;
   /** Whether the operator's answer to the row's entry is on its way. */
   readonly submitting?: boolean;
+  /** Whether a question card takes the operator's own words (`ShellData.freeAnswers`). */
+  readonly freeAnswers?: boolean;
   /** Reply is offered on the message: whether the draft quotes all a message can. */
   readonly replyFull?: boolean;
   readonly openingHold?: OpeningHold | null;
@@ -568,6 +579,7 @@ const TimelineRow = memo(function TimelineRow({
   readOnly,
   flyFrom,
   submitting = false,
+  freeAnswers = false,
   replyFull,
   openingHold = null,
   recordScreen,
@@ -728,10 +740,16 @@ const TimelineRow = memo(function TimelineRow({
       const { entry } = item;
       return (
         <div data-seen-id={entry.id} className={settles}>
-          <Card entry={entry} submitting={submitting} act={act.intents} secrets={secrets} />
+          <Card
+            entry={entry}
+            submitting={submitting}
+            freeAnswers={freeAnswers}
+            act={act.intents}
+            secrets={secrets}
+          />
           {readOnly !== undefined && awaitsAnswer(entry) && (
             <p className="mt-1.5 flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
-              <InfoIcon aria-hidden className="size-3.5 shrink-0" />
+              <Icon icon={InfoIcon} size="sm" />
               {readOnly.cardNote}
             </p>
           )}
@@ -759,6 +777,7 @@ const ROW_PROPS = everyKey<RowProps>()([
   "readOnly",
   "flyFrom",
   "submitting",
+  "freeAnswers",
   "replyFull",
   "openingHold",
   "recordScreen",
@@ -830,12 +849,15 @@ function sameLine(a: LineOfEvents, b: LineOfEvents): boolean {
 function Card({
   entry,
   submitting,
+  freeAnswers,
   act,
   secrets,
 }: {
   entry: CardEntry;
   /** Whether the operator's answer to it is on its way. */
   submitting: boolean;
+  /** Whether a question takes the operator's own words (`ShellData.freeAnswers`). */
+  freeAnswers: boolean;
   /** What the operator can do from the timeline, as it is when they do it. */
   act: () => TimelineIntents;
   /** The operator's secrets, for a bot's ask for one. */
@@ -849,6 +871,7 @@ function Card({
           onAnswer={(answers) => act().answerQuestion(entry.id, answers)}
           onDismiss={() => act().dismissQuestion(entry.id)}
           submitting={submitting}
+          freeAnswers={freeAnswers}
         />
       );
     case "approval":

@@ -15,7 +15,9 @@ import { WhatsNewButton } from "./WhatsNew";
 import { Button } from "./ui/button";
 import { Hint } from "./ui/tooltip";
 import { cn } from "../lib/cn";
-import { dialogBackdrop, screenDialog } from "./ui/dialog";
+import { dialogBackdrop, panelDialog } from "./ui/dialog";
+import { rosterEntry } from "./rosterEntry";
+import { Icon } from "./ui/icon";
 
 /**
  * Settings' pages are not part of the app's first load: their code is fetched
@@ -106,15 +108,15 @@ export function SettingsButton({
               aria-label={t("settings.title")}
               render={<Button variant="ghost-muted" size="icon" />}
             >
-              <SettingsIcon aria-hidden />
+              <Icon icon={SettingsIcon} />
             </Dialog.Trigger>
           </Hint>
         ) : (
           <Dialog.Trigger
             aria-keyshortcuts={shortcut.aria}
-            render={<Button variant="ghost-muted" className="w-full justify-start px-2" />}
+            render={<Button variant="ghost-muted" className={rosterEntry} />}
           >
-            <SettingsIcon aria-hidden />
+            <Icon icon={SettingsIcon} />
             {t("settings.title")}
           </Dialog.Trigger>
         )}
@@ -122,7 +124,7 @@ export function SettingsButton({
           <Dialog.Backdrop className={dialogBackdrop} />
           <Dialog.Popup
             aria-labelledby={titleId}
-            className={`${screenDialog} tablet:bottom-12 tablet:max-w-3xl`}
+            className={panelDialog({ size: "xl", phone: "page", fill: true })}
           >
             <settingsPanel.Component
               data={data}

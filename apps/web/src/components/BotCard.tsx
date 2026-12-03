@@ -14,15 +14,7 @@ import {
 } from "@j3-bots/client-runtime/wording";
 import { cardTiming } from "@j3-bots/design-tokens";
 import type { I18n } from "@j3-bots/i18n";
-import {
-  ChevronRight,
-  Clock,
-  Info,
-  MessageCircle,
-  SendHorizontal,
-  Sparkles,
-  Users,
-} from "lucide-react";
+import { ArrowUp, ChevronRight, Clock, Info, MessageCircle, Sparkles, Users } from "lucide-react";
 import {
   createContext,
   type FocusEvent,
@@ -43,6 +35,7 @@ import { AvatarMarks } from "./avatar/AvatarMarks";
 import { LiveBotAvatar } from "./avatar/mood";
 import { type Box, type Point, placeCard, type Size } from "./cardPlacement";
 import { Button } from "./ui/button";
+import { Icon } from "./ui/icon";
 
 /** The card's line of the tab its bot is on: only where a browser can be seen, and not in the first load. */
 const CardBrowsing = deferred(() =>
@@ -624,16 +617,16 @@ export function BotCard({
           )}
           <div className="-ms-1.5 mt-1.5 flex gap-1">
             <CardAction label={t("card.talk", { name })} onClick={actions.talk}>
-              <MessageCircle />
+              <Icon icon={MessageCircle} />
             </CardAction>
             <CardAction label={t("card.startRoom", { name })} onClick={actions.startRoom}>
-              <Users />
+              <Icon icon={Users} />
             </CardAction>
             <CardAction label={t("card.routinesAction", { name })} onClick={actions.openRoutines}>
-              <Clock />
+              <Icon icon={Clock} />
             </CardAction>
             <CardAction label={t("card.detailsAction", { name })} onClick={actions.openDetails}>
-              <Info />
+              <Icon icon={Info} />
             </CardAction>
           </div>
         </div>
@@ -657,7 +650,7 @@ export function BotCard({
         className="pressable -ms-1 inline-flex items-center gap-0.5 self-start rounded-md px-1 py-0.5 text-xs font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-accent"
       >
         {t("card.seeDetails")}
-        <ChevronRight aria-hidden className="size-3.5" />
+        <Icon icon={ChevronRight} size="sm" />
       </button>
     </div>
   );
@@ -703,9 +696,13 @@ function NowBox({
 function About({ lines }: { readonly lines: CardLines }) {
   const { t } = useI18n();
   const rows: ReadonlyArray<{ readonly icon: ReactNode; readonly text: string }> = [
-    { icon: <Sparkles />, text: lines.made },
-    ...(lines.routines === null ? [] : [{ icon: <Clock />, text: lines.routines }]),
-    ...(lines.rooms === null ? [] : [{ icon: <Users />, text: lines.rooms.text }]),
+    { icon: <Icon icon={Sparkles} size="sm" />, text: lines.made },
+    ...(lines.routines === null
+      ? []
+      : [{ icon: <Icon icon={Clock} size="sm" />, text: lines.routines }]),
+    ...(lines.rooms === null
+      ? []
+      : [{ icon: <Icon icon={Users} size="sm" />, text: lines.rooms.text }]),
   ];
   return (
     <section>
@@ -717,7 +714,7 @@ function About({ lines }: { readonly lines: CardLines }) {
           <li key={row.text} className="flex items-start gap-2 text-sm">
             <span
               aria-hidden
-              className="mt-0.5 flex size-4 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-3.5"
+              className="mt-0.5 flex size-4 shrink-0 items-center justify-center text-muted-foreground"
             >
               {row.icon}
             </span>
@@ -808,7 +805,7 @@ export function QuickMessageField({
           aria-label={t("card.quick.send")}
           aria-disabled={quick.text.trim() === ""}
         >
-          <SendHorizontal />
+          <Icon icon={ArrowUp} />
         </Button>
       </form>
       <p aria-live="polite" className="min-h-0 text-xs empty:hidden">

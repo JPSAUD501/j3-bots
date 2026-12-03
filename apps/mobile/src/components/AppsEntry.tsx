@@ -26,7 +26,7 @@ export function AppsEntry() {
       onPress={() => navigation.navigate("apps")}
       className="size-11 items-center justify-center rounded-pill active:bg-muted"
     >
-      <Icon icon={LayoutGrid} size={20} color="accent-foreground" />
+      <Icon icon={LayoutGrid} size="lg" color="accent-foreground" />
     </PressScale>
   );
 }

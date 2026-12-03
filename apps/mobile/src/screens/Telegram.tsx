@@ -47,7 +47,7 @@ export function TelegramScreen({ navigation, route }: Props) {
   );
 }
 
-/** Back, the speech-bubbles, "{name} on Telegram" over its @, and ↗ to the chat in Telegram. */
+/** Back, the speech bubbles, "{name} on Telegram" over its @, and ↗ to the chat in Telegram. */
 function TelegramHeader({
   name,
   username,
@@ -62,18 +62,18 @@ function TelegramHeader({
   const insets = useSafeAreaInsets();
   return (
     <View style={{ paddingTop: insets.top }}>
-      <View className="min-h-12 flex-row items-center gap-1 border-b border-border px-2">
+      <View className="min-h-14 flex-row items-center gap-1 border-b border-border px-2">
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t("telegram.history.close")}
           onPress={onBack}
           className="size-11 items-center justify-center"
         >
-          <Icon icon={ChevronLeft} size={20} color="accent-foreground" />
+          <Icon icon={ChevronLeft} size="lg" color="accent-foreground" />
         </Pressable>
         <View className="min-w-0 flex-1 flex-row items-center gap-2 px-1.5 py-1">
           <View className="size-7 items-center justify-center rounded-md bg-muted">
-            <Icon icon={MessagesSquare} size={16} color="accent-muted-foreground" />
+            <Icon icon={MessagesSquare} color="accent-muted-foreground" />
           </View>
           <View className="min-w-0 flex-1">
             <Text
@@ -84,7 +84,7 @@ function TelegramHeader({
               {t("telegram.history.title", { name })}
             </Text>
             {username !== null && (
-              <Text numberOfLines={1} className="text-2xs text-muted-foreground">
+              <Text numberOfLines={1} className="text-xs text-muted-foreground">
                 @{username}
               </Text>
             )}
@@ -98,7 +98,7 @@ function TelegramHeader({
             onPress={() => openInTelegram(telegramChatUrl(username))}
             className="size-11 items-center justify-center rounded-pill active:bg-muted"
           >
-            <Icon icon={ExternalLink} size={20} color="accent-foreground" />
+            <Icon icon={ExternalLink} size="lg" color="accent-foreground" />
           </PressScale>
         )}
       </View>

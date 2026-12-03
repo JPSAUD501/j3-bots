@@ -21,12 +21,11 @@ import { SwitchRow, TextField } from "../components/form.tsx";
 import { ConnectorTile } from "../connectors/parts.tsx";
 import { useOpenConnectors } from "../connectors/intents.ts";
 import { useI18n } from "../i18n.ts";
-import { PressScale } from "../press.tsx";
 import { Text } from "../text.tsx";
 import { useSay } from "../toast.tsx";
 import { Button } from "../ui.tsx";
 import { CardFrame, useOutcomeFocus, useSubmitting } from "./CardFrame.tsx";
-import { choiceRow, Indicator } from "./QuestionCard.tsx";
+import { ChoiceGroup, GroupRow, Indicator } from "./QuestionCard.tsx";
 
 /**
  * A connector a bot called, or added, needs the operator to sign in. Sign in
@@ -243,22 +242,24 @@ function InputField({
       >
         <Text className="text-sm text-foreground">{label}</Text>
         {hint !== undefined && <Text className="text-xs text-muted-foreground">{hint}</Text>}
-        {field.options.map((option) => {
-          const checked = picked.includes(option.value);
-          return (
-            <PressScale
-              key={option.value}
-              depth="row"
-              accessibilityRole={field.multiple ? "checkbox" : "radio"}
-              accessibilityState={{ checked, disabled: readOnly }}
-              onPress={readOnly ? undefined : () => toggle(option.value)}
-              className={choiceRow(checked)}
-            >
-              <Indicator shape={field.multiple ? "square" : "round"} checked={checked} />
-              <Text className="min-w-0 flex-1 text-sm text-foreground">{option.label}</Text>
-            </PressScale>
-          );
-        })}
+        <ChoiceGroup>
+          {field.options.map((option, index) => {
+            const checked = picked.includes(option.value);
+            return (
+              <GroupRow
+                key={option.value}
+                first={index === 0}
+                picked={checked}
+                accessibilityRole={field.multiple ? "checkbox" : "radio"}
+                accessibilityState={{ checked, disabled: readOnly }}
+                onPress={readOnly ? undefined : () => toggle(option.value)}
+              >
+                <Indicator shape={field.multiple ? "square" : "round"} checked={checked} />
+                <Text className="min-w-0 flex-1 text-sm text-foreground">{option.label}</Text>
+              </GroupRow>
+            );
+          })}
+        </ChoiceGroup>
         {problemText !== null && <Text className="text-xs text-blocked">{problemText}</Text>}
       </View>
     );

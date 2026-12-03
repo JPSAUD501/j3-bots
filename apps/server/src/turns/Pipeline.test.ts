@@ -1423,6 +1423,35 @@ const askedAndEnded = Effect.gen(function* () {
   return { bot, session, asking, card };
 });
 
+it.effect(
+  "takes the operator's own words on any question the bot asked, and wakes it with them",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const { bot, session, asking, card } = yield* askedAndEnded;
+      // A card asked before every `ask` took the operator's own words still says it takes none.
+      yield* sql`
+      UPDATE entries SET body_json = json_set(body_json, '$.questions[0].acceptsText', json('false'))
+      WHERE id = ${card.id}
+    `;
+      assert.isFalse((yield* awaitEntry(bot.id, "question")).questions[0].acceptsText);
+
+      yield* (yield* Cards).answer({
+        commandId: command(),
+        entryId: card.id,
+        answer: {
+          _tag: "question",
+          answers: {
+            [card.questions[0].id]: { optionIds: [], text: "Neither: São Paulo, please." },
+          },
+        },
+      });
+      assert.strictEqual((yield* awaitEntry(bot.id, "question")).status._tag, "answered");
+      yield* nextTurn(bot.id, asking);
+      assert.strictEqual(yield* timesSent(session, "Neither: São Paulo, please."), 1);
+    }).pipe(Effect.provide(TestDomain.layer)),
+);
+
 /** Waits until the engine's events settled the bot's only answer dispatch as dropped. */
 const answerDropped = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;

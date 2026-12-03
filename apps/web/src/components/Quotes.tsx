@@ -16,6 +16,7 @@ import { touchTarget } from "../lib/touchTarget";
 import { FaceOf } from "./avatar/FaceOf";
 import { Button } from "./ui/button";
 import { textField } from "./ui/field";
+import { Icon } from "./ui/icon";
 
 /** Reads back to a quoted message, which then shows: whether it could. */
 export type GoToQuote = (entryId: EntryId) => Promise<Revealed>;
@@ -52,7 +53,7 @@ function useWords(quote: MessageQuote) {
 // A quote sits in its bubble as a quiet block of the bubble's own ink, so it reads in the
 // operator's dark bubble and in a bot's tinted one alike, in either theme.
 const quoteBlock =
-  "flex w-full min-w-0 flex-col gap-0.5 rounded-lg bg-[color-mix(in_oklab,currentColor_9%,transparent)] px-2.5 py-1.5 text-start text-sm";
+  "flex w-full min-w-0 flex-col gap-0.5 rounded-inset bg-[color-mix(in_oklab,currentColor_9%,transparent)] px-2.5 py-1.5 text-start text-sm";
 
 /**
  * What a sent message quotes, at the top of its bubble, before its text:
@@ -186,7 +187,7 @@ function InlineQuoteFace({
 }) {
   return (
     <>
-      <QuoteIcon aria-hidden className="size-[1.05em] shrink-0 opacity-70" />
+      <Icon icon={QuoteIcon} className="opacity-70" />
       <span className={cn("min-w-0 truncate", lost && "italic")}>{words}</span>
     </>
   );
@@ -318,13 +319,13 @@ function QuoteChip({
       ? t("quote.replyingToYou")
       : t("quote.replyingTo", { name: author.from })
     : t("quote.quoting", { name: author.from });
-  const Glyph = reply ? ReplyIcon : QuoteIcon;
+  const glyph = reply ? ReplyIcon : QuoteIcon;
   return (
     <li
       title={quote.comment === undefined ? words : `${words}\n\n${quote.comment}`}
       className="appear flex h-7 max-w-full min-w-0 items-center gap-1 rounded-md bg-muted ps-1.5 pe-0.5 text-xs text-foreground"
     >
-      <Glyph aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+      <Icon icon={glyph} size="sm" className="text-muted-foreground" />
       {author.botId !== null && <FaceOf botId={author.botId} size={16} />}
       {/* A bot's face names it; "You", and a quote brought over from Telegram, are words too. */}
       {(author.botId === null || quote.channel === "telegram") && (
@@ -349,7 +350,7 @@ function QuoteChip({
         onClick={onRemove}
         className={chipButton}
       >
-        <XIcon aria-hidden className="size-3.5" />
+        <Icon icon={XIcon} size="sm" />
       </button>
     </li>
   );
@@ -382,7 +383,7 @@ export function InlineChipRemove({
       }}
       className="flex h-full shrink-0 cursor-pointer items-center px-1 text-muted-foreground hover:text-foreground aria-disabled:cursor-default aria-disabled:opacity-50"
     >
-      <XIcon aria-hidden className="size-3.5" />
+      <Icon icon={XIcon} size="sm" />
     </button>
   );
 }
@@ -414,7 +415,7 @@ export function InlineDraftQuote({
       className={inlineDraftChip}
     >
       <span className="sr-only">{t("quote.quoting", { name: author.from })}:</span>
-      <QuoteIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+      <Icon icon={QuoteIcon} size="sm" className="text-muted-foreground" />
       <span className="ms-0.5 min-w-0 truncate">{words}</span>
       {onComment !== undefined && (
         <CommentButton
@@ -466,7 +467,7 @@ function CommentButton({
             : cn(chipButton, comment !== undefined && "text-foreground")
         }
       >
-        <PencilIcon aria-hidden className={inline ? "size-3" : "size-3.5"} />
+        <Icon icon={PencilIcon} size="xs" className={inline ? "" : ""} />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="top" align="start" sideOffset={6} className="z-50">
@@ -578,7 +579,7 @@ export function ReplyButton({
       }}
       className="pressable pressable-round inline-flex size-(--message-action) cursor-pointer items-center justify-center rounded-full text-muted-foreground opacity-0 transition-[opacity,color,background-color] duration-(--duration-fast) ease-out group-hover/message:opacity-100 group-focus-within/message:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-accent aria-disabled:cursor-default aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground"
     >
-      <ReplyIcon aria-hidden className="size-4" />
+      <Icon icon={ReplyIcon} />
     </button>
   );
 }

@@ -49,7 +49,7 @@ function StepMark({ line, live }: { readonly line: Line; readonly live: boolean 
         {...enteringWhen(!doneAtFirst, popIn())}
         className="size-4 items-center justify-center rounded-pill bg-muted"
       >
-        <Icon icon={Check} size={10} color="accent-foreground" />
+        <Icon icon={Check} size="2xs" color="accent-foreground" />
       </AnimatedView>
     );
   }
@@ -199,7 +199,7 @@ export function PlanLine({ plan, folding }: { readonly plan: Plan; readonly fold
         className="min-h-11 flex-row items-center gap-1.5 rounded-md px-2"
       >
         <AnimatedView style={chevron}>
-          <Icon icon={ChevronRight} size={14} color="accent-muted-foreground" />
+          <Icon icon={ChevronRight} size="sm" color="accent-muted-foreground" />
         </AnimatedView>
         <Text className="text-xs text-muted-foreground">{planTitle(planProgress(plan), i18n)}</Text>
       </PressScale>

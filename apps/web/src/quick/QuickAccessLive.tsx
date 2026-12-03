@@ -105,6 +105,7 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
   const pairing = useReadable(j3.pairing);
   const recordsScreens = useReadable(j3.screenRecordings);
   const listed = useReadable(j3.roster);
+  const freeAnswers = useReadable(j3.freeAnswers);
   const roster = listed._tag === "ready" ? listed.value : null;
   const primary =
     roster?.flatMap((row) => (row._tag === "bot" && row.bot.primary ? [row] : []))[0] ?? null;
@@ -209,6 +210,7 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
         };
   const data: QuickAccessData = {
     ...composer.data,
+    freeAnswers,
     roster,
     conversation: (asked) =>
       viewKey !== null && targetKey(asked) === viewKey ? view : loadingView,

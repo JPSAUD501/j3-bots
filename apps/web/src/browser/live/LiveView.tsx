@@ -73,6 +73,7 @@ import { useLastPicture } from "../pictures";
 import { useSideSwipe } from "./swipe";
 import { TabGrid } from "./TabGrid";
 import { TabSheet } from "./TabSheet";
+import { Icon } from "../../components/ui/icon";
 
 /** How far the site's line is pulled down to close the live view. */
 const PULL_TO_CLOSE = 96;
@@ -432,7 +433,7 @@ function TabLive({
                   onPointerDown={(event) => event.stopPropagation()}
                   onClick={() => setFollowing(true)}
                 >
-                  <CrosshairIcon />
+                  <Icon icon={CrosshairIcon} />
                   {t("browser.live.follow", { name: nameOf(followed) })}
                 </Button>
               </div>
@@ -486,24 +487,30 @@ function TabLive({
               {/* A frozen page takes nothing: the menu offers only what is not the page's. */}
               {live && (
                 <>
-                  <MenuItem icon={<ArrowRightIcon />} onClick={() => use.send({ type: "forward" })}>
+                  <MenuItem
+                    icon={<Icon icon={ArrowRightIcon} />}
+                    onClick={() => use.send({ type: "forward" })}
+                  >
                     {t("browser.live.forward")}
                   </MenuItem>
-                  <MenuItem icon={<RotateCwIcon />} onClick={() => use.send({ type: "reload" })}>
+                  <MenuItem
+                    icon={<Icon icon={RotateCwIcon} />}
+                    onClick={() => use.send({ type: "reload" })}
+                  >
                     {t("browser.live.reload")}
                   </MenuItem>
-                  <MenuItem icon={<GlobeIcon />} onClick={() => setOpened("address")}>
+                  <MenuItem icon={<Icon icon={GlobeIcon} />} onClick={() => setOpened("address")}>
                     {t("browser.live.goTo")}
                   </MenuItem>
                 </>
               )}
               {shared && (
-                <MenuItem icon={<PlusIcon />} onClick={() => setOpened("new")}>
+                <MenuItem icon={<Icon icon={PlusIcon} />} onClick={() => setOpened("new")}>
                   {t("browser.live.newTab")}
                 </MenuItem>
               )}
               {shared && tab !== null && (
-                <MenuItem icon={<XIcon />} destructive onClick={() => closeTab(tab)}>
+                <MenuItem icon={<Icon icon={XIcon} />} destructive onClick={() => closeTab(tab)}>
                   {t("browser.live.closeTab")}
                 </MenuItem>
               )}
@@ -608,7 +615,7 @@ function SiteLine({
     >
       {wayBack && (
         <Button variant="ghost-muted" size="sm" className="shrink-0" onClick={onClose}>
-          <ChevronLeftIcon />
+          <Icon icon={ChevronLeftIcon} size="sm" />
           {t("browser.live.toConversation")}
         </Button>
       )}
@@ -740,7 +747,7 @@ function LiveBar({
           onPointerDown={(event) => event.preventDefault()}
           onClick={() => onField("previous")}
         >
-          <ChevronUpIcon />
+          <Icon icon={ChevronUpIcon} />
         </Button>
         <Button
           variant="ghost-muted"
@@ -749,7 +756,7 @@ function LiveBar({
           onPointerDown={(event) => event.preventDefault()}
           onClick={() => onField("next")}
         >
-          <ChevronDownIcon />
+          <Icon icon={ChevronDownIcon} />
         </Button>
         <p role="status" className="min-w-0 flex-1 px-1.5 text-sm text-muted-foreground">
           {text}
@@ -795,7 +802,7 @@ function LiveBar({
           aria-label={t("browser.live.close")}
           onClick={onClose}
         >
-          <ChevronDownIcon />
+          <Icon icon={ChevronDownIcon} />
         </Button>
         <Button
           variant="ghost-muted"
@@ -804,7 +811,7 @@ function LiveBar({
           disabled={!live}
           onClick={onBack}
         >
-          <ChevronLeftIcon />
+          <Icon icon={ChevronLeftIcon} />
         </Button>
         <div className="flex min-w-0 flex-1 justify-center">
           {tabs.length > 1 && index !== -1 && (
@@ -851,7 +858,7 @@ function LiveBar({
               <Button variant="ghost-muted" size="icon" aria-label={t("browser.live.more")} />
             }
           >
-            <EllipsisIcon />
+            <Icon icon={EllipsisIcon} />
           </MenuTrigger>
           {menu}
         </Menu>
@@ -911,10 +918,11 @@ function InPlace({
     );
   const working = (
     <div className="absolute inset-0 flex items-center justify-center">
-      <LoaderCircleIcon
-        role="img"
-        aria-label={t("browser.connecting")}
-        className="size-6 text-muted-foreground motion-safe:animate-spin"
+      <Icon
+        icon={LoaderCircleIcon}
+        size="xl"
+        className="text-muted-foreground motion-safe:animate-spin"
+        label={t("browser.connecting")}
       />
     </div>
   );
@@ -950,9 +958,10 @@ function InPlace({
         {preparing
           ? message(
               <div role="status" className="flex flex-col items-center gap-3">
-                <LoaderCircleIcon
-                  aria-hidden
-                  className="size-6 text-muted-foreground motion-safe:animate-spin"
+                <Icon
+                  icon={LoaderCircleIcon}
+                  size="xl"
+                  className="text-muted-foreground motion-safe:animate-spin"
                 />
                 {body(t("browser.preparing"))}
               </div>,

@@ -4,6 +4,7 @@ import { useId } from "react";
 import { useI18n } from "../app/context";
 import { Button } from "./ui/button";
 import { Switch } from "./ui/switch";
+import { Icon } from "./ui/icon";
 
 /** Whether a bot or room being created or changed goes behind the scenes, out of the list. */
 export function BackstageSwitch({
@@ -55,7 +56,7 @@ export function BackstageNotice({
   const { t } = useI18n();
   return (
     <section className="appear flex items-center gap-2 ps-5 pe-3 pb-1 text-xs text-muted-foreground">
-      <TheaterIcon aria-hidden className="size-3.5 shrink-0" />
+      <Icon icon={TheaterIcon} size="sm" />
       <p className="min-w-0 flex-1">{t("backstage.notice")}</p>
       <Button
         variant="ghost"
