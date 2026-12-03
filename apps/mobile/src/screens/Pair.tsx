@@ -55,7 +55,7 @@ function PairHeader({
   const menuLabel = t("roster.menu", { name: title });
   return (
     <View style={{ paddingTop: insets.top }}>
-      <View className="min-h-12 flex-row items-center gap-1 border-b border-border px-2">
+      <View className="min-h-14 flex-row items-center gap-1 border-b border-border px-2">
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t("pairs.back")}
@@ -65,7 +65,7 @@ function PairHeader({
           <Icon icon={ChevronLeft} size={20} color="accent-foreground" />
         </Pressable>
         <View className="min-w-0 flex-1 flex-row items-center gap-2 px-1.5">
-          <AvatarStack size={28} members={members} />
+          <AvatarStack size={32} members={members} />
           <Text
             accessibilityRole="header"
             numberOfLines={1}

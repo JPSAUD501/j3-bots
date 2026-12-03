@@ -536,7 +536,7 @@ export function WhatsNewSection() {
   const title = t("whatsNew.see");
   const marked = mark === null ? null : t("whatsNew.mark", { version: releaseName(mark) });
   return (
-    <Section open title={t("whatsNew.title")}>
+    <Section title={t("whatsNew.title")}>
       <PressScale
         depth="row"
         accessibilityRole="button"

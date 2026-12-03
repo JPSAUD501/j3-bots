@@ -21,7 +21,7 @@ export function ServerSection() {
   const state = useReadable(session.state);
   if (state._tag !== "open") return null;
   return (
-    <Section open>
+    <Section>
       <Text selectable face="mono" className="text-sm text-foreground">
         {state.origin.origin}
       </Text>
@@ -52,7 +52,7 @@ export function AppearanceSection() {
   ];
   return (
     <>
-      <Section open title={t("settings.mode")}>
+      <Section title={t("settings.mode")}>
         <Segmented
           label={t("settings.mode")}
           value={appearance}
@@ -61,7 +61,7 @@ export function AppearanceSection() {
         />
       </Section>
       <ThemesSection />
-      <Section open title={t("settings.language")}>
+      <Section title={t("settings.language")}>
         <View accessibilityRole="radiogroup" className="gap-1">
           {languages.map(({ value, label }) => (
             <ChoiceRow

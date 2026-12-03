@@ -140,7 +140,7 @@ export function SettingsScreen() {
         maxWidth: layout.textColumn,
         alignSelf: "center",
         gap: 24,
-        paddingHorizontal: 12,
+        paddingHorizontal: 8,
         paddingTop: 12,
         paddingBottom: insets.bottom + 16,
       }}

@@ -48,10 +48,10 @@ const groundColor = {
 
 /**
  * How much narrower than the list a row's text is: the row's inset from the
- * list (`mx-2`) and its padding (`px-2`) on each side, its avatar, and the
+ * list (`mx-2`) and its padding (`px-3`) on each side, its avatar, and the
  * gap after it (`gap-3`). A bot's title wraps at that width (`useTitleLines`).
  */
-export const ROW_TEXT_INSET = 2 * 8 + 2 * 8 + layout.rosterAvatar.touch + 12;
+export const ROW_TEXT_INSET = 2 * 8 + 2 * 12 + layout.rosterAvatar.touch + 12;
 
 /** Where each of the row's avatar's dots stands: along its lower start edge, clear of the primary bot's star at the other corner. */
 const DOTS = littleDots(layout.rosterAvatar.touch, MAX_SHOWN_LITTLE_ONES);
@@ -217,7 +217,7 @@ export function RosterRow({
           })}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
-      className={`${lifted ? "" : "mx-2"} flex-row items-center gap-3 rounded-lg px-2 active:bg-muted ${selected ? "bg-muted" : ""}`}
+      className={`${lifted ? "" : "mx-2"} flex-row items-center gap-3 rounded-lg px-3 active:bg-muted ${selected ? "bg-muted" : ""}`}
       style={{ minHeight: height }}
     >
       <View ref={faceBox}>

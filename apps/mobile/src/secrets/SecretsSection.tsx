@@ -22,7 +22,7 @@ export function SecretsSection() {
   const ready = readySecrets(view);
   const count = ready?.secrets?.length ?? null;
   return (
-    <Section open>
+    <Section>
       <SecretsGate view={view} />
       {ready !== null && (
         <PressScale

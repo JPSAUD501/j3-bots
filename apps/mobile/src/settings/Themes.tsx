@@ -92,7 +92,7 @@ function Themes({
   };
 
   return (
-    <Section open title={t("settings.themes")}>
+    <Section title={t("settings.themes")}>
       <View
         accessibilityRole="radiogroup"
         accessibilityLabel={t("settings.themes")}

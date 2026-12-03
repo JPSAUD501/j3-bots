@@ -153,12 +153,14 @@ export function BotDetails({
       >
         <Button
           variant="secondary"
-          label={t("details.editProfile", { name })}
+          label={t("details.edit")}
+          accessibilityLabel={t("details.editProfile", { name })}
           onPress={() => navigation.navigate("editBot", { botId: bot.id })}
         />
         <Button
           variant="secondary"
-          label={t("details.shareTemplate")}
+          label={t("details.share")}
+          accessibilityLabel={t("details.shareTemplate")}
           onPress={() => shareTemplate(bot.id)}
         />
       </Profile>
@@ -183,7 +185,7 @@ export function BotDetails({
           scroll.current?.scrollTo({ y: event.nativeEvent.layout.y, animated: !reduced });
         }}
       >
-        <Section open title={t("details.routines")}>
+        <Section title={t("details.routines")}>
           {routines === null ? (
             skeleton(2)
           ) : routines.length === 0 ? (
@@ -202,7 +204,7 @@ export function BotDetails({
         </Section>
       </View>
 
-      <Section open title={t("details.files")}>
+      <Section title={t("details.files")}>
         {files === null ? (
           skeleton(1)
         ) : files.length === 0 ? (
@@ -217,7 +219,7 @@ export function BotDetails({
         )}
       </Section>
 
-      <Section open title={t("details.memory")}>
+      <Section title={t("details.memory")}>
         {memory === null ? (
           skeleton(1)
         ) : memory.length === 0 ? (
@@ -233,7 +235,7 @@ export function BotDetails({
         )}
       </Section>
 
-      <Section open title={t("details.connectors")}>
+      <Section title={t("details.connectors")}>
         {connectors._tag === "loading" ? (
           skeleton(1)
         ) : (
@@ -243,7 +245,7 @@ export function BotDetails({
 
       {/* Only a bot that made an app has this section. */}
       {apps.length > 0 && (
-        <Section open title={t("details.apps")}>
+        <Section title={t("details.apps")}>
           {apps.map((app) => {
             const detail = app.archived
               ? `${t("apps.version", { version: app.version })} · ${t("apps.archivedGroup")}`
@@ -273,7 +275,7 @@ export function BotDetails({
 
       {/* Only a bot that wrote with a teammate has this section. */}
       {teammates.length > 0 && (
-        <Section open title={t("pairs.teammates")}>
+        <Section title={t("pairs.teammates")}>
           {teammates.map((teammate) => (
             <TeammateRow
               key={teammate.peer}
@@ -284,7 +286,7 @@ export function BotDetails({
         </Section>
       )}
 
-      <Section open title={t("details.model")}>
+      <Section title={t("details.model")}>
         <View className="flex-row items-start gap-3">
           <Icon icon={Cpu} color="accent-muted-foreground" />
           <Text
@@ -307,11 +309,11 @@ export function BotDetails({
         </View>
       </Section>
 
-      <Section open title={t("details.browser")}>
+      <Section title={t("details.browser")}>
         <BrowserRow bot={bot} needsSetup={browserNeedsSetup} />
       </Section>
 
-      <Section open title={t("details.workingContext")}>
+      <Section title={t("details.workingContext")}>
         <Quiet>
           {t("details.freshStartHint", { name })} {t("details.freshStartStops", { name })}
         </Quiet>
