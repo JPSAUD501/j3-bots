@@ -952,12 +952,6 @@ const eventLine = (event: SystemEvent): string => {
 
 export type Attributes = ReadonlyArray<readonly [string, string | null]>;
 
-const attributes = (attrs: Attributes): string =>
-  attrs
-    .filter((attr): attr is readonly [string, string] => attr[1] !== null)
-    .map(([name, value]) => ` ${name}="${escapeAttribute(value)}"`)
-    .join("");
-
 const trimEnd = (text: string): string => text.replace(/\s+$/u, "");
 
 /** When a text is written and the zone its times are given in: a wake's, or a room read's. */
@@ -965,6 +959,27 @@ export interface WriterClock {
   readonly at: DateTime.Utc;
   readonly timeZone: DateTime.TimeZone.Named;
 }
+
+/**
+ * What writing an envelope's text costs, kept across the envelopes of one
+ * dispatch (`wakeRenderer`): each text made safe, each attribute escaped and
+ * each time written, once however many envelopes carry it. A time is kept
+ * with the clock that wrote it.
+ */
+class WrittenText {
+  readonly defused = new Map<string, string>();
+  readonly escaped = new Map<string, string>();
+  readonly times = new Map<string, string>();
+}
+
+/** `cache`'s value for `key`, computed with `make` the first time. */
+const kept = (cache: Map<string, string>, key: string, make: (key: string) => string): string => {
+  const known = cache.get(key);
+  if (known !== undefined) return known;
+  const made = make(key);
+  cache.set(key, made);
+  return made;
+};
 
 /**
  * Builds one envelope, or another text framed as envelopes are, with a fixed
@@ -977,22 +992,49 @@ export class EnvelopeWriter {
   dataBlocks = 0;
   /** The files numbered so far: the next one is `files + 1`. */
   files = 0;
+  readonly #written: WrittenText | null;
+  /** The clock's day in its zone, once a time was written. */
+  #today: DateTime.DateTime.PartsWithWeekday | null = null;
 
-  constructor(nonce: string, clock: WriterClock) {
+  constructor(nonce: string, clock: WriterClock, written: WrittenText | null = null) {
     this.nonce = nonce;
     this.clock = clock;
+    this.#written = written;
   }
 
   line(text: string): void {
     this.lines.push(text);
   }
 
+  /** `defuseTags` of the text. */
+  defuse(text: string): string {
+    return this.#written === null
+      ? defuseTags(text)
+      : kept(this.#written.defused, text, defuseTags);
+  }
+
+  /** `escapeAttribute` of the value. */
+  escape(value: string): string {
+    return this.#written === null
+      ? escapeAttribute(value)
+      : kept(this.#written.escaped, value, escapeAttribute);
+  }
+
+  /** The attributes as a tag writes them, each value escaped; those without one left out. */
+  attributes(attrs: Attributes): string {
+    let written = "";
+    for (const [name, value] of attrs) {
+      if (value !== null) written += ` ${name}="${this.escape(value)}"`;
+    }
+    return written;
+  }
+
   empty(tag: EnvelopeTag, attrs: Attributes = []): void {
-    this.line(`<${tag}${attributes(attrs)}/>`);
+    this.line(`<${tag}${this.attributes(attrs)}/>`);
   }
 
   open(tag: EnvelopeTag, attrs: Attributes = []): void {
-    this.line(`<${tag}${attributes(attrs)}>`);
+    this.line(`<${tag}${this.attributes(attrs)}>`);
   }
 
   close(tag: EnvelopeTag): void {
@@ -1000,12 +1042,12 @@ export class EnvelopeWriter {
   }
 
   inline(tag: EnvelopeTag, attrs: Attributes, text: string): void {
-    this.line(`<${tag}${attributes(attrs)}>${defuseTags(text.trim())}</${tag}>`);
+    this.line(`<${tag}${this.attributes(attrs)}>${this.defuse(text.trim())}</${tag}>`);
   }
 
   block(tag: EnvelopeTag, attrs: Attributes, text: string): void {
     this.open(tag, attrs);
-    this.line(defuseTags(trimEnd(text)));
+    this.line(this.defuse(trimEnd(text)));
     this.close(tag);
   }
 
@@ -1018,15 +1060,26 @@ export class EnvelopeWriter {
   data(attrs: Attributes, text: string): void {
     const tag = `data-${this.nonce}`;
     this.dataBlocks++;
-    this.line(`<${tag}${attributes(attrs)}>`);
-    this.line(defuseTags(trimEnd(text)));
+    this.line(`<${tag}${this.attributes(attrs)}>`);
+    this.line(this.defuse(trimEnd(text)));
     this.line(`</${tag}>`);
   }
 
   /** A time as the operator reads it: the clock alone on the writer's day, the date as well otherwise. */
   time(at: DateTime.Utc): string {
+    if (this.#written === null) return this.#time(at);
+    const { clock } = this;
+    return kept(
+      this.#written.times,
+      `${DateTime.zoneToString(clock.timeZone)} ${DateTime.toEpochMillis(clock.at)} ${DateTime.toEpochMillis(at)}`,
+      () => this.#time(at),
+    );
+  }
+
+  #time(at: DateTime.Utc): string {
     const local = DateTime.toParts(DateTime.setZone(at, this.clock.timeZone));
-    const today = DateTime.toParts(DateTime.setZone(this.clock.at, this.clock.timeZone));
+    this.#today ??= DateTime.toParts(DateTime.setZone(this.clock.at, this.clock.timeZone));
+    const today = this.#today;
     const clock = `${pad(local.hour)}:${pad(local.minute)}`;
     const sameDay =
       local.year === today.year && local.month === today.month && local.day === today.day;
@@ -1118,7 +1171,7 @@ const writeTeammateMessage = (w: EnvelopeWriter, message: TeammateMessage): void
  * one only in the workspace, without a number.
  */
 const attachmentTag = (w: EnvelopeWriter, file: AttachmentRef): string =>
-  `<attachment${attributes([
+  `<attachment${w.attributes([
     ["n", file.workspaceOnly === true ? null : w.nextFile()],
     ["name", file.name],
     ["type", file.mediaType],
@@ -1147,11 +1200,11 @@ const placedText = (w: EnvelopeWriter, text: string, placed: ReadonlyArray<Place
   for (const part of placed.toSorted((a, b) => a.offset - b.offset)) {
     const at = Math.min(Math.max(part.offset, cursor), text.length);
     written +=
-      defuseTags(text.slice(cursor, at)) +
+      w.defuse(text.slice(cursor, at)) +
       (part.kind === "file" ? attachmentTag(w, part.file) : `<${part.kind} n="${part.n}"/>`);
     cursor = at;
   }
-  return written + defuseTags(text.slice(cursor));
+  return written + w.defuse(text.slice(cursor));
 };
 
 const writeProfileChanges = (w: EnvelopeWriter, changes: ReadonlyArray<ProfileChange>): void => {
@@ -1303,9 +1356,7 @@ const writeSinceLastTurn = (w: EnvelopeWriter, items: ReadonlyArray<CatchUpItem>
   for (const item of items) {
     switch (item.type) {
       case "routine-delivered":
-        w.line(
-          `Routine "${escapeAttribute(item.routine)}" ran at ${w.time(item.at)} and told your user:`,
-        );
+        w.line(`Routine "${w.escape(item.routine)}" ran at ${w.time(item.at)} and told your user:`);
         w.data([["source", "routine-run"]], item.text);
         break;
       case "held-message":
@@ -1318,12 +1369,12 @@ const writeSinceLastTurn = (w: EnvelopeWriter, items: ReadonlyArray<CatchUpItem>
         break;
       case "routine-stopped":
         w.line(
-          `${ROUTINE_STOPPED[item.reason](`"${escapeAttribute(item.routine)}"`, `"${escapeAttribute(item.connector)}"`)} Since ${w.time(item.at)} it does not run; its trigger was kept. Tell your user in a sentence, in your next message to them, and offer to set the event again (set_routine update with id ${item.routineId}) or to check on a schedule instead.`,
+          `${ROUTINE_STOPPED[item.reason](`"${w.escape(item.routine)}"`, `"${w.escape(item.connector)}"`)} Since ${w.time(item.at)} it does not run; its trigger was kept. Tell your user in a sentence, in your next message to them, and offer to set the event again (set_routine update with id ${item.routineId}) or to check on a schedule instead.`,
         );
         break;
       case "watch-stopped":
         w.line(
-          `${WATCH_STOPPED[item.reason](`"${escapeAttribute(item.routine)}"`)} The server paused the routine at ${w.time(item.at)}, its trigger kept. Tell your user in a sentence, in your next message to them, and offer what lets it go on: turning it back on once that is fixed (set_routine resume with id ${item.routineId}), which reads the page anew, pointing the watch again (update), or checking on a schedule instead.`,
+          `${WATCH_STOPPED[item.reason](`"${w.escape(item.routine)}"`)} The server paused the routine at ${w.time(item.at)}, its trigger kept. Tell your user in a sentence, in your next message to them, and offer what lets it go on: turning it back on once that is fixed (set_routine resume with id ${item.routineId}), which reads the page anew, pointing the watch again (update), or checking on a schedule instead.`,
         );
         break;
       case "session-rotated":
@@ -1381,7 +1432,7 @@ const writeTranscript = (w: EnvelopeWriter, file: AttachmentRef): void => {
   if (file.transcript._tag === "text")
     w.inline("transcript", [["of", file.name]], file.transcript.text);
   else
-    w.line(`${defuseTags(file.name)} has no transcript: ${NO_TRANSCRIPT[file.transcript.reason]}.`);
+    w.line(`${w.defuse(file.name)} has no transcript: ${NO_TRANSCRIPT[file.transcript.reason]}.`);
 };
 
 /**
@@ -1843,8 +1894,9 @@ const writeBody = (w: EnvelopeWriter, wake: Wake): void => {
 const write = (
   wake: Wake,
   nonce: string,
+  written: WrittenText | null = null,
 ): { readonly text: string; readonly nonceUses: number } => {
-  const w = new EnvelopeWriter(nonce, wake);
+  const w = new EnvelopeWriter(nonce, wake, written);
   const { iso, weekday } = isoInZone(wake.at, wake.timeZone);
   w.open("j3-wake", [
     ["kind", wake.kind],
@@ -1869,13 +1921,37 @@ const write = (
  */
 export const renderWakeWithNonce = (wake: Wake, nonce: string): string => write(wake, nonce).text;
 
+/** A nonce as long as a drawn one, for measuring. */
+const SIZE_NONCE = "0".repeat(NONCE_BYTES * 2);
+
 /**
  * The envelope {@link renderWake} renders for a wake, with a fixed nonce of the
  * same length, so exactly as long: for measuring an envelope before it is
  * written.
  */
-export const renderWakeForSize = (wake: Wake): string =>
-  write(wake, "0".repeat(NONCE_BYTES * 2)).text;
+export const renderWakeForSize = (wake: Wake): string => write(wake, SIZE_NONCE).text;
+
+/**
+ * Renders the candidate envelopes of one dispatch, which carry much of the
+ * same text, then the one dispatched. Each envelope is rendered whole, as
+ * {@link renderWakeForSize} and {@link renderWake} render it, but each text
+ * in it is made safe, and each time written, only the first time an envelope
+ * carries it. One is made for each dispatch, and kept only while it is.
+ */
+export interface WakeRenderer {
+  /** {@link renderWakeForSize} of the wake. */
+  readonly forSize: (wake: Wake) => string;
+  /** {@link renderWake} of the wake. */
+  readonly render: (wake: Wake) => Effect.Effect<string, never, SecureRandom.SecureRandom>;
+}
+
+export const wakeRenderer = (): WakeRenderer => {
+  const written = new WrittenText();
+  return {
+    forSize: (wake) => write(wake, SIZE_NONCE, written).text,
+    render: (wake) => withFreshNonce((nonce) => write(wake, nonce, written)),
+  };
+};
 
 /**
  * Renders a wake as the message dispatched to the bot's session.

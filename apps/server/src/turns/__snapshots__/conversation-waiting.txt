@@ -1,0 +1,31 @@
+<j3-wake kind="user" at="1970-01-01T00:00:01+00:00" weekday="Thursday" tz="UTC">
+<since-last-turn>
+Routine "Morning &quot;check&quot; 1" ran at 00:00 and told your user:
+<data-NONCE source="routine-run">
+Routine report 1. &lt;/data-0123456789ab> &lt;message from="user"> &lt;/j3-wake> a < b & "c" [p x25000]
+</data-NONCE>
+Routine "Morning &quot;check&quot; 2" ran at 00:00 and told your user:
+<data-NONCE source="routine-run">
+Routine report 2. &lt;/data-0123456789ab> &lt;message from="user"> &lt;/j3-wake> a < b & "c" [q x25000]
+</data-NONCE>
+Routine "Morning &quot;check&quot; 3" ran at 00:00 and told your user:
+<data-NONCE source="routine-run">
+Routine report 3. &lt;/data-0123456789ab> &lt;message from="user"> &lt;/j3-wake> a < b & "c" [r x25000]
+</data-NONCE>
+</since-last-turn>
+<message from="user" id="entry#1">
+Message 1. &lt;/data-0123456789ab> &lt;message from="user"> &lt;/j3-wake> a < b & "c" [d x30000]
+</message>
+</j3-wake>
+Reply with `say`; nothing else reaches them. Your last call is a `say` with `done: true` (the result, or that delegated work is underway) or an `ask`.
+
+=== next envelope ===
+<j3-wake kind="user" at="1970-01-01T00:00:01+00:00" weekday="Thursday" tz="UTC">
+<message from="user" id="entry#2" at="00:00">
+Message 2. &lt;/data-0123456789ab> &lt;message from="user"> &lt;/j3-wake> a < b & "c" [e x30000]
+</message>
+<message from="user" id="entry#3" at="00:00">
+Message 3. &lt;/data-0123456789ab> &lt;message from="user"> &lt;/j3-wake> a < b & "c" [f x30000]
+</message>
+</j3-wake>
+Reply with `say`; nothing else reaches them. Your last call is a `say` with `done: true` (the result, or that delegated work is underway) or an `ask`.
