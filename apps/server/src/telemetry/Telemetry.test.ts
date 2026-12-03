@@ -220,6 +220,16 @@ const EVERY_EVENT: {
     properties: { source: "custom", hasApp: true },
   },
   "connector-app.shown": { event: "connector-app.shown", properties: { displayMode: "pip" } },
+  "harness.prepared": {
+    event: "harness.prepared",
+    properties: {
+      harness: "codex",
+      kind: "install",
+      outcome: "failed",
+      failure: "engine",
+      durationSeconds: 95,
+    },
+  },
   "update.applied": {
     event: "update.applied",
     properties: { from: "0.13.0", to: "0.14.0", outcome: "rolled-back", failure: "health-check" },
