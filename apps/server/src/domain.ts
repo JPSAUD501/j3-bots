@@ -4,6 +4,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Attachments from "./attachments/Attachments.ts";
 import * as RecordingUploads from "./attachments/RecordingUploads.ts";
 import * as WorkImages from "./attachments/WorkImages.ts";
+import * as Previews from "./attachments/previews/Previews.ts";
 import * as DeviceAuth from "./auth/DeviceAuth.ts";
 import * as Bots from "./bots/Bots.ts";
 import * as MiniApps from "./channels/telegram/MiniApps.ts";
@@ -253,6 +254,7 @@ export const layer = Layer.mergeAll(
       Ids.layer,
       PhoneFaces.layer,
       Layout.layer,
+      Previews.layer,
       TelemetryClients.layer,
       ChangeLog.layer,
       CommandReceipts.layer,

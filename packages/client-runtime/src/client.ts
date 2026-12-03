@@ -850,6 +850,11 @@ export interface J3Client {
   readonly dismissDraftOffer: (target: AppTarget) => void;
   /** A file's bytes, with this device's credential. */
   readonly download: (attachment: Attachment) => Promise<DownloadResult>;
+  /**
+   * A photo as a bubble shows it: its small preview from a server that makes
+   * them, else the photo itself. The photo opened is `download`'s.
+   */
+  readonly preview: (attachment: Attachment) => Promise<DownloadResult>;
   /** The bytes of an image a step of a bot's work looked at (`WorkStep.image`). */
   readonly workImage: (id: WorkImageId) => Promise<DownloadResult>;
   /**
@@ -1440,6 +1445,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
     restoreDraft: (target) => fire(services.drafts.restore(target)),
     dismissDraftOffer: (target) => fire(services.drafts.dismiss(target)),
     download: (attachment) => run.promise(downloaded(services.files.download(attachment))),
+    preview: (attachment) => run.promise(downloaded(services.files.preview(attachment))),
     workImage: (id) => run.promise(downloaded(services.files.workImage(id))),
     server: connection.server,
     downloadDiagnostics: (client) => run.promise(downloaded(services.files.diagnostics(client))),

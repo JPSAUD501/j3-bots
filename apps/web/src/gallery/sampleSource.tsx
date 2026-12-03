@@ -1410,7 +1410,7 @@ export function SampleSourceProvider({ children }: { children: ReactNode }) {
       <ShellSourceProvider source={{ ...source, intents }}>
         <AttachmentImagesProvider
           fetch={(image) =>
-            image._tag === "file"
+            image._tag !== "work"
               ? Promise.resolve(attached.get(image.attachment.id) ?? null)
               : galleryImage(image)
           }

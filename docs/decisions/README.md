@@ -149,5 +149,6 @@ A record exists for a decision that would be expensive to reverse. Each one stat
 | [0152](0152-a-bot-knows-where-each-message-was-sent-from.md) | A bot knows where each message was sent from | Accepted for 0.23 |
 | [0153](0153-search-finds-what-was-said-from-an-index-the-database-keeps.md) | Search finds what was said, from an index the database keeps | Accepted for 0.23 |
 | [0154](0154-the-rpc-socket-deflates-each-message-on-its-own.md) | The RPC socket deflates each message on its own | Accepted for 0.24 |
+| [0155](0155-the-server-makes-a-photos-preview-in-webassembly.md) | The server makes a photo's preview, in WebAssembly, and clients draw a photo from it | Accepted for 0.24 |
 
 When a decision is replaced, its record is rewritten to say what now holds and why the earlier choice was dropped.

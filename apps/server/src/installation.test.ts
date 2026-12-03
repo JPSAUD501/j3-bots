@@ -33,6 +33,7 @@ it.layer(NodeServices.layer)("where J3 Bots finds its own files", (it) => {
         layout: { _tag: "release", root: at(), manifest: MANIFEST },
         entryPoint: at("server", "bin.mjs"),
         bridgeEntryPoint: at("server", "bridge.mjs"),
+        previewWorkerEntryPoint: at("server", "previewWorker.mjs"),
         webClient: at("web"),
       });
     }).pipe(Effect.scoped),
@@ -49,12 +50,21 @@ it.layer(NodeServices.layer)("where J3 Bots finds its own files", (it) => {
           layout: { _tag: "checkout" },
           entryPoint: at("apps", "server", "dist", "bin.mjs"),
           bridgeEntryPoint: at("apps", "server", "dist", "bridge.mjs"),
+          previewWorkerEntryPoint: at("apps", "server", "dist", "previewWorker.mjs"),
           webClient: at("apps", "web", "dist"),
         });
         assert.deepStrictEqual(yield* locateFrom("apps", "server", "src", "installation.ts"), {
           layout: { _tag: "checkout" },
           entryPoint: at("apps", "server", "src", "bin.ts"),
           bridgeEntryPoint: at("apps", "server", "src", "bridge", "main.ts"),
+          previewWorkerEntryPoint: at(
+            "apps",
+            "server",
+            "src",
+            "attachments",
+            "previews",
+            "worker.ts",
+          ),
           webClient: at("apps", "web", "dist"),
         });
       }).pipe(Effect.scoped),

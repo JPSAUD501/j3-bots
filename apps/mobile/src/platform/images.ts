@@ -16,19 +16,27 @@ const folder = () => new Directory(Paths.cache, "images");
 
 /**
  * An image the app draws: a file's, which shows as an image only when its
- * type and size let it (`showsImage`), one a step of a bot's work looked at,
- * or the one a theme shows behind the conversation, at its revision.
+ * type and size let it (`showsImage`), or the small preview of it a card or a
+ * chip draws (`J3Client.preview`), the file itself only once it is opened; one
+ * a step of a bot's work looked at; or the one a theme shows behind the
+ * conversation, at its revision.
  */
 export type ImageSource =
   | { readonly _tag: "file"; readonly attachment: Attachment }
+  | { readonly _tag: "preview"; readonly attachment: Attachment }
   | { readonly _tag: "work"; readonly id: WorkImageId }
   | { readonly _tag: "theme"; readonly id: ThemeId; readonly background: ThemeBackground };
+
+/** An image that opens over everything: a file's whole, or one a bot looked at. */
+export type OpenedImage = Extract<ImageSource, { readonly _tag: "file" | "work" }>;
 
 /** The name its copy is kept under, which also tells one source from another. */
 const keyOf = (source: ImageSource) => {
   switch (source._tag) {
     case "file":
       return source.attachment.id;
+    case "preview":
+      return `preview-${source.attachment.id}`;
     case "work":
       return `work-${source.id}`;
     case "theme":
@@ -37,15 +45,21 @@ const keyOf = (source: ImageSource) => {
   }
 };
 
-/** The type a source's copy is kept as, where it is known before its bytes arrive. */
-const knownType = (source: ImageSource): string | null => {
+/**
+ * The types a source's copy may be kept as, known before its bytes arrive: a
+ * preview is WebP, or the file itself when the server makes none of it. None
+ * for one a bot looked at, which is fetched again in each run.
+ */
+const keptTypes = (source: ImageSource): ReadonlyArray<string> => {
   switch (source._tag) {
     case "file":
-      return source.attachment.mediaType;
+      return [source.attachment.mediaType];
+    case "preview":
+      return ["image/webp", source.attachment.mediaType];
     case "theme":
-      return source.background.mediaType;
+      return [source.background.mediaType];
     case "work":
-      return null;
+      return [];
   }
 };
 
@@ -54,6 +68,8 @@ const fetchImage = (client: J3Client, source: ImageSource) => {
   switch (source._tag) {
     case "file":
       return client.download(source.attachment);
+    case "preview":
+      return client.preview(source.attachment);
     case "work":
       return client.workImage(source.id);
     case "theme":
@@ -83,22 +99,24 @@ const extensions: Readonly<Record<string, string>> = {
  * bot's workspace as it is then.
  */
 function imageFile(client: J3Client, source: ImageSource): Promise<string | null> {
-  if (source._tag === "file" && !showsImage(source.attachment)) return Promise.resolve(null);
+  if (!shows(source)) return Promise.resolve(null);
   const key = keyOf(source);
   const known = asked.get(key);
   if (known !== undefined) return known;
   const started = generation;
   const loaded = (async () => {
-    const type = knownType(source);
-    if (type !== null) {
+    const types = keptTypes(source);
+    for (const type of types) {
       const kept = new File(folder(), `${key}.${extensions[type] ?? "img"}`);
       if (kept.exists) return kept.uri;
     }
     const result = await fetchImage(client, source);
     if (result._tag === "failed" || started !== generation) return null;
-    // Only the image types the app draws without running anything are kept.
+    // A copy of one known type is kept as it; any other only as one of the
+    // image types the app draws without running anything.
+    const sent = types.length === 1 ? types[0] : undefined;
     const extension =
-      type === null ? extensions[result.value.mediaType] : (extensions[type] ?? "img");
+      sent === undefined ? extensions[result.value.mediaType] : (extensions[sent] ?? "img");
     if (extension === undefined) return null;
     const file = new File(folder(), `${key}.${extension}`);
     try {
@@ -121,6 +139,10 @@ function imageFile(client: J3Client, source: ImageSource): Promise<string | null
   asked.set(key, loaded);
   return loaded;
 }
+
+/** Whether `source` shows as an image: a file's only when its type and size let it. */
+const shows = (source: ImageSource) =>
+  (source._tag !== "file" && source._tag !== "preview") || showsImage(source.attachment);
 
 /** A file's image as the app has it: being fetched, at a local address, or not to be had. */
 export type ImageState =
@@ -152,16 +174,19 @@ export function useImage(client: J3Client, source: ImageSource): ImageState {
       current = false;
     };
   }, [client, key]);
-  if (source._tag === "file" && !showsImage(source.attachment)) return { _tag: "failed" };
+  if (!shows(source)) return { _tag: "failed" };
   return state.key === key ? state.image : { _tag: "loading" };
 }
 
-/** `attachment`'s image as `imageFile` has it; for a file that does not show as one, `failed`. */
+/**
+ * `attachment`'s image as a card draws it, its preview, as `imageFile` has
+ * it; for a file that does not show as one, `failed`.
+ */
 export function useImageFile(client: J3Client, attachment: Attachment): ImageState {
-  return useImage(client, { _tag: "file", attachment });
+  return useImage(client, { _tag: "preview", attachment });
 }
 
-/** The addresses of the images of `attachments` that `imageFile` has, by file. */
+/** The addresses of the previews of `attachments` that `imageFile` has, by file. */
 export function useImageFiles(
   client: J3Client,
   attachments: ReadonlyArray<Attachment>,
@@ -171,7 +196,7 @@ export function useImageFiles(
   useEffect(() => {
     let current = true;
     for (const attachment of attachments) {
-      void imageFile(client, { _tag: "file", attachment }).then((uri) => {
+      void imageFile(client, { _tag: "preview", attachment }).then((uri) => {
         if (!current || uri === null) return;
         setShown((held) =>
           held.get(attachment.id) === uri ? held : new Map(held).set(attachment.id, uri),

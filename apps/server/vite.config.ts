@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // @effect-diagnostics nodeBuiltinImport:off -- tsdown reads the copy source as a path when it loads this config.
+import * as NodeModule from "node:module";
 import * as NodePath from "node:path";
 import { RELEASE_NOTES } from "@j3-bots/i18n/release-notes/catalog";
 import { releaseText } from "@j3-bots/i18n/release-notes/markdown";
 import { defineConfig, type Plugin } from "vite-plus";
 import { bundleInputs, carriedPackages } from "../../scripts/bundle-inputs.ts";
+import { BUNDLED_CODECS, CODEC_FILES } from "./src/attachments/previews/wasm.ts";
 import packageJson from "./package.json" with { type: "json" };
 
 // The production build (`vp pack`, tsdown), after T3 Code's: one ESM file per
@@ -48,6 +50,19 @@ const releaseNotes = (): Plugin => ({
   },
 });
 
+/**
+ * The WebAssembly of the codecs photos' previews are made with, which the
+ * preview worker reads from beside it (`src/attachments/previews/codecs.ts`).
+ * Their code is bundled; these are its data.
+ */
+const codecFiles = () => {
+  const require = NodeModule.createRequire(import.meta.url);
+  return Object.values(CODEC_FILES).map((module) => ({
+    from: require.resolve(module).split(NodePath.sep).join("/"),
+    to: `dist/${BUNDLED_CODECS}`,
+  }));
+};
+
 /** Native accelerators `ws` loads when they are installed, and works without. */
 const OPTIONAL_NATIVE = ["bufferutil", "utf-8-validate"];
 
@@ -62,7 +77,11 @@ const CARRIED = ["playwright-core"];
 export default defineConfig({
   pack: {
     // `src/installation.ts` names these outputs for the bundled build.
-    entry: { bin: "src/bin.ts", bridge: "src/bridge/main.ts" },
+    entry: {
+      bin: "src/bin.ts",
+      bridge: "src/bridge/main.ts",
+      previewWorker: "src/attachments/previews/worker.ts",
+    },
     outDir: "dist",
     format: "esm",
     platform: "node",
@@ -79,6 +98,7 @@ export default defineConfig({
     copy: [
       { from: promptFiles("templates"), to: "dist/templates" },
       { from: promptFiles("skills"), to: "dist/skills" },
+      ...codecFiles(),
     ],
     banner: { js: "#!/usr/bin/env node" },
     // What the release's third-party notices are made from (scripts/build-release.ts),

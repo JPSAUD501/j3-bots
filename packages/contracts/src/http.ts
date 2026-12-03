@@ -48,6 +48,17 @@ export const HTTP_PATHS = {
    * of its private data. Uploading the same bytes again gives
    * a new attachment with its own name; the bytes are stored once.
    * `GET <path>/<id>` answers the bytes, with the same credential.
+   *
+   * `GET <path>/<id>/preview/<version>`, with the same credential and the
+   * `ATTACHMENT_PREVIEW_VERSION` the server names in
+   * `ServerInfo.attachmentPreviews`, answers an image's preview for a bubble:
+   * at most 480 pixels on its longest edge, upright, as WebP with no metadata;
+   * or the image's own bytes, as its own type, when it is better shown as it
+   * is (a GIF, an animated WebP, one too large to decode or one that does not
+   * decode). 404 for a file that is not an image that shows inline (a GIF,
+   * JPEG, PNG or WebP of at most `MAX_INLINE_IMAGE_SIZE` bytes) and for
+   * another version. Both answers never change, as the bytes they come from
+   * never do.
    */
   attachments: "/attachments",
   /**
@@ -229,8 +240,21 @@ export const ServerInfo = Schema.Struct({
    * none: a client offers "Download diagnostics" only when it is here.
    */
   diagnostics: Schema.optionalKey(PositiveInt),
+  /**
+   * The `ATTACHMENT_PREVIEW_VERSION` of the photos' previews the server makes
+   * (`HTTP_PATHS.attachments`). Absent from a server before 0.24.0, which
+   * makes none: a client shows a photo's own bytes in a bubble.
+   */
+  attachmentPreviews: Schema.optionalKey(PositiveInt),
 });
 export type ServerInfo = typeof ServerInfo.Type;
+
+/**
+ * The previews a server makes of photos (`ServerInfo.attachmentPreviews`):
+ * another way of making them is another version, at another address, so a
+ * device never keeps one made the old way under the new one's name.
+ */
+export const ATTACHMENT_PREVIEW_VERSION = 1;
 
 export const PairRequest = Schema.Struct({
   code: PairingCode,

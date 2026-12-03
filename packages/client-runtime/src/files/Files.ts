@@ -159,6 +159,16 @@ export class Files extends Context.Service<
       attachment: Attachment,
     ) => Effect.Effect<Download, AttachmentUnavailable | NotPaired>;
     /**
+     * A photo as a bubble shows it: the preview the server keeps of it
+     * (`ServerInfo.attachmentPreviews`), at most 480 pixels on its longest
+     * edge, turned upright and stripped, or the photo itself from a server
+     * that makes none, or when it is better shown as it is. Waits for the
+     * server to say what it offers, for as long as a request may take.
+     */
+    readonly preview: (
+      attachment: Attachment,
+    ) => Effect.Effect<Download, AttachmentUnavailable | NotPaired>;
+    /**
      * The image a step of a bot's work looked at (`WorkStep.image`), as the
      * server reads it now: `not-found` once the file is gone or is no longer
      * an image it shows.
@@ -519,6 +529,20 @@ export const layer = Layer.effect(
       );
     });
 
+    // The preview is never larger than the photo, which the server answers
+    // with when it makes none: either arrives in the time the photo takes.
+    const preview = Effect.fn("Files.preview")(function* (attachment: Attachment) {
+      const offered = yield* waitFor(connection.server, (info) => info !== null).pipe(
+        Effect.timeoutOption(policy.requestTimeout),
+        Effect.map(Option.flatMapNullishOr((info) => info.attachmentPreviews)),
+      );
+      if (Option.isNone(offered)) return yield* download(attachment);
+      return yield* get(
+        `${HTTP_PATHS.attachments}/${encodeURIComponent(attachment.id)}/preview/${offered.value}`,
+        attachment.size,
+      );
+    });
+
     // Its size is known only as it arrives: it is given the time the largest takes.
     const workImage = Effect.fn("Files.workImage")(function* (id: WorkImageId) {
       return yield* get(
@@ -552,6 +576,7 @@ export const layer = Layer.effect(
       upload,
       uploadRecording,
       download,
+      preview,
       workImage,
       themeBackground,
       diagnostics,

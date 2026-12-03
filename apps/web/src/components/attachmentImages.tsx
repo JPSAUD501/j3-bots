@@ -17,19 +17,28 @@ export type ImageSource =
   | { readonly _tag: "file"; readonly attachment: Attachment }
   | { readonly _tag: "work"; readonly id: WorkImageId };
 
-const keyOf = (source: ImageSource) =>
-  source._tag === "file" ? `file:${source.attachment.id}` : `work:${source.id}`;
+/**
+ * An image as the page draws it: one it opens, or a photo in a bubble, a
+ * chip or the composer, which is its small preview (`J3Client.preview`). The
+ * photo itself is fetched only when it is opened.
+ */
+export type DrawnImage =
+  | ImageSource
+  | { readonly _tag: "preview"; readonly attachment: Attachment };
+
+const keyOf = (source: DrawnImage) =>
+  source._tag === "work" ? `work:${source.id}` : `${source._tag}:${source.attachment.id}`;
 
 /** Each image the page has drawn, by its source. */
 interface ImageCache {
-  readonly peek: (source: ImageSource) => string | undefined;
-  readonly load: (source: ImageSource) => Promise<string | null>;
+  readonly peek: (source: DrawnImage) => string | undefined;
+  readonly load: (source: DrawnImage) => Promise<string | null>;
 }
 
 // The most images the page keeps in hand; the oldest one drawn goes first.
 const KEPT = 64;
 
-function imageCache(fetch: (source: ImageSource) => Promise<Blob | null>): ImageCache {
+function imageCache(fetch: (source: DrawnImage) => Promise<Blob | null>): ImageCache {
   const shown = new Map<string, string>();
   const loading = new Map<string, Promise<string | null>>();
   const keep = (key: string, url: string) => {
@@ -84,7 +93,7 @@ export function AttachmentImagesProvider({
   fetch,
   children,
 }: {
-  fetch: (source: ImageSource) => Promise<Blob | null>;
+  fetch: (source: DrawnImage) => Promise<Blob | null>;
   children: ReactNode;
 }) {
   const [cache] = useState(() => imageCache(fetch));
@@ -92,7 +101,7 @@ export function AttachmentImagesProvider({
 }
 
 /** The image of `source`, or null when it shows none or nothing draws images here. */
-export function useImage(source: ImageSource | null): ImageState | null {
+export function useImage(source: DrawnImage | null): ImageState | null {
   const cache = use(ImagesContext);
   const shows =
     cache !== null && source !== null && (source._tag === "work" || showsImage(source.attachment));
@@ -127,9 +136,10 @@ export function useImage(source: ImageSource | null): ImageState | null {
 }
 
 /**
- * The image of `attachment`, when it shows as one (`showsImage`); null for a
- * file that does not, or when nothing draws images here.
+ * The image of `attachment` as a bubble shows it, its preview, when it shows
+ * as one (`showsImage`); null for a file that does not, or when nothing draws
+ * images here.
  */
 export function useAttachmentImage(attachment: Attachment | null): ImageState | null {
-  return useImage(attachment === null ? null : { _tag: "file", attachment });
+  return useImage(attachment === null ? null : { _tag: "preview", attachment });
 }

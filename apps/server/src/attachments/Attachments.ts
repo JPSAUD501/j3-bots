@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  ATTACHMENT_PREVIEW_VERSION,
   Attachment,
   AttachmentId,
   AttachmentTranscript,
@@ -8,9 +9,11 @@ import {
   Conflict,
   EntryId,
   type EntryTarget,
+  INLINE_IMAGE_MEDIA_TYPES,
   Invalid,
   MAX_ATTACHMENT_NAME_LENGTH,
   MAX_ATTACHMENT_SIZE,
+  MAX_INLINE_IMAGE_SIZE,
   NonNegativeInt,
 } from "@j3-bots/contracts";
 import { normalizeAttachmentMetadata } from "@j3-bots/engine-t3";
@@ -23,6 +26,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import type { PlatformError } from "effect/PlatformError";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as Digest from "effect/crypto/Digest";
@@ -33,12 +37,14 @@ import { Ids } from "../Ids.ts";
 import { Layout, type PrivateLocationExposed } from "../Layout.ts";
 import { json, Time, timeText } from "../persistence/columns.ts";
 import { transactional } from "../persistence/transaction.ts";
+import { Previews } from "./previews/Previews.ts";
 
 const AttachmentRow = Schema.Struct({
   id: AttachmentId,
   name: Schema.String,
   media_type: Schema.String,
   size: NonNegativeInt,
+  sha256: Schema.String,
   storage_path: Schema.String,
   entry_id: Schema.NullOr(EntryId),
   created_at: Time,
@@ -60,6 +66,22 @@ export interface StoredFile {
   /** Absolute. */
   readonly path: string;
 }
+
+/**
+ * What shows a photo in a bubble: its preview, or its own bytes when it is
+ * better shown as it is. A `lasting` one is the same for good; one that is
+ * not stands in while its preview could not be made.
+ */
+export interface StoredPreview {
+  /** Absolute. */
+  readonly path: string;
+  readonly mediaType: string;
+  readonly lasting: boolean;
+}
+
+/** Whether a file shows as an image a preview is made of: one that shows inline. */
+const isPhoto = (file: { readonly mediaType: string; readonly size: number }) =>
+  INLINE_IMAGE_MEDIA_TYPES.includes(file.mediaType) && file.size <= MAX_INLINE_IMAGE_SIZE;
 
 /** A file to store: an operator's upload, or with `bot` a file that bot delivers. */
 export interface NewFile {
@@ -161,6 +183,13 @@ export class Attachments extends Context.Service<
       use: (put: PutFile) => Effect.Effect<A, E, R>,
     ) => Effect.Effect<A, E, R>;
     readonly open: (id: AttachmentId) => Effect.Effect<Option.Option<StoredFile>>;
+    /**
+     * The preview of a photo (decision 0155), made the first time it is
+     * asked for unless it was made as the photo was stored, and kept beside
+     * its bytes until they are removed. None for a file that is not an image
+     * shown inline.
+     */
+    readonly preview: (id: AttachmentId) => Effect.Effect<Option.Option<StoredPreview>>;
     /** Keeps a voice message's words on its file, before any entry carries it. */
     readonly setTranscript: (
       id: AttachmentId,
@@ -193,13 +222,18 @@ export const layer = Layer.effect(
     const layout = yield* Layout;
     const digest = yield* Digest.Digest;
     const ids = yield* Ids;
+    const previews = yield* Previews;
+    const scope = yield* Scope.Scope;
     // Writing a blob's file and removing one never interleave, so a removal
     // never takes the bytes of a blob an upload has just stored again.
     const blobFiles = yield* Semaphore.make(1);
+    // One preview is made at a time, as the worker makes them; a second ask
+    // for the same one finds it made.
+    const makingPreviews = yield* Semaphore.make(1);
 
     const SELECT = sql.literal(`
-      SELECT a.id, a.name, a.media_type, b.size, b.storage_path, a.entry_id, a.created_at,
-        a.transcript
+      SELECT a.id, a.name, a.media_type, b.size, b.sha256, b.storage_path, a.entry_id,
+        a.created_at, a.transcript
       FROM attachments a JOIN blobs b ON b.sha256 = a.sha256
     `);
 
@@ -286,6 +320,49 @@ export const layer = Layer.effect(
       });
     }, Effect.orDie);
 
+    /** Where a blob's preview is kept: beside its bytes, named for how it was made. */
+    const previewOf = (storagePath: string) =>
+      path.join(layout.attachments, `${storagePath}.preview-${ATTACHMENT_PREVIEW_VERSION}.webp`);
+
+    /**
+     * Makes the preview of a photo's blob unless it is made, and keeps it
+     * while the blob is kept: one removed meanwhile leaves none behind. What
+     * came of it: `preview` once it is kept, `original` for an image shown as
+     * it is, `failed` when it could not be made now.
+     */
+    const makePreview = Effect.fn("Attachments.makePreview")(function* (blob: {
+      readonly sha256: string;
+      readonly storagePath: string;
+      readonly mediaType: string;
+    }) {
+      const target = previewOf(blob.storagePath);
+      const made = () => fs.exists(target).pipe(Effect.orElseSucceed(() => false));
+      if (yield* made()) return "preview" as const;
+      return yield* makingPreviews
+        .withPermits(1)(
+          Effect.gen(function* () {
+            if (yield* made()) return "preview" as const;
+            const bytes = yield* fs.readFile(path.join(layout.attachments, blob.storagePath));
+            const preview = yield* previews.make(bytes, blob.mediaType);
+            if (preview._tag !== "preview") return preview._tag;
+            yield* blobFiles.withPermits(1)(
+              Effect.gen(function* () {
+                const kept = yield* sql`SELECT 1 FROM blobs WHERE sha256 = ${blob.sha256}`;
+                if (kept.length > 0) yield* layout.writeFile(target, preview.bytes);
+              }),
+            );
+            return "preview" as const;
+          }),
+        )
+        .pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("A photo's preview was not kept", cause).pipe(
+              Effect.as("failed" as const),
+            ),
+          ),
+        );
+    });
+
     /**
      * Writes the blob's bytes unless they are there, and the rows; runs under
      * the file lock. Each blob whose bytes it writes is added to `written`.
@@ -301,6 +378,16 @@ export const layer = Layer.effect(
         const { storagePath } = yield* placeBlob(written, sha, (target) =>
           layout.writeFile(target, file.bytes),
         );
+        // A photo's preview is made as it is stored, so the bubble that
+        // shows it next finds it made; on its own, not to hold up the store.
+        if (isPhoto({ mediaType: metadata.mediaType, size: file.bytes.length })) {
+          yield* sql.afterCommit(
+            makePreview({ sha256: sha, storagePath, mediaType: metadata.mediaType }).pipe(
+              Effect.forkIn(scope),
+              Effect.asVoid,
+            ),
+          );
+        }
         return yield* insertRows({
           id,
           sha,
@@ -323,6 +410,7 @@ export const layer = Layer.effect(
         const file = path.join(layout.attachments, blob.storage_path);
         yield* layout.writable(path.dirname(file));
         yield* fs.remove(file, { force: true });
+        yield* fs.remove(previewOf(blob.storage_path), { force: true });
       },
       Effect.catchCause((cause) => Effect.logWarning("A blob's bytes were not removed", cause)),
     );
@@ -402,6 +490,20 @@ export const layer = Layer.effect(
         attachment: yield* toAttachment(row.value),
         path: path.join(layout.attachments, row.value.storage_path),
       });
+    });
+
+    const preview = Effect.fn("Attachments.preview")(function* (id: AttachmentId) {
+      const row = yield* rowById(id).pipe(Effect.orDie);
+      if (Option.isNone(row)) return Option.none<StoredPreview>();
+      const { media_type: mediaType, size, sha256, storage_path: storagePath } = row.value;
+      if (!isPhoto({ mediaType, size })) return Option.none<StoredPreview>();
+      const made = yield* makePreview({ sha256, storagePath, mediaType });
+      const original = path.join(layout.attachments, storagePath);
+      return Option.some<StoredPreview>(
+        made === "preview"
+          ? { path: previewOf(storagePath), mediaType: "image/webp", lasting: true }
+          : { path: original, mediaType, lasting: made === "original" },
+      );
     });
 
     const setTranscript = Effect.fn("Attachments.setTranscript")(function* (
@@ -486,6 +588,7 @@ export const layer = Layer.effect(
       storeFile,
       withStore,
       open,
+      preview,
       setTranscript,
       botFiles,
       ofTarget,

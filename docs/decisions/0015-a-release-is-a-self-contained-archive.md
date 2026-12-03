@@ -20,8 +20,9 @@ T3 Code ships its command line as a Node single executable application (**Read**
 j3-bots-<version>-<platform>/
   bin/j3-bots           a sh launcher: the Node below, on server/bin.mjs
   node/bin/node         the official Node release J3 Bots pins
-  server/               the server bundle, with its prompt files and the packages
-                        it carries (node_modules/) beside it
+  server/               the server bundle, with its prompt files, the packages it
+                        carries (node_modules/) and its codecs' WebAssembly
+                        (codecs/, decision 0155) beside it
   web/                  the web client
   release.json          version, platform and Node release: marks the layout
   LICENSE

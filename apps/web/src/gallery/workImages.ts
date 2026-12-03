@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { AttachmentId, WorkImageId } from "@j3-bots/contracts";
-import type { ImageSource } from "../components/attachmentImages";
+import type { DrawnImage } from "../components/attachmentImages";
 
 /** The images the gallery's steps looked at: one that shows, one still arriving, one gone. */
 export const GALLERY_WORK_IMAGES = {
@@ -22,8 +22,8 @@ const CHART = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" 
 <rect x="24" y="176" width="280" height="2" fill="#c9c3b6"/></svg>`;
 
 /** The gallery's stand-in for the server's images: its photo, and its steps'. */
-export const galleryImage = (source: ImageSource): Promise<Blob | null> => {
-  if (source._tag === "file") {
+export const galleryImage = (source: DrawnImage): Promise<Blob | null> => {
+  if (source._tag !== "work") {
     return Promise.resolve(
       source.attachment.id === GALLERY_PHOTO ? new Blob([CHART], { type: "image/svg+xml" }) : null,
     );

@@ -193,6 +193,7 @@ const uninstallOn = (machine: Machine, options: { readonly deleteData: boolean }
       },
       entryPoint: path.join(releaseRoot, "server", "bin.mjs"),
       bridgeEntryPoint: path.join(releaseRoot, "server", "bridge.mjs"),
+      previewWorkerEntryPoint: path.join(releaseRoot, "server", "previewWorker.mjs"),
       webClient: path.join(releaseRoot, "web"),
     };
     const exit = yield* plan(installation).pipe(

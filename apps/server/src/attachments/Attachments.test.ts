@@ -2,6 +2,7 @@
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, it } from "@effect/vitest";
 import {
+  ATTACHMENT_PREVIEW_VERSION,
   Attachment,
   Conflict,
   HTTP_PATHS,
@@ -29,11 +30,13 @@ import * as Http from "../http.ts";
 import * as Ids from "../Ids.ts";
 import * as Layout from "../Layout.ts";
 import * as Attachments from "./Attachments.ts";
+import * as Previews from "./previews/Previews.ts";
 import * as RecordingUploads from "./RecordingUploads.ts";
 import * as Ports from "../system/Ports.ts";
 import * as TestDatabase from "../testing/database.ts";
 import * as TestDisk from "../testing/diskSpace.ts";
 import * as TestDomain from "../testing/domain.ts";
+import { jpegOf, paint, webpPixels } from "../testing/images.ts";
 import * as TestUpdates from "../testing/update.ts";
 import * as RefusedNames from "../web/RefusedNames.ts";
 import * as WebClient from "../web/WebClient.ts";
@@ -129,6 +132,73 @@ it.layer(server)("attachments", (it) => {
       const anonymous = yield* HttpClient.get(`${HTTP_PATHS.attachments}/${second.id}`);
       assert.strictEqual(anonymous.status, 401);
     }),
+  );
+
+  it.effect(
+    "serves a photo's preview, kept beside its bytes for good, and removes it with them",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const sql = yield* SqlClient.SqlClient;
+        const layout = yield* Layout.Layout;
+        const attachments = yield* Attachments.Attachments;
+        const token = yield* pairedToken;
+        const decode = HttpClientResponse.schemaBodyJson(Attachment);
+        const jpeg = yield* Effect.promise(() =>
+          jpegOf(
+            paint(1200, 600, () => [40, 120, 200, 255]),
+            {
+              orientation: 6,
+              description: "Taken at home",
+            },
+          ),
+        );
+        const photo = yield* upload(token, "photo.jpg", jpeg, "image/jpeg").pipe(
+          Effect.flatMap(decode),
+        );
+        const text = yield* upload(token, "notes.txt", bytesOf("no picture")).pipe(
+          Effect.flatMap(decode),
+        );
+        const get = (path: string) =>
+          HttpClientRequest.get(path).pipe(
+            HttpClientRequest.bearerToken(token),
+            HttpClient.execute,
+          );
+        const previewOf = (id: string, version = ATTACHMENT_PREVIEW_VERSION) =>
+          get(`${HTTP_PATHS.attachments}/${id}/preview/${version}`);
+
+        const served = yield* previewOf(photo.id);
+        const bytes = new Uint8Array(yield* served.arrayBuffer);
+        const pixels = yield* Effect.promise(() => webpPixels(bytes));
+
+        assert.strictEqual(served.status, 200);
+        assert.strictEqual(served.headers["content-type"], "image/webp");
+        assert.strictEqual(served.headers["cache-control"], "private, max-age=31536000, immutable");
+        assert.strictEqual(served.headers["x-content-type-options"], "nosniff");
+        assert.deepStrictEqual([pixels.width, pixels.height], [240, 480]);
+        assert.strictEqual((yield* previewOf(text.id)).status, 404);
+        assert.strictEqual(
+          (yield* previewOf(photo.id, ATTACHMENT_PREVIEW_VERSION + 1)).status,
+          404,
+        );
+        assert.strictEqual(
+          (yield* HttpClient.get(`${HTTP_PATHS.attachments}/${photo.id}/preview/1`)).status,
+          401,
+        );
+
+        const [stored] = yield* sql<{ readonly storage_path: string }>`
+          SELECT b.storage_path FROM blobs b JOIN attachments a ON a.sha256 = b.sha256
+          WHERE a.id = ${photo.id}
+        `;
+        const kept = path.join(
+          layout.attachments,
+          `${stored?.storage_path ?? ""}.preview-${ATTACHMENT_PREVIEW_VERSION}.webp`,
+        );
+        assert.isTrue(yield* fs.exists(kept));
+        yield* transactional(sql)(attachments.purge([photo.id, text.id]));
+        assert.isFalse(yield* fs.exists(kept));
+      }),
   );
 
   it.effect("refuses an empty file, unusable metadata and a file over the size limit", () =>
@@ -442,7 +512,7 @@ it.layer(server)("attachments", (it) => {
  */
 const uploadsAlone = RecordingUploads.layer.pipe(
   Layer.provideMerge(Attachments.layer),
-  Layer.provideMerge(Layer.mergeAll(Ids.layer, Layout.layer)),
+  Layer.provideMerge(Layer.mergeAll(Ids.layer, Layout.layer, Previews.layer)),
   Layer.provideMerge(Layer.mergeAll(TestDatabase.layer, TestDisk.layer)),
 );
 
