@@ -151,8 +151,65 @@ export const FIRST_CHECK_BUDGET = Duration.seconds(90);
  * `bc0f04d`, `CodexProvider.ts`), or the first `x.y.z` in it, with its
  * prerelease, as in what `claude --version` prints.
  */
-export const versionNumberIn = (reported: string | null | undefined): string | null =>
+const versionNumberIn = (reported: string | null | undefined): string | null =>
   /\b(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\b/.exec(reported ?? "")?.[1] ?? null;
+
+/**
+ * Whether `report` is a check the engine made of instance `instanceId` at or
+ * after `since` (milliseconds since the epoch) that shows it runs the
+ * executable it was given (`Engine.setHarnessExecutable`):
+ * - with `version`, the harness found, that version, the instance created and
+ *   not flagged incompatible, and not in error, unless the error is only that
+ *   it is signed out. The engine reports a Claude Code or Codex it ran and
+ *   found signed out as an `error` with its sign-in `unauthenticated`
+ *   (**Read** at `bc0f04d`, `checkClaudeProviderStatus` in
+ *   `ClaudeProvider.ts` and `accountProbeStatus` in `CodexProvider.ts`): it
+ *   ran the executable all the same, and a first install is always signed
+ *   out;
+ * - with null, back on its `PATH`: any check that ended, the harness found
+ *   there or not.
+ */
+export const reportShowsExecutable = (
+  report: ReportedProvider,
+  expected: {
+    readonly instanceId: string;
+    readonly since: number;
+    readonly version: string | null;
+  },
+): boolean => {
+  if (report.instanceId !== expected.instanceId || Date.parse(report.checkedAt) < expected.since) {
+    return false;
+  }
+  if (expected.version === null) return report.installed || report.status === "error";
+  const compatibility = report.compatibilityAdvisory?.status;
+  return (
+    report.installed &&
+    (report.status !== "error" || report.auth.status === "unauthenticated") &&
+    report.availability !== "unavailable" &&
+    compatibility !== "broken" &&
+    compatibility !== "unsupported" &&
+    (versionNumberIn(report.installedVersion) === expected.version ||
+      versionNumberIn(report.version) === expected.version)
+  );
+};
+
+/**
+ * What a report says of whether its instance runs a new executable, for the
+ * log when the engine did not show it in time: never the engine's words,
+ * which can name the harness's folders.
+ */
+export const reportFacts = (report: ReportedProvider, version: string | null) => ({
+  installed: report.installed,
+  status: report.status,
+  auth: report.auth.status,
+  availability: report.availability ?? null,
+  compatibility: report.compatibilityAdvisory?.status ?? null,
+  versionMatches:
+    version !== null &&
+    (versionNumberIn(report.installedVersion) === version ||
+      versionNumberIn(report.version) === version),
+  checkedAt: report.checkedAt,
+});
 
 /**
  * Each engine state, with whether the engine is within its first-check

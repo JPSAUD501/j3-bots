@@ -138,7 +138,8 @@ import {
   withoutSecrets,
   providersOfEvent,
   type ReportedProvider,
-  versionNumberIn,
+  reportFacts,
+  reportShowsExecutable,
   withFirstCheckBudget,
 } from "./Providers.ts";
 import { levelBeforeTurn, modelOptions, sameOptions } from "./Effort.ts";
@@ -2706,30 +2707,36 @@ const make = Effect.fn("engine.make")(function* (options: EngineOptions) {
     }).pipe(Effect.onError(() => Ref.set(switchingTo, null)));
     if (sent === null) return;
     const { version } = input;
-    // A report the engine made of a rebuilt instance, not one from before.
-    const runsIt = (instanceId: string) => (each: ReportedProvider) => {
-      if (each.instanceId !== instanceId || Date.parse(each.checkedAt) < sentAt) return false;
-      // Back on its `PATH`: any check that ended, the harness found there or not.
-      if (version === null) return each.installed || each.status === "error";
-      const compatibility = each.compatibilityAdvisory?.status;
-      return (
-        each.installed &&
-        each.status !== "error" &&
-        each.availability !== "unavailable" &&
-        compatibility !== "broken" &&
-        compatibility !== "unsupported" &&
-        (versionNumberIn(each.installedVersion) === version ||
-          versionNumberIn(each.version) === version)
-      );
-    };
+    const shown = (instanceId: string) => (each: ReportedProvider) =>
+      reportShowsExecutable(each, { instanceId, since: sentAt, version });
     yield* SubscriptionRef.changes(reported).pipe(
       Stream.filter((engineProviders) =>
-        sent.instanceIds.every((instanceId) => engineProviders.some(runsIt(instanceId))),
+        sent.instanceIds.every((instanceId) => engineProviders.some(shown(instanceId))),
       ),
       Stream.runHead,
       Effect.timeoutOrElse({
         duration: FIRST_CHECK_BUDGET,
-        orElse: () => Effect.fail(new EngineIndeterminate()),
+        // What the engine last said of each instance, so the log says why it did not count.
+        orElse: () =>
+          SubscriptionRef.get(reported).pipe(
+            Effect.flatMap((engineProviders) =>
+              Effect.logWarning(
+                "The engine did not show it runs a harness's new executable in time",
+                {
+                  harness: input.harness,
+                  version,
+                  instances: sent.instanceIds.map((instanceId) => {
+                    const last = engineProviders.find((each) => each.instanceId === instanceId);
+                    return {
+                      instanceId,
+                      last: last === undefined ? null : reportFacts(last, version),
+                    };
+                  }),
+                },
+              ),
+            ),
+            Effect.andThen(Effect.fail(new EngineIndeterminate())),
+          ),
       }),
       Effect.onExit(() => Ref.set(switchingTo, null)),
     );

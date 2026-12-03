@@ -9,9 +9,11 @@ import {
   isNewerHarness,
   type SignInHarness,
   SignInHarness as SignInHarnessSchema,
+  type TelemetryEvent,
 } from "@j3-bots/contracts";
 import { Engine } from "@j3-bots/engine-t3";
 import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -33,6 +35,7 @@ import { ServerConfig } from "../config.ts";
 import { Layout } from "../Layout.ts";
 import { ProviderAccounts } from "../providers/Accounts.ts";
 import { SettingsService } from "../settings/SettingsService.ts";
+import { Telemetry } from "../telemetry/Telemetry.ts";
 import { RunningWork } from "../turns/RunningWork.ts";
 import { SendPause } from "../turns/SendPause.ts";
 import type { Distribution, Release } from "./distributions.ts";
@@ -97,6 +100,9 @@ export interface ProviderWork {
   readonly release: (harness: SignInHarness) => Effect.Effect<boolean>;
 }
 
+/** How an install or an update ended, as usage data tells it (`harness.prepared`). */
+export type HarnessPrepared = Extract<TelemetryEvent, { readonly event: "harness.prepared" }>;
+
 export class Harnesses extends Context.Service<
   Harnesses,
   {
@@ -149,6 +155,8 @@ export const make = Effect.fn("Harnesses.make")(function* (options: {
   readonly onPath: (harness: SignInHarness) => Effect.Effect<boolean>;
   readonly autoUpdate: Stream.Stream<boolean>;
   readonly work: ProviderWork;
+  /** Tells how each install or update ended (`harness.prepared`). */
+  readonly told: (event: HarnessPrepared) => Effect.Effect<void>;
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -475,6 +483,8 @@ export const make = Effect.fn("Harnesses.make")(function* (options: {
   const jobs = new Map<SignInHarness, Fiber.Fiber<Option.Option<InstalledCopy>, HarnessFailed>>();
   const cancelled = new Set<SignInHarness>();
   const switching = new Set<SignInHarness>();
+  // When each job under way started, and whether J3 Bots had a copy of its harness then.
+  const began = new Map<SignInHarness, { readonly at: number; readonly update: boolean }>();
   const lock = yield* Semaphore.make(1);
 
   const end = Effect.fn("Harnesses.end")(function* (
@@ -494,11 +504,35 @@ export const make = Effect.fn("Harnesses.make")(function* (options: {
     const wasCancelled = cancelled.delete(harness);
     const made = committed.get(harness);
     committed.delete(harness);
+    const start = began.get(harness);
+    began.delete(harness);
+    /** Tells how the job ended, with `failure` null for one that died of a defect, which the log has. */
+    const tell = (
+      outcome: HarnessPrepared["properties"]["outcome"],
+      failure: HarnessPrepared["properties"]["failure"],
+    ) =>
+      start === undefined
+        ? Effect.void
+        : options.told({
+            event: "harness.prepared",
+            properties: {
+              harness,
+              kind: start.update ? "update" : "install",
+              outcome,
+              failure,
+              durationSeconds: Math.max(
+                0,
+                Math.round((DateTime.toEpochMillis(at) - start.at) / 1000),
+              ),
+            },
+          });
     // A job that made a copy current installed it, whatever came after.
     if (made !== undefined) {
+      yield* tell("installed", null);
       return yield* end(harness, { _tag: "installed", version: made.version, at });
     }
     if (Exit.isSuccess(exit)) {
+      if (Option.isSome(exit.value)) yield* tell("installed", null);
       return yield* end(
         harness,
         Option.match(exit.value, {
@@ -512,10 +546,12 @@ export const make = Effect.fn("Harnesses.make")(function* (options: {
       yield* Effect.logWarning("Installing J3 Bots' copy of a harness failed").pipe(
         Effect.annotateLogs({ harness, reason: failure.value.reason }),
       );
+      yield* tell("failed", failure.value.reason);
       return yield* end(harness, { _tag: "failed", reason: failure.value.reason, at });
     }
     if (!Cause.hasInterruptsOnly(exit.cause)) {
       yield* Effect.logError("Installing J3 Bots' copy of a harness failed", exit.cause);
+      yield* tell("failed", null);
       return yield* end(harness, null);
     }
     // Interrupted: by a cancel, which drops what was downloaded, or by the
@@ -523,6 +559,7 @@ export const make = Effect.fn("Harnesses.make")(function* (options: {
     if (!wasCancelled) return yield* end(harness, null);
     const slot = yield* slotOf(harness);
     if (slot !== undefined) yield* prune(harness, slot, null);
+    yield* tell("cancelled", null);
     return yield* end(harness, { _tag: "cancelled", at });
   });
 
@@ -553,6 +590,10 @@ export const make = Effect.fn("Harnesses.make")(function* (options: {
           if (slot === undefined || !when(slot)) return;
         }
         if (!automatic) requested.add(harness);
+        began.set(harness, {
+          at: yield* Clock.currentTimeMillis,
+          update: Option.isSome((yield* slotOf(harness))?.installed ?? Option.none()),
+        });
         const fiber = yield* job(harness, known, automatic).pipe(
           Effect.onExit((exit) =>
             lock.withPermits(1)(
@@ -718,7 +759,7 @@ export const make = Effect.fn("Harnesses.make")(function* (options: {
 /**
  * The service as the server runs it: in the server's home, with the
  * distributions, probe and operator's own of `HarnessSources`, the
- * `autoUpdateHarnesses` setting, and a switch that
+ * `autoUpdateHarnesses` setting, usage data told how each install ends, and a switch that
  * holds bots' first sends, counts the bots whose work runs in a session on
  * an account that runs the copy, and has the engine release those sessions.
  */
@@ -732,6 +773,7 @@ export const layer = Layer.effect(
     const runningWork = yield* RunningWork;
     const engine = yield* Engine;
     const accounts = yield* ProviderAccounts;
+    const telemetry = yield* Telemetry;
     return yield* make({
       home,
       platform: sources.platform,
@@ -739,6 +781,7 @@ export const layer = Layer.effect(
       probe: sources.probe,
       onPath: sources.onPath,
       autoUpdate: settings.changes.pipe(Stream.map((saved) => saved.autoUpdateHarnesses)),
+      told: (event) => telemetry.record(event),
       work: {
         paused: pause.paused,
         running: Effect.fn("Harnesses.running")(function* (harness: SignInHarness) {

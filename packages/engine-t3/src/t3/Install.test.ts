@@ -19,12 +19,14 @@ import * as Schedule from "effect/Schedule";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as TestClock from "effect/testing/TestClock";
 import type * as PlatformError from "effect/PlatformError";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import {
   type DownloadEvent,
+  DOWNLOAD_STALL,
   EngineInstallFailed,
   ensureInstalled,
   installTracked,
@@ -457,6 +459,51 @@ describe("ensureInstalled", () => {
         pin.version,
         `${pin.version}.lock`,
       ]);
+    }).pipe(Effect.scoped, Effect.provide(machine)),
+  );
+
+  it.effect("fails a download that stops arriving, keeping what came for the next try", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const home = yield* fs.makeTempDirectoryScoped();
+      // The first bytes arrive; then the connection stays open with nothing more.
+      const stalling = HttpClient.make((request) =>
+        Effect.succeed(
+          HttpClientResponse.fromWeb(
+            request,
+            new Response(
+              new ReadableStream<Uint8Array>({
+                start: (controller) => controller.enqueue(ARCHIVE.slice(0, 10)),
+                pull: () => new Promise<void>(() => {}),
+              }),
+              { status: 200 },
+            ),
+          ),
+        ),
+      );
+      const files = yield* makePrivateFiles(() => Effect.succeed(true));
+      const installing = yield* ensureInstalled({
+        home,
+        platform: "linux",
+        arch: "x64",
+        sha256: { "linux-x64": DIGEST },
+        files,
+      }).pipe(
+        Effect.provideService(HttpClient.HttpClient, stalling),
+        Effect.exit,
+        Effect.forkChild,
+      );
+      // The wait for the next bytes starts once the first are written, which takes real time.
+      while (installing.pollUnsafe() === undefined) {
+        yield* TestClock.adjust(DOWNLOAD_STALL);
+        yield* TestClock.withLive(Effect.sleep("10 millis"));
+      }
+      const exit = yield* Fiber.join(installing);
+      const error = Exit.isFailure(exit) ? Exit.findErrorOption(exit) : Option.none();
+      assert.strictEqual(Option.getOrUndefined(error)?.reason, "download");
+      const partial = path.join(home, "j3", "runtime", `${pin.version}.partial`);
+      assert.deepStrictEqual(yield* fs.readFile(partial), ARCHIVE.slice(0, 10));
     }).pipe(Effect.scoped, Effect.provide(machine)),
   );
 

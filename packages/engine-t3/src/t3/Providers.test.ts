@@ -18,6 +18,7 @@ import {
   providerStatuses,
   providersOfEvent,
   REDACTED,
+  reportShowsExecutable,
   type UpdateRequest,
   withFirstCheckBudget,
   withoutSecrets,
@@ -554,6 +555,40 @@ const codexTimedOut = {
 /** Lets forked fibers take their turns, after the clock moved or a value changed. */
 const settle = Effect.gen(function* () {
   for (let turn = 0; turn < 20; turn++) yield* Effect.yieldNow;
+});
+
+describe("reportShowsExecutable", () => {
+  const sentAt = Date.parse("2026-11-20T11:59:00Z");
+  const shows = (fields: Record<string, unknown>, version: string | null = "2.1.326") => {
+    const report = reported(claude, { version: "2.1.326 (Claude Code)", ...fields })[0];
+    assert.isDefined(report);
+    return reportShowsExecutable(report, {
+      instanceId: instanceIdFor(claude.id),
+      since: sentAt,
+      version,
+    });
+  };
+
+  it("counts a new copy the engine ran and found signed out, as every first install is", () => {
+    const signedOut = {
+      status: "error",
+      auth: { status: "unauthenticated" },
+      message: "Claude Code is not authenticated.",
+    };
+    assert.isTrue(shows(signedOut));
+    assert.isTrue(shows({}));
+    // Another version than the one given, a check from before it was given, or one that failed.
+    assert.isFalse(shows({ ...signedOut, version: "2.1.325 (Claude Code)" }));
+    assert.isFalse(shows({ ...signedOut, checkedAt: "2026-11-20T11:58:00Z" }));
+    assert.isFalse(
+      shows({
+        status: "error",
+        auth: { status: "unknown" },
+        message: "Claude Agent CLI is installed but failed to run.",
+      }),
+    );
+    assert.isFalse(shows({ installed: false, status: "warning", auth: { status: "unknown" } }));
+  });
 });
 
 describe("checkTimedOut", () => {

@@ -119,6 +119,29 @@ describe("where an AI account stands", () => {
     ).toEqual({ _tag: "sign-in", failed: "timed-out" });
   });
 
+  it("waits for J3 Bots' new copy to be taken in before it offers a sign-in with it", () => {
+    // The engine already checks the new copy and finds it signed out; the switch to it waits on that check.
+    const switching: HarnessCopy = { ...noCopy, task: { _tag: "waiting" } };
+    expect(
+      aiAccountState(first("codex"), facts(engineWith(provider("codex", signedOut, switching)))),
+    ).toEqual({ _tag: "getting", task: "waiting", progress: null });
+    const installed: HarnessCopy = { ...noCopy, source: "j3", version: "0.172.0" };
+    expect(
+      aiAccountState(first("codex"), facts(engineWith(provider("codex", signedOut, installed)))),
+    ).toEqual({ _tag: "sign-in", failed: null });
+  });
+
+  it("drops a sign-in that found nothing to sign in with, once the account can sign in", () => {
+    const failed = [["codex", { _tag: "failed", reason: "not-installed" }]] as const;
+    const installed: HarnessCopy = { ...noCopy, source: "j3", version: "0.172.0" };
+    expect(
+      aiAccountState(
+        first("codex"),
+        facts(engineWith(provider("codex", signedOut, installed)), failed),
+      ),
+    ).toEqual({ _tag: "sign-in", failed: null });
+  });
+
   it("follows the download of what the account needs, and says why one did not finish", () => {
     const downloading = {
       ...noCopy,

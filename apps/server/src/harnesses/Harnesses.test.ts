@@ -26,9 +26,9 @@ import { ServerConfig } from "../config.ts";
 import { Layout } from "../Layout.ts";
 import * as TestDomain from "../testing/domain.ts";
 import { claudeCode, codex, onlyTo } from "./distributions.ts";
-import { type Harnesses, make, withCopies } from "./Harnesses.ts";
+import { type HarnessPrepared, type Harnesses, make, withCopies } from "./Harnesses.ts";
 import { sha256Hex } from "../hash.ts";
-import { installRelease, type Probe, versionIn } from "./install.ts";
+import { DOWNLOAD_STALL, installRelease, type Probe, versionIn } from "./install.ts";
 import { copyLayout } from "./layout.ts";
 
 const CLAUDE_BASE = "https://downloads.test/claude-code-releases";
@@ -225,6 +225,8 @@ interface Setup {
   readonly autoUpdate: SubscriptionRef.SubscriptionRef<boolean>;
   /** The harnesses the operator has on `PATH`. */
   readonly onPath: Ref.Ref<ReadonlyArray<SignInHarness>>;
+  /** How each install or update ended, as usage data was told. */
+  readonly told: Ref.Ref<ReadonlyArray<HarnessPrepared>>;
 }
 
 /**
@@ -255,6 +257,7 @@ const setup = Effect.fn(function* (options?: {
   const autoUpdate = yield* SubscriptionRef.make(options?.autoUpdate ?? true);
   const onPath = yield* Ref.make(options?.onPath ?? []);
   const machine = options?.machine ?? MACHINE;
+  const told = yield* Ref.make<ReadonlyArray<HarnessPrepared>>([]);
   const harnesses = yield* make({
     home,
     platform: machine.platform,
@@ -265,6 +268,7 @@ const setup = Effect.fn(function* (options?: {
     probe: () => options?.probe ?? readsVersion(fs),
     onPath: (harness) => Effect.map(Ref.get(onPath), (found) => found.includes(harness)),
     autoUpdate: SubscriptionRef.changes(autoUpdate),
+    told: (event) => Ref.update(told, (before) => [...before, event]),
     work: {
       paused: (effect) =>
         Effect.andThen(
@@ -275,7 +279,17 @@ const setup = Effect.fn(function* (options?: {
       release: () => Ref.get(released),
     },
   });
-  return { harnesses, fake, home, running, released, pauses, autoUpdate, onPath } satisfies Setup;
+  return {
+    harnesses,
+    fake,
+    home,
+    running,
+    released,
+    pauses,
+    autoUpdate,
+    onPath,
+    told,
+  } satisfies Setup;
 });
 
 /** The first state of `harness`'s copy that `until` holds for. */
@@ -389,6 +403,44 @@ describe("J3 Bots' own copies of the harnesses", () => {
       assert.deepStrictEqual(
         downloads.map(({ range }) => range),
         [null, "bytes=1000-"],
+      );
+    }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
+  );
+
+  it.effect("fails a download that stops arriving, and keeps what came for the next try", () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      const fs = yield* FileSystem.FileSystem;
+      const { harnesses, home, told } = yield* setup({
+        prepare: (fake) => {
+          publishClaude(fake, "2.1.326");
+          fake.serving.set("/claude-code-releases/2.1.326/linux-x64/claude", {
+            _tag: "hang",
+            after: 1000,
+          });
+        },
+      });
+
+      yield* harnesses.install("claude-code");
+      const ending = yield* copyWhen(harnesses, "claude-code", ended).pipe(Effect.forkChild);
+      // The wait for the next bytes starts once the first are written, which takes real time.
+      while (ending.pollUnsafe() === undefined) {
+        yield* TestClock.adjust(DOWNLOAD_STALL);
+        yield* TestClock.withLive(Effect.sleep("10 millis"));
+      }
+      const stalled = yield* Fiber.join(ending);
+      assert.deepStrictEqual(
+        stalled.last?._tag === "failed" ? stalled.last.reason : null,
+        "unreachable",
+      );
+      const partial = copyLayout(path, home, "claude-code").partial("2.1.326");
+      assert.strictEqual((yield* fs.stat(partial)).size, 1000n);
+      // Usage data says which harness failed and why, never more.
+      assert.deepStrictEqual(
+        (yield* Ref.get(told))
+          .filter(({ properties }) => properties.harness === "claude-code")
+          .map(({ properties: { durationSeconds: _, ...rest } }) => rest),
+        [{ harness: "claude-code", kind: "install", outcome: "failed", failure: "unreachable" }],
       );
     }).pipe(Effect.scoped, Effect.provide(TestDomain.layer)),
   );
