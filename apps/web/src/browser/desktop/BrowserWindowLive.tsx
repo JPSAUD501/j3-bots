@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { SecretsHandle } from "@j3-bots/client-runtime";
 import { CONTROLS_ROW } from "@j3-bots/desktop-bridge";
-import { J3ClientProvider, useJ3Client, useReadable } from "@j3-bots/client-runtime/react";
-import { use, useEffect, useMemo } from "react";
+import { useJ3Client, useReadable } from "@j3-bots/client-runtime/react";
+import { useEffect, useMemo } from "react";
 import { RosterProvider } from "../../app/context";
-import { client, server } from "../../live/client";
+import { server, StartedClientProvider } from "../../live/client";
 import type { Desktop } from "../../live/desktop";
 import { desktopExtensions } from "../../live/desktopExtensions";
 import { themesIntents, useThemesView } from "../../live/themes";
@@ -22,9 +22,9 @@ import { frontOf, tabName, useDesktopBrowser } from "./state";
 export function BrowserWindowLive({ app }: { readonly app: Desktop }) {
   if (server === null) return null;
   return (
-    <J3ClientProvider client={use(client(server))}>
+    <StartedClientProvider origin={server} starting={null}>
       <Themed app={app} />
-    </J3ClientProvider>
+    </StartedClientProvider>
   );
 }
 

@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {
-  J3ClientProvider,
-  useJ3Client,
-  useReadable,
-  useSettings,
-} from "@j3-bots/client-runtime/react";
+import { useJ3Client, useReadable, useSettings } from "@j3-bots/client-runtime/react";
 import type { BotAppId } from "@j3-bots/contracts";
 import { CONTROLS_ROW } from "@j3-bots/desktop-bridge";
-import { use, useMemo } from "react";
+import { useMemo } from "react";
 import { OperatorTimeZone } from "../app/clock";
 import { RosterProvider } from "../app/context";
 import type { BotAppServer } from "../components/apps/access";
 import { useBotAppServer } from "../live/botApps";
-import { client, server } from "../live/client";
+import { server, StartedClientProvider } from "../live/client";
 import type { Desktop } from "../live/desktop";
 import { useNotice } from "../live/notices";
 import { themesIntents, useThemesView } from "../live/themes";
@@ -31,9 +26,9 @@ export function AppWindowLive({ app, appId }: { readonly app: Desktop; readonly 
   // No server, as once the bots moved away: the app closes this window before it gets here.
   if (server === null || app.moved !== null) return null;
   return (
-    <J3ClientProvider client={use(client(server))}>
+    <StartedClientProvider origin={server} starting={null}>
       <Connected app={app} appId={appId} />
-    </J3ClientProvider>
+    </StartedClientProvider>
   );
 }
 
