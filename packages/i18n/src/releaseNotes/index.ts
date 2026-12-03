@@ -34,6 +34,7 @@ export const RELEASE_NOTES_VERSIONS: ReadonlyArray<ReleaseNumber> = [
   "0.22.0",
   "0.23.0",
   "0.23.1",
+  "0.24.0",
 ];
 
 /** Every release's notes, loaded apart from the code that imports this. */
