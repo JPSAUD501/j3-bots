@@ -100,6 +100,8 @@ export {
 export { type SignOutResult } from "./intents/SignOut.ts";
 export {
   alwaysForeground,
+  CacheStorage,
+  type CachedRecordInfo,
   ClientStorage,
   type CredentialEnded,
   CredentialStorageError,
@@ -126,6 +128,7 @@ export {
 export { parseServerAddress, type ServerAddressProblem } from "./serverAddress.ts";
 export { readServerInfo } from "./connection/serverInfo.ts";
 export { Cell, type Readable, waitFor } from "./Store.ts";
+export { noCache } from "./stores/LocalCache.ts";
 export {
   oneAtATime,
   type OpenStillView,

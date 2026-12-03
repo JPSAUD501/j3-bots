@@ -18,6 +18,7 @@ import * as Socket from "effect/socket/Socket";
 import { ReconnectPolicy, type ReconnectSettings } from "../src/connection/Connection.ts";
 import { OutboxSweep } from "../src/stores/Conversations.ts";
 import {
+  CacheStorage,
   ClientStorage,
   CredentialStore,
   type DeviceCredential,
@@ -405,6 +406,8 @@ export interface TestDevice {
    */
   readonly unannounced: () => ClientStorage["Service"];
   readonly locks: WindowLocks["Service"];
+  /** The device's cache, which all its windows share. */
+  readonly cache: CacheStorage["Service"];
   /** Saves `credential` as the device's, as an earlier launch left it. */
   readonly seed: (credential: DeviceCredential) => void;
   /**
@@ -418,6 +421,38 @@ export interface TestDevice {
   readonly randomId: string;
 }
 
+/**
+ * The device's cache in memory, which every window of it shares. Writes are
+ * numbered in the order they come, which `savedAt` gives.
+ */
+const makeCache = (): CacheStorage["Service"] => {
+  const records = new Map<
+    string,
+    { readonly owner: string; readonly value: string; readonly savedAt: number }
+  >();
+  let writes = 0;
+  return CacheStorage.of({
+    read: (key) => Effect.sync(() => records.get(key) ?? null),
+    write: (key, owner, value) =>
+      Effect.sync(() => {
+        records.set(key, { owner, value, savedAt: ++writes });
+      }),
+    list: Effect.sync(() =>
+      [...records].map(([key, { owner, value, savedAt }]) => ({
+        key,
+        owner,
+        size: value.length,
+        savedAt,
+      })),
+    ),
+    remove: (keys) =>
+      Effect.sync(() => {
+        for (const key of keys) records.delete(key);
+      }),
+    clear: Effect.sync(() => records.clear()),
+  });
+};
+
 let devices = 0;
 
 export const makeDevice = (options: DeviceOptions = {}): TestDevice => {
@@ -428,6 +463,7 @@ export const makeDevice = (options: DeviceOptions = {}): TestDevice => {
     window: () => view({}),
     unannounced: () => view({}, false),
     locks: makeInProcessLocks(),
+    cache: makeCache(),
     seed: credentials.seed,
     credentials: (heard) => credentials.view({}, heard),
     timeZone: options.timeZone ?? null,
@@ -463,6 +499,7 @@ export const layer = (
       return device.credentials();
     }),
     Layer.sync(ClientStorage, device.window),
+    Layer.succeed(CacheStorage, device.cache),
     Layer.succeed(WindowLocks, device.locks),
     Layer.succeed(DeviceTimeZone, { current: Effect.succeed(device.timeZone) }),
     Layer.succeed(ClientPlace, { via: "web" }),

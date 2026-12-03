@@ -148,6 +148,7 @@ import * as SignOut from "./intents/SignOut.ts";
 import type {
   ClientIdentity,
   ClientPlace,
+  CacheStorage,
   ClientStorage,
   CredentialStore,
   DeviceTimeZone,
@@ -167,6 +168,7 @@ import * as Bookmarks from "./stores/Bookmarks.ts";
 import * as BotApps from "./stores/BotApps.ts";
 import * as Telegram from "./stores/Telegram.ts";
 import * as Conversations from "./stores/Conversations.ts";
+import * as LocalCache from "./stores/LocalCache.ts";
 import * as Details from "./stores/Details.ts";
 import * as Devices from "./stores/Devices.ts";
 import * as Drafts from "./stores/Drafts.ts";
@@ -191,6 +193,7 @@ export type Platform =
   | ServerAddress
   | CredentialStore
   | ClientStorage
+  | CacheStorage
   | DeviceTimeZone
   | ClientIdentity
   | ClientPlace
@@ -239,6 +242,8 @@ export const layer = SignOut.layer.pipe(
   Layer.provideMerge(UsageData.layer),
   Layer.provideMerge(Settings.layer),
   Layer.provideMerge(Conversations.layer),
+  // Below the conversations and the roster, which it shows before the server answers.
+  Layer.provideMerge(LocalCache.layer),
   Layer.provideMerge(Files.layer),
   Layer.provideMerge(Actions.layer),
   Layer.provideMerge(Connection.layer),

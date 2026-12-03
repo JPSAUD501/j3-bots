@@ -257,6 +257,53 @@ export class ClientStorage extends Context.Service<
   }
 >()("@j3-bots/client-runtime/ports/ClientStorage") {}
 
+/** What the device's cache holds under one key, without its value. */
+export interface CachedRecordInfo {
+  readonly key: string;
+  /** The pairing that wrote it: `DeviceId`'s text. */
+  readonly owner: string;
+  /** The length of its value, in UTF-16 code units. */
+  readonly size: number;
+  /** When it was written, in milliseconds since the epoch. */
+  readonly savedAt: number;
+}
+
+/**
+ * What the client keeps on the device only to show it sooner: the latest
+ * roster and the newest entries of recent conversations, as the runtime
+ * encodes them. Apart from the records of `ClientStorage`, and never read
+ * for anything but showing: losing all of it costs a wait for the server and
+ * nothing else. IndexedDB's `j3-bots-cache` database on the web and in the
+ * desktop app, a SQLite database file of its own on Android. Each record
+ * notes the pairing that wrote it (`owner`), its size and when it was
+ * written, which `list` reads without the values, so the runtime keeps the
+ * cache within its bounds and drops another pairing's records without
+ * reading them.
+ */
+export class CacheStorage extends Context.Service<
+  CacheStorage,
+  {
+    /** The record under `key`, if any, with the pairing that wrote it. */
+    readonly read: (
+      key: string,
+    ) => Effect.Effect<
+      { readonly owner: string; readonly value: string } | null,
+      LocalStorageError
+    >;
+    /** Writes `value` under `key` as `owner`'s, in place of what was there. */
+    readonly write: (
+      key: string,
+      owner: string,
+      value: string,
+    ) => Effect.Effect<void, LocalStorageError>;
+    /** Every record, without its value. */
+    readonly list: Effect.Effect<ReadonlyArray<CachedRecordInfo>, LocalStorageError>;
+    readonly remove: (keys: ReadonlyArray<string>) => Effect.Effect<void, LocalStorageError>;
+    /** Removes every record. */
+    readonly clear: Effect.Effect<void, LocalStorageError>;
+  }
+>()("@j3-bots/client-runtime/ports/CacheStorage") {}
+
 /**
  * Locks every window of this client on the device shares, so that what one
  * guards runs in one window at a time: the Web Locks API in a browser, an

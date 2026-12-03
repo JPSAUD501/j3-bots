@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  CacheStorage,
   ClientStorage,
   CredentialStore,
   DeviceTimeZone,
@@ -35,6 +36,7 @@ import { forgetOpenedFiles } from "./openFile.ts";
 import { secureCredential } from "./credential.ts";
 import { forgetPhoneLink } from "./phoneLink.ts";
 import { makeUploader } from "./upload.ts";
+import { makeCacheStorage } from "./cache.ts";
 import {
   forgetPairing,
   makeDeviceStorage,
@@ -43,23 +45,25 @@ import {
   storedServer,
 } from "./storage.ts";
 
-let opened: Promise<SQLite.SQLiteDatabase> | null = null;
-/** The app's database, opened on first use, and again after a failed open. */
-const database = (): Promise<SQLite.SQLiteDatabase> => {
-  opened ??= SQLite.openDatabaseAsync("j3-bots.db").catch((error: unknown) => {
-    opened = null;
-    throw error;
-  });
-  return opened;
+/** The database in the app's file `name`, opened on first use, and again after a failed open. */
+const opener = (name: string) => {
+  let opened: Promise<SQLite.SQLiteDatabase> | null = null;
+  return (): Promise<SQLite.SQLiteDatabase> => {
+    opened ??= SQLite.openDatabaseAsync(name).catch((error: unknown) => {
+      opened = null;
+      throw error;
+    });
+    return opened;
+  };
 };
 
 /**
- * Transactions on the app's one database connection. Nothing else runs on it
- * while one is open: every statement the app runs is in a transaction, and
- * the storage runs them one at a time (see `serial` in `storage.ts`), so a
+ * Transactions on one database connection. Nothing else runs on it while
+ * one is open: every statement the app runs is in a transaction, and each
+ * storage runs them one at a time (see `serial` in `storage.ts`), so a
  * transaction's statements are its own.
  */
-const sqlite: SqlDatabase = {
+const transactions = (database: () => Promise<SQLite.SQLiteDatabase>): SqlDatabase => ({
   transaction: async <A>(work: (sql: SqlTransaction) => Promise<A>): Promise<A> => {
     const db = await database();
     const sql: SqlTransaction = {
@@ -76,7 +80,16 @@ const sqlite: SqlDatabase = {
     if (box.done === null) throw new Error("The transaction ended without running.");
     return box.done.value;
   },
-};
+});
+
+/** The app's database: the drafts, the unsent messages and the copy of the pairing. */
+const sqlite = transactions(opener("j3-bots.db"));
+
+/** What the app keeps only to show it sooner, in a file of its own (`CacheStorage`). */
+const cache = Layer.succeed(
+  CacheStorage,
+  makeCacheStorage(transactions(opener("j3-bots-cache.db"))),
+);
 
 const statusOf = (state: ExpoNetwork.NetworkState): NetworkStatus =>
   state.isConnected === true ? "online" : state.isConnected === false ? "offline" : "unknown";
@@ -163,6 +176,7 @@ const makePlatform = (origin: URL): Layer.Layer<Platform> =>
         return Context.make(CredentialStore, credentials).pipe(Context.add(ClientStorage, storage));
       }),
     ),
+    cache,
     Layer.sync(WindowLocks, makeInProcessLocks),
     transfer,
     network,

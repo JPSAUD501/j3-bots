@@ -74,6 +74,7 @@ import {
 } from "../ports.ts";
 import { Cell, type Readable, waitFor } from "../Store.ts";
 import { makeKeyed } from "./keyed.ts";
+import { type CachedConversation, LocalCache } from "./LocalCache.ts";
 
 /** How many older entries one scroll back reads. */
 const HISTORY_PAGE = 50;
@@ -494,7 +495,9 @@ export class Conversations extends Context.Service<
      * target share it. Once the last lets go, it stays in memory among the
      * `RECENT_CONVERSATIONS` most recently left, unfollowed, until the
      * pairing changes: opened again, it shows what it held at once and
-     * resumes from there.
+     * resumes from there. Opened for the first time, it shows what the
+     * device kept of it (`LocalCache`), stale, until the server answers, and
+     * resumes from that.
      */
     readonly open: (target: EntryTarget) => Effect.Effect<Conversation, never, Scope.Scope>;
     /**
@@ -503,6 +506,13 @@ export class Conversations extends Context.Service<
      * `open` has run, so going back to a conversation shows it at once.
      */
     readonly peek: (target: EntryTarget) => ConversationState | null;
+    /**
+     * Brings the device's copy of each of `targets` up to date, one after
+     * the other, without opening it: what changed since the copy, or the
+     * server's first frame when there is none. Marks nothing read. Passes
+     * over a target open or kept in memory, which keeps its own copy.
+     */
+    readonly prefetch: (targets: ReadonlyArray<EntryTarget>) => Effect.Effect<void>;
     /**
      * The server counts something in `target` unread, as after another
      * device marked it unread: the next read of an open conversation is sent
@@ -621,6 +631,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const connection = yield* Connection;
     const actions = yield* Actions;
+    const cache = yield* LocalCache;
     const storage = yield* ClientStorage;
     const locks = yield* WindowLocks;
     const sweep = yield* OutboxSweep;
@@ -756,7 +767,38 @@ export const layer = Layer.effect(
           if (read !== null) applied = read;
           stale = false;
           settle();
+          if (frame._tag === "snapshot" || frame.upsert.length > 0) {
+            cache.keepConversation(target, capture);
+          }
         };
+
+        /** What the device keeps of it: what it holds from the server, without what is being sent. */
+        const capture = (): CachedConversation | null =>
+          phase === "ready" && sequence !== null ? { sequence, hasOlder, entries: sorted() } : null;
+
+        /**
+         * Shows what the device kept of the conversation, stale, before the
+         * server answers, and has the server resume from it. Nothing once
+         * the store holds what the server sent.
+         */
+        const seed = Effect.suspend(() =>
+          sequence !== null
+            ? Effect.void
+            : cache.conversation(target).pipe(
+                Effect.flatMap((kept) =>
+                  Effect.sync(() => {
+                    if (kept === null || sequence !== null) return;
+                    for (const entry of kept.entries) take(entry);
+                    hasOlder = kept.hasOlder;
+                    epoch += 1;
+                    phase = "ready";
+                    sequence = kept.sequence;
+                    stale = true;
+                    settle();
+                  }),
+                ),
+              ),
+        );
 
         /**
          * Follows the conversation on `client`, and subscribes again, resuming
@@ -779,7 +821,7 @@ export const layer = Layer.effect(
             );
           }).pipe(Effect.repeat({ while: (rechecked) => rechecked }));
 
-        const run = connection
+        const live = connection
           .eachSession((client) =>
             Effect.suspend(() => {
               // A resumed subscription sends only what changed, which may be nothing.
@@ -806,6 +848,7 @@ export const layer = Layer.effect(
               }),
             ),
           );
+        const run = Effect.andThen(seed, live);
 
         const loadOlder = Effect.suspend(() => {
           const oldest = sorted()[0];
@@ -2023,6 +2066,51 @@ export const layer = Layer.effect(
       }
     }).pipe(Effect.forkIn(scope));
 
+    /** Brings the device's copy of `target` up to date from the server's first frame. */
+    const prefetchOne = Effect.fn("Conversations.prefetchOne")(function* (target: EntryTarget) {
+      if (stores.isOpen(target)) return;
+      const kept = yield* cache.conversation(target);
+      const first = yield* connection.call((client) =>
+        client["entries.subscribe"]({ target, after: kept?.sequence ?? null }).pipe(Stream.runHead),
+      );
+      if (Option.isNone(first) || stores.isOpen(target)) return;
+      const frame = first.value;
+      if (frame._tag === "snapshot") {
+        const { sequence, hasOlder, entries } = frame;
+        cache.keepConversation(target, () => ({ sequence, hasOlder, entries }));
+        return;
+      }
+      if (kept === null || frame.upsert.length === 0) return;
+      // What changed, put among what the copy holds. An entry older than the
+      // copy's oldest is left out, so the copy never skips any between.
+      const oldest = kept.entries[0]?.order ?? null;
+      const merged = new Map(kept.entries.map((entry) => [entry.id, entry]));
+      for (const entry of frame.upsert) {
+        if (!kept.hasOlder || oldest === null || entry.order >= oldest) merged.set(entry.id, entry);
+      }
+      const entries = [...merged.values()].toSorted((a, b) => a.order - b.order);
+      cache.keepConversation(target, () => ({
+        sequence: frame.sequence,
+        hasOlder: kept.hasOlder,
+        entries,
+      }));
+    });
+
+    const prefetch = Effect.fn("Conversations.prefetch")(function* (
+      targets: ReadonlyArray<EntryTarget>,
+    ) {
+      for (const target of targets) {
+        const ended = yield* prefetchOne(target).pipe(
+          Effect.as(false),
+          Effect.catchTags({
+            NotFound: () => Effect.succeed(false),
+            NotPaired: () => Effect.succeed(true),
+          }),
+        );
+        if (ended) return;
+      }
+    });
+
     const unreadOnServer = Effect.fn("Conversations.unreadOnServer")((target: EntryTarget) =>
       Effect.sync(() => sentReads.get(targetKey(target))?.()),
     );
@@ -2030,6 +2118,7 @@ export const layer = Layer.effect(
     return Conversations.of({
       open: stores.acquire,
       peek: (target) => stores.peek(target)?.state.get() ?? null,
+      prefetch,
       unreadOnServer,
       send,
       enqueue,

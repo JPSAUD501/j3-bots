@@ -16,6 +16,9 @@ const DATABASES = {
   "j3-bots": ["credentials", "drafts", "outbox"],
   // The picks of the person's look the server has not taken yet.
   "j3-bots-look": ["look"],
+  // What the client keeps only to show it sooner (`CacheStorage`): each
+  // record's value, and beside it what `list` reads without the value.
+  "j3-bots-cache": ["cache", "cacheIndex"],
 } as const;
 
 type DatabaseName = keyof typeof DATABASES;
@@ -29,6 +32,8 @@ const HELD_IN: { readonly [S in Store]: DatabaseName } = {
   drafts: "j3-bots",
   outbox: "j3-bots",
   look: "j3-bots-look",
+  cache: "j3-bots-cache",
+  cacheIndex: "j3-bots-cache",
 };
 
 const databaseOf = (store: Store): DatabaseName => HELD_IN[store];
@@ -97,6 +102,19 @@ export async function getAll(store: Store): Promise<ReadonlyMap<string, unknown>
   return records;
 }
 
+/** The records under `keys`, `undefined` for none, all read in one transaction of `store`'s database. */
+export async function getEach(
+  keys: ReadonlyArray<{ readonly store: Store; readonly key: string }>,
+): Promise<ReadonlyArray<unknown>> {
+  const [first] = keys;
+  if (first === undefined) return [];
+  const transaction = (await database(first.store)).transaction(
+    [...new Set(keys.map(({ store }) => store))],
+    "readonly",
+  );
+  return Promise.all(keys.map(({ store, key }) => done(transaction.objectStore(store).get(key))));
+}
+
 export async function put(store: Store, key: string, value: string): Promise<void> {
   const transaction = (await database(store)).transaction(store, "readwrite");
   transaction.objectStore(store).put(value, key);
@@ -112,6 +130,15 @@ export async function remove(store: Store, key: string): Promise<void> {
 export async function clear(store: Store): Promise<void> {
   const transaction = (await database(store)).transaction(store, "readwrite");
   transaction.objectStore(store).clear();
+  return committed(transaction);
+}
+
+/** Removes every record of each of `stores`, which are in one database, in one transaction. */
+export async function clearEach(stores: ReadonlyArray<Store>): Promise<void> {
+  const [first] = stores;
+  if (first === undefined) return;
+  const transaction = (await database(first)).transaction([...stores], "readwrite");
+  for (const store of stores) transaction.objectStore(store).clear();
   return committed(transaction);
 }
 

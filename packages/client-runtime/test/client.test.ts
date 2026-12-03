@@ -13,6 +13,7 @@ import {
   type AppTarget,
   type EntryTarget,
   HTTP_PATHS,
+  type RosterItem,
   J3Rpcs,
   MemoryPath,
   ModelId,
@@ -94,6 +95,7 @@ import { Devices } from "../src/stores/Devices.ts";
 import { type DraftFile, Drafts, type WindowContext } from "../src/stores/Drafts.ts";
 import { Presence } from "../src/stores/Presence.ts";
 import { Roster } from "../src/stores/Roster.ts";
+import { CACHE_SIZE, CACHED_CONVERSATIONS, overflow } from "../src/stores/LocalCache.ts";
 import { type Look, Themes } from "../src/stores/Themes.ts";
 import { BotApps } from "../src/stores/BotApps.ts";
 import { Settings } from "../src/stores/Settings.ts";
@@ -2378,6 +2380,117 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
       assert.strictEqual((yield* conversations.open(oldest)).state.get().phase, "loading");
     }).pipe(Effect.scoped, Effect.provide(client())),
   );
+
+  it.effect(
+    "starts with the roster and a conversation the device kept, before the server answers, then resumes from them",
+    () =>
+      Effect.gen(function* () {
+        const { device, target, botId, credential } = yield* pairedDevice("Keeper");
+        const kept = yield* botSays(botId, "kept");
+        const inRoster = (items: ReadonlyArray<RosterItem>) =>
+          items.some((item) => item._tag === "bot" && item.bot.id === botId);
+
+        // A first launch shows both, and writes them as the app goes to the background.
+        yield* Effect.gen(function* () {
+          const conversation = yield* (yield* Conversations).open(target);
+          yield* waitFor(conversation.state, (state) => entryIds(state).includes(kept.id));
+          yield* waitFor(
+            (yield* Roster).state,
+            (state) => state._tag === "ready" && inRoster(state.value),
+          );
+          yield* (yield* TestPlatform.TestLifecycle).set("background");
+          yield* device.cache.list.pipe(
+            Effect.repeat({
+              until: (records) => records.length === 2,
+              schedule: Schedule.spaced("10 millis"),
+            }),
+          );
+        }).pipe(Effect.scoped, Effect.provide(client(credential, device)));
+        const since = yield* botSays(botId, "since");
+
+        // The next launch shows them before any socket opens, stale.
+        yield* Effect.gen(function* () {
+          const roster = yield* waitFor((yield* Roster).state, (state) => state._tag === "ready");
+          assert.isTrue(roster._tag === "ready" && roster.stale && inRoster(roster.value));
+          const conversation = yield* (yield* Conversations).open(target);
+          const shown = yield* waitFor(conversation.state, (state) => state.phase === "ready");
+          assert.isTrue(shown.stale);
+          assert.deepStrictEqual(entryIds(shown), [kept.id]);
+        }).pipe(
+          Effect.scoped,
+          Effect.provide(client(credential, device, neverAnswers(HTTP_PATHS.socketTicket))),
+        );
+
+        // Once the server answers, it brings what changed since.
+        yield* Effect.gen(function* () {
+          const conversation = yield* (yield* Conversations).open(target);
+          const current = yield* waitFor(
+            conversation.state,
+            (state) => !state.stale && entryIds(state).includes(since.id),
+          );
+          assert.deepStrictEqual(entryIds(current), [kept.id, since.id]);
+        }).pipe(Effect.scoped, Effect.provide(client(credential, device)));
+      }),
+  );
+
+  it.effect("forgets what the device kept when it signs out", () =>
+    Effect.gen(function* () {
+      const { device, target, botId, credential } = yield* pairedDevice("Keeper");
+      const said = yield* botSays(botId, "kept");
+      yield* Effect.gen(function* () {
+        const conversation = yield* (yield* Conversations).open(target);
+        yield* waitFor(conversation.state, (state) => entryIds(state).includes(said.id));
+        yield* waitFor((yield* Roster).state, (state) => state._tag === "ready");
+        yield* (yield* TestPlatform.TestLifecycle).set("background");
+        yield* device.cache.list.pipe(
+          Effect.repeat({
+            until: (records) => records.length === 2,
+            schedule: Schedule.spaced("10 millis"),
+          }),
+        );
+        yield* (yield* TestPlatform.TestLifecycle).set("foreground");
+        yield* waitFor((yield* Connection).state, isConnected);
+        assert.deepStrictEqual(yield* (yield* SignOut).run, { _tag: "signed-out" });
+        yield* device.cache.list.pipe(
+          Effect.repeat({
+            until: (records) => records.length === 0,
+            schedule: Schedule.spaced("10 millis"),
+          }),
+        );
+      }).pipe(Effect.scoped, Effect.provide(client(credential, device)));
+    }),
+  );
+
+  it("keeps the roster and the conversations written last within the cache's bounds, of one pairing", () => {
+    const record = (key: string, owner: string, size: number, savedAt: number) => ({
+      key,
+      owner,
+      size,
+      savedAt,
+    });
+    const conversations = Array.from({ length: CACHED_CONVERSATIONS + 2 }, (_, index) =>
+      record(`conversation:${index}`, "mine", 10, index),
+    );
+    const gone = overflow(
+      [
+        record("roster", "mine", 10, 0),
+        ...conversations,
+        record("conversation:x", "theirs", 1, 99),
+      ],
+      "mine",
+    );
+    assert.sameMembers([...gone], ["conversation:x", "conversation:0", "conversation:1"]);
+    const large = overflow(
+      [
+        record("roster", "mine", 10, 0),
+        record("conversation:new", "mine", CACHE_SIZE - 10, 2),
+        record("conversation:old", "mine", 10, 1),
+      ],
+      "mine",
+    );
+    assert.deepStrictEqual([...large], ["conversation:old"]);
+    assert.sameMembers([...overflow([record("roster", "mine", 10, 0)], null)], ["roster"]);
+  });
 
   it.effect("resyncs a conversation after a reconnect, never blank and never doubled", () =>
     Effect.gen(function* () {
