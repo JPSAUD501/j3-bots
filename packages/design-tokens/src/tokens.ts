@@ -251,6 +251,11 @@ export const spacingUnit = 4;
 export const radii = {
   /** Badges, a key cap, a checkbox, the tightened corner of a bubble. */
   sm: 6,
+  /**
+   * A block inside a bubble, such as the message it replies to: the bubble's
+   * radius less its padding, so the two corners run parallel.
+   */
+  inset: 10,
   /** Fields, menu rows, the search field, small tiles. */
   md: 12,
   /** Roster rows, popovers, menus, cards. */
@@ -259,7 +264,8 @@ export const radii = {
   xl: 20,
   /** The top corners of a sheet that rises from the bottom of a phone. */
   sheet: 28,
-  bubble: 20,
+  /** Bubbles and the cards in a conversation. */
+  bubble: 18,
   /** The composer: a rounded rectangle at any height, never a pill. */
   composer: 22,
   /** Buttons, switches, chips. */
@@ -301,22 +307,31 @@ export const cardTiming = {
 
 /** In px. */
 export const layout = {
-  rosterWidth: 280,
+  rosterWidth: 304,
   /** The roster folded to its faces, beside the conversation. */
   railWidth: 72,
   detailsWidth: 320,
   /** Maximum width of the conversation's text column. */
   textColumn: 720,
-  rowHeight: { pointer: 56, touch: 64 },
+  /** A roster row at its least: its avatar with 8 px above and below. */
+  rowHeight: { pointer: 64, touch: 68 },
+  /** A roster row's avatar, about three quarters of the row's least height. */
+  rosterAvatar: { pointer: 48, touch: 52 },
+  /** The face beside the last bubble of a speaker's run, where several bots speak. */
+  speakerFace: { pointer: 32, touch: 36 },
+  /** A conversation header's avatar, as tall as the name and title beside it. */
+  headerAvatar: 36,
   /** A button's or a field's height: compact for a mouse, the touch target on a touch screen. */
   controlHeight: { pointer: 36, touch: 44 },
   /** Minimum touch target. */
   touchTarget: 44,
   /**
    * Widest a bubble or a card in the timeline grows; on narrow columns they
-   * keep a share of it free, so the two sides of a conversation stay apart.
+   * keep a share of it free, so the two sides of a conversation stay apart. A
+   * bubble stops at about 65 characters a line; a card, which holds tables
+   * and forms, goes wider.
    */
-  entryWidth: { max: 576, bubbleShare: 0.85, cardShare: 0.92 },
+  entryWidth: { bubbleMax: 480, cardMax: 576, bubbleShare: 0.85, cardShare: 0.92 },
   /** The composer grows with its text up to this height, then scrolls. */
   composerMaxHeight: 240,
   /** Below `tablet` one region shows at a time; from `wide` the details pane sits beside the conversation. */

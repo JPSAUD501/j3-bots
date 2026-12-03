@@ -25,7 +25,7 @@ export function VoiceTranscript({
     );
   }
   return (
-    <View style={{ maxWidth }} className="gap-0.5 rounded-bubble bg-bubble-operator px-3.5 py-2">
+    <View style={{ maxWidth }} className="gap-0.5 rounded-bubble bg-bubble-operator px-3 py-2">
       <Text selectable className="text-lg text-bubble-operator-foreground">
         {transcript.text}
       </Text>

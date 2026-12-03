@@ -11,7 +11,7 @@ import {
   rosterKeyText,
 } from "@j3-bots/client-runtime/presentation";
 import { useI18n, usePresentation } from "../app/context";
-import { type BotColor, littleDots, resolveAvatar, stage } from "@j3-bots/design-tokens";
+import { type BotColor, layout, littleDots, resolveAvatar, stage } from "@j3-bots/design-tokens";
 import {
   type AnimationEvent,
   type ComponentProps,
@@ -111,7 +111,7 @@ function useArrival(entrance: boolean) {
 }
 
 /** Where each of the row's avatar's dots stands: along its lower left edge, clear of the primary bot's star at the other corner. */
-const DOTS = littleDots(40, MAX_SHOWN_LITTLE_ONES);
+const DOTS = littleDots(layout.rosterAvatar.pointer, MAX_SHOWN_LITTLE_ONES);
 
 /**
  * While a bot is split, one tiny dot for each of its little ones at work,
@@ -189,18 +189,22 @@ export function RosterRow({
         )}
         <span {...(item._tag === "bot" ? cardFace : {})} className="row-body block">
           {item._tag === "bot" ? (
-            <AvatarMarks primary={item.bot.primary} size={40}>
+            <AvatarMarks primary={item.bot.primary} size={layout.rosterAvatar.pointer}>
               <LiveBotAvatar
                 bot={item.bot}
                 unread={item.unread}
                 lastEntry={item.lastEntry}
-                size={40}
+                size={layout.rosterAvatar.pointer}
                 entrance={avatarEntrance}
                 {...(avatarRef === undefined ? {} : { ref: avatarRef })}
               />
             </AvatarMarks>
           ) : (
-            <RoomAvatar members={memberAvatars} size={40} entrance={avatarEntrance} />
+            <RoomAvatar
+              members={memberAvatars}
+              size={layout.rosterAvatar.pointer}
+              entrance={avatarEntrance}
+            />
           )}
         </span>
         {item._tag === "bot" && (

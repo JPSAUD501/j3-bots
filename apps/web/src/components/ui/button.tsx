@@ -34,7 +34,7 @@ const buttonVariants = cva(
         sm: "h-8 px-3 text-xs",
         icon: "pressable-round size-9",
         "icon-sm": "pressable-round size-8",
-        "icon-pill": "pressable-round size-8",
+        "icon-pill": "pressable-round size-9",
       },
     },
   },

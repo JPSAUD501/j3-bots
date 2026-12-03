@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Bot, Room, WorkFoldEntry } from "@j3-bots/contracts";
+import { layout } from "@j3-bots/design-tokens";
 import { ChevronLeftIcon, ChevronRightIcon, PanelRightIcon } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { useTurnAnnouncement } from "@j3-bots/client-runtime/react";
@@ -86,13 +87,13 @@ export function ConversationHeader({
         className="relative flex min-w-0 items-center @max-tablet:min-h-(--layout-touch-target) gap-2.5 rounded-md px-1.5 py-1 has-[[data-title]:hover]:bg-muted has-[[data-title]:hover]:[--avatar-cutout:var(--muted)] has-[[data-title]:focus-visible]:outline-2 has-[[data-title]:focus-visible]:outline-accent"
       >
         {subject._tag === "bot" ? (
-          <AvatarMarks primary={subject.bot.primary} size={32}>
+          <AvatarMarks primary={subject.bot.primary} size={layout.headerAvatar}>
             <span {...cardFace} className="inline-flex" style={{ viewTransitionName: landing }}>
-              <LiveBotAvatar bot={subject.bot} size={32} />
+              <LiveBotAvatar bot={subject.bot} size={layout.headerAvatar} />
             </span>
           </AvatarMarks>
         ) : (
-          <MemberStack members={subject.room.members} size={28} />
+          <MemberStack members={subject.room.members} size={32} />
         )}
         <span className="flex min-w-0 flex-col items-start">
           {/* Over the whole block, so the face is the title's too: under a resting pointer it opens
@@ -105,7 +106,7 @@ export function ConversationHeader({
             onClick={onToggleDetails}
             aria-expanded={detailsOpen}
             aria-label={t("conversation.openDetails", { name })}
-            className="flex min-w-0 items-center gap-0.5 text-start text-sm font-medium outline-none after:absolute after:inset-0 after:rounded-md"
+            className="flex min-w-0 items-center gap-0.5 text-start text-base font-medium outline-none after:absolute after:inset-0 after:rounded-md"
           >
             <span className="truncate">{name}</span>
             {/* Phones have no pane button: the chevron says the name opens more. */}
@@ -115,12 +116,12 @@ export function ConversationHeader({
             />
           </button>
           {subject._tag === "bot" && subject.bot.profile.title !== "" && (
-            <span className="block max-w-full truncate text-2xs text-muted-foreground">
+            <span className="block max-w-full truncate text-xs text-muted-foreground">
               {subject.bot.profile.title}
             </span>
           )}
           {subject._tag === "room" && (
-            <span className="block max-w-full truncate text-2xs text-muted-foreground">
+            <span className="block max-w-full truncate text-xs text-muted-foreground">
               {t("room.members", { names: memberList(subject.room, ctx) })}
             </span>
           )}

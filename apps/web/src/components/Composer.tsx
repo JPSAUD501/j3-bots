@@ -974,7 +974,7 @@ export function Composer({
             data-composer=""
             data-dictating={dictation.phase === "idle" ? undefined : ""}
             className={cn(
-              "max-h-(--layout-composer-max-height) min-h-8 flex-1 overflow-y-auto overscroll-contain px-1 py-1.5 text-base pointer-coarse:min-h-(--layout-touch-target) pointer-coarse:py-2.5 pointer-coarse:text-lg",
+              "max-h-(--layout-composer-max-height) min-h-9 flex-1 overflow-y-auto overscroll-contain px-1 py-1.75 text-base pointer-coarse:min-h-(--layout-touch-target) pointer-coarse:py-2.5 pointer-coarse:text-lg",
               // No caret where nothing can be typed.
               paused !== null && "caret-transparent",
             )}

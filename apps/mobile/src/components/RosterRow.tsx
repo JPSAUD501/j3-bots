@@ -7,7 +7,7 @@ import {
 } from "@j3-bots/client-runtime/presentation";
 import { activityTime, type LineTone, rosterLine } from "@j3-bots/client-runtime/wording";
 import type { Avatar, RosterItem } from "@j3-bots/contracts";
-import { littleColors, littleDots, resolveAvatar } from "@j3-bots/design-tokens";
+import { layout, littleColors, littleDots, resolveAvatar } from "@j3-bots/design-tokens";
 import { type ComponentRef, type Ref, useRef, useState } from "react";
 import { type GestureResponderEvent, View } from "react-native";
 import Animated, { ZoomOut } from "react-native-reanimated";
@@ -51,10 +51,10 @@ const groundColor = {
  * list (`mx-2`) and its padding (`px-2`) on each side, its avatar, and the
  * gap after it (`gap-3`). A bot's title wraps at that width (`useTitleLines`).
  */
-export const ROW_TEXT_INSET = 2 * 8 + 2 * 8 + 40 + 12;
+export const ROW_TEXT_INSET = 2 * 8 + 2 * 8 + layout.rosterAvatar.touch + 12;
 
 /** Where each of the row's avatar's dots stands: along its lower start edge, clear of the primary bot's star at the other corner. */
-const DOTS = littleDots(40, MAX_SHOWN_LITTLE_ONES);
+const DOTS = littleDots(layout.rosterAvatar.touch, MAX_SHOWN_LITTLE_ONES);
 
 /**
  * While a bot is split, one tiny dot for each of its little ones at work,
@@ -228,7 +228,7 @@ export function RosterRow({
               bot={item.bot}
               unread={item.unread}
               lastEntry={item.lastEntry}
-              size={40}
+              size={layout.rosterAvatar.touch}
               ground={ground}
               markPrimary
               entrance={arrival.avatarEntrance}
@@ -236,7 +236,7 @@ export function RosterRow({
             />
           ) : (
             <RoomAvatar
-              size={40}
+              size={layout.rosterAvatar.touch}
               ground={ground}
               members={roomAvatarMembers(item.room, bots)}
               entrance={arrival.avatarEntrance}

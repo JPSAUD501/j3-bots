@@ -115,14 +115,15 @@ ${lines([
   ["layout-text-column", rem(layout.textColumn)],
   ["layout-row-pointer", rem(layout.rowHeight.pointer)],
   ["layout-row-touch", rem(layout.rowHeight.touch)],
+  ["layout-roster-avatar", rem(layout.rosterAvatar.pointer)],
   ["layout-touch-target", rem(layout.touchTarget)],
   [
     "layout-bubble-width",
-    `min(${rem(layout.entryWidth.max)}, ${layout.entryWidth.bubbleShare * 100}%)`,
+    `min(${rem(layout.entryWidth.bubbleMax)}, ${layout.entryWidth.bubbleShare * 100}%)`,
   ],
   [
     "layout-card-width",
-    `min(${rem(layout.entryWidth.max)}, ${layout.entryWidth.cardShare * 100}%)`,
+    `min(${rem(layout.entryWidth.cardMax)}, ${layout.entryWidth.cardShare * 100}%)`,
   ],
   ["layout-composer-max-height", rem(layout.composerMaxHeight)],
 ])}

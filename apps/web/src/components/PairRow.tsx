@@ -2,6 +2,7 @@
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import type { PairBotIds, TeammatePair } from "@j3-bots/contracts";
+import { layout } from "@j3-bots/design-tokens";
 import { pairKeyText } from "@j3-bots/client-runtime/presentation";
 import { activityTime, pairLine, pairTitle } from "@j3-bots/client-runtime/wording";
 import type { ComponentProps, ReactElement } from "react";
@@ -33,7 +34,7 @@ function PairRow({ pair, selected, render, ...props }: PairRowProps) {
     children: (
       <>
         <span className="[--avatar-cutout:var(--sidebar)] group-hover/row:[--avatar-cutout:var(--row-hover)] group-data-selected/row:[--avatar-cutout:var(--muted)]">
-          <PairAvatar botIds={pair.botIds} size={40} />
+          <PairAvatar botIds={pair.botIds} size={layout.rosterAvatar.pointer} />
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex items-baseline gap-2">

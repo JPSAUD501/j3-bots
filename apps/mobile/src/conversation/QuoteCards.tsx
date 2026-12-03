@@ -160,7 +160,7 @@ function QuoteBlock({
       accessibilityValue={{ text: shown }}
       accessibilityState={{ busy: going, disabled: lost === "missing" }}
       onPress={go}
-      className="gap-0.5 overflow-hidden rounded-lg px-2.5 py-1.5"
+      className="gap-0.5 overflow-hidden rounded-inset px-2.5 py-1.5"
     >
       {/* The bubble's ink, faint, under the block: the same in any bubble and theme. */}
       <View
@@ -202,7 +202,7 @@ export function ElsewhereQuote({
       : "accent-bubble-bot-foreground",
   );
   return (
-    <View className="gap-0.5 overflow-hidden rounded-lg px-2.5 py-1.5">
+    <View className="gap-0.5 overflow-hidden rounded-inset px-2.5 py-1.5">
       <View
         pointerEvents="none"
         style={[StyleSheet.absoluteFill, { backgroundColor: color, opacity: 0.09 }]}

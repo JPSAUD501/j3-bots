@@ -369,7 +369,7 @@ export function QuickAccess({
               <header className="flex min-h-14 shrink-0 items-center gap-2.5 border-b border-border ps-3 pe-1.5 [-webkit-app-region:drag]">
                 <QuickFace faceRef={faceRef} bot={bot} lastEntry={lastEntry} />
                 <div className="flex min-w-0 flex-1 flex-col">
-                  <h1 className="truncate text-sm font-medium">{name}</h1>
+                  <h1 className="truncate text-base font-medium">{name}</h1>
                   {bot.profile.title !== "" && (
                     <span className="truncate text-xs text-muted-foreground">
                       {bot.profile.title}

@@ -184,15 +184,15 @@
 @layer components {
   .row-stage {
     /*
-     * How far the row reaches above and below its 40 px avatar, at its least height: negative, as
+     * How far the row reaches above and below its avatar, at its least height: negative, as
      * `inset()` takes it. A taller row, a bot's with its title, keeps its light within that.
      */
-    --row-ceiling: calc((2.5rem - var(--layout-row-pointer)) / 2);
+    --row-ceiling: calc((var(--layout-roster-avatar) - var(--layout-row-pointer)) / 2);
   }
 
   @media (pointer: coarse) {
     .row-stage {
-      --row-ceiling: calc((2.5rem - var(--layout-row-touch)) / 2);
+      --row-ceiling: calc((var(--layout-roster-avatar) - var(--layout-row-touch)) / 2);
     }
   }
 

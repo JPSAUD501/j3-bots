@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Attachment, Avatar, BotId } from "@j3-bots/contracts";
-import { eases, springs } from "@j3-bots/design-tokens";
+import { eases, layout, springs } from "@j3-bots/design-tokens";
 import { AppWindowIcon } from "lucide-react";
 import { Fragment, type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
 import { messageStatus } from "@j3-bots/client-runtime";
@@ -268,7 +268,7 @@ export function MessageBubble({
       className={cn(
         "group/message relative flex flex-col gap-1 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
         fromOperator ? "origin-bottom-right items-end" : "origin-bottom-left items-start",
-        startsGroup ? "mt-3" : "mt-1",
+        startsGroup ? "mt-2" : "mt-0.5",
         speaker !== null && speakerGutter,
       )}
     >
@@ -282,7 +282,7 @@ export function MessageBubble({
       )}
       {speaker !== null && (
         <SpeakerFace position={position} botId={speaker}>
-          <FaceOf botId={speaker} size={28} />
+          <FaceOf botId={speaker} size={layout.speakerFace.pointer} />
         </SpeakerFace>
       )}
       {message._tag === "message" && message.visual !== undefined && (
@@ -315,7 +315,7 @@ export function MessageBubble({
             data-slot="bubble"
             title={time}
             className={cn(
-              "max-w-full rounded-bubble px-3.5 py-2 text-base pointer-coarse:text-lg",
+              "max-w-full rounded-bubble px-3 py-1.5 text-base pointer-coarse:py-2 pointer-coarse:text-lg",
               fromOperator
                 ? [
                     "origin-bottom-right bg-bubble-operator text-bubble-operator-foreground",

@@ -279,7 +279,7 @@ export function MessageBubble({
             ? { maxWidth: bubbleWidth }
             : { maxWidth: bubbleWidth, backgroundColor: bubble }
         }
-        className={`rounded-bubble px-3.5 py-2 ${
+        className={`rounded-bubble px-3 py-2 ${
           fromOperator ? `bg-bubble-operator ${operatorCorners[position]}` : botCorners[position]
         }`}
       >

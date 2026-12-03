@@ -63,18 +63,18 @@ export function ToLatest({
           onClick={toCard ? waiting.onPress : onPress}
           aria-label={toCard ? t("timeline.toWaiting") : fresh ? undefined : t("timeline.toLatest")}
           className={cn(
-            "pressable flex h-9 items-center justify-center gap-1.5 rounded-pill border border-border bg-surface text-sm font-medium shadow-overlay",
+            "pressable flex h-10 items-center justify-center gap-1.5 rounded-pill border border-border bg-surface text-sm font-medium shadow-overlay",
             toCard ? "text-waiting" : "text-foreground",
             shown && "pointer-events-auto",
-            worded ? "ps-3.5 pe-3" : "pressable-round w-9",
+            worded ? "ps-4 pe-3.5" : "pressable-round w-10",
           )}
         >
           {toCard && <span>{t("presence.waiting")}</span>}
           {fresh && <span>{t("timeline.newMessages")}</span>}
           {toCard && waiting.place === "above" ? (
-            <ArrowUpIcon aria-hidden className="size-4" />
+            <ArrowUpIcon aria-hidden className="size-5" />
           ) : (
-            <ArrowDownIcon aria-hidden className="size-4" />
+            <ArrowDownIcon aria-hidden className="size-5" />
           )}
         </button>
       </div>

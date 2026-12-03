@@ -292,16 +292,17 @@
   --text-4xl: 40px;
   --text-4xl--line-height: 42px;
   --radius-sm: 6px;
+  --radius-inset: 10px;
   --radius-md: 12px;
   --radius-lg: 16px;
   --radius-xl: 20px;
   --radius-sheet: 28px;
-  --radius-bubble: 20px;
+  --radius-bubble: 18px;
   --radius-composer: 22px;
   --radius-pill: 9999px;
 }
 
 @theme static {
   --layout-touch-target: 44px;
-  --layout-row-touch: 64px;
+  --layout-row-touch: 68px;
 }

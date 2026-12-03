@@ -11,7 +11,7 @@ import { cardFace, useBotCard } from "./BotCard";
  * A pointer resting on either opens the bot's card (decision 0102); neither
  * takes keyboard focus, which would stop at every run.
  */
-export const speakerGutter = "relative ps-9";
+export const speakerGutter = "relative ps-10";
 
 /**
  * The speaker's name, and its title after it, over the first bubble of its

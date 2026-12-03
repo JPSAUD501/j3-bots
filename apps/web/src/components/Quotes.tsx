@@ -52,7 +52,7 @@ function useWords(quote: MessageQuote) {
 // A quote sits in its bubble as a quiet block of the bubble's own ink, so it reads in the
 // operator's dark bubble and in a bot's tinted one alike, in either theme.
 const quoteBlock =
-  "flex w-full min-w-0 flex-col gap-0.5 rounded-lg bg-[color-mix(in_oklab,currentColor_9%,transparent)] px-2.5 py-1.5 text-start text-sm";
+  "flex w-full min-w-0 flex-col gap-0.5 rounded-inset bg-[color-mix(in_oklab,currentColor_9%,transparent)] px-2.5 py-1.5 text-start text-sm";
 
 /**
  * What a sent message quotes, at the top of its bubble, before its text:
