@@ -89,6 +89,18 @@ const messageSearch: Feature = {
         "Os seus bots também podem buscar: cada um busca nas próprias conversas com você e nas salas de que participa, e em mais nada.",
     },
   ],
+  media: {
+    kind: "video",
+    file: "message-search.webm",
+    poster: "message-search.webp",
+    width: 1214,
+    height: 758,
+    alt: {
+      en: "The word bike typed in the search at the top of the list: the messages that say it appear under the bot or room they were said in, with the word in bold, and pressing Wren’s opens that conversation at the message.",
+      "pt-BR":
+        "A palavra bike digitada na busca no topo da lista: as mensagens que a dizem aparecem sob o bot ou a sala onde foram ditas, com a palavra em negrito, e tocar na do Wren abre essa conversa na mensagem.",
+    },
+  },
   where: {
     en: "The search at the top of your list of bots and rooms.",
     "pt-BR": "A busca no topo da sua lista de bots e salas.",
