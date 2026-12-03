@@ -4,6 +4,7 @@ import type { I18n } from "@j3-bots/i18n";
 import type { IntentFailure } from "../intents/Actions.ts";
 import type { Frozen, TabLine } from "../presentation/browserTabs.ts";
 import type { BrowserRefusal } from "../stores/browserView.ts";
+import { listFormat } from "../presentation/intl.ts";
 
 /**
  * Why a new tab did not open, and what the person can do about it, where
@@ -87,7 +88,7 @@ export const botNames = (
   bots: ReadonlyArray<BotId>,
   nameOf: (botId: BotId) => string,
   { locale }: I18n,
-): string => new Intl.ListFormat(locale, { type: "conjunction" }).format(bots.map(nameOf));
+): string => listFormat(locale, { type: "conjunction" }).format(bots.map(nameOf));
 
 /** What a tab's line says. `nameOf` names a bot by its name, never its title. */
 export const tabLineWords = (
@@ -160,7 +161,7 @@ export function browsingWords(
   }
   const names = bots.map(nameOf);
   const shared = (name: string) => names.filter((each) => each === name).length > 1;
-  const list = new Intl.ListFormat(i18n.locale, { type: "conjunction" }).formatToParts(names);
+  const list = listFormat(i18n.locale, { type: "conjunction" }).formatToParts(names);
   const parts: Array<BrowsingPart> = [];
   let at = 0;
   const text = (value: string) => {

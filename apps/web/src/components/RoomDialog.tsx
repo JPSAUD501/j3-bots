@@ -9,6 +9,7 @@ import {
   roomFormTarget,
   type RoomFormMode,
   type RoomFormValues,
+  listFormat,
 } from "@j3-bots/client-runtime/presentation";
 import { type RoomSubmission, useRoomForm } from "@j3-bots/client-runtime/react";
 import { useI18n } from "../app/context";
@@ -227,7 +228,7 @@ export function RoomForm({
             {dropped.length === 0
               ? null
               : plural("roomForm.dropped", dropped.length, {
-                  names: new Intl.ListFormat(locale, { type: "conjunction" }).format(dropped),
+                  names: listFormat(locale, { type: "conjunction" }).format(dropped),
                 })}
           </p>
         </fieldset>

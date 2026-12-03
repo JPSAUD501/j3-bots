@@ -73,6 +73,7 @@ import { useIsFocused, useNavigation } from "@react-navigation/native";
 import {
   type ComponentRef,
   type RefObject,
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -400,20 +401,30 @@ export function ConversationView({
   const navigation = useNavigation<Navigation>();
   // Mounted per conversation: the target stays the one it opened with.
   const [target] = useState(() => rosterTarget(rosterKeyOf(item)));
-  /** A routine's runs, over its bot's details, which list it with the bot's other routines. */
-  const openBrowser = (card: BrowserHelpEntry) =>
-    navigation.push("browser", { botId: card.author.botId, ref: card.tab });
-  const openRoutine = (routineId: RoutineId) => {
-    onOpenDetails();
-    if (target._tag === "conversation") {
-      navigation.navigate("routineRuns", { botId: target.botId, routineId });
-    }
-  };
-  /** A run of teammate messages opens their conversation at the run's first message with that teammate. */
-  const openPair = (pair: TeammateRunPair) =>
-    navigation.push("pair", { botIds: pair.botIds, at: pair.first });
-  /** A line that says an app has a new version opens the app's own screen at its versions. */
-  const openAppVersions = (appId: BotAppId) => navigation.push("app", { appId, versions: true });
+  // What a row does reads the screen as it was last drawn, when it does it: the same functions
+  // from one draw to the next, so the list draws again only the rows that changed.
+  const latest = useRef({ navigation, onOpenDetails, onOpen });
+  useLayoutEffect(() => {
+    latest.current = { navigation, onOpenDetails, onOpen };
+  }, [navigation, onOpenDetails, onOpen]);
+  const [rowActs] = useState(() => ({
+    open: (key: RosterItemKey) => latest.current.onOpen(key),
+    openBrowser: (card: BrowserHelpEntry) =>
+      latest.current.navigation.push("browser", { botId: card.author.botId, ref: card.tab }),
+    /** A routine's runs, over its bot's details, which list it with the bot's other routines. */
+    openRoutine: (routineId: RoutineId) => {
+      latest.current.onOpenDetails();
+      if (target._tag === "conversation") {
+        latest.current.navigation.navigate("routineRuns", { botId: target.botId, routineId });
+      }
+    },
+    /** A run of teammate messages opens their conversation at the run's first message with that teammate. */
+    openPair: (pair: TeammateRunPair) =>
+      latest.current.navigation.push("pair", { botIds: pair.botIds, at: pair.first }),
+    /** A line that says an app has a new version opens the app's own screen at its versions. */
+    openAppVersions: (appId: BotAppId) =>
+      latest.current.navigation.push("app", { appId, versions: true }),
+  }));
   const { state, loadOlder, reveal, markRead } = useConversation(target);
   // In a bot's conversation, its turn under way shows in the timeline, once; one it answers in
   // Telegram shows in its Telegram conversation.
@@ -487,6 +498,32 @@ export function ConversationView({
   const openingHold = useMemo(
     () => (item._tag === "bot" ? openingHeld(item.bot, engineNow) : null),
     [item, engineNow],
+  );
+  // The same from one draw to the next while what rows show is: the list draws its rows again
+  // when either changes, and the screen draws again with each letter of the draft.
+  const renderRow = useCallback(
+    ({ item: row, index }: { readonly item: TimelineItem; readonly index: number }) => (
+      <View className="w-full self-center" style={{ maxWidth: layout.textColumn }}>
+        <Row
+          row={row}
+          saidAt={row.kind === "work" ? saidDuring(rows, index) : NOTHING_SAID}
+          room={room}
+          turnBot={turnBot}
+          arriving={arrived.has(row.key)}
+          openingHold={openingHold}
+          onOpen={rowActs.open}
+          onOpenRoutine={rowActs.openRoutine}
+          onOpenBrowser={rowActs.openBrowser}
+          onOpenPair={rowActs.openPair}
+          onOpenAppVersions={rowActs.openAppVersions}
+        />
+      </View>
+    ),
+    [rows, room, turnBot, arrived, openingHold, rowActs],
+  );
+  const rowsShow = useMemo(
+    () => ({ room, widths, arrived, openingHold, turnBot }),
+    [room, widths, arrived, openingHold, turnBot],
   );
   // A new bot's first message: the conversation shows the bot writing it, and the composer waits.
   const writingFirst =
@@ -638,29 +675,8 @@ export function ConversationView({
                           estimatedItemSize={64}
                           // Rows keep state of their own, such as an open fold: a row is never reused for another.
                           recycleItems={false}
-                          renderItem={({ item: row, index }) => (
-                            <View
-                              className="w-full self-center"
-                              style={{ maxWidth: layout.textColumn }}
-                            >
-                              <Row
-                                row={row}
-                                saidAt={
-                                  row.kind === "work" ? saidDuring(rows, index) : NOTHING_SAID
-                                }
-                                room={room}
-                                turnBot={turnBot}
-                                arriving={arrived.has(row.key)}
-                                openingHold={openingHold}
-                                onOpen={onOpen}
-                                onOpenRoutine={openRoutine}
-                                onOpenBrowser={openBrowser}
-                                onOpenPair={openPair}
-                                onOpenAppVersions={openAppVersions}
-                              />
-                            </View>
-                          )}
-                          extraData={{ room, widths, arrived, openingHold, turnBot }}
+                          renderItem={renderRow}
+                          extraData={rowsShow}
                           onScroll={({
                             nativeEvent: { contentOffset, contentSize, layoutMeasurement },
                           }) => {
@@ -912,9 +928,10 @@ function QuietRoom({ room, bottom }: { readonly room: Room; readonly bottom: num
 
 /**
  * One row of the conversation: a time, a message, a card, a fold or a
- * notice, or a line for one of a kind this version does not know.
+ * notice, or a line for one of a kind this version does not know. It draws
+ * again only when what it is given changes.
  */
-export function Row({
+export const Row = memo(function Row({
   row,
   saidAt,
   room,
@@ -1031,7 +1048,7 @@ export function Row({
         </AnimatedView>
       );
   }
-}
+});
 
 type MessageRow = Extract<TimelineItem, { readonly kind: "message" }>;
 

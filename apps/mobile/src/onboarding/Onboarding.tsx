@@ -20,6 +20,7 @@ import {
   tellsStory,
   workExamples,
   workTurn,
+  numberFormat,
 } from "@j3-bots/client-runtime/presentation";
 import { refusedWith } from "@j3-bots/client-runtime";
 import { useEngineStatus, useJ3Client } from "@j3-bots/client-runtime/react";
@@ -701,7 +702,7 @@ function Preparing({
           <Text className="text-xs text-muted-foreground">{line}</Text>
           {share !== null && (
             <Text className="text-xs text-muted-foreground tabular-nums">
-              {new Intl.NumberFormat(locale, { style: "percent" }).format(share)}
+              {numberFormat(locale, { style: "percent" }).format(share)}
             </Text>
           )}
         </Animated.View>

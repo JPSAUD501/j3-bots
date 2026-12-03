@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BrowserCapture, SitePermission } from "@j3-bots/desktop-bridge";
+import { listFormat } from "@j3-bots/client-runtime/presentation";
 import type { KeyWith } from "@j3-bots/i18n";
 import { useI18n } from "../../../app/context";
 
@@ -40,7 +41,7 @@ export const hostOf = (origin: string) => URL.parse(origin)?.host ?? origin;
 
 export function usePermissionWords() {
   const { t, locale } = useI18n();
-  const list = new Intl.ListFormat(locale, { type: "conjunction" });
+  const list = listFormat(locale, { type: "conjunction" });
   return {
     /** A permission's name, as a setting shows it. */
     name: (permission: SitePermission) => t(NAMES[permission]),

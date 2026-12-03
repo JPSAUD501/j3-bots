@@ -3,6 +3,7 @@ import { Popover } from "@base-ui/react/popover";
 import { Tooltip } from "@base-ui/react/tooltip";
 import type { Reaction, ReactionEmoji, Reactor } from "@j3-bots/contracts";
 import {
+  listFormat,
   QUICK_REACTIONS,
   REACTION_GROUPS,
   type ReactionGroupId,
@@ -15,7 +16,7 @@ import { springs } from "@j3-bots/design-tokens";
 import { PlusIcon, SmilePlusIcon } from "lucide-react";
 import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { useBots, useI18n } from "../app/context";
+import { useBotProfiles, useI18n } from "../app/context";
 import { cn } from "../lib/cn";
 import { play } from "../lib/motion";
 import { touchTarget } from "../lib/touchTarget";
@@ -91,7 +92,7 @@ function Pill({
   readonly onClick?: () => void;
 }) {
   const { t, plural, locale } = useI18n();
-  const bots = useBots();
+  const bots = useBotProfiles();
   const ref = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     const element = ref.current;
@@ -109,7 +110,7 @@ function Pill({
     by._tag === "operator"
       ? t("reaction.you")
       : (bots.get(by.botId)?.profile.name ?? t("bot.unknown"));
-  const names = new Intl.ListFormat(locale, { type: "conjunction" }).format(pill.by.map(nameOf));
+  const names = listFormat(locale, { type: "conjunction" }).format(pill.by.map(nameOf));
   return (
     <Tooltip.Root>
       <Tooltip.Trigger

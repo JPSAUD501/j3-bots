@@ -30,6 +30,7 @@ import type { ConversationView, ShellIntents } from "../../shell/data";
 import { LiveBotAvatar } from "../avatar/mood";
 import type { SecretsAccess } from "../secrets/parts";
 import { Timeline, type TimelineIntents } from "../Timeline";
+import { EarlierEntries } from "../EarlierEntries";
 import { scrollToEnd, ToLatest } from "../ToLatest";
 import { Button } from "../ui/button";
 import { Hint } from "../ui/tooltip";
@@ -100,13 +101,15 @@ export function TelegramHistory({
   const chat = summary === undefined ? null : telegramChatUrl(summary.username);
   const [timeline, setTimeline] = useState<HTMLDivElement | null>(null);
   // The bot's state is its own, not one conversation's: no turn under way shows here.
-  const { rows, arrived, end } = useConversationView({
+  const { drawnRows, earlier, reveal, arrived, end } = useConversationView({
     selectionKey: `telegram:${bot.id}`,
     target,
     view,
     bot: null,
     timeline,
     markRead: intents.markRead,
+    loadOlder: intents.loadOlder,
+    revealEntry: intents.revealEntry,
   });
   // Nothing reaches the bot there now; what was said stays readable here.
   const stopped: { readonly icon: LucideIcon; readonly text: string } | null =
@@ -221,7 +224,7 @@ export function TelegramHistory({
             className="conversation-open flex min-h-0 flex-1 flex-col-reverse overflow-x-hidden overflow-y-auto [overflow-anchor:auto]"
           >
             <div className="flex w-full flex-col px-3 py-4 @tablet:px-4">
-              {view.phase === "ready" && !view.hasOlder && (
+              {view.phase === "ready" && earlier === null && (
                 <div className="flex flex-col items-center gap-1 px-4 pt-2 pb-4 text-center [--avatar-cutout:var(--background)]">
                   <LiveBotAvatar bot={bot} size={40} />
                   <p className="mt-1 text-sm font-medium">
@@ -232,22 +235,9 @@ export function TelegramHistory({
                   </p>
                 </div>
               )}
-              {view.hasOlder && (
-                <div className="flex justify-center pb-2">
-                  <Button
-                    variant="ghost-muted"
-                    size="sm"
-                    aria-disabled={view.loadingOlder}
-                    onClick={() => {
-                      if (!view.loadingOlder) intents.loadOlder(target);
-                    }}
-                  >
-                    {view.loadingOlder ? t("timeline.loadingOlder") : t("timeline.loadOlder")}
-                  </Button>
-                </div>
-              )}
+              {earlier !== null && <EarlierEntries scroller={timeline} earlier={earlier} />}
               <Timeline
-                rows={rows}
+                rows={drawnRows}
                 room={null}
                 workSteps={workSteps}
                 submitting={submitting}
@@ -257,10 +247,7 @@ export function TelegramHistory({
                 onOpenPair={onOpenPair}
                 onOpenRoom={onOpenRoom}
                 onOpenBot={onOpenBot}
-                quotes={{
-                  reveal: (entryId) => intents.revealEntry(target, entryId),
-                  drafting: null,
-                }}
+                quotes={{ reveal, drafting: null }}
                 recordScreen={null}
                 readOnly={{ actions, cardNote: t("telegram.history.cardBoth"), under }}
                 openAt={openAt}

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import type { BrowserVisit, DesktopBrowserCommand } from "@j3-bots/desktop-bridge";
-import { siteOf } from "@j3-bots/client-runtime/presentation";
+import { dateTimeFormat, siteOf } from "@j3-bots/client-runtime/presentation";
 import { EllipsisIcon, SearchIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../../../app/context";
@@ -88,7 +88,7 @@ export function HistoryPage({
 
   const days = byDay(visits ?? []);
   const dayName = useDayName();
-  const time = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" });
+  const time = dateTimeFormat(locale, { hour: "numeric", minute: "2-digit" });
   const searching = query.trim() !== "";
 
   return (
@@ -232,7 +232,7 @@ const byDay = (visits: ReadonlyArray<BrowserVisit>): ReadonlyArray<Day> => {
 /** A day as the history heads it: today, yesterday, or its date. */
 function useDayName() {
   const { t, locale } = useI18n();
-  const date = new Intl.DateTimeFormat(locale, {
+  const date = dateTimeFormat(locale, {
     weekday: "long",
     day: "numeric",
     month: "long",

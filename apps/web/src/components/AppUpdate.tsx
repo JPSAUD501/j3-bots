@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { numberFormat } from "@j3-bots/client-runtime/presentation";
 import { releasePage } from "@j3-bots/desktop-bridge";
 import { useId } from "react";
 import { useI18n } from "../app/context";
@@ -36,7 +37,7 @@ export function useUpdateLine(update: DesktopUpdate | undefined): string | null 
     case "downloading":
       return t("update.downloading", {
         version: phase.version,
-        percent: new Intl.NumberFormat(locale, { style: "percent" }).format(
+        percent: numberFormat(locale, { style: "percent" }).format(
           phase._tag === "available" ? 0 : phase.percent / 100,
         ),
       });

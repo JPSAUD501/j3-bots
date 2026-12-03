@@ -23,6 +23,7 @@ import { toneClass } from "../components/RosterRow";
 import { SwapText } from "../components/SwapText";
 import { recordScreenIn } from "../components/RecordOffer";
 import { Timeline, type TimelineIntents } from "../components/Timeline";
+import { EarlierEntries } from "../components/EarlierEntries";
 import { scrollToEnd, ToLatest } from "../components/ToLatest";
 import { Button } from "../components/ui/button";
 import { tintOf } from "../lib/botTint";
@@ -182,17 +183,20 @@ export function QuickAccess({
   const [conversation, setConversation] = useState<HTMLElement | null>(null);
   // State, not a ref: what watches the timeline follows the element.
   const [timeline, setTimeline] = useState<HTMLDivElement | null>(null);
-  const { rows, arrived, end, waitingOn, waitingPlace } = useConversationView({
-    selectionKey: targetKey(target),
-    target,
-    view,
-    bot,
-    timeline,
-    // Read is what the operator saw: nothing is, on a card that is going out or out of sight.
-    markRead: (asked, through) => {
-      if (shown) intents.markRead(asked, through);
-    },
-  });
+  const { drawnRows, earlier, reveal, arrived, end, waitingOn, waitingPlace, goToEntry } =
+    useConversationView({
+      selectionKey: targetKey(target),
+      target,
+      view,
+      bot,
+      timeline,
+      // Read is what the operator saw: nothing is, on a card that is going out or out of sight.
+      markRead: (asked, through) => {
+        if (shown) intents.markRead(asked, through);
+      },
+      loadOlder: intents.loadOlder,
+      revealEntry: intents.revealEntry,
+    });
   const toCard = waitingPlace === "above" || waitingPlace === "below";
   // A new bot's first message: the card shows the bot writing it, and the composer waits.
   const firstMessage = useFirstMessage(bot, view);
@@ -424,24 +428,11 @@ export function QuickAccess({
                       className="flex min-h-0 flex-1 flex-col-reverse overflow-x-hidden overflow-y-auto [overflow-anchor:auto]"
                     >
                       <div className={cn("w-full px-3 py-3", toCard && "pb-14")}>
-                        {view.hasOlder && (
-                          <div className="flex justify-center pb-2">
-                            <Button
-                              variant="ghost-muted"
-                              size="sm"
-                              aria-disabled={view.loadingOlder}
-                              onClick={() => {
-                                if (!view.loadingOlder) intents.loadOlder(target);
-                              }}
-                            >
-                              {view.loadingOlder
-                                ? t("timeline.loadingOlder")
-                                : t("timeline.loadOlder")}
-                            </Button>
-                          </div>
+                        {earlier !== null && (
+                          <EarlierEntries scroller={timeline} earlier={earlier} />
                         )}
                         <Timeline
-                          rows={rows}
+                          rows={drawnRows}
                           room={null}
                           workSteps={data.workSteps}
                           submitting={data.submitting}
@@ -456,7 +447,7 @@ export function QuickAccess({
                           onOpenRoom={onOpenRoom}
                           onOpenBot={onOpenBot}
                           quotes={{
-                            reveal: (entryId) => intents.revealEntry(target, entryId),
+                            reveal,
                             drafting: data.quotes
                               ? {
                                   drafted: data.draft(target).quotes,
@@ -483,13 +474,7 @@ export function QuickAccess({
                           ? null
                           : {
                               place: waitingPlace,
-                              onPress: () => {
-                                const card = timeline?.querySelector<HTMLElement>(
-                                  `[data-entry-id="${CSS.escape(waitingOn)}"]`,
-                                );
-                                card?.scrollIntoView({ block: "center" });
-                                card?.focus({ preventScroll: true });
-                              },
+                              onPress: () => goToEntry(waitingOn),
                             }
                       }
                     />

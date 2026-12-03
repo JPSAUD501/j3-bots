@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as DateTime from "effect/DateTime";
+import { dateTimeFormat, numberFormat } from "./intl.ts";
 
 /**
  * What formatting a moment needs: the reader's language, the operator's time
@@ -19,13 +20,14 @@ export function calendarDaysAgo(
   at: DateTime.Utc,
   { now, timeZone }: Pick<LocalTime, "now" | "timeZone">,
 ): number {
+  const days = dateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+  });
   const dayNumber = (moment: DateTime.Utc) => {
-    const parts = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      year: "numeric",
-      month: "numeric",
-      day: "numeric",
-    }).formatToParts(DateTime.toEpochMillis(moment));
+    const parts = days.formatToParts(DateTime.toEpochMillis(moment));
     const part = (type: Intl.DateTimeFormatPartTypes) =>
       Number(parts.find((p) => p.type === type)?.value);
     return Date.UTC(part("year"), part("month") - 1, part("day")) / DAY;
@@ -73,7 +75,7 @@ export function formatMoment(formatter: Intl.DateTimeFormat, epochMillis: number
 /** A moment in the reader's language and time zone, with the given formatter options. */
 export const formatAt = (at: DateTime.Utc, ctx: LocalTime, options: Intl.DateTimeFormatOptions) =>
   formatMoment(
-    new Intl.DateTimeFormat(ctx.i18n.locale, { timeZone: ctx.timeZone, ...options }),
+    dateTimeFormat(ctx.i18n.locale, { timeZone: ctx.timeZone, ...options }),
     DateTime.toEpochMillis(at),
   );
 
@@ -104,9 +106,7 @@ export function shortDuration(ms: number, i18n: { readonly locale: string }): st
 }
 
 const unit = (i18n: { readonly locale: string }, name: string, n: number) =>
-  new Intl.NumberFormat(i18n.locale, { style: "unit", unit: name, unitDisplay: "narrow" }).format(
-    n,
-  );
+  numberFormat(i18n.locale, { style: "unit", unit: name, unitDisplay: "narrow" }).format(n);
 
 export const millisBetween = (from: DateTime.Utc, to: DateTime.Utc) =>
   DateTime.toEpochMillis(to) - DateTime.toEpochMillis(from);

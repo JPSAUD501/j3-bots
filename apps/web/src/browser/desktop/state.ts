@@ -8,7 +8,7 @@ import type {
   DesktopBrowserWindow,
 } from "@j3-bots/desktop-bridge";
 import type { BrowserTabRef } from "@j3-bots/contracts";
-import { siteOf } from "@j3-bots/client-runtime/presentation";
+import { numberFormat, siteOf } from "@j3-bots/client-runtime/presentation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import { hostOf } from "./loading";
@@ -125,7 +125,7 @@ export const sizeText = (bytes: number, locale: string) => {
       : bytes >= 1_000
         ? [bytes / 1_000, "kilobyte"]
         : [bytes, "byte"];
-  return new Intl.NumberFormat(locale, {
+  return numberFormat(locale, {
     style: "unit",
     unit,
     unitDisplay: "short",

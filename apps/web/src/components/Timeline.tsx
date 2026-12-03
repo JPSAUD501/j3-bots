@@ -2,13 +2,13 @@
 import type {
   ApprovalDecision,
   Attachment,
+  Bot,
   BotId,
   BrowserHelpEntry,
   CommandId,
   ConnectorAuthEntry,
   ConversationMention,
   ElicitationAnswer,
-  Mentions,
   EntryId,
   ListingRef,
   MessageEntry,
@@ -21,26 +21,31 @@ import type {
   WorkImageId,
   WorkStep,
 } from "@j3-bots/contracts";
+import type { I18n } from "@j3-bots/i18n";
+import * as DateTime from "effect/DateTime";
 import { InfoIcon } from "lucide-react";
 import {
+  memo,
   type ReactNode,
   type RefObject,
   useEffect,
-  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
-import type {
-  IntentResult,
-  MentionLabel,
-  Readdressing,
-  Revealed,
-  RoutineCardCommand,
+import {
+  type IntentFailure,
+  type IntentResult,
+  messageStatus,
+  type OutgoingMessage,
+  type Readdressing,
+  type Revealed,
+  type RoutineCardCommand,
 } from "@j3-bots/client-runtime";
 import {
   type CardEntry,
   conversationMentionables,
+  type EventLine as LineOfEvents,
   isQuotable,
   type QuotableMessage,
   takesReply,
@@ -59,8 +64,8 @@ import {
   type TimelineItem,
   trackTrigger,
 } from "@j3-bots/client-runtime/presentation";
-import { useBots, useI18n, useRooms } from "../app/context";
-import { resendLabel } from "@j3-bots/client-runtime/wording";
+import { useBotProfiles, useBots, useI18n, usePresentation, useRooms } from "../app/context";
+import { type RefusedMentions, resendLabel } from "@j3-bots/client-runtime/wording";
 import { cn } from "../lib/cn";
 import { reducedMotion } from "../lib/motion";
 import { ApprovalCard } from "./ApprovalCard";
@@ -277,24 +282,9 @@ export function Timeline({
   const bots = useBots();
   const rooms = useRooms();
   const i18n = useI18n();
-  const { t } = i18n;
   const nameOf = (botId: BotId) => bots.get(botId)?.profile.name;
   const nameOfNamed = (named: ConversationMention) =>
     named._tag === "bot" ? nameOf(named.botId) : rooms.get(named.roomId)?.name;
-  // A room message highlights only whom it addressed, and one in a bot's conversation what it
-  // mentions, by the names they were picked by when known.
-  const highlighted = (
-    message: {
-      readonly mentions: Mentions | null;
-      readonly conversationMentions?: ReadonlyArray<ConversationMention>;
-    },
-    labels: ReadonlyArray<MentionLabel>,
-  ) =>
-    room === null
-      ? conversationMentionNames(message.conversationMentions, labels, nameOfNamed)
-      : mentionedNames(message.mentions, labels, nameOf);
-  const openMention = (named: ConversationMention) =>
-    named._tag === "bot" ? onOpenBot(named.botId) : onOpenRoom(named.roomId);
 
   // The messages that can be quoted, by id, for a selection of their text.
   const quotable = new Map<string, QuotableMessage>();
@@ -307,15 +297,37 @@ export function Timeline({
   // A reply replaces the draft's own, and takes no room when every quote is a passage.
   const replyFull = drafting !== null && !takesReply(drafting.drafted);
 
+  // What the rows do reads the timeline as it was last drawn, when they do it: the same functions
+  // from one draw to the next, so a row whose entry did not change is not drawn again when only
+  // what is around it did, as a letter typed in the composer or another entry arriving.
+  const latest = useRef({ intents, quotes, onOpenPair, onOpenRoom, onOpenBot });
+  useLayoutEffect(() => {
+    latest.current = { intents, quotes, onOpenPair, onOpenRoom, onOpenBot };
+  }, [intents, quotes, onOpenPair, onOpenRoom, onOpenBot]);
+  const [act] = useState<RowActs>(() => ({
+    intents: () => latest.current.intents,
+    quote: (quote) => latest.current.quotes.drafting?.quote(quote),
+    openPair: (pair, at) => latest.current.onOpenPair(pair, at),
+    openRoom: (roomId) => latest.current.onOpenRoom(roomId),
+  }));
+  const [openMention] = useState(
+    () => (named: ConversationMention) =>
+      named._tag === "bot"
+        ? latest.current.onOpenBot(named.botId)
+        : latest.current.onOpenRoom(named.roomId),
+  );
+
   // A quote's card reads back to its message, then brings it into view, once its row is drawn,
   // and lights it.
   const own = useRef<HTMLDivElement>(null);
   const [goingTo, setGoingTo] = useState<EntryId | null>(null);
-  const goToQuote: GoToQuote = (entryId) =>
-    quotes.reveal(entryId).then((revealed) => {
-      if (revealed === "shown") setGoingTo(entryId);
-      return revealed;
-    });
+  const [goToQuote] = useState<GoToQuote>(
+    () => (entryId: EntryId) =>
+      latest.current.quotes.reveal(entryId).then((revealed) => {
+        if (revealed === "shown") setGoingTo(entryId);
+        return revealed;
+      }),
+  );
   const goingToRow =
     goingTo !== null &&
     rows.some(
@@ -325,10 +337,9 @@ export function Timeline({
       ? goingTo
       : null;
   // Opened at a message: read back to it as a quote's card does.
-  const openMessage = useEffectEvent((entryId: EntryId) => void goToQuote(entryId));
   useEffect(() => {
-    if (openAt !== null) openMessage(openAt);
-  }, [openAt]);
+    if (openAt !== null) void goToQuote(openAt);
+  }, [openAt, goToQuote]);
   useLayoutEffect(() => {
     if (goingToRow === null) return;
     const row = own.current?.querySelector(`[data-seen-id="${CSS.escape(goingToRow)}"]`);
@@ -342,213 +353,105 @@ export function Timeline({
     setGoingTo(null);
   }, [goingToRow]);
 
+  // In a room of bots only, and where the operator only reads, their part is to read.
+  const reacts = room?.botsOnly !== true && readOnly === undefined;
+  const inRoom = room?.id ?? null;
+
   return (
     <OpenMention value={openMention}>
       <OpenQuote value={goToQuote}>
         <div ref={own} data-slot="timeline" className="flex flex-col">
           {rows.map((item, index) => {
+            const shared = { act, inRoom, reacts, readOnly, flyFrom } as const;
             const arriving = arrived?.has(item.key) === true;
-            // What is not a message settles in as it mounts; a message moves itself.
-            const settles = cn(arriving && "arrive origin-bottom-left");
-            if (item.kind === "divider") {
-              return (
-                <div key={item.key} className={settles}>
-                  <TimeDivider at={item.at} />
-                </div>
-              );
-            }
-            if (item.kind === "work") {
-              const { fold } = item;
-              return (
-                <div
-                  key={item.key}
-                  {...(fold === null ? {} : { "data-seen-id": fold.id })}
-                  className={cn(arriving && "arrive-pop origin-left")}
-                >
-                  <WorkFold
-                    fold={fold}
-                    live={item.live ? turnBot : null}
+            switch (item.kind) {
+              case "work": {
+                const { fold } = item;
+                return (
+                  <TimelineRow
+                    key={item.key}
+                    item={item}
+                    arriving={arriving}
+                    {...shared}
                     saidAt={saidDuring(rows, index)}
                     steps={fold === null ? null : workSteps(fold.id)}
-                    onOpenImage={intents.openWorkImage}
-                    onOpenChange={(open) => {
-                      if (fold === null) return;
-                      if (open) intents.openWorkFold(fold.id);
-                      else intents.closeWorkFold(fold.id);
-                    }}
+                    live={item.live ? turnBot : null}
                   />
-                </div>
-              );
-            }
-            if (item.kind === "app") {
-              return (
-                <div key={item.key} data-seen-id={item.id} className={settles}>
-                  <ConnectorAppBlock app={item.app} access={intents.connectorApp} />
-                </div>
-              );
-            }
-            if (item.kind === "bot-app") {
-              const { entry } = item;
-              return (
-                <div key={item.key} data-seen-id={entry.id} className={settles}>
-                  <BotAppBlock
-                    app={entry.app}
-                    madeBy={entry.author.botId}
-                    access={intents.botApps}
-                  />
-                </div>
-              );
-            }
-            if (item.kind === "event") {
-              return (
-                <div key={item.key} data-seen-id={latestOfLine(item.line).id} className={settles}>
-                  <EventLine
-                    line={item.line}
-                    room={room?.id ?? null}
-                    onOpenRoutine={intents.openRoutine}
-                    onOpenPair={onOpenPair}
-                    onOpenRoom={onOpenRoom}
-                    onOpenAppVersions={(appId) =>
-                      intents.botApps.show({ _tag: "app", appId, versions: true })
-                    }
-                  />
-                </div>
-              );
-            }
-            if (item.kind === "unknown") {
-              return (
-                <div key={item.key} data-seen-id={item.id} className={settles}>
-                  <NeedsUpdateLine />
-                </div>
-              );
-            }
-            if (item.kind === "message") {
-              const { message } = item;
-              // One element, under one key, from Send to the server's entry, so
-              // nothing in the bubble loses focus when the entry arrives; the entry
-              // id it gains then makes it count toward the read mark.
-              if (message._tag === "outgoing") {
-                const { status, target } = message;
-                const left =
-                  room === null || status._tag !== "not-sent"
-                    ? null
-                    : mentionedWhoLeft(status.failure, message.mentions, room.members);
-                // Refused in a bot's conversation for what it mentions: Retry leaves out what `@`
-                // no longer offers there, as a room archived since the pick.
-                const noLonger =
-                  target._tag !== "conversation" || status._tag !== "not-sent"
-                    ? null
-                    : namedNoLonger(
-                        status.failure,
-                        message.conversationMentions,
-                        conversationMentionables(
-                          target.botId,
-                          [...bots.values()],
-                          [...rooms.values()],
-                        ),
-                      );
-                // A member who left is named as the operator picked it, which the message keeps.
-                const labelOf = (botId: BotId) =>
-                  message.labels.find((label) => "botId" in label && label.botId === botId)
-                    ?.label ??
-                  nameOf(botId) ??
-                  t("bot.unknown");
-                return (
-                  <div key={item.key}>
-                    <MessageBubble
-                      message={message}
-                      position={item.position}
-                      arriving={arriving}
-                      {...(flyFrom === undefined ? {} : { flyFrom })}
-                      mentionable={highlighted(message, message.labels)}
-                      onOpenAttachment={intents.openAttachment}
-                      onRetry={() =>
-                        left !== null
-                          ? intents.resendMessage(message.commandId, { mentions: left.without })
-                          : noLonger !== null
-                            ? intents.resendMessage(message.commandId, noLonger.without)
-                            : intents.resendMessage(message.commandId)
-                      }
-                      onDiscard={() => intents.discardMessage(message.commandId)}
-                      {...(left !== null && room !== null
-                        ? {
-                            refusedMentions: { _tag: "left-room", names: left.left.map(labelOf) },
-                            retryLabel: resendLabel(left.without, nameOf, i18n),
-                          }
-                        : noLonger !== null
-                          ? {
-                              refusedMentions: {
-                                _tag: "not-mentionable",
-                                names: noLonger.gone.map(
-                                  (of) =>
-                                    mentionLabel(of, message.labels, nameOfNamed) ??
-                                    t(of._tag === "bot" ? "bot.unknown" : "room.unknown"),
-                                ),
-                              },
-                            }
-                          : {})}
-                    />
-                  </div>
                 );
               }
-              const { author } = message;
-              const speaker = author._tag === "bot" ? (bots.get(author.botId) ?? null) : null;
-              return (
-                <div key={item.key} data-seen-id={message.id}>
-                  <MessageBubble
-                    message={message}
-                    position={item.position}
+              case "app":
+                return (
+                  <TimelineRow
+                    key={item.key}
+                    item={item}
                     arriving={arriving}
-                    tint={speaker?.profile.avatar ?? null}
-                    speaker={room === null || author._tag !== "bot" ? null : author.botId}
-                    // The server's entry keeps no names picked: what it mentions goes by its name now.
-                    mentionable={highlighted(message, [])}
-                    onOpenAttachment={intents.openAttachment}
-                    onRetry={() => intents.retryMessage(message.id)}
-                    // In a room of bots only, and where the operator only reads, their part is to read.
-                    {...(room?.botsOnly === true || readOnly !== undefined
-                      ? {}
-                      : {
-                          onReact: (emoji: ReactionEmoji | null) =>
-                            intents.react(message.id, emoji),
-                        })}
-                    {...(drafting !== null && isQuotable(message)
+                    {...shared}
+                    connectorApp={intents.connectorApp}
+                  />
+                );
+              case "bot-app":
+                return (
+                  <TimelineRow
+                    key={item.key}
+                    item={item}
+                    arriving={arriving}
+                    {...shared}
+                    botApps={intents.botApps}
+                  />
+                );
+              case "card":
+                return (
+                  <TimelineRow
+                    key={item.key}
+                    item={item}
+                    arriving={arriving}
+                    {...shared}
+                    submitting={submitting(item.entry.id)}
+                    {...(item.entry._tag === "question" ? { freeAnswers } : {})}
+                    {...(item.entry._tag === "secret-ask" ? { secrets } : {})}
+                  />
+                );
+              case "message": {
+                const { message } = item;
+                const status = messageStatus(message);
+                const offersRecording =
+                  message._tag === "message" &&
+                  message.author._tag === "bot" &&
+                  message.offer?.kind === "record-screen";
+                return (
+                  <TimelineRow
+                    key={item.key}
+                    item={item}
+                    arriving={arriving}
+                    {...shared}
+                    {...(message._tag === "message" ? { submitting: submitting(message.id) } : {})}
+                    {...(drafting !== null && message._tag === "message" && isQuotable(message)
+                      ? { replyFull }
+                      : {})}
+                    {...(message._tag === "message" && status._tag === "queued"
+                      ? { openingHold }
+                      : {})}
+                    {...(offersRecording && recordScreen !== null ? { recordScreen } : {})}
+                    {...(message._tag === "outgoing" && status._tag === "not-sent"
                       ? {
-                          reply: {
-                            onReply: () => drafting.quote(replyTo(message)),
-                            full: replyFull,
-                          },
+                          refusal: refusalOf(
+                            message,
+                            status.failure,
+                            room,
+                            bots,
+                            rooms,
+                            nameOf,
+                            nameOfNamed,
+                            i18n,
+                          ),
                         }
                       : {})}
-                    {...(recordScreen === null ? {} : { recordScreen })}
-                    {...(readOnly === undefined
-                      ? {}
-                      : { readOnlyActions: readOnly.actions(message) })}
-                    submitting={submitting(message.id)}
-                    openingHold={openingHold}
                   />
-                  {readOnly?.under?.(message)}
-                </div>
-              );
+                );
+              }
+              default:
+                return <TimelineRow key={item.key} item={item} arriving={arriving} {...shared} />;
             }
-            const { entry } = item;
-            return (
-              <div key={item.key} data-seen-id={entry.id} className={settles}>
-                <Card
-                  entry={entry}
-                  submitting={submitting}
-                  freeAnswers={freeAnswers}
-                  intents={intents}
-                  secrets={secrets}
-                />
-                {readOnly !== undefined && awaitsAnswer(entry) && (
-                  <p className="mt-1.5 flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
-                    <Icon icon={InfoIcon} size="sm" />
-                    {readOnly.cardNote}
-                  </p>
-                )}
-              </div>
-            );
           })}
           {room !== null && <RoomWork room={room} />}
           {room !== null && <AnsweringLine room={room} />}
@@ -567,28 +470,407 @@ export function Timeline({
   );
 }
 
+/** What a row does, through the timeline's props as they are when it does it. */
+interface RowActs {
+  readonly intents: () => TimelineIntents;
+  /** Adds `quote` to the draft, where Reply and Quote are offered. */
+  readonly quote: (quote: MessageQuote) => void;
+  readonly openPair: OpenPair;
+  readonly openRoom: (roomId: RoomId) => void;
+}
+
+/**
+ * What a message this device could not send says of the mentions the server
+ * refused it for, and where Send again sends it instead; null when it was
+ * refused for something else.
+ */
+interface Refusal {
+  readonly mentions: RefusedMentions;
+  readonly retryLabel?: string;
+  readonly readdressing: Readdressing;
+}
+
+function refusalOf(
+  message: OutgoingMessage,
+  failure: IntentFailure,
+  room: Room | null,
+  bots: ReadonlyMap<BotId, Bot>,
+  rooms: ReadonlyMap<RoomId, Room>,
+  nameOf: (botId: BotId) => string | undefined,
+  nameOfNamed: (named: ConversationMention) => string | undefined,
+  i18n: I18n,
+): Refusal | null {
+  const { t } = i18n;
+  const { target } = message;
+  if (room !== null) {
+    const left = mentionedWhoLeft(failure, message.mentions, room.members);
+    if (left === null) return null;
+    // A member who left is named as the operator picked it, which the message keeps.
+    const labelOf = (botId: BotId) =>
+      message.labels.find((label) => "botId" in label && label.botId === botId)?.label ??
+      nameOf(botId) ??
+      t("bot.unknown");
+    return {
+      mentions: { _tag: "left-room", names: left.left.map(labelOf) },
+      retryLabel: resendLabel(left.without, nameOf, i18n),
+      readdressing: { mentions: left.without },
+    };
+  }
+  // Refused in a bot's conversation for what it mentions: Retry leaves out what `@` no longer
+  // offers there, as a room archived since the pick.
+  if (target._tag !== "conversation") return null;
+  const noLonger = namedNoLonger(
+    failure,
+    message.conversationMentions,
+    conversationMentionables(target.botId, [...bots.values()], [...rooms.values()]),
+  );
+  if (noLonger === null) return null;
+  return {
+    mentions: {
+      _tag: "not-mentionable",
+      names: noLonger.gone.map(
+        (of) =>
+          mentionLabel(of, message.labels, nameOfNamed) ??
+          t(of._tag === "bot" ? "bot.unknown" : "room.unknown"),
+      ),
+    },
+    readdressing: noLonger.without,
+  };
+}
+
+interface RowProps {
+  readonly item: TimelineItem;
+  readonly arriving: boolean;
+  readonly act: RowActs;
+  /** The room the timeline shows; null in a bot's conversation. */
+  readonly inRoom: RoomId | null;
+  /** Whether the operator reacts to messages here. */
+  readonly reacts: boolean;
+  readonly readOnly: ReadOnlyTimeline | undefined;
+  readonly flyFrom: RefObject<HTMLElement | null> | undefined;
+  /** Whether the operator's answer to the row's entry is on its way. */
+  readonly submitting?: boolean;
+  /** Whether a question card takes the operator's own words (`ShellData.freeAnswers`). */
+  readonly freeAnswers?: boolean;
+  /** Reply is offered on the message: whether the draft quotes all a message can. */
+  readonly replyFull?: boolean;
+  readonly openingHold?: OpeningHold | null;
+  readonly recordScreen?: RecordScreen;
+  readonly refusal?: Refusal | null;
+  readonly secrets?: SecretsAccess;
+  readonly connectorApp?: ConnectorAppAccess;
+  readonly botApps?: BotAppAccess;
+  /** A turn's row: when the bot said what it said during the turn (`saidDuring`). */
+  readonly saidAt?: ReadonlyArray<number>;
+  readonly steps?: ReadonlyArray<WorkStep> | null;
+  readonly live?: TurnBot | null;
+}
+
+/**
+ * One row of a timeline. It is drawn again only when what it shows changed:
+ * its entry, its place in a group, or what the timeline offers on it.
+ */
+const TimelineRow = memo(function TimelineRow({
+  item,
+  arriving,
+  act,
+  inRoom,
+  reacts,
+  readOnly,
+  flyFrom,
+  submitting = false,
+  freeAnswers = false,
+  replyFull,
+  openingHold = null,
+  recordScreen,
+  refusal = null,
+  secrets,
+  connectorApp,
+  botApps,
+  saidAt = [],
+  steps = null,
+  live = null,
+}: RowProps) {
+  const ctx = usePresentation();
+  const profiles = useBotProfiles();
+  // What is not a message settles in as it mounts; a message moves itself.
+  const settles = cn(arriving && "arrive origin-bottom-left");
+  switch (item.kind) {
+    case "divider":
+      return (
+        <div className={settles}>
+          <TimeDivider at={item.at} />
+        </div>
+      );
+    case "work": {
+      const { fold } = item;
+      return (
+        <div
+          {...(fold === null ? {} : { "data-seen-id": fold.id })}
+          className={cn(arriving && "arrive-pop origin-left")}
+        >
+          <WorkFold
+            fold={fold}
+            live={live}
+            saidAt={saidAt}
+            steps={steps}
+            onOpenImage={(id) => act.intents().openWorkImage(id)}
+            onOpenChange={(open) => {
+              if (fold === null) return;
+              if (open) act.intents().openWorkFold(fold.id);
+              else act.intents().closeWorkFold(fold.id);
+            }}
+          />
+        </div>
+      );
+    }
+    case "app":
+      return (
+        <div data-seen-id={item.id} className={settles}>
+          {connectorApp !== undefined && <ConnectorAppBlock app={item.app} access={connectorApp} />}
+        </div>
+      );
+    case "bot-app": {
+      const { entry } = item;
+      return (
+        <div data-seen-id={entry.id} className={settles}>
+          {botApps !== undefined && (
+            <BotAppBlock app={entry.app} madeBy={entry.author.botId} access={botApps} />
+          )}
+        </div>
+      );
+    }
+    case "event":
+      return (
+        <div data-seen-id={latestOfLine(item.line).id} className={settles}>
+          <EventLine
+            line={item.line}
+            room={inRoom}
+            onOpenRoutine={(routineId) => act.intents().openRoutine(routineId)}
+            onOpenPair={act.openPair}
+            onOpenRoom={act.openRoom}
+            onOpenAppVersions={(appId) =>
+              act.intents().botApps.show({ _tag: "app", appId, versions: true })
+            }
+          />
+        </div>
+      );
+    case "unknown":
+      return (
+        <div data-seen-id={item.id} className={settles}>
+          <NeedsUpdateLine />
+        </div>
+      );
+    case "message": {
+      const { message } = item;
+      // A room message highlights only whom it addressed, and one in a bot's conversation what
+      // it mentions, by the names they were picked by when known: the server's entry keeps no
+      // names picked, so what it mentions goes by its name now.
+      const nameOf = (botId: BotId) => ctx.botName(botId) ?? undefined;
+      const labels = message._tag === "outgoing" ? message.labels : [];
+      const mentionable =
+        inRoom === null
+          ? conversationMentionNames(message.conversationMentions, labels, (named) =>
+              named._tag === "bot"
+                ? nameOf(named.botId)
+                : (ctx.roomName(named.roomId) ?? undefined),
+            )
+          : mentionedNames(message.mentions, labels, nameOf);
+      // One element, under one key, from Send to the server's entry, so nothing in the bubble
+      // loses focus when the entry arrives; the entry id it gains then makes it count toward the
+      // read mark.
+      if (message._tag === "outgoing") {
+        return (
+          <div>
+            <MessageBubble
+              message={message}
+              position={item.position}
+              arriving={arriving}
+              {...(flyFrom === undefined ? {} : { flyFrom })}
+              mentionable={mentionable}
+              onOpenAttachment={(attachment) => act.intents().openAttachment(attachment)}
+              onRetry={() =>
+                refusal === null
+                  ? act.intents().resendMessage(message.commandId)
+                  : act.intents().resendMessage(message.commandId, refusal.readdressing)
+              }
+              onDiscard={() => act.intents().discardMessage(message.commandId)}
+              {...(refusal === null
+                ? {}
+                : {
+                    refusedMentions: refusal.mentions,
+                    ...(refusal.retryLabel === undefined ? {} : { retryLabel: refusal.retryLabel }),
+                  })}
+            />
+          </div>
+        );
+      }
+      const { author } = message;
+      return (
+        <div data-seen-id={message.id}>
+          <MessageBubble
+            message={message}
+            position={item.position}
+            arriving={arriving}
+            tint={
+              author._tag === "bot" ? (profiles.get(author.botId)?.profile.avatar ?? null) : null
+            }
+            speaker={inRoom === null || author._tag !== "bot" ? null : author.botId}
+            mentionable={mentionable}
+            onOpenAttachment={(attachment) => act.intents().openAttachment(attachment)}
+            onRetry={() => act.intents().retryMessage(message.id)}
+            {...(reacts
+              ? {
+                  onReact: (emoji: ReactionEmoji | null) => act.intents().react(message.id, emoji),
+                }
+              : {})}
+            {...(replyFull === undefined || !isQuotable(message)
+              ? {}
+              : { reply: { onReply: () => act.quote(replyTo(message)), full: replyFull } })}
+            {...(recordScreen === undefined ? {} : { recordScreen })}
+            {...(readOnly === undefined ? {} : { readOnlyActions: readOnly.actions(message) })}
+            submitting={submitting}
+            openingHold={openingHold}
+          />
+          {readOnly?.under?.(message)}
+        </div>
+      );
+    }
+    case "card": {
+      const { entry } = item;
+      return (
+        <div data-seen-id={entry.id} className={settles}>
+          <Card
+            entry={entry}
+            submitting={submitting}
+            freeAnswers={freeAnswers}
+            act={act.intents}
+            secrets={secrets}
+          />
+          {readOnly !== undefined && awaitsAnswer(entry) && (
+            <p className="mt-1.5 flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
+              <Icon icon={InfoIcon} size="sm" />
+              {readOnly.cardNote}
+            </p>
+          )}
+        </div>
+      );
+    }
+  }
+}, sameRowProps);
+
+/** `keys`, which must name every key of `T`: a key left out fails to type. */
+const everyKey =
+  <T,>() =>
+  <const K extends ReadonlyArray<keyof T>>(
+    keys: K & ([Exclude<keyof T, K[number]>] extends [never] ? unknown : never),
+  ): K =>
+    keys;
+
+/** Every prop of a row, which `sameRowProps` compares. */
+const ROW_PROPS = everyKey<RowProps>()([
+  "item",
+  "arriving",
+  "act",
+  "inRoom",
+  "reacts",
+  "readOnly",
+  "flyFrom",
+  "submitting",
+  "freeAnswers",
+  "replyFull",
+  "openingHold",
+  "recordScreen",
+  "refusal",
+  "secrets",
+  "connectorApp",
+  "botApps",
+  "saidAt",
+  "steps",
+  "live",
+]);
+
+/** Whether a row would draw the same: the same entries in the same place, offered the same. */
+function sameRowProps(before: RowProps, after: RowProps): boolean {
+  for (const key of ROW_PROPS) {
+    if (key === "item") {
+      if (!sameItem(before.item, after.item)) return false;
+    } else if (key === "saidAt") {
+      if (!sameNumbers(before.saidAt ?? [], after.saidAt ?? [])) return false;
+    } else if (!Object.is(before[key], after[key])) return false;
+  }
+  return true;
+}
+
+const sameNumbers = (a: ReadonlyArray<number>, b: ReadonlyArray<number>) =>
+  a.length === b.length && a.every((n, i) => n === b[i]);
+
+/**
+ * Whether two rows show the same: each row is made afresh whenever the
+ * conversation's rows are, but what it holds comes from entries the
+ * conversation keeps until they change.
+ */
+function sameItem(a: TimelineItem, b: TimelineItem): boolean {
+  if (a === b) return true;
+  if (a.key !== b.key) return false;
+  switch (a.kind) {
+    case "divider":
+      return b.kind === "divider" && DateTime.toEpochMillis(a.at) === DateTime.toEpochMillis(b.at);
+    case "message":
+      return b.kind === "message" && a.message === b.message && a.position === b.position;
+    case "card":
+      return b.kind === "card" && a.entry === b.entry;
+    case "event":
+      return b.kind === "event" && sameLine(a.line, b.line);
+    case "work":
+      return b.kind === "work" && a.fold === b.fold && a.live === b.live;
+    case "app":
+      return b.kind === "app" && a.app === b.app && a.id === b.id && a.order === b.order;
+    case "bot-app":
+      return b.kind === "bot-app" && a.entry === b.entry;
+    case "unknown":
+      return b.kind === "unknown" && a.id === b.id && a.order === b.order;
+  }
+}
+
+const sameEntries = <T,>(a: ReadonlyArray<T>, b: ReadonlyArray<T>) =>
+  a.length === b.length && a.every((entry, i) => entry === b[i]);
+
+/** Whether two lines tell the same entries: a joined line is made afresh each time. */
+function sameLine(a: LineOfEvents, b: LineOfEvents): boolean {
+  if (a === b) return true;
+  if (a._tag === "teammates")
+    return b._tag === "teammates" && sameEntries(a.run.entries, b.run.entries);
+  if (a._tag === "routines") return b._tag === "routines" && sameEntries(a.changes, b.changes);
+  return b._tag === a._tag && "entry" in b && a.entry === b.entry;
+}
+
 /** One card or notice: what the bot asks of the operator, or something that stopped. */
 function Card({
   entry,
   submitting,
   freeAnswers,
-  intents,
+  act,
   secrets,
 }: {
   entry: CardEntry;
-  submitting: TimelineProps["submitting"];
+  /** Whether the operator's answer to it is on its way. */
+  submitting: boolean;
+  /** Whether a question takes the operator's own words (`ShellData.freeAnswers`). */
   freeAnswers: boolean;
-  intents: TimelineIntents;
-  secrets: SecretsAccess;
+  /** What the operator can do from the timeline, as it is when they do it. */
+  act: () => TimelineIntents;
+  /** The operator's secrets, for a bot's ask for one. */
+  secrets: SecretsAccess | undefined;
 }) {
   switch (entry._tag) {
     case "question":
       return (
         <QuestionCard
           entry={entry}
-          onAnswer={(answers) => intents.answerQuestion(entry.id, answers)}
-          onDismiss={() => intents.dismissQuestion(entry.id)}
-          submitting={submitting(entry.id)}
+          onAnswer={(answers) => act().answerQuestion(entry.id, answers)}
+          onDismiss={() => act().dismissQuestion(entry.id)}
+          submitting={submitting}
           freeAnswers={freeAnswers}
         />
       );
@@ -596,75 +878,77 @@ function Card({
       return (
         <ApprovalCard
           entry={entry}
-          onDecide={(decision) => intents.decideApproval(entry.id, decision)}
-          submitting={submitting(entry.id)}
+          onDecide={(decision) => act().decideApproval(entry.id, decision)}
+          submitting={submitting}
         />
       );
     case "secret-request":
       return (
         <SecretRequestCard
           entry={entry}
-          onProvide={(answer) => intents.provideSecret(entry.id, answer)}
-          onDecline={() => intents.declineSecret(entry.id)}
-          submitting={submitting(entry.id)}
+          onProvide={(answer) => act().provideSecret(entry.id, answer)}
+          onDecline={() => act().declineSecret(entry.id)}
+          submitting={submitting}
         />
       );
     case "browser-help":
       return (
         <BrowserHelpCard
           entry={entry}
-          onOpen={() => intents.openBrowserHelp(entry)}
-          onDone={() => intents.answerBrowserHelp(entry.id, "done")}
-          onDecline={() => intents.answerBrowserHelp(entry.id, "declined")}
-          submitting={submitting(entry.id)}
+          onOpen={() => act().openBrowserHelp(entry)}
+          onDone={() => act().answerBrowserHelp(entry.id, "done")}
+          onDecline={() => act().answerBrowserHelp(entry.id, "declined")}
+          submitting={submitting}
         />
       );
     case "secret-ask":
       return (
-        <SecretAskCard
-          entry={entry}
-          secrets={askAccessOf(secrets)}
-          onDecline={() => intents.declineSecretAsk(entry.id)}
-          submitting={submitting(entry.id)}
-        />
+        secrets !== undefined && (
+          <SecretAskCard
+            entry={entry}
+            secrets={askAccessOf(secrets)}
+            onDecline={() => act().declineSecretAsk(entry.id)}
+            submitting={submitting}
+          />
+        )
       );
     case "connector-auth":
-      return <ConnectorAuthCard entry={entry} onSignIn={() => intents.signInConnector(entry)} />;
+      return <ConnectorAuthCard entry={entry} onSignIn={() => act().signInConnector(entry)} />;
     case "connector-input":
       return (
         <ConnectorInputCard
           entry={entry}
-          onAnswer={(answer) => intents.answerConnectorInput(entry.id, answer)}
-          onOpenPage={intents.openConnectorPage}
-          submitting={submitting(entry.id)}
+          onAnswer={(answer) => act().answerConnectorInput(entry.id, answer)}
+          onOpenPage={(url) => act().openConnectorPage(url)}
+          submitting={submitting}
         />
       );
     case "connector-ask":
       return (
         <ConnectorAskCard
           entry={entry}
-          setup={intents.connectorAskSetup}
-          onAllow={(client) => intents.allowConnectorAsk(entry.id, client)}
-          onDecline={() => intents.declineConnectorAsk(entry.id)}
-          onOpenPage={intents.openConnectorPage}
-          submitting={submitting(entry.id)}
+          setup={(listing) => act().connectorAskSetup(listing)}
+          onAllow={(client) => act().allowConnectorAsk(entry.id, client)}
+          onDecline={() => act().declineConnectorAsk(entry.id)}
+          onOpenPage={(url) => act().openConnectorPage(url)}
+          submitting={submitting}
         />
       );
     case "bot-app-delete":
       return (
         <AppDeleteCard
           entry={entry}
-          onDelete={() => intents.answerAppDelete(entry.id, true)}
-          onKeep={() => intents.answerAppDelete(entry.id, false)}
-          submitting={submitting(entry.id)}
+          onDelete={() => act().answerAppDelete(entry.id, true)}
+          onKeep={() => act().answerAppDelete(entry.id, false)}
+          submitting={submitting}
         />
       );
     case "browser-extension":
       return (
         <ExtensionAskCard
           entry={entry}
-          onAnswer={(yes) => intents.answerExtension(entry.id, yes)}
-          submitting={submitting(entry.id)}
+          onAnswer={(yes) => act().answerExtension(entry.id, yes)}
+          submitting={submitting}
         />
       );
     case "routine-change":
@@ -700,9 +984,9 @@ function Card({
           owner={entry.author.botId}
           steps={[]}
           run={run}
-          submitting={submitting(entry.id)}
+          submitting={submitting}
           onAnswer={(step, choice, note) =>
-            intents.routineCard(entry.id, entry.name, {
+            act().routineCard(entry.id, entry.name, {
               _tag: "answer",
               runId: run.id,
               step,
@@ -710,10 +994,8 @@ function Card({
               note,
             })
           }
-          onRetry={() =>
-            intents.routineCard(entry.id, entry.name, { _tag: "retry", runId: run.id })
-          }
-          onStop={() => intents.routineCard(entry.id, entry.name, { _tag: "stop", runId: run.id })}
+          onRetry={() => act().routineCard(entry.id, entry.name, { _tag: "retry", runId: run.id })}
+          onStop={() => act().routineCard(entry.id, entry.name, { _tag: "stop", runId: run.id })}
         />
       );
     }
@@ -721,10 +1003,10 @@ function Card({
       return (
         <NoticeLine
           entry={entry}
-          onRetry={() => intents.retryNotice(entry.id)}
+          onRetry={() => act().retryNotice(entry.id)}
           onOpenConversation={() => {
             if (entry.notice._tag === "waiting-in-conversation") {
-              intents.openConversation(entry.notice.botId);
+              act().openConversation(entry.notice.botId);
             }
           }}
         />

@@ -19,6 +19,7 @@ import {
   tellsStory,
   workExamples,
   workTurn,
+  numberFormat,
 } from "@j3-bots/client-runtime/presentation";
 import { avatarCast, stage } from "@j3-bots/design-tokens";
 import { type IntentResult, refusedWith, type ServerUpdateView } from "@j3-bots/client-runtime";
@@ -513,7 +514,7 @@ function Preparing({
           {line}
           {share !== null && (
             <span aria-hidden className="tabular-nums">
-              {new Intl.NumberFormat(locale, { style: "percent" }).format(share)}
+              {numberFormat(locale, { style: "percent" }).format(share)}
             </span>
           )}
         </span>

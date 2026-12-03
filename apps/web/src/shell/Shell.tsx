@@ -98,6 +98,7 @@ import { recordScreenIn } from "../components/RecordOffer";
 import { TelegramButton } from "../components/telegram/TelegramButton";
 import { telegramDetails, telegramHistory } from "../components/telegram/deferred";
 import { Timeline, type TimelineIntents } from "../components/Timeline";
+import { EarlierEntries } from "../components/EarlierEntries";
 import { scrollToEnd, ToLatest } from "../components/ToLatest";
 import { tintOf } from "../lib/botTint";
 import { onboarding } from "../onboarding/deferred";
@@ -621,13 +622,26 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   // The open conversation's timeline: what the operator can see of it, they have read; what
   // arrives at its end settles in, and is counted while they read above it.
   const shownTarget = item === null ? null : rosterTarget(rosterKeyOf(item));
-  const { rows, folds, arrived, end, waitingOn, waitingPlace } = useConversationView({
+  const {
+    rows,
+    drawnRows,
+    earlier,
+    reveal,
+    folds,
+    arrived,
+    end,
+    waitingOn,
+    waitingPlace,
+    goToEntry,
+  } = useConversationView({
     selectionKey,
     target: shownTarget,
     view: shownTarget === null ? null : data.conversation(shownTarget),
     bot: item?._tag === "bot" ? item.bot : null,
     timeline,
     markRead: intents.markRead,
+    loadOlder: intents.loadOlder,
+    revealEntry: intents.revealEntry,
   });
   // While it is out of view the pill stands over the end: the timeline keeps its last entry clear of it.
   const toCard = waitingPlace === "above" || waitingPlace === "below";
@@ -858,11 +872,6 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
     const telegramSummary =
       item._tag === "bot" && data.telegram.supported ? (item.telegram ?? null) : null;
     const browserBot = item._tag === "bot" ? item.bot : null;
-    const goToEntry = (entryId: EntryId) => {
-      const card = timeline?.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(entryId)}"]`);
-      card?.scrollIntoView({ block: "center" });
-      card?.focus({ preventScroll: true });
-    };
     conversation = (
       <>
         <ConversationHeader
@@ -931,28 +940,15 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
                 className={cn(
                   "mx-auto flex w-full max-w-(--layout-text-column) flex-col px-3 py-4 @tablet:px-6",
                   // The bot fills what the entries leave of the view, over them.
-                  item._tag === "bot" && !view.hasOlder && "grow",
+                  item._tag === "bot" && earlier === null && "grow",
                   toCard && "pb-14",
                 )}
               >
                 {/* Where the conversation begins, the bot it is with, as before anything was said. */}
-                {item._tag === "bot" && view.phase === "ready" && !view.hasOlder && (
+                {item._tag === "bot" && view.phase === "ready" && earlier === null && (
                   <ConversationStart bot={item.bot} lastEntry={item.lastEntry} />
                 )}
-                {view.hasOlder && (
-                  <div className="flex justify-center pb-2">
-                    <Button
-                      variant="ghost-muted"
-                      size="sm"
-                      aria-disabled={view.loadingOlder}
-                      onClick={() => {
-                        if (!view.loadingOlder) intents.loadOlder(target);
-                      }}
-                    >
-                      {view.loadingOlder ? t("timeline.loadingOlder") : t("timeline.loadOlder")}
-                    </Button>
-                  </div>
-                )}
+                {earlier !== null && <EarlierEntries scroller={timeline} earlier={earlier} />}
                 <AppStageProvider
                   key={rosterKeyText(key)}
                   area={appArea}
@@ -966,7 +962,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
                   }
                 >
                   <Timeline
-                    rows={rows}
+                    rows={drawnRows}
                     room={item._tag === "room" ? item.room : null}
                     workSteps={data.workSteps}
                     submitting={data.submitting}
@@ -982,10 +978,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
                     onOpenPair={navigation.openPair}
                     onOpenRoom={(roomId) => navigation.select({ _tag: "room", roomId })}
                     onOpenBot={(botId) => navigation.select({ _tag: "bot", botId })}
-                    quotes={{
-                      reveal: (entryId) => intents.revealEntry(target, entryId),
-                      drafting,
-                    }}
+                    quotes={{ reveal, drafting }}
                     recordScreen={writes ? recordScreenIn(intents.recordScreen, target) : null}
                     openAt={!telegramOpen && view.phase === "ready" ? navigation.at : null}
                   />

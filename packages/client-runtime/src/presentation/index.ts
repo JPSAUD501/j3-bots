@@ -518,6 +518,7 @@ export {
   millisBetween,
   shortDuration,
 } from "./time.ts";
+export { dateTimeFormat, listFormat, numberFormat } from "./intl.ts";
 export {
   type CardEntry,
   type TrackChangeEntry,

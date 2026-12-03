@@ -32,6 +32,10 @@
       "types": "./src/home/windowsAcl.ts",
       "import": "./src/home/windowsAcl.ts"
     },
+    "./admin-client": {
+      "types": "./src/admin/AdminClient.ts",
+      "import": "./src/admin/AdminClient.ts"
+    },
     "./testing": {
       "types": "./src/testing/index.ts",
       "import": "./src/testing/index.ts"
