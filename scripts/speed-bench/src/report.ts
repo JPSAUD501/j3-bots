@@ -39,6 +39,7 @@ export const Report = Schema.Struct({
     rooms: Schema.Int,
     entries: Schema.Int,
   }),
+  /** The runs of each profile that finished. */
   runs: Schema.Record(Schema.String, Schema.Int),
   metrics: Schema.Record(Schema.String, Metric),
 });

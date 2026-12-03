@@ -142,14 +142,23 @@ const runCommand = async () => {
     NodePath.join(paths.results, `${stamp}-server.log`),
   );
   const samples = new Samples();
+  const completed: Partial<Record<ProfileName, number>> = {};
   try {
     await engineReady(server.origin, fixture);
     for (const [name, count] of Object.entries(runs)) {
       if (!isProfileName(name)) continue;
       for (let run = 0; run < count; run++) {
         console.log(`${name}: run ${run + 1} of ${count}…`);
-        await runFlows(paths, fixture, server.origin, name, samples);
+        // A run whose browser crashed, as one can on a machine short of
+        // memory, is left out; the timings it took before stay.
+        try {
+          await runFlows(paths, fixture, server.origin, name, samples);
+          completed[name] = (completed[name] ?? 0) + 1;
+        } catch (error) {
+          console.error(`${name}: run ${run + 1} failed and is left out:`, error);
+        }
       }
+      if ((completed[name] ?? 0) === 0) throw new Error(`Every ${name} run failed.`);
     }
     if (!values["no-server"]) {
       console.log("Server timings…");
@@ -184,7 +193,7 @@ const runCommand = async () => {
       rooms: fixture.rooms,
       entries: fixture.entries,
     },
-    runs,
+    runs: completed,
     metrics: samples.summary(),
   };
   const out =
