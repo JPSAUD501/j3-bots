@@ -3,7 +3,7 @@
 import * as NodeHttp from "node:http";
 import * as NodeHttps from "node:https";
 import type * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
-import { MAX_TEMPLATE_FILE_SIZE } from "@j3-bots/contracts";
+import { HTTP_PATHS, MAX_TEMPLATE_FILE_SIZE } from "@j3-bots/contracts";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -44,9 +44,53 @@ const WEBSOCKET_CLOSE_MILLIS = 2_000;
  */
 export const MAX_SOCKET_MESSAGE_BYTES = 4 * MAX_TEMPLATE_FILE_SIZE;
 
+/**
+ * The RPC sockets' messages are deflated, each on its own, when the client
+ * offers `permessage-deflate` (decision 0154): a roster, a conversation's
+ * snapshot or a page of history is 20 to 100 KiB of JSON and goes out at a
+ * fifth of that. Messages under 1 KiB go as they are, since deflating them
+ * saves less than it costs.
+ */
+const DEFLATE_THRESHOLD_BYTES = 1_024;
+
+/**
+ * zlib's level 3: on the conversations' own messages, half the work of its
+ * default (6) for 10 % more bytes, which a Raspberry Pi feels and a phone's
+ * link hardly does (docs/operations/performance.md, "Socket compression").
+ */
+const DEFLATE_LEVEL = 3;
+
+/**
+ * The sockets whose messages are deflated: those that carry Effect RPC's
+ * JSON to a client. The others carry JPEG pictures, audio or a few small
+ * frames, which deflate cannot shrink or need not.
+ */
+const DEFLATED_SOCKETS: ReadonlySet<string> = new Set([
+  HTTP_PATHS.rpc,
+  HTTP_PATHS.telegramMiniAppSocket,
+]);
+
 const websocket: WebSocketOptions = {
   closeTimeout: WEBSOCKET_CLOSE_MILLIS,
   maxPayload: MAX_SOCKET_MESSAGE_BYTES,
+  perMessageDeflate: {
+    threshold: DEFLATE_THRESHOLD_BYTES,
+    // No window kept between messages, either way: what one message says
+    // never shapes the size of the next.
+    serverNoContextTakeover: true,
+    clientNoContextTakeover: true,
+    zlibDeflateOptions: { level: DEFLATE_LEVEL },
+  },
+};
+
+/**
+ * Takes the `permessage-deflate` offer off an upgrade to a socket that is not
+ * deflated. `ws` decides per server, not per path, and one server upgrades
+ * every socket; without an offer, it answers with none.
+ */
+const offerOnlyWhereItPays = (request: NodeHttp.IncomingMessage) => {
+  const path = (request.url ?? "/").split("?", 1)[0] ?? "/";
+  if (!DEFLATED_SOCKETS.has(path)) delete request.headers["sec-websocket-extensions"];
 };
 
 /**
@@ -103,6 +147,7 @@ export const layer = Layer.unwrap(
         onSome: ({ cert, key }) => NodeHttps.createServer({ cert, key }),
       });
       if (privateOnly) guardConnections(server, isPrivateAddress);
+      server.prependListener("upgrade", offerOnlyWhereItPays);
       return server;
     };
     return report(

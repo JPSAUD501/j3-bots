@@ -114,6 +114,9 @@ const webLinks = WebLinks.start();
 // Before `ready`, as Electron requires. `standard` and `secure` make the page
 // a secure context with a real origin, so Web Locks, BroadcastChannel and
 // IndexedDB behave as on an HTTPS site (as T3 Code registers its own scheme).
+// `codeCache` keeps V8's compiled code for the client's scripts between
+// launches, as Chromium does for an HTTPS site; Electron keeps it for a
+// custom scheme only when asked, and only for a standard one.
 protocol.registerSchemesAsPrivileged([
   {
     scheme: SCHEME,
@@ -123,6 +126,7 @@ protocol.registerSchemesAsPrivileged([
       supportFetchAPI: true,
       corsEnabled: true,
       stream: true,
+      codeCache: true,
     },
   },
 ]);

@@ -5,6 +5,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { useSyncExternalStore } from "react";
 import { drawLook, keepLook, LOOK_KEY, lookFrom, storedLook, type ThemeLook } from "../themes/look";
+import { LANGUAGE_KEY } from "./keys";
 
 /**
  * The appearance this browser shows, the theme it picked and its language.
@@ -22,7 +23,7 @@ const AppearanceChoice = Schema.Literals(["system", "light", "dark"]);
 const LanguageChoice = Schema.Literals(["system", ...LANGUAGES]);
 export type LanguageChoice = typeof LanguageChoice.Type;
 
-const KEYS = { appearance: "j3:appearance", language: "j3:language", theme: "j3:theme" } as const;
+const KEYS = { appearance: "j3:appearance", language: LANGUAGE_KEY, theme: "j3:theme" } as const;
 
 interface Preferences {
   readonly appearance: Appearance;

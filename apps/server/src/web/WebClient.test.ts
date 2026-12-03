@@ -69,12 +69,20 @@ const fixture = Effect.fn("fixture")(function* (linkedIndex: boolean) {
 });
 
 /** Runs `effect` against a server with the client's routes and one API route. */
-const serving = <A, E>(
+const serving = <A, E, E2 = never>(
   effect: Effect.Effect<A, E, HttpClient.HttpClient | HttpServer.HttpServer>,
-  { linkedIndex = false } = {},
+  {
+    linkedIndex = false,
+    prepare,
+  }: {
+    readonly linkedIndex?: boolean;
+    /** Adds to the build before it is served. */
+    readonly prepare?: (root: string) => Effect.Effect<unknown, E2>;
+  } = {},
 ) =>
   Effect.gen(function* () {
     const root = yield* fixture(linkedIndex);
+    if (prepare !== undefined) yield* prepare(root);
     const app = Layer.mergeAll(
       WebClient.routes(root),
       HttpRouter.add("GET", "/api/server", HttpServerResponse.text("api")),
@@ -283,6 +291,56 @@ it.layer(NodeServices.layer)("web client", (it) => {
           }
         }),
       ),
+  );
+
+  it.effect(
+    "sends the copy the build stored compressed, in the encoding the browser wants most",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        // Stored at a quality the server never compresses at, so its bytes are the build's own.
+        const stored = {
+          br: NodeZlib.brotliCompressSync(CHUNK, {
+            params: { [NodeZlib.constants.BROTLI_PARAM_QUALITY]: 4 },
+          }),
+          gzip: NodeZlib.gzipSync(CHUNK, { level: 1 }),
+        };
+        const target = "/assets/chunk-C5d6e7f8.js";
+        yield* serving(
+          Effect.gen(function* () {
+            const plain = yield* fetched(target, {});
+            for (const [acceptEncoding, coding] of [
+              ["gzip, deflate, br", "br"],
+              ["br;q=0.5, gzip", "gzip"],
+              ["br;q=0, *", "gzip"],
+            ] as const) {
+              const sent = yield* fetched(target, { "accept-encoding": acceptEncoding });
+              assert.strictEqual(sent.headers["content-encoding"], coding);
+              assert.isTrue(sent.body.equals(stored[coding]));
+              assert.strictEqual(sent.headers["content-length"], String(stored[coding].length));
+              assert.strictEqual(sent.headers["content-type"], "text/javascript; charset=utf-8");
+              assert.strictEqual(
+                sent.headers["cache-control"],
+                "public, max-age=31536000, immutable",
+              );
+              assert.strictEqual(sent.headers["etag"], plain.headers["etag"]);
+              const again = yield* fetched(target, {
+                "accept-encoding": acceptEncoding,
+                "if-none-match": plain.headers["etag"],
+              });
+              assert.strictEqual(again.status, 304);
+            }
+          }),
+          {
+            prepare: (root) =>
+              Effect.all([
+                fs.writeFile(path.join(root, `${target}.br`), stored.br),
+                fs.writeFile(path.join(root, `${target}.gz`), stored.gzip),
+              ]),
+          },
+        );
+      }),
   );
 
   it.effect("answers 404 for a missing file and an unknown API path, never the app", () =>
