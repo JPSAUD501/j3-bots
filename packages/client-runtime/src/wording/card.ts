@@ -5,6 +5,7 @@ import { littleOnesAtWork } from "../presentation/turnWork.ts";
 import { calendarDaysAgo, formatAt } from "../presentation/time.ts";
 import { type PresentationContext, presenceLine, usageLimitText } from "./status.ts";
 import { timeInSentence, type TimeContext } from "./time.ts";
+import { listFormat } from "../presentation/intl.ts";
 
 /**
  * Where a bot stands, as its card's dot says (decision 0102): at work, waiting
@@ -150,10 +151,10 @@ function roomsLine(rooms: ReadonlyArray<Room>, ctx: PresentationContext): CardLi
     text:
       more === 0
         ? ctx.i18n.t("card.rooms", {
-            rooms: new Intl.ListFormat(locale, { type: "conjunction" }).format(quoted),
+            rooms: listFormat(locale, { type: "conjunction" }).format(quoted),
           })
         : ctx.i18n.plural("card.rooms.more", more, {
-            rooms: new Intl.ListFormat(locale, { type: "unit" }).format(quoted),
+            rooms: listFormat(locale, { type: "unit" }).format(quoted),
           }),
   };
 }

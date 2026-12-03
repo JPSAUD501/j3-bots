@@ -10,7 +10,7 @@ import {
 } from "@j3-bots/contracts";
 import { PencilIcon, QuoteIcon, ReplyIcon, XIcon } from "lucide-react";
 import { createContext, type ReactNode, use, useState } from "react";
-import { useBots, useI18n } from "../app/context";
+import { useBotProfiles, useI18n } from "../app/context";
 import { cn } from "../lib/cn";
 import { touchTarget } from "../lib/touchTarget";
 import { FaceOf } from "./avatar/FaceOf";
@@ -33,7 +33,7 @@ export const OpenQuote = createContext<GoToQuote | null>(null);
  */
 function useAuthor(quote: MessageQuote) {
   const { t } = useI18n();
-  const bots = useBots();
+  const bots = useBotProfiles();
   const { author } = quote;
   const name =
     author._tag === "operator"

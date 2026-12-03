@@ -17,6 +17,7 @@ import {
   scheduleInWords,
 } from "./schedule.ts";
 import type { PresentationContext } from "./status.ts";
+import { listFormat, numberFormat } from "../presentation/intl.ts";
 
 /** The glyph a line leads with when no bot's face does. */
 export type EventIcon =
@@ -167,7 +168,7 @@ function teammateWords(run: TeammateRun, ctx: PresentationContext): Pieces {
       ctx.botName(pair.peer) ??
       i18n.t(opens && index === 0 ? "bot.unknown" : "eventLine.deletedBot"),
   );
-  const list = new Intl.ListFormat(i18n.locale, { type: "conjunction" }).formatToParts(names);
+  const list = listFormat(i18n.locale, { type: "conjunction" }).formatToParts(names);
   const runs: EventRun[] = [];
   let at = 0;
   const add = (text: string, strong: boolean) => {
@@ -363,7 +364,7 @@ function linePieces(line: EventLine, ctx: PresentationContext): Pieces {
           {
             bot: bot ?? i18n.t("bot.unknown"),
             name: app.name,
-            version: new Intl.NumberFormat(i18n.locale).format(app.version),
+            version: numberFormat(i18n.locale).format(app.version),
           },
           ["version"],
         ),

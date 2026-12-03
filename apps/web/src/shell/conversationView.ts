@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Bot, EntryOrder, EntryTarget } from "@j3-bots/contracts";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   arrivalCounts,
   buildTimeline,
@@ -9,6 +9,7 @@ import {
   withLiveTurn,
 } from "@j3-bots/client-runtime/presentation";
 import { useArrivals, useConversationEnd } from "@j3-bots/client-runtime/react";
+import { holdAvatars } from "../components/avatar/ticker";
 import { scrollToEnd, useScrollFollow } from "../components/ToLatest";
 import { useCardPlace } from "../lib/useCardPlace";
 import { useSeenEntries } from "../lib/useSeenEntries";
@@ -40,6 +41,7 @@ export function useConversationView({
   readonly markRead: (target: EntryTarget, through: EntryOrder) => void;
 }) {
   const items = view?.items ?? null;
+  useStillWhileOpening(selectionKey, view !== null && view.phase !== "loading");
   // What the operator can see of the open conversation, they have read.
   useSeenEntries(timeline, (ids) => {
     if (target === null || items === null) return;
@@ -67,4 +69,41 @@ export function useConversationView({
   const waitingOn = bot?.state._tag === "waiting" ? bot.state.entryId : null;
   const waitingPlace = useCardPlace(timeline, waitingOn);
   return { rows, folds, arrived, end, waitingOn, waitingPlace };
+}
+
+/**
+ * Holds the page's avatars still while the conversation `selectionKey` opens
+ * (`holdAvatars`): from when it is chosen until its entries are drawn
+ * (`drawn`) and the browser has a moment to spare, so the frames that would
+ * have moved the roster's faces go to the conversation.
+ */
+function useStillWhileOpening(selectionKey: string | null, drawn: boolean) {
+  // The conversation that last finished opening, so reading it again later holds nothing.
+  const opened = useRef<string | null>(null);
+  useEffect(() => {
+    if (selectionKey === null) {
+      opened.current = null;
+      return;
+    }
+    if (opened.current === selectionKey) return;
+    const release = holdAvatars();
+    if (!drawn) return release;
+    const done = () => {
+      opened.current = selectionKey;
+      release();
+    };
+    // Safari has no idle callback.
+    if (typeof window.requestIdleCallback === "function") {
+      const idle = window.requestIdleCallback(done, { timeout: 1500 });
+      return () => {
+        window.cancelIdleCallback(idle);
+        release();
+      };
+    }
+    const timer = window.setTimeout(done, 300);
+    return () => {
+      window.clearTimeout(timer);
+      release();
+    };
+  }, [selectionKey, drawn]);
 }
