@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  J3ClientProvider,
   type MemoryReading,
   type RoomSubmission,
   useBotFiles,
@@ -41,7 +40,6 @@ import { TEMPLATE_FILE_EXTENSION, TEMPLATE_MEDIA_TYPE, templateFileText } from "
 import { Dialog } from "@base-ui/react/dialog";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import {
-  Suspense,
   use,
   useEffect,
   useEffectEvent,
@@ -158,7 +156,7 @@ import { onAppLink } from "./appLinks";
 import { useAttachments } from "./attachments";
 import { appended, askedPage, askedText } from "./browserAsk";
 import { useCardIntents, useCardSubmitting } from "./cardIntents";
-import { client, server } from "./client";
+import { server, StartedClientProvider } from "./client";
 import { useComposerSource } from "./composer";
 import { openMicrophone } from "./microphone";
 import { isInView, useInView } from "./inView";
@@ -311,9 +309,11 @@ export function LiveSourceProvider({ children }: { children: ReactNode }) {
   // waits on the system's keyring: the window shows that it is starting
   // from its first paint.
   return (
-    <Suspense fallback={<StartingScreen />}>
-      <Connected origin={server}>{children}</Connected>
-    </Suspense>
+    <StartedClientProvider origin={server} starting={<StartingScreen />}>
+      <Notices>
+        <Gate origin={server}>{children}</Gate>
+      </Notices>
+    </StartedClientProvider>
   );
 }
 
@@ -478,16 +478,6 @@ function PairFromLink({
       }
       onCancel={onCancel}
     />
-  );
-}
-
-function Connected({ origin, children }: { origin: URL; children: ReactNode }) {
-  return (
-    <J3ClientProvider client={use(client(origin))}>
-      <Notices>
-        <Gate origin={origin}>{children}</Gate>
-      </Notices>
-    </J3ClientProvider>
   );
 }
 

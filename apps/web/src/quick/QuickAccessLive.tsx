@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { type ConnectionState, loadedList, targetKey } from "@j3-bots/client-runtime";
 import {
-  J3ClientProvider,
   useConnection,
   useConnectors,
   useConversation,
@@ -13,12 +12,12 @@ import {
 } from "@j3-bots/client-runtime/react";
 import type { AppTarget, BotId, EntryTarget } from "@j3-bots/contracts";
 import type { Destination } from "@j3-bots/desktop-bridge";
-import { use, useEffect, useEffectEvent, useLayoutEffect, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useState } from "react";
 import { OperatorTimeZone } from "../app/clock";
 import { useReportSaving } from "../live/appUpdate";
 import { useAttachments } from "../live/attachments";
 import { useCardIntents, useCardSubmitting } from "../live/cardIntents";
-import { client, server } from "../live/client";
+import { server, StartedClientProvider } from "../live/client";
 import { useComposerSource } from "../live/composer";
 import type { Desktop } from "../live/desktop";
 import { useInView } from "../live/inView";
@@ -76,9 +75,9 @@ export function QuickAccessLive({ app, solid }: { app: Desktop; solid: boolean }
   // No server named yet, or the bots moved away from this computer: nothing connects.
   if (server === null || app.moved !== null) return <Unavailable app={app} solid={solid} />;
   return (
-    <J3ClientProvider client={use(client(server))}>
+    <StartedClientProvider origin={server} starting={null}>
       <Connected app={app} origin={server} solid={solid} />
-    </J3ClientProvider>
+    </StartedClientProvider>
   );
 }
 
