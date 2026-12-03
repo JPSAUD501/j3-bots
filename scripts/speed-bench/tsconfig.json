@@ -1,0 +1,9 @@
+{
+  // A tool run by plain Node. The browser flows run functions inside the page, so the DOM's types too.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "lib": ["ESNext", "DOM", "DOM.Iterable"]
+  },
+  "include": ["src"]
+}

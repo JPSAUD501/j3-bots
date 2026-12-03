@@ -34,9 +34,9 @@ const StoredRoster = stored(RosterSnapshot);
 const StoredConversation = stored(CachedConversation);
 
 /** The entries a conversation's record keeps at most: as many as the server's first frame sends. */
-export const CACHED_ENTRIES = 100;
+const CACHED_ENTRIES = 100;
 /** The largest record, in UTF-16 code units: a conversation's is cut to its newest entries until it fits. */
-export const CACHED_RECORD_SIZE = 500_000;
+const CACHED_RECORD_SIZE = 500_000;
 /** The whole cache, in UTF-16 code units: the conversations written longest ago go first. */
 export const CACHE_SIZE = 4_000_000;
 /** The conversations the cache keeps at most, besides the roster. */
@@ -52,7 +52,7 @@ const conversationKey = (target: EntryTarget) => `conversation:${targetKey(targe
 /**
  * What the client keeps on the device to show before the server answers:
  * the latest roster, and the newest entries of the conversations it showed
- * last (decision 0154). A cold start draws them at once, marked stale, and
+ * last (decision 0155). A cold start draws them at once, marked stale, and
  * the server's answer then replaces the roster and resumes each conversation
  * from the sequence kept with it, so it sends only what changed.
  *

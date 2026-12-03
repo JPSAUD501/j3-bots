@@ -1,4 +1,4 @@
-# 0154: A client starts from a copy of what it last showed
+# 0155: A client starts from a copy of what it last showed
 
 **Status:** Accepted for 0.24.
 

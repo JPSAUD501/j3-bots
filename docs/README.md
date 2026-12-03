@@ -45,7 +45,7 @@ Decisions marked **Proposed** are recommendations waiting for the project owner'
 - [Reaching J3 Bots from elsewhere](operations/exposing.md): HTTPS, Tailscale, a domain through a proxy, `publicOrigin`, webhooks, a sign-in gate.
 - [A bot's browser, secrets and connectors](operations/browser-secrets-and-connectors.md): turning on a bot's browser, watching it and taking it over, the secrets you type for bots and the cards bots ask with, connecting a service, and what backups and updates do with each.
 - [A Google connector with your own app](operations/connector-google.md) and [a Slack one](operations/connector-slack.md) (drafts): registering the app, the addresses sign-ins return to, and giving J3 Bots its client.
-- [Performance](operations/performance.md): the budgets CI holds the web client's first load and a turn's traffic to, how to read and raise them, and checking a query's plan.
+- [Performance](operations/performance.md): the budgets CI holds the web client's first load and a turn's traffic to, how to read and raise them, checking a query's plan, and the speed bench that times the clients before and after a change.
 - [Releasing](operations/releasing.md): cutting a release of the desktop app and the server, what the release workflow may do, signing, and trying an update or an install locally.
 - [Releases](releases/README.md): where each release's notes and media are, and the notes of the releases before 0.18.0.
 - [Release media](operations/release-media.md): making a release's pictures and clips, and how large they may be.

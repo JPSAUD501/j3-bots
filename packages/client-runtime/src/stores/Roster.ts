@@ -281,7 +281,7 @@ const activeAt = (item: RosterItem) =>
  * the unread ones, then the pinned ones in the strip's order, then those
  * active most recently. Hidden ones are left out.
  */
-export const likelyNext = (
+const likelyNext = (
   items: ReadonlyArray<RosterItem>,
   strip: Pins | null,
   count: number,
