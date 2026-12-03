@@ -35,7 +35,7 @@ export function useScrollMemory(
     if (timeline === null || key === null || !shown || restored.current === timeline) return;
     restored.current = timeline;
     const at = remembered.get(key);
-    if (at !== undefined) timeline.scrollTop = at;
+    if (at !== undefined) timeline.scrollTo({ top: at, behavior: "instant" });
   }, [timeline, key, shown]);
   useEffect(() => {
     if (timeline === null || key === null) return;

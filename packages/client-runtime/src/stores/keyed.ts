@@ -92,7 +92,7 @@ export const makeKeyed = <I, V>(
   };
 
   const closeIdle = () => {
-    for (const [key, entry] of [...idle]) closeOne(key, entry);
+    for (const [key, entry] of idle) closeOne(key, entry);
   };
 
   return {
