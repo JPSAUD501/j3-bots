@@ -304,7 +304,7 @@ export function T3CodeView({
           onConnect={() => onConnect("here")}
         />
         {problem !== null && connecting === null && (
-          <p role="alert" className="text-sm text-blocked">
+          <p role="alert" className="text-xs text-blocked">
             {problem}
           </p>
         )}
@@ -418,7 +418,7 @@ function FoundHere({
   switch (here._tag) {
     case "found":
       return (
-        <div className="flex flex-col gap-3 rounded-lg border border-border p-3">
+        <div className="flex flex-col gap-3 rounded-md border border-border px-3 py-2">
           <T3CodeRow
             title={`${t("settings.t3code.version", { version: here.version })} · ${here.label}`}
             where={where}
@@ -526,7 +526,7 @@ function Elsewhere({
       />
       <CheckLine check={check} />
       {found !== null && (
-        <div className="flex flex-col gap-3 rounded-lg border border-border p-3">
+        <div className="flex flex-col gap-3 rounded-md border border-border px-3 py-2">
           <T3CodeRow
             title={`${t("settings.t3code.version", { version: found.version })} · ${found.label}`}
             where={t(
@@ -571,7 +571,7 @@ function CheckLine({ check }: { check: T3CodeAddressCheck }) {
       );
     case "failed":
       return (
-        <p role="status" className="text-sm text-blocked">
+        <p role="status" className="text-xs text-blocked">
           {t("settings.t3code.address.unreachable")}
         </p>
       );
@@ -669,7 +669,7 @@ function ConnectedT3Code({
             {t("settings.t3code.connected")}
           </p>
         )}
-        <div className="flex flex-col gap-3 rounded-lg border border-border p-3">
+        <div className="flex flex-col gap-3 rounded-md border border-border px-3 py-2">
           <T3CodeRow
             title={NAME}
             where={where}
@@ -737,7 +737,7 @@ function ConnectedT3Code({
             {pending ? t("connector.disconnect.pending") : t("connector.disconnect")}
           </Confirm>
           {failed && (
-            <p role="alert" className="text-sm text-blocked">
+            <p role="alert" className="text-xs text-blocked">
               {t("connector.disconnect.failed")}
             </p>
           )}

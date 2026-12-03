@@ -30,8 +30,8 @@ export function PrivacySection({
   const usageData = usageDataSwitch(settings, save);
   if (usageData === null && diagnostics === undefined) return null;
   return (
-    <section className="flex flex-col gap-4">
-      <h4 className="text-xs font-medium">{t("about.privacy")}</h4>
+    <section className="flex flex-col gap-3">
+      <h4 className="text-xs font-medium text-muted-foreground">{t("about.privacy")}</h4>
       {usageData !== null && (
         <UsageDataRow view={usageData} connected={connected} intents={intents} />
       )}

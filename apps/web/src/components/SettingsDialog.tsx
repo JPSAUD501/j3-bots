@@ -134,6 +134,7 @@ import { Segmented } from "./ui/segmented";
 import { ThemeSettings } from "./ThemeSettings";
 import { PrivacySection } from "./Privacy";
 import { lineField } from "./ui/field";
+import { Select } from "./ui/select";
 
 export type SettingsIntents = Pick<
   ShellIntents,
@@ -833,21 +834,20 @@ function AccountsAdvanced({
                 <label htmlFor={checksId} className="text-xs">
                   {t("accounts.checks")}
                 </label>
-                <select
+                <Select
                   id={checksId}
                   value={shownMinutes}
                   aria-readonly={readOnly}
                   onChange={(event) =>
                     choose({ providerCheckMinutes: Number(event.currentTarget.value) })
                   }
-                  className={lineField}
                 >
                   {providerCheckChoices(shownMinutes).map((each) => (
                     <option key={each} value={each}>
                       {providerCheckText(each, i18n)}
                     </option>
                   ))}
-                </select>
+                </Select>
                 <p className="text-2xs text-pretty text-muted-foreground">
                   {t("accounts.checks.hint")}
                 </p>
@@ -856,7 +856,7 @@ function AccountsAdvanced({
                 <label htmlFor={compactionId} className="text-xs">
                   {t("accounts.compaction")}
                 </label>
-                <select
+                <Select
                   id={compactionId}
                   value={shownCompaction}
                   aria-readonly={readOnly}
@@ -866,14 +866,13 @@ function AccountsAdvanced({
                     );
                     if (chosen !== undefined) choose({ idleCompaction: chosen });
                   }}
-                  className={lineField}
                 >
                   {idleCompactions.map((each) => (
                     <option key={each} value={each}>
                       {t(`accounts.compaction.${each}`)}
                     </option>
                   ))}
-                </select>
+                </Select>
                 <p className="text-2xs text-pretty text-muted-foreground">
                   {t(`accounts.compaction.${shownCompaction}.hint`)}
                 </p>
@@ -1051,19 +1050,18 @@ function YouForm({ settings, save, profile, connected, onSave }: YouFormProps) {
         <label htmlFor={zoneId} className="text-xs">
           {t("settings.timeZone")}
         </label>
-        <select
+        <Select
           id={zoneId}
           value={form.zone}
           aria-readonly={form.saving}
           onChange={(event) => form.editZone(event.currentTarget.value)}
-          className={lineField}
         >
           {timeZones(form.zone).map((value) => (
             <option key={value} value={value}>
               {value.replaceAll("_", " ")}
             </option>
           ))}
-        </select>
+        </Select>
         <p className="text-2xs text-muted-foreground">{timeZoneHint(form.zone, ctx)}</p>
         {computerZone !== null && computerZone.zone !== form.zone && (
           <Button
@@ -1306,7 +1304,7 @@ function DevicesSection({
       {devices === null ? (
         <SkeletonRows />
       ) : (
-        <ul className="flex flex-col gap-1.5">
+        <ul className="flex flex-col gap-2">
           {devices.map((device) => {
             const state = revoking.get(device.id);
             return (
@@ -1448,7 +1446,7 @@ function PairingCodeShown({
               <label htmlFor={addressId} className="text-xs">
                 {t("settings.pair.address")}
               </label>
-              <select
+              <Select
                 id={addressId}
                 value={server}
                 onChange={(event) => {
@@ -1457,14 +1455,13 @@ function PairingCodeShown({
                   );
                   if (chosen !== undefined) onPick(chosen);
                 }}
-                className={lineField}
               >
                 {offer.origins.map((origin) => (
                   <option key={origin} value={origin}>
                     {origin}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           )}
         </div>
@@ -1569,14 +1566,14 @@ export function UpdatesSection({
   return (
     <Section>
       {server !== undefined && (
-        <div className="flex flex-col gap-1.5">
-          <h4 className="text-xs font-medium">{t("serverUpdate.title")}</h4>
+        <div className="flex flex-col gap-3">
+          <h4 className="text-xs font-medium text-muted-foreground">{t("serverUpdate.title")}</h4>
           <ServerUpdateRow update={server} onUpdate={onUpdate} />
         </div>
       )}
       {app !== undefined && (
-        <div className="flex flex-col gap-1.5">
-          <h4 className="text-xs font-medium">{t("updates.app.heading")}</h4>
+        <div className="flex flex-col gap-3">
+          <h4 className="text-xs font-medium text-muted-foreground">{t("updates.app.heading")}</h4>
           {local !== undefined && (
             <p className="text-2xs text-muted-foreground">{t("updates.app.local")}</p>
           )}
@@ -1679,21 +1676,20 @@ function AppearanceSection() {
         <label htmlFor={languageId} className="text-xs">
           {t("settings.language")}
         </label>
-        <select
+        <Select
           id={languageId}
           value={language}
           onChange={(event) => {
             const picked = languages.find((l) => l.value === event.currentTarget.value);
             if (picked) setLanguage(picked.value);
           }}
-          className={lineField}
         >
           {languages.map(({ value, label }) => (
             <option key={value} value={value}>
               {label}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
     </Section>
   );

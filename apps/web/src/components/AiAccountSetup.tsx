@@ -272,7 +272,7 @@ function AccountForm({
           className={`${lineField} font-mono`}
           {...fieldProps("binaryPath", ids.binaryPathHint)}
         />
-        <p id={ids.binaryPathHint} className="text-xs text-muted-foreground">
+        <p id={ids.binaryPathHint} className="text-2xs text-muted-foreground">
           {t("accounts.binaryPath.hint")}
         </p>
         {errorText("binaryPath", t("accounts.binaryPath.invalid"))}
@@ -290,7 +290,7 @@ function AccountForm({
           className={`${lineField} font-mono`}
           {...fieldProps("launchArguments", ids.launchArgumentsHint)}
         />
-        <p id={ids.launchArgumentsHint} className="text-xs text-muted-foreground">
+        <p id={ids.launchArgumentsHint} className="text-2xs text-muted-foreground">
           {t("accounts.launchArguments.hint")}
         </p>
         {errorText("launchArguments", t("accounts.launchArguments.invalid"))}
@@ -333,7 +333,7 @@ function AccountForm({
             className={`${textField} min-h-20 py-2 font-mono`}
             {...fieldProps("customModels", ids.customModelsHint)}
           />
-          <p id={ids.customModelsHint} className="text-xs text-muted-foreground">
+          <p id={ids.customModelsHint} className="text-2xs text-muted-foreground">
             {t("accounts.customModels.hint")}
           </p>
           {errorText("customModels", t("accounts.customModels.invalid"))}
@@ -476,7 +476,7 @@ function VariablesField({
         <PlusIcon aria-hidden />
         {t("accounts.variables.add")}
       </Button>
-      <p id={hintId} className="text-xs text-pretty text-muted-foreground">
+      <p id={hintId} className="text-2xs text-pretty text-muted-foreground">
         {t("accounts.variables.hint")}
       </p>
       {error}
