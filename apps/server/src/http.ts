@@ -210,6 +210,9 @@ const download = HttpRouter.add(
       contentType: attachment.mediaType,
       headers: {
         "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(attachment.name)}`,
+        // An id names one blob, which is named by its digest, for as long as
+        // it exists: a device keeps what it downloaded for good.
+        "cache-control": "private, max-age=31536000, immutable",
       },
     }).pipe(Effect.orDie);
   }),

@@ -125,6 +125,7 @@ it.layer(server)("attachments", (it) => {
         HttpClient.execute,
       );
       assert.strictEqual(yield* served.text, "same bytes");
+      assert.strictEqual(served.headers["cache-control"], "private, max-age=31536000, immutable");
       const anonymous = yield* HttpClient.get(`${HTTP_PATHS.attachments}/${second.id}`);
       assert.strictEqual(anonymous.status, 401);
     }),
