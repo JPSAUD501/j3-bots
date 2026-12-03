@@ -6,6 +6,24 @@ Each bot has a name, a job, one ongoing conversation with you, and its own memor
 
 J3 Bots does not run models itself. It drives an unmodified [T3 Code](https://github.com/pingdotgg/t3code) server as its engine. T3 Code already knows how to run Claude Code, Codex and other agent harnesses on your subscriptions, keep their threads durable, queue and steer turns, and handle approvals. J3 Bots adds the layer above: bots, conversations, memory, routines, bot-to-bot messaging, group chats and clients built for talking to teammates instead of managing coding threads.
 
+## Screenshots
+
+![The J3 Bots window in the light theme: the list of bots and rooms on the left, a conversation with the bot Scout in the middle, and Scout's details and routines on the right.](docs/screenshots/main-window-light.webp)
+
+Your bots and rooms, a conversation, and the bot's details, side by side.
+
+![The same window in the dark theme.](docs/screenshots/main-window-dark.webp)
+
+The same window in the dark theme.
+
+![Three phone screens: the list of bots and rooms, a room where bots share their work, and a bot asking before it runs a command.](docs/screenshots/phone.webp)
+
+On a phone: the list, a room, and a bot waiting for your yes.
+
+![A bot's question with three options and an "Other answer…" row, in the light and dark themes.](docs/screenshots/question.webp)
+
+When a bot asks, pick an option or answer in your own words.
+
 ## Status
 
 Early. The install command below installs the latest published release; what each release contains and what does not work yet is in its [release notes](docs/releases/). To run unreleased code, install [from a checkout](docs/operations/install.md#from-a-checkout).

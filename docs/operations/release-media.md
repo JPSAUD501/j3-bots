@@ -69,6 +69,10 @@ Each prints the file's pixels and size, for the notes, and says when one is over
 
 A clip is the frames Chromium takes of what is kept while the steps play, about ten a second, each held until the next, so it suits a short, calm interaction; spelling marks are turned off in the page's fields. A picture or a clip over its size: crop it to less with `--selector`, shorten the clip, or lower `--scale`.
 
+## The README's screenshots
+
+The README shows the current look from `docs/screenshots/`, made the same way from the gallery's sample team: WebP, at most 300 kB and 1440 pixels on the longer side, each with its alt text and a one-line caption in the README. Unlike a release's media they are replaced in place when the look changes, since only the README names them.
+
 ## Making them from the desktop app on Linux
 
 What only the desktop app shows, such as its window's controls or J3 Browser in its own window, is recorded from a virtual screen and encoded the same way:
