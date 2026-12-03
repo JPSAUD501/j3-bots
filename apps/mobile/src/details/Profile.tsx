@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Children, type ComponentRef, type ReactNode, type Ref } from "react";
+import { Children, type ComponentRef, isValidElement, type ReactNode, type Ref } from "react";
 import { View } from "react-native";
 import { displaySpacing, Text } from "../text.tsx";
 
@@ -49,11 +49,9 @@ export function Profile({
       {children !== undefined && (
         // Side by side and alike, each as wide as the other, as a profile's actions are.
         <View className="mt-4 w-full flex-row justify-center gap-2">
-          {Children.toArray(children).map((action, index) => (
-            <View key={index} className="max-w-40 flex-1">
-              {action}
-            </View>
-          ))}
+          {Children.map(children, (action) =>
+            isValidElement(action) ? <View className="max-w-40 flex-1">{action}</View> : null,
+          )}
         </View>
       )}
     </View>
