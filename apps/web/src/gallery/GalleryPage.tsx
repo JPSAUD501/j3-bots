@@ -403,6 +403,7 @@ import {
   serverViews,
   whatsNewViews,
 } from "./updates";
+import { Icon } from "../components/ui/icon";
 
 const team = sampleTeam(SAMPLE_NOW);
 const variants = galleryVariants(SAMPLE_NOW);
@@ -745,10 +746,10 @@ function PrimitivesSection() {
             {t("editBot.save")}
           </Button>
           <Button size="icon" variant="ghost" aria-label={t("roster.new")}>
-            <PlusIcon />
+            <Icon icon={PlusIcon} />
           </Button>
           <Button size="icon-sm" variant="ghost-muted" aria-label={t("settings.title")}>
-            <SettingsIcon />
+            <Icon icon={SettingsIcon} />
           </Button>
         </div>
       </Labeled>

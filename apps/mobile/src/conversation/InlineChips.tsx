@@ -69,7 +69,7 @@ export function InlineQuote({
       className="mx-0.5 max-w-56 flex-row items-center gap-1 overflow-hidden rounded-md ps-1 pe-1.5"
     >
       <ChipFill ink={ink} />
-      <Icon icon={Quote} size={13} color={color} />
+      <Icon icon={Quote} size="sm" color={color} />
       <Text numberOfLines={1} style={{ color: ink }} className="shrink text-sm">
         {words}
       </Text>
@@ -143,7 +143,7 @@ export function InlinePage({ page, color }: { readonly page: AskedPage; readonly
     >
       <ChipFill ink={ink} />
       {page.icon === undefined ? (
-        <Icon icon={Globe} size={14} color={color} />
+        <Icon icon={Globe} size="sm" color={color} />
       ) : (
         <Image source={{ uri: page.icon }} className="size-3.5 rounded-sm" />
       )}

@@ -15,7 +15,13 @@ import type {
   ConnectorSkill,
   ConnectorTool,
 } from "@j3-bots/contracts";
-import { CONNECTOR_GLYPHS, isConnectorGlyphName } from "@j3-bots/design-tokens";
+import {
+  CONNECTOR_GLYPHS,
+  type IconSize,
+  iconSizes,
+  iconStrokes,
+  isConnectorGlyphName,
+} from "@j3-bots/design-tokens";
 import { ChevronRight } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { View } from "react-native";
@@ -39,10 +45,10 @@ const glyphPaths = (glyph: ConnectorGlyph): ReadonlyArray<string> | null => {
 };
 
 const tileLook = {
-  sm: { box: "size-6", text: "text-xs", glyph: 14 },
-  md: { box: "size-9", text: "text-base", glyph: 18 },
-  lg: { box: "size-12", text: "text-xl", glyph: 24 },
-} as const;
+  sm: { box: "size-6", text: "text-xs", glyph: "sm" },
+  md: { box: "size-9", text: "text-base", glyph: "lg" },
+  lg: { box: "size-12", text: "text-xl", glyph: "xl" },
+} as const satisfies Record<string, { box: string; text: string; glyph: IconSize }>;
 
 /**
  * A connector's tile, on a quiet fill: the glyph it names, drawn as a line
@@ -74,12 +80,12 @@ export function ConnectorTile({
         </Text>
       ) : (
         <Svg
-          width={look.glyph}
-          height={look.glyph}
+          width={iconSizes[look.glyph]}
+          height={iconSizes[look.glyph]}
           viewBox="0 0 24 24"
           fill="none"
           stroke={stroke}
-          strokeWidth={2}
+          strokeWidth={(iconStrokes[look.glyph] * 24) / iconSizes[look.glyph]}
           strokeLinecap="round"
           strokeLinejoin="round"
         >
@@ -242,7 +248,7 @@ export function OpenRow({
       className="-mx-2 min-h-11 flex-row items-center gap-3 rounded-md px-2 py-2 active:bg-muted"
     >
       {children}
-      <Icon icon={ChevronRight} size={14} color="accent-muted-foreground" />
+      <Icon icon={ChevronRight} size="sm" color="accent-muted-foreground" />
     </PressScale>
   );
 }

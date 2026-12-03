@@ -164,7 +164,7 @@ function CardBody({ bot, onDone }: { readonly bot: Bot; readonly onDone: () => v
         className="min-h-11 flex-row items-center gap-0.5 self-start"
       >
         <Text className="text-sm font-semibold text-foreground">{t("card.seeDetails")}</Text>
-        <Icon icon={ChevronRight} size={14} color="accent-foreground" />
+        <Icon icon={ChevronRight} size="sm" color="accent-foreground" />
       </PressScale>
     </View>
   );
@@ -187,7 +187,7 @@ function CardAction({
       onPress={onPress}
       className="size-11 items-center justify-center rounded-pill active:bg-muted"
     >
-      <Icon icon={icon} size={20} color="accent-muted-foreground" />
+      <Icon icon={icon} size="lg" color="accent-muted-foreground" />
     </PressScale>
   );
 }
@@ -227,7 +227,7 @@ function About({ lines }: { readonly lines: CardLines }) {
       {rows.map((row) => (
         <View key={row.text} className="flex-row items-start gap-2.5">
           <View className="pt-0.5">
-            <Icon icon={row.icon} size={16} color="accent-muted-foreground" />
+            <Icon icon={row.icon} color="accent-muted-foreground" />
           </View>
           <Text className="min-w-0 flex-1 text-base text-foreground">{row.text}</Text>
         </View>

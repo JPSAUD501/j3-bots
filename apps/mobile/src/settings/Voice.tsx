@@ -141,7 +141,7 @@ function VoiceForm({
       {path?._tag === "blocked" && path.block === "setup" && (
         <Section>
           <View className="flex-row items-start gap-2 rounded-md bg-muted px-3 py-2.5">
-            <Icon icon={Info} size={16} color="accent-muted-foreground" />
+            <Icon icon={Info} color="accent-muted-foreground" />
             <Text className="flex-1 text-sm text-foreground">
               {dictationBlockWords("setup", i18n)}
             </Text>
@@ -467,7 +467,7 @@ function Words({
               className="min-h-11 flex-row items-center gap-1.5 rounded-pill bg-muted ps-3 pe-2"
             >
               <Text className="text-sm text-foreground">{held}</Text>
-              <Icon icon={X} size={14} color="accent-muted-foreground" />
+              <Icon icon={X} size="sm" color="accent-muted-foreground" />
             </PressScale>
           ))}
         </View>
@@ -569,7 +569,7 @@ function CloudKey({
             className="min-h-11 flex-row items-center gap-1 self-start"
           >
             <Text className="text-sm text-accent">{t("voice.cloud.key.get")}</Text>
-            <Icon icon={ExternalLink} size={14} color="accent-accent" />
+            <Icon icon={ExternalLink} size="sm" color="accent-accent" />
           </PressScale>
           <SecretField
             label={label}

@@ -7,6 +7,7 @@ import { type ReactNode, useState } from "react";
 import { usePresentation } from "../../app/context";
 import { Button } from "../ui/button";
 import { LineField } from "./parts";
+import { Icon } from "../ui/icon";
 
 /**
  * A connector's sign-in as it goes: the page it opened in the browser, and
@@ -87,7 +88,7 @@ export function SignInPanel({
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" onClick={signIn.openAgain}>
               {t("signIn.openAgain")}
-              <ExternalLinkIcon aria-hidden />
+              <Icon icon={ExternalLinkIcon} size="sm" />
             </Button>
             <Button size="sm" variant="ghost-muted" onClick={signIn.cancel}>
               {t("signIn.cancel")}

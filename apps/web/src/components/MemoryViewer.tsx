@@ -12,6 +12,7 @@ import { SkeletonRows } from "./ui/skeleton";
 import { dialogBackdrop, DialogHeader, DialogPortal, panelDialog } from "./ui/dialog";
 import { cn } from "../lib/cn";
 import { textField } from "./ui/field";
+import { Icon } from "./ui/icon";
 
 /** The props of the file's view, whatever frames it: the dialog in the app, a pane in the gallery. */
 export interface MemoryFileProps {

@@ -24,6 +24,7 @@ import { Button } from "../../../components/ui/button";
 import { cn } from "../../../lib/cn";
 import { PageStrip } from "../PageStrip";
 import { hostOf, usePermissionWords } from "./words";
+import { Icon } from "../../../components/ui/icon";
 
 // What the site in the tab asks of the person, under the toolbar: the page
 // moves down for it and stays whole, and the person answers or lets it be.
@@ -97,10 +98,9 @@ export function SitePrompt({
   const { ask } = prompt;
   switch (ask._tag) {
     case "use": {
-      const Icon = ICONS[ask.permissions[0]];
       return (
         <Strip
-          icon={<Icon />}
+          icon={<Icon icon={ICONS[ask.permissions[0]]} />}
           label={label}
           sentence={sentence}
           onDismiss={() => answer({ _tag: "dismiss" })}
@@ -124,7 +124,7 @@ export function SitePrompt({
       return (
         <Chooser
           key={prompt.id}
-          icon={ask._tag === "screen" ? <MonitorIcon /> : <CableIcon />}
+          icon={ask._tag === "screen" ? <Icon icon={MonitorIcon} /> : <Icon icon={CableIcon} />}
           label={label}
           sentence={sentence}
           choices={ask.choices}
@@ -294,7 +294,6 @@ function Chooser({
                     </span>
                   )}
                   {group.choices.map((choice) => {
-                    const Icon = choice.kind === "window" ? AppWindowIcon : MonitorIcon;
                     const checked = picked === choice.id;
                     return (
                       <button
@@ -316,7 +315,9 @@ function Chooser({
                           checked && "bg-muted font-medium",
                         )}
                       >
-                        {screen && <Icon aria-hidden className="size-4 shrink-0" />}
+                        {screen && (
+                          <Icon icon={choice.kind === "window" ? AppWindowIcon : MonitorIcon} />
+                        )}
                         <span className="truncate">{choice.name}</span>
                       </button>
                     );

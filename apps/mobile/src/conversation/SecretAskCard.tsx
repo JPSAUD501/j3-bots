@@ -3,7 +3,7 @@ import type { SecretsFailure } from "@j3-bots/client-runtime";
 import { useJ3Client, useReadable } from "@j3-bots/client-runtime/react";
 import type { SecretAskEntry, SecretAskValue, SecretRequestFieldId } from "@j3-bots/contracts";
 import * as Option from "effect/Option";
-import { ExternalLink, KeyRound, LockKeyhole } from "lucide-react-native";
+import { ExternalLink, KeyRound } from "lucide-react-native";
 import { useState } from "react";
 import { Linking, View } from "react-native";
 import { Icon } from "../components/Icon.tsx";
@@ -49,7 +49,7 @@ export function SecretAskCard({ entry }: { readonly entry: SecretAskEntry }) {
   };
   return (
     <CardFrame
-      icon={login ? LockKeyhole : KeyRound}
+      icon={KeyRound}
       title={t(
         login ? "ask.title.login" : asked === undefined ? "ask.title.value" : "ask.title.values",
         { name: botName },
@@ -281,7 +281,7 @@ function AskActions({
           <Text className="text-xs text-muted-foreground underline">
             {t(several ? "ask.setup.values" : "ask.setup")}
           </Text>
-          <Icon icon={ExternalLink} size={12} color="accent-muted-foreground" />
+          <Icon icon={ExternalLink} size="xs" color="accent-muted-foreground" />
         </PressScale>
       )}
       <View className="ms-auto flex-row gap-2">

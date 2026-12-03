@@ -12,6 +12,7 @@ import { useBoxOf, useStill } from "../still";
 import { TabPlaceholder } from "../TabPlaceholder";
 import { Sheet } from "./Sheet";
 import { useSideSwipe } from "./swipe";
+import { Icon } from "../../components/ui/icon";
 
 /**
  * Every tab, two to a row, as on the phone: each with the last picture of
@@ -58,7 +59,7 @@ export function TabGrid({
       {canChange && (
         <div className="mb-3 flex justify-end">
           <Button variant="outline" size="sm" onClick={onNew}>
-            <PlusIcon />
+            <Icon icon={PlusIcon} size="sm" />
             {t("browser.grid.new")}
           </Button>
         </div>
@@ -170,7 +171,7 @@ function TabCard({
           className="absolute end-1 top-1"
         >
           <span className="flex size-6 items-center justify-center rounded-pill bg-surface/90">
-            <XIcon className="size-3.5" />
+            <Icon icon={XIcon} size="sm" />
           </span>
         </Button>
       )}

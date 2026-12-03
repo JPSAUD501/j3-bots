@@ -17,6 +17,7 @@ import type { RemoteServerUpdate } from "../shell/data";
 import { CommandLine } from "./CommandLine";
 import { Button } from "./ui/button";
 import { ConfirmDialog } from "./ui/confirm";
+import { Icon } from "./ui/icon";
 
 // Updating the server from this device, in the words every client shares:
 // what it runs, whether a newer verified release is out on its channel, one
@@ -206,7 +207,7 @@ function ServerUpdateNow({
             className="inline-flex items-center gap-0.5 self-start text-xs underline underline-offset-2"
           >
             {t("serverUpdate.whatsNew")}
-            <ExternalLinkIcon aria-hidden className="size-3" />
+            <Icon icon={ExternalLinkIcon} size="xs" />
           </a>
           {onUpdate === undefined ? (
             <UpdateServerButton

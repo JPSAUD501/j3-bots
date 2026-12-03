@@ -37,7 +37,7 @@ import type {
   RoutineRun,
   RoutineStep,
 } from "@j3-bots/contracts";
-import { resolveAvatar, type AvatarState } from "@j3-bots/design-tokens";
+import { resolveAvatar, type AvatarState, type IconSize } from "@j3-bots/design-tokens";
 import {
   CalendarClockIcon,
   CheckIcon,
@@ -58,6 +58,7 @@ import { reducedMotion } from "./avatar/ticker";
 import { CardFrame } from "./CardFrame";
 import { SwapText } from "./SwapText";
 import { Button } from "./ui/button";
+import { Icon } from "./ui/icon";
 
 /** The mark column, in px: the line runs down its middle. */
 const MARK = 28;
@@ -124,17 +125,23 @@ export function RoutineTrack(props: RoutineTrackProps) {
   return <TrackCard {...props} status={status} />;
 }
 
-function TriggerIcon({ trigger }: { readonly trigger: TrackTrigger }) {
+function TriggerIcon({
+  trigger,
+  size,
+}: {
+  readonly trigger: TrackTrigger;
+  readonly size: IconSize;
+}) {
   switch (trigger._tag) {
     case "webhook":
-      return <WebhookIcon />;
+      return <Icon icon={WebhookIcon} size={size} />;
     case "event":
-      return <PlugZapIcon />;
+      return <Icon icon={PlugZapIcon} size={size} />;
     case "page":
-      return <EyeIcon />;
+      return <Icon icon={EyeIcon} size={size} />;
     case "once":
     case "schedule":
-      return <CalendarClockIcon />;
+      return <Icon icon={CalendarClockIcon} size={size} />;
   }
 }
 
@@ -158,7 +165,7 @@ function TrackCard({
   const going = status === "running" || status === "waiting";
   return (
     <CardFrame
-      icon={<TriggerIcon trigger={trigger} />}
+      icon={<TriggerIcon trigger={trigger} size="md" />}
       title={name}
       attention={attention === "blocked" ? "blocked" : attention === "waiting"}
       tag={trackTag(status, ctx)}
@@ -634,7 +641,7 @@ function StationMark({
     case "trigger":
       return (
         <span className="track-disc bg-muted text-muted-foreground">
-          <TriggerIcon trigger={trigger} />
+          <TriggerIcon trigger={trigger} size="sm" />
         </span>
       );
     case "bot":
@@ -689,7 +696,7 @@ function BotFace({ station }: { readonly station: StationOf<"bot"> }) {
       )}
       {station.state === "done" && (
         <span className={cn("track-check plan-mark plan-mark-done", !doneAtFirst && "pop-in")}>
-          <CheckIcon aria-hidden className={cn("size-2.5", !doneAtFirst && "draw-check")} />
+          <Icon icon={CheckIcon} size="2xs" className={cn(!doneAtFirst && "draw-check")} />
         </span>
       )}
     </span>
@@ -705,14 +712,14 @@ function YouMark({ station }: { readonly station: StationOf<"you"> }) {
         data-waiting={station.state === "waiting" || undefined}
         data-timed-out={station.state === "timed-out" || undefined}
       >
-        <UserIcon aria-hidden />
+        <Icon icon={UserIcon} size="sm" />
       </span>
       {(station.state === "yes" || station.state === "no") && (
         <span className="track-check plan-mark plan-mark-done pop-in">
           {station.state === "yes" ? (
-            <CheckIcon aria-hidden className="size-2.5" />
+            <Icon icon={CheckIcon} size="2xs" />
           ) : (
-            <MinusIcon aria-hidden className="size-2.5" />
+            <Icon icon={MinusIcon} size="2xs" />
           )}
         </span>
       )}
@@ -913,9 +920,10 @@ function TrackFold({
           folding && "arrive-pop origin-left",
         )}
       >
-        <ChevronRightIcon
-          aria-hidden
-          className="size-3.5 transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90"
+        <Icon
+          icon={ChevronRightIcon}
+          size="sm"
+          className="transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90"
         />
         <span>{foldLine(name, run, stations, ctx)}</span>
       </Collapsible.Trigger>

@@ -11,6 +11,7 @@ import type { DesktopBrowserBridge } from "../live/desktop";
 import { useViewerTabs } from "./context";
 import { TabDot, type TabMark } from "./TabDot";
 import { rosterEntry } from "../components/rosterEntry";
+import { Icon } from "../components/ui/icon";
 
 /**
  * The way into the browser, in the roster's footer above Settings: a row in
@@ -70,7 +71,7 @@ export function BrowserEntry({
   };
   const globe = (
     <span className="relative inline-flex">
-      <GlobeIcon aria-hidden className="size-4" />
+      <Icon icon={GlobeIcon} />
       {mark !== null && <TabDot mark={mark} className="-end-1 -top-1 size-2 ring-sidebar" />}
     </span>
   );
@@ -98,13 +99,13 @@ export function BrowserEntry({
       <ContextMenuPopup>
         <MenuItem
           onClick={() => bridge.command({ _tag: "open", private: false })}
-          icon={<PlusIcon />}
+          icon={<Icon icon={PlusIcon} />}
         >
           {t("desktopBrowser.newTab")}
         </MenuItem>
         <MenuItem
           onClick={() => bridge.command({ _tag: "open", private: true })}
-          icon={<EyeOffIcon />}
+          icon={<Icon icon={EyeOffIcon} />}
         >
           {t("desktopBrowser.newPrivateTab")}
         </MenuItem>

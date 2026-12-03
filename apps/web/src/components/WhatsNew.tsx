@@ -9,6 +9,8 @@ import { Section, SwitchRow } from "./SettingsSection";
 import { Button } from "./ui/button";
 import { dialogBackdrop, DialogHeader, DialogPortal, panelDialog } from "./ui/dialog";
 import { rosterEntry } from "./rosterEntry";
+import { dialogBackdrop, screenDialog } from "./ui/dialog";
+import { Icon } from "./ui/icon";
 
 // "What's new" (decision 0124): the page of each release's notes, newest
 // first. It opens by itself once, the first time the app shows its roster
@@ -106,7 +108,7 @@ export function WhatsNewButton({
             )
           }
         >
-          <SparklesIcon aria-hidden />
+          <Icon icon={SparklesIcon} size="sm" />
           {place === "footer" ? t("whatsNew.title") : t("whatsNew.see")}
           {mark !== null && (
             <span className="ms-auto flex items-center gap-1.5 text-xs font-medium text-accent">

@@ -16,6 +16,7 @@ import { Button } from "./ui/button";
 import { dialogBackdrop, DialogHeader, DialogPortal, panelDialog } from "./ui/dialog";
 import { useShownPalette } from "../themes/ThemeRuntime";
 import { VisualFramePage } from "./visualFramePage";
+import { Icon } from "./ui/icon";
 
 // A bot's visual: a page it built, drawn in a frame that shares nothing with
 // the client. docs/architecture/security.md, "Visuals", says how the frame is
@@ -182,7 +183,7 @@ export function VisualCard({ visual }: { readonly visual: Visual }) {
               />
             }
           >
-            <Maximize2Icon aria-hidden />
+            <Icon icon={Maximize2Icon} />
           </Dialog.Trigger>
           <DialogPortal>
             <Dialog.Backdrop className={dialogBackdrop} />

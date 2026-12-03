@@ -124,7 +124,7 @@ function AccountSettings({ account }: { readonly account: SetUpAccount }) {
         onPress={() => setOpen((now) => !now)}
         className="min-h-11 flex-row items-center gap-1.5 self-start"
       >
-        <Icon icon={open ? ChevronDown : ChevronRight} color="accent-muted-foreground" size={14} />
+        <Icon icon={open ? ChevronDown : ChevronRight} color="accent-muted-foreground" size="sm" />
         <Text className="text-sm text-muted-foreground">{t("accounts.advanced")}</Text>
       </PressScale>
       {open && (

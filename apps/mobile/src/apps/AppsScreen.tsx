@@ -87,7 +87,7 @@ export function AppsScreen({ navigation }: Props) {
                 >
                   <Icon
                     icon={archivedOpen ? ChevronDown : ChevronRight}
-                    size={14}
+                    size="sm"
                     color="accent-muted-foreground"
                   />
                   <Text className="text-xs font-medium text-muted-foreground">
@@ -166,7 +166,7 @@ function AppRow({
         onPress={() => measured(more.current)}
         className="size-11 items-center justify-center rounded-pill active:bg-muted"
       >
-        <Icon icon={Ellipsis} size={18} color="accent-muted-foreground" />
+        <Icon icon={Ellipsis} size="lg" color="accent-muted-foreground" />
       </PressScale>
     </View>
   );

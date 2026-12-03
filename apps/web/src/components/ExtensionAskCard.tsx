@@ -10,6 +10,7 @@ import { cn } from "../lib/cn";
 import { useFocusAfterActions } from "../lib/useFocusAfterActions";
 import { CardFrame, useClosedHere } from "./CardFrame";
 import { Button } from "./ui/button";
+import { Icon } from "./ui/icon";
 
 type Ask = BrowserExtensionAskEntry["ask"];
 type Closed = Exclude<BrowserExtensionAskEntry["status"], "pending">;
@@ -78,7 +79,7 @@ export function ExtensionAskCard({
   return (
     <CardFrame
       ref={target}
-      icon={<PuzzleIcon />}
+      icon={<Icon icon={PuzzleIcon} />}
       title={t(words.title, { name })}
       attention={pending}
       entryId={entry.id}

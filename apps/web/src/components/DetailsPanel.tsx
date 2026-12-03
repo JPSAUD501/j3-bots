@@ -77,6 +77,7 @@ import { Kbd } from "./ui/kbd";
 import { Switch } from "./ui/switch";
 import { BackstageNotice } from "./Visibility";
 import { paneBar, paneTitle } from "./ui/paneBar";
+import { Icon } from "./ui/icon";
 
 interface PanelFrameProps {
   readonly title: string;
@@ -103,7 +104,7 @@ function PanelFrame({ title, onClose, headingRef, headingId, children }: PanelFr
           onClick={onClose}
           aria-label={t("details.back")}
         >
-          <ChevronLeftIcon />
+          <Icon icon={ChevronLeftIcon} />
         </Button>
         <h2 ref={headingRef} id={headingId} tabIndex={-1} className={cn(paneTitle, "px-2")}>
           {title}
@@ -115,7 +116,7 @@ function PanelFrame({ title, onClose, headingRef, headingId, children }: PanelFr
           onClick={onClose}
           aria-label={t("details.close")}
         >
-          <XIcon />
+          <Icon icon={XIcon} />
         </Button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto pb-6">{children}</div>
@@ -214,7 +215,7 @@ const stopRow = cn(
 function StopRowContent({ label, why, end }: { label: string; why?: string; end?: ReactNode }) {
   return (
     <>
-      <SquareIcon aria-hidden className="size-3.5 shrink-0 fill-current text-muted-foreground" />
+      <Icon icon={SquareIcon} size="sm" className="fill-current text-muted-foreground" />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-medium">{label}</span>
         {why !== undefined && <span className="text-xs text-muted-foreground">{why}</span>}
@@ -356,7 +357,7 @@ export function BotDetails({
                 onClick={intents.editProfile}
                 aria-label={t("details.editProfile", { name })}
               >
-                <PencilIcon aria-hidden />
+                <Icon icon={PencilIcon} size="sm" />
                 {t("details.edit")}
               </Button>
             )}
@@ -365,7 +366,7 @@ export function BotDetails({
               onClick={intents.shareTemplate}
               aria-label={t("details.shareTemplate")}
             >
-              <Share2Icon aria-hidden />
+              <Icon icon={Share2Icon} size="sm" />
               {t("details.share")}
             </Button>
           </>
@@ -433,7 +434,7 @@ export function BotDetails({
                         : t("apps.version", { version: app.version })}
                     </span>
                   </span>
-                  <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                  <Icon icon={ChevronRightIcon} className="text-muted-foreground" />
                 </button>
               </li>
             ))}
@@ -505,14 +506,14 @@ export function BotDetails({
       <DetailsSection title={t("details.model")}>
         <dl className="flex flex-col gap-3 text-sm">
           <div className="flex items-start gap-3">
-            <CpuIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <Icon icon={CpuIcon} className="mt-0.5 text-muted-foreground" />
             <div className="min-w-0">
               <dt className="sr-only">{t("details.runsOn")}</dt>
               <dd>{modelName ?? t("details.modelUnavailable")}</dd>
             </div>
           </div>
           <div className="flex items-start gap-3">
-            <ShieldCheckIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <Icon icon={ShieldCheckIcon} className="mt-0.5 text-muted-foreground" />
             <div className="min-w-0">
               <dt className="sr-only">{t("details.permissionMode")}</dt>
               <dd>{mode.name}</dd>
@@ -524,7 +525,7 @@ export function BotDetails({
 
       <DetailsSection title={t("details.browser")}>
         <div className="flex items-start gap-3">
-          <GlobeIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+          <Icon icon={GlobeIcon} className="mt-0.5 text-muted-foreground" />
           <div className="min-w-0 flex-1">
             <label htmlFor={`${bot.id}-browser`} className="block text-sm">
               {t("details.browser.use")}
@@ -563,7 +564,7 @@ export function BotDetails({
             confirm={t("details.freshStart")}
             onConfirm={intents.freshStart}
           >
-            <RotateCcwIcon aria-hidden />
+            <Icon icon={RotateCcwIcon} size="sm" />
             {t("details.freshStart")}
           </Confirm>
         </div>
@@ -636,7 +637,7 @@ function DeleteBot({ name, body, onDelete }: { name: string; body: string; onDel
       confirm={t("details.delete", { name })}
       onConfirm={onDelete}
     >
-      <Trash2Icon aria-hidden />
+      <Icon icon={Trash2Icon} size="sm" />
       {t("details.delete", { name })}
     </Confirm>
   );
@@ -698,7 +699,7 @@ function TeammateRow({ teammate, onOpen }: { teammate: Teammate; onOpen: () => v
           )}
           <span className="truncate text-xs text-muted-foreground">{pairLine(pair, ctx)}</span>
         </span>
-        <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        <Icon icon={ChevronRightIcon} className="text-muted-foreground" />
       </button>
     </li>
   );
@@ -725,9 +726,9 @@ function MemoryList({
             className={cn(rowButton, "items-center")}
           >
             {file.path === "profile.md" ? (
-              <NotebookTextIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+              <Icon icon={NotebookTextIcon} className="text-muted-foreground" />
             ) : (
-              <FileTextIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+              <Icon icon={FileTextIcon} className="text-muted-foreground" />
             )}
             <span className="min-w-0 flex-1 truncate text-sm">
               {memoryFileName(file.path, ctx.i18n)}
@@ -738,7 +739,7 @@ function MemoryList({
                 time: activityTime(file.updatedAt, ctx),
               })}
             </span>
-            <ChevronRightIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+            <Icon icon={ChevronRightIcon} size="sm" className="text-muted-foreground" />
           </button>
         </li>
       ))}
@@ -821,7 +822,7 @@ export function RoomDetails({
         actions={
           archived || room.botsOnly === true ? undefined : (
             <Button size="sm" onClick={intents.editRoom} aria-label={t("room.edit", { name })}>
-              <PencilIcon aria-hidden />
+              <Icon icon={PencilIcon} size="sm" />
               {t("details.edit")}
             </Button>
           )
@@ -875,14 +876,14 @@ export function RoomDetails({
           <p className="text-xs text-muted-foreground">{t("room.staysArchived")}</p>
         ) : archived ? (
           <PendingButton onPress={intents.unarchiveRoom}>
-            <ArchiveRestoreIcon aria-hidden />
+            <Icon icon={ArchiveRestoreIcon} size="sm" />
             {t("room.unarchive", { name })}
           </PendingButton>
         ) : (
           <div className="flex flex-col items-start gap-3">
             <p className="text-xs text-muted-foreground">{t("room.archive.hint")}</p>
             <PendingButton onPress={intents.archiveRoom}>
-              <ArchiveIcon aria-hidden />
+              <Icon icon={ArchiveIcon} size="sm" />
               {t("room.archive", { name })}
             </PendingButton>
           </div>
@@ -898,7 +899,7 @@ export function RoomDetails({
           confirm={t("room.delete", { name })}
           onConfirm={intents.deleteRoom}
         >
-          <Trash2Icon aria-hidden />
+          <Icon icon={Trash2Icon} size="sm" />
           {t("room.delete", { name })}
         </Confirm>
       </Apart>

@@ -593,7 +593,7 @@ function TeammateRow({
           {line}
         </Text>
       </View>
-      <Icon icon={ChevronRight} size={14} color="accent-muted-foreground" />
+      <Icon icon={ChevronRight} size="sm" color="accent-muted-foreground" />
     </PressScale>
   );
 }
@@ -623,7 +623,7 @@ function MemoryRow({ file, onOpen }: { readonly file: MemoryFile; readonly onOpe
         {name}
       </Text>
       <Text className="text-xs text-muted-foreground">{detail}</Text>
-      <Icon icon={ChevronRight} size={14} color="accent-muted-foreground" />
+      <Icon icon={ChevronRight} size="sm" color="accent-muted-foreground" />
     </PressScale>
   );
 }
@@ -662,7 +662,7 @@ function BotConnectors({
               </Text>
               <StatusWord connector={connector} />
             </View>
-            <Icon icon={ChevronRight} size={14} color="accent-muted-foreground" />
+            <Icon icon={ChevronRight} size="sm" color="accent-muted-foreground" />
           </PressScale>
         ))
       )}

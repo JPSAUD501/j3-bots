@@ -41,6 +41,7 @@ import { type FoldedSections, memberAvatarsOf } from "./RosterGroups";
 import { Button } from "./ui/button";
 import { Hint } from "./ui/tooltip";
 import { AppTile } from "./apps/parts";
+import { Icon } from "./ui/icon";
 
 const sameKey = (item: RosterItem, key: RosterItemKey | null) =>
   key !== null &&
@@ -272,7 +273,7 @@ export function RosterRail({
             }}
             onClick={onSearch}
           >
-            <SearchIcon />
+            <Icon icon={SearchIcon} />
           </Button>
         </Hint>
         <NewMenu

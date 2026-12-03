@@ -21,6 +21,7 @@ import { Checkbox } from "../ui/checkbox";
 import { ChoiceIndicator, choiceRow } from "../ui/choice";
 import { SkeletonRows } from "../ui/skeleton";
 import type { BookmarksWritten, ImportFolderNames } from "./bookmarks";
+import { Icon } from "../ui/icon";
 
 /** Each browser by the name it goes by, which no language translates. */
 const BROWSER_NAMES: Record<ImportBrowser, string> = {
@@ -598,7 +599,7 @@ function BroughtLines({
       ) : (
         said.map((line) => (
           <span key={line} className="flex min-h-8 items-center gap-2.5 text-sm">
-            <CheckIcon aria-hidden className="size-4 shrink-0 text-success" />
+            <Icon icon={CheckIcon} className="text-success" />
             {line}
           </span>
         ))

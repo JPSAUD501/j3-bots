@@ -40,7 +40,7 @@ export function SecretsSection() {
           {count !== null && (
             <Text className="text-xs text-muted-foreground">{plural("secrets.count", count)}</Text>
           )}
-          <Icon icon={ChevronRight} size={14} color="accent-muted-foreground" />
+          <Icon icon={ChevronRight} size="sm" color="accent-muted-foreground" />
         </PressScale>
       )}
     </Section>

@@ -15,6 +15,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useI18n } from "../app/context";
 import { reducedMotion } from "../lib/motion";
 import { Checkbox } from "./ui/checkbox";
+import { Icon } from "./ui/icon";
 
 // The notes of each release, as What's new shows them (decision 0124): the
 // release's summary and highlights, then each area's features, each with its
@@ -92,9 +93,9 @@ function Clip({
       }
     >
       {wanted ? (
-        <PauseIcon className="size-4" aria-hidden />
+        <Icon icon={PauseIcon} />
       ) : (
-        <PlayIcon className={chosen === null ? "size-5" : "size-4"} aria-hidden />
+        <Icon icon={PlayIcon} size="lg" className={chosen === null ? "" : ""} />
       )}
     </button>
   );
@@ -185,7 +186,7 @@ function FeatureView({
       )}
       {feature.where !== undefined && (
         <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
-          <MapPinIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          <Icon icon={MapPinIcon} size="sm" className="mt-0.5" />
           <span>
             <Text text={feature.where[locale]} />
           </span>
@@ -245,9 +246,9 @@ function Closed({ title, children }: { readonly title: string; readonly children
   return (
     <details className="group rounded-lg border border-border px-4 py-3">
       <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium text-foreground [&::-webkit-details-marker]:hidden">
-        <ChevronRightIcon
-          className="size-4 text-muted-foreground transition-transform group-open:rotate-90"
-          aria-hidden
+        <Icon
+          icon={ChevronRightIcon}
+          className="text-muted-foreground transition-transform group-open:rotate-90"
         />
         {title}
       </summary>
@@ -302,9 +303,10 @@ function Release({ notes, locale }: { readonly notes: ReleaseNotes; readonly loc
                   }}
                   className="flex items-start gap-2 rounded-sm py-1 text-sm text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-accent"
                 >
-                  <ChevronRightIcon
-                    className="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
-                    aria-hidden
+                  <Icon
+                    icon={ChevronRightIcon}
+                    size="sm"
+                    className="mt-0.5 text-muted-foreground"
                   />
                   <Text text={highlight.text[locale]} />
                 </a>

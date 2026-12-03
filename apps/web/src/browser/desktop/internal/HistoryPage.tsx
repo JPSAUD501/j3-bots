@@ -13,6 +13,7 @@ import type { DesktopBrowserBridge } from "../../../live/desktop";
 import type { OpenBookmark } from "../bookmarks/BookmarksBar";
 import { SiteTile } from "../SiteTile";
 import { ClearDataDialog } from "./ClearDataDialog";
+import { Icon } from "../../../components/ui/icon";
 
 // The history, a page of the app's own in a tab: where the shared tabs
 // went, the latest first, by day; found by the words of a title or an
@@ -97,9 +98,9 @@ export function HistoryPage({
           <h1 className="display-type text-xl">{t("desktopBrowser.library.history")}</h1>
           <label className="relative ms-auto w-full max-w-xs">
             <span className="sr-only">{t("desktopBrowser.library.history.search")}</span>
-            <SearchIcon
-              aria-hidden
-              className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            <Icon
+              icon={SearchIcon}
+              className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground"
             />
             <input
               type="search"
@@ -157,12 +158,12 @@ export function HistoryPage({
                       </button>
                       <MenuPrimitive.Root>
                         <MenuPrimitive.Trigger
-                          className="pressable-round me-1 inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted-strong hover:text-foreground [&_svg]:size-4"
+                          className="pressable-round me-1 inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted-strong hover:text-foreground"
                           aria-label={t("desktopBrowser.library.actions", {
                             name: visit.title || siteOf(visit.url),
                           })}
                         >
-                          <EllipsisIcon />
+                          <Icon icon={EllipsisIcon} />
                         </MenuPrimitive.Trigger>
                         <MenuPopup side="bottom" align="end">
                           <MenuItem onClick={() => onOpen(visit.url, true)}>

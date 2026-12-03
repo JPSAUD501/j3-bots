@@ -9,6 +9,7 @@ import { useFocusAfterActions } from "../../lib/useFocusAfterActions";
 import { CardFrame, useClosedHere } from "../CardFrame";
 import { Button } from "../ui/button";
 import { AppTile } from "./parts";
+import { Icon } from "../ui/icon";
 
 /** What a closed card says, by how it closed. */
 const CLOSED: Record<Exclude<BotAppDeleteEntry["status"], "pending">, KeyWith<"name">> = {
@@ -48,7 +49,7 @@ export function AppDeleteCard({
   return (
     <CardFrame
       ref={target}
-      icon={<Trash2Icon />}
+      icon={<Icon icon={Trash2Icon} />}
       title={t("appDelete.title", { name })}
       attention={pending}
       entryId={entry.id}

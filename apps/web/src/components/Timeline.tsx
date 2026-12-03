@@ -89,6 +89,7 @@ import { botAppBlock } from "./apps/deferred";
 import { askAccessOf, type SecretsAccess } from "./secrets/parts";
 import { TimeDivider } from "./TimeDivider";
 import { type TurnBot, WorkFold } from "./WorkFold";
+import { Icon } from "./ui/icon";
 
 /** What the operator can do from a timeline. Each is an intent; the client runtime carries it out. */
 const BotAppBlock = botAppBlock.Component;
@@ -542,7 +543,7 @@ export function Timeline({
                 />
                 {readOnly !== undefined && awaitsAnswer(entry) && (
                   <p className="mt-1.5 flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
-                    <InfoIcon aria-hidden className="size-3.5 shrink-0" />
+                    <Icon icon={InfoIcon} size="sm" />
                     {readOnly.cardNote}
                   </p>
                 )}

@@ -7,6 +7,7 @@ import { useHeldWhileClosing } from "../lib/useHeldWhileClosing";
 import { type ImageSource, useImage } from "./attachmentImages";
 import { Button } from "./ui/button";
 import { DialogPortal } from "./ui/dialog";
+import { Icon } from "./ui/icon";
 
 /**
  * An image, over everything, as large as the window lets it be without
@@ -70,7 +71,7 @@ function Shown({
             onClick={() => onSave(source.attachment)}
             aria-label={t("file.save", { name })}
           >
-            <DownloadIcon />
+            <Icon icon={DownloadIcon} />
           </Button>
         )}
         <Dialog.Close
@@ -83,7 +84,7 @@ function Shown({
             />
           }
         >
-          <XIcon />
+          <Icon icon={XIcon} />
         </Dialog.Close>
       </div>
       {/* A click beside the image closes it; one on the image does not. */}

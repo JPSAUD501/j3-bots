@@ -71,7 +71,6 @@ export function ToLatest({
           )}
           <Icon
             icon={toCard && waiting.place === "above" ? ArrowUp : ArrowDown}
-            size={16}
             color={toCard ? "accent-waiting" : "accent-foreground"}
           />
         </PressScale>

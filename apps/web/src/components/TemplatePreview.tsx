@@ -5,6 +5,7 @@ import { CalendarClockIcon, ChevronRightIcon, ScrollTextIcon, WebhookIcon } from
 import type { ReactNode } from "react";
 import { usePresentation } from "../app/context";
 import { BotAvatar } from "./avatar/BotAvatar";
+import { Icon } from "./ui/icon";
 
 /**
  * Each routine with a key from what it says, and how often the same routine
@@ -45,7 +46,7 @@ function Folded({
   return (
     <details className="group rounded-md border border-border bg-surface">
       <summary className="flex cursor-pointer list-none items-center gap-2.5 px-3 py-2 text-sm marker:hidden [&::-webkit-details-marker]:hidden">
-        <span aria-hidden className="text-muted-foreground [&>svg]:size-4">
+        <span aria-hidden className="text-muted-foreground">
           {icon}
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
@@ -54,9 +55,9 @@ function Folded({
             <span className="truncate text-xs text-muted-foreground">{line}</span>
           )}
         </span>
-        <ChevronRightIcon
-          aria-hidden
-          className="size-4 shrink-0 text-muted-foreground transition-transform duration-(--duration-fast) group-open:rotate-90"
+        <Icon
+          icon={ChevronRightIcon}
+          className="text-muted-foreground transition-transform duration-(--duration-fast) group-open:rotate-90"
         />
       </summary>
       <pre className="max-h-72 overflow-auto border-t border-border px-3 py-2 font-mono text-xs whitespace-pre-wrap break-words text-foreground">
@@ -111,7 +112,7 @@ export function TemplatePreview({
             {template.skills.map((skill) => (
               <Folded
                 key={skill.name}
-                icon={<ScrollTextIcon />}
+                icon={<Icon icon={ScrollTextIcon} />}
                 name={skill.name}
                 text={skill.text}
               />
@@ -130,7 +131,13 @@ export function TemplatePreview({
               return (
                 <Folded
                   key={key}
-                  icon={trigger._tag === "webhook" ? <WebhookIcon /> : <CalendarClockIcon />}
+                  icon={
+                    trigger._tag === "webhook" ? (
+                      <Icon icon={WebhookIcon} />
+                    ) : (
+                      <Icon icon={CalendarClockIcon} />
+                    )
+                  }
                   name={routine.name}
                   line={
                     scheduleInWords(trigger, ctx) ??

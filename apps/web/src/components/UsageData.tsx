@@ -15,6 +15,7 @@ import { SwitchRow } from "./SettingsSection";
 import { Button } from "./ui/button";
 import { dialogBackdrop, DialogHeader, DialogPortal, panelDialog } from "./ui/dialog";
 import { SkeletonRows } from "./ui/skeleton";
+import { Icon } from "./ui/icon";
 
 // The server's switch for anonymous usage data (decision 0099), in the About
 // page's privacy area: one sentence of what it is, where to read more, and
@@ -70,7 +71,7 @@ export function UsageDataRow({
           className="inline-flex items-center gap-0.5 text-xs underline underline-offset-2"
         >
           {t("usageData.learnMore")}
-          <ExternalLinkIcon aria-hidden className="size-3" />
+          <Icon icon={ExternalLinkIcon} size="xs" />
         </a>
         <Button size="sm" variant="ghost" onClick={read} disabled={!connected}>
           {t("usageData.seeSent")}

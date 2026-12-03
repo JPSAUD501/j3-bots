@@ -69,6 +69,7 @@ import { LittleOnes } from "./LittleOnes";
 import { PlanCard, PlanLine } from "./PlanCard";
 import { toneClass } from "./RosterRow";
 import { SwapText } from "./SwapText";
+import { Icon } from "./ui/icon";
 
 const stepIcon: Record<WorkStep["kind"], typeof TerminalIcon> = {
   command: TerminalIcon,
@@ -238,9 +239,10 @@ export function WorkFold({
             endTone(fold),
           )}
         >
-          <ChevronRightIcon
-            aria-hidden
-            className="size-3.5 transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90"
+          <Icon
+            icon={ChevronRightIcon}
+            size="sm"
+            className="transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90"
           />
           {/* A fold whose turn this client no longer sees running carries the quiet live mark. */}
           {fold.status._tag === "running" && <LiveMark />}
@@ -361,7 +363,7 @@ function Row({
     case "said":
       return (
         <li className="flex min-h-7 items-start gap-2 py-1 text-xs text-muted-foreground">
-          <MessageCircleIcon aria-hidden className="mt-px size-3.5 shrink-0" />
+          <Icon icon={MessageCircleIcon} size="sm" className="mt-px" />
           <span>{t("work.said")}</span>
         </li>
       );
@@ -389,7 +391,7 @@ function StepRow({
 }) {
   const { i18n } = usePresentation();
   const phone = usePhoneStepWords(i18n.locale, step.phone !== undefined);
-  const Icon = stepIcon[step.kind];
+  const glyph = stepIcon[step.kind];
   return (
     <li
       className={cn(
@@ -397,7 +399,7 @@ function StepRow({
         (quiet || part?.mark === "notRun") && "opacity-60",
       )}
     >
-      <Icon aria-hidden className="mt-px size-3.5 shrink-0 text-muted-foreground" />
+      <Icon icon={glyph} size="sm" className="mt-px text-muted-foreground" />
       {step.fill !== undefined ? (
         <FillLine
           text={fillText(step.fill, i18n)}
@@ -451,7 +453,7 @@ function BatchRow({
             touchTarget,
           )}
         >
-          <WrenchIcon aria-hidden className="mt-px size-3.5 shrink-0 text-muted-foreground" />
+          <Icon icon={WrenchIcon} size="sm" className="mt-px text-muted-foreground" />
           <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 wrap-break-word">
             <span>{stepText(step, working, i18n)}</span>
             {stop !== null && (
@@ -462,9 +464,10 @@ function BatchRow({
           </span>
           {/* Where it stopped short, the line says how it stands. */}
           {stop === null && <StepStatus step={step} working={working} />}
-          <ChevronRightIcon
-            aria-hidden
-            className="mt-px size-3.5 shrink-0 text-muted-foreground transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90"
+          <Icon
+            icon={ChevronRightIcon}
+            size="sm"
+            className="mt-px text-muted-foreground transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90"
           />
         </Collapsible.Trigger>
         <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-(--duration-slide) ease-slide data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0">
@@ -501,7 +504,7 @@ function RunRow({
 }) {
   const { i18n } = usePresentation();
   const first = run.counted[0];
-  const Icon = stepIcon[first?.kind ?? "tool"];
+  const glyph = stepIcon[first?.kind ?? "tool"];
   const failed = runFailedText(run, i18n);
   return (
     <li className="py-0.5 text-xs">
@@ -512,7 +515,7 @@ function RunRow({
             touchTarget,
           )}
         >
-          <Icon aria-hidden className="mt-px size-3.5 shrink-0 text-muted-foreground" />
+          <Icon icon={glyph} size="sm" className="mt-px text-muted-foreground" />
           <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 wrap-break-word">
             <span>{runText(run, i18n)}</span>
             {run.site !== null && (
@@ -525,9 +528,10 @@ function RunRow({
               <LiveMark />
             </span>
           )}
-          <ChevronRightIcon
-            aria-hidden
-            className="mt-px size-3.5 shrink-0 text-muted-foreground transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90"
+          <Icon
+            icon={ChevronRightIcon}
+            size="sm"
+            className="mt-px text-muted-foreground transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90"
           />
         </Collapsible.Trigger>
         <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-(--duration-slide) ease-slide data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0">
@@ -595,9 +599,10 @@ function StepOutput({ step }: { readonly step: WorkStep }) {
         className="pressable group -ms-1 flex items-center gap-1 rounded-md px-1 text-2xs text-muted-foreground enabled:hover:bg-muted"
       >
         {text !== "" && (
-          <ChevronRightIcon
-            aria-hidden
-            className="size-3 transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90"
+          <Icon
+            icon={ChevronRightIcon}
+            size="xs"
+            className="transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90"
           />
         )}
         <span>{i18n.t("computer.step.output")}</span>
@@ -660,7 +665,7 @@ function StepImage({
         title={t("work.image.unavailable")}
         className={cn(frame, "flex items-center justify-center text-muted-foreground")}
       >
-        <ImageOffIcon aria-hidden className="size-4" />
+        <Icon icon={ImageOffIcon} />
       </span>
     );
   }
@@ -746,9 +751,10 @@ function FaceLine({
             touchTarget,
           )}
         >
-          <ChevronRightIcon
-            aria-hidden
-            className="size-3.5 transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90"
+          <Icon
+            icon={ChevronRightIcon}
+            size="sm"
+            className="transition-transform duration-(--duration-pop) ease-pop group-data-panel-open:rotate-90"
           />
         </Collapsible.Trigger>
       )}
@@ -768,12 +774,14 @@ function StepStatus({ step, working }: { step: WorkStep; working: boolean }) {
         </span>
       );
     case "failed":
-      return <XIcon className="size-3.5 shrink-0 text-blocked" aria-label={t("work.stepFailed")} />;
+      return <Icon icon={XIcon} size="sm" className="text-blocked" label={t("work.stepFailed")} />;
     case "completed":
       return (
-        <CheckIcon
-          className="size-3.5 shrink-0 text-muted-foreground"
-          aria-label={t("work.stepDone")}
+        <Icon
+          icon={CheckIcon}
+          size="sm"
+          className="text-muted-foreground"
+          label={t("work.stepDone")}
         />
       );
     case null:
@@ -793,13 +801,15 @@ function PartStatus({
   switch (mark) {
     case "completed":
       return (
-        <CheckIcon
-          className="size-3.5 shrink-0 text-muted-foreground"
-          aria-label={t("work.stepDone")}
+        <Icon
+          icon={CheckIcon}
+          size="sm"
+          className="text-muted-foreground"
+          label={t("work.stepDone")}
         />
       );
     case "failed":
-      return <XIcon className="size-3.5 shrink-0 text-blocked" aria-label={t("work.stepFailed")} />;
+      return <Icon icon={XIcon} size="sm" className="text-blocked" label={t("work.stepFailed")} />;
     case "stopped":
     case "notRun":
       return <span className="shrink-0 text-2xs text-muted-foreground">{note}</span>;

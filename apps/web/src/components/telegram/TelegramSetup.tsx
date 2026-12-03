@@ -23,6 +23,7 @@ import {
   useHeldLink,
   useTelegramAction,
 } from "./parts";
+import { Icon } from "../ui/icon";
 
 const titles: Record<TelegramSetupStep, KeyWith> = {
   create: "telegram.setup.create",
@@ -114,7 +115,7 @@ function Step({
       >
         {done ? (
           <>
-            <CheckIcon aria-hidden className="size-3.5" />
+            <Icon icon={CheckIcon} size="sm" />
             <span className="sr-only">{t("telegram.setup.done")}</span>
           </>
         ) : (

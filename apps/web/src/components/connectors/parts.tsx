@@ -16,7 +16,13 @@ import {
   withBot,
 } from "@j3-bots/client-runtime/presentation";
 import { connectorStatusText, serverText } from "@j3-bots/client-runtime/wording";
-import { CONNECTOR_GLYPHS, isConnectorGlyphName } from "@j3-bots/design-tokens";
+import {
+  CONNECTOR_GLYPHS,
+  type IconSize,
+  iconSizes,
+  iconStrokes,
+  isConnectorGlyphName,
+} from "@j3-bots/design-tokens";
 import { PlusIcon, XIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { useI18n, usePresentation } from "../../app/context";
@@ -26,6 +32,7 @@ import { Checkbox } from "../ui/checkbox";
 import { lineField } from "../ui/field";
 import { Select } from "../ui/select";
 import { Switch } from "../ui/switch";
+import { Icon } from "../ui/icon";
 
 /** The lines of a glyph this client has, or null for one it does not. */
 const glyphPaths = (glyph: ConnectorGlyph): ReadonlyArray<string> | null => {
@@ -33,6 +40,9 @@ const glyphPaths = (glyph: ConnectorGlyph): ReadonlyArray<string> | null => {
   const name: string = glyph;
   return isConnectorGlyphName(name) ? CONNECTOR_GLYPHS[name] : null;
 };
+
+/** The step of the icon scale a tile's glyph takes, by the tile's size. */
+const tileGlyphSizes = { sm: "sm", md: "lg", lg: "xl" } as const satisfies Record<string, IconSize>;
 
 /**
  * A connector's tile, on a quiet fill: the glyph it names, drawn as a line
@@ -49,6 +59,7 @@ export function ConnectorTile({
   size?: "sm" | "md" | "lg";
 }) {
   const paths = glyph === null ? null : glyphPaths(glyph);
+  const glyphSize = tileGlyphSizes[size];
   return (
     <span
       aria-hidden
@@ -62,12 +73,14 @@ export function ConnectorTile({
       ) : (
         <svg
           viewBox="0 0 24 24"
+          width={iconSizes[glyphSize]}
+          height={iconSizes[glyphSize]}
           fill="none"
           stroke="currentColor"
-          strokeWidth={2}
+          strokeWidth={(iconStrokes[glyphSize] * 24) / iconSizes[glyphSize]}
           strokeLinecap="round"
           strokeLinejoin="round"
-          className={size === "lg" ? "size-6" : size === "sm" ? "size-3.5" : "size-[1.125rem]"}
+          className="shrink-0"
         >
           {paths.map((d) => (
             <path key={d} d={d} />
@@ -573,7 +586,7 @@ export function PairRows({
                 disabled={readOnly}
                 onClick={() => onChange(rows.filter((_, at) => at !== index))}
               >
-                <XIcon />
+                <Icon icon={XIcon} />
               </Button>
             </div>
             {problem !== null && (
@@ -591,7 +604,7 @@ export function PairRows({
         disabled={readOnly}
         onClick={() => onChange([...rows, nextRow(rows)])}
       >
-        <PlusIcon aria-hidden />
+        <Icon icon={PlusIcon} size="sm" />
         {labels.add}
       </Button>
     </div>

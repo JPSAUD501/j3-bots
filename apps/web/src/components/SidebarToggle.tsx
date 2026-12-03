@@ -4,6 +4,7 @@ import { useI18n } from "../app/context";
 import { shellShortcuts } from "../shell/shortcuts";
 import { Button } from "./ui/button";
 import { Hint } from "./ui/tooltip";
+import { Icon } from "./ui/icon";
 
 /**
  * Folds the roster to its rail of faces, or unfolds it: at the end of the
@@ -26,7 +27,6 @@ export function SidebarToggle({
   const { t } = useI18n();
   const { sidebar } = shellShortcuts();
   const label = collapsed ? t("roster.expand") : t("roster.collapse");
-  const Icon = collapsed ? PanelLeftOpenIcon : PanelLeftCloseIcon;
   return (
     <Hint label={label} shortcut={sidebar.label} side={collapsed ? "inline-end" : "bottom"}>
       <Button
@@ -41,7 +41,10 @@ export function SidebarToggle({
         }}
         onClick={onToggle}
       >
-        <Icon className="rtl:-scale-x-100" />
+        <Icon
+          icon={collapsed ? PanelLeftOpenIcon : PanelLeftCloseIcon}
+          className="rtl:-scale-x-100"
+        />
       </Button>
     </Hint>
   );

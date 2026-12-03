@@ -142,7 +142,7 @@ export function ModelPicker(props: {
           </Text>
           {details !== "" && (
             <View className="flex-row items-center gap-1">
-              {value.fast && <Icon icon={Zap} size={12} color="accent-muted-foreground" />}
+              {value.fast && <Icon icon={Zap} size="xs" color="accent-muted-foreground" />}
               <Text className="text-xs text-muted-foreground">{details}</Text>
             </View>
           )}

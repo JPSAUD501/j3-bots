@@ -8,9 +8,10 @@
  * letter.
  *
  * Each is SVG path data in a 24-unit box, drawn as a line and never filled:
- * `fill="none"`, `stroke="currentColor"`, a stroke 2 units wide, with round
- * caps and joins. That is the grid and the weight of the interface's other
- * icons, so a glyph sits beside them in either theme.
+ * `fill="none"`, `stroke="currentColor"`, with round caps and joins. That is
+ * the grid of the interface's other icons; a client draws the line as wide as
+ * the icon scale's step for the glyph's size (`iconStrokes`), so a glyph
+ * weighs what the icons beside it do in either theme.
  */
 export const CONNECTOR_GLYPHS = {
   notebook: ["M6 3h12v18H6z", "M9.5 3v18", "M13 8h2.5", "M13 12h2.5"],

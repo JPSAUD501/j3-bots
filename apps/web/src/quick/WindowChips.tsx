@@ -6,6 +6,7 @@ import { type ReactNode, useId, useState } from "react";
 import { useI18n } from "../app/context";
 import { Button } from "../components/ui/button";
 import { cn } from "../lib/cn";
+import { Icon } from "../components/ui/icon";
 
 /**
  * The picture of the window, as its chip shows it. `none`: this computer
@@ -75,7 +76,7 @@ function Chip({
           "flex h-full min-w-0 items-center gap-1.5 rounded-pill ps-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
           onRemove === undefined ? "pe-2.5" : "pe-1",
           onPress !== undefined && "cursor-pointer hover:text-foreground",
-          "[&_svg]:size-3.5 [&_svg]:shrink-0",
+          "[&_svg]:shrink-0",
         )}
       >
         {children}
@@ -86,9 +87,9 @@ function Chip({
           aria-label={removeLabel}
           title={removeLabel}
           onClick={onRemove}
-          className="pressable-round me-0.5 flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-pill text-muted-foreground hover:bg-muted-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent [&_svg]:size-3.5"
+          className="pressable-round me-0.5 flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-pill text-muted-foreground hover:bg-muted-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
         >
-          <XIcon />
+          <Icon icon={XIcon} size="sm" />
         </button>
       )}
     </span>
@@ -185,7 +186,7 @@ export function WindowChips({
           removeLabel={t("quickAccess.window.remove", { app })}
           onRemove={intents.removeWindow}
         >
-          <AppWindowIcon aria-hidden />
+          <Icon icon={AppWindowIcon} size="sm" />
           <span className="truncate">{lookingAtLine(lookingAt)}</span>
         </Chip>
         {(picture._tag === "off" || picture._tag === "asking") && (
@@ -195,7 +196,7 @@ export function WindowChips({
             {...(picture._tag === "asking" ? { pressed: true } : {})}
             onPress={intents.turnPictureOn}
           >
-            <ImagePlusIcon aria-hidden />
+            <Icon icon={ImagePlusIcon} size="sm" />
             <span className="truncate">{t("quickAccess.picture.off")}</span>
           </Chip>
         )}
@@ -205,7 +206,7 @@ export function WindowChips({
             removeLabel={t("quickAccess.picture.remove")}
             onRemove={intents.turnPictureOff}
           >
-            <ImageIcon aria-hidden className="animate-pulse motion-reduce:animate-none" />
+            <Icon icon={ImageIcon} size="sm" className="animate-pulse motion-reduce:animate-none" />
             <span className="truncate">{t("quickAccess.picture.taking")}</span>
           </Chip>
         )}
@@ -231,7 +232,7 @@ export function WindowChips({
             removeLabel={t("quickAccess.picture.remove")}
             onRemove={intents.turnPictureOff}
           >
-            <ImageOffIcon aria-hidden />
+            <Icon icon={ImageOffIcon} size="sm" />
             <span className="truncate">{t("quickAccess.picture.failed")}</span>
           </Chip>
         )}

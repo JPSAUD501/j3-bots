@@ -18,7 +18,7 @@ export function SettingsEntry() {
       onPress={() => navigation.navigate("settings")}
       className="size-11 items-center justify-center rounded-pill active:bg-muted"
     >
-      <Icon icon={Settings} size={20} color="accent-foreground" />
+      <Icon icon={Settings} size="lg" color="accent-foreground" />
     </PressScale>
   );
 }

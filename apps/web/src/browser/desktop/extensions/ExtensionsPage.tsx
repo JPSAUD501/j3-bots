@@ -17,6 +17,7 @@ import { Switch } from "../../../components/ui/switch";
 import { useDesktopExtensions } from "../../../live/desktopExtensions";
 import type { InternalPageProps } from "../internal/InternalPage";
 import { useExtensionWords } from "./words";
+import { Icon } from "../../../components/ui/icon";
 
 // The extensions of the shared tabs, each with what it can reach, to turn
 // on or off, show in the toolbar, or open the options of. More come from the
@@ -92,7 +93,7 @@ function Extension({
     <li className="flex flex-col gap-2 rounded-lg border border-border p-3 text-sm">
       <div className="flex items-start gap-3">
         {extension.icon === null ? (
-          <PuzzleIcon aria-hidden className="mt-0.5 size-8 shrink-0 text-muted-foreground" />
+          <Icon icon={PuzzleIcon} size="2xl" className="mt-0.5 text-muted-foreground" />
         ) : (
           <img alt="" src={extension.icon} className="mt-0.5 size-8 shrink-0" />
         )}

@@ -41,7 +41,7 @@ export function BrowserButton({ selected }: { readonly selected: BotId | null })
         onPress={() => navigation.push("browser", { botId: opens.botId })}
         className="size-11 items-center justify-center rounded-pill active:bg-muted"
       >
-        <Icon icon={Globe} size={20} color="accent-foreground" />
+        <Icon icon={Globe} size="lg" color="accent-foreground" />
       </PressScale>
     );
   }
@@ -64,7 +64,7 @@ export function BrowserButton({ selected }: { readonly selected: BotId | null })
       onPress={() => navigation.push("browser", { botId: bot.id, ref: tab.ref })}
       className="size-11 items-center justify-center rounded-pill active:bg-muted"
     >
-      <Icon icon={Globe} size={20} color="accent-foreground" />
+      <Icon icon={Globe} size="lg" color="accent-foreground" />
       <Dot waits={waits} breathes={acting} />
     </PressScale>
   );

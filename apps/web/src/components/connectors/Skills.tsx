@@ -19,6 +19,7 @@ import { textField } from "../ui/field";
 import { SkeletonRows } from "../ui/skeleton";
 import { FieldFrame, PageSection } from "./parts";
 import { Failed } from "./screen";
+import { Icon } from "../ui/icon";
 
 /** What the skills pages ask of the client runtime. */
 export type SkillsIntents = Omit<SkillsClient, "state">;
@@ -97,10 +98,7 @@ function Row({ onClick, children }: { onClick: () => void; children: ReactNode }
       className="pressable pressable-row flex w-full min-w-0 items-start gap-3 rounded-md px-2 py-2 text-start hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
     >
       {children}
-      <ChevronRightIcon
-        aria-hidden
-        className="mt-1 size-4 shrink-0 text-muted-foreground rtl:-scale-x-100"
-      />
+      <Icon icon={ChevronRightIcon} className="mt-1 text-muted-foreground rtl:-scale-x-100" />
     </button>
   );
 }
@@ -209,7 +207,7 @@ export function SkillPage({
           aria-hidden
           className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground"
         >
-          <BookOpenIcon className="size-4" />
+          <Icon icon={BookOpenIcon} />
         </span>
         <div className="flex min-w-0 flex-col">
           <span className="truncate font-mono text-base">{skill.name}</span>

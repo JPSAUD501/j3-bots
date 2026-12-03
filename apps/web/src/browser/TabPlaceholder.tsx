@@ -2,6 +2,7 @@
 import { siteOf } from "@j3-bots/client-runtime/presentation";
 import { GlobeIcon } from "lucide-react";
 import { useI18n } from "../app/context";
+import { Icon } from "../components/ui/icon";
 
 /**
  * What stands in a tab's picture while there is none of the page it is on:
@@ -17,7 +18,7 @@ export function TabPlaceholder({ title, url }: { readonly title: string; readonl
       aria-hidden
       className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-muted px-3 text-center"
     >
-      <GlobeIcon className="size-5 text-muted-foreground" />
+      <Icon icon={GlobeIcon} size="lg" className="text-muted-foreground" />
       <span className="line-clamp-2 text-sm font-medium text-foreground">{name}</span>
       {site !== "" && site !== name && (
         <span className="max-w-full truncate text-2xs text-muted-foreground">{site}</span>

@@ -26,6 +26,7 @@ import { Button } from "./ui/button";
 import { Confirm } from "./ui/confirm";
 import { alertPanel, dialogBackdrop, DialogPortal, dialogTitle } from "./ui/dialog";
 import { lineField } from "./ui/field";
+import { Icon } from "./ui/icon";
 
 /**
  * Settings → Appearance's themes (decision 0104): every theme drawn small, the
@@ -98,7 +99,7 @@ function Themes({
         </span>
         {themes.themes.supported && (
           <Button size="sm" variant="ghost-muted" onClick={() => setEditing({ _tag: "new" })}>
-            <PlusIcon aria-hidden />
+            <Icon icon={PlusIcon} size="sm" />
             {t("settings.themes.create")}
           </Button>
         )}

@@ -177,7 +177,7 @@ export function QuestionCard({ entry }: { readonly entry: QuestionEntry }) {
                   <OptionText option={option} />
                   {chosen === option.id && (
                     <AnimatedView entering={popIn()} className="ms-auto mt-0.5">
-                      <Icon icon={Check} size={16} color="accent-foreground" />
+                      <Icon icon={Check} color="accent-foreground" />
                     </AnimatedView>
                   )}
                 </GroupRow>
@@ -445,7 +445,7 @@ export function Indicator({
     >
       {checked &&
         (shape === "square" ? (
-          <Icon icon={Check} size={12} color="accent-background" />
+          <Icon icon={Check} size="xs" color="accent-background" />
         ) : (
           <View className="size-2 rounded-pill bg-background" />
         ))}
@@ -558,14 +558,14 @@ function Resolved({
             <View key={option.id} className={groupRow(index === 0, true)}>
               <OptionText option={option} />
               <AnimatedView {...enteringWhen(popped, popIn())} className="ms-auto mt-0.5">
-                <Icon icon={Check} size={16} color="accent-foreground" />
+                <Icon icon={Check} color="accent-foreground" />
               </AnimatedView>
             </View>
           ))}
           {words !== null && (
             <View className={groupRow(chosen.length === 0, false)}>
               <View className="mt-0.5">
-                <Icon icon={PencilLine} size={16} color="accent-muted-foreground" />
+                <Icon icon={PencilLine} color="accent-muted-foreground" />
               </View>
               <Text selectable className="min-w-0 flex-1 text-sm text-foreground">
                 {words}

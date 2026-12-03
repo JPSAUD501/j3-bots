@@ -25,12 +25,12 @@ import {
   KeyRound,
   Laptop,
   type LucideIcon,
-  MessagesSquare,
   Mic,
   MonitorSmartphone,
   Palette,
   Plug,
   RefreshCw,
+  Send,
   Server,
   Smartphone,
   SquareTerminal,
@@ -62,7 +62,7 @@ const pageIcons: Record<SettingsPage, LucideIcon> = {
   secrets: KeyRound,
   browser: Globe,
   devices: MonitorSmartphone,
-  telegram: MessagesSquare,
+  telegram: Send,
   where: Server,
   updates: RefreshCw,
 };
@@ -169,12 +169,12 @@ function PageRow({ page, needsYou }: { readonly page: SettingsPage; readonly nee
       onPress={() => navigation.push("settingsPage", { page })}
       className="min-h-12 flex-row items-center gap-3 rounded-lg px-3 active:bg-muted"
     >
-      <Icon icon={pageIcons[page]} size={20} color="accent-muted-foreground" />
+      <Icon icon={pageIcons[page]} size="lg" color="accent-muted-foreground" />
       <Text numberOfLines={1} className="min-w-0 flex-1 text-base text-foreground">
         {title}
       </Text>
       {needsYou && <View className="size-2 rounded-pill bg-accent" />}
-      <Icon icon={ChevronRight} size={16} color="accent-muted-foreground" />
+      <Icon icon={ChevronRight} color="accent-muted-foreground" />
     </PressScale>
   );
 }

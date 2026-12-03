@@ -11,6 +11,7 @@ import { useAttachmentImage } from "./attachmentImages";
 import { Blocks, Picture, SheetGrid } from "./documents/DocumentContentView";
 import { type DocumentState, factsOfState, useDocument } from "./documents/documents";
 import { PdfThumbnail } from "./documents/PdfPages";
+import { Icon } from "./ui/icon";
 
 const kindIcons = {
   image: FileImageIcon,
@@ -22,8 +23,7 @@ const kindIcons = {
 
 /** The icon of a file's kind. */
 export function FileKindIcon({ mediaType }: { mediaType: string }) {
-  const Icon = kindIcons[fileIcon(mediaType)];
-  return <Icon className="size-4" aria-hidden />;
+  return <Icon icon={kindIcons[fileIcon(mediaType)]} />;
 }
 
 /**

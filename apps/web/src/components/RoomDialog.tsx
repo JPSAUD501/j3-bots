@@ -20,6 +20,7 @@ import { Button } from "./ui/button";
 import { ChoiceIndicator, choiceRow } from "./ui/choice";
 import { dialogBackdrop, DialogHeader, DialogPortal, panelDialog } from "./ui/dialog";
 import { lineField } from "./ui/field";
+import { Icon } from "./ui/icon";
 
 /** The props of the form, whatever frames it: the dialog in the app, a pane in the gallery. */
 export interface RoomFormProps {
@@ -193,7 +194,7 @@ export function RoomForm({
                     )}
                   >
                     <ChoiceIndicator shape="square">
-                      {picked && <CheckIcon className="size-3" strokeWidth={3} />}
+                      {picked && <Icon icon={CheckIcon} size="xs" />}
                     </ChoiceIndicator>
                     <BotAvatar
                       avatar={bot.profile.avatar}

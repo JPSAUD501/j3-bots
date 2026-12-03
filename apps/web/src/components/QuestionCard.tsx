@@ -11,6 +11,8 @@ import type {
 } from "@j3-bots/contracts";
 import { ArrowUpIcon, CheckIcon, MessageCircleQuestionIcon, PencilLineIcon } from "lucide-react";
 import { type KeyboardEvent, useId, useRef, useState } from "react";
+import { CheckIcon, MessageCircleQuestionMarkIcon } from "lucide-react";
+import { useId, useState } from "react";
 import {
   assembleAnswers,
   optionDescription,
@@ -23,6 +25,8 @@ import { type FocusWatch, useFocusAfterActions } from "../lib/useFocusAfterActio
 import { CardFrame, useClosedHere } from "./CardFrame";
 import { Button } from "./ui/button";
 import { ChoiceIndicator, choiceGroup, choiceGroupRow } from "./ui/choice";
+import { ChoiceIndicator, choiceRow } from "./ui/choice";
+import { Icon } from "./ui/icon";
 
 interface QuestionCardProps {
   readonly entry: QuestionEntry;
@@ -98,7 +102,7 @@ export function QuestionCard({
   return (
     <CardFrame
       ref={target}
-      icon={<MessageCircleQuestionIcon />}
+      icon={<Icon icon={MessageCircleQuestionMarkIcon} />}
       title={t("question.title")}
       attention={pending}
       entryId={entry.id}
@@ -151,7 +155,7 @@ export function QuestionCard({
                 >
                   <OptionText option={option} />
                   {chosen === option.id && (
-                    <CheckIcon aria-hidden className="pop-in ms-auto mt-0.5 size-4 shrink-0" />
+                    <Icon icon={CheckIcon} className="pop-in ms-auto mt-0.5" />
                   )}
                 </button>
               ))}
@@ -300,7 +304,7 @@ function QuestionFields({
             >
               <ChoiceIndicator shape="square">
                 <Checkbox.Indicator>
-                  <CheckIcon className="size-3" strokeWidth={3} aria-hidden />
+                  <Icon icon={CheckIcon} size="xs" />
                 </Checkbox.Indicator>
               </ChoiceIndicator>
               <OptionText option={option} />
@@ -395,7 +399,7 @@ function OwnWords({
           dimmed && "opacity-50",
         )}
       >
-        <PencilLineIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
+        <Icon icon={PencilLineIcon} className="mt-0.5" />
         {label}
       </button>
     );
@@ -429,7 +433,7 @@ function OwnWords({
           onClick={send}
           className="mb-0.5 size-7"
         >
-          <ArrowUpIcon className="size-4" />
+          <Icon icon={ArrowUpIcon} />
         </Button>
       )}
     </div>
@@ -520,18 +524,12 @@ function Resolved({
           {chosen.map((option) => (
             <div key={option.id} className={cn(choiceGroupRow, "cursor-default bg-muted")}>
               <OptionText option={option} />
-              <CheckIcon
-                aria-hidden
-                className={cn("ms-auto mt-0.5 size-4 shrink-0", drawn && "draw-check")}
-              />
+              <Icon icon={CheckIcon} className={cn("ms-auto mt-0.5", drawn && "draw-check")} />
             </div>
           ))}
           {words !== null && (
             <p className={cn(choiceGroupRow, "cursor-default whitespace-pre-wrap")}>
-              <PencilLineIcon
-                aria-hidden
-                className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-              />
+              <Icon icon={PencilLineIcon} className="mt-0.5 text-muted-foreground" />
               {words}
             </p>
           )}

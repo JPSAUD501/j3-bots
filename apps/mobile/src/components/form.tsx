@@ -203,7 +203,7 @@ export function ChoiceRow(props: {
           (props.kind === "one" ? (
             <View className="size-2 rounded-pill bg-background" />
           ) : (
-            <Icon icon={Check} size={12} color="accent-background" />
+            <Icon icon={Check} size="xs" color="accent-background" />
           ))}
       </View>
       {props.leading}

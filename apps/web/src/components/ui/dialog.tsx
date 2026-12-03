@@ -11,6 +11,7 @@ import { XIcon } from "lucide-react";
 import { createContext, type ComponentProps, type ReactNode, type RefObject, use } from "react";
 import { cn } from "../../lib/cn";
 import { Button } from "./button";
+import { Icon } from "./icon";
 
 /**
  * How wide a dialog grows, by what it holds: `sm` a question with its
@@ -145,7 +146,7 @@ export function DialogHeader({
 }) {
   const close = (
     <Button variant="ghost-muted" size="icon-sm" aria-label={closeLabel} onClick={onClose}>
-      <XIcon aria-hidden />
+      <Icon icon={XIcon} />
     </Button>
   );
   return (

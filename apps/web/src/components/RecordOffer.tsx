@@ -3,6 +3,7 @@ import type { AppTarget } from "@j3-bots/contracts";
 import { MonitorDotIcon } from "lucide-react";
 import { useI18n } from "../app/context";
 import { Button } from "./ui/button";
+import { Icon } from "./ui/icon";
 
 /**
  * Where a bot's offer to record the screen leads (decision 0098): `here`, the
@@ -30,14 +31,14 @@ export function RecordOffer({ recording }: { readonly recording: RecordScreen })
   if (recording._tag === "here") {
     return (
       <Button variant="outline" size="sm" onClick={recording.record}>
-        <MonitorDotIcon aria-hidden />
+        <Icon icon={MonitorDotIcon} size="sm" />
         {t("message.offer.recordScreen")}
       </Button>
     );
   }
   return (
     <p className="flex max-w-(--layout-bubble-width) items-start gap-1.5 ps-1 text-xs text-muted-foreground">
-      <MonitorDotIcon aria-hidden className="mt-px size-3.5 shrink-0" />
+      <Icon icon={MonitorDotIcon} size="sm" className="mt-px" />
       {t("message.offer.recordScreen.elsewhere")}
     </p>
   );

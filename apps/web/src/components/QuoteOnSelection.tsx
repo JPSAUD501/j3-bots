@@ -20,6 +20,7 @@ import { useI18n } from "../app/context";
 import { cn } from "../lib/cn";
 import { QuoteCommentEditor } from "./Quotes";
 import { selectedPassage } from "./quoteSelection";
+import { Icon } from "./ui/icon";
 
 /** The gap between the selection and the button, and between the button and the window's edge, in px. */
 const GAP = 6;
@@ -221,7 +222,7 @@ export function QuoteOnSelection({
             refusal !== null && "cursor-default text-muted-foreground hover:bg-surface",
           )}
         >
-          {refusal === null && <TextQuoteIcon aria-hidden className="size-3.5 shrink-0" />}
+          {refusal === null && <Icon icon={TextQuoteIcon} size="sm" />}
           <span className="truncate">{refusal ?? t("quote.quote")}</span>
         </button>
       )}

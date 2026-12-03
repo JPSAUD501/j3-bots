@@ -20,6 +20,8 @@ import { MiniRail, RoutineTrackRest } from "./RoutineTrack";
 import { Button } from "./ui/button";
 import { SkeletonRows } from "./ui/skeleton";
 import { dialogBackdrop, DialogHeader, DialogPortal, panelDialog } from "./ui/dialog";
+import { dialogBackdrop, screenDialog } from "./ui/dialog";
+import { Icon } from "./ui/icon";
 
 const RUN_ICON: Record<RoutineRun["status"], readonly [LucideIcon, string]> = {
   running: [CircleDotIcon, "text-accent"],
@@ -36,10 +38,10 @@ const RUN_ICON: Record<RoutineRun["status"], readonly [LucideIcon, string]> = {
 function RunRow({ run }: { readonly run: RoutineRun }) {
   const ctx = usePresentation();
   const lines = routineRunLines(run, ctx);
-  const [Icon, tone] = RUN_ICON[run.status];
+  const [glyph, tone] = RUN_ICON[run.status];
   return (
     <li className="flex items-start gap-3 py-2.5">
-      <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", tone)} />
+      <Icon icon={glyph} className={cn("mt-0.5", tone)} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         {run.steps !== undefined && (
           <div className="mt-0.5 mb-1">

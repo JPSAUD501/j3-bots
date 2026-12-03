@@ -22,6 +22,7 @@ import { Button } from "../../components/ui/button";
 import type { DesktopBrowserBridge } from "../../live/desktop";
 import { usePersonAddresses, usePersonCards } from "../context";
 import { PageStrip } from "./PageStrip";
+import { Icon } from "../../components/ui/icon";
 
 // The person's own addresses and cards in the desktop's browser (decisions
 // 0144 and 0146): after they send a form with one, the strip above the page
@@ -209,10 +210,9 @@ export function FormOfferStrip({
     });
   };
   const dismiss = () => command({ _tag: "dismissFormOffer", tab: tab.ref, offer: offer.id });
-  const Icon = words.icon;
   return (
     <PageStrip
-      icon={<Icon />}
+      icon={<Icon icon={words.icon} />}
       label={t(words.offerLabel)}
       onDismiss={() => {
         if (!saving) dismiss();
@@ -334,10 +334,9 @@ export function FormNoticeStrip({
   readonly onClose: () => void;
 }) {
   const { t } = useI18n();
-  const Icon = WORDS[kind].icon;
   return (
     <PageStrip
-      icon={<Icon />}
+      icon={<Icon icon={WORDS[kind].icon} />}
       label={t(WORDS[kind].noticeLabel)}
       onDismiss={onClose}
       closeLabel={t("desktopBrowser.addresses.notice.close")}

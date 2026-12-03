@@ -14,6 +14,7 @@ import { cardFace, cardRegion, useBotCard } from "./BotCard";
 import { Button } from "./ui/button";
 import { paneBar, paneSubtitle } from "./ui/paneBar";
 import { cn } from "../lib/cn";
+import { Icon } from "./ui/icon";
 
 interface ConversationHeaderProps {
   readonly subject:
@@ -77,7 +78,7 @@ export function ConversationHeader({
         onClick={onBack}
         aria-label={t("conversation.back")}
       >
-        <ChevronLeftIcon />
+        <Icon icon={ChevronLeftIcon} />
       </Button>
       {/* The title button stretches over the whole block, so a click anywhere opens the details. On a
           phone, where it is the only way to the details, the block is a full touch target. */}
@@ -109,9 +110,10 @@ export function ConversationHeader({
           >
             <span className="truncate">{name}</span>
             {/* Phones have no pane button: the chevron says the name opens more. */}
-            <ChevronRightIcon
-              aria-hidden
-              className="size-3.5 shrink-0 text-muted-foreground @tablet:hidden"
+            <Icon
+              icon={ChevronRightIcon}
+              size="sm"
+              className="text-muted-foreground @tablet:hidden"
             />
           </button>
           {subject._tag === "bot" && subject.bot.profile.title !== "" && (
@@ -136,7 +138,7 @@ export function ConversationHeader({
           aria-label={t("conversation.details")}
           className="hidden @tablet:inline-flex"
         >
-          <PanelRightIcon />
+          <Icon icon={PanelRightIcon} />
         </Button>
       </span>
     </header>

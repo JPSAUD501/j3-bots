@@ -16,6 +16,7 @@ import type { DesktopBrowserBridge } from "../../live/desktop";
 import { SiteTile } from "./SiteTile";
 import { usePageNamer } from "./internal/InternalPage";
 import { tabName } from "./state";
+import { Icon } from "../../components/ui/icon";
 
 // What a tab holds, shown as the pointer rests on it: its whole title, its
 // site with the port, who is on it and what they do, and the page as it
@@ -97,7 +98,7 @@ export function TabPreview({
           <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
             <SiteTile url={tab.url} title={tab.title} icon={tab.icon} className="size-4 rounded" />
             <span className="truncate">{site}</span>
-            {tab.private && <EyeOffIcon className="size-3.5 shrink-0" />}
+            {tab.private && <Icon icon={EyeOffIcon} size="sm" />}
           </p>
         )}
         {line !== null && line !== undefined && <div className="flex min-w-0 text-xs">{line}</div>}
@@ -112,7 +113,7 @@ export function TabPreview({
       )}
       {Mark !== null && !inFront && (
         <div className="flex aspect-[16/10] w-full items-center justify-center border-t border-border bg-muted text-muted-foreground">
-          <Mark aria-hidden className="size-8" strokeWidth={1.5} />
+          <Icon icon={Mark} size="2xl" />
         </div>
       )}
     </div>,

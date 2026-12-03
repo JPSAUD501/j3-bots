@@ -422,7 +422,7 @@ export function Onboarding({
               className="size-11 items-center justify-center rounded-pill active:bg-muted"
             >
               <View style={I18nManager.isRTL ? { transform: [{ scaleX: -1 }] } : undefined}>
-                <Icon icon={ChevronLeft} size={22} color="accent-muted-foreground" />
+                <Icon icon={ChevronLeft} size="xl" color="accent-muted-foreground" />
               </View>
             </PressScale>
           )}
@@ -694,7 +694,7 @@ function Preparing({
           className="flex-row items-center gap-2"
         >
           {ready ? (
-            <Icon icon={Check} size={14} color="accent-success" />
+            <Icon icon={Check} size="sm" color="accent-success" />
           ) : (
             <ActivityIndicator size="small" color={muted} style={{ transform: [{ scale: 0.6 }] }} />
           )}

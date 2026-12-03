@@ -42,7 +42,7 @@ export function HeaderButton({
       onPress={onPress}
       className="size-11 items-center justify-center"
     >
-      <Icon icon={icon} size={18} color="accent-muted-foreground" />
+      <Icon icon={icon} size="lg" color="accent-muted-foreground" />
     </Pressable>
   );
 }

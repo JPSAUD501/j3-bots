@@ -55,6 +55,7 @@ import {
 } from "./parts";
 import { countryCodes } from "./countries";
 import { hideShownLater } from "./shown";
+import { Icon } from "../ui/icon";
 
 /** Runs one request at a time, saying how its last run failed. */
 function useRequest() {
@@ -304,7 +305,7 @@ function SecretPage({
   return (
     <div className="flex flex-col gap-3">
       <Button size="sm" variant="ghost-muted" className="self-start" onClick={onBack}>
-        <ChevronLeftIcon aria-hidden />
+        <Icon icon={ChevronLeftIcon} size="sm" />
         {t("secrets.back")}
       </Button>
       <div className="flex min-w-0 flex-col">

@@ -7,6 +7,7 @@ import { cn } from "../../lib/cn";
 import { Button } from "../ui/button";
 import { Hint } from "../ui/tooltip";
 import { rosterEntry } from "../rosterEntry";
+import { Icon } from "../ui/icon";
 
 /**
  * The way into the Apps page, in the roster's footer with Settings: a row
@@ -42,7 +43,7 @@ export function AppsEntry({
           : cn(rosterEntry, "data-selected:bg-muted data-selected:text-foreground")
       }
     >
-      <LayoutGridIcon aria-hidden />
+      <Icon icon={LayoutGridIcon} />
       {!compact && (
         <>
           <span className="flex-1 text-start">{t("apps.entry")}</span>

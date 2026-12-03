@@ -3,6 +3,7 @@ import { ChevronDownIcon } from "lucide-react";
 import type { ComponentProps } from "react";
 import { cn } from "../../lib/cn";
 import { selectField } from "./field";
+import { Icon } from "./icon";
 
 /**
  * A choice from a list, drawn as a one-line field: the same fill, height and
@@ -13,9 +14,9 @@ export function Select({ className, ...props }: ComponentProps<"select">) {
   return (
     <span className={cn("relative flex w-full", className)}>
       <select {...props} className={selectField} />
-      <ChevronDownIcon
-        aria-hidden
-        className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+      <Icon
+        icon={ChevronDownIcon}
+        className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-muted-foreground"
       />
     </span>
   );

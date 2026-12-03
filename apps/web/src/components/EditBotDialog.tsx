@@ -18,6 +18,7 @@ import { PermissionModeChoices } from "./PermissionModeChoices";
 import { Button } from "./ui/button";
 import { dialogBackdrop, DialogHeader, DialogPortal, panelDialog } from "./ui/dialog";
 import { lineField, textField } from "./ui/field";
+import { Icon } from "./ui/icon";
 
 /** The props of the form, whatever frames it: the dialog in the app, a pane in the gallery. */
 export interface EditBotFormProps {

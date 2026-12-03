@@ -16,14 +16,14 @@ import { rosterKeyOf, rosterTarget } from "@j3-bots/client-runtime/presentation"
 import {
   ArrowDownIcon,
   ArrowUpIcon,
+  CheckCheckIcon,
   EllipsisIcon,
   FolderInputIcon,
   FolderMinusIcon,
   FolderPlusIcon,
   ListPlusIcon,
   MessageSquareDotIcon,
-  MessageSquareIcon,
-  PanelRightIcon,
+  InfoIcon,
   PencilIcon,
   PinIcon,
   PinOffIcon,
@@ -49,6 +49,7 @@ import {
   MenuSubmenu,
   MenuTrigger,
 } from "./ui/menu";
+import { Icon } from "./ui/icon";
 
 /** Where a room sits in the roster: pinned at the top, or behind the scenes. Fields left out keep their value. */
 export type RoomPlacement = Pick<RoomChanges, "pinned" | "hidden">;
@@ -99,14 +100,20 @@ function ReadRow({ item, menu }: { item: RosterItem; menu: RosterMenuContext }) 
   if (item.unread) {
     if (through === null) return null;
     return (
-      <MenuItem icon={<MessageSquareIcon />} onClick={() => menu.intents.markRead(target, through)}>
+      <MenuItem
+        icon={<Icon icon={CheckCheckIcon} />}
+        onClick={() => menu.intents.markRead(target, through)}
+      >
         {t("roster.markRead")}
       </MenuItem>
     );
   }
   if (menu.sections === null || item.lastEntry === null) return null;
   return (
-    <MenuItem icon={<MessageSquareDotIcon />} onClick={() => menu.intents.markUnread(target)}>
+    <MenuItem
+      icon={<Icon icon={MessageSquareDotIcon} />}
+      onClick={() => menu.intents.markUnread(target)}
+    >
       {t("roster.markUnread")}
     </MenuItem>
   );
@@ -123,14 +130,14 @@ function SectionRows({ bot, menu }: { bot: Bot; menu: RosterMenuContext }) {
     });
   if (sections.length === 0) {
     return (
-      <MenuItem icon={<FolderPlusIcon />} onClick={create}>
+      <MenuItem icon={<Icon icon={FolderPlusIcon} />} onClick={create}>
         {t("roster.newSection")}
       </MenuItem>
     );
   }
   const current = sections.find((section) => section.id === bot.sectionId) ?? null;
   return (
-    <MenuSubmenu icon={<FolderInputIcon />} label={t("roster.moveToSection")}>
+    <MenuSubmenu icon={<Icon icon={FolderInputIcon} />} label={t("roster.moveToSection")}>
       {sections.map((section) => (
         <MenuItem
           key={section.id}
@@ -145,12 +152,12 @@ function SectionRows({ bot, menu }: { bot: Bot; menu: RosterMenuContext }) {
         </MenuItem>
       ))}
       <MenuSeparator />
-      <MenuItem icon={<FolderPlusIcon />} onClick={create}>
+      <MenuItem icon={<Icon icon={FolderPlusIcon} />} onClick={create}>
         {t("roster.newSection")}
       </MenuItem>
       {current !== null && (
         <MenuItem
-          icon={<FolderMinusIcon />}
+          icon={<Icon icon={FolderMinusIcon} />}
           onClick={() => menu.intents.placeBot(bot.id, { sectionId: null })}
         >
           {t("roster.leaveSection", { section: current.name })}
@@ -177,65 +184,80 @@ function BotRows({
       <ReadRow item={item} menu={menu} />
       {/* A bot with no title: the way to give it one, until it has one. */}
       {bot.profile.title === "" && intents.editProfile !== undefined && (
-        <MenuItem icon={<TagIcon />} onClick={() => intents.editProfile?.(bot.id, "title")}>
+        <MenuItem
+          icon={<Icon icon={TagIcon} />}
+          onClick={() => intents.editProfile?.(bot.id, "title")}
+        >
           {t("roster.giveTitle")}
         </MenuItem>
       )}
       {!bot.hidden &&
         (bot.pinned ? (
           <MenuItem
-            icon={<PinOffIcon />}
+            icon={<Icon icon={PinOffIcon} />}
             onClick={() => intents.placeBot(bot.id, { pinned: false })}
           >
             {t("roster.unpin")}
           </MenuItem>
         ) : (
-          <MenuItem icon={<PinIcon />} onClick={() => intents.placeBot(bot.id, { pinned: true })}>
+          <MenuItem
+            icon={<Icon icon={PinIcon} />}
+            onClick={() => intents.placeBot(bot.id, { pinned: true })}
+          >
             {t("roster.pin")}
           </MenuItem>
         ))}
       <SectionRows bot={bot} menu={menu} />
       {!bot.primary &&
         (primary === null ? (
-          <MenuItem icon={<StarIcon />} onClick={() => intents.placeBot(bot.id, { primary: true })}>
+          <MenuItem
+            icon={<Icon icon={StarIcon} />}
+            onClick={() => intents.placeBot(bot.id, { primary: true })}
+          >
             {t("roster.makePrimary")}
           </MenuItem>
         ) : (
-          <MenuItem icon={<StarIcon />} onClick={() => menu.ask({ _tag: "replace-primary", bot })}>
+          <MenuItem
+            icon={<Icon icon={StarIcon} />}
+            onClick={() => menu.ask({ _tag: "replace-primary", bot })}
+          >
             {t("roster.replacePrimary")}
           </MenuItem>
         ))}
       {bot.hidden ? (
         <MenuItem
-          icon={<ListPlusIcon />}
+          icon={<Icon icon={ListPlusIcon} />}
           onClick={() => intents.placeBot(bot.id, { hidden: false })}
         >
           {t("backstage.bringBack")}
         </MenuItem>
       ) : (
-        <MenuItem icon={<TheaterIcon />} onClick={() => intents.placeBot(bot.id, { hidden: true })}>
+        <MenuItem
+          icon={<Icon icon={TheaterIcon} />}
+          onClick={() => intents.placeBot(bot.id, { hidden: true })}
+        >
           {t("backstage.move")}
         </MenuItem>
       )}
       <MenuSeparator />
-      <MenuSubmenu icon={<EllipsisIcon />} label={t("roster.more")}>
+      <MenuSubmenu icon={<Icon icon={EllipsisIcon} />} label={t("roster.more")}>
         <MenuItem
-          icon={<PanelRightIcon />}
+          icon={<Icon icon={InfoIcon} />}
           onClick={() => intents.openDetails({ _tag: "bot", botId: bot.id })}
         >
           {t("roster.openDetails")}
         </MenuItem>
         {intents.editProfile !== undefined && (
-          <MenuItem icon={<PencilIcon />} onClick={() => intents.editProfile?.(bot.id)}>
+          <MenuItem icon={<Icon icon={PencilIcon} />} onClick={() => intents.editProfile?.(bot.id)}>
             {t("details.editProfile", { name })}
           </MenuItem>
         )}
-        <MenuItem icon={<Share2Icon />} onClick={() => intents.shareTemplate(bot.id)}>
+        <MenuItem icon={<Icon icon={Share2Icon} />} onClick={() => intents.shareTemplate(bot.id)}>
           {t("details.shareTemplate")}
         </MenuItem>
         <MenuSeparator />
         <MenuItem
-          icon={<Trash2Icon />}
+          icon={<Icon icon={Trash2Icon} />}
           destructive
           onClick={() => menu.ask({ _tag: "delete-bot", item })}
         >
@@ -265,24 +287,24 @@ function RoomRows({
       <ReadRow item={item} menu={menu} />
       {!room.hidden && (
         <MenuItem
-          icon={room.pinned ? <PinOffIcon /> : <PinIcon />}
+          icon={room.pinned ? <Icon icon={PinOffIcon} /> : <Icon icon={PinIcon} />}
           onClick={() => place({ pinned: !room.pinned })}
         >
           {room.pinned ? t("roster.unpin") : t("roster.pin")}
         </MenuItem>
       )}
       {room.hidden ? (
-        <MenuItem icon={<ListPlusIcon />} onClick={() => place({ hidden: false })}>
+        <MenuItem icon={<Icon icon={ListPlusIcon} />} onClick={() => place({ hidden: false })}>
           {t("backstage.bringBack")}
         </MenuItem>
       ) : (
-        <MenuItem icon={<TheaterIcon />} onClick={() => place({ hidden: true })}>
+        <MenuItem icon={<Icon icon={TheaterIcon} />} onClick={() => place({ hidden: true })}>
           {t("backstage.move")}
         </MenuItem>
       )}
       <MenuSeparator />
       <MenuItem
-        icon={<PanelRightIcon />}
+        icon={<Icon icon={InfoIcon} />}
         onClick={() => menu.intents.openDetails({ _tag: "room", roomId: room.id })}
       >
         {t("roster.openDetails")}
@@ -343,7 +365,7 @@ export function WithMenu({
             />
           }
         >
-          <EllipsisIcon />
+          <Icon icon={EllipsisIcon} />
         </MenuTrigger>
         <MenuPopup side="bottom" align="end">
           {rows}
@@ -372,12 +394,12 @@ export function SectionRowsOf({
   const below = sections[index + 1];
   return (
     <>
-      <MenuItem icon={<PencilIcon />} onClick={onRename}>
+      <MenuItem icon={<Icon icon={PencilIcon} />} onClick={onRename}>
         {t("roster.section.rename")}
       </MenuItem>
       {above !== undefined && (
         <MenuItem
-          icon={<ArrowUpIcon />}
+          icon={<Icon icon={ArrowUpIcon} />}
           onClick={() => menu.intents.updateSection(section.id, { before: above.id })}
         >
           {t("roster.section.moveUp")}
@@ -385,7 +407,7 @@ export function SectionRowsOf({
       )}
       {below !== undefined && (
         <MenuItem
-          icon={<ArrowDownIcon />}
+          icon={<Icon icon={ArrowDownIcon} />}
           onClick={() =>
             menu.intents.updateSection(section.id, { before: sections[index + 2]?.id ?? null })
           }
@@ -395,7 +417,7 @@ export function SectionRowsOf({
       )}
       <MenuSeparator />
       <MenuItem
-        icon={<Trash2Icon />}
+        icon={<Icon icon={Trash2Icon} />}
         destructive
         onClick={() => menu.ask({ _tag: "delete-section", section })}
       >

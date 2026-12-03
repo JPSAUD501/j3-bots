@@ -10,6 +10,7 @@ import { DocumentContentView } from "./DocumentContentView";
 import { type DocumentState, factsOfState, shownPages, useDocument } from "./documents";
 import { PdfPages } from "./PdfPages";
 import { DialogPortal } from "../ui/dialog";
+import { Icon } from "../ui/icon";
 
 /**
  * A document, over everything, read in the app: a PDF's pages, a Word or
@@ -109,15 +110,15 @@ export function DocumentPane({
           onClick={() => onSave(attachment)}
           aria-label={t("file.save", { name })}
         >
-          <DownloadIcon />
+          <Icon icon={DownloadIcon} />
         </Button>
         {inDialog ? (
           <Dialog.Close render={<Button {...closeLook} />}>
-            <XIcon />
+            <Icon icon={XIcon} />
           </Dialog.Close>
         ) : (
           <Button {...closeLook} onClick={onClose}>
-            <XIcon />
+            <Icon icon={XIcon} />
           </Button>
         )}
       </div>
@@ -204,11 +205,11 @@ function NotShown({ text, onSave }: { text: string; onSave: () => void }) {
       role="status"
       className="m-auto flex max-w-sm flex-col items-center gap-3 rounded-lg bg-background p-6 text-center text-foreground shadow-overlay"
     >
-      <FileWarningIcon className="size-6 text-muted-foreground" aria-hidden />
+      <Icon icon={FileWarningIcon} size="xl" className="text-muted-foreground" />
       <p className="text-sm">{text}</p>
       <p className="text-sm text-muted-foreground">{t("document.elsewhere.save")}</p>
       <Button variant="primary" onClick={onSave}>
-        <DownloadIcon aria-hidden />
+        <Icon icon={DownloadIcon} />
         {t("document.saveAction")}
       </Button>
     </div>

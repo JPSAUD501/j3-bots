@@ -7,15 +7,15 @@ import { useNavigation } from "@react-navigation/native";
 import {
   CheckCheck,
   ChevronLeft,
-  CircleDot,
   Ellipsis,
-  FileOutput,
+  Share2,
   Folder,
   FolderInput,
   FolderMinus,
   FolderPlus,
   Info,
   ListPlus,
+  MessageSquareDot,
   Pencil,
   Pin,
   PinOff,
@@ -124,7 +124,7 @@ export function BotMenu({
       : [
           {
             label: t("roster.markUnread"),
-            icon: CircleDot,
+            icon: MessageSquareDot,
             onPress: () => placing.markUnread(bot),
           },
         ];
@@ -249,7 +249,7 @@ export function BotMenu({
     },
     {
       label: t("details.shareTemplate"),
-      icon: FileOutput,
+      icon: Share2,
       onPress: () => shareTemplate(bot.id),
     },
     {

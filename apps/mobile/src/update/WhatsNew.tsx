@@ -167,7 +167,7 @@ function Clip({
           className="absolute inset-0 items-center justify-center"
         >
           <View className="size-12 items-center justify-center rounded-pill bg-background">
-            <Icon icon={Play} size={20} color="foreground" />
+            <Icon icon={Play} size="lg" color="foreground" />
           </View>
         </PressScale>
       ) : (
@@ -180,7 +180,7 @@ function Clip({
             className="absolute right-1 bottom-1 size-11 items-center justify-center"
           >
             <View className="size-8 items-center justify-center rounded-pill bg-background">
-              <Icon icon={wanted ? Pause : Play} size={16} color="foreground" />
+              <Icon icon={wanted ? Pause : Play} color="foreground" />
             </View>
           </PressScale>
         )
@@ -252,7 +252,7 @@ function FeatureView({
       )}
       {feature.where !== undefined && (
         <View className="flex-row items-start gap-1.5">
-          <Icon icon={MapPin} size={14} color="accent-muted-foreground" />
+          <Icon icon={MapPin} size="sm" color="accent-muted-foreground" />
           <NoteText
             text={feature.where[locale]}
             className="min-w-0 flex-1 text-sm text-muted-foreground"
@@ -324,7 +324,7 @@ function Closed({ title, children }: { readonly title: string; readonly children
         onPress={() => setOpen(!open)}
         className="min-h-8 flex-row items-center gap-2"
       >
-        <Icon icon={open ? ChevronDown : ChevronRight} size={16} color="accent-muted-foreground" />
+        <Icon icon={open ? ChevronDown : ChevronRight} color="accent-muted-foreground" />
         <Text className="text-sm font-medium text-foreground">{title}</Text>
       </PressScale>
       {open && children}
@@ -356,7 +356,7 @@ function Release({ notes, locale }: { readonly notes: ReleaseNotes; readonly loc
         </Text>
         {notes.highlights.map((highlight) => (
           <View key={highlight.text.en} className="flex-row items-start gap-2 py-1">
-            <Icon icon={Sparkles} size={14} color="accent-muted-foreground" />
+            <Icon icon={Sparkles} size="sm" color="accent-muted-foreground" />
             <NoteText
               text={highlight.text[locale]}
               className="min-w-0 flex-1 text-sm text-foreground"
@@ -547,7 +547,7 @@ export function WhatsNewSection() {
         }}
         className="min-h-12 flex-row items-center gap-3 rounded-lg px-3 active:bg-muted"
       >
-        <Icon icon={Sparkles} size={20} color="accent-muted-foreground" />
+        <Icon icon={Sparkles} size="lg" color="accent-muted-foreground" />
         <Text numberOfLines={1} className="min-w-0 flex-1 text-base text-foreground">
           {title}
         </Text>
@@ -557,7 +557,7 @@ export function WhatsNewSection() {
             <Text className="text-xs font-medium text-accent">{marked}</Text>
           </View>
         )}
-        <Icon icon={ChevronRight} size={16} color="accent-muted-foreground" />
+        <Icon icon={ChevronRight} color="accent-muted-foreground" />
       </PressScale>
       <SwitchRow
         label={t("whatsNew.openAfterUpdate")}

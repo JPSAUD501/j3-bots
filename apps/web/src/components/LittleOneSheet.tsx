@@ -17,6 +17,7 @@ import { LittleOneRow, StillLittle } from "./LittleOneRow";
 import { Button } from "./ui/button";
 import { SkeletonRows } from "./ui/skeleton";
 import { WorkStepRows } from "./WorkFold";
+import { Icon } from "./ui/icon";
 
 interface LittleOneSheetProps {
   /**
@@ -96,7 +97,7 @@ export function LittleOneSheet({
             onClick={onBack}
             aria-label={t("littleOne.open", { label: littleOneText(before, i18n) })}
           >
-            <ChevronLeftIcon className="rtl:-scale-x-100" />
+            <Icon icon={ChevronLeftIcon} className="rtl:-scale-x-100" />
           </Button>
         )}
         <div className="flex min-w-0 flex-1 items-center gap-2.5 px-2">
@@ -128,7 +129,7 @@ export function LittleOneSheet({
           onClick={onClose}
           aria-label={t("visual.close")}
         >
-          <XIcon />
+          <Icon icon={XIcon} />
         </Button>
       </header>
       {/* One per little one shown, so each opens at its top. */}

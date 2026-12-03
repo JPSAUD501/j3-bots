@@ -5,6 +5,7 @@ import { KeyRoundIcon } from "lucide-react";
 import { useI18n } from "../../app/context";
 import { Button } from "../../components/ui/button";
 import { PageStrip } from "./PageStrip";
+import { Icon } from "../../components/ui/icon";
 
 // The page in front waits for a passkey or a security key, and Chromium's own
 // dialog for one never shows in the app (decision 0145). The strip says who
@@ -34,7 +35,7 @@ export function PasskeyStrip({
     passkey.use === "sign-in" ? "desktopBrowser.passkey.signIn" : "desktopBrowser.passkey.register";
   return (
     <PageStrip
-      icon={<KeyRoundIcon />}
+      icon={<Icon icon={KeyRoundIcon} />}
       label={t("desktopBrowser.passkey.label")}
       onDismiss={cancel}
       live

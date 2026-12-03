@@ -4,7 +4,7 @@ import { type AvatarMark, avatarMarks } from "@j3-bots/design-tokens";
 import { Star } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { View } from "react-native";
-import { Icon } from "../Icon.tsx";
+import { useColor } from "../../theme.ts";
 import type { AvatarGround } from "./BotAvatar.tsx";
 
 const groundFill = {
@@ -89,6 +89,7 @@ export function AvatarMarks({
   readonly children: ReactNode;
 }) {
   const marks = avatarMarks(size);
+  const starInk = useColor("accent-accent-foreground");
   // Drawn the same way with no mark, so the avatar is not made again as a dot comes or goes.
   return (
     <View style={{ width: size, height: size }}>
@@ -98,11 +99,13 @@ export function AvatarMarks({
       )}
       {primary && (
         <Mark mark={marks.primary} corner="end" ground={ground} fill="bg-accent">
-          <Icon
-            icon={Star}
+          <Star
             size={Math.round(marks.primary.disc * 0.62)}
-            color="accent-accent-foreground"
-            filled
+            color={starInk}
+            fill={starInk}
+            strokeWidth={0}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
           />
         </Mark>
       )}

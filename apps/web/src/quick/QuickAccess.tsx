@@ -35,6 +35,7 @@ import { useFirstMessage } from "../shell/firstMessage";
 import type { ShellData, ShellIntents } from "../shell/data";
 import { shellShortcuts } from "../shell/shortcuts";
 import { WindowChips, type WindowChipsIntents, type WindowChipsView } from "./WindowChips";
+import { Icon } from "../components/ui/icon";
 
 /** What quick access shows: the shell's own data, as far as one conversation needs it. */
 export type QuickAccessData = Pick<
@@ -394,7 +395,7 @@ export function QuickAccess({
                     aria-label={t("quickAccess.openConversation")}
                     title={t("quickAccess.openConversation")}
                   >
-                    <ArrowUpRightIcon />
+                    <Icon icon={ArrowUpRightIcon} />
                   </Button>
                   <Button
                     variant="ghost-muted"
@@ -404,7 +405,7 @@ export function QuickAccess({
                     title={t("quickAccess.close")}
                     aria-keyshortcuts="Escape"
                   >
-                    <XIcon />
+                    <Icon icon={XIcon} />
                   </Button>
                 </span>
               </header>
