@@ -32,7 +32,7 @@ import {
   PaletteIcon,
   PlugIcon,
   RefreshCwIcon,
-  SendIcon,
+  MessagesSquareIcon,
   ServerIcon,
   SmartphoneIcon,
   SquareTerminalIcon,
@@ -230,7 +230,7 @@ const pageIcons: Record<SettingsPage, LucideIcon> = {
   secrets: KeyRoundIcon,
   browser: GlobeIcon,
   devices: MonitorSmartphoneIcon,
-  telegram: SendIcon,
+  telegram: MessagesSquareIcon,
   where: ServerIcon,
   updates: RefreshCwIcon,
 };

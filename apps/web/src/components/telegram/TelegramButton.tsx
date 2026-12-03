@@ -5,7 +5,7 @@ import {
 } from "@j3-bots/client-runtime/presentation";
 import type { TelegramSummary } from "@j3-bots/contracts";
 import type { KeyWith } from "@j3-bots/i18n";
-import { SendIcon } from "lucide-react";
+import { MessagesSquareIcon } from "lucide-react";
 import { useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
 import { Button } from "../ui/button";
@@ -31,7 +31,7 @@ const dots: Record<ButtonState, string | null> = {
 
 /**
  * The way into a bot's Telegram conversation, in its conversation's header,
- * while the bot is on Telegram: the paper plane, with the word where there
+ * while the bot is on Telegram: the speech bubbles, with the word where there
  * is room, and a dot for what is there now (`telegramButton`). Waiting on the
  * person, it takes the waiting color. It opens and closes the history.
  */
@@ -63,7 +63,7 @@ export function TelegramButton({
           state === "waiting" && "text-waiting hover:text-waiting",
         )}
       >
-        <Icon icon={SendIcon} size="sm" />
+        <Icon icon={MessagesSquareIcon} size="sm" />
         <span className="hidden @tablet:inline">{t("telegram.name")}</span>
         {dot !== null && (
           <span

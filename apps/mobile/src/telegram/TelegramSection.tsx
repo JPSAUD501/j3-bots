@@ -8,7 +8,7 @@ import {
 import { useJ3Client } from "@j3-bots/client-runtime/react";
 import type { Bot, TelegramBot, TelegramLink } from "@j3-bots/contracts";
 import { useNavigation } from "@react-navigation/native";
-import { Ban, type LucideIcon, Send, Unlink } from "lucide-react-native";
+import { Ban, type LucideIcon, MessagesSquare, Unlink } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { PendingButton, Section, SkeletonRows } from "../components/form.tsx";
@@ -71,19 +71,19 @@ function Place({ bot, place }: { readonly bot: Bot; readonly place: TelegramPlac
   switch (place._tag) {
     case "not-set-up":
       return (
-        <Line icon={Send} text={t("telegram.details.notSetUp")}>
+        <Line icon={MessagesSquare} text={t("telegram.details.notSetUp")}>
           <Button variant="secondary" label={t("telegram.details.setUp")} onPress={toSettings} />
         </Line>
       );
     case "not-linked":
       return (
-        <Line icon={Send} text={t("telegram.details.notLinked")}>
+        <Line icon={MessagesSquare} text={t("telegram.details.notLinked")}>
           <Button variant="secondary" label={t("telegram.details.link")} onPress={toSettings} />
         </Line>
       );
     case "not-on":
       return place.managed ? (
-        <Line icon={Send} text={t("telegram.details.notOn", { name })}>
+        <Line icon={MessagesSquare} text={t("telegram.details.notOn", { name })}>
           <PendingButton
             variant="primary"
             label={t("telegram.details.add", { name })}
@@ -93,7 +93,7 @@ function Place({ bot, place }: { readonly bot: Bot; readonly place: TelegramPlac
       ) : (
         <>
           <Line
-            icon={Send}
+            icon={MessagesSquare}
             text={t("telegram.details.notOn", { name })}
             under={t("telegram.details.unmanaged", { name })}
           />
@@ -102,7 +102,7 @@ function Place({ bot, place }: { readonly bot: Bot; readonly place: TelegramPlac
       );
     case "creating":
       return (
-        <Line icon={Send} text={t("telegram.details.creating")}>
+        <Line icon={MessagesSquare} text={t("telegram.details.creating")}>
           <PendingButton
             label={t("telegram.details.openAgain")}
             onPress={() => client.telegram.addBot(bot.id).then(openLink)}
@@ -145,7 +145,7 @@ function OnTelegram({ bot, telegram }: { readonly bot: Bot; readonly telegram: T
   return (
     <>
       <Line
-        icon={trouble?.icon ?? Send}
+        icon={trouble?.icon ?? MessagesSquare}
         blocked={trouble !== null}
         text={t("telegram.details.on", { username: telegram.username })}
         under={trouble?.text ?? null}

@@ -30,7 +30,7 @@ import {
   Palette,
   Plug,
   RefreshCw,
-  Send,
+  MessagesSquare,
   Server,
   Smartphone,
   SquareTerminal,
@@ -62,7 +62,7 @@ const pageIcons: Record<SettingsPage, LucideIcon> = {
   secrets: KeyRound,
   browser: Globe,
   devices: MonitorSmartphone,
-  telegram: Send,
+  telegram: MessagesSquare,
   where: Server,
   updates: RefreshCw,
 };

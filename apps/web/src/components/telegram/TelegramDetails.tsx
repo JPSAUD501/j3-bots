@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { telegramChatUrl, telegramPlace } from "@j3-bots/client-runtime/presentation";
 import type { Bot, TelegramBot, TelegramStatus } from "@j3-bots/contracts";
-import { BanIcon, CircleAlertIcon, type LucideIcon, SendIcon, UnlinkIcon } from "lucide-react";
+import { BanIcon, CircleAlertIcon, type LucideIcon, MessagesSquareIcon, UnlinkIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useI18n } from "../../app/context";
 import { cn } from "../../lib/cn";
@@ -48,7 +48,7 @@ export function TelegramDetails({ bot, status, intents, onSetUp, onSee }: Telegr
   switch (place._tag) {
     case "not-set-up":
       return (
-        <Place icon={SendIcon} text={t("telegram.details.notSetUp")}>
+        <Place icon={MessagesSquareIcon} text={t("telegram.details.notSetUp")}>
           <Button size="sm" onClick={onSetUp}>
             {t("telegram.details.setUp")}
           </Button>
@@ -57,7 +57,7 @@ export function TelegramDetails({ bot, status, intents, onSetUp, onSee }: Telegr
     case "not-linked":
       return (
         <Place
-          icon={SendIcon}
+          icon={MessagesSquareIcon}
           text={t("telegram.details.notLinked")}
           hint={link === null ? undefined : t("telegram.settings.linkHelp")}
           failed={action.failed}
@@ -79,7 +79,7 @@ export function TelegramDetails({ bot, status, intents, onSetUp, onSee }: Telegr
       );
     case "not-on":
       return place.managed ? (
-        <Place icon={SendIcon} text={t("telegram.details.notOn", { name })} failed={action.failed}>
+        <Place icon={MessagesSquareIcon} text={t("telegram.details.notOn", { name })} failed={action.failed}>
           <Button
             size="sm"
             variant="primary"
@@ -90,13 +90,13 @@ export function TelegramDetails({ bot, status, intents, onSetUp, onSee }: Telegr
           </Button>
         </Place>
       ) : (
-        <Place icon={SendIcon} text={t("telegram.details.unmanaged", { name })}>
+        <Place icon={MessagesSquareIcon} text={t("telegram.details.unmanaged", { name })}>
           <TokenField onSave={(token) => intents.setBotToken(bot.id, token)} />
         </Place>
       );
     case "creating":
       return (
-        <Place icon={SendIcon} text={t("telegram.details.creating")} failed={action.failed}>
+        <Place icon={MessagesSquareIcon} text={t("telegram.details.creating")} failed={action.failed}>
           {link === null ? (
             // The link went with the page it was made on, or expired: a new one opens the same step.
             <Button
@@ -191,7 +191,7 @@ function OnTelegram({
       {open}
     </Place>
   ) : (
-    <Place icon={SendIcon} text={t("telegram.details.on", { username: telegram.username })}>
+    <Place icon={MessagesSquareIcon} text={t("telegram.details.on", { username: telegram.username })}>
       {see}
       {open}
     </Place>
