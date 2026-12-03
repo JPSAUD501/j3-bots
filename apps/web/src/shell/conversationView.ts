@@ -13,13 +13,15 @@ import { scrollToEnd, useScrollFollow } from "../components/ToLatest";
 import { useCardPlace } from "../lib/useCardPlace";
 import { useSeenEntries } from "../lib/useSeenEntries";
 import type { ConversationView } from "./data";
+import { useScrollMemory } from "./scrollMemory";
 
 /**
  * A conversation as its timeline shows it, wherever that is: its rows, with
  * the turn under way of the bot it belongs to; what just arrived at its end,
  * which settles in and is counted while the operator reads above it; the view
- * following that end; what the operator can see of it marked as read; and the
- * card the bot waits on, with where it is.
+ * following that end, or where the operator left it scrolled up; what the
+ * operator can see of it marked as read; and the card the bot waits on, with
+ * where it is.
  */
 export function useConversationView({
   selectionKey,
@@ -63,6 +65,8 @@ export function useConversationView({
     scrollToEnd(timeline),
   );
   useScrollFollow(timeline, end.follow);
+  // Back in a conversation left a moment ago, the operator reads where they left it.
+  useScrollMemory(timeline, selectionKey, view?.phase === "ready" && rows.length > 0);
   // The card the conversation's bot waits on, and where it is.
   const waitingOn = bot?.state._tag === "waiting" ? bot.state.entryId : null;
   const waitingPlace = useCardPlace(timeline, waitingOn);

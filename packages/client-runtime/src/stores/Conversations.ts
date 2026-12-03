@@ -78,6 +78,14 @@ import { makeKeyed } from "./keyed.ts";
 /** How many older entries one scroll back reads. */
 const HISTORY_PAGE = 50;
 
+/**
+ * How many conversations stay in memory once no screen shows them, the most
+ * recently left first, so going back to one shows it at once and resumes it
+ * from the server with only what changed. Each holds what it read, about a
+ * hundred entries and the pages scrolled back; none is followed meanwhile.
+ */
+export const RECENT_CONVERSATIONS = 8;
+
 const decodeBotId = Schema.decodeUnknownOption(BotId);
 const decodeRoomId = Schema.decodeUnknownOption(RoomId);
 
@@ -481,8 +489,20 @@ export interface Conversation {
 export class Conversations extends Context.Service<
   Conversations,
   {
-    /** Opens the conversation for as long as the scope lasts. Users of one target share it. */
+    /**
+     * Opens the conversation for as long as the scope lasts. Users of one
+     * target share it. Once the last lets go, it stays in memory among the
+     * `RECENT_CONVERSATIONS` most recently left, unfollowed, until the
+     * pairing changes: opened again, it shows what it held at once and
+     * resumes from there.
+     */
     readonly open: (target: EntryTarget) => Effect.Effect<Conversation, never, Scope.Scope>;
+    /**
+     * What the conversation shows now, while it is open or kept in memory,
+     * without opening it; null otherwise. A screen draws it before its own
+     * `open` has run, so going back to a conversation shows it at once.
+     */
+    readonly peek: (target: EntryTarget) => ConversationState | null;
     /**
      * The server counts something in `target` unread, as after another
      * device marked it unread: the next read of an open conversation is sent
@@ -899,7 +919,7 @@ export const layer = Layer.effect(
         return { value: conversation, run, close };
       });
 
-    const stores = makeKeyed(scope, targetKey, openStore);
+    const stores = makeKeyed(scope, targetKey, openStore, { keep: RECENT_CONVERSATIONS });
 
     /**
      * A caller of `send` or `resend` waiting for the result of its attempt,
@@ -1979,6 +1999,8 @@ export const layer = Layer.effect(
               Effect.gen(function* () {
                 const ended = followed;
                 const current = connection.pairing.get();
+                // What the pairing that ended read is no longer kept.
+                stores.closeIdle();
                 yield* dropAll(current);
                 if (ended !== null) {
                   yield* erase(ended).pipe(
@@ -2007,6 +2029,7 @@ export const layer = Layer.effect(
 
     return Conversations.of({
       open: stores.acquire,
+      peek: (target) => stores.peek(target)?.state.get() ?? null,
       unreadOnServer,
       send,
       enqueue,

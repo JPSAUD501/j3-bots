@@ -145,6 +145,7 @@ export {
   messageStatus,
   type MessageStatus,
   type OutgoingMessage,
+  RECENT_CONVERSATIONS,
   type Readdressing,
   type Revealed,
   type SecretAnswer,

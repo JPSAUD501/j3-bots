@@ -698,6 +698,11 @@ export interface J3Client {
   readonly pairs: Readable<Synced<ReadonlyArray<TeammatePair>>>;
 
   readonly openConversation: (target: EntryTarget) => ConversationHandle;
+  /**
+   * What the conversation shows now while it is open or kept in memory,
+   * without opening it; null otherwise. See `Conversations.peek`.
+   */
+  readonly peekConversation: (target: EntryTarget) => Conversations.ConversationState | null;
   readonly openPair: (botIds: PairBotIds) => PairHandle;
   readonly openWorkSteps: (foldId: EntryId) => WorkStepsHandle;
   /** A little one's history (`work.littleOne`), for one whose `opens` is set. */
@@ -1303,6 +1308,7 @@ export const createJ3Client = async <E>(platform: Layer.Layer<Platform, E>): Pro
     },
     actions: services.actions.state,
 
+    peekConversation: (target) => conversations.peek(target),
     openConversation: (target) => {
       const { value, release } = hold(conversations.open(target));
       const released = run.sync(Deferred.make<void>());

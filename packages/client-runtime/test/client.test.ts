@@ -86,6 +86,7 @@ import {
   type ConversationState,
   Conversations,
   messageStatus,
+  RECENT_CONVERSATIONS,
 } from "../src/stores/Conversations.ts";
 import { targetKey } from "../src/presentation/targetKey.ts";
 import { Details, memorySaveKey } from "../src/stores/Details.ts";
@@ -2320,6 +2321,61 @@ it.layer(server, { excludeTestServices: true })("client runtime", (it) => {
       yield* conversation.markRead(said.order);
 
       yield* unread(false);
+    }).pipe(Effect.scoped, Effect.provide(client())),
+  );
+
+  it.effect(
+    "shows a conversation left a moment ago at once when it opens again, then what changed",
+    () =>
+      Effect.gen(function* () {
+        yield* pairAndConnect;
+        const conversations = yield* Conversations;
+        const botId = yield* createBot("Memo");
+        const target: EntryTarget = { _tag: "conversation", botId };
+        const one = yield* botSays(botId, "one");
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const left = yield* conversations.open(target);
+            yield* waitFor(left.state, (state) => entryIds(state).includes(one.id));
+          }),
+        );
+        const two = yield* botSays(botId, "two");
+
+        const again = yield* conversations.open(target);
+        const shown = again.state.get();
+        assert.strictEqual(shown.phase, "ready");
+        assert.include(entryIds(shown), one.id);
+        const resumed = yield* waitFor(
+          again.state,
+          (state) => !state.stale && entryIds(state).includes(two.id),
+        );
+        assert.deepStrictEqual(entryIds(resumed), [one.id, two.id]);
+      }).pipe(Effect.scoped, Effect.provide(client())),
+  );
+
+  it.effect("keeps only the conversations left most recently", () =>
+    Effect.gen(function* () {
+      yield* pairAndConnect;
+      const conversations = yield* Conversations;
+      const targets: Array<EntryTarget> = [];
+      for (let index = 0; index <= RECENT_CONVERSATIONS; index += 1) {
+        const botId = yield* createBot(`Bot ${index}`);
+        const said = yield* botSays(botId, "hello");
+        const target: EntryTarget = { _tag: "conversation", botId };
+        targets.push(target);
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const left = yield* conversations.open(target);
+            yield* waitFor(left.state, (state) => entryIds(state).includes(said.id));
+          }),
+        );
+      }
+      const [oldest, ...recent] = targets;
+      if (oldest === undefined) return assert.fail("No conversation was opened");
+      for (const target of recent.toReversed()) {
+        assert.strictEqual((yield* conversations.open(target)).state.get().phase, "ready");
+      }
+      assert.strictEqual((yield* conversations.open(oldest)).state.get().phase, "loading");
     }).pipe(Effect.scoped, Effect.provide(client())),
   );
 
