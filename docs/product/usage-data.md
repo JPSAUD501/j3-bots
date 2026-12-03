@@ -24,6 +24,7 @@ Each event is one of a fixed list, and each of its details is one word from a fi
 | `connector.added`, `connector.removed` | A connector is added or removed | From the catalog or your own; once removed, whether it had an app |
 | `connector-app.shown` | A connector's app is shown | In the reply, full screen or pinned |
 | `update.applied` | The server runs another release, or an update failed | The versions, and the kind of failure |
+| `harness.prepared` | J3 Bots' own copy of Claude Code or Codex is installed or updated, or that failed or was cancelled | Which of the two, whether it was a first install or an update, how it ended and the kind of failure, and how many seconds it took |
 | `feature.used` | What's new is opened, a message is dictated, or a message goes with a screen recording | Which of the three |
 | `request.failed` | Something you asked for was refused | The kind of refusal and its code, never its message |
 

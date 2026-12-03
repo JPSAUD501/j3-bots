@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 import { NonNegativeInt } from "./base.ts";
 import { FailureClass } from "./bot.ts";
 import { Conflict, Invalid, NotFound, SecretRefused } from "./errors.ts";
+import { harnessInstallFailures } from "./harness.ts";
 import { ReleaseVersion, UpdateFailure } from "./update.ts";
 
 // Anonymous usage data (docs/decisions/0099-usage-data-is-the-servers-typed-and-on-until-turned-off.md).
@@ -290,6 +291,26 @@ const UpdateApplied = event("update.applied", {
   failure: Schema.NullOr(UpdateFailure),
 });
 
+/**
+ * An install or an update of J3 Bots' own copy of a harness ended
+ * (`HarnessOutcome`): installed, failed and why, or cancelled, and how many
+ * seconds it took from its start, the listing's read included. One stopped
+ * by the server's stop, or that found nothing newer, sends nothing. Answers
+ * whether a first run gets its harnesses, and on which systems it does not.
+ */
+const HarnessPrepared = event("harness.prepared", {
+  harness: Schema.Literals(["claude-code", "codex"]),
+  /** `install` when J3 Bots had no copy of it before, `update` when it had one. */
+  kind: Schema.Literals(["install", "update"]),
+  outcome: Schema.Literals(["installed", "failed", "cancelled"]),
+  /**
+   * Why it failed (`HarnessInstallFailure`), when it did; null too for one
+   * that died of a defect, which the log has.
+   */
+  failure: Schema.NullOr(Schema.Literals([...harnessInstallFailures, "unknown"])),
+  durationSeconds: TelemetryCount,
+});
+
 /** A client used a feature no request to the server shows. */
 const FeatureUsed = event("feature.used", { feature: TelemetryFeature });
 
@@ -323,6 +344,7 @@ const EVENTS = [
   ConnectorRemoved,
   ConnectorAppShown,
   UpdateApplied,
+  HarnessPrepared,
   FeatureUsed,
   RequestFailed,
 ] as const;
