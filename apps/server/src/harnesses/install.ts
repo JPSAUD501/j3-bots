@@ -3,6 +3,7 @@ import type { HarnessTask } from "@j3-bots/contracts";
 import { platformErrorCode, whileHeld } from "@j3-bots/processes";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -33,13 +34,26 @@ import { type CopyLayout, InnerPath, type InstalledCopy } from "./layout.ts";
 // move failed the install whenever something still held the copy (decision
 // 0064). A rename or a removal Windows refuses while another program holds a
 // file is tried again for a while (`whileHeld`); each file failure says what
-// it comes down to (`fileFailed`).
+// it comes down to (`fileFailed`). A download that stops arriving fails
+// after `DOWNLOAD_STALL`, and is resumed by the next attempt.
 
 /** No harness's download is near this; one that passes it is not the release. */
 const MAX_DOWNLOAD_BYTES = 1024 * 1024 * 1024;
 
+/** The most of what `tar` says on its stderr that the log keeps of a failed unpack. */
+const MAX_TAR_SAID = 2048;
+
 /** How often, at most, a download reports how far it has come, besides when it starts. */
 const PROGRESS_INTERVAL_MS = 1_000;
+
+/**
+ * How long the maker's server may take to answer a download, and then to send
+ * each next part of it, before the download counts as cut off (`unreachable`):
+ * a connection that stays open with nothing arriving, as through a proxy or a
+ * network that dropped it without saying, would otherwise keep it
+ * `downloading` for as long as the server runs.
+ */
+export const DOWNLOAD_STALL = Duration.seconds(60);
 
 /** Runs a copy once and answers the version it says it is, if it ran and said one. */
 export type Probe = (executable: string) => Effect.Effect<Option.Option<string>>;
@@ -107,7 +121,13 @@ export const installRelease = Effect.fn("harnesses.installRelease")(function* (i
               : (request) => request,
           ),
         )
-        .pipe(Effect.mapError(unreachable));
+        .pipe(
+          Effect.mapError(unreachable),
+          Effect.timeoutOrElse({
+            duration: DOWNLOAD_STALL,
+            orElse: () => Effect.fail(unreachable()),
+          }),
+        );
       // 416: what was kept is the whole file already; the digest says whether it is.
       if (response.status !== 416) {
         const appending = have > 0 && response.status === 206;
@@ -121,6 +141,10 @@ export const installRelease = Effect.fn("harnesses.installRelease")(function* (i
         yield* report({ _tag: "downloading", receivedBytes: received, totalBytes });
         const arriving = response.stream.pipe(
           Stream.mapError(unreachable),
+          Stream.timeoutOrElse({
+            duration: DOWNLOAD_STALL,
+            orElse: () => Stream.fail(unreachable()),
+          }),
           Stream.mapEffect((chunk) =>
             Effect.gen(function* () {
               received += chunk.byteLength;
@@ -254,25 +278,46 @@ const unpack = Effect.fnUntraced(function* (
     }
     case "tar.gz": {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const exit = yield* spawner
-        .exitCode(
-          ChildProcess.make(yield* systemTar(input.platform), ["-xzf", archive, "-C", into], {
+      const tar = yield* systemTar(input.platform);
+      const ran = yield* Effect.gen(function* () {
+        const handle = yield* spawner.spawn(
+          ChildProcess.make(tar, ["-xzf", archive, "-C", into], {
             stdin: "ignore",
             stdout: "ignore",
-            stderr: "inherit",
+            stderr: "pipe",
             killSignal: "SIGTERM",
             forceKillAfter: "2 seconds",
           }),
-        )
-        .pipe(
-          Effect.tapError((cause) =>
-            Effect.logWarning("Running tar to unpack a harness failed", cause),
-          ),
-          Effect.orElseSucceed(() => -1),
         );
+        const [said, code] = yield* Effect.all(
+          [
+            handle.stderr.pipe(
+              Stream.decodeText(),
+              Stream.runFold(
+                () => "",
+                (text, part) => (text + part).slice(0, MAX_TAR_SAID),
+              ),
+            ),
+            handle.exitCode,
+          ],
+          { concurrency: "unbounded" },
+        );
+        return { said: said.trim(), code };
+      }).pipe(
+        Effect.scoped,
+        Effect.tapError((cause) =>
+          Effect.logWarning("Running tar to unpack a harness failed", cause),
+        ),
+        Effect.orElseSucceed(() => ({ said: "", code: -1 })),
+      );
       // The archive had the maker's checksum: a tar that fails could not
-      // write what it unpacked, and says why on the server's stderr.
-      if (exit !== 0) return yield* new HarnessFailed({ reason: "files" });
+      // write what it unpacked, and says why, which the log keeps.
+      if (ran.code !== 0) {
+        yield* Effect.logWarning("tar could not unpack a harness").pipe(
+          Effect.annotateLogs({ exitCode: ran.code, tar: ran.said }),
+        );
+        return yield* new HarnessFailed({ reason: "files" });
+      }
       const described = yield* fs
         .readFileString(path.join(into, "codex-package.json"))
         .pipe(
