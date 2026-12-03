@@ -519,4 +519,3 @@ Every interface sentence goes through the translation layer as a whole sentence 
 
 1. The command palette.
 2. Image avatars, with the state still on the antenna's light.
-3. A virtualized conversation list once conversations grow long.

@@ -30,6 +30,10 @@
       "types": "./src/react/readable.ts",
       "import": "./src/react/readable.ts"
     },
+    "./react/settled": {
+      "types": "./src/react/settled.ts",
+      "import": "./src/react/settled.ts"
+    },
     "./testing": {
       "types": "./test/fixtures.ts",
       "import": "./test/fixtures.ts"

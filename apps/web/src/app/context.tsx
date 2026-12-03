@@ -10,7 +10,8 @@ import type {
   RosterItem,
 } from "@j3-bots/contracts";
 import { aiNameOf } from "@j3-bots/client-runtime/presentation";
-import { createContext, use, useMemo, useState, type ReactNode } from "react";
+import { sameNames, useSettled } from "@j3-bots/client-runtime/react/settled";
+import { createContext, use, useMemo, type ReactNode } from "react";
 import type { I18n } from "@j3-bots/i18n";
 import type { PresentationContext } from "@j3-bots/client-runtime/wording";
 import { useClock } from "./clock";
@@ -112,17 +113,6 @@ export function RosterProvider({
   );
 }
 
-/**
- * `value`, or the one this gave before while `same` finds the two alike, so
- * what reads it draws again only when what it reads changed.
- */
-function useSettled<T>(value: T, same: (kept: T, next: T) => boolean): T {
-  const [kept, setKept] = useState(value);
-  if (kept === value || same(kept, value)) return kept;
-  setKept(value);
-  return value;
-}
-
 const sameProfiles = (
   kept: ReadonlyMap<BotId, BotProfileOf>,
   next: ReadonlyMap<BotId, BotProfileOf>,
@@ -141,9 +131,6 @@ const sameProfiles = (
   }
   return true;
 };
-
-const sameNames = <K,>(kept: ReadonlyMap<K, string>, next: ReadonlyMap<K, string>): boolean =>
-  kept.size === next.size && [...next].every(([id, name]) => kept.get(id) === name);
 
 export const useBot = (id: BotId): Bot | null => use(BotsContext).get(id) ?? null;
 export const useBots = (): ReadonlyMap<BotId, Bot> => use(BotsContext);
